@@ -76,3 +76,4 @@
 | ARCH-EX-032 | 2026-11-30 | Release branch routing | v0.18.1 を main 基点の限定 PR で配布する | 未公開モデル方針や別機能を混ぜない | develop 統合済みのシーク、タイムライン表示、ウィンドウ連動の修正と版準備のみ。通常 CI・レビュー・署名・公証・配布物検査を維持 | 配布照合後に終了。期限 2026-12-14 | maintainers | [PR #348](https://github.com/Kou-ISK/sportaglytics/pull/348) | Open |
 
 | ARCH-EX-033 | 2026-11-30 | Release branch routing | v0.18.2 を現行 main 基点の限定 PR で配布する | v0.18.1 タグを保持し、未公開モデル方針や実験を混ぜない | 戦術盤の停止フレーム取得修正と検査、版準備のみ追加。通常 CI・署名・公証、同一 DMG の E2E、旧版互換と配布物照合を維持 | 配布照合後に終了。期限 2026-12-14 | maintainers | [PR #351](https://github.com/Kou-ISK/sportaglytics/pull/351) | Open |
+| ARCH-EX-034 | 2026-11-30 | Git / release | v0.18.3 を main 基点の限定 PR に反映 | develop の未公開変更を分離し、公開済み v0.18.2 からの再生修正だけを配布するため | 2アングルの6倍戻し、回帰テスト、版準備のみ。CI・署名・公証・同一 DMG 検査を維持 | v0.18.3 の配布照合または 2026-12-14 の早い方 | maintainers | [#353](https://github.com/Kou-ISK/sportaglytics/pull/353) | Proposed |
