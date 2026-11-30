@@ -1,11 +1,11 @@
-import { updateDocumentWindowTitle } from '../documentWindowPresentation';
+import { setDocumentWindowPackageName } from '../documentWindowPresentation';
+import { getPackageSessionForWindow } from '../packageSessionRegistry';
 import { setVideoWindowAspect } from '../videoWindowAspect';
-import { BrowserWindow, ipcMain, screen } from 'electron';
+import { ipcMain, screen } from 'electron';
 import { isStringArray, isStringPayload } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 
 interface RegisterWindowEventHandlersOptions {
-  getMainWindow: () => BrowserWindow | null;
   onHotkeysUpdated: () => void;
   onRecentPackagesUpdated: (paths: string[]) => void;
 }
@@ -13,7 +13,6 @@ interface RegisterWindowEventHandlersOptions {
 let isRegistered = false;
 
 export const registerWindowEventHandlers = ({
-  getMainWindow,
   onHotkeysUpdated,
   onRecentPackagesUpdated,
 }: RegisterWindowEventHandlersOptions): void => {
@@ -96,15 +95,14 @@ export const registerWindowEventHandlers = ({
   });
 
   ipcMain.on('set-window-title', (event, title: unknown) => {
-    if (!getValidatedEventSenderWindow(event) || !isStringPayload(title)) {
-      return;
-    }
-
-    // A renderer may be a package-owned auxiliary window. Always update the
-    // validated sender itself instead of whichever main window was registered last.
-    const window = getValidatedEventSenderWindow(event) ?? getMainWindow();
-    if (window && !window.isDestroyed()) {
-      updateDocumentWindowTitle(window, title);
+    const sender = getValidatedEventSenderWindow(event);
+    if (!sender || !isStringPayload(title)) return;
+    const session = getPackageSessionForWindow(sender);
+    if (!session || session.mainWindow !== sender) return;
+    setDocumentWindowPackageName(sender, title);
+    for (const companion of session.auxiliaryWindows) {
+      // Only registered document windows accept the package title.
+      setDocumentWindowPackageName(companion, title);
     }
   });
 };
