@@ -1,3 +1,4 @@
+import { beginReversePauseHandoff } from '../../../../shared/media/reversePauseHandoff';
 import { useCallback, useEffect, useRef } from 'react';
 import { useContinuousReversePlayback } from '../../../../hooks/useContinuousReversePlayback';
 import type { ReversePlaybackRate } from '../../../../hooks/useContinuousReversePlayback';
@@ -29,11 +30,17 @@ export const useVideoReversePlayback = ({
   const stopWait = useRef<AbortController | null>(null);
   const unwatch = useRef<(() => void) | null>(null);
   const issuing = useRef(false);
+  const pauseHandoff = useRef<AbortController | null>(null);
   const fallbackUsesHtml = useRef(true);
   const fallbackOwner = useRef<'html' | NativePlaybackController | null>(null);
   const fallbackGestureActive = useRef(false);
   const reverse = useContinuousReversePlayback({
     ...params,
+    onError: (error) => {
+      pauseHandoff.current?.abort();
+      pauseHandoff.current = null;
+      params.onError?.(error);
+    },
     onSeek: async (time, signal) => {
       const native = getNativePlayback();
       issuing.current = true;
@@ -64,6 +71,8 @@ export const useVideoReversePlayback = ({
     },
   });
   const cancel = useCallback((): void => {
+    pauseHandoff.current?.abort();
+    pauseHandoff.current = null;
     stopWait.current?.abort();
     stopWait.current = null;
     unwatch.current?.();
@@ -89,6 +98,8 @@ export const useVideoReversePlayback = ({
       unwatch.current?.();
       unwatch.current = null;
       if (native?.supportsReverse(rate) && onNativeControls) {
+        pauseHandoff.current?.abort();
+        pauseHandoff.current = null;
         fallbackOwner.current = null;
         fallbackGestureActive.current = false;
         reverse.cancelReversePlayback();
@@ -157,6 +168,16 @@ export const useVideoReversePlayback = ({
             (native.snapshot().phase === 'active' || native.isFallingBack)
           );
         }
+        if (
+          !fallbackGestureActive.current &&
+          fallbackUsesHtml.current &&
+          reverse.isReverseSettled() &&
+          videoList.length === 2 &&
+          rate === 6
+        ) {
+          pauseHandoff.current?.abort();
+          pauseHandoff.current = beginReversePauseHandoff();
+        }
         fallbackGestureActive.current = true;
         native?.controls({ playing: false, rate: 1 });
         reverse.startReversePlayback(rate);
@@ -166,11 +187,14 @@ export const useVideoReversePlayback = ({
       cancel,
       onNativeControls,
       params.onError,
+      videoList,
       reverse.cancelReversePlayback,
       reverse.startReversePlayback,
     ],
   );
   const finish = useCallback((): void => {
+    pauseHandoff.current?.abort();
+    pauseHandoff.current = null;
     const owner = held.current;
     held.current = null;
     unwatch.current?.();

@@ -1,3 +1,4 @@
+import { REVERSE_PAUSE_HANDOFF } from '../../../../../../shared/media/reversePauseHandoff';
 import { isConfirmedDisplayedFrame, issueVideoPresentationSeek } from '../../../../../../shared/media/waitForVideoPresentation';
 import {
   htmlPlaybackAllowed,
@@ -63,6 +64,7 @@ export const useMediaTimeSync = (
     source: string | undefined;
   } | null>(null);
   const waitForPendingSeek = useRef(false);
+  const deferredPause = useRef<{ source: string; signal: AbortSignal } | null>(null);
   useLayoutEffect(() => {
     if (latest.current.playing !== playing) pendingReverseTarget.current = null;
     // Returning from a recording gap must replace any unfinished old seek.
@@ -96,6 +98,12 @@ export const useMediaTimeSync = (
     }
     const now = performance.now();
     const forced = force.current;
+    if (
+      !forced &&
+      !state.playing &&
+      deferredPause.current &&
+      deferredPause.current.source === player.currentSrc?.()
+    ) return;
     const precise = forced || !state.playing;
     const tolerance =
       forced && exactReverse.current
@@ -142,7 +150,41 @@ export const useMediaTimeSync = (
     waitForPendingSeek.current = false;
     lastSeekAt.current = -Infinity;
     lastRequestedTime.current = undefined;
+    let unsubscribePause = (): void => {};
+    const forgetPause = (): void => {
+      unsubscribePause();
+      deferredPause.current = null;
+    };
+    const armPause = (event: Event): void => {
+      forgetPause();
+      const signal: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      const source = player.currentSrc?.();
+      const clock = latest.current.targetTime;
+      const duration = player.duration?.();
+      // A 6× scheduler tick can travel at most 0.6 s. At a clip edge the
+      // first requested position may clamp to the same local time or change
+      // source; retain the normal pause/seek path in that case.
+      if (
+        !(signal instanceof AbortSignal) || signal.aborted ||
+        !latest.current.playing || !source?.startsWith('file://') ||
+        player.seeking() || clock === undefined || !duration ||
+        !Number.isFinite(duration) || clock <= 0.6 || clock >= duration - 0.6
+      ) return;
+      deferredPause.current = { source, signal };
+      const release = (): void => {
+        // Let an explicit seek dispatched on the same stack invalidate this
+        // handoff first. A tap released before its first target still aligns.
+        queueMicrotask(() => {
+          if (deferredPause.current?.signal !== signal) return;
+          forgetPause();
+          sync();
+        });
+      };
+      signal.addEventListener('abort', release, { once: true });
+      unsubscribePause = () => signal.removeEventListener('abort', release);
+    };
     const requestSeek = (event: Event): void => {
+      forgetPause();
       force.current = true;
       const detail: unknown =
         event instanceof CustomEvent ? event.detail : null;
@@ -160,6 +202,7 @@ export const useMediaTimeSync = (
         player.seeking() && canFinishPendingLocalSeek(player);
     };
     const loading = (): void => {
+      forgetPause();
       pendingReverseTarget.current = null;
       exactReverse.current = false;
     };
@@ -184,6 +227,7 @@ export const useMediaTimeSync = (
     player.on('seeked', settled);
     player.on('loadeddata', loaded);
     player.on('canplay', sync);
+    window.addEventListener(REVERSE_PAUSE_HANDOFF, armPause);
     window.addEventListener('video-seek-start', requestSeek);
     sync();
     return () => {
@@ -191,6 +235,8 @@ export const useMediaTimeSync = (
       player.off('seeked', settled);
       player.off('loadeddata', loaded);
       player.off('canplay', sync);
+      forgetPause();
+      window.removeEventListener(REVERSE_PAUSE_HANDOFF, armPause);
       window.removeEventListener('video-seek-start', requestSeek);
       pendingReverseTarget.current = null;
     };
