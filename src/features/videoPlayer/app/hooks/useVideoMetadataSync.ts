@@ -31,23 +31,22 @@ export const useVideoMetadataSync = ({
 
   useEffect(() => {
     if (!metaDataConfigFilePath) {
-      setVideoWindowTitle('SporTagLytics');
+      setVideoWindowTitle('');
       return;
     }
 
-    (async () => {
-      try {
-        const packageName = await readVideoMetadataPackageName(
-          metaDataConfigFilePath,
-        );
-        if (!packageName) {
-          return;
-        }
-
-        setVideoWindowTitle(`${packageName} - SporTagLytics`);
-      } catch (error) {
-        console.error('[useVideoMetadataSync] window title sync failed', error);
-      }
-    })();
+    // The legacy envelope also stores metadata in <package>/.metadata/config.json.
+    const parts = metaDataConfigFilePath.split(/[/\\]/);
+    const fallbackName = parts.at(-3)?.replace(/\.stpkg$/i, '') ?? '';
+    setVideoWindowTitle(fallbackName);
+    let current = true;
+    void readVideoMetadataPackageName(metaDataConfigFilePath).then(
+      (packageName) => {
+        if (current && packageName?.trim()) setVideoWindowTitle(packageName);
+      },
+    );
+    return () => {
+      current = false;
+    };
   }, [metaDataConfigFilePath]);
 };

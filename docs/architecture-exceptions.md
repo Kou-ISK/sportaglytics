@@ -72,3 +72,5 @@
 - 期限超過の例外は次スプリントで必ず解消計画を確定する。
 
 | ARCH-EX-004 | 2026-10-23 | 未使用経路の削除 | 再生用コピーを短尺qualificationの段階接続として置く | 長尺採用前に原本・全時刻・取消・実機効果を検証するため | `electron/src/playbackCache`の検証基盤。v0.17.15でコピー操作のView/Controller/Storyは撤去。原本の識別・復帰に使う共通関数は保持 | 2026-10-30、merge/release前にqualification結果と長尺対応・撤去を判断 | maintainers | [CACHE-1](playback-cache.md#cache-1-activation-gate) | Open |
+
+| ARCH-EX-032 | 2026-11-30 | Release branch routing | v0.18.1 を main 基点の限定 PR で配布する | 未公開モデル方針や別機能を混ぜない | develop 統合済みのシーク、タイムライン表示、ウィンドウ連動の修正と版準備のみ。通常 CI・レビュー・署名・公証・配布物検査を維持 | 配布照合後に終了。期限 2026-12-14 | maintainers | [PR #348](https://github.com/Kou-ISK/sportaglytics/pull/348) | Open |

@@ -1,28 +1,37 @@
 import type { BrowserWindow } from 'electron';
 
-const roles = new WeakMap<BrowserWindow, '再生画面' | 'タイムライン'>();
+type DocumentWindowRole = '再生画面' | 'タイムライン';
+const documents = new WeakMap<
+  BrowserWindow,
+  {
+    role: DocumentWindowRole;
+    packageName: string | null;
+  }
+>();
 
-export const updateDocumentWindowTitle = (
+export const getDocumentWindowPackageName = (
   window: BrowserWindow,
-  title: string,
+): string | null => documents.get(window)?.packageName ?? null;
+
+export const setDocumentWindowPackageName = (
+  window: BrowserWindow,
+  packageName: string | null,
 ): void => {
-  if (window.isDestroyed()) return;
-  const role = roles.get(window);
-  const prefix = role ? `${role} — ` : '';
-  window.setTitle(prefix && !title.startsWith(prefix) ? prefix + title : title);
+  const document = documents.get(window);
+  if (!document || window.isDestroyed()) return;
+  document.packageName = packageName?.trim() || null;
+  window.setTitle(document.packageName ?? `${document.role} — SporTagLytics`);
 };
 
-/** HTML's common application title must not erase the native window's role. */
+/** Window names are document-owned, not replaced by the shared HTML title. */
 export const registerDocumentWindowTitle = (
   window: BrowserWindow,
-  role: '再生画面' | 'タイムライン',
+  role: DocumentWindowRole,
+  packageName: string | null = null,
 ): void => {
-  roles.set(window, role);
-  updateDocumentWindowTitle(window, 'SporTagLytics');
-  window.on('page-title-updated', (event, title) => {
-    event.preventDefault();
-    updateDocumentWindowTitle(window, title);
-  });
+  documents.set(window, { role, packageName: null });
+  setDocumentWindowPackageName(window, packageName);
+  window.on('page-title-updated', (event) => event.preventDefault());
 };
 
 /** Automatic companion windows must not take focus from the opened document. */

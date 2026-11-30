@@ -58,7 +58,6 @@ import { registerWindowEventHandlers } from './ipc/windowEventHandlers';
 import { registerYoutubeEmbedClientIdentity } from './youtubeEmbedIdentity';
 import { registerLoopbackAudioCapture } from './loopbackAudioCapture';
 import {
-  closeTimelineWindowForMainWindow,
   registerTimelineWindowHandlers,
   setTimelineMainWindowRef,
 } from './timelineWindow';
@@ -117,7 +116,6 @@ let mainWindow: BrowserWindow | null = null;
 
 const registerMainIpcHandlers = (): void => {
   registerWindowEventHandlers({
-    getMainWindow: () => mainWindow,
     onHotkeysUpdated: () => {
       if (!mainWindow || mainWindow.isDestroyed()) {
         return;
@@ -197,7 +195,6 @@ const createWindow = async (): Promise<BrowserWindow> => {
   window.on('closed', () => {
     clearTimeout(preloadReadyTimeout);
     ipcMain.removeListener('preload:ready', handlePreloadReady);
-    closeTimelineWindowForMainWindow(window);
     closePlaylistWindowsForMainWindow(window);
     closePackageSessionWindows(packageSession);
     removePackageSession(packageSession);
@@ -240,7 +237,6 @@ registerAnalysisWindowHandlers();
 registerCodingPanelWindowHandlers();
 registerExportProgressWindowHandlers();
 registerEventDetectionWindowHandlers();
-registerTimelineWindowHandlers();
 registerMainIpcHandlers();
 
 try {
@@ -333,6 +329,7 @@ const timelineCloseProtection = registerTimelineCloseProtection({
   requiresPersistence: (window) =>
     getPackageSessionForWindow(window)?.packagePath != null,
 });
+registerTimelineWindowHandlers(timelineCloseProtection.isPreparedAppQuit);
 
 const routeExternalOpen = async (filePath: string): Promise<void> => {
   const extension = path.extname(filePath).toLowerCase();

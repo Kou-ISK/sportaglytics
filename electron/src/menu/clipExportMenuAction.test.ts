@@ -8,6 +8,7 @@ import {
   registerTimelineWindowHandlers,
 } from '../timelineWindow';
 import {
+  closePackageSessionWindows,
   getPackageSessionForWindow,
   getPackageSessions,
   registerAuxiliaryWindow,
@@ -81,7 +82,14 @@ vi.mock('electron', async () => {
       return { x: 0, y: 0, width: 1280, height: 430 };
     }
     close() {
-      this.emit('close');
+      const event = {
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+      };
+      this.emit('close', event);
+      if (event.defaultPrevented) return;
       this.destroyed = true;
       this.emit('closed');
     }
@@ -118,16 +126,25 @@ const timelineFor = (owner: BrowserWindow): BrowserWindow => {
 
 describe('native clip export routing and Timeline readiness', () => {
   let openHandler: Parameters<typeof ipcMain.handle>[1] | undefined;
+  let closeHandler: Parameters<typeof ipcMain.handle>[1] | undefined;
+  let preparedQuit = false;
   beforeAll(() => {
-    registerTimelineWindowHandlers();
+    registerTimelineWindowHandlers(() => preparedQuit);
     openHandler = vi
       .mocked(ipcMain.handle)
       .mock.calls.find(
         ([channel]) => channel === TIMELINE_WINDOW_CHANNELS.openWindow,
       )?.[1];
+    closeHandler = vi
+      .mocked(ipcMain.handle)
+      .mock.calls.find(
+        ([channel]) => channel === TIMELINE_WINDOW_CHANNELS.closeWindow,
+      )?.[1];
   });
   afterEach(() => {
+    preparedQuit = true;
     for (const window of BrowserWindow.getAllWindows()) window.close();
+    preparedQuit = false;
     for (const session of getPackageSessions()) removePackageSession(session);
     playlistSenders.clear();
     vi.clearAllMocks();
@@ -254,7 +271,14 @@ describe('native clip export routing and Timeline readiness', () => {
     timeline.webContents.emit('did-start-loading');
     await openClipExportFromMenu(owner);
     expect(timeline.webContents.send).toHaveBeenCalledTimes(2);
-    timeline.close();
+    const event = {
+      sender: owner.webContents,
+      senderFrame: owner.webContents.mainFrame,
+    } as Electron.IpcMainInvokeEvent;
+    if (!closeHandler) throw new Error('Missing close handler');
+    await closeHandler(event);
+    expect(owner.isDestroyed()).toBe(false);
+    expect(timeline.isDestroyed()).toBe(true);
     await openClipExportFromMenu(owner);
     const reopened = timelineFor(owner);
     ready(timeline); // A stale sender cannot consume the replacement window's request.
@@ -264,6 +288,46 @@ describe('native clip export routing and Timeline readiness', () => {
     expect(reopened.webContents.send).toHaveBeenCalledExactlyOnceWith(
       'menu-export-clips',
     );
+  });
+
+  it('native Timeline close delegates to only its playback owner and waits for accepted close', async () => {
+    const first = ownerWithPackage('pair-first');
+    const second = ownerWithPackage('pair-second');
+    const session = getPackageSessionForWindow(first);
+    if (!session) throw Error('Missing package session');
+    first.once('closed', () => closePackageSessionWindows(session));
+    const protect = vi.fn((event: Electron.Event) => event.preventDefault());
+    first.on('close', protect);
+    await openTimelineWindow(first, false);
+    await openTimelineWindow(second, false);
+    const timeline = timelineFor(first);
+    const other = timelineFor(second);
+
+    timeline.close();
+    expect(protect).toHaveBeenCalledOnce();
+    expect(timeline.isDestroyed()).toBe(false);
+    expect(first.isDestroyed()).toBe(false);
+    expect(other.isDestroyed()).toBe(false);
+    expect(second.isDestroyed()).toBe(false);
+
+    first.removeListener('close', protect);
+    timeline.close();
+    expect(timeline.isDestroyed()).toBe(true);
+    expect(first.isDestroyed()).toBe(true);
+    expect(other.isDestroyed()).toBe(false);
+    expect(second.isDestroyed()).toBe(false);
+  });
+
+  it('lets native quit close a companion without re-entering the prepared owner', async () => {
+    const owner = ownerWithPackage('quit');
+    const onClose = vi.fn();
+    owner.on('close', onClose);
+    await openTimelineWindow(owner, false);
+    const timeline = timelineFor(owner);
+    preparedQuit = true;
+    timeline.close();
+    expect(timeline.isDestroyed()).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('exports the focused Playlist even without a loaded package', async () => {

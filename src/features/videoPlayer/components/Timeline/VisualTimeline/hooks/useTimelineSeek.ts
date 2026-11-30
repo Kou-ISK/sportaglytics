@@ -16,17 +16,26 @@ export const useTimelineSeek = (
   const gesture = useRef<{
     pointer: number;
     time: number;
+    displayed: number;
     commit: typeof onSeek;
   } | null>(null);
   const outside = useRef<AbortController | null>(null);
+  const previewFrame = useRef<number | null>(null);
+  const finishGesture = useCallback((): void => {
+    outside.current?.abort();
+    if (previewFrame.current !== null) {
+      cancelAnimationFrame(previewFrame.current);
+      previewFrame.current = null;
+    }
+  }, []);
   useEffect(
     () => () => {
-      outside.current?.abort();
+      finishGesture();
       const last = gesture.current;
       gesture.current = null;
       last?.commit(last.time, 'scrub');
     },
-    [],
+    [finishGesture],
   );
   const seek = useCallback(
     (
@@ -38,19 +47,43 @@ export const useTimelineSeek = (
     ): void => {
       event.stopPropagation();
       const time = positionToTime(clientXToContentX(event.clientX));
-      const commit = gesture.current?.commit ?? onSeek;
-      gesture.current =
-        mode === 'preview' ? { pointer: event.pointerId, time, commit } : null;
-      if (mode !== 'preview') outside.current?.abort();
-      commit(time, mode);
+      const current = gesture.current;
+      const commit = current?.commit ?? onSeek;
+      if (mode !== 'preview') {
+        gesture.current = null;
+        finishGesture();
+        commit(time, mode);
+        return;
+      }
+      if (!current) {
+        gesture.current = {
+          pointer: event.pointerId,
+          time,
+          displayed: time,
+          commit,
+        };
+        commit(time, 'preview');
+        return;
+      }
+      current.time = time;
+      if (previewFrame.current !== null || current.displayed === time) return;
+      // High-rate pointer events share one preview before repaint; pointer up
+      // bypasses this queue so the last destination is always exact.
+      previewFrame.current = requestAnimationFrame(() => {
+        previewFrame.current = null;
+        if (gesture.current !== current || current.displayed === current.time)
+          return;
+        current.displayed = current.time;
+        current.commit(current.time, 'preview');
+      });
     },
-    [clientXToContentX, positionToTime, onSeek],
+    [clientXToContentX, positionToTime, onSeek, finishGesture],
   );
   const cancel = (event: { pointerId: number }): void => {
     const last = gesture.current;
     if (!last || last.pointer !== event.pointerId) return;
     gesture.current = null;
-    outside.current?.abort();
+    finishGesture();
     last.commit(last.time, 'scrub');
   };
   return {
@@ -60,7 +93,8 @@ export const useTimelineSeek = (
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch (error) {
-        if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error;
+        if (!(error instanceof DOMException) || error.name !== 'NotFoundError')
+          throw error;
         // The window listeners still own the gesture if there is no active capture.
       }
       const pointerId = event.pointerId;

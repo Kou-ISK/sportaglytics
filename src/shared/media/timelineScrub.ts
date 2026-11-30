@@ -43,10 +43,17 @@ export class TimelineScrub {
         const request = this.pending;
         this.pending = null;
         try {
-          const pts = await this.present(request.time, this.abort.signal, request.final);
+          const pts = await this.present(
+            request.time,
+            this.abort.signal,
+            request.final,
+          );
           if (this.abort.signal.aborted) return;
           // A superseded preview produced no image and cannot advance the coding clock.
-          if (pts === undefined) continue;
+          if (pts === undefined) {
+            if (request.final && !this.pending) this.finish(true);
+            continue;
+          }
           // During a drag the measured frame is the coding clock. The final
           // exact seek anchors to the requested instant in its containing frame.
           if (request.final ? !this.pending : !this.ended)
