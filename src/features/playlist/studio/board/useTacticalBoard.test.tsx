@@ -91,3 +91,79 @@ it('requires a current-frame calibration before recognition and does not silentl
   act(() => result.current.view.editor.onUndo());
   expect(result.current.view.editor.board.time).toBe(0);
 });
+
+const unsettledMedia = () => {
+  const video = document.createElement('video');
+  let ready = false;
+  Object.defineProperties(video, {
+    currentSrc: { value: 'file:///pitch.mp4' },
+    readyState: { get: () => (ready ? 4 : 1) },
+    seeking: { get: () => !ready },
+  });
+  const canvas = document.createElement('canvas');
+  vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/jpeg;base64,frame');
+  vi.mocked(capturePitchFrame).mockImplementation(() => {
+    if (!ready) throw new Error('not yet drawable');
+    return canvas;
+  });
+  return {
+    video,
+    settle: () => {
+      ready = true;
+      video.dispatchEvent(new Event('seeked'));
+    },
+  };
+};
+
+it('enables recognition when the same stopped frame finishes seeking', () => {
+  const media = unsettledMedia();
+  const { result } = renderHook(() =>
+    useTacticalBoard({
+      ...params,
+      documentKey: 'clip',
+      video: () => media.video,
+    }),
+  );
+  act(() => result.current.onOpen());
+  expect(result.current.view.canRecognize).toBe(false);
+  expect(result.current.view.error).toContain('読み込んでいます');
+  act(media.settle);
+  expect(result.current.view.canRecognize).toBe(true);
+  expect(result.current.view.error).toBe('');
+  expect(result.current.view.image).toBe('data:image/jpeg;base64,frame');
+});
+
+it('does not capture a different time while waiting for the original frame', () => {
+  const media = unsettledMedia();
+  const { result } = renderHook(() =>
+    useTacticalBoard({
+      ...params,
+      documentKey: 'clip',
+      video: () => media.video,
+    }),
+  );
+  act(() => result.current.onOpen());
+  media.video.currentTime = 1;
+  act(media.settle);
+  expect(result.current.view.canRecognize).toBe(false);
+  expect(result.current.view.error).toContain('手動で編集');
+});
+
+it('cancels a pending frame on clip change without reopening the board', () => {
+  const media = unsettledMedia();
+  const { result, rerender } = renderHook(
+    ({ key }) =>
+      useTacticalBoard({
+        ...params,
+        documentKey: key,
+        video: () => media.video,
+      }),
+    { initialProps: { key: 'first' } },
+  );
+  vi.mocked(capturePitchFrame).mockClear();
+  act(() => result.current.onOpen());
+  rerender({ key: 'second' });
+  act(media.settle);
+  expect(result.current.view.open).toBe(false);
+  expect(vi.mocked(capturePitchFrame)).toHaveBeenCalledTimes(1);
+});
