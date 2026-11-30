@@ -19,3 +19,17 @@ it('does not assign the tag clock to a request superseded before drawing its ima
   expect(confirm.mock.calls).toEqual([[8.51]]);
   expect(present.mock.calls.map((call) => call[2])).toEqual([false, true]);
 });
+
+it('finishes an unproved final request without advancing the coding clock', async () => {
+  const confirm = vi.fn(),
+    finish = vi.fn();
+  const scrub = new TimelineScrub(
+    'timeline',
+    async () => undefined,
+    confirm,
+    finish,
+  );
+  scrub.request(24, true);
+  await vi.waitFor(() => expect(finish).toHaveBeenCalledExactlyOnceWith(true));
+  expect(confirm).not.toHaveBeenCalled();
+});
