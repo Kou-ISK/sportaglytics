@@ -1,6 +1,7 @@
+import MoreHoriz from '@mui/icons-material/MoreHoriz';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, TextField } from '@mui/material';
+import { Button, IconButton, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, TextField } from '@mui/material';
 import { PlaylistSlideEditor } from './PlaylistSlideEditor';
 import type { SlidePlacement } from '../../../shared/playlist/editPlaylistSlide';
 import type { PlaylistSlide, PlaylistItem, PlaylistRow } from '../../../types/playlist/core';
@@ -11,6 +12,7 @@ export interface OrganizerActions {
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   reposition: (id: string, delta: 1 | -1) => void;
+  placeRow: (id: string, target: string, after: boolean) => void;
   moveClips: (ids: string[], rowId: string) => void;
   play: (ids: string[]) => void;
   export: (ids: string[]) => void;
@@ -46,8 +48,8 @@ export const OrganizerRowControls = ({ row, index, rowCount, items, selection, a
   const [renaming, setRenaming] = useState(false);
   const run = (action: () => void): void => { setAnchor(null); action(); };
   return <>
-    <Button size="small" aria-label={row.name + ' の行操作'} aria-haspopup="menu"
-      onClick={(event) => setAnchor(event.currentTarget)}>行操作</Button>
+    <IconButton size="small" title="行操作" aria-label={row.name + ' の行操作'} aria-haspopup="menu"
+      onClick={(event) => setAnchor(event.currentTarget)}><MoreHoriz fontSize="small" /></IconButton>
     <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
       <MenuItem onClick={() => run(() => setRenaming(true))}>行名を変更</MenuItem>
       <MenuItem disabled={index === 0} onClick={() => run(() => actions.reposition(row.id, -1))}>行を上へ</MenuItem>

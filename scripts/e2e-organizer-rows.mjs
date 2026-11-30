@@ -109,6 +109,14 @@ export async function exerciseOrganizerRows({ app, main, dir, output, clickExpor
   await page.keyboard.press(primaryModifier + '+z');
   await row('A').getByTestId('organizer-clip-A1').waitFor();
   await command('B', '行を上へ');
+  await page.keyboard.press(primaryModifier + '+z');
+  const rowOrder = () => page.locator('[data-testid^="organizer-row-"]').evaluateAll(
+    elements => elements.map(el => el.dataset.testid));
+  assert.deepEqual(await rowOrder(), ['organizer-row-A', 'organizer-row-B']);
+  const geometry = await row('A').boundingBox();
+  assert.ok(geometry && geometry.height >= 32 && geometry.height <= 40, 'compact row');
+  await page.getByTestId('organizer-grip-B').dragTo(row('A'), { targetPosition: { x: 60, y: 5 } });
+  assert.deepEqual(await rowOrder(), ['organizer-row-B', 'organizer-row-A']);
   await page.keyboard.press(primaryModifier + '+s');
   await waitForSave((saved) => saved.rows[0]?.id === 'B');
   await close(page);
