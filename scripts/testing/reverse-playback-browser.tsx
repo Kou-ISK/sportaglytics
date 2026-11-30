@@ -109,6 +109,12 @@ function Playlist(): React.ReactElement {
   const primary = useRef<HTMLVideoElement>(null),
     secondary = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(2);
+  const plain = new URL(location.href).searchParams.has('plain');
+  const publications = useRef<number[]>([]);
+  const publish = useCallback((value: React.SetStateAction<number>) => {
+    if (typeof value === 'number') publications.current.push(value);
+    setTime(value);
+  }, []);
   const [playing, setPlaying] = useState(false);
   const [index, setIndex] = useState(0);
   const [frozen, setFrozen] = useState(false);
@@ -125,11 +131,11 @@ function Playlist(): React.ReactElement {
     autoAdvance: false,
     loopPlaylist: false,
     viewMode: 'dual',
-    currentVideoSource: `${location.origin}/sample.stpkg/one`,
-    currentVideoSource2: `${location.origin}/sample.stpkg/two`,
+    currentVideoSource: plain ? source : `${location.origin}/sample.stpkg/one`,
+    currentVideoSource2: plain ? source + '?angle=2' : `${location.origin}/sample.stpkg/two`,
     videoRef: primary,
     videoRef2: secondary,
-    setCurrentTime: setTime,
+    setCurrentTime: publish,
     setDuration: noop,
     volume: 0,
     isMuted: true,
@@ -160,6 +166,10 @@ function Playlist(): React.ReactElement {
   latest = {
     reverse,
     time,
+    scrub: playback.handleScrub,
+    scrubbing: playback.scrubbing,
+    error: playback.mediaTimeline.error,
+    publications: publications.current,
     seek: (t: number) => playback.handleSeek(new Event('test-seek'), t),
     state: () =>
       [primary.current!, secondary.current!].map((v) => ({

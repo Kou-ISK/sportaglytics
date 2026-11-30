@@ -1,0 +1,108 @@
+import plistlib
+import runpy
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import zlib
+
+subject = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'inspect-sportscode-window.py'))
+inspect_window, Unsupported = subject['inspect_window'], subject['Unsupported']
+uid = plistlib.UID
+PAYLOAD = '973rbp[ag'
+SCRIPT = '$s = BUTTON NAME "anchor"\nSHOW $s'
+
+
+def plist(top, objects):
+    return plistlib.dumps({'$top': top, '$archiver': 'NSKeyedArchiver', '$version': 100000,
+                           '$objects': objects}, fmt=plistlib.FMT_BINARY)
+
+
+def fixture(*, zipped=False, mutate=None, wrap=None, suffix=b''):
+    # Archive indexes and script IDs intentionally differ. The second button
+    # is linked by object reference even though it has no script identifier.
+    top = {'m_codeButtons': uid(1), 'm_codeButtonLinks': uid(2)}
+    objects = ['$null', {'NS.objects': [uid(3), uid(4)]}, {'NS.objects': [uid(5)]},
+               {'m_primaryName': uid(6), 'm_identifier': uid(7), 'm_codeButtonType': 0},
+               {'m_primaryName': uid(6), 'm_scriptData': uid(8), 'm_codeButtonType': 2},
+               {'m_fromButton': uid(3), 'm_toButton': uid(4), 'm_type': uid(9)},
+               'Same name', 'anchor', {'script_code': uid(10)}, 2, SCRIPT]
+    if mutate:
+        mutate(objects)
+    inner = plist(top, objects)
+    wrapper = {'root': uid(1)}
+    outer = ['$null', {PAYLOAD: uid(2), "a8p73;'mfv;": False},
+             (zlib.compress(inner) if zipped else inner) + suffix]
+    if wrap:
+        wrap(outer)
+    return plist(wrapper, outer)
+
+
+class InspectorTest(unittest.TestCase):
+    def test_uncompressed_and_compressed_keep_identity_and_source(self):
+        result = inspect_window(fixture())
+        self.assertEqual(result, inspect_window(fixture(zipped=True)))
+        self.assertEqual(result['mode'], 'inspection-only')
+        a, b = result['buttons']
+        self.assertEqual(a['name'], b['name'])
+        self.assertNotEqual(a['objectKey'], b['objectKey'])
+        self.assertEqual(a['scriptIdentifier'], 'anchor')
+        self.assertNotIn('scriptIdentifier', b)
+        self.assertEqual(b['scriptSource'], SCRIPT)
+        self.assertEqual(result['links'], [{'fromObjectKey': a['objectKey'],
+                                            'toObjectKey': b['objectKey'], 'kindCode': 2}])
+        self.assertEqual(result['issues'], [])
+
+    def test_script_is_always_inert(self):
+        source = 'arbitrary(unknown)\nRENAME "rewrite"'
+        result = inspect_window(fixture(mutate=lambda o: o.__setitem__(10, source)))
+        self.assertEqual(result['buttons'][1]['scriptSource'], source)
+        self.assertEqual(result['buttons'][1]['name'], 'Same name')
+
+    def test_reference_matches_archive_id_not_button_display(self):
+        source = '\n'.join(['$n = button name "anchor"', '$n = #"anchor"', '$n = @"anchor"',
+                             '$n = button name "Same name"', 'SHOW $n'])
+        result = inspect_window(fixture(mutate=lambda o: o.__setitem__(10, source)))
+        refs = result['literalNameReferenceLines']
+        self.assertEqual([(r['line'], r['match']) for r in refs],
+                         [(1, 'unique-exact-id'), (2, 'unique-exact-id'), (4, 'no-exact-id')])
+        self.assertEqual(refs[0]['targetObjectKey'], result['buttons'][0]['objectKey'])
+        self.assertNotIn('targetObjectKey', refs[2])
+
+    def test_duplicate_script_id_and_missing_endpoint_remain_visible(self):
+        def change(o):
+            o[4]['m_identifier'] = uid(7)
+            o[5]['m_toButton'] = uid(8)
+        result = inspect_window(fixture(mutate=change))
+        self.assertEqual([i['code'] for i in result['issues']], ['duplicate-script-id', 'unresolved-link'])
+        self.assertEqual(result['literalNameReferenceLines'][0]['match'], 'multiple-exact-ids')
+        self.assertNotIn('targetObjectKey', result['literalNameReferenceLines'][0])
+        self.assertEqual(len(result['buttons']), 2)
+        self.assertEqual(len(result['links']), 1)
+
+    def test_unknown_envelope_and_null_or_out_of_range_refs_rejected(self):
+        cases = [fixture(wrap=lambda o: o[1].update({"a8p73;'mfv;": True})),
+                 fixture(mutate=lambda o: o[4].update(m_primaryName=uid(99))),
+                 fixture(mutate=lambda o: o[3].update(m_primaryName=uid(0))),
+                 fixture(mutate=lambda o: o[1]['NS.objects'].append(uid(3)))]
+        for case in cases:
+            with self.assertRaises(Unsupported):
+                inspect_window(case)
+
+    def test_truncated_and_trailing_streams_rejected(self):
+        with self.assertRaises(Unsupported):
+            inspect_window(fixture(zipped=True, suffix=b'extra'))
+        with self.assertRaises(Unsupported):
+            inspect_window(fixture(zipped=True, wrap=lambda o: o.__setitem__(2, o[2][:-4])))
+
+    def test_budget_is_applied_during_inflation(self):
+        with patch.dict(inspect_window.__globals__, INNER_LIMIT=60):
+            with self.assertRaises(Unsupported):
+                inspect_window(fixture(zipped=True))
+
+    def test_unsupported_input(self):
+        with self.assertRaises(Unsupported):
+            inspect_window(b'not a plist')
+
+
+if __name__ == '__main__':
+    unittest.main()
