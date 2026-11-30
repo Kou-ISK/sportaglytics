@@ -139,6 +139,8 @@ export const usePlaylistExport = ({
       const clips = buildPlaylistExportClips({
         slideFrames,
         sourceItems,
+        playlistItems: items,
+        rows,
         includeEffects: content.includeEffects,
         itemAnnotations,
         minFreezeDuration,

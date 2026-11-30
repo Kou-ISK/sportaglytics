@@ -31,7 +31,7 @@
 
 直前の公開版は v0.18.2 です。未配布の v0.18.3 の再生修正を含む main を基点に、[プレイリストの行](https://github.com/Kou-ISK/sportaglytics/pull/356)、[シーク](https://github.com/Kou-ISK/sportaglytics/pull/357)、[Sportscodeコードウィンドウの読み取り専用検査](https://github.com/Kou-ISK/sportaglytics/pull/354) を限定して配布します（ARCH-EX-035）。読み取り専用検査を追加するため、互換性を保つマイナー版とします。既存の文書形式を変えません。
 
-同一の署名済み arm64 DMG で、Organizerの行移動・保存再読込、連続シーク・クリップ切替、読み取り専用検査を確認します。書き出した映像の行名については別途実機の比較結果を確認し、未確認の仕様を互換とみなしません。通常CIと既存の署名・公証・公開照合を維持します。新しいWindows版は本リリースに含めません。
+同一の署名済み arm64 DMG で、Organizerの行移動・保存再読込、連続シーク・クリップ切替、読み取り専用検査を確認します。Organizerの書き出し行名は[Hudl公式実演](https://www.youtube.com/watch?v=uXgvNkYJJ7M&t=146s)の映像プレビューと書き出し設定に基づきます。合成素材のSportaglytics出力で表示と実MP4を照合し、Sportscode実機の出力との直接比較は未検証と明記します。通常CIと既存の署名・公証・公開照合を維持します。新しいWindows版は本リリースに含めません。
 
 ## 0.18.3 の版準備（単独配布なし）
 

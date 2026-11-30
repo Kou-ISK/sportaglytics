@@ -43,3 +43,15 @@ it('requires a source for media and bounded frames for source-free exports', () 
     { ...payload.clips[0], organizerRow: { id: 'theme-a', name: 'Theme' } },
   ] })).toBe(true);
 });
+
+it('validates a distinct optional overlay title without changing the original action name', () => {
+  const withTitle = (overlayActionName: unknown) => ({
+    ...payload,
+    clips: [{ ...payload.clips[0], overlayActionName }],
+  });
+  expect(isExportClipsPayload(withTitle('Organizer Review'))).toBe(true);
+  expect(isExportClipsPayload(withTitle(undefined))).toBe(true);
+  for (const invalid of ['', '   ', 10, null, { name: 'Review' }]) {
+    expect(isExportClipsPayload(withTitle(invalid))).toBe(false);
+  }
+});
