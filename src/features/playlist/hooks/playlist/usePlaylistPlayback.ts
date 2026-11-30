@@ -1,6 +1,6 @@
 import { useSlideClock } from './useSlideClock';
 import { TimelineScrub } from '../../../../shared/media/timelineScrub';
-import { waitForVideoPresentation } from '../../../../shared/media/waitForVideoPresentation';
+import { issueVideoPresentationSeek, waitForVideoPresentation } from '../../../../shared/media/waitForVideoPresentation';
 import type { VideoPresentationTarget } from '../../../../shared/media/waitForVideoPresentation';
 import { formatSource } from '../../../../shared/media/videoSource';
 import { usePlaylistMediaTimeline } from '../../media/usePlaylistMediaTimeline';
@@ -219,7 +219,11 @@ export const usePlaylistPlayback = (params: UsePlaylistPlaybackParams) => {
         if (!mediaTimeline.seek(time, false))
           targets.forEach(({ video, time }) => {
             video.pause();
-            video.currentTime = time;
+            // Preserve an already-proven paused image on preview → release.
+            // The presentation waiter re-seeks if that clock has no image proof.
+            if (Math.abs(video.currentTime - time) > 0.000001) {
+              issueVideoPresentationSeek(video, () => { video.currentTime = time; });
+            }
           });
       },
       exact,

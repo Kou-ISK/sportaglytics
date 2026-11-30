@@ -104,6 +104,30 @@ describe('usePlaylistPlaybackEffects', () => {
 });
 // @vitest-environment jsdom
 
+it('keeps a newer seek across late metadata and reuses the decoder between same-file excerpts', () => {
+  const video = document.createElement('video');
+  const load = vi.spyOn(video, 'load').mockImplementation(() => undefined);
+  vi.spyOn(video, 'pause').mockImplementation(() => undefined);
+  const props = {
+    currentItem: item, currentVideoSource: item.videoSource!, currentVideoSource2: null,
+    isFrozen: false, setIsFrozen: vi.fn(), setDuration: vi.fn(), setCurrentTime: vi.fn(),
+    minFreezeDuration: .2, defaultFreezeDuration: 2, annotationTimeTolerance: .05,
+    freezeRetriggerGuard: .5, videoRef: { current: video }, videoRef2: { current: null },
+    isPlaying: false, viewMode: 'angle1' as const, volume: 1, isMuted: false,
+    lastFreezeTimestampRef: { current: null }, triggerFreezeFrame: vi.fn(), handleItemEnd: vi.fn(),
+  };
+  const { rerender } = renderHook(usePlaylistPlaybackEffects, { initialProps: props });
+  expect(video.currentTime).toBe(12);
+  video.currentTime = 15;
+  video.dispatchEvent(new Event('loadedmetadata'));
+  expect(video.currentTime).toBe(15);
+  rerender({ ...props, currentItem: { ...item, id: 'second', startTime: 30, endTime: 40 } });
+  expect(video.currentTime).toBe(30);
+  expect(load).toHaveBeenCalledTimes(1);
+  rerender({ ...props, currentVideoSource: '/tmp/another.mp4' });
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 it('uses angle 2 for clock, end and audio, and preserves time across preview switches', () => {
   vi.stubGlobal(
     'requestAnimationFrame',
