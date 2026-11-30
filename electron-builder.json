@@ -11,6 +11,7 @@
     "!node_modules/**/*",
     "!build/llama/**/*"
   ],
+  "asarUnpack": ["build/electron/src/sportscodeWindow/*.js"],
   "extraResources": [
     {
       "from": "LICENSE",

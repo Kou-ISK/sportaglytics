@@ -9,6 +9,7 @@ const scenarios = [
   'package-safety',
   'timeline-close',
   'sportscode-import',
+  'sportscode-window-inspection',
   'legacy-external',
   'live-capture',
   'capture-reopen',

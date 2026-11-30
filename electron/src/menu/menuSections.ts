@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron';
+import { openSportscodeInspection } from '../sportscodeWindow/openInspection';
 import { openLiveCaptureWindow } from '../liveCapture/captureWindow';
 import { EVENT_DETECTION_CHANNELS } from '../../../src/types/ipc/eventDetection';
 import {
@@ -91,6 +92,13 @@ export const buildFileMenuItems = (): Electron.MenuItemConstructorOptions[] => [
         accelerator: 'CmdOrCtrl+Option+O',
         click: () => {
           sendCodeWindowCommand('menu-open-code-window-file');
+        },
+      },
+      {
+        id: 'inspect-sportscode-window',
+        label: 'Sportscode コードウィンドウを検査…',
+        click: () => {
+          void openSportscodeInspection();
         },
       },
       {
