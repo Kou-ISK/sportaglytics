@@ -108,11 +108,8 @@ export const TimelineFooter = ({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          border: 1,
-          borderColor: 'divider',
-          borderRadius: 1,
-          overflow: 'hidden',
-          bgcolor: 'background.default',
+          gap: 0.25,
+          color: 'text.secondary',
         }}
       >
         <Tooltip title="タイムラインを縮小">

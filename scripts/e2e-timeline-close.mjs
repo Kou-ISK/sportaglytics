@@ -58,6 +58,7 @@ const makePackage = async (name) => {
     path.join(folder, '.metadata/config.json'),
     JSON.stringify({
       packageFormatVersion: 1,
+      packageName: `試合 ${name}`,
       team1Name: 'Coral',
       team2Name: 'Falcon',
       primaryAngleId: 'main',
@@ -81,7 +82,11 @@ const makePackage = async (name) => {
       ],
     }),
   );
-  return { folder, timeline: path.join(folder, 'timeline.json') };
+  return {
+    folder,
+    packageName: `試合 ${name}`,
+    timeline: path.join(folder, 'timeline.json'),
+  };
 };
 const poll = async (predicate, message) => {
   for (let attempt = 0; attempt < 300; attempt++) {
@@ -143,8 +148,21 @@ const openPackage = async (fixture, existingMain) => {
   }
   const handle = await app.browserWindow(main);
   const id = await handle.evaluate((window) => window.id);
-  await handle.dispose();
-  return { main, timeline, id };
+  const companion = await app.browserWindow(timeline);
+  const timelineId = await companion.evaluate((window) => window.id);
+  await Promise.all([handle.dispose(), companion.dispose()]);
+  await poll(
+    async () =>
+      await app.evaluate(
+        ({ BrowserWindow }, { id, timelineId, name }) =>
+          [id, timelineId].every(
+            (entry) => BrowserWindow.fromId(entry)?.getTitle() === name,
+          ),
+        { id, timelineId, name: fixture.packageName },
+      ),
+    'Both native titles must match the package metadata name exactly',
+  );
+  return { main, timeline, id, timelineId };
 };
 const observeMemo = async (
   timeline,
@@ -445,6 +463,7 @@ try {
     await main.clock.runFor(waitMs);
     const evidencePath = await requestClose({
       ...opened,
+      id: waitMs === 0 ? opened.timelineId : opened.id,
       fixture,
       acknowledgedAt,
     });
@@ -464,6 +483,7 @@ try {
     await verifyFreshProcess(fixture, expected);
     results.push({
       case: 'short-debounce-close',
+      nativeCloseSource: waitMs === 0 ? 'timeline' : 'playback',
       rendererElapsedMs: waitMs,
       ...evidence,
       freshProcess: true,
@@ -560,17 +580,18 @@ try {
   await installFaultBoundary([failed]);
   await setFault(failed, { fail: true });
   await observeMemo(opened.timeline, 'Unsaved synthetic memo');
-  await requestClose({ ...opened, fixture: failed });
+  await requestClose({ ...opened, id: opened.timelineId, fixture: failed });
   await poll(
     async () => (await app.evaluate(() => globalThis.closeTestDialogs)) === 1,
     'Save failure did not cancel close with a visible error',
   );
   assert.equal(opened.main.isClosed(), false);
+  assert.equal(opened.timeline.isClosed(), false);
   assert.equal(await readMemo(failed), base.instances[0].memo);
   await setFault(failed, { fail: false });
   const retryMemo = 'Edited after cancelled close';
   await observeMemo(opened.timeline, retryMemo);
-  await requestClose({ ...opened, fixture: failed });
+  await requestClose({ ...opened, id: opened.timelineId, fixture: failed });
   await finishWindowClose(opened, failed, retryMemo);
   assert.equal(await readMemo(failed), retryMemo);
   await verifyFreshProcess(failed, retryMemo);
@@ -585,25 +606,37 @@ try {
   const a = await openPackage(first, main);
   const b = await openPackage(second);
   await installFaultBoundary([first, second]);
+  await observeMemo(a.timeline, 'Close only one package');
+  await requestClose({ ...a, id: a.timelineId, fixture: first });
+  await poll(
+    () => a.main.isClosed() && a.timeline.isClosed(),
+    'Closing Timeline must close its own video window',
+  );
+  assert.equal(b.main.isClosed(), false);
+  assert.equal(b.timeline.isClosed(), false);
+  assert.equal(await readMemo(first), 'Close only one package');
+  results.push({ case: 'timeline-native-close-isolates-other-package' });
+  const reopenedA = await openPackage(first);
+
   await setFault(second, { fail: true });
-  await observeMemo(a.timeline, 'First pending quit');
+  await observeMemo(reopenedA.timeline, 'First pending quit');
   await observeMemo(b.timeline, 'Second pending quit');
-  await requestClose({ ...a, fixture: first, quit: true });
+  await requestClose({ ...reopenedA, fixture: first, quit: true });
   await poll(
     async () => (await app.evaluate(() => globalThis.closeTestDialogs)) === 1,
     'Failed multi-window quit was not cancelled',
   );
   assert.equal(
-    a.main.isClosed(),
+    reopenedA.main.isClosed(),
     false,
     'No prepared owner may close when another owner fails',
   );
   assert.equal(b.main.isClosed(), false);
   assert.equal(await readMemo(second), base.instances[0].memo);
   await setFault(second, { fail: false });
-  await observeMemo(a.timeline, 'First edited after quit cancelled');
+  await observeMemo(reopenedA.timeline, 'First edited after quit cancelled');
   await observeMemo(b.timeline, 'Second edited after quit cancelled');
-  await requestClose({ ...a, fixture: first, quit: true });
+  await requestClose({ ...reopenedA, fixture: first, quit: true });
   await waitExited(app);
   app = null;
   assert.equal(await readMemo(first), 'First edited after quit cancelled');

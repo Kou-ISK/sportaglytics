@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PointerEvent } from 'react';
 import { useTimelineSeek } from './useTimelineSeek';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 it('keeps one gesture callback through rerender, movement, release and cancellation', () => {
   const target = document.createElement('div');
@@ -33,6 +36,7 @@ it('keeps one gesture callback through rerender, movement, release and cancellat
     act(() => hook.result.current.onPointerDown(event));
     hook.rerender(second);
     act(() => hook.result.current.onPointerMove({ ...event, clientX: 30 }));
+    act(() => vi.advanceTimersToNextFrame());
     if (end === 'unmount') hook.unmount();
     else {
       act(() => hook.result.current[end](event));
@@ -49,7 +53,9 @@ it('keeps one gesture callback through rerender, movement, release and cancellat
 
 it('follows the owned pointer outside the bar when capture is unavailable, and commits once', () => {
   const target = document.createElement('div');
-  target.setPointerCapture = () => { throw new DOMException('Inactive pointer', 'NotFoundError'); };
+  target.setPointerCapture = () => {
+    throw new DOMException('Inactive pointer', 'NotFoundError');
+  };
   target.hasPointerCapture = () => false;
   target.releasePointerCapture = vi.fn();
   const commit = vi.fn();
@@ -77,6 +83,7 @@ it('follows the owned pointer outside the bar when capture is unavailable, and c
   act(() => {
     send('pointermove', 9, 100);
     send('pointermove', 7, 40);
+    vi.advanceTimersToNextFrame();
     send('pointerup', 7, 20);
     send('pointerup', 7, 80);
   });
@@ -86,4 +93,51 @@ it('follows the owned pointer outside the bar when capture is unavailable, and c
     [2, 'scrub'],
   ]);
   hook.unmount();
+});
+
+it('coalesces high-rate previews, skips unchanged frames and commits exact pointer up immediately', () => {
+  const target = document.createElement('div');
+  target.setPointerCapture = vi.fn();
+  target.hasPointerCapture = () => true;
+  target.releasePointerCapture = vi.fn();
+  const event = {
+    pointerId: 1,
+    button: 0,
+    clientX: 10,
+    currentTarget: target,
+    stopPropagation: vi.fn(),
+    preventDefault: vi.fn(),
+  } as unknown as PointerEvent<HTMLElement>;
+  const commit = vi.fn();
+  const hook = renderHook(() =>
+    useTimelineSeek(
+      (x) => x,
+      (x) => x,
+      commit,
+    ),
+  );
+  act(() => {
+    hook.result.current.onPointerDown(event);
+    for (let x = 11; x <= 70; x++) {
+      hook.result.current.onPointerMove({ ...event, clientX: x });
+    }
+  });
+  expect(commit.mock.calls).toEqual([[10, 'preview']]);
+  act(() => vi.advanceTimersToNextFrame());
+  expect(commit.mock.calls).toEqual([
+    [10, 'preview'],
+    [70, 'preview'],
+  ]);
+  act(() => {
+    hook.result.current.onPointerMove({ ...event, clientX: 70 });
+    vi.advanceTimersToNextFrame();
+    hook.result.current.onPointerMove({ ...event, clientX: 75 });
+    hook.result.current.onPointerUp({ ...event, clientX: 80 });
+    vi.advanceTimersToNextFrame();
+  });
+  expect(commit.mock.calls).toEqual([
+    [10, 'preview'],
+    [70, 'preview'],
+    [80, 'scrub'],
+  ]);
 });

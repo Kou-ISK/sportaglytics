@@ -1,4 +1,5 @@
 import {
+  getDocumentWindowPackageName,
   presentDocumentWindow,
   registerDocumentWindowTitle,
 } from './documentWindowPresentation';
@@ -37,6 +38,8 @@ interface TimelineSessionState {
 
 const states = new Map<string, TimelineSessionState>();
 let defaultMainWindow: BrowserWindow | null = null;
+let isPreparedAppQuit = (): boolean => false;
+const tearingDown = new WeakSet<BrowserWindow>();
 
 const TIMELINE_URL = getRendererUrl('/timeline');
 
@@ -47,7 +50,7 @@ export const setTimelineMainWindowRef = (window: BrowserWindow): void => {
 
 const getSession = (window?: BrowserWindow | null): PackageSession | null => {
   const target = window ?? defaultMainWindow;
-  if (!target) return null;
+  if (!target || target.isDestroyed()) return null;
   return getPackageSessionForWindow(target) ?? createPackageSession(target);
 };
 
@@ -112,7 +115,11 @@ export const openTimelineWindow = async (
       webSecurity: true,
     },
   });
-  registerDocumentWindowTitle(timelineWindow, 'タイムライン');
+  registerDocumentWindowTitle(
+    timelineWindow,
+    'タイムライン',
+    getDocumentWindowPackageName(session.mainWindow),
+  );
   timelineWindow.once('ready-to-show', () =>
     presentDocumentWindow(timelineWindow, activate),
   );
@@ -124,7 +131,19 @@ export const openTimelineWindow = async (
     state.clipExportReady = false;
   });
   timelineWindow.loadURL(TIMELINE_URL);
-  timelineWindow.on('close', () => {
+  timelineWindow.on('close', (event) => {
+    if (
+      session.packagePath &&
+      !session.mainWindow.isDestroyed() &&
+      !tearingDown.has(timelineWindow) &&
+      !isPreparedAppQuit()
+    ) {
+      // The playback owner already coordinates renderer save and native/cache drain.
+      // Keep Timeline open if that protected close is prevented or fails.
+      event.preventDefault();
+      session.mainWindow.close();
+      return;
+    }
     if (!timelineWindow.isDestroyed()) {
       state.lastBounds = timelineWindow.getBounds();
     }
@@ -172,18 +191,20 @@ export const requestTimelineClipExport = async (
   deliverClipExportRequest(state);
 };
 
-export const closeTimelineWindow = (): void => {
-  for (const state of states.values()) state.timelineWindow?.close();
+const closeCompanion = (window: BrowserWindow | null): void => {
+  if (!window || window.isDestroyed()) return;
+  tearingDown.add(window);
+  try {
+    window.close();
+  } finally {
+    tearingDown.delete(window);
+  }
 };
 
-export const closeTimelineWindowForMainWindow = (
-  window: BrowserWindow,
+export const registerTimelineWindowHandlers = (
+  preparedAppQuit: () => boolean = () => false,
 ): void => {
-  const session = getSession(window);
-  if (session) getState(session).timelineWindow?.close();
-};
-
-export const registerTimelineWindowHandlers = (): void => {
+  isPreparedAppQuit = preparedAppQuit;
   ipcMain.handle(
     TIMELINE_WINDOW_CHANNELS.openWindow,
     async (event, options: unknown) => {
@@ -208,7 +229,12 @@ export const registerTimelineWindowHandlers = (): void => {
     ) {
       throw new Error('Invalid timeline window close sender');
     }
-    state.timelineWindow?.close();
+    if (isEventFromWindow(event, session.mainWindow)) {
+      // The owner can unload the package and return to the launcher.
+      closeCompanion(state.timelineWindow);
+    } else {
+      state.timelineWindow?.close();
+    }
   });
 
   ipcMain.handle(TIMELINE_WINDOW_CHANNELS.isWindowOpen, (event) => {

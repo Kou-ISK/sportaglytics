@@ -89,6 +89,7 @@ export const TimelineAxis = ({
               whiteSpace: 'nowrap',
               color: 'text.secondary',
               fontSize: '0.6875rem',
+              fontVariantNumeric: 'tabular-nums',
               userSelect: 'none',
             }}
           >
