@@ -13,6 +13,12 @@ import {
 import { projectPitchDetections } from './pitchRecognition';
 import { exportTacticalBoardPng } from './boardExportGateway';
 
+const FRAME_UNAVAILABLE =
+  '映像を読み込めませんでした。戦術盤は手動で編集できます。';
+const FRAME_LOADING = '停止位置の映像を読み込んでいます。';
+const FRAME_WAIT_MS = 3000;
+const MEDIA_TIME_EPSILON = 0.001;
+
 interface BoardSession {
   key: string;
   frame: HTMLCanvasElement | null;
@@ -36,6 +42,7 @@ export const useTacticalBoard = (params: {
   const [error, setError] = useState('');
   const [candidates, setCandidates] = useState<TacticalMarker[] | null>(null);
   const operation = useRef<AbortController | null>(null);
+  const waitForFrame = useRef<AbortController | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const editor = useTacticalBoardEditor({
     widthMeters: 70,
@@ -47,6 +54,7 @@ export const useTacticalBoard = (params: {
   useEffect(
     () => () => {
       operation.current?.abort();
+      waitForFrame.current?.abort();
     },
     [params.documentKey],
   );
@@ -65,6 +73,7 @@ export const useTacticalBoard = (params: {
   );
   const close = (): void => {
     operation.current?.abort();
+    waitForFrame.current?.abort();
     setSession(null);
     setBusy(false);
   };
@@ -72,17 +81,79 @@ export const useTacticalBoard = (params: {
     onOpen: () => {
       if (!params.enabled) return;
       operation.current?.abort();
+      waitForFrame.current?.abort();
       setBusy(false);
       setCandidates(null);
       setError('');
       const time = Math.max(0, params.time - params.clipStart);
-      let frame: HTMLCanvasElement | null = null,
-        image = '';
+      const video = params.video();
+      const begin: BoardSession = {
+        key: params.documentKey,
+        time,
+        frame: null,
+        image: '',
+      };
+      const capture = (): BoardSession => {
+        const frame = capturePitchFrame(video);
+        return { ...begin, frame, image: frame.toDataURL('image/jpeg', 0.8) };
+      };
+      let initial = begin;
       try {
-        frame = capturePitchFrame(params.video());
-        image = frame.toDataURL('image/jpeg', 0.8);
+        initial = capture();
       } catch {
-        setError('映像を読み込めませんでした。戦術盤は手動で編集できます。');
+        if (
+          video?.currentSrc &&
+          video.paused &&
+          !video.error &&
+          (video.seeking || video.readyState < 2)
+        ) {
+          const controller = new AbortController();
+          waitForFrame.current = controller;
+          const source = video.currentSrc;
+          const mediaTime = video.currentTime;
+          const fail = (): void => {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            setError(FRAME_UNAVAILABLE);
+          };
+          const finish = (): void => {
+            if (controller.signal.aborted) return;
+            if (
+              params.video() !== video ||
+              video.currentSrc !== source ||
+              !video.paused ||
+              Math.abs(video.currentTime - mediaTime) > MEDIA_TIME_EPSILON
+            ) {
+              fail();
+              return;
+            }
+            if (video.seeking || video.readyState < 2) return;
+            try {
+              const recovered = capture();
+              controller.abort();
+              setSession((current) =>
+                current === begin ? recovered : current,
+              );
+              setError('');
+            } catch {
+              fail();
+            }
+          };
+          const options = { signal: controller.signal };
+          const timeout = setTimeout(fail, FRAME_WAIT_MS);
+          controller.signal.addEventListener(
+            'abort',
+            () => clearTimeout(timeout),
+            { once: true },
+          );
+          for (const event of ['seeked', 'loadeddata', 'canplay'])
+            video.addEventListener(event, finish, options);
+          for (const event of ['emptied', 'error', 'play'])
+            video.addEventListener(event, fail, options);
+          setError(FRAME_LOADING);
+        } else {
+          setError(FRAME_UNAVAILABLE);
+        }
       }
       editor.reset(
         params.saved ?? {
@@ -93,7 +164,7 @@ export const useTacticalBoard = (params: {
           arrows: [],
         },
       );
-      setSession({ key: params.documentKey, frame, image, time });
+      setSession(initial);
     },
     view: {
       open,

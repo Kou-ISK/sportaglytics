@@ -102,7 +102,43 @@ try {
   await page.getByRole('button', { name: '4点で較正' }).click();
   await page.getByRole('button', { name: '22m〜中央', exact: true }).click();
   await page.getByRole('button', { name: '較正を保存', exact: true }).click();
-  await page.getByRole('button', { name: '戦術盤を開く' }).click();
+  // Exercise a real pending seek on the same paused preview when the
+  // board opens. The dialog must recover without closing or recalibration.
+  const openBoard = page.getByRole('button', { name: '戦術盤を開く' });
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('video')].some(
+      (v) => v.currentSrc && v.readyState >= 2 && v.paused,
+    ),
+  );
+  await openBoard.evaluate((button) => {
+    button.addEventListener(
+      'click',
+      () => {
+        const video = [...document.querySelectorAll('video')].find(
+          (v) => v.currentSrc && v.readyState >= 2 && v.paused,
+        );
+        if (!video) return;
+        // Keep the target within the existing calibration tolerance.
+        video.currentTime = Math.min(
+          video.currentTime + 0.05,
+          video.duration - 0.05,
+        );
+        button.ownerDocument.documentElement.dataset.boardSeekStarted = String(
+          video.seeking,
+        );
+      },
+      { once: true, capture: true },
+    );
+  });
+  await openBoard.click();
+  const seekStarted = await page
+    .locator('html')
+    .getAttribute('data-board-seek-started');
+  assert.equal(
+    seekStarted,
+    'true',
+    'opening must overlap a real in-flight seek',
+  );
   const dialog = page.getByRole('dialog', { name: /戦術盤/ });
   await dialog.waitFor();
   // The enabled action proves the stopped frame and calibration are ready.
@@ -111,7 +147,12 @@ try {
   const recognize = dialog.getByRole('button', {
     name: '映像から配置候補を認識',
   });
-  await expect(recognize).toBeEnabled({ timeout: 15000 });
+  try {
+    await expect(recognize).toBeEnabled({ timeout: 15000 });
+  } catch (error) {
+    console.error('Tactical board readiness:', await dialog.innerText());
+    throw error;
+  }
   const evidence = [
     ...(await inspectLoadedYouTubeBootstrap(main)),
     ...(await inspectLoadedYouTubeBootstrap(page)),
