@@ -83,6 +83,12 @@ describe('document menus', () => {
     focusPackageSession.mockClear();
   });
 
+  it('offers a separate inspection action without replacing the editable Code Window command', () => {
+    const open = getSubmenuItems(buildFileMenuItems().find(item => item.label === '開く'));
+    expect(open.find(item => item.id === 'open-code-window-file')?.label).toBe('コードウィンドウ…');
+    expect(open.find(item => item.id === 'inspect-sportscode-window')?.label).toBe('Sportscode コードウィンドウを検査…');
+  });
+
   it('returns from an auxiliary menu to its owning player without selecting another session', () => {
     const action = buildWindowMenuItems().find(
       (item) => item.label === '再生画面を表示',

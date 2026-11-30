@@ -75,6 +75,7 @@ const isClipExportItem = (value: unknown): boolean => {
         isNonEmptyString(value.organizerRow.name))) &&
     isNonEmptyString(value.id) &&
     typeof value.actionName === 'string' &&
+    (value.overlayActionName === undefined || isNonEmptyString(value.overlayActionName)) &&
     typeof value.startTime === 'number' &&
     Number.isFinite(value.startTime) &&
     typeof value.endTime === 'number' &&

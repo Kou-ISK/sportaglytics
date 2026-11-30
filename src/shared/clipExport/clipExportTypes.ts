@@ -56,6 +56,8 @@ export interface ClipExportItem {
   freezeFrames?: ClipExportFreezeFrame[];
   id: string;
   actionName: string;
+  /** Optional rendered title; never overrides grouping or output filenames. */
+  overlayActionName?: string;
   startTime: number;
   endTime: number;
   freezeAt?: number | null;

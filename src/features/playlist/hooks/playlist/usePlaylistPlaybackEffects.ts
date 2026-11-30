@@ -127,10 +127,9 @@ export const usePlaylistPlaybackEffects = ({
     };
 
     const handleLoadedMetadata = () => {
+      // The item effect establishes the initial position. Never overwrite a
+      // newer user seek when metadata finally arrives.
       setDuration(video.duration);
-      if (currentItemStartTime !== undefined) {
-        video.currentTime = currentItemStartTime;
-      }
     };
 
     video.addEventListener('timeupdate', handleTimeUpdate);
@@ -225,8 +224,11 @@ export const usePlaylistPlaybackEffects = ({
 
     lastFreezeTimestampRef.current = null;
     setIsFrozen(false);
-    mainVideo.src = formatSource(currentVideoSource);
-    mainVideo.load();
+    const source = formatSource(currentVideoSource);
+    if (mainVideo.getAttribute('src') !== source || mainVideo.error) {
+      mainVideo.src = source;
+      mainVideo.load();
+    }
     mainVideo.currentTime = currentItemStartTime;
     setCurrentTime(currentItemStartTime);
 
@@ -263,8 +265,11 @@ export const usePlaylistPlaybackEffects = ({
       return;
     }
 
-    subVideo.src = formatSource(currentVideoSource2);
-    subVideo.load();
+    const source = formatSource(currentVideoSource2);
+    if (subVideo.getAttribute('src') !== source || subVideo.error) {
+      subVideo.src = source;
+      subVideo.load();
+    }
     subVideo.currentTime = currentItemStartTime;
 
     const playWhenReady = (): void => {

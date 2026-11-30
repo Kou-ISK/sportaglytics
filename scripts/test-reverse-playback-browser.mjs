@@ -1,3 +1,4 @@
+import { checkPlaylistScrub } from './testing/playlist-scrub-browser.mjs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -68,8 +69,11 @@ try {
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
+  if (process.env.REVERSE_MODE !== 'main') {
+    await checkPlaylistScrub(browser, `http://127.0.0.1:${server.address().port}`);
+  }
   const results = [];
-  for (const mode of process.env.REVERSE_MODE
+  for (const mode of process.env.REVERSE_MODE === 'scrub' ? [] : process.env.REVERSE_MODE
     ? [process.env.REVERSE_MODE]
     : ['main', 'playlist']) {
     const page = await browser.newPage();

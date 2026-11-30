@@ -1,6 +1,8 @@
+import { formatOverlayLines } from '../../../shared/clipExport/clipExportTextLayout';
+import { DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS } from '../../../shared/clipExport/clipExportTypes';
 import { describe, expect, it, vi } from 'vitest';
-import type { PlaylistItem } from '../../../types/playlist/core';
-import { buildPlaylistExportClips } from './playlistClipExportBuilder';
+import type { PlaylistItem, PlaylistRow } from '../../../types/playlist/core';
+import { buildPlaylistExportClips, buildPlaylistTextClips } from './playlistClipExportBuilder';
 
 const sampleItems: PlaylistItem[] = [
   {
@@ -292,4 +294,47 @@ it('omits Paint and freeze without changing source frames or instance text', () 
     annotationPngPrimary: null, annotationPngSecondary: null,
     memo: item.note, labels: item.labels, actionIndex: 1,
   });
+});
+
+it('uses the current organizer row name in preview and export without rewriting clip metadata', () => {
+  const items = [
+    { ...sampleItems[0], rowId: 'review', actionName: 'SRC_ALPHA' },
+    { ...sampleItems[1], rowId: 'review', actionName: 'SRC_BETA' },
+    { ...sampleItems[0], id: 'same-name-row', rowId: 'other', actionName: 'SRC_GAMMA' },
+    { ...sampleItems[1], id: 'third-row', rowId: 'play', actionName: 'SRC_DELTA' },
+  ];
+  const rows: PlaylistRow[] = [
+    { id: 'review', name: 'ORG_REVIEW', order: 0, enabled: true },
+    { id: 'other', name: 'ORG_REVIEW', order: 1, enabled: true },
+    { id: 'play', name: 'Plays', order: 2, enabled: true },
+  ];
+  const selection = items.slice(1);
+  const preview = buildPlaylistTextClips(selection, items, rows);
+  const rect = { width: 100, height: 50, offsetX: 0, offsetY: 0 };
+  const render = buildPlaylistExportClips({
+    sourceItems: selection,
+    playlistItems: items,
+    rows,
+    includeEffects: false,
+    itemAnnotations: {},
+    minFreezeDuration: 2,
+    primaryContentRect: rect,
+    secondaryContentRect: rect,
+    primarySourceSize: rect,
+    secondarySourceSize: rect,
+    renderAnnotationPng: () => null,
+  });
+  const expected = ['#2 ORG_REVIEW', '#1 ORG_REVIEW', '#1 Plays'];
+  const overlay = { ...DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS, enabled: true, showActionIndex: true };
+  for (const clips of [preview, render]) {
+    expect(clips.map((clip) => formatOverlayLines(clip, overlay)[0]?.text)).toEqual(expected);
+    expect(clips.map(({ actionName }) => actionName)).toEqual(['SRC_BETA', 'SRC_GAMMA', 'SRC_DELTA']);
+    expect(clips[1].labels).toEqual([{ group: 'Result', name: 'Positive' }]);
+    expect(clips[1].memo).toEqual('first note\nsecond line');
+  }
+  const renamed = [{ ...rows[0], name: 'NEW_NAME' }, ...rows.slice(1)];
+  expect(buildPlaylistTextClips(selection, items, renamed)[0].actionName).toBe('SRC_BETA');
+  expect(buildPlaylistTextClips(selection, items, renamed)[0].overlayActionName).toBe('NEW_NAME');
+  expect(buildPlaylistTextClips(sampleItems).map((clip) => formatOverlayLines(clip, overlay)[0]?.text)).toEqual(['#1 Try', '#2 Try']);
+  expect(items.map(({ actionName }) => actionName)).toEqual(['SRC_ALPHA', 'SRC_BETA', 'SRC_GAMMA', 'SRC_DELTA']);
 });
