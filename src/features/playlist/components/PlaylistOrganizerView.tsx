@@ -1,3 +1,4 @@
+import DragIndicator from '@mui/icons-material/DragIndicator';
 import React, { useMemo, useRef, useState } from 'react';
 import { Box, Button, Checkbox, Paper, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -33,7 +34,13 @@ export const PlaylistOrganizerView = ({
 }: PlaylistOrganizerViewProps): React.ReactElement => {
   const theme = useTheme();
   const [adding, setAdding] = useState(false);
-  const drag = useRef<string[] | null>(null);
+  const drag = useRef<{ rowId: string } | { clips: string[] } | null>(null);
+  const [insertion, setInsertion] = useState<{ id: string; after: boolean } | null>(null);
+  const endDrag = () => { drag.current = null; setInsertion(null); };
+  const afterMiddle = (event: React.DragEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientY >= rect.top + rect.height / 2;
+  };
   const displayRows = useMemo<PlaylistRow[]>(
     () =>
       rows.length > 0
@@ -111,17 +118,36 @@ export const PlaylistOrganizerView = ({
           return (
             <Box
               key={row.id}
-              onDragOver={(event) => { if (actions && drag.current) event.preventDefault(); }}
+              onDragOver={(event) => {
+                if (!actions || !drag.current) return;
+                event.preventDefault();
+                if ('rowId' in drag.current && drag.current.rowId !== row.id) {
+                  const after = afterMiddle(event);
+                  setInsertion((previous) => previous?.id === row.id && previous.after === after ? previous : { id: row.id, after });
+                } else setInsertion(null);
+              }}
+              onDragLeave={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                  setInsertion((previous) => previous?.id === row.id ? null : previous);
+                }
+              }}
               onDrop={(event) => {
                 if (!actions || !drag.current) return;
                 event.preventDefault();
-                actions.moveClips(drag.current, row.id);
-                drag.current = null;
+                if ('rowId' in drag.current) actions.placeRow(drag.current.rowId, row.id, afterMiddle(event));
+                else actions.moveClips(drag.current.clips, row.id);
+                endDrag();
               }}
               data-testid={`organizer-row-${row.id}`}
               sx={{
                 display: 'flex',
-                minHeight: 66,
+                minHeight: 36,
+                position: 'relative',
+                ...(insertion?.id === row.id && { '&::after': {
+                  content: '""', pointerEvents: 'none', position: 'absolute',
+                  left: 0, right: 0, [insertion.after ? 'bottom' : 'top']: 0,
+                  borderTop: 2, borderColor: 'primary.main', zIndex: 4,
+                } }),
                 borderBottom: 1,
                 borderColor: 'divider',
                 bgcolor: row.enabled ? 'background.paper' : 'action.hover',
@@ -135,7 +161,7 @@ export const PlaylistOrganizerView = ({
                   width: 220,
                   flex: '0 0 220px',
                   px: 1,
-                  py: 0.75,
+                  py: 0.25,
                   bgcolor: 'background.paper',
                   borderRight: 1,
                   borderColor: 'divider',
@@ -145,11 +171,22 @@ export const PlaylistOrganizerView = ({
                   <Box
                     sx={{
                       width: 4,
-                      height: 34,
+                      height: 22,
                       borderRadius: 1,
                       bgcolor: row.color ?? theme.palette.primary.main,
                     }}
                   />
+                  {actions && <Box component="span" draggable
+                    data-testid={`organizer-grip-${row.id}`} title="ドラッグで行を並べ替え"
+                    onDragStart={(event) => {
+                      drag.current = { rowId: row.id };
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('application/x-sportag-playlist-row', row.id);
+                    }}
+                    onDragEnd={endDrag}
+                    sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 28, cursor: 'grab', color: 'text.secondary' }}>
+                    <DragIndicator fontSize="small" />
+                  </Box>}
                   <Checkbox
                     size="small"
                     checked={row.enabled}
@@ -157,18 +194,16 @@ export const PlaylistOrganizerView = ({
                     readOnly
                     sx={{ p: 0 }}
                   />
-                  <Box sx={{ minWidth: 0 }}>
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography
-                      variant="body2"
+                      variant="body2" title={row.name}
                       noWrap
                       sx={{ fontWeight: 600, opacity: row.enabled ? 1 : 0.55 }}
                     >
                       {row.name}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {rowItems.length} クリップ
-                    </Typography>
                   </Box>
+                  <Typography variant="caption" color="text.secondary" title={rowItems.length + ' クリップ'}>{rowItems.length}</Typography>
                   {actions && <OrganizerRowControls row={row} index={index} rowCount={displayRows.length}
                     items={rowItems} selection={selectedItemIds} actions={actions} />}
                 </Stack>
@@ -176,8 +211,8 @@ export const PlaylistOrganizerView = ({
               <Box
                 sx={{
                   display: 'flex',
-                  gap: 0.75,
-                  p: 0.75,
+                  gap: 0.375,
+                  p: 0.375,
                   minWidth: 540,
                   flex: 1,
                   alignItems: 'stretch',
@@ -194,11 +229,11 @@ export const PlaylistOrganizerView = ({
                       key={item.id}
                       draggable={Boolean(actions)}
                       onDragStart={(event) => {
-                        drag.current = selected ? [...selectedItemIds] : [item.id];
+                        drag.current = { clips: selected ? [...selectedItemIds] : [item.id] };
                         event.dataTransfer.effectAllowed = 'move';
                         event.dataTransfer.setData('application/x-sportag-playlist-items', 'move');
                       }}
-                      onDragEnd={() => { drag.current = null; }}
+                      onDragEnd={endDrag}
                       data-testid={`organizer-clip-${item.id}`}
                       role="button"
                       tabIndex={0}
@@ -219,10 +254,10 @@ export const PlaylistOrganizerView = ({
                         }
                       }}
                       sx={{
-                        flex: '0 0 150px',
-                        minHeight: 50,
+                        flex: '0 0 auto', maxWidth: 240, minWidth: 100, display: 'flex',
+                        alignItems: 'center', gap: 0.75, minHeight: 28,
                         px: 1,
-                        py: 0.5,
+                        py: 0,
                         cursor: 'pointer',
                         borderRadius: 1,
                         border: 1,
@@ -245,7 +280,7 @@ export const PlaylistOrganizerView = ({
                         {itemIndex + 1} · {formatDuration(item)}
                       </Typography>
                       <Typography
-                        variant="body2"
+                        variant="body2" title={item.actionName}
                         noWrap
                         sx={{ fontWeight: selected || playing ? 600 : 400 }}
                       >
@@ -264,7 +299,7 @@ export const PlaylistOrganizerView = ({
                     data-testid={`organizer-empty-row-${row.id}`}
                     sx={{
                       flex: 1,
-                      minHeight: 50,
+                      minHeight: 28,
                       border: '1px dashed',
                       borderColor: 'divider',
                       display: 'flex',

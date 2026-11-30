@@ -35,6 +35,13 @@ export const useOrganizerRows = (
       const index = document.rows?.findIndex((row) => row.id === id) ?? -1;
       edit(reorderPlaylistRows(document, index, index + delta));
     },
+    placeRow: (id, target, after) => {
+      const rows = document.rows ?? [];
+      const from = rows.findIndex((row) => row.id === id);
+      const to = rows.findIndex((row) => row.id === target);
+      if (from < 0 || to < 0 || from === to) return;
+      edit(reorderPlaylistRows(document, from, to + Number(after) - Number(from < to)));
+    },
     moveClips: (ids, rowId) => edit(moveItemsToRow(document, ids, rowId)),
     play,
     export: (ids) => {
