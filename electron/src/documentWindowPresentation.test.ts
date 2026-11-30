@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
 import {
   registerDocumentWindowTitle,
-  updateDocumentWindowTitle,
+  getDocumentWindowPackageName,
+  setDocumentWindowPackageName,
   presentDocumentWindow,
 } from './documentWindowPresentation';
 const fixture = (): {
@@ -26,35 +27,37 @@ const fixture = (): {
   return { window, emitter, setTitle };
 };
 describe('document window role titles', () => {
-  it('keeps main and Timeline distinguishable through HTML title updates and reloads', () => {
+  it('shows only the selected package name in both native titles through HTML reloads', () => {
     const main = fixture();
     const timeline = fixture();
     registerDocumentWindowTitle(main.window, '再生画面');
-    registerDocumentWindowTitle(timeline.window, 'タイムライン');
-    updateDocumentWindowTitle(main.window, 'Synthetic package - SporTagLytics');
-    expect(main.setTitle).toHaveBeenLastCalledWith(
-      '再生画面 — Synthetic package - SporTagLytics',
+    setDocumentWindowPackageName(main.window, 'Synthetic package');
+    registerDocumentWindowTitle(
+      timeline.window,
+      'タイムライン',
+      getDocumentWindowPackageName(main.window),
     );
     const event = { preventDefault: vi.fn() };
     for (const target of [main, timeline])
       target.emitter.emit('page-title-updated', event, 'SporTagLytics');
     expect(event.preventDefault).toHaveBeenCalledTimes(2);
+    for (const target of [main, timeline])
+      expect(target.setTitle).toHaveBeenLastCalledWith('Synthetic package');
+    setDocumentWindowPackageName(main.window, null);
     expect(main.setTitle).toHaveBeenLastCalledWith('再生画面 — SporTagLytics');
-    expect(timeline.setTitle).toHaveBeenLastCalledWith(
-      'タイムライン — SporTagLytics',
-    );
+    expect(timeline.setTitle).toHaveBeenLastCalledWith('Synthetic package');
   });
-  it('does not add a role to unrelated windows or change focus for title updates', () => {
+  it('does not rename unrelated windows or change focus', () => {
     const plain = fixture();
-    updateDocumentWindowTitle(plain.window, 'Playlist document');
-    expect(plain.setTitle).toHaveBeenLastCalledWith('Playlist document');
+    setDocumentWindowPackageName(plain.window, 'Playlist document');
+    expect(plain.setTitle).not.toHaveBeenCalled();
     expect(plain.window.focus).not.toHaveBeenCalled();
   });
   it('ignores stale presentation after a window has been destroyed', () => {
     const { window, setTitle } = fixture();
     vi.spyOn(window, 'isDestroyed').mockReturnValue(true);
     presentDocumentWindow(window, true);
-    updateDocumentWindowTitle(window, 'late');
+    setDocumentWindowPackageName(window, 'late');
     expect(setTitle).not.toHaveBeenCalled();
     expect(window.show).not.toHaveBeenCalled();
     expect(window.focus).not.toHaveBeenCalled();

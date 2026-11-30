@@ -142,9 +142,8 @@ try {
 
   // Reopening must wait for the new renderer's data and export subscription.
   const closed = timeline.waitForEvent('close');
-  await (
-    await app.browserWindow(timeline)
-  ).evaluate((window) => window.close());
+  // Internal teardown keeps the playback owner open; native user close now closes the pair.
+  await main.evaluate(() => window.electronAPI.timelineWindow.closeWindow());
   await closed;
   const reopened = app.waitForEvent('window');
   await clickExportMenu(main);
@@ -155,9 +154,8 @@ try {
     .click();
   // Consumed requests must not reopen a dialog on a later ordinary window open.
   const closedAgain = timeline.waitForEvent('close');
-  await (
-    await app.browserWindow(timeline)
-  ).evaluate((window) => window.close());
+  // Internal teardown keeps the playback owner open; native user close now closes the pair.
+  await main.evaluate(() => window.electronAPI.timelineWindow.closeWindow());
   await closedAgain;
   const ordinaryOpen = app.waitForEvent('window');
   await main.evaluate(() => window.electronAPI.timelineWindow.openWindow());
@@ -288,8 +286,10 @@ try {
   const review = await reviewPromise;
   await review.getByTestId('organizer-clip-review-one').waitFor();
   await clickExportMenu(review);
-  const playlistDialog = review
-    .getByRole('dialog', { name: 'プレイリストのMP4書き出し', exact: true });
+  const playlistDialog = review.getByRole('dialog', {
+    name: 'プレイリストのMP4書き出し',
+    exact: true,
+  });
   await playlistDialog.waitFor();
   assert.equal(
     await exportDialog(timeline).count(),

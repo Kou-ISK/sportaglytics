@@ -28,3 +28,7 @@ Timeline下部の「場面を検索」または`Cmd/Ctrl+F`でレビュー欄を
 レビューを閉じている間は検索の全件走査/ソートを行いません。検索語・ページ・開閉はウィンドウ内の一時状態で、パッケージへ保存しません。検索で行や区間を削除・非表示にせず、書き出しの対象を暗黙に絞りません。編集・Playlist追加・書き出しの保存対象はそれぞれの既存操作に従います。専用のチーム／種別フィルタはありません。検索語で名前やラベルを絞ります。
 
 実装は`VisualTimeline/review`の純粋な検索関数、`useTimelineReview`、props-onlyの`TimelineReviewView` / `TimelineWorkspaceView`へ分離します。型・保存・IPCは既存のTimelineを使用します。Storybookの`Workspace/Timeline/Review`で多件・長文・空・該当なし・狭幅を確認でき、`scripts/e2e-ux-review.mjs`は既存の`run-electron-e2e.mjs`にも登録され、`pnpm run test:e2e`で他のシナリオと順に実行します。単独でもElectron上の検索・映像移動・編集・Playlist・分析入口・再開を検証できます。
+
+### ドラッグ中の再生位置
+
+ドラッグを始めるとすぐ映像を追従させ、その後は画面更新ごとに最新位置を送ります。ドラッグを離した位置は省略せず確定します。行の色は維持し、赤い再生位置と場面の選択を区別します。

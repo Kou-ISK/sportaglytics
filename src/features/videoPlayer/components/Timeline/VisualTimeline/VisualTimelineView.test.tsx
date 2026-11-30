@@ -194,7 +194,6 @@ describe('timeline editing and seeking', () => {
     fireEvent.pointerUp(ruler, { clientX: 300 });
     expect(seek.mock.calls.map((call) => call[1])).toEqual([
       'preview',
-      'preview',
       'scrub',
     ]);
     seek.mockClear();
@@ -221,7 +220,7 @@ describe('timeline editing and seeking', () => {
     fireEvent.lostPointerCapture(ruler);
     fireEvent.pointerMove(ruler, { clientX: 600 });
     fireEvent.pointerUp(ruler, { clientX: 600 });
-    expect(seek.mock.calls).toHaveLength(3);
+    expect(seek.mock.calls).toHaveLength(2);
     expect(seek).toHaveBeenLastCalledWith(last, 'scrub');
   });
 });

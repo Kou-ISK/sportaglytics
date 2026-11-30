@@ -57,7 +57,10 @@ const withTimeout = async <T>(
 /** Owns only Timeline preparation; existing Playlist/capture close guards remain. */
 export const registerTimelineCloseProtection = (
   options: Options,
-): { protect: (window: BrowserWindow) => void } => {
+): {
+  protect: (window: BrowserWindow) => void;
+  isPreparedAppQuit: () => boolean;
+} => {
   const windows = new Set<ProtectedWindow>();
   const timeoutMs = options.timeoutMs ?? 15_000;
   let operation: 'close' | 'quit' | null = null;
@@ -293,6 +296,7 @@ export const registerTimelineCloseProtection = (
   });
 
   return {
+    isPreparedAppQuit: () => retryingQuit,
     protect: (window) => {
       const state: ProtectedWindow = {
         window,
