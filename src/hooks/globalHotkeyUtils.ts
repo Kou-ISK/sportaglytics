@@ -118,13 +118,27 @@ export const sortHotkeysBySpecificity = (
 export const shouldIgnoreHotkeyTarget = (
   target: EventTarget | null,
 ): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof Element)) return false;
 
   const editableAncestor = target.closest(
-    'input, textarea, select, [contenteditable="true"], [role="textbox"]',
+    'input, textarea, select, dialog, [aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"], [role="textbox"], [role="slider"], [role="spinbutton"], [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]',
   );
-  return Boolean(editableAncestor) || Boolean(target.isContentEditable);
+  return (
+    Boolean(editableAncestor) ||
+    (target instanceof HTMLElement && Boolean(target.isContentEditable))
+  );
 };
+
+/** Local controls own their activation keys; other shortcuts can still start
+ * from a toolbar button, e.g. ArrowRight to shuttle after a mouse click. */
+export const shouldYieldWorkspaceKey = (event: KeyboardEvent): boolean =>
+  event.defaultPrevented ||
+  event.isComposing ||
+  event.keyCode === 229 ||
+  shouldIgnoreHotkeyTarget(event.target) ||
+  ((event.key === ' ' || event.key === 'Enter') &&
+    event.target instanceof Element &&
+    Boolean(event.target.closest('button, [role="button"], a[href], summary')));
 
 export const findMatchingHotkey = (
   event: HotkeyKeyboardEvent,
