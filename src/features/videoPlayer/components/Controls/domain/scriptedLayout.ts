@@ -16,6 +16,26 @@ const EMPTY_STATUS = new Map<string, ResolvedButtonScript>();
 const EMPTY_UNAVAILABLE = new Set<string>();
 const EMPTY_OUTPUT = new Map<string, string>();
 
+const issueLabels = {
+  limit: '実行上限を超えています',
+  syntax: '構文を解釈できません',
+  unsupported: '未対応の命令です',
+  'missing-id': '参照先のボタンIDがありません',
+  'ambiguous-id': '参照先のボタンIDが重複しています',
+  'undefined-variable': '未定義の変数があります',
+  'scripted-dependency': '別スクリプトによる名前は参照できません',
+} as const;
+
+export const describeScriptBlock = (
+  scripted: ScriptedLayout,
+  id: string,
+): string => {
+  const result = scripted.statuses.get(id);
+  return result?.status === 'blocked'
+    ? `スクリプト ${result.issue.line}行目：${issueLabels[result.issue.code]}。`
+    : 'スクリプトで指定された名前が空です。';
+};
+
 /** A projection for coding. Never write it back to the layout or timeline. */
 export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,

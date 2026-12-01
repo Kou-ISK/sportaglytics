@@ -28,7 +28,10 @@ import {
   findSourceRecordingKey,
   useActiveRecordings,
 } from './useActiveRecordings';
-import { resolveScriptedLayout } from '../domain/scriptedLayout';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from '../domain/scriptedLayout';
 import { useRecordingCompletion } from './useRecordingCompletion';
 import { useCodePanelSettings } from './useCodePanelSettings';
 import { useCodePanelInteractions } from './useCodePanelInteractions';
@@ -301,10 +304,7 @@ export const useEnhancedCodePanelController = ({
             buttonId: button.id,
           });
         if (activeKey) completeRecording(activeKey);
-        else
-          setWarning(
-            'スクリプトを解釈できないため、このボタンでは記録していません。',
-          );
+        else setWarning(describeScriptBlock(scripted, button.id));
         return;
       }
       const effectiveButton = customLayout?.buttons.find(
@@ -313,7 +313,7 @@ export const useEnhancedCodePanelController = ({
       if (effectiveButton) handleResolvedButtonClick(effectiveButton);
     },
     [
-      scripted.unavailable,
+      scripted,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

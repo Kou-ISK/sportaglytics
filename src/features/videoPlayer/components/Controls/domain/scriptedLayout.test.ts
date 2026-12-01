@@ -3,7 +3,7 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
-import { resolveScriptedLayout } from './scriptedLayout';
+import { describeScriptBlock, resolveScriptedLayout } from './scriptedLayout';
 
 const button = (
   id: string,
@@ -75,6 +75,10 @@ describe('Code Window coding projection', () => {
     const result = resolveScriptedLayout(raw);
     expect(result.unavailable).toEqual(new Set(['invalid', 'blank']));
     expect(result.layout?.buttonLinks).toEqual([]);
+    expect(describeScriptBlock(result, 'invalid')).toContain(
+      '1行目：参照先のボタンIDがありません',
+    );
+    expect(describeScriptBlock(result, 'blank')).toContain('名前が空です');
     expect(raw.buttonLinks).toHaveLength(1);
   });
 });

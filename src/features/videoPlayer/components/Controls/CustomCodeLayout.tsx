@@ -1,6 +1,9 @@
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
-import { resolveScriptedLayout } from './domain/scriptedLayout';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from './domain/scriptedLayout';
 import type {
   CodeWindowLayout,
   CodeWindowButton,
@@ -92,7 +95,7 @@ export const CustomCodeLayout = ({
             displayText={blocked ? '⚠ ' + displayText : displayText}
             hint={
               blocked
-                ? 'このスクリプトは記録に使えません。'
+                ? describeScriptBlock(scripted, button.id)
                 : preview !== undefined
                   ? displayText + ' · SHOW: ' + preview
                   : undefined
