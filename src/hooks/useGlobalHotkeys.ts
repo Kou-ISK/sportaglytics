@@ -39,6 +39,7 @@ export const useGlobalHotkeys = (
 
   useEffect(() => {
     const sortedHotkeys = sortHotkeysBySpecificity(hotkeys);
+    const completedReleases = new WeakSet<KeyboardEvent>();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (shouldIgnoreHotkeyTarget(event.target)) {
@@ -75,15 +76,18 @@ export const useGlobalHotkeys = (
       handler();
     };
 
-    // Editors can consume keyup before it bubbles to the window. Finish only
-    // a hold started by this hook and leave the editor's event untouched.
+    // Use the action that started the hold, not modifiers at release time.
+    // Capture also works when an editor consumes keyup before it can bubble.
     const captureHeldRelease = (event: KeyboardEvent): void => {
       const held = heldPlayback.current;
       if (!held || held.physicalKey !== (event.code || event.key.toLowerCase()))
         return;
       heldPlayback.current = null;
-      if (shouldIgnoreHotkeyTarget(event.target))
-        keyUpHandlersRef.current?.[held.id]?.();
+      const finish = keyUpHandlersRef.current?.[held.id];
+      if (finish) {
+        completedReleases.add(event);
+        finish();
+      }
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
@@ -92,6 +96,12 @@ export const useGlobalHotkeys = (
       }
 
       if (shouldIgnoreHotkeyTarget(event.target)) {
+        return;
+      }
+
+      if (completedReleases.delete(event)) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
 
