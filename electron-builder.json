@@ -11,7 +11,11 @@
     "!node_modules/**/*",
     "!build/llama/**/*"
   ],
-  "asarUnpack": ["build/electron/src/sportscodeWindow/*.js"],
+  "asarUnpack": [
+    "build/electron/src/sportscodeWindow/inspectionWorker.js",
+    "build/electron/src/sportscodeWindow/inspection.js",
+    "build/electron/src/sportscodeWindow/binaryPropertyList.js"
+  ],
   "extraResources": [
     {
       "from": "LICENSE",
