@@ -652,3 +652,5 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 - [coreTypes.ts](../src/types/settings/coreTypes.ts): 設定型定義
 - [CodingPanelWindowScreen.tsx](../src/features/videoPlayer/app/CodingPanelWindowScreen.tsx): 独立ウィンドウ実装
 - [FreeCanvasEditor.tsx](../src/features/settings/components/CodeWindowSettings/FreeCanvasEditor.tsx): エディタ実装
+
+編集キャンバスで選択したボタン／リンクの Delete・Backspace は、プロパティのダイアログ、メニュー、入力や変換中には適用しません。
