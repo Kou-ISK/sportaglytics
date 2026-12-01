@@ -3,6 +3,7 @@ import { Box, Paper, Tab, Tabs, Typography } from '@mui/material';
 import { ButtonPropertiesHeader } from './ButtonPropertiesHeader';
 import { ButtonBasicTab } from './ButtonBasicTab';
 import { ButtonLayoutTab } from './ButtonLayoutTab';
+import { ButtonScriptTab } from './ButtonScriptTab';
 import { ButtonStyleTab } from './ButtonStyleTab';
 import type { ButtonPropertiesEditorViewProps } from './ButtonPropertiesEditor.types';
 
@@ -87,6 +88,11 @@ export const ButtonPropertiesEditorView: React.FC<
         <Tab label="基本" sx={{ minWidth: 0, px: 1 }} />
         <Tab label="配置" sx={{ minWidth: 0, px: 1 }} />
         <Tab label="スタイル" sx={{ minWidth: 0, px: 1 }} />
+        <Tab
+          label="Script"
+          aria-label="スクリプト"
+          sx={{ minWidth: 0, px: 0.5, textTransform: 'none' }}
+        />
       </Tabs>
 
       <TabPanel value={tabIndex} index={0}>
@@ -123,6 +129,13 @@ export const ButtonPropertiesEditorView: React.FC<
           setLocalColor={setLocalColor}
           onColorChange={onColorChange}
           onNumberChange={onNumberChange}
+          onChange={onChange}
+        />
+      </TabPanel>
+      <TabPanel value={tabIndex} index={3}>
+        <ButtonScriptTab
+          identifier={button.scriptIdentifier}
+          source={button.scriptSource}
           onChange={onChange}
         />
       </TabPanel>
