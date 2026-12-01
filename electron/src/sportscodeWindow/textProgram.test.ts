@@ -30,6 +30,20 @@ describe('bounded Code Window text script', () => {
     });
   });
 
+  it('accepts the alternate archive spelling and whole-line comments only', () => {
+    const ids = [{ identifier: 'test-id', name: 'Away' }];
+    expect(
+      run(
+        '// ignored: ) " +\n$value = BUTTON NAME #"test-id"\nRENAME $value',
+        ids,
+      ),
+    ).toEqual({ ok: true, value: { rename: 'Away' } });
+    expect(run('RENAME "Away" // unknown trailing syntax', ids)).toMatchObject({
+      ok: false,
+      issue: { code: 'unsupported' },
+    });
+  });
+
   it('keeps display output distinct from the renamed button, including non-team refs', () => {
     expect(
       run(

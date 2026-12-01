@@ -74,6 +74,7 @@ export const compileCodeWindowTextProgram = (
   const statements: Statement[] = [];
   for (const [index, text] of lines.entries()) {
     const line = index + 1;
+    if (text.trimStart().startsWith('//')) continue;
     const lexed = tokenize(text, line);
     if (!lexed.ok) return lexed;
     const [head, ...rest] = lexed.value;
@@ -111,6 +112,8 @@ export const compileCodeWindowTextProgram = (
           const nameToken = rest[cursor++];
           if (nameToken?.kind !== 'word' || nameToken.text !== 'name')
             return failure(line, 'unsupported');
+          // Archived code windows also use BUTTON NAME #"id".
+          if (rest[cursor]?.kind === '#') cursor++;
         }
         const id = rest[cursor++];
         if (id?.kind !== 'string' || !id.text) return failure(line, 'syntax');

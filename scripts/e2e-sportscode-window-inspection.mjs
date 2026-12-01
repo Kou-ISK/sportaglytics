@@ -175,15 +175,11 @@ try {
     ),
     initialWindowCount + 1,
   );
-  const next = desktop.waitForEvent('window', { timeout: 15000 });
   await click();
-  const uniquePreview = await next;
-  await uniquePreview
+  await preview
     .getByRole('heading', { name: basename(unique), exact: true })
     .waitFor({ timeout: 15000 });
-  const textOutput = uniquePreview
-    .getByRole('row')
-    .filter({ hasText: '候補のみ' });
+  const textOutput = preview.getByRole('row').filter({ hasText: '候補のみ' });
   assert.equal(
     await textOutput.getByRole('cell').nth(2).innerText(),
     'Same name',
