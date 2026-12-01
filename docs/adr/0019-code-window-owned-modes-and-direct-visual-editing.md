@@ -27,6 +27,12 @@ ADR 0018でドキュメント操作を「ファイル」へ集約した後も、
 - 編集モードへの切替やBrowserWindowのresizeでは、`.stcw` の `canvasWidth` / `canvasHeight` を自動変更しない。キャンバスが表示領域を超える場合は編集領域をscroll可能にする。
 - アプリ全体の設定とヘルプは独立した補助ウィンドウとして維持し、設定は少数の明確なカテゴリ、ヘルプは検索可能なトピック一覧とsystem appearanceへ適応する読書領域で構成する。
 
+## Script names (2026-12-01 supplement)
+
+The editable layout remains the source of truth. A bounded interpreter projects supported string naming into the code view and the authoritative coding handler from the same window snapshot. Editable base names, script identifiers, internal button identities, and authored source are not rewritten by that projection, and past timeline instances are not changed. In-progress codes keep their activation-time identity. Invalid or unverified programs do not start new recordings or take part in automatic button links. Same-window references to scripted buttons are rejected until native ordering is known. Do not execute imported text as general-purpose code; the parser has no filesystem, process, network or timer capability.
+
+The .stcw v3 gate prevents older readers from silently discarding script information. A Sportscode archive is only inspected read-only for now, not converted to an editable layout. The manually authored .stcw workflow is not a claim of full Sportscode parity.
+
 ## Consequences
 
 - どのコードウィンドウのモードが変わるかが明確になり、メニューバーの対象不明な状態操作がなくなる。
