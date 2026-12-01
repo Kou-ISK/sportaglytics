@@ -14,6 +14,7 @@ import type {
 } from '../../../../../types/ipc/codingPanelWindow';
 import type {
   ActionDefinition,
+  CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { useSettings } from '../../../../../hooks/useSettings';
@@ -23,7 +24,11 @@ import {
 } from '../../../../../utils/teamPlaceholder';
 import { buildEffectiveLinks } from '../effectiveLinks';
 import { useLabelSelections } from './useLabelSelections';
-import { useActiveRecordings } from './useActiveRecordings';
+import {
+  findSourceRecordingKey,
+  useActiveRecordings,
+} from './useActiveRecordings';
+import { resolveScriptedLayout } from '../domain/scriptedLayout';
 import { useRecordingCompletion } from './useRecordingCompletion';
 import { useCodePanelSettings } from './useCodePanelSettings';
 import { useCodePanelInteractions } from './useCodePanelInteractions';
@@ -107,7 +112,9 @@ export const useEnhancedCodePanelController = ({
     settings.codingPanel?.codeWindows,
     settings.codingPanel?.activeCodeWindowId,
   ]);
-  const customLayout = sessionLayout ?? settingsLayout;
+  const rawLayout = sessionLayout ?? settingsLayout;
+  const scripted = useMemo(() => resolveScriptedLayout(rawLayout), [rawLayout]);
+  const customLayout = scripted.layout;
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.
   const canvasScope = customLayout
@@ -259,7 +266,7 @@ export const useEnhancedCodePanelController = ({
   const {
     handleActionClick,
     handleLabelSelect,
-    handleCustomButtonClick,
+    handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
     activeMode,
@@ -284,6 +291,38 @@ export const useEnhancedCodePanelController = ({
     setActiveLabelButtons,
   });
 
+  const handleCustomButtonClick = useCallback(
+    (button: CodeWindowButton): void => {
+      if (scripted.unavailable.has(button.id)) {
+        const activeKey =
+          canvasScope &&
+          findSourceRecordingKey(activeRecordingsRef.current, {
+            scope: canvasScope,
+            buttonId: button.id,
+          });
+        if (activeKey) completeRecording(activeKey);
+        else
+          setWarning(
+            'スクリプトを解釈できないため、このボタンでは記録していません。',
+          );
+        return;
+      }
+      const effectiveButton = customLayout?.buttons.find(
+        ({ id }) => id === button.id,
+      );
+      if (effectiveButton) handleResolvedButtonClick(effectiveButton);
+    },
+    [
+      scripted.unavailable,
+      canvasScope,
+      activeRecordingsRef,
+      completeRecording,
+      setWarning,
+      customLayout,
+      handleResolvedButtonClick,
+    ],
+  );
+
   const activeCanvasButtonIds = useMemo(
     () =>
       Object.values(activeRecordings).flatMap(({ source }) =>
@@ -294,7 +333,7 @@ export const useEnhancedCodePanelController = ({
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       activeMode,
-      customLayout,
+      customLayout: rawLayout,
       teamNames,
       firstTeamName,
       activeActions,
@@ -318,7 +357,7 @@ export const useEnhancedCodePanelController = ({
       activeLabelButtons,
       activeMode,
       activeRecordings,
-      customLayout,
+      rawLayout,
       documentEditable,
       firstTeamName,
       isRecording,
@@ -518,7 +557,7 @@ export const useEnhancedCodePanelController = ({
     viewProps: {
       documentEditable,
       activeMode,
-      customLayout,
+      customLayout: rawLayout,
       teamContext,
       activeRecordings,
       activeCanvasButtonIds,

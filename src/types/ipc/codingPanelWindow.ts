@@ -126,7 +126,10 @@ const isCodeWindowButton = (value: unknown): boolean => {
     isFiniteNumber(value.x) &&
     isFiniteNumber(value.y) &&
     isFiniteNumber(value.width) &&
-    isFiniteNumber(value.height)
+    isFiniteNumber(value.height) &&
+    (value.scriptIdentifier === undefined ||
+      isString(value.scriptIdentifier)) &&
+    (value.scriptSource === undefined || isString(value.scriptSource))
   );
 };
 
