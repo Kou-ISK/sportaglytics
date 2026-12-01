@@ -90,7 +90,7 @@ export const ButtonPropertiesEditorView: React.FC<
         <Tab label="スタイル" sx={{ minWidth: 0, px: 1 }} />
         <Tab
           label="Script"
-          aria-label="スクリプト"
+          aria-label="Script（スクリプト）"
           sx={{ minWidth: 0, px: 0.5, textTransform: 'none' }}
         />
       </Tabs>
