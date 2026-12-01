@@ -34,6 +34,9 @@ describe('PlaylistOrganizerView', () => {
       />,
     );
 
+    // These are imported states, not checkboxes that pretend to be actionable.
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getAllByRole('img', { name: '行の状態: 有効' })).toHaveLength(2);
     expect(screen.getByTestId('organizer-row-attack').textContent).toContain('clip-1');
     expect(screen.getByTestId('organizer-empty-row-defence')).toBeTruthy();
     fireEvent.click(screen.getByTestId('organizer-clip-clip-1'));
