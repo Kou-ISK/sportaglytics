@@ -24,6 +24,10 @@ describe('read-only native Code Window inspection', () => {
       { from: 4, line: 1, id: 'anchor', matches: 1, target: 3 },
     ]);
     expect(r.buttons[1].hasScript).toBe(true);
+    expect(r.buttons[1].textPreview).toEqual({
+      ok: true,
+      value: { show: 'Same name' },
+    });
   });
   it('cannot guess ambiguous references or detached targets', () => {
     const r = read('ambiguous');
@@ -31,6 +35,10 @@ describe('read-only native Code Window inspection', () => {
     expect(r.references[0].matches).toBe(2);
     expect(r.references[0].target).toBeUndefined();
     expect(r.links[0].unresolved).toBe(true);
+    expect(r.buttons[1].textPreview).toEqual({
+      ok: false,
+      issue: { line: 1, code: 'ambiguous-id' },
+    });
   });
   it('rejects malformed refs, trailing compressed data and invalid input', () => {
     for (const type of ['invalid', 'trailing'])
@@ -40,10 +48,12 @@ describe('read-only native Code Window inspection', () => {
   it('renders literal names and IDs as text and does not pass script source to the view', () => {
     const r = read('raw');
     r.buttons[0].name = '<b>NOTE</b>';
+    r.buttons[1].textPreview = { ok: true, value: { show: '<b>OUTPUT</b>' } };
     const html = inspectionReport('<i>WINDOW</i>', r);
     expect(html).toContain('&lt;b&gt;NOTE&lt;/b&gt;');
     expect(html).toContain('&lt;i&gt;WINDOW&lt;/i&gt;');
     expect(html).not.toContain('<b>NOTE');
+    expect(html).toContain('&lt;b&gt;OUTPUT&lt;/b&gt;');
     expect(html).not.toContain('SHOW $s');
     expect(html).toContain('読み取り専用');
   });
