@@ -1,5 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import * as fs from 'node:fs/promises';
+import { extname } from 'node:path';
+import { writeTextFileAtomically } from './atomicTextFile';
 import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 
@@ -18,6 +20,27 @@ export const setPendingCodeWindowExternalOpen = (
 
 export const getPendingCodeWindowExternalOpen = (): string | null => {
   return pendingCodeWindowExternalOpen;
+};
+
+const isCodeWindowPath = (filePath: string): boolean =>
+  extname(filePath).toLowerCase() === '.stcw';
+
+const chooseSavePath = async (
+  parentWindow: BrowserWindow,
+): Promise<string | null> => {
+  let defaultPath = 'CodeWindow.stcw';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await dialog.showSaveDialog(parentWindow, {
+      defaultPath,
+      filters: [{ name: 'コードウィンドウファイル', extensions: ['stcw'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    if (isCodeWindowPath(result.filePath)) return result.filePath;
+    // The native overwrite confirmation applied only to the original spelling.
+    // Present the corrected filename rather than silently replacing a sibling.
+    defaultPath = result.filePath + '.stcw';
+  }
+  return null;
 };
 
 export const registerCodeWindowHandlers = ({
@@ -43,21 +66,15 @@ export const registerCodeWindowHandlers = ({
         let targetPath = toOptionalString(filePath);
         if (!targetPath) {
           const window = getMainWindow();
-          const parentWindow =
-            window && !window.isDestroyed() ? window : senderWindow;
-          const result = await dialog.showSaveDialog(parentWindow, {
-            defaultPath: 'CodeWindow.stcw',
-            filters: [
-              { name: 'コードウィンドウファイル', extensions: ['stcw'] },
-              { name: 'すべてのファイル', extensions: ['*'] },
-            ],
-          });
-          if (result.canceled || !result.filePath) return null;
-          targetPath = result.filePath;
+          targetPath =
+            (await chooseSavePath(
+              window && !window.isDestroyed() ? window : senderWindow,
+            )) ?? undefined;
         }
+        if (!targetPath || !isCodeWindowPath(targetPath)) return null;
 
         const content = JSON.stringify(codeWindow, null, 2);
-        await fs.writeFile(targetPath, content, 'utf-8');
+        await writeTextFileAtomically(targetPath, content);
         return targetPath;
       } catch (error) {
         console.error('Failed to save code window file:', error);
