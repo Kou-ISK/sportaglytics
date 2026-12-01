@@ -56,7 +56,7 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
     for (const entry of await readdir(join(root, prefix), {
       withFileTypes: true,
     })) {
-      const name = join(prefix, entry.name);
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) result.push(...(await filesUnder(root, name)));
       else if (entry.isFile()) result.push(name);
       else throw Error(`Unexpected nonregular source/resource: ${name}`);

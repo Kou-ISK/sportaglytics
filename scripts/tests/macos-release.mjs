@@ -597,10 +597,10 @@ test('Mac payload permits only the three source-matched Sportscode worker module
     }
     await createPackageWithOptions(staging, archive, {
       unpack: scenario === 'extra-declared'
-        ? '**/sportscodeWindow/*.js'
+        ? '*.js'
         : scenario === 'missing'
-          ? '**/sportscodeWindow/{binaryPropertyList,inspection}.js'
-          : '**/sportscodeWindow/{binaryPropertyList,inspection,inspectionWorker}.js',
+          ? '{binaryPropertyList,inspection}.js'
+          : '{binaryPropertyList,inspection,inspectionWorker}.js',
     });
     const sidecar = join(resources, 'app.asar.unpacked', workerDir);
     if (scenario === 'extra-loose') await writeFile(join(sidecar, 'other.js'), '// excluded');
