@@ -8,6 +8,17 @@ import {
   sortHotkeysBySpecificity,
 } from './globalHotkeyUtils';
 
+const heldPlaybackIds = new Set([
+  'skip-forward-small',
+  'skip-forward-medium',
+  'skip-forward-large',
+  'skip-forward-xlarge',
+  'reverse-playback-slow',
+  'reverse-playback-2x',
+  'reverse-playback-4x',
+  'reverse-playback-6x',
+]);
+
 /**
  * グローバルホットキーを処理するHook
  * ウィンドウにフォーカスがある時のみ動作し、他のアプリケーションを妨害しません
@@ -24,8 +35,11 @@ export const useGlobalHotkeys = (
   const keyUpHandlersRef = useRef(keyUpHandlers);
   keyUpHandlersRef.current = keyUpHandlers;
 
+  const heldPlayback = useRef<{ id: string; physicalKey: string } | null>(null);
+
   useEffect(() => {
     const sortedHotkeys = sortHotkeysBySpecificity(hotkeys);
+    const completedReleases = new WeakSet<KeyboardEvent>();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (shouldIgnoreHotkeyTarget(event.target)) {
@@ -50,7 +64,30 @@ export const useGlobalHotkeys = (
       if (event.repeat) {
         return;
       }
+      if (
+        heldPlaybackIds.has(hotkey.id) &&
+        keyUpHandlersRef.current?.[hotkey.id]
+      ) {
+        heldPlayback.current = {
+          id: hotkey.id,
+          physicalKey: event.code || event.key.toLowerCase(),
+        };
+      }
       handler();
+    };
+
+    // Use the action that started the hold, not modifiers at release time.
+    // Capture also works when an editor consumes keyup before it can bubble.
+    const captureHeldRelease = (event: KeyboardEvent): void => {
+      const held = heldPlayback.current;
+      if (!held || held.physicalKey !== (event.code || event.key.toLowerCase()))
+        return;
+      heldPlayback.current = null;
+      const finish = keyUpHandlersRef.current?.[held.id];
+      if (finish) {
+        completedReleases.add(event);
+        finish();
+      }
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
@@ -59,6 +96,12 @@ export const useGlobalHotkeys = (
       }
 
       if (shouldIgnoreHotkeyTarget(event.target)) {
+        return;
+      }
+
+      if (completedReleases.delete(event)) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
 
@@ -84,18 +127,9 @@ export const useGlobalHotkeys = (
         }
       }
 
-      const resetIds = [
-        'skip-forward-small',
-        'skip-forward-medium',
-        'skip-forward-large',
-        'skip-forward-xlarge',
-        'reverse-playback-slow',
-        'reverse-playback-2x',
-        'reverse-playback-4x',
-        'reverse-playback-6x',
-      ];
       if (shouldResetPlaybackHotkeyState(event)) {
-        for (const id of resetIds) {
+        heldPlayback.current = null;
+        for (const id of heldPlaybackIds) {
           const h = keyUpHandlersRef.current[id];
           if (h) {
             event.preventDefault();
@@ -107,28 +141,22 @@ export const useGlobalHotkeys = (
     };
 
     const handleBlur = (): void => {
+      heldPlayback.current = null;
       const handlers = keyUpHandlersRef.current;
       if (!handlers) return;
-      for (const id of [
-        'skip-forward-small',
-        'skip-forward-medium',
-        'skip-forward-large',
-        'skip-forward-xlarge',
-        'reverse-playback-slow',
-        'reverse-playback-2x',
-        'reverse-playback-4x',
-        'reverse-playback-6x',
-      ]) {
+      for (const id of heldPlaybackIds) {
         handlers[id]?.();
       }
     };
 
     globalThis.window.addEventListener('keydown', handleKeyDown);
+    globalThis.window.addEventListener('keyup', captureHeldRelease, true);
     globalThis.window.addEventListener('keyup', handleKeyUp);
     globalThis.window.addEventListener('blur', handleBlur);
 
     return () => {
       globalThis.window.removeEventListener('keydown', handleKeyDown);
+      globalThis.window.removeEventListener('keyup', captureHeldRelease, true);
       globalThis.window.removeEventListener('keyup', handleKeyUp);
       globalThis.window.removeEventListener('blur', handleBlur);
     };
