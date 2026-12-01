@@ -194,3 +194,79 @@ it.each([false, true])(
     }
   },
 );
+
+it('finishes the recorded forward speed after Shift is released in an editor', () => {
+  const medium = 'skip-forward-medium';
+  const small = 'skip-forward-small';
+  const bindings = [
+    { id: medium, label: medium, key: 'Shift+Right' },
+    { id: small, label: small, key: 'Right' },
+  ];
+  const before = { playing: false, rate: 1.25 };
+  let state = before;
+  const smallRelease = vi.fn();
+  const mediumRelease = vi.fn();
+  const hook = renderHook(() => {
+    const forward = useHeldPlayback(
+      () => state,
+      (next) => {
+        state = next;
+      },
+    );
+    useGlobalHotkeys(
+      bindings,
+      { [medium]: () => forward.start(medium, 2) },
+      {
+        [small]: () => {
+          smallRelease();
+          forward.stop(small);
+        },
+        [medium]: () => {
+          mediumRelease();
+          forward.stop(medium);
+        },
+      },
+    );
+  });
+  const editor = document.body.appendChild(document.createElement('textarea'));
+  const control = document.body.appendChild(document.createElement('button'));
+  editor.addEventListener('keyup', (event) => event.stopPropagation());
+  const key = (
+    target: EventTarget,
+    type: string,
+    code: string,
+    value: string,
+    shiftKey = false,
+  ): KeyboardEvent => {
+    const event = new KeyboardEvent(type, {
+      key: value,
+      code,
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+  try {
+    control.focus();
+    key(control, 'keydown', 'ArrowRight', 'ArrowRight', true);
+    expect(state).toEqual({ playing: true, rate: 2 });
+    editor.focus();
+    expect(key(editor, 'keyup', 'ShiftLeft', 'Shift').defaultPrevented).toBe(
+      false,
+    );
+    expect(mediumRelease).not.toHaveBeenCalled();
+    control.focus();
+    expect(
+      key(control, 'keyup', 'ArrowRight', 'ArrowRight').defaultPrevented,
+    ).toBe(true);
+    expect(state).toEqual(before);
+    expect(mediumRelease).toHaveBeenCalledOnce();
+    expect(smallRelease).not.toHaveBeenCalled();
+  } finally {
+    hook.unmount();
+    editor.remove();
+    control.remove();
+  }
+});
