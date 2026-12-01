@@ -142,7 +142,7 @@ describe('timeline editing and seeking', () => {
         (item) => item.getAttribute('data-timeline-item-id'),
       );
       expect(chosenIds.length).toBeGreaterThan(0);
-      fireEvent.keyDown(document.activeElement, { key: 'Backspace' });
+      fireEvent.keyDown(timeline, { key: 'Backspace' });
       expect(deleteItems).toHaveBeenCalledExactlyOnceWith(chosenIds);
       fireEvent.keyDown(document.activeElement ?? document.body, {
         key: 'a',
