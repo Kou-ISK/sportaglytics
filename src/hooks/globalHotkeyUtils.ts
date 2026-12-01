@@ -138,7 +138,11 @@ export const shouldYieldWorkspaceKey = (event: KeyboardEvent): boolean =>
   shouldIgnoreHotkeyTarget(event.target) ||
   ((event.key === ' ' || event.key === 'Enter') &&
     event.target instanceof Element &&
-    Boolean(event.target.closest('button, [role="button"], a[href], summary')));
+    Boolean(
+      event.target.closest(
+        'button, [role="button"]:not([data-timeline-item-id]), a[href], summary',
+      ),
+    ));
 
 export const findMatchingHotkey = (
   event: HotkeyKeyboardEvent,

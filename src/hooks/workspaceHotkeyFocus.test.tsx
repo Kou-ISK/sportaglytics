@@ -80,3 +80,21 @@ it('does not execute a shortcut handled locally or during IME composition', () =
   expect(action).toHaveBeenCalledTimes(1);
   unmount();
 });
+
+it('keeps Space playback available with a focused timeline instance after Tab navigation', () => {
+  const play = vi.fn();
+  const { unmount } = renderHook(() =>
+    useGlobalHotkeys([{ id: 'play', key: 'Space', label: 'Play' }], { play }),
+  );
+  const item = document.createElement('div');
+  item.setAttribute('role', 'button');
+  item.dataset.timelineItemId = 'instance-1';
+  item.tabIndex = 0;
+  document.body.append(item);
+  item.focus();
+  item.dispatchEvent(
+    new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }),
+  );
+  expect(play).toHaveBeenCalledOnce();
+  unmount();
+});
