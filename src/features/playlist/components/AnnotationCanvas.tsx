@@ -176,26 +176,27 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasRef, AnnotationCanvasProps>(
         onObjectsChange,
       });
 
-    const { handleTextSubmit, handleUndo, handleClear } = useAnnotationActions({
-      isActive,
-      textPosition,
-      textInput,
-      setTextPosition,
-      setTextInput,
-      color,
-      strokeWidth,
-      objects,
-      setObjects,
-      setCurrentObject,
-      onObjectsChange,
-      currentTime,
-      target,
-      selectedObjectId,
-      setSelectedObjectId,
-      width,
-      height,
-      contentRect,
-    });
+    const { handleCanvasKeyDown, handleTextSubmit, handleUndo, handleClear } =
+      useAnnotationActions({
+        isActive,
+        textPosition,
+        textInput,
+        setTextPosition,
+        setTextInput,
+        color,
+        strokeWidth,
+        objects,
+        setObjects,
+        setCurrentObject,
+        onObjectsChange,
+        currentTime,
+        target,
+        selectedObjectId,
+        setSelectedObjectId,
+        width,
+        height,
+        contentRect,
+      });
 
     const handleFreezeDurationChange = useCallback(
       (value: number) => {
@@ -220,6 +221,7 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasRef, AnnotationCanvasProps>(
         isActive={isActive}
         tool={tool}
         draggingObjectId={draggingObjectId}
+        onCanvasKeyDown={handleCanvasKeyDown}
         onStart={handleStart}
         onMove={handleMove}
         onDragExisting={handleDragExisting}
