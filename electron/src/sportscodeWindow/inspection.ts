@@ -3,8 +3,11 @@ import { BinaryPropertyList, demand } from './binaryPropertyList';
 import {
   compileCodeWindowTextProgram,
   evaluateCodeWindowTextProgram,
-} from './textProgram';
-import type { ScriptResult, ScriptTextEffects } from './textProgram';
+} from '../../../src/shared/codeWindowScript/textProgram';
+import type {
+  ScriptResult,
+  ScriptTextEffects,
+} from '../../../src/shared/codeWindowScript/textProgram';
 
 type Fields = Map<string, number>;
 function field(record: Fields, name: string): number {
