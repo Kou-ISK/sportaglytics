@@ -27,7 +27,7 @@ jobs:
           prod=$?
           echo "Baseline audit: full=$full production=$prod"
           exit 0
-      - name: Resolve updates for the four affected build dependencies
+      - name: Resolve updates for the affected build dependencies
         run: |
           node --input-type=module <<'JS'
           import {readFileSync, writeFileSync} from 'node:fs';
@@ -36,7 +36,7 @@ jobs:
           const match = '      "minimatch@9": "11.0.1",\n      "minimatch@10": "11.0.1",';
           if (source.split(match).length !== 2) throw Error('Wrong develop baseline');
           const main = source.replace(match, '      "minimatch@9": "11.0.10",\n      "minimatch@10": "11.0.10",\n      "minimatch@11": "11.0.10",');
-          const replacements = [['"tar": "7.5.21",', '"tar": "8.0.4",'], ['"ws": "8.21.1",', '"ws": "8.23.0",\n      "terser@5": "5.51.3",']];
+          const replacements = [['"tar": "7.5.21",', '"tar": "8.0.4",'], ['"ws": "8.21.1",', '"ws": "8.23.0",\n      "terser@5": "5.51.3",'], ['"glob@13": "14.0.2",', '"glob@13": "14.0.6",\n      "cross-spawn@7": "7.1.0",']];
           let revised = main;
           for (const [before, after] of replacements) {
             if (revised.split(before).length !== 2) throw Error('Wrong release baseline');
