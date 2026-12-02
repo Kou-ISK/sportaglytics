@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -6,6 +6,8 @@ import type {
 import {
   createCodeWindowFilePayload,
   isCodeWindowFilePayload,
+  loadRuntimeCodeWindowFile,
+  saveRuntimeCodeWindowFile,
 } from './codeWindowRuntimeFileGateway';
 
 const button: CodeWindowButton = {
@@ -69,7 +71,98 @@ describe('Code Window file capability version', () => {
       );
     }
     expect(
-      isCodeWindowFilePayload({ version: 3, layout: layout(button) }),
+      isCodeWindowFilePayload({ version: 4, layout: layout(button) }),
     ).toBe(false);
   });
+});
+
+describe('script-aware storage', () => {
+  const scripted = {
+    ...button,
+    scriptIdentifier: '  相手  ',
+    scriptSource: '\r\n  SHOW "帝京"\r\n',
+  };
+  it('round trips exact ID, source and stable identity through JSON', () => {
+    const file = createCodeWindowFilePayload(layout(scripted));
+    const serialized: unknown = JSON.parse(JSON.stringify(file));
+    expect(file.version).toBe(3);
+    expect(isCodeWindowFilePayload(serialized)).toBe(true);
+    expect(serialized).toEqual({ version: 3, layout: layout(scripted) });
+    expect(
+      createCodeWindowFilePayload(layout({ ...button, scriptIdentifier: '' })),
+    ).toEqual({ version: 1, layout: layout(button) });
+    expect(
+      createCodeWindowFilePayload(layout({ ...button, scriptSource: ' ' }))
+        .version,
+    ).toBe(3);
+  });
+  it('rejects legacy metadata and malformed v3 fields instead of dropping a script', () => {
+    for (const version of [1, 2]) {
+      expect(
+        isCodeWindowFilePayload({ version, layout: layout(scripted) }),
+      ).toBe(false);
+      expect(
+        isCodeWindowFilePayload({
+          version,
+          layout: {
+            ...layout(button),
+            buttons: [{ ...button, scriptSource: null }],
+          },
+        }),
+      ).toBe(false);
+    }
+    for (const bad of [
+      { ...scripted, scriptIdentifier: 4 },
+      { ...scripted, scriptSource: '' },
+      { ...scripted, id: '' },
+      null,
+    ]) {
+      expect(
+        isCodeWindowFilePayload({
+          version: 3,
+          layout: { ...layout(button), buttons: [bad] },
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isCodeWindowFilePayload({
+        version: 3,
+        layout: layout(scripted, scripted),
+      }),
+    ).toBe(false);
+  });
+});
+
+it('saves and reopens the v3 document through the runtime gateway', async () => {
+  let stored: unknown;
+  const filePath = '/synthetic/Example.stcw';
+  const saveFile = vi.fn(async (value: unknown) => {
+    stored = JSON.parse(JSON.stringify(value));
+    return filePath;
+  });
+  vi.stubGlobal('window', {
+    electronAPI: {
+      codeWindow: {
+        saveFile,
+        loadFile: async () => ({ codeWindow: stored, filePath }),
+      },
+    },
+  });
+  try {
+    const original = layout({
+      ...button,
+      scriptIdentifier: ' A ',
+      scriptSource: '  SHOW "日本"\r\n',
+    });
+    expect(await saveRuntimeCodeWindowFile(original, filePath)).toBe(filePath);
+    expect(stored).toMatchObject({ version: 3 });
+    expect(await loadRuntimeCodeWindowFile(filePath)).toEqual({
+      layout: original,
+      filePath,
+    });
+    stored = { version: 1, layout: original };
+    expect(await loadRuntimeCodeWindowFile(filePath)).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

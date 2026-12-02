@@ -22,6 +22,7 @@ const scenarios = [
   'angle-sync-multi',
   'angle-sync-gaps',
   'code-window-menu',
+  'code-window-script-names',
   'window-security',
   'export-menu',
   'export-text-geometry',

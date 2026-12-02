@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { _electron as electron } from 'playwright';
+import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+
+const root = await fs.mkdtemp(join(tmpdir(), 'stg-script-names-'));
+const sourcePath = join(root, 'Before.stcw');
+const savedPath = join(root, 'After.stcw');
+const nameScript = '$team = BUTTON NAME #"team-a"\r\nRENAME $team + " Scrum"';
+const blockedScript = 'RENAME #"missing-id"';
+const button = (id, name, y, extra) => ({
+  id,
+  name,
+  x: 20,
+  y,
+  width: 190,
+  height: 36,
+  type: 'action',
+  ...extra,
+});
+const raw = {
+  version: 3,
+  layout: {
+    id: 'script-layout',
+    name: 'Synthetic names',
+    canvasWidth: 480,
+    canvasHeight: 380,
+    buttons: [
+      button('anchor', 'Before', 30, { scriptIdentifier: 'team-a' }),
+      button('game-action', 'Fallback', 75, { scriptSource: nameScript }),
+      button('unknown', 'Missing', 125, { scriptSource: blockedScript }),
+    ],
+  },
+};
+const original = JSON.stringify(raw);
+await fs.writeFile(sourcePath, original);
+let desktop;
+try {
+  desktop = await electron.launch(
+    getElectronLaunchOptions(join(root, 'profile')),
+  );
+  const mainPage = await desktop.firstWindow();
+  await mainPage.evaluate(() =>
+    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+  );
+  await mainPage.reload();
+  await mainPage
+    .getByText('新しいパッケージを作成', { exact: true })
+    .waitFor({ timeout: 15000 });
+  await desktop.evaluate(
+    ({ dialog }, { sourcePath, savedPath }) => {
+      let openCount = 0;
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [openCount++ === 0 ? sourcePath : savedPath],
+      });
+      dialog.showSaveDialog = async () => ({
+        canceled: false,
+        filePath: savedPath,
+      });
+    },
+    { sourcePath, savedPath },
+  );
+  const open = () =>
+    desktop.evaluate(async ({ Menu }, id) => {
+      const until = Date.now() + 10000;
+      let item;
+      do {
+        item = Menu.getApplicationMenu()?.getMenuItemById(id);
+        if (!item) await new Promise((resolve) => setTimeout(resolve, 50));
+      } while (!item && Date.now() < until);
+      if (!item?.enabled)
+        throw new Error('Code Window menu command not available');
+      item.click();
+    }, 'open-code-window-file');
+  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open();
+  const code = await opened;
+  await code
+    .getByText('Before Scrum', { exact: true })
+    .waitFor({ timeout: 15000 });
+  await code.getByText('⚠ Missing', { exact: true }).waitFor();
+  await code.getByRole('button', { name: '編集', exact: true }).click();
+  await code.locator('[data-code-window-button="anchor"]').dblclick();
+  const name = code.getByRole('textbox', {
+    name: 'ボタン名（自由入力）',
+    exact: true,
+  });
+  await name.fill('After');
+  await code.getByRole('tab', { name: /スクリプト/ }).click();
+  assert.equal(
+    await code
+      .getByRole('textbox', { name: 'ボタンID', exact: true })
+      .inputValue(),
+    'team-a',
+  );
+  await code.keyboard.press('Escape');
+  await code.getByRole('button', { name: '別名保存' }).click();
+
+  const deadline = Date.now() + 10000;
+  let saved;
+  do {
+    try {
+      saved = JSON.parse(await fs.readFile(savedPath, 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  } while (!saved && Date.now() < deadline);
+  assert.equal(saved?.version, 3);
+  assert.equal(saved.layout.buttons[0].name, 'After');
+  assert.equal(saved.layout.buttons[0].scriptIdentifier, 'team-a');
+  assert.equal(saved.layout.buttons[1].name, 'Fallback');
+  assert.equal(saved.layout.buttons[1].scriptSource, nameScript);
+  assert.equal(saved.layout.buttons[2].scriptSource, blockedScript);
+  assert.equal(await fs.readFile(sourcePath, 'utf8'), original);
+  await code.getByRole('button', { name: 'コード', exact: true }).click();
+  await code.getByText('After Scrum', { exact: true }).waitFor();
+  await code.close();
+  const reopened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open();
+  const nextCode = await reopened;
+  await nextCode.getByText('After Scrum', { exact: true }).waitFor();
+  await nextCode.getByText('⚠ Missing', { exact: true }).waitFor();
+  console.log(
+    'Script names: menu open, anchor editing, local rename, Save As, source untouched, reload passed',
+  );
+} finally {
+  await desktop?.close().catch(() => undefined);
+  await fs.rm(root, { recursive: true, force: true });
+}

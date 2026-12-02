@@ -1,5 +1,13 @@
 import { inflateSync } from 'node:zlib';
 import { BinaryPropertyList, demand } from './binaryPropertyList';
+import {
+  compileCodeWindowTextProgram,
+  evaluateCodeWindowTextProgram,
+} from '../../../src/shared/codeWindowScript/textProgram';
+import type {
+  ScriptResult,
+  ScriptTextEffects,
+} from '../../../src/shared/codeWindowScript/textProgram';
 
 type Fields = Map<string, number>;
 function field(record: Fields, name: string): number {
@@ -43,6 +51,7 @@ export interface InspectedButton {
   identifier?: string;
   kind: number;
   hasScript: boolean;
+  textPreview?: ScriptResult<ScriptTextEffects>;
 }
 export interface InspectedLink {
   from: number;
@@ -98,6 +107,7 @@ export function inspectSportscodeWindow(data: Buffer): Inspection {
     p = a.plist;
   const ids = new Map<string, number[]>(),
     keys = new Set<number>();
+  const sources = new Map<number, string>();
   let budget = 0;
   const references: NameLine[] = [];
   const buttons = a.group('m_codeButtons', 2048).map((key): InspectedButton => {
@@ -125,6 +135,7 @@ export function inspectSportscodeWindow(data: Buffer): Inspection {
       scriptRef === undefined ? '' : p.text(a.deref(scriptRef), 1_048_576);
     budget += source.length;
     demand(budget <= 4_194_304, '文字列の合計が上限を超えています。');
+    if (source.length) sources.set(key, source);
     // Observe only literal, standalone assignments, not @ output or runtime effects.
     // Iterate by line without allocating an array of every line in the source.
     let line = 0;
@@ -147,6 +158,20 @@ export function inspectSportscodeWindow(data: Buffer): Inspection {
       hasScript: source.length > 0,
     };
   });
+  // Evaluate against the original name snapshot only. Preserve ambiguity and
+  // do not apply a rename even when another script references its button.
+  const originalNames = buttons.map(({ identifier, name }) => ({
+    identifier,
+    name,
+  }));
+  for (const button of buttons) {
+    const source = sources.get(button.key);
+    if (source === undefined) continue;
+    const program = compileCodeWindowTextProgram(source);
+    button.textPreview = program.ok
+      ? evaluateCodeWindowTextProgram(program.value, originalNames, button.name)
+      : program;
+  }
   for (const ref of references) {
     const group = ids.get(ref.id) ?? [];
     ref.matches = group.length;

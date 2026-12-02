@@ -7,6 +7,7 @@ import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
+  hint?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -23,6 +24,7 @@ interface CodeWindowButtonSurfaceProps {
 export const CodeWindowButtonSurface = ({
   button,
   displayText,
+  hint,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -49,7 +51,11 @@ export const CodeWindowButtonSurface = ({
   return (
     <Box
       data-code-window-button={button.id}
-      title={showHotkey ? `${displayText} (${shortcutLabel})` : displayText}
+      title={
+        showHotkey
+          ? `${hint ?? displayText} (${shortcutLabel})`
+          : (hint ?? displayText)
+      }
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}

@@ -6,6 +6,7 @@ import {
   createTemplateDashboardWidgets,
 } from './defaults';
 import { normalizeAppSettings } from './normalizers';
+import { cloneCodeWindowLayout } from './normalizerUtils';
 
 describe('normalizeAppSettings', () => {
   it('returns defaults for non-object input', () => {
@@ -260,4 +261,41 @@ describe('normalizeAppSettings', () => {
       { id: 'reverse-playback-6x', key: 'CommandOrControl+Left' },
     ]);
   });
+});
+
+it('preserves stable IDs and untrimmed native script text when normalizing and cloning', () => {
+  const layout = createDefaultCodeWindowLayout();
+  const scriptIdentifier = '  ID 相手  ';
+  const scriptSource = '\r\nSHOW "帝京"\r\n';
+  const original = {
+    ...layout,
+    id: 'independent-test-layout',
+    buttons: [
+      {
+        ...layout.buttons[0],
+        id: 'stable-button',
+        scriptIdentifier,
+        scriptSource,
+      },
+      {
+        ...layout.buttons[0],
+        id: 'legacy-button',
+        scriptIdentifier: 2,
+        scriptSource: null,
+      },
+    ],
+  };
+  const normalized = normalizeAppSettings({
+    codingPanel: { codeWindows: [original] },
+  }).codingPanel?.codeWindows?.find((entry) => entry.id === original.id);
+  if (!normalized) throw new Error('Test layout was not normalized');
+  const cloned = cloneCodeWindowLayout(normalized);
+  expect(cloned.buttons[0]).toMatchObject({
+    id: 'stable-button',
+    scriptIdentifier,
+    scriptSource,
+  });
+  expect(cloned.buttons[0]).not.toBe(normalized.buttons[0]);
+  expect(cloned.buttons[1]).not.toHaveProperty('scriptIdentifier');
+  expect(cloned.buttons[1]).not.toHaveProperty('scriptSource');
 });

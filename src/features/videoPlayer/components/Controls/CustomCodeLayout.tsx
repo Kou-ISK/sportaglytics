@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from './domain/scriptedLayout';
 import type {
   CodeWindowLayout,
   CodeWindowButton,
@@ -45,6 +49,7 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
+  const scripted = useMemo(() => resolveScriptedLayout(layout), [layout]);
   return (
     <Box
       ref={layoutContainerRef}
@@ -59,7 +64,7 @@ export const CustomCodeLayout = ({
         border: 'none',
       }}
     >
-      {layout.buttons.map((button) => {
+      {(scripted.layout ?? layout).buttons.map((button) => {
         const resolvedButtonName = replaceTeamPlaceholderAliases(
           button.name,
           teamContext,
@@ -81,11 +86,20 @@ export const CustomCodeLayout = ({
           button.type === 'label' && button.labelValue
             ? button.labelValue
             : resolvedButtonName;
+        const blocked = scripted.unavailable.has(button.id);
+        const preview = scripted.output.get(button.id);
         return (
           <CodeWindowButtonSurface
             key={button.id}
             button={button}
-            displayText={displayText}
+            displayText={blocked ? '⚠ ' + displayText : displayText}
+            hint={
+              blocked
+                ? describeScriptBlock(scripted, button.id)
+                : preview !== undefined
+                  ? displayText + ' · SHOW: ' + preview
+                  : undefined
+            }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
             isRecording={isRecording && isActive}

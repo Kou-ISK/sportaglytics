@@ -42,9 +42,12 @@ try {
   await mkdir(dataDir);
   const good = join(dataDir, 'Synthetic duplicate.CWcode2SC');
   const bad = join(dataDir, 'Synthetic unsupported.CWcode2SC');
+  const unique = join(dataDir, 'Synthetic unique.CWcode2SC');
   await writeFile(good, Buffer.from(fixtures.ambiguous, 'base64'));
   await writeFile(bad, Buffer.from(fixtures.invalid, 'base64'));
-  const original = await Promise.all([digest(good), digest(bad)]);
+  await writeFile(unique, Buffer.from(fixtures.raw, 'base64'));
+  const originals = [good, bad, unique];
+  const original = await Promise.all(originals.map(digest));
   desktop = await electron.launch(
     getElectronLaunchOptions(join(root, 'clean-profile')),
   );
@@ -61,8 +64,12 @@ try {
   // Only substitute native dialogs that cannot be automated portably. Menu
   // dispatch, file access, decoding worker and the preview are production code.
   await desktop.evaluate(
-    ({ dialog }, { good, bad }) => {
-      const state = { picks: 0, warnings: [], queue: [null, bad, good] };
+    ({ dialog }, { good, bad, unique }) => {
+      const state = {
+        picks: 0,
+        warnings: [],
+        queue: [null, bad, good, unique],
+      };
       globalThis.__syntheticCodeWindowDialogs = state;
       dialog.showOpenDialog = async (...args) => {
         const options = args.at(-1);
@@ -82,7 +89,7 @@ try {
         return { response: 0, checkboxChecked: false };
       };
     },
-    { good, bad },
+    { good, bad, unique },
   );
   if (process.platform === 'darwin') {
     // macOS keeps the application menu alive even when there are zero windows.
@@ -151,9 +158,14 @@ try {
     await preview.locator('body').innerText(),
     /複数一致（特定せず）/,
   );
+  assert.match(
+    await preview.locator('body').innerText(),
+    /1行目: 参照先IDが重複しています/,
+  );
   assert.deepEqual(await preview.locator('h2').allTextContents(), [
     'ボタン 2件',
     '名前の参照候補 1件',
+    '文字列スクリプトのプレビュー 1件',
     'リンク 1件',
   ]);
   assert.equal(await preview.getByRole('button').count(), 0);
@@ -163,13 +175,22 @@ try {
     ),
     initialWindowCount + 1,
   );
-  assert.deepEqual(await Promise.all([digest(good), digest(bad)]), original);
+  await click();
+  await preview
+    .getByRole('heading', { name: basename(unique), exact: true })
+    .waitFor({ timeout: 15000 });
+  const textOutput = preview.getByRole('row').filter({ hasText: '候補のみ' });
+  assert.equal(
+    await textOutput.getByRole('cell').nth(2).innerText(),
+    'Same name',
+  );
+  assert.deepEqual(await Promise.all(originals.map(digest)), original);
   assert.deepEqual(
     (await readdir(dataDir)).sort(),
-    [basename(good), basename(bad)].sort(),
+    originals.map((path) => basename(path)).sort(),
   );
   console.log(
-    'Native read-only inspection passed: cancel, unsupported, ambiguous ID, unchanged source' +
+    'Native read-only inspection passed: cancel, unsupported, unique and ambiguous IDs, unchanged source' +
       (process.platform === 'darwin' ? ', no existing windows.' : '.'),
   );
 } finally {

@@ -113,6 +113,14 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
     height,
   };
 
+  if (
+    typeof value.scriptIdentifier === 'string' &&
+    value.scriptIdentifier.length > 0
+  )
+    normalized.scriptIdentifier = value.scriptIdentifier;
+  if (typeof value.scriptSource === 'string' && value.scriptSource.length > 0)
+    normalized.scriptSource = value.scriptSource;
+
   const labelValue = asNonEmptyString(value.labelValue);
   if (labelValue) {
     normalized.labelValue = labelValue;

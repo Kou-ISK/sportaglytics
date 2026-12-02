@@ -22,6 +22,10 @@ export interface CodeWindowButton {
   id: string;
   type: 'action' | 'label';
   name: string;
+  /** Optional script lookup ID, distinct from this button's stable runtime ID. */
+  scriptIdentifier?: string;
+  /** Original source text; storage alone does not enable execution. */
+  scriptSource?: string;
   labelValue?: string;
   labelTargetMode?: 'linked';
   x: number;
