@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.12.0'
       - uses: pnpm/action-setup@v4
         with:
           version: 9.1.0
@@ -27,7 +27,7 @@ jobs:
           prod=$?
           echo "Baseline audit: full=$full production=$prod"
           exit 0
-      - name: Resolve only supported minimatch patch lines
+      - name: Resolve updates for the four affected build dependencies
         run: |
           node --input-type=module <<'JS'
           import {readFileSync, writeFileSync} from 'node:fs';
@@ -35,7 +35,14 @@ jobs:
           const source = readFileSync(path, 'utf8');
           const match = '      "minimatch@9": "11.0.1",\n      "minimatch@10": "11.0.1",';
           if (source.split(match).length !== 2) throw Error('Wrong release baseline');
-          writeFileSync(path, source.replace(match, '      "minimatch@9": "11.0.10",\n      "minimatch@10": "11.0.10",\n      "minimatch@11": "11.0.10",'));
+          const main = source.replace(match, '      "minimatch@9": "11.0.10",\n      "minimatch@10": "11.0.10",\n      "minimatch@11": "11.0.10",');
+          const replacements = [['"tar": "7.5.21",', '"tar": "8.0.4",'], ['"ws": "8.21.1",', '"ws": "8.23.0",\n      "terser@5": "5.51.3",']];
+          let revised = main;
+          for (const [before, after] of replacements) {
+            if (revised.split(before).length !== 2) throw Error('Wrong release baseline');
+            revised = revised.replace(before, after);
+          }
+          writeFileSync(path, revised);
           JS
           pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
           git diff --stat -- package.json pnpm-lock.yaml
