@@ -1,0 +1,37 @@
+name: Verify cross-spawn patch
+on:
+  push:
+    branches: [test/cross-spawn-712-preflight]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Regenerate the lockfile for the verified patch version
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "package.json";
+          const original = readFileSync(path, "utf8");
+          const old = '"cross-spawn@7": "7.1.0"';
+          if (original.split(old).length !== 2) throw new Error("Unexpected baseline");
+          writeFileSync(path, original.replace(old, '"cross-spawn@7": "7.1.2"'));
+          JS
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          git diff --check
+          git diff --full-index -- package.json pnpm-lock.yaml
+      - name: Require both dependency audits
+        run: |
+          pnpm audit
+          pnpm audit --prod
