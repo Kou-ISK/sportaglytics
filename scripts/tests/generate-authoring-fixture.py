@@ -31,6 +31,13 @@ def fixture(variant):
     first["m_secondaryName"] = add("Group")
     first["m_applyLabelBeforeDeactivations"] = True
     first["m_test_unmapped"] = True
+    first["m_hasCustomLeadTime"] = True
+    first["m_customLeadTime"] = 3.125
+    first["m_hasLagTime"] = True
+    first["m_lagTime"] = 0.0
+    first["m_lagTimeIsReactive"] = False
+    second["m_hasLagTime"] = False
+    second["m_lagTime"] = 1.0
     second["m_applyLabelBeforeDeactivations"] = False
     if variant == "overlap":
         second["m_frame.cg"] = first["m_frame.cg"]

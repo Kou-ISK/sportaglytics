@@ -1,7 +1,8 @@
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
-import { demand } from './binaryPropertyList';
-import { field, openNativeArchive } from './nativeArchive';
+import type { NativeButtonTiming } from "../../../src/types/settings/nativeDraft";
+import { demand } from "./binaryPropertyList";
+import { field, openNativeArchive } from "./nativeArchive";
 
 export function decodeAuthoringSnapshot(bytes: Buffer) {
   const a = openNativeArchive(bytes);
@@ -12,108 +13,137 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     if (ref === undefined) return undefined;
     const value = p.text(a.deref(ref), max);
     budget += value.length;
-    demand(budget <= 4_194_304, '文字列の合計が上限を超えています。');
+    demand(budget <= 4_194_304, "文字列の合計が上限を超えています。");
     return value;
   }
   function frame(ref: number | undefined) {
     if (ref === undefined) return undefined;
     const dict = p.dict(a.deref(ref));
-    const names = p.array(field(dict, 'NS.keys'), 4);
-    const values = p.array(field(dict, 'NS.objects'), 4);
-    demand(names.length === 4 && values.length === 4, '未対応の矩形形式です。');
+    const names = p.array(field(dict, "NS.keys"), 4);
+    const values = p.array(field(dict, "NS.objects"), 4);
+    demand(names.length === 4 && values.length === 4, "未対応の矩形形式です。");
     const coords = new Map(
       names.map((n, i) => [
         p.text(a.deref(n), 8),
         p.coordinate(a.deref(values[i])),
       ]),
     );
-    const x = field(coords, 'X'),
-      y = field(coords, 'Y'),
-      width = field(coords, 'Width'),
-      height = field(coords, 'Height');
-    demand(width >= 0 && height >= 0, '負の寸法には対応していません。');
+    const x = field(coords, "X"),
+      y = field(coords, "Y"),
+      width = field(coords, "Width"),
+      height = field(coords, "Height");
+    demand(width >= 0 && height >= 0, "負の寸法には対応していません。");
     return { x, y, width, height };
   }
+  const timingKeys = {
+    customLeadEnabled: "m_hasCustomLeadTime",
+    customLeadSeconds: "m_customLeadTime",
+    lagEnabled: "m_hasLagTime",
+    lagSeconds: "m_lagTime",
+    lagReactive: "m_lagTimeIsReactive",
+  } as const;
+  function observeTiming(
+    b: Map<string, number>,
+  ): NativeButtonTiming | undefined {
+    const observed: NativeButtonTiming = {};
+    const boolKeys = [
+      "customLeadEnabled",
+      "lagEnabled",
+      "lagReactive",
+    ] as const;
+    const numberKeys = ["customLeadSeconds", "lagSeconds"] as const;
+    for (const key of boolKeys) {
+      const ref = b.get(timingKeys[key]);
+      if (ref !== undefined) observed[key] = p.boolean(ref);
+    }
+    for (const key of numberKeys) {
+      const ref = b.get(timingKeys[key]);
+      if (ref !== undefined) observed[key] = p.coordinate(ref);
+    }
+    return Object.keys(observed).length ? observed : undefined;
+  }
   const known = [
-    '$class',
-    'm_primaryName',
-    'm_secondaryName',
-    'm_identifier',
-    'm_scriptData',
-    'm_frame.cg',
-    'm_codeButtonType',
-    'm_applyLabelBeforeDeactivations',
+    "$class",
+    "m_primaryName",
+    "m_secondaryName",
+    "m_identifier",
+    "m_scriptData",
+    "m_frame.cg",
+    "m_codeButtonType",
+    "m_applyLabelBeforeDeactivations",
+    ...Object.values(timingKeys),
   ];
   const omittedButtonFields = new Set<string>();
   const omittedScriptFields = new Set<string>();
-  const buttons = a.group('m_codeButtons', 2048).map((ref) => {
-    demand(!keys.has(ref), 'ボタンのオブジェクトが重複しています。');
+  const buttons = a.group("m_codeButtons", 2048).map((ref) => {
+    demand(!keys.has(ref), "ボタンのオブジェクトが重複しています。");
     keys.add(ref);
     const b = p.dict(a.object(ref));
     for (const key of b.keys())
       if (!known.includes(key)) omittedButtonFields.add(key);
-    const code = b.get('m_scriptData');
+    const code = b.get("m_scriptData");
     const script = code === undefined ? undefined : p.dict(a.deref(code));
     if (script)
       for (const key of script.keys())
-        if (key !== '$class' && key !== 'script_code')
+        if (key !== "$class" && key !== "script_code")
           omittedScriptFields.add(key);
-    const kind = p.integer(field(b, 'm_codeButtonType'));
-    const timing = b.get('m_applyLabelBeforeDeactivations');
+    const kind = p.integer(field(b, "m_codeButtonType"));
+    const timing = b.get("m_applyLabelBeforeDeactivations");
     return {
       ref,
       kind,
       role:
         kind === 0
-          ? ('code' as const)
+          ? ("code" as const)
           : kind === 1
-            ? ('label' as const)
-            : ('unsupported' as const),
-      primaryName: text(field(b, 'm_primaryName'))!,
-      secondaryName: text(b.get('m_secondaryName')),
-      identifier: text(b.get('m_identifier')),
-      source: text(script?.get('script_code'), 1_048_576),
-      frame: frame(b.get('m_frame.cg')),
+            ? ("label" as const)
+            : ("unsupported" as const),
+      primaryName: text(field(b, "m_primaryName"))!,
+      secondaryName: text(b.get("m_secondaryName")),
+      identifier: text(b.get("m_identifier")),
+      source: text(script?.get("script_code"), 1_048_576),
+      sourceTiming: observeTiming(b),
+      frame: frame(b.get("m_frame.cg")),
       applyLabelBeforeDeactivations:
         timing === undefined ? undefined : p.boolean(timing),
     };
   });
   const omittedLinkFields = new Set<string>();
-  const links = a.group('m_codeButtonLinks', 10240).map((ref) => {
+  const links = a.group("m_codeButtonLinks", 10240).map((ref) => {
     const b = p.dict(a.object(ref)),
-      from = p.uid(field(b, 'm_fromButton')),
-      to = p.uid(field(b, 'm_toButton'));
+      from = p.uid(field(b, "m_fromButton")),
+      to = p.uid(field(b, "m_toButton"));
     a.object(from);
     a.object(to);
     for (const key of b.keys())
-      if (!['$class', 'm_type', 'm_fromButton', 'm_toButton'].includes(key))
+      if (!["$class", "m_type", "m_fromButton", "m_toButton"].includes(key))
         omittedLinkFields.add(key);
     return {
       ref,
       from,
       to,
-      kind: p.integer(a.deref(field(b, 'm_type'))),
+      kind: p.integer(a.deref(field(b, "m_type"))),
       unresolved: !keys.has(from) || !keys.has(to),
     };
   });
   return {
-    format: 'native-authoring-snapshot-v1' as const,
+    format: "native-authoring-snapshot-v1" as const,
     runnable: false as const,
     buttons,
     links,
     diagnostics: {
       unsupportedButtonRefs: buttons
-        .filter((b) => b.role === 'unsupported')
+        .filter((b) => b.role === "unsupported")
         .map((b) => b.ref),
       missingFrameRefs: buttons.filter((b) => !b.frame).map((b) => b.ref),
       omittedButtonFields: [...omittedButtonFields],
       omittedScriptFields: [...omittedScriptFields],
       omittedLinkFields: [...omittedLinkFields],
       omittedWindowFields: [...a.top.keys()].filter(
-        (k) => !['m_codeButtons', 'm_codeButtonLinks'].includes(k),
+        (k) => !["m_codeButtons", "m_codeButtonLinks"].includes(k),
       ),
-      linkExecution: 'not-mapped' as const,
-      scriptExecution: 'not-mapped' as const,
+      linkExecution: "not-mapped" as const,
+      scriptExecution: "not-mapped" as const,
     },
   };
 }
