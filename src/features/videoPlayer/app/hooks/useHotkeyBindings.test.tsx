@@ -18,6 +18,10 @@ describe('useHotkeyBindings reverse playback', () => {
         teamNames: [],
         settingsHotkeys: [],
         activeActions: [],
+        codeWindowButtons: [
+          { type: 'native', id: 'native', name: 'Inert', hotkey: 'Q' },
+          { type: 'action', id: 'regular', name: 'Regular', hotkey: 'W' },
+        ],
         timelineActionRef: createRef<EnhancedCodePanelHandle | null>(),
         setVideoPlayBackRate: vi.fn(),
         setIsVideoPlaying: vi.fn(),
@@ -52,6 +56,15 @@ describe('useHotkeyBindings reverse playback', () => {
     expect(finishReversePlayback).toHaveBeenCalledTimes(1);
     expect(stopReversePlayback).not.toHaveBeenCalled();
     act(() => result.current.combinedHandlers['play-pause']?.());
+    expect(result.current.combinedHotkeys.map(({ id }) => id)).toContain(
+      'codewindow-regular',
+    );
+    expect(result.current.combinedHotkeys.map(({ id }) => id)).not.toContain(
+      'codewindow-native',
+    );
+    expect(
+      result.current.combinedHandlers['codewindow-native'],
+    ).toBeUndefined();
     expect(stopReversePlayback).toHaveBeenCalledTimes(1);
     expect(finishReversePlayback).toHaveBeenCalledTimes(1);
   });

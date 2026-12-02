@@ -4,6 +4,7 @@ import { Stack, TextField, Typography } from '@mui/material';
 interface Props {
   identifier?: string;
   source?: string;
+  nativeDraft?: boolean;
   onChange: (field: 'scriptIdentifier' | 'scriptSource', value: string) => void;
 }
 
@@ -38,6 +39,7 @@ function applyTextareaEdit(original: string, edited: string): string {
 export const ButtonScriptTab: React.FC<Props> = ({
   identifier,
   source,
+  nativeDraft = false,
   onChange,
 }) => (
   <Stack spacing={1.5} sx={{ minWidth: 0, pt: 1 }}>
@@ -76,10 +78,16 @@ export const ButtonScriptTab: React.FC<Props> = ({
       color="text.secondary"
       sx={{ overflowWrap: 'anywhere' }}
     >
-      名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
-      <br />
-      対応範囲は名前の参照・組み立てと表示です。Sportscode
-      の全命令には対応していません。
+      {nativeDraft ? (
+        'Sportscodeから取り込んだスクリプトは保存・編集のみ可能です。このボタンのスクリプトは実行されません。'
+      ) : (
+        <>
+          名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
+          <br />
+          対応範囲は名前の参照・組み立てと表示です。Sportscode
+          の全命令には対応していません。
+        </>
+      )}
     </Typography>
   </Stack>
 );

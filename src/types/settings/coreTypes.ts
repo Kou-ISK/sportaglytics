@@ -1,3 +1,5 @@
+import type { NativeButtonOrigin, NativeDraft } from './nativeDraft';
+
 export interface ActionGroup {
   groupName: string;
   options: string[];
@@ -20,7 +22,8 @@ export interface HotkeyConfig {
 
 export interface CodeWindowButton {
   id: string;
-  type: 'action' | 'label';
+  type: 'action' | 'label' | 'native';
+  nativeOrigin?: NativeButtonOrigin;
   name: string;
   /** Optional script lookup ID, distinct from this button's stable runtime ID. */
   scriptIdentifier?: string;
@@ -73,6 +76,7 @@ export interface TeamArea {
 }
 
 export interface CodeWindowLayout {
+  nativeDraft?: NativeDraft;
   id: string;
   name: string;
   canvasWidth: number;

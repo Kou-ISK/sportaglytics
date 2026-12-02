@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { _electron as electron } from 'playwright';
+import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+
+const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
+const originalPath = join(root, 'Original.CWcode2SC');
+const collisionPath = join(root, 'Existing.stcw');
+const importedPath = join(root, 'Imported.stcw');
+const editedPath = join(root, 'Edited.stcw');
+const original = Buffer.from(
+  JSON.parse(
+    await fs.readFile(
+      new URL(
+        '../electron/src/testing/native-frame-cases.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ).overlap,
+  'base64',
+);
+await fs.writeFile(originalPath, original);
+await fs.writeFile(collisionPath, 'unrelated content');
+let desktop;
+
+async function until(check, description) {
+  const deadline = Date.now() + 15000;
+  do {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  } while (Date.now() < deadline);
+  throw new Error('Timed out: ' + description);
+}
+try {
+  desktop = await electron.launch(
+    getElectronLaunchOptions(join(root, 'profile')),
+  );
+  const mainPage = await desktop.firstWindow();
+  await mainPage.evaluate(() =>
+    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+  );
+  await mainPage.reload();
+  await mainPage
+    .getByText('新しいパッケージを作成', { exact: true })
+    .waitFor({ timeout: 15000 });
+
+  // Only substitute dialogs; actual native menu, IPC, worker, saving and
+  // renderer reopening belong to the app.
+  await desktop.evaluate(
+    ({ dialog }, paths) => {
+      const state = { open: 0, save: 0, warnings: [] };
+      globalThis.__nativeDraftDialogs = state;
+      dialog.showOpenDialog = async (...args) => {
+        const filter = args.at(-1)?.filters?.[0]?.extensions;
+        if (!filter?.includes('stcw') || !filter?.includes('CWcode2SC'))
+          throw new Error('Code Window Open does not support both formats');
+        const path = state.open++ < 4 ? paths.originalPath : paths.editedPath;
+        return { canceled: false, filePaths: [path] };
+      };
+      dialog.showMessageBox = async (...args) => {
+        const { message } = args.at(-1);
+        state.warnings.push(message);
+        return { response: state.open === 1 ? 0 : 1 };
+      };
+      dialog.showSaveDialog = async () => {
+        const result = [
+          { canceled: true },
+          { filePath: paths.collisionPath },
+          { filePath: paths.importedPath },
+          { filePath: paths.editedPath },
+        ][state.save++];
+        return result;
+      };
+    },
+    { originalPath, collisionPath, importedPath, editedPath },
+  );
+  await until(
+    () =>
+      desktop.evaluate(({ Menu }) =>
+        Boolean(
+          Menu.getApplicationMenu()?.getMenuItemById('open-code-window-file')
+            ?.enabled,
+        ),
+      ),
+    'open menu enabled',
+  );
+  const open = () =>
+    desktop.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        .getMenuItemById('open-code-window-file')
+        .click(),
+    );
+  const dialogs = () => desktop.evaluate(() => globalThis.__nativeDraftDialogs);
+
+  await open(); // confirm cancel
+  await until(
+    async () => (await dialogs()).warnings.length === 1,
+    'confirmation',
+  );
+  assert.equal((await dialogs()).save, 0);
+
+  await open(); // destination cancel
+  await until(async () => (await dialogs()).save === 1, 'save chooser');
+
+  await open(); // collision
+  await until(
+    async () =>
+      (await dialogs()).warnings.includes(
+        '編集用コピーを作成できませんでした。',
+      ),
+    'collision refused',
+  );
+  assert.equal(await fs.readFile(collisionPath, 'utf8'), 'unrelated content');
+  await assert.rejects(fs.access(importedPath), { code: 'ENOENT' });
+
+  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open(); // fresh import
+  const code = await opened;
+  // The source contains two identical names with exactly overlapping rectangles.
+  const bottom = code.locator('[data-code-window-button="native-ref-3"]'),
+    top = code.locator('[data-code-window-button="native-ref-4"]');
+  await bottom.waitFor({ state: 'visible' });
+  assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
+  assert.equal(
+    await bottom.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document
+        .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        ?.closest('[data-code-window-button]')
+        ?.getAttribute('data-code-window-button');
+    }),
+    'native-ref-4',
+  );
+  await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
+  await code.getByRole('option', { name: '1. Same name', exact: true }).click();
+  const name = code.getByRole('textbox', {
+    name: 'ボタン名（自由入力）',
+    exact: true,
+  });
+  assert.equal(await name.inputValue(), 'Same name');
+  await name.fill('Edited anchor');
+  await code.getByRole('tab', { name: '配置', exact: true }).click();
+  await code
+    .getByRole('spinbutton', { name: '高さ', exact: true })
+    .fill('9999');
+  assert.equal(
+    await code
+      .getByRole('spinbutton', { name: '高さ', exact: true })
+      .inputValue(),
+    '40',
+  );
+  await code.getByRole('tab', { name: /スクリプト/ }).click();
+  assert.equal(
+    await code
+      .getByRole('textbox', { name: 'ボタンID', exact: true })
+      .inputValue(),
+    'anchor',
+  );
+  await code.keyboard.press('Escape');
+  await code.getByRole('button', { name: '別名保存' }).click();
+  await until(
+    async () =>
+      fs.access(editedPath).then(
+        () => true,
+        () => false,
+      ),
+    'save edited draft',
+  );
+
+  const imported = JSON.parse(await fs.readFile(importedPath, 'utf8'));
+  const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
+  assert.equal(imported.version, 4);
+  assert.equal(edited.version, 4);
+  assert.equal(edited.layout.buttons[0].name, 'Edited anchor');
+  assert.equal(edited.layout.buttons[0].id, imported.layout.buttons[0].id);
+  assert.equal(edited.layout.buttons[0].type, 'native');
+  assert.equal(
+    edited.layout.buttons[0].y + edited.layout.buttons[0].height,
+    edited.layout.canvasHeight,
+  );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.frame,
+    imported.layout.buttons[0].nativeOrigin.frame,
+  );
+  assert.equal(
+    edited.layout.buttons[1].scriptSource,
+    '$s = BUTTON NAME "anchor"\nSHOW $s',
+  );
+  assert.deepEqual(edited.layout.nativeDraft, imported.layout.nativeDraft);
+  assert.deepEqual(await fs.readFile(originalPath), original);
+
+  await code.close();
+  const reopened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open();
+  const nextCode = await reopened;
+  await nextCode
+    .getByText(/Edited anchor/)
+    .first()
+    .waitFor({ timeout: 15000 });
+  console.log(
+    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
+  );
+} finally {
+  await desktop?.close().catch(() => undefined);
+  await fs.rm(root, { recursive: true, force: true });
+}

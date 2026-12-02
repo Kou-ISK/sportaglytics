@@ -142,3 +142,47 @@ it('codes the new name after a rename but stops active recordings under their or
     'Updated Scrum',
   ]);
 });
+
+it('never tags through native buttons over detached window commands or direct hotkey dispatch', () => {
+  const add = vi.fn();
+  const hook = renderHook(() =>
+    useEnhancedCodePanelController({
+      codingTime: 10,
+      documentEditable: true,
+      documentRevision: 1,
+      addTimelineData: add,
+      teamNames: ['Coral'],
+    }),
+  );
+  act(() =>
+    state.command({
+      type: 'layout-updated',
+      layout: {
+        id: 'native-copy',
+        name: 'Template',
+        canvasWidth: 420,
+        canvasHeight: 320,
+        buttons: [
+          {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 32,
+            id: 'source',
+            type: 'native',
+            name: 'Should not tag',
+            hotkey: 'K',
+            scriptSource: 'RENAME "Not a tag"',
+          },
+        ],
+      },
+    }),
+  );
+  act(() => {
+    state.command({ type: 'custom-button-click', buttonId: 'source' });
+    hook.result.current.triggerAction('Coral', 'Ignored', 'source');
+  });
+  expect(hook.result.current.viewProps.isRecording).toBe(false);
+  expect(hook.result.current.viewProps.labelSelections).toEqual({});
+  expect(add).not.toHaveBeenCalled();
+});

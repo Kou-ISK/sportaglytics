@@ -8,13 +8,18 @@ const mocks = vi.hoisted(() => ({
   register: vi.fn(),
   choose: vi.fn(),
   sender: vi.fn(),
+  open: vi.fn(),
+  draft: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  dialog: { showSaveDialog: mocks.choose },
+  dialog: { showSaveDialog: mocks.choose, showOpenDialog: mocks.open },
   ipcMain: { handle: mocks.register },
 }));
 vi.mock('./windowSenderGuards', () => ({
   getValidatedEventSenderWindow: mocks.sender,
+}));
+vi.mock('../sportscodeWindow/importDraft', () => ({
+  importSportscodeDraft: mocks.draft,
 }));
 let dir: string;
 type Save = (
@@ -23,6 +28,7 @@ type Save = (
   target?: unknown,
 ) => Promise<string | null>;
 let save: Save;
+let load: (event: unknown, path?: unknown) => Promise<unknown>;
 const payload = { version: 1, layout: { name: 'Synthetic' } };
 const original = Buffer.from('synthetic original');
 beforeAll(() => {
@@ -30,11 +36,16 @@ beforeAll(() => {
   save = mocks.register.mock.calls.find(
     ([event]) => event === 'code-window:save-file',
   )![1];
+  load = mocks.register.mock.calls.find(
+    ([event]) => event === 'code-window:load-file',
+  )![1];
 });
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stg-save-test-'));
   mocks.choose.mockReset();
-  mocks.sender.mockReturnValue({});
+  mocks.open.mockReset();
+  mocks.draft.mockReset();
+  mocks.sender.mockReturnValue({ isDestroyed: () => false });
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -113,4 +124,23 @@ it('preserves the old file if the atomic commit fails', async () => {
   expect(await save({}, payload, file)).toBeNull();
   expect(await fs.readFile(file)).toEqual(original);
   expect(await fs.readdir(dir)).toEqual(['Previous.stcw']);
+});
+
+it('routes only a native selection from the dialog into the importer, not renderer paths', async () => {
+  const file = path.join(dir, 'Original.CWCODE2SC');
+  const result = {
+    filePath: path.join(dir, 'Separate.stcw'),
+    codeWindow: { version: 4 },
+  };
+  mocks.open.mockResolvedValueOnce({ filePaths: [file] });
+  mocks.draft.mockResolvedValueOnce(result);
+  expect(await load({}, file)).toBeNull();
+  expect(mocks.draft).not.toHaveBeenCalled();
+  expect(mocks.open).not.toHaveBeenCalled();
+  expect(await load({})).toEqual(result);
+  expect(mocks.open.mock.calls[0][1].filters[0].extensions).toEqual([
+    'stcw',
+    'CWcode2SC',
+  ]);
+  expect(mocks.draft.mock.calls[0][1]).toBe(file);
 });

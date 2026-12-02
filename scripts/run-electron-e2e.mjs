@@ -10,6 +10,7 @@ const scenarios = [
   'timeline-close',
   'sportscode-import',
   'sportscode-window-inspection',
+  'sportscode-window-editable',
   'legacy-external',
   'live-capture',
   'capture-reopen',
