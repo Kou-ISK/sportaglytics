@@ -108,11 +108,50 @@ export async function exerciseOrganizerRows({ app, main, dir, output, clickExpor
   await item('A1').dragTo(row('B'));
   await page.keyboard.press(primaryModifier + '+z');
   await row('A').getByTestId('organizer-clip-A1').waitFor();
+  const waitForRowOrder = (expected) => page.waitForFunction((order) => {
+    const rows = [...document.querySelectorAll('[data-testid^="organizer-row-"]')];
+    return rows.map((el) => el.dataset.testid).join(',') === order.join(',');
+  }, expected);
   await command('B', '行を上へ');
+  await waitForRowOrder(['organizer-row-B', 'organizer-row-A']);
+  // Menus own the keyboard until dismissed. Verify that the real focus is
+  // restored before sending the workspace Undo shortcut (no synthetic blur).
+  // Hidden can mean aria-hidden while the portal is still exiting. Require
+  // actual removal of the menu list and focus in the real document.
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() =>
+    document.hasFocus() &&
+    Boolean(document.activeElement?.closest('[data-testid="organizer-row-B"]')),
+  );
+  await page.evaluate(() => {
+    const received = [];
+    window.__organizerUndoEvents = received;
+    window.addEventListener('keydown', (event) => {
+      if (event.key.toLowerCase() !== 'z') return;
+      const info = {
+        key: event.key,
+        ctrl: event.ctrlKey,
+        meta: event.metaKey,
+        trusted: event.isTrusted,
+        target: event.target instanceof HTMLElement ? event.target.outerHTML.slice(0, 180) : null,
+      };
+      received.push(info);
+      queueMicrotask(() => { info.prevented = event.defaultPrevented; });
+    }, { capture: true, once: false });
+  });
   await page.keyboard.press(primaryModifier + '+z');
+  try {
+    await waitForRowOrder(['organizer-row-A', 'organizer-row-B']);
+  } catch (error) {
+    console.error('Organizer keyboard Undo diagnostics:', JSON.stringify(await page.evaluate(() => ({
+      focus: document.activeElement?.outerHTML.slice(0, 180),
+      documentFocused: document.hasFocus(),
+      events: window.__organizerUndoEvents,
+    }))));
+    throw error;
+  }
   const rowOrder = () => page.locator('[data-testid^="organizer-row-"]').evaluateAll(
     elements => elements.map(el => el.dataset.testid));
-  assert.deepEqual(await rowOrder(), ['organizer-row-A', 'organizer-row-B']);
   const geometry = await row('A').boundingBox();
   assert.ok(geometry && geometry.height >= 32 && geometry.height <= 40, 'compact row');
   await page.getByTestId('organizer-grip-B').dragTo(row('A'), { targetPosition: { x: 60, y: 5 } });

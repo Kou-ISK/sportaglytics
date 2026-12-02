@@ -68,6 +68,11 @@ export const PlaylistClipInspector = ({
         borderColor: theme.palette.divider,
         px: 1.5,
         py: 1,
+        '@container playlist-review (max-width: 560px)': {
+          width: '100%', minWidth: 0, maxWidth: 'none', minHeight: 0,
+          boxSizing: 'border-box', flex: '0 0 clamp(66px, 32%, 170px)',
+          borderLeft: 0, borderTop: 1, borderColor: 'divider',
+        },
       }}
     >
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
@@ -111,7 +116,7 @@ export const PlaylistClipInspector = ({
       ) : (
         <Stack spacing={1.25}>
           <Box>
-            <Typography variant="subtitle2" noWrap>
+            <Typography variant="subtitle2" noWrap title={item.actionName}>
               {item.actionName || '名称なし'}
             </Typography>
             <Typography

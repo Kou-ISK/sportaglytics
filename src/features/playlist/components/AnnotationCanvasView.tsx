@@ -13,6 +13,7 @@ interface AnnotationCanvasViewProps {
   isActive: boolean;
   tool: DrawingToolType;
   draggingObjectId: string | null;
+  onCanvasKeyDown: (event: React.KeyboardEvent<HTMLCanvasElement>) => void;
   onStart: (event: React.MouseEvent | React.TouchEvent) => void;
   onMove: (event: React.MouseEvent | React.TouchEvent) => void;
   onDragExisting: (event: React.MouseEvent | React.TouchEvent) => void;
@@ -49,6 +50,7 @@ export const AnnotationCanvasView = ({
   isActive,
   tool,
   draggingObjectId,
+  onCanvasKeyDown,
   onStart,
   onMove,
   onDragExisting,
@@ -95,6 +97,9 @@ export const AnnotationCanvasView = ({
       )}
       <canvas
         ref={canvasRef}
+        tabIndex={isActive ? 0 : -1}
+        aria-label="注釈の描画キャンバス"
+        onKeyDown={onCanvasKeyDown}
         width={width}
         height={height}
         style={{
@@ -107,7 +112,10 @@ export const AnnotationCanvasView = ({
           touchAction: 'none',
           pointerEvents: isActive ? 'auto' : 'none',
         }}
-        onMouseDown={(event) => onStart(event)}
+        onMouseDown={(event) => {
+          if (isActive) event.currentTarget.focus({ preventScroll: true });
+          onStart(event);
+        }}
         onMouseMove={(event) => {
           if (tool === 'select' && draggingObjectId) {
             onDragExisting(event);
@@ -117,7 +125,10 @@ export const AnnotationCanvasView = ({
         }}
         onMouseUp={onEnd}
         onMouseLeave={onEnd}
-        onTouchStart={(event) => onStart(event)}
+        onTouchStart={(event) => {
+          if (isActive) event.currentTarget.focus({ preventScroll: true });
+          onStart(event);
+        }}
         onTouchMove={(event) => {
           if (tool === 'select' && draggingObjectId) {
             onDragExisting(event);

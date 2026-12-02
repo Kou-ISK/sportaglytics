@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { HotkeyConfig } from '../../../../../types/settings/coreTypes';
 import {
   findMatchingHotkey,
+  shouldYieldWorkspaceKey,
   sortHotkeysBySpecificity,
 } from '../../../../../hooks/globalHotkeyUtils';
 import { angleIndexForHotkey } from '../../../../../shared/media/angleView';
@@ -18,13 +19,7 @@ export const useAngleSyncHotkeys = (
   useEffect(() => {
     if (!enabled) return;
     const key = (event: KeyboardEvent): void => {
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest(
-          'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="menu"]',
-        )
-      )
-        return;
+      if (shouldYieldWorkspaceKey(event)) return;
       let command: AngleSyncCommand | undefined;
       const binding = findMatchingHotkey(
         event,
@@ -36,11 +31,6 @@ export const useAngleSyncHotkeys = (
       else if (event.key === 'Escape') command = { action: 'cancel' };
       else if (event.key.toLowerCase() === 's') command = { action: 'mark' };
       else if (event.key === ' ') {
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.closest('button')
-        )
-          return;
         command = { action: 'toggle' };
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         const direction = event.key === 'ArrowLeft' ? -1 : 1;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import type {
   AnnotationTarget,
   DrawingObject,
@@ -123,31 +123,44 @@ export const useAnnotationActions = ({
     target,
   ]);
 
-  useEffect(() => {
-    if (!isActive) return;
-    const handler = (event: KeyboardEvent) => {
-      if (!selectedObjectId) return;
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        setObjects((prev) => {
-          const filtered = prev.filter((obj) => obj.id !== selectedObjectId);
-          onObjectsChange?.(filtered, target);
-          return filtered;
-        });
-        setSelectedObjectId(null);
+  const handleCanvasKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLCanvasElement>): void => {
+      if (
+        !isActive ||
+        event.defaultPrevented ||
+        event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (event.key !== 'Delete' && event.key !== 'Backspace')
+      )
+        return;
+      // Drawing owns deletion even with no selection: don't delete the clip.
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || !selectedObjectId) return;
+      const remaining = objects.filter((obj) => obj.id !== selectedObjectId);
+      if (remaining.length !== objects.length) {
+        setObjects(remaining);
+        onObjectsChange?.(remaining, target);
       }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [
-    isActive,
-    onObjectsChange,
-    selectedObjectId,
-    setObjects,
-    setSelectedObjectId,
-    target,
-  ]);
+      setSelectedObjectId(null);
+    },
+    [
+      isActive,
+      selectedObjectId,
+      objects,
+      setObjects,
+      onObjectsChange,
+      target,
+      setSelectedObjectId,
+    ],
+  );
 
   return {
+    handleCanvasKeyDown,
     handleTextSubmit,
     handleUndo,
     handleClear,
