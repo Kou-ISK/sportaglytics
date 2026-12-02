@@ -1,6 +1,6 @@
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import React, { useMemo, useRef, useState } from 'react';
-import { Box, Button, Checkbox, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, Paper, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import type { PlaylistItem, PlaylistRow } from '../../../types/playlist/core';
 
@@ -78,9 +78,13 @@ export const PlaylistOrganizerView = ({
       elevation={0}
       data-testid="playlist-organizer"
       aria-label="Organizer workspace"
-      sx={{ height: '100%', overflow: 'auto', bgcolor: 'background.paper' }}
+      sx={{ height: '100%', overflow: 'auto', containerType: 'inline-size', bgcolor: 'background.paper' }}
     >
-      <Box sx={{ minWidth: 760 }}>
+      <Box sx={{
+        // Include the longest lane in the containing block of each sticky row name.
+        width: 'max-content', minWidth: '100%',
+        '--organizer-label-width': 'clamp(146px, 41cqi, 220px)',
+      }}>
         <Box
           sx={{
             display: 'flex',
@@ -93,24 +97,18 @@ export const PlaylistOrganizerView = ({
             height: 28,
           }}
         >
-          <Typography
-            sx={{
-              width: 220,
-              flex: '0 0 220px',
-              px: 1,
-              py: 0.5,
-              fontSize: 12,
-              color: 'text.secondary',
-            }}
-          >
-            行 / クリップ
+          <Box sx={{
+            position: 'sticky', left: 0, zIndex: 1, bgcolor: 'background.paper',
+            flex: '0 0 var(--organizer-label-width)', boxSizing: 'border-box',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1,
+          }}>
+            <Typography variant="caption" noWrap color="text.secondary">行 / クリップ</Typography>
+            {actions && <Button size="small" onClick={() => setAdding(true)}>行を追加</Button>}
+          </Box>
+          <Typography variant="caption" color="text.secondary" title="番号は全体の再生順"
+            sx={{ px: 1, alignSelf: 'center' }}>
+            再生順 · 時間
           </Typography>
-          <Typography
-            sx={{ px: 1, py: 0.5, fontSize: 12, color: 'text.secondary' }}
-          >
-            行内の配置（番号は全体の再生順）
-          </Typography>
-          {actions && <Button size="small" onClick={() => setAdding(true)}>行を追加</Button>}
           {adding && actions && <RowNameEditor initial="" title="行を追加" onCommit={actions.add} onClose={() => setAdding(false)} />}
         </Box>
         {displayRows.map((row, index) => {
@@ -158,8 +156,8 @@ export const PlaylistOrganizerView = ({
                   position: 'sticky',
                   left: 0,
                   zIndex: 3,
-                  width: 220,
-                  flex: '0 0 220px',
+                  boxSizing: 'border-box',
+                  flex: '0 0 var(--organizer-label-width)', minWidth: 0,
                   px: 1,
                   py: 0.25,
                   bgcolor: 'background.paper',
@@ -169,11 +167,18 @@ export const PlaylistOrganizerView = ({
               >
                 <Stack direction="row" spacing={0.75} alignItems="center">
                   <Box
+                    component="span"
+                    role="img"
+                    aria-label={row.enabled ? '行の状態: 有効' : '行の状態: 無効'}
+                    title={row.enabled ? '行の状態: 有効' : '行の状態: 無効'}
                     sx={{
+                      flexShrink: 0,
                       width: 4,
                       height: 22,
                       borderRadius: 1,
-                      bgcolor: row.color ?? theme.palette.primary.main,
+                      bgcolor: row.enabled ? (row.color ?? theme.palette.primary.main) : 'transparent',
+                      border: row.enabled ? undefined : '1px dashed',
+                      borderColor: row.color ?? 'text.secondary',
                     }}
                   />
                   {actions && <Box component="span" draggable
@@ -187,13 +192,6 @@ export const PlaylistOrganizerView = ({
                     sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 28, cursor: 'grab', color: 'text.secondary' }}>
                     <DragIndicator fontSize="small" />
                   </Box>}
-                  <Checkbox
-                    size="small"
-                    checked={row.enabled}
-                    inputProps={{ 'aria-label': `${row.name} enabled` }}
-                    readOnly
-                    sx={{ p: 0 }}
-                  />
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography
                       variant="body2" title={row.name}
@@ -213,7 +211,7 @@ export const PlaylistOrganizerView = ({
                   display: 'flex',
                   gap: 0.375,
                   p: 0.375,
-                  minWidth: 540,
+                  minWidth: 0,
                   flex: 1,
                   alignItems: 'stretch',
                 }}
@@ -254,7 +252,7 @@ export const PlaylistOrganizerView = ({
                         }
                       }}
                       sx={{
-                        flex: '0 0 auto', maxWidth: 240, minWidth: 100, display: 'flex',
+                        flex: '0 0 auto', maxWidth: 'clamp(120px, calc(100cqi - var(--organizer-label-width) - 8px), 240px)', minWidth: 100, display: 'flex',
                         alignItems: 'center', gap: 0.75, minHeight: 28,
                         px: 1,
                         py: 0,
@@ -275,7 +273,7 @@ export const PlaylistOrganizerView = ({
                       <Typography
                         variant="caption"
                         color="text.secondary"
-                        sx={{ fontVariantNumeric: 'tabular-nums' }}
+                        sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}
                       >
                         {itemIndex + 1} · {formatDuration(item)}
                       </Typography>
@@ -287,7 +285,7 @@ export const PlaylistOrganizerView = ({
                         {item.actionName || '名称なし'}
                       </Typography>
                       {item.annotation ? (
-                        <Typography variant="caption" color="info.main">
+                        <Typography variant="caption" color="info.main" noWrap sx={{ flexShrink: 0 }}>
                           ● 注釈
                         </Typography>
                       ) : null}

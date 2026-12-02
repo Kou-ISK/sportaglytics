@@ -120,6 +120,7 @@ interface ButtonLink {
 - 複数選択済みのボタンをドラッグする場合、クリックしたボタンだけに選択を戻さず、選択中のボタン群をまとめて移動する。
 - コードパネルはメイン動画ウィンドウ内のペインとしては表示せず、Sportscode と同様に独立したコードウィンドウとして開く。コードウィンドウ側は表示状態とクリック command のみを扱い、タグ付け時刻・押下状態・タイムライン更新はメイン動画ウィンドウ側で確定する。
 - コードウィンドウにフォーカスがある状態でも再生/停止、早送り、巻き戻し、コードボタン hotkey などを受け取り、メイン動画ウィンドウへ command として転送する。
+- `.stcw` の保存は一時ファイルへ書き付けてから置き換える。保存に失敗した場合は元の版を維持し、Sportscode の原本やシンボリックリンクは保存先にしない。
 - `.stcw` を OS から開いた場合は設定画面ではなく独立コードウィンドウとして読み込み、開いている映像パッケージに対してタグ付けできる。
 - 開発起動中や brew 版とのファイル関連付け競合がある場合でも、「ファイル > 開く > コードウィンドウ…」から起動中アプリへ直接 `.stcw` を読み込める。
 - 独立コードウィンドウはコード / ラベル / 編集モードを同一ウィンドウ内で切り替える。編集モードでは設定画面を経由せず、開いているコードウィンドウ上でボタン配置、ボタンプロパティ、リンクを編集する。
@@ -676,3 +677,5 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 - [coreTypes.ts](../src/types/settings/coreTypes.ts): 設定型定義
 - [CodingPanelWindowScreen.tsx](../src/features/videoPlayer/app/CodingPanelWindowScreen.tsx): 独立ウィンドウ実装
 - [FreeCanvasEditor.tsx](../src/features/settings/components/CodeWindowSettings/FreeCanvasEditor.tsx): エディタ実装
+
+編集キャンバスで選択したボタン／リンクの Delete・Backspace は、プロパティのダイアログ、メニュー、入力や変換中には適用しません。

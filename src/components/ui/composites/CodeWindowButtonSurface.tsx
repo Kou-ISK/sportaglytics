@@ -39,11 +39,23 @@ export const CodeWindowButtonSurface = ({
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
   const fontSize = button.fontSize ?? 14;
   const showHotkey = Boolean(button.hotkey && button.showHotkey);
+  const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
+  const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
+  const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
+  // Reserve the badge line if both lines fit. Custom short buttons use an
+  // inline badge rather than obscuring text or changing their canvas bounds.
+  const stackedBadge =
+    showHotkey &&
+    button.height >= Math.ceil(fontSize * 1.15) + badgeLineHeight + 4;
 
   return (
     <Box
       data-code-window-button={button.id}
-      title={hint}
+      title={
+        showHotkey
+          ? `${hint ?? displayText} (${shortcutLabel})`
+          : (hint ?? displayText)
+      }
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
@@ -56,6 +68,7 @@ export const CodeWindowButtonSurface = ({
         height: button.height,
         minWidth: 0,
         px: 0.5,
+        pb: stackedBadge ? `${badgeLineHeight + 2}px` : 0,
         boxSizing: 'border-box',
         display: 'flex',
         alignItems: 'center',
@@ -113,7 +126,8 @@ export const CodeWindowButtonSurface = ({
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
-          pr: showHotkey ? 0.5 : 0,
+          minWidth: 0,
+          ...(showHotkey && { lineHeight: 1.15 }),
         }}
       >
         {displayText}
@@ -122,13 +136,18 @@ export const CodeWindowButtonSurface = ({
         <Box
           component="span"
           sx={{
-            position: 'absolute',
-            right: 4,
-            bottom: 2,
-            maxWidth: 'calc(100% - 8px)',
+            ...(stackedBadge
+              ? {
+                  position: 'absolute',
+                  right: 4,
+                  bottom: 2,
+                  maxWidth: 'calc(100% - 8px)',
+                }
+              : { flex: '0 0 auto', maxWidth: '45%', ml: 0.375 }),
+            boxSizing: 'border-box',
             px: 0.5,
             borderRadius: '3px',
-            fontSize: Math.max(8, Math.round(fontSize * 0.62)),
+            fontSize: badgeFontSize,
             lineHeight: 1.15,
             backgroundColor: 'rgba(0,0,0,0.16)',
             overflow: 'hidden',
@@ -137,7 +156,7 @@ export const CodeWindowButtonSurface = ({
             pointerEvents: 'none',
           }}
         >
-          {formatShortcutLabel(button.hotkey ?? '', 'portable')}
+          {shortcutLabel}
         </Box>
       )}
       {children}

@@ -58,6 +58,9 @@ export const useTimelineReview = (
       )
         return;
       if (event.key === 'Escape' && open) {
+        const pane = inputRef.current?.closest('#timeline-review');
+        if (!(event.target instanceof Node) || !pane?.contains(event.target))
+          return;
         event.preventDefault();
         if (query) {
           setQuery('');

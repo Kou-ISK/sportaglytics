@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
-import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HotkeyConfig } from '../types/settings/coreTypes';
 import { useHeldPlayback } from '../shared/hooks/useHeldPlayback';
 import { useGlobalHotkeys } from './useGlobalHotkeys';
+
+afterEach(cleanup);
 
 const playPauseHotkey: HotkeyConfig = {
   id: 'play-pause',
