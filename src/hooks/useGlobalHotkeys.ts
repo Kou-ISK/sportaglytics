@@ -3,7 +3,7 @@ import type { HotkeyConfig } from '../types/settings/coreTypes';
 import {
   findFallbackKeyUpHotkey,
   findMatchingHotkey,
-  shouldIgnoreHotkeyTarget,
+  shouldYieldWorkspaceKey,
   shouldResetPlaybackHotkeyState,
   sortHotkeysBySpecificity,
 } from './globalHotkeyUtils';
@@ -42,7 +42,7 @@ export const useGlobalHotkeys = (
     const completedReleases = new WeakSet<KeyboardEvent>();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (shouldIgnoreHotkeyTarget(event.target)) {
+      if (shouldYieldWorkspaceKey(event)) {
         return;
       }
 
@@ -95,7 +95,7 @@ export const useGlobalHotkeys = (
         return;
       }
 
-      if (shouldIgnoreHotkeyTarget(event.target)) {
+      if (shouldYieldWorkspaceKey(event)) {
         return;
       }
 

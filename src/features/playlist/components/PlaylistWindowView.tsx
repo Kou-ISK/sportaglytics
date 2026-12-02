@@ -56,6 +56,7 @@ export const PlaylistWindowView = ({ controller }: PlaylistWindowViewProps) => {
         }}
       >
         <PlaylistReviewView
+          stackInspectorOnNarrow={!controller.studio.active && controller.shell.inspectorVisible}
           onKeyDown={
             controller.studio.active
               ? controller.studio.sidebar.onKeyDown

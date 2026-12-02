@@ -379,6 +379,7 @@ export async function exercisePlaylistSorter({
   await page.keyboard.press(`${primaryModifier}+s`);
   const saveDeadline = Date.now() + 10000;
   let savedLongNote = false;
+  let mainAcknowledgedSave = false;
   while (Date.now() < saveDeadline) {
     const document = JSON.parse(
       await fs.readFile(path.join(folder, 'playlist.json'), 'utf8'),
@@ -388,17 +389,28 @@ export async function exercisePlaylistSorter({
       '長文の確認\n'.repeat(9)
     ) {
       savedLongNote = true;
-      break;
+      // The file may be visible before the save acknowledgement reaches the
+      // window. A native close in that gap opens the dirty-document prompt.
+      mainAcknowledgedSave = await app.evaluate(({ app: application }, folder) => {
+        const require = process.getBuiltinModule('module').createRequire(application.getAppPath() + '/package.json');
+        const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
+        return [...getPlaylistWindows().values()].some((entry) =>
+          entry.filePath === folder && !entry.window.isDestroyed() && !entry.isDirty);
+      }, folder);
+      if (mainAcknowledgedSave) break;
     }
     await delay(100);
   }
   assert.ok(savedLongNote, 'save the overflow fixture before closing');
+  assert.ok(mainAcknowledgedSave, 'Main must acknowledge the Sorter save before native close');
   console.log(
     'Preview, overflow blocking, main-process guard and recovery passed',
   );
-  const finishSorter = page.waitForEvent('close');
-  await (await app.browserWindow(page)).evaluate((window) => window.close());
-  await finishSorter;
+  const sorterWindow = await app.browserWindow(page);
+  await Promise.all([
+    page.waitForEvent('close', { timeout: 15000 }),
+    sorterWindow.evaluate((window) => window.close()),
+  ]);
+  console.log('Saved Sorter window closed; starting Organizer row and export checks');
   await exerciseOrganizerRows({ app, main, dir, output, clickExportMenu });
-
 }

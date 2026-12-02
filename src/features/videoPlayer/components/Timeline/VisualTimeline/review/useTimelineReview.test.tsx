@@ -67,13 +67,20 @@ it('handles Escape in review controls but lets dialogs and composition keep it',
       isComposing: composing,
     });
   act(() => dialog.dispatchEvent(escape()));
-  act(() => window.dispatchEvent(escape(true)));
+  const pane = document.createElement('aside');
+  pane.id = 'timeline-review';
+  const input = document.createElement('input');
+  pane.append(input);
+  document.body.append(pane);
+  result.current.inputRef.current = input;
+  act(() => input.dispatchEvent(escape(true)));
   expect(result.current.query).toBe('終盤');
-  act(() => window.dispatchEvent(escape()));
+  act(() => input.dispatchEvent(escape()));
   expect(result.current.query).toBe('');
   expect(result.current.open).toBe(true);
-  act(() => window.dispatchEvent(escape()));
+  act(() => input.dispatchEvent(escape()));
   expect(result.current.open).toBe(false);
+  pane.remove();
   dialog.remove();
 });
 it('opens search with command F and leaves dialogs to their existing shortcuts', () => {
@@ -124,4 +131,35 @@ it('keeps menu Escape separate from search and clears a stale action anchor when
   expect(result.current.selectedItem).toBeNull();
   anchor.remove();
   menu.remove();
+});
+
+it('keeps the query and keyboard focus when Escape belongs to a different editor', () => {
+  const { result } = renderHook(() => useTimelineReview(items, []));
+  const pane = document.createElement('aside');
+  pane.id = 'timeline-review';
+  const input = document.createElement('input');
+  pane.append(input);
+  const external = document.createElement('textarea');
+  document.body.append(pane, external);
+  result.current.inputRef.current = input;
+  try {
+    act(() => result.current.onToggle());
+    act(() => result.current.onQueryChange('Review'));
+    external.focus();
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      external.dispatchEvent(escape);
+    });
+    expect(result.current.query).toBe('Review');
+    expect(result.current.open).toBe(true);
+    expect(document.activeElement).toBe(external);
+    expect(escape.defaultPrevented).toBe(false);
+  } finally {
+    pane.remove();
+    external.remove();
+  }
 });
