@@ -97,6 +97,16 @@ try {
     'team-a',
   );
   await code.keyboard.press('Escape');
+  const anchor = code.locator('[data-code-window-button="anchor"]');
+  const action = code.locator('[data-code-window-button="game-action"]');
+  const point = { x: 8, y: 8 };
+  await anchor.click({ position: point });
+  await code.keyboard.press('ControlOrMeta+c');
+  await code.keyboard.press('ControlOrMeta+v');
+  await anchor.click({ position: point });
+  await action.click({ position: point, modifiers: ['Shift'] });
+  await code.keyboard.press('ControlOrMeta+c');
+  await code.keyboard.press('ControlOrMeta+v');
   await code.getByRole('button', { name: '別名保存' }).click();
 
   const deadline = Date.now() + 10000;
@@ -115,17 +125,36 @@ try {
   assert.equal(saved.layout.buttons[1].name, 'Fallback');
   assert.equal(saved.layout.buttons[1].scriptSource, nameScript);
   assert.equal(saved.layout.buttons[2].scriptSource, blockedScript);
+  assert.equal(saved.layout.buttons.length, 6);
+  assert.deepEqual(
+    saved.layout.buttons
+      .slice(3)
+      .map(({ name, scriptIdentifier, scriptSource }) => [
+        name,
+        scriptIdentifier,
+        scriptSource,
+      ]),
+    [
+      ['After', undefined, undefined],
+      ['After', undefined, undefined],
+      ['Fallback', undefined, nameScript],
+    ],
+  );
   assert.equal(await fs.readFile(sourcePath, 'utf8'), original);
   await code.getByRole('button', { name: 'コード', exact: true }).click();
-  await code.getByText('After Scrum', { exact: true }).waitFor();
+  assert.equal(await code.getByText('After Scrum', { exact: true }).count(), 2);
   await code.close();
   const reopened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
   const nextCode = await reopened;
-  await nextCode.getByText('After Scrum', { exact: true }).waitFor();
+  await nextCode.getByText('After Scrum', { exact: true }).first().waitFor();
+  assert.equal(
+    await nextCode.getByText('After Scrum', { exact: true }).count(),
+    2,
+  );
   await nextCode.getByText('⚠ Missing', { exact: true }).waitFor();
   console.log(
-    'Script names: menu open, anchor editing, local rename, Save As, source untouched, reload passed',
+    'Script names: menu open, anchor editing, shortcut paste, local rename, Save As, source untouched, reload passed',
   );
 } finally {
   await desktop?.close().catch(() => undefined);
