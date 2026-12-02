@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveCodeWindowNames } from '../../../../shared/codeWindowScript/resolveNames';
 import type { CodeWindowLayout } from '../../../../types/settings/coreTypes';
 import {
   copyCodeWindowSelection,
@@ -155,4 +156,56 @@ it('does not duplicate an imported entry or link when copying a mixed selection'
   expect(copied?.buttons.map(({ id }) => id)).toEqual(['a', 'c']);
   expect(copied?.links.map(({ id }) => id)).toEqual(['ac']);
   expect(copyCodeWindowSelection(imported, ['b'])).toBeNull();
+});
+
+describe('copying buttons with script identities', () => {
+  const script = 'RENAME #"team-a" + " スクラム"';
+  const scripted: CodeWindowLayout = {
+    ...layout,
+    buttons: [
+      { ...layout.buttons[0]!, name: '帝京', scriptIdentifier: 'team-a' },
+      {
+        ...layout.buttons[2]!,
+        scriptIdentifier: 'scrum',
+        scriptSource: script,
+      },
+    ],
+  };
+  const resolved = { status: 'resolved', effects: { rename: '帝京 スクラム' } };
+
+  it('keeps the original reference working after pasting its anchor alone', () => {
+    const copied = copyCodeWindowSelection(scripted, ['a']);
+    if (!copied) throw new Error('Expected copied anchor');
+    const pasted = pasteCodeWindowSelection(scripted, copied);
+    expect(resolveCodeWindowNames(pasted.layout.buttons).get('c')).toEqual(
+      resolved,
+    );
+    expect(pasted.layout.buttons.at(-1)?.scriptIdentifier).toBeUndefined();
+    expect(pasted.layout.buttons[0]?.scriptIdentifier).toBe('team-a');
+  });
+
+  it('preserves script text and references when pasting a group or pasting again', () => {
+    const copied = copyCodeWindowSelection(scripted, ['a', 'c']);
+    if (!copied) throw new Error('Expected copied group');
+    const once = pasteCodeWindowSelection(scripted, copied);
+    const twice = pasteCodeWindowSelection(once.layout, copied);
+    const buttons = twice.layout.buttons;
+    const result = resolveCodeWindowNames(buttons);
+    expect(buttons.slice(2).map((button) => button.scriptIdentifier)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    for (const id of [
+      'c',
+      once.selectedButtonIds[1]!,
+      twice.selectedButtonIds[1]!,
+    ]) {
+      expect(buttons.find((button) => button.id === id)?.scriptSource).toBe(
+        script,
+      );
+      expect(result.get(id)).toEqual(resolved);
+    }
+  });
 });
