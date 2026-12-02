@@ -127,7 +127,9 @@ describe('timeline editing and seeking', () => {
       fireEvent.click(
         screen.getByRole('menuitem', { name: '行内のインスタンスを選択' }),
       );
-      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      // A closing menu must not remain a possible keyboard target between
+      // Select, Backspace and Undo, even before the next animation frame.
+      expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
       const timeline = screen.getByRole('region', {
         name: 'タイムライン',
       });
