@@ -1,0 +1,58 @@
+name: Develop dependency preflight
+on:
+  push:
+    branches: [test/develop-dependency-preflight-20261202]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Check committed candidate against the registry
+        run: |
+          set +e
+          pnpm audit
+          full=$?
+          pnpm audit --prod
+          prod=$?
+          echo "Baseline audit: full=$full production=$prod"
+          exit 0
+      - name: Resolve updates for the four affected build dependencies
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync, writeFileSync} from 'node:fs';
+          const path = 'package.json';
+          const source = readFileSync(path, 'utf8');
+          const match = '      "minimatch@9": "11.0.1",\n      "minimatch@10": "11.0.1",';
+          if (source.split(match).length !== 2) throw Error('Wrong develop baseline');
+          const main = source.replace(match, '      "minimatch@9": "11.0.10",\n      "minimatch@10": "11.0.10",\n      "minimatch@11": "11.0.10",');
+          const replacements = [['"tar": "7.5.21",', '"tar": "8.0.4",'], ['"ws": "8.21.1",', '"ws": "8.23.0",\n      "terser@5": "5.51.3",']];
+          let revised = main;
+          for (const [before, after] of replacements) {
+            if (revised.split(before).length !== 2) throw Error('Wrong release baseline');
+            revised = revised.replace(before, after);
+          }
+          writeFileSync(path, revised);
+          JS
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          git diff --stat -- package.json pnpm-lock.yaml
+          git diff -- package.json pnpm-lock.yaml
+      - name: Audit revised locks
+        run: |
+          set +e
+          pnpm audit
+          full=$?
+          pnpm audit --prod
+          prod=$?
+          echo "Patched audit: full=$full production=$prod"
+          [ "$full" = 0 ] && [ "$prod" = 0 ]
