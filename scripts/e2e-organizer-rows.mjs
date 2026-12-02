@@ -116,12 +116,40 @@ export async function exerciseOrganizerRows({ app, main, dir, output, clickExpor
   await waitForRowOrder(['organizer-row-B', 'organizer-row-A']);
   // Menus own the keyboard until dismissed. Verify that the real focus is
   // restored before sending the workspace Undo shortcut (no synthetic blur).
-  await page.getByRole('menu').waitFor({ state: 'hidden' });
+  // Hidden can mean aria-hidden while the portal is still exiting. Require
+  // actual removal of the menu list and focus in the real document.
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
   await page.waitForFunction(() =>
+    document.hasFocus() &&
     Boolean(document.activeElement?.closest('[data-testid="organizer-row-B"]')),
   );
+  await page.evaluate(() => {
+    const received = [];
+    window.__organizerUndoEvents = received;
+    window.addEventListener('keydown', (event) => {
+      if (event.key.toLowerCase() !== 'z') return;
+      const info = {
+        key: event.key,
+        ctrl: event.ctrlKey,
+        meta: event.metaKey,
+        trusted: event.isTrusted,
+        target: event.target instanceof HTMLElement ? event.target.outerHTML.slice(0, 180) : null,
+      };
+      received.push(info);
+      queueMicrotask(() => { info.prevented = event.defaultPrevented; });
+    }, { capture: true, once: false });
+  });
   await page.keyboard.press(primaryModifier + '+z');
-  await waitForRowOrder(['organizer-row-A', 'organizer-row-B']);
+  try {
+    await waitForRowOrder(['organizer-row-A', 'organizer-row-B']);
+  } catch (error) {
+    console.error('Organizer keyboard Undo diagnostics:', JSON.stringify(await page.evaluate(() => ({
+      focus: document.activeElement?.outerHTML.slice(0, 180),
+      documentFocused: document.hasFocus(),
+      events: window.__organizerUndoEvents,
+    }))));
+    throw error;
+  }
   const rowOrder = () => page.locator('[data-testid^="organizer-row-"]').evaluateAll(
     elements => elements.map(el => el.dataset.testid));
   const geometry = await row('A').boundingBox();
