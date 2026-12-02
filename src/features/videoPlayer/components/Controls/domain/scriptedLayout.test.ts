@@ -82,3 +82,46 @@ describe('Code Window coding projection', () => {
     expect(raw.buttonLinks).toHaveLength(1);
   });
 });
+
+it('treats native controls as inert reference data while allowing names of plain anchors', () => {
+  const anchor = button('anchor', {
+    type: 'native',
+    name: 'Metro',
+    hotkey: 'A',
+    showHotkey: true,
+    scriptIdentifier: 'team-a',
+  });
+  const nativeScript = button('script', {
+    type: 'native',
+    name: 'Untouched',
+    scriptIdentifier: 'script-id',
+    scriptSource: 'RENAME "Must not execute"\nSHOW "Must not display"',
+  });
+  const valid = button('regular', { scriptSource: 'RENAME #"team-a"' });
+  const blocked = button('blocked', { scriptSource: 'RENAME #"script-id"' });
+  const raw = layout(anchor, nativeScript, valid, blocked);
+  raw.buttonLinks = [
+    {
+      id: 'native-link',
+      fromButtonId: 'regular',
+      toButtonId: 'anchor',
+      type: 'activate',
+    },
+  ];
+  const result = resolveScriptedLayout(raw);
+  expect(result.layout?.buttons.map(({ name }) => name)).toEqual([
+    'Metro',
+    'Untouched',
+    'Metro',
+    'blocked',
+  ]);
+  expect(result.unavailable).toEqual(new Set(['anchor', 'script', 'blocked']));
+  expect(result.statuses.get('blocked')).toMatchObject({
+    status: 'blocked',
+    issue: { code: 'scripted-dependency' },
+  });
+  expect(result.output.size).toBe(0);
+  expect(result.layout?.buttons[0].hotkey).toBeUndefined();
+  expect(result.layout?.buttonLinks).toEqual([]);
+  expect(raw.buttons[0].hotkey).toBe('A');
+});

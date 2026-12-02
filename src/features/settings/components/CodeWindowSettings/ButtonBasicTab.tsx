@@ -30,6 +30,39 @@ export const ButtonBasicTab = ({
   onInsertPlaceholder,
   onNumberChange,
 }: ButtonBasicTabProps) => {
+  if (button.type === 'native') {
+    const role = button.nativeOrigin?.role;
+    return (
+      <>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          Sportscode由来（
+          {role === 'code'
+            ? 'コード'
+            : role === 'label'
+              ? 'ラベル'
+              : '種類未確定'}
+          ）
+        </Typography>
+        <TextField
+          fullWidth
+          size="small"
+          label="ボタン名（自由入力）"
+          value={button.name}
+          onChange={(event) => onChange('name', event.target.value)}
+          inputRef={nameInputRef}
+          sx={{ mb: 1 }}
+        />
+        {button.nativeOrigin?.secondaryName && (
+          <Typography variant="caption" color="text.secondary" display="block">
+            原本の副名称：{button.nativeOrigin.secondaryName}
+          </Typography>
+        )}
+        <Typography variant="caption" color="text.secondary">
+          名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
+        </Typography>
+      </>
+    );
+  }
   return (
     <>
       <FormControl fullWidth size="small" sx={{ mb: 2 }}>

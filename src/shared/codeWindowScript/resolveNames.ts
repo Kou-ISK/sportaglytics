@@ -9,6 +9,7 @@ export interface CodeWindowScriptInput {
   name: string;
   scriptIdentifier?: string;
   scriptSource?: string;
+  skipEvaluation?: boolean;
 }
 
 export type ResolvedButtonScript =
@@ -40,7 +41,7 @@ export const resolveCodeWindowNames = (
   });
   return new Map(
     buttons.map((button): [string, ResolvedButtonScript] => {
-      if (!button.scriptSource?.trim())
+      if (button.skipEvaluation || !button.scriptSource?.trim())
         return [button.id, { status: 'original' }];
       const program = compileCodeWindowTextProgram(button.scriptSource);
       if (!program.ok)

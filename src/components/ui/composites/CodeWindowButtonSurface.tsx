@@ -38,7 +38,9 @@ export const CodeWindowButtonSurface = ({
   children,
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
   const fontSize = button.fontSize ?? 14;
-  const showHotkey = Boolean(button.hotkey && button.showHotkey);
+  const showHotkey = Boolean(
+    button.type !== 'native' && button.hotkey && button.showHotkey,
+  );
   const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);

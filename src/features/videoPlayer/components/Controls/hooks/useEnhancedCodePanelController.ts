@@ -296,6 +296,7 @@ export const useEnhancedCodePanelController = ({
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton): void => {
+      if (button.type === 'native') return;
       if (scripted.unavailable.has(button.id)) {
         const activeKey =
           canvasScope &&

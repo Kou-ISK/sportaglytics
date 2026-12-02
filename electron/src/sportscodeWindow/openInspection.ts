@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog } from 'electron';
-import { basename, join } from 'node:path';
+import { BrowserWindow, dialog } from 'electron';
+import { basename } from 'node:path';
 import { readInspection } from './readInspection';
 import { inspectionReport } from './inspectionReport';
+import { getInspectionWorkerPath } from './workerPath';
 let busy = false;
 let preview: BrowserWindow | null = null;
 export async function openSportscodeInspection(): Promise<void> {
@@ -16,14 +17,10 @@ export async function openSportscodeInspection(): Promise<void> {
       ],
     });
     if (canceled || !filePaths[0]) return;
-    const base = app.getAppPath();
-    const worker = base.endsWith('.asar')
-      ? join(
-          base + '.unpacked',
-          'build/electron/src/sportscodeWindow/inspectionWorker.js',
-        )
-      : join(__dirname, 'inspectionWorker.js');
-    const result = await readInspection(filePaths[0], worker);
+    const result = await readInspection(
+      filePaths[0],
+      getInspectionWorkerPath(),
+    );
     const html = inspectionReport(basename(filePaths[0]), result);
     if (!preview || preview.isDestroyed()) {
       preview = new BrowserWindow({

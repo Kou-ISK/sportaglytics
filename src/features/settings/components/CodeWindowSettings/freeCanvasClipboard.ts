@@ -39,16 +39,18 @@ export const copyCodeWindowSelection = (
   layout: CodeWindowLayout,
   selectedButtonIds: string[],
 ): CopiedCodeWindowSelection | null => {
-  const selectedIdSet = new Set(selectedButtonIds);
+  const requestedIds = new Set(selectedButtonIds);
   const buttons = layout.buttons
-    .filter((button) => selectedIdSet.has(button.id))
+    .filter((button) => button.type !== 'native' && requestedIds.has(button.id))
     .map(cloneButton);
+  const selectedIdSet = new Set(buttons.map((button) => button.id));
   if (buttons.length === 0) return null;
 
   const links = (layout.buttonLinks ?? [])
     .filter(
       (link) =>
-        selectedIdSet.has(link.fromButtonId) && selectedIdSet.has(link.toButtonId),
+        selectedIdSet.has(link.fromButtonId) &&
+        selectedIdSet.has(link.toButtonId),
     )
     .map(cloneLink);
 

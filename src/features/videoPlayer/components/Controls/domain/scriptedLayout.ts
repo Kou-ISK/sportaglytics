@@ -40,7 +40,11 @@ export const describeScriptBlock = (
 export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
 ): ScriptedLayout => {
-  if (!source?.buttons.some(({ scriptSource }) => scriptSource?.trim()))
+  if (
+    !source?.buttons.some(
+      ({ scriptSource, type }) => type === 'native' || scriptSource?.trim(),
+    )
+  )
     return {
       layout: source,
       statuses: EMPTY_STATUS,
@@ -48,10 +52,19 @@ export const resolveScriptedLayout = (
       output: EMPTY_OUTPUT,
     };
 
-  const statuses = resolveCodeWindowNames(source.buttons);
+  const statuses = resolveCodeWindowNames(
+    source.buttons.map((button) =>
+      button.type === 'native' ? { ...button, skipEvaluation: true } : button,
+    ),
+  );
   const unavailable = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((button): CodeWindowButton => {
+    if (button.type === 'native') {
+      unavailable.add(button.id);
+      const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
+      return inert;
+    }
     const status = statuses.get(button.id);
     if (!status || status.status === 'original') return button;
     if (status.status === 'blocked') {

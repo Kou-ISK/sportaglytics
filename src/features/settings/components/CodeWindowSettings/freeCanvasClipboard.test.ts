@@ -143,3 +143,16 @@ describe('free canvas multi-selection clipboard', () => {
     });
   });
 });
+
+it('does not duplicate an imported entry or link when copying a mixed selection', () => {
+  const imported: CodeWindowLayout = {
+    ...layout,
+    buttons: layout.buttons.map((button) =>
+      button.id === 'b' ? { ...button, type: 'native' } : button,
+    ),
+  };
+  const copied = copyCodeWindowSelection(imported, ['b', 'a', 'c']);
+  expect(copied?.buttons.map(({ id }) => id)).toEqual(['a', 'c']);
+  expect(copied?.links.map(({ id }) => id)).toEqual(['ac']);
+  expect(copyCodeWindowSelection(imported, ['b'])).toBeNull();
+});

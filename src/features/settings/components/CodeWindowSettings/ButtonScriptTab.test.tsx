@@ -29,3 +29,17 @@ describe('ButtonScriptTab', () => {
     );
   });
 });
+
+it('allows edits to native script source but explicitly says it cannot run', () => {
+  const change = vi.fn();
+  render(
+    <ButtonScriptTab nativeDraft source={'SHOW "old"\r\n'} onChange={change} />,
+  );
+  expect(
+    screen.getByText(/このボタンのスクリプトは実行されません/),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: 'スクリプト' }), {
+    target: { value: 'SHOW "new"\n' },
+  });
+  expect(change).toHaveBeenCalledWith('scriptSource', 'SHOW "new"\r\n');
+});
