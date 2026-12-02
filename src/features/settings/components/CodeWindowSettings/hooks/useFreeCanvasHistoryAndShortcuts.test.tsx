@@ -1,11 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { useFreeCanvasHistoryAndShortcuts } from './useFreeCanvasHistoryAndShortcuts';
+
+afterEach(cleanup);
 
 const initialLayout: CodeWindowLayout = {
   id: 'layout',
@@ -120,4 +122,33 @@ describe('useFreeCanvasHistoryAndShortcuts', () => {
     act(() => dispatchShortcut('a'));
     expect(result.current).toEqual(['a', 'b']);
   });
+});
+
+it('does not delete selected buttons or links behind a properties dialog or context menu', () => {
+  const { result, unmount } = renderHook(useHarness);
+  for (const role of ['dialog', 'menu']) {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', role);
+    const control = document.createElement('button');
+    overlay.append(control);
+    document.body.append(overlay);
+    control.focus();
+    try {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Backspace',
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        control.dispatchEvent(event);
+      });
+      expect(result.current.layout.buttons).toHaveLength(2);
+      expect(result.current.layout).toEqual(initialLayout);
+      expect(event.defaultPrevented).toBe(false);
+      expect(result.current.selectedButtonIds).toEqual(['a', 'b']);
+    } finally {
+      overlay.remove();
+    }
+  }
+  unmount();
 });

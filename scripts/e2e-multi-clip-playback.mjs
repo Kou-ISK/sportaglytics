@@ -409,6 +409,20 @@ try {
     Math.abs(reviewTimes[0] - reviewTimes[1]) < 0.2,
     'Playlist must apply the two-second correction after crossing both source boundaries',
   );
+  // The closed view-mode menu returns focus to its trigger. Space belongs to
+  // that button, so return keyboard ownership to the playback workspace.
+  await review.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+  });
+  const isPlaying = () => {
+    const videos = [...document.querySelectorAll('video')];
+    return videos.length === 2 && videos.every((video) => !video.paused);
+  };
+  if (!(await review.evaluate(isPlaying))) {
+    await review.keyboard.press('Space');
+    await review.waitForFunction(isPlaying);
+  }
   await review.keyboard.press('Space');
   await review.waitForFunction(() =>
     [...document.querySelectorAll('video')].every((video) => video.paused),

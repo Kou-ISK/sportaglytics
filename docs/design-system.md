@@ -200,6 +200,7 @@ Help に必ず含めるもの:
    - Code Window のように実行対象を直接編集するUIは、実行・編集で同じ props-only surface を共有する。
    - 編集選択、drag cursor、handle は overlay として追加し、保存対象の色・文字・輪郭・位置・寸法を編集専用表現で置き換えない。
    - `CodeWindowButtonSurface` は `src/components/ui/composites/` に置き、Electron API や feature state へ依存させない。
+   - ホットキーを表示するときは、小さなボタンでも名前とキーを重ねずに表示します。2行分の高さがない場合だけキーを名前の横に置きます。長い名前はボタンにポインターを置くと確認できます。
 
 ## Storybook
 

@@ -10,19 +10,17 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import {
-  ArrowRightAlt,
-  Brush,
-  Clear,
-  CropSquare,
-  PauseCircle,
-  RadioButtonUnchecked,
-  TextFields,
-  Timeline,
-  Undo,
-  DragIndicator,
-  OpenWith,
-} from '@mui/icons-material';
+import ArrowRightAlt from '@mui/icons-material/ArrowRightAlt';
+import Brush from '@mui/icons-material/Brush';
+import Clear from '@mui/icons-material/Clear';
+import CropSquare from '@mui/icons-material/CropSquare';
+import PauseCircle from '@mui/icons-material/PauseCircle';
+import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
+import TextFields from '@mui/icons-material/TextFields';
+import Timeline from '@mui/icons-material/Timeline';
+import Undo from '@mui/icons-material/Undo';
+import DragIndicator from '@mui/icons-material/DragIndicator';
+import OpenWith from '@mui/icons-material/OpenWith';
 import type { DrawingToolType } from '../../../types/playlist/core';
 import { FloatingToolPanel, IconAction } from '../../../components/ui';
 

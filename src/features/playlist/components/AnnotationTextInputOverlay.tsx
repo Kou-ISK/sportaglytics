@@ -39,8 +39,16 @@ export const AnnotationTextInputOverlay = ({
           value={textInput}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
+            if (
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229
+            )
+              return;
+            if (event.key !== 'Enter' && event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
             if (event.key === 'Enter') onSubmit();
-            if (event.key === 'Escape') onCancel();
+            else onCancel();
           }}
           placeholder="テキストを入力..."
           sx={{

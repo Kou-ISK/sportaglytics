@@ -58,3 +58,27 @@ it('updates settings live, protects text/menu input and removes listeners outsid
   input.remove();
   unmount();
 });
+
+it('does not cancel synchronization from Escape inside another dialog or change angles from its listbox', () => {
+  const send = vi.fn();
+  const { unmount } = renderHook(() =>
+    useAngleSyncHotkeys(true, send, hotkeys),
+  );
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  const button = document.createElement('button');
+  dialog.append(button);
+  document.body.append(dialog);
+  button.focus();
+  expect(fireEvent.keyDown(button, { key: 'Escape' })).toBe(true);
+  const list = document.createElement('div');
+  list.setAttribute('role', 'listbox');
+  document.body.append(list);
+  expect(fireEvent.keyDown(list, { key: 'a', altKey: true })).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(send.mock.calls).toEqual([[{ action: 'cancel' }]]);
+  dialog.remove();
+  list.remove();
+  unmount();
+});

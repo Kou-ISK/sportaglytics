@@ -6,6 +6,7 @@ export interface PlaylistReviewViewProps {
   onKeyDown?: KeyboardEventHandler<HTMLElement>;
   inspector: ReactNode;
   transport?: ReactNode;
+  stackInspectorOnNarrow?: boolean;
 }
 export const PlaylistReviewView = ({
   media,
@@ -13,22 +14,56 @@ export const PlaylistReviewView = ({
   onKeyDown,
   inspector,
   transport,
+  stackInspectorOnNarrow = false,
 }: PlaylistReviewViewProps): ReactElement => (
   <Box
     onKeyDown={onKeyDown}
-    sx={{ display: 'flex', height: '100%', flex: 1, minWidth: 0, minHeight: 0 }}
+    sx={{
+      display: 'flex',
+      height: '100%',
+      flex: 1,
+      minWidth: 0,
+      minHeight: 0,
+      ...(stackInspectorOnNarrow && {
+        containerType: 'inline-size',
+        containerName: 'playlist-review',
+      }),
+    }}
   >
-    {tools}
     <Box
-      sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}
+      sx={{
+        display: 'flex',
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        '@container playlist-review (max-width: 560px)': {
+          flexDirection: 'column',
+        },
+      }}
     >
+      {tools}
       <Box
-        sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
       >
-        {media}
+        <Box
+          sx={{
+            position: 'relative',
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          {media}
+        </Box>
+        {transport}
       </Box>
-      {transport}
+      {inspector}
     </Box>
-    {inspector}
   </Box>
 );
