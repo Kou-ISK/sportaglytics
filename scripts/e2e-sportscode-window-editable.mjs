@@ -217,11 +217,17 @@ try {
   await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
   await code.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
   await code.keyboard.press('Escape');
+  await code.getByRole('dialog').waitFor({ state: 'hidden' });
+  // Dialog focus can return to the imported-button select, where undo/redo
+  // intentionally yield to the focused control. Focus the editor's toolbar.
+  const editMode = code.getByRole('button', { name: '編集', exact: true });
+  await editMode.focus();
   const allButtons = code.locator('[data-code-window-button]');
   await until(async () => (await allButtons.count()) === 3, 'copy visible');
   await code.keyboard.press('ControlOrMeta+z');
   await until(async () => (await allButtons.count()) === 2, 'undo copied action');
-  await code.keyboard.press('ControlOrMeta+Shift+z');
+  await editMode.focus();
+  await code.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+Z' : 'Control+y');
   await until(async () => (await allButtons.count()) === 3, 'redo copied action');
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
