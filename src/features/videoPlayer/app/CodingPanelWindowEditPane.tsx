@@ -22,6 +22,7 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
+import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
 interface CodingPanelWindowEditPaneProps {
@@ -287,6 +288,18 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && selectedButton?.type === 'native' && (
+            <NativeRecordingCopyAction
+              key={selectedButton.id}
+              layout={layout}
+              source={selectedButton}
+              onCreate={(nextLayout, id) => {
+                onLayoutChange(nextLayout);
+                setSelectedButtonIds([id]);
+                setInspectedButtonId(id);
+              }}
+            />
+          )}
           <ButtonPropertiesEditor
             button={selectedButton}
             onUpdate={handleSelectedButtonUpdate}
