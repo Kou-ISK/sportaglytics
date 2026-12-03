@@ -215,9 +215,10 @@ try {
   await code.getByText('録画名：Same name', { exact: true }).waitFor();
   await code.getByRole('button', { name: 'キャンセル', exact: true }).click();
   await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
-  await code.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
-  await code.keyboard.press('Escape');
-  await code.getByRole('dialog').waitFor({ state: 'hidden' });
+  const inspector = code.getByRole('dialog', { name: 'ボタン Inspector' });
+  await inspector.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
+  await inspector.waitFor({ state: 'hidden' });
+  assert.equal(await code.getByRole('dialog').count(), 0, 'no modal can own editor shortcuts');
   // Dialog focus can return to the imported-button select, where undo/redo
   // intentionally yield to the focused control. Focus the editor's toolbar.
   const editMode = code.getByRole('button', { name: '編集', exact: true });
