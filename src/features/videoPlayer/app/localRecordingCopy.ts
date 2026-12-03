@@ -20,8 +20,15 @@ export function previewLocalRecordingCopy(
   if (!newId || layout.buttons.some((b) => b.id === newId))
     return { ok: false, reason: '録画ボタンのIDが重複しています。' };
 
+  // Match the native import's button limit; mixed drafts remain bounded too.
+  if (layout.buttons.length >= 2048)
+    return { ok: false, reason: 'ボタン数の上限（2,048個）に達しています。' };
   // A separate, reachable position; never obscure or move the imported buttons.
   const y = layout.buttons.reduce((bottom, b) => Math.max(bottom, b.y + b.height), 0) + 8;
+  if (![layout.canvasWidth, layout.canvasHeight, y + 40].every(
+    (n) => Number.isFinite(n) && n >= 0 && n <= 65536,
+  ))
+    return { ok: false, reason: 'キャンバスの範囲内に追加できません。' };
   const button: CodeWindowButton = {
     id: newId,
     type: 'action',
