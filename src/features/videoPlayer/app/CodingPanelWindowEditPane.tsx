@@ -35,6 +35,7 @@ export const CodingPanelWindowEditPane = ({
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const nativePickerId = useId();
+  const inspectorTitleId = useId();
   const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(null);
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
   const [inspectedButtonId, setInspectedButtonId] = useState<string | null>(
@@ -196,6 +197,7 @@ export const CodingPanelWindowEditPane = ({
 
       <Dialog
         open={Boolean(inspectedButtonId && selectedButton)}
+        aria-labelledby={inspectorTitleId}
         onClose={handleCloseInspector}
         maxWidth={false}
         PaperProps={{
@@ -216,7 +218,7 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle1" noWrap>
+            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
@@ -299,7 +301,9 @@ export const CodingPanelWindowEditPane = ({
                 if (!historyCommit.current) return;
                 historyCommit.current(nextLayout);
                 setSelectedButtonIds([id]);
-                setInspectedButtonId(id);
+                // The confirmation button unmounts here. Close rather than
+                // switching inspectors and leaving focus in the modal.
+                setInspectedButtonId(null);
               }}
             />
           )}
