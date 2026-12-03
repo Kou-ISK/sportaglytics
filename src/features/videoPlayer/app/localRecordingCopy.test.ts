@@ -59,3 +59,14 @@ it('refuses partial scripts, changing dependencies, invalid names and ID collisi
   layout.buttons.push({ ...layout.buttons[0], id: 'duplicate' });
   expect(previewLocalRecordingCopy(layout, 'scrum', 'new').ok).toBe(false);
 });
+
+it('declines excessively large layouts without adding an unreachable action', () => {
+  const layout = draft();
+  layout.canvasHeight = 65537;
+  expect(previewLocalRecordingCopy(layout, 'scrum', 'new').ok).toBe(false);
+  layout.canvasHeight = 100;
+  const original = layout.buttons[1];
+  while (layout.buttons.length < 2048)
+    layout.buttons.push({ ...original, id: 'extra-' + layout.buttons.length });
+  expect(previewLocalRecordingCopy(layout, 'scrum', 'new').ok).toBe(false);
+});
