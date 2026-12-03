@@ -35,6 +35,7 @@ export const CodingPanelWindowEditPane = ({
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const nativePickerId = useId();
+  const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(null);
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
   const [inspectedButtonId, setInspectedButtonId] = useState<string | null>(
     null,
@@ -187,6 +188,7 @@ export const CodingPanelWindowEditPane = ({
             availableLabelGroups={availableLabelGroups}
             onInspectButton={handleInspectButton}
             showCreationToolbar
+            externalHistoryCommitRef={historyCommit}
             creationToolbarTargetId={CODING_PANEL_WINDOW_CREATION_ACTIONS_ID}
           />
         )}
@@ -294,7 +296,8 @@ export const CodingPanelWindowEditPane = ({
               layout={layout}
               source={selectedButton}
               onCreate={(nextLayout, id) => {
-                onLayoutChange(nextLayout);
+                if (!historyCommit.current) return;
+                historyCommit.current(nextLayout);
                 setSelectedButtonIds([id]);
                 setInspectedButtonId(id);
               }}
