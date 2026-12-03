@@ -12,9 +12,13 @@
     "!build/llama/**/*"
   ],
   "asarUnpack": [
-    "build/electron/src/sportscodeWindow/inspectionWorker.js",
+    "build/electron/src/sportscodeWindow/authoringSnapshot.js",
+    "build/electron/src/sportscodeWindow/binaryPropertyList.js",
     "build/electron/src/sportscodeWindow/inspection.js",
-    "build/electron/src/sportscodeWindow/binaryPropertyList.js"
+    "build/electron/src/sportscodeWindow/inspectionWorker.js",
+    "build/electron/src/sportscodeWindow/nativeArchive.js",
+    "build/electron/src/sportscodeWindow/nativeDraft.js",
+    "build/src/shared/codeWindowScript/textProgram.js"
   ],
   "extraResources": [
     {

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Box,
   Dialog,
@@ -6,6 +6,8 @@ import {
   DialogTitle,
   IconButton,
   Stack,
+  MenuItem,
+  TextField,
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -20,6 +22,7 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
+import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
 interface CodingPanelWindowEditPaneProps {
@@ -31,9 +34,16 @@ export const CodingPanelWindowEditPane = ({
   layout,
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
+  const nativePickerId = useId();
+  const inspectorTitleId = useId();
+  const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(null);
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
   const [inspectedButtonId, setInspectedButtonId] = useState<string | null>(
     null,
+  );
+  const nativeButtons = useMemo(
+    () => layout?.buttons.filter(({ type }) => type === 'native') ?? [],
+    [layout],
   );
   const availableActions = useMemo(() => buildAvailableActions(), []);
   const availableLabelGroups = useMemo(() => buildAvailableLabelGroups(), []);
@@ -47,10 +57,15 @@ export const CodingPanelWindowEditPane = ({
 
   const editedButtonIds = useMemo((): string[] => {
     if (!selectedButton) return [];
+    if (!layout || selectedButton.type === 'native') return [selectedButton.id];
     return selectedButtonIds.includes(selectedButton.id)
-      ? selectedButtonIds
+      ? selectedButtonIds.filter((id) =>
+          layout.buttons.some(
+            (button) => button.id === id && button.type !== 'native',
+          ),
+        )
       : [selectedButton.id];
-  }, [selectedButton, selectedButtonIds]);
+  }, [layout, selectedButton, selectedButtonIds]);
 
   const handleInspectButton = useCallback((button: CodeWindowButton): void => {
     setSelectedButtonIds((current) =>
@@ -69,9 +84,29 @@ export const CodingPanelWindowEditPane = ({
           : updatedButton;
       const nextButtons = layout.buttons.map((button) => {
         if (!editedButtonIds.includes(button.id)) return button;
-        return editedButtonIds.length > 1
-          ? { ...button, ...updates }
-          : updatedButton;
+        if (editedButtonIds.length === 1) return updatedButton;
+        const next = { ...button, ...updates };
+        if (updates.x !== undefined)
+          next.x = Math.max(
+            0,
+            Math.min(next.x, layout.canvasWidth - next.width),
+          );
+        if (updates.y !== undefined)
+          next.y = Math.max(
+            0,
+            Math.min(next.y, layout.canvasHeight - next.height),
+          );
+        if (updates.width !== undefined)
+          next.width = Math.min(
+            next.width,
+            Math.max(Number.EPSILON, layout.canvasWidth - next.x),
+          );
+        if (updates.height !== undefined)
+          next.height = Math.min(
+            next.height,
+            Math.max(Number.EPSILON, layout.canvasHeight - next.y),
+          );
+        return next;
       });
       onLayoutChange({ ...layout, buttons: nextButtons });
     },
@@ -101,6 +136,39 @@ export const CodingPanelWindowEditPane = ({
 
   return (
     <>
+      {nativeButtons.length > 0 && (
+        <Box sx={{ px: 1.5, pt: 1 }}>
+          <TextField
+            select
+            id={nativePickerId}
+            fullWidth
+            size="small"
+            label="取り込んだボタンを選ぶ"
+            value=""
+            slotProps={{
+              select: {
+                MenuProps: { slotProps: { paper: { sx: { maxHeight: 360 } } } },
+              },
+            }}
+            onChange={(event) => {
+              const target = nativeButtons.find(
+                ({ id }) => id === event.target.value,
+              );
+              if (target) handleInspectButton(target);
+            }}
+          >
+            {nativeButtons.map((button, index) => (
+              <MenuItem key={button.id} value={button.id}>
+                <Typography
+                  sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
+                  {index + 1}. {button.name || '（空欄）'}
+                </Typography>
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
+      )}
       <Box
         sx={{
           minWidth: 0,
@@ -121,6 +189,7 @@ export const CodingPanelWindowEditPane = ({
             availableLabelGroups={availableLabelGroups}
             onInspectButton={handleInspectButton}
             showCreationToolbar
+            externalHistoryCommitRef={historyCommit}
             creationToolbarTargetId={CODING_PANEL_WINDOW_CREATION_ACTIONS_ID}
           />
         )}
@@ -128,6 +197,7 @@ export const CodingPanelWindowEditPane = ({
 
       <Dialog
         open={Boolean(inspectedButtonId && selectedButton)}
+        aria-labelledby={inspectorTitleId}
         onClose={handleCloseInspector}
         maxWidth={false}
         PaperProps={{
@@ -148,7 +218,7 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle1" noWrap>
+            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
@@ -222,6 +292,21 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && selectedButton?.type === 'native' && (
+            <NativeRecordingCopyAction
+              key={selectedButton.id}
+              layout={layout}
+              source={selectedButton}
+              onCreate={(nextLayout, id) => {
+                if (!historyCommit.current) return;
+                historyCommit.current(nextLayout);
+                setSelectedButtonIds([id]);
+                // The confirmation button unmounts here. Close rather than
+                // switching inspectors and leaving focus in the modal.
+                setInspectedButtonId(null);
+              }}
+            />
+          )}
           <ButtonPropertiesEditor
             button={selectedButton}
             onUpdate={handleSelectedButtonUpdate}

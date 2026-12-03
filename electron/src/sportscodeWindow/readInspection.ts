@@ -4,12 +4,13 @@ import { Worker } from 'node:worker_threads';
 import { MAX_CODE_WINDOW_BYTES } from './inspection';
 import type { Inspection } from './inspection';
 
-type Reply = { ok: true; result: Inspection } | { ok: false; reason: string };
+type Reply<T> = { ok: true; result: T } | { ok: false; reason: string };
 /** No network, writable handles, or renderer-supplied paths; the caller supplies a selected native file. */
-export async function readInspection(
+async function readNativeWindow<T>(
   path: string,
   workerPath: string,
-): Promise<Inspection> {
+  draftName?: string,
+): Promise<T> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   let buffer: Buffer;
   try {
@@ -38,14 +39,14 @@ export async function readInspection(
   }
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerPath, {
-      workerData: buffer,
+      workerData: { bytes: buffer, draftName },
       resourceLimits: { maxOldGenerationSizeMb: 128 },
     });
     const timer = setTimeout(() => {
       reject(new Error('検査時間の上限を超えました。'));
       void worker.terminate();
     }, 5000);
-    worker.once('message', (reply: Reply) => {
+    worker.once('message', (reply: Reply<T>) => {
       clearTimeout(timer);
       if (reply.ok) resolve(reply.result);
       else reject(new Error(reply.reason));
@@ -60,3 +61,17 @@ export async function readInspection(
     });
   });
 }
+
+export const readInspection = (path: string, workerPath: string) =>
+  readNativeWindow<Inspection>(path, workerPath);
+
+export const readNativeDraft = (
+  path: string,
+  workerPath: string,
+  name: string,
+) =>
+  readNativeWindow<ReturnType<typeof import('./nativeDraft').makeNativeDraft>>(
+    path,
+    workerPath,
+    name,
+  );

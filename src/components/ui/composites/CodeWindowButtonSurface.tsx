@@ -7,6 +7,7 @@ import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
+  hint?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -23,6 +24,7 @@ interface CodeWindowButtonSurfaceProps {
 export const CodeWindowButtonSurface = ({
   button,
   displayText,
+  hint,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -36,7 +38,9 @@ export const CodeWindowButtonSurface = ({
   children,
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
   const fontSize = button.fontSize ?? 14;
-  const showHotkey = Boolean(button.hotkey && button.showHotkey);
+  const showHotkey = Boolean(
+    button.type !== 'native' && button.hotkey && button.showHotkey,
+  );
   const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
@@ -49,7 +53,11 @@ export const CodeWindowButtonSurface = ({
   return (
     <Box
       data-code-window-button={button.id}
-      title={showHotkey ? `${displayText} (${shortcutLabel})` : displayText}
+      title={
+        showHotkey
+          ? `${hint ?? displayText} (${shortcutLabel})`
+          : (hint ?? displayText)
+      }
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}

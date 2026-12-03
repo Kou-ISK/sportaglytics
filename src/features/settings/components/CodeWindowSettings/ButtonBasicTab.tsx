@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import { ButtonHotkeyField } from './ButtonHotkeyField';
 import { ButtonPlaceholderChips } from './ButtonPlaceholderChips';
+import { NativeRecordingTimingView } from './NativeRecordingTimingView';
 import type { ButtonBasicTabProps } from './ButtonBasicTab.types';
 
 const MAX_RECORDING_PADDING_SECONDS = 600;
@@ -30,6 +31,42 @@ export const ButtonBasicTab = ({
   onInsertPlaceholder,
   onNumberChange,
 }: ButtonBasicTabProps) => {
+  if (button.type === 'native') {
+    const role = button.nativeOrigin?.role;
+    const timing =
+      role === 'code' ? button.nativeOrigin?.sourceTiming : undefined;
+    return (
+      <>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          Sportscode由来（
+          {role === 'code'
+            ? 'コード'
+            : role === 'label'
+              ? 'ラベル'
+              : '種類未確定'}
+          ）
+        </Typography>
+        <TextField
+          fullWidth
+          size="small"
+          label="ボタン名（自由入力）"
+          value={button.name}
+          onChange={(event) => onChange('name', event.target.value)}
+          inputRef={nameInputRef}
+          sx={{ mb: 1 }}
+        />
+        {button.nativeOrigin?.secondaryName && (
+          <Typography variant="caption" color="text.secondary" display="block">
+            原本の副名称：{button.nativeOrigin.secondaryName}
+          </Typography>
+        )}
+        <Typography variant="caption" color="text.secondary">
+          名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
+        </Typography>
+        {timing && <NativeRecordingTimingView timing={timing} />}
+      </>
+    );
+  }
   return (
     <>
       <FormControl fullWidth size="small" sx={{ mb: 2 }}>

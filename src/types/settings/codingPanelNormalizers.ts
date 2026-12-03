@@ -1,3 +1,4 @@
+import { isNativeButtonOrigin, isNativeDraft } from './nativeDraft';
 import { normalizePortableShortcut } from '../../utils/platformShortcut';
 import type {
   ActionLink,
@@ -92,26 +93,56 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
 
   const id = asNonEmptyString(value.id);
   const type =
-    value.type === 'action' || value.type === 'label' ? value.type : undefined;
-  const name = asNonEmptyString(value.name);
+    value.type === 'action' ||
+    value.type === 'label' ||
+    (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
+      ? value.type
+      : undefined;
+  if (value.nativeOrigin !== undefined && type !== 'native') return null;
+  const name =
+    type === 'native' && typeof value.name === 'string'
+      ? value.name
+      : asNonEmptyString(value.name);
   const x = asFiniteNumber(value.x);
   const y = asFiniteNumber(value.y);
   const width = asPositiveNumber(value.width);
   const height = asPositiveNumber(value.height);
 
-  if (!id || !type || !name || x == null || y == null || !width || !height) {
+  if (
+    !id ||
+    !type ||
+    name == null ||
+    x == null ||
+    y == null ||
+    !width ||
+    !height
+  ) {
     return null;
   }
 
   const normalized: CodeWindowButton = {
     id,
     type,
+    ...(type === 'native' && isNativeButtonOrigin(value.nativeOrigin)
+      ? { nativeOrigin: value.nativeOrigin }
+      : {}),
     name,
     x,
     y,
     width,
     height,
   };
+
+  if (
+    typeof value.scriptIdentifier === 'string' &&
+    (value.scriptIdentifier.length > 0 || type === 'native')
+  )
+    normalized.scriptIdentifier = value.scriptIdentifier;
+  if (
+    typeof value.scriptSource === 'string' &&
+    (value.scriptSource.length > 0 || type === 'native')
+  )
+    normalized.scriptSource = value.scriptSource;
 
   const labelValue = asNonEmptyString(value.labelValue);
   if (labelValue) {
@@ -142,7 +173,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const hotkey = asNonEmptyString(value.hotkey);
-  if (hotkey) {
+  if (hotkey && type !== 'native') {
     normalized.hotkey = normalizePortableShortcut(hotkey);
   }
 
@@ -260,6 +291,9 @@ const normalizeCodeWindowLayout = (
     : [];
 
   const normalized: CodeWindowLayout = {
+    ...(isNativeDraft(value.nativeDraft)
+      ? { nativeDraft: value.nativeDraft }
+      : {}),
     id: asNonEmptyString(value.id) ?? `code-window-${index + 1}`,
     name: asNonEmptyString(value.name) ?? `コードウィンドウ ${index + 1}`,
     canvasWidth,

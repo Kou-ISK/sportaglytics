@@ -74,7 +74,17 @@ export const resizeButton = ({
   );
   const updatedButtons = layout.buttons.map((button) =>
     button.id === draggedButton.id
-      ? { ...button, width: newWidth, height: newHeight }
+      ? {
+          ...button,
+          width: Math.min(
+            newWidth,
+            Math.max(Number.EPSILON, layout.canvasWidth - button.x),
+          ),
+          height: Math.min(
+            newHeight,
+            Math.max(Number.EPSILON, layout.canvasHeight - button.y),
+          ),
+        }
       : button,
   );
   return {
@@ -94,6 +104,7 @@ export const findTargetButton = ({
 }) => {
   return layout.buttons.find((button) => {
     return (
+      button.type !== 'native' &&
       button.id !== sourceButtonId &&
       pointer.x >= button.x &&
       pointer.x <= button.x + button.width &&
@@ -114,6 +125,14 @@ export const addLayoutLink = ({
   toButtonId: string;
   linkType: 'exclusive' | 'activate' | 'deactivate';
 }) => {
+  if (
+    layout.buttons.some(
+      (button) =>
+        button.type === 'native' &&
+        (button.id === fromButtonId || button.id === toButtonId),
+    )
+  )
+    return null;
   const existingLink = layout.buttonLinks?.find(
     (link) =>
       (link.fromButtonId === fromButtonId && link.toButtonId === toButtonId) ||

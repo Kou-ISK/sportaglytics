@@ -53,6 +53,10 @@ jobs:
         run: |
           node scripts/e2e-package-safety.mjs
           node scripts/e2e-sportscode-import.mjs
+      - name: Verify Code Window script references after copy and reopen
+        run: node scripts/e2e-code-window-script-names.mjs
+      - name: Verify editable Sportscode copy and actual recording on macOS
+        run: node scripts/e2e-sportscode-window-editable.mjs
       - name: Verify timeline row and selection interactions
         run: node scripts/e2e-timeline-rows.mjs
       - name: Verify cross-clip ruler presentation on macOS

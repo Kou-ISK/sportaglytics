@@ -31,12 +31,18 @@ export const FreeCanvasButton = ({
   onResizeMouseDown,
 }: FreeCanvasButtonProps) => {
   const isLabelButton = button.type === 'label' && Boolean(button.labelValue);
-  const primaryText = isLabelButton ? button.labelValue : button.name;
+  const native = button.type === 'native';
+  const primaryText = native
+    ? button.name || '（空欄）'
+    : isLabelButton
+      ? button.labelValue
+      : button.name;
   return (
     <CodeWindowButtonSurface
       button={button}
       displayText={primaryText ?? button.name}
       buttonColor={buttonColor}
+      hint={native ? 'Sportscode由来（編集・名前参照のみ）' : undefined}
       isSelectedForEditing={isSelected}
       isDragging={isDragging}
       cursor={isLinkSource ? 'crosshair' : isDragging ? 'grabbing' : 'grab'}
@@ -44,6 +50,7 @@ export const FreeCanvasButton = ({
         if (event.button === 0) {
           onMouseDown(event);
         } else if (
+          !native &&
           event.button === 2 &&
           (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey)
         ) {
@@ -84,23 +91,25 @@ export const FreeCanvasButton = ({
           >
             <DeleteIcon sx={{ fontSize: 14 }} />
           </IconButton>
-          <Tooltip
-            title="Control/Option/Shift + 右ドラッグでリンクを作成"
-            placement="top"
-          >
-            <Box
-              sx={{
-                position: 'absolute',
-                bottom: 2,
-                left: 2,
-                display: 'flex',
-                alignItems: 'center',
-                opacity: 0.7,
-              }}
+          {!native && (
+            <Tooltip
+              title="Control/Option/Shift + 右ドラッグでリンクを作成"
+              placement="top"
             >
-              <LinkIcon sx={{ fontSize: 12 }} />
-            </Box>
-          </Tooltip>
+              <Box
+                sx={{
+                  position: 'absolute',
+                  bottom: 2,
+                  left: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  opacity: 0.7,
+                }}
+              >
+                <LinkIcon sx={{ fontSize: 12 }} />
+              </Box>
+            </Tooltip>
+          )}
           <Box
             onMouseDown={(event) => {
               event.stopPropagation();

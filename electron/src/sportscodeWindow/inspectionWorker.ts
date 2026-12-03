@@ -1,14 +1,21 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { inspectSportscodeWindow } from './inspection';
 import { UnsupportedWindow } from './binaryPropertyList';
-const input: unknown = workerData;
-if (parentPort && input instanceof Uint8Array) {
+import { makeNativeDraft } from './nativeDraft';
+const { bytes, draftName } = workerData ?? {};
+if (parentPort && bytes instanceof Uint8Array) {
   try {
+    const buffer = Buffer.from(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength,
+    );
     parentPort.postMessage({
       ok: true,
-      result: inspectSportscodeWindow(
-        Buffer.from(input.buffer, input.byteOffset, input.byteLength),
-      ),
+      result:
+        typeof draftName === 'string'
+          ? makeNativeDraft(buffer, draftName)
+          : inspectSportscodeWindow(buffer),
     });
   } catch (error) {
     parentPort.postMessage({

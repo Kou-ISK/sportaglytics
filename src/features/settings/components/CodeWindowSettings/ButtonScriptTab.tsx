@@ -1,0 +1,93 @@
+import React from 'react';
+import { Stack, TextField, Typography } from '@mui/material';
+
+interface Props {
+  identifier?: string;
+  source?: string;
+  nativeDraft?: boolean;
+  onChange: (field: 'scriptIdentifier' | 'scriptSource', value: string) => void;
+}
+
+// Textareas expose LF even for imported CRLF/CR files. Preserve the original
+// bytes outside the edited span and use the existing convention for new lines.
+function applyTextareaEdit(original: string, edited: string): string {
+  if (!original.includes('\r')) return edited;
+  const logical = original.replace(/\r\n?/g, '\n');
+  if (logical === edited) return original;
+  let start = 0;
+  while (start < logical.length && logical[start] === edited[start]) start++;
+  let suffix = 0;
+  while (
+    suffix < Math.min(logical.length, edited.length) - start &&
+    logical[logical.length - 1 - suffix] === edited[edited.length - 1 - suffix]
+  )
+    suffix++;
+  const offset = (n: number): number => {
+    let i = 0;
+    while (n-- > 0) i += original.startsWith('\r\n', i) ? 2 : 1;
+    return i;
+  };
+  const end = offset(logical.length - suffix);
+  const newline = original.match(/\r\n|[\r\n]/)?.[0] ?? '\n';
+  return (
+    original.slice(0, offset(start)) +
+    edited.slice(start, edited.length - suffix).replace(/\n/g, newline) +
+    original.slice(end)
+  );
+}
+
+export const ButtonScriptTab: React.FC<Props> = ({
+  identifier,
+  source,
+  nativeDraft = false,
+  onChange,
+}) => (
+  <Stack spacing={1.5} sx={{ minWidth: 0, pt: 1 }}>
+    <TextField
+      label="ボタンID"
+      fullWidth
+      size="small"
+      value={identifier ?? ''}
+      helperText="表示名とは別の、スクリプトから参照する名前です。"
+      onChange={(e) => onChange('scriptIdentifier', e.target.value)}
+    />
+    <TextField
+      label="スクリプト"
+      fullWidth
+      multiline
+      minRows={5}
+      maxRows={12}
+      value={source ?? ''}
+      slotProps={{
+        htmlInput: {
+          spellCheck: false,
+          autoCapitalize: 'off',
+          autoCorrect: 'off',
+        },
+      }}
+      onChange={(e) =>
+        onChange(
+          'scriptSource',
+          applyTextareaEdit(source ?? '', e.target.value),
+        )
+      }
+      sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace' } }}
+    />
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      sx={{ overflowWrap: 'anywhere' }}
+    >
+      {nativeDraft ? (
+        'Sportscodeから取り込んだスクリプトは保存・編集のみ可能です。このボタンのスクリプトは実行されません。'
+      ) : (
+        <>
+          名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
+          <br />
+          対応範囲は名前の参照・組み立てと表示です。Sportscode
+          の全命令には対応していません。
+        </>
+      )}
+    </Typography>
+  </Stack>
+);

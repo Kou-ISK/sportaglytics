@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from './domain/scriptedLayout';
 import type {
   CodeWindowLayout,
   CodeWindowButton,
@@ -45,6 +49,7 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
+  const scripted = useMemo(() => resolveScriptedLayout(layout), [layout]);
   return (
     <Box
       ref={layoutContainerRef}
@@ -59,7 +64,7 @@ export const CustomCodeLayout = ({
         border: 'none',
       }}
     >
-      {layout.buttons.map((button) => {
+      {(scripted.layout ?? layout).buttons.map((button) => {
         const resolvedButtonName = replaceTeamPlaceholderAliases(
           button.name,
           teamContext,
@@ -76,20 +81,44 @@ export const CustomCodeLayout = ({
             ));
 
         const buttonColor =
-          button.color || (button.type === 'action' ? '#1976d2' : '#9c27b0');
+          button.color ||
+          (button.type === 'native'
+            ? '#616e7b'
+            : button.type === 'action'
+              ? '#1976d2'
+              : '#9c27b0');
         const displayText =
           button.type === 'label' && button.labelValue
             ? button.labelValue
             : resolvedButtonName;
+        const native = button.type === 'native';
+        const blocked = !native && scripted.unavailable.has(button.id);
+        const preview = scripted.output.get(button.id);
         return (
           <CodeWindowButtonSurface
             key={button.id}
             button={button}
-            displayText={displayText}
+            displayText={
+              native
+                ? button.name || '（空欄）'
+                : blocked
+                  ? '⚠ ' + displayText
+                  : displayText
+            }
+            hint={
+              native
+                ? 'Sportscode由来（編集・名前参照のみ。記録には使えません）'
+                : blocked
+                  ? describeScriptBlock(scripted, button.id)
+                  : preview !== undefined
+                    ? displayText + ' · SHOW: ' + preview
+                    : undefined
+            }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
             isRecording={isRecording && isActive}
-            onClick={() => onButtonClick(button)}
+            cursor={native ? 'default' : undefined}
+            onClick={native ? undefined : () => onButtonClick(button)}
           />
         );
       })}

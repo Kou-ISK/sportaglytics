@@ -23,12 +23,16 @@ import {
   BUILD_REVISION,
 } from '../native-playback/recipe.mjs';
 
-// Node worker_threads requires these three compiled modules on the real filesystem.
+// Exact compiled runtime closure for the file-backed Sportscode worker.
 const inspectorWorkerFiles = [
-  'binaryPropertyList.js',
-  'inspection.js',
-  'inspectionWorker.js',
-].map((name) => `build/electron/src/sportscodeWindow/${name}`);
+  'build/electron/src/sportscodeWindow/authoringSnapshot.js',
+  'build/electron/src/sportscodeWindow/binaryPropertyList.js',
+  'build/electron/src/sportscodeWindow/inspection.js',
+  'build/electron/src/sportscodeWindow/inspectionWorker.js',
+  'build/electron/src/sportscodeWindow/nativeArchive.js',
+  'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/textProgram.js',
+];
 const unpackedPrefix = 'app.asar.unpacked/';
 
 export async function verifyMacPayload({ project, app, arch, signed = false }) {
