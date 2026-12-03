@@ -23,7 +23,7 @@ export type ResolvedButtonScript =
     };
 
 /**
- * Name-only mode for editable templates. Names of nonscripted anchors are read
+ * Name-only mode for editable templates. Stable authored names are read
  * from one snapshot. A name computed by another script is not an anchor: the
  * native dependency order has not been established and must not be guessed.
  */
@@ -31,19 +31,30 @@ export const resolveCodeWindowNames = (
   buttons: readonly CodeWindowScriptInput[],
 ): ReadonlyMap<string, ResolvedButtonScript> => {
   const counts = new Map<string, number>();
-  const scriptedIdentifiers = new Set<string>();
-  const snapshot = buttons.map(({ name, scriptIdentifier, scriptSource }) => {
+  const unstableNames = new Set<string>();
+  const programs = buttons.map(({ scriptSource, skipEvaluation }) =>
+    !skipEvaluation && scriptSource?.trim()
+      ? compileCodeWindowTextProgram(scriptSource)
+      : undefined,
+  );
+  const snapshot = buttons.map(({ name, scriptIdentifier, scriptSource }, i) => {
     if (scriptIdentifier) {
       counts.set(scriptIdentifier, (counts.get(scriptIdentifier) ?? 0) + 1);
-      if (scriptSource?.trim()) scriptedIdentifiers.add(scriptIdentifier);
+      const program = programs[i];
+      // SHOW writes an output, not the button name. Never classify raw text
+      // or an inert imported script as a safe dependency.
+      if (
+        scriptSource?.trim() &&
+        (!program?.ok || program.value.some((s) => s.kind === 'rename'))
+      )
+        unstableNames.add(scriptIdentifier);
     }
     return { name, identifier: scriptIdentifier };
   });
   return new Map(
-    buttons.map((button): [string, ResolvedButtonScript] => {
-      if (button.skipEvaluation || !button.scriptSource?.trim())
-        return [button.id, { status: 'original' }];
-      const program = compileCodeWindowTextProgram(button.scriptSource);
+    buttons.map((button, i): [string, ResolvedButtonScript] => {
+      const program = programs[i];
+      if (!program) return [button.id, { status: 'original' }];
       if (!program.ok)
         return [button.id, { status: 'blocked', issue: program.issue }];
       const evaluation = evaluateCodeWindowTextProgram(
@@ -58,7 +69,7 @@ export const resolveCodeWindowNames = (
           if (
             operand.kind === 'button-name' &&
             counts.get(operand.id) === 1 &&
-            scriptedIdentifiers.has(operand.id)
+            unstableNames.has(operand.id)
           )
             return [
               button.id,

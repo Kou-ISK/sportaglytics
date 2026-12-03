@@ -28,7 +28,10 @@ const raw = {
     canvasWidth: 480,
     canvasHeight: 380,
     buttons: [
-      button('anchor', 'Before', 30, { scriptIdentifier: 'team-a' }),
+      button('anchor', 'Before', 30, {
+        scriptIdentifier: 'team-a',
+        scriptSource: 'SHOW "Team status"',
+      }),
       button('game-action', 'Fallback', 75, { scriptSource: nameScript }),
       button('unknown', 'Missing', 125, { scriptSource: blockedScript }),
     ],
@@ -122,6 +125,7 @@ try {
   assert.equal(saved?.version, 3);
   assert.equal(saved.layout.buttons[0].name, 'After');
   assert.equal(saved.layout.buttons[0].scriptIdentifier, 'team-a');
+  assert.equal(saved.layout.buttons[0].scriptSource, 'SHOW "Team status"');
   assert.equal(saved.layout.buttons[1].name, 'Fallback');
   assert.equal(saved.layout.buttons[1].scriptSource, nameScript);
   assert.equal(saved.layout.buttons[2].scriptSource, blockedScript);
@@ -135,8 +139,8 @@ try {
         scriptSource,
       ]),
     [
-      ['After', undefined, undefined],
-      ['After', undefined, undefined],
+      ['After', undefined, 'SHOW "Team status"'],
+      ['After', undefined, 'SHOW "Team status"'],
       ['Fallback', undefined, nameScript],
     ],
   );
