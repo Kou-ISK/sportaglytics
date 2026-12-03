@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fixtureH264Encoder } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
@@ -116,6 +119,34 @@ try {
   assert.equal(await fs.readFile(collisionPath, 'utf8'), 'unrelated content');
   await assert.rejects(fs.access(importedPath), { code: 'ENOENT' });
 
+  // Open a real disposable match before using the detached code window.
+  const match = join(root, 'Synthetic.stpkg');
+  const rel = 'videos/sources/angle-1/01-video.mp4';
+  await fs.mkdir(join(match, 'videos/sources/angle-1'), { recursive: true });
+  await fs.mkdir(join(match, '.metadata'));
+  execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', 'color=c=blue:s=320x180:d=5', '-c:v', fixtureH264Encoder,
+    '-pix_fmt', 'yuv420p', join(match, rel)]);
+  await fs.writeFile(join(match, '.metadata', 'config.json'), JSON.stringify({
+    team1Name: 'Home', team2Name: 'Away', tightViewPath: rel, primaryAngleId: 'angle-1',
+    angles: [{ id: 'angle-1', name: 'Main', sourceKind: 'local', relativePath: rel,
+      clips: [{ id: 'c', sourceKind: 'local', relativePath: rel, gapBeforeSeconds: 0,
+        timelineStartSeconds: 0, durationSeconds: 5 }] }],
+  }));
+  const timelineFile = join(match, 'timeline.json');
+  await fs.writeFile(timelineFile, JSON.stringify({ version: 2, rows: [], instances: [] }));
+  const waitTimeline = desktop.waitForEvent('window', { predicate: async (p) => {
+    await p.waitForLoadState('domcontentloaded');
+    return new URL(p.url()).hash === '#/timeline';
+  }, timeout: 30000 });
+  await desktop.evaluate(({ BrowserWindow }, path) => BrowserWindow.getAllWindows()[0]
+    .webContents.send('open-package-directory', path), match);
+  const timeline = await waitTimeline;
+  await mainPage.waitForFunction(() => {
+    const v = document.querySelector('#video_0_html5_api');
+    return v instanceof HTMLVideoElement && v.duration > 0;
+  }, undefined, { timeout: 30000 });
+
   const opened = desktop.waitForEvent('window', { timeout: 15000 });
   await open(); // fresh import
   const code = await opened;
@@ -186,6 +217,12 @@ try {
   await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
   await code.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
   await code.keyboard.press('Escape');
+  const allButtons = code.locator('[data-code-window-button]');
+  await until(async () => (await allButtons.count()) === 3, 'copy visible');
+  await code.keyboard.press('ControlOrMeta+z');
+  await until(async () => (await allButtons.count()) === 2, 'undo copied action');
+  await code.keyboard.press('ControlOrMeta+Shift+z');
+  await until(async () => (await allButtons.count()) === 3, 'redo copied action');
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>
@@ -248,7 +285,25 @@ try {
   await assertSourceTiming(nextCode);
   await nextCode.keyboard.press('Escape');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
-  await nextCode.locator('[data-code-window-button="' + local.id + '"]').waitFor({ state: 'visible' });
+  const record = nextCode.locator('[data-code-window-button="' + local.id + '"]');
+  await record.click();
+  await timeline.bringToFront();
+  await timeline.keyboard.press('Space');
+  await mainPage.waitForFunction(() => {
+    const v = document.querySelector('#video_0_html5_api');
+    return v instanceof HTMLVideoElement && v.currentTime > 0.5;
+  });
+  await timeline.keyboard.press('Space');
+  await record.click();
+  await until(async () => {
+    try {
+      const saved = JSON.parse(await fs.readFile(timelineFile, 'utf8'));
+      return saved.instances.some((i) => i.actionName === 'Same name' && i.endTime > i.startTime);
+    } catch (error) {
+      if (error instanceof SyntaxError) return false;
+      throw error;
+    }
+  }, 'persisted clip from reopened local recording button');
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
   );
