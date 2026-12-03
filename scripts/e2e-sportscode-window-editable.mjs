@@ -178,6 +178,14 @@ try {
     'anchor',
   );
   await code.keyboard.press('Escape');
+  await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
+  await code.getByRole('option', { name: '2. Same name', exact: true }).click();
+  await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
+  await code.getByText('録画名：Same name', { exact: true }).waitFor();
+  await code.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
+  await code.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
+  await code.keyboard.press('Escape');
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>
@@ -192,12 +200,20 @@ try {
   const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
   assert.equal(imported.version, 4);
   assert.equal(edited.version, 4);
+  const local = edited.layout.buttons.at(-1);
+  assert.equal(edited.layout.buttons.length, imported.layout.buttons.length + 1);
+  assert.equal(local.type, 'action');
+  assert.equal(local.name, 'Same name');
+  assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
+  for (const key of ['hotkey', 'nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
+    assert.equal(local[key], undefined);
+  assert.deepEqual(edited.layout.buttons[1], imported.layout.buttons[1]);
   assert.equal(edited.layout.buttons[0].name, 'Edited anchor');
   assert.equal(edited.layout.buttons[0].id, imported.layout.buttons[0].id);
   assert.equal(edited.layout.buttons[0].type, 'native');
   assert.equal(
     edited.layout.buttons[0].y + edited.layout.buttons[0].height,
-    edited.layout.canvasHeight,
+    imported.layout.canvasHeight,
   );
   assert.deepEqual(
     edited.layout.buttons[0].nativeOrigin.frame,
@@ -230,6 +246,9 @@ try {
     .click();
   await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
   await assertSourceTiming(nextCode);
+  await nextCode.keyboard.press('Escape');
+  await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
+  await nextCode.locator('[data-code-window-button="' + local.id + '"]').waitFor({ state: 'visible' });
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
   );
