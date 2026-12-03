@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import React from 'react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ButtonBasicTab } from './ButtonBasicTab';
+import type { ButtonBasicTabProps } from './ButtonBasicTab.types';
+import type { NativeButtonOrigin } from '../../../../types/settings/nativeDraft';
+
+afterEach(cleanup);
+
+function inspect(
+  origin?: NativeButtonOrigin,
+  type: 'native' | 'action' = 'native',
+) {
+  const onChange = vi.fn();
+  const button: ButtonBasicTabProps['button'] = {
+    id: 'control',
+    name: 'Scrum',
+    type,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 28,
+    ...(origin && { nativeOrigin: origin }),
+  };
+  const view = render(
+    <ButtonBasicTab
+      button={button}
+      availableActions={[]}
+      availableLabelGroups={[]}
+      nameInputRef={React.createRef<HTMLInputElement>()}
+      capturedHotkey=""
+      isCapturingHotkey={false}
+      setIsCapturingHotkey={vi.fn()}
+      setCapturedHotkey={vi.fn()}
+      onChange={onChange}
+      onInsertPlaceholder={vi.fn()}
+      onNumberChange={vi.fn()}
+    />,
+  );
+  return { ...view, onChange };
+}
+
+const originalCode: NativeButtonOrigin = { ref: 2, kind: 0, role: 'code' };
+
+describe('imported recording settings', () => {
+  it('distinguishes a literal zero from disabled or missing observations without editing timing', () => {
+    const { onChange } = inspect({
+      ...originalCode,
+      sourceTiming: {
+        customLeadEnabled: true,
+        customLeadSeconds: 0,
+        lagEnabled: false,
+        lagSeconds: 1,
+      },
+    });
+    const region = screen.getByRole('region', { name: '取り込んだ録画設定' });
+    expect(
+      within(region)
+        .getAllByRole('definition')
+        .map((value) => value.textContent),
+    ).toEqual(['0 秒', '無効', '不明']);
+    expect(within(region).getByText(/録画には適用されません/)).toBeTruthy();
+    expect(region.querySelector('input, button, select, textarea')).toBeNull();
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'ボタン名（自由入力）' }),
+      { target: { value: 'Edited scrum' } },
+    );
+    expect(onChange.mock.calls).toEqual([['name', 'Edited scrum']]);
+  });
+
+  it('reports missing flags or seconds without inventing source values', () => {
+    inspect({
+      ...originalCode,
+      sourceTiming: {
+        customLeadSeconds: 2,
+        lagEnabled: true,
+        lagReactive: true,
+      },
+    });
+    const region = screen.getByRole('region', { name: '取り込んだ録画設定' });
+    expect(
+      within(region)
+        .getAllByRole('definition')
+        .map((value) => value.textContent),
+    ).toEqual(['不明', '有効（秒数不明）', '有効']);
+  });
+
+  it('does not expose timing on legacy drafts without metadata, label buttons, or local actions', () => {
+    const legacy = inspect(originalCode);
+    expect(
+      screen.queryByRole('region', { name: '取り込んだ録画設定' }),
+    ).toBeNull();
+    legacy.unmount();
+    const label = inspect({
+      ref: 2,
+      kind: 1,
+      role: 'label',
+      sourceTiming: { lagEnabled: true, lagSeconds: 5 },
+    });
+    expect(
+      screen.queryByRole('region', { name: '取り込んだ録画設定' }),
+    ).toBeNull();
+    label.unmount();
+    const local = inspect(undefined, 'action');
+    expect(
+      screen.queryByRole('region', { name: '取り込んだ録画設定' }),
+    ).toBeNull();
+    fireEvent.click(screen.getByLabelText('1クリックで記録'));
+    expect(local.onChange).toHaveBeenCalledWith(
+      'recordingMode',
+      'single-click',
+    );
+  });
+});

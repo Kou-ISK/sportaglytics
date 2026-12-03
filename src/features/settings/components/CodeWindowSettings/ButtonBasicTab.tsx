@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import { ButtonHotkeyField } from './ButtonHotkeyField';
 import { ButtonPlaceholderChips } from './ButtonPlaceholderChips';
+import { NativeRecordingTimingView } from './NativeRecordingTimingView';
 import type { ButtonBasicTabProps } from './ButtonBasicTab.types';
 
 const MAX_RECORDING_PADDING_SECONDS = 600;
@@ -32,6 +33,8 @@ export const ButtonBasicTab = ({
 }: ButtonBasicTabProps) => {
   if (button.type === 'native') {
     const role = button.nativeOrigin?.role;
+    const timing =
+      role === 'code' ? button.nativeOrigin?.sourceTiming : undefined;
     return (
       <>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>
@@ -60,6 +63,7 @@ export const ButtonBasicTab = ({
         <Typography variant="caption" color="text.secondary">
           名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
         </Typography>
+        {timing && <NativeRecordingTimingView timing={timing} />}
       </>
     );
   }

@@ -141,6 +141,24 @@ try {
     exact: true,
   });
   assert.equal(await name.inputValue(), 'Same name');
+  const assertSourceTiming = async (window) => {
+    const settings = window.getByRole('region', { name: '取り込んだ録画設定' });
+    await settings.waitFor({ state: 'visible' });
+    assert.deepEqual(await settings.getByRole('definition').allTextContents(), [
+      '3.125 秒',
+      '0 秒',
+      '無効',
+    ]);
+    assert.equal(
+      await settings.getByText(/録画には適用されません/).isVisible(),
+      true,
+    );
+    assert.equal(
+      await settings.locator('input, button, select, textarea').count(),
+      0,
+    );
+  };
+  await assertSourceTiming(code);
   await name.fill('Edited anchor');
   await code.getByRole('tab', { name: '配置', exact: true }).click();
   await code
@@ -189,6 +207,10 @@ try {
     edited.layout.buttons[1].scriptSource,
     '$s = BUTTON NAME "anchor"\nSHOW $s',
   );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.sourceTiming,
+    imported.layout.buttons[0].nativeOrigin.sourceTiming,
+  );
   assert.deepEqual(edited.layout.nativeDraft, imported.layout.nativeDraft);
   assert.deepEqual(await fs.readFile(originalPath), original);
 
@@ -200,6 +222,14 @@ try {
     .getByText(/Edited anchor/)
     .first()
     .waitFor({ timeout: 15000 });
+  await nextCode
+    .getByRole('combobox', { name: '取り込んだボタンを選ぶ' })
+    .click();
+  await nextCode
+    .getByRole('option', { name: '1. Edited anchor', exact: true })
+    .click();
+  await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
+  await assertSourceTiming(nextCode);
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
   );
