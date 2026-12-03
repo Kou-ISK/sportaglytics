@@ -149,7 +149,7 @@
       "fast-uri": "3.1.9",
       "joi@18": "18.3.1",
       "glob@13": "14.0.6",
-      "cross-spawn@7": "7.1.0",
+      "cross-spawn@7": "7.1.2",
       "minimatch@9": "11.0.10",
       "minimatch@10": "11.0.10",
       "minimatch@11": "11.0.10",

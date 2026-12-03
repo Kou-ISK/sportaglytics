@@ -40,6 +40,32 @@ describe('export timeline range', () => {
       ]);
     }
   });
+  it('does not emit sub-microsecond black segments at adjacent capture boundaries', () => {
+    const adjacent = [
+      {
+        id: 'first',
+        sourcePath: 'first.mp4',
+        timelineStartSeconds: 0.7,
+        durationSeconds: 0.1,
+      },
+      {
+        id: 'second',
+        sourcePath: 'second.mp4',
+        timelineStartSeconds: 0.8,
+        durationSeconds: 0.1,
+      },
+    ];
+    expect(
+      buildExportTimelineSegments(adjacent, 0, { start: 0.7, end: 0.9 }).map(
+        (segment) => segment.sourcePath,
+      ),
+    ).toEqual(['first.mp4', 'second.mp4']);
+    expect(
+      buildExportTimelineSegments(adjacent, 0, { start: 0.7, end: 0.8 }).map(
+        (segment) => segment.sourcePath,
+      ),
+    ).toEqual(['first.mp4']);
+  });
   it('preserves completely empty intervals and leading/trailing black', () => {
     expect(
       buildExportTimelineSegments(clips, -2, { start: 0, end: 3 }),
