@@ -1,0 +1,45 @@
+import type { CodeWindowButton, CodeWindowLayout } from '../../../types/settings/coreTypes';
+import { describeScriptBlock, resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
+
+type Preview =
+  | { ok: true; layout: CodeWindowLayout; recordingName: string }
+  | { ok: false; reason: string };
+
+/** Explicit opt-in: create a distinct local recording tool. Never convert the
+ * archive button, transfer its identifier or activate native behavior. */
+export function previewLocalRecordingCopy(
+  layout: CodeWindowLayout,
+  sourceId: string,
+  newId: string,
+): Preview {
+  const source = layout.buttons.find((b) => b.id === sourceId);
+  if (!layout.nativeDraft || source?.type !== 'native' || !source.nativeOrigin)
+    return { ok: false, reason: '取り込んだボタンを選んでください。' };
+  if (!source.name.trim())
+    return { ok: false, reason: '先に元ボタンの名前を入力してください。' };
+  if (!newId || layout.buttons.some((b) => b.id === newId))
+    return { ok: false, reason: '録画ボタンのIDが重複しています。' };
+
+  // A separate, reachable position; never obscure or move the imported buttons.
+  const y = layout.buttons.reduce((bottom, b) => Math.max(bottom, b.y + b.height), 0) + 8;
+  const button: CodeWindowButton = {
+    id: newId,
+    type: 'action',
+    name: source.name,
+    x: 8, y, width: 144, height: 32,
+    ...(source.scriptSource?.trim() ? { scriptSource: source.scriptSource } : {}),
+  };
+  const next = {
+    ...layout,
+    canvasWidth: Math.max(layout.canvasWidth, button.x + button.width + 8),
+    canvasHeight: Math.max(layout.canvasHeight, y + button.height + 8),
+    buttons: [...layout.buttons, button],
+  };
+  const projection = resolveScriptedLayout(next);
+  if (projection.unavailable.has(newId))
+    return { ok: false, reason: describeScriptBlock(projection, newId) };
+  const projected = projection.layout?.buttons.find((b) => b.id === newId);
+  if (!projected?.name.trim())
+    return { ok: false, reason: '録画名が空です。' };
+  return { ok: true, layout: next, recordingName: projected.name };
+}
