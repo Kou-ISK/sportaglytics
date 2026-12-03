@@ -33,6 +33,49 @@ describe('editable Code Window name-only evaluation', () => {
     expect(reference.name).toBe('Default Scrum');
   });
 
+  it('reads both authored team names, not their SHOW results, across template edits', () => {
+    const home = { ...anchor, scriptSource: 'SHOW "visitor"' };
+    const away = {
+      id: 'away',
+      name: 'Visitor',
+      scriptIdentifier: 'team-b',
+      scriptSource: '$v = "RENAME"\nSHOW $v',
+    };
+    const awayAction = {
+      id: 'away-lo',
+      name: 'Lineout',
+      scriptSource: 'RENAME #"team-b" + " LO"',
+    };
+    const evaluate = (name: string) =>
+      resolveCodeWindowNames([awayAction, reference, { ...home, name }, away]);
+    const first = evaluate('First');
+    const second = evaluate('Second');
+    expect(first.get(home.id)).toMatchObject({ effects: { show: 'visitor' } });
+    expect(first.get(reference.id)).toMatchObject({
+      effects: { rename: 'First Scrum' },
+    });
+    expect(second.get(reference.id)).toMatchObject({
+      effects: { rename: 'Second Scrum' },
+    });
+    expect(second.get(awayAction.id)).toMatchObject({
+      effects: { rename: 'Visitor LO' },
+    });
+  });
+
+  it('does not trust imported or unsupported scripts, even those starting with SHOW', () => {
+    for (const candidate of [
+      { ...anchor, scriptSource: 'SHOW "Ready"', skipEvaluation: true },
+      { ...anchor, scriptSource: 'SHOW "Ready"\nPUSH BUTTON DOWN "X"' },
+      { ...anchor, scriptSource: 'SHOW "Ready"\nRENAME "Maybe"' },
+    ]) {
+      const result = resolveCodeWindowNames([candidate, reference]);
+      expect(result.get(reference.id)).toMatchObject({
+        status: 'blocked',
+        issue: { code: 'scripted-dependency' },
+      });
+    }
+  });
+
   it('blocks ambiguity, unsupported commands, cross-window fallback and dependency chains', () => {
     const cases = [
       [[anchor, { ...anchor, id: 'duplicate' }, reference], 'ambiguous-id'],
