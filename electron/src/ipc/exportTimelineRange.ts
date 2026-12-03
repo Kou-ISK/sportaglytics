@@ -16,6 +16,10 @@ export interface ExportTimelineSegment {
   duration: number;
 }
 
+// FFmpeg durations have microsecond precision; do not synthesize a segment
+// for sub-microsecond rounding noise between adjacent capture clips.
+const MIN_SYNTHETIC_GAP_SECONDS = 0.000001;
+
 /** Translate only the requested shared-clock interval, preserving gaps as silence/black. */
 export const buildExportTimelineSegments = (
   clips: Array<ExportTimelineClip & { durationSeconds: number }>,
@@ -41,7 +45,7 @@ export const buildExportTimelineSegments = (
     const end = Math.min(range.end, globalStart + clip.durationSeconds);
     if (end <= start) continue;
     if (start < cursor - 0.001) throw new Error('CLIP_TIMELINE_OVERLAP');
-    if (start > cursor)
+    if (start - cursor >= MIN_SYNTHETIC_GAP_SECONDS)
       segments.push({ sourceStart: 0, duration: start - cursor });
     segments.push({
       sourcePath: clip.sourcePath,
@@ -50,7 +54,10 @@ export const buildExportTimelineSegments = (
     });
     cursor = end;
   }
-  if (cursor < range.end)
+  if (
+    range.end - cursor >= MIN_SYNTHETIC_GAP_SECONDS ||
+    (segments.length === 0 && cursor < range.end)
+  )
     segments.push({ sourceStart: 0, duration: range.end - cursor });
   return segments;
 };
