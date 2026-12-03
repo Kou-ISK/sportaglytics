@@ -22,6 +22,7 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
+import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
 interface CodingPanelWindowEditPaneProps {
@@ -34,6 +35,8 @@ export const CodingPanelWindowEditPane = ({
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const nativePickerId = useId();
+  const inspectorTitleId = useId();
+  const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(null);
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
   const [inspectedButtonId, setInspectedButtonId] = useState<string | null>(
     null,
@@ -186,6 +189,7 @@ export const CodingPanelWindowEditPane = ({
             availableLabelGroups={availableLabelGroups}
             onInspectButton={handleInspectButton}
             showCreationToolbar
+            externalHistoryCommitRef={historyCommit}
             creationToolbarTargetId={CODING_PANEL_WINDOW_CREATION_ACTIONS_ID}
           />
         )}
@@ -193,6 +197,7 @@ export const CodingPanelWindowEditPane = ({
 
       <Dialog
         open={Boolean(inspectedButtonId && selectedButton)}
+        aria-labelledby={inspectorTitleId}
         onClose={handleCloseInspector}
         maxWidth={false}
         PaperProps={{
@@ -213,7 +218,7 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle1" noWrap>
+            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
@@ -287,6 +292,21 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && selectedButton?.type === 'native' && (
+            <NativeRecordingCopyAction
+              key={selectedButton.id}
+              layout={layout}
+              source={selectedButton}
+              onCreate={(nextLayout, id) => {
+                if (!historyCommit.current) return;
+                historyCommit.current(nextLayout);
+                setSelectedButtonIds([id]);
+                // The confirmation button unmounts here. Close rather than
+                // switching inspectors and leaving focus in the modal.
+                setInspectedButtonId(null);
+              }}
+            />
+          )}
           <ButtonPropertiesEditor
             button={selectedButton}
             onUpdate={handleSelectedButtonUpdate}

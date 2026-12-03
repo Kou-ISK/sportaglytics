@@ -30,6 +30,7 @@ interface FreeCanvasEditorProps {
   onInspectButton?: (button: CodeWindowButton) => void;
   showCreationToolbar?: boolean;
   creationToolbarTargetId?: string;
+  externalHistoryCommitRef?: React.Ref<(next: CodeWindowLayout) => void>;
 }
 
 export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
@@ -43,6 +44,7 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   onInspectButton,
   showCreationToolbar = false,
   creationToolbarTargetId,
+  externalHistoryCommitRef,
 }) => {
   const gridSize = 10;
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -57,6 +59,12 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
       onLayoutChange,
       onSelectButtons,
     });
+
+  React.useImperativeHandle(
+    externalHistoryCommitRef,
+    () => (next: CodeWindowLayout) => updateLayoutWithHistory(next, layout),
+    [layout, updateLayoutWithHistory],
+  );
 
   const getCanvasPosition = useCallback(
     (event: React.MouseEvent | MouseEvent): { x: number; y: number } => {
