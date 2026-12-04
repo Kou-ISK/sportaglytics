@@ -98,6 +98,16 @@ export const CustomCodeLayout = ({
           <CodeWindowButtonSurface
             key={button.id}
             button={button}
+            scriptOutput={
+              !native &&
+              !blocked &&
+              button.showScriptOutput &&
+              preview !== undefined
+                ? preview.trim()
+                  ? preview
+                  : '（空）'
+                : undefined
+            }
             displayText={
               native
                 ? button.name || '（空欄）'

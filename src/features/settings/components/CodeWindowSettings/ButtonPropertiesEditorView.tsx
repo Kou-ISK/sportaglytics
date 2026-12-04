@@ -136,6 +136,7 @@ export const ButtonPropertiesEditorView: React.FC<
         <ButtonScriptTab
           identifier={button.scriptIdentifier}
           source={button.scriptSource}
+          showScriptOutput={button.showScriptOutput}
           nativeDraft={button.type === 'native'}
           onChange={onChange}
         />

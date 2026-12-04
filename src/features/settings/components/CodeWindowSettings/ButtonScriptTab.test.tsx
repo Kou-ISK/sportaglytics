@@ -15,6 +15,17 @@ describe('ButtonScriptTab', () => {
     expect(change.mock.calls).toEqual([['scriptIdentifier', ' team ']]);
   });
 
+  it('opts in without changing source or reference ID', () => {
+    const change = vi.fn();
+    render(<ButtonScriptTab source={'SHOW "ok"'} onChange={change} />);
+    const option = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /SHOW の出力/,
+    });
+    expect(option.checked).toBe(false);
+    fireEvent.click(option);
+    expect(change.mock.calls).toEqual([['showScriptOutput', true]]);
+  });
+
   it('retains mixed original line endings, spacing and unknown commands outside the edit', () => {
     const change = vi.fn();
     render(
@@ -38,6 +49,7 @@ it('allows edits to native script source but explicitly says it cannot run', () 
   expect(
     screen.getByText(/このボタンのスクリプトは実行されません/),
   ).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /SHOW の出力/ })).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: 'スクリプト' }), {
     target: { value: 'SHOW "new"\n' },
   });
