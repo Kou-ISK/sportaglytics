@@ -85,6 +85,8 @@ try {
     .getByText('Before Scrum', { exact: true })
     .waitFor({ timeout: 15000 });
   await code.getByText('⚠ Missing', { exact: true }).waitFor();
+  const output = () => code.getByLabel('SHOW 出力');
+  assert.equal(await output().count(), 0);
   await code.getByRole('button', { name: '編集', exact: true }).click();
   await code.locator('[data-code-window-button="anchor"]').dblclick();
   const name = code.getByRole('textbox', {
@@ -99,6 +101,11 @@ try {
       .inputValue(),
     'team-a',
   );
+  const showOption = code.getByRole('checkbox', {
+    name: 'コード画面に SHOW の出力を表示',
+  });
+  assert.equal(await showOption.isChecked(), false);
+  await showOption.check();
   await code.keyboard.press('Escape');
   const anchor = code.locator('[data-code-window-button="anchor"]');
   const action = code.locator('[data-code-window-button="game-action"]');
@@ -124,6 +131,7 @@ try {
   } while (!saved && Date.now() < deadline);
   assert.equal(saved?.version, 3);
   assert.equal(saved.layout.buttons[0].name, 'After');
+  assert.equal(saved.layout.buttons[0].showScriptOutput, true);
   assert.equal(saved.layout.buttons[0].scriptIdentifier, 'team-a');
   assert.equal(saved.layout.buttons[0].scriptSource, 'SHOW "Team status"');
   assert.equal(saved.layout.buttons[1].name, 'Fallback');
@@ -147,6 +155,11 @@ try {
   assert.equal(await fs.readFile(sourcePath, 'utf8'), original);
   await code.getByRole('button', { name: 'コード', exact: true }).click();
   assert.equal(await code.getByText('After Scrum', { exact: true }).count(), 2);
+  assert.deepEqual(
+    await output().allTextContents(),
+    Array(3).fill('Team status'),
+  );
+  assert.equal(await anchor.getByText('After', { exact: true }).count(), 1);
   await code.close();
   const reopened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
@@ -157,6 +170,10 @@ try {
     2,
   );
   await nextCode.getByText('⚠ Missing', { exact: true }).waitFor();
+  assert.deepEqual(
+    await nextCode.getByLabel('SHOW 出力').allTextContents(),
+    Array(3).fill('Team status'),
+  );
   console.log(
     'Script names: menu open, anchor editing, shortcut paste, local rename, Save As, source untouched, reload passed',
   );

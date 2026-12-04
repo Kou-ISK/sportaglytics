@@ -8,6 +8,7 @@ interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
   hint?: string;
+  scriptOutput?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -25,6 +26,7 @@ export const CodeWindowButtonSurface = ({
   button,
   displayText,
   hint,
+  scriptOutput,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -130,10 +132,31 @@ export const CodeWindowButtonSurface = ({
           whiteSpace: 'nowrap',
           minWidth: 0,
           ...(showHotkey && { lineHeight: 1.15 }),
+          ...(scriptOutput !== undefined && { maxWidth: '50%' }),
         }}
       >
         {displayText}
       </Box>
+      {scriptOutput !== undefined && (
+        <Box
+          component="output"
+          aria-label="SHOW 出力"
+          aria-live="off"
+          sx={{
+            minWidth: 0,
+            ml: 0.5,
+            pl: 0.5,
+            borderInlineStart: '1px solid currentColor',
+            fontSize: '0.82em',
+            lineHeight: 1.15,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {scriptOutput}
+        </Box>
+      )}
       {showHotkey && (
         <Box
           component="span"

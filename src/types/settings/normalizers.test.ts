@@ -274,12 +274,14 @@ it('preserves stable IDs and untrimmed native script text when normalizing and c
       {
         ...layout.buttons[0],
         id: 'stable-button',
+        showScriptOutput: true,
         scriptIdentifier,
         scriptSource,
       },
       {
         ...layout.buttons[0],
         id: 'legacy-button',
+        showScriptOutput: 'true',
         scriptIdentifier: 2,
         scriptSource: null,
       },
@@ -292,10 +294,12 @@ it('preserves stable IDs and untrimmed native script text when normalizing and c
   const cloned = cloneCodeWindowLayout(normalized);
   expect(cloned.buttons[0]).toMatchObject({
     id: 'stable-button',
+    showScriptOutput: true,
     scriptIdentifier,
     scriptSource,
   });
   expect(cloned.buttons[0]).not.toBe(normalized.buttons[0]);
   expect(cloned.buttons[1]).not.toHaveProperty('scriptIdentifier');
   expect(cloned.buttons[1]).not.toHaveProperty('scriptSource');
+  expect(cloned.buttons[1]).not.toHaveProperty('showScriptOutput');
 });
