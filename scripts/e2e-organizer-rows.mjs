@@ -12,6 +12,51 @@ const colorAt = (file, seconds) => {
   return ['red', 'green', 'blue'][rgb.indexOf(Math.max(...rgb))];
 };
 
+async function verifyOrganizerViewport(app, page) {
+  const window = await app.browserWindow(page);
+  const { normal, minimum } = await window.evaluate((browserWindow) => ({
+    normal: browserWindow.getSize(),
+    minimum: browserWindow.getMinimumSize(),
+  }));
+  const check = async (size) => {
+    const [width, height] = await window.evaluate((browserWindow, requested) => {
+      browserWindow.setSize(...requested);
+      return browserWindow.getContentSize();
+    }, size);
+    await page.waitForFunction(([w, h]) =>
+      Math.abs(innerWidth - w) <= 1 && Math.abs(innerHeight - h) <= 1,
+    [width, height]);
+    const sizes = await page.evaluate(() => {
+      const organizer = document.querySelector('[data-testid="playlist-organizer"]');
+      const heading = organizer?.firstElementChild?.firstElementChild?.getBoundingClientRect();
+      const scrollBounds = organizer?.getBoundingClientRect();
+      const visibleBottom = Math.min(scrollBounds?.bottom ?? 0, innerHeight);
+      const visibleRows = [...document.querySelectorAll('[data-testid^="organizer-row-"]')]
+        .filter((row) => {
+          const bounds = row.getBoundingClientRect();
+          return heading && bounds.top >= heading.bottom - 1 && bounds.bottom <= visibleBottom + 1;
+        }).length;
+      const video = [...document.querySelectorAll('video')].find((entry) =>
+        entry.getBoundingClientRect().width > 0 && entry.videoWidth > 0);
+      const bounds = video?.getBoundingClientRect();
+      const usableVideoHeight = video && bounds
+        ? Math.min(bounds.height, bounds.width * video.videoHeight / video.videoWidth)
+        : 0;
+      return { visibleRows, usableVideoHeight, workspaceBottom: scrollBounds?.bottom };
+    });
+    const description = `${width}x${height}: ${JSON.stringify(sizes)}`;
+    assert.ok(sizes.usableVideoHeight >= 96, 'usable video area: ' + description);
+    assert.ok(sizes.visibleRows >= 2, 'two fully visible Organizer rows: ' + description);
+    assert.ok(sizes.workspaceBottom <= height + 1, 'workspace remains inside viewport: ' + description);
+  };
+  try {
+    await check(normal);
+    await check(minimum);
+  } finally {
+    await window.evaluate((browserWindow, original) => browserWindow.setSize(...original), normal);
+  }
+}
+
 export async function exerciseOrganizerRows({ app, main, dir, output, clickExportMenu }) {
   const folder = path.join(dir, 'meeting.stpl');
   await fs.mkdir(folder);
@@ -81,6 +126,7 @@ export async function exerciseOrganizerRows({ app, main, dir, output, clickExpor
       (video) => video.currentSrc.endsWith('/' + name) && !video.paused && video.currentTime > 0.1,
     ), source, { timeout: 12000 });
   }
+  await verifyOrganizerViewport(app, page);
   await item('B1').dblclick();
   await showTransport();
   await page.getByRole('button',{name:'ループ: OFF',exact:true}).click();

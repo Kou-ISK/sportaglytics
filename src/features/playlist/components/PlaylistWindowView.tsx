@@ -28,6 +28,8 @@ type PlaylistWindowViewProps = {
 
 export const PlaylistWindowView = ({ controller }: PlaylistWindowViewProps) => {
   const theme = useTheme();
+  const organizerActive =
+    !controller.studio.active && controller.shell.workspaceMode === 'organizer';
 
   return (
     <Box
@@ -48,10 +50,12 @@ export const PlaylistWindowView = ({ controller }: PlaylistWindowViewProps) => {
         data-testid="playlist-review-area"
         sx={{
           display: 'flex',
-          minHeight: 220,
+          // At the shortest window size, reserve room for the Organizer's
+          // header and two rows without pushing the workspace off-screen.
+          minHeight: organizerActive ? 176 : 220,
           flex: controller.studio.active
             ? 1
-            : `0 0 ${controller.shell.workspaceRatio * 100}%`,
+            : `0 ${organizerActive ? 1 : 0} ${controller.shell.workspaceRatio * 100}%`,
           overflow: 'hidden',
         }}
       >
@@ -128,7 +132,7 @@ export const PlaylistWindowView = ({ controller }: PlaylistWindowViewProps) => {
         data-testid="playlist-workspace"
         aria-label={`${controller.shell.workspaceMode} workspace`}
         sx={{
-          minHeight: controller.studio.active ? 108 : 160,
+          minHeight: controller.studio.active ? 108 : organizerActive ? 104 : 160,
           flex: controller.studio.active ? '0 0 108px' : 1,
           overflow: 'auto',
           bgcolor: theme.palette.background.default,
