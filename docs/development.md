@@ -18,6 +18,8 @@ Electronは同じ43 majorの[43.8.1](https://github.com/electron/electron/releas
 
 2026-10-26の依存監査対応はVite7.3.7、Storybook10.6.2、Vitest4.1.12、fast-uri3.1.9、undici6.29.1/7.30.1です。undiciはupstream major別のoverrideとし、Electron/getの7系を6系へ変更しません。Storybookのpeerとws8.21.1を揃えます。Zodは最低修正版4.6.6を満たす[4.6.7](https://github.com/colinhacks/zod/releases/tag/v4.6.7)へlockfileで固定し、AI応答の既存schema・unknown-key除去・validation error・非有限数とfallbackを回帰確認します。監査ignore・重大度基準・TLS設定は変更しません。Joi18.2.9 overrideはwait-on9.1.0の開発依存への対応で、配布runtime更新とは分けて扱います。
 
+2026-12-05の開発依存監査では、[globの修正版](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)を使うASAR 4系に配布ツールを揃えます。旧ASARが前提とするglobのコールバックAPIをそのまま新しいglobへ置換せず、electron-builderの既存バージョンと、ASAR 4系に対応するUniversal補助ツールを組み合わせます。WindowsはNSISを使っており、未使用のSquirrel用開発依存は除きます。監査コマンド・判定基準・Electronランタイム・配布対象は変えません。macOSのASAR・署名済みDMGとWindowsのNSISインストーラーで回帰を確認します。
+
 開発・ビルド依存の2026-10-10監査対応は[ADR 0058の追補](adr/0058-build-downloads-without-response-cache.md#2026-10-10-proxy-dependency-audit-update)を参照してください。Electron/get/Gotを維持し、scoped global-agent更新とproxy/NO_PROXY回帰を追加します。
 
 Timeline reviewを変更する場合は`Workspace/Timeline/Review` storiesと`node scripts/e2e-ux-review.mjs`を確認してください。E2Eは一時profileと合成240件・24行を使い、検索→映像→編集→Playlist→分析→再開を検証します。OSファイルダイアログの取消結果はadapterを置換し、Finder自体の操作は検証しません。スクリーンショットは`E2E_SCREENSHOT_DIR=output/playwright/ux-review`で保存できます。[評価範囲と手順](reports/2026-10-ux-review.md)。
