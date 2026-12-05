@@ -19,7 +19,7 @@ export type ResolvedButtonScript =
       status: 'blocked';
       issue:
         | Extract<ScriptResult<never>, { ok: false }>['issue']
-        | { code: 'scripted-dependency'; line: number };
+        | { code: 'scripted-dependency'; line: number; identifier: string };
     };
 
 /**
@@ -37,20 +37,22 @@ export const resolveCodeWindowNames = (
       ? compileCodeWindowTextProgram(scriptSource)
       : undefined,
   );
-  const snapshot = buttons.map(({ name, scriptIdentifier, scriptSource }, i) => {
-    if (scriptIdentifier) {
-      counts.set(scriptIdentifier, (counts.get(scriptIdentifier) ?? 0) + 1);
-      const program = programs[i];
-      // SHOW writes an output, not the button name. Never classify raw text
-      // or an inert imported script as a safe dependency.
-      if (
-        scriptSource?.trim() &&
-        (!program?.ok || program.value.some((s) => s.kind === 'rename'))
-      )
-        unstableNames.add(scriptIdentifier);
-    }
-    return { name, identifier: scriptIdentifier };
-  });
+  const snapshot = buttons.map(
+    ({ name, scriptIdentifier, scriptSource }, i) => {
+      if (scriptIdentifier) {
+        counts.set(scriptIdentifier, (counts.get(scriptIdentifier) ?? 0) + 1);
+        const program = programs[i];
+        // SHOW writes an output, not the button name. Never classify raw text
+        // or an inert imported script as a safe dependency.
+        if (
+          scriptSource?.trim() &&
+          (!program?.ok || program.value.some((s) => s.kind === 'rename'))
+        )
+          unstableNames.add(scriptIdentifier);
+      }
+      return { name, identifier: scriptIdentifier };
+    },
+  );
   return new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
@@ -75,7 +77,11 @@ export const resolveCodeWindowNames = (
               button.id,
               {
                 status: 'blocked',
-                issue: { code: 'scripted-dependency', line: statement.line },
+                issue: {
+                  code: 'scripted-dependency',
+                  line: statement.line,
+                  identifier: operand.id,
+                },
               },
             ];
         }
