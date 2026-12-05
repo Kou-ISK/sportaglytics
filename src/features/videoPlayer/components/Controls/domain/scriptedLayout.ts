@@ -31,9 +31,15 @@ export const describeScriptBlock = (
   id: string,
 ): string => {
   const result = scripted.statuses.get(id);
-  return result?.status === 'blocked'
-    ? `スクリプト ${result.issue.line}行目：${issueLabels[result.issue.code]}。`
-    : 'スクリプトで指定された名前が空です。';
+  if (result?.status !== 'blocked')
+    return 'スクリプトで指定された名前が空です。';
+  const { line, code, identifier } = result.issue;
+  // Only presentation is bounded; matching still uses the entire literal ID.
+  const characters = Array.from(identifier ?? '');
+  const reference = characters.length
+    ? `（ID:「${characters.slice(0, 80).join('')}${characters.length > 80 ? '…' : ''}」）`
+    : '';
+  return `スクリプト ${line}行目：${issueLabels[code]}${reference}。`;
 };
 
 /** A projection for coding. Never write it back to the layout or timeline. */
