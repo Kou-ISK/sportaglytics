@@ -52,7 +52,7 @@ it('keeps opt-in SHOW separate from the clicked button name and blocks invalid o
         showScriptOutput: true,
       }),
       button('blocked', {
-        scriptSource: 'SHOW #"missing"',
+        scriptSource: 'SHOW #"team" + #"missing"',
         showScriptOutput: true,
       }),
     ],
@@ -82,7 +82,7 @@ it('keeps opt-in SHOW separate from the clicked button name and blocks invalid o
       .getByText('⚠ blocked')
       .closest('[data-code-window-button]')
       ?.getAttribute('title'),
-  ).toContain('参照先のボタンIDがありません');
+  ).toContain('参照先のボタンIDがありません（ID:「missing」）');
   const target = container.querySelector<HTMLElement>(
     '[data-code-window-button="scrum"]',
   );
@@ -118,6 +118,15 @@ it('keeps opt-in SHOW separate from the clicked button name and blocks invalid o
       .getByText('⚠ スクラム')
       .closest('[data-code-window-button]')
       ?.getAttribute('title'),
-  ).toContain('重複');
+  ).toContain('重複しています（ID:「team」）');
   expect(onButtonClick).toHaveBeenCalledTimes(1);
+
+  // Restoring a unique ID recovers the same button, not a replacement record.
+  rerender(canvas(layout));
+  expect(within(target).getByLabelText('SHOW 出力').textContent).toBe('同名');
+  fireEvent.click(target);
+  expect(onButtonClick).toHaveBeenCalledTimes(2);
+  expect(onButtonClick).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: 'scrum', name: 'スクラム' }),
+  );
 });

@@ -17,6 +17,7 @@ export type ScriptResult<T> =
       ok: false;
       issue: {
         line: number;
+        identifier?: string;
         code:
           | 'limit'
           | 'syntax'
@@ -39,7 +40,11 @@ const MAX_VALUE = 4_096;
 const failure = (
   line: number,
   code: Extract<ScriptResult<never>, { ok: false }>['issue']['code'],
-): ScriptResult<never> => ({ ok: false, issue: { line, code } });
+  identifier?: string,
+): ScriptResult<never> => ({
+  ok: false,
+  issue: identifier === undefined ? { line, code } : { line, code, identifier },
+});
 
 const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   const tokens: Token[] = [];
@@ -170,8 +175,10 @@ export const evaluateCodeWindowTextProgram = (
         value += variable;
       } else {
         const name = names.get(atom.id);
-        if (name === undefined) return failure(statement.line, 'missing-id');
-        if (name === null) return failure(statement.line, 'ambiguous-id');
+        if (name === undefined)
+          return failure(statement.line, 'missing-id', atom.id);
+        if (name === null)
+          return failure(statement.line, 'ambiguous-id', atom.id);
         value += name;
       }
       if (value.length > MAX_VALUE) return failure(statement.line, 'limit');
