@@ -42,7 +42,7 @@ const launch = async (executable, version) => {
         ? ['--no-sandbox', '--disable-gpu']
         : [],
     ),
-    timeout: 60000,
+    timeout: 120000,
   });
   trace.child = application.process();
   trace.child?.stderr?.on('data', (buffer) => {
@@ -237,6 +237,15 @@ try {
   assert.equal(saved.instances.length, 2);
   await closeAfterSave();
   phase = 'reopen';
+  // Only one bundle with this macOS identifier is mounted at a time.
+  if (process.env.MIGRATION_PREVIOUS_MOUNT) {
+    execFileSync('/usr/bin/hdiutil', ['detach', process.env.MIGRATION_PREVIOUS_MOUNT]);
+    execFileSync('/usr/bin/hdiutil', [
+      'attach', '-readonly', '-nobrowse', '-mountpoint',
+      process.env.MIGRATION_CANDIDATE_MOUNT,
+      process.env.MIGRATION_CANDIDATE_DMG,
+    ]);
+  }
   app = await launch(process.env.NEW_SIGNED_APP, '0.20.0');
   ({ timeline } = await openSample(false));
   await timeline

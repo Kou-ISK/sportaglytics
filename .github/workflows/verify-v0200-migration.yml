@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -28,9 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
-          test "$(git rev-parse HEAD^)" = 514bd81976972a236841748d173824dae7257401
-          test "$(git rev-parse HEAD^1^{tree})" = d65b0155bdc3e44d924862dea16785fccada43be
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/verify-v0200-migration.yml scripts/e2e-isolated-upgrade.mjs)"
+          test "$(git rev-parse HEAD~2)" = 514bd81976972a236841748d173824dae7257401
+          test "$(git rev-parse HEAD~2^{tree})" = d65b0155bdc3e44d924862dea16785fccada43be
+          test "$(git diff --name-only HEAD~2 HEAD)" = "$(printf '%s\n' .github/workflows/verify-v0200-migration.yml scripts/e2e-isolated-upgrade.mjs)"
           pnpm install --frozen-lockfile
           if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
       - name: Stage exact previous release and nonpublic candidate
@@ -70,7 +70,9 @@ jobs:
           }
           OLD_SIGNED_APP="$(verify_app "$D/mount-old" 0.19.6)"
           NEW_SIGNED_APP="$(verify_app "$D/mount-new" 0.20.0)"
+          hdiutil detach "$D/mount-new" >/dev/null
           export OLD_SIGNED_APP NEW_SIGNED_APP
+          export MIGRATION_PREVIOUS_MOUNT="$D/mount-old" MIGRATION_CANDIDATE_MOUNT="$D/mount-new" MIGRATION_CANDIDATE_DMG="$D/new/SporTagLytics-0.20.0-arm64.dmg"
           export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)"
           export SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
           node scripts/e2e-isolated-upgrade.mjs
