@@ -37,7 +37,7 @@ describe('read-only native Code Window inspection', () => {
     expect(r.links[0].unresolved).toBe(true);
     expect(r.buttons[1].textPreview).toEqual({
       ok: false,
-      issue: { line: 1, code: 'ambiguous-id' },
+      issue: { line: 1, code: 'ambiguous-id', identifier: 'anchor' },
     });
   });
   it('rejects malformed refs, trailing compressed data and invalid input', () => {

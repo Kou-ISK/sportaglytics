@@ -60,14 +60,17 @@ describe('bounded Code Window text script', () => {
     const source = 'rename "do not apply this"\nshow #"p1"';
     expect(run(source, [{ name: 'p1' }])).toEqual({
       ok: false,
-      issue: { line: 2, code: 'missing-id' },
+      issue: { line: 2, code: 'missing-id', identifier: 'p1' },
     });
     expect(
       run(source, [
         { identifier: 'p1', name: 'A' },
         { identifier: 'p1', name: 'B' },
       ]),
-    ).toEqual({ ok: false, issue: { line: 2, code: 'ambiguous-id' } });
+    ).toEqual({
+      ok: false,
+      issue: { line: 2, code: 'ambiguous-id', identifier: 'p1' },
+    });
   });
 
   it('rejects unknown effects, unqualified cross-window fallback and broken expressions', () => {

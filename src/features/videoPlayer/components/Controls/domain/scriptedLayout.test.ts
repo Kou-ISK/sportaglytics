@@ -118,10 +118,31 @@ it('treats native controls as inert reference data while allowing names of plain
   expect(result.unavailable).toEqual(new Set(['anchor', 'script', 'blocked']));
   expect(result.statuses.get('blocked')).toMatchObject({
     status: 'blocked',
-    issue: { code: 'scripted-dependency' },
+    issue: { code: 'scripted-dependency', line: 1, identifier: 'script-id' },
   });
+  expect(describeScriptBlock(result, 'blocked')).toContain('ID:「script-id」');
   expect(result.output.size).toBe(0);
   expect(result.layout?.buttons[0].hotkey).toBeUndefined();
   expect(result.layout?.buttonLinks).toEqual([]);
   expect(raw.buttons[0].hotkey).toBe('A');
+});
+
+it('limits just the visible identifier and keeps complete IDs distinct', () => {
+  const common = '🏉'.repeat(80);
+  const full = common + 'A';
+  const script = button('dependent', { scriptSource: `SHOW #"${full}"` });
+  const anchor = button('anchor', {
+    name: 'Away',
+    scriptIdentifier: common + 'B',
+  });
+  const blocked = resolveScriptedLayout(layout(anchor, script));
+  expect(describeScriptBlock(blocked, 'dependent')).toContain(
+    `ID:「${common}…」`,
+  );
+  expect(blocked.output.has('dependent')).toBe(false);
+  expect(
+    resolveScriptedLayout(
+      layout({ ...anchor, scriptIdentifier: full }, script),
+    ).output.get('dependent'),
+  ).toBe('Away');
 });

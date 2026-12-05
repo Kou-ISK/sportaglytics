@@ -85,6 +85,14 @@ try {
     .getByText('Before Scrum', { exact: true })
     .waitFor({ timeout: 15000 });
   await code.getByText('⚠ Missing', { exact: true }).waitFor();
+  const expectBrokenReference = async (window) => {
+    await window
+      .locator(
+        '[data-code-window-button="unknown"][title*="1行目"][title*="ID:「missing-id」"]',
+      )
+      .waitFor();
+  };
+  await expectBrokenReference(code);
   const output = () => code.getByLabel('SHOW 出力');
   assert.equal(await output().count(), 0);
   await code.getByRole('button', { name: '編集', exact: true }).click();
@@ -170,6 +178,7 @@ try {
     2,
   );
   await nextCode.getByText('⚠ Missing', { exact: true }).waitFor();
+  await expectBrokenReference(nextCode);
   assert.deepEqual(
     await nextCode.getByLabel('SHOW 出力').allTextContents(),
     Array(3).fill('Team status'),
