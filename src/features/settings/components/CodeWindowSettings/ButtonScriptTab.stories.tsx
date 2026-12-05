@@ -20,13 +20,16 @@ const meta = {
   render: function Inspector(args) {
     const [id, setId] = React.useState(args.identifier);
     const [source, setSource] = React.useState(args.source);
+    const [show, setShow] = React.useState(args.showScriptOutput);
     return (
       <ButtonScriptTab
         identifier={id}
         source={source}
+        showScriptOutput={show}
         onChange={(field, value) => {
           if (field === 'scriptIdentifier') setId(value);
-          else setSource(value);
+          else if (field === 'scriptSource') setSource(value);
+          else if (typeof value === 'boolean') setShow(value);
         }}
       />
     );

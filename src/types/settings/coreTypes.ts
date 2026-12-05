@@ -29,6 +29,8 @@ export interface CodeWindowButton {
   scriptIdentifier?: string;
   /** Original source text; storage alone does not enable execution. */
   scriptSource?: string;
+  /** Show the existing local SHOW result on the coding canvas; off by default. */
+  showScriptOutput?: boolean;
   labelValue?: string;
   labelTargetMode?: 'linked';
   x: number;

@@ -144,6 +144,10 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   )
     normalized.scriptSource = value.scriptSource;
 
+  if (type !== 'native' && value.showScriptOutput === true) {
+    normalized.showScriptOutput = true;
+  }
+
   const labelValue = asNonEmptyString(value.labelValue);
   if (labelValue) {
     normalized.labelValue = labelValue;

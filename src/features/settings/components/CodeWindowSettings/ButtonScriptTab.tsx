@@ -1,11 +1,22 @@
 import React from 'react';
-import { Stack, TextField, Typography } from '@mui/material';
+import {
+  Checkbox,
+  FormControlLabel,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 
 interface Props {
   identifier?: string;
   source?: string;
   nativeDraft?: boolean;
-  onChange: (field: 'scriptIdentifier' | 'scriptSource', value: string) => void;
+  showScriptOutput?: boolean;
+  onChange: (
+    ...change:
+      | [field: 'scriptIdentifier' | 'scriptSource', value: string]
+      | [field: 'showScriptOutput', value: boolean]
+  ) => void;
 }
 
 // Textareas expose LF even for imported CRLF/CR files. Preserve the original
@@ -40,6 +51,7 @@ export const ButtonScriptTab: React.FC<Props> = ({
   identifier,
   source,
   nativeDraft = false,
+  showScriptOutput = false,
   onChange,
 }) => (
   <Stack spacing={1.5} sx={{ minWidth: 0, pt: 1 }}>
@@ -73,6 +85,20 @@ export const ButtonScriptTab: React.FC<Props> = ({
       }
       sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace' } }}
     />
+    {!nativeDraft && (
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={showScriptOutput}
+            onChange={(event) =>
+              onChange('showScriptOutput', event.target.checked)
+            }
+          />
+        }
+        label="コード画面に SHOW の出力を表示"
+      />
+    )}
     <Typography
       variant="caption"
       color="text.secondary"
