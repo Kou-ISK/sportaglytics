@@ -7,6 +7,8 @@ import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
+  hint?: string;
+  scriptOutput?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -23,6 +25,8 @@ interface CodeWindowButtonSurfaceProps {
 export const CodeWindowButtonSurface = ({
   button,
   displayText,
+  hint,
+  scriptOutput,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -36,7 +40,9 @@ export const CodeWindowButtonSurface = ({
   children,
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
   const fontSize = button.fontSize ?? 14;
-  const showHotkey = Boolean(button.hotkey && button.showHotkey);
+  const showHotkey = Boolean(
+    button.type !== 'native' && button.hotkey && button.showHotkey,
+  );
   const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
@@ -49,7 +55,11 @@ export const CodeWindowButtonSurface = ({
   return (
     <Box
       data-code-window-button={button.id}
-      title={showHotkey ? `${displayText} (${shortcutLabel})` : displayText}
+      title={
+        showHotkey
+          ? `${hint ?? displayText} (${shortcutLabel})`
+          : (hint ?? displayText)
+      }
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
@@ -122,10 +132,31 @@ export const CodeWindowButtonSurface = ({
           whiteSpace: 'nowrap',
           minWidth: 0,
           ...(showHotkey && { lineHeight: 1.15 }),
+          ...(scriptOutput !== undefined && { maxWidth: '50%' }),
         }}
       >
         {displayText}
       </Box>
+      {scriptOutput !== undefined && (
+        <Box
+          component="output"
+          aria-label="SHOW 出力"
+          aria-live="off"
+          sx={{
+            minWidth: 0,
+            ml: 0.5,
+            pl: 0.5,
+            borderInlineStart: '1px solid currentColor',
+            fontSize: '0.82em',
+            lineHeight: 1.15,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {scriptOutput}
+        </Box>
+      )}
       {showHotkey && (
         <Box
           component="span"

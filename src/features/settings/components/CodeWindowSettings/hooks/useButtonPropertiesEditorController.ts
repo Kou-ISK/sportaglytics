@@ -128,8 +128,10 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
-      const nextValue = parseInt(value, 10);
-      if (!Number.isNaN(nextValue)) {
+      const nextValue = ['x', 'y', 'width', 'height'].includes(field)
+        ? Number.parseFloat(value)
+        : Number.parseInt(value, 10);
+      if (Number.isFinite(nextValue)) {
         onUpdate({
           ...button,
           [field]: Math.max(min, Math.min(max, nextValue)),

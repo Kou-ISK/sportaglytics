@@ -85,7 +85,7 @@ export const useFreeCanvasInteractions = ({
 
   const handleButtonRightMouseDown = useCallback(
     (event: React.MouseEvent, button: CodeWindowButton) => {
-      if (event.button !== 2) return;
+      if (event.button !== 2 || button.type === 'native') return;
       event.preventDefault();
       event.stopPropagation();
 
@@ -175,7 +175,9 @@ export const useFreeCanvasInteractions = ({
         if (box.width > 3 || box.height > 3) {
           didRangeSelectRef.current = true;
         }
-        onSelectButtons(getRangeSelectionIds(box, rangeSelectionBaseRef.current));
+        onSelectButtons(
+          getRangeSelectionIds(box, rangeSelectionBaseRef.current),
+        );
         return;
       }
 

@@ -132,6 +132,33 @@ export class BinaryPropertyList {
     demand(b >> 4 === 1, '整数ではありません。');
     return this.uint(p + 1, 2 ** (b & 15), this.end);
   }
+  coordinate(index: number): number {
+    const p = this.at(index);
+    const marker = this.data[p];
+    if (marker >> 4 === 1) {
+      if (marker === 0x13) {
+        demand(p + 9 <= this.end, '整数の境界が不正です。');
+        const value = Number(this.data.readBigInt64BE(p + 1));
+        demand(Number.isSafeInteger(value), '整数の精度を保持できません。');
+        return value;
+      }
+      return this.integer(index);
+    }
+    demand(marker === 0x22 || marker === 0x23, '未対応の座標形式です。');
+    const width = marker === 0x22 ? 4 : 8;
+    demand(p + 1 + width <= this.end, '座標の境界が不正です。');
+    const value =
+      width === 4
+        ? this.data.readFloatBE(p + 1)
+        : this.data.readDoubleBE(p + 1);
+    demand(Number.isFinite(value), '有限の座標ではありません。');
+    return value;
+  }
+  boolean(index: number): boolean {
+    const marker = this.data[this.at(index)];
+    demand(marker === 8 || marker === 9, '真偽値ではありません。');
+    return marker === 9;
+  }
   isFalse(index: number): boolean {
     return this.data[this.at(index)] === 8;
   }

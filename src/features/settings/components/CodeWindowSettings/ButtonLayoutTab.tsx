@@ -23,6 +23,13 @@ export const ButtonLayoutTab = ({
   onNumberChange,
   onChange,
 }: ButtonLayoutTabProps) => {
+  // A resize anchors the existing top-left corner, not the canvas origin.
+  const maxWidth = Math.max(Number.EPSILON, canvasWidth - button.x);
+  const maxHeight = Math.max(Number.EPSILON, canvasHeight - button.y);
+  const minWidth = Math.min(DEFAULT_BUTTON_WIDTH / 2, maxWidth);
+  const minHeight = Math.min(DEFAULT_BUTTON_HEIGHT / 2, maxHeight);
+  const maxX = Math.max(0, canvasWidth - button.width);
+  const maxY = Math.max(0, canvasHeight - button.height);
   return (
     <>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
@@ -35,15 +42,8 @@ export const ButtonLayoutTab = ({
           label="X"
           type="number"
           value={button.x}
-          onChange={(event) =>
-            onNumberChange(
-              'x',
-              event.target.value,
-              0,
-              canvasWidth - button.width,
-            )
-          }
-          inputProps={{ min: 0, max: canvasWidth - button.width, step: 10 }}
+          onChange={(event) => onNumberChange('x', event.target.value, 0, maxX)}
+          inputProps={{ min: 0, max: maxX, step: 10 }}
           sx={{ flex: 1 }}
         />
         <TextField
@@ -51,15 +51,8 @@ export const ButtonLayoutTab = ({
           label="Y"
           type="number"
           value={button.y}
-          onChange={(event) =>
-            onNumberChange(
-              'y',
-              event.target.value,
-              0,
-              canvasHeight - button.height,
-            )
-          }
-          inputProps={{ min: 0, max: canvasHeight - button.height, step: 10 }}
+          onChange={(event) => onNumberChange('y', event.target.value, 0, maxY)}
+          inputProps={{ min: 0, max: maxY, step: 10 }}
           sx={{ flex: 1 }}
         />
       </Box>
@@ -77,16 +70,11 @@ export const ButtonLayoutTab = ({
           type="number"
           value={button.width}
           onChange={(event) =>
-            onNumberChange(
-              'width',
-              event.target.value,
-              DEFAULT_BUTTON_WIDTH / 2,
-              canvasWidth,
-            )
+            onNumberChange('width', event.target.value, minWidth, maxWidth)
           }
           inputProps={{
-            min: DEFAULT_BUTTON_WIDTH / 2,
-            max: canvasWidth,
+            min: minWidth,
+            max: maxWidth,
             step: 10,
           }}
           sx={{ flex: 1 }}
@@ -97,16 +85,11 @@ export const ButtonLayoutTab = ({
           type="number"
           value={button.height}
           onChange={(event) =>
-            onNumberChange(
-              'height',
-              event.target.value,
-              DEFAULT_BUTTON_HEIGHT / 2,
-              canvasHeight,
-            )
+            onNumberChange('height', event.target.value, minHeight, maxHeight)
           }
           inputProps={{
-            min: DEFAULT_BUTTON_HEIGHT / 2,
-            max: canvasHeight,
+            min: minHeight,
+            max: maxHeight,
             step: 10,
           }}
           sx={{ flex: 1 }}
@@ -132,6 +115,7 @@ export const ButtonLayoutTab = ({
             key={preset.label}
             label={preset.label}
             size="small"
+            disabled={preset.width > maxWidth || preset.height > maxHeight}
             onClick={() => {
               onChange('width', preset.width);
               onChange('height', preset.height);
