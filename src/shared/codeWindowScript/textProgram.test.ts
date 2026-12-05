@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+  compileCodeWindowTextProgram,
+  evaluateCodeWindowTextProgram,
+  type ScriptButtonName,
+} from './textProgram';
+
+const run = (source: string, buttons: ScriptButtonName[], name?: string) => {
+  const compiled = compileCodeWindowTextProgram(source);
+  return compiled.ok
+    ? evaluateCodeWindowTextProgram(compiled.value, buttons, name)
+    : compiled;
+};
+
+describe('bounded Code Window text script', () => {
+  it('evaluates team references from exact stable IDs rather than display names', () => {
+    const source = '$row = "Phase – " + #"away"\r\nRENAME $row';
+    const buttons = [
+      { identifier: 'away', name: '京・ジュニア' },
+      { identifier: 'other', name: 'away' },
+    ];
+    expect(run(source, buttons)).toEqual({
+      ok: true,
+      value: { rename: 'Phase – 京・ジュニア' },
+    });
+    buttons[0].name = 'Next opposition';
+    expect(run(source, buttons)).toEqual({
+      ok: true,
+      value: { rename: 'Phase – Next opposition' },
+    });
+  });
+
+  it('accepts the alternate archive spelling and whole-line comments only', () => {
+    const ids = [{ identifier: 'test-id', name: 'Away' }];
+    expect(
+      run(
+        '// ignored: ) " +\n$value = BUTTON NAME #"test-id"\nRENAME $value',
+        ids,
+      ),
+    ).toEqual({ ok: true, value: { rename: 'Away' } });
+    expect(run('RENAME "Away" // unknown trailing syntax', ids)).toMatchObject({
+      ok: false,
+      issue: { code: 'unsupported' },
+    });
+  });
+
+  it('keeps display output distinct from the renamed button, including non-team refs', () => {
+    expect(
+      run(
+        "  $player = Button Name 'player 7'\n\nrename 'Catch: ' + $player\nshow 'Ready' ",
+        [{ identifier: 'player 7', name: '伊藤' }],
+      ),
+    ).toEqual({
+      ok: true,
+      value: { rename: 'Catch: 伊藤', show: 'Ready' },
+    });
+  });
+
+  it('does not fall back to a same-named button or arbitrarily pick duplicate IDs', () => {
+    const source = 'rename "do not apply this"\nshow #"p1"';
+    expect(run(source, [{ name: 'p1' }])).toEqual({
+      ok: false,
+      issue: { line: 2, code: 'missing-id' },
+    });
+    expect(
+      run(source, [
+        { identifier: 'p1', name: 'A' },
+        { identifier: 'p1', name: 'B' },
+      ]),
+    ).toEqual({ ok: false, issue: { line: 2, code: 'ambiguous-id' } });
+  });
+
+  it('rejects unknown effects, unqualified cross-window fallback and broken expressions', () => {
+    for (const source of [
+      'rename "No partial effect"\nADD LABEL "Result":"Won"',
+      'rename BUTTON NAME "p1" IN WINDOW "Other"',
+      'show @"p1"',
+    ]) {
+      expect(run(source, [])).toMatchObject({
+        ok: false,
+        issue: { code: 'unsupported' },
+      });
+    }
+    expect(run('rename "one" +', [])).toEqual({
+      ok: false,
+      issue: { line: 1, code: 'syntax' },
+    });
+    expect(run('rename $notDefined', [])).toEqual({
+      ok: false,
+      issue: { line: 1, code: 'undefined-variable' },
+    });
+  });
+
+  it('reads the current button name from the input snapshot and rejects assigning the built-in', () => {
+    expect(run('show "Original: " + $THIS_BUTTON', [], 'Initial')).toEqual({
+      ok: true,
+      value: { show: 'Original: Initial' },
+    });
+    expect(run('$THIS_BUTTON = "not supported"', [], 'Initial')).toMatchObject({
+      ok: false,
+      issue: { code: 'unsupported' },
+    });
+  });
+
+  it('bounds source and expanded text without truncating either', () => {
+    expect(run('Rename "' + 'A'.repeat(17_000) + '"', [])).toMatchObject({
+      ok: false,
+      issue: { code: 'limit' },
+    });
+    expect(
+      run('rename #"a" + #"a"', [{ identifier: 'a', name: 'A'.repeat(2050) }]),
+    ).toMatchObject({ ok: false, issue: { code: 'limit' } });
+  });
+});

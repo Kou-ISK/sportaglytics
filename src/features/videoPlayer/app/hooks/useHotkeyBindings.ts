@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import type {
   ActionDefinition,
+  CodeWindowButton,
   HotkeyConfig,
 } from '../../../../types/settings/coreTypes';
 import type { EnhancedCodePanelHandle } from '../../components/Controls/EnhancedCodePanel';
@@ -14,7 +15,12 @@ interface UseHotkeyBindingsParams {
   teamNames: string[];
   settingsHotkeys: HotkeyConfig[];
   activeActions: ActionDefinition[];
-  codeWindowButtons?: { id: string; name: string; hotkey?: string }[];
+  codeWindowButtons?: {
+    id: string;
+    name: string;
+    hotkey?: string;
+    type?: CodeWindowButton['type'];
+  }[];
   timelineActionRef: RefObject<EnhancedCodePanelHandle | null>;
   isVideoPlaying: boolean;
   videoPlayBackRate: number;
@@ -206,7 +212,7 @@ export const useHotkeyBindings = ({
   const codeWindowHotkeys = useMemo(() => {
     const hotkeys: HotkeyConfig[] = [];
     for (const btn of codeWindowButtons) {
-      if (!btn.hotkey) continue;
+      if (!btn.hotkey || btn.type === 'native') continue;
       hotkeys.push({
         id: `codewindow-${btn.id}`,
         label: btn.name,
@@ -255,7 +261,7 @@ export const useHotkeyBindings = ({
         .replace(/^Team2\s+/, teamNames[1] ? `${teamNames[1]} ` : 'Team2 ');
 
     for (const btn of codeWindowButtons) {
-      if (!btn.hotkey) continue;
+      if (!btn.hotkey || btn.type === 'native') continue;
       const actionName = replacePlaceholder(btn.name);
       if (/\$\{Team[12]\}/.test(actionName)) continue;
       handlers[`codewindow-${btn.id}`] = () => {

@@ -1,3 +1,4 @@
+import { isNativeButtonOrigin, isNativeDraft } from '../settings/nativeDraft';
 import type {
   ActionDefinition,
   CodeWindowLayout,
@@ -121,12 +122,17 @@ const isCodeWindowButton = (value: unknown): boolean => {
   if (!isPlainObject(value)) return false;
   return (
     isString(value.id) &&
-    (value.type === 'action' || value.type === 'label') &&
+    ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
+      ((value.type === 'action' || value.type === 'label') &&
+        value.nativeOrigin === undefined)) &&
     isString(value.name) &&
     isFiniteNumber(value.x) &&
     isFiniteNumber(value.y) &&
     isFiniteNumber(value.width) &&
-    isFiniteNumber(value.height)
+    isFiniteNumber(value.height) &&
+    (value.scriptIdentifier === undefined ||
+      isString(value.scriptIdentifier)) &&
+    (value.scriptSource === undefined || isString(value.scriptSource))
   );
 };
 
@@ -139,6 +145,7 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     isFiniteNumber(value.canvasHeight) &&
     Array.isArray(value.buttons) &&
     value.buttons.every(isCodeWindowButton) &&
+    (value.nativeDraft === undefined || isNativeDraft(value.nativeDraft)) &&
     (value.buttonLinks === undefined ||
       (Array.isArray(value.buttonLinks) &&
         value.buttonLinks.every(isButtonLink)))

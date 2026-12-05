@@ -1,7 +1,11 @@
+import {
+  isNativeDraft,
+  isNativeButtonOrigin,
+} from '../../../../../types/settings/nativeDraft';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2;
+  version: 1 | 2 | 3 | 4;
   layout: CodeWindowLayout;
 };
 
@@ -15,18 +19,102 @@ const getCodeWindowApi = () => globalThis.window.electronAPI?.codeWindow;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const scriptKeys = ['scriptIdentifier', 'scriptSource'] as const;
+
+const hasScriptMetadata = (button: Record<string, unknown>): boolean =>
+  scriptKeys.some((key) => Object.hasOwn(button, key));
+
+const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
+  isRecord(button) &&
+  typeof button.id === 'string' &&
+  button.id.trim().length > 0 &&
+  ((button.type === 'native' &&
+    allowNative &&
+    isNativeButtonOrigin(button.nativeOrigin) &&
+    button.hotkey === undefined) ||
+    ((button.type === 'action' || button.type === 'label') &&
+      button.nativeOrigin === undefined)) &&
+  typeof button.name === 'string' &&
+  (button.type === 'native' || button.name.trim().length > 0) &&
+  typeof button.x === 'number' &&
+  Number.isFinite(button.x) &&
+  typeof button.y === 'number' &&
+  Number.isFinite(button.y) &&
+  typeof button.width === 'number' &&
+  Number.isFinite(button.width) &&
+  button.width > 0 &&
+  typeof button.height === 'number' &&
+  Number.isFinite(button.height) &&
+  button.height > 0 &&
+  scriptKeys.every(
+    (key) =>
+      !Object.hasOwn(button, key) ||
+      (typeof button[key] === 'string' &&
+        (button[key].length > 0 || button.type === 'native')),
+  );
+
+// Never attach active editor links to a native-derived button. Raw links
+// stay ordered, unexecuted provenance in layout.nativeDraft.
+function validNativeBindings(buttons: unknown[], links: unknown): boolean {
+  const refs = new Set<number>(),
+    inert = new Set<string>();
+  for (const b of buttons) {
+    if (!isRecord(b) || b.type !== 'native') continue;
+    if (!isNativeButtonOrigin(b.nativeOrigin) || refs.has(b.nativeOrigin.ref))
+      return false;
+    refs.add(b.nativeOrigin.ref);
+    inert.add(String(b.id));
+  }
+  return (
+    links === undefined ||
+    (Array.isArray(links) &&
+      links.every(
+        (l) =>
+          isRecord(l) &&
+          typeof l.fromButtonId === 'string' &&
+          typeof l.toButtonId === 'string' &&
+          !inert.has(l.fromButtonId) &&
+          !inert.has(l.toButtonId),
+      ))
+  );
+}
+
 export const isCodeWindowFilePayload = (
   value: unknown,
 ): value is CodeWindowFilePayload => {
   return (
     isRecord(value) &&
-    (value.version === 1 || value.version === 2) &&
+    (value.version === 1 ||
+      value.version === 2 ||
+      value.version === 3 ||
+      value.version === 4) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' &&
-    Array.isArray(value.layout.buttons)
+    Array.isArray(value.layout.buttons) &&
+    (value.version === 4
+      ? isNativeDraft(value.layout.nativeDraft)
+      : value.layout.nativeDraft === undefined) &&
+    (value.version >= 3
+      ? value.layout.buttons.every((button: unknown) =>
+          validScriptButton(button, value.version === 4),
+        ) &&
+        (value.version !== 4 ||
+          validNativeBindings(
+            value.layout.buttons,
+            value.layout.buttonLinks,
+          )) &&
+        new Set(value.layout.buttons.map((button: { id: string }) => button.id))
+          .size === value.layout.buttons.length
+      : !value.layout.buttons.some(
+          (button: unknown) =>
+            isRecord(button) &&
+            (hasScriptMetadata(button) ||
+              button.nativeOrigin !== undefined ||
+              button.type === 'native'),
+        ))
   );
 };
 
@@ -80,16 +168,47 @@ export const chooseRuntimeCodeWindowFile =
  */
 export const createCodeWindowFilePayload = (
   layout: CodeWindowLayout,
-): CodeWindowFilePayload => ({
-  version: layout.buttons.some(
-    (button) =>
-      (button.type === 'action' && button.recordingMode === 'single-click') ||
-      (button.type === 'label' && button.labelTargetMode === 'linked'),
-  )
-    ? 2
-    : 1,
-  layout,
-});
+): CodeWindowFilePayload => {
+  const buttonHasScript = layout.buttons.some((button) =>
+    Boolean(button.scriptIdentifier || button.scriptSource),
+  );
+  return {
+    version:
+      layout.nativeDraft ||
+      layout.buttons.some(
+        (b) => b.type === 'native' || b.nativeOrigin !== undefined,
+      )
+        ? 4
+        : buttonHasScript
+          ? 3
+          : layout.buttons.some(
+                (button) =>
+                  (button.type === 'action' &&
+                    button.recordingMode === 'single-click') ||
+                  (button.type === 'label' &&
+                    button.labelTargetMode === 'linked'),
+              )
+            ? 2
+            : 1,
+    layout: {
+      ...layout,
+      buttons: layout.buttons.map((button) => {
+        const saved = { ...button };
+        if (
+          (saved.type !== 'native' && saved.scriptIdentifier === '') ||
+          saved.scriptIdentifier === undefined
+        )
+          delete saved.scriptIdentifier;
+        if (
+          (saved.type !== 'native' && saved.scriptSource === '') ||
+          saved.scriptSource === undefined
+        )
+          delete saved.scriptSource;
+        return saved;
+      }),
+    },
+  };
+};
 
 export const saveRuntimeCodeWindowFile = async (
   layout: CodeWindowLayout,
@@ -101,7 +220,9 @@ export const saveRuntimeCodeWindowFile = async (
   }
 
   try {
-    return await api.saveFile(createCodeWindowFilePayload(layout), filePath);
+    const payload = createCodeWindowFilePayload(layout);
+    if (!isCodeWindowFilePayload(payload)) return null;
+    return await api.saveFile(payload, filePath);
   } catch (error: unknown) {
     console.debug('[codeWindowRuntimeFileGateway] save failed', error);
     return null;

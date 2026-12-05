@@ -27,10 +27,12 @@ export const useFreeCanvasHistoryAndShortcuts = ({
   const pasteCountRef = useRef(0);
 
   const updateLayoutWithHistory = useCallback(
-    (newLayout: CodeWindowLayout): void => {
+    (newLayout: CodeWindowLayout, baseline?: CodeWindowLayout): void => {
       const newHistory = history.slice(0, historyIndex + 1);
+      // Inspector edits may postdate the last canvas operation.
+      if (baseline && newHistory.at(-1) !== baseline) newHistory.push(baseline);
       newHistory.push(newLayout);
-      if (newHistory.length > 50) newHistory.shift();
+      if (newHistory.length > 50) newHistory.splice(0, newHistory.length - 50);
       setHistory(newHistory);
       setHistoryIndex(newHistory.length - 1);
       onLayoutChange(newLayout);

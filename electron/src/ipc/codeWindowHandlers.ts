@@ -4,6 +4,7 @@ import { extname } from 'node:path';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
+import { importSportscodeDraft } from '../sportscodeWindow/importDraft';
 
 interface RegisterCodeWindowHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -92,17 +93,30 @@ export const registerCodeWindowHandlers = ({
     try {
       let targetPath = toOptionalString(filePath);
       if (!targetPath) {
-        const window = getMainWindow();
-        const parentWindow =
-          window && !window.isDestroyed() ? window : senderWindow;
-        const result = await dialog.showOpenDialog(parentWindow, {
+        // The receiver of the new document owns all native dialogs, including
+        // when more than one package window is open.
+        const result = await dialog.showOpenDialog(senderWindow, {
           properties: ['openFile'],
-          filters: [{ name: 'コードウィンドウファイル', extensions: ['stcw'] }],
+          filters: [
+            {
+              name: 'Sportaglytics / Sportscode コードウィンドウ',
+              extensions: ['stcw', 'CWcode2SC'],
+            },
+          ],
         });
-        if (result.canceled || result.filePaths.length === 0) return null;
+        if (
+          result.canceled ||
+          result.filePaths.length === 0 ||
+          senderWindow.isDestroyed()
+        )
+          return null;
         targetPath = result.filePaths[0];
+        if (extname(targetPath).toLowerCase() === '.cwcode2sc') {
+          return await importSportscodeDraft(senderWindow, targetPath);
+        }
       }
 
+      if (!isCodeWindowPath(targetPath)) return null;
       const content = await fs.readFile(targetPath, 'utf-8');
       const codeWindow = JSON.parse(content) as unknown;
       return { codeWindow, filePath: targetPath };

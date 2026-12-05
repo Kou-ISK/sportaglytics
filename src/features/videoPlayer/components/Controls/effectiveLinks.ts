@@ -24,7 +24,7 @@ const getButtonNameById = (
 ): string | null => {
   if (!layout) return null;
   const button = layout.buttons.find((b) => b.id === buttonId);
-  return button?.name || null;
+  return button?.type === 'native' ? null : button?.name || null;
 };
 
 export const buildEffectiveLinks = (

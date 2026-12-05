@@ -112,11 +112,7 @@ export const FreeCanvasStage = ({
         const isDragging =
           draggedButton?.id === button.id && dragMode === 'move';
         const isLinkSource = linkStartButton?.id === button.id;
-        const buttonColor =
-          button.color ||
-          (button.type === 'action'
-            ? DEFAULT_BUTTON_COLORS.action
-            : DEFAULT_BUTTON_COLORS.label);
+        const buttonColor = button.color || DEFAULT_BUTTON_COLORS[button.type];
 
         return (
           <FreeCanvasButton

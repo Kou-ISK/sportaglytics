@@ -61,7 +61,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     if (documentChanged || windowMode !== 'edit') {
       setDraftLayout(payload.customLayout);
     }
-    if (
+    if (documentChanged && payload.customLayout?.nativeDraft) {
+      setWindowMode('edit');
+    } else if (
       windowMode !== 'edit' &&
       syncedPayloadModeRef.current !== payload.activeMode
     ) {
@@ -213,6 +215,13 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         onSaveAs={() => handleSave(true)}
       />
 
+      {payload.customLayout?.nativeDraft && (
+        <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
+          Sportscodeから取り込んだ編集用コピーです。取り込んだボタンでのタグ付けや、リンク・スクリプト・ショートカットの実行はできません。
+          {payload.customLayout.nativeDraft.links.length > 0 &&
+            ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
+        </Alert>
+      )}
       {windowMode === 'edit' ? (
         <CodingPanelWindowEditPane
           layout={draftLayout}

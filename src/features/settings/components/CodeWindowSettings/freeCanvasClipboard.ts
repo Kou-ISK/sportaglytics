@@ -39,16 +39,18 @@ export const copyCodeWindowSelection = (
   layout: CodeWindowLayout,
   selectedButtonIds: string[],
 ): CopiedCodeWindowSelection | null => {
-  const selectedIdSet = new Set(selectedButtonIds);
+  const requestedIds = new Set(selectedButtonIds);
   const buttons = layout.buttons
-    .filter((button) => selectedIdSet.has(button.id))
+    .filter((button) => button.type !== 'native' && requestedIds.has(button.id))
     .map(cloneButton);
+  const selectedIdSet = new Set(buttons.map((button) => button.id));
   if (buttons.length === 0) return null;
 
   const links = (layout.buttonLinks ?? [])
     .filter(
       (link) =>
-        selectedIdSet.has(link.fromButtonId) && selectedIdSet.has(link.toButtonId),
+        selectedIdSet.has(link.fromButtonId) &&
+        selectedIdSet.has(link.toButtonId),
     )
     .map(cloneLink);
 
@@ -102,12 +104,18 @@ export const pasteCodeWindowSelection = (
   const idMap = new Map<string, string>();
   copied.buttons.forEach((button) => idMap.set(button.id, createId()));
 
-  const pastedButtons = copied.buttons.map((button) => ({
-    ...cloneButton(button),
-    id: idMap.get(button.id) ?? createId(),
-    x: button.x + offsetX,
-    y: button.y + offsetY,
-  }));
+  const pastedButtons = copied.buttons.map((button) => {
+    const pasted = {
+      ...cloneButton(button),
+      id: idMap.get(button.id) ?? createId(),
+      x: button.x + offsetX,
+      y: button.y + offsetY,
+    };
+    // Script IDs identify the original reference target. Copy the script as
+    // authored, but do not add a second target or change which button it reads.
+    delete pasted.scriptIdentifier;
+    return pasted;
+  });
 
   const pastedLinks = copied.links.flatMap((link): ButtonLink[] => {
     const fromButtonId = idMap.get(link.fromButtonId);

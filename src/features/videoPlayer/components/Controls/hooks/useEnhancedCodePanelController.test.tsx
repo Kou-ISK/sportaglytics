@@ -71,3 +71,122 @@ it('blocks coding commands during read failure and does not carry a pending reco
   expect(add).toHaveBeenCalledTimes(1);
   expect(add.mock.calls[0][1]).toBe(20);
 });
+
+it.each([undefined, 'SHOW "Scoreboard"'])(
+  'uses the current team name only for new recordings; anchor script: %s',
+  (scriptSource) => {
+    const add = vi.fn();
+    const props = { codingTime: 10, documentEditable: true, documentRevision: 1 };
+    const hook = renderHook(
+      (input) =>
+        useEnhancedCodePanelController({
+          ...input,
+          addTimelineData: add,
+          teamNames: ['Coral'],
+        }),
+      { initialProps: props },
+    );
+    const frame = { x: 0, y: 0, width: 100, height: 32 };
+    const changeAnchor = (name: string) =>
+      act(() =>
+        state.command({
+          type: 'layout-updated',
+          layout: {
+            id: 'template',
+            name: 'Template',
+            canvasWidth: 420,
+            canvasHeight: 320,
+            buttons: [
+              {
+                ...frame,
+                id: 'source',
+                type: 'action',
+                name,
+                scriptIdentifier: 'reference',
+                ...(scriptSource === undefined ? {} : { scriptSource }),
+              },
+              {
+                ...frame,
+                id: 'scripted',
+                type: 'action',
+                name: 'Fallback',
+                scriptSource: 'RENAME #"reference" + " Scrum"',
+              },
+              {
+                ...frame,
+                id: 'unsupported',
+                type: 'action',
+                name: 'Unsupported',
+                scriptSource: 'RENAME #"missing-id"',
+              },
+            ],
+          },
+        }),
+      );
+    const commandClick = (buttonId: string) =>
+      act(() => state.command({ type: 'custom-button-click', buttonId }));
+    changeAnchor('Initial');
+    commandClick('unsupported');
+    expect(hook.result.current.viewProps.isRecording).toBe(false);
+    commandClick('scripted');
+    expect(hook.result.current.viewProps.activeCanvasButtonIds).toEqual([
+      'scripted',
+    ]);
+    changeAnchor('Updated');
+    hook.rerender({ ...props, codingTime: 12 });
+    commandClick('scripted');
+    expect(add.mock.calls[0]?.[0]).toBe('Initial Scrum');
+    hook.rerender({ ...props, codingTime: 20 });
+    act(() => hook.result.current.triggerAction('Coral', 'Ignored', 'scripted'));
+    hook.rerender({ ...props, codingTime: 22 });
+    act(() => hook.result.current.triggerAction('Coral', 'Ignored', 'scripted'));
+    expect(add.mock.calls.map(([name]) => name)).toEqual([
+      'Initial Scrum',
+      'Updated Scrum',
+    ]);
+  },
+);
+
+it('never tags through native buttons over detached window commands or direct hotkey dispatch', () => {
+  const add = vi.fn();
+  const hook = renderHook(() =>
+    useEnhancedCodePanelController({
+      codingTime: 10,
+      documentEditable: true,
+      documentRevision: 1,
+      addTimelineData: add,
+      teamNames: ['Coral'],
+    }),
+  );
+  act(() =>
+    state.command({
+      type: 'layout-updated',
+      layout: {
+        id: 'native-copy',
+        name: 'Template',
+        canvasWidth: 420,
+        canvasHeight: 320,
+        buttons: [
+          {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 32,
+            id: 'source',
+            type: 'native',
+            name: 'Should not tag',
+            hotkey: 'K',
+            scriptSource: 'RENAME "Not a tag"',
+          },
+        ],
+      },
+    }),
+  );
+  act(() => {
+    state.command({ type: 'custom-button-click', buttonId: 'source' });
+    hook.result.current.triggerAction('Coral', 'Ignored', 'source');
+  });
+  expect(hook.result.current.viewProps.isRecording).toBe(false);
+  expect(hook.result.current.viewProps.labelSelections).toEqual({});
+  expect(add).not.toHaveBeenCalled();
+});
