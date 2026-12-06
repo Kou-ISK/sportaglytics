@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import plistlib
+import zlib
 
 FOLDER = Path("electron/src/sportscodeWindow")
 FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
@@ -57,6 +58,14 @@ def fixture(variant):
         inner["$top"]["m_backgroundColor"] = rgba(.1, .2, .3, 1)
         first.update({
             "m_backgroundColor.cw": rgba(.2, .3, .4, .5),
+            "m_backgroundCGImage": dictionary({
+                "width": 2,
+                "height": 2,
+                "data": add({"NS.data": zlib.compress(bytes([
+                    240, 32, 5, 255, 0, 64, 100, 128,
+                    0, 0, 0, 0, 7, 69, 210, 255,
+                ]))}),
+            }),
             "m_borderCGColor": rgba(1, 0, 0, 1),
             "m_borderWidth": 0.0,
             "m_buttonOpacity": .8,
@@ -74,6 +83,9 @@ def fixture(variant):
         })
         # Out-of-range optional paint is ignored without losing the button.
         second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
+        second["m_backgroundCGImage"] = dictionary({
+            "width": 0, "height": 2, "data": add({"NS.data": b""}),
+        })
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
