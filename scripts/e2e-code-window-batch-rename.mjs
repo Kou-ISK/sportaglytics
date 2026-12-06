@@ -85,7 +85,8 @@ try {
     .getByText('Before Scrum', { exact: true })
     .waitFor({ timeout: 15000 });
   await code.getByText('⚠ Missing', { exact: true }).waitFor();
-  await code.getByRole('button', { name: '編集', exact: true }).click();
+  const editMode = code.getByRole('button', { name: '編集', exact: true });
+  await editMode.click();
   const batch = code.getByRole('button', { name: 'ボタン名を一括変更' });
   const firstButton = code.locator('[data-code-window-button="anchor"]');
   const applyPreset = async () => {
@@ -103,7 +104,9 @@ try {
     await firstButton.getByText('South', { exact: true }).waitFor();
   };
   await applyPreset();
-  await firstButton.click({ position: { x: 8, y: 8 } });
+  // The editor yields to a modal until its exit transition has completed.
+  await code.locator('[role="dialog"]').waitFor({ state: 'detached' });
+  await editMode.focus();
   await code.keyboard.press('ControlOrMeta+z');
   await firstButton.getByText('Before', { exact: true }).waitFor();
   await applyPreset();
