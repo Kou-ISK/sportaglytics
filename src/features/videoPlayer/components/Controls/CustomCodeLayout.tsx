@@ -1,3 +1,4 @@
+import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
@@ -59,7 +60,9 @@ export const CustomCodeLayout = ({
         width: layout.canvasWidth,
         height: layout.canvasHeight,
         flex: '0 0 auto',
-        backgroundColor: 'transparent',
+        backgroundColor:
+          nativeCodeWindowColor(layout.nativeDraft?.appearance?.fill) ??
+          'transparent',
         borderRadius: 0,
         border: 'none',
       }}
@@ -110,7 +113,8 @@ export const CustomCodeLayout = ({
             }
             displayText={
               native
-                ? button.name || '（空欄）'
+                ? button.name ||
+                  (button.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked
                   ? '⚠ ' + displayText
                   : displayText
