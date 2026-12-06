@@ -55,6 +55,8 @@ jobs:
           node scripts/e2e-sportscode-import.mjs
       - name: Verify Code Window script references after copy and reopen
         run: node scripts/e2e-code-window-script-names.mjs
+      - name: Verify Code Window batch rename and file round trip
+        run: node scripts/e2e-code-window-batch-rename.mjs
       - name: Verify editable Sportscode copy and actual recording on macOS
         run: node scripts/e2e-sportscode-window-editable.mjs
       - name: Verify timeline row and selection interactions
