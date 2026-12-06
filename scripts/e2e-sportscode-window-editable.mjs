@@ -299,16 +299,17 @@ try {
   const reopened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
   const nextCode = await reopened;
-  await nextCode
-    .getByText(/Edited anchor/)
-    .first()
-    .waitFor({ timeout: 15000 });
+  // The imported title is explicitly hidden. Read back the preserved name
+  // from the inspector, not from a text node that should not be on canvas.
   await nextCode
     .getByRole('combobox', { name: '取り込んだボタンを選ぶ' })
-    .click();
+    .click({ timeout: 15000 });
   await nextCode
     .getByRole('option', { name: '1. Edited anchor', exact: true })
     .click();
+  assert.equal(await nextCode.getByRole('textbox', {
+    name: 'ボタン名（自由入力）', exact: true,
+  }).inputValue(), 'Edited anchor');
   await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
   await assertSourceTiming(nextCode);
   await nextCode.keyboard.press('Escape');
