@@ -4,6 +4,7 @@ import { Box } from '@mui/material';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 
+import { isNativeButtonBitmap } from '../../../types/settings/nativeBitmap';
 import { nativeCodeWindowColor } from './nativeCodeWindowAppearance';
 
 interface CodeWindowButtonSurfaceProps {
@@ -50,6 +51,12 @@ export const CodeWindowButtonSurface = ({
     native?.showIdentifiers &&
     (role === 'code' ? 'diamond' : role === 'label' ? 'circle' : undefined);
   const fill = nativeCodeWindowColor(native?.fill);
+  const nativeImage = native?.image;
+  const image = React.useMemo(
+    () =>
+      isNativeButtonBitmap(nativeImage) ? nativeImage.pngBase64 : undefined,
+    [nativeImage],
+  );
   const fontName = native?.name?.fontName;
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
   const showHotkey = Boolean(
@@ -76,6 +83,11 @@ export const CodeWindowButtonSurface = ({
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       onClick={onClick}
+      style={
+        image
+          ? { backgroundImage: `url("data:image/png;base64,${image}")` }
+          : undefined
+      }
       sx={{
         position: 'absolute',
         left: button.x,
@@ -98,6 +110,12 @@ export const CodeWindowButtonSurface = ({
         ...(fontName && { fontFamily: `"${fontName}", sans-serif` }),
         fontWeight: fontName ? 400 : 500,
         backgroundColor: fill ?? (isActive ? buttonColor : 'transparent'),
+        ...(image && {
+          backgroundSize: '100% 100%',
+          backgroundRepeat: 'no-repeat',
+          backgroundOrigin: 'border-box',
+          backgroundClip: 'border-box',
+        }),
         color:
           nativeCodeWindowColor(native?.name?.color) ??
           (isActive ? button.textColor || '#fff' : buttonColor),
