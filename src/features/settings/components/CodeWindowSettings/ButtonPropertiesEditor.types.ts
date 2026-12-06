@@ -8,6 +8,7 @@ export interface ButtonPropertiesEditorProps {
   onDelete: () => void;
   availableActions: string[];
   availableLabelGroups: LabelGroup[];
+  scriptPreview?: React.ReactNode;
   canvasWidth?: number;
   canvasHeight?: number;
 }

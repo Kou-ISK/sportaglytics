@@ -12,6 +12,7 @@ interface Props {
   source?: string;
   nativeDraft?: boolean;
   showScriptOutput?: boolean;
+  preview?: React.ReactNode;
   onChange: (
     ...change:
       | [field: 'scriptIdentifier' | 'scriptSource', value: string]
@@ -52,6 +53,7 @@ export const ButtonScriptTab: React.FC<Props> = ({
   source,
   nativeDraft = false,
   showScriptOutput = false,
+  preview,
   onChange,
 }) => (
   <Stack spacing={1.5} sx={{ minWidth: 0, pt: 1 }}>
@@ -85,6 +87,7 @@ export const ButtonScriptTab: React.FC<Props> = ({
       }
       sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace' } }}
     />
+    {!nativeDraft && preview}
     {!nativeDraft && (
       <FormControlLabel
         control={

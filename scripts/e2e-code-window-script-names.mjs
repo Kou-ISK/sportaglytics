@@ -32,7 +32,7 @@ const raw = {
         scriptIdentifier: 'team-a',
         scriptSource: 'SHOW "Team status"',
       }),
-      button('game-action', 'Fallback', 75, { scriptSource: nameScript }),
+      button('game-action', 'Fallback', 75),
       button('unknown', 'Missing', 125, { scriptSource: blockedScript }),
     ],
   },
@@ -81,9 +81,7 @@ try {
   const opened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
   const code = await opened;
-  await code
-    .getByText('Before Scrum', { exact: true })
-    .waitFor({ timeout: 15000 });
+  await code.getByText('Fallback', { exact: true }).waitFor({ timeout: 15000 });
   await code.getByText('⚠ Missing', { exact: true }).waitFor();
   const expectBrokenReference = async (window) => {
     await window
@@ -117,6 +115,19 @@ try {
   await code.keyboard.press('Escape');
   const anchor = code.locator('[data-code-window-button="anchor"]');
   const action = code.locator('[data-code-window-button="game-action"]');
+  await action.dblclick();
+  await code.getByRole('tab', { name: /スクリプト/ }).click();
+  const script = code.getByRole('textbox', { name: 'スクリプト', exact: true });
+  await script.fill('RENAME #"absent"');
+  await code.getByRole('alert').filter({ hasText: 'ID:「absent」' }).waitFor();
+  // The textarea uses LF for newly entered text. Existing imported CRLF
+  // remains covered separately by the source-preservation test.
+  await script.fill(nameScript.replaceAll('\r\n', '\n'));
+  await code
+    .getByRole('status', { name: 'スクリプトのプレビュー' })
+    .getByText('ボタン名：After Scrum', { exact: true })
+    .waitFor();
+  await code.keyboard.press('Escape');
   const point = { x: 8, y: 8 };
   await anchor.click({ position: point });
   await code.keyboard.press('ControlOrMeta+c');
@@ -143,7 +154,10 @@ try {
   assert.equal(saved.layout.buttons[0].scriptIdentifier, 'team-a');
   assert.equal(saved.layout.buttons[0].scriptSource, 'SHOW "Team status"');
   assert.equal(saved.layout.buttons[1].name, 'Fallback');
-  assert.equal(saved.layout.buttons[1].scriptSource, nameScript);
+  assert.equal(
+    saved.layout.buttons[1].scriptSource,
+    nameScript.replaceAll('\r\n', '\n'),
+  );
   assert.equal(saved.layout.buttons[2].scriptSource, blockedScript);
   assert.equal(saved.layout.buttons.length, 6);
   assert.deepEqual(
@@ -157,7 +171,7 @@ try {
     [
       ['After', undefined, 'SHOW "Team status"'],
       ['After', undefined, 'SHOW "Team status"'],
-      ['Fallback', undefined, nameScript],
+      ['Fallback', undefined, nameScript.replaceAll('\r\n', '\n')],
     ],
   );
   assert.equal(await fs.readFile(sourcePath, 'utf8'), original);
@@ -184,7 +198,7 @@ try {
     Array(3).fill('Team status'),
   );
   console.log(
-    'Script names: menu open, anchor editing, shortcut paste, local rename, Save As, source untouched, reload passed',
+    'Script names: menu open, anchor and script editing, live preview, shortcut paste, local rename, Save As, source untouched, reload passed',
   );
 } finally {
   await desktop?.close().catch(() => undefined);

@@ -26,6 +26,7 @@ export const ButtonPropertiesEditorView: React.FC<
   onDelete,
   availableActions,
   availableLabelGroups,
+  scriptPreview,
   canvasWidth,
   canvasHeight,
   localColor,
@@ -138,6 +139,7 @@ export const ButtonPropertiesEditorView: React.FC<
           source={button.scriptSource}
           showScriptOutput={button.showScriptOutput}
           nativeDraft={button.type === 'native'}
+          preview={scriptPreview}
           onChange={onChange}
         />
       </TabPanel>

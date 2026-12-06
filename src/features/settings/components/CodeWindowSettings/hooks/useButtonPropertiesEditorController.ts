@@ -14,6 +14,7 @@ export const useButtonPropertiesEditorController = ({
   onDelete,
   availableActions,
   availableLabelGroups,
+  scriptPreview,
   canvasWidth = 800,
   canvasHeight = 600,
 }: ButtonPropertiesEditorProps): ButtonPropertiesEditorViewProps => {
@@ -147,6 +148,7 @@ export const useButtonPropertiesEditorController = ({
     onDelete,
     availableActions,
     availableLabelGroups,
+    scriptPreview,
     canvasWidth,
     canvasHeight,
     localColor,
