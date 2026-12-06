@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash } from 'node:crypto';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
-} from "../../../src/types/settings/coreTypes";
-import type { NativeRect } from "../../../src/types/settings/nativeDraft";
-import { decodeAuthoringSnapshot } from "./authoringSnapshot";
+} from '../../../src/types/settings/coreTypes';
+import type { NativeRect } from '../../../src/types/settings/nativeDraft';
+import { decodeAuthoringSnapshot } from './authoringSnapshot';
 
 // Preserve raw frames in origin; make negative origins reachable by scrolling.
 // Missing, zero or unusually large rectangles belong on an explicit fallback
@@ -19,7 +19,7 @@ export function makeNativeDraft(
   name: string,
 ): { version: 4; layout: CodeWindowLayout } {
   const s = decodeAuthoringSnapshot(bytes);
-  const id = "native-" + createHash("sha256").update(bytes).digest("hex");
+  const id = 'native-' + createHash('sha256').update(bytes).digest('hex');
   const frames = s.buttons.map((b) => b.frame).filter(usable);
   const offsetX = -Math.min(0, ...frames.map((r) => r.x)) || 0,
     offsetY = -Math.min(0, ...frames.map((r) => r.y)) || 0;
@@ -33,6 +33,7 @@ export function makeNativeDraft(
       secondaryName,
       applyLabelBeforeDeactivations,
       sourceTiming,
+      appearance,
       frame,
     } = b;
     const index = fallbackRefs.length;
@@ -46,8 +47,8 @@ export function makeNativeDraft(
           height: 28,
         };
     return {
-      id: "native-ref-" + ref,
-      type: "native",
+      id: 'native-ref-' + ref,
+      type: 'native',
       name: b.primaryName,
       ...drawn,
       ...(b.identifier !== undefined ? { scriptIdentifier: b.identifier } : {}),
@@ -59,6 +60,7 @@ export function makeNativeDraft(
         secondaryName,
         applyLabelBeforeDeactivations,
         ...(sourceTiming !== undefined ? { sourceTiming } : {}),
+        ...(appearance ? { appearance } : {}),
         frame,
       },
     };
@@ -78,7 +80,8 @@ export function makeNativeDraft(
       canvasHeight: Math.max(80, ...buttons.map((b) => b.y + b.height + 8)),
       buttons,
       nativeDraft: {
-        format: "sportscode-edit-only-v1",
+        format: 'sportscode-edit-only-v1',
+        ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,
         omittedWindowFields,
         omittedButtonFields,

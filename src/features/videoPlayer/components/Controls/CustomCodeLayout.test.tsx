@@ -130,3 +130,74 @@ it('keeps opt-in SHOW separate from the clicked button name and blocks invalid o
     expect.objectContaining({ id: 'scrum', name: 'スクラム' }),
   );
 });
+
+it('draws imported fills and title visibility while keeping native buttons inert', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'native',
+    name: 'Native',
+    canvasWidth: 400,
+    canvasHeight: 200,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1',
+      links: [],
+      omittedWindowFields: [],
+      omittedButtonFields: [],
+      omittedScriptFields: [],
+      omittedLinkFields: [],
+      offsetX: 0,
+      offsetY: 0,
+      fallbackRefs: [],
+      appearance: { fill: { r: 0, g: 0, b: 1, a: 1 } },
+    },
+    buttons: [
+      button('imported', {
+        type: 'native',
+        name: 'Suppressed title',
+        x: 8.5,
+        y: 12,
+        nativeOrigin: {
+          ref: 3,
+          kind: 0,
+          role: 'code',
+          appearance: {
+            fill: { r: 1, g: 0, b: 0, a: 0.5 },
+            border: { r: 0, g: 1, b: 0, a: 1 },
+            borderWidth: 0,
+            opacity: 0.65,
+            showTitle: false,
+          },
+        },
+      }),
+    ],
+  };
+  const ref = React.createRef<HTMLDivElement>();
+  const { container } = render(
+    <CustomCodeLayout
+      {...{
+        layout,
+        teamContext: { team1Name: '', team2Name: '' },
+        activeButtonIds: [],
+        activeLabelButtons: {},
+        isRecording: false,
+        selectedTimelineLabels: [],
+        layoutContainerRef: ref,
+        onButtonClick,
+      }}
+    />,
+  );
+  const imported = container.querySelector<HTMLElement>(
+    '[data-code-window-button="imported"]',
+  );
+  if (!imported || !ref.current) throw new Error('Imported artwork missing');
+  expect(getComputedStyle(ref.current).backgroundColor).toBe('rgb(0, 0, 255)');
+  expect(getComputedStyle(imported).backgroundColor).toBe(
+    'rgba(255, 0, 0, 0.5)',
+  );
+  expect(getComputedStyle(imported).borderTopWidth).toBe('0px');
+  expect(getComputedStyle(imported).opacity).toBe('0.65');
+  expect(getComputedStyle(imported).left).toBe('8.5px');
+  expect(screen.queryByText('Suppressed title')).toBeNull();
+  fireEvent.click(imported);
+  expect(onButtonClick).not.toHaveBeenCalled();
+});

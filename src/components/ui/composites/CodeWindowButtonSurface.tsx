@@ -4,6 +4,8 @@ import { Box } from '@mui/material';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 
+import { nativeCodeWindowColor } from './nativeCodeWindowAppearance';
+
 interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
@@ -39,7 +41,11 @@ export const CodeWindowButtonSurface = ({
   onClick,
   children,
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
-  const fontSize = button.fontSize ?? 14;
+  const native =
+    button.type === 'native' ? button.nativeOrigin?.appearance : undefined;
+  const fill = nativeCodeWindowColor(native?.fill);
+  const fontName = native?.name?.fontName;
+  const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
   const showHotkey = Boolean(
     button.type !== 'native' && button.hotkey && button.showHotkey,
   );
@@ -83,10 +89,13 @@ export const CodeWindowButtonSurface = ({
               ? 'flex-end'
               : 'center',
         fontSize: `${fontSize}px`,
-        fontWeight: 500,
-        backgroundColor: isActive ? buttonColor : 'transparent',
-        color: isActive ? button.textColor || '#fff' : buttonColor,
-        border: `1px solid ${buttonColor}`,
+        ...(fontName && { fontFamily: `"${fontName}", sans-serif` }),
+        fontWeight: fontName ? 400 : 500,
+        backgroundColor: fill ?? (isActive ? buttonColor : 'transparent'),
+        color:
+          nativeCodeWindowColor(native?.name?.color) ??
+          (isActive ? button.textColor || '#fff' : buttonColor),
+        border: `${native?.borderWidth ?? 1}px solid ${nativeCodeWindowColor(native?.border) ?? buttonColor}`,
         borderRadius: `${button.borderRadius ?? 4}px`,
         cursor,
         transition: isDragging
@@ -94,7 +103,11 @@ export const CodeWindowButtonSurface = ({
           : 'background-color 0.15s, box-shadow 0.15s, transform 0.15s',
         overflow: 'hidden',
         userSelect: 'none',
-        opacity: isDragging ? 0.8 : 1,
+        opacity: isDragging
+          ? 0.8
+          : isSelectedForEditing
+            ? 1
+            : (native?.opacity ?? 1),
         zIndex: isSelectedForEditing ? 10 : 1,
         boxShadow: isSelectedForEditing
           ? '0 0 0 2px var(--mui-palette-primary-main, #1976d2)'
@@ -102,10 +115,14 @@ export const CodeWindowButtonSurface = ({
         outline: isSelectedForEditing ? '1px solid #fff' : undefined,
         outlineOffset: -2,
         '&:hover': {
-          backgroundColor: isActive ? buttonColor : `${buttonColor}22`,
+          backgroundColor: native
+            ? fill
+            : isActive
+              ? buttonColor
+              : `${buttonColor}22`,
         },
         '&:active': {
-          transform: isDragging ? undefined : 'scale(0.98)',
+          transform: isDragging || native ? undefined : 'scale(0.98)',
         },
         '@keyframes code-window-recording-pulse': {
           '0%, 100%': { opacity: 1 },
@@ -124,19 +141,23 @@ export const CodeWindowButtonSurface = ({
           }}
         />
       )}
-      <Box
-        component="span"
-        sx={{
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          minWidth: 0,
-          ...(showHotkey && { lineHeight: 1.15 }),
-          ...(scriptOutput !== undefined && { maxWidth: '50%' }),
-        }}
-      >
-        {displayText}
-      </Box>
+      {native?.showTitle !== false && (
+        <Box
+          component="span"
+          sx={{
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: native?.wrapText ? 'pre-wrap' : 'nowrap',
+            overflowWrap: native?.wrapText ? 'anywhere' : undefined,
+            textDecoration: native?.name?.underline ? 'underline' : undefined,
+            minWidth: 0,
+            ...(showHotkey && { lineHeight: 1.15 }),
+            ...(scriptOutput !== undefined && { maxWidth: '50%' }),
+          }}
+        >
+          {displayText}
+        </Box>
+      )}
       {scriptOutput !== undefined && (
         <Box
           component="output"

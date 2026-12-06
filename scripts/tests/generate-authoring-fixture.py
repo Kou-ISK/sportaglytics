@@ -39,8 +39,40 @@ def fixture(variant):
     second["m_hasLagTime"] = False
     second["m_lagTime"] = 1.0
     second["m_applyLabelBeforeDeactivations"] = False
-    if variant == "overlap":
+    if variant in ("overlap", "appearance-overlap"):
         second["m_frame.cg"] = first["m_frame.cg"]
+    if variant in ("appearance", "appearance-overlap"):
+        def dictionary(fields):
+            return add({
+                "NS.keys": [add(k) for k in fields],
+                "NS.objects": [
+                    v if isinstance(v, plistlib.UID) else add(v)
+                    for v in fields.values()
+                ],
+            })
+
+        def rgba(r, g, b, a):
+            return dictionary({"r": r, "g": g, "b": b, "a": a})
+
+        inner["$top"]["m_backgroundColor"] = rgba(.1, .2, .3, 1)
+        first.update({
+            "m_backgroundColor.cw": rgba(.2, .3, .4, .5),
+            "m_borderCGColor": rgba(1, 0, 0, 1),
+            "m_borderWidth": 0.0,
+            "m_buttonOpacity": .8,
+            "m_showTitle": False,
+            "m_wrapText": True,
+            "m_nameStringAttributes.cw": dictionary({
+                "__CWFont": add({
+                    "NSFontSizeAttribute": 17.5,
+                    "NSFontNameAttribute": add("Helvetica"),
+                }),
+                "__CWForegroundColor": rgba(1, 1, 1, 1),
+                "NSUnderline": 1,
+            }),
+        })
+        # Out-of-range optional paint is ignored without losing the button.
+        second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -52,6 +84,7 @@ def fixture(variant):
 
 
 (FOLDER / "authoring.synthetic.b64").write_text(fixture("standard") + "\n")
+(FOLDER / "appearance.synthetic.b64").write_text(fixture("appearance") + "\n")
 (FOLDER.parent / "testing/native-frame-cases.json").write_text(
-    json.dumps({kind: fixture(kind) for kind in ("empty-oversize", "negative-width", "overlap")}, indent=2) + "\n"
+    json.dumps({kind: fixture(kind) for kind in ("empty-oversize", "negative-width", "overlap", "appearance-overlap")}, indent=2) + "\n"
 )

@@ -33,7 +33,7 @@ export const FreeCanvasButton = ({
   const isLabelButton = button.type === 'label' && Boolean(button.labelValue);
   const native = button.type === 'native';
   const primaryText = native
-    ? button.name || '（空欄）'
+    ? button.name || (button.nativeOrigin?.appearance ? '' : '（空欄）')
     : isLabelButton
       ? button.labelValue
       : button.name;
