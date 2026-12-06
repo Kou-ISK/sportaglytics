@@ -27,6 +27,7 @@ import {
   describeScriptBlock,
   resolveScriptedLayout,
 } from '../components/Controls/domain/scriptedLayout';
+import { CodeWindowBatchRename } from './CodeWindowBatchRename';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
@@ -192,6 +193,16 @@ export const CodingPanelWindowEditPane = ({
 
   return (
     <>
+      {layout && (
+        <CodeWindowBatchRename
+          layout={layout}
+          onApply={(next) => {
+            if (!historyCommit.current) return false;
+            historyCommit.current(next);
+            return true;
+          }}
+        />
+      )}
       {nativeButtons.length > 0 && (
         <Box sx={{ px: 1.5, pt: 1 }}>
           <TextField

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0]
+
+- コードウィンドウでSportscodeのBatch Rename形式のCSVから名前のセットを選び、プレビューして一括変更できます。対象は一致するボタンIDを持つローカルのボタンです。
+- 変更を一度で取り消せます。ID、スクリプト、取り込み原本、すでに記録したタイムラインは変更しません。
+
 ## [0.21.0]
 
 - コードウィンドウのスクリプト入力中に、ボタン名・ラベル値・SHOWの結果を確認できます。参照できない場合は、問題の行とボタンIDを表示します。
