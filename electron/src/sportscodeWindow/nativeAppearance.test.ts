@@ -18,6 +18,11 @@ it('reads archived paint and title settings as inert values and preserves them t
     fill: { r: 0.1, g: 0.2, b: 0.3, a: 1 },
   });
   expect(decoded.buttons[0].appearance).toEqual({
+    image: {
+      width: 2,
+      height: 2,
+      pngBase64: expect.stringMatching(/^iVBORw0KGgo/),
+    },
     fill: { r: 0.2, g: 0.3, b: 0.4, a: 0.5 },
     border: { r: 1, g: 0, b: 0, a: 1 },
     borderWidth: 0,
@@ -33,6 +38,9 @@ it('reads archived paint and title settings as inert values and preserves them t
     },
   });
   expect(decoded.buttons[1].appearance).toBeUndefined();
+  expect(decoded.diagnostics.omittedButtonFields).toContain(
+    'm_backgroundCGImage',
+  );
   expect(decoded.diagnostics.omittedButtonFields).toContain(
     'm_backgroundColor.cw',
   );

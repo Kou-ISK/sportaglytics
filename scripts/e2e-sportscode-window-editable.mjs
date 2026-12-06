@@ -157,6 +157,29 @@ try {
     const surface = page.locator('[data-code-window-button="native-ref-3"]');
     await surface.waitFor({ state: 'visible' });
     assert.equal(await surface.locator('[data-native-type-marker="diamond"]').count(), 1);
+    assert.deepEqual(await surface.evaluate(async (el) => {
+      const css = getComputedStyle(el);
+      if (!css.backgroundImage.startsWith('url("data:image/png;base64,')) return null;
+      const img = new Image();
+      img.src = css.backgroundImage.slice(5, -2);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, 2, 2).data;
+      return {
+        width: canvas.width, height: canvas.height, fit: css.backgroundSize,
+        topLeft: [...pixels.slice(0, 4)],
+        bottomLeft: [...pixels.slice(8, 12)],
+        bottomRight: [...pixels.slice(12, 16)],
+      };
+    }), {
+      width: 2, height: 2, fit: '100% 100%',
+      topLeft: [240, 32, 5, 255], bottomLeft: [0, 0, 0, 0],
+      bottomRight: [7, 69, 210, 255],
+    });
     assert.deepEqual(await surface.evaluate((el) => {
       const css = getComputedStyle(el);
       const canvas = getComputedStyle(el.parentElement);

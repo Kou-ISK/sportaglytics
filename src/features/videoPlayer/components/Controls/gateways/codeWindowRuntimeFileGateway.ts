@@ -1,3 +1,5 @@
+import { isNativeBitmapBudget } from '../../../../../types/settings/nativeBitmap';
+import type { NativeButtonBitmap } from '../../../../../types/settings/nativeBitmap';
 import {
   isNativeDraft,
   isNativeButtonOrigin,
@@ -58,24 +60,28 @@ const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
 function validNativeBindings(buttons: unknown[], links: unknown): boolean {
   const refs = new Set<number>(),
     inert = new Set<string>();
+  const images: NativeButtonBitmap[] = [];
   for (const b of buttons) {
     if (!isRecord(b) || b.type !== 'native') continue;
     if (!isNativeButtonOrigin(b.nativeOrigin) || refs.has(b.nativeOrigin.ref))
       return false;
     refs.add(b.nativeOrigin.ref);
     inert.add(String(b.id));
+    if (b.nativeOrigin.appearance?.image)
+      images.push(b.nativeOrigin.appearance.image);
   }
   return (
-    links === undefined ||
-    (Array.isArray(links) &&
-      links.every(
-        (l) =>
-          isRecord(l) &&
-          typeof l.fromButtonId === 'string' &&
-          typeof l.toButtonId === 'string' &&
-          !inert.has(l.fromButtonId) &&
-          !inert.has(l.toButtonId),
-      ))
+    isNativeBitmapBudget(images) &&
+    (links === undefined ||
+      (Array.isArray(links) &&
+        links.every(
+          (l) =>
+            isRecord(l) &&
+            typeof l.fromButtonId === 'string' &&
+            typeof l.toButtonId === 'string' &&
+            !inert.has(l.fromButtonId) &&
+            !inert.has(l.toButtonId),
+        )))
   );
 }
 
