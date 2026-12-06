@@ -1,3 +1,12 @@
+import {
+  isNativeButtonAppearance,
+  isNativeCanvasAppearance,
+} from './nativeAppearance';
+import type {
+  NativeButtonAppearance,
+  NativeCanvasAppearance,
+} from './nativeAppearance';
+
 // Provenance, not runtime instructions: archive-local UIDs are not shortcut or script IDs.
 export type NativeRect = {
   x: number;
@@ -17,14 +26,16 @@ export interface NativeButtonTiming {
 export interface NativeButtonOrigin {
   ref: number;
   kind: number;
-  role: "code" | "label" | "unsupported";
+  role: 'code' | 'label' | 'unsupported';
   secondaryName?: string;
   frame?: NativeRect;
   applyLabelBeforeDeactivations?: boolean;
   sourceTiming?: NativeButtonTiming;
+  appearance?: NativeButtonAppearance;
 }
 export interface NativeDraft {
-  format: "sportscode-edit-only-v1";
+  format: 'sportscode-edit-only-v1';
+  appearance?: NativeCanvasAppearance;
   links: {
     ref: number;
     from: number;
@@ -41,19 +52,19 @@ export interface NativeDraft {
   fallbackRefs: number[];
 }
 const object = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number =>
-  typeof v === "number" && Number.isFinite(v);
+  typeof v === 'number' && Number.isFinite(v);
 const integer = (v: unknown): v is number =>
-  typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const names = (v: unknown) =>
   Array.isArray(v) &&
   v.length <= 120000 &&
-  v.every((n) => typeof n === "string");
+  v.every((n) => typeof n === 'string');
 const isNativeButtonTiming = (v: unknown): v is NativeButtonTiming =>
   object(v) &&
   [v.customLeadEnabled, v.lagEnabled, v.lagReactive].every(
-    (value) => value === undefined || typeof value === "boolean",
+    (value) => value === undefined || typeof value === 'boolean',
   ) &&
   [v.customLeadSeconds, v.lagSeconds].every(
     (value) => value === undefined || finite(value),
@@ -65,11 +76,12 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     v.ref > 0 &&
     integer(v.kind) &&
     v.role ===
-      (v.kind === 0 ? "code" : v.kind === 1 ? "label" : "unsupported") &&
-    (v.secondaryName === undefined || typeof v.secondaryName === "string") &&
+      (v.kind === 0 ? 'code' : v.kind === 1 ? 'label' : 'unsupported') &&
+    (v.secondaryName === undefined || typeof v.secondaryName === 'string') &&
     (v.applyLabelBeforeDeactivations === undefined ||
-      typeof v.applyLabelBeforeDeactivations === "boolean") &&
+      typeof v.applyLabelBeforeDeactivations === 'boolean') &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
+    (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||
       (object(v.frame) &&
         [v.frame.x, v.frame.y, v.frame.width, v.frame.height].every(finite)))
@@ -78,7 +90,8 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
 export function isNativeDraft(v: unknown): v is NativeDraft {
   return (
     object(v) &&
-    v.format === "sportscode-edit-only-v1" &&
+    v.format === 'sportscode-edit-only-v1' &&
+    (v.appearance === undefined || isNativeCanvasAppearance(v.appearance)) &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&
@@ -96,7 +109,7 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
       (l) =>
         object(l) &&
         [l.ref, l.from, l.to, l.kind].every(integer) &&
-        typeof l.unresolved === "boolean",
+        typeof l.unresolved === 'boolean',
     )
   );
 }

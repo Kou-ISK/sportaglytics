@@ -22,7 +22,7 @@ const original = Buffer.from(
       ),
       'utf8',
     ),
-  ).overlap,
+  )['appearance-overlap'],
   'base64',
 );
 await fs.writeFile(originalPath, original);
@@ -153,6 +153,24 @@ try {
   // The source contains two identical names with exactly overlapping rectangles.
   const bottom = code.locator('[data-code-window-button="native-ref-3"]'),
     top = code.locator('[data-code-window-button="native-ref-4"]');
+  const assertAppearance = async (page) => {
+    const surface = page.locator('[data-code-window-button="native-ref-3"]');
+    await surface.waitFor({ state: 'visible' });
+    assert.equal(await surface.locator('[data-native-type-marker="diamond"]').count(), 1);
+    assert.deepEqual(await surface.evaluate((el) => {
+      const css = getComputedStyle(el);
+      const canvas = getComputedStyle(el.parentElement);
+      return {
+        fill: css.backgroundColor, border: css.borderTopWidth, size: css.fontSize,
+        font: css.fontFamily.split(',')[0].replaceAll('"', ''), alpha: css.opacity,
+        name: el.textContent.trim(), canvas: canvas.backgroundColor,
+      };
+    }), {
+      fill: 'rgba(51, 77, 102, 0.5)', border: '0px', size: '17.5px',
+      font: 'Helvetica', alpha: '0.8', name: '', canvas: 'rgb(26, 51, 77)',
+    });
+  };
+  await assertAppearance(code);
   await bottom.waitFor({ state: 'visible' });
   assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
   assert.equal(
@@ -271,6 +289,10 @@ try {
     edited.layout.buttons[0].nativeOrigin.sourceTiming,
     imported.layout.buttons[0].nativeOrigin.sourceTiming,
   );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.appearance,
+    imported.layout.buttons[0].nativeOrigin.appearance,
+  );
   assert.deepEqual(edited.layout.nativeDraft, imported.layout.nativeDraft);
   assert.deepEqual(await fs.readFile(originalPath), original);
 
@@ -278,20 +300,22 @@ try {
   const reopened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
   const nextCode = await reopened;
-  await nextCode
-    .getByText(/Edited anchor/)
-    .first()
-    .waitFor({ timeout: 15000 });
+  // The imported title is explicitly hidden. Read back the preserved name
+  // from the inspector, not from a text node that should not be on canvas.
   await nextCode
     .getByRole('combobox', { name: '取り込んだボタンを選ぶ' })
-    .click();
+    .click({ timeout: 15000 });
   await nextCode
     .getByRole('option', { name: '1. Edited anchor', exact: true })
     .click();
+  assert.equal(await nextCode.getByRole('textbox', {
+    name: 'ボタン名（自由入力）', exact: true,
+  }).inputValue(), 'Edited anchor');
   await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
   await assertSourceTiming(nextCode);
   await nextCode.keyboard.press('Escape');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
+  await assertAppearance(nextCode);
   const record = nextCode.locator('[data-code-window-button="' + local.id + '"]');
   await record.click();
   await timeline.bringToFront();
