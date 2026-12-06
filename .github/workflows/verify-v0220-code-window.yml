@@ -1,0 +1,80 @@
+name: Verify signed v0.22.0 Code Window editing and migration
+
+on:
+  push:
+    branches: [verify/v0.22.0-signed-code-window]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  migration:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Verify exact reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^)" = 47330c7851f9787c76adc3c007fd554886cd946f
+          test "$(git rev-parse HEAD^^{tree})" = d65c7cd539e6e938103df003c451a51af9344212
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/verify-v0220-code-window.yml scripts/e2e-v0220-code-window-upgrade.mjs)"
+          pnpm install --frozen-lockfile
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
+      - name: Stage exact previous release and nonpublic candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          mkdir -p "$D/old" "$D/new"
+          gh release download v0.21.0 --repo Kou-ISK/sportaglytics --pattern 'SporTagLytics-0.21.0-arm64.dmg' --pattern 'SHA256SUMS.txt' --dir "$D/old"
+          printf '%s  %s\n' e92233eaead984caed67403a2995c1a407b455440200fb7b7c2e31c72551f147 "$D/old/SporTagLytics-0.21.0-arm64.dmg" | shasum -a 256 -c -
+          test "$(gh run view 47652365984 --repo Kou-ISK/sportaglytics --json conclusion,headSha --jq '.conclusion + " " + .headSha')" = 'success 47330c7851f9787c76adc3c007fd554886cd946f'
+          gh run download 47652365984 --repo Kou-ISK/sportaglytics --name macos-0.22.0-47330c7851f9787c76adc3c007fd554886cd946f --dir "$D/new"
+      - name: Validate both signed apps and test migration in temporary profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          for pair in old:0.21.0 new:0.22.0; do
+            dir="${pair%%:*}"
+            ver="${pair##*:}"
+            ( cd "$D/$dir"; grep "SporTagLytics-$ver-arm64.dmg$" SHA256SUMS.txt | shasum -a 256 -c - )
+          done
+          mkdir "$D/mount-old" "$D/mount-new"
+          trap 'hdiutil detach "$D/mount-new" >/dev/null 2>&1 || true; hdiutil detach "$D/mount-old" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-old" "$D/old/SporTagLytics-0.21.0-arm64.dmg" >/dev/null
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-new" "$D/new/SporTagLytics-0.22.0-arm64.dmg" >/dev/null
+          verify_app() {
+            local app="$1/SporTagLytics.app" executable
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$2" || return 1
+            codesign --verify --deep --strict "$app" || return 1
+            xcrun stapler validate "$app" >&2 || return 1
+            spctl --assess --type execute -vv "$app" >&2 || return 1
+            executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")" || return 1
+            printf '%s\n' "$app/Contents/MacOS/$executable"
+          }
+          OLD_SIGNED_APP="$(verify_app "$D/mount-old" 0.21.0)"
+          NEW_SIGNED_APP="$(verify_app "$D/mount-new" 0.22.0)"
+          hdiutil detach "$D/mount-new" >/dev/null
+          export OLD_SIGNED_APP NEW_SIGNED_APP
+          export MIGRATION_PREVIOUS_MOUNT="$D/mount-old" MIGRATION_CANDIDATE_MOUNT="$D/mount-new" MIGRATION_CANDIDATE_DMG="$D/new/SporTagLytics-0.22.0-arm64.dmg"
+          export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)"
+          export SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
+          node scripts/e2e-v0220-code-window-upgrade.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-script-names.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-batch-rename.mjs
