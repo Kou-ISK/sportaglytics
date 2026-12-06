@@ -1,3 +1,4 @@
+import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
 import React from 'react';
 import { Box } from '@mui/material';
 import type {
@@ -74,7 +75,9 @@ export const FreeCanvasStage = ({
         position: 'relative',
         width: layout.canvasWidth,
         height: layout.canvasHeight,
-        backgroundColor: 'transparent',
+        backgroundColor:
+          nativeCodeWindowColor(layout.nativeDraft?.appearance?.fill) ??
+          'transparent',
         borderRadius: 0,
         border: '1px dashed',
         borderColor: 'divider',

@@ -29,9 +29,11 @@ const inspectorWorkerFiles = [
   'build/electron/src/sportscodeWindow/binaryPropertyList.js',
   'build/electron/src/sportscodeWindow/inspection.js',
   'build/electron/src/sportscodeWindow/inspectionWorker.js',
+  'build/electron/src/sportscodeWindow/nativeAppearance.js',
   'build/electron/src/sportscodeWindow/nativeArchive.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
   'build/src/shared/codeWindowScript/textProgram.js',
+  'build/src/types/settings/nativeAppearance.js',
 ];
 const unpackedPrefix = 'app.asar.unpacked/';
 
