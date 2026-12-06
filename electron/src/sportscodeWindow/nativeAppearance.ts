@@ -18,6 +18,7 @@ export const BUTTON_APPEARANCE_FIELDS = [
   'm_buttonOpacity',
   'm_nameStringAttributes.cw',
   'm_showTitle',
+  'm_showIdentifiers',
   'm_wrapText',
 ] as const;
 
@@ -140,6 +141,9 @@ export function createNativeAppearanceReader(a: Archive): {
     );
     const name = optional(b, 'm_nameStringAttributes.cw', omitted, readName);
     const showTitle = optional(b, 'm_showTitle', omitted, (r) => p.boolean(r));
+    const showIdentifiers = optional(b, 'm_showIdentifiers', omitted, (r) =>
+      p.boolean(r),
+    );
     const wrapText = optional(b, 'm_wrapText', omitted, (r) => p.boolean(r));
     const appearance = {
       ...(fill ? { fill } : {}),
@@ -148,6 +152,7 @@ export function createNativeAppearanceReader(a: Archive): {
       ...(opacity !== undefined ? { opacity } : {}),
       ...(name ? { name } : {}),
       ...(showTitle !== undefined ? { showTitle } : {}),
+      ...(showIdentifiers !== undefined ? { showIdentifiers } : {}),
       ...(wrapText !== undefined ? { wrapText } : {}),
     };
     return Object.keys(appearance).length ? appearance : undefined;

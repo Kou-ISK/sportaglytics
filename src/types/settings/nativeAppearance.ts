@@ -18,6 +18,7 @@ export interface NativeButtonAppearance {
   opacity?: number;
   name?: NativeTextAppearance;
   showTitle?: boolean;
+  showIdentifiers?: boolean;
   wrapText?: boolean;
 }
 export interface NativeCanvasAppearance {
@@ -55,6 +56,7 @@ export const isNativeButtonAppearance = (
   (v.opacity === undefined || between(v.opacity, 0, 1)) &&
   maybe(v.name, isNativeTextAppearance) &&
   maybe(v.showTitle, bool) &&
+  maybe(v.showIdentifiers, bool) &&
   maybe(v.wrapText, bool);
 export const isNativeCanvasAppearance = (
   v: unknown,

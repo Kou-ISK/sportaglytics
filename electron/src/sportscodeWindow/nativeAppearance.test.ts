@@ -23,6 +23,7 @@ it('reads archived paint and title settings as inert values and preserves them t
     borderWidth: 0,
     opacity: 0.8,
     showTitle: false,
+    showIdentifiers: true,
     wrapText: true,
     name: {
       fontName: 'Helvetica',

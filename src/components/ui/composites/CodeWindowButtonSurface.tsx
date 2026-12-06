@@ -43,6 +43,12 @@ export const CodeWindowButtonSurface = ({
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
   const native =
     button.type === 'native' ? button.nativeOrigin?.appearance : undefined;
+  // Sportscode's Show Identifiers is a role marker, not the scripting ID.
+  // Preserve only mapped source roles; do not guess from names.
+  const role = button.nativeOrigin?.role;
+  const marker =
+    native?.showIdentifiers &&
+    (role === 'code' ? 'diamond' : role === 'label' ? 'circle' : undefined);
   const fill = nativeCodeWindowColor(native?.fill);
   const fontName = native?.name?.fontName;
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
@@ -130,6 +136,25 @@ export const CodeWindowButtonSurface = ({
         },
       }}
     >
+      {marker && (
+        <Box
+          component="span"
+          aria-hidden="true"
+          data-native-type-marker={marker}
+          sx={{
+            position: 'absolute',
+            top: 3,
+            left: 3,
+            width: 6,
+            height: 6,
+            backgroundColor: 'currentColor',
+            pointerEvents: 'none',
+            ...(marker === 'circle'
+              ? { borderRadius: '50%' }
+              : { clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' }),
+          }}
+        />
+      )}
       {isRecording && isActive && (
         <FiberManualRecordIcon
           sx={{

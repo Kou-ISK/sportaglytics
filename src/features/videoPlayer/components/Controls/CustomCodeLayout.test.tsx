@@ -166,6 +166,7 @@ it('draws imported fills and title visibility while keeping native buttons inert
             borderWidth: 0,
             opacity: 0.65,
             showTitle: false,
+            showIdentifiers: true,
           },
         },
       }),
@@ -198,6 +199,11 @@ it('draws imported fills and title visibility while keeping native buttons inert
   expect(getComputedStyle(imported).opacity).toBe('0.65');
   expect(getComputedStyle(imported).left).toBe('8.5px');
   expect(screen.queryByText('Suppressed title')).toBeNull();
+  expect(
+    imported.querySelector(
+      '[data-native-type-marker="diamond"][aria-hidden="true"]',
+    ),
+  ).not.toBeNull();
   fireEvent.click(imported);
   expect(onButtonClick).not.toHaveBeenCalled();
 });

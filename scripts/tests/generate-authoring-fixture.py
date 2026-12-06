@@ -61,6 +61,7 @@ def fixture(variant):
             "m_borderWidth": 0.0,
             "m_buttonOpacity": .8,
             "m_showTitle": False,
+            "m_showIdentifiers": True,
             "m_wrapText": True,
             "m_nameStringAttributes.cw": dictionary({
                 "__CWFont": add({

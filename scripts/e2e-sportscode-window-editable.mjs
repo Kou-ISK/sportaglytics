@@ -156,6 +156,7 @@ try {
   const assertAppearance = async (page) => {
     const surface = page.locator('[data-code-window-button="native-ref-3"]');
     await surface.waitFor({ state: 'visible' });
+    assert.equal(await surface.locator('[data-native-type-marker="diamond"]').count(), 1);
     assert.deepEqual(await surface.evaluate((el) => {
       const css = getComputedStyle(el);
       const canvas = getComputedStyle(el.parentElement);
