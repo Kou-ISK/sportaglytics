@@ -1,5 +1,6 @@
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
+  Alert,
   Box,
   Dialog,
   DialogContent,
@@ -22,6 +23,10 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from '../components/Controls/domain/scriptedLayout';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
@@ -36,7 +41,9 @@ export const CodingPanelWindowEditPane = ({
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const nativePickerId = useId();
   const inspectorTitleId = useId();
-  const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(null);
+  const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(
+    null,
+  );
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
   const [inspectedButtonId, setInspectedButtonId] = useState<string | null>(
     null,
@@ -54,6 +61,49 @@ export const CodingPanelWindowEditPane = ({
     if (!targetId) return null;
     return layout.buttons.find((button) => button.id === targetId) ?? null;
   }, [inspectedButtonId, layout, selectedButtonIds]);
+
+  const scriptPreview = useMemo(() => {
+    if (
+      !inspectedButtonId ||
+      !layout ||
+      !selectedButton ||
+      selectedButton.type === 'native' ||
+      !selectedButton.scriptSource?.trim()
+    )
+      return undefined;
+    const projected = resolveScriptedLayout(layout);
+    const status = projected.statuses.get(selectedButton.id);
+    if (projected.unavailable.has(selectedButton.id))
+      return (
+        <Alert severity="warning">
+          {describeScriptBlock(projected, selectedButton.id)}
+        </Alert>
+      );
+    if (status?.status !== 'resolved') return undefined;
+    const { rename, show } = status.effects;
+    return (
+      <Box
+        aria-label="スクリプトのプレビュー"
+        role="status"
+        sx={{ overflowWrap: 'anywhere' }}
+      >
+        {rename !== undefined && (
+          <Typography variant="body2">
+            {selectedButton.type === 'label' ? 'ラベル値' : 'ボタン名'}：
+            {rename}
+          </Typography>
+        )}
+        {show !== undefined && (
+          <Typography variant="body2">SHOW：{show}</Typography>
+        )}
+        {rename === undefined && show === undefined && (
+          <Typography variant="body2">
+            このスクリプトは変数への代入のみです。
+          </Typography>
+        )}
+      </Box>
+    );
+  }, [inspectedButtonId, layout, selectedButton]);
 
   const editedButtonIds = useMemo((): string[] => {
     if (!selectedButton) return [];
@@ -78,13 +128,19 @@ export const CodingPanelWindowEditPane = ({
     (updatedButton: CodeWindowButton): void => {
       if (!layout || !selectedButton) return;
 
+      // IDs and program text belong to the one inspected button.
+      const scriptEdited =
+        selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
+        selectedButton.scriptSource !== updatedButton.scriptSource ||
+        selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
+      const targets = scriptEdited ? [selectedButton.id] : editedButtonIds;
       const updates =
-        editedButtonIds.length > 1
+        targets.length > 1
           ? buildSelectionButtonUpdates(selectedButton, updatedButton)
           : updatedButton;
       const nextButtons = layout.buttons.map((button) => {
-        if (!editedButtonIds.includes(button.id)) return button;
-        if (editedButtonIds.length === 1) return updatedButton;
+        if (!targets.includes(button.id)) return button;
+        if (targets.length === 1) return updatedButton;
         const next = { ...button, ...updates };
         if (updates.x !== undefined)
           next.x = Math.max(
@@ -313,6 +369,7 @@ export const CodingPanelWindowEditPane = ({
             onDelete={handleDeleteSelectedButtons}
             availableActions={availableActions}
             availableLabelGroups={availableLabelGroups}
+            scriptPreview={scriptPreview}
             canvasWidth={layout?.canvasWidth}
             canvasHeight={layout?.canvasHeight}
           />

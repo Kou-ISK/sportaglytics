@@ -12,7 +12,6 @@ type UpdatableKey =
   | 'fontSize'
   | 'hotkey'
   | 'showHotkey'
-  | 'showScriptOutput'
   | 'name'
   | 'labelValue'
   | 'team';
@@ -29,7 +28,6 @@ const UPDATABLE_KEYS: UpdatableKey[] = [
   'fontSize',
   'hotkey',
   'showHotkey',
-  'showScriptOutput',
   'name',
   'labelValue',
   'team',
