@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1]
+
+- Organizerをウィンドウの最小サイズまで縮めても、映像・行・スクロール領域が見切れないようにしました。行の順序、書き出し、保存形式は変わりません。
+
 ## [0.20.0]
 
 - Sportscodeのコードウィンドウを、元ファイルを変更せず、編集可能なSporTagLyticsの別ファイルとして取り込めます。
