@@ -123,6 +123,7 @@ try {
   await code.getByRole('button', { name: 'コード', exact: true }).click();
   await code.getByText('South Scrum', { exact: true }).waitFor();
   await code.getByText('⚠ Missing', { exact: true }).waitFor();
+  await code.close();
   const reopened = desktop.waitForEvent('window', { timeout: 15000 });
   await open();
   const next = await reopened;
