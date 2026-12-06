@@ -50,7 +50,7 @@ SporTagLyticsのコードウィンドウは、`.stcw` ドキュメントとし�
 
 ### .stcw のボタン名スクリプト
 
-ボタンの Inspector にある「スクリプト」で、表示名とは独立したボタンIDと原文を編集できます。
+ボタンの Inspector にある「スクリプト」で、表示名とは独立したボタンIDと原文を編集できます。入力中は、解決したボタン名・ラベル値・SHOW出力、または行番号付きのエラーを同じタブで確認できます。複数選択中もスクリプト、ボタンID、SHOW表示設定はInspectorで開いている1ボタンだけに反映します。
 たとえばチーム名ボタンに `team-a` というIDを付け、別のコードボタンで
 `RENAME #"team-a" + " スクラム"` を指定すると、コード画面には現在のチーム名と
 「スクラム」が表示されます。チーム名そのものを参照IDにする必要はありません。
@@ -661,7 +661,7 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 
 - **Live Notes / Code Notes**: コードボタンの開始時または終了時にメモ入力を促し、インスタンスへ紐づける。Sportscode 公式機能比較では Live Notes と Code Notes on Activation/Deactivation が Coding 機能として示されている。
 - **全画面コードモード**: 動画を全画面表示したままコードウィンドウを重ねて操作する。Sportscode 公式機能比較では Full Screen Code Mode として示されている。
-- **Batch Rename**: [Hudl公式のCSVレイアウト](https://support.hudl.com/s/article/batch-rename-sportscode?language=en_US)と同様に、1列目をボタンID、2列目以降を名前のセット、1行目をセット名とします。SporTagLyticsでは編集ツールバーの「ボタン名を一括変更」からUTF-8のCSVを選び、セットを切り替えて確認してから1操作で適用・取り消しできます。空欄は変更せず、該当するIDがない／重複／取り込み原本の場合はセット全体を適用しません。固定フォルダやキャッシュは使いません。スクリプトとID、過去のタイムライン記録は書き換えません。Hudl実機の動作比較は未実施です。
+- **Batch Rename**: [Hudl公式のCSVレイアウト](https://support.hudl.com/s/article/batch-rename-sportscode?language=en_US)と同様に、1列目をボタンID、2列目以降を名前のセット、1行目をセット名とします。SporTagLyticsでは編集ツールバーの「ボタン名を一括変更」からUTF-8のCSVを選び、セットを切り替えて確認してから1操作で適用・取り消しできます。空欄は変更せず、該当するIDがない／重複／取り込み原本の場合はセット全体を適用しません。固定フォルダやキャッシュは使いません。スクリプトとID、過去のタイムライン記録は書き換えません。Hudl実機の動作比較は未実施です。 取り込みボタンから作ったローカルコピーには元のボタンIDが自動では付かないため、CSVで指定するIDを先に設定してください。
 - **Alternate Names**: ボタン表示名と記録名、または相手チーム別の別名セットを切り替える。Sportscode 公式機能比較では Alternate Names が Coding 機能として示されている。
 - **リンク機能の拡張**: 既存の exclusive / activate / deactivate に加え、ラベルとコードのリンク条件、リンクの inspector、リンク一覧管理を追加候補にする。Sportscode 公式機能比較では Exclusive Link がラベルとコードの紐づけにも触れている。
 - **ボタンレイヤー操作**: 重なったボタンの前面/背面移動、1段階ずつのレイヤー上下移動を追加候補にする。公開されている旧 SportsCode マニュアル系資料では Button Layers 操作が説明されている。
