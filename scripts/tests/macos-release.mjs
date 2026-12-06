@@ -576,9 +576,12 @@ test('Mac payload permits only the exact source-matched Sportscode worker module
     'build/electron/src/sportscodeWindow/inspectionWorker.js',
     'build/electron/src/sportscodeWindow/nativeAppearance.js',
     'build/electron/src/sportscodeWindow/nativeArchive.js',
+    'build/electron/src/sportscodeWindow/nativeBitmap.js',
+    'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
     'build/electron/src/sportscodeWindow/nativeDraft.js',
     'build/src/shared/codeWindowScript/textProgram.js',
     'build/src/types/settings/nativeAppearance.js',
+    'build/src/types/settings/nativeBitmap.js',
   ];
   const workerNames = expectedPaths.map((path) => basename(path));
   const configured = JSON.parse(

@@ -1,3 +1,5 @@
+import { isNativeBitmapBudget } from '../settings/nativeBitmap';
+import type { NativeButtonBitmap } from '../settings/nativeBitmap';
 import { isNativeButtonOrigin, isNativeDraft } from '../settings/nativeDraft';
 import type {
   ActionDefinition,
@@ -136,6 +138,19 @@ const isCodeWindowButton = (value: unknown): boolean => {
   );
 };
 
+function* validatedLayoutImages(
+  buttons: unknown[],
+): Iterable<NativeButtonBitmap> {
+  for (const button of buttons) {
+    if (!isPlainObject(button) || button.type !== 'native') continue;
+    if (
+      isNativeButtonOrigin(button.nativeOrigin) &&
+      button.nativeOrigin.appearance?.image
+    )
+      yield button.nativeOrigin.appearance.image;
+  }
+}
+
 const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
   if (!isPlainObject(value)) return false;
   return (
@@ -145,6 +160,7 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     isFiniteNumber(value.canvasHeight) &&
     Array.isArray(value.buttons) &&
     value.buttons.every(isCodeWindowButton) &&
+    isNativeBitmapBudget(validatedLayoutImages(value.buttons)) &&
     (value.nativeDraft === undefined || isNativeDraft(value.nativeDraft)) &&
     (value.buttonLinks === undefined ||
       (Array.isArray(value.buttonLinks) &&

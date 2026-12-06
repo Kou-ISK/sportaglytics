@@ -1,3 +1,6 @@
+import { isNativeButtonBitmap } from './nativeBitmap';
+import type { NativeButtonBitmap } from './nativeBitmap';
+
 // The portable subset of archived Sportscode appearance. Store numbers, never CSS.
 export interface NativeRgba {
   r: number;
@@ -13,6 +16,7 @@ export interface NativeTextAppearance {
 }
 export interface NativeButtonAppearance {
   fill?: NativeRgba;
+  image?: NativeButtonBitmap;
   border?: NativeRgba;
   borderWidth?: number;
   opacity?: number;
@@ -51,6 +55,7 @@ export const isNativeButtonAppearance = (
 ): v is NativeButtonAppearance =>
   object(v) &&
   maybe(v.fill, isNativeRgba) &&
+  maybe(v.image, isNativeButtonBitmap) &&
   maybe(v.border, isNativeRgba) &&
   (v.borderWidth === undefined || between(v.borderWidth, 0, 64)) &&
   (v.opacity === undefined || between(v.opacity, 0, 1)) &&

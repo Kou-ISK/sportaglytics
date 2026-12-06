@@ -9,10 +9,20 @@ import type {
   NativeTextAppearance,
 } from '../../../src/types/settings/nativeAppearance';
 import { UnsupportedWindow, demand } from './binaryPropertyList';
+import { field } from './nativeArchive';
 import type { openNativeArchive } from './nativeArchive';
+import { decodeNativeBitmap } from './nativeBitmap';
+import { encodeNativeBitmapPng } from './nativeBitmapPng';
+import {
+  NATIVE_BITMAP_MAX_BASE64,
+  NATIVE_LAYOUT_BITMAP_MAX_BASE64,
+  NATIVE_LAYOUT_BITMAP_MAX_PIXELS,
+} from '../../../src/types/settings/nativeBitmap';
+import type { NativeButtonBitmap } from '../../../src/types/settings/nativeBitmap';
 
 export const BUTTON_APPEARANCE_FIELDS = [
   'm_backgroundColor.cw',
+  'm_backgroundCGImage',
   'm_borderCGColor',
   'm_borderWidth',
   'm_buttonOpacity',
@@ -34,6 +44,8 @@ export function createNativeAppearanceReader(a: Archive): {
   readCanvas: (omitted: Set<string>) => NativeCanvasAppearance | undefined;
 } {
   const p = a.plist;
+  let remainingPixels = NATIVE_LAYOUT_BITMAP_MAX_PIXELS;
+  let remainingEncoded = NATIVE_LAYOUT_BITMAP_MAX_BASE64;
   const dictionary = (ref: number, max: number): Fields => {
     const d = p.dict(a.deref(ref));
     const names = d.get('NS.keys');
@@ -67,6 +79,29 @@ export function createNativeAppearanceReader(a: Archive): {
     }
     omitted.add(key);
     return undefined;
+  };
+  const readBitmap = (ref: number): NativeButtonBitmap | undefined => {
+    if (remainingPixels <= 0 || remainingEncoded <= 0) return undefined;
+    const m = dictionary(ref, 3);
+    const width = p.coordinate(a.deref(field(m, 'width')));
+    const height = p.coordinate(a.deref(field(m, 'height')));
+    const data = p.dict(a.deref(field(m, 'data')));
+    const compressed = p.bytes(field(data, 'NS.data'));
+    const bitmap = decodeNativeBitmap(
+      width,
+      height,
+      compressed,
+      remainingPixels,
+    );
+    if (!bitmap) return undefined;
+    // Charge decoded pixels before re-encoding, even if its PNG exceeds the budget.
+    remainingPixels -= width * height;
+    const sizeBound = Math.min(NATIVE_BITMAP_MAX_BASE64, remainingEncoded);
+    const png = encodeNativeBitmapPng(bitmap);
+    if (4 * Math.ceil(png.length / 3) > sizeBound) return undefined;
+    const pngBase64 = png.toString('base64');
+    remainingEncoded -= pngBase64.length;
+    return { width, height, pngBase64 };
   };
   const color = (ref: number): NativeRgba | undefined => {
     const m = dictionary(ref, 4);
@@ -132,6 +167,7 @@ export function createNativeAppearanceReader(a: Archive): {
       return Object.keys(appearance).length ? appearance : undefined;
     };
     const fill = optional(b, 'm_backgroundColor.cw', omitted, color);
+    const image = optional(b, 'm_backgroundCGImage', omitted, readBitmap);
     const border = optional(b, 'm_borderCGColor', omitted, color);
     const borderWidth = optional(b, 'm_borderWidth', omitted, (r) =>
       readNumber(p.coordinate(r), 0, 64),
@@ -147,6 +183,7 @@ export function createNativeAppearanceReader(a: Archive): {
     const wrapText = optional(b, 'm_wrapText', omitted, (r) => p.boolean(r));
     const appearance = {
       ...(fill ? { fill } : {}),
+      ...(image ? { image } : {}),
       ...(border ? { border } : {}),
       ...(borderWidth !== undefined ? { borderWidth } : {}),
       ...(opacity !== undefined ? { opacity } : {}),
