@@ -574,10 +574,12 @@ test('Mac payload permits only the exact source-matched Sportscode worker module
     'build/electron/src/sportscodeWindow/binaryPropertyList.js',
     'build/electron/src/sportscodeWindow/inspection.js',
     'build/electron/src/sportscodeWindow/inspectionWorker.js',
+    'build/electron/src/sportscodeWindow/nativeAppearance.js',
     'build/electron/src/sportscodeWindow/nativeArchive.js',
     'build/electron/src/sportscodeWindow/nativeDraft.js',
     'build/src/shared/codeWindowScript/textProgram.js',
-];
+    'build/src/types/settings/nativeAppearance.js',
+  ];
   const workerNames = expectedPaths.map((path) => basename(path));
   const configured = JSON.parse(
     await readFile('electron-builder.json', 'utf8'),
@@ -610,7 +612,7 @@ test('Mac payload permits only the exact source-matched Sportscode worker module
       unpack: scenario === 'extra-declared'
         ? '*.js'
         : scenario === 'missing'
-          ? `{${workerNames.slice(0, -1).join(',')}}`
+          ? `{${workerNames.filter((name) => name !== 'textProgram.js').join(',')}}`
           : `{${workerNames.join(',')}}`,
     });
     const sidecar = join(resources, 'app.asar.unpacked', workerDir);
