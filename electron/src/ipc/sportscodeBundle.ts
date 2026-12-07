@@ -24,7 +24,7 @@ export const listSportscodeBundleFiles = async (
         );
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
       const file = path.join(directory, entry.name);
-      if (entry.isDirectory() && !/\.(scpkg|stpkg|app)$/i.test(entry.name))
+      if (entry.isDirectory() && !/\.(scpkg|scvideo|stpkg|app)$/i.test(entry.name))
         directories.push(file);
       if (!entry.isFile()) continue;
       if (/\.xml$/i.test(entry.name)) files.xml.push(file);

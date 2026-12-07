@@ -1,5 +1,6 @@
 import type { PackageDatas } from '../../../../../../renderer';
 import type {
+  NativeSportscodeImportRequest,
   SportscodeImportRequest,
   SportscodeBundleSelection,
   SportscodeXmlSource,
@@ -24,3 +25,6 @@ export const selectSportscodeXml =
 export const createSportscodeProject = async (
   request: SportscodeImportRequest,
 ): Promise<PackageDatas> => api().importSportscodePackage(request);
+export const createNativeSportscodeProject = async (
+  request: NativeSportscodeImportRequest,
+): Promise<PackageDatas> => api().importNativeSportscodePackage(request);

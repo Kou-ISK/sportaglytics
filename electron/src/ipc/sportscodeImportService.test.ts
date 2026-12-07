@@ -5,8 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SportscodeImportRequest } from '../../../src/shared/timeline/sportscodeImport';
 import { createPackage } from './packageCreationService';
 import {
+  importNativeSportscodePackage,
   importSportscodePackage,
   isSportscodeImportRequest,
+  previewNativeSportscodePackage,
   readSportscodeXmlSource,
 } from './sportscodeImportService';
 
@@ -215,4 +217,127 @@ it('rejects a destination anywhere in a Sportscode original even when both selec
     importSportscodePackage({ ...request, directory: destination }),
   ).rejects.toThrow('パッケージの外');
   expect(await fs.readdir(destination)).toEqual([]);
+});
+
+const nativeFixture = async () => {
+  const directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'sportscode-native-'),
+  );
+  roots.push(directory);
+  const source = path.join(directory, 'Original.SCVideo');
+  const video = path.join(source, 'Video');
+  const stream = path.join(video, 'Stream0000');
+  const manifest = path.join(stream, 'stream.json');
+  const media = path.join(stream, 'clip.mov');
+  const timeline = path.join(source, 'Original.SCTimeline');
+  await fs.mkdir(stream, { recursive: true });
+  await fs.writeFile(path.join(video, 'video.json'), '{"id":"video"}');
+  const writeSegments = async (offset: number) =>
+    fs.writeFile(
+      manifest,
+      JSON.stringify({
+        id: 'stream',
+        name: 'Main',
+        segments: [{ fileName: 'clip.mov', offset }],
+      }),
+    );
+  await writeSegments(0);
+  await fs.writeFile(media, 'synthetic-video');
+  const raw = JSON.stringify({
+    timeline: {
+      uniqueId: 'timeline',
+      packagePath: '/not-a-media-source',
+      rows: [
+        {
+          rowNum: 0,
+          name: '空行',
+          color: '#123456',
+          uniqueId: 'empty',
+          instances: [],
+        },
+        {
+          rowNum: 1,
+          name: '攻撃',
+          color: '#ABCDEF',
+          uniqueId: 'row',
+          instances: [
+            {
+              uniqueId: 'clip',
+              startTime: 1.125,
+              endTime: 2.875,
+              labels: [{ group: '方向', name: '左' }],
+              notes: 'メモ',
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await fs.writeFile(timeline, raw);
+  return {
+    request: {
+      source,
+      directory,
+      packageName: 'Copy',
+      expectedFingerprint: (await previewNativeSportscodePackage(source))
+        .fingerprint,
+    },
+    timeline,
+    raw,
+    media,
+    manifest,
+    writeSegments,
+  };
+};
+
+it('copies a native single-stream package without XML, retaining rows and clip metadata', async () => {
+  const { request, timeline, raw, media } = await nativeFixture();
+  const before = await fs.readFile(media);
+  const result = await importNativeSportscodePackage(request);
+  expect(vi.mocked(createPackage).mock.calls[0]?.[3]).toMatchObject({
+    sportscodeImport: {
+      format: 'native-scvideo',
+      timelineName: 'Original.SCTimeline',
+    },
+  });
+  expect(JSON.parse(await fs.readFile(result.timelinePath, 'utf8'))).toEqual({
+    version: 2,
+    rows: [
+      { id: 'empty', name: '空行', color: '#123456' },
+      { id: 'row', name: '攻撃', color: '#ABCDEF' },
+    ],
+    instances: [
+      {
+        id: 'clip',
+        actionName: '攻撃',
+        startTime: 1.125,
+        endTime: 2.875,
+        memo: 'メモ',
+        labels: [{ group: '方向', name: '左' }],
+      },
+    ],
+  });
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+  expect(await fs.readFile(media)).toEqual(before);
+});
+
+it('rejects nonzero offsets, destinations inside the original and source changes during copying', async () => {
+  const { request, timeline, manifest, writeSegments } = await nativeFixture();
+  await writeSegments(1.5);
+  await expect(importNativeSportscodePackage(request)).rejects.toThrow('0秒');
+  expect(createPackage).not.toHaveBeenCalled();
+  await writeSegments(0);
+  await expect(
+    importNativeSportscodePackage({ ...request, directory: request.source }),
+  ).rejects.toThrow('パッケージの外');
+  expect(createPackage).not.toHaveBeenCalled();
+  const stage = vi.mocked(createPackage).getMockImplementation()!;
+  vi.mocked(createPackage).mockImplementationOnce(async (...args) => {
+    const output = await stage(...args);
+    await fs.appendFile(manifest, '\n');
+    return output;
+  });
+  await expect(importNativeSportscodePackage(request)).rejects.toThrow('変更');
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+  await expect(fs.stat(timeline)).resolves.toBeDefined();
 });

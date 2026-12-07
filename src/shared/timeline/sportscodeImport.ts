@@ -11,6 +11,22 @@ export interface SportscodeBundleSelection {
   videoPath: string;
   videoDisplayName: string;
   xml: SportscodeXmlSource | null;
+  native?: NativeSportscodeSelection;
+}
+
+export interface NativeSportscodeSelection {
+  source: string;
+  fingerprint: string;
+  timelineName: string;
+  rows: number;
+  clips: number;
+}
+
+export interface NativeSportscodeImportRequest {
+  source: string;
+  expectedFingerprint: string;
+  directory: string;
+  packageName: string;
 }
 
 export interface SportscodeImportRequest {

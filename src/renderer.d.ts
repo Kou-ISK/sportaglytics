@@ -22,6 +22,7 @@ import type { ITimelineWindowAPI } from './types/ipc/timelineWindow';
 import type { ITimelinePersistenceAPI } from './types/ipc/timelinePersistence';
 import type { PackageOpenPreparationResult } from './types/package/migration';
 import type {
+  NativeSportscodeImportRequest,
   SportscodeImportRequest,
   SportscodeXmlSource,
   SportscodeBundleSelection,
@@ -142,6 +143,9 @@ export interface IElectronAPI {
   readSportscodeXml: (path: string) => Promise<SportscodeXmlSource>;
   importSportscodePackage: (
     request: SportscodeImportRequest,
+  ) => Promise<PackageDatas>;
+  importNativeSportscodePackage: (
+    request: NativeSportscodeImportRequest,
   ) => Promise<PackageDatas>;
   exportTimeline: (filePath: string, source: unknown) => Promise<void>;
   createPackage: (
