@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Sportscodeから取り込んだラベルボタンを編集用にコピーし、対応するスクリプトで名前とグループを指定して試合の記録に保存できます。
+## [0.25.0]
 
+- Sportscodeから取り込んだラベルボタンを編集用にコピーし、対応するスクリプトで名前とグループを指定して試合の記録に保存できます。
 - Sportscodeの原本で折り返しをオフにしたボタン名を、ボタンの幅で省略せず1行で表示します。クリックできる範囲は変わりません。
 
 ## [0.24.1]
