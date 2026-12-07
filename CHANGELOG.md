@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Sportscodeの原本で折り返しをオフにしたボタン名を、ボタンの幅で省略せず1行で表示します。クリックできる範囲は変わりません。
+
 ## [0.24.1]
 
 - 一部の旧Sportscode形式で読み落としていたボタンの書体名・文字サイズを、取り込んだコピーに引き継ぎます。
