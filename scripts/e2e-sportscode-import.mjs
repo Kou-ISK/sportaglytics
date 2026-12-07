@@ -116,6 +116,7 @@ try {
         videoPath,
         null,
         destination,
+        videoPath,
         sources,
         videoPath,
         destination,
@@ -180,6 +181,12 @@ try {
   );
   await screenshot(main, 'time-mismatch');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await app.evaluate(({ app: nativeApp }, source) => {
+    nativeApp.emit('open-file', { preventDefault() {} }, source);
+  }, sources);
+  await dialog.getByText('3行 / 2場面', { exact: false }).waitFor();
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  assert.deepEqual(await fs.readdir(destination), []);
   await main
     .getByRole('button', { name: 'パッケージを開く', exact: true })
     .click();

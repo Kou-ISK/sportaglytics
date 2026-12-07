@@ -73,6 +73,10 @@ import {
   reservePackageSession,
 } from './packageSessionRegistry';
 import { createExternalOpenQueue } from './packageOpenQueue';
+import {
+  getExternalOpenArguments,
+  isExternalPackagePath,
+} from './externalOpenArguments';
 import { createPackageOpenRouter } from './packageOpenRouter';
 import { registerTimelineCloseProtection } from './timelineCloseProtection';
 import { registerScrubPreviewHandlers } from './scrubPreview/handlers';
@@ -105,13 +109,7 @@ const getResolvedFfmpegPath = (): string => {
 const mainURL = getRendererUrl('');
 const preloadPath = path.join(__dirname, 'preload.js');
 
-const pendingFiles: string[] = process.argv
-  .slice(1)
-  .map((arg) => ({ arg, ext: path.extname(arg).toLowerCase() }))
-  .filter(({ ext }) =>
-    ['.stpl', '.stcw', '.stpkg', '.stad', '.json'].includes(ext),
-  )
-  .map(({ arg }) => arg);
+const pendingFiles = getExternalOpenArguments(process.argv.slice(1));
 let mainWindow: BrowserWindow | null = null;
 
 const registerMainIpcHandlers = (): void => {
@@ -264,7 +262,7 @@ const handleFileOpen = (
     setPendingCodeWindowExternalOpen(filePath);
     void openCodingPanelWindow(targetWindow);
     targetWindow.webContents.send('open-code-window-file', filePath);
-  } else if (ext === '.stpkg' || !ext) {
+  } else if (isExternalPackagePath(filePath)) {
     sendPackageOpenWhenReady(targetWindow, filePath);
   }
 };
@@ -332,8 +330,7 @@ const timelineCloseProtection = registerTimelineCloseProtection({
 registerTimelineWindowHandlers(timelineCloseProtection.isPreparedAppQuit);
 
 const routeExternalOpen = async (filePath: string): Promise<void> => {
-  const extension = path.extname(filePath).toLowerCase();
-  if (extension === '.stpkg' || !extension) {
+  if (isExternalPackagePath(filePath)) {
     await openPackageInSession(filePath);
     return;
   }
@@ -364,15 +361,6 @@ const enqueueExternalOpen = (filePath: string): void => {
   externalOpenQueue.enqueue(filePath);
   if (app.isReady()) void externalOpenQueue.drain();
 };
-
-const getExternalOpenArguments = (commandLine: string[]): string[] =>
-  commandLine
-    .filter((arg) => !arg.startsWith('-'))
-    .filter((arg) =>
-      ['.stpl', '.stcw', '.stpkg', '.stad', '.json'].includes(
-        path.extname(arg).toLowerCase(),
-      ),
-    );
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
