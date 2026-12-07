@@ -65,3 +65,29 @@ it('reads archived paint and title settings as inert values and preserves them t
     }),
   ).toBe(false);
 });
+
+it('reads a keyed Cocoa font dictionary and omits duplicate attributes safely', () => {
+  const bytes = Buffer.from(
+    readFileSync(
+      join(__dirname, 'appearance-keyed-font.synthetic.b64'),
+      'utf8',
+    ).trim(),
+    'base64',
+  );
+  const decoded = decodeAuthoringSnapshot(bytes);
+  expect(decoded.buttons[0].appearance?.name).toEqual({
+    fontName: 'HelveticaNeue-Bold',
+    fontSize: 24,
+    underline: true,
+    color: { r: 1, g: 1, b: 1, a: 1 },
+  });
+  expect(decoded.buttons[1].frame).toBeDefined();
+  expect(decoded.buttons[1].appearance?.name).toBeUndefined();
+  expect(decoded.diagnostics.omittedButtonFields).toContain(
+    'm_nameStringAttributes.cw',
+  );
+  expect(
+    JSON.parse(JSON.stringify(makeNativeDraft(bytes, 'Keyed Font'))).layout
+      .buttons[0].nativeOrigin.appearance.name,
+  ).toEqual(decoded.buttons[0].appearance?.name);
+});

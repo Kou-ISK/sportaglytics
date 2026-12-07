@@ -185,12 +185,14 @@ try {
       const canvas = getComputedStyle(el.parentElement);
       return {
         fill: css.backgroundColor, border: css.borderTopWidth, size: css.fontSize,
-        font: css.fontFamily.split(',')[0].replaceAll('"', ''), alpha: css.opacity,
+        font: css.fontFamily.split(',').map((family) => family.trim().replaceAll('"', '')),
+        alpha: css.opacity,
         name: el.textContent.trim(), canvas: canvas.backgroundColor,
       };
     }), {
       fill: 'rgba(51, 77, 102, 0.5)', border: '0px', size: '17.5px',
-      font: 'Helvetica', alpha: '0.8', name: '', canvas: 'rgb(26, 51, 77)',
+      font: ['stg-native-48-65-6c-76-65-74-69-63-61', 'Helvetica', 'sans-serif'],
+      alpha: '0.8', name: '', canvas: 'rgb(26, 51, 77)',
     });
   };
   await assertAppearance(code);
