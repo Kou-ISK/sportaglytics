@@ -40,9 +40,9 @@ def fixture(variant):
     second["m_hasLagTime"] = False
     second["m_lagTime"] = 1.0
     second["m_applyLabelBeforeDeactivations"] = False
-    if variant in ("overlap", "appearance-overlap"):
+    if variant in ("overlap", "appearance-overlap", "label-recording"):
         second["m_frame.cg"] = first["m_frame.cg"]
-    if variant in ("appearance", "appearance-overlap", "appearance-keyed-font"):
+    if variant in ("appearance", "appearance-overlap", "appearance-keyed-font", "label-recording"):
         def dictionary(fields):
             return add({
                 "NS.keys": [add(k) for k in fields],
@@ -81,7 +81,7 @@ def fixture(variant):
                 "NSUnderline": 1,
             }),
         })
-        if variant == "appearance-overlap":
+        if variant in ("appearance-overlap", "label-recording"):
             attributes = members[first["m_nameStringAttributes.cw"].data]["NS.objects"]
             attributes[0] = dictionary({
                 "NSFontNameAttribute": "Helvetica",
@@ -104,6 +104,22 @@ def fixture(variant):
         second["m_backgroundCGImage"] = dictionary({
             "width": 0, "height": 2, "data": add({"NS.data": b""}),
         })
+    if variant == "label-recording":
+        code = members[second["m_scriptData"].data]
+        code["script_code"] = add('$s = BUTTON NAME "anchor"\nRENAME $s + " Scrum"\nSHOW $s')
+        label = dict(first)
+        # Synthetic local coding scenario; no vendor bytes are redistributed.
+        label["m_codeButtonType"] = 1
+        label["m_primaryName"] = add("Feed")
+        label["m_secondaryName"] = add("Original Group")
+        label["m_showTitle"] = True
+        label["m_frame.cg"] = rect(140, 68, 144, 32)
+        label.pop("m_identifier")
+        label["m_scriptData"] = add({**code, "script_code": add(
+            '$s = BUTTON NAME "anchor"\nRENAME $s + " Feed"\nRENAME GROUP "Set Piece"'
+        )})
+        buttons = members[inner["$top"]["m_codeButtons"].data]
+        buttons["NS.objects"].append(add(label))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -120,3 +136,5 @@ def fixture(variant):
 (FOLDER.parent / "testing/native-frame-cases.json").write_text(
     json.dumps({kind: fixture(kind) for kind in ("empty-oversize", "negative-width", "overlap", "appearance-overlap")}, indent=2) + "\n"
 )
+
+(FOLDER / "label-recording.synthetic.b64").write_text(fixture("label-recording") + "\n")

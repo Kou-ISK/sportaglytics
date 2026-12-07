@@ -81,7 +81,7 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') return undefined;
-    const { rename, show } = status.effects;
+    const { rename, renameGroup, show } = status.effects;
     return (
       <Box
         aria-label="スクリプトのプレビュー"
@@ -94,10 +94,13 @@ export const CodingPanelWindowEditPane = ({
             {rename}
           </Typography>
         )}
+        {renameGroup !== undefined && (
+          <Typography variant="body2">ラベルグループ：{renameGroup}</Typography>
+        )}
         {show !== undefined && (
           <Typography variant="body2">SHOW：{show}</Typography>
         )}
-        {rename === undefined && show === undefined && (
+        {rename === undefined && renameGroup === undefined && show === undefined && (
           <Typography variant="body2">
             このスクリプトは変数への代入のみです。
           </Typography>

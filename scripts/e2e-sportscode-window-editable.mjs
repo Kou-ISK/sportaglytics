@@ -14,15 +14,10 @@ const collisionPath = join(root, 'Existing.stcw');
 const importedPath = join(root, 'Imported.stcw');
 const editedPath = join(root, 'Edited.stcw');
 const original = Buffer.from(
-  JSON.parse(
-    await fs.readFile(
-      new URL(
-        '../electron/src/testing/native-frame-cases.json',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-  )['appearance-overlap'],
+  (await fs.readFile(
+    new URL('../electron/src/sportscodeWindow/label-recording.synthetic.b64', import.meta.url),
+    'utf8',
+  )).trim(),
   'base64',
 );
 await fs.writeFile(originalPath, original);
@@ -255,7 +250,7 @@ try {
   await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
   await code.getByRole('option', { name: '2. Same name', exact: true }).click();
   await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
-  await code.getByText('録画名：Same name', { exact: true }).waitFor();
+  await code.getByText('録画名：Edited anchor Scrum', { exact: true }).waitFor();
   await code.getByRole('button', { name: 'キャンセル', exact: true }).click();
   await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
   const inspector = code.getByRole('dialog', { name: 'ボタン Inspector' });
@@ -267,12 +262,20 @@ try {
   const editMode = code.getByRole('button', { name: '編集', exact: true });
   await editMode.focus();
   const allButtons = code.locator('[data-code-window-button]');
-  await until(async () => (await allButtons.count()) === 3, 'copy visible');
+  await until(async () => (await allButtons.count()) === 4, 'copy visible');
   await code.keyboard.press('ControlOrMeta+z');
-  await until(async () => (await allButtons.count()) === 2, 'undo copied action');
+  await until(async () => (await allButtons.count()) === 3, 'undo copied action');
   await editMode.focus();
   await code.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+Z' : 'Control+y');
-  await until(async () => (await allButtons.count()) === 3, 'redo copied action');
+  await until(async () => (await allButtons.count()) === 4, 'redo copied action');
+  await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
+  await code.getByRole('option', { name: '3. Feed', exact: true }).click();
+  await inspector.getByRole('button', { name: 'ラベルボタンとしてコピー…', exact: true }).click();
+  await inspector.getByText('ラベルグループ：Set Piece', { exact: true }).waitFor();
+  await inspector.getByText('ラベル値：Edited anchor Feed', { exact: true }).waitFor();
+  await inspector.getByRole('button', { name: 'ラベルボタンを追加', exact: true }).click();
+  await inspector.waitFor({ state: 'hidden' });
+  await until(async () => (await allButtons.count()) === 5, 'local label copy visible');
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>
@@ -287,9 +290,14 @@ try {
   const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
   assert.equal(imported.version, 4);
   assert.equal(edited.version, 4);
-  const local = edited.layout.buttons.at(-1);
-  assert.equal(edited.layout.buttons.length, imported.layout.buttons.length + 1);
+  const [local, localLabel] = edited.layout.buttons.slice(imported.layout.buttons.length);
+  assert.equal(edited.layout.buttons.length, imported.layout.buttons.length + 2);
   assert.equal(local.type, 'action');
+  assert.equal(localLabel.type, 'label');
+  assert.equal(localLabel.name, 'Original Group');
+  assert.equal(localLabel.labelValue, 'Feed');
+  assert.equal(localLabel.scriptSource, imported.layout.buttons[2].scriptSource);
+  assert.deepEqual(edited.layout.buttons[2], imported.layout.buttons[2]);
   assert.equal(local.name, 'Same name');
   assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
   for (const key of ['hotkey', 'nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
@@ -308,7 +316,7 @@ try {
   );
   assert.equal(
     edited.layout.buttons[1].scriptSource,
-    '$s = BUTTON NAME "anchor"\nSHOW $s',
+    '$s = BUTTON NAME "anchor"\nRENAME $s + " Scrum"\nSHOW $s',
   );
   assert.deepEqual(
     edited.layout.buttons[0].nativeOrigin.sourceTiming,
@@ -350,16 +358,22 @@ try {
     return v instanceof HTMLVideoElement && v.currentTime > 0.5;
   });
   await timeline.keyboard.press('Space');
+  const label = nextCode.locator('[data-code-window-button="' + localLabel.id + '"]');
+  await label.click();
   await record.click();
   await until(async () => {
     try {
       const saved = JSON.parse(await fs.readFile(timelineFile, 'utf8'));
-      return saved.instances.some((i) => i.actionName === 'Same name' && i.endTime > i.startTime);
+      return saved.instances.some(
+        (i) => i.actionName === 'Edited anchor Scrum' &&
+          i.endTime > i.startTime &&
+          i.labels?.some((value) => value.group === 'Set Piece' && value.name === 'Edited anchor Feed'),
+      );
     } catch (error) {
       if (error instanceof SyntaxError) return false;
       throw error;
     }
-  }, 'persisted clip from reopened local recording button');
+  }, 'persisted clip and scripted label group from reopened Code Window');
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
   );
