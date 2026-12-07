@@ -109,7 +109,7 @@ try {
   );
   await main.reload();
   await app.evaluate(
-    ({ dialog }, { xmlPath, videoPath, destination }) => {
+    ({ dialog }, { sources, xmlPath, videoPath, destination }) => {
       globalThis.importDialogCalls = [];
       globalThis.importDialogResponses = [
         xmlPath,
@@ -127,7 +127,7 @@ try {
         return { canceled: !chosen, filePaths: chosen ? [chosen] : [] };
       };
     },
-    { xmlPath, videoPath, destination },
+    { sources, xmlPath, videoPath, destination },
   );
   await main
     .getByRole('button', { name: 'Sportscode XMLから作成', exact: true })
