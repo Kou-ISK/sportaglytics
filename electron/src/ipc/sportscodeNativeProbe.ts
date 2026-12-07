@@ -30,10 +30,19 @@ const readMetadata = async (file: string, limit: number) => {
   const handle = await fs.open(file, 'r');
   try {
     const opened = await handle.stat();
+    // Node 22.12 on Windows can return no device ID for lstat while fstat
+    // has the volume ID. A nonzero matching inode, kind, size and mtime
+    // remain mandatory in that case. See the Windows 2025 stat fixture.
+    const deviceMatches =
+      opened.dev === checked.dev ||
+      (process.platform === 'win32' &&
+        checked.dev === 0 &&
+        opened.dev !== 0 &&
+        checked.ino !== 0);
     if (
       !opened.isFile() ||
       opened.size !== checked.size ||
-      opened.dev !== checked.dev ||
+      !deviceMatches ||
       opened.ino !== checked.ino ||
       opened.mtimeMs !== checked.mtimeMs
     )
