@@ -12,7 +12,10 @@ it('preserves the synthetic native label authored group and value before opt-in'
     'base64',
   );
   const { layout } = makeNativeDraft(bytes, 'Synthetic');
-  expect(layout.buttons).toHaveLength(3);
+  expect(layout.buttons).toHaveLength(6);
+  expect(layout.buttons[3]).toMatchObject({ name: 'Away input', scriptIdentifier: 'visitor' });
+  expect(layout.buttons[4].scriptSource).toContain('BUTTON NAME "visitor"');
+  expect(layout.buttons[5].scriptSource).toContain('RENAME GROUP "Set Piece"');
   expect(layout.buttons[2]).toMatchObject({
     type: 'native',
     name: 'Feed',

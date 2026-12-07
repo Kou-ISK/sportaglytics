@@ -82,6 +82,10 @@ def fixture(variant):
             }),
         })
         if variant in ("appearance-overlap", "label-recording"):
+            second["m_wrapText"] = False
+            second["m_nameStringAttributes.cw"] = dictionary({
+                "__CWFont": add({"NSFontSizeAttribute": 42.0}),
+            })
             attributes = members[first["m_nameStringAttributes.cw"].data]["NS.objects"]
             attributes[0] = dictionary({
                 "NSFontNameAttribute": "Helvetica",
@@ -119,7 +123,23 @@ def fixture(variant):
             '$s = BUTTON NAME "anchor"\nRENAME $s + " Feed"\nRENAME GROUP "Set Piece"'
         )})
         buttons = members[inner["$top"]["m_codeButtons"].data]
-        buttons["NS.objects"].append(add(label))
+        away = dict(first)
+        away["m_identifier"] = add("visitor")
+        away["m_primaryName"] = add("Away input")
+        away["m_frame.cg"] = rect(292, 68, 100, 32)
+        away_code = dict(second)
+        away_code["m_primaryName"] = add("Away lineout")
+        away_code["m_frame.cg"] = rect(396, 68, 100, 32)
+        away_code["m_scriptData"] = add({**code, "script_code": add(
+            '$s = BUTTON NAME "visitor"\nRENAME $s + " Lineout"'
+        )})
+        away_label = dict(label)
+        away_label["m_primaryName"] = add("Throw")
+        away_label["m_frame.cg"] = rect(500, 68, 100, 32)
+        away_label["m_scriptData"] = add({**code, "script_code": add(
+            '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP "Set Piece"'
+        )})
+        buttons["NS.objects"].extend(add(item) for item in (label, away, away_code, away_label))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
