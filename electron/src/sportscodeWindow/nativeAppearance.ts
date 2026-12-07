@@ -131,10 +131,12 @@ export function createNativeAppearanceReader(a: Archive): {
       const d = dictionary(ref, 16);
       const attr = new Set<string>();
       const readFont = (v: number): NativeTextAppearance => {
-        // __CWFont uses a raw keyed dictionary, unlike the color objects.
-        const f = p.dict(a.deref(v));
+        // Observed both as a flat map and as a keyed Cocoa dictionary.
+        const raw = p.dict(a.deref(v));
+        const keyed = raw.has('NS.keys') || raw.has('NS.objects');
+        const f = keyed ? dictionary(v, 8) : raw;
         const size = optional(f, 'NSFontSizeAttribute', attr, (r) =>
-          readNumber(p.coordinate(r), 1, 512),
+          readNumber(p.coordinate(keyed ? a.deref(r) : r), 1, 512),
         );
         const name = optional(f, 'NSFontNameAttribute', attr, (r) => {
           const candidate = p.text(a.deref(r), 128);

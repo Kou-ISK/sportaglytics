@@ -5,6 +5,7 @@ import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 
 import { isNativeButtonBitmap } from '../../../types/settings/nativeBitmap';
+import { useNativeCodeWindowFont } from './nativeCodeWindowFont';
 import { nativeCodeWindowColor } from './nativeCodeWindowAppearance';
 
 interface CodeWindowButtonSurfaceProps {
@@ -57,7 +58,7 @@ export const CodeWindowButtonSurface = ({
       isNativeButtonBitmap(nativeImage) ? nativeImage.pngBase64 : undefined,
     [nativeImage],
   );
-  const fontName = native?.name?.fontName;
+  const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
   const showHotkey = Boolean(
     button.type !== 'native' && button.hotkey && button.showHotkey,
@@ -107,8 +108,8 @@ export const CodeWindowButtonSurface = ({
               ? 'flex-end'
               : 'center',
         fontSize: `${fontSize}px`,
-        ...(fontName && { fontFamily: `"${fontName}", sans-serif` }),
-        fontWeight: fontName ? 400 : 500,
+        ...(fontFamily && { fontFamily }),
+        fontWeight: fontFamily ? 400 : 500,
         backgroundColor: fill ?? (isActive ? buttonColor : 'transparent'),
         ...(image && {
           backgroundSize: '100% 100%',

@@ -42,7 +42,7 @@ def fixture(variant):
     second["m_applyLabelBeforeDeactivations"] = False
     if variant in ("overlap", "appearance-overlap"):
         second["m_frame.cg"] = first["m_frame.cg"]
-    if variant in ("appearance", "appearance-overlap"):
+    if variant in ("appearance", "appearance-overlap", "appearance-keyed-font"):
         def dictionary(fields):
             return add({
                 "NS.keys": [add(k) for k in fields],
@@ -81,6 +81,24 @@ def fixture(variant):
                 "NSUnderline": 1,
             }),
         })
+        if variant == "appearance-overlap":
+            attributes = members[first["m_nameStringAttributes.cw"].data]["NS.objects"]
+            attributes[0] = dictionary({
+                "NSFontNameAttribute": "Helvetica",
+                "NSFontSizeAttribute": 17.5,
+            })
+        if variant == "appearance-keyed-font":
+            attributes = members[first["m_nameStringAttributes.cw"].data]["NS.objects"]
+            attributes[0] = dictionary({
+                "NSFontNameAttribute": "HelveticaNeue-Bold",
+                "NSFontSizeAttribute": 24.0,
+            })
+            duplicate = add({
+                "NS.keys": [add("NSFontNameAttribute"), add("NSFontNameAttribute")],
+                "NS.objects": [add("Helvetica"), add("MarkerFelt-Thin")],
+            })
+            second["m_nameStringAttributes.cw"] = dictionary({"__CWFont": duplicate})
+            second["m_frame.cg"] = rect(140, 68, 30, 24)
         # Out-of-range optional paint is ignored without losing the button.
         second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
         second["m_backgroundCGImage"] = dictionary({
@@ -98,6 +116,7 @@ def fixture(variant):
 
 (FOLDER / "authoring.synthetic.b64").write_text(fixture("standard") + "\n")
 (FOLDER / "appearance.synthetic.b64").write_text(fixture("appearance") + "\n")
+(FOLDER / "appearance-keyed-font.synthetic.b64").write_text(fixture("appearance-keyed-font") + "\n")
 (FOLDER.parent / "testing/native-frame-cases.json").write_text(
     json.dumps({kind: fixture(kind) for kind in ("empty-oversize", "negative-width", "overlap", "appearance-overlap")}, indent=2) + "\n"
 )
