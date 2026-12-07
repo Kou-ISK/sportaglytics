@@ -1,0 +1,52 @@
+name: Verify Windows metadata stat identities
+on:
+  push:
+    branches: [verify/windows-sportscode-stat]
+permissions:
+  contents: read
+jobs:
+  stat:
+    runs-on: windows-2025
+    timeout-minutes: 7
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Compare an unchanged fixture via path and handle
+        shell: pwsh
+        run: |
+          @'
+          const fs = require('node:fs/promises');
+          const os = require('node:os');
+          const path = require('node:path');
+          const properties = ['size','dev','ino','mtimeMs','ctimeMs','birthtimeMs','nlink'];
+          const pick = s => Object.fromEntries(properties.map(k => [k,s[k]]));
+          async function inspect(dir) {
+            const root = await fs.mkdtemp(path.join(dir, 'sportscode-stat-'));
+            try {
+              const source = path.join(root,'Fixture.SCTimeline');
+              await fs.writeFile(source, '{"timeline":{"rows":[]}}');
+              const checked = await fs.lstat(source);
+              const stat = await fs.stat(source);
+              const file = await fs.open(source,'r');
+              try {
+                const opened = await file.stat();
+                const value = await file.readFile('utf8');
+                const openedAgain = await file.stat();
+                const checkedAgain = await fs.lstat(source);
+                console.log(JSON.stringify({
+                  node:process.version,uv:process.versions.uv,edition:process.platform,
+                  checked:pick(checked),stat:pick(stat),opened:pick(opened),
+                  pathHandleDifferent:properties.filter(k=>checked[k]!==opened[k]),
+                  handleUnchanged:properties.every(k=>opened[k]===openedAgain[k]),
+                  pathUnchanged:properties.every(k=>checked[k]===checkedAgain[k]),
+                  typeOkay:checked.isFile()&&!checked.isSymbolicLink()&&opened.isFile(),
+                  bytesOkay:value==='{"timeline":{"rows":[]}}'
+                }));
+              } finally { await file.close(); }
+            } finally { await fs.rm(root,{force:true,recursive:true}); }
+          }
+          Promise.all([inspect(os.tmpdir()),inspect(process.cwd())])
+            .catch(e=>{ console.error(e.message); process.exitCode=1; });
+          '@ | Set-Content -Encoding utf8 sportscode-stat-probe.cjs
+          node sportscode-stat-probe.cjs
