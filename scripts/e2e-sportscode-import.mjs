@@ -109,13 +109,14 @@ try {
   );
   await main.reload();
   await app.evaluate(
-    ({ dialog }, { sources, xmlPath, videoPath, destination }) => {
+    ({ dialog }, { xmlPath, videoPath, destination }) => {
       globalThis.importDialogCalls = [];
       globalThis.importDialogResponses = [
         xmlPath,
         videoPath,
         null,
         destination,
+        videoPath,
         sources,
         videoPath,
         destination,
@@ -126,7 +127,7 @@ try {
         return { canceled: !chosen, filePaths: chosen ? [chosen] : [] };
       };
     },
-    { sources, xmlPath, videoPath, destination },
+    { xmlPath, videoPath, destination },
   );
   await main
     .getByRole('button', { name: 'Sportscode XMLから作成', exact: true })
@@ -180,6 +181,12 @@ try {
   );
   await screenshot(main, 'time-mismatch');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await app.evaluate(({ app: nativeApp }, source) => {
+    nativeApp.emit('open-file', { preventDefault() {} }, source);
+  }, sources);
+  await dialog.getByText('3行 / 2場面', { exact: false }).waitFor();
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  assert.deepEqual(await fs.readdir(destination), []);
   await main
     .getByRole('button', { name: 'パッケージを開く', exact: true })
     .click();
