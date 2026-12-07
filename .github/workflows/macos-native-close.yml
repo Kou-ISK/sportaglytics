@@ -52,10 +52,12 @@ jobs:
         run: node scripts/e2e-live-capture.mjs
       - name: Verify audio sync after package creation and reopen
         run: node scripts/e2e-new-package-audio-sync.mjs
-      - name: Verify legacy conversion and Sportscode bundle import with synthetic media
-        run: |
-          node scripts/e2e-package-safety.mjs
-          node scripts/e2e-sportscode-import.mjs
+      - name: Verify package safety and cold legacy reopen
+        timeout-minutes: 5
+        run: node scripts/e2e-package-safety.mjs
+      - name: Verify Sportscode bundle import with synthetic media
+        timeout-minutes: 5
+        run: node scripts/e2e-sportscode-import.mjs
       - name: Verify Code Window script references after copy and reopen
         run: node scripts/e2e-code-window-script-names.mjs
       - name: Verify Code Window batch rename and file round trip
