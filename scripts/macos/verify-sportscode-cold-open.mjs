@@ -30,10 +30,10 @@ const chooseLocalPort = async () => {
   return port;
 };
 
-// Only the isolation workflow may call this. There is no change to the app or
-// its default association. Attach to the renderer after the real launch event;
+// Only the isolation workflow may call this. The separate Code Window fixture
+// substitutes native dialog answers, not registration or routing. Observe the renderer;
 // do not emit an event or pass the input path in argv (which would hide a bug).
-export async function verifyColdNativeSportscodeOpen(source, profile) {
+export async function verifyColdNativeSportscodeOpen(source, profile, checkCodeWindow) {
   const exe = process.env.E2E_APP_PATH;
   assert.equal(process.platform, "darwin");
   assert.equal(process.env.STG_FINDER_COLD_TEST, "1");
@@ -94,6 +94,16 @@ export async function verifyColdNativeSportscodeOpen(source, profile) {
       await delay(100);
     }
     assert.ok(main, "cold launch has a primary renderer");
+    if (checkCodeWindow) {
+      await checkCodeWindow(connection);
+      const primaryWindows = connection.contexts().flatMap((context) =>
+        context.pages().filter((page) =>
+          page.url().startsWith("file:") && !new URL(page.url()).hash,
+        ),
+      );
+      assert.equal(primaryWindows.length, 1, "one primary window for a cold code-window open");
+      return;
+    }
     const dialog = main.getByRole("dialog", {
       name: "Sportscodeパッケージから新しいプロジェクト",
     });

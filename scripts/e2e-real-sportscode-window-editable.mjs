@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyColdNativeSportscodeOpen } from './macos/verify-sportscode-cold-open.mjs';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -416,6 +417,38 @@ try {
     ),
     null,
   );
+  if (process.env.STG_FINDER_COLD_TEST === '1') {
+    const beforePages = desktop.windows().length;
+    assert.ok(beforePages > 1);
+    await desktop.close();
+    desktop = undefined;
+    const coldProfile = join(root, 'cold-cw-profile');
+    await fs.mkdir(coldProfile);
+    const coldCopy = join(root, 'Cold OS copy.stcw');
+    const log = join(root, 'cold-cw-dialogs.jsonl');
+    await assert.rejects(fs.access(coldCopy), { code: 'ENOENT' });
+    await verifyColdNativeSportscodeOpen(originalPath, coldProfile, async (browser) => {
+      await until(() => fs.access(coldCopy).then(() => true, () => false), 'cold OS copy exists');
+      let rendered;
+      await until(async () => {
+        for (const tab of browser.contexts().flatMap((ctx) => ctx.pages())) {
+          if (await tab.locator('[data-code-window-button="native-ref-3"]').count()) {
+            rendered = tab;
+            return true;
+          }
+        }
+        return false;
+      }, 'cold Code Window renders the imported button');
+      await assertAppearance(rendered);
+      const copy = JSON.parse(await fs.readFile(coldCopy, 'utf8'));
+      copy.layout.name = copy.layout.name.normalize('NFC');
+      assert.deepEqual(copy, expectedFromOS);
+      assert.deepEqual(await fs.readFile(originalPath), original);
+      const asked = (await fs.readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+      assert.deepEqual(asked, ['consent', 'save'], 'one acknowledgement and one save per OS event');
+    });
+    console.log('Cold macOS Code Window uses real Launch Services, opens one preserved editable copy, leaves source unchanged');
+  }
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );

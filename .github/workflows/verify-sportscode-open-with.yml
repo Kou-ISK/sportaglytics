@@ -1,7 +1,7 @@
 name: Verify macOS alternate Sportscode file opener
 on:
   push:
-    branches: [verify/sportscode-finder-cold-pr409-retry]
+    branches: [verify/sportscode-finder-cold-cw]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,14 +22,17 @@ jobs:
       - name: Build isolated unpacked app
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 38431dd74fca4aa3e31b454692ef40b53ba33418
-          test "$(git rev-parse HEAD^^)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
-          test "$(git rev-parse HEAD^^{tree})" = 38b8066e314871f0293cf07a06e00db4960018c8
-          test "$(git rev-parse HEAD^^^{tree})" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
+          test "$(git rev-parse HEAD^)" = 25cf112c76e789ab08b5ced5978ccfcdb42248
+          test "$(git rev-parse HEAD^^^)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
+          test "$(git rev-parse HEAD^^^^{tree})" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
           test "$(uname -m)" = arm64
           pnpm install --frozen-lockfile
           pnpm run e2e:prepare
           pnpm run media:build
+          # This build is disposable. The shim substitutes only native dialogue responses for the synthetic cold Code Window profile.
+          awk 'NR==1 {print; while ((getline x < "scripts/macos/fixture-cold-cw-dialogs.cjs") > 0) print x; close("scripts/macos/fixture-cold-cw-dialogs.cjs"); next} 1' build/electron/src/main.js > build/electron/src/main.instrumented
+          mv build/electron/src/main.instrumented build/electron/src/main.js
+          node --check build/electron/src/main.js
           # No notarization or distribution from this sandbox. Preserve the
           # actual Electron Builder document declarations for the OS check.
           node --input-type=module -e 'import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("electron-builder.json","utf8")); delete c.afterPack; delete c.afterSign; delete c.mac.afterSign; c.mac.notarize=false; c.mac.identity=null; fs.writeFileSync("finder-test-builder.json", JSON.stringify(c));'
@@ -46,5 +49,5 @@ jobs:
           if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
           export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)" SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
           export E2E_APP_PATH="$PWD/dist/mac-arm64/SporTagLytics.app/Contents/MacOS/SporTagLytics"
-          node scripts/e2e-real-sportscode-window-editable.mjs
+          STG_FINDER_COLD_TEST=1 node scripts/e2e-real-sportscode-window-editable.mjs
           STG_FINDER_COLD_TEST=1 node scripts/e2e-real-sportscode-native-import.mjs
