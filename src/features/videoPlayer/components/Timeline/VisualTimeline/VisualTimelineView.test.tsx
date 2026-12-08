@@ -20,6 +20,7 @@ import { reviewTimeline, reviewRows } from '../../../fixtures/timelineReview';
 const seek = vi.fn();
 const play = vi.fn();
 const update = vi.fn();
+const deleteItems = vi.fn();
 const Harness = (): ReactElement => {
   const [selectedIds, onSelectionChange] = useState<string[]>([]);
   const props = useVisualTimelineController({
@@ -32,7 +33,7 @@ const Harness = (): ReactElement => {
     onReviewInstances: play,
     currentTime: 45,
     maxSec: 120,
-    onDelete: vi.fn(),
+    onDelete: deleteItems,
     onUpdateTimeRange: update,
   });
   return <VisualTimelineView {...props} />;
@@ -41,6 +42,7 @@ beforeEach(() => {
   seek.mockClear();
   play.mockClear();
   update.mockClear();
+  deleteItems.mockClear();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -116,7 +118,7 @@ describe('timeline editing and seeking', () => {
       outside.remove();
     }
   });
-  it('keeps keyboard focus in the timeline after selecting row instances from its menu', async () => {
+  it('keeps keyboard focus in the timeline after selecting row instances from its menu', () => {
     const outside = document.createElement('button');
     document.body.append(outside);
     outside.focus();
@@ -127,13 +129,21 @@ describe('timeline editing and seeking', () => {
       fireEvent.click(
         screen.getByRole('menuitem', { name: '行内のインスタンスを選択' }),
       );
-      // A closing menu must not remain a possible keyboard target between
-      // Select, Backspace and Undo, even before the next animation frame.
+      // A real Backspace may arrive before any menu exit animation completes.
       expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
       const timeline = screen.getByRole('region', {
         name: 'タイムライン',
       });
       expect(document.activeElement).toBe(timeline);
+      const chosenIds = Array.from(
+        timeline.querySelectorAll(
+          '[data-timeline-item-id][aria-pressed="true"]',
+        ),
+        (item) => item.getAttribute('data-timeline-item-id'),
+      );
+      expect(chosenIds.length).toBeGreaterThan(0);
+      fireEvent.keyDown(timeline, { key: 'Backspace' });
+      expect(deleteItems).toHaveBeenCalledExactlyOnceWith(chosenIds);
       fireEvent.keyDown(document.activeElement ?? document.body, {
         key: 'a',
         metaKey: true,
