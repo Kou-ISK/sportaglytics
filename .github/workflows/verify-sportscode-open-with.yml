@@ -1,7 +1,7 @@
 name: Verify macOS alternate Sportscode file opener
 on:
   push:
-    branches: [verify/sportscode-finder-pr409]
+    branches: [verify/sportscode-finder-cold-pr409-retry]
 permissions:
   contents: read
 jobs:
@@ -22,8 +22,10 @@ jobs:
       - name: Build isolated unpacked app
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
-          test "$(git rev-parse HEAD^^{tree})" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
+          test "$(git rev-parse HEAD^)" = 38431dd74fca4aa3e31b454692ef40b53ba33418
+          test "$(git rev-parse HEAD^^)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
+          test "$(git rev-parse HEAD^^{tree})" = 38b8066e314871f0293cf07a06e00db4960018c8
+          test "$(git rev-parse HEAD^^^{tree})" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
           test "$(uname -m)" = arm64
           pnpm install --frozen-lockfile
           pnpm run e2e:prepare
@@ -45,4 +47,4 @@ jobs:
           export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)" SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
           export E2E_APP_PATH="$PWD/dist/mac-arm64/SporTagLytics.app/Contents/MacOS/SporTagLytics"
           node scripts/e2e-real-sportscode-window-editable.mjs
-          node scripts/e2e-real-sportscode-native-import.mjs
+          STG_FINDER_COLD_TEST=1 node scripts/e2e-real-sportscode-native-import.mjs

@@ -1,3 +1,4 @@
+import { verifyColdNativeSportscodeOpen } from './macos/verify-sportscode-cold-open.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import { execFileSync } from 'node:child_process';
@@ -313,6 +314,16 @@ try {
   console.log(
     'Native Sportscode import: plays after cold reopen, original bytes unchanged',
   );
+  if (process.env.STG_FINDER_COLD_TEST === '1') {
+    await quit();
+    // Reuse the isolated, onboarded profile. It is stopped before the OS launch.
+    await verifyColdNativeSportscodeOpen(source, profile);
+    assert.deepEqual(await fs.readdir(destination), ['Imported native.stpkg']);
+    assert.deepEqual(
+      await Promise.all(checkedFiles.map((file) => fs.readFile(file))),
+      originalBytes,
+    );
+  }
 } finally {
   try {
     await quit();
