@@ -1,0 +1,61 @@
+name: Verify installed Windows Sportscode file handoff
+on:
+  push:
+    branches: [verify/v0.27.0-windows-vendor-handoff-retry]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  live-file-input:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Verify exact reviewed source and stage the already-tested installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD^) -ne '9bdb9512afba7c7e79c06877f1d95e22ac6fb7ad') { throw 'Wrong source commit' }
+          if ((git rev-parse 'HEAD^^{tree}') -ne '12df2f518547068dbfa044594960e74a94a904c8') { throw 'Wrong source tree' }
+          $expectedPaths = @('.github/workflows/verify-v0270-windows-vendor-handoff.yml', 'scripts/e2e-external-open-real.mjs', 'scripts/e2e-real-sportscode-native-import.mjs', 'scripts/e2e-real-sportscode-window-editable.mjs')
+          if (Compare-Object $expectedPaths @(git diff --name-only HEAD^ HEAD)) { throw 'Verification-only branch unexpectedly changes product code' }
+          $run = gh run view 47970200919 -R Kou-ISK/sportaglytics --json conclusion,headSha | ConvertFrom-Json
+          if ($run.conclusion -ne 'success' -or $run.headSha -ne '9bdb9512afba7c7e79c06877f1d95e22ac6fb7ad') { throw 'Wrong artifact run' }
+          gh run download 47970200919 -R Kou-ISK/sportaglytics -n windows-x64-installer -D (Join-Path $env:RUNNER_TEMP 'candidate')
+          pnpm install --frozen-lockfile
+      - name: Open files with the actual installed process
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'candidate') -Filter '*Setup*x64.exe' -Recurse)
+          if ($files.Count -ne 1) { throw 'Missing or ambiguous Windows installer' }
+          $install = Join-Path $env:RUNNER_TEMP 'SporTagLytics 検証 #50%'
+          Get-FileHash -Algorithm SHA256 $files[0].FullName
+          $process = Start-Process -FilePath $files[0].FullName -ArgumentList @('/S', "/D=$install") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Install failed: $($process.ExitCode)" }
+          $env:E2E_APP_PATH = Join-Path $install 'SporTagLytics.exe'
+          $env:SPORTAGLYTICS_FFMPEG_PATH = Join-Path $install 'resources/media-tools/ffmpeg.exe'
+          $env:SPORTAGLYTICS_FFPROBE_PATH = Join-Path $install 'resources/media-tools/ffprobe.exe'
+          try {
+            node scripts/e2e-real-sportscode-window-editable.mjs
+            node scripts/e2e-real-sportscode-native-import.mjs
+          } finally {
+            $uninstaller = Join-Path $install 'Uninstall SporTagLytics.exe'
+            if (Test-Path $uninstaller) {
+              $removed = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+              if ($removed.ExitCode -ne 0) { throw "Uninstall failed: $($removed.ExitCode)" }
+            }
+          }

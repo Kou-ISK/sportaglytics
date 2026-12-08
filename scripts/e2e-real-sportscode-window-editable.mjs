@@ -1,0 +1,404 @@
+import assert from 'node:assert/strict';
+import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
+import fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fixtureH264Encoder } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
+import { join } from 'node:path';
+import { _electron as electron } from 'playwright';
+import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+
+const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
+const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
+const collisionPath = join(root, 'Existing.stcw');
+const importedPath = join(root, 'Imported.stcw');
+const editedPath = join(root, 'Edited.stcw');
+const externalPath = join(root, 'Opened via OS.stcw');
+const original = Buffer.from(
+  JSON.parse(
+    await fs.readFile(
+      new URL(
+        '../electron/src/testing/native-frame-cases.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  )['appearance-overlap'],
+  'base64',
+);
+await fs.writeFile(originalPath, original);
+await fs.writeFile(collisionPath, 'unrelated content');
+let desktop;
+
+async function until(check, description) {
+  const deadline = Date.now() + 15000;
+  do {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  } while (Date.now() < deadline);
+  throw new Error('Timed out: ' + description);
+}
+try {
+  desktop = await electron.launch(
+    getElectronLaunchOptions(join(root, 'profile')),
+  );
+  const mainPage = await desktop.firstWindow();
+  await mainPage.evaluate(() =>
+    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+  );
+  await mainPage.reload();
+  await mainPage
+    .getByText('新しいパッケージを作成', { exact: true })
+    .waitFor({ timeout: 15000 });
+
+  // Only substitute dialogs; actual native menu, IPC, worker, saving and
+  // renderer reopening belong to the app.
+  await desktop.evaluate(
+    ({ dialog }, paths) => {
+      const state = { open: 0, save: 0, warnings: [] };
+      globalThis.__nativeDraftDialogs = state;
+      dialog.showOpenDialog = async (...args) => {
+        const filter = args.at(-1)?.filters?.[0]?.extensions;
+        if (!filter?.includes('stcw') || !filter?.includes('CWcode2SC'))
+          throw new Error('Code Window Open does not support both formats');
+        const path = state.open++ < 4 ? paths.originalPath : paths.editedPath;
+        return { canceled: false, filePaths: [path] };
+      };
+      dialog.showMessageBox = async (...args) => {
+        const { message } = args.at(-1);
+        state.warnings.push(message);
+        return { response: state.open === 1 ? 0 : 1 };
+      };
+      dialog.showSaveDialog = async () => {
+        const result = [
+          { canceled: true },
+          { filePath: paths.collisionPath },
+          { filePath: paths.importedPath },
+          { filePath: paths.editedPath },
+        ][state.save++];
+        return result;
+      };
+    },
+    { originalPath, collisionPath, importedPath, editedPath },
+  );
+  await until(
+    () =>
+      desktop.evaluate(({ Menu }) =>
+        Boolean(
+          Menu.getApplicationMenu()?.getMenuItemById('open-code-window-file')
+            ?.enabled,
+        ),
+      ),
+    'open menu enabled',
+  );
+  const open = () =>
+    desktop.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        .getMenuItemById('open-code-window-file')
+        .click(),
+    );
+  const dialogs = () => desktop.evaluate(() => globalThis.__nativeDraftDialogs);
+
+  await open(); // confirm cancel
+  await until(
+    async () => (await dialogs()).warnings.length === 1,
+    'confirmation',
+  );
+  assert.equal((await dialogs()).save, 0);
+
+  await open(); // destination cancel
+  await until(async () => (await dialogs()).save === 1, 'save chooser');
+
+  await open(); // collision
+  await until(
+    async () =>
+      (await dialogs()).warnings.includes(
+        '編集用コピーを作成できませんでした。',
+      ),
+    'collision refused',
+  );
+  assert.equal(await fs.readFile(collisionPath, 'utf8'), 'unrelated content');
+  await assert.rejects(fs.access(importedPath), { code: 'ENOENT' });
+
+  // Open a real disposable match before using the detached code window.
+  const match = join(root, 'Synthetic.stpkg');
+  const rel = 'videos/sources/angle-1/01-video.mp4';
+  await fs.mkdir(join(match, 'videos/sources/angle-1'), { recursive: true });
+  await fs.mkdir(join(match, '.metadata'));
+  execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', 'color=c=blue:s=320x180:d=5', '-c:v', fixtureH264Encoder,
+    '-pix_fmt', 'yuv420p', join(match, rel)]);
+  await fs.writeFile(join(match, '.metadata', 'config.json'), JSON.stringify({
+    team1Name: 'Home', team2Name: 'Away', tightViewPath: rel, primaryAngleId: 'angle-1',
+    angles: [{ id: 'angle-1', name: 'Main', sourceKind: 'local', relativePath: rel,
+      clips: [{ id: 'c', sourceKind: 'local', relativePath: rel, gapBeforeSeconds: 0,
+        timelineStartSeconds: 0, durationSeconds: 5 }] }],
+  }));
+  const timelineFile = join(match, 'timeline.json');
+  await fs.writeFile(timelineFile, JSON.stringify({ version: 2, rows: [], instances: [] }));
+  const waitTimeline = desktop.waitForEvent('window', { predicate: async (p) => {
+    await p.waitForLoadState('domcontentloaded');
+    return new URL(p.url()).hash === '#/timeline';
+  }, timeout: 30000 });
+  await desktop.evaluate(({ BrowserWindow }, path) => BrowserWindow.getAllWindows()[0]
+    .webContents.send('open-package-directory', path), match);
+  const timeline = await waitTimeline;
+  await mainPage.waitForFunction(() => {
+    const v = document.querySelector('#video_0_html5_api');
+    return v instanceof HTMLVideoElement && v.duration > 0;
+  }, undefined, { timeout: 30000 });
+
+  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open(); // fresh import
+  const code = await opened;
+  // The source contains two identical names with exactly overlapping rectangles.
+  const bottom = code.locator('[data-code-window-button="native-ref-3"]'),
+    top = code.locator('[data-code-window-button="native-ref-4"]');
+  const assertAppearance = async (page) => {
+    const surface = page.locator('[data-code-window-button="native-ref-3"]');
+    await surface.waitFor({ state: 'visible' });
+    assert.equal(await surface.locator('[data-native-type-marker="diamond"]').count(), 1);
+    assert.deepEqual(await surface.evaluate(async (el) => {
+      const css = getComputedStyle(el);
+      if (!css.backgroundImage.startsWith('url("data:image/png;base64,')) return null;
+      const img = new Image();
+      img.src = css.backgroundImage.slice(5, -2);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, 2, 2).data;
+      return {
+        width: canvas.width, height: canvas.height, fit: css.backgroundSize,
+        topLeft: [...pixels.slice(0, 4)],
+        bottomLeft: [...pixels.slice(8, 12)],
+        bottomRight: [...pixels.slice(12, 16)],
+      };
+    }), {
+      width: 2, height: 2, fit: '100% 100%',
+      topLeft: [240, 32, 5, 255], bottomLeft: [0, 0, 0, 0],
+      bottomRight: [7, 69, 210, 255],
+    });
+    assert.deepEqual(await surface.evaluate((el) => {
+      const css = getComputedStyle(el);
+      const canvas = getComputedStyle(el.parentElement);
+      return {
+        fill: css.backgroundColor, border: css.borderTopWidth, size: css.fontSize,
+        font: css.fontFamily.split(',').map((family) => family.trim().replaceAll('"', '')),
+        alpha: css.opacity,
+        name: el.textContent.trim(), canvas: canvas.backgroundColor,
+      };
+    }), {
+      fill: 'rgba(51, 77, 102, 0.5)', border: '0px', size: '17.5px',
+      font: ['stg-native-48-65-6c-76-65-74-69-63-61', 'Helvetica', 'sans-serif'],
+      alpha: '0.8', name: '', canvas: 'rgb(26, 51, 77)',
+    });
+  };
+  await assertAppearance(code);
+  await bottom.waitFor({ state: 'visible' });
+  assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
+  assert.equal(
+    await bottom.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document
+        .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        ?.closest('[data-code-window-button]')
+        ?.getAttribute('data-code-window-button');
+    }),
+    'native-ref-4',
+  );
+  await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
+  await code.getByRole('option', { name: '1. Same name', exact: true }).click();
+  const name = code.getByRole('textbox', {
+    name: 'ボタン名（自由入力）',
+    exact: true,
+  });
+  assert.equal(await name.inputValue(), 'Same name');
+  const assertSourceTiming = async (window) => {
+    const settings = window.getByRole('region', { name: '取り込んだ録画設定' });
+    await settings.waitFor({ state: 'visible' });
+    assert.deepEqual(await settings.getByRole('definition').allTextContents(), [
+      '3.125 秒',
+      '0 秒',
+      '無効',
+    ]);
+    assert.equal(
+      await settings.getByText(/録画には適用されません/).isVisible(),
+      true,
+    );
+    assert.equal(
+      await settings.locator('input, button, select, textarea').count(),
+      0,
+    );
+  };
+  await assertSourceTiming(code);
+  await name.fill('Edited anchor');
+  await code.getByRole('tab', { name: '配置', exact: true }).click();
+  await code
+    .getByRole('spinbutton', { name: '高さ', exact: true })
+    .fill('9999');
+  assert.equal(
+    await code
+      .getByRole('spinbutton', { name: '高さ', exact: true })
+      .inputValue(),
+    '40',
+  );
+  await code.getByRole('tab', { name: /スクリプト/ }).click();
+  assert.equal(
+    await code
+      .getByRole('textbox', { name: 'ボタンID', exact: true })
+      .inputValue(),
+    'anchor',
+  );
+  await code.keyboard.press('Escape');
+  await code.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).click();
+  await code.getByRole('option', { name: '2. Same name', exact: true }).click();
+  await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
+  await code.getByText('録画名：Same name', { exact: true }).waitFor();
+  await code.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await code.getByRole('button', { name: '録画ボタンとしてコピー…' }).click();
+  const inspector = code.getByRole('dialog', { name: 'ボタン Inspector' });
+  await inspector.getByRole('button', { name: '録画ボタンを追加', exact: true }).click();
+  await inspector.waitFor({ state: 'hidden' });
+  assert.equal(await code.getByRole('dialog').count(), 0, 'no modal can own editor shortcuts');
+  // Dialog focus can return to the imported-button select, where undo/redo
+  // intentionally yield to the focused control. Focus the editor's toolbar.
+  const editMode = code.getByRole('button', { name: '編集', exact: true });
+  await editMode.focus();
+  const allButtons = code.locator('[data-code-window-button]');
+  await until(async () => (await allButtons.count()) === 3, 'copy visible');
+  await code.keyboard.press('ControlOrMeta+z');
+  await until(async () => (await allButtons.count()) === 2, 'undo copied action');
+  await editMode.focus();
+  await code.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+Z' : 'Control+y');
+  await until(async () => (await allButtons.count()) === 3, 'redo copied action');
+  await code.getByRole('button', { name: '別名保存' }).click();
+  await until(
+    async () =>
+      fs.access(editedPath).then(
+        () => true,
+        () => false,
+      ),
+    'save edited draft',
+  );
+
+  const imported = JSON.parse(await fs.readFile(importedPath, 'utf8'));
+  const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
+  assert.equal(imported.version, 4);
+  assert.equal(edited.version, 4);
+  const local = edited.layout.buttons.at(-1);
+  assert.equal(edited.layout.buttons.length, imported.layout.buttons.length + 1);
+  assert.equal(local.type, 'action');
+  assert.equal(local.name, 'Same name');
+  assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
+  for (const key of ['hotkey', 'nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
+    assert.equal(local[key], undefined);
+  assert.deepEqual(edited.layout.buttons[1], imported.layout.buttons[1]);
+  assert.equal(edited.layout.buttons[0].name, 'Edited anchor');
+  assert.equal(edited.layout.buttons[0].id, imported.layout.buttons[0].id);
+  assert.equal(edited.layout.buttons[0].type, 'native');
+  assert.equal(
+    edited.layout.buttons[0].y + edited.layout.buttons[0].height,
+    imported.layout.canvasHeight,
+  );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.frame,
+    imported.layout.buttons[0].nativeOrigin.frame,
+  );
+  assert.equal(
+    edited.layout.buttons[1].scriptSource,
+    '$s = BUTTON NAME "anchor"\nSHOW $s',
+  );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.sourceTiming,
+    imported.layout.buttons[0].nativeOrigin.sourceTiming,
+  );
+  assert.deepEqual(
+    edited.layout.buttons[0].nativeOrigin.appearance,
+    imported.layout.buttons[0].nativeOrigin.appearance,
+  );
+  assert.deepEqual(edited.layout.nativeDraft, imported.layout.nativeDraft);
+  assert.deepEqual(await fs.readFile(originalPath), original);
+
+  await code.close();
+  const reopened = desktop.waitForEvent('window', { timeout: 15000 });
+  await open();
+  const nextCode = await reopened;
+  // The imported title is explicitly hidden. Read back the preserved name
+  // from the inspector, not from a text node that should not be on canvas.
+  await nextCode
+    .getByRole('combobox', { name: '取り込んだボタンを選ぶ' })
+    .click({ timeout: 15000 });
+  await nextCode
+    .getByRole('option', { name: '1. Edited anchor', exact: true })
+    .click();
+  assert.equal(await nextCode.getByRole('textbox', {
+    name: 'ボタン名（自由入力）', exact: true,
+  }).inputValue(), 'Edited anchor');
+  await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
+  await assertSourceTiming(nextCode);
+  await nextCode.keyboard.press('Escape');
+  await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
+  await assertAppearance(nextCode);
+  const record = nextCode.locator('[data-code-window-button="' + local.id + '"]');
+  await record.click();
+  await timeline.bringToFront();
+  await timeline.keyboard.press('Space');
+  await mainPage.waitForFunction(() => {
+    const v = document.querySelector('#video_0_html5_api');
+    return v instanceof HTMLVideoElement && v.currentTime > 0.5;
+  });
+  await timeline.keyboard.press('Space');
+  await record.click();
+  await until(async () => {
+    try {
+      const saved = JSON.parse(await fs.readFile(timelineFile, 'utf8'));
+      return saved.instances.some((i) => i.actionName === 'Same name' && i.endTime > i.startTime);
+    } catch (error) {
+      if (error instanceof SyntaxError) return false;
+      throw error;
+    }
+  }, 'persisted clip from reopened local recording button');
+  await nextCode.close();
+  // The same native archive may only be opened after app-level OS delivery
+  // (or the actual file chooser), not from an unrelated renderer path.
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
+  const beforeExternal = await dialogs();
+  const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
+  await desktop.evaluate(({ dialog }, externalPath) => {
+    dialog.showSaveDialog = async () => ({ filePath: externalPath });
+  }, externalPath);
+  deliverFixtureToRunningApp(originalPath, join(root, 'profile'));
+  await until(
+    () => fs.access(externalPath).then(() => true, () => false),
+    'OS-opened native draft saved to its own file',
+  );
+  await assertAppearance(await openedFromOs);
+  assert.equal((await dialogs()).open, beforeExternal.open);
+  assert.deepEqual((await dialogs()).warnings.slice(beforeExternal.warnings.length),
+    ['Sportscode コードウィンドウを編集用コピーとして開く']);
+  assert.deepEqual(JSON.parse(await fs.readFile(externalPath, 'utf8')), imported);
+  assert.deepEqual(await fs.readFile(originalPath), original);
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
+  console.log(
+    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
+  );
+} finally {
+  await desktop?.close().catch(() => undefined);
+  await fs.rm(root, { recursive: true, force: true });
+}
