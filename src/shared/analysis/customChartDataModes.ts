@@ -1,5 +1,5 @@
 import type { TimelineData } from '../../types/timeline/core';
-import { extractActionFromActionName } from '../../utils/labelExtractors';
+import { resolveAnalysisCode } from '../../utils/labelExtractors';
 import type {
   CustomChartConfig,
   CustomChartData,
@@ -188,7 +188,10 @@ export const buildOutlierData = (
     .slice(0, maxRows);
 
   const data = outliers.map(({ item, duration }, index) => {
-    const action = extractActionFromActionName(item.actionName);
+    const action = resolveAnalysisCode(
+      item.actionName,
+      config.teamNames,
+    ).action;
     const row: Record<string, CustomChartDatumValue> = {
       name: `${index + 1}. ${action} @ ${toTimeLabel(item.startTime)}`,
       value: duration,

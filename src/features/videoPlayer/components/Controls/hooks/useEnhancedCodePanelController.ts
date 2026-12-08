@@ -22,6 +22,7 @@ import {
   replaceTeamPlaceholderAliases,
   type TeamContext,
 } from '../../../../../utils/teamPlaceholder';
+import { classifyActionName } from '../../../../../utils/labelExtractors';
 import { buildEffectiveLinks } from '../effectiveLinks';
 import { useLabelSelections } from './useLabelSelections';
 import {
@@ -508,13 +509,10 @@ export const useEnhancedCodePanelController = ({
         if (button) handleCustomButtonClick(button);
         return;
       }
-      const matchingTeam = teamNames.find((team) =>
-        actionName.startsWith(`${team} `),
+      const { team: matchingTeam, action: baseActionName } = classifyActionName(
+        actionName,
+        teamNames,
       );
-      const baseActionName =
-        matchingTeam && actionName.startsWith(`${matchingTeam} `)
-          ? actionName.slice(matchingTeam.length + 1)
-          : actionName;
       const action =
         activeActions.find((entry) => entry.action === baseActionName) ??
         ({
@@ -530,7 +528,7 @@ export const useEnhancedCodePanelController = ({
       );
 
       handleActionClick(
-        matchingTeam ?? teamName,
+        matchingTeam ?? (teamNames.includes(teamName) ? teamName : ''),
         action,
         actionName,
         configuredButton?.color ?? getButtonColorByName(actionName),

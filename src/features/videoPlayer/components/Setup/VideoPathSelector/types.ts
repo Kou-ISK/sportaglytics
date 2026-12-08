@@ -19,8 +19,6 @@ export interface VideoPathSelectorProps {
 
 export interface WizardFormState {
   packageName: string;
-  team1Name: string;
-  team2Name: string;
 }
 
 export interface AngleSelection {

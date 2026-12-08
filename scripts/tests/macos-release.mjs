@@ -499,7 +499,7 @@ test('source archive rejects filesystem metadata and symlinks without publishing
   }
 });
 
-test('release requires an explicit main dispatch and the reviewed exact version/head/tag', () => {
+test('private candidate and publication require matching RC and exact reviewed main', () => {
   const sha = 'a'.repeat(40);
   const valid = {
     version: '0.17.5',
@@ -507,7 +507,10 @@ test('release requires an explicit main dispatch and the reviewed exact version/
     head: sha,
     expectedHead: sha,
     main: sha,
-    tag: sha,
+    candidateTag: 'v0.17.5-rc.1',
+    candidateHead: sha,
+    stableTag: null,
+    publish: false,
     event: 'workflow_dispatch',
     ref: 'refs/heads/main',
   };
@@ -516,13 +519,25 @@ test('release requires an explicit main dispatch and the reviewed exact version/
     { inputVersion: '0.17.4' },
     { expectedHead: sha.slice(0, 8) },
     { main: 'b'.repeat(40) },
-    { tag: 'c'.repeat(40) },
+    { stableTag: sha },
+    { candidateHead: 'c'.repeat(40) },
+    { candidateTag: 'v0.17.5' },
+    { candidateTag: 'v0.17.4-rc.1' },
+    { candidateTag: 'v0.17.5-rc.01' },
+    { candidateTag: 'v0.17.5-rc.1^{commit}' },
+    { publish: 'true' },
+    { publish: true },
     { head: 'd'.repeat(40) },
     { event: 'push' },
     { ref: 'refs/heads/develop' },
     { version: '0.17.5;echo injection' },
   ])
     assert.throws(() => validateReleaseIdentity({ ...valid, ...change }));
+  const publish = { ...valid, publish: true, stableTag: sha };
+  assert.doesNotThrow(() => validateReleaseIdentity(publish));
+  assert.throws(() => validateReleaseIdentity({ ...publish, stableTag: 'c'.repeat(40) }));
+  assert.throws(() => validateReleaseIdentity({ ...publish, candidateHead: 'c'.repeat(40) }));
+  assert.throws(() => validateReleaseIdentity({ ...publish, candidateTag: undefined }));
 });
 
 test('Mac payload rejects altered ASAR bytes, unexpected models and changed notices', async (t) => {

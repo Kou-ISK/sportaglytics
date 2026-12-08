@@ -31,14 +31,15 @@ interface MatrixFiltersResult {
  */
 export const useMatrixFilters = (
   timeline: TimelineData[],
+  teamNames?: readonly string[],
 ): MatrixFiltersResult => {
   const [filters, setFilters] = useState<MatrixFilterState>(
     createDefaultMatrixFilters(),
   );
 
   const derived = useMemo(
-    () => deriveMatrixFilters(timeline, filters),
-    [timeline, filters],
+    () => deriveMatrixFilters(timeline, filters, teamNames),
+    [timeline, filters, teamNames],
   );
 
   useEffect(() => {

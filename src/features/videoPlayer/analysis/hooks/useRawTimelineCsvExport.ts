@@ -9,6 +9,7 @@ import {
 
 interface UseRawTimelineCsvExportParams {
   timeline: TimelineData[];
+  teamNames: readonly string[];
 }
 
 const buildDefaultFileName = () => {
@@ -18,6 +19,7 @@ const buildDefaultFileName = () => {
 
 export const useRawTimelineCsvExport = ({
   timeline,
+  teamNames,
 }: UseRawTimelineCsvExportParams) => {
   const notification = useNotification();
 
@@ -27,7 +29,7 @@ export const useRawTimelineCsvExport = ({
       return;
     }
 
-    const csv = exportRawAnalysisCsv(timeline);
+    const csv = exportRawAnalysisCsv(timeline, teamNames);
     const result = await saveRawTimelineCsv(
       buildDefaultFileName(),
       [{ name: 'CSV (Raw)', extensions: ['csv'] }],
@@ -47,7 +49,7 @@ export const useRawTimelineCsvExport = ({
         ? 'Raw CSVエクスポート機能が利用できません。'
         : 'Raw CSV保存に失敗しました。',
     );
-  }, [notification, timeline]);
+  }, [notification, teamNames, timeline]);
 
   useEffect(() => {
     return subscribeRawTimelineCsvExportRequest(() => {

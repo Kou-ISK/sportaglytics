@@ -98,6 +98,7 @@ describe('useAnalysisWindowController', () => {
 
     expect(hookMocks.useRawTimelineCsvExport).toHaveBeenCalledWith({
       timeline: [],
+      teamNames: [],
     });
 
     act(() => {

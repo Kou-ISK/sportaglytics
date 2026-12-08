@@ -306,8 +306,6 @@ const commitSportscodeCopy = async (
         },
       ],
       {
-        team1Name: 'Team 1',
-        team2Name: 'Team 2',
         actionList: request.document.rows.map((row) => row.name),
         sportscodeImport: request.provenance,
       },

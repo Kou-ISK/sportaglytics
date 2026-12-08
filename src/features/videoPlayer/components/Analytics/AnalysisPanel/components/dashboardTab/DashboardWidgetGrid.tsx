@@ -105,6 +105,7 @@ export const DashboardWidgetGrid = ({
           baseFilters: dashboardFilters,
           widgetFilters: widget.widgetFilters,
           teamRoleMap,
+          teamNames: [teamContext.team1Name, teamContext.team2Name],
           timeBucketSec: widget.timeBucketSec,
           histogramBinSec: widget.histogramBinSec,
           rollingWindow: widget.rollingWindow,

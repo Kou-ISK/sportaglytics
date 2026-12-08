@@ -1,3 +1,4 @@
+import { classifyActionName } from '../../../../../utils/labelExtractors';
 import { useCallback } from 'react';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import type { EffectiveLink } from '../effectiveLinks';
@@ -129,7 +130,8 @@ export const useLabelButtonInteractions = ({
         setActiveRecordings((prev) => ({
           ...prev,
           [targetActionName]: {
-            teamName: teamNames[0] || 'Team',
+            teamName:
+              classifyActionName(targetActionName, teamNames).team ?? '',
             startTime: time,
             leadTimeSeconds: 0,
             lagTimeSeconds: 0,

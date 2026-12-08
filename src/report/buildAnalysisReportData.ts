@@ -1,3 +1,4 @@
+import { getTimelineTeamOrder } from '../utils/teamOrder';
 import type { MatrixAxisConfig } from '../types/analysis/matrix';
 import type {
   AnalysisDashboard,
@@ -10,7 +11,6 @@ import {
   type CustomChartDatumValue,
 } from '../shared/analysis/customChartData';
 import { extractUniqueGroups } from '../utils/labelExtractors';
-import { getTimelineTeamOrder } from '../utils/teamOrder';
 import { replaceTeamPlaceholders } from '../utils/teamPlaceholder';
 import { createMomentumDataFactory } from '../shared/analysis/momentum';
 import { buildHierarchicalMatrix } from '../utils/matrixBuilder';
@@ -104,6 +104,7 @@ const toWidgetReport = (
     baseFilters,
     widgetFilters: widget.widgetFilters,
     teamRoleMap,
+    teamNames: [teamContext.team1Name, teamContext.team2Name],
     timeBucketSec: widget.timeBucketSec,
     histogramBinSec: widget.histogramBinSec,
     rollingWindow: widget.rollingWindow,
@@ -167,13 +168,12 @@ export const buildAnalysisReportData = (
 ): AnalysisReportData => {
   const activeDashboard = resolveActiveDashboard(ctx.analysisDashboard);
 
-  const orderedTeams = getTimelineTeamOrder(ctx.timeline).filter(Boolean);
-  const resolvedTeams =
-    orderedTeams.length > 0
-      ? orderedTeams
-      : ctx.resolvedTeamNames.filter(Boolean);
-  const team1Name = resolvedTeams[0] || 'Team1';
-  const team2Name = resolvedTeams[1] || 'Team2';
+  const resolvedTeams = getTimelineTeamOrder(
+    ctx.timeline,
+    ctx.resolvedTeamNames,
+  );
+  const team1Name = resolvedTeams[0] || '';
+  const team2Name = resolvedTeams[1] || '';
   const teamRoleMap = { team1: team1Name, team2: team2Name };
   const teamContext = { team1Name, team2Name };
 
@@ -222,11 +222,13 @@ export const buildAnalysisReportData = (
   const matrixDerived = deriveMatrixFilters(
     ctx.timeline,
     ctx.currentMatrixFilters,
+    resolvedTeams,
   );
   const matrix = buildHierarchicalMatrix(
     matrixDerived.filteredTimeline,
     ctx.currentMatrixAxes.row,
     ctx.currentMatrixAxes.column,
+    resolvedTeams,
   );
 
   const values = matrix.matrix.map((row) => row.map((cell) => cell.count));
@@ -239,6 +241,7 @@ export const buildAnalysisReportData = (
     rowAxis: ctx.currentMatrixAxes.row,
     columnAxis: ctx.currentMatrixAxes.column,
     filters: ctx.currentMatrixFilters,
+    teamNames: resolvedTeams,
     maxTables: 10,
     maxRows: 12,
     maxColumns: 12,
