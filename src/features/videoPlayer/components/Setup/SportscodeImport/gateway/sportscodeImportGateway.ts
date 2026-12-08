@@ -18,7 +18,7 @@ export const pickSportscodeBundle = (
 export const selectSportscodeXml =
   async (): Promise<SportscodeXmlSource | null> => {
     const file = await api().openFileDialog([
-      { name: 'Sportscode XML edit list', extensions: ['xml'] },
+      { name: 'Sportscode XML / TLCodes', extensions: ['xml', 'tlcodes'] },
     ]);
     return file ? api().readSportscodeXml(file) : null;
   };

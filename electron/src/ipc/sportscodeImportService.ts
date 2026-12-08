@@ -15,6 +15,8 @@ import { isPlainObject } from './ipcPayloadGuards';
 import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
+import { stripSportscodeLegacyTimelineProlog } from '../../../src/shared/timeline/sportscodeLegacyEnvelope';
 
 const MAX_XML_BYTES = 16 * 1024 * 1024;
 const text = (value: unknown): value is string =>
@@ -46,6 +48,21 @@ export const isSportscodeImportRequest = (
     )
   )
     return false;
+  const isLegacy = /\.tlcodes$/i.test(value.xmlPath);
+  const recorded = value.legacyTimelineDurationSeconds;
+  if (
+    isLegacy
+      ? !path.isAbsolute(value.xmlPath) ||
+        !path.isAbsolute(value.videoPath) ||
+        value.offsetSeconds !== 0 ||
+        value.sessionStart !== null ||
+        typeof recorded !== 'number' ||
+        !Number.isFinite(recorded) ||
+        recorded <= 0 ||
+        recorded > 86400
+      : recorded !== undefined
+  )
+    return false;
   try {
     validateTimelineDocumentData(value.document);
   } catch {
@@ -68,7 +85,12 @@ export const isSportscodeImportRequest = (
       (item: unknown) =>
         isPlainObject(item) &&
         typeof item.memo === 'string' &&
-        rowNames.has(item.actionName),
+        rowNames.has(item.actionName) &&
+        (!isLegacy ||
+          (typeof recorded === 'number' &&
+            Number(item.endTime) <= recorded &&
+            Array.isArray(item.labels) &&
+            item.labels.length === 0)),
     ) && Buffer.byteLength(JSON.stringify(value.document)) <= MAX_XML_BYTES
   );
 };
@@ -76,23 +98,30 @@ export const isSportscodeImportRequest = (
 export const readSportscodeXmlSource = async (
   xmlPath: string,
 ): Promise<SportscodeXmlSource> => {
-  if (!/\.xml$/i.test(xmlPath))
+  const legacy = /\.tlcodes$/i.test(xmlPath);
+  if (!legacy && !/\.xml$/i.test(xmlPath))
     throw new Error('Sportscodeから書き出した.xmlを選択してください。');
+  if (legacy && !path.isAbsolute(xmlPath))
+    throw new Error(
+      '旧Sportscodeタイムラインをファイル選択から指定してください。',
+    );
   const stat = await fs.lstat(xmlPath);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_XML_BYTES)
     throw new Error(
-      'XMLはシンボリックリンクでない16MiB以下のファイルを選択してください。',
+      'XMLまたは.TLCodesはシンボリックリンクでない16MiB以下のファイルを選択してください。',
     );
-  const bytes = await fs.readFile(xmlPath);
-  if (bytes.length > MAX_XML_BYTES)
-    throw new Error('XMLは16MiB以下にしてください。');
-  const content = bytes.toString('utf8');
+  const bytes = await readBoundedSportscodeMetadata(xmlPath, MAX_XML_BYTES);
+  const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const content = legacy
+    ? stripSportscodeLegacyTimelineProlog(decoded)
+    : decoded;
   if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
     throw new Error('外部参照や実体宣言を含むXMLには対応していません。');
   return {
     path: xmlPath,
     text: content,
     sha256: createHash('sha256').update(bytes).digest('hex'),
+    ...(legacy ? { format: 'legacy-tlcodes' as const } : {}),
   };
 };
 
@@ -152,15 +181,25 @@ export const importSportscodePackage = async (
         file: request.videoPath,
       },
     ],
-    provenance: {
-      format: 'xml-edit-list',
-      xmlName: path.basename(request.xmlPath),
-      xmlSha256: xml.sha256,
-      videoName: path.basename(request.videoPath),
-      offsetSeconds: request.offsetSeconds,
-      sessionStart: request.sessionStart,
-      warnings: request.warnings,
-    },
+    provenance:
+      xml.format === 'legacy-tlcodes'
+        ? {
+            format: 'legacy-tlcodes',
+            timelineName: path.basename(request.xmlPath),
+            timelineSha256: xml.sha256,
+            videoName: path.basename(request.videoPath),
+            reportedDurationSeconds: request.legacyTimelineDurationSeconds,
+            warnings: request.warnings,
+          }
+        : {
+            format: 'xml-edit-list',
+            xmlName: path.basename(request.xmlPath),
+            xmlSha256: xml.sha256,
+            videoName: path.basename(request.videoPath),
+            offsetSeconds: request.offsetSeconds,
+            sessionStart: request.sessionStart,
+            warnings: request.warnings,
+          },
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
   });
@@ -277,6 +316,7 @@ interface SportscodeCopyInput {
   directory: string;
   packageName: string;
   sourcePath: string;
+  legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
   provenance: Record<string, unknown>;
   sourceIsUnchanged: () => Promise<boolean>;
@@ -363,6 +403,16 @@ const commitSportscodeCopy = async (
     )
       throw new Error(
         '映像の長さを確認できないか、場面の時刻がいずれかの映像の長さを超えています。',
+      );
+    const primaryDuration = result.angles[0]?.clips[0]?.durationSeconds;
+    if (
+      request.legacyTimelineDurationSeconds !== undefined &&
+      (primaryDuration === undefined ||
+        Math.abs(primaryDuration - request.legacyTimelineDurationSeconds) >
+          0.125)
+    )
+      throw new Error(
+        '選択した映像の長さが旧タイムラインの記録と異なります。元映像を選び直してください。',
       );
     await writeTextFileAtomically(
       result.timelinePath,

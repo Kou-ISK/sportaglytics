@@ -130,10 +130,12 @@ try {
     { sources, xmlPath, videoPath, destination },
   );
   await main
-    .getByRole('button', { name: 'Sportscode XMLから作成', exact: true })
+    .getByRole('button', { name: 'Sportscodeデータから作成', exact: true })
     .click();
   const dialog = main.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'XMLを選択', exact: true }).click();
+  await dialog
+    .getByRole('button', { name: 'XMLまたはTLCodesを選択', exact: true })
+    .click();
   await dialog.getByText('3行 / 2場面', { exact: false }).waitFor();
   await dialog
     .getByRole('button', { name: '対応する映像を選択', exact: true })
@@ -240,7 +242,7 @@ try {
   );
   const calls = await app.evaluate(() => globalThis.importDialogCalls);
   assert.deepEqual(calls[0].properties, ['openFile']);
-  assert.deepEqual(calls[0].filters[0].extensions, ['xml']);
+  assert.deepEqual(calls[0].filters[0].extensions, ['xml', 'tlcodes']);
   assert.deepEqual(calls[1].filters[0].extensions, [
     'mov',
     'mp4',
@@ -348,6 +350,190 @@ try {
   await screenshot(reopenedTimeline, 'reopened-label-groups');
   console.log(
     'Sportscode XML: explicit video, preserved groups/notes/colors/decimal times, cancelled picker, rejected out-of-range times, separate validated project; native picker options verified through adapter',
+  );
+  const legacyFile = path.join(root, 'Legacy.TLCodes');
+  const legacyText = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>application version</key><integer>11002034</integer>
+<key>unique_ID_timeline</key><string>vision-timeline</string>
+<key>movie_duration_seconds</key><real>20</real>
+<key>controls</key><dict><key>movie_time_seconds_offset</key><real>0</real></dict>
+<key>path__linked_movie_path</key><string>/offline/ignored.mp4</string>
+<key>drawing</key><data>YWJjZA==</data>
+<key>rows</key><array>
+  <dict><key>unique_ID</key><string>legacy-row</string><key>row_name</key><string>旧AT</string>
+    <key>color</key><dict><key>red</key><integer>65535</integer><key>green</key><integer>32768</integer><key>blue</key><integer>0</integer></dict>
+    <key>instances</key><array><dict>
+      <key>unique_ID</key><string>legacy-clip</string>
+      <key>start_time</key><real>1.25</real><key>end_time</key><real>2.5</real>
+      <key>labels</key><array/>
+      <key>instance_note</key><string>試合 &amp; メモ&#10;次の局面</string>
+    </dict></array>
+  </dict>
+</array></dict></plist>`;
+  const matching = path.join(offline, path.relative(sources, videoPath));
+  const wrongLength = path.join(root, 'Wrong length.mp4');
+  await fs.writeFile(legacyFile, legacyText);
+  execFileSync(ffmpegPath, [
+    '-v',
+    'error',
+    '-i',
+    matching,
+    '-t',
+    '3',
+    '-c',
+    'copy',
+    '-y',
+    wrongLength,
+  ]);
+  const profile = path.join(root, 'legacy-profile');
+  const legacyTarget = path.join(destination, 'Legacy.stpkg');
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  });
+  await app.close();
+  app = undefined;
+  app = await electron.launch({
+    ...getElectronLaunchOptions(profile),
+    timeout: 60000,
+  });
+  const legacyMain = await app.firstWindow();
+  await legacyMain.evaluate(() =>
+    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+  );
+  await legacyMain.reload();
+  await app.evaluate(
+    ({ dialog }, options) => {
+      const files = [...options];
+      dialog.showOpenDialog = async () => {
+        const picked = files.shift();
+        return { canceled: !picked, filePaths: picked ? [picked] : [] };
+      };
+    },
+    [legacyFile, wrongLength, destination, matching, destination],
+  );
+  await legacyMain
+    .getByRole('button', { name: 'Sportscodeデータから作成', exact: true })
+    .click();
+  const legacyDialog = legacyMain.getByRole('dialog');
+  await legacyDialog
+    .getByRole('button', { name: 'XMLまたはTLCodesを選択', exact: true })
+    .click();
+  await legacyDialog.getByText('1行 / 1場面', { exact: false }).waitFor();
+  await legacyDialog.getByText('映像未選択', { exact: true }).waitFor();
+  assert.equal(
+    await legacyDialog
+      .getByRole('spinbutton', { name: 'XML時刻に加える秒数' })
+      .count(),
+    0,
+  );
+  await legacyDialog.getByText('元映像の記録尺: 20.00秒').waitFor();
+  const chooseMovie = legacyDialog.getByRole('button', {
+    name: '対応する映像を選択',
+    exact: true,
+  });
+  const legacyConfirm = legacyDialog.getByRole('checkbox');
+  const saveLegacy = legacyDialog.getByRole('button', {
+    name: '保存先を選んで作成',
+    exact: true,
+  });
+  await chooseMovie.click();
+  await legacyDialog.getByText(path.basename(wrongLength), { exact: true }).waitFor();
+  assert.equal(await legacyConfirm.isChecked(), false);
+  await legacyConfirm.check();
+  await saveLegacy.click();
+  await legacyDialog
+    .getByText('旧タイムラインの記録と異なります', { exact: false })
+    .waitFor();
+  assert.ok(!(await fs.readdir(destination)).includes('Legacy.stpkg'));
+  await chooseMovie.click();
+  await legacyDialog.getByText(path.basename(matching), { exact: true }).waitFor();
+  assert.equal(await legacyConfirm.isChecked(), false);
+  await legacyConfirm.check();
+  await saveLegacy.click();
+  await legacyDialog.waitFor({ state: 'hidden' });
+  await legacyMain.waitForFunction(
+    () => document.querySelector('video')?.readyState >= 2,
+  );
+  const legacyDocument = JSON.parse(
+    await fs.readFile(path.join(legacyTarget, 'timeline.json'), 'utf8'),
+  );
+  assert.deepEqual(legacyDocument, {
+    version: 2,
+    rows: [{ id: 'legacy-row', name: '旧AT', color: '#ff8000' }],
+    instances: [
+      {
+        id: 'legacy-clip',
+        actionName: '旧AT',
+        startTime: 1.25,
+        endTime: 2.5,
+        memo: '試合 & メモ\n次の局面',
+        labels: [],
+      },
+    ],
+  });
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  });
+  await app.close();
+  app = undefined;
+  app = await electron.launch({
+    ...getElectronLaunchOptions(profile, [legacyTarget]),
+    timeout: 60000,
+  });
+  const legacyReopened = await app.firstWindow();
+  await legacyReopened.waitForFunction(
+    () => document.querySelector('video')?.readyState >= 2,
+  );
+  const review = await waitForTimeline();
+  await review.getByRole('button', { name: '旧AT 行', exact: true }).waitFor();
+  const readLegacyMedia = () =>
+    legacyReopened.locator('#video_0 video').evaluate((video) => ({
+      time: video.currentTime,
+      duration: video.duration,
+      decoded: video.videoWidth,
+      paused: video.paused,
+      ready: video.readyState,
+      error: video.error?.code ?? null,
+      focused: document.hasFocus(),
+    }));
+  const initialLegacyMedia = await readLegacyMedia();
+  assert.ok(initialLegacyMedia.decoded > 0);
+  await legacyReopened.bringToFront();
+  try {
+    if (initialLegacyMedia.paused)
+      await legacyReopened
+        .getByRole('button', { name: '再生', exact: true })
+        .click({ timeout: 10000 });
+    await legacyReopened.waitForFunction(
+      (start) => {
+        const video = document.querySelector('#video_0 video');
+        return video && !video.paused && video.currentTime > start + 0.2;
+      },
+      initialLegacyMedia.time,
+      { timeout: 10000 },
+    );
+  } catch (cause) {
+    throw new Error(
+      'Reopened TLCodes video did not play: ' +
+        JSON.stringify({
+          before: initialLegacyMedia,
+          after: await readLegacyMedia().catch(() => null),
+        }),
+      { cause },
+    );
+  }
+  assert.equal(await fs.readFile(legacyFile, 'utf8'), legacyText);
+  assert.deepEqual(await fs.readFile(matching), originalVideo);
+  assert.deepEqual(
+    JSON.parse(
+      await fs.readFile(path.join(legacyTarget, 'timeline.json'), 'utf8'),
+    ),
+    legacyDocument,
+  );
+  console.log(
+    'Sportscode TLCodes: rejected mismatched movie, copied exact rows/notes/times, reopened with decoded playback and unchanged originals',
   );
 } finally {
   if (app) {

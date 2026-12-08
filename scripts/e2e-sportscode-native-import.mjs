@@ -249,7 +249,9 @@ try {
     .waitFor({ timeout: 15000 });
   await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
   assert.equal(
-    await dialog.getByRole('button', { name: 'XMLを選択' }).count(),
+    await dialog
+      .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
+      .count(),
     0,
   );
   await dialog
