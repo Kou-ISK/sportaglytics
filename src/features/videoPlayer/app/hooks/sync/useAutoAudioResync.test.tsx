@@ -92,3 +92,29 @@ it('can analyze a second angle added to the same open package', async () => {
     hook.unmount();
   }
 });
+
+it('updates confidence without reseeking when audio confirms the exact existing placement', async () => {
+  const setSyncData = vi.fn();
+  const forceUpdateVideoPlayers = vi.fn(async () => {});
+  const onSyncInfo = vi.fn();
+  vi.mocked(runAudioSyncAnalysis).mockResolvedValueOnce(result);
+  const hook = renderHook(() => useAutoAudioResync({
+    videoList: paths,
+    metaDataConfigFilePath: 'same/.metadata/config.json',
+    syncData: {
+      syncOffset: 1.25, angleOffsets: [0, 1.25, -0.5],
+      isAnalyzed: true, confidenceScore: 0.7,
+    },
+    setSyncData, forceUpdateVideoPlayers, onSyncInfo,
+  }));
+  try {
+    await act(() => hook.result.current.resyncAudio());
+    expect(setSyncData.mock.lastCall?.[0]).toMatchObject({
+      isAnalyzed: true, confidenceScore: 0.98, angleOffsets: [0, 1.25, -0.5],
+    });
+    expect(forceUpdateVideoPlayers).not.toHaveBeenCalled();
+    expect(onSyncInfo).toHaveBeenLastCalledWith('音声同期完了');
+  } finally {
+    hook.unmount();
+  }
+});

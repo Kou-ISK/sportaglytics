@@ -159,10 +159,16 @@ export const useAutoAudioResync = ({
         isAnalyzed: true,
         confidenceScore: result.confidence,
       };
+      // Re-analysis can confirm a previously stored alignment. Re-seeking both
+      // decoders in that case makes the playback clock hold with no benefit.
+      const samePlacement = syncData?.isAnalyzed === true &&
+        newSyncData.angleOffsets?.every((next, index) =>
+          next === (index === 0 ? 0 : (syncData.angleOffsets?.[index] ?? syncData.syncOffset))
+        );
       ownWrite.current = newSyncData;
       setSyncData(newSyncData);
-      notifyInfo('音声同期完了');
-      await forceUpdateVideoPlayers(newSyncData, isCurrent);
+      if (!samePlacement) await forceUpdateVideoPlayers(newSyncData, isCurrent);
+      if (isCurrent()) notifyInfo('音声同期完了');
     } catch (error) {
       if (!isCurrent()) return;
       console.error('音声同期エラー:', error);

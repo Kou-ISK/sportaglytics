@@ -121,7 +121,7 @@ async function createFromWizard(app, page) {
 async function watchTransportEvents(page) {
   await page.evaluate(() => {
     window.__syncTransportEvents = [];
-    for (const event of ["play", "pause"]) {
+    for (const event of ["play", "pause", "seeking"]) {
       document.addEventListener(event, ({ target }) => {
         if (target instanceof HTMLVideoElement)
           window.__syncTransportEvents.push(event);
@@ -396,9 +396,18 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
   }, undefined, { timeout: 15000 });
+  const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
   const reopened = await analyze(app, page);
+  assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
+  await page.waitForFunction(start => {
+    const a = document.querySelector("#video_0 video");
+    const b = document.querySelector("#video_1 video");
+    return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
+  }, playingAt, { timeout: 10000 });
   await assertTransport(page, true);
+  assert.deepEqual(await page.evaluate(() => window.__syncTransportEvents), [],
+    "confirming the same placement must not restart or seek either decoder");
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   console.log(
