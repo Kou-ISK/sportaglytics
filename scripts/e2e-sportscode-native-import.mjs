@@ -186,10 +186,14 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   await main.reload();
-  const useInstalledWindowsHandoff = process.platform === 'win32' &&
+  const useInstalledWindowsHandoff =
+    process.platform === 'win32' &&
     process.env.E2E_WINDOWS_REAL_HANDOFF === '1';
   await app.evaluate(
-    ({ dialog, app: nativeApp }, { source, destination, useInstalledWindowsHandoff }) => {
+    (
+      { dialog, app: nativeApp },
+      { source, destination, useInstalledWindowsHandoff },
+    ) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
         filePaths: [destination],
@@ -213,7 +217,9 @@ try {
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
   assert.equal(
-    await dialog.getByRole('button', { name: 'XMLを選択' }).count(),
+    await dialog
+      .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
+      .count(),
     0,
   );
   await dialog

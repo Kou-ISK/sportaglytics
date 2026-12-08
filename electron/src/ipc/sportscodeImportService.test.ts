@@ -365,3 +365,70 @@ it('rejects nonzero offsets, destinations inside the original and source changes
   expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
   await expect(fs.stat(timeline)).resolves.toBeDefined();
 });
+
+const legacyFixture = async (): Promise<SportscodeImportRequest> => {
+  const request = await fixture();
+  request.xmlPath = path.join(request.directory, 'legacy.TLCodes');
+  await fs.writeFile(
+    request.xmlPath,
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+      '<plist version="1.0"><dict><key>movie_duration_seconds</key><real>60.0</real></dict></plist>',
+  );
+  request.xmlSha256 = (await readSportscodeXmlSource(request.xmlPath)).sha256;
+  request.legacyTimelineDurationSeconds = 60;
+  request.document.instances[0].labels = [];
+  return request;
+};
+it('recognizes legacy plist without resolving the declaration; verifies duration and preserves the source', async () => {
+  const request = await legacyFixture();
+  const original = await fs.readFile(request.xmlPath);
+  const source = await readSportscodeXmlSource(request.xmlPath);
+  expect(source.format).toBe('legacy-tlcodes');
+  expect(source.text).not.toContain('DOCTYPE');
+  expect(source.sha256).toBe(request.xmlSha256);
+  const result = await importSportscodePackage(request);
+  expect(JSON.parse(await fs.readFile(result.timelinePath, 'utf8'))).toEqual(
+    request.document,
+  );
+  expect(await fs.readFile(request.xmlPath)).toEqual(original);
+  const args = vi.mocked(createPackage).mock.calls[0];
+  expect(args[3]).toMatchObject({
+    sportscodeImport: {
+      format: 'legacy-tlcodes',
+      timelineName: 'legacy.TLCodes',
+      reportedDurationSeconds: 60,
+      timelineSha256: source.sha256,
+    },
+  });
+});
+it('prevents wrong-length footage, unsupported correction and arbitrary header content', async () => {
+  const request = await legacyFixture();
+  expect(isSportscodeImportRequest({ ...request, offsetSeconds: 1 })).toBe(
+    false,
+  );
+  expect(
+    isSportscodeImportRequest({
+      ...request,
+      legacyTimelineDurationSeconds: undefined,
+    }),
+  ).toBe(false);
+  await expect(
+    importSportscodePackage({
+      ...request,
+      legacyTimelineDurationSeconds: 61,
+    }),
+  ).rejects.toThrow('旧タイムラインの記録');
+  expect(
+    (await fs.readdir(request.directory)).filter(
+      (p) => p.endsWith('.stpkg') || p.startsWith('.sportaglytics-import-'),
+    ),
+  ).toEqual([]);
+  await fs.writeFile(
+    request.xmlPath,
+    '<!DOCTYPE plist SYSTEM "https://example.invalid/"><plist version="1.0"><dict/></plist>',
+  );
+  await expect(readSportscodeXmlSource(request.xmlPath)).rejects.toThrow(
+    '未対応のXML宣言',
+  );
+});

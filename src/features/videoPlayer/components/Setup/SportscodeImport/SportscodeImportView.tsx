@@ -24,6 +24,8 @@ export interface SportscodeImportViewProps {
   videoName: string;
   name: string;
   offset: string;
+  legacyTimeline?: boolean;
+  legacyDuration?: number;
   confirmed: boolean;
   preview: ParsedSportscodeXml | null;
   native?: NativeSportscodeSelection | null;
@@ -50,14 +52,14 @@ export const SportscodeImportView = (
     <DialogTitle id="sportscode-import-title">
       {props.native
         ? 'Sportscodeパッケージから新しいプロジェクト'
-        : 'Sportscode XMLから新しいプロジェクト'}
+        : 'Sportscodeのタイムラインから新しいプロジェクト'}
     </DialogTitle>
     <DialogContent>
       <Stack spacing={1.5} sx={{ pt: 1.5 }}>
         <Typography variant="body2">
           {props.native
             ? 'パッケージ内の映像とタイムラインを新しい.stpkgにコピーします。元ファイルは変更しません。'
-            : '単一映像の.SCVideo、または.scpkgと書き出したXMLを取り込めます。映像とタイムラインは新しい.stpkgに保存します。'}
+            : 'Sportscodeパッケージ、またはタイムラインファイル（.xml / .TLCodes）を新しい.stpkgにコピーします。元ファイルは変更しません。'}
         </Typography>
         <Button
           variant="outlined"
@@ -73,10 +75,10 @@ export const SportscodeImportView = (
               disabled={props.busy}
               onClick={props.onSelectXml}
             >
-              XMLを選択
+              XMLまたはTLCodesを選択
             </Button>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-              {props.xmlName || 'XML未選択'}
+              {props.xmlName || 'タイムライン未選択'}
             </Typography>
             <Button
               variant="outlined"
@@ -97,7 +99,7 @@ export const SportscodeImportView = (
           disabled={props.busy}
           onChange={(event) => props.onNameChange(event.target.value)}
         />
-        {!props.native && (
+        {!props.native && !props.legacyTimeline && (
           <TextField
             size="small"
             label="XML時刻に加える秒数"
@@ -108,6 +110,11 @@ export const SportscodeImportView = (
             helperText="同じ開始位置なら0。開始日時や前後半を推測して補正しません。"
             slotProps={{ htmlInput: { step: 'any' } }}
           />
+        )}
+        {props.legacyDuration !== undefined && (
+          <Typography variant="body2">
+            元映像の記録尺: {props.legacyDuration.toFixed(2)}秒
+          </Typography>
         )}
         {props.native && (
           <Typography role="status" variant="body2">
@@ -151,7 +158,9 @@ export const SportscodeImportView = (
               ? '音声が再生される可能性を確認しました'
               : props.native
                 ? 'コピーする映像とタイムラインを確認しました'
-                : '選んだ映像と秒数補正、読み込めない項目を確認しました'
+                : props.legacyTimeline
+                  ? '対応する元映像と読み込めない項目を確認しました'
+                  : '選んだ映像と秒数補正、読み込めない項目を確認しました'
           }
         />
         {props.busy && (
