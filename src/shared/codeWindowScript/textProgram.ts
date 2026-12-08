@@ -9,7 +9,10 @@ type Atom =
 type Statement = {
   line: number;
   value: Atom[];
-} & ({ kind: 'assign'; name: string } | { kind: 'rename' | 'show' });
+} & (
+  | { kind: 'assign'; name: string }
+  | { kind: 'rename' | 'renameGroup' | 'show' }
+);
 
 export type ScriptResult<T> =
   | { ok: true; value: T }
@@ -93,6 +96,10 @@ export const compileCodeWindowTextProgram = (
     )
       return failure(line, 'unsupported');
     let cursor = 0;
+    const command = rest[0];
+    const renameGroup =
+      name === 'rename' && command?.kind === 'word' && command.text === 'group';
+    if (renameGroup) cursor++;
     if (assignment?.toUpperCase() === 'THIS_BUTTON')
       return failure(line, 'unsupported');
     if (assignment !== undefined && rest[cursor++]?.kind !== '=')
@@ -130,7 +137,11 @@ export const compileCodeWindowTextProgram = (
     if (assignment !== undefined)
       statements.push({ kind: 'assign', line, value, name: assignment });
     else if (name === 'rename' || name === 'show')
-      statements.push({ kind: name, line, value });
+      statements.push({
+        kind: renameGroup ? 'renameGroup' : name,
+        line,
+        value,
+      });
   }
   return { ok: true, value: statements };
 };
@@ -142,6 +153,7 @@ export interface ScriptButtonName {
 
 export interface ScriptTextEffects {
   rename?: string;
+  renameGroup?: string;
   show?: string;
 }
 
