@@ -27,6 +27,18 @@
 
 1.0.0以降は、公開した互換契約に対し、後方互換の修正はパッチ、後方互換の追加や非推奨化はマイナー、後方互換のない変更はメジャーを進めます。メジャーではマイナーとパッチを、マイナーではパッチを0へ戻します。
 
+## 0.30.0 の通常ルート準備（未配布）
+
+基準は公開済み v0.27.0。develop の [多角度コピー #413](https://github.com/Kou-ISK/sportaglytics/pull/413)、[旧 TLCodes #416](https://github.com/Kou-ISK/sportaglytics/pull/416)、[複数タイムラインの選択 #417](https://github.com/Kou-ISK/sportaglytics/pull/417) は対応する入力を増やすため、独立したマイナー版として扱います。既存の v0.29.0-rc.4 は従来のソースを指します。モデル選定 lock は 0.30.0 の空 catalog を参照し、追加 event pack を含めません。Paint の EfficientDet-Lite2 と WASM は従来どおり実配布物で照合します。
+
+develop への準備 PR で品質・macOS・Windows CI を確認し、次に develop → main の差分と実マージ結果をレビューします。新候補の署名済み arm64 DMG で v0.27.0 からの隔離更新、既存文書の再保存・再起動、チーム設定あり／なし、音声同期、プレイリスト MP4 の行名、アプリ内の純正取込と原本保持を確認します。両 DMG の同梱物と Info.plist を照合し、隔離 Mac で既定の開き先が維持されることを検査します。Windows を公開対象とする場合は、同じソース・run からのインストーラ受入とハッシュ照合が必要です。
+
+### ライブ録画中の waiting の切り分け
+
+[署名済み RC4](https://github.com/Kou-ISK/sportaglytics/actions/runs/48156492864) は arm64 DMG で非シークの waiting が1件発生し、保留です。[非配布の Mac 比較](https://github.com/Kou-ISK/sportaglytics/actions/runs/48185128692/job/147898029179) は同じ RC4 製品ソース・FFmpeg で、未梱包は25.283秒、未署名パッケージは25.245秒再生し、両方とも waiting 0件、デコーダ再生成0回でした。#419 が扱う副アングルのローカルファイル補正と、このライブ MediaSource の停止を結び付ける根拠は得られていません。
+
+次の署名候補では合成入力、各ツールのハッシュ、初期バッファ、ウィンドウを隠す操作、25秒の観測区間を揃えます。`e2e-live-capture.mjs` の waiting 時刻・seeking・buffered 範囲、500ms ごとの入力別 segmentCount／recordedSeconds、availableEnd、videoTime／readyState を比較します。入力の伸びが止まったか、入力が進んでも映像のバッファ末尾が伸びなかったか、時刻補正が先行したかを同じ時計で調べ、どの境界で遅延したかを特定します。合格条件はパッケージ時計と映像が各20秒超進行、同じ video 要素・連続 MediaSource、emptied 0、非シーク waiting 0、再生エラーなし、および既存シナリオ全体の成功です。署名済み配布物で未達なら公開を保留します。
+
 ## 0.29.0 の版準備
 
 直前の公開版 v0.27.0 を基準に、[チーム名なしで作成・記録・分析する変更 #410](https://github.com/Kou-ISK/sportaglytics/pull/410) を独立して配布するマイナー版です（ARCH-EX-050）。取り込める形式と既存パッケージのチームデータは変えません。Sportscodeの完全なスクリプト互換・Windowsの新規公開は含みません。
