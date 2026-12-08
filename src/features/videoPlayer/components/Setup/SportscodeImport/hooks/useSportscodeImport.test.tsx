@@ -121,7 +121,7 @@ it.each([false, true])(
     const native = {
       source,
       fingerprint: '2'.repeat(64),
-      timelineName: 'Match.SCTimeline',
+      timelineName: 'Away review.SCTimeline',
       rows: 2,
       clips: 5,
       ...(muted ? { sourceAudioMuted: true as const } : {}),
@@ -149,6 +149,7 @@ it.each([false, true])(
     expect(createNativeSportscodeProject).toHaveBeenCalledExactlyOnceWith({
       source,
       expectedFingerprint: native.fingerprint,
+      timelineName: native.timelineName,
       ...(muted ? { acceptOriginalAudio: true } : {}),
       packageName: 'Match',
       directory: '/new-projects',
