@@ -17,6 +17,9 @@ const expected = path.join(destination, 'Imported native.stpkg');
 const primary = path.join(source, 'Video', 'Stream0000');
 const movie = path.join(primary, 'original.mp4');
 const manifest = path.join(primary, 'stream.json');
+const secondary = path.join(source, 'Video', 'Stream0001');
+const secondMovie = path.join(secondary, 'sideline.mp4');
+const secondManifest = path.join(secondary, 'stream.json');
 const timeline = path.join(source, 'Original.SCTimeline');
 let app;
 const quit = async () => {
@@ -94,6 +97,7 @@ const assertPlaybackAdvances = async (page, stage) => {
 };
 try {
   await fs.mkdir(primary, { recursive: true });
+  await fs.mkdir(secondary);
   await fs.mkdir(destination);
   await fs.writeFile(
     path.join(source, 'Video', 'video.json'),
@@ -104,8 +108,16 @@ try {
     JSON.stringify({
       id: 'primary',
       name: '試合映像',
-      isAudioMuted: true,
       segments: [{ fileName: 'original.mp4', offset: 0 }],
+    }),
+  );
+  await fs.writeFile(
+    secondManifest,
+    JSON.stringify({
+      id: 'sideline',
+      name: 'サイド映像',
+      isAudioMuted: true,
+      segments: [{ fileName: 'sideline.mp4', offset: 0 }],
     }),
   );
   await fs.writeFile(
@@ -171,9 +183,28 @@ try {
     '-y',
     movie,
   ]);
+  execFileSync(ffmpegPath, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=blue:s=320x180:r=24:d=6',
+    '-an',
+    '-threads',
+    '2',
+    '-c:v',
+    fixtureH264Encoder,
+    '-pix_fmt',
+    'yuv420p',
+    '-y',
+    secondMovie,
+  ]);
   const checkedFiles = [
     movie,
     manifest,
+    secondMovie,
+    secondManifest,
     timeline,
     path.join(source, 'Video', 'video.json'),
   ];
@@ -216,6 +247,7 @@ try {
   await dialog
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
+  await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
   assert.equal(
     await dialog
       .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
@@ -245,7 +277,23 @@ try {
     await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
   );
   assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
-  assert.equal(metadata.angles.length, 1);
+  assert.deepEqual(
+    metadata.angles.map((angle) => [
+      angle.name,
+      angle.role,
+      angle.clips[0].timelineStartSeconds,
+    ]),
+    [
+      ['試合映像', 'primary', 0],
+      ['サイド映像', 'secondary', 0],
+    ],
+  );
+  const copiedSecond = path.resolve(
+    expected,
+    metadata.angles[1].clips[0].relativePath,
+  );
+  assert.ok(copiedSecond.startsWith(path.join(expected, 'videos') + path.sep));
+  assert.deepEqual(await fs.readFile(copiedSecond), originalBytes[2]);
   const copiedMedia = path.resolve(
     expected,
     metadata.angles[0].clips[0].relativePath,
@@ -312,6 +360,24 @@ try {
   await page
     .getByRole('button', { name: '空の行 行', exact: true })
     .waitFor({ timeout: 20000 });
+  await reopened.getByRole('button', { name: '一時停止', exact: true }).click();
+  await page.getByRole('slider', { name: 'タイムラインの再生位置' }).waitFor();
+  await page.evaluate(() =>
+    window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time: 2.25 }),
+  );
+  await reopened.waitForFunction(() => {
+    const first = document.querySelector('#video_0 video');
+    const second = document.querySelector('#video_1 video');
+    return (
+      first?.readyState >= 2 &&
+      second?.readyState >= 2 &&
+      !first.seeking &&
+      !second.seeking &&
+      Math.abs(first.currentTime - 2.25) < 0.15 &&
+      Math.abs(second.currentTime - 2.25) < 0.15 &&
+      first.currentSrc !== second.currentSrc
+    );
+  });
   assert.deepEqual(
     JSON.parse(await fs.readFile(copiedTimeline, 'utf8')),
     document,

@@ -26,12 +26,19 @@ export const selectSportscodeBundle = async (
     root = picked.filePaths[0];
   }
   if (/\.scvideo$/i.test(root)) {
-    const { snapshot, basename, videoPath, fingerprint } =
-      await previewNativeSportscodePackage(root);
+    const {
+      snapshot,
+      media,
+      basename,
+      videoPath,
+      sourceAudioMuted,
+      fingerprint,
+    } = await previewNativeSportscodePackage(root);
     return {
       name: path.basename(root).replace(/\.scvideo$/i, ''),
       videoPath,
-      videoDisplayName: basename,
+      videoDisplayName:
+        media.length === 1 ? basename : `${media.length}アングルの映像`,
       xml: null,
       native: {
         source: root,
@@ -39,9 +46,7 @@ export const selectSportscodeBundle = async (
         timelineName: path.basename(snapshot.timelinePath),
         rows: snapshot.document.rows.length,
         clips: snapshot.document.instances.length,
-        ...(snapshot.streams[0]?.sourceAudioMuted
-          ? { sourceAudioMuted: true }
-          : {}),
+        ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
       },
     };
   }

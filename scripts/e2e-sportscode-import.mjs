@@ -483,12 +483,43 @@ try {
     () => document.querySelector('video')?.readyState >= 2,
   );
   const review = await waitForTimeline();
-  await review.bringToFront();
-  await review.keyboard.press('Space');
-  await legacyReopened.waitForFunction(() => {
-    const video = document.querySelector('video');
-    return video && !video.paused && video.currentTime > 0.2;
-  });
+  await review.getByRole('button', { name: '旧AT', exact: true }).waitFor();
+  const readLegacyMedia = () =>
+    legacyReopened.locator('#video_0 video').evaluate((video) => ({
+      time: video.currentTime,
+      duration: video.duration,
+      decoded: video.videoWidth,
+      paused: video.paused,
+      ready: video.readyState,
+      error: video.error?.code ?? null,
+      focused: document.hasFocus(),
+    }));
+  const initialLegacyMedia = await readLegacyMedia();
+  assert.ok(initialLegacyMedia.decoded > 0);
+  await legacyReopened.bringToFront();
+  try {
+    if (initialLegacyMedia.paused)
+      await legacyReopened
+        .getByRole('button', { name: '再生', exact: true })
+        .click({ timeout: 10000 });
+    await legacyReopened.waitForFunction(
+      (start) => {
+        const video = document.querySelector('#video_0 video');
+        return video && !video.paused && video.currentTime > start + 0.2;
+      },
+      initialLegacyMedia.time,
+      { timeout: 10000 },
+    );
+  } catch (cause) {
+    throw new Error(
+      'Reopened TLCodes video did not play: ' +
+        JSON.stringify({
+          before: initialLegacyMedia,
+          after: await readLegacyMedia().catch(() => null),
+        }),
+      { cause },
+    );
+  }
   assert.equal(await fs.readFile(legacyFile, 'utf8'), legacyText);
   assert.deepEqual(await fs.readFile(matching), originalVideo);
   assert.deepEqual(
