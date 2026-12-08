@@ -1,0 +1,92 @@
+name: Diagnose RC4 live-capture transport (no release)
+
+on:
+  push:
+    branches: [verify/v0.29.0-rc4-live-capture-observe]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Require the observed release-candidate tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^)" = 666e3d7e176304a84381229f594ffc09d4b87406
+          test "$(git rev-parse HEAD^^{tree})" = 5a5f7c6df663505f0bf0dcb134917986c62c0418
+          test "$(git hash-object scripts/e2e-live-capture.mjs)" = 0870e53267eb7964bc52255959e8fb6cb0c68d4f
+          diff -u <(printf '%s\n' .github/workflows/verify-rc4-live-capture-observe.yml scripts/e2e-rc4-capture-observe.mjs) <(git diff --name-only HEAD^ HEAD)
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+
+      - name: Build exact candidate source and prepare matching media tools
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run e2e:prepare
+          pnpm run media:build
+          pnpm run native:build
+          pnpm run llama:prepare:mac
+
+      - name: Build a diagnostic app without Developer ID or notarization
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          node --input-type=module -e '
+            import {readFileSync,writeFileSync} from "node:fs";
+            const config = JSON.parse(readFileSync("electron-builder.json", "utf8"));
+            config.mac.identity = null;
+            config.mac.notarize = false;
+            config.mac.hardenedRuntime = false;
+            config.publish = null;
+            writeFileSync(".rc4-observe-builder.json", JSON.stringify(config));
+          '
+          pnpm exec electron-builder --dir --mac --arm64 --publish never -c .rc4-observe-builder.json
+          app="$PWD/dist/mac-arm64/SporTagLytics.app"
+          test -x "$app/Contents/MacOS/SporTagLytics"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 0.29.0
+          codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|code object is not signed' || true
+
+      - name: Compare both modes under unchanged acceptance checks
+        shell: bash
+        run: |
+          set -uo pipefail
+          export SPORTAGLYTICS_FFMPEG_PATH="$PWD/.cache/media-tools/darwin-arm64/ffmpeg"
+          export SPORTAGLYTICS_FFPROBE_PATH="$PWD/.cache/media-tools/darwin-arm64/ffprobe"
+          test -x "$SPORTAGLYTICS_FFMPEG_PATH" && test -x "$SPORTAGLYTICS_FFPROBE_PATH" || exit 1
+          bundled="$PWD/dist/mac-arm64/SporTagLytics.app/Contents/Resources/media-tools"
+          cmp "$SPORTAGLYTICS_FFMPEG_PATH" "$bundled/ffmpeg" || exit 1
+          cmp "$SPORTAGLYTICS_FFPROBE_PATH" "$bundled/ffprobe" || exit 1
+
+          source_status=0
+          package_status=0
+          E2E_SCREENSHOT_DIR="$RUNNER_TEMP/rc4-unpackaged"             node scripts/e2e-rc4-capture-observe.mjs             > "$RUNNER_TEMP/rc4-source.log" 2>&1 || source_status=$?
+          E2E_SCREENSHOT_DIR="$RUNNER_TEMP/rc4-packaged"             E2E_APP_PATH="$PWD/dist/mac-arm64/SporTagLytics.app/Contents/MacOS/SporTagLytics"             node scripts/e2e-rc4-capture-observe.mjs             > "$RUNNER_TEMP/rc4-packaged.log" 2>&1 || package_status=$?
+          for mode in source packaged; do
+            echo "::group::RC4 $mode synthetic diagnostics"
+            tail -100 "$RUNNER_TEMP/rc4-$mode.log"
+            echo "::endgroup::"
+          done
+          echo "Diagnostic only; not release evidence. Source=$source_status, packaged=$package_status"
+          test "$source_status" -eq 0 && test "$package_status" -eq 0
