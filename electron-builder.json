@@ -13,7 +13,9 @@
   ],
   "asarUnpack": [
     "build/electron/src/sportscodeWindow/*.js",
-    "build/src/shared/codeWindowScript/textProgram.js"
+    "build/src/shared/codeWindowScript/textProgram.js",
+    "build/src/types/settings/nativeAppearance.js",
+    "build/src/types/settings/nativeBitmap.js"
   ],
   "extraResources": [
     {
