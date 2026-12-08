@@ -1,0 +1,34 @@
+name: Verify multi-angle native Sportscode import on macOS
+
+on:
+  push:
+    branches: [verify/native-scvideo-multiangle-macos]
+
+permissions:
+  contents: read
+
+jobs:
+  sportscode:
+    runs-on: macos-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact draft input
+        run: |
+          test "$(git rev-parse HEAD^)" = e8264e856ec0309dfaf27d339f234261f282f6ff
+          test "$(git rev-parse HEAD^^{tree})" = 8a454a0e094ab010b9b4b603ff0d78f3aed99f2b
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-native-scvideo-multiangle.yml"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run media:build
+      - run: pnpm run e2e:prepare
+      - name: Open, copy, seek both angles and reopen
+        run: node scripts/e2e-sportscode-native-import.mjs
