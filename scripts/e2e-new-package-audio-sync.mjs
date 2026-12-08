@@ -172,25 +172,42 @@ async function recordNeutralCodes(app, page) {
     // This section checks coding against the package clock, not whether the
     // secondary player has decoded a paused frame at every coding boundary.
     // Both-angle audio alignment is still asserted before and after reopen.
-    await page.bringToFront();
+    await timeline.bringToFront();
     await timeline.evaluate(
       (target) =>
         new Promise((resolve, reject) => {
           const api = window.electronAPI.timelineWindow;
+          const observed = [];
           const timer = setTimeout(() => {
             off();
-            reject(new Error("Package clock did not reach " + target));
+            reject(new Error(
+              "Package clock did not reach " + target +
+              "; recent events: " + JSON.stringify(observed) +
+              "; timeline focused: " + document.hasFocus(),
+            ));
           }, 10000);
           const off = api.onClock((clock) => {
+            if (observed.length === 8) observed.shift();
+            observed.push(clock);
             if (Math.abs(clock.currentTime - target) > 0.05) return;
             clearTimeout(timer);
             off();
             resolve();
           });
-          api.sendCommand({ type: "seek", time: target });
+          api.sendCommand({ type: "seek", time: target, seekMode: "exact" });
         }),
       time,
-    );
+    ).catch(async (error) => {
+      const playback = await page.evaluate(() =>
+        [...document.querySelectorAll("video")].map((v) => ({
+          time: v.currentTime, duration: v.duration, paused: v.paused,
+          seeking: v.seeking, readyState: v.readyState, error: v.error?.code,
+        })),
+      );
+      throw new Error("Exact seek failed; view: " + JSON.stringify(playback), {
+        cause: error,
+      });
+    });
     await page.waitForFunction(
       (target) => {
         const primary = document.querySelector("#video_0 video");
