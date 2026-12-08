@@ -10,7 +10,6 @@ interface UseSyncActionsParams {
   videoList: string[];
   syncData: VideoSyncData | undefined;
   setSyncData: Dispatch<SetStateAction<VideoSyncData | undefined>>;
-  setIsVideoPlaying: Dispatch<SetStateAction<boolean>>;
   metaDataConfigFilePath: string;
   setSyncMode: Dispatch<SetStateAction<'auto' | 'manual'>>;
   onSyncError?: (value: VideoPlayerError) => void;
@@ -34,7 +33,6 @@ export const useSyncActions = ({
   videoList,
   syncData,
   setSyncData,
-  setIsVideoPlaying,
   metaDataConfigFilePath,
   setSyncMode,
   onSyncError,
@@ -42,10 +40,7 @@ export const useSyncActions = ({
   onSyncWarning,
 }: UseSyncActionsParams): UseSyncActionsResult => {
   const { playerForceUpdateKey, forceUpdateVideoPlayers } =
-    useSyncPlayerUpdater({
-      videoList,
-      setIsVideoPlaying,
-    });
+    useSyncPlayerUpdater({ videoList });
 
   const logInfo = useCallback(
     (message: string): void => {
