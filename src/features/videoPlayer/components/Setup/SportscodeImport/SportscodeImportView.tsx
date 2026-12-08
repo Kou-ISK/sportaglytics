@@ -14,6 +14,8 @@ import {
 } from '@mui/material';
 import type { ParsedSportscodeXml } from './domain/parseSportscodeXml';
 
+import type { NativeSportscodeSelection } from '../../../../../shared/timeline/sportscodeImport';
+
 export interface SportscodeImportViewProps {
   open: boolean;
   busy: boolean;
@@ -24,6 +26,7 @@ export interface SportscodeImportViewProps {
   offset: string;
   confirmed: boolean;
   preview: ParsedSportscodeXml | null;
+  native?: NativeSportscodeSelection | null;
   canImport: boolean;
   onSelectBundle: () => void;
   onSelectXml: () => void;
@@ -45,13 +48,16 @@ export const SportscodeImportView = (
     aria-labelledby="sportscode-import-title"
   >
     <DialogTitle id="sportscode-import-title">
-      Sportscode XMLから新しいプロジェクト
+      {props.native
+        ? 'Sportscodeパッケージから新しいプロジェクト'
+        : 'Sportscode XMLから新しいプロジェクト'}
     </DialogTitle>
     <DialogContent>
       <Stack spacing={1.5} sx={{ pt: 1.5 }}>
         <Typography variant="body2">
-          フォルダ形式の.scpkg、または書き出したXMLと対応する映像を選んでください。1本の連続映像と1つのタイムラインを新しい.stpkgに保存します。XMLがない場合は、Sportscodeの「File
-          → Export → Sportscode XML」で書き出したファイルを選んでください。
+          {props.native
+            ? 'パッケージ内の映像とタイムラインを新しい.stpkgにコピーします。元ファイルは変更しません。'
+            : '単一映像の.SCVideo、または.scpkgと書き出したXMLを取り込めます。映像とタイムラインは新しい.stpkgに保存します。'}
         </Typography>
         <Button
           variant="outlined"
@@ -60,23 +66,27 @@ export const SportscodeImportView = (
         >
           Sportscodeパッケージを選択
         </Button>
-        <Button
-          variant="outlined"
-          disabled={props.busy}
-          onClick={props.onSelectXml}
-        >
-          XMLを選択
-        </Button>
-        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-          {props.xmlName || 'XML未選択'}
-        </Typography>
-        <Button
-          variant="outlined"
-          disabled={props.busy}
-          onClick={props.onSelectVideo}
-        >
-          対応する映像を選択
-        </Button>
+        {!props.native && (
+          <>
+            <Button
+              variant="outlined"
+              disabled={props.busy}
+              onClick={props.onSelectXml}
+            >
+              XMLを選択
+            </Button>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+              {props.xmlName || 'XML未選択'}
+            </Typography>
+            <Button
+              variant="outlined"
+              disabled={props.busy}
+              onClick={props.onSelectVideo}
+            >
+              対応する映像を選択
+            </Button>
+          </>
+        )}
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
           {props.videoName || '映像未選択'}
         </Typography>
@@ -87,16 +97,29 @@ export const SportscodeImportView = (
           disabled={props.busy}
           onChange={(event) => props.onNameChange(event.target.value)}
         />
-        <TextField
-          size="small"
-          label="XML時刻に加える秒数"
-          type="number"
-          value={props.offset}
-          disabled={props.busy}
-          onChange={(event) => props.onOffsetChange(event.target.value)}
-          helperText="同じ開始位置なら0。開始日時や前後半を推測して補正しません。"
-          slotProps={{ htmlInput: { step: 'any' } }}
-        />
+        {!props.native && (
+          <TextField
+            size="small"
+            label="XML時刻に加える秒数"
+            type="number"
+            value={props.offset}
+            disabled={props.busy}
+            onChange={(event) => props.onOffsetChange(event.target.value)}
+            helperText="同じ開始位置なら0。開始日時や前後半を推測して補正しません。"
+            slotProps={{ htmlInput: { step: 'any' } }}
+          />
+        )}
+        {props.native && (
+          <Typography role="status" variant="body2">
+            {props.native.timelineName} · {props.native.rows}行 /{' '}
+            {props.native.clips}場面
+          </Typography>
+        )}
+        {props.native?.sourceAudioMuted && (
+          <Alert severity="warning">
+            元のミュート設定は引き継げません。映像に音声がある場合は、コピー先で再生されます。
+          </Alert>
+        )}
         {props.preview && (
           <Typography role="status" variant="body2">
             {props.preview.document.rows.length}行 /{' '}
@@ -115,11 +138,21 @@ export const SportscodeImportView = (
           control={
             <Checkbox
               checked={props.confirmed}
-              disabled={props.busy || !props.preview || !props.videoName}
+              disabled={
+                props.busy ||
+                (!props.preview && !props.native) ||
+                !props.videoName
+              }
               onChange={(event) => props.onConfirm(event.target.checked)}
             />
           }
-          label="選んだ映像と秒数補正、読み込めない項目を確認しました"
+          label={
+            props.native?.sourceAudioMuted
+              ? '音声が再生される可能性を確認しました'
+              : props.native
+                ? 'コピーする映像とタイムラインを確認しました'
+                : '選んだ映像と秒数補正、読み込めない項目を確認しました'
+          }
         />
         {props.busy && (
           <Typography role="status" variant="body2">

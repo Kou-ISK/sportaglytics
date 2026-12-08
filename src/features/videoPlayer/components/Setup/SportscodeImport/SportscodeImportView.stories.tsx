@@ -77,3 +77,16 @@ export const Failed: Story = {
 export const Copying: Story = {
   args: { ...Ready.args, busy: true, canImport: false },
 };
+export const NativePackage: Story = {
+  args: {
+    native: {
+      source: 'Coral.SCVideo',
+      fingerprint: 'storybook-native-fixture',
+      timelineName: 'Coral.SCTimeline',
+      rows: 3,
+      clips: 12,
+    },
+    videoName: '試合映像.mp4',
+    name: 'Coral',
+  },
+};

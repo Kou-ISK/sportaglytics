@@ -62,7 +62,7 @@ export const inspectPackageCompatibility = async (
       /\.migrating-[a-f0-9-]+\.stpkg$/i.test(packagePath))
   )
     throw new Error('PACKAGE_MIGRATION_INCOMPLETE');
-  if (/\.(scpkg|sczip)$/i.test(packagePath))
+  if (/\.(scpkg|scvideo|sczip)$/i.test(packagePath))
     throw new Error('PACKAGE_SPORTSCODE_NATIVE_UNSUPPORTED');
   const stat = await fs.lstat(packagePath);
   if (!stat.isDirectory() || stat.isSymbolicLink())

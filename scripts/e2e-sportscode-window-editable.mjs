@@ -13,6 +13,7 @@ const originalPath = join(root, 'Original.CWcode2SC');
 const collisionPath = join(root, 'Existing.stcw');
 const importedPath = join(root, 'Imported.stcw');
 const editedPath = join(root, 'Edited.stcw');
+const externalPath = join(root, 'Opened via OS.stcw');
 const original = Buffer.from(
   (await fs.readFile(
     new URL('../electron/src/sportscodeWindow/label-recording.synthetic.b64', import.meta.url),
@@ -445,6 +446,46 @@ try {
     }), expectedSequence);
   };
   await assertSaved();
+  await nextCode.close();
+  // The same native archive may only be opened after app-level OS delivery
+  // (or the actual file chooser), not from an unrelated renderer path.
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
+  const beforeExternal = await dialogs();
+  const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
+  await desktop.evaluate(
+    ({ app, dialog }, { originalPath, externalPath }) => {
+      dialog.showSaveDialog = async () => ({ filePath: externalPath });
+      if (process.platform === 'darwin') {
+        app.emit('open-file', { preventDefault() {} }, originalPath);
+      } else {
+        app.emit('second-instance', {}, [process.execPath, originalPath]);
+      }
+    },
+    { originalPath, externalPath },
+  );
+  await until(
+    () => fs.access(externalPath).then(() => true, () => false),
+    'OS-opened native draft saved to its own file',
+  );
+  const importedWindow = await openedFromOs;
+  await assertAppearance(importedWindow);
+  assert.equal((await dialogs()).open, beforeExternal.open);
+  assert.deepEqual(JSON.parse(await fs.readFile(externalPath, 'utf8')), imported);
+  assert.deepEqual(await fs.readFile(originalPath), original);
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
+  await importedWindow.close();
   // Quit and start with a fresh renderer so the rows have to come from disk.
   await desktop.close();
   desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile')));
@@ -462,7 +503,7 @@ try {
     await reopenedMatch.getByText(rowName, { exact: true }).first().waitFor({ timeout: 15000 });
   await assertSaved();
   console.log(
-    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
+    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );
 } finally {
   await desktop?.close().catch(() => undefined);
