@@ -121,10 +121,40 @@ async function createFromWizard(app, page) {
 async function watchTransportEvents(page) {
   await page.evaluate(() => {
     window.__syncTransportEvents = [];
+    window.__syncTimingTrace = [];
+    const trace = (event) => {
+      if (window.__syncTimingTrace.length < 50) {
+        window.__syncTimingTrace.push({ at: performance.now(), ...event });
+      }
+    };
+    const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+    if (originalTime?.configurable && originalTime.set && originalTime.get) {
+      Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+        ...originalTime,
+        set(next) {
+          if (this instanceof HTMLVideoElement) trace({
+            kind: "setter",
+            video: this.id,
+            before: originalTime.get.call(this),
+            next,
+            paused: this.paused,
+            ready: this.readyState,
+            stack: new Error().stack?.split("\n").slice(2, 8),
+          });
+          return originalTime.set.call(this, next);
+        },
+      });
+    }
+    window.addEventListener("video-seek-start", ({ detail }) =>
+      trace({ kind: "user-seek-event", time: detail?.time })
+    );
     for (const event of ["play", "pause", "seeking"]) {
       document.addEventListener(event, ({ target }) => {
-        if (target instanceof HTMLVideoElement)
+        if (target instanceof HTMLVideoElement) {
           window.__syncTransportEvents.push(event);
+          trace({ kind: event, video: target.id, time: target.currentTime,
+            paused: target.paused, ready: target.readyState });
+        }
       }, true);
     }
   });
@@ -405,9 +435,16 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
-  await assertTransport(page, true);
-  assert.deepEqual(await page.evaluate(() => window.__syncTransportEvents), [],
-    "confirming the same placement must not restart or seek either decoder");
+  try {
+    await assertTransport(page, true);
+    assert.deepEqual(await page.evaluate(() => window.__syncTransportEvents), [],
+      "confirming the same placement must not restart or seek either decoder");
+  } catch (error) {
+    console.error("Reanalysis timeline trace:", JSON.stringify(
+      await page.evaluate(() => window.__syncTimingTrace)
+    ));
+    throw error;
+  }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   console.log(
