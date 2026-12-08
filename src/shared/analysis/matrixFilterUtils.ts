@@ -1,9 +1,5 @@
 import type { TimelineData } from '../../types/timeline/core';
-import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
-  extractUniqueTeams,
-} from '../../utils/labelExtractors';
+import { resolveAnalysisCode } from '../../utils/labelExtractors';
 
 export const MATRIX_FILTER_ALL = 'all';
 
@@ -32,22 +28,25 @@ export const createDefaultMatrixFilters = (): MatrixFilterState => ({
 export const deriveMatrixFilters = (
   timeline: TimelineData[],
   filters: MatrixFilterState,
+  teamNames?: readonly string[],
 ): MatrixFilterDerived => {
-  const availableTeams = extractUniqueTeams(timeline);
+  const resolve = (item: TimelineData) =>
+    resolveAnalysisCode(item.actionName, teamNames);
+  const availableTeams = [
+    ...new Set(
+      timeline
+        .map((item) => resolve(item).team)
+        .filter((team): team is string => team !== null),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
 
   const filteredByTeam =
     filters.team === MATRIX_FILTER_ALL
       ? timeline
-      : timeline.filter(
-          (item) => extractTeamFromActionName(item.actionName) === filters.team,
-        );
+      : timeline.filter((item) => resolve(item).team === filters.team);
 
   const availableActions = Array.from(
-    new Set(
-      filteredByTeam.map((item) =>
-        extractActionFromActionName(item.actionName),
-      ),
-    ),
+    new Set(filteredByTeam.map((item) => resolve(item).action)),
   ).sort((a, b) => a.localeCompare(b));
 
   const availableLabelValues =
@@ -67,12 +66,12 @@ export const deriveMatrixFilters = (
 
   const filteredTimeline = timeline.filter((item) => {
     if (filters.team !== MATRIX_FILTER_ALL) {
-      const team = extractTeamFromActionName(item.actionName);
+      const team = resolve(item).team;
       if (team !== filters.team) return false;
     }
 
     if (filters.action !== MATRIX_FILTER_ALL) {
-      const action = extractActionFromActionName(item.actionName);
+      const action = resolve(item).action;
       if (action !== filters.action) return false;
     }
 

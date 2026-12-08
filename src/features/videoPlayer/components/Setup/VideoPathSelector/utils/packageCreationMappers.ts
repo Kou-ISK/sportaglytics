@@ -1,10 +1,6 @@
 import type { PackageDatas } from '../../../../../../renderer';
 import type { MetaData } from '../../../../../../types/package/metadata';
-import type {
-  PackageLoadResult,
-  WizardFormState,
-  WizardSelectionState,
-} from '../types';
+import type { PackageLoadResult, WizardSelectionState } from '../types';
 
 interface PackageAnglePayload {
   id: string;
@@ -40,15 +36,14 @@ export const buildAnglePayloads = (
 };
 
 export const buildMetaDataConfig = (
-  form: WizardFormState,
   actionNames: string[],
   anglePayloads: PackageAnglePayload[],
 ): MetaData => {
   return {
     tightViewPath: '',
     wideViewPath: null,
-    team1Name: form.team1Name,
-    team2Name: form.team2Name,
+    team1Name: '',
+    team2Name: '',
     actionList: actionNames,
     primaryAngleId: anglePayloads[0]?.id || undefined,
     secondaryAngleId: anglePayloads[1]?.id || undefined,

@@ -1,9 +1,6 @@
 import type { MatrixAxisConfig } from '../types/analysis/matrix';
 import type { TimelineData } from '../types/timeline/core';
-import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
-} from '../utils/labelExtractors';
+import { resolveAnalysisCode } from '../utils/labelExtractors';
 import { buildHierarchicalMatrix } from '../utils/matrixBuilder';
 import {
   deriveMatrixFilters,
@@ -36,6 +33,7 @@ interface BuildMatrixSectionsByTeamActionOptions {
   rowAxis: MatrixAxisConfig;
   columnAxis: MatrixAxisConfig;
   filters: MatrixFilterState;
+  teamNames?: readonly string[];
   maxTables?: number;
   maxRows?: number;
   maxColumns?: number;
@@ -252,6 +250,7 @@ export const buildMatrixSectionsByTeamAction = ({
   rowAxis,
   columnAxis,
   filters,
+  teamNames,
   maxTables = 10,
   maxRows = 12,
   maxColumns = 12,
@@ -261,7 +260,7 @@ export const buildMatrixSectionsByTeamAction = ({
     team: MATRIX_FILTER_ALL,
     action: MATRIX_FILTER_ALL,
   };
-  const baseDerived = deriveMatrixFilters(timeline, baseFilters);
+  const baseDerived = deriveMatrixFilters(timeline, baseFilters, teamNames);
   const baseTimeline = baseDerived.filteredTimeline;
 
   if (baseTimeline.length === 0) {
@@ -277,8 +276,8 @@ export const buildMatrixSectionsByTeamAction = ({
     { team: string; action: string; count: number }
   >();
   baseTimeline.forEach((entry) => {
-    const team = extractTeamFromActionName(entry.actionName);
-    const action = extractActionFromActionName(entry.actionName);
+    const team = resolveAnalysisCode(entry.actionName, teamNames).team ?? '';
+    const action = resolveAnalysisCode(entry.actionName, teamNames).action;
     if (fixedTeam && team !== fixedTeam) return;
     if (fixedAction && action !== fixedAction) return;
     const key = `${team}|||${action}`;
@@ -319,6 +318,7 @@ export const buildMatrixSectionsByTeamAction = ({
       sectionTimeline,
       rowAxis,
       columnAxis,
+      teamNames,
     );
     const matrixValues = matrix.matrix.map((row) =>
       row.map((cell) => cell.count),
@@ -347,12 +347,12 @@ export const buildMatrixSectionsByTeamAction = ({
 
   const sections: AnalysisReportMatrixSection[] = primaryCombos.map((combo) => {
     const sectionTimeline = baseTimeline.filter((entry) => {
-      const team = extractTeamFromActionName(entry.actionName);
-      const action = extractActionFromActionName(entry.actionName);
+      const team = resolveAnalysisCode(entry.actionName, teamNames).team ?? '';
+      const action = resolveAnalysisCode(entry.actionName, teamNames).action;
       return team === combo.team && action === combo.action;
     });
     return createSection(
-      `${combo.team} / ${combo.action}`,
+      combo.team ? `${combo.team} / ${combo.action}` : combo.action,
       `${combo.team}|||${combo.action}`,
       sectionTimeline,
       false,
@@ -361,8 +361,8 @@ export const buildMatrixSectionsByTeamAction = ({
 
   if (otherCombos.length > 0) {
     const otherTimeline = baseTimeline.filter((entry) => {
-      const team = extractTeamFromActionName(entry.actionName);
-      const action = extractActionFromActionName(entry.actionName);
+      const team = resolveAnalysisCode(entry.actionName, teamNames).team ?? '';
+      const action = resolveAnalysisCode(entry.actionName, teamNames).action;
       return otherKeySet.has(`${team}|||${action}`);
     });
     sections.push(

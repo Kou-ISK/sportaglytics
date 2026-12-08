@@ -28,8 +28,8 @@ interface LoadedPackageData extends PackageTeamNames {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object';
 
-const readTeamName = (value: unknown, fallback: string): string =>
-  typeof value === 'string' && value.trim().length > 0 ? value : fallback;
+const readTeamName = (value: unknown): string =>
+  typeof value === 'string' && value.trim().length > 0 ? value : '';
 
 const toSyncData = (value: unknown): VideoSyncData | undefined => {
   if (!isRecord(value) || typeof value.syncOffset !== 'number') {
@@ -237,8 +237,8 @@ const readPreparedPackage = async (
   return {
     packagePath: preparedPackagePath,
     configFilePath,
-    team1Name: readTeamName(config.team1Name, 'Team 1'),
-    team2Name: readTeamName(config.team2Name, 'Team 2'),
+    team1Name: readTeamName(config.team1Name),
+    team2Name: readTeamName(config.team2Name),
     missingSyncData: supportsAudioSync && !persistedSyncData,
     result: {
       videoList,
@@ -284,8 +284,8 @@ export const readPackageTeamNames = async (
   }
 
   return {
-    team1Name: readTeamName(config.team1Name, 'Team 1'),
-    team2Name: readTeamName(config.team2Name, 'Team 2'),
+    team1Name: readTeamName(config.team1Name),
+    team2Name: readTeamName(config.team2Name),
   };
 };
 

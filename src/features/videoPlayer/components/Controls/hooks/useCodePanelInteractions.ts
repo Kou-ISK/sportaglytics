@@ -9,6 +9,7 @@ import {
   replaceTeamPlaceholderAliases,
   type TeamContext,
 } from '../../../../../utils/teamPlaceholder';
+import { classifyActionName } from '../../../../../utils/labelExtractors';
 import { resolveActionLabelGroups } from '../../../shared/actionLabelGroups';
 import type { EffectiveLink } from '../effectiveLinks';
 import { useActionButtonInteractions } from './useActionButtonInteractions';
@@ -157,10 +158,7 @@ export const useCodePanelInteractions = ({
       const target = getActionButtonById(id);
       if (!target) return;
       const { button, name } = target;
-      const teamName =
-        teamNames.find((team) => name.startsWith(`${team} `)) ??
-        teamNames[0] ??
-        'Team';
+      const teamName = classifyActionName(name, teamNames).team ?? '';
       handleActionClick(
         teamName,
         { action: name, types: [], results: [] },
@@ -235,19 +233,11 @@ export const useCodePanelInteractions = ({
           setWarning(null);
           return;
         }
-        const matchedTeam = teamNames.find((team) =>
-          buttonName.startsWith(`${team} `),
+        const { team, action: actionName } = classifyActionName(
+          buttonName,
+          teamNames,
         );
-        let teamName: string;
-        let actionName: string;
-
-        if (matchedTeam) {
-          teamName = matchedTeam;
-          actionName = buttonName.slice(matchedTeam.length + 1);
-        } else {
-          teamName = teamNames[0] || 'Team';
-          actionName = buttonName;
-        }
+        const teamName = team ?? '';
 
         const action = activeActions.find(
           (entry) => entry.action === actionName,

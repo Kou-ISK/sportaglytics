@@ -4,7 +4,10 @@ import type {
   WizardFormState,
   WizardSelectionState,
 } from '../types';
-import { createVideoPackage, CreatedPackageOpenError } from '../gateway/packageGateway';
+import {
+  createVideoPackage,
+  CreatedPackageOpenError,
+} from '../gateway/packageGateway';
 import {
   buildAnglePayloads,
   buildMetaDataConfig,
@@ -23,8 +26,6 @@ interface UseCreatePackageFlowParams {
 
 const INITIAL_FORM: WizardFormState = {
   packageName: '',
-  team1Name: '',
-  team2Name: '',
 };
 
 const TOTAL_STEPS = 2;
@@ -60,12 +61,6 @@ export const useCreatePackageFlow = ({
         if (!form.packageName.trim()) {
           nextErrors.packageName = 'パッケージ名を入力してください';
         }
-        if (!form.team1Name.trim()) {
-          nextErrors.team1Name = 'チーム名(1)を入力してください';
-        }
-        if (!form.team2Name.trim()) {
-          nextErrors.team2Name = 'チーム名(2)を入力してください';
-        }
       }
       setErrors(nextErrors);
       return Object.keys(nextErrors).length === 0;
@@ -85,11 +80,7 @@ export const useCreatePackageFlow = ({
         return;
       }
 
-      const metaDataConfig = buildMetaDataConfig(
-        form,
-        actionNames,
-        anglePayloads,
-      );
+      const metaDataConfig = buildMetaDataConfig(actionNames, anglePayloads);
 
       try {
         setIsCreating(true);

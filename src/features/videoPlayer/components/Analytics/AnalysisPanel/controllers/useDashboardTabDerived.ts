@@ -2,10 +2,9 @@ import { useMemo } from 'react';
 import type { TimelineData } from '../../../../../../types/timeline/core';
 import type { DashboardSeriesFilter } from '../../../../../../types/settings/coreTypes';
 import {
-  extractActionFromActionName,
+  classifyActionName,
   extractUniqueGroups,
   extractUniqueLabelsForGroup,
-  extractUniqueTeams,
 } from '../../../../../../utils/labelExtractors';
 import { getTimelineTeamOrder } from '../../../../../../utils/teamOrder';
 import { buildFilterChips } from './dashboardTabController.utils';
@@ -26,20 +25,19 @@ export const useDashboardTabDerived = ({
     [timeline],
   );
 
-  const availableTeams = useMemo(() => {
-    const fromProps = teamNames?.filter(Boolean) ?? [];
-    if (fromProps.length > 0) return fromProps;
-    return extractUniqueTeams(timeline);
-  }, [teamNames, timeline]);
+  const availableTeams = useMemo(
+    () => [...new Set(teamNames.filter((name) => name.trim()))],
+    [teamNames],
+  );
 
   const availableActions = useMemo(() => {
     const actionSet = new Set<string>();
     for (const item of timeline) {
-      const action = extractActionFromActionName(item.actionName);
+      const action = classifyActionName(item.actionName, availableTeams).action;
       if (action) actionSet.add(action);
     }
     return Array.from(actionSet).sort((a, b) => a.localeCompare(b));
-  }, [timeline]);
+  }, [timeline, availableTeams]);
 
   const availableLabelValues = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -49,11 +47,10 @@ export const useDashboardTabDerived = ({
     return map;
   }, [availableGroups, timeline]);
 
-  const orderedTeams = useMemo(() => {
-    const fromTimeline = getTimelineTeamOrder(timeline).filter(Boolean);
-    if (fromTimeline.length > 0) return fromTimeline;
-    return availableTeams;
-  }, [availableTeams, timeline]);
+  const orderedTeams = useMemo(
+    () => getTimelineTeamOrder(timeline, availableTeams),
+    [timeline, availableTeams],
+  );
 
   const teamRoleMap = useMemo(
     () => ({
@@ -65,8 +62,8 @@ export const useDashboardTabDerived = ({
 
   const teamContext = useMemo(
     () => ({
-      team1Name: orderedTeams[0] || 'Team1',
-      team2Name: orderedTeams[1] || 'Team2',
+      team1Name: orderedTeams[0] || '',
+      team2Name: orderedTeams[1] || '',
     }),
     [orderedTeams],
   );

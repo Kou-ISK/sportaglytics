@@ -1,10 +1,5 @@
 import type { TimelineData } from '../types/timeline/core';
-import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
-  extractUniqueTeams,
-  getLabelByGroup,
-} from './labelExtractors';
+import { classifyActionName, getLabelByGroup } from './labelExtractors';
 import { buildEventInsights } from '../shared/analysis/eventInsights';
 import { createMomentumDataFactory } from '../shared/analysis/momentum';
 
@@ -23,18 +18,6 @@ const toSortedEntries = <T>(
   sorter: (a: T, b: T) => number,
 ) => Array.from(source.entries()).sort((a, b) => sorter(a[1], b[1]));
 
-const buildResolvedTeamNames = (
-  timeline: TimelineData[],
-  teamNames: string[],
-): string[] => {
-  const set = new Set<string>();
-  teamNames.filter(Boolean).forEach((name) => set.add(name));
-  extractUniqueTeams(timeline)
-    .filter(Boolean)
-    .forEach((name) => set.add(name));
-  return Array.from(set);
-};
-
 interface BuildSummaryOptions {
   view: string;
   timeline: TimelineData[];
@@ -52,7 +35,7 @@ export const buildAnalysisSummaryText = ({
   const maxEnd =
     total > 0 ? Math.max(...timeline.map((item) => item.endTime)) : 0;
   const span = total > 0 ? Math.max(0, maxEnd - minStart) : 0;
-  const resolvedTeams = buildResolvedTeamNames(timeline, teamNames);
+  const resolvedTeams = [...new Set(teamNames.filter((name) => name.trim()))];
 
   const teamAgg = new Map<string, { count: number; duration: number }>();
   const actionAgg = new Map<string, number>();
@@ -60,14 +43,18 @@ export const buildAnalysisSummaryText = ({
 
   timeline.forEach((entry) => {
     const duration = Math.max(0, entry.endTime - entry.startTime);
-    const team = extractTeamFromActionName(entry.actionName);
-    const action = extractActionFromActionName(entry.actionName);
+    const { team, action } = classifyActionName(
+      entry.actionName,
+      resolvedTeams,
+    );
     const result = getLabelByGroup(entry, 'Result');
 
-    const teamStat = teamAgg.get(team) ?? { count: 0, duration: 0 };
-    teamStat.count += 1;
-    teamStat.duration += duration;
-    teamAgg.set(team, teamStat);
+    if (team !== null) {
+      const teamStat = teamAgg.get(team) ?? { count: 0, duration: 0 };
+      teamStat.count += 1;
+      teamStat.duration += duration;
+      teamAgg.set(team, teamStat);
+    }
 
     actionAgg.set(action, (actionAgg.get(action) ?? 0) + 1);
 
@@ -109,10 +96,7 @@ export const buildAnalysisSummaryText = ({
         )
       : [];
 
-  const [teamA, teamB] =
-    resolvedTeams.length >= 2
-      ? [resolvedTeams[0] as string, resolvedTeams[1] as string]
-      : [resolvedTeams[0] || 'チームA', resolvedTeams[1] || 'チームB'];
+  const [teamA = '', teamB = ''] = resolvedTeams;
 
   const momentumSegments = createMomentumDataFactory(timeline)(teamA, teamB);
   const momentumTotalDuration = momentumSegments.reduce(

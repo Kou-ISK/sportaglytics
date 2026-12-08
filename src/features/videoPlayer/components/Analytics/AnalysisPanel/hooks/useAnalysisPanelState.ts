@@ -3,7 +3,6 @@ import type { TimelineData } from '../../../../../../types/timeline/core';
 import type { CreateMomentumDataFn } from '../../../../../../types/analysis/momentum';
 import type { RechartsDatum } from '../../../../../../types/analysis/chart';
 import { useAnalysis } from '../../../../analysis/hooks/useAnalysis';
-import { extractTeamFromActionName } from '../../../../../../utils/labelExtractors';
 
 interface UseAnalysisPanelStateParams {
   timeline: TimelineData[];
@@ -46,20 +45,10 @@ export const useAnalysisPanelState = ({
 
   const hasTimelineData = timeline.length > 0;
 
-  const resolvedTeamNames = useMemo(() => {
-    const set = new Set<string>();
-    teamNames.forEach((name) => set.add(name));
-    timeline.forEach((item) => {
-      const team = extractTeamFromActionName(item.actionName);
-      if (team && team !== '未設定') {
-        set.add(team);
-      }
-    });
-    if (set.size === 0) {
-      return ['チームA', 'チームB'];
-    }
-    return Array.from(set);
-  }, [teamNames, timeline]);
+  const resolvedTeamNames = useMemo(
+    () => [...new Set(teamNames.filter((name) => name.trim()))],
+    [teamNames],
+  );
 
   return {
     possessionData,

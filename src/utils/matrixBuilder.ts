@@ -3,11 +3,8 @@ import type { MatrixAxisConfig, MatrixCell } from '../types/analysis/matrix';
 import {
   getLabelByGroupWithFallback,
   getLabelsFromTimelineData,
-  extractTeamFromActionName,
-  extractActionFromActionName,
+  resolveAnalysisCode,
   extractUniqueLabelsForGroup,
-  extractUniqueTeams,
-  extractUniqueActionsForTeam,
 } from './labelExtractors';
 
 const UNSET_LABEL = '未設定';
@@ -18,6 +15,7 @@ const UNSET_LABEL = '未設定';
 const extractValueFromAxis = (
   item: TimelineData,
   axis: MatrixAxisConfig,
+  teamNames: readonly string[] | undefined,
   fallback: string = UNSET_LABEL,
 ): string => {
   switch (axis.type) {
@@ -25,9 +23,11 @@ const extractValueFromAxis = (
       if (!axis.value) return fallback;
       return getLabelByGroupWithFallback(item, axis.value, fallback);
     case 'team':
-      return extractTeamFromActionName(item.actionName);
+      return (
+        resolveAnalysisCode(item.actionName, teamNames).team ?? UNSET_LABEL
+      );
     case 'action':
-      return extractActionFromActionName(item.actionName);
+      return resolveAnalysisCode(item.actionName, teamNames).action;
     default:
       return fallback;
   }
@@ -39,29 +39,19 @@ const extractValueFromAxis = (
 const extractKeysForAxis = (
   timeline: TimelineData[],
   axis: MatrixAxisConfig,
-  teamFilter?: string,
+  teamNames: readonly string[] | undefined,
 ): string[] => {
   switch (axis.type) {
     case 'group':
       if (!axis.value) return [];
       return extractUniqueLabelsForGroup(timeline, axis.value);
     case 'team':
-      return extractUniqueTeams(timeline);
-    case 'action': {
-      if (teamFilter) {
-        return extractUniqueActionsForTeam(timeline, teamFilter);
-      }
-      // teamFilterが指定されていない場合は、全teamのactionを抽出
-      const teams = extractUniqueTeams(timeline);
-      const actionSet = new Set<string>();
-      for (const team of teams) {
-        const actions = extractUniqueActionsForTeam(timeline, team);
-        for (const action of actions) {
-          actionSet.add(action);
-        }
-      }
-      return Array.from(actionSet).sort((a, b) => a.localeCompare(b));
-    }
+    case 'action':
+      return Array.from(
+        new Set(
+          timeline.map((item) => extractValueFromAxis(item, axis, teamNames)),
+        ),
+      ).sort((a, b) => a.localeCompare(b));
     default:
       return [];
   }
@@ -178,21 +168,26 @@ const buildGroupAxisHeaders = (
  */
 const buildActionAxisHeaders = (
   timeline: TimelineData[],
+  teamNames: readonly string[] | undefined,
 ): {
   headers: Array<{ parent: string | null; child: string }>;
   parentSpans: Map<string, number>;
 } => {
   const headers: Array<{ parent: string | null; child: string }> = [];
   const parentSpans = new Map<string, number>();
-  const teams = extractUniqueTeams(timeline);
-
-  for (const team of teams) {
-    const actions = extractUniqueActionsForTeam(timeline, team);
-    if (actions.length > 0) {
-      parentSpans.set(team, actions.length);
-      for (const action of actions) {
-        headers.push({ parent: team, child: action });
-      }
+  const groups = new Map<string | null, Set<string>>();
+  for (const item of timeline) {
+    const { team, action } = resolveAnalysisCode(item.actionName, teamNames);
+    const actions = groups.get(team) ?? new Set<string>();
+    actions.add(action);
+    groups.set(team, actions);
+  }
+  for (const [team, actions] of [...groups].sort(([a], [b]) =>
+    (a ?? '').localeCompare(b ?? ''),
+  )) {
+    if (team !== null) parentSpans.set(team, actions.size);
+    for (const action of [...actions].sort((a, b) => a.localeCompare(b))) {
+      headers.push({ parent: team, child: action });
     }
   }
 
@@ -204,12 +199,13 @@ const buildActionAxisHeaders = (
  */
 const buildFlatActionAxisHeaders = (
   timeline: TimelineData[],
+  teamNames: readonly string[] | undefined,
 ): {
   headers: Array<{ parent: string | null; child: string }>;
   parentSpans: Map<string, number>;
 } => {
   const headers: Array<{ parent: string | null; child: string }> = [];
-  const actions = extractKeysForAxis(timeline, { type: 'action' });
+  const actions = extractKeysForAxis(timeline, { type: 'action' }, teamNames);
   for (const action of actions) {
     headers.push({ parent: null, child: action });
   }
@@ -230,6 +226,7 @@ export const buildHierarchicalMatrix = (
   timeline: TimelineData[],
   rowAxis: MatrixAxisConfig,
   columnAxis: MatrixAxisConfig,
+  teamNames?: readonly string[],
 ): {
   matrix: MatrixCell[][];
   rowHeaders: Array<{ parent: string | null; child: string }>;
@@ -244,8 +241,8 @@ export const buildHierarchicalMatrix = (
   if (rowAxis.type === 'action') {
     const result =
       columnAxis.type === 'team'
-        ? buildFlatActionAxisHeaders(timeline)
-        : buildActionAxisHeaders(timeline);
+        ? buildFlatActionAxisHeaders(timeline, teamNames)
+        : buildActionAxisHeaders(timeline, teamNames);
     rowHeaders = result.headers;
     rowParentSpans = result.parentSpans;
   } else if (rowAxis.type === 'group' && rowAxis.value) {
@@ -253,7 +250,7 @@ export const buildHierarchicalMatrix = (
     rowHeaders = result.headers;
     rowParentSpans = result.parentSpans;
   } else {
-    const keys = extractKeysForAxis(timeline, rowAxis);
+    const keys = extractKeysForAxis(timeline, rowAxis, teamNames);
     for (const key of keys) {
       rowHeaders.push({ parent: null, child: key });
     }
@@ -266,8 +263,8 @@ export const buildHierarchicalMatrix = (
   if (columnAxis.type === 'action') {
     const result =
       rowAxis.type === 'team'
-        ? buildFlatActionAxisHeaders(timeline)
-        : buildActionAxisHeaders(timeline);
+        ? buildFlatActionAxisHeaders(timeline, teamNames)
+        : buildActionAxisHeaders(timeline, teamNames);
     columnHeaders = result.headers;
     colParentSpans = result.parentSpans;
   } else if (columnAxis.type === 'group' && columnAxis.value) {
@@ -275,7 +272,7 @@ export const buildHierarchicalMatrix = (
     columnHeaders = result.headers;
     colParentSpans = result.parentSpans;
   } else {
-    const keys = extractKeysForAxis(timeline, columnAxis);
+    const keys = extractKeysForAxis(timeline, columnAxis, teamNames);
     for (const key of keys) {
       columnHeaders.push({ parent: null, child: key });
     }
@@ -289,8 +286,18 @@ export const buildHierarchicalMatrix = (
   // データを集計
   for (const item of timeline) {
     // all_labelsの場合は、全てのラベルの組み合わせでセルに追加
-    const rowIndices = findAllHeaderIndices(item, rowAxis, rowHeaders);
-    const colIndices = findAllHeaderIndices(item, columnAxis, columnHeaders);
+    const rowIndices = findAllHeaderIndices(
+      item,
+      rowAxis,
+      rowHeaders,
+      teamNames,
+    );
+    const colIndices = findAllHeaderIndices(
+      item,
+      columnAxis,
+      columnHeaders,
+      teamNames,
+    );
 
     for (const rowIndex of rowIndices) {
       for (const colIndex of colIndices) {
@@ -315,10 +322,10 @@ const findAllHeaderIndices = (
   item: TimelineData,
   axis: MatrixAxisConfig,
   headers: Array<{ parent: string | null; child: string }>,
+  teamNames: readonly string[] | undefined,
 ): number[] => {
   if (axis.type === 'action') {
-    const team = extractTeamFromActionName(item.actionName);
-    const action = extractActionFromActionName(item.actionName);
+    const { team, action } = resolveAnalysisCode(item.actionName, teamNames);
     const hasParent = headers.some((h) => h.parent !== null);
     const index = headers.findIndex((h) =>
       hasParent ? h.parent === team && h.child === action : h.child === action,
@@ -354,7 +361,7 @@ const findAllHeaderIndices = (
     return index >= 0 ? [index] : [];
   }
 
-  const key = extractValueFromAxis(item, axis);
+  const key = extractValueFromAxis(item, axis, teamNames);
   const index = headers.findIndex((h) => h.child === key);
   return index >= 0 ? [index] : [];
 };
