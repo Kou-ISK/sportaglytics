@@ -1,0 +1,172 @@
+name: Verify signed v0.29.0 team-neutral package creation and installed update
+
+on:
+  push:
+    branches: [verify/v0.29.0-signed-neutral-installed-retry-1]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  migration:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Verify exact reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^)" = 26945bf55595b46f750b4241e357d13c332b50ce
+          test "$(git rev-parse HEAD^^{tree})" = a7c5558f0ba3d5bf148edfa12cd387ce01cfc34b
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/verify-v0290-neutral-retry.yml scripts/e2e-v0290-neutral-upgrade.mjs)"
+          test "$(git rev-parse HEAD:scripts/e2e-external-open-real.mjs)" = 257afdae0852e0b839fb41ff3b700989647dabd5
+          test "$(git rev-parse HEAD:electron-builder.json)" = 721e25d3b34b89ea8157cc5e6a7bbefeb61271b7
+          test "$(git rev-parse HEAD:scripts/e2e-new-package-audio-sync.mjs)" = 502e92d5ec1ba329f5dce6086ca741fd935b9cde
+          test "$(node -p "require('./package.json').version")" = 0.29.0
+          pnpm install --frozen-lockfile
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
+      - name: Stage exact previous release and nonpublic candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          test "$(gh api repos/Kou-ISK/sportaglytics/git/ref/tags/v0.29.0-rc.1 --jq '.object.sha')" = '26945bf55595b46f750b4241e357d13c332b50ce'
+          if stable=$(gh api repos/Kou-ISK/sportaglytics/git/ref/tags/v0.29.0 2>&1); then
+            echo 'Unexpected stable tag before candidate verification' >&2; exit 1
+          fi
+          case "$stable" in *'HTTP 404'*) ;; *) printf '%s\n' "$stable" >&2; exit 1;; esac
+          test "$(gh api repos/Kou-ISK/sportaglytics/commits/main --jq '.sha')" = '26945bf55595b46f750b4241e357d13c332b50ce'
+          mkdir -p "$D/old" "$D/new"
+          gh release download v0.27.0 --repo Kou-ISK/sportaglytics --pattern 'SporTagLytics-0.27.0-arm64.dmg' --pattern 'SHA256SUMS.txt' --dir "$D/old"
+          printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/old/SporTagLytics-0.27.0-arm64.dmg" | shasum -a 256 -c -
+          test "$(gh run view 48059047034 --repo Kou-ISK/sportaglytics --json conclusion,headSha --jq '.conclusion + " " + .headSha')" = 'success 26945bf55595b46f750b4241e357d13c332b50ce'
+          test "$(gh api repos/Kou-ISK/sportaglytics/actions/artifacts/16171665065 --jq '.digest')" = 'sha256:df3d6991a9ec30baa3351a476f434d0a53905498ba309a1553346353c64e6bdb'
+          gh run download 48059047034 --repo Kou-ISK/sportaglytics --name macos-0.29.0-26945bf55595b46f750b4241e357d13c332b50ce --dir "$D/new"
+          printf '%s  %s\n' 3f0bef1a1dac251a6c4abe6af7c0f24c66f69c94384df87129a8876c969be743 "$D/new/SporTagLytics-0.29.0-arm64.dmg" | shasum -a 256 -c -
+          python3 - "$D/new" '0.29.0' '26945bf55595b46f750b4241e357d13c332b50ce' 'a7c5558f0ba3d5bf148edfa12cd387ce01cfc34b' '48059047034' <<'PYRELEASE'
+          """Read-only verifier for a downloaded Sportaglytics macOS release artifact."""
+          import hashlib
+          import json
+          import pathlib
+          import re
+          import sys
+
+          root, version, source, tree, run = sys.argv[1:]
+          root = pathlib.Path(root).resolve(strict=True)
+          assert re.fullmatch(r'\d+\.\d+\.\d+', version)
+          assert re.fullmatch(r'[a-f0-9]{40}', source) and re.fullmatch(r'[a-f0-9]{40}', tree)
+          assert re.fullmatch(r'\d+', run)
+          expected = {
+              f'SporTagLytics-{version}-arm64.dmg',
+              f'SporTagLytics-{version}-x64.dmg',
+              f'media-tools-sources-{version}-macos.tar.gz',
+              'release-verification.json',
+          }
+          actual = {}
+          for line in (root / 'SHA256SUMS.txt').read_text().splitlines():
+              match = re.fullmatch(r'([a-f0-9]{64}) [ *]([A-Za-z0-9_.-]+)', line)
+              assert match, 'Unrecognized checksum line'
+              digest, name = match.groups()
+              assert (name in expected or re.fullmatch(
+                  rf'native-playback-sources-{re.escape(version)}-darwin-arm64-[A-Za-z0-9_.-]+\.tar\.gz', name
+              )) and name not in actual, 'Unexpected or duplicate checksum target'
+              path = root / name
+              assert path.is_file() and not path.is_symlink()
+              with path.open('rb') as stream:
+                  sha = hashlib.sha256()
+                  while chunk := stream.read(8 * 1024 * 1024):
+                      sha.update(chunk)
+              assert sha.hexdigest() == digest, f'Checksum mismatch: {name}'
+              actual[name] = digest
+          assert set(actual) >= expected and len(actual) == 5
+          summary = json.loads((root / 'release-verification.json').read_text())
+          manifest_expected = expected - {'release-verification.json'}
+          assert summary['schemaVersion'] == 1 and summary['version'] == version
+          assert summary['sourceCommit'] == source and summary['sourceTree'] == tree
+          assert summary['workflowRun'] == f'https://github.com/Kou-ISK/sportaglytics/actions/runs/{run}'
+          assert summary['assets'] == {k: actual[k] for k in manifest_expected}
+          assert 'windows' not in summary
+          assert sorted(entry['arch'] for entry in summary['macos']) == ['arm64', 'x64']
+          for entry in summary['macos']:
+              arch = entry['arch']
+              assert all(entry[k] is True for k in ('notarized', 'stapled', 'gatekeeperAccepted', 'payloadCompared'))
+              assert entry['dmgSha256'] == actual[f'SporTagLytics-{version}-{arch}.dmg']
+              assert re.fullmatch(r'[a-f0-9]{64}', entry['appTreeSha256'])
+              report = root / 'mac-verification' / f'final-{arch}.json'
+              if report.is_file():
+                  mac = json.loads(report.read_text())
+                  assert mac['head'] == source and mac['version'] == version and mac['arch'] == arch
+                  assert mac['dmgSha256'] == entry['dmgSha256'] and mac['appTreeSha256'] == entry['appTreeSha256']
+                  assert all(mac[k] is True for k in ('notarized', 'stapled', 'gatekeeperAccepted')) and mac['payload']['passed'] is True
+          assert actual[f'SporTagLytics-{version}-x64.dmg'] == '5e78deb34e58c4c6f01d9070a8e5e1f031365082137db5283c411a05f360cec1'
+          assert actual[f'SporTagLytics-{version}-arm64.dmg'] == '3f0bef1a1dac251a6c4abe6af7c0f24c66f69c94384df87129a8876c969be743'
+          for arch in ('arm64', 'x64'):
+              assert (root / 'mac-verification' / f'final-{arch}.json').is_file()
+          print(json.dumps(actual, sort_keys=True))
+          PYRELEASE
+      - name: Validate both signed apps and test migration in temporary profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          for pair in old:0.27.0 new:0.29.0; do
+            dir="${pair%%:*}"
+            ver="${pair##*:}"
+            ( cd "$D/$dir"; grep "SporTagLytics-$ver-arm64.dmg$" SHA256SUMS.txt | shasum -a 256 -c - )
+          done
+          mkdir "$D/mount-old" "$D/mount-new" "$D/installed" "$D/replacement" "$D/retired"
+          trap 'hdiutil detach "$D/mount-new" >/dev/null 2>&1 || true; hdiutil detach "$D/mount-old" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-old" "$D/old/SporTagLytics-0.27.0-arm64.dmg" >/dev/null
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-new" "$D/new/SporTagLytics-0.29.0-arm64.dmg" >/dev/null
+          verify_app() {
+            local app="$1/SporTagLytics.app" executable
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$2" || return 1
+            codesign --verify --deep --strict "$app" || return 1
+            xcrun stapler validate "$app" >&2 || return 1
+            spctl --assess --type execute -vv "$app" >&2 || return 1
+            executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")" || return 1
+            printf '%s\n' "$app/Contents/MacOS/$executable"
+          }
+          /usr/bin/ditto "$D/mount-old/SporTagLytics.app" "$D/installed/SporTagLytics.app"
+          /usr/bin/ditto "$D/mount-new/SporTagLytics.app" "$D/replacement/SporTagLytics.app"
+          hdiutil detach "$D/mount-old" >/dev/null
+          hdiutil detach "$D/mount-new" >/dev/null
+          OLD_SIGNED_APP="$(verify_app "$D/installed" 0.27.0)"
+          NEW_STAGED_APP="$(verify_app "$D/replacement" 0.29.0)"
+          python3 - "$D/installed/SporTagLytics.app/Contents/Info.plist" "$D/replacement/SporTagLytics.app/Contents/Info.plist" <<'PYPLIST'
+          import plistlib, sys
+          def claims(path):
+              with open(path, "rb") as handle:
+                  data = plistlib.load(handle)
+              return {key: data.get(key) for key in (
+                  'CFBundleDocumentTypes', 'UTExportedTypeDeclarations', 'UTImportedTypeDeclarations'
+              )}
+          assert claims(sys.argv[1]) == claims(sys.argv[2]), 'Published macOS document declarations unexpectedly changed'
+          print('Confirmed exact old/new macOS document declarations, without Finder reassociation')
+          PYPLIST
+          test "${OLD_SIGNED_APP##*/}" = "${NEW_STAGED_APP##*/}"
+          export OLD_SIGNED_APP NEW_SIGNED_APP="$OLD_SIGNED_APP"
+          export MIGRATION_INSTALL_ROOT="$D" MIGRATION_STAGED_APP="$NEW_STAGED_APP"
+          export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)"
+          export SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
+          node scripts/e2e-v0290-neutral-upgrade.mjs
+          test -x "$NEW_SIGNED_APP"
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-script-names.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-batch-rename.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-sportscode-import.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-package-reopen.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-new-package-audio-sync.mjs
