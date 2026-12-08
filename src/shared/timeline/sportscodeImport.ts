@@ -20,11 +20,13 @@ export interface NativeSportscodeSelection {
   timelineName: string;
   rows: number;
   clips: number;
+  sourceAudioMuted?: true;
 }
 
 export interface NativeSportscodeImportRequest {
   source: string;
   expectedFingerprint: string;
+  acceptOriginalAudio?: boolean;
   directory: string;
   packageName: string;
 }

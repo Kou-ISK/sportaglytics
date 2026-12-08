@@ -81,6 +81,7 @@ try {
     JSON.stringify({
       id: 'primary',
       name: '試合映像',
+      isAudioMuted: true,
       segments: [{ fileName: 'original.mp4', offset: 0 }],
     }),
   );
@@ -181,7 +182,19 @@ try {
   await dialog
     .getByRole('textbox', { name: '新しいプロジェクト名' })
     .fill('Imported native');
-  await dialog.getByRole('checkbox').check();
+  await dialog
+    .getByRole('alert')
+    .filter({ hasText: '元のミュート設定は引き継げません' })
+    .waitFor({ timeout: 10000 });
+  assert.equal(
+    await dialog
+      .getByRole('button', { name: '保存先を選んで作成' })
+      .isEnabled(),
+    false,
+  );
+  await dialog
+    .getByRole('checkbox', { name: '音声が再生される可能性を確認しました' })
+    .check();
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 30000 });
   await waitForVideo(main);

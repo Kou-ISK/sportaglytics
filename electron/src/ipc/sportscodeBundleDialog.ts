@@ -39,6 +39,9 @@ export const selectSportscodeBundle = async (
         timelineName: path.basename(snapshot.timelinePath),
         rows: snapshot.document.rows.length,
         clips: snapshot.document.instances.length,
+        ...(snapshot.streams[0]?.sourceAudioMuted
+          ? { sourceAudioMuted: true }
+          : {}),
       },
     };
   }
