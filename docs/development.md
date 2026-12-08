@@ -390,8 +390,8 @@ macOSのオフライン書き出し設定の変更時は、ハードウェアが
 2. Mac候補はevent packなしを確認し、同梱モデルと告知をレビュー
 3. `develop -> main` PR
 4. main PR品質ゲート
-5. merge後のmain commitへrelease tag
-6. Release desktopをmainから手動dispatchし、全ゲート後にpackage/release assets作成。同じバージョンの公開済みタグ・DMGを上書きしません（[ADR 0032](adr/0032-immutable-release-artifacts.md)）。
+5. merge後のmain commitに未使用の候補タグ `vX.Y.Z-rc.N` を付け、正式タグがない状態で `publish=false` の署名・公証・最終DMG検証と隔離更新を完了
+6. 合格した候補と同じmain commitに正式タグを付け、同じ候補タグで `publish=true` を指定して全ゲートを再実行。手順と入力は[Release desktopの起動方法](../.github/RELEASE.md#起動方法)、タグ・配布物の運用は[ADR 0032](adr/0032-immutable-release-artifacts.md)を参照。
 
 Electron E2Eは `scripts/run-electron-e2e.mjs` で全シナリオの成否を収集し、1件でも失敗すると配布へ進みません。詳細は[テスト手順](testing.md)を参照してください。
 
