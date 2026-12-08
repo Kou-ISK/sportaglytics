@@ -45,7 +45,7 @@ const prepare = async (
   options: PackageOpenOptions,
 ): Promise<PackageOpenReadyResult> => {
   checkPackageHistoryCancellation(options.historyRead?.signal);
-  if (source.split(path.sep).some(part => /\.(scpkg|sczip)$/i.test(part)))
+  if (source.split(path.sep).some(part => /\.(scpkg|scvideo|sczip)$/i.test(part)))
     throw new Error('PACKAGE_SPORTSCODE_NATIVE_UNSUPPORTED');
   if (isPackageUpdating(source)) throw new Error('PACKAGE_UPDATE_BUSY');
   const backupRecord = path.join(

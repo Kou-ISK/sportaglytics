@@ -4,7 +4,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SportscodeBundleSelection } from '../../../src/shared/timeline/sportscodeImport';
 import { listSportscodeBundleFiles } from './sportscodeBundle';
-import { readSportscodeXmlSource } from './sportscodeImportService';
+import {
+  previewNativeSportscodePackage,
+  readSportscodeXmlSource,
+} from './sportscodeImportService';
 
 export const selectSportscodeBundle = async (
   window: BrowserWindow,
@@ -21,6 +24,26 @@ export const selectSportscodeBundle = async (
     });
     if (picked.canceled || !picked.filePaths[0]) return null;
     root = picked.filePaths[0];
+  }
+  if (/\.scvideo$/i.test(root)) {
+    const { snapshot, basename, videoPath, fingerprint } =
+      await previewNativeSportscodePackage(root);
+    return {
+      name: path.basename(root).replace(/\.scvideo$/i, ''),
+      videoPath,
+      videoDisplayName: basename,
+      xml: null,
+      native: {
+        source: root,
+        fingerprint,
+        timelineName: path.basename(snapshot.timelinePath),
+        rows: snapshot.document.rows.length,
+        clips: snapshot.document.instances.length,
+        ...(snapshot.streams[0]?.sourceAudioMuted
+          ? { sourceAudioMuted: true }
+          : {}),
+      },
+    };
   }
   const bundleRoot = root;
   const { xml, movies } = await listSportscodeBundleFiles(bundleRoot);

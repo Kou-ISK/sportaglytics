@@ -54,7 +54,7 @@ export const useStartPackageOpen = (
       try {
         selectedPath = (await pickPackagePath(path)) ?? undefined;
         if (!selectedPath || request.current !== requestId) return;
-        if (onOpenBundle && /\.scpkg$/i.test(selectedPath)) {
+        if (onOpenBundle && /\.(?:scpkg|scvideo)$/i.test(selectedPath)) {
           await releasePackageSessionReservation(selectedPath, requestId);
           await onOpenBundle(selectedPath);
           return;

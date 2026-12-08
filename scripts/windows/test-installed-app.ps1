@@ -15,9 +15,19 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Native runtime has missing dependencies' }
   node scripts/windows/verify-h264.mjs "$target/resources/media-tools"
   if ($LASTEXITCODE -ne 0) { throw 'Installed CPU H.264 encoder failed' }
-  foreach ($scenario in @('synthetic-first-run', 'ux-review', 'ux-density', 'package-safety', 'timeline-close', 'sportscode-import', 'sportscode-window-inspection', 'sportscode-window-editable', 'legacy-external', 'live-capture', 'capture-reopen', 'capture-gaps', 'unified-open', 'clip-sync', 'new-package-audio-sync', 'multi-clip-playback', 'playback-buffering', 'code-window-menu', 'window-security', 'export-progress', 'export-menu', 'export-text-geometry', 'export-fast', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps', 'timeline-rows', 'paint', 'tactical-board', 'package-reopen', 'playlist-open-menu', 'playlist-references-angles', 'event-detection')) {
+  foreach ($scenario in @('synthetic-first-run', 'ux-review', 'ux-density', 'package-safety', 'timeline-close', 'sportscode-import', 'legacy-external', 'live-capture', 'capture-reopen', 'capture-gaps', 'unified-open', 'clip-sync', 'new-package-audio-sync', 'multi-clip-playback', 'playback-buffering', 'code-window-menu', 'window-security', 'export-progress', 'export-menu', 'export-text-geometry', 'export-fast', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps', 'timeline-rows', 'paint', 'tactical-board', 'package-reopen', 'playlist-open-menu', 'playlist-references-angles', 'event-detection')) {
     node "scripts/e2e-$scenario.mjs"
     if ($LASTEXITCODE -ne 0) { throw "Installed application failed: $scenario" }
+  }
+  # Exercise actual second launches of the installed binary, not simulated events.
+  $env:E2E_WINDOWS_REAL_HANDOFF = '1'
+  try {
+    foreach ($scenario in @('sportscode-window-editable', 'sportscode-native-import')) {
+      node "scripts/e2e-$scenario.mjs"
+      if ($LASTEXITCODE -ne 0) { throw "Installed Windows vendor handoff failed: $scenario" }
+    }
+  } finally {
+    Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
   }
   $association = Get-ItemPropertyValue 'HKCU:\Software\Classes\Directory\shell\SporTagLytics\command' '(default)'
   if (-not $association.Contains($target)) { throw 'Explorer package opening is not registered' }
