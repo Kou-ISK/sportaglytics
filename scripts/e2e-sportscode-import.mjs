@@ -483,7 +483,7 @@ try {
     () => document.querySelector('video')?.readyState >= 2,
   );
   const review = await waitForTimeline();
-  await review.getByRole('button', { name: '旧AT', exact: true }).waitFor();
+  await review.getByRole('button', { name: '旧AT 行', exact: true }).waitFor();
   const readLegacyMedia = () =>
     legacyReopened.locator('#video_0 video').evaluate((video) => ({
       time: video.currentTime,
