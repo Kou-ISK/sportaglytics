@@ -180,6 +180,7 @@ export const useSportscodeImport = ({
         ? await createNativeSportscodeProject({
             source: native.source,
             expectedFingerprint: native.fingerprint,
+            timelineName: native.timelineName,
             ...(native.sourceAudioMuted && confirmed
               ? { acceptOriginalAudio: true }
               : {}),

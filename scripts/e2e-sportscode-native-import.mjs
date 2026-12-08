@@ -21,6 +21,7 @@ const secondary = path.join(source, 'Video', 'Stream0001');
 const secondMovie = path.join(secondary, 'sideline.mp4');
 const secondManifest = path.join(secondary, 'stream.json');
 const timeline = path.join(source, 'Original.SCTimeline');
+const unselectedTimeline = path.join(source, 'Other.SCTimeline');
 let app;
 const quit = async () => {
   const current = app;
@@ -159,6 +160,10 @@ try {
       },
     }),
   );
+  await fs.writeFile(
+    unselectedTimeline,
+    JSON.stringify({ timeline: { uniqueId: 'other-timeline', rows: [] } }),
+  );
   execFileSync(ffmpegPath, [
     '-v',
     'error',
@@ -206,6 +211,7 @@ try {
     secondMovie,
     secondManifest,
     timeline,
+    unselectedTimeline,
     path.join(source, 'Video', 'video.json'),
   ];
   const originalBytes = await Promise.all(
@@ -223,12 +229,25 @@ try {
   await app.evaluate(
     (
       { dialog, app: nativeApp },
-      { source, destination, useInstalledWindowsHandoff },
+      { source, destination, timeline, useInstalledWindowsHandoff },
     ) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [destination],
-      });
+      globalThis.__sctimelineChoice = null;
+      dialog.showOpenDialog = async (...args) => {
+        const options = args.at(-1);
+        const chooseTimeline = options.filters?.some((filter) =>
+          filter.extensions?.includes('sctimeline'),
+        );
+        if (chooseTimeline) {
+          globalThis.__sctimelineChoice = {
+            title: options.title,
+            properties: options.properties,
+          };
+        }
+        return {
+          canceled: false,
+          filePaths: [chooseTimeline ? timeline : destination],
+        };
+      };
       if (useInstalledWindowsHandoff) return;
       if (process.platform === 'darwin') {
         nativeApp.emit('open-file', { preventDefault() {} }, source);
@@ -236,7 +255,7 @@ try {
         nativeApp.emit('second-instance', {}, [process.execPath, source]);
       }
     },
-    { source, destination, useInstalledWindowsHandoff },
+    { source, destination, timeline, useInstalledWindowsHandoff },
   );
   if (useInstalledWindowsHandoff) {
     deliverFixtureToRunningApp(source, profile);
@@ -248,6 +267,9 @@ try {
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
   await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
+  const selectedVia = await app.evaluate(() => globalThis.__sctimelineChoice);
+  assert.equal(selectedVia?.title, '読み込むSportscodeタイムラインを選択');
+  assert.ok(selectedVia.properties.includes('openFile'));
   assert.equal(
     await dialog
       .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
@@ -277,6 +299,7 @@ try {
     await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
   );
   assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
+  assert.equal(metadata.sportscodeImport.timelineName, 'Original.SCTimeline');
   assert.deepEqual(
     metadata.angles.map((angle) => [
       angle.name,

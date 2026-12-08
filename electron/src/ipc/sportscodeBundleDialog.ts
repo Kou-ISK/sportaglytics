@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SportscodeBundleSelection } from '../../../src/shared/timeline/sportscodeImport';
 import { listSportscodeBundleFiles } from './sportscodeBundle';
+import { listNativeSportscodePackageTimelines } from './sportscodeNativeProbe';
 import {
   previewNativeSportscodePackage,
   readSportscodeXmlSource,
@@ -26,6 +27,29 @@ export const selectSportscodeBundle = async (
     root = picked.filePaths[0];
   }
   if (/\.scvideo$/i.test(root)) {
+    const { root: packageRoot, names } =
+      await listNativeSportscodePackageTimelines(root);
+    let selectedTimeline = names[0];
+    if (names.length > 1) {
+      const pickedTimeline = await dialog.showOpenDialog(window, {
+        title: '読み込むSportscodeタイムラインを選択',
+        defaultPath: packageRoot,
+        properties: ['openFile', 'treatPackageAsDirectory'],
+        filters: [
+          { name: 'Sportscodeタイムライン', extensions: ['sctimeline'] },
+        ],
+      });
+      if (pickedTimeline.canceled || !pickedTimeline.filePaths[0]) return null;
+      const selectedPath = path.resolve(pickedTimeline.filePaths[0]);
+      selectedTimeline = path.basename(selectedPath);
+      if (
+        !names.includes(selectedTimeline) ||
+        (await fs.realpath(path.dirname(selectedPath))) !== packageRoot
+      )
+        throw new Error(
+          '選択したパッケージ直下のタイムラインを指定してください。',
+        );
+    }
     const {
       snapshot,
       media,
@@ -33,7 +57,7 @@ export const selectSportscodeBundle = async (
       videoPath,
       sourceAudioMuted,
       fingerprint,
-    } = await previewNativeSportscodePackage(root);
+    } = await previewNativeSportscodePackage(packageRoot, selectedTimeline);
     return {
       name: path.basename(root).replace(/\.scvideo$/i, ''),
       videoPath,

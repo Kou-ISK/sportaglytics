@@ -40,7 +40,7 @@ const record = (v: unknown): Record<string, unknown> => {
  * Read only actual timelines, stream metadata and directory entries.
  * Do not follow stored locations or infer how to align clips across angles.
  */
-export const inspectNativeSportscodePackage = async (source: string) => {
+const readNativePackageRoot = async (source: string) => {
   const stat = await fs.lstat(source);
   if (
     !/\.scvideo$/i.test(source) ||
@@ -48,15 +48,43 @@ export const inspectNativeSportscodePackage = async (source: string) => {
     stat.isSymbolicLink()
   )
     throw new Error('フォルダ形式の .SCVideo を選択してください。');
-  const root = await fs.realpath(source);
+  return await fs.realpath(source);
+};
+
+const nativeTimelineNames = (
+  files: Awaited<ReturnType<typeof list>>,
+): string[] => {
+  const candidates = files.filter(({ name }) => /\.sctimeline$/i.test(name));
+  if (!candidates.length || candidates.some((item) => !item.file))
+    throw new Error('パッケージ直下の .SCTimeline ファイルを確認できません。');
+  return candidates.map(({ name }) => name).sort((a, b) => a.localeCompare(b));
+};
+
+export const listNativeSportscodePackageTimelines = async (source: string) => {
+  const root = await readNativePackageRoot(source);
+  return { root, names: nativeTimelineNames(await list(root)) };
+};
+
+export const inspectNativeSportscodePackage = async (
+  source: string,
+  selectedTimeline?: string,
+) => {
+  const root = await readNativePackageRoot(source);
   const files = await list(root);
-  const timelines = files.filter((x) => /\.sctimeline$/i.test(x.name));
-  if (timelines.length !== 1 || !timelines[0].file)
-    throw new Error('1件の純正 .SCTimeline を含むパッケージが必要です。');
+  const names = nativeTimelineNames(files);
+  if (selectedTimeline === undefined && names.length !== 1)
+    throw new Error(
+      '複数のタイムラインがあります。読み込む1件を選んでください。',
+    );
+  const timelineName = selectedTimeline ?? names[0];
+  if (!names.includes(timelineName))
+    throw new Error('選択したパッケージ直下のタイムラインを指定してください。');
   if (!files.some((x) => x.name === 'Video' && x.directory))
     throw new Error('Sportscode パッケージ内に Video フォルダがありません。');
 
-  const timelinePath = path.join(root, timelines[0].name);
+  const timelinePath = path.join(root, timelineName);
+  if ((await fs.realpath(timelinePath)) !== timelinePath)
+    throw new Error('選択したタイムラインがパッケージ直下にありません。');
   const timelineText = await readMetadata(timelinePath, MAX_TIMELINE_BYTES);
   const document = convertSportscodeNativeTimeline(timelineText);
   const videoDirectory = path.join(root, 'Video');

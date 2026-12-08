@@ -225,13 +225,19 @@ export const isNativeSportscodeImportRequest = (
   text(request.packageName) &&
   typeof request.expectedFingerprint === 'string' &&
   /^[a-f0-9]{64}$/.test(request.expectedFingerprint) &&
+  (request.timelineName === undefined ||
+    (text(request.timelineName) &&
+      /^[^\\/]+\.sctimeline$/i.test(request.timelineName))) &&
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
 const MAX_NATIVE_ANGLES = 8;
 
-export const previewNativeSportscodePackage = async (source: string) => {
-  const snapshot = await inspectNativeSportscodePackage(source);
+export const previewNativeSportscodePackage = async (
+  source: string,
+  timelineName?: string,
+) => {
+  const snapshot = await inspectNativeSportscodePackage(source, timelineName);
   if (snapshot.streams.length > MAX_NATIVE_ANGLES)
     throw new Error('一度に読み込めるアングルは8つまでです。');
   const root = path.dirname(snapshot.timelinePath);
@@ -276,7 +282,7 @@ export const importNativeSportscodePackage = async (
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
   const { snapshot, basename, media, sourceAudioMuted, fingerprint } =
-    await previewNativeSportscodePackage(request.source);
+    await previewNativeSportscodePackage(request.source, request.timelineName);
   if (request.expectedFingerprint !== fingerprint)
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
   if (sourceAudioMuted && request.acceptOriginalAudio !== true)
@@ -299,7 +305,10 @@ export const importNativeSportscodePackage = async (
     },
     sourceIsUnchanged: async () =>
       fingerprintNativePackage(
-        await inspectNativeSportscodePackage(request.source),
+        await inspectNativeSportscodePackage(
+          request.source,
+          request.timelineName,
+        ),
       ) === fingerprint,
   });
 };
