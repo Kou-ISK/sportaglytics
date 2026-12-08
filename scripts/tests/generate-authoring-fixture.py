@@ -82,6 +82,10 @@ def fixture(variant):
             }),
         })
         if variant == "appearance-overlap":
+            second["m_wrapText"] = False
+            second["m_nameStringAttributes.cw"] = dictionary({
+                "__CWFont": add({"NSFontSizeAttribute": 42.0}),
+            })
             attributes = members[first["m_nameStringAttributes.cw"].data]["NS.objects"]
             attributes[0] = dictionary({
                 "NSFontNameAttribute": "Helvetica",

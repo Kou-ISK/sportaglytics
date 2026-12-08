@@ -198,7 +198,27 @@ try {
       alpha: '0.8', name: '', canvas: 'rgb(26, 51, 77)',
     });
   };
+  const assertSingleLineOverflow = async (window) => {
+    const surface = window.locator('[data-code-window-button="native-ref-4"]');
+    await surface.waitFor({ state: 'visible' });
+    assert.deepEqual(await surface.evaluate((el) => {
+      const title = el.querySelector('[data-code-window-title]');
+      const buttonBounds = el.getBoundingClientRect();
+      const textBounds = title.getBoundingClientRect();
+      return {
+        beyondLeft: textBounds.left < buttonBounds.left,
+        beyondRight: textBounds.right > buttonBounds.right,
+        whitespace: getComputedStyle(title).whiteSpace,
+        overflowX: getComputedStyle(el).overflowX,
+        interceptsNeighbor: getComputedStyle(title).pointerEvents !== 'none',
+      };
+    }), {
+      beyondLeft: true, beyondRight: true, whitespace: 'nowrap',
+      overflowX: 'visible', interceptsNeighbor: false,
+    });
+  };
   await assertAppearance(code);
+  await assertSingleLineOverflow(code);
   await bottom.waitFor({ state: 'visible' });
   assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
   assert.equal(
@@ -344,6 +364,7 @@ try {
   await nextCode.keyboard.press('Escape');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   await assertAppearance(nextCode);
+  await assertSingleLineOverflow(nextCode);
   const record = nextCode.locator('[data-code-window-button="' + local.id + '"]');
   await record.click();
   await timeline.bringToFront();
