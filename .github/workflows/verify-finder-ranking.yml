@@ -1,0 +1,25 @@
+name: Diagnose macOS Finder ranking with one signed install and launch
+on:
+  push:
+    branches: [verify/sportscode-finder-single-launch-probe]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Observe exact signed packages, no user settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f3d1b43589f4a607c664568d6fd26e72b3f67e21
+          test "$(git rev-parse 'HEAD^^{tree}')" = 87115bde9d5c3eacbf2dc8a2bab5680f0225f007
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/verify-finder-ranking.yml scripts/macos/probe.sh scripts/macos/probe.swift)"
+          bash scripts/macos/probe.sh
