@@ -17,6 +17,7 @@ import {
   selectSportscodeXml,
 } from '../gateway/sportscodeImportGateway';
 import { parseSportscodeXml } from '../domain/parseSportscodeXml';
+import { parseSportscodeLegacyTimeline } from '../domain/parseSportscodeLegacyTimeline';
 import type { SportscodeImportViewProps } from '../SportscodeImportView';
 
 const importErrorMessage = (failure: unknown, fallback: string): string => {
@@ -68,6 +69,14 @@ export const useSportscodeImport = ({
   const parsed = useMemo(() => {
     if (!source) return { result: null, error: '' };
     try {
+      if (source.format === 'legacy-tlcodes') {
+        const legacy = parseSportscodeLegacyTimeline(source.text);
+        return {
+          result: { ...legacy, sessionStart: null },
+          error: '',
+          legacyDuration: legacy.reportedDurationSeconds,
+        };
+      }
       if (!offset.trim()) throw new Error('秒数補正を入力してください。');
       return {
         result: parseSportscodeXml(source.text, Number(offset)),
@@ -86,16 +95,20 @@ export const useSportscodeImport = ({
       if (!next) return;
       setSource(next);
       setNative(null);
+      setOffset('0');
+      if (next.format === 'legacy-tlcodes')
+        setVideo({ path: '', displayName: '' });
       setConfirmed(false);
       setError('');
       setName(
         next.path
           .split(/[\\/]/)
           .pop()
-          ?.replace(/\.xml$/i, '') ?? 'Imported project',
+          ?.replace(/\.(?:xml|tlcodes)$/i, '') ?? 'Imported project',
       );
     } catch (failure) {
-      setError(importErrorMessage(failure, 'XMLを選択できません。'));
+      setConfirmed(false);
+      setError(importErrorMessage(failure, 'タイムラインを選択できません。'));
     }
   }, []);
   const pickVideo = useCallback(async (): Promise<void> => {
@@ -181,7 +194,11 @@ export const useSportscodeImport = ({
               videoPath: video.path,
               directory,
               packageName: name.trim(),
-              offsetSeconds: Number(offset),
+              offsetSeconds:
+                source.format === 'legacy-tlcodes' ? 0 : Number(offset),
+              ...(parsed.legacyDuration !== undefined
+                ? { legacyTimelineDurationSeconds: parsed.legacyDuration }
+                : {}),
               document: parsed.result.document,
               sessionStart: parsed.result.sessionStart,
               warnings: parsed.result.warnings,
@@ -204,6 +221,7 @@ export const useSportscodeImport = ({
     native,
     source,
     parsed.result,
+    parsed.legacyDuration,
     video,
     name,
     offset,
@@ -218,6 +236,8 @@ export const useSportscodeImport = ({
     videoName: video.displayName,
     name,
     offset,
+    legacyTimeline: source?.format === 'legacy-tlcodes',
+    legacyDuration: parsed.legacyDuration,
     confirmed,
     preview: parsed.result,
     native,

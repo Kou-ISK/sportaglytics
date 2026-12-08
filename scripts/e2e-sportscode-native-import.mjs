@@ -271,7 +271,9 @@ try {
   assert.equal(selectedVia?.title, '読み込むSportscodeタイムラインを選択');
   assert.ok(selectedVia.properties.includes('openFile'));
   assert.equal(
-    await dialog.getByRole('button', { name: 'XMLを選択' }).count(),
+    await dialog
+      .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
+      .count(),
     0,
   );
   await dialog

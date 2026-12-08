@@ -4,6 +4,7 @@ export interface SportscodeXmlSource {
   path: string;
   text: string;
   sha256: string;
+  format?: 'legacy-tlcodes';
 }
 
 export interface SportscodeBundleSelection {
@@ -39,6 +40,7 @@ export interface SportscodeImportRequest {
   directory: string;
   packageName: string;
   offsetSeconds: number;
+  legacyTimelineDurationSeconds?: number;
   document: TimelineDocument;
   sessionStart: string | null;
   warnings: string[];

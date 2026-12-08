@@ -63,7 +63,7 @@ export const ActionButtonsRow = ({
           fullWidth
           sx={{ justifyContent: 'flex-start' }}
         >
-          Sportscode XMLから作成
+          Sportscodeデータから作成
         </Button>
       )}
     </Stack>

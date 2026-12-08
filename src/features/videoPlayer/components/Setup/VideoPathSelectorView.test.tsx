@@ -58,7 +58,7 @@ describe('VideoPathSelectorView', () => {
       'パッケージを開く',
       '新しいパッケージを作成',
       'ライブキャプチャ',
-      'Sportscode XMLから作成',
+      'Sportscodeデータから作成',
     ]) {
       fireEvent.click(screen.getByRole('button', { name }));
     }
@@ -207,7 +207,7 @@ describe('startup recent packages and recovery', () => {
       'パッケージを開く',
       '新しいパッケージを作成',
       'ライブキャプチャ',
-      'Sportscode XMLから作成',
+      'Sportscodeデータから作成',
       '決勝を開く',
       '決勝を最近開いたパッケージから削除',
     ]) {
