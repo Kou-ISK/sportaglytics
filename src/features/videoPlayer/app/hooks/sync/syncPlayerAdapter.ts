@@ -47,7 +47,6 @@ export const syncPlayersToGlobalTime = (
       currentGlobalTime + (index > 0 ? offset : 0),
     );
 
-    player.pause?.();
     setVideoJsPlayerCurrentTime(player, targetTime);
   });
 };
