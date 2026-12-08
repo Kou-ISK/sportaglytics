@@ -1,0 +1,40 @@
+name: Trace new-package audio and coding on unmodified develop
+
+on:
+  push:
+    branches: [verify/neutral-audio-baseline-dec8]
+
+permissions:
+  contents: read
+
+jobs:
+  sportscode:
+    runs-on: macos-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact develop input
+        run: |
+          test "$(git rev-parse HEAD^)" = 07f0bad005f4ed584c6515f5ca8a45d0bfdaec1c
+          test "$(git rev-parse HEAD^^{tree})" = 37242b95945b5fba2c1dde88915ad84dd593a98d
+          printf '%s\n' '.github/workflows/verify-neutral-audio-baseline.yml' 'scripts/verify-neutral-audio-baseline.mjs' | diff - <(git diff --name-only HEAD^ HEAD)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run media:build
+      - run: pnpm run e2e:prepare
+      - name: Run identical checks twice with pause and seek telemetry
+        run: |
+          result=0
+          for trial in 1 2; do
+            echo "Baseline trial $trial"
+            node scripts/verify-neutral-audio-baseline.mjs || result=1
+          done
+          exit "$result"
