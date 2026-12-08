@@ -47,27 +47,49 @@ const launch = (args = []) =>
     ...getElectronLaunchOptions(profile, args),
     timeout: 30000,
   });
+const videoSelector = '#video_0 video';
 const waitForVideo = (page) =>
   page.waitForFunction(
-    () => document.querySelector('video')?.readyState >= 2,
-    undefined,
+    (selector) => {
+      const video = document.querySelector(selector);
+      return video && video.readyState >= 2 && video.paused && !video.seeking;
+    },
+    videoSelector,
     { timeout: 20000 },
   );
-const assertPlaybackAdvances = async (page) => {
-  const start = await page.evaluate(
-    () => document.querySelector('video').currentTime,
-  );
-  await page
-    .getByRole('button', { name: '再生', exact: true })
-    .click({ force: true, timeout: 10000 });
-  await page.waitForFunction(
-    (startTime) => {
-      const video = document.querySelector('video');
-      return video && !video.paused && video.currentTime > startTime + 0.3;
-    },
-    start,
-    { timeout: 10000 },
-  );
+const readPlayback = (page) =>
+  page.locator(videoSelector).evaluate((video) => ({
+    paused: video.paused,
+    time: video.currentTime,
+    duration: video.duration,
+    ready: video.readyState,
+    seeking: video.seeking,
+    ended: video.ended,
+    failure: video.error?.code ?? null,
+  }));
+const assertPlaybackAdvances = async (page, stage) => {
+  await page.bringToFront();
+  await waitForVideo(page);
+  const before = await readPlayback(page);
+  try {
+    await page
+      .getByRole('button', { name: '再生', exact: true })
+      .click({ timeout: 10000 });
+    await page.waitForFunction(
+      ({ selector, startTime }) => {
+        const video = document.querySelector(selector);
+        return video && !video.paused && video.currentTime > startTime + 0.3;
+      },
+      { selector: videoSelector, startTime: before.time },
+      { timeout: 10000 },
+    );
+  } catch (cause) {
+    const after = await readPlayback(page).catch(() => null);
+    throw new Error(
+      `Playback did not advance after ${stage}: ${JSON.stringify({ before, after })}`,
+      { cause },
+    );
+  }
 };
 try {
   await fs.mkdir(primary, { recursive: true });
@@ -184,8 +206,7 @@ try {
   await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 30000 });
-  await waitForVideo(main);
-  await assertPlaybackAdvances(main);
+  await assertPlaybackAdvances(main, 'confirming import');
   const copiedTimeline = path.join(expected, 'timeline.json');
   const document = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
   assert.deepEqual(document.rows, [
@@ -216,8 +237,7 @@ try {
   await quit();
   app = await launch([expected]);
   const reopened = await app.firstWindow();
-  await waitForVideo(reopened);
-  await assertPlaybackAdvances(reopened);
+  await assertPlaybackAdvances(reopened, 'cold reopen');
   const page =
     app.windows().find((window) => window.url().endsWith('#/timeline')) ??
     (await app.waitForEvent('window', {
