@@ -12,6 +12,7 @@ export type AppBridgeLegacyKeys =
   | 'readSportscodeXml'
   | 'selectSportscodeBundle'
   | 'importSportscodePackage'
+  | 'importNativeSportscodePackage'
   | 'exportTimeline'
   | 'createPackage'
   | 'preparePackageForOpen'
@@ -38,6 +39,8 @@ export const createAppBridgeLegacyApi = (
       ipcRenderer.invoke('sportscode:read-xml', file),
     importSportscodePackage: (request) =>
       ipcRenderer.invoke('sportscode:import-package', request),
+    importNativeSportscodePackage: (request) =>
+      ipcRenderer.invoke('sportscode:import-native-package', request),
     openFile: async () => {
       try {
         const filePath = await invokeWithFallback<string>(

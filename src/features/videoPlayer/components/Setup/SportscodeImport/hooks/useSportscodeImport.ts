@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  NativeSportscodeSelection,
   SportscodeXmlSource,
   SportscodeBundleSelection,
 } from '../../../../../../shared/timeline/sportscodeImport';
@@ -10,6 +11,7 @@ import {
 } from '../../VideoPathSelector/gateway/packageGateway';
 import { buildPackageLoadResult } from '../../VideoPathSelector/utils/packageCreationMappers';
 import {
+  createNativeSportscodeProject,
   createSportscodeProject,
   pickSportscodeBundle,
   selectSportscodeXml,
@@ -42,6 +44,7 @@ export const useSportscodeImport = ({
 }): SportscodeImportViewProps => {
   const operation = useRef(false);
   const [source, setSource] = useState<SportscodeXmlSource | null>(null);
+  const [native, setNative] = useState<NativeSportscodeSelection | null>(null);
   const [video, setVideo] = useState({ path: '', displayName: '' });
   const [name, setName] = useState('');
   const [offset, setOffset] = useState('0');
@@ -51,6 +54,7 @@ export const useSportscodeImport = ({
   useEffect(() => {
     if (!open) return;
     setSource(initialBundle?.xml ?? null);
+    setNative(initialBundle?.native ?? null);
     setVideo({
       path: initialBundle?.videoPath ?? '',
       displayName: initialBundle?.videoDisplayName ?? '',
@@ -81,6 +85,7 @@ export const useSportscodeImport = ({
       const next = await selectSportscodeXml();
       if (!next) return;
       setSource(next);
+      setNative(null);
       setConfirmed(false);
       setError('');
       setName(
@@ -116,6 +121,7 @@ export const useSportscodeImport = ({
       const bundle = await pickSportscodeBundle();
       if (!bundle) return;
       setSource(bundle.xml);
+      setNative(bundle.native ?? null);
       setVideo({
         path: bundle.videoPath,
         displayName: bundle.videoDisplayName,
@@ -126,6 +132,7 @@ export const useSportscodeImport = ({
       setError('');
     } catch (failure) {
       setSource(null);
+      setNative(null);
       setVideo({ path: '', displayName: '' });
       setName('');
       setConfirmed(false);
@@ -136,10 +143,19 @@ export const useSportscodeImport = ({
     }
   }, []);
   const canImport = Boolean(
-    source && video.path && name.trim() && parsed.result && confirmed && !busy,
+    (native || (source && parsed.result)) &&
+    video.path &&
+    name.trim() &&
+    confirmed &&
+    !busy,
   );
   const importProject = useCallback(async (): Promise<void> => {
-    if (!canImport || !source || !parsed.result || operation.current) return;
+    if (
+      !canImport ||
+      (!native && (!source || !parsed.result)) ||
+      operation.current
+    )
+      return;
     operation.current = true;
     setBusy(true);
     try {
@@ -147,17 +163,27 @@ export const useSportscodeImport = ({
       if (!directory) return;
       setBusy(true);
       setError('');
-      const result = await createSportscodeProject({
-        xmlPath: source.path,
-        xmlSha256: source.sha256,
-        videoPath: video.path,
-        directory,
-        packageName: name.trim(),
-        offsetSeconds: Number(offset),
-        document: parsed.result.document,
-        sessionStart: parsed.result.sessionStart,
-        warnings: parsed.result.warnings,
-      });
+      const result = native
+        ? await createNativeSportscodeProject({
+            source: native.source,
+            expectedFingerprint: native.fingerprint,
+            directory,
+            packageName: name.trim(),
+          })
+        : source && parsed.result
+          ? await createSportscodeProject({
+              xmlPath: source.path,
+              xmlSha256: source.sha256,
+              videoPath: video.path,
+              directory,
+              packageName: name.trim(),
+              offsetSeconds: Number(offset),
+              document: parsed.result.document,
+              sessionStart: parsed.result.sessionStart,
+              warnings: parsed.result.warnings,
+            })
+          : null;
+      if (!result) return;
       onImported(buildPackageLoadResult(result));
       onClose();
     } catch (failure) {
@@ -170,6 +196,7 @@ export const useSportscodeImport = ({
     }
   }, [
     canImport,
+    native,
     source,
     parsed.result,
     video,
@@ -188,6 +215,7 @@ export const useSportscodeImport = ({
     offset,
     confirmed,
     preview: parsed.result,
+    native,
     canImport,
     onSelectBundle: () => void pickBundle(),
     onSelectXml: () => void pickXml(),

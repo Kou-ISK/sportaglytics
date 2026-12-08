@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { PackageDatas } from '../../../src/renderer';
 import type {
+  NativeSportscodeImportRequest,
   SportscodeImportRequest,
   SportscodeXmlSource,
 } from '../../../src/shared/timeline/sportscodeImport';
@@ -12,6 +13,7 @@ import { inspectPackageCompatibility } from './packageCompatibilityValidation';
 import { checkMigrationCapacity } from './packageSourceSnapshot';
 import { isPlainObject } from './ipcPayloadGuards';
 import { writeTextFileAtomically } from './atomicTextFile';
+import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
 
 const MAX_XML_BYTES = 16 * 1024 * 1024;
 const text = (value: unknown): value is string =>
@@ -110,7 +112,7 @@ const assertOutsideNativePackage = (
   let directory = path.dirname(source);
   while (directory !== path.dirname(directory)) {
     if (
-      /\.(?:scpkg|sczip|stpkg)$/i.test(directory) &&
+      /\.(?:scvideo|scpkg|sczip|stpkg)$/i.test(directory) &&
       contains(directory, destination)
     )
       throw new Error('元のパッケージの外に保存先を選択してください。');
@@ -138,6 +140,110 @@ export const importSportscodePackage = async (
   const xml = await readSportscodeXmlSource(request.xmlPath);
   if (xml.sha256 !== request.xmlSha256)
     throw new Error('XMLが選択後に変更されました。選び直してください。');
+  return commitSportscodeCopy({
+    ...request,
+    sourcePath: request.xmlPath,
+    provenance: {
+      format: 'xml-edit-list',
+      xmlName: path.basename(request.xmlPath),
+      xmlSha256: xml.sha256,
+      videoName: path.basename(request.videoPath),
+      offsetSeconds: request.offsetSeconds,
+      sessionStart: request.sessionStart,
+      warnings: request.warnings,
+    },
+    sourceIsUnchanged: async () =>
+      (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
+  });
+};
+
+const fingerprintNativePackage = ({
+  timelinePath,
+  metadataSha256,
+  streams,
+}: Awaited<ReturnType<typeof inspectNativeSportscodePackage>>) =>
+  createHash('sha256')
+    .update(JSON.stringify([timelinePath, metadataSha256, streams]))
+    .digest('hex');
+
+export const isNativeSportscodeImportRequest = (
+  request: unknown,
+): request is NativeSportscodeImportRequest =>
+  isPlainObject(request) &&
+  text(request.source) &&
+  path.isAbsolute(request.source) &&
+  text(request.directory) &&
+  path.isAbsolute(request.directory) &&
+  text(request.packageName) &&
+  typeof request.expectedFingerprint === 'string' &&
+  /^[a-f0-9]{64}$/.test(request.expectedFingerprint);
+
+export const previewNativeSportscodePackage = async (source: string) => {
+  const snapshot = await inspectNativeSportscodePackage(source);
+  const stream = snapshot.streams[0];
+  if (
+    snapshot.streams.length !== 1 ||
+    stream.files.length !== 1 ||
+    stream.declared.length !== 1 ||
+    stream.declared[0].offset !== 0
+  )
+    throw new Error('1アングル・開始位置0秒の連続映像のみ直接読み込めます。');
+  const basename = stream.declared[0].basename;
+  const root = path.dirname(snapshot.timelinePath);
+  const directory = path.join(root, 'Video', stream.folder);
+  const videoPath = path.join(directory, basename);
+  if ((await fs.realpath(videoPath)) !== videoPath)
+    throw new Error('パッケージ外を参照する映像は読み込めません。');
+  return {
+    snapshot,
+    basename,
+    videoPath,
+    fingerprint: fingerprintNativePackage(snapshot),
+  };
+};
+
+/** Import only a single continuous in-package video declared at timeline zero. */
+export const importNativeSportscodePackage = async (
+  request: NativeSportscodeImportRequest,
+): Promise<PackageDatas> => {
+  if (!isNativeSportscodeImportRequest(request))
+    throw new Error('Sportscode読み込みの指定が不正です。');
+  const { snapshot, basename, videoPath, fingerprint } =
+    await previewNativeSportscodePackage(request.source);
+  if (request.expectedFingerprint !== fingerprint)
+    throw new Error('パッケージが選択後に変更されました。選び直してください。');
+  return commitSportscodeCopy({
+    directory: request.directory,
+    packageName: request.packageName,
+    document: snapshot.document,
+    sourcePath: snapshot.timelinePath,
+    videoPath,
+    provenance: {
+      format: 'native-scvideo',
+      timelineName: path.basename(snapshot.timelinePath),
+      packageFingerprint: fingerprint,
+      videoName: basename,
+    },
+    sourceIsUnchanged: async () =>
+      fingerprintNativePackage(
+        await inspectNativeSportscodePackage(request.source),
+      ) === fingerprint && (await fs.realpath(videoPath)) === videoPath,
+  });
+};
+
+interface SportscodeCopyInput {
+  document: SportscodeImportRequest['document'];
+  directory: string;
+  packageName: string;
+  sourcePath: string;
+  videoPath: string;
+  provenance: Record<string, unknown>;
+  sourceIsUnchanged: () => Promise<boolean>;
+}
+
+const commitSportscodeCopy = async (
+  request: SportscodeCopyInput,
+): Promise<PackageDatas> => {
   if (!/\.(mp4|mov|m4v|webm)$/i.test(request.videoPath))
     throw new Error('対応するローカル映像を明示的に選択してください。');
   const videoStat = await fs.lstat(request.videoPath);
@@ -145,9 +251,13 @@ export const importSportscodePackage = async (
     throw new Error('映像ファイルを確認できません。');
   const videoRealPath = await fs.realpath(request.videoPath);
   const directory = await fs.realpath(request.directory);
-  if (directory.split(path.sep).some((part) => /\.(scpkg|sczip)$/i.test(part)))
+  if (
+    directory
+      .split(path.sep)
+      .some((part) => /\.(scvideo|scpkg|sczip)$/i.test(part))
+  )
     throw new Error('元のパッケージの外に保存先を選択してください。');
-  assertOutsideNativePackage(await fs.realpath(request.xmlPath), directory);
+  assertOutsideNativePackage(await fs.realpath(request.sourcePath), directory);
   assertOutsideNativePackage(videoRealPath, directory);
   const packageName = /\.stpkg$/i.test(request.packageName)
     ? request.packageName
@@ -191,15 +301,7 @@ export const importSportscodePackage = async (
         team1Name: 'Team 1',
         team2Name: 'Team 2',
         actionList: request.document.rows.map((row) => row.name),
-        sportscodeImport: {
-          format: 'xml-edit-list',
-          xmlName: path.basename(request.xmlPath),
-          xmlSha256: xml.sha256,
-          videoName: path.basename(request.videoPath),
-          offsetSeconds: request.offsetSeconds,
-          sessionStart: request.sessionStart,
-          warnings: request.warnings,
-        },
+        sportscodeImport: request.provenance,
       },
     );
     const duration = result.angles[0]?.clips[0]?.durationSeconds;
@@ -224,8 +326,9 @@ export const importSportscodePackage = async (
       currentVideo.size !== videoStat.size ||
       currentVideo.mtimeMs !== videoStat.mtimeMs ||
       currentVideo.ino !== videoStat.ino ||
+      currentVideo.dev !== videoStat.dev ||
       currentVideo.isSymbolicLink() ||
-      (await readSportscodeXmlSource(request.xmlPath)).sha256 !== xml.sha256
+      !(await request.sourceIsUnchanged())
     )
       throw new Error(
         '読み込み中に元ファイルが変更されました。再試行してください。',

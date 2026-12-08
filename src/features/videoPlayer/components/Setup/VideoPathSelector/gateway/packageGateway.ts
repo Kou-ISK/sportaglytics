@@ -359,7 +359,7 @@ export const toPackageLoadErrorMessage = (error: unknown): string => {
     case 'PACKAGE_VERSION_UNSUPPORTED':
       return '対応していない新しいパッケージ形式です。原本は変更していません。対応版のSporTagLyticsで開いてください。';
     case 'PACKAGE_SPORTSCODE_NATIVE_UNSUPPORTED':
-      return '「Sportscode XMLから作成」で.scpkgとタイムラインXMLを選んでください。.sczipは展開済みのパッケージが必要です。';
+      return '単一映像の.SCVideo、または.scpkgと書き出したXMLを「パッケージを開く」から選んでください。.sczipの直接取込には対応していません。';
     case 'PACKAGE_TIMELINE_INVALID':
       return 'タイムラインの構成・時刻・バージョンに対応していません。原本は変更していません。形式を確認してください。';
     case 'PACKAGE_MEDIA_MISSING':

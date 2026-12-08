@@ -14,6 +14,8 @@ import { registerHandleWithAliases } from './registerHandleWithAliases';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 import {
   importSportscodePackage,
+  importNativeSportscodePackage,
+  isNativeSportscodeImportRequest,
   isSportscodeImportRequest,
   readSportscodeXmlSource,
 } from './sportscodeImportService';
@@ -39,7 +41,7 @@ export const registerPackageHandlers = (): void => {
           selected.length > 32768 ||
           selected.includes('\0') ||
           !path.isAbsolute(selected) ||
-          !/\.scpkg$/i.test(selected))
+          !/\.(?:scpkg|scvideo)$/i.test(selected))
       )
         throw new Error('Invalid Sportscode package selection');
       return selectSportscodeBundle(owner, selected);
@@ -64,6 +66,19 @@ export const registerPackageHandlers = (): void => {
       )
         throw new Error('Invalid Sportscode import sender or payload');
       return importSportscodePackage(request);
+    },
+  );
+
+  registerHandleWithAliases(
+    'sportscode:import-native-package',
+    [],
+    async (event, request: unknown) => {
+      if (
+        !getValidatedEventSenderWindow(event) ||
+        !isNativeSportscodeImportRequest(request)
+      )
+        throw new Error('Invalid native Sportscode import sender or payload');
+      return importNativeSportscodePackage(request);
     },
   );
 
