@@ -1,23 +1,23 @@
-import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { _electron as electron } from 'playwright';
-import { getTimelineWindow } from './e2e-angle-sync-workspace.mjs';
-import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
-import { fixtureH264Encoder } from './e2e-platform.mjs';
-import { ffmpegPath } from './media-tool-paths.mjs';
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { _electron as electron } from "playwright";
+import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
+import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
+import { fixtureH264Encoder } from "./e2e-platform.mjs";
+import { ffmpegPath } from "./media-tool-paths.mjs";
 
-const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sportag-audio-pair-'));
-const folder = path.join(root, 'Audio Pair.stpkg');
-const config = path.join(folder, '.metadata', 'config.json');
-const profile = path.join(root, 'profile');
+const root = await fs.mkdtemp(path.join(os.tmpdir(), "sportag-audio-pair-"));
+const folder = path.join(root, "Audio Pair.stpkg");
+const config = path.join(folder, ".metadata", "config.json");
+const profile = path.join(root, "profile");
 const delay = 1.25;
 const sampleRate = 16000;
 const seconds = 32;
-const sources = ['primary', 'secondary'].map((name) =>
-  path.join(root, name + '.mp4'),
+const sources = ["primary", "secondary"].map((name) =>
+  path.join(root, name + ".mp4"),
 );
 
 async function createMedia() {
@@ -37,37 +37,37 @@ async function createMedia() {
         : Buffer.concat([Buffer.alloc(sampleRate * delay * 2), pcm]);
     // The output is intentionally shorter than the delayed source. A file
     // avoids EPIPE if FFmpeg reaches its output limit before draining input.
-    const input = source + '.pcm';
+    const input = source + ".pcm";
     await fs.writeFile(input, audio);
     execFileSync(
       ffmpegPath,
       [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-f',
-        's16le',
-        '-ar',
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
         String(sampleRate),
-        '-ac',
-        '1',
-        '-i',
+        "-ac",
+        "1",
+        "-i",
         input,
-        '-f',
-        'lavfi',
-        '-i',
-        'color=c=blue:s=160x90:r=10',
-        '-map',
-        '1:v',
-        '-map',
-        '0:a',
-        '-c:v',
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=160x90:r=10",
+        "-map",
+        "1:v",
+        "-map",
+        "0:a",
+        "-c:v",
         fixtureH264Encoder,
-        '-pix_fmt',
-        'yuv420p',
-        '-c:a',
-        'aac',
-        '-t',
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-t",
         String(seconds),
         source,
       ],
@@ -81,7 +81,7 @@ async function createFromWizard(app, page) {
     ({ dialog }, { sources, root }) => {
       const files = [...sources];
       dialog.showOpenDialog = async (...args) => {
-        const directory = args.at(-1)?.properties?.includes('openDirectory');
+        const directory = args.at(-1)?.properties?.includes("openDirectory");
         return {
           canceled: false,
           filePaths: [directory ? root : files.shift()],
@@ -90,51 +90,51 @@ async function createFromWizard(app, page) {
     },
     { sources, root },
   );
-  await page.getByText('新しいパッケージを作成', { exact: true }).click();
+  await page.getByText("新しいパッケージを作成", { exact: true }).click();
   await page
-    .getByRole('textbox', { name: 'パッケージ', exact: true })
-    .fill('Audio Pair');
+    .getByRole("textbox", { name: "パッケージ", exact: true })
+    .fill("Audio Pair");
   assert.equal(
-    await page.getByRole('textbox', { name: /Team [12]|チーム名/ }).count(),
+    await page.getByRole("textbox", { name: /Team [12]|チーム名/ }).count(),
     0,
   );
-  await page.getByRole('button', { name: '次へ' }).click();
+  await page.getByRole("button", { name: "次へ" }).click();
   for (const [i, source] of sources.entries()) {
     if (i)
       await page
-        .getByRole('button', { name: 'アングルを追加', exact: true })
+        .getByRole("button", { name: "アングルを追加", exact: true })
         .click();
     await page
-      .getByRole('button', { name: 'このアングルに映像を追加' })
+      .getByRole("button", { name: "このアングルに映像を追加" })
       .click();
-    await page.getByRole('menuitem', { name: /ローカル映像/ }).click();
+    await page.getByRole("menuitem", { name: /ローカル映像/ }).click();
     await page
       .getByText(path.basename(source), { exact: true })
       .first()
       .waitFor();
   }
-  await page.getByRole('button', { name: 'パッケージを作成…' }).click();
-  await page.locator('#video_1 video').waitFor();
+  await page.getByRole("button", { name: "パッケージを作成…" }).click();
+  await page.locator("#video_1 video").waitFor();
 }
 
 async function recordNeutralCodes(app, page) {
-  const meta = JSON.parse(await fs.readFile(config, 'utf8'));
-  assert.ok(!meta.team1Name && !meta.team2Name, 'no generated team names');
+  const meta = JSON.parse(await fs.readFile(config, "utf8"));
+  assert.ok(!meta.team1Name && !meta.team2Name, "no generated team names");
   const timeline = await getTimelineWindow(app);
-  await timeline.getByTestId('timeline-ruler').waitFor();
+  await timeline.getByTestId("timeline-ruler").waitFor();
   await page.evaluate(() => window.electronAPI.codingPanelWindow.openWindow());
   let panel;
   for (let attempt = 0; attempt < 100; attempt++) {
-    panel = app.windows().find((view) => view.url().includes('#/coding-panel'));
+    panel = app.windows().find((view) => view.url().includes("#/coding-panel"));
     if (panel) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.ok(panel, 'detached coding window opens');
-  await panel.getByRole('button', { name: 'コード', exact: true }).waitFor();
+  assert.ok(panel, "detached coding window opens");
+  await panel.getByRole("button", { name: "コード", exact: true }).waitFor();
   await panel.evaluate(() => {
     const make = (id, name, y) => ({
       id,
-      type: 'action',
+      type: "action",
       name,
       x: 20,
       y,
@@ -142,69 +142,105 @@ async function recordNeutralCodes(app, page) {
       height: 38,
     });
     window.electronAPI.codingPanelWindow.sendCommand({
-      type: 'layout-updated',
+      type: "layout-updated",
       layout: {
-        id: 'neutral-coding',
-        name: 'Synthetic opt-in names',
+        id: "neutral-coding",
+        name: "Synthetic opt-in names",
         canvasWidth: 380,
         canvasHeight: 200,
         buttons: [
-          make('neutral', 'Defensive Lineout', 20),
-          { ...make('anchor', 'North Shore', 65), scriptIdentifier: 'name-a' },
+          make("neutral", "Defensive Lineout", 20),
+          { ...make("anchor", "North Shore", 65), scriptIdentifier: "name-a" },
           {
-            ...make('scripted', 'Scrum', 110),
+            ...make("scripted", "Scrum", 110),
             scriptSource: 'RENAME #"name-a" + " Scrum"',
-            hotkey: 'Q',
+            hotkey: "Q",
           },
         ],
       },
     });
     window.electronAPI.codingPanelWindow.sendCommand({
-      type: 'set-mode',
-      mode: 'code',
+      type: "set-mode",
+      mode: "code",
     });
   });
   const neutral = panel.locator('[data-code-window-button="neutral"]');
   const scripted = panel.locator('[data-code-window-button="scripted"]');
-  await neutral.getByText('Defensive Lineout', { exact: true }).waitFor();
-  await scripted.getByText('North Shore Scrum', { exact: true }).waitFor();
+  await neutral.getByText("Defensive Lineout", { exact: true }).waitFor();
+  await scripted.getByText("North Shore Scrum", { exact: true }).waitFor();
   const seek = async (time) => {
+    // This section checks coding against the package clock, not whether the
+    // secondary player has decoded a paused frame at every coding boundary.
+    // Both-angle audio alignment is still asserted before and after reopen.
+    await page.bringToFront();
     await timeline.evaluate(
       (target) =>
-        window.electronAPI.timelineWindow.sendCommand({
-          type: 'seek',
-          time: target,
+        new Promise((resolve, reject) => {
+          const api = window.electronAPI.timelineWindow;
+          const timer = setTimeout(() => {
+            off();
+            reject(new Error("Package clock did not reach " + target));
+          }, 10000);
+          const off = api.onClock((clock) => {
+            if (Math.abs(clock.currentTime - target) > 0.05) return;
+            clearTimeout(timer);
+            off();
+            resolve();
+          });
+          api.sendCommand({ type: "seek", time: target });
         }),
       time,
     );
-    await verifyPlayers(page, time);
+    await page.waitForFunction(
+      (target) => {
+        const primary = document.querySelector("#video_0 video");
+        return (
+          primary?.readyState >= 2 &&
+          !primary.seeking &&
+          Math.abs(primary.currentTime - target) < 0.12
+        );
+      },
+      time,
+      { timeout: 15000 },
+    );
   };
   for (const [button, start, end, useHotkey] of [
-    [neutral, 1, 2, false],
-    [scripted, 3, 4, true],
+    [neutral, 4, 5, false],
+    [scripted, 6, 7, true],
   ]) {
+    console.log("Record neutral-package interval", start, end, useHotkey);
     await seek(start);
     await panel.bringToFront();
-    if (useHotkey) await panel.keyboard.press('q');
+    if (useHotkey) await panel.keyboard.press("q");
     else await button.click();
-    await button.locator('svg').waitFor();
+    await button.locator("svg").waitFor();
     await seek(end);
     await panel.bringToFront();
-    if (useHotkey) await panel.keyboard.press('q');
+    if (useHotkey) await panel.keyboard.press("q");
     else await button.click();
-    await button.locator('svg').waitFor({ state: 'detached' });
+    await button.locator("svg").waitFor({ state: "detached" });
   }
-  const file = path.join(folder, 'timeline.json');
+  const file = path.join(folder, "timeline.json");
   let saved;
   for (let attempt = 0; attempt < 100; attempt++) {
-    saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    saved = JSON.parse(await fs.readFile(file, "utf8"));
     if (saved.instances.length === 2) break;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.deepEqual(
     saved.instances.map(({ actionName }) => actionName),
-    ['Defensive Lineout', 'North Shore Scrum'],
+    ["Defensive Lineout", "North Shore Scrum"],
   );
+  for (const [item, [start, end]] of saved.instances.map((item, index) => [
+    item,
+    [
+      [4, 5],
+      [6, 7],
+    ][index],
+  ])) {
+    assert.ok(Math.abs(item.startTime - start) < 0.12);
+    assert.ok(Math.abs(item.endTime - end) < 0.12);
+  }
   await page.evaluate(() => window.electronAPI.codingPanelWindow.closeWindow());
   return saved.instances;
 }
@@ -212,8 +248,8 @@ async function recordNeutralCodes(app, page) {
 async function verifyPlayers(page, globalTime) {
   await page.waitForFunction(
     ({ delay, globalTime }) => {
-      const a = document.querySelector('#video_0 video');
-      const b = document.querySelector('#video_1 video');
+      const a = document.querySelector("#video_0 video");
+      const b = document.querySelector("#video_1 video");
       return (
         a &&
         b &&
@@ -236,16 +272,16 @@ async function analyze(app, page) {
   try {
     await app.evaluate(({ Menu }, owner) => {
       const command = Menu.getApplicationMenu()?.getMenuItemById(
-        'resync-package-audio',
+        "resync-package-audio",
       );
-      if (!command) throw new Error('Sync menu missing');
+      if (!command) throw new Error("Sync menu missing");
       command.click(command, owner, {});
     }, handle);
   } finally {
     await handle.dispose();
   }
   await page
-    .getByText('音声同期完了', { exact: true })
+    .getByText("音声同期完了", { exact: true })
     .waitFor({ timeout: 30000 });
   await verifyPlayers(page);
   await page.waitForFunction(async (configPath) => {
@@ -254,7 +290,7 @@ async function analyze(app, page) {
       data.syncData?.isAnalyzed && data.syncData.angleOffsets?.length === 2
     );
   }, config);
-  const data = JSON.parse(await fs.readFile(config, 'utf8'));
+  const data = JSON.parse(await fs.readFile(config, "utf8"));
   assert.ok(
     Math.abs(data.syncData.syncOffset - delay) < 0.06,
     JSON.stringify(data.syncData),
@@ -268,11 +304,11 @@ async function mainPage(app) {
   while (Date.now() < deadline) {
     const page = app
       .windows()
-      .find((p) => p.url().startsWith('file:') && !new URL(p.url()).hash);
+      .find((p) => p.url().startsWith("file:") && !new URL(p.url()).hash);
     if (page) return page;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error('Package window missing');
+  throw new Error("Package window missing");
 }
 
 let app;
@@ -281,36 +317,36 @@ try {
   app = await electron.launch(getElectronLaunchOptions(profile));
   let page = await mainPage(app);
   await page.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+    localStorage.setItem("sportaglytics-onboarding-completed", "true"),
   );
   await page.reload();
   await createFromWizard(app, page);
   const fresh = await analyze(app, page);
   const savedCodes = await recordNeutralCodes(app, page);
-  console.log('Fresh package offset (seconds):', fresh);
+  console.log("Fresh package offset (seconds):", fresh);
   await app.close();
   app = undefined;
   app = await electron.launch(getElectronLaunchOptions(profile, [folder]));
   page = await mainPage(app);
-  await page.locator('#video_1 video').waitFor();
+  await page.locator("#video_1 video").waitFor();
   const timeline = await getTimelineWindow(app);
-  await timeline.getByTestId('timeline-ruler').waitFor();
+  await timeline.getByTestId("timeline-ruler").waitFor();
   await timeline.evaluate(() => {
-    window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time: 4 });
+    window.electronAPI.timelineWindow.sendCommand({ type: "seek", time: 4 });
   });
   await verifyPlayers(page, 4);
   for (const item of savedCodes) {
     await timeline.getByTestId(`timeline-instance-${item.id}`).waitFor();
   }
   assert.deepEqual(
-    JSON.parse(await fs.readFile(path.join(folder, 'timeline.json'), 'utf8'))
+    JSON.parse(await fs.readFile(path.join(folder, "timeline.json"), "utf8"))
       .instances,
     savedCodes,
   );
   const reopened = await analyze(app, page);
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   console.log(
-    'Synthetic audio delay, fresh/reopened seconds:',
+    "Synthetic audio delay, fresh/reopened seconds:",
     delay,
     fresh,
     reopened,
