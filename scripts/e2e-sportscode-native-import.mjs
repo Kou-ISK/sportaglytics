@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,7 +11,7 @@ import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-scvideo-e2e-'));
 const profile = path.join(root, 'profile');
-const source = path.join(root, 'Original.SCVideo');
+const source = path.join(root, '練習 映像.SCVideo');
 const destination = path.join(root, 'copies');
 const expected = path.join(destination, 'Imported native.stpkg');
 const primary = path.join(source, 'Video', 'Stream0000');
@@ -185,20 +186,26 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   await main.reload();
+  const useInstalledWindowsHandoff = process.platform === 'win32' &&
+    process.env.E2E_WINDOWS_REAL_HANDOFF === '1';
   await app.evaluate(
-    ({ dialog, app: nativeApp }, { source, destination }) => {
+    ({ dialog, app: nativeApp }, { source, destination, useInstalledWindowsHandoff }) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
         filePaths: [destination],
       });
+      if (useInstalledWindowsHandoff) return;
       if (process.platform === 'darwin') {
         nativeApp.emit('open-file', { preventDefault() {} }, source);
       } else {
         nativeApp.emit('second-instance', {}, [process.execPath, source]);
       }
     },
-    { source, destination },
+    { source, destination, useInstalledWindowsHandoff },
   );
+  if (useInstalledWindowsHandoff) {
+    deliverFixtureToRunningApp(source, profile);
+  }
   const dialog = main.getByRole('dialog', {
     name: 'Sportscodeパッケージから新しいプロジェクト',
   });

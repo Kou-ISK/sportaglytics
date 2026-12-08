@@ -19,6 +19,16 @@ try {
     node "scripts/e2e-$scenario.mjs"
     if ($LASTEXITCODE -ne 0) { throw "Installed application failed: $scenario" }
   }
+  # Exercise actual second launches of the installed binary, not simulated events.
+  $env:E2E_WINDOWS_REAL_HANDOFF = '1'
+  try {
+    foreach ($scenario in @('sportscode-window-editable', 'sportscode-native-import')) {
+      node "scripts/e2e-$scenario.mjs"
+      if ($LASTEXITCODE -ne 0) { throw "Installed Windows vendor handoff failed: $scenario" }
+    }
+  } finally {
+    Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
+  }
   $association = Get-ItemPropertyValue 'HKCU:\Software\Classes\Directory\shell\SporTagLytics\command' '(default)'
   if (-not $association.Contains($target)) { throw 'Explorer package opening is not registered' }
 } finally {
