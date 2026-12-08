@@ -131,8 +131,6 @@ try {
   await page
     .getByRole('textbox', { name: 'パッケージ', exact: true })
     .fill(packageName);
-  await page.getByLabel('Team 1').fill('Red');
-  await page.getByLabel('Team 2').fill('Blue');
   await page.getByRole('button', { name: '次へ' }).click();
   await page.getByRole('button', { name: 'このアングルに映像を追加' }).click();
   await page.getByRole('menuitem', { name: /ローカル映像/ }).click();
@@ -273,7 +271,10 @@ try {
   const recent = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('sportaglytics-recent-packages')),
   );
-  assert.equal(await fs.realpath(recent[0].path), await fs.realpath(packagePath));
+  assert.equal(
+    await fs.realpath(recent[0].path),
+    await fs.realpath(packagePath),
+  );
   const deadline = Date.now() + 5000;
   let timeline;
   do {

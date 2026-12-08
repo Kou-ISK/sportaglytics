@@ -4,8 +4,7 @@ import type { TimelineData } from '../../../../../../types/timeline/core';
 import type { MatrixAxisConfig } from '../../../../../../types/analysis/matrix';
 import type { PlaylistItem } from '../../../../../../types/playlist/core';
 import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
+  resolveAnalysisCode,
   extractUniqueGroups,
   getLabelsFromTimelineData,
 } from '../../../../../../utils/labelExtractors';
@@ -24,6 +23,7 @@ import type { MatrixTabViewProps } from '../components/MatrixTabView';
 export interface MatrixTabControllerParams {
   hasData: boolean;
   timeline: TimelineData[];
+  teamNames?: readonly string[];
   onReviewInstances?: (items: TimelineData[]) => void;
   onJumpToSegment?: (segment: TimelineData) => void;
   emptyMessage: string;
@@ -65,6 +65,7 @@ const buildMatrixPlaylistItems = (entries: TimelineData[]): PlaylistItem[] => {
 export const useMatrixTabController = ({
   hasData,
   timeline,
+  teamNames,
   onReviewInstances,
   onJumpToSegment,
   emptyMessage,
@@ -99,7 +100,7 @@ export const useMatrixTabController = ({
     setFilterAction: setLocalFilterAction,
     applyFilters: applyLocalFilters,
     clearLabelFilters: clearLocalLabelFilters,
-  } = useMatrixFilters(timeline);
+  } = useMatrixFilters(timeline, teamNames);
 
   const customRowAxis = matrixAxes?.row ?? localRowAxis;
   const customColumnAxis = matrixAxes?.column ?? localColumnAxis;
@@ -111,14 +112,13 @@ export const useMatrixTabController = ({
     filteredTimeline,
     hasActiveFilters,
   } = useMemo(
-    () => deriveMatrixFilters(timeline, filters),
-    [timeline, filters],
+    () => deriveMatrixFilters(timeline, filters, teamNames),
+    [timeline, filters, teamNames],
   );
   const availableActionsByTeam = useMemo(() => {
     const actionsByTeam: Record<string, Set<string>> = {};
     timeline.forEach((item) => {
-      const team = extractTeamFromActionName(item.actionName);
-      const action = extractActionFromActionName(item.actionName);
+      const { team, action } = resolveAnalysisCode(item.actionName, teamNames);
       if (!team || !action) return;
       actionsByTeam[team] ??= new Set<string>();
       actionsByTeam[team].add(action);
@@ -129,7 +129,7 @@ export const useMatrixTabController = ({
         Array.from(actions).sort((a, b) => a.localeCompare(b)),
       ]),
     );
-  }, [timeline]);
+  }, [timeline, teamNames]);
   const availableLabelValuesByGroup = useMemo(() => {
     const valuesByGroup: Record<string, Set<string>> = {};
     timeline.forEach((item) => {
@@ -210,8 +210,9 @@ export const useMatrixTabController = ({
       filteredTimeline,
       customRowAxis,
       customColumnAxis,
+      teamNames,
     );
-  }, [filteredTimeline, customRowAxis, customColumnAxis]);
+  }, [filteredTimeline, customRowAxis, customColumnAxis, teamNames]);
 
   const { exportMatrix } = useMatrixTableExport({
     customMatrix,

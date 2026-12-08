@@ -1,8 +1,7 @@
 import type { TimelineData } from '../types/timeline/core';
 import { toSpreadsheetCsvCell } from './csv';
 import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
+  classifyActionName,
   getLabelsFromTimelineData,
 } from './labelExtractors';
 
@@ -45,7 +44,10 @@ const collectLabelGroups = (timeline: TimelineData[]): string[] => {
   return [...fixed, ...extras];
 };
 
-export const exportRawAnalysisCsv = (timeline: TimelineData[]): string => {
+export const exportRawAnalysisCsv = (
+  timeline: TimelineData[],
+  teamNames: readonly string[] = [],
+): string => {
   const labelGroups = collectLabelGroups(timeline);
   const headers = [
     'index',
@@ -86,6 +88,7 @@ export const exportRawAnalysisCsv = (timeline: TimelineData[]): string => {
       .filter(Boolean)
       .join(' | ');
 
+    const { team, action } = classifyActionName(entry.actionName, teamNames);
     const row = [
       index + 1,
       entry.id,
@@ -94,8 +97,8 @@ export const exportRawAnalysisCsv = (timeline: TimelineData[]): string => {
       formatSeconds(duration, 3),
       formatTimecode(entry.startTime),
       formatTimecode(entry.endTime),
-      extractTeamFromActionName(entry.actionName),
-      extractActionFromActionName(entry.actionName),
+      team ?? '',
+      action,
       entry.actionName,
       entry.memo ?? '',
       entry.color ?? '',

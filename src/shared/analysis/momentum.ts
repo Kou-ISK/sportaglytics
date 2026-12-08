@@ -4,7 +4,10 @@ import {
   MomentumOutcome,
   MomentumSegment,
 } from '../../types/analysis/momentum';
-import { getLabelByGroupWithFallback } from '../../utils/labelExtractors';
+import {
+  classifyActionName,
+  getLabelByGroupWithFallback,
+} from '../../utils/labelExtractors';
 
 const POSSESSION_KEYWORD = 'ポゼッション';
 
@@ -36,12 +39,6 @@ const resolveOutcome = (result?: string | null): MomentumOutcome => {
   return 'Neutral';
 };
 
-const resolveTeamName = (actionName: string, team1: string, team2: string) => {
-  if (actionName.includes(team1)) return team1;
-  if (actionName.includes(team2)) return team2;
-  return team1;
-};
-
 const buildSegment = (
   entry: TimelineData,
   teamName: string,
@@ -51,16 +48,8 @@ const buildSegment = (
   const value = teamName === team1 ? -duration : duration;
 
   // labels配列から取得。存在しない場合は既定値を使用。
-  const actionType = getLabelByGroupWithFallback(
-    entry,
-    'Type',
-    '開始情報なし',
-  );
-  const actionResult = getLabelByGroupWithFallback(
-    entry,
-    'Result',
-    '結果なし',
-  );
+  const actionType = getLabelByGroupWithFallback(entry, 'Type', '開始情報なし');
+  const actionResult = getLabelByGroupWithFallback(entry, 'Result', '結果なし');
 
   return {
     entryId: entry.id,
@@ -79,9 +68,12 @@ export const createMomentumDataFactory = (
   return (team1Name, team2Name) => {
     const segments = timeline
       .filter((item) => item.actionName.includes(POSSESSION_KEYWORD))
-      .map((item) => {
-        const teamName = resolveTeamName(item.actionName, team1Name, team2Name);
-        return buildSegment(item, teamName, team1Name);
+      .flatMap((item) => {
+        const { team } = classifyActionName(item.actionName, [
+          team1Name,
+          team2Name,
+        ]);
+        return team === null ? [] : [buildSegment(item, team, team1Name)];
       });
     return segments;
   };

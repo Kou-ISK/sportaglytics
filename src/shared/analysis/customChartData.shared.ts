@@ -25,6 +25,7 @@ export interface CustomChartConfig {
   calc?: DashboardCalcMode;
   baseFilters?: DashboardSeriesFilter;
   widgetFilters?: DashboardSeriesFilter;
+  teamNames?: readonly string[];
   teamRoleMap?: { team1?: string; team2?: string };
   timeBucketSec?: number;
   histogramBinSec?: number;

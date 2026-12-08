@@ -28,7 +28,9 @@ describe('exportRawAnalysisCsv', () => {
       },
     ];
     const original = JSON.stringify(timeline);
-    const [headerLine, rowLine] = exportRawAnalysisCsv(timeline).split('\n');
+    const [headerLine, rowLine] = exportRawAnalysisCsv(timeline, [
+      '=Team',
+    ]).split('\n');
     const headers = parseCsvLine(headerLine ?? '');
     const row = parseCsvLine(rowLine ?? '');
     const cells = Object.fromEntries(headers.map((name, i) => [name, row[i]]));
@@ -78,7 +80,7 @@ describe('exportRawAnalysisCsv', () => {
       },
     ];
 
-    const csv = exportRawAnalysisCsv(timeline);
+    const csv = exportRawAnalysisCsv(timeline, ['TeamA', 'TeamB']);
     const [headerLine, row1Line] = csv.split('\n');
     const header = parseCsvLine(headerLine ?? '');
     const row1 = parseCsvLine(row1Line ?? '');
@@ -119,6 +121,38 @@ describe('exportRawAnalysisCsv', () => {
 
     expect(csv).toContain('"line1\nline2, ""quote"""');
     expect(csv).toContain('"TeamA Kick, Long"');
+  });
+
+  it('leaves an unassigned code intact while still exporting explicit labels', () => {
+    const timeline: TimelineData[] = [
+      {
+        id: 'neutral',
+        actionName: 'Defensive Lineout',
+        startTime: 0,
+        endTime: 3,
+        memo: '',
+        labels: [{ group: 'Custom Team', name: 'North Shore' }],
+      },
+      {
+        id: 'legacy',
+        actionName: 'North Shore Defensive Lineout',
+        startTime: 3,
+        endTime: 5,
+        memo: '',
+      },
+    ];
+    const [header, neutral, legacy] = exportRawAnalysisCsv(timeline, [
+      'North Shore',
+      'Shore',
+    ])
+      .split('\n')
+      .map(parseCsvLine);
+    expect(neutral[header.indexOf('team')]).toBe('');
+    expect(neutral[header.indexOf('action')]).toBe('Defensive Lineout');
+    expect(neutral[header.indexOf('actionName')]).toBe('Defensive Lineout');
+    expect(neutral[header.indexOf('label:Custom Team')]).toBe('North Shore');
+    expect(legacy[header.indexOf('team')]).toBe('North Shore');
+    expect(legacy[header.indexOf('action')]).toBe('Defensive Lineout');
   });
 
   it('migrates legacy action fields when labels are missing', () => {

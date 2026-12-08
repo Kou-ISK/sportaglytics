@@ -1,3 +1,4 @@
+import { getTimelineTeamOrder } from '../../../utils/teamOrder';
 import { subscribeAnalysisReviewInstances } from './gateways/analysisWindowGateway';
 import { useInstanceReview } from './hooks/useInstanceReview';
 import { angleIndexForView } from '../../../shared/media/angleView';
@@ -353,7 +354,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   });
 
   useTimelineExportImport({ timeline, setTimeline });
-  useRawTimelineCsvExport({ timeline });
+  useRawTimelineCsvExport({ timeline, teamNames });
 
   const { handleAddToPlaylist } = usePlaylistIntegration({
     currentTime,
@@ -445,13 +446,10 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onAddToPlaylist: (items) => void handleAddToPlaylist(items),
   });
 
-  const firstTeamName = React.useMemo(() => {
-    if (timeline.length === 0) return teamNames[0];
-    const sortedActionNames = [
-      ...new Set(timeline.map((item) => item.actionName)),
-    ].sort((left, right) => left.localeCompare(right));
-    return sortedActionNames[0]?.split(' ')[0] || teamNames[0];
-  }, [teamNames, timeline]);
+  const firstTeamName = React.useMemo(
+    () => getTimelineTeamOrder(timeline, teamNames)[0],
+    [teamNames, timeline],
+  );
 
   const handleApplyLabelsToTimeline = useCallback(
     (ids: string[], labels: { name: string; group: string }[]): void => {

@@ -30,7 +30,7 @@ export const useAnalysisWindowController =
     const [analysisView, setAnalysisView] = useState<AnalysisView>('dashboard');
     const [isSyncing, setIsSyncing] = useState(true);
 
-    useRawTimelineCsvExport({ timeline });
+    useRawTimelineCsvExport({ timeline, teamNames });
 
     useEffect(() => {
       const handleSync = (payload: {
