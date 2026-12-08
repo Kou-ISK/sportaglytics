@@ -525,8 +525,31 @@ test('release requires an explicit main dispatch and the reviewed exact version/
     assert.throws(() => validateReleaseIdentity({ ...valid, ...change }));
 });
 
+const expectedWorkerPaths = [
+  'build/electron/src/sportscodeWindow/authoringSnapshot.js',
+  'build/electron/src/sportscodeWindow/binaryPropertyList.js',
+  'build/electron/src/sportscodeWindow/inspection.js',
+  'build/electron/src/sportscodeWindow/inspectionWorker.js',
+  'build/electron/src/sportscodeWindow/nativeAppearance.js',
+  'build/electron/src/sportscodeWindow/nativeArchive.js',
+  'build/electron/src/sportscodeWindow/nativeBitmap.js',
+  'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
+  'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/textProgram.js',
+  'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeBitmap.js',
+];
+const workerNames = expectedWorkerPaths.map((path) => basename(path));
+
+async function writeWorkerModules(root) {
+  for (const path of expectedWorkerPaths) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), `// ${basename(path)}`);
+  }
+}
+
 test('Mac payload rejects altered ASAR bytes, unexpected models and changed notices', async (t) => {
-  const { createPackage } = await import('@electron/asar');
+  const { createPackageWithOptions } = await import('@electron/asar');
   const { verifyMacPayload } = await import('../macos/payload.mjs');
   const root = await fresh(t);
   let index = 0;
@@ -571,7 +594,11 @@ test('Mac payload rejects altered ASAR bytes, unexpected models and changed noti
       await writeFile(join(project, 'LICENSE'), 'source notice');
       await writeFile(join(resources, 'LICENSE'), 'different notice');
     }
-    await createPackage(staging, join(resources, 'app.asar'));
+    await writeWorkerModules(project);
+    await writeWorkerModules(staging);
+    await createPackageWithOptions(staging, join(resources, 'app.asar'), {
+      unpack: `{${workerNames.join(',')}}`,
+    });
     await assert.rejects(
       // Shared payload checks use the Intel fixture; arm64 additionally requires native resources.
       verifyMacPayload({
@@ -595,26 +622,11 @@ test('Mac payload permits only the exact source-matched Sportscode worker module
   const { verifyMacPayload } = await import('../macos/payload.mjs');
   const root = await fresh(t);
   const workerDir = 'build/electron/src/sportscodeWindow';
-  const expectedPaths = [
-    'build/electron/src/sportscodeWindow/authoringSnapshot.js',
-    'build/electron/src/sportscodeWindow/binaryPropertyList.js',
-    'build/electron/src/sportscodeWindow/inspection.js',
-    'build/electron/src/sportscodeWindow/inspectionWorker.js',
-    'build/electron/src/sportscodeWindow/nativeAppearance.js',
-    'build/electron/src/sportscodeWindow/nativeArchive.js',
-    'build/electron/src/sportscodeWindow/nativeBitmap.js',
-    'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
-    'build/electron/src/sportscodeWindow/nativeDraft.js',
-    'build/src/shared/codeWindowScript/textProgram.js',
-    'build/src/types/settings/nativeAppearance.js',
-    'build/src/types/settings/nativeBitmap.js',
-  ];
-  const workerNames = expectedPaths.map((path) => basename(path));
   const configured = JSON.parse(
     await readFile('electron-builder.json', 'utf8'),
   ).asarUnpack;
-  assert.deepEqual([...configured].sort(), expectedPaths);
-  for (const scenario of ['expected', 'extra-declared', 'extra-loose', 'altered', 'missing']) {
+  assert.deepEqual([...configured].sort(), expectedWorkerPaths);
+  for (const scenario of ['expected', 'extra-declared', 'extra-loose', 'altered', 'missing', 'all-omitted']) {
     const directory = join(root, scenario);
     const project = join(directory, 'source');
     const staging = join(directory, 'stage');
@@ -625,10 +637,8 @@ test('Mac payload permits only the exact source-matched Sportscode worker module
     for (const dir of [project, staging]) {
       await mkdir(join(dir, workerDir), { recursive: true });
       await writeFile(join(dir, 'package.json'), '{"name":"fixture","version":"1.0.0"}');
-      for (const path of expectedPaths) {
-        await mkdir(dirname(join(dir, path)), { recursive: true });
-        await writeFile(join(dir, path), `// ${basename(path)}`);
-      }
+      if (dir === project || scenario !== 'all-omitted')
+        await writeWorkerModules(dir);
       if (scenario === 'extra-declared')
         await writeFile(join(dir, workerDir, 'other.js'), '// excluded');
       // Match the pinned model inventory to reach the later license gate.
