@@ -117,6 +117,19 @@
       ],
       "CFBundleDocumentTypes": [
         {
+          "CFBundleTypeName": "Sportscode Video Package",
+          "CFBundleTypeRole": "Viewer",
+          "CFBundleTypeExtensions": ["scvideo"],
+          "LSHandlerRank": "Alternate",
+          "LSTypeIsPackage": true
+        },
+        {
+          "CFBundleTypeName": "Sportscode Code Window",
+          "CFBundleTypeRole": "Viewer",
+          "CFBundleTypeExtensions": ["cwcode2sc"],
+          "LSHandlerRank": "Alternate"
+        },
+        {
           "CFBundleTypeName": "SporTagLytics Package",
           "CFBundleTypeRole": "Editor",
           "CFBundleTypeIconFile": "stpkg.icns",
