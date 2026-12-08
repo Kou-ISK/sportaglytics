@@ -199,6 +199,14 @@ try {
     });
   };
   await assertAppearance(code);
+  const assertArchivedArrow = async (page) => {
+    const arrow = page.locator('path[data-native-link-from="3"][data-native-link-to="4"]');
+    await arrow.waitFor({ state: 'attached' });
+    assert.equal(await arrow.getAttribute('marker-end'), 'url(#native-source-arrow)');
+    assert.ok(await arrow.evaluate((path) => path.getTotalLength()) > 1);
+    assert.equal(await arrow.evaluate((path) => getComputedStyle(path).pointerEvents), 'none');
+  };
+  await assertArchivedArrow(code);
   await bottom.waitFor({ state: 'visible' });
   assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
   assert.equal(
@@ -341,6 +349,7 @@ try {
   }).inputValue(), 'Edited anchor');
   await nextCode.getByRole('tab', { name: '基本', exact: true }).click();
   await assertSourceTiming(nextCode);
+  await assertArchivedArrow(nextCode);
   await nextCode.keyboard.press('Escape');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   await assertAppearance(nextCode);
