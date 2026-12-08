@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0]
+
+- macOSのFinderで、対応するSportscode映像パッケージ（.SCVideo）とコードウィンドウ（.CWcode2SC）を「このアプリケーションで開く」から選べます。既定のアプリは変更せず、Sportscodeの原本を上書きしません。取り込める内容やスクリプトの対応範囲はv0.27.0と同じです。
+
 ## [0.27.0]
 
 - Sportscodeの純正映像パッケージ（.SCVideo）を選んで、タイムラインと映像を新しい.stpkgにコピーできます。開始位置0が明示された単一アングルの連続映像1本に対応します。
