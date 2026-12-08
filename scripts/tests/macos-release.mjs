@@ -219,10 +219,7 @@ test('desktop release notes distinguish unsigned installers, valid signatures an
   const mac = desktopReleaseNotes({ includeWindows: false });
   assert.match(mac, /DMG内のアプリは署名・公証済み/);
   assert.match(mac, /Windows installerはこのReleaseに含みません。/);
-  assert.match(mac, /0\.17\.24/);
-  assert.match(mac, /重い素材では開始待ち/);
-  assert.match(mac, /未完成の再生用プロキシ/);
-  assert.doesNotMatch(mac, /0\.17\.19は/);
+  assert.match(mac, /blob\/main\/CHANGELOG\.md/);
   assert.doesNotMatch(mac, /Windows installerは未署名|Windows x64/);
   for (const [status, expected, excluded] of [
     [
@@ -245,6 +242,37 @@ test('desktop release notes distinguish unsigned installers, valid signatures an
     assert.match(notes, /インストール後の全E2Eと同梱物を検査済み/);
     assert.doesNotMatch(notes, /\d+\s*E2E|\uFFFD/);
     assert.match(notes, /Windows Nと実カメラは未検証/);
+  }
+});
+
+test('desktop release notes include only the exact version section', () => {
+  const changelog = [
+    '## [Unreleased]',
+    'Not shipped',
+    '## [0.24.10]',
+    'Different patch',
+    '## [0.24.1] - 2026-12-07',
+    '### 修正',
+    '- ボタンの書体を再現',
+    '## [0.24.0]',
+    'Older release',
+  ].join('\r\n');
+  const notes = desktopReleaseNotes({
+    includeWindows: false,
+    version: '0.24.1',
+    changelog,
+  });
+  assert.match(notes, /## v0\.24\.1 の変更/);
+  assert.match(notes, /### 修正\r?\n- ボタンの書体を再現/);
+  assert.doesNotMatch(notes, /Not shipped|Different patch|Older release|0\.17\.31/);
+  for (const input of [changelog, '## [0.24.2]\n\n## [0.24.1]\nOlder release']) {
+    const fallback = desktopReleaseNotes({
+      includeWindows: false,
+      version: '0.24.2',
+      changelog: input,
+    });
+    assert.match(fallback, /blob\/v0\.24\.2\/CHANGELOG\.md/);
+    assert.doesNotMatch(fallback, /Not shipped|Older release|0\.17\.31/);
   }
 });
 
@@ -285,7 +313,7 @@ test('release notes CLI writes UTF-8 independently of the shell locale and needs
         env: {
           ...process.env,
           INCLUDE_WINDOWS: String(includeWindows),
-          RELEASE_VERSION: '0.17.39',
+          RELEASE_VERSION: '0.24.1',
           LC_ALL: locale,
           LANG: locale,
         },
@@ -301,11 +329,9 @@ test('release notes CLI writes UTF-8 independently of the shell locale and needs
             : 'Windows installerはこのReleaseに含みません。',
         ),
       );
-      assert.match(notes, /v0\.17\.36 からの変更/);
-      assert.match(notes, /\.stpkg に変更/);
-      assert.match(notes, /連続映像1本と Sportscode XML/);
-      assert.match(notes, /v0\.17\.37 と v0\.17\.38 は未配信/);
-      assert.match(notes, /模擬カメラの録画が停止した原因は未特定/);
+      assert.match(notes, /v0\.24\.1 の変更/);
+      assert.match(notes, /ボタンの書体名・文字サイズ/);
+      assert.match(notes, /外部からは取得しません/);
       assert.doesNotMatch(notes, /0\.17\.31では|\uFFFD|\d+\s*E2E/);
       assert.ok(
         bytes.includes(
