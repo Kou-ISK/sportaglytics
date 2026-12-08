@@ -1,5 +1,4 @@
-import { useCallback, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { VideoSyncData } from '../../../../../types/video/sync';
 import {
   getPrimaryPlayerTime,
@@ -8,7 +7,6 @@ import {
 
 interface UseSyncPlayerUpdaterParams {
   videoList: string[];
-  setIsVideoPlaying: Dispatch<SetStateAction<boolean>>;
 }
 
 interface UseSyncPlayerUpdaterResult {
@@ -18,33 +16,27 @@ interface UseSyncPlayerUpdaterResult {
 
 export const useSyncPlayerUpdater = ({
   videoList,
-  setIsVideoPlaying,
 }: UseSyncPlayerUpdaterParams): UseSyncPlayerUpdaterResult => {
   const [playerForceUpdateKey, setPlayerForceUpdateKey] = useState(0);
 
+  const revision = useRef(0);
+  useLayoutEffect(() => () => { revision.current++; }, [videoList]);
+
   const forceUpdateVideoPlayers = useCallback(
     (newSyncData: VideoSyncData, isCurrent: () => boolean = () => true): Promise<void> => {
+      const request = ++revision.current;
       return new Promise((resolve) => {
-        setIsVideoPlaying(false);
-
         requestAnimationFrame(() => {
-          if (!isCurrent()) { resolve(); return; }
-          syncPlayersToGlobalTime(
-            videoList,
-            newSyncData,
-            getPrimaryPlayerTime(),
-          );
-
-          setPlayerForceUpdateKey((previous) => previous + 1);
-
-          globalThis.setTimeout(() => {
-            if (isCurrent()) setIsVideoPlaying(true);
-            resolve();
-          }, 300);
+          if (request === revision.current && isCurrent()) {
+            // Alignment changes frame positions, not the user's play/pause intent.
+            syncPlayersToGlobalTime(videoList, newSyncData, getPrimaryPlayerTime());
+            setPlayerForceUpdateKey((previous) => previous + 1);
+          }
+          resolve();
         });
       });
     },
-    [setIsVideoPlaying, videoList],
+    [videoList],
   );
 
   return {

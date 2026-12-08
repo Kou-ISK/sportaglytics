@@ -112,7 +112,6 @@ export const useVideoPlayerRuntimeState =
       videoList,
       syncData,
       setSyncData,
-      setIsVideoPlaying,
       metaDataConfigFilePath,
       setSyncMode,
       onSyncError: setError,
