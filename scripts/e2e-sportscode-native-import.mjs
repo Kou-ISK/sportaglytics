@@ -53,6 +53,22 @@ const waitForVideo = (page) =>
     undefined,
     { timeout: 20000 },
   );
+const assertPlaybackAdvances = async (page) => {
+  const start = await page.evaluate(
+    () => document.querySelector('video').currentTime,
+  );
+  await page
+    .getByRole('button', { name: '再生', exact: true })
+    .click({ force: true, timeout: 10000 });
+  await page.waitForFunction(
+    (startTime) => {
+      const video = document.querySelector('video');
+      return video && !video.paused && video.currentTime > startTime + 0.3;
+    },
+    start,
+    { timeout: 10000 },
+  );
+};
 try {
   await fs.mkdir(primary, { recursive: true });
   await fs.mkdir(destination);
@@ -169,6 +185,7 @@ try {
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 30000 });
   await waitForVideo(main);
+  await assertPlaybackAdvances(main);
   const copiedTimeline = path.join(expected, 'timeline.json');
   const document = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
   assert.deepEqual(document.rows, [
@@ -200,6 +217,7 @@ try {
   app = await launch([expected]);
   const reopened = await app.firstWindow();
   await waitForVideo(reopened);
+  await assertPlaybackAdvances(reopened);
   const page =
     app.windows().find((window) => window.url().endsWith('#/timeline')) ??
     (await app.waitForEvent('window', {
