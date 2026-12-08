@@ -12,6 +12,7 @@ import { createPackage } from './packageCreationService';
 import { inspectPackageCompatibility } from './packageCompatibilityValidation';
 import { checkMigrationCapacity } from './packageSourceSnapshot';
 import { isPlainObject } from './ipcPayloadGuards';
+import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
 
@@ -143,6 +144,14 @@ export const importSportscodePackage = async (
   return commitSportscodeCopy({
     ...request,
     sourcePath: request.xmlPath,
+    media: [
+      {
+        id: 'sportscode-video',
+        name: 'Imported video',
+        clipId: 'sportscode-source',
+        file: request.videoPath,
+      },
+    ],
     provenance: {
       format: 'xml-edit-list',
       xmlName: path.basename(request.xmlPath),
@@ -180,41 +189,57 @@ export const isNativeSportscodeImportRequest = (
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
+const MAX_NATIVE_ANGLES = 8;
+
 export const previewNativeSportscodePackage = async (source: string) => {
   const snapshot = await inspectNativeSportscodePackage(source);
-  const stream = snapshot.streams[0];
-  if (
-    snapshot.streams.length !== 1 ||
-    stream.files.length !== 1 ||
-    stream.declared.length !== 1 ||
-    stream.declared[0].offset !== 0
-  )
-    throw new Error('1アングル・開始位置0秒の連続映像のみ直接読み込めます。');
-  const basename = stream.declared[0].basename;
+  if (snapshot.streams.length > MAX_NATIVE_ANGLES)
+    throw new Error('一度に読み込めるアングルは8つまでです。');
   const root = path.dirname(snapshot.timelinePath);
-  const directory = path.join(root, 'Video', stream.folder);
-  const videoPath = path.join(directory, basename);
-  if ((await fs.realpath(videoPath)) !== videoPath)
-    throw new Error('パッケージ外を参照する映像は読み込めません。');
+  const media = await Promise.all(
+    snapshot.streams.map(async (stream) => {
+      if (
+        stream.files.length !== 1 ||
+        stream.declared.length !== 1 ||
+        stream.declared[0].offset !== 0
+      )
+        throw new Error(
+          '全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。同期位置が不明な映像や分割映像は読み込めません。',
+        );
+      const basename = stream.declared[0].basename;
+      const file = path.join(root, 'Video', stream.folder, basename);
+      if ((await fs.realpath(file)) !== file)
+        throw new Error('パッケージ外を参照する映像は読み込めません。');
+      return {
+        id: `sportscode-${stream.folder}`,
+        name: stream.name.trim() || stream.folder,
+        clipId: `sportscode-${stream.folder}-source`,
+        file,
+        basename,
+        sourceAudioMuted: stream.sourceAudioMuted === true,
+      };
+    }),
+  );
   return {
     snapshot,
-    basename,
-    videoPath,
+    media,
+    basename: media[0].basename,
+    videoPath: media[0].file,
+    sourceAudioMuted: media.some((angle) => angle.sourceAudioMuted),
     fingerprint: fingerprintNativePackage(snapshot),
   };
 };
 
-/** Import only a single continuous in-package video declared at timeline zero. */
+/** All angles must specify the same unambiguous start; never infer synchronization. */
 export const importNativeSportscodePackage = async (
   request: NativeSportscodeImportRequest,
 ): Promise<PackageDatas> => {
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
-  const { snapshot, basename, videoPath, fingerprint } =
+  const { snapshot, basename, media, sourceAudioMuted, fingerprint } =
     await previewNativeSportscodePackage(request.source);
   if (request.expectedFingerprint !== fingerprint)
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
-  const sourceAudioMuted = snapshot.streams[0]?.sourceAudioMuted === true;
   if (sourceAudioMuted && request.acceptOriginalAudio !== true)
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
@@ -224,27 +249,35 @@ export const importNativeSportscodePackage = async (
     packageName: request.packageName,
     document: snapshot.document,
     sourcePath: snapshot.timelinePath,
-    videoPath,
+    media,
     provenance: {
       format: 'native-scvideo',
       timelineName: path.basename(snapshot.timelinePath),
       packageFingerprint: fingerprint,
       videoName: basename,
+      angleCount: media.length,
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
       fingerprintNativePackage(
         await inspectNativeSportscodePackage(request.source),
-      ) === fingerprint && (await fs.realpath(videoPath)) === videoPath,
+      ) === fingerprint,
   });
 };
+
+interface SportscodeCopyMedia {
+  id: string;
+  name: string;
+  clipId: string;
+  file: string;
+}
 
 interface SportscodeCopyInput {
   document: SportscodeImportRequest['document'];
   directory: string;
   packageName: string;
   sourcePath: string;
-  videoPath: string;
+  media: SportscodeCopyMedia[];
   provenance: Record<string, unknown>;
   sourceIsUnchanged: () => Promise<boolean>;
 }
@@ -252,12 +285,16 @@ interface SportscodeCopyInput {
 const commitSportscodeCopy = async (
   request: SportscodeCopyInput,
 ): Promise<PackageDatas> => {
-  if (!/\.(mp4|mov|m4v|webm)$/i.test(request.videoPath))
-    throw new Error('対応するローカル映像を明示的に選択してください。');
-  const videoStat = await fs.lstat(request.videoPath);
-  if (!videoStat.isFile() || videoStat.isSymbolicLink())
-    throw new Error('映像ファイルを確認できません。');
-  const videoRealPath = await fs.realpath(request.videoPath);
+  const sources = await Promise.all(
+    request.media.map(async (media) => {
+      if (!/\.(mp4|mov|m4v|webm)$/i.test(media.file))
+        throw new Error('対応するローカル映像を明示的に選択してください。');
+      const stat = await fs.lstat(media.file);
+      if (!stat.isFile() || stat.isSymbolicLink())
+        throw new Error('映像ファイルを確認できません。');
+      return { ...media, stat, realPath: await fs.realpath(media.file) };
+    }),
+  );
   const directory = await fs.realpath(request.directory);
   if (
     directory
@@ -266,7 +303,8 @@ const commitSportscodeCopy = async (
   )
     throw new Error('元のパッケージの外に保存先を選択してください。');
   assertOutsideNativePackage(await fs.realpath(request.sourcePath), directory);
-  assertOutsideNativePackage(videoRealPath, directory);
+  for (const source of sources)
+    assertOutsideNativePackage(source.realPath, directory);
   const packageName = /\.stpkg$/i.test(request.packageName)
     ? request.packageName
     : `${request.packageName}.stpkg`;
@@ -281,43 +319,50 @@ const commitSportscodeCopy = async (
     throw new Error('同名のパッケージがあります。別の名前を指定してください。');
   await checkMigrationCapacity(
     directory,
-    videoStat.size + Buffer.byteLength(JSON.stringify(request.document)),
+    sources.reduce((size, source) => size + source.stat.size, 0) +
+      Buffer.byteLength(JSON.stringify(request.document)),
   );
   const staging = await fs.mkdtemp(
     path.join(directory, '.sportaglytics-import-'),
   );
   try {
-    const result = await createPackage(
-      staging,
-      packageName,
-      [
+    const angles: PackageAnglePayload[] = sources.map((source, index) => ({
+      id: source.id,
+      name: source.name,
+      ...(index === 0 ? { role: 'primary' as const } : {}),
+      ...(index === 1 ? { role: 'secondary' as const } : {}),
+      clips: [
         {
-          id: 'sportscode-video',
-          name: 'Imported video',
-          role: 'primary',
-          clips: [
-            {
-              id: 'sportscode-source',
-              sourceKind: 'local',
-              source: videoRealPath,
-              gapBeforeSeconds: 0,
-            },
-          ],
+          id: source.clipId,
+          sourceKind: 'local',
+          source: source.realPath,
+          gapBeforeSeconds: 0,
         },
       ],
-      {
-        actionList: request.document.rows.map((row) => row.name),
-        sportscodeImport: request.provenance,
-      },
+    }));
+    const result = await createPackage(staging, packageName, angles, {
+      actionList: request.document.rows.map((row) => row.name),
+      sportscodeImport: request.provenance,
+    });
+    const lastEventEnd = request.document.instances.reduce(
+      (end, item) => Math.max(end, item.endTime),
+      0,
     );
-    const duration = result.angles[0]?.clips[0]?.durationSeconds;
     if (
-      duration === undefined ||
-      !Number.isFinite(duration) ||
-      request.document.instances.some((item) => item.endTime > duration)
+      result.angles.length !== sources.length ||
+      result.angles.some(({ clips }) => {
+        const duration = clips[0]?.durationSeconds;
+        return (
+          clips.length !== 1 ||
+          duration === undefined ||
+          !Number.isFinite(duration) ||
+          duration <= 0 ||
+          lastEventEnd > duration
+        );
+      })
     )
       throw new Error(
-        '場面の時刻が選択した映像の長さを超えています。映像と秒数補正を確認してください。',
+        '映像の長さを確認できないか、場面の時刻がいずれかの映像の長さを超えています。',
       );
     await writeTextFileAtomically(
       result.timelinePath,
@@ -327,15 +372,21 @@ const commitSportscodeCopy = async (
     const compatibility = await inspectPackageCompatibility(stagedPackage);
     if (compatibility.needsMigration || compatibility.missingMedia.length)
       throw new Error('作成したプロジェクトの検証に失敗しました。');
-    const currentVideo = await fs.lstat(request.videoPath);
-    if (
-      currentVideo.size !== videoStat.size ||
-      currentVideo.mtimeMs !== videoStat.mtimeMs ||
-      currentVideo.ino !== videoStat.ino ||
-      currentVideo.dev !== videoStat.dev ||
-      currentVideo.isSymbolicLink() ||
-      !(await request.sourceIsUnchanged())
-    )
+    const unchanged = await Promise.all(
+      sources.map(async (source) => {
+        const current = await fs.lstat(source.file);
+        return (
+          current.isFile() &&
+          !current.isSymbolicLink() &&
+          current.size === source.stat.size &&
+          current.mtimeMs === source.stat.mtimeMs &&
+          current.ino === source.stat.ino &&
+          current.dev === source.stat.dev &&
+          (await fs.realpath(source.file)) === source.realPath
+        );
+      }),
+    );
+    if (!unchanged.every(Boolean) || !(await request.sourceIsUnchanged()))
       throw new Error(
         '読み込み中に元ファイルが変更されました。再試行してください。',
       );
