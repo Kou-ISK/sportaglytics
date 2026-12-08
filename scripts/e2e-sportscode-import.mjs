@@ -439,6 +439,8 @@ try {
     exact: true,
   });
   await chooseMovie.click();
+  await legacyDialog.getByText(path.basename(wrongLength), { exact: true }).waitFor();
+  assert.equal(await legacyConfirm.isChecked(), false);
   await legacyConfirm.check();
   await saveLegacy.click();
   await legacyDialog
@@ -446,6 +448,8 @@ try {
     .waitFor();
   assert.ok(!(await fs.readdir(destination)).includes('Legacy.stpkg'));
   await chooseMovie.click();
+  await legacyDialog.getByText(path.basename(matching), { exact: true }).waitFor();
+  assert.equal(await legacyConfirm.isChecked(), false);
   await legacyConfirm.check();
   await saveLegacy.click();
   await legacyDialog.waitFor({ state: 'hidden' });
