@@ -13,6 +13,7 @@ const originalPath = join(root, 'Original.CWcode2SC');
 const collisionPath = join(root, 'Existing.stcw');
 const importedPath = join(root, 'Imported.stcw');
 const editedPath = join(root, 'Edited.stcw');
+const externalPath = join(root, 'Opened via OS.stcw');
 const original = Buffer.from(
   JSON.parse(
     await fs.readFile(
@@ -360,8 +361,46 @@ try {
       throw error;
     }
   }, 'persisted clip from reopened local recording button');
+  await nextCode.close();
+  // The same native archive may only be opened after app-level OS delivery
+  // (or the actual file chooser), not from an unrelated renderer path.
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
+  const beforeExternal = await dialogs();
+  const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
+  await desktop.evaluate(
+    ({ app, dialog }, { originalPath, externalPath }) => {
+      dialog.showSaveDialog = async () => ({ filePath: externalPath });
+      if (process.platform === 'darwin') {
+        app.emit('open-file', { preventDefault() {} }, originalPath);
+      } else {
+        app.emit('second-instance', {}, [process.execPath, originalPath]);
+      }
+    },
+    { originalPath, externalPath },
+  );
+  await until(
+    () => fs.access(externalPath).then(() => true, () => false),
+    'OS-opened native draft saved to its own file',
+  );
+  await assertAppearance(await openedFromOs);
+  assert.equal((await dialogs()).open, beforeExternal.open);
+  assert.deepEqual(JSON.parse(await fs.readFile(externalPath, 'utf8')), imported);
+  assert.deepEqual(await fs.readFile(originalPath), original);
+  assert.equal(
+    await mainPage.evaluate(
+      (path) => window.electronAPI.codeWindow.loadFile(path),
+      originalPath,
+    ),
+    null,
+  );
   console.log(
-    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As and reopening passed',
+    'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );
 } finally {
   await desktop?.close().catch(() => undefined);

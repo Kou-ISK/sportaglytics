@@ -5,6 +5,7 @@ const documentExtensions = new Set([
   ...packageExtensions,
   '.stpl',
   '.stcw',
+  '.cwcode2sc',
   '.stad',
   '.json',
 ]);

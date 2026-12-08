@@ -6,7 +6,7 @@ import path from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
-import { ffmpegPath } from './media-tool-paths.mjs';
+import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-scvideo-e2e-'));
 const profile = path.join(root, 'profile');
@@ -44,30 +44,52 @@ const quit = async () => {
 };
 const launch = (args = []) =>
   electron.launch({
-    ...getElectronLaunchOptions(profile, args),
+    ...getElectronLaunchOptions(profile, ['--mute-audio', ...args]),
     timeout: 30000,
   });
+const videoSelector = '#video_0 video';
 const waitForVideo = (page) =>
   page.waitForFunction(
-    () => document.querySelector('video')?.readyState >= 2,
-    undefined,
+    (selector) => {
+      const video = document.querySelector(selector);
+      return video && video.readyState >= 2 && video.paused && !video.seeking;
+    },
+    videoSelector,
     { timeout: 20000 },
   );
-const assertPlaybackAdvances = async (page) => {
-  const start = await page.evaluate(
-    () => document.querySelector('video').currentTime,
-  );
-  await page
-    .getByRole('button', { name: '再生', exact: true })
-    .click({ force: true, timeout: 10000 });
-  await page.waitForFunction(
-    (startTime) => {
-      const video = document.querySelector('video');
-      return video && !video.paused && video.currentTime > startTime + 0.3;
-    },
-    start,
-    { timeout: 10000 },
-  );
+const readPlayback = (page) =>
+  page.locator(videoSelector).evaluate((video) => ({
+    paused: video.paused,
+    time: video.currentTime,
+    duration: video.duration,
+    ready: video.readyState,
+    seeking: video.seeking,
+    ended: video.ended,
+    failure: video.error?.code ?? null,
+  }));
+const assertPlaybackAdvances = async (page, stage) => {
+  await page.bringToFront();
+  await waitForVideo(page);
+  const before = await readPlayback(page);
+  try {
+    await page
+      .getByRole('button', { name: '再生', exact: true })
+      .click({ timeout: 10000 });
+    await page.waitForFunction(
+      ({ selector, startTime }) => {
+        const video = document.querySelector(selector);
+        return video && !video.paused && video.currentTime > startTime + 0.3;
+      },
+      { selector: videoSelector, startTime: before.time },
+      { timeout: 10000 },
+    );
+  } catch (cause) {
+    const after = await readPlayback(page).catch(() => null);
+    throw new Error(
+      `Playback did not advance after ${stage}: ${JSON.stringify({ before, after })}`,
+      { cause },
+    );
+  }
 };
 try {
   await fs.mkdir(primary, { recursive: true });
@@ -131,6 +153,14 @@ try {
     'lavfi',
     '-i',
     'testsrc2=s=320x180:r=24:d=6',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:sample_rate=48000:duration=6',
+    '-af',
+    'volume=0.2',
+    '-c:a',
+    'aac',
     '-threads',
     '2',
     '-c:v',
@@ -197,8 +227,38 @@ try {
     .check();
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 30000 });
-  await waitForVideo(main);
-  await assertPlaybackAdvances(main);
+  await assertPlaybackAdvances(main, 'confirming import');
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
+  );
+  assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
+  assert.equal(metadata.angles.length, 1);
+  const copiedMedia = path.resolve(
+    expected,
+    metadata.angles[0].clips[0].relativePath,
+  );
+  assert.ok(copiedMedia.startsWith(path.join(expected, 'videos') + path.sep));
+  assert.deepEqual(await fs.readFile(copiedMedia), originalBytes[0]);
+  const audioInfo = JSON.parse(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'a',
+        '-show_entries',
+        'stream=codec_name,sample_rate',
+        '-of',
+        'json',
+        copiedMedia,
+      ],
+      { encoding: 'utf8' },
+    ),
+  );
+  assert.deepEqual(audioInfo.streams, [
+    { codec_name: 'aac', sample_rate: '48000' },
+  ]);
   const copiedTimeline = path.join(expected, 'timeline.json');
   const document = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
   assert.deepEqual(document.rows, [
@@ -229,8 +289,7 @@ try {
   await quit();
   app = await launch([expected]);
   const reopened = await app.firstWindow();
-  await waitForVideo(reopened);
-  await assertPlaybackAdvances(reopened);
+  await assertPlaybackAdvances(reopened, 'cold reopen');
   const page =
     app.windows().find((window) => window.url().endsWith('#/timeline')) ??
     (await app.waitForEvent('window', {
