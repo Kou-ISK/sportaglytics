@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'New version matching package.json and its existing tag'
+        description: 'Target stable version matching package.json'
+        type: string
+        required: true
+      candidate_tag:
+        description: 'Tested candidate source tag: vX.Y.Z-rc.N'
         type: string
         required: true
       expected_sha:
@@ -43,6 +47,8 @@ jobs:
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       EXPECTED_SHA: ${{ inputs.expected_sha }}
+      RELEASE_CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+      RELEASE_PUBLISH: ${{ inputs.publish }}
     steps:
       - name: Checkout exact workflow commit
         uses: actions/checkout@v4
