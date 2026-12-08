@@ -378,7 +378,12 @@ if (hasSingleInstanceLock) {
 }
 
 app.whenReady().then(async () => {
-  if (!hasSingleInstanceLock) return;
+  if (!hasSingleInstanceLock) {
+    // Electron already handed this process's argv to the primary instance.
+    // Do not leave a second, windowless process running after a shell open.
+    app.quit();
+    return;
+  }
   const disposeActivation = registerApplicationWindowActivation();
   app.once('will-quit', disposeActivation);
   registerLoopbackAudioCapture(session.defaultSession);

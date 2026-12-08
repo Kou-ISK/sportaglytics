@@ -29,7 +29,7 @@
 
 ## 0.27.0 の版準備
 
-公開版 v0.26.0 を基準に、[純正 .SCVideo 取込 #404](https://github.com/Kou-ISK/sportaglytics/pull/404)、[OSからの .CWcode2SC コピー #405](https://github.com/Kou-ISK/sportaglytics/pull/405)、[コピー前の音声確認 #406](https://github.com/Kou-ISK/sportaglytics/pull/406) と版準備のみを取り込むマイナー版です（ARCH-EX-048）。develop への先行統合と、限定配布 PR のレビューを行います。複数アングル・分割映像の同期、圧縮 .sczip、ネイティブプレイリスト、既定アプリの変更、新規Windows配布は含みません。
+公開版 v0.26.0 を基準に、[純正 .SCVideo 取込 #404](https://github.com/Kou-ISK/sportaglytics/pull/404)、[OSからの .CWcode2SC コピー #405](https://github.com/Kou-ISK/sportaglytics/pull/405)、[コピー前の音声確認 #406](https://github.com/Kou-ISK/sportaglytics/pull/406)、[起動中のアプリへのファイル引き渡しとインストール版検証 #408](https://github.com/Kou-ISK/sportaglytics/pull/408)、版準備のみを取り込むマイナー版です（ARCH-EX-048）。develop への先行統合と、限定配布 PR のレビューを行います。複数アングル・分割映像の同期、圧縮 .sczip、ネイティブプレイリスト、既定アプリの変更、新規Windows配布は含みません。
 
 品質・macOS・Windows CI に加え、署名・公証、直前公開版 v0.26.0 からの隔離更新で、合成ファイルの .SCVideo 実再生・保存後の再起動と元ファイル不変、既存コードウィンドウの記録・コピー、旧 .stpkg の再読込を確認します。配布後は両アーキテクチャのハッシュとHomebrewを照合します。
 
