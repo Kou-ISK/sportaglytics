@@ -214,9 +214,15 @@ export const usePlaylistWindowSections = ({
       }));
   }, [sourceItems, core.playlistRows]);
 
+  const previewClips = useMemo(
+    () => exportState.exportDialogOpen
+      ? buildPlaylistTextClips(sourceItems, history.items, core.playlistRows)
+      : [],
+    [exportState.exportDialogOpen, sourceItems, history.items, core.playlistRows],
+  );
   const textPreview = useClipExportTextPreview({
     open: exportState.exportDialogOpen,
-    clips: buildPlaylistTextClips(sourceItems),
+    clips: previewClips,
     videoSources: core.videoSources,
     angleOption: exportState.angleOption,
     selectedAngleIndex: exportState.selectedAngleIndex,

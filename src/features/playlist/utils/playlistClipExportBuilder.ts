@@ -1,9 +1,11 @@
+import { organizerOverlayTitles } from '../domain/organizerRows';
 import { buildMotionOverlays } from './playlistMotionExport';
 import type {
   AnnotationTarget,
   DrawingObject,
   ItemAnnotation,
   PlaylistItem,
+  PlaylistRow,
 } from '../../../types/playlist/core';
 import type { ClipExportItem } from '../../../shared/clipExport/clipExportTypes';
 
@@ -22,6 +24,8 @@ interface SourceSize {
 interface BuildPlaylistExportClipsParams {
   slideFrames?: ReadonlyMap<string, string>;
   sourceItems: PlaylistItem[];
+  playlistItems?: PlaylistItem[];
+  rows?: PlaylistRow[];
   includeEffects?: boolean;
   itemAnnotations: Record<string, ItemAnnotation>;
   minFreezeDuration: number;
@@ -37,27 +41,17 @@ interface BuildPlaylistExportClipsParams {
   ) => string | null;
 }
 
-const buildActionIndexLookup = (items: PlaylistItem[]): Map<string, number> => {
-  const actionIndexLookup = new Map<string, number>();
-  const counters: Record<string, number> = {};
-
-  items.forEach((item) => {
-    const count = (counters[item.actionName] || 0) + 1;
-    counters[item.actionName] = count;
-    actionIndexLookup.set(item.id, count);
-  });
-
-  return actionIndexLookup;
-};
-
 export const buildPlaylistTextClips = (
   sourceItems: PlaylistItem[],
+  playlistItems: PlaylistItem[] = sourceItems,
+  rows: PlaylistRow[] = [],
 ): ClipExportItem[] => {
   const media = sourceItems.filter((item) => !item.slide);
-  const indices = buildActionIndexLookup(media);
+  const titles = organizerOverlayTitles(playlistItems, rows);
   return media.map((item) => ({
     id: item.id,
     actionName: item.actionName,
+    overlayActionName: titles.get(item.id)?.name,
     startTime: item.startTime,
     endTime: item.endTime,
     labels: item.labels?.map((label) => ({
@@ -65,7 +59,7 @@ export const buildPlaylistTextClips = (
       name: label.name,
     })),
     memo: item.note,
-    actionIndex: indices.get(item.id),
+    actionIndex: titles.get(item.id)?.index ?? 1,
     videoSource: item.videoSource,
     videoSource2: item.videoSource2,
     angleType: item.defaultAngle ?? 'angle1',
@@ -75,6 +69,8 @@ export const buildPlaylistTextClips = (
 export const buildPlaylistExportClips = ({
   slideFrames,
   sourceItems,
+  playlistItems = sourceItems,
+  rows = [],
   includeEffects = true,
   itemAnnotations,
   minFreezeDuration,
@@ -84,7 +80,7 @@ export const buildPlaylistExportClips = ({
   secondarySourceSize,
   renderAnnotationPng,
 }: BuildPlaylistExportClipsParams): ClipExportItem[] => {
-  const actionIndexLookup = buildActionIndexLookup(sourceItems.filter((item) => !item.slide));
+  const titles = organizerOverlayTitles(playlistItems, rows);
 
   return sourceItems.map((item) => {
     if (item.slide) {
@@ -190,6 +186,7 @@ export const buildPlaylistExportClips = ({
       chromaKey: annotation?.chromaKey,
       id: item.id,
       actionName: item.actionName,
+      overlayActionName: titles.get(item.id)?.name,
       startTime: item.startTime,
       endTime: item.endTime,
       freezeFrames,
@@ -200,7 +197,7 @@ export const buildPlaylistExportClips = ({
         name: label.name,
       })),
       memo: item.note || undefined,
-      actionIndex: actionIndexLookup.get(item.id) ?? 1,
+      actionIndex: titles.get(item.id)?.index ?? 1,
       annotationPngPrimary: freezeFrames[0]?.annotationPngPrimary ?? null,
       annotationPngSecondary: freezeFrames[0]?.annotationPngSecondary ?? null,
       videoSource: item.videoSource || undefined,
