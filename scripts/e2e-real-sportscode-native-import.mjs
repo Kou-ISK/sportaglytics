@@ -223,7 +223,13 @@ try {
     .getByRole('checkbox', { name: '音声が再生される可能性を確認しました' })
     .check();
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
-  await dialog.waitFor({ state: 'hidden', timeout: 30000 });
+  try {
+    await dialog.waitFor({ state: 'hidden', timeout: 30000 });
+  } catch (error) {
+    console.error('Native copy dialog after confirm:', await dialog.innerText());
+    console.error('Native copy destination entries:', await fs.readdir(destination));
+    throw error;
+  }
   await assertPlaybackAdvances(main, 'confirming import');
   const metadata = JSON.parse(
     await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
