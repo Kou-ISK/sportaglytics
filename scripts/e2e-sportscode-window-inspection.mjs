@@ -146,9 +146,44 @@ try {
     ),
     initialWindowCount,
   );
-  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  // Observe both outcomes. A native warning used to surface only as a
+  // generic Playwright timeout, hiding the installed-app failure reason.
+  const observed = new Set(desktop.windows());
   await click();
-  const preview = await opened;
+  let preview;
+  try {
+    await until(async () => {
+      const { warnings } = await dialogs();
+      assert.equal(
+        warnings.length,
+        1,
+        'Known-good inspection returned a warning: ' +
+          (warnings.at(-1)?.detail ?? '<none>'),
+      );
+      preview = desktop.windows().find((page) =>
+        !observed.has(page) && page.url().startsWith('data:text/html;base64,'),
+      );
+      return Boolean(preview);
+    }, 'known-good inspection opened its read-only report');
+  } catch (error) {
+    const state = await dialogs();
+    const nativeWindows = await desktop.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((win) => ({
+        visible: win.isVisible(),
+        report: win.webContents.getURL().startsWith('data:text/html;base64,'),
+      })),
+    );
+    throw new Error(
+      'Inspection did not show the expected report: ' +
+        JSON.stringify({
+          picks: state.picks,
+          warningCount: state.warnings.length,
+          nativeWindows,
+          playwrightWindows: desktop.windows().length,
+        }),
+      { cause: error },
+    );
+  }
   await preview
     .getByRole('heading', { name: basename(good), exact: true })
     .waitFor({ timeout: 15000 });

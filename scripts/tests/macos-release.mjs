@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   sourceBundleOptions,
@@ -560,6 +560,77 @@ test('Mac payload rejects altered ASAR bytes, unexpected models and changed noti
           : scenario === 'gguf'
             ? /models found/
             : /byte mismatch: LICENSE/,
+    );
+  }
+});
+
+test('Mac payload permits only the exact source-matched Sportscode worker modules unpacked', async (t) => {
+  const { createPackageWithOptions } = await import('@electron/asar');
+  const { verifyMacPayload } = await import('../macos/payload.mjs');
+  const root = await fresh(t);
+  const workerDir = 'build/electron/src/sportscodeWindow';
+  const expectedPaths = [
+    'build/electron/src/sportscodeWindow/authoringSnapshot.js',
+    'build/electron/src/sportscodeWindow/binaryPropertyList.js',
+    'build/electron/src/sportscodeWindow/inspection.js',
+    'build/electron/src/sportscodeWindow/inspectionWorker.js',
+    'build/electron/src/sportscodeWindow/nativeAppearance.js',
+    'build/electron/src/sportscodeWindow/nativeArchive.js',
+    'build/electron/src/sportscodeWindow/nativeBitmap.js',
+    'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
+    'build/electron/src/sportscodeWindow/nativeDraft.js',
+    'build/src/shared/codeWindowScript/textProgram.js',
+    'build/src/types/settings/nativeAppearance.js',
+    'build/src/types/settings/nativeBitmap.js',
+  ];
+  const workerNames = expectedPaths.map((path) => basename(path));
+  const configured = JSON.parse(
+    await readFile('electron-builder.json', 'utf8'),
+  ).asarUnpack;
+  assert.deepEqual([...configured].sort(), expectedPaths);
+  for (const scenario of ['expected', 'extra-declared', 'extra-loose', 'altered', 'missing']) {
+    const directory = join(root, scenario);
+    const project = join(directory, 'source');
+    const staging = join(directory, 'stage');
+    const app = join(directory, 'App.app');
+    const resources = join(app, 'Contents/Resources');
+    const archive = join(resources, 'app.asar');
+    await mkdir(resources, { recursive: true });
+    for (const dir of [project, staging]) {
+      await mkdir(join(dir, workerDir), { recursive: true });
+      await writeFile(join(dir, 'package.json'), '{"name":"fixture","version":"1.0.0"}');
+      for (const path of expectedPaths) {
+        await mkdir(dirname(join(dir, path)), { recursive: true });
+        await writeFile(join(dir, path), `// ${basename(path)}`);
+      }
+      if (scenario === 'extra-declared')
+        await writeFile(join(dir, workerDir, 'other.js'), '// excluded');
+      // Match the pinned model inventory to reach the later license gate.
+      for (const prefix of ['build/pitch-vision', 'build/electron/src/pitch-vision']) {
+        await mkdir(join(dir, prefix), { recursive: true });
+        await writeFile(join(dir, prefix, 'efficientdet-lite2.tflite'), 'fixture');
+      }
+    }
+    await createPackageWithOptions(staging, archive, {
+      unpack: scenario === 'extra-declared'
+        ? '*.js'
+        : scenario === 'missing'
+          ? `{${workerNames.filter((name) => name !== 'textProgram.js').join(',')}}`
+          : `{${workerNames.join(',')}}`,
+    });
+    const sidecar = join(resources, 'app.asar.unpacked', workerDir);
+    if (scenario === 'extra-loose') await writeFile(join(sidecar, 'other.js'), '// excluded');
+    if (scenario === 'altered')
+      await writeFile(join(sidecar, 'inspection.js'), '// changed');
+    await writeFile(join(project, 'LICENSE'), 'expected license');
+    await writeFile(join(resources, 'LICENSE'), 'intentionally different license');
+    await assert.rejects(
+      verifyMacPayload({ project, app, arch: 'x64' }),
+      scenario === 'expected'
+        ? /byte mismatch: LICENSE/
+        : scenario === 'altered'
+          ? /ASAR size|byte mismatch/
+          : /Unexpected ASAR unpacked resource set/,
     );
   }
 });
