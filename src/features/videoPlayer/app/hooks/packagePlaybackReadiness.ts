@@ -1,3 +1,4 @@
+import { isRecentLocalDriftSeek } from '../../../../shared/media/localDriftSeek';
 import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import type { VideoSyncData } from '../../../../types/video/sync';
@@ -46,8 +47,20 @@ export const isPackageMediaBuffering = (
       (video.currentSrc || video.src).startsWith('blob:')
     )
       return false;
-    return (
-      video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    const waiting =
+      video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+    if (!waiting) return false;
+    // Main-angle, preview-range, explicit seeks and genuinely unbuffered
+    // sources still hold the common clock immediately.
+    return !(
+      index > 0 &&
+      'sourceKind' in active.clip &&
+      active.clip.sourceKind === 'local' &&
+      isRecentLocalDriftSeek(
+        video,
+        formatSource(active.clip.source),
+        active.sourceTime,
+      )
     );
   });
 

@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
+import {
+  clearLocalDriftSeek,
+  noteLocalDriftSeek,
+} from '../../../../shared/media/localDriftSeek';
+import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
 import {
@@ -223,4 +228,90 @@ it('credits only shared local progress on entering a hold, within the elapsed in
     value: 'file:///previous.mp4',
   });
   expect(progress()).toBe(0);
+});
+
+it('keeps the primary playing during a short buffered secondary correction and then restores the hold', () => {
+  const clock = vi.spyOn(performance, 'now');
+  clock.mockReturnValue(500);
+  try {
+    const source = '/tmp/secondary.mp4';
+    const makeAngle = (id: string, file: string): PackageMediaAngle => ({
+      ...angles[0],
+      id,
+      clips: [{ ...angles[0].clips[0], source: file }],
+    });
+    const makeVideo = (file: string) => {
+      const root = document.createElement('div');
+      const video = document.createElement('video');
+      root.append(video);
+      Object.defineProperties(video, {
+        currentSrc: { configurable: true, value: formatSource(file) },
+        currentTime: { configurable: true, value: 4.83 },
+        paused: { configurable: true, value: false },
+        readyState: { configurable: true, value: 4 },
+        buffered: {
+          configurable: true,
+          value: { length: 1, start: () => 0, end: () => 20 },
+        },
+      });
+      return { root, video };
+    };
+    const primary = makeVideo('/tmp/primary.mp4');
+    const secondary = makeVideo(source);
+    const pair = [
+      makeAngle('main', '/tmp/primary.mp4'),
+      makeAngle('secondary', source),
+    ];
+    vi.mocked(getVideoJsPlayer).mockImplementation((id) => ({
+      el: () => (id === 'video_0' ? primary.root : secondary.root),
+    }));
+    noteLocalDriftSeek(secondary.video, 5);
+    Object.defineProperties(secondary.video, {
+      readyState: { configurable: true, value: 1 },
+      seeking: { configurable: true, value: true },
+    });
+    expect(isPackageMediaBuffering(pair, undefined, 15)).toBe(false);
+    // No exemption for a different media source or a timeline jump.
+    expect(
+      isPackageMediaBuffering(
+        [pair[0], makeAngle('secondary', '/tmp/other.mp4')],
+        undefined,
+        15,
+      ),
+    ).toBe(true);
+    expect(isPackageMediaBuffering(pair, undefined, 16)).toBe(true);
+    // The primary is never exempt, even if its own correction was noted.
+    noteLocalDriftSeek(primary.video, 5);
+    Object.defineProperty(primary.video, 'readyState', {
+      configurable: true,
+      value: 1,
+    });
+    expect(isPackageMediaBuffering(pair, undefined, 15)).toBe(true);
+    Object.defineProperty(primary.video, 'readyState', {
+      configurable: true,
+      value: 4,
+    });
+    clock.mockReturnValue(580);
+    expect(isPackageMediaBuffering(pair, undefined, 15.08)).toBe(true);
+    clock.mockReturnValue(501);
+    clearLocalDriftSeek(secondary.video);
+    expect(isPackageMediaBuffering(pair, undefined, 15)).toBe(true);
+    // No allowance if the source didn't have the sought interval buffered.
+    Object.defineProperties(secondary.video, {
+      readyState: { configurable: true, value: 4 },
+      seeking: { configurable: true, value: false },
+      buffered: {
+        configurable: true,
+        value: { length: 1, start: () => 0, end: () => 4.9 },
+      },
+    });
+    noteLocalDriftSeek(secondary.video, 5);
+    Object.defineProperty(secondary.video, 'readyState', {
+      configurable: true,
+      value: 1,
+    });
+    expect(isPackageMediaBuffering(pair, undefined, 15)).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
 });
