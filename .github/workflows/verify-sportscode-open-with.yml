@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 4
+          fetch-depth: 8
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,9 +22,11 @@ jobs:
       - name: Build isolated unpacked app
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 25cf112c76e789ab08b5ced5978ccfcdb42248
-          test "$(git rev-parse HEAD^^^)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
-          test "$(git rev-parse HEAD^^^^{tree})" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
+          set -x
+          test "$(git rev-parse HEAD~1)" = 40ac3252a3f0e0952719fb8f38fde5a13542ee00
+          test "$(git rev-parse HEAD~4)" = 38b0c4da50e5820b003b63d482be0ef063a9bb09
+          test "$(git rev-parse '38b0c4da50e5820b003b63d482be0ef063a9bb09^{tree}')" = 3e56219ca413f16ba555bcdcdf91e6dda6615c8b
+          set +x
           test "$(uname -m)" = arm64
           pnpm install --frozen-lockfile
           pnpm run e2e:prepare
