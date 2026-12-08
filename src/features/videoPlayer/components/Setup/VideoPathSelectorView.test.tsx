@@ -241,7 +241,7 @@ describe('CreatePackageWizardView', () => {
       <CreatePackageWizardView
         open
         activeStep={1}
-        form={{ packageName: 'match-1', team1Name: 'A', team2Name: 'B' }}
+        form={{ packageName: 'match-1' }}
         errors={{}}
         isCreating
         selection={{

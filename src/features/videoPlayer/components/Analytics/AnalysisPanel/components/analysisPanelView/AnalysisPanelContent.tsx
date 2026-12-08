@@ -91,6 +91,7 @@ export const AnalysisPanelContent = ({
 
       {!isSyncing && currentView === 'matrix' && (
         <MatrixTab
+          teamNames={resolvedTeamNames}
           hasData={hasTimelineData}
           timeline={timeline}
           onJumpToSegment={onJumpToSegment}

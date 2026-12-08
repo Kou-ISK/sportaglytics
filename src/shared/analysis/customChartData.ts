@@ -1,7 +1,6 @@
 import type { TimelineData } from '../../types/timeline/core';
 import {
-  extractActionFromActionName,
-  extractTeamFromActionName,
+  resolveAnalysisCode,
   getLabelByGroupWithFallback,
   getLabelsFromTimelineData,
 } from '../../utils/labelExtractors';
@@ -35,19 +34,26 @@ const matchesFilters = (
 ): boolean => {
   if (!filters) return true;
   if (filters.teamRole) {
-    const team = extractTeamFromActionName(item.actionName);
+    const team = resolveAnalysisCode(item.actionName, config?.teamNames).team;
     const roleTeam =
       filters.teamRole === 'team1'
         ? config?.teamRoleMap?.team1
         : config?.teamRoleMap?.team2;
-    if (roleTeam && team !== roleTeam) return false;
+    if (
+      (config?.teamNames !== undefined && !roleTeam) ||
+      (roleTeam && team !== roleTeam)
+    )
+      return false;
   }
   if (filters.team) {
-    const team = extractTeamFromActionName(item.actionName);
+    const team = resolveAnalysisCode(item.actionName, config?.teamNames).team;
     if (team !== filters.team) return false;
   }
   if (filters.action) {
-    const action = extractActionFromActionName(item.actionName);
+    const action = resolveAnalysisCode(
+      item.actionName,
+      config?.teamNames,
+    ).action;
     if (action !== filters.action) return false;
   }
   if (filters.labelGroup) {
@@ -80,12 +86,13 @@ const getAxisValues = (
   item: TimelineData,
   axis: CustomChartConfig['primaryAxis'],
   availableGroups: string[],
+  teamNames?: readonly string[],
 ): string[] => {
   if (axis.type === 'team') {
-    return [extractTeamFromActionName(item.actionName)];
+    return [resolveAnalysisCode(item.actionName, teamNames).team ?? '未設定'];
   }
   if (axis.type === 'action') {
-    return [extractActionFromActionName(item.actionName)];
+    return [resolveAnalysisCode(item.actionName, teamNames).action];
   }
 
   const groupName =
@@ -180,9 +187,15 @@ const buildAxisRows = (
       item,
       config.primaryAxis,
       availableGroups,
+      config.teamNames,
     );
     const seriesValues = config.seriesEnabled
-      ? getAxisValues(item, config.seriesAxis, availableGroups)
+      ? getAxisValues(
+          item,
+          config.seriesAxis,
+          availableGroups,
+          config.teamNames,
+        )
       : [seriesFallback];
     const metricValue = config.metric === 'duration' ? getDuration(item) : 1;
 

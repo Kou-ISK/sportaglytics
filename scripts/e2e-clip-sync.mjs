@@ -208,8 +208,6 @@ try {
   await page
     .getByRole('textbox', { name: 'パッケージ', exact: true })
     .fill('e2e-sync');
-  await page.getByLabel('Team 1').fill('Red');
-  await page.getByLabel('Team 2').fill('Blue');
   await page.getByRole('button', { name: '次へ' }).click();
 
   assert.equal(

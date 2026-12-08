@@ -163,8 +163,6 @@ try {
   await page
     .getByRole('textbox', { name: 'パッケージ', exact: true })
     .fill(packageName);
-  await page.getByLabel('Team 1').fill('Red');
-  await page.getByLabel('Team 2').fill('Blue');
   await page.getByRole('button', { name: '次へ' }).click();
   await page.getByRole('button', { name: 'このアングルに映像を追加' }).click();
   await page.getByRole('menuitem', { name: /ローカル映像/ }).click();

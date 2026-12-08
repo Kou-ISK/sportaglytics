@@ -64,7 +64,9 @@ describe('useRawTimelineCsvExport', () => {
       </NotificationContext.Provider>
     );
 
-    renderHook(() => useRawTimelineCsvExport({ timeline }), { wrapper });
+    renderHook(() => useRawTimelineCsvExport({ timeline, teamNames: [] }), {
+      wrapper,
+    });
 
     expect(menuHandler).not.toBeNull();
 
@@ -97,9 +99,12 @@ describe('useRawTimelineCsvExport', () => {
       onMenuExportAnalysisRawCsv: vi.fn(() => vi.fn()),
     } as unknown as typeof globalThis.window.electronAPI;
 
-    const { result } = renderHook(() => useRawTimelineCsvExport({ timeline }), {
-      wrapper,
-    });
+    const { result } = renderHook(
+      () => useRawTimelineCsvExport({ timeline, teamNames: [] }),
+      {
+        wrapper,
+      },
+    );
 
     await act(async () => {
       await result.current.exportRawCsv();

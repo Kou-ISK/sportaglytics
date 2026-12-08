@@ -39,8 +39,6 @@ const meta = {
     activeStep: 0,
     form: {
       packageName: '合成試合レビュー',
-      team1Name: 'Red',
-      team2Name: 'Blue',
     },
     errors: {},
     isCreating: false,
@@ -85,11 +83,9 @@ export const BasicInfo: Story = {};
 export const Light: Story = { globals: { themeMode: 'light' } };
 export const ValidationErrors: Story = {
   args: {
-    form: { packageName: '', team1Name: '', team2Name: '' },
+    form: { packageName: '' },
     errors: {
       packageName: '名前を入力してください',
-      team1Name: 'チーム名を入力してください',
-      team2Name: 'チーム名を入力してください',
     },
   },
 };

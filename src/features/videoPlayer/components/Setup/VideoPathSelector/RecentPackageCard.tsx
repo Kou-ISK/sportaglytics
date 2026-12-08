@@ -74,9 +74,17 @@ export const RecentPackageCard = ({
           variant="body2"
           color="text.secondary"
           noWrap
-          title={`${pkg.team1Name} / ${pkg.team2Name}`}
+          title={
+            [pkg.team1Name, pkg.team2Name].filter(Boolean).join(' / ') ||
+            undefined
+          }
         >
-          {pkg.team1Name} / {pkg.team2Name} · {pkg.videoCount}映像
+          {[
+            [pkg.team1Name, pkg.team2Name].filter(Boolean).join(' / '),
+            `${pkg.videoCount}映像`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} columnGap={2}>
           <Typography

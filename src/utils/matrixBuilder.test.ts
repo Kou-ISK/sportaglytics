@@ -16,6 +16,24 @@ const createTimelineItem = (
 });
 
 describe('buildHierarchicalMatrix', () => {
+  it('retains a whole neutral code without folding it into a named parent', () => {
+    const neutral = createTimelineItem('neutral', 'Defensive Lineout');
+    const named = createTimelineItem('named', 'North Shore Defensive Lineout');
+    const result = buildHierarchicalMatrix(
+      [neutral, named],
+      { type: 'action' },
+      { type: 'group', value: 'results' },
+      ['North Shore'],
+    );
+    expect(result.rowHeaders).toEqual([
+      { parent: null, child: 'Defensive Lineout' },
+      { parent: 'North Shore', child: 'Defensive Lineout' },
+    ]);
+    expect(
+      result.matrix.map((row) => row[0]?.entries.map((item) => item.id)),
+    ).toEqual([['neutral'], ['named']]);
+  });
+
   it('counts entries without the selected row label under 未設定', () => {
     const timeline = [
       createTimelineItem('1', 'Team1 スクラム', [

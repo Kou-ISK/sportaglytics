@@ -117,6 +117,28 @@ export const extractUniqueGroups = (timeline: TimelineData[]): string[] => {
   return Array.from(groupSet).sort((a, b) => a.localeCompare(b));
 };
 
+/** Split a row only when its prefix matches an explicitly known team. */
+export const classifyActionName = (
+  actionName: string,
+  knownTeams: readonly string[],
+): { team: string | null; action: string } => {
+  const row = normalizeActionName(actionName);
+  let match: { name: string; prefix: string } | undefined;
+  for (const name of knownTeams) {
+    const prefix = normalizeActionName(name);
+    if (
+      prefix &&
+      row.startsWith(`${prefix} `) &&
+      (!match || prefix.length > match.prefix.length)
+    ) {
+      match = { name, prefix };
+    }
+  }
+  return match
+    ? { team: match.name, action: row.slice(match.prefix.length + 1) }
+    : { team: null, action: actionName };
+};
+
 /**
  * TimelineData配列から team (actionNameの最初の単語) を抽出
  */
@@ -172,3 +194,15 @@ export const extractUniqueActionsForTeam = (
 
   return Array.from(actionSet).sort((a, b) => a.localeCompare(b));
 };
+
+/** Detached legacy consumers may omit metadata; saved packages always pass it, even when empty. */
+export const resolveAnalysisCode = (
+  actionName: string,
+  teamNames?: readonly string[],
+): { team: string | null; action: string } =>
+  teamNames === undefined
+    ? {
+        team: extractTeamFromActionName(actionName),
+        action: extractActionFromActionName(actionName),
+      }
+    : classifyActionName(actionName, teamNames);
