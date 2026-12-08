@@ -26,6 +26,7 @@ it('preserves recognized arguments and rejects flags and unsupported extensions'
     'Team C.SCVideo',
     'playlist.STPL',
     'code.STCW',
+    '/試合/Native Board.CWcode2SC',
     'dashboard.stad',
     'legacy.json',
   ];
