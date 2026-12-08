@@ -117,6 +117,24 @@ async function createFromWizard(app, page) {
   await page.locator("#video_1 video").waitFor();
 }
 
+// Audio alignment can leave an already playing package playing. Recording
+// fixed time boundaries is a paused-scrub scenario: use the user's actual
+// transport shortcut and verify both angles have stopped before seeking.
+async function pauseForFixedRecordingBounds(app, page) {
+  const timeline = await getTimelineWindow(app);
+  await timeline.getByTestId("timeline-ruler").waitFor();
+  await timeline.bringToFront();
+  if (await page.locator("#video_0 video").evaluate((video) => !video.paused)) {
+    await timeline.keyboard.press("Space");
+  }
+  await page.waitForFunction(() => {
+    const a = document.querySelector("#video_0 video");
+    const b = document.querySelector("#video_1 video");
+    return a?.paused && b?.paused && !a.seeking && !b.seeking;
+  }, undefined, { timeout: 15000 });
+  console.log("Both video angles are paused before fixed-boundary coding");
+}
+
 async function recordNeutralCodes(app, page) {
   const meta = JSON.parse(await fs.readFile(config, "utf8"));
   assert.ok(!meta.team1Name && !meta.team2Name, "no generated team names");
@@ -213,6 +231,7 @@ async function recordNeutralCodes(app, page) {
         const primary = document.querySelector("#video_0 video");
         return (
           primary?.readyState >= 2 &&
+          primary.paused &&
           !primary.seeking &&
           Math.abs(primary.currentTime - target) < 0.12
         );
@@ -339,6 +358,7 @@ try {
   await page.reload();
   await createFromWizard(app, page);
   const fresh = await analyze(app, page);
+  await pauseForFixedRecordingBounds(app, page);
   const savedCodes = await recordNeutralCodes(app, page);
   console.log("Fresh package offset (seconds):", fresh);
   await app.close();
