@@ -481,3 +481,49 @@ it('rejects a partial copy if the second angle is shorter than a tagged instance
   ).rejects.toThrow('映像の長さ');
   expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
 });
+
+it('imports only the explicitly selected timeline and binds the chosen file to the preview', async () => {
+  const { request, timeline, raw } = await nativeFixture();
+  const chosenName = 'Second.SCTimeline';
+  const alternative = path.join(request.source, chosenName);
+  const parsed = JSON.parse(raw);
+  parsed.timeline.uniqueId = 'second-timeline';
+  parsed.timeline.rows[1].name = '反則';
+  parsed.timeline.rows[1].instances[0].notes = '選択した方のメモ';
+  const otherRaw = JSON.stringify(parsed);
+  await fs.writeFile(alternative, otherRaw);
+  await expect(previewNativeSportscodePackage(request.source)).rejects.toThrow(
+    '1件を選',
+  );
+  await expect(
+    previewNativeSportscodePackage(request.source, '../Second.SCTimeline'),
+  ).rejects.toThrow('直下');
+  const selected = await previewNativeSportscodePackage(
+    request.source,
+    chosenName,
+  );
+  const first = await previewNativeSportscodePackage(
+    request.source,
+    path.basename(timeline),
+  );
+  expect(selected.fingerprint).not.toBe(first.fingerprint);
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: path.basename(timeline),
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('変更');
+  expect(createPackage).not.toHaveBeenCalled();
+  const result = await importNativeSportscodePackage({
+    ...request,
+    timelineName: chosenName,
+    expectedFingerprint: selected.fingerprint,
+  });
+  const converted = JSON.parse(await fs.readFile(result.timelinePath, 'utf8'));
+  expect(converted.instances).toEqual([
+    expect.objectContaining({ actionName: '反則', memo: '選択した方のメモ' }),
+  ]);
+  expect(await fs.readFile(alternative, 'utf8')).toBe(otherRaw);
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});

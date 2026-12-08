@@ -26,6 +26,7 @@ export interface NativeSportscodeSelection {
 export interface NativeSportscodeImportRequest {
   source: string;
   expectedFingerprint: string;
+  timelineName?: string;
   acceptOriginalAudio?: boolean;
   directory: string;
   packageName: string;
