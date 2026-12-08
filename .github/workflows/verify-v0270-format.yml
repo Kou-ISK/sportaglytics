@@ -1,0 +1,91 @@
+name: Verify signed v0.27.0 file import and installed update
+
+on:
+  push:
+    branches: [verify/v0.27.0-signed-format-installed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  migration:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Verify exact reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^)" = 9197c28e72a7c69f310750f2e43d435ab039f1d3
+          test "$(git rev-parse HEAD^^{tree})" = 43806b06f8fbd0bca263368846d25d29c10919e4
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/verify-v0270-format.yml scripts/e2e-real-sportscode-native-import.mjs scripts/e2e-real-sportscode-window-editable.mjs scripts/e2e-v0270-format-upgrade.mjs)"
+          test "$(git rev-parse HEAD:scripts/e2e-external-open-real.mjs)" = 257afdae0852e0b839fb41ff3b700989647dabd5
+          pnpm install --frozen-lockfile
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
+      - name: Stage exact previous release and nonpublic candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          test "$(gh api repos/Kou-ISK/sportaglytics/git/ref/tags/v0.27.0 --jq '.object.sha')" = '9197c28e72a7c69f310750f2e43d435ab039f1d3'
+          test "$(gh api repos/Kou-ISK/sportaglytics/commits/main --jq '.sha')" = '9197c28e72a7c69f310750f2e43d435ab039f1d3'
+          mkdir -p "$D/old" "$D/new"
+          gh release download v0.26.0 --repo Kou-ISK/sportaglytics --pattern 'SporTagLytics-0.26.0-arm64.dmg' --pattern 'SHA256SUMS.txt' --dir "$D/old"
+          printf '%s  %s\n' 248e83379c17dc5a7c78d6aeaf3ebfe723469f6b8528ff183ae84e5c00d2fec9 "$D/old/SporTagLytics-0.26.0-arm64.dmg" | shasum -a 256 -c -
+          test "$(gh run view 47988521287 --repo Kou-ISK/sportaglytics --json conclusion,headSha --jq '.conclusion + " " + .headSha')" = 'success 9197c28e72a7c69f310750f2e43d435ab039f1d3'
+          gh run download 47988521287 --repo Kou-ISK/sportaglytics --name macos-0.27.0-9197c28e72a7c69f310750f2e43d435ab039f1d3 --dir "$D/new"
+          printf '%s  %s\n' 261d00232b88106b83b392b208df875feb50c3859bc960a1b4ce91b4d5cbc23a "$D/new/SporTagLytics-0.27.0-arm64.dmg" | shasum -a 256 -c -
+      - name: Validate both signed apps and test migration in temporary profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/sportaglytics-migration"
+          for pair in old:0.26.0 new:0.27.0; do
+            dir="${pair%%:*}"
+            ver="${pair##*:}"
+            ( cd "$D/$dir"; grep "SporTagLytics-$ver-arm64.dmg$" SHA256SUMS.txt | shasum -a 256 -c - )
+          done
+          mkdir "$D/mount-old" "$D/mount-new" "$D/installed" "$D/replacement" "$D/retired"
+          trap 'hdiutil detach "$D/mount-new" >/dev/null 2>&1 || true; hdiutil detach "$D/mount-old" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-old" "$D/old/SporTagLytics-0.26.0-arm64.dmg" >/dev/null
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount-new" "$D/new/SporTagLytics-0.27.0-arm64.dmg" >/dev/null
+          verify_app() {
+            local app="$1/SporTagLytics.app" executable
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$2" || return 1
+            codesign --verify --deep --strict "$app" || return 1
+            xcrun stapler validate "$app" >&2 || return 1
+            spctl --assess --type execute -vv "$app" >&2 || return 1
+            executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")" || return 1
+            printf '%s\n' "$app/Contents/MacOS/$executable"
+          }
+          /usr/bin/ditto "$D/mount-old/SporTagLytics.app" "$D/installed/SporTagLytics.app"
+          /usr/bin/ditto "$D/mount-new/SporTagLytics.app" "$D/replacement/SporTagLytics.app"
+          hdiutil detach "$D/mount-old" >/dev/null
+          hdiutil detach "$D/mount-new" >/dev/null
+          OLD_SIGNED_APP="$(verify_app "$D/installed" 0.26.0)"
+          NEW_STAGED_APP="$(verify_app "$D/replacement" 0.27.0)"
+          test "${OLD_SIGNED_APP##*/}" = "${NEW_STAGED_APP##*/}"
+          export OLD_SIGNED_APP NEW_SIGNED_APP="$OLD_SIGNED_APP"
+          export MIGRATION_INSTALL_ROOT="$D" MIGRATION_STAGED_APP="$NEW_STAGED_APP"
+          export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)"
+          export SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
+          node scripts/e2e-v0270-format-upgrade.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-script-names.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-code-window-batch-rename.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-real-sportscode-window-editable.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-real-sportscode-native-import.mjs
+          E2E_APP_PATH="$NEW_SIGNED_APP" node scripts/e2e-sportscode-import.mjs
