@@ -1,0 +1,44 @@
+name: Verify macOS alternate Sportscode file opener
+on:
+  push:
+    branches: [verify/sportscode-macos-open-with-unicode]
+permissions:
+  contents: read
+jobs:
+  alternate-handler:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build isolated unpacked app
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = ffb50c3b3b3cbdb91ccdb6a511526e420310f9a4
+          test "$(uname -m)" = arm64
+          pnpm install --frozen-lockfile
+          pnpm run e2e:prepare
+          # No notarization or distribution from this sandbox. Preserve the
+          # actual Electron Builder document declarations for the OS check.
+          node --input-type=module -e 'import fs from "node:fs"; const c=JSON.parse(fs.readFileSync("electron-builder.json","utf8")); delete c.afterPack; delete c.afterSign; delete c.mac.afterSign; c.mac.notarize=false; c.mac.identity=null; fs.writeFileSync("finder-test-builder.json", JSON.stringify(c));'
+          CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --config finder-test-builder.json --mac dir --arm64 --publish never
+          test -d dist/mac-arm64/SporTagLytics.app
+          codesign --deep --force --sign - dist/mac-arm64/SporTagLytics.app
+      - name: Verify Launch Services chooses only an alternate
+        run: bash scripts/macos/verify-sportscode-open-with.sh dist/mac-arm64/SporTagLytics.app
+      - name: Open both fixtures and verify editable copy and source
+        run: |
+          set -euo pipefail
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
+          export SPORTAGLYTICS_FFPROBE_PATH="$(command -v ffprobe)" SPORTAGLYTICS_FFMPEG_PATH="$(command -v ffmpeg)"
+          export E2E_APP_PATH="$PWD/dist/mac-arm64/SporTagLytics.app/Contents/MacOS/SporTagLytics"
+          node scripts/e2e-real-sportscode-window-editable.mjs
+          node scripts/e2e-real-sportscode-native-import.mjs
