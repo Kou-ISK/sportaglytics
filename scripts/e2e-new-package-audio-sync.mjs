@@ -117,22 +117,28 @@ async function createFromWizard(app, page) {
   await page.locator("#video_1 video").waitFor();
 }
 
-// Audio alignment can leave an already playing package playing. Recording
-// fixed time boundaries is a paused-scrub scenario: use the user's actual
-// transport shortcut and verify both angles have stopped before seeking.
-async function pauseForFixedRecordingBounds(app, page) {
-  const timeline = await getTimelineWindow(app);
-  await timeline.getByTestId("timeline-ruler").waitFor();
-  await timeline.bringToFront();
-  if (await page.locator("#video_0 video").evaluate((video) => !video.paused)) {
-    await timeline.keyboard.press("Space");
-  }
-  await page.waitForFunction(() => {
-    const a = document.querySelector("#video_0 video");
-    const b = document.querySelector("#video_1 video");
-    return a?.paused && b?.paused && !a.seeking && !b.seeking;
-  }, undefined, { timeout: 15000 });
-  console.log("Both video angles are paused before fixed-boundary coding");
+// Observe actual media events, even if an accidental resume immediately pauses.
+async function watchTransportEvents(page) {
+  await page.evaluate(() => {
+    window.__syncTransportEvents = [];
+    for (const event of ["play", "pause"]) {
+      document.addEventListener(event, ({ target }) => {
+        if (target instanceof HTMLVideoElement)
+          window.__syncTransportEvents.push(event);
+      }, true);
+    }
+  });
+}
+
+async function assertTransport(page, playing) {
+  const observed = await page.evaluate(() => ({
+    events: window.__syncTransportEvents,
+    paused: [...document.querySelectorAll("#video_0 video, #video_1 video")]
+      .map(video => video.paused),
+  }));
+  assert.deepEqual(observed.paused, [!playing, !playing], "audio sync preserves transport");
+  assert.ok(!observed.events.includes(playing ? "pause" : "play"),
+    "audio sync must not send a transient transport command: " + JSON.stringify(observed));
 }
 
 async function recordNeutralCodes(app, page) {
@@ -357,9 +363,12 @@ try {
   );
   await page.reload();
   await createFromWizard(app, page);
+  await watchTransportEvents(page);
   const fresh = await analyze(app, page);
-  await pauseForFixedRecordingBounds(app, page);
+  await assertTransport(page, false);
   const savedCodes = await recordNeutralCodes(app, page);
+  await assertTransport(page, false);
+  console.log("Audio sync did not start paused angles before or during coding");
   console.log("Fresh package offset (seconds):", fresh);
   await app.close();
   app = undefined;
@@ -380,7 +389,17 @@ try {
       .instances,
     savedCodes,
   );
+  await timeline.bringToFront();
+  await timeline.keyboard.press("Space");
+  await page.waitForFunction(() => {
+    const a = document.querySelector("#video_0 video");
+    const b = document.querySelector("#video_1 video");
+    return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
+  }, undefined, { timeout: 15000 });
+  await watchTransportEvents(page);
   const reopened = await analyze(app, page);
+  await assertTransport(page, true);
+  console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",
