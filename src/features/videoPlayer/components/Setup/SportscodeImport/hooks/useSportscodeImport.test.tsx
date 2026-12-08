@@ -112,44 +112,49 @@ it('accepts one creation request and preserves explicit times and separate label
   );
 });
 
-it('keeps XML optional for a reviewed native package and sends only its confirmed fingerprint', async () => {
-  const onImported = vi.fn();
-  const onClose = vi.fn();
-  const source = '/originals/Match.SCVideo';
-  const native = {
-    source,
-    fingerprint: '2'.repeat(64),
-    timelineName: 'Match.SCTimeline',
-    rows: 2,
-    clips: 5,
-  };
-  const initialBundle = {
-    name: 'Match',
-    videoPath: source + '/Video/Stream0000/video.mov',
-    videoDisplayName: 'video.mov',
-    xml: null,
-    native,
-  };
-  const hook = renderHook(() =>
-    useSportscodeImport({ open: true, initialBundle, onImported, onClose }),
-  );
-  await waitFor(() => expect(hook.result.current.native).toEqual(native));
-  expect(hook.result.current.preview).toBeNull();
-  expect(hook.result.current.canImport).toBe(false);
-  act(() => hook.result.current.onConfirm(true));
-  expect(hook.result.current.canImport).toBe(true);
-  vi.mocked(selectPackageDirectory).mockResolvedValue('/new-projects');
-  vi.mocked(createNativeSportscodeProject).mockRejectedValue(
-    new Error('変更されました'),
-  );
-  await act(async () => hook.result.current.onImport());
-  expect(createNativeSportscodeProject).toHaveBeenCalledExactlyOnceWith({
-    source,
-    expectedFingerprint: native.fingerprint,
-    packageName: 'Match',
-    directory: '/new-projects',
-  });
-  expect(createSportscodeProject).not.toHaveBeenCalled();
-  expect(onImported).not.toHaveBeenCalled();
-  expect(hook.result.current.error).toContain('変更されました');
-});
+it.each([false, true])(
+  'keeps XML optional and sends only confirmed settings for muted=%s',
+  async (muted) => {
+    const onImported = vi.fn();
+    const onClose = vi.fn();
+    const source = '/originals/Match.SCVideo';
+    const native = {
+      source,
+      fingerprint: '2'.repeat(64),
+      timelineName: 'Match.SCTimeline',
+      rows: 2,
+      clips: 5,
+      ...(muted ? { sourceAudioMuted: true as const } : {}),
+    };
+    const initialBundle = {
+      name: 'Match',
+      videoPath: source + '/Video/Stream0000/video.mov',
+      videoDisplayName: 'video.mov',
+      xml: null,
+      native,
+    };
+    const hook = renderHook(() =>
+      useSportscodeImport({ open: true, initialBundle, onImported, onClose }),
+    );
+    await waitFor(() => expect(hook.result.current.native).toEqual(native));
+    expect(hook.result.current.preview).toBeNull();
+    expect(hook.result.current.canImport).toBe(false);
+    act(() => hook.result.current.onConfirm(true));
+    expect(hook.result.current.canImport).toBe(true);
+    vi.mocked(selectPackageDirectory).mockResolvedValue('/new-projects');
+    vi.mocked(createNativeSportscodeProject).mockRejectedValue(
+      new Error('変更されました'),
+    );
+    await act(async () => hook.result.current.onImport());
+    expect(createNativeSportscodeProject).toHaveBeenCalledExactlyOnceWith({
+      source,
+      expectedFingerprint: native.fingerprint,
+      ...(muted ? { acceptOriginalAudio: true } : {}),
+      packageName: 'Match',
+      directory: '/new-projects',
+    });
+    expect(createSportscodeProject).not.toHaveBeenCalled();
+    expect(onImported).not.toHaveBeenCalled();
+    expect(hook.result.current.error).toContain('変更されました');
+  },
+);

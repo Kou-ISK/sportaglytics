@@ -6,7 +6,7 @@ import path from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
-import { ffmpegPath } from './media-tool-paths.mjs';
+import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-scvideo-e2e-'));
 const profile = path.join(root, 'profile');
@@ -44,7 +44,7 @@ const quit = async () => {
 };
 const launch = (args = []) =>
   electron.launch({
-    ...getElectronLaunchOptions(profile, args),
+    ...getElectronLaunchOptions(profile, ['--mute-audio', ...args]),
     timeout: 30000,
   });
 const videoSelector = '#video_0 video';
@@ -103,6 +103,7 @@ try {
     JSON.stringify({
       id: 'primary',
       name: '試合映像',
+      isAudioMuted: true,
       segments: [{ fileName: 'original.mp4', offset: 0 }],
     }),
   );
@@ -152,6 +153,14 @@ try {
     'lavfi',
     '-i',
     'testsrc2=s=320x180:r=24:d=6',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:sample_rate=48000:duration=6',
+    '-af',
+    'volume=0.2',
+    '-c:a',
+    'aac',
     '-threads',
     '2',
     '-c:v',
@@ -203,10 +212,53 @@ try {
   await dialog
     .getByRole('textbox', { name: '新しいプロジェクト名' })
     .fill('Imported native');
-  await dialog.getByRole('checkbox').check();
+  await dialog
+    .getByRole('alert')
+    .filter({ hasText: '元のミュート設定は引き継げません' })
+    .waitFor({ timeout: 10000 });
+  assert.equal(
+    await dialog
+      .getByRole('button', { name: '保存先を選んで作成' })
+      .isEnabled(),
+    false,
+  );
+  await dialog
+    .getByRole('checkbox', { name: '音声が再生される可能性を確認しました' })
+    .check();
   await dialog.getByRole('button', { name: '保存先を選んで作成' }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 30000 });
   await assertPlaybackAdvances(main, 'confirming import');
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
+  );
+  assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
+  assert.equal(metadata.angles.length, 1);
+  const copiedMedia = path.resolve(
+    expected,
+    metadata.angles[0].clips[0].relativePath,
+  );
+  assert.ok(copiedMedia.startsWith(path.join(expected, 'videos') + path.sep));
+  assert.deepEqual(await fs.readFile(copiedMedia), originalBytes[0]);
+  const audioInfo = JSON.parse(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'a',
+        '-show_entries',
+        'stream=codec_name,sample_rate',
+        '-of',
+        'json',
+        copiedMedia,
+      ],
+      { encoding: 'utf8' },
+    ),
+  );
+  assert.deepEqual(audioInfo.streams, [
+    { codec_name: 'aac', sample_rate: '48000' },
+  ]);
   const copiedTimeline = path.join(expected, 'timeline.json');
   const document = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
   assert.deepEqual(document.rows, [

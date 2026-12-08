@@ -321,6 +321,30 @@ it('copies a native single-stream package without XML, retaining rows and clip m
   expect(await fs.readFile(media)).toEqual(before);
 });
 
+it('requires explicit confirmation before copying a muted Sportscode source', async () => {
+  const { request, manifest } = await nativeFixture();
+  const original = JSON.parse(await fs.readFile(manifest, 'utf8'));
+  const raw = JSON.stringify({ ...original, isAudioMuted: true });
+  await fs.writeFile(manifest, raw);
+  const { fingerprint, snapshot } = await previewNativeSportscodePackage(
+    request.source,
+  );
+  expect(snapshot.streams[0]?.sourceAudioMuted).toBe(true);
+  const candidate = { ...request, expectedFingerprint: fingerprint };
+  await expect(importNativeSportscodePackage(candidate)).rejects.toThrow(
+    'ミュート',
+  );
+  expect(createPackage).not.toHaveBeenCalled();
+  await importNativeSportscodePackage({
+    ...candidate,
+    acceptOriginalAudio: true,
+  });
+  expect(vi.mocked(createPackage).mock.calls[0]?.[3]).toMatchObject({
+    sportscodeImport: { sourceAudioMuted: true },
+  });
+  expect(await fs.readFile(manifest, 'utf8')).toBe(raw);
+});
+
 it('rejects nonzero offsets, destinations inside the original and source changes during copying', async () => {
   const { request, timeline, manifest, writeSegments } = await nativeFixture();
   await writeSegments(1.5);

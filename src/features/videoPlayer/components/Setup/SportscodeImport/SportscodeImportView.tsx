@@ -115,6 +115,11 @@ export const SportscodeImportView = (
             {props.native.clips}場面
           </Typography>
         )}
+        {props.native?.sourceAudioMuted && (
+          <Alert severity="warning">
+            元のミュート設定は引き継げません。映像に音声がある場合は、コピー先で再生されます。
+          </Alert>
+        )}
         {props.preview && (
           <Typography role="status" variant="body2">
             {props.preview.document.rows.length}行 /{' '}
@@ -142,9 +147,11 @@ export const SportscodeImportView = (
             />
           }
           label={
-            props.native
-              ? 'コピーする映像とタイムラインを確認しました'
-              : '選んだ映像と秒数補正、読み込めない項目を確認しました'
+            props.native?.sourceAudioMuted
+              ? '音声が再生される可能性を確認しました'
+              : props.native
+                ? 'コピーする映像とタイムラインを確認しました'
+                : '選んだ映像と秒数補正、読み込めない項目を確認しました'
           }
         />
         {props.busy && (

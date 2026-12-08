@@ -131,6 +131,11 @@ export const inspectNativeSportscodePackage = async (source: string) => {
         .filter((entry) => entry.file && MOVIE_EXTENSION.test(entry.name))
         .map((entry) => entry.name)
         .sort();
+      if (
+        metadata.isAudioMuted !== undefined &&
+        typeof metadata.isAudioMuted !== 'boolean'
+      )
+        throw new Error('Sportscode の映像音声設定が不正です。');
       const segments = metadata.segments;
       if (segments !== undefined && !Array.isArray(segments))
         throw new Error('Sportscode の映像区間情報が不正です。');
@@ -153,7 +158,15 @@ export const inspectNativeSportscodePackage = async (source: string) => {
       )
         throw new Error('Sportscode の映像区間が重複しています。');
       return {
-        stream: { folder: stream.name, name: metadata.name, files, declared },
+        stream: {
+          folder: stream.name,
+          name: metadata.name,
+          files,
+          declared,
+          ...(metadata.isAudioMuted === true
+            ? { sourceAudioMuted: true as const }
+            : {}),
+        },
         manifestText,
       };
     }),

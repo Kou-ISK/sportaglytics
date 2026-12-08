@@ -167,6 +167,9 @@ export const useSportscodeImport = ({
         ? await createNativeSportscodeProject({
             source: native.source,
             expectedFingerprint: native.fingerprint,
+            ...(native.sourceAudioMuted && confirmed
+              ? { acceptOriginalAudio: true }
+              : {}),
             directory,
             packageName: name.trim(),
           })
@@ -196,6 +199,7 @@ export const useSportscodeImport = ({
     }
   }, [
     canImport,
+    confirmed,
     native,
     source,
     parsed.result,

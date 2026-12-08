@@ -176,7 +176,9 @@ export const isNativeSportscodeImportRequest = (
   path.isAbsolute(request.directory) &&
   text(request.packageName) &&
   typeof request.expectedFingerprint === 'string' &&
-  /^[a-f0-9]{64}$/.test(request.expectedFingerprint);
+  /^[a-f0-9]{64}$/.test(request.expectedFingerprint) &&
+  (request.acceptOriginalAudio === undefined ||
+    typeof request.acceptOriginalAudio === 'boolean');
 
 export const previewNativeSportscodePackage = async (source: string) => {
   const snapshot = await inspectNativeSportscodePackage(source);
@@ -212,6 +214,11 @@ export const importNativeSportscodePackage = async (
     await previewNativeSportscodePackage(request.source);
   if (request.expectedFingerprint !== fingerprint)
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
+  const sourceAudioMuted = snapshot.streams[0]?.sourceAudioMuted === true;
+  if (sourceAudioMuted && request.acceptOriginalAudio !== true)
+    throw new Error(
+      '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
+    );
   return commitSportscodeCopy({
     directory: request.directory,
     packageName: request.packageName,
@@ -223,6 +230,7 @@ export const importNativeSportscodePackage = async (
       timelineName: path.basename(snapshot.timelinePath),
       packageFingerprint: fingerprint,
       videoName: basename,
+      ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
       fingerprintNativePackage(
