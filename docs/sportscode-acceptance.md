@@ -1,0 +1,29 @@
+# Sportscode 互換の受入条件
+
+対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
+
+| 入口 | 現在の実装・検証単位 | 次の実物検証 |
+| --- | --- | --- |
+| Code Window → 開く → 純正 .CWcode2SC | 元のボタン ID を表示名から独立させ、編集コピーで配置・色・フォント・重なりを保持。A/B を参照する改名、ローカルのコード・グループ付きラベルを記録し、別名保存・終了・再開する。#424 の回帰試験と #425 のリンク端点・方向の表示を参照。 | Hudl で異なる ID に同じ表示名を付け、重なるボタン・矢印を配置する。修飾キー付き／なし／未割当の3種類を作る。各キーの画面表示と保存後の割当を比較し、割当が判明した形式だけに対応する。未対応スクリプトには理由を表示する。 |
+| 起動 → .SCVideo | タイムラインを明示選択。各アングルに開始位置0の連続映像1本が宣言された場合に取り込み、シーク・終了・再開を検査する。複数タイムラインの保存は別の変更単位。 | 同一場面 ID を含む2タイムラインを切り替え、一方で編集した行・場面・メモと他方が独立することを確認する。音と映像の識別用に各アングルに異なる音と時刻を入れる。分割境界の直前・境界・直後、0以外の開始位置、無音設定を通常再生・シーク・再開・書き出しで照合する。 |
+| .SCpkg／単体 .SCTimeline／.TLCodes | .SCpkg は対応する XML と選択した素材を使う。#426 は確認済み構造の単体 .SCTimeline と利用者が選んだ映像を変換。.TLCodes は確認済み世代の XML plist に限定する。 | 参照素材を別の場所に置き、同名で長さが等しい別映像も用意する。キャンセル時はコピーを作らず、明示選択した映像が再開後も使われることを確認する。未確認の世代・描画・時刻の意味を推定しない。 |
+| .SCPlaylist | Sportaglytics のプレイリスト文書で再開・編集・書き出しを検査。純正参照型／独立型のコンテナ読込は未確認。 | 同じ合成2クリップとスライドを参照型・独立型で保存し、映像を移動した場合も検査する。参照先と同梱素材、順序、開始終了、ノート、スライド、音声を照合し、コピーを再開する。 |
+| Code Window → レポート、Matrix、Find | #427 の対象は選択したパッケージの1タイムライン。コード行を分母、グループ付き複数ラベルの AND を分子にする。該当映像を再生し同じ場面をプレイリストに送る。 | ラインアウト10件中、指定2条件の両方に該当する5件を用意する。別グループの同名ラベル、条件片方だけの場面を除外し、結果の件数・ID・時刻を照合する。複数ソースの Report、ネイティブの計算スクリプト実行は別々に検証する。 |
+| プレイリスト → Organizer／Sorter → 書き出し | 合成素材でシーク、並べ替え、スライド、行単位・全体の MP4 を検査する。#422 は Sportaglytics の Organizer の現在行名を使用する。 | 行の移動・改名と元タイムラインの改名を分けて操作し、プレビューと書き出しの画素を照合する。下記の手順で Hudl 側の挙動を判定する。 |
+
+チーム名は任意である。A/B は合成例の参照先で、パッケージの必須項目や固定された二つのチームを意味しない。
+
+## オーバーレイの行名を判定する手順
+
+Hudl の手順では Organizer でインスタンステキストを表示し、対象を選んで映像を書き出す。公式変更履歴には Organizer が元のタイムラインの行名と番号を表示するという記録がある。行名を変更・移動した後に書き出す MP4 の表示元までは、これらの記述から特定できない。[Hudl の書き出し手順](https://support.hudl.com/s/article/export-video-from-a-playlist-with-effects-slides-and-instance-text-sportscode)・[Hudl の変更履歴](https://www.hudl.com/releases/sportscode)
+
+1. 合成映像1本に行 SOURCE と単一の場面を作り、Organizer の行 TARGET に入れる。元行名と Organizer 行名が同じ対照例も用意する。
+2. インスタンステキストのうち行名を有効にする。元タイムライン、Organizer 内、再生プレビューの各表示を記録する。
+3. 行単位と全体を書き出し、同じ場面の同じ時刻の画素を読む。元行だけ変更、Organizer 行だけ変更の順に1条件ずつ再試行する。
+4. Hudl のビルド、設定、出力別の表示文字と採取時刻を Mac に残す。Sportaglytics の合成 E2E 結果は比較欄に記録する。
+
+## 公式仕様と照合する入口
+
+- Hudl のタイムライン選択と切替。[Change Timelines within a Package](https://support.hudl.com/s/article/change-timelines-within-a-package-sportscode)
+- Code Mode での記録と Report Mode のデータソース。[Code Mode](https://support.hudl.com/s/article/code-mode-sportscode)・[Code Window Modes](https://support.hudl.com/s/article/code-window-modes-sportscode)
+- Matrix と Find の対象ソース・結果の受け渡し。[Use the Matrix](https://support.hudl.com/s/article/use-the-matrix-basics-sportscode)・[Find の結果を送る](https://support.hudl.com/s/article/send-instances-playlist-fw-sportscode)
