@@ -486,6 +486,16 @@ it('closes a small measured secondary lag without seeking and restores the norma
   tick(6.009119, 6.205903);
   expect(video.playbackRate).toBeGreaterThan(1);
   expect(player.seek).not.toHaveBeenCalled();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 300);
+  try {
+    // The Mac probe advanced 0.44 s over 0.67 s at requested rate 1.125.
+    tick(6.20, 6.61);
+    expect(video.playbackRate).toBeGreaterThan(1.125);
+    expect(video.playbackRate).toBeLessThanOrEqual(2);
+    expect(player.seek).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+  }
   tick(6.6, 6.7);
   expect(video.playbackRate).toBeGreaterThan(1);
   tick(7, 7.02);

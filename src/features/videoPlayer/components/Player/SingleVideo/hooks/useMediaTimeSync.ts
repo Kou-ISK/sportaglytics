@@ -60,10 +60,40 @@ const alignedLagSeconds = 0.035;
 // time budget. Larger discontinuities still need an immediate seek.
 const recoverableLagSeconds =
   alignedLagSeconds + (secondaryCatchupRate - 1) * catchupWindowSeconds;
+interface SecondaryCorrection {
+  video: HTMLVideoElement;
+  startedAt: number;
+  sampledAt: number;
+  primary: number;
+  secondary: number;
+  rate: number;
+}
+
+// On some Mac media sinks the requested rate exceeds the rate at which the
+// silent media clock actually advances. Measure both clocks before adapting.
+const updateSecondaryRate = (correction: SecondaryCorrection, now: number, target: number) => {
+  const elapsed = (now - correction.sampledAt) / 1000;
+  if (elapsed < 0.20) return;
+  const position = correction.video.currentTime;
+  const primaryAdvance = target - correction.primary;
+  const secondaryAdvance = position - correction.secondary;
+  correction.sampledAt = now;
+  correction.primary = target;
+  correction.secondary = position;
+  if (primaryAdvance <= 0 || secondaryAdvance <= 0 || secondaryAdvance - primaryAdvance >= 0.08 * elapsed) return;
+  // Use a short window of real decoder progress. Never change a stopped
+  // decoder's speed or keep accelerating after alignment.
+  const desiredAdvance = primaryAdvance + Math.min(target - position, 0.25 * elapsed);
+  const rate = Math.min(2, Math.ceil(20 * correction.rate * desiredAdvance / secondaryAdvance) / 20);
+  if (rate <= correction.rate) return;
+  correction.video.playbackRate = rate;
+  correction.rate = correction.video.playbackRate;
+};
+
 const canCatchUpInBuffer = (
   video: HTMLVideoElement,
   target: number,
-  alreadyCorrecting: boolean,
+  correction: SecondaryCorrection | null,
 ): boolean => {
   const lag = target - video.currentTime;
   if (
@@ -74,8 +104,8 @@ const canCatchUpInBuffer = (
     video.error ||
     video.seeking ||
     video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-    video.playbackRate !== (alreadyCorrecting ? secondaryCatchupRate : 1) ||
-    lag <= (alreadyCorrecting ? alignedLagSeconds : 0.15) ||
+    video.playbackRate !== (correction?.rate ?? 1) ||
+    lag <= (correction ? alignedLagSeconds : 0.15) ||
     lag > recoverableLagSeconds
   ) return false;
   for (let i = 0; i < video.buffered.length; i++) {
@@ -124,12 +154,12 @@ export const useMediaTimeSync = (
       lastRequestedTime.current = undefined;
     latest.current = { targetTime, playing, rate, ready };
   }, [targetTime, playing, rate, ready]);
-  const catchupVideo = useRef<HTMLVideoElement | null>(null);
-  const catchupStartedAt = useRef(0);
+  const catchup = useRef<SecondaryCorrection | null>(null);
   const releaseCatchup = useCallback(() => {
-    const video = catchupVideo.current;
-    catchupVideo.current = null;
-    if (video?.playbackRate === secondaryCatchupRate) video.playbackRate = latest.current.rate;
+    const correction = catchup.current;
+    catchup.current = null;
+    if (correction && correction.video.playbackRate === correction.rate)
+      correction.video.playbackRate = latest.current.rate;
   }, []);
   const lastSeekAt = useRef(-Infinity);
   const sync = useCallback((): void => {
@@ -184,11 +214,12 @@ export const useMediaTimeSync = (
       !precise &&
       playerId &&
       readRunningTime &&
-      (catchupVideo.current || Math.abs(position - targetTime) > tolerance)
+      (catchup.current || Math.abs(position - targetTime) > tolerance)
     ) {
       const source = player.currentSrc?.() ?? '';
       const sample = readRunningTime(playerId, source);
       if (sample) {
+        const correction = catchup.current?.video === video ? catchup.current : null;
         if (
           playerId !== 'video_0' &&
           state.rate === 1 &&
@@ -196,15 +227,19 @@ export const useMediaTimeSync = (
           source.startsWith('file:') &&
           video.currentSrc === source &&
           !getRangePlaybackClock(video) &&
-          (catchupVideo.current !== video || now - catchupStartedAt.current < catchupWindowSeconds * 1000) &&
-          canCatchUpInBuffer(video, sample.projected, catchupVideo.current === video)
+          (!correction || now - correction.startedAt < catchupWindowSeconds * 1000) &&
+          canCatchUpInBuffer(video, sample.projected, correction)
         ) {
-          if (catchupVideo.current !== video) {
+          if (correction) {
+            updateSecondaryRate(correction, now, sample.projected);
+          } else {
             releaseCatchup();
             clearLocalDriftSeek(video);
             video.playbackRate = secondaryCatchupRate;
-            catchupVideo.current = video;
-            catchupStartedAt.current = now;
+            catchup.current = {
+              video, startedAt: now, sampledAt: now, primary: sample.projected,
+              secondary: video.currentTime, rate: video.playbackRate,
+            };
           }
           return;
         }
@@ -330,7 +365,7 @@ export const useMediaTimeSync = (
       sync();
     };
     const checkMute = (): void => {
-      if (catchupVideo.current && !catchupVideo.current.muted) releaseCatchup();
+      if (catchup.current && !catchup.current.video.muted) releaseCatchup();
     };
     player.on('volumechange', checkMute);
     player.on('pause', releaseCatchup);
