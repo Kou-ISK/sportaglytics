@@ -458,7 +458,8 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
-      handleLabelSelect(command.actionName, command.groupName, command.option);
+      if (command.type === 'label-select')
+        handleLabelSelect(command.actionName, command.groupName, command.option);
     },
     [
       activeActions,

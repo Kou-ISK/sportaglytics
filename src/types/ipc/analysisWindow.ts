@@ -29,6 +29,7 @@ const ANALYSIS_VIEWS = new Set<AnalysisView>([
   'dashboard',
   'momentum',
   'matrix',
+  'report',
   'ai',
 ]);
 

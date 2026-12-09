@@ -5,6 +5,7 @@ const isAnalysisView = (requested: unknown): requested is AnalysisView => {
     requested === 'dashboard' ||
     requested === 'momentum' ||
     requested === 'matrix' ||
+    requested === 'report' ||
     requested === 'ai'
   );
 };

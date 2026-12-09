@@ -83,6 +83,7 @@ export const AnalysisPanelToolbar = ({
           iconPosition="start"
           disabled={isExporting}
         />
+        <Tab value="report" label="成功率レポート" disabled={isExporting} />
         <Tab
           value="ai"
           label="AI分析"
