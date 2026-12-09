@@ -1,0 +1,37 @@
+name: Observe local decoder clocks and rate changes on macOS
+on:
+  push:
+    branches: [test/local-secondary-media-clocks]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify diagnostic scope
+        run: |
+          test "$(git rev-parse HEAD^)" = 6698ecd8e31fb3249acd821e4319cf311e154cb3
+          diff -u <(printf '%s\n' .github/workflows/local-secondary-media-clocks.yml scripts/observe-pair-clocks.mjs) <(git diff --name-only HEAD^ HEAD)
+          test "$(git hash-object scripts/e2e-new-package-audio-sync.mjs)" = ce084b710cbb8f44c81fea8749990ea61d1b40b2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Prepare a real unpackaged Mac product
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+          test -s build/electron/src/main.js
+      - name: Observe ordinary two-angle reanalysis
+        run: node scripts/observe-pair-clocks.mjs
+      - name: Observe delayed primary paints and secondary startup
+        if: "!cancelled()"
+        run: node scripts/observe-pair-clocks.mjs --delay-first-paint --delay-secondary-start
