@@ -8,6 +8,7 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+import { assignRecordingKeys, verifySelectedLabelShortcut } from './e2e-code-window-recording-keys.mjs';
 
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
 const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
@@ -126,7 +127,8 @@ try {
     '-i', 'color=c=blue:s=320x180:d=12', '-c:v', fixtureH264Encoder,
     '-pix_fmt', 'yuv420p', join(match, rel)]);
   await fs.writeFile(join(match, '.metadata', 'config.json'), JSON.stringify({
-    team1Name: 'Home', team2Name: 'Away', tightViewPath: rel, primaryAngleId: 'angle-1',
+    ...(process.argv.includes('--without-team-metadata') ? {} : { team1Name: 'Home', team2Name: 'Away' }),
+    tightViewPath: rel, primaryAngleId: 'angle-1',
     angles: [{ id: 'angle-1', name: 'Main', sourceKind: 'local', relativePath: rel,
       clips: [{ id: 'c', sourceKind: 'local', relativePath: rel, gapBeforeSeconds: 0,
         timelineStartSeconds: 0, durationSeconds: 12 }] }],
@@ -328,6 +330,7 @@ try {
   await inspector.getByRole('button', { name: 'ラベルボタンを追加', exact: true }).click();
   await inspector.waitFor({ state: 'hidden' });
   await until(async () => (await allButtons.count()) === 10, 'both teams have local code and label buttons');
+  await assignRecordingKeys(code, inspector);
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>
@@ -352,7 +355,11 @@ try {
   assert.deepEqual(edited.layout.buttons[2], imported.layout.buttons[2]);
   assert.equal(local.name, 'Same name');
   assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
-  for (const key of ['hotkey', 'nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
+  assert.equal(local.hotkey, 'C');
+  assert.equal(localLabel.hotkey, 'Shift+C');
+  assert.equal(awayCode.hotkey, undefined);
+  assert.equal(awayLabel.hotkey, undefined);
+  for (const key of ['nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
     assert.equal(local[key], undefined);
   assert.deepEqual(edited.layout.buttons[1], imported.layout.buttons[1]);
   assert.equal(edited.layout.buttons[0].name, 'Edited anchor');
@@ -412,9 +419,11 @@ try {
       throw error;
     }
   };
-  const recordClip = async (action, label, name, value, occurrence = 1) => {
+  const recordClip = async (action, label, name, value, { occurrence = 1, useKeys = false } = {}) => {
     const start = await mainPage.locator('#video_0_html5_api').evaluate((v) => v.currentTime);
-    await onCanvas(action).click();
+    const toggleAction = () => useKeys ? nextCode.keyboard.press('c') : onCanvas(action).click();
+    if (useKeys) await nextCode.bringToFront();
+    await toggleAction();
     await timeline.bringToFront();
     await timeline.keyboard.press('Space');
     await mainPage.waitForFunction((minimum) => {
@@ -423,8 +432,13 @@ try {
     }, start + .5);
     await timeline.keyboard.press('Space');
     await mainPage.waitForFunction(() => document.querySelector('#video_0_html5_api')?.paused);
-    await onCanvas(label).click();
-    await onCanvas(action).click();
+    if (useKeys) {
+      await nextCode.bringToFront();
+      await nextCode.keyboard.press('Shift+C');
+    } else {
+      await onCanvas(label).click();
+    }
+    await toggleAction();
     await until(async () => {
       const saved = await readTimeline();
       return saved?.instances.filter((i) => i.actionName === name &&
@@ -433,13 +447,13 @@ try {
       ).length === occurrence;
     }, 'persisted ' + name + ' with ' + value);
   };
-  await recordClip(local, localLabel, 'Edited anchor Scrum', 'Edited anchor Feed');
+  await recordClip(local, localLabel, 'Edited anchor Scrum', 'Edited anchor Feed', { useKeys: true });
   await recordClip(awayCode, awayLabel, 'Away Club Lineout', 'Away Club Throw');
   await nextCode.getByRole('button', { name: '編集', exact: true }).click();
   await editAwayName(nextCode, 'Away Club', 'New Away Club');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   await recordClip(awayCode, awayLabel, 'New Away Club Lineout', 'New Away Club Throw');
-  await recordClip(local, localLabel, 'Edited anchor Scrum', 'Edited anchor Feed', 2);
+  await recordClip(local, localLabel, 'Edited anchor Scrum', 'Edited anchor Feed', { occurrence: 2 });
   const expectedByRow = [
     ['Away Club Lineout', 'Away Club Throw'],
     ['Edited anchor Scrum', 'Edited anchor Feed'],
@@ -457,6 +471,7 @@ try {
     }), expectedSequence);
   };
   await assertSaved();
+  const afterLabel = await verifySelectedLabelShortcut({ code: nextCode, timeline, readTimeline, until });
   await nextCode.close();
   // The same native archive may only be opened after app-level OS delivery
   // (or the actual file chooser), not from an unrelated renderer path.
@@ -520,7 +535,8 @@ try {
   const reopenedMatch = await matchTimeline;
   for (const [rowName] of expectedByRow)
     await reopenedMatch.getByText(rowName, { exact: true }).first().waitFor({ timeout: 15000 });
-  await assertSaved();
+  assert.deepEqual((await readTimeline()).instances, afterLabel.instances);
+  console.log('Explicit C / Shift+C bindings survived Save As and reopen; selected-scene labeling survived a fresh process');
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );
