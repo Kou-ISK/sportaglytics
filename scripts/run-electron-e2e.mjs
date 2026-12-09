@@ -10,6 +10,7 @@ const scenarios = [
   'timeline-close',
   'sportscode-import',
   'sportscode-native-import',
+  'sportscode-native-import --retain-timelines',
   'sportscode-window-inspection',
   'sportscode-window-editable',
   'legacy-external',
@@ -42,10 +43,15 @@ const scenarios = [
 const failed = [];
 for (const scenario of scenarios) {
   console.log(`Running Electron E2E: ${scenario}`);
-  const result = spawnSync(process.execPath, [`scripts/e2e-${scenario}.mjs`], {
-    stdio: 'inherit',
-    env: process.env,
-  });
+  const [script, ...args] = scenario.split(' ');
+  const result = spawnSync(
+    process.execPath,
+    [`scripts/e2e-${script}.mjs`, ...args],
+    {
+      stdio: 'inherit',
+      env: process.env,
+    },
+  );
   if (result.error || result.status !== 0) {
     failed.push(scenario);
     console.error(

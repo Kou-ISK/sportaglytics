@@ -56,6 +56,8 @@ jobs:
       - name: Verify native Sportscode video import and original retention
         timeout-minutes: 5
         run: node scripts/e2e-sportscode-native-import.mjs
+      - name: Verify switching between retained Sportscode timelines
+        run: node scripts/e2e-sportscode-native-import.mjs --retain-timelines
       - name: Verify Code Window script references after copy and reopen
         run: node scripts/e2e-code-window-script-names.mjs
       - name: Verify Code Window batch rename and file round trip

@@ -169,3 +169,34 @@ it('invalidates the document synchronously at path change and on explicit same-p
     expect(hook.result.current.canEditTimeline()).toBe(false);
   });
 });
+
+it('switches before autosave and reopens with both documents and the active timeline intact', async () => {
+  const two = {
+    version: 3,
+    active: 'one',
+    timelines: ['one', 'two'].map((name) => ({
+      name,
+      document: { version: 2, rows: [], instances: [] },
+    })),
+  };
+  vi.mocked(readTimelineFile).mockResolvedValue(JSON.stringify(two));
+  const hook = await load();
+  act(() =>
+    hook.result.current.setTimelineRows([
+      { id: 'r', name: 'First edit', color: '#123456' },
+    ]),
+  );
+  await act(async () => hook.result.current.switchTimeline('two'));
+  expect(hook.result.current.timelineRows).toEqual([]);
+  expect(hook.result.current.collection?.active).toBe('two');
+  const saved = vi.mocked(writeTimelineFile).mock.calls.at(-1)![1];
+  const json = JSON.parse(saved);
+  expect(json.timelines[0].document.rows[0].name).toBe('First edit');
+  expect(json.active).toBe('two');
+  hook.unmount();
+  vi.mocked(readTimelineFile).mockResolvedValue(saved);
+  const reopened = await load();
+  expect(reopened.result.current.collection?.active).toBe('two');
+  await act(async () => reopened.result.current.switchTimeline('one'));
+  expect(reopened.result.current.timelineRows[0].name).toBe('First edit');
+});

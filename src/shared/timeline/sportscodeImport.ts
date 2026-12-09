@@ -22,6 +22,7 @@ export interface NativeSportscodeSelection {
   rows: number;
   clips: number;
   sourceAudioMuted?: true;
+  availableTimelines?: string[];
 }
 
 export interface NativeSportscodeImportRequest {
@@ -29,6 +30,7 @@ export interface NativeSportscodeImportRequest {
   expectedFingerprint: string;
   timelineName?: string;
   acceptOriginalAudio?: boolean;
+  retainTimelines?: string[];
   directory: string;
   packageName: string;
 }

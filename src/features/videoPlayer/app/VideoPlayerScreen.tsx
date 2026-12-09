@@ -4,7 +4,14 @@ import { useInstanceReview } from './hooks/useInstanceReview';
 import { angleIndexForView } from '../../../shared/media/angleView';
 import type { VideoViewMode } from '../../../shared/media/angleView';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  MenuItem,
+  TextField,
+  Stack,
+  Typography,
+} from '@mui/material';
 import {
   AnalysisPanel,
   CodingPanelRuntime,
@@ -66,6 +73,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     seekReverse,
     setCurrentTime,
     setTimelineFilePath,
+    collection,
+    switchTimeline,
     metaDataConfigFilePath,
     setMetaDataConfigFilePath,
     teamNames,
@@ -491,6 +500,38 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       }}
     >
       <TimelinePersistenceStatusView feedback={persistenceFeedback} />
+      {isFileSelected && collection && (
+        <TextField
+          select
+          size="small"
+          label="表示するタイムライン"
+          value={collection.active}
+          disabled={
+            !timelineEditable ||
+            isVideoPlaying ||
+            Boolean(
+              review.active || angleSync.snapshot || liveCapture.timelineState,
+            )
+          }
+          onChange={(event) => {
+            if (codingPanelRuntimeRef.current?.isRecording) {
+              notify({
+                message:
+                  '記録中の場面を終了してからタイムラインを切り替えてください。',
+                severity: 'warning',
+              });
+              return;
+            }
+            switchTimeline(event.target.value);
+          }}
+        >
+          {collection.timelines.map(({ name }) => (
+            <MenuItem key={name} value={name}>
+              {name}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
       {review.active && (
         <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 1 }}>
           <Typography role="status" variant="caption">

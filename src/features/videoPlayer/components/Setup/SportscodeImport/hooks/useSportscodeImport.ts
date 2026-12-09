@@ -50,11 +50,13 @@ export const useSportscodeImport = ({
   const [name, setName] = useState('');
   const [offset, setOffset] = useState('0');
   const [confirmed, setConfirmed] = useState(false);
+  const [retainTimelines, setRetainTimelines] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     if (!open) return;
     setSource(initialBundle?.xml ?? null);
+    setRetainTimelines(false);
     setNative(initialBundle?.native ?? null);
     setVideo({
       path: initialBundle?.videoPath ?? '',
@@ -134,6 +136,7 @@ export const useSportscodeImport = ({
       const bundle = await pickSportscodeBundle();
       if (!bundle) return;
       setSource(bundle.xml);
+      setRetainTimelines(false);
       setNative(bundle.native ?? null);
       setVideo({
         path: bundle.videoPath,
@@ -181,6 +184,9 @@ export const useSportscodeImport = ({
             source: native.source,
             expectedFingerprint: native.fingerprint,
             timelineName: native.timelineName,
+            ...(retainTimelines && native.availableTimelines
+              ? { retainTimelines: native.availableTimelines }
+              : {}),
             ...(native.sourceAudioMuted && confirmed
               ? { acceptOriginalAudio: true }
               : {}),
@@ -222,6 +228,7 @@ export const useSportscodeImport = ({
     source,
     parsed.result,
     parsed.legacyDuration,
+    retainTimelines,
     video,
     name,
     offset,
@@ -250,6 +257,11 @@ export const useSportscodeImport = ({
       setOffset(value);
       setConfirmed(false);
       setError('');
+    },
+    retainTimelines,
+    onRetainTimelinesChange: (value) => {
+      setRetainTimelines(value);
+      setConfirmed(false);
     },
     onConfirm: setConfirmed,
     onImport: () => void importProject(),
