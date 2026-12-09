@@ -800,12 +800,15 @@ test('signed suite publishes only registered scenario results and preserves chil
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
+  const failingScenarios = new Set(['live-capture', 'package-reopen']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
     await writeFile(join(root, 'scripts', 'e2e-' + script + '.mjs'), [
+      "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
-      script === 'live-capture' ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
+      "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      failingScenarios.has(script) ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
     ].join('\n'));
   }
   const runner = fileURLToPath(new URL('../run-electron-e2e.mjs', import.meta.url));
@@ -818,7 +821,7 @@ test('signed suite publishes only registered scenario results and preserves chil
     assert.match(result.stdout, /fixture-private-output/);
     assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
       'START scenario ' + name,
-      (failure && name === 'live-capture' ? 'FAIL' : 'PASS') + ' scenario ' + name,
+      (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ' scenario ' + name,
     ]));
   }
 });
