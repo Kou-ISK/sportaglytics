@@ -1,10 +1,7 @@
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
 import type { NativeButtonTiming } from '../../../src/types/settings/nativeDraft';
-import {
-  isNativeShortcut,
-  type NativeShortcut,
-} from '../../../src/types/settings/nativeShortcut';
+import type { NativeShortcut } from '../../../src/types/settings/nativeShortcut';
 import { demand, UnsupportedWindow } from './binaryPropertyList';
 import {
   BUTTON_APPEARANCE_FIELDS,
@@ -97,13 +94,13 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       }
       if (p.uid(keyEvent) === 0) return undefined;
       const fields = p.dict(a.deref(keyEvent));
-      const event = {
-        keys: text(field(fields, 'NSKeys'), 64),
-        unmodifiedKeys: text(field(fields, 'NSUnmodKeys'), 64),
-        keyCode: p.integer(field(fields, 'NSKeyCode')),
-        modifierFlags: p.integer(field(fields, 'NSModifierFlags')),
-      };
-      if (isNativeShortcut(event)) return event;
+      const keys = text(field(fields, 'NSKeys'), 64);
+      const unmodifiedKeys = text(field(fields, 'NSUnmodKeys'), 64);
+      const keyCode = p.integer(field(fields, 'NSKeyCode'));
+      const modifierFlags = p.integer(field(fields, 'NSModifierFlags'));
+      // The plist reader already bounds strings and reads safe unsigned integers.
+      if (keys !== undefined && unmodifiedKeys !== undefined && keyCode <= 0xffff)
+        return { keys, unmodifiedKeys, keyCode, modifierFlags };
     } catch (error) {
       if (!(error instanceof UnsupportedWindow)) throw error;
     }
