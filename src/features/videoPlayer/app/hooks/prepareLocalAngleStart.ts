@@ -1,3 +1,4 @@
+import { isSingleClipLocalGroup } from './packagePlaybackReadiness';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import type { VideoSyncData } from '../../../../types/video/sync';
 import {
@@ -25,17 +26,7 @@ export function prepareLocalAngleStart(
   stillStarting: () => boolean,
 ): () => void {
   const noop = () => {};
-  if (
-    angles.length < 2 ||
-    !angles.every(
-      (angle) =>
-        angle.playbackFormat !== 'fragmented-mp4' &&
-        angle.clips.length === 1 &&
-        angle.clips[0].sourceKind === 'local' &&
-        Number.isFinite(angle.clips[0].durationSeconds),
-    )
-  )
-    return noop;
+  if (!isSingleClipLocalGroup(angles)) return noop;
   const positions = angles.map((angle, index) => {
     const active = resolveMediaTime(
       { clips: angle.clips, offsetSeconds: getAngleOffset(sync, index) },

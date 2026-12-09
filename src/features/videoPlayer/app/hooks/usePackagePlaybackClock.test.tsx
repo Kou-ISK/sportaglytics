@@ -12,7 +12,8 @@ import {
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
-vi.mock('./packagePlaybackReadiness', () => ({
+vi.mock('./packagePlaybackReadiness', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./packagePlaybackReadiness')>(),
   runningLocalPrimaryTime: vi.fn(() => undefined),
   localAnglesReadyAtHold: vi.fn(() => false),
   measureDecodedProgress: vi.fn(() => undefined),

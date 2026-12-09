@@ -64,15 +64,18 @@ export const isPackageMediaBuffering = (
     );
   });
 
+export const isSingleClipLocalGroup = (angles: PackageMediaAngle[]) =>
+  angles.length > 1 && angles.every(angle =>
+    angle.playbackFormat !== 'fragmented-mp4' && angle.clips.length === 1 &&
+    angle.clips[0].sourceKind === 'local' && Number.isFinite(angle.clips[0].durationSeconds));
+
 /** The running master of a simple local pair supplies the actual package position. */
 export function runningLocalPrimaryTime(
   angles: PackageMediaAngle[],
   sync: VideoSyncData | undefined,
   time: number,
 ): number | undefined {
-  if (angles.length < 2 || !angles.every(angle => angle.playbackFormat !== 'fragmented-mp4' &&
-      angle.clips.length === 1 && angle.clips[0].sourceKind === 'local' &&
-      Number.isFinite(angle.clips[0].durationSeconds))) return undefined;
+  if (!isSingleClipLocalGroup(angles)) return undefined;
   const active = resolveMediaTime({ clips: angles[0].clips, offsetSeconds: getAngleOffset(sync, 0) }, time);
   const video = getVideoJsPlayer('video_0')?.el?.()?.querySelector('video');
   if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.seeking || video.ended ||
@@ -88,10 +91,9 @@ export function localAnglesReadyAtHold(
   sync: VideoSyncData | undefined,
   time: number,
 ): boolean {
+  if (!isSingleClipLocalGroup(angles)) return false;
   let settledCorrection = false;
-  const allReady = angles.length > 1 && angles.every((angle, index) => {
-    if (angle.playbackFormat === 'fragmented-mp4' || angle.clips.length !== 1 ||
-        angle.clips[0].sourceKind !== 'local') return false;
+  const allReady = angles.every((angle, index) => {
     const active = resolveMediaTime({ clips: angle.clips, offsetSeconds: getAngleOffset(sync, index) }, time);
     const video = getVideoJsPlayer(`video_${index}`)?.el?.()?.querySelector('video');
     if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.ended ||

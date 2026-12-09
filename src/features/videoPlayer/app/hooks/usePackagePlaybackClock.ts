@@ -23,6 +23,7 @@ import {
   isPackageMediaBuffering,
   measureDecodedProgress,
   localAnglesReadyAtHold,
+  isSingleClipLocalGroup,
   runningLocalPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
@@ -135,23 +136,13 @@ export const usePackagePlaybackClock = ({
     if (
       !frame ||
       bounds.current.livePlaybackEnd !== undefined ||
-      angles.length < 2 ||
+      !isSingleClipLocalGroup(angles) ||
       !source.startsWith('file:')
     )
       return undefined;
     const index = angles.findIndex((_, i) => id === `video_${i}`);
     const angle = angles[index];
-    if (
-      !angle ||
-      !angles.every(
-        (item) =>
-          item.playbackFormat !== 'fragmented-mp4' &&
-          item.clips.length === 1 &&
-          item.clips[0].sourceKind === 'local' &&
-          Number.isFinite(item.clips[0].durationSeconds),
-      )
-    )
-      return undefined;
+    if (!angle) return undefined;
     const placement = {
       clips: angle.clips,
       offsetSeconds: getAngleOffset(sync, index),
@@ -242,6 +233,7 @@ export const usePackagePlaybackClock = ({
     let previous: number | undefined;
     let firstFrameAt: number | undefined = performance.now();
     const startedAtRevision = seekRevision.current;
+    let positionedRevision = startedAtRevision;
     const stopPreparing = bounds.current.livePlaybackEnd === undefined
       ? prepareLocalAngleStart(media.current.mediaAngles, media.current.syncData, clock.current,
           () => firstFrameAt !== undefined && startedAtRevision === seekRevision.current && !getNativePlayback())
@@ -289,10 +281,15 @@ export const usePackagePlaybackClock = ({
       if (!waitingForStart) firstFrameAt = undefined;
       // Elapsed wall time is not decoded media. Once started, keep the package
       // aligned with its running local master without seeking that master.
-      const decoded = previous !== undefined && !buffering && !waitingForStart &&
-        bounds.current.livePlaybackEnd === undefined && startedAtRevision === seekRevision.current
+      const primaryPosition = previous !== undefined && !buffering && !waitingForStart &&
+        bounds.current.livePlaybackEnd === undefined
         ? runningLocalPrimaryTime(media.current.mediaAngles, media.current.syncData, clock.current)
         : undefined;
+      // Following an explicit seek, the old decoder must not reclaim the clock
+      // before arriving at the newly positioned frame.
+      if (primaryPosition !== undefined && Math.abs(primaryPosition - clock.current) <= 0.015)
+        positionedRevision = seekRevision.current;
+      const decoded = positionedRevision === seekRevision.current ? primaryPosition : undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
