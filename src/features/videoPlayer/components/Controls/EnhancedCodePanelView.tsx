@@ -38,7 +38,10 @@ export interface EnhancedCodePanelViewProps {
     groupName: string,
     option: string,
   ) => void;
-  handleCustomButtonClick: (button: CodeWindowButton) => void;
+  handleCustomButtonClick: (
+    button: CodeWindowButton,
+    operation?: 'remove',
+  ) => void;
   handleActionClick: (
     teamName: string,
     action: ActionDefinition,
@@ -139,6 +142,7 @@ export const EnhancedCodePanelView = ({
       >
         {customLayout ? (
           <CustomCodeLayout
+            labelMode={activeMode === 'label'}
             layout={customLayout}
             teamContext={teamContext}
             activeButtonIds={activeCanvasButtonIds ?? []}

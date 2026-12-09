@@ -29,6 +29,7 @@ type UseCodePanelInteractionsParams = {
   onApplyLabels?: (
     ids: string[],
     labels: { name: string; group: string }[],
+    operation?: 'remove',
   ) => void;
   customLayout: CodeWindowLayout | null;
   canvasScope?: string;
@@ -94,12 +95,16 @@ export const useCodePanelInteractions = ({
   );
 
   const handleApplyLabel = useCallback(
-    (groupName: string, option: string) => {
+    (groupName: string, option: string, operation?: 'remove') => {
       if (!onApplyLabels || selectedIds.length === 0) {
         setWarning('タイムラインのアクションを選択してください');
         return;
       }
-      onApplyLabels(selectedIds, [{ group: groupName, name: option }]);
+      onApplyLabels(
+        selectedIds,
+        [{ group: groupName, name: option }],
+        operation,
+      );
       setWarning(null);
     },
     [onApplyLabels, selectedIds, setWarning],
@@ -223,7 +228,21 @@ export const useCodePanelInteractions = ({
   );
 
   const handleCustomButtonClick = useCallback(
-    (button: CodeWindowButton) => {
+    (button: CodeWindowButton, operation?: 'remove') => {
+      if (operation === 'remove') {
+        if (
+          activeMode === 'label' &&
+          button.type === 'label' &&
+          button.labelValue
+        ) {
+          handleApplyLabel(
+            replaceTeamPlaceholderAliases(button.name, teamContext),
+            button.labelValue,
+            operation,
+          );
+        }
+        return;
+      }
       if (button.type === 'action') {
         const buttonName = replaceTeamPlaceholderAliases(
           button.name,
@@ -275,6 +294,8 @@ export const useCodePanelInteractions = ({
     },
     [
       activeActions,
+      activeMode,
+      handleApplyLabel,
       handleActionClick,
       handleLabelButtonClick,
       teamContext,

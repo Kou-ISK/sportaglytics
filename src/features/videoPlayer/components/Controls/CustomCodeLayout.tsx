@@ -1,4 +1,8 @@
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
+import {
+  getKeyboardPlatform,
+  usesAppleKeyboard,
+} from '../../../../utils/platformShortcut';
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
@@ -18,13 +22,14 @@ import { CodeWindowButtonSurface } from '../../../../components/ui/composites/Co
 
 type CustomCodeLayoutProps = {
   layout: CodeWindowLayout;
+  labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
   selectedTimelineLabels: SCLabel[];
   layoutContainerRef: React.RefObject<HTMLDivElement | null>;
-  onButtonClick: (button: CodeWindowButton) => void;
+  onButtonClick: (button: CodeWindowButton, operation?: 'remove') => void;
 };
 
 const hasSelectedTimelineLabel = (
@@ -40,8 +45,18 @@ const hasSelectedTimelineLabel = (
   );
 };
 
+const isMacLabelRemovalClick = (event: React.MouseEvent): boolean =>
+  usesAppleKeyboard(getKeyboardPlatform()) &&
+  event.button === 0 &&
+  event.detail > 0 &&
+  event.shiftKey &&
+  event.altKey &&
+  !event.metaKey &&
+  !event.ctrlKey;
+
 export const CustomCodeLayout = ({
   layout,
+  labelMode,
   teamContext,
   activeButtonIds,
   activeLabelButtons,
@@ -132,7 +147,22 @@ export const CustomCodeLayout = ({
             isActive={isActive || isLabelSelected}
             isRecording={isRecording && isActive}
             cursor={native ? 'default' : undefined}
-            onClick={native ? undefined : () => onButtonClick(button)}
+            onClick={
+              native
+                ? undefined
+                : (event) => {
+                    if (
+                      labelMode &&
+                      !isRecording &&
+                      button.type === 'label' &&
+                      isMacLabelRemovalClick(event)
+                    ) {
+                      if (!blocked) onButtonClick(button, 'remove');
+                    } else {
+                      onButtonClick(button);
+                    }
+                  }
+            }
           />
         );
       })}
