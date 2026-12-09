@@ -1,3 +1,4 @@
+import { convertSportscodeNativeTimeline } from '../../../../../../shared/timeline/sportscodeNativeTimeline';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   NativeSportscodeSelection,
@@ -69,6 +70,16 @@ export const useSportscodeImport = ({
   const parsed = useMemo(() => {
     if (!source) return { result: null, error: '' };
     try {
+      if (source.format === 'native-sctimeline') {
+        return {
+          result: {
+            document: convertSportscodeNativeTimeline(source.text),
+            sessionStart: null,
+            warnings: [],
+          },
+          error: '',
+        };
+      }
       if (source.format === 'legacy-tlcodes') {
         const legacy = parseSportscodeLegacyTimeline(source.text);
         return {
@@ -96,15 +107,14 @@ export const useSportscodeImport = ({
       setSource(next);
       setNative(null);
       setOffset('0');
-      if (next.format === 'legacy-tlcodes')
-        setVideo({ path: '', displayName: '' });
+      if (next.format) setVideo({ path: '', displayName: '' });
       setConfirmed(false);
       setError('');
       setName(
         next.path
           .split(/[\\/]/)
           .pop()
-          ?.replace(/\.(?:xml|tlcodes)$/i, '') ?? 'Imported project',
+          ?.replace(/\.(?:xml|tlcodes|sctimeline)$/i, '') ?? 'Imported project',
       );
     } catch (failure) {
       setConfirmed(false);
@@ -194,8 +204,7 @@ export const useSportscodeImport = ({
               videoPath: video.path,
               directory,
               packageName: name.trim(),
-              offsetSeconds:
-                source.format === 'legacy-tlcodes' ? 0 : Number(offset),
+              offsetSeconds: source.format ? 0 : Number(offset),
               ...(parsed.legacyDuration !== undefined
                 ? { legacyTimelineDurationSeconds: parsed.legacyDuration }
                 : {}),
@@ -236,7 +245,7 @@ export const useSportscodeImport = ({
     videoName: video.displayName,
     name,
     offset,
-    legacyTimeline: source?.format === 'legacy-tlcodes',
+    fixedTimelineTimes: Boolean(source?.format),
     legacyDuration: parsed.legacyDuration,
     confirmed,
     preview: parsed.result,

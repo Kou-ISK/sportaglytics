@@ -4,7 +4,7 @@ export interface SportscodeXmlSource {
   path: string;
   text: string;
   sha256: string;
-  format?: 'legacy-tlcodes';
+  format?: 'legacy-tlcodes' | 'native-sctimeline';
 }
 
 export interface SportscodeBundleSelection {

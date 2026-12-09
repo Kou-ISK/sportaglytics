@@ -272,7 +272,7 @@ try {
   assert.ok(selectedVia.properties.includes('openFile'));
   assert.equal(
     await dialog
-      .getByRole('button', { name: 'XMLまたはTLCodesを選択' })
+      .getByRole('button', { name: 'タイムラインファイルを選択' })
       .count(),
     0,
   );
