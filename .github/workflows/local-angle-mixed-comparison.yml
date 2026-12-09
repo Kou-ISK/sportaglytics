@@ -1,0 +1,47 @@
+name: Compare measured mixed local playback startup
+on:
+  push:
+    branches: [test/local-angle-mixed-comparison]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Pin both product trees and observer
+        run: |
+          test "$(git rev-parse HEAD^)" = 6698ecd8e31fb3249acd821e4319cf311e154cb3
+          test "$(git rev-parse HEAD^^)" = e7a7bf792a0c8c88fcf9853937c001cc047bf116
+          diff -u <(printf '%s\n' .github/workflows/local-angle-mixed-comparison.yml scripts/observe-local-startup.mjs) <(git diff --name-only HEAD^ HEAD)
+          cp scripts/observe-local-startup.mjs "$RUNNER_TEMP/observe.mjs"
+          git checkout --detach e7a7bf792a0c8c88fcf9853937c001cc047bf116
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Prepare the verified common media tools and baseline
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Observe known late start before the fix
+        run: node "$RUNNER_TEMP/observe.mjs" before
+      - name: Build the reviewed product change
+        if: "!cancelled()"
+        run: |
+          git checkout --detach 6698ecd8e31fb3249acd821e4319cf311e154cb3
+          test "$(git rev-parse HEAD^{tree})" = a40b88926599496d68f1785316e4824a055e9c68
+          pnpm run build
+      - name: Require measured-skew acceptance on the fixed product
+        if: "!cancelled()"
+        run: node "$RUNNER_TEMP/observe.mjs" after
+      - name: Require the unmodified mixed-delay regression
+        if: "!cancelled()"
+        run: node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
