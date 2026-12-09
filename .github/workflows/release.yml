@@ -202,7 +202,13 @@ jobs:
         env:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
           RELEASE_CAPTURE_INPUTS: reuse
-        run: node scripts/macos/signed-dmg-e2e.mjs > "$RUNNER_TEMP/signed-suite.log" 2>&1
+        run: |
+          result=0
+          node scripts/macos/signed-dmg-e2e.mjs --report-signed-phases 3>&1 > "$RUNNER_TEMP/signed-suite.log" 2>&1 || result=$?
+          if [[ -f "$GITHUB_STEP_SUMMARY" ]]; then
+            grep -E '^Capture clock -?[0-9]{1,6}\.[0-9]{3} s, video -?[0-9]{1,6}\.[0-9]{3} s, non-seek waiting [0-9]{1,6}, emptied [0-9]{1,6}, same element/source (true|false)\.$' "$GITHUB_STEP_SUMMARY" || true
+          fi
+          exit "$result"
 
       - name: Upgrade from the pinned public 0.27.0 image on the same runner
         id: upgrade
