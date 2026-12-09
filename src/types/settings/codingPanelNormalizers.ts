@@ -1,4 +1,4 @@
-import { isCopiedRecordingKey } from './nativeShortcut';
+import { isCopiedRecordingKey, isNativeShortcut, validCopiedShortcut } from './nativeShortcut';
 import { isNativeButtonOrigin, isNativeDraft } from './nativeDraft';
 import { normalizePortableShortcut } from '../../utils/platformShortcut';
 import type {
@@ -182,9 +182,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
     normalized.hotkey = normalizePortableShortcut(hotkey);
   }
 
-  if (type !== 'native' && !hotkey &&
-      isCopiedRecordingKey(value.copiedRecordingKey)) {
-    normalized.copiedRecordingKey = value.copiedRecordingKey;
+  if (type !== 'native' && !hotkey && validCopiedShortcut(value)) {
+    if (isCopiedRecordingKey(value.copiedRecordingKey))
+      normalized.copiedRecordingKey = value.copiedRecordingKey;
+    else if (isNativeShortcut(value.copiedShortcutEvent))
+      normalized.copiedShortcutEvent = { ...value.copiedShortcutEvent };
   }
 
   if (typeof value.showHotkey === 'boolean') {

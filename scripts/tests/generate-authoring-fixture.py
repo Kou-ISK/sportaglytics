@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant):
+def fixture(variant, expanded_keys=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -139,14 +139,17 @@ def fixture(variant):
         away_label["m_scriptData"] = add({**code, "script_code": add(
             '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP "Set Piece"'
         )})
-        def assigned_key(key, flags):
+        def assigned_key(key, flags, base="c", position=8):
             return add({"m_keyEvent": add({
-                "NSKeys": add(key), "NSUnmodKeys": add("c"),
-                "NSKeyCode": 8, "NSModifierFlags": flags,
+                "NSKeys": add(key), "NSUnmodKeys": add(base),
+                "NSKeyCode": position, "NSModifierFlags": flags,
             })})
 
         away_code.update(m_codeButtonType=0, m_hotkey=assigned_key("c", 0), m_showHotkey=False)
         away_label.update(m_hotkey=assigned_key("C", 1 << 17), m_showHotkey=True)
+        if expanded_keys:
+            away_code["m_hotkey"] = assigned_key("\uf70b", 1 << 23, "\uf70b", 100)  # F8
+            away_label["m_hotkey"] = assigned_key(">", 1 << 17, ".", 47)
         buttons["NS.objects"].extend(add(item) for item in (label, away, away_code, away_label))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
@@ -166,3 +169,4 @@ def fixture(variant):
 )
 
 (FOLDER / "label-recording.synthetic.b64").write_text(fixture("label-recording") + "\n")
+(FOLDER / "expanded-recording.synthetic.b64").write_text(fixture("label-recording", expanded_keys=True) + "\n")

@@ -76,7 +76,9 @@ jobs:
       - name: Verify Code Window batch rename and file round trip
         run: node scripts/e2e-code-window-batch-rename.mjs
       - name: Verify editable Sportscode copy and actual recording on macOS
-        run: node scripts/e2e-sportscode-window-editable.mjs
+        run: |
+          node scripts/e2e-sportscode-window-editable.mjs
+          node scripts/e2e-sportscode-window-editable.mjs --expanded-keys
       - name: Verify timeline row and selection interactions
         run: node scripts/e2e-timeline-rows.mjs
       - name: Verify audio reanalysis with delayed rendering and decoder startup

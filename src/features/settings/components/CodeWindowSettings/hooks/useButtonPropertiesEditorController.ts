@@ -1,3 +1,4 @@
+import { copiedShortcutLabel } from '../../../../../types/settings/archivedRecordingShortcut';
 import {
   capturePortableShortcut,
   getKeyboardPlatform,
@@ -24,11 +25,12 @@ export const useButtonPropertiesEditorController = ({
   const [isCapturingHotkey, setIsCapturingHotkey] = useState(false);
   const [capturedHotkey, setCapturedHotkey] = useState('');
 
+  const inheritedLabel = button ? copiedShortcutLabel(button) : '';
   useEffect(() => {
     setLocalColor(button?.color || '');
-    setCapturedHotkey(button?.hotkey || button?.copiedRecordingKey || '');
+    setCapturedHotkey(button?.hotkey || inheritedLabel);
     setIsCapturingHotkey(false);
-  }, [button?.id, button?.color, button?.hotkey, button?.copiedRecordingKey]);
+  }, [button?.id, button?.color, button?.hotkey, inheritedLabel]);
 
   useEffect(() => {
     if (!isCapturingHotkey) {
@@ -41,7 +43,7 @@ export const useButtonPropertiesEditorController = ({
 
       if (event.key === 'Escape') {
         setIsCapturingHotkey(false);
-        setCapturedHotkey(button?.hotkey || button?.copiedRecordingKey || '');
+        setCapturedHotkey(button?.hotkey || inheritedLabel);
         return;
       }
 
@@ -54,7 +56,7 @@ export const useButtonPropertiesEditorController = ({
       setIsCapturingHotkey(false);
 
       if (button) {
-        onUpdate({ ...button, copiedRecordingKey: undefined, hotkey: keyCombo });
+        onUpdate({ ...button, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, hotkey: keyCombo });
       }
     };
 
@@ -62,7 +64,7 @@ export const useButtonPropertiesEditorController = ({
     return () => {
       globalThis.removeEventListener('keydown', handleKeyDown);
     };
-  }, [button, isCapturingHotkey, onUpdate]);
+  }, [button, inheritedLabel, isCapturingHotkey, onUpdate]);
 
   const currentLabelGroup = useMemo(
     () =>
@@ -77,7 +79,7 @@ export const useButtonPropertiesEditorController = ({
       }
 
       if (field === 'hotkey' && !value) {
-        onUpdate({ ...button, hotkey: undefined, copiedRecordingKey: undefined, showHotkey: false });
+        onUpdate({ ...button, hotkey: undefined, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, showHotkey: false });
         return;
       }
       onUpdate({ ...button, [field]: value });
@@ -159,7 +161,7 @@ export const useButtonPropertiesEditorController = ({
     tabIndex,
     currentLabelGroup,
     nameInputRef,
-    capturedHotkey: formatShortcutLabel(capturedHotkey, getKeyboardPlatform()),
+    capturedHotkey: inheritedLabel && !button?.hotkey ? inheritedLabel : formatShortcutLabel(capturedHotkey, getKeyboardPlatform()),
     isCapturingHotkey,
     onTabChange: setTabIndex,
     setLocalColor,

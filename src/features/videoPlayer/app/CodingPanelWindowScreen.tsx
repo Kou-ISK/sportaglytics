@@ -145,7 +145,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     hotkeyKeyUpHandlers,
   );
 
-  useCopiedRecordingKeys(
+  const shortcutIssues = useCopiedRecordingKeys(
     windowMode !== 'edit' && payload?.documentEditable && payload.customLayout?.nativeDraft
       ? payload.customLayout.buttons : undefined,
     payload?.hotkeys,
@@ -239,6 +239,12 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>
+      )}
+      {shortcutIssues.length > 0 && (
+        <details style={{ marginInline: 12 }}>
+          <summary>使用できないキー割当（{shortcutIssues.length}件）</summary>
+          <ul>{shortcutIssues.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
+        </details>
       )}
       {windowMode === 'edit' ? (
         <CodingPanelWindowEditPane

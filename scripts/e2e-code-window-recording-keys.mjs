@@ -71,7 +71,7 @@ export async function verifySelectedLabelShortcut({
 }
 
 export async function verifyColdImportedLabel({
-  desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline,
+  desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline, importedLabelKey,
 }) {
   await desktop.evaluate(({ dialog }, filePath) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
@@ -82,7 +82,7 @@ export async function verifyColdImportedLabel({
   const coldTarget = afterLabel.instances.find(i => i.actionName === 'Edited anchor Scrum');
   await reopenedMatch.getByTestId('timeline-instance-' + coldTarget.id).click();
   await coldCode.getByRole('button', { name: 'ラベル', exact: true }).click();
-  await coldCode.keyboard.press('Shift+C');
+  await coldCode.keyboard.press(importedLabelKey);
   await until(async () => (await readTimeline())?.instances.find(i => i.id === coldTarget.id)?.labels.some(l => l.group === 'Set Piece' && l.name === 'Away Club Throw'), 'inherited label from cold-opened Code Window');
   const updated = await readTimeline();
   assert.deepEqual(updated.rows, afterLabel.rows);

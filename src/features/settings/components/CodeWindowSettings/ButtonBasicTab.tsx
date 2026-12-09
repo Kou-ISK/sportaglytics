@@ -370,7 +370,7 @@ export const ButtonBasicTab = ({
         control={
           <Switch
             checked={Boolean(button.showHotkey)}
-            disabled={!button.hotkey && !button.copiedRecordingKey}
+            disabled={!button.hotkey && !button.copiedRecordingKey && !button.copiedShortcutEvent}
             onChange={(event) => onChange('showHotkey', event.target.checked)}
           />
         }
