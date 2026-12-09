@@ -9,3 +9,6 @@ export type ReadRunningPackageTime = (
 export const RunningPackageTime = createContext<ReadRunningPackageTime | null>(
   null,
 );
+
+/** Recheck a sampled package hold immediately before issuing a transport command. */
+export const ConfirmPackageHold = createContext<() => boolean>(() => true);

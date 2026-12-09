@@ -4,13 +4,18 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { usePackagePlaybackClock } from './usePackagePlaybackClock';
 import {
+  runningLocalPrimaryTime,
+  localAnglesReadyAtHold,
   measureDecodedProgress,
   commonProgressBeforeHold,
   isPackageMediaBuffering,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
-vi.mock('./packagePlaybackReadiness', () => ({
+vi.mock('./packagePlaybackReadiness', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./packagePlaybackReadiness')>(),
+  runningLocalPrimaryTime: vi.fn(() => undefined),
+  localAnglesReadyAtHold: vi.fn(() => false),
   measureDecodedProgress: vi.fn(() => undefined),
   commonProgressBeforeHold: vi.fn(() => 0),
   isPackageMediaBuffering: vi.fn(() => false),
@@ -18,6 +23,7 @@ vi.mock('./packagePlaybackReadiness', () => ({
 }));
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(runningLocalPrimaryTime).mockReturnValue(undefined);
   vi.mocked(demandPackagePlaybackRanges).mockClear();
   vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
 });
@@ -224,6 +230,7 @@ it('holds the clock through decode waits and seeks without catching up on recove
   });
   expect(setCurrentTime).not.toHaveBeenCalled();
   expect(hook.result.current.holdPlayback).toBe(true);
+  expect(hook.result.current.confirmPlaybackHold()).toBe(true);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
   act(() => {
     frame(2300);
@@ -262,6 +269,9 @@ it('holds the clock through decode waits and seeks without catching up on recove
   );
   expect(setCurrentTime).toHaveBeenCalledTimes(1);
   expect(setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(7000.3);
+  vi.mocked(localAnglesReadyAtHold).mockReturnValueOnce(true);
+  act(() => { expect(hook.result.current.confirmPlaybackHold()).toBe(false); });
+  expect(hook.result.current.holdPlayback).toBe(false);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
   act(() => {
     frame(6100);
@@ -332,7 +342,14 @@ it('samples the running angle at decoder time and invalidates that sample on a h
     vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
     now.mockReturnValue(6100);
     expect(sample('video_0', 'file:///primary.mp4')).toBeUndefined();
-    now.mockReturnValue(267.205);
+    // A delayed frame cannot synthesize 168 ms of media and reposition the primary.
+    now.mockReturnValue(500);
+    vi.mocked(runningLocalPrimaryTime).mockReturnValue(4.801807);
+    act(() => frame(273));
+    expect(params.setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(4.801807);
+    expect(sample('video_0', 'file:///primary.mp4')?.projected).toBeCloseTo(4.801807);
+    expect(sample('video_1', 'file:///secondary.mp4')?.projected).toBeCloseTo(6.051807);
+    vi.mocked(runningLocalPrimaryTime).mockReturnValue(undefined);
     act(() =>
       window.dispatchEvent(
         new CustomEvent('video-seek-start', { detail: { time: 2 } }),

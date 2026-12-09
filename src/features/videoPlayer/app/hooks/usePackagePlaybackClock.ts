@@ -22,6 +22,9 @@ import {
 import {
   isPackageMediaBuffering,
   measureDecodedProgress,
+  localAnglesReadyAtHold,
+  isSingleClipLocalGroup,
+  runningLocalPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
@@ -58,6 +61,7 @@ export const usePackagePlaybackClock = ({
   timelineEnd: number;
   holdPlayback: boolean;
   readRunningTime: ReadRunningPackageTime;
+  confirmPlaybackHold: () => boolean;
 } => {
   const soleClip =
     mediaAngles.length === 1 && mediaAngles[0].clips.length === 1
@@ -108,30 +112,37 @@ export const usePackagePlaybackClock = ({
   media.current = { mediaAngles, syncData };
   const clock = useRef(currentTime);
   const seekRevision = useRef(0);
-  const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
+  const lastRunningFrame = useRef<{ at: number; rate: number; decoded: boolean } | null>(null);
+  const confirmPlaybackHold = useCallback(() => {
+    if (
+      getNativePlayback() ||
+      bounds.current.livePlaybackEnd !== undefined ||
+      !localAnglesReadyAtHold(
+        media.current.mediaAngles,
+        media.current.syncData,
+        clock.current,
+      )
+    )
+      return true;
+    // A new real stall must notify the transports even if it occurs before
+    // the next animation frame observes this recovery.
+    bufferingRef.current = false;
+    setMediaBuffering(false);
+    return false;
+  }, []);
   const readRunningTime = useCallback<ReadRunningPackageTime>((id, source) => {
     const frame = lastRunningFrame.current;
     const { mediaAngles: angles, syncData: sync } = media.current;
     if (
       !frame ||
       bounds.current.livePlaybackEnd !== undefined ||
-      angles.length < 2 ||
+      !isSingleClipLocalGroup(angles) ||
       !source.startsWith('file:')
     )
       return undefined;
     const index = angles.findIndex((_, i) => id === `video_${i}`);
     const angle = angles[index];
-    if (
-      !angle ||
-      !angles.every(
-        (item) =>
-          item.playbackFormat !== 'fragmented-mp4' &&
-          item.clips.length === 1 &&
-          item.clips[0].sourceKind === 'local' &&
-          Number.isFinite(item.clips[0].durationSeconds),
-      )
-    )
-      return undefined;
+    if (!angle) return undefined;
     const placement = {
       clips: angle.clips,
       offsetSeconds: getAngleOffset(sync, index),
@@ -147,8 +158,10 @@ export const usePackagePlaybackClock = ({
     // same running interval as advance(), bounded by this file's placement.
     const elapsed =
       (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
-    return clock.current + elapsed < active.globalEnd
-      ? { committed: active.sourceTime, projected: active.sourceTime + elapsed }
+    const primaryTime = frame.decoded ? runningLocalPrimaryTime(angles, sync, clock.current) : undefined;
+    const projected = primaryTime ?? clock.current + elapsed;
+    return projected < active.globalEnd
+      ? { committed: active.sourceTime, projected: projected + active.sourceTimeOffset }
       : undefined;
   }, []);
 
@@ -220,6 +233,7 @@ export const usePackagePlaybackClock = ({
     let previous: number | undefined;
     let firstFrameAt: number | undefined = performance.now();
     const startedAtRevision = seekRevision.current;
+    let positionedRevision = startedAtRevision;
     const stopPreparing = bounds.current.livePlaybackEnd === undefined
       ? prepareLocalAngleStart(media.current.mediaAngles, media.current.syncData, clock.current,
           () => firstFrameAt !== undefined && startedAtRevision === seekRevision.current && !getNativePlayback())
@@ -265,6 +279,17 @@ export const usePackagePlaybackClock = ({
       // free to start, without moving the common clock ahead of both decoders.
       const waitingForStart = startupProgress === 0;
       if (!waitingForStart) firstFrameAt = undefined;
+      // Elapsed wall time is not decoded media. Once started, keep the package
+      // aligned with its running local master without seeking that master.
+      const primaryPosition = previous !== undefined && !buffering && !waitingForStart &&
+        bounds.current.livePlaybackEnd === undefined
+        ? runningLocalPrimaryTime(media.current.mediaAngles, media.current.syncData, clock.current)
+        : undefined;
+      // Following an explicit seek, the old decoder must not reclaim the clock
+      // before arriving at the newly positioned frame.
+      if (primaryPosition !== undefined && Math.abs(primaryPosition - clock.current) <= 0.015)
+        positionedRevision = seekRevision.current;
+      const decoded = positionedRevision === seekRevision.current ? primaryPosition : undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
@@ -277,7 +302,7 @@ export const usePackagePlaybackClock = ({
             )
           : buffering || waitingForStart
             ? 0
-            : Math.max(elapsed, startupProgress ?? 0);
+            : decoded !== undefined ? Math.max(0, decoded - clock.current) : Math.max(elapsed, startupProgress ?? 0);
       if ((previous !== undefined && !buffering) || progress > 0) {
         const { livePlaybackEnd, timelineEnd, durationsKnown } = bounds.current;
         const next = Math.min(86400, clock.current + progress);
@@ -300,7 +325,7 @@ export const usePackagePlaybackClock = ({
         !buffering &&
         !waitingForStart &&
         (previous !== undefined || (startupProgress ?? 0) > 0)
-          ? { at: timestamp, rate: videoPlayBackRate }
+          ? { at: timestamp, rate: videoPlayBackRate, decoded: decoded !== undefined }
           : null;
       previous = buffering || waitingForStart ? undefined : timestamp;
       frame = requestAnimationFrame(advance);
@@ -322,6 +347,7 @@ export const usePackagePlaybackClock = ({
   return {
     useTimelineClock,
     readRunningTime,
+    confirmPlaybackHold,
     timelineEnd,
     holdPlayback:
       nativeOwned || (useTimelineClock && isVideoPlaying && mediaBuffering),

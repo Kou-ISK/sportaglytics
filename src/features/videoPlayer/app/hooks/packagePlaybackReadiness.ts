@@ -1,4 +1,4 @@
-import { isRecentLocalDriftSeek } from '../../../../shared/media/localDriftSeek';
+import { hasSettledLocalDriftSeek, isRecentLocalDriftSeek } from '../../../../shared/media/localDriftSeek';
 import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import type { VideoSyncData } from '../../../../types/video/sync';
@@ -63,6 +63,53 @@ export const isPackageMediaBuffering = (
       )
     );
   });
+
+export const isSingleClipLocalGroup = (angles: PackageMediaAngle[]) =>
+  angles.length > 1 && angles.every(angle =>
+    angle.playbackFormat !== 'fragmented-mp4' && angle.clips.length === 1 &&
+    angle.clips[0].sourceKind === 'local' && Number.isFinite(angle.clips[0].durationSeconds));
+
+/** The running master of a simple local pair supplies the actual package position. */
+export function runningLocalPrimaryTime(
+  angles: PackageMediaAngle[],
+  sync: VideoSyncData | undefined,
+  time: number,
+): number | undefined {
+  if (!isSingleClipLocalGroup(angles)) return undefined;
+  const active = resolveMediaTime({ clips: angles[0].clips, offsetSeconds: getAngleOffset(sync, 0) }, time);
+  const video = getVideoJsPlayer('video_0')?.el?.()?.querySelector('video');
+  if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.seeking || video.ended ||
+      video.error || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+      !video.currentSrc.startsWith('file:') || video.currentSrc !== formatSource(active.clip.source) ||
+      getRangePlaybackClock(video) || !Number.isFinite(video.currentTime)) return undefined;
+  return Math.min(active.globalEnd, video.currentTime - active.sourceTimeOffset);
+}
+
+/** Only a positively identified running and decoded local pair can release a stale hold. */
+export function localAnglesReadyAtHold(
+  angles: PackageMediaAngle[],
+  sync: VideoSyncData | undefined,
+  time: number,
+): boolean {
+  if (!isSingleClipLocalGroup(angles)) return false;
+  let settledCorrection = false;
+  const allReady = angles.every((angle, index) => {
+    const active = resolveMediaTime({ clips: angle.clips, offsetSeconds: getAngleOffset(sync, index) }, time);
+    const video = getVideoJsPlayer(`video_${index}`)?.el?.()?.querySelector('video');
+    if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.ended ||
+        video.seeking || video.error || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+        !video.currentSrc.startsWith('file:') || video.currentSrc !== formatSource(active.clip.source) ||
+        getRangePlaybackClock(video)) return false;
+    if (index > 0 && hasSettledLocalDriftSeek(video, video.currentSrc, active.sourceTime))
+      settledCorrection = true;
+    for (let i = 0; i < video.buffered.length; i++) {
+      if (video.buffered.start(i) <= Math.min(video.currentTime, active.sourceTime) &&
+          video.buffered.end(i) > Math.max(video.currentTime, active.sourceTime)) return true;
+    }
+    return false;
+  });
+  return allReady && settledCorrection;
+}
 
 /** Read actual local decoder progress within a single measured clock interval. */
 export const measureDecodedProgress = (
