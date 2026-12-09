@@ -1,0 +1,69 @@
+name: Compare buffered secondary recovery on one Mac
+on:
+  push:
+    branches: [test/buffered-secondary-comparison]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Pin both product trees and copy the common regression
+        run: |
+          test "$(git rev-parse HEAD^)" = f0811ecbac40d1fff4574c42e4071333b3014668
+          test "$(git rev-parse HEAD^^)" = eefd094b9aee5b8d5860913413e3f39160da9ea0
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/buffered-secondary-comparison.yml
+          cp scripts/e2e-new-package-audio-sync.mjs scripts/e2e-secondary-decoder-lag.mjs "$RUNNER_TEMP"
+          git checkout --detach eefd094b9aee5b8d5860913413e3f39160da9ea0
+          test "$(git rev-parse HEAD^{tree})" = 254ad975e4cbed9d987c93bda3238ed53cbb0244
+          cp "$RUNNER_TEMP"/e2e-*.mjs scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Prepare baseline application and verified common media tools
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Require a real hard seek and transport pause on the baseline
+        timeout-minutes: 4
+        run: |
+          if node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag >"$RUNNER_TEMP/baseline.log" 2>&1; then
+            echo 'Baseline passed unexpectedly'
+            exit 1
+          fi
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const log = fs.readFileSync(process.env.RUNNER_TEMP + '/baseline.log', 'utf8');
+          const result = JSON.parse(/^Measured buffered secondary correction: (.+)$/m.exec(log)?.[1] ?? 'null');
+          assert.ok(result?.writes > 0 && result?.pauses > 0 && result.accelerated === false);
+          assert.match(log, /AssertionError.*bounded secondary lag should recover without flushing the decoder/);
+          console.log('Observed baseline writes and pauses', result.writes, result.pauses);
+          JS
+      - name: Prepare the fixed product in the same runner
+        if: "!cancelled()"
+        run: |
+          git restore scripts/e2e-new-package-audio-sync.mjs
+          mv scripts/e2e-secondary-decoder-lag.mjs "$RUNNER_TEMP/baseline-probe.mjs"
+          git checkout --detach f0811ecbac40d1fff4574c42e4071333b3014668
+          test "$(git rev-parse HEAD^{tree})" = 0015a9599db9cfff97c84813298929bf88383c52
+          cmp scripts/e2e-secondary-decoder-lag.mjs "$RUNNER_TEMP/baseline-probe.mjs"
+          cmp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/e2e-new-package-audio-sync.mjs"
+          pnpm run e2e:prepare
+      - name: Require zero seeks and pauses and recovery to normal speed
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag
+      - name: Require the unmodified first paint regression
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
