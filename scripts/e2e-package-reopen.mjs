@@ -115,6 +115,7 @@ const waitForVideo = async (page) => {
     return video instanceof HTMLVideoElement && video.readyState >= 2;
   });
 };
+let assertionFailed = false;
 try {
   const first = await app.firstWindow();
   await first.evaluate(() =>
@@ -231,12 +232,12 @@ try {
   const reopened = await reopenedPromise;
   await waitForVideo(reopened);
   console.log('Closed package reopens through the external-open router');
-  await app.evaluate(
-    ({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(),
-    keeperId,
-  );
-
   if (process.platform === 'darwin') {
+    // These Mac-only reopen paths need the launcher to have no other windows.
+    await app.evaluate(
+      ({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(),
+      keeperId,
+    );
     let current = reopened;
     for (const method of ['recent', 'drop', 'dialog']) {
       const closed = current.waitForEvent('close');
@@ -284,6 +285,7 @@ try {
     }
   }
 } catch (error) {
+  assertionFailed = true;
   console.error('Package reopen E2E failed:', error);
   for (const page of app.windows()) {
     if (!page.isClosed())
@@ -297,9 +299,34 @@ try {
   }
   throw error;
 } finally {
-  await app
-    .evaluate(({ app: application }) => application.exit(0))
-    .catch(() => {});
-  await app.close();
-  await fs.rm(workPath, { recursive: true, force: true });
+  // Exiting inside a Main evaluation can close its transport before the reply.
+  // The close handshake and its deadline apply only to this synthetic child.
+  let deadline;
+  console.log('Closing the package reopen fixture');
+  try {
+    await Promise.race([
+      app.close(),
+      new Promise((_, reject) => {
+        deadline = setTimeout(
+          () =>
+            reject(
+              new Error(
+                'Package reopen fixture did not quit within 20 seconds',
+              ),
+            ),
+          20_000,
+        );
+      }),
+    ]);
+    console.log('Package reopen fixture closed');
+  } catch (error) {
+    const child = app.process();
+    if (child?.exitCode === null && child.signalCode === null)
+      child.kill('SIGKILL');
+    if (!assertionFailed) throw error;
+    console.error('Package reopen fixture cleanup also failed:', error);
+  } finally {
+    clearTimeout(deadline);
+    await fs.rm(workPath, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
