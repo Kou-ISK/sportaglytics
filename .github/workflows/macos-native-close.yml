@@ -86,6 +86,8 @@ jobs:
           node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
           node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag
           node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag=326ms
+      - name: Verify genuine decoder holds and large drift recovery on macOS
+        run: node scripts/e2e-playback-buffering.mjs
       - name: Verify cross-clip ruler presentation on macOS
         run: |
           pnpm run native:build
