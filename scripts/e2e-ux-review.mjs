@@ -11,6 +11,7 @@ import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { resizeTimelineReviewWindow } from './e2e-timeline-review-resize.mjs';
 import { verifySavedPlaylistLoadDelivery } from './e2e-playlist-load-delivery.mjs';
+import { verifyMatrixPlaylist } from './e2e-matrix-playlist.mjs';
 import { verifyPlaylistDocumentIdentity } from './e2e-playlist-document-identity.mjs';
 
 const work = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-ux-'));
@@ -650,6 +651,9 @@ try {
   await main.getByText(/^映像レビュー 1 \/ [0-9]+$/).waitFor();
   await main.getByRole('button', { name: 'レビューを終了' }).click();
   await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
+  await verifyMatrixPlaylist({
+    app, main, analysis, route, work, instances: editedDocument.instances,
+  });
   // Real renderer reload discards its listener while the owner document remains
   // unchanged. It must recover the same 240 scenes through the ready handshake.
   await analysis.reload();
