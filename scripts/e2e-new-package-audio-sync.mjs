@@ -123,6 +123,24 @@ async function watchTransportEvents(page) {
   await page.evaluate(() => {
     window.__syncTransportEvents = [];
     window.__syncTimingTrace = [];
+    const records = window.__observedSyntheticClocks = [];
+    window.observeSyntheticAngle = point => {
+      const last = records.at(-1);
+      if (records.length < 160 && (!last || point.at - last.at >= 95 ||
+          point.active !== last.active || point.eligible !== last.eligible)) records.push(point);
+    };
+    const pairs = window.__observedPairs = [];
+    const sample = (event) => {
+      if (pairs.length >= 100) return;
+      const clocks = [...document.querySelectorAll("#video_0 video, #video_1 video")].map(v =>
+        [v.currentTime, v.playbackRate, v.getVideoPlaybackQuality().totalVideoFrames, v.readyState, v.paused]);
+      pairs.push([performance.now(), event, ...clocks]);
+    };
+    for (const event of ["ratechange","pause","play","seeking","seeked","waiting","canplay"])
+      document.addEventListener(event, ({target}) => {
+        if (target instanceof HTMLVideoElement) sample(event + '-' + target.id);
+      }, true);
+    setInterval(() => sample('tick'), 120);
     const trace = (event) => {
       if (window.__syncTimingTrace.length < 50) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
@@ -508,6 +526,8 @@ try {
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
   try {
+    console.log("Observed running control clocks", JSON.stringify(await page.evaluate(() => window.__observedSyntheticClocks)));
+    console.log("Observed actual media pairs", JSON.stringify(await page.evaluate(() => window.__observedPairs)));
     await assertTransport(page, true);
     const trace = await page.evaluate(() => window.__syncTimingTrace);
     assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),

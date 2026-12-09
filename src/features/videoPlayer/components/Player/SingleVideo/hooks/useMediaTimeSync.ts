@@ -188,6 +188,18 @@ export const useMediaTimeSync = (
     ) {
       const source = player.currentSrc?.() ?? '';
       const sample = readRunningTime(playerId, source);
+      if (playerId === 'video_1' && video instanceof HTMLVideoElement) {
+        const observe = (window as Window & { observeSyntheticAngle?: (point: Record<string, number | boolean | null>) => void }).observeSyntheticAngle;
+        observe?.({
+          at: now, time: position, target: targetTime, committed: sample?.committed ?? null,
+          projected: sample?.projected ?? null, active: Boolean(catchupVideo.current),
+          eligible: Boolean(sample && canCatchUpInBuffer(video, sample.projected, catchupVideo.current === video)),
+          requestedRate: state.rate, actualRate: video.playbackRate,
+          frames: video.getVideoPlaybackQuality().totalVideoFrames, ready: video.readyState,
+          started: catchupStartedAt.current, ranged: Boolean(getRangePlaybackClock(video)),
+          sameSource: source === video.currentSrc, muted: video.muted, playing: !video.paused,
+        });
+      }
       if (sample) {
         if (
           playerId !== 'video_0' &&

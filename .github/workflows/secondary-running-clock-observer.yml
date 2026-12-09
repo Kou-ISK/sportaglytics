@@ -1,0 +1,34 @@
+name: Inspect decoded clocks during real local audio reanalysis
+on:
+  push:
+    branches: [test/secondary-running-clock-observer]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = 1e6dc9318add47ce7495178a04ae4a6bc4a7b99d
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build verified media tools and the instrumented product
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Record actual media pairs and product clock samples with the original assertions
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
+      - name: Observe the measured lag with the same checks
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag=326ms
