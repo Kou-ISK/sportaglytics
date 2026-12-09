@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+test "${RUNNER_ENVIRONMENT:?}" = github-hosted
+test "$(uname -m)" = arm64
+D="$RUNNER_TEMP/release-upgrade"
+mkdir "$D" "$D/installed" "$D/replacement" "$D/mount"
+old=SporTagLytics-0.27.0-arm64.dmg
+curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+  "https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/$old" -o "$D/$old"
+printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/$old" | shasum -a 256 -c -
+# Verify the exact image that passed the signed E2E, before copying its app.
+node --input-type=module <<'JS'
+import { readFile } from 'node:fs/promises';
+import { sha256 } from './scripts/macos/capture-fixtures.mjs';
+import { validateSignedDmgReport } from './scripts/macos/signed-dmg-e2e.mjs';
+const version = process.env.RELEASE_VERSION;
+validateSignedDmgReport(JSON.parse(await readFile('dist/mac-verification/final-arm64.json','utf8')), {
+  version, head: process.env.EXPECTED_SHA, sha256: await sha256(`dist/SporTagLytics-${version}-arm64.dmg`)
+});
+JS
+stage() {
+  local image="$1" destination="$2" version="$3"
+  local app="$destination/SporTagLytics.app"
+  hdiutil attach -readonly -nobrowse -mountpoint "$D/mount" "$image" >/dev/null
+  trap 'hdiutil detach "$D/mount" >/dev/null' EXIT
+  ditto "$D/mount/SporTagLytics.app" "$app"
+  hdiutil detach "$D/mount" >/dev/null
+  trap - EXIT
+  test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
+  codesign --verify --deep --strict "$app"
+  xcrun stapler validate "$app"
+  spctl --assess --type execute "$app"
+}
+stage "$D/$old" "$D/installed" 0.27.0
+stage "dist/SporTagLytics-$RELEASE_VERSION-arm64.dmg" "$D/replacement" "$RELEASE_VERSION"
+for tool in ffmpeg ffprobe; do
+  cmp ".cache/media-tools/darwin-arm64/$tool" "$D/replacement/SporTagLytics.app/Contents/Resources/media-tools/$tool"
+done
+node scripts/e2e-synthetic-first-run.mjs --release-upgrade

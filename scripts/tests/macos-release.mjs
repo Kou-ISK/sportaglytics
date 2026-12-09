@@ -759,3 +759,52 @@ test('summary CLI hashes actual candidate bytes and refuses to overwrite its evi
   assert.notEqual(run().status, 0);
   await assert.rejects(readFile(path), /ENOENT/);
 });
+
+test('release dispatch keeps private binaries on the runner and retains the checked publication path', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const steps = workflow.split(/^      - name: /m).slice(1);
+  const step = (name) => {
+    const matches = steps.filter(s => s.startsWith(name + '\n'));
+    assert.equal(matches.length, 1, name);
+    return matches[0];
+  };
+  assert.match(workflow, /on:\n  workflow_dispatch:\n/);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|pull_request_target|workflow_call):/m);
+  assert.match(workflow, /publish:[\s\S]*?default: false/);
+  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.publish && inputs.include_windows/);
+  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish\n        run: exit 1/);
+  assert.match(step('Checkout exact workflow commit'), /ref: \$\{\{ github.sha \}\}/);
+  assert.equal(steps.filter(s => s.includes('actions/upload-artifact')).length, 1);
+  for (const name of ['Preserve verified candidate and evidence', 'Recheck identity before publication',
+    'Create new verified desktop release', 'Checkout Homebrew Tap using its existing token', 'Update Homebrew Tap after publication'])
+    assert.match(step(name), /\n        if: inputs.publish\n/);
+  const sequence = ['Recheck reviewed main and candidate before signing','Package signed and notarized macOS DMGs',
+    'Verify actual apps inside the final DMGs','Exercise the signed arm64 DMG','Upgrade from the pinned public 0.27.0 image on the same runner',
+    'Preserve verified candidate and evidence','Recheck identity before publication','Create new verified desktop release'];
+  const indexes = sequence.map(name => steps.indexOf(step(name)));
+  assert.deepEqual(indexes, [...indexes].sort((a,b) => a-b));
+  assert.match(step(sequence[0]), /node scripts\/macos\/release-guard.mjs/);
+  assert.match(step(sequence[3]), /RELEASE_CAPTURE_INPUTS: reuse/);
+  assert.match(step(sequence[4]), /cmp -s/);
+  assert.match(step(sequence[6]), /shasum -a 256 -c SHA256SUMS.txt/);
+});
+
+test('release capture comparisons reject different fixture bytes and duplicate creation', async () => {
+  const { captureFixtures } = await import('../macos/capture-fixtures.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'release-fixtures-'));
+  try {
+    const directory = join(root, 'frozen');
+    const file = join(root, 'synthetic');
+    const options = { directory, files: [file], generate: () => writeFile(file, 'same') };
+    await captureFixtures({ ...options, mode: 'create' });
+    await assert.rejects(captureFixtures({ ...options, mode: 'create' }), /EEXIST/);
+    await writeFile(file, 'changed at destination');
+    await captureFixtures({ ...options, mode: 'reuse' });
+    assert.equal(await readFile(file,'utf8'), 'same');
+    await writeFile(join(directory, 'synthetic'), 'changed at source');
+    await assert.rejects(captureFixtures({ ...options, mode: 'reuse' }), { name: 'AssertionError' });
+    await assert.rejects(captureFixtures({ ...options, mode: 'external' }));
+  } finally {
+    await rm(root,{ recursive:true, force:true });
+  }
+});
