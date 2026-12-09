@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { isRecentLocalDriftSeek } from '../../../../../../shared/media/localDriftSeek';
 import { useMediaTimeSync } from './useMediaTimeSync';
 import { claimNativePlayback } from '../../../../shared/nativePlayback/playbackAuthority';
 
@@ -369,4 +370,32 @@ it('does not correct a matching painted frame, but an explicit seek invalidates 
   expect(player.seek).toHaveBeenCalledWith(9.944);
   hook.unmount();
   vi.unstubAllGlobals();
+});
+
+it('marks a buffered playing correction but clears it before an explicit seek', () => {
+  const source = 'file:///local-secondary.mp4';
+  const root = document.createElement('div');
+  const video = document.createElement('video');
+  root.append(video);
+  Object.defineProperties(video, {
+    currentSrc: { value: source },
+    currentTime: { value: 4.83 },
+    paused: { value: false },
+    readyState: { value: 4 },
+    buffered: { value: { length: 1, start: () => 0, end: () => 20 } },
+  });
+  const player = fixture();
+  player.advance(4.83);
+  const ref = { current: { ...player.ref.current, el: () => root } };
+  const hook = renderHook(
+    ({ time }) => useMediaTimeSync(ref, true, time, true),
+    { initialProps: { time: 4.83 } },
+  );
+  expect(isRecentLocalDriftSeek(video, source, 4.83)).toBe(false);
+  hook.rerender({ time: 5 });
+  expect(player.seek.mock.calls).toEqual([[5]]);
+  expect(isRecentLocalDriftSeek(video, source, 5)).toBe(true);
+  act(() => window.dispatchEvent(new CustomEvent('video-seek-start')));
+  expect(isRecentLocalDriftSeek(video, source, 5)).toBe(false);
+  hook.unmount();
 });

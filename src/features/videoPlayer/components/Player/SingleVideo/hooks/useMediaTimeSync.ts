@@ -1,5 +1,12 @@
+import {
+  clearLocalDriftSeek,
+  noteLocalDriftSeek,
+} from '../../../../../../shared/media/localDriftSeek';
 import { REVERSE_PAUSE_HANDOFF } from '../../../../../../shared/media/reversePauseHandoff';
-import { isConfirmedDisplayedFrame, issueVideoPresentationSeek } from '../../../../../../shared/media/waitForVideoPresentation';
+import {
+  isConfirmedDisplayedFrame,
+  issueVideoPresentationSeek,
+} from '../../../../../../shared/media/waitForVideoPresentation';
 import {
   htmlPlaybackAllowed,
   playbackAuthorityRevision,
@@ -140,7 +147,14 @@ export const useMediaTimeSync = (
     lastSeekAt.current = now;
     lastRequestedTime.current = state.targetTime;
     const target = Math.max(0, state.targetTime);
-    issueVideoPresentationSeek(video instanceof HTMLVideoElement ? video : null, () => { player.currentTime(target); });
+    const htmlVideo = video instanceof HTMLVideoElement ? video : null;
+    if (htmlVideo) {
+      if (!precise) noteLocalDriftSeek(htmlVideo, target);
+      else clearLocalDriftSeek(htmlVideo);
+    }
+    issueVideoPresentationSeek(htmlVideo, () => {
+      player.currentTime(target);
+    });
   }, [playerRef]);
 
   useEffect(() => {
@@ -183,7 +197,12 @@ export const useMediaTimeSync = (
       signal.addEventListener('abort', release, { once: true });
       unsubscribePause = () => signal.removeEventListener('abort', release);
     };
+    const clearDrift = (): void => {
+      const video = player.el?.()?.querySelector('video');
+      if (video instanceof HTMLVideoElement) clearLocalDriftSeek(video);
+    };
     const requestSeek = (event: Event): void => {
+      clearDrift();
       forgetPause();
       force.current = true;
       const detail: unknown =
@@ -202,6 +221,7 @@ export const useMediaTimeSync = (
         player.seeking() && canFinishPendingLocalSeek(player);
     };
     const loading = (): void => {
+      clearDrift();
       forgetPause();
       pendingReverseTarget.current = null;
       exactReverse.current = false;
@@ -231,6 +251,7 @@ export const useMediaTimeSync = (
     window.addEventListener('video-seek-start', requestSeek);
     sync();
     return () => {
+      clearDrift();
       player.off('loadstart', loading);
       player.off('seeked', settled);
       player.off('loadeddata', loaded);
