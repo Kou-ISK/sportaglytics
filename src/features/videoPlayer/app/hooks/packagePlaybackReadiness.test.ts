@@ -8,7 +8,8 @@ import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
 import {
-  commonDecodedProgress,
+  commonProgressBeforeHold,
+  measureDecodedProgress,
   isPackageMediaBuffering,
 } from './packagePlaybackReadiness';
 
@@ -214,10 +215,11 @@ it('credits only shared local progress on entering a hold, within the elapsed in
   );
   const pair = [angles[0], angles[0]];
   const sync = { isAnalyzed: true, syncOffset: 1 };
-  const progress = () => commonDecodedProgress(pair, sync, 15, 0.4);
+  const progress = () => commonProgressBeforeHold(pair, sync, 15, 0.4);
   expect(progress()).toBeCloseTo(0.2);
-  expect(commonDecodedProgress(angles, undefined, 15, 0.1)).toBe(0.1);
-  expect(commonDecodedProgress(angles, undefined, 2, 0.4)).toBe(0);
+  expect(measureDecodedProgress(pair, sync, 0, 0.4)).toBeUndefined();
+  expect(commonProgressBeforeHold(angles, undefined, 15, 0.1)).toBe(0.1);
+  expect(commonProgressBeforeHold(angles, undefined, 2, 0.4)).toBe(0);
   Object.defineProperty(players[1].video, 'seeking', {
     configurable: true,
     value: true,

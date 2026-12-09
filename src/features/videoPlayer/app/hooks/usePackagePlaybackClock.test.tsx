@@ -4,13 +4,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { usePackagePlaybackClock } from './usePackagePlaybackClock';
 import {
-  commonDecodedProgress,
+  measureDecodedProgress,
+  commonProgressBeforeHold,
   isPackageMediaBuffering,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
 vi.mock('./packagePlaybackReadiness', () => ({
-  commonDecodedProgress: vi.fn(() => 0),
+  measureDecodedProgress: vi.fn(() => undefined),
+  commonProgressBeforeHold: vi.fn(() => 0),
   isPackageMediaBuffering: vi.fn(() => false),
   demandPackagePlaybackRanges: vi.fn(),
 }));
@@ -244,15 +246,15 @@ it('holds the clock through decode waits and seeks without catching up on recove
   });
   expect(setCurrentTime).toHaveBeenLastCalledWith(7000.1);
   // Both decoders advanced before the next animation frame observed buffering.
-  vi.mocked(commonDecodedProgress).mockClear().mockReturnValueOnce(0.2);
+  vi.mocked(commonProgressBeforeHold).mockClear().mockReturnValueOnce(0.2);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(true);
   setCurrentTime.mockClear();
   act(() => {
     frame(5000);
     frame(6000);
   });
-  expect(commonDecodedProgress).toHaveBeenCalledTimes(1);
-  expect(commonDecodedProgress).toHaveBeenCalledWith(
+  expect(commonProgressBeforeHold).toHaveBeenCalledTimes(1);
+  expect(commonProgressBeforeHold).toHaveBeenCalledWith(
     expect.any(Array),
     undefined,
     7000.1,
@@ -380,9 +382,14 @@ it('counts only decoded common progress before the first scheduled frame and ign
     initialProps: params,
   });
   try {
-    vi.mocked(commonDecodedProgress).mockReturnValueOnce(0.41);
+    vi.mocked(measureDecodedProgress)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.41);
+    act(() => { frame(1100); frame(1200); });
+    expect(params.setCurrentTime).not.toHaveBeenCalled();
     act(() => frame(1540));
-    expect(commonDecodedProgress).toHaveBeenCalledWith(
+    expect(measureDecodedProgress).toHaveBeenCalledWith(
       mediaAngles,
       undefined,
       4,
@@ -395,7 +402,7 @@ it('counts only decoded common progress before the first scheduled frame and ign
     expect(params.setCurrentTime).toHaveBeenLastCalledWith(4.51);
     hook.rerender({ ...params, isVideoPlaying: false });
     hook.rerender(params);
-    vi.mocked(commonDecodedProgress).mockClear();
+    vi.mocked(measureDecodedProgress).mockClear();
     params.setCurrentTime.mockClear();
     act(() => {
       window.dispatchEvent(
@@ -403,7 +410,7 @@ it('counts only decoded common progress before the first scheduled frame and ign
       );
       frame(1540);
     });
-    expect(commonDecodedProgress).not.toHaveBeenCalled();
+    expect(measureDecodedProgress).not.toHaveBeenCalled();
     expect(params.setCurrentTime).not.toHaveBeenCalled();
   } finally {
     hook.unmount();

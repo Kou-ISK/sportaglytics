@@ -449,6 +449,25 @@ try {
       }), 540);
     });
   }
+  if (process.argv.includes("--delay-decoder-start")) {
+    // Keep both files ready while the actual play requests are pending.
+    await page.evaluate(() => {
+      const videos = [...document.querySelectorAll("#video_0 video, #video_1 video")];
+      if (videos.length !== 2) throw new Error("Expected a mounted local pair");
+      for (const video of videos) {
+        let starting;
+        video.play = () => {
+          if (!starting) {
+            starting = new Promise((resolve, reject) => setTimeout(() => {
+              delete video.play;
+              video.play().then(resolve, reject);
+            }, 230));
+          }
+          return starting;
+        };
+      }
+    });
+  }
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {
     const a = document.querySelector("#video_0 video");

@@ -65,13 +65,13 @@ export const isPackageMediaBuffering = (
   });
 
 /** Progress every active local decoder has already made within the measured interval. */
-export const commonDecodedProgress = (
+export const measureDecodedProgress = (
   angles: PackageMediaAngle[],
   syncData: VideoSyncData | undefined,
   time: number,
   elapsed: number,
-): number => {
-  if (!angles.length || elapsed <= 0) return 0;
+): number | undefined => {
+  if (!angles.length) return undefined;
   let progress = elapsed;
   for (const [index, angle] of angles.entries()) {
     const active = resolveMediaTime(
@@ -86,17 +86,20 @@ export const commonDecodedProgress = (
       !('sourceKind' in active.clip) ||
       active.clip.sourceKind !== 'local' ||
       !(video instanceof HTMLVideoElement) ||
-      video.seeking ||
-      video.paused ||
       video.ended ||
       video.error ||
-      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
       !video.currentSrc.startsWith('file:') ||
       video.currentSrc !== formatSource(active.clip.source) ||
       !Number.isFinite(video.currentTime) ||
       getRangePlaybackClock(video)
     )
-      return 0;
+      return undefined;
+    if (
+      video.seeking ||
+      video.paused ||
+      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
+    )
+      progress = 0;
     progress = Math.min(
       progress,
       video.currentTime - active.sourceTime,
@@ -105,6 +108,14 @@ export const commonDecodedProgress = (
   }
   return Math.max(0, progress);
 };
+
+/** An unobservable angle cannot contribute progress on entry to a hold. */
+export const commonProgressBeforeHold = (
+  angles: PackageMediaAngle[],
+  syncData: VideoSyncData | undefined,
+  time: number,
+  elapsed: number,
+): number => measureDecodedProgress(angles, syncData, time, elapsed) ?? 0;
 
 /** Paused seeks must request missing ranges without waiting for a playing rAF. */
 export const demandPackagePlaybackRanges = (

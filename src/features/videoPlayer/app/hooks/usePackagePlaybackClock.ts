@@ -20,7 +20,8 @@ import {
 } from '../../../../shared/media/mediaTimeline';
 import {
   isPackageMediaBuffering,
-  commonDecodedProgress,
+  measureDecodedProgress,
+  commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
@@ -238,31 +239,39 @@ export const usePackagePlaybackClock = ({
       // first animation frame. Only adopt progress that every angle decoded.
       const startupProgress =
         firstFrameAt !== undefined &&
-        !buffering &&
         startedAtRevision === seekRevision.current &&
         bounds.current.livePlaybackEnd === undefined &&
-        media.current.mediaAngles.length > 1
-          ? commonDecodedProgress(
+        media.current.mediaAngles.length > 1 &&
+        media.current.mediaAngles.every(
+          (angle) =>
+            angle.clips.length === 1 &&
+            angle.playbackFormat !== 'fragmented-mp4',
+        )
+          ? measureDecodedProgress(
               media.current.mediaAngles,
               media.current.syncData,
               clock.current,
-              (Math.max(0, timestamp - firstFrameAt) / 1000) * videoPlayBackRate,
+              (Math.max(0, timestamp - firstFrameAt) / 1000) *
+                videoPlayBackRate,
             )
-          : 0;
-      firstFrameAt = undefined;
+          : undefined;
+      // Ready data can precede a resolved play(). Keep the real transports
+      // free to start, without moving the common clock ahead of both decoders.
+      const waitingForStart = startupProgress === 0;
+      if (!waitingForStart) firstFrameAt = undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
         bounds.current.livePlaybackEnd === undefined
-          ? commonDecodedProgress(
+          ? commonProgressBeforeHold(
               media.current.mediaAngles,
               media.current.syncData,
               clock.current,
               elapsed,
             )
-          : buffering
+          : buffering || waitingForStart
             ? 0
-            : Math.max(elapsed, startupProgress);
+            : Math.max(elapsed, startupProgress ?? 0);
       if ((previous !== undefined && !buffering) || progress > 0) {
         const { livePlaybackEnd, timelineEnd, durationsKnown } = bounds.current;
         const next = Math.min(86400, clock.current + progress);
@@ -282,10 +291,12 @@ export const usePackagePlaybackClock = ({
       // Discard the waiting interval. Catching up to wall time would immediately
       // seek past the decoded frame and start another expensive decode.
       lastRunningFrame.current =
-        !buffering && (previous !== undefined || startupProgress > 0)
+        !buffering &&
+        !waitingForStart &&
+        (previous !== undefined || (startupProgress ?? 0) > 0)
           ? { at: timestamp, rate: videoPlayBackRate }
           : null;
-      previous = buffering ? undefined : timestamp;
+      previous = buffering || waitingForStart ? undefined : timestamp;
       frame = requestAnimationFrame(advance);
     };
     frame = requestAnimationFrame(advance);
