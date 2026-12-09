@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Pin both product trees and observer
         run: |
-          test "$(git rev-parse HEAD^)" = 6698ecd8e31fb3249acd821e4319cf311e154cb3
-          test "$(git rev-parse HEAD^^)" = e7a7bf792a0c8c88fcf9853937c001cc047bf116
-          diff -u <(printf '%s\n' .github/workflows/local-angle-mixed-comparison.yml scripts/observe-local-startup.mjs) <(git diff --name-only HEAD^ HEAD)
+          git merge-base --is-ancestor 6698ecd8e31fb3249acd821e4319cf311e154cb3 HEAD
+          test "$(git rev-parse 6698ecd8^)" = e7a7bf792a0c8c88fcf9853937c001cc047bf116
+          diff -u <(printf '%s\n' .github/workflows/local-angle-mixed-comparison.yml scripts/observe-local-startup.mjs) <(git diff --name-only 6698ecd8 HEAD)
           cp scripts/observe-local-startup.mjs "$RUNNER_TEMP/observe.mjs"
           git checkout --detach e7a7bf792a0c8c88fcf9853937c001cc047bf116
       - uses: actions/setup-node@v4
@@ -38,10 +38,12 @@ jobs:
         run: |
           git checkout --detach 6698ecd8e31fb3249acd821e4319cf311e154cb3
           test "$(git rev-parse HEAD^{tree})" = a40b88926599496d68f1785316e4824a055e9c68
-          pnpm run build
+          pnpm run e2e:prepare
+          test -s build/electron/src/main.js
       - name: Require measured-skew acceptance on the fixed product
         if: "!cancelled()"
         run: node "$RUNNER_TEMP/observe.mjs" after
       - name: Require the unmodified mixed-delay regression
+        timeout-minutes: 4
         if: "!cancelled()"
         run: node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start

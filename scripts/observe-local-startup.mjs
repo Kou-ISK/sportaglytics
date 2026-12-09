@@ -36,12 +36,10 @@ replaceOnce('  await timeline.keyboard.press("Space");',`  await page.evaluate((
     }});
   });
   await timeline.keyboard.press("Space");`);
-replaceOnce('  const reopened = await analyze(app, page);',`  try {
-    await page.waitForFunction(()=>Number.isFinite(window.__observedSkew));
+replaceOnce('  const reopened = await analyze(app, page);',`  await page.waitForFunction(()=>Number.isFinite(window.__observedSkew));
     const skew=await page.evaluate(()=>window.__observedSkew);
     console.log('Observed start skew',skew);
     if(skew<0.386) throw Error('Insufficient start skew');
-  } finally {}
   let reopened;
   try { reopened=await analyze(app,page); }
   finally { console.log('Observed secondary running seek deltas', JSON.stringify(await page.evaluate(()=>window.__startupWrites))); }`);
