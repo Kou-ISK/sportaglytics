@@ -1,8 +1,19 @@
-import type { CodeWindowButton, CodeWindowLayout } from '../../../types/settings/coreTypes';
-import { describeScriptBlock, resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../types/settings/coreTypes';
+import {
+  describeScriptBlock,
+  resolveScriptedLayout,
+} from '../components/Controls/domain/scriptedLayout';
 
 type Preview =
-  | { ok: true; layout: CodeWindowLayout; recordingName: string }
+  | {
+      ok: true;
+      layout: CodeWindowLayout;
+      recordingName: string;
+      labelValue?: string;
+    }
   | { ok: false; reason: string };
 
 /** Explicit opt-in: create a distinct local recording tool. Never convert the
@@ -11,10 +22,16 @@ export function previewLocalRecordingCopy(
   layout: CodeWindowLayout,
   sourceId: string,
   newId: string,
+  target: 'action' | 'label' = 'action',
 ): Preview {
   const source = layout.buttons.find((b) => b.id === sourceId);
   if (!layout.nativeDraft || source?.type !== 'native' || !source.nativeOrigin)
     return { ok: false, reason: '取り込んだボタンを選んでください。' };
+  if (target === 'label' && source.nativeOrigin.role !== 'label')
+    return { ok: false, reason: 'Sportscodeのラベルボタンを選んでください。' };
+  const sourceGroup = source.nativeOrigin.secondaryName;
+  if (target === 'label' && !sourceGroup?.trim())
+    return { ok: false, reason: '元ファイルにラベルグループ名がありません。' };
   if (!source.name.trim())
     return { ok: false, reason: '先に元ボタンの名前を入力してください。' };
   if (!newId || layout.buttons.some((b) => b.id === newId))
@@ -24,17 +41,27 @@ export function previewLocalRecordingCopy(
   if (layout.buttons.length >= 2048)
     return { ok: false, reason: 'ボタン数の上限（2,048個）に達しています。' };
   // A separate, reachable position; never obscure or move the imported buttons.
-  const y = layout.buttons.reduce((bottom, b) => Math.max(bottom, b.y + b.height), 0) + 8;
-  if (![layout.canvasWidth, layout.canvasHeight, y + 40].every(
-    (n) => Number.isFinite(n) && n >= 0 && n <= 65536,
-  ))
+  const y =
+    layout.buttons.reduce((bottom, b) => Math.max(bottom, b.y + b.height), 0) +
+    8;
+  if (
+    ![layout.canvasWidth, layout.canvasHeight, y + 40].every(
+      (n) => Number.isFinite(n) && n >= 0 && n <= 65536,
+    )
+  )
     return { ok: false, reason: 'キャンバスの範囲内に追加できません。' };
   const button: CodeWindowButton = {
     id: newId,
-    type: 'action',
-    name: source.name,
-    x: 8, y, width: 144, height: 32,
-    ...(source.scriptSource?.trim() ? { scriptSource: source.scriptSource } : {}),
+    type: target,
+    name: target === 'label' ? (sourceGroup ?? '') : source.name,
+    ...(target === 'label' ? { labelValue: source.name } : {}),
+    x: 8,
+    y,
+    width: 144,
+    height: 32,
+    ...(source.scriptSource?.trim()
+      ? { scriptSource: source.scriptSource }
+      : {}),
   };
   const next = {
     ...layout,
@@ -46,7 +73,13 @@ export function previewLocalRecordingCopy(
   if (projection.unavailable.has(newId))
     return { ok: false, reason: describeScriptBlock(projection, newId) };
   const projected = projection.layout?.buttons.find((b) => b.id === newId);
-  if (!projected?.name.trim())
-    return { ok: false, reason: '録画名が空です。' };
-  return { ok: true, layout: next, recordingName: projected.name };
+  if (!projected?.name.trim()) return { ok: false, reason: '録画名が空です。' };
+  if (target === 'label' && !projected.labelValue?.trim())
+    return { ok: false, reason: 'ラベル値が空です。' };
+  return {
+    ok: true,
+    layout: next,
+    recordingName: projected.name,
+    ...(target === 'label' ? { labelValue: projected.labelValue } : {}),
+  };
 }

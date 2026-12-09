@@ -140,6 +140,7 @@ jobs:
           pnpm run test:native-runtime
 
       - name: Run Electron E2E
+        timeout-minutes: 40
         env:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
         run: |

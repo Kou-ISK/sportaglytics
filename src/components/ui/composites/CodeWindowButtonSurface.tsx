@@ -63,6 +63,9 @@ export const CodeWindowButtonSurface = ({
   const showHotkey = Boolean(
     button.type !== 'native' && button.hotkey && button.showHotkey,
   );
+  // Only an explicit imported Wrap Text setting changes the existing behavior.
+  const overflowingNativeTitle =
+    native?.wrapText === false && native?.showTitle !== false;
   const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
@@ -126,7 +129,9 @@ export const CodeWindowButtonSurface = ({
         transition: isDragging
           ? 'none'
           : 'background-color 0.15s, box-shadow 0.15s, transform 0.15s',
-        overflow: 'hidden',
+        ...(overflowingNativeTitle
+          ? { overflowX: 'visible', overflowY: 'clip' }
+          : { overflow: 'hidden' }),
         userSelect: 'none',
         opacity: isDragging
           ? 0.8
@@ -188,15 +193,18 @@ export const CodeWindowButtonSurface = ({
       {native?.showTitle !== false && (
         <Box
           component="span"
+          data-code-window-title
           sx={{
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            ...(overflowingNativeTitle
+              ? { flex: '0 0 auto', pointerEvents: 'none' }
+              : { overflow: 'hidden', textOverflow: 'ellipsis' }),
             whiteSpace: native?.wrapText ? 'pre-wrap' : 'nowrap',
             overflowWrap: native?.wrapText ? 'anywhere' : undefined,
             textDecoration: native?.name?.underline ? 'underline' : undefined,
             minWidth: 0,
             ...(showHotkey && { lineHeight: 1.15 }),
-            ...(scriptOutput !== undefined && { maxWidth: '50%' }),
+            ...(scriptOutput !== undefined &&
+              !overflowingNativeTitle && { maxWidth: '50%' }),
           }}
         >
           {displayText}

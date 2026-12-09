@@ -46,7 +46,10 @@ export const resolveCodeWindowNames = (
         // or an inert imported script as a safe dependency.
         if (
           scriptSource?.trim() &&
-          (!program?.ok || program.value.some((s) => s.kind === 'rename'))
+          (!program?.ok ||
+            program.value.some(
+              (s) => s.kind === 'rename' || s.kind === 'renameGroup',
+            ))
         )
           unstableNames.add(scriptIdentifier);
       }

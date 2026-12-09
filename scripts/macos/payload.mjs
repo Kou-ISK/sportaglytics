@@ -23,6 +23,23 @@ import {
   BUILD_REVISION,
 } from '../native-playback/recipe.mjs';
 
+// Exact compiled runtime closure for the file-backed Sportscode worker.
+const inspectorWorkerFiles = [
+  'build/electron/src/sportscodeWindow/authoringSnapshot.js',
+  'build/electron/src/sportscodeWindow/binaryPropertyList.js',
+  'build/electron/src/sportscodeWindow/inspection.js',
+  'build/electron/src/sportscodeWindow/inspectionWorker.js',
+  'build/electron/src/sportscodeWindow/nativeAppearance.js',
+  'build/electron/src/sportscodeWindow/nativeArchive.js',
+  'build/electron/src/sportscodeWindow/nativeBitmap.js',
+  'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
+  'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/textProgram.js',
+  'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeBitmap.js',
+];
+const unpackedPrefix = 'app.asar.unpacked/';
+
 export async function verifyMacPayload({ project, app, arch, signed = false }) {
   if (!['arm64', 'x64'].includes(arch)) throw Error('Invalid target');
   const resources = join(app, 'Contents/Resources');
@@ -48,7 +65,7 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
     for (const entry of await readdir(join(root, prefix), {
       withFileTypes: true,
     })) {
-      const name = join(prefix, entry.name);
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) result.push(...(await filesUnder(root, name)));
       else if (entry.isFile()) result.push(name);
       else throw Error(`Unexpected nonregular source/resource: ${name}`);
@@ -103,6 +120,23 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
   entries.sort((a, b) => a.path.localeCompare(b.path, 'en'));
 
   const resourceFiles = await filesUnder(resources);
+  const unpackedEntries = entries
+    .filter((entry) => entry.type === 'file' && entry.unpacked)
+    .map((entry) => entry.path);
+  const unpackedResources = resourceFiles
+    .filter((name) => name.startsWith(unpackedPrefix))
+    .map((name) => name.slice(unpackedPrefix.length));
+  const exactUnpackedFiles = (names) =>
+    names.length === inspectorWorkerFiles.length &&
+    inspectorWorkerFiles.every((name) => names.includes(name));
+  if (
+    !exactUnpackedFiles(unpackedEntries) ||
+    !exactUnpackedFiles(unpackedResources)
+  )
+    throw Error('Unexpected ASAR unpacked resource set');
+  const verifiedUnpackedResources = new Set(
+    inspectorWorkerFiles.map((name) => unpackedPrefix + name),
+  );
   const nativeResources = resourceFiles.filter((name) =>
     name.startsWith('native-playback/'),
   );
@@ -191,6 +225,7 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
       'stad.icns',
     ].includes(name) ||
     nativeAllowed.has(name) ||
+    verifiedUnpackedResources.has(name) ||
     /^(?:licenses|media-tools|llama|[^/]+\.lproj)\//.test(name);
   if (resourceFiles.some((name) => !allowedResource(name)))
     throw Error('Unexpected packaged resource');

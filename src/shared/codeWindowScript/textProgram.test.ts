@@ -115,3 +115,23 @@ describe('bounded Code Window text script', () => {
     ).toMatchObject({ ok: false, issue: { code: 'limit' } });
   });
 });
+
+it('keeps authored label values and group names as distinct effects', () => {
+  expect(
+    run('RENAME "Value"\nRENAME GROUP #"x"', [
+      { identifier: 'x', name: 'Group' },
+    ]),
+  ).toEqual({
+    ok: true,
+    value: { rename: 'Value', renameGroup: 'Group' },
+  });
+  expect(
+    run(
+      'RENAME GROUP "Group"\nif (button #\'x\' state = 1, RENAME "Value")',
+      [],
+    ),
+  ).toMatchObject({
+    ok: false,
+    issue: { line: 2, code: 'unsupported' },
+  });
+});
