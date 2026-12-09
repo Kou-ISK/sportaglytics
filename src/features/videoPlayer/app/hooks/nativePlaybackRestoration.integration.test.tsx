@@ -14,7 +14,8 @@ import type {
   NativePlaybackSnapshot,
 } from '../../../../types/ipc/nativePlayback';
 
-vi.mock('./packagePlaybackReadiness', () => ({
+vi.mock('./packagePlaybackReadiness', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./packagePlaybackReadiness')>(),
   isPackageMediaBuffering: vi.fn(() => false),
   demandPackagePlaybackRanges: vi.fn(),
 }));

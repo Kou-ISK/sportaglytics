@@ -19,7 +19,8 @@ import {
 } from '../../shared/nativePlayback/playbackAuthority';
 import { useVideoTimeController } from './useVideoTimeController';
 import { usePackagePlaybackClock } from './usePackagePlaybackClock';
-vi.mock('./packagePlaybackReadiness', () => ({
+vi.mock('./packagePlaybackReadiness', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./packagePlaybackReadiness')>(),
   isPackageMediaBuffering: vi.fn(() => false),
   demandPackagePlaybackRanges: vi.fn(),
 }));
