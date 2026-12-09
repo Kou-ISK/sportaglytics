@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -98,6 +99,31 @@ const waitForTimeline = async () => {
   throw new Error('The native Timeline window did not open');
 };
 let app;
+const quitFixture = async () => {
+  const current = app;
+  app = undefined;
+  if (!current) return;
+  const child = current.process();
+  let timer;
+  try {
+    const exited = child.exitCode === null && child.signalCode === null
+      ? once(child, 'exit')
+      : Promise.resolve();
+    await Promise.race([
+      Promise.all([exited, current.close()]),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Sportscode fixture did not quit normally')), 20000);
+      }),
+    ]);
+    assert.equal(child.signalCode, null, 'Sportscode fixture must not crash on quit');
+    assert.equal(child.exitCode, 0, 'Sportscode fixture must exit successfully');
+  } catch (error) {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 try {
   app = await electron.launch({
     ...getElectronLaunchOptions(path.join(root, 'profile')),
@@ -291,10 +317,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await screenshot(main, 'created');
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
+  await quitFixture();
   // Simulate the original drive going offline, using only this synthetic fixture.
   const offline = path.join(root, 'Disconnected source');
   await fs.rename(sources, offline);
@@ -393,11 +416,7 @@ try {
   ]);
   const profile = path.join(root, 'legacy-profile');
   const legacyTarget = path.join(destination, 'Legacy.stpkg');
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
-  app = undefined;
+  await quitFixture();
   app = await electron.launch({
     ...getElectronLaunchOptions(profile),
     timeout: 60000,
@@ -481,11 +500,7 @@ try {
       },
     ],
   });
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
-  app = undefined;
+  await quitFixture();
   app = await electron.launch({
     ...getElectronLaunchOptions(profile, [legacyTarget]),
     timeout: 60000,
@@ -543,11 +558,7 @@ try {
   console.log(
     'Sportscode TLCodes: rejected mismatched movie, copied exact rows/notes/times, reopened with decoded playback and unchanged originals',
   );
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
-  app = undefined;
+  await quitFixture();
   for (const missingMedia of [false, true]) {
     const name = missingMedia ? 'Disconnected' : 'Standalone';
     const nativeProfile = path.join(root, name + '-profile');
@@ -642,11 +653,11 @@ try {
         labels: [{ group: 'Outcome', name: 'Won' }],
       },
     ]);
-    await app.evaluate(({ BrowserWindow }) => {
-      for (const window of BrowserWindow.getAllWindows()) window.destroy();
-    });
-    await app.close();
-    app = undefined;
+    await standaloneMain.waitForFunction(
+      () => document.querySelector('#video_0 video')?.videoWidth > 0,
+    );
+    await (await waitForTimeline()).getByRole('button', {name:'Lineout 行', exact:true}).waitFor();
+    await quitFixture();
     app = await electron.launch(
       getElectronLaunchOptions(nativeProfile, [standaloneTarget]),
     );
@@ -659,21 +670,16 @@ try {
       .waitFor();
     assert.equal(await fs.readFile(sourceFile, 'utf8'), source);
     assert.deepEqual(await fs.readFile(matching), originalVideo);
-    await app.close();
-    app = undefined;
+    await quitFixture();
     console.log(
       name +
         ': explicit media selection, exact data, cold reopen and unchanged sources passed.',
     );
   }
 } finally {
-  if (app) {
-    await app
-      .evaluate(({ BrowserWindow }) => {
-        for (const window of BrowserWindow.getAllWindows()) window.destroy();
-      })
-      .catch(() => {});
-    await app.close().catch(() => {});
+  try {
+    await quitFixture();
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
   }
-  await fs.rm(root, { recursive: true, force: true });
 }
