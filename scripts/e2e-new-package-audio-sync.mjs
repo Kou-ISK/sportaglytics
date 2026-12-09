@@ -121,10 +121,40 @@ async function createFromWizard(app, page) {
 async function watchTransportEvents(page) {
   await page.evaluate(() => {
     window.__syncTransportEvents = [];
-    for (const event of ["play", "pause"]) {
+    window.__syncTimingTrace = [];
+    const trace = (event) => {
+      if (window.__syncTimingTrace.length < 50) {
+        window.__syncTimingTrace.push({ at: performance.now(), ...event });
+      }
+    };
+    const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+    if (originalTime?.configurable && originalTime.set && originalTime.get) {
+      Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+        ...originalTime,
+        set(next) {
+          if (this instanceof HTMLVideoElement) trace({
+            kind: "setter",
+            video: this.id,
+            before: originalTime.get.call(this),
+            next,
+            paused: this.paused,
+            ready: this.readyState,
+            stack: new Error().stack?.split("\n").slice(2, 12),
+          });
+          return originalTime.set.call(this, next);
+        },
+      });
+    }
+    window.addEventListener("video-seek-start", ({ detail }) =>
+      trace({ kind: "user-seek-event", time: detail?.time })
+    );
+    for (const event of ["play", "pause", "seeking"]) {
       document.addEventListener(event, ({ target }) => {
-        if (target instanceof HTMLVideoElement)
+        if (target instanceof HTMLVideoElement) {
           window.__syncTransportEvents.push(event);
+          trace({ kind: event, video: target.id, time: target.currentTime,
+            paused: target.paused, ready: target.readyState });
+        }
       }, true);
     }
   });
@@ -396,9 +426,42 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
   }, undefined, { timeout: 15000 });
+  const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
   const reopened = await analyze(app, page);
-  await assertTransport(page, true);
+  assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
+  await page.waitForFunction(start => {
+    const a = document.querySelector("#video_0 video");
+    const b = document.querySelector("#video_1 video");
+    return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
+  }, playingAt, { timeout: 10000 });
+  try {
+    await assertTransport(page, true);
+    const trace = await page.evaluate(() => window.__syncTimingTrace);
+    assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),
+      "unchanged alignment must not request a global seek");
+    const seekWrites = trace.filter(({ kind }) => kind === "setter");
+    // The display clock can correct a lagging secondary angle even during
+    // ordinary playback. On macOS that is a forward step of just over 150 ms
+    // without a transport change. It is not evidence of a global reseek.
+    const normalCorrection = ({ video, before, next, paused, ready }) =>
+      video.startsWith("video_1_") &&
+      !paused && ready >= 2 &&
+      next - before >= 0.149 && next - before <= 0.30;
+    assert.ok(seekWrites.every(normalCorrection),
+      "unchanged alignment must not reposition the master or force a secondary seek");
+    const seekEvents = trace.filter(({ kind }) => kind === "seeking");
+    assert.ok(seekEvents.every(({ video, time }) => seekWrites.some(
+      write => write.video === video && Math.abs(write.next - time) < 0.01,
+    )), "all decoder seeks must be attributable to observed drift correction");
+    console.log("Audio reanalysis: no transport interruption or global seek;",
+      seekWrites.length, "bounded secondary drift corrections");
+  } catch (error) {
+    console.error("Reanalysis timeline trace:", JSON.stringify(
+      await page.evaluate(() => window.__syncTimingTrace)
+    ));
+    throw error;
+  }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   console.log(

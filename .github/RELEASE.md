@@ -12,7 +12,7 @@
 | 互換性を保つ新機能、または対応する取り込み形式の追加 | マイナーを1つ進め、パッチを0にする | 0.18.0 |
 | 互換性を壊す変更がどうしても必要 | 0.xの間はマイナーを進める。互換維持を先に検討し、破壊的変更、影響する版・文書、移行・バックアップ・旧版へ戻す条件をリリースノートに明記する | 0.18.0（互換性の注意を明記） |
 
-修正と新機能が混在する場合は最も影響が大きい変更で決めます。直前の公開版からの全変更を見て分類し、リリースPRに基準版、変更の分類、文書・入出力への影響、移行と検証結果を書きます。番号の例は予約ではありません。タグや成果物が既にある番号は、未公開候補であっても使い回しません。公開済みタグ、DMG、ハッシュを差し替えず、失敗候補の修正には未使用の上位版を使います。文書の更新のみでは番号を上げず、タグや配布を作らないことができます。
+修正と新機能が混在する場合は最も影響が大きい変更で決めます。直前の公開版からの全変更を見て分類し、リリースPRに基準版、変更の分類、文書・入出力への影響、移行と検証結果を書きます。番号の例は予約ではありません。正式タグが既にある番号は、未公開候補であっても使い回しません。候補は正式タグではなく、別の `vX.Y.Z-rc.N` タグで識別します。公開済みタグ、DMG、ハッシュを差し替えず、失敗候補の修正には未使用の上位版を使います。文書の更新のみでは番号を上げず、タグや配布を作らないことができます。
 
 アプリの版番号、[自製文書のスキーマ](../docs/package-compatibility.md)、Sportscode取り込み対応範囲は独立です。取り込める入力を増やすことやアプリのファイル名が変わることだけで、自製文書のスキーマを進めません。製品の版はタグ・`package.json`・配布物・Homebrew Caskで一致させます。既存の署名・公証・検証・公開手順は変更しません。
 
@@ -343,20 +343,21 @@ Mac source bundleは2 targetのmanifestとFFmpeg / FreeType / HarfBuzzの固定s
 tag pushやmain pushでは起動しません。**GitHub Actionsの明示的なworkflow_dispatchだけ**を使います。実行前に、そのversionのReleaseがまだなく、同じworkflowが進行中でないことを確認します。
 
 1. 準備PRとmain向けPRをレビューし、必要なCIを通して統合します。通常は`develop`→`main`、限定release branchを使う場合は、対象版に対して承認された例外の範囲に従います。
-2. `main`の40文字SHAと`package.json`のversionを確認し、そのcommitへ`v<version>` tagを作成します。tag作成だけでは署名・Apple送信・公開を開始しません。
+2. `main`の40文字SHAと`package.json`のversionを確認します。正式タグがまだない状態で、そのcommitへ未使用の `v<version>-rc.1` タグを作成します。修正した候補は既存タグを動かさず `-rc.2` などに進めます。正式タグはこの時点で作りません。タグ作成だけでは署名・Apple送信・公開を開始しません。
 3. [Release desktop](https://github.com/Kou-ISK/sportaglytics/actions/workflows/release.yml) → **Run workflow** → branch **main**を選びます。
-4. `version`に対象版（今回の候補は`0.17.33`）、`expected_sha`に最終レビュー済みmainの40文字SHAを入力し、`include_windows=false`を指定します。現在の作業branchのSHAを入力しません。
-5. `publish=false`（既定）は署名・公証・最終DMG検証まで行い、Actions artifactとして90日間保存します。GitHub ReleaseとHomebrewは更新しません。**これは未署名dry-runではなく、Appleへのアプリ送信を含みます。**
-6. 最終公開が承認された実行は`publish=true`を指定します。同じ品質・署名・公証・DMG検証を再実行し、その実行で検査したbytesだけを公開します。先行runのartifactを無検査で流用しません。
+4. `version`には正式版で予定する番号、`candidate_tag`には今回の候補タグ、`expected_sha`にはレビュー済みmainの40文字SHAを入力します。macOSのみの公開では `include_windows=false` を指定します。
+5. `publish=false`（既定）は署名・公証・最終DMG検証まで行い、Actions artifactとして90日間保存します。候補タグはソースの識別子です。非公開DMG内の版は移行検証のため正式版予定番号のままです。GitHub ReleaseとHomebrewは更新しません。**これは未署名dry-runではなく、Appleへのアプリ送信を含みます。**
+6. 署名版を使う隔離更新を含めて合格した後にだけ、同じmain・候補タグのcommitへ正式タグ `v<version>` を作り、同じ `candidate_tag` を指定して `publish=true` を実行します。同じ品質・署名・公証・DMG検証を再実行し、その実行で検査したbytesだけを公開します。先行runのartifactを無検査で流用しません。
 
-CLIでも同じ入力を使います。`REVIEWED_MAIN_SHA` にレビュー済み main の40文字SHAを設定してから実行してください。
+CLIでも同じ入力を使います。`RELEASE_VERSION`、`CANDIDATE_TAG`、`REVIEWED_MAIN_SHA` に対象版、その候補タグ、レビュー済み main の40文字SHAを設定します。
 
 ```bash
 gh workflow run release.yml --ref main \
-  -f version=0.17.33 -f expected_sha="$REVIEWED_MAIN_SHA" -F include_windows=false -F publish=false
+  -f version="$RELEASE_VERSION" -f candidate_tag="$CANDIDATE_TAG" \
+  -f expected_sha="$REVIEWED_MAIN_SHA" -F include_windows=false -F publish=false
 ```
 
-workflowは入力version、package version、tag commit、checkout、workflow commit、現在のorigin/mainを照合します。省略・食い違い・既存Release・API読み取り失敗は停止条件です。公開直前にも再確認します。並行runは直列化し、実行中の署名・公証を新しいdispatchでcancelしません。
+workflowは入力version、package version、候補タグと公開時の正式タグ、checkout、workflow commit、現在のorigin/mainを照合します。省略・食い違い・既存Release・API読み取り失敗は停止条件です。公開直前にも再確認します。並行runは直列化し、実行中の署名・公証を新しいdispatchでcancelしません。
 
 ## 既存認証の利用
 

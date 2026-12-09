@@ -159,10 +159,29 @@ export const useAutoAudioResync = ({
         isAnalyzed: true,
         confidenceScore: result.confidence,
       };
-      ownWrite.current = newSyncData;
-      setSyncData(newSyncData);
-      notifyInfo('音声同期完了');
-      await forceUpdateVideoPlayers(newSyncData, isCurrent);
+      // A confirmed placement is not a new instruction to move either decoder.
+      const samePlacement =
+        syncData?.isAnalyzed === true &&
+        newSyncData.angleOffsets?.every(
+          (next, index) =>
+            next ===
+            (index === 0
+              ? 0
+              : (syncData.angleOffsets?.[index] ?? syncData.syncOffset)),
+        );
+      const nextSyncData =
+        samePlacement && syncData
+          ? syncData.confidenceScore === result.confidence
+            ? syncData
+            : { ...syncData, confidenceScore: result.confidence }
+          : newSyncData;
+      if (nextSyncData !== syncData) {
+        ownWrite.current = nextSyncData;
+        setSyncData(nextSyncData);
+      }
+      if (!samePlacement)
+        await forceUpdateVideoPlayers(nextSyncData, isCurrent);
+      if (isCurrent()) notifyInfo('音声同期完了');
     } catch (error) {
       if (!isCurrent()) return;
       console.error('音声同期エラー:', error);

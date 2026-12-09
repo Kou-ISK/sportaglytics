@@ -61,7 +61,7 @@ export const inspectExportText = async (
         measure,
       );
       results.push({
-        title: `${payloads.length > 1 ? `アングル${angleIndex + 1} — ` : ''}${index + 1}. ${clip.actionName}`,
+        title: `${payloads.length > 1 ? `アングル${angleIndex + 1} — ` : ''}${index + 1}. ${clip.overlayActionName ?? clip.actionName}`,
         width,
         height,
         layout,

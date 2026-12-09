@@ -24,7 +24,7 @@ export const formatOverlayLines = (
   const lines: OverlayLine[] = [];
   const title = [
     overlay.showActionIndex ? `#${clip.actionIndex ?? 1}` : '',
-    overlay.showActionName ? clip.actionName : '',
+    overlay.showActionName ? (clip.overlayActionName ?? clip.actionName) : '',
   ]
     .filter(Boolean)
     .join(' ');
