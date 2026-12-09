@@ -1,0 +1,61 @@
+name: Check release diagnostics without signing credentials
+on:
+  push:
+    branches: [test/private-release-preflight]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select pinned code under review
+        run: |
+          test "$(git rev-parse HEAD^)" = c3479c7746ccc73c5ab72fe2f50c72d3f8187ca8
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/private-release-preflight.yml
+          git checkout --detach c3479c7746ccc73c5ab72fe2f50c72d3f8187ca8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build reviewed source and verified tools
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+          pnpm run native:build
+          pnpm run llama:prepare:mac
+      - name: Prepare the same input through the actual source capture gate
+        run: RELEASE_CAPTURE_INPUTS=create node scripts/e2e-live-capture.mjs > "$RUNNER_TEMP/source.log" 2>&1
+      - name: Exercise the proposed unsigned package control
+        run: RELEASE_VERSION=0.30.0 bash scripts/macos/private-capture-control.sh
+      - name: Exercise upgrade harness with two copies of the genuine public baseline
+        if: "!cancelled()"
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/release-upgrade"
+          mkdir "$D" "$D/installed" "$D/replacement" "$D/mount" "$RUNNER_TEMP/Finder.SCVideo"
+          touch "$RUNNER_TEMP/Finder.CWcode2SC"
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$D/before"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/SporTagLytics-0.27.0-arm64.dmg -o "$D/public.dmg"
+          printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/public.dmg" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount" "$D/public.dmg" >/dev/null
+          trap 'hdiutil detach "$D/mount" >/dev/null' EXIT
+          for dir in installed replacement; do
+            ditto "$D/mount/SporTagLytics.app" "$D/$dir/SporTagLytics.app"
+            codesign --verify --deep --strict "$D/$dir/SporTagLytics.app"
+            xcrun stapler validate "$D/$dir/SporTagLytics.app"
+            spctl --assess --type execute "$D/$dir/SporTagLytics.app"
+          done
+          hdiutil detach "$D/mount" >/dev/null
+          trap - EXIT
+          RELEASE_VERSION=0.27.0 node scripts/e2e-synthetic-first-run.mjs --release-upgrade
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$D/after"
+          cmp -s "$D/before" "$D/after"
