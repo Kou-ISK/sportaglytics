@@ -1,4 +1,4 @@
-import { isRecentLocalDriftSeek } from '../../../../shared/media/localDriftSeek';
+import { hasSettledLocalDriftSeek, isRecentLocalDriftSeek } from '../../../../shared/media/localDriftSeek';
 import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import type { VideoSyncData } from '../../../../types/video/sync';
@@ -63,6 +63,33 @@ export const isPackageMediaBuffering = (
       )
     );
   });
+
+/** Only a positively identified running and decoded local pair can release a stale hold. */
+export function localAnglesReadyAtHold(
+  angles: PackageMediaAngle[],
+  sync: VideoSyncData | undefined,
+  time: number,
+): boolean {
+  let settledCorrection = false;
+  const allReady = angles.length > 1 && angles.every((angle, index) => {
+    if (angle.playbackFormat === 'fragmented-mp4' || angle.clips.length !== 1 ||
+        angle.clips[0].sourceKind !== 'local') return false;
+    const active = resolveMediaTime({ clips: angle.clips, offsetSeconds: getAngleOffset(sync, index) }, time);
+    const video = getVideoJsPlayer(`video_${index}`)?.el?.()?.querySelector('video');
+    if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.ended ||
+        video.seeking || video.error || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+        !video.currentSrc.startsWith('file:') || video.currentSrc !== formatSource(active.clip.source) ||
+        getRangePlaybackClock(video)) return false;
+    if (index > 0 && hasSettledLocalDriftSeek(video, video.currentSrc, active.sourceTime))
+      settledCorrection = true;
+    for (let i = 0; i < video.buffered.length; i++) {
+      if (video.buffered.start(i) <= Math.min(video.currentTime, active.sourceTime) &&
+          video.buffered.end(i) > Math.max(video.currentTime, active.sourceTime)) return true;
+    }
+    return false;
+  });
+  return allReady && settledCorrection;
+}
 
 /** Read actual local decoder progress within a single measured clock interval. */
 export const measureDecodedProgress = (

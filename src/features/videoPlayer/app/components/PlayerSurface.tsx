@@ -1,6 +1,6 @@
 import type { VideoViewMode } from '../../../../shared/media/angleView';
 import React from 'react';
-import { RunningPackageTime } from '../../shared/runningPackageTime';
+import { ConfirmPackageHold, RunningPackageTime } from '../../shared/runningPackageTime';
 import { Box } from '@mui/material';
 import { VideoPlayer, VideoController } from '../..';
 import type { VideoSyncData } from '../../../../types/video/sync';
@@ -62,7 +62,7 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
     setVideoPlayBackRate,
     setIsVideoPlaying,
   );
-  const { useTimelineClock, holdPlayback, readRunningTime } =
+  const { useTimelineClock, holdPlayback, readRunningTime, confirmPlaybackHold } =
     usePackagePlaybackClock({
       mediaAngles,
       syncData,
@@ -115,25 +115,27 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
             overflow: 'hidden',
           }}
         >
-          <RunningPackageTime.Provider value={readRunningTime}>
-            <VideoPlayer
-              holdPlayback={holdPlayback}
-              maskedScrubAngles={maskedScrubAngles}
-              captureActive={livePlaybackEnd !== undefined}
-              key={videoList.join('|')}
-              videoList={videoList}
-              isVideoPlaying={isVideoPlaying}
-              videoPlayBackRate={videoPlayBackRate}
-              setMaxSec={setMaxSec}
-              syncData={syncData}
-              syncMode={syncMode}
-              currentTime={playbackTime}
-              mediaAngles={mediaAngles}
-              setMediaAngles={setMediaAngles}
-              forceUpdateKey={playerForceUpdateKey}
-              viewMode={viewMode}
-            />
-          </RunningPackageTime.Provider>
+          <ConfirmPackageHold.Provider value={confirmPlaybackHold}>
+            <RunningPackageTime.Provider value={readRunningTime}>
+              <VideoPlayer
+                holdPlayback={holdPlayback}
+                maskedScrubAngles={maskedScrubAngles}
+                captureActive={livePlaybackEnd !== undefined}
+                key={videoList.join('|')}
+                videoList={videoList}
+                isVideoPlaying={isVideoPlaying}
+                videoPlayBackRate={videoPlayBackRate}
+                setMaxSec={setMaxSec}
+                syncData={syncData}
+                syncMode={syncMode}
+                currentTime={playbackTime}
+                mediaAngles={mediaAngles}
+                setMediaAngles={setMediaAngles}
+                forceUpdateKey={playerForceUpdateKey}
+                viewMode={viewMode}
+              />
+            </RunningPackageTime.Provider>
+          </ConfirmPackageHold.Provider>
         </Box>
 
         {/* 自動モードでは共通コントローラーを表示 */}
