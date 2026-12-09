@@ -29,6 +29,8 @@ export interface SportscodeImportViewProps {
   confirmed: boolean;
   preview: ParsedSportscodeXml | null;
   native?: NativeSportscodeSelection | null;
+  retainTimelines?: boolean;
+  onRetainTimelinesChange?: (value: boolean) => void;
   canImport: boolean;
   onSelectBundle: () => void;
   onSelectXml: () => void;
@@ -121,6 +123,20 @@ export const SportscodeImportView = (
             {props.native.timelineName} · {props.native.rows}行 /{' '}
             {props.native.clips}場面
           </Typography>
+        )}
+        {props.native?.availableTimelines && (
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={props.retainTimelines ?? false}
+                disabled={props.busy}
+                onChange={(event) =>
+                  props.onRetainTimelinesChange?.(event.target.checked)
+                }
+              />
+            }
+            label={`すべてのタイムライン（${props.native.availableTimelines.length}件）を切り替えられる形式で保持する（旧版では開けません）`}
+          />
         )}
         {props.native?.sourceAudioMuted && (
           <Alert severity="warning">

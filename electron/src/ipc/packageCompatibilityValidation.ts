@@ -1,3 +1,4 @@
+import { readTimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { MAX_PACKAGE_TIMELINE_CLIPS } from '../../../src/shared/media/packageMediaLimits';
 import { MAX_PACKAGE_JSON_BYTES } from '../../../src/shared/packageJsonLimits';
 import {
@@ -93,7 +94,8 @@ export const inspectPackageCompatibility = async (
     path.join(packagePath, 'timeline.json'),
   );
   try {
-    validateTimelineDocumentData(timeline);
+    if (!readTimelineCollection(timeline))
+      validateTimelineDocumentData(timeline);
   } catch {
     throw new Error('PACKAGE_TIMELINE_INVALID');
   }

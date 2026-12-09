@@ -98,6 +98,7 @@ export const selectSportscodeBundle = async (
         source: root,
         fingerprint,
         timelineName: path.basename(snapshot.timelinePath),
+        ...(names.length > 1 ? { availableTimelines: names } : {}),
         rows: snapshot.document.rows.length,
         clips: snapshot.document.instances.length,
         ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),

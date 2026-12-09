@@ -549,6 +549,35 @@ it('rejects a partial copy if the second angle is shorter than a tagged instance
   expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
 });
 
+it('aborts a retained copy when a scene in an inactive timeline exceeds the video duration', async () => {
+  const { request, timeline, raw } = await nativeFixture();
+  const name = path.basename(timeline);
+  const other = 'Second.SCTimeline';
+  const parsed = JSON.parse(raw);
+  parsed.timeline.rows[1].instances[0].endTime = 600;
+  await fs.writeFile(path.join(request.source, other), JSON.stringify(parsed));
+  const selected = await previewNativeSportscodePackage(request.source, name);
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: name,
+      retainTimelines: [name, 'Changed.SCTimeline'],
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('一覧');
+  expect(createPackage).not.toHaveBeenCalled();
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: name,
+      retainTimelines: [name, other].sort(),
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('映像の長さ');
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});
+
 it('imports only the explicitly selected timeline and binds the chosen file to the preview', async () => {
   const { request, timeline, raw } = await nativeFixture();
   const chosenName = 'Second.SCTimeline';

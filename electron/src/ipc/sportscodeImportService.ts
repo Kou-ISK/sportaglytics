@@ -16,6 +16,8 @@ import { isPlainObject } from './ipcPayloadGuards';
 import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
+import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 import { stripSportscodeLegacyTimelineProlog } from '../../../src/shared/timeline/sportscodeLegacyEnvelope';
 
@@ -244,6 +246,12 @@ export const isNativeSportscodeImportRequest = (
   (request.timelineName === undefined ||
     (text(request.timelineName) &&
       /^[^\\/]+\.sctimeline$/i.test(request.timelineName))) &&
+  (request.retainTimelines === undefined ||
+    (request.timelineName !== undefined &&
+      Array.isArray(request.retainTimelines) &&
+      request.retainTimelines.length >= 2 &&
+      request.retainTimelines.length <= 256 &&
+      request.retainTimelines.every(text))) &&
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
@@ -305,10 +313,20 @@ export const importNativeSportscodePackage = async (
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
     );
+  const readCollection = () =>
+    request.retainTimelines && request.timelineName
+      ? readSportscodeTimelineCollection(
+          request.source,
+          request.timelineName,
+          request.retainTimelines,
+        )
+      : undefined;
+  const retained = await readCollection();
   return commitSportscodeCopy({
     directory: request.directory,
     packageName: request.packageName,
     document: snapshot.document,
+    collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
     media,
     provenance: {
@@ -320,6 +338,7 @@ export const importNativeSportscodePackage = async (
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
+      (!retained || (await readCollection())?.hash === retained.hash) &&
       fingerprintNativePackage(
         await inspectNativeSportscodePackage(
           request.source,
@@ -344,6 +363,7 @@ interface SportscodeCopyInput {
   legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
   provenance: Record<string, unknown>;
+  collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
 }
 
@@ -409,8 +429,15 @@ const commitSportscodeCopy = async (
       actionList: request.document.rows.map((row) => row.name),
       sportscodeImport: request.provenance,
     });
-    const lastEventEnd = request.document.instances.reduce(
-      (end, item) => Math.max(end, item.endTime),
+    const documents = request.collection?.timelines.map(
+      (entry) => entry.document,
+    ) ?? [request.document];
+    const lastEventEnd = documents.reduce(
+      (latest, document) =>
+        document.instances.reduce(
+          (end, item) => Math.max(end, item.endTime),
+          latest,
+        ),
       0,
     );
     if (
@@ -441,7 +468,7 @@ const commitSportscodeCopy = async (
       );
     await writeTextFileAtomically(
       result.timelinePath,
-      JSON.stringify(request.document),
+      JSON.stringify(request.collection ?? request.document),
     );
     const stagedPackage = path.dirname(result.timelinePath);
     const compatibility = await inspectPackageCompatibility(stagedPackage);
