@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
+## [0.32.0]
+
+- 対応する純正 `.CWcode2SC` のコード・ラベルを録画用にコピーすると、独立コードウィンドウで `C` と `Shift+C` の割当をそのまま使えます。保存された文字・修飾・物理位置が入力と一致する場合に対応し、既存の手動割当や入力欄を優先します。[操作と対象範囲](docs/code-window-settings.md#純正ボタンのキー割当と表示)。
+
 ## [0.31.0]
 
 - 公開版 v0.27.0 から更新すると、対応する純正コードウィンドウの編集用コピーで、ボタンのキー割当の有無と画面に表示するかどうかを別々に保持できます。編集画面で手動設定した `C` と `Shift+C` は別の操作として記録に使えます。取り込んだ全ホットキーの実行や、キーボード配列を替えた場合の同一動作は未確認です。

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "appVersion": "0.31.0",
+  "appVersion": "0.32.0",
   "catalogSha256": "6422f904299414949100c4ab3739d0cc30d0fca9ed05027e1885d4e900c263fc",
   "targets": [
     "darwin-arm64",
@@ -11,6 +11,6 @@
   "selection": null,
   "decision": {
     "path": "evidence/no-public-candidate.md",
-    "sha256": "8f614e30fa35bc9dd684e7de8c6bfb3e13f6f13c517a789758d91bef39e70f75"
+    "sha256": "e58f6dbd88772642e4ebb922313daa5b5fb522379d363770ea99cd1be82b7fd5"
   }
 }
