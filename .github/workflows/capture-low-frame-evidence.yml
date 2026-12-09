@@ -1,0 +1,34 @@
+name: Measure synthetic low-frame camera delivery
+on:
+  push:
+    branches: [test/capture-low-frame-evidence]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the product and diagnostic-only delta
+        run: |
+          test "$(git rev-parse HEAD^)" = 630cc18520218e676ee8057540bb402268ca16cd
+          diff -u <(printf '%s\n' .github/workflows/capture-low-frame-evidence.yml scripts/e2e-live-capture.mjs scripts/observe-capture-decoder.mjs) <(git diff --name-only HEAD^ HEAD)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build the verified media tools and application
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Compare browser starvation, clock writes and encoded packet boundaries
+        env:
+          E2E_CAPTURE_TRACE: '1'
+        run: node scripts/e2e-live-capture.mjs

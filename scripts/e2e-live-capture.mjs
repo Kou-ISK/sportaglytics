@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observeDecoder,capturePacketTiming} from './observe-capture-decoder.mjs';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -47,7 +48,7 @@ await captureFixtures({
       '-f',
       'lavfi',
       '-i',
-      'testsrc2=size=1280x720:rate=30',
+      'testsrc2=size=1280x720:rate=7',
       '-t',
       '2',
       '-pix_fmt',
@@ -155,6 +156,7 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   await main.reload();
+  const finishDecoderObservation = await observeDecoder(main);
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, pkg);
@@ -377,6 +379,13 @@ try {
     globalThis.initialCaptureSource = globalThis.initialCaptureVideo.currentSrc;
     const observation = new AbortController();
     globalThis.stopCaptureEvents = () => observation.abort();
+    globalThis.captureAssignments = [];
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+    Object.defineProperty(HTMLMediaElement.prototype,'currentTime',{...d,set(value) {
+      if(this===globalThis.initialCaptureVideo && globalThis.captureAssignments.length<200)
+        globalThis.captureAssignments.push({ms:performance.now(), before:d.get.call(this), target:value, ready:this.readyState, seeking:this.seeking});
+      return d.set.call(this,value);
+    }});
     globalThis.captureTransitions = [];
     globalThis.captureWaiting = 0;
     globalThis.captureWaits = [];
@@ -512,6 +521,9 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
+  await finishDecoderObservation();
+  console.log('Live clock assignments:', JSON.stringify(await main.evaluate(()=>globalThis.captureAssignments)));
+  await capturePacketTiming(pkg,ffprobePath);
   const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
   if (process.env.RELEASE_CAPTURE_INPUTS && process.env.GITHUB_STEP_SUMMARY) {
