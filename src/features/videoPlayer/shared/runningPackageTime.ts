@@ -4,9 +4,7 @@ import { createContext } from 'react';
 export type ReadRunningPackageTime = (
   playerId: string,
   source: string,
-) =>
-  | { committed: number; projected: number; decodedPrimary?: number }
-  | undefined;
+) => { committed: number; projected: number } | undefined;
 
 export const RunningPackageTime = createContext<ReadRunningPackageTime | null>(
   null,

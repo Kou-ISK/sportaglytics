@@ -8,7 +8,6 @@ import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
 import {
-  decodedPrimaryTime,
   commonProgressBeforeHold,
   measureDecodedProgress,
   isPackageMediaBuffering,
@@ -319,25 +318,4 @@ it('keeps the primary playing during a short buffered secondary correction and t
   } finally {
     clock.mockRestore();
   }
-});
-
-it('maps the active decoded primary into package seconds and rejects stale sources and holds', () => {
-  const root = document.createElement('div'),
-    video = document.createElement('video');
-  root.append(video);
-  vi.mocked(getVideoJsPlayer).mockReturnValue({ el: () => root });
-  const source = '/primary.mp4';
-  const angle = { ...angles[0], clips: [{ ...angles[0].clips[0], source }] };
-  Object.defineProperties(video, {
-    currentSrc: { configurable: true, value: formatSource(source) },
-    readyState: { configurable: true, value: 4 },
-    paused: { configurable: true, value: false },
-  });
-  video.currentTime = 5.974422;
-  expect(decodedPrimaryTime(angle, 1.25, 14)).toBeCloseTo(5.974422 + 10 - 1.25);
-  Object.defineProperty(video, 'paused', { value: true });
-  expect(decodedPrimaryTime(angle, 1.25, 14)).toBeUndefined();
-  Object.defineProperty(video, 'paused', { value: false });
-  Object.defineProperty(video, 'currentSrc', { value: 'file:///old.mp4' });
-  expect(decodedPrimaryTime(angle, 1.25, 14)).toBeUndefined();
 });

@@ -1,4 +1,5 @@
 import { formatSource } from '../../../../shared/media/videoSource';
+import { prepareLocalAngleStart } from './prepareLocalAngleStart';
 import { useNativePackageClock } from './useNativePackageClock';
 import { getNativePlayback } from '../../shared/nativePlayback/nativePlaybackRegistry';
 import type { ReadRunningPackageTime } from '../../shared/runningPackageTime';
@@ -21,7 +22,6 @@ import {
 import {
   isPackageMediaBuffering,
   measureDecodedProgress,
-  decodedPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
@@ -147,20 +147,9 @@ export const usePackagePlaybackClock = ({
     // same running interval as advance(), bounded by this file's placement.
     const elapsed =
       (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
-    if (clock.current + elapsed >= active.globalEnd) return undefined;
-    const primary =
-      index > 0
-        ? decodedPrimaryTime(angles[0], getAngleOffset(sync, 0), clock.current)
-        : undefined;
-    // Map the displayed primary to the same secondary clip, including its offset.
-    const secondary =
-      primary === undefined ? null : resolveMediaTime(placement, primary);
-    return {
-      committed: active.sourceTime,
-      projected: active.sourceTime + elapsed,
-      decodedPrimary:
-        secondary?.clip === active.clip ? secondary.sourceTime : undefined,
-    };
+    return clock.current + elapsed < active.globalEnd
+      ? { committed: active.sourceTime, projected: active.sourceTime + elapsed }
+      : undefined;
   }, []);
 
   useLayoutEffect(() => {
@@ -231,6 +220,10 @@ export const usePackagePlaybackClock = ({
     let previous: number | undefined;
     let firstFrameAt: number | undefined = performance.now();
     const startedAtRevision = seekRevision.current;
+    const stopPreparing = bounds.current.livePlaybackEnd === undefined
+      ? prepareLocalAngleStart(media.current.mediaAngles, media.current.syncData, clock.current,
+          () => firstFrameAt !== undefined && startedAtRevision === seekRevision.current && !getNativePlayback())
+      : undefined;
     const advance = (timestamp: number): void => {
       if (getNativePlayback()) return;
       const buffering = isPackageMediaBuffering(
@@ -315,6 +308,7 @@ export const usePackagePlaybackClock = ({
     frame = requestAnimationFrame(advance);
     return () => {
       lastRunningFrame.current = null;
+      stopPreparing?.();
       cancelAnimationFrame(frame);
     };
   }, [

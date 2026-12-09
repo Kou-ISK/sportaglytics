@@ -11,7 +11,6 @@ import {
 } from './packagePlaybackReadiness';
 
 vi.mock('./packagePlaybackReadiness', () => ({
-  decodedPrimaryTime: vi.fn(() => undefined),
   measureDecodedProgress: vi.fn(() => undefined),
   commonProgressBeforeHold: vi.fn(() => 0),
   isPackageMediaBuffering: vi.fn(() => false),
