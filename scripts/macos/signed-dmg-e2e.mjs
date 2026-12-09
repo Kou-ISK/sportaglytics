@@ -51,13 +51,13 @@ export async function cleanupSignedDmg({ mount, profile, attached, attachAttempt
 }
 
 export async function runSignedDmgE2E({ project, version, head, reportPhases = false }) {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64')
-    throw Error('Signed DMG E2E requires a native arm64 macOS runner');
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid release version');
   const mark = (phase) => {
     if (reportPhases) writeSync(3, phase + '\n');
   };
   mark('START signed-image-identity');
+  if (process.platform !== 'darwin' || process.arch !== 'arm64')
+    throw Error('Signed DMG E2E requires a native arm64 macOS runner');
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid release version');
   const dmg = join(project, 'dist', `SporTagLytics-${version}-arm64.dmg`);
   const report = JSON.parse(
     await readFile(join(project, 'dist/mac-verification/final-arm64.json'), 'utf8'),
@@ -133,5 +133,10 @@ export async function runSignedDmgE2E({ project, version, head, reportPhases = f
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await runSignedDmgE2E({ project: process.cwd(), version: process.env.RELEASE_VERSION ?? '', head: process.env.EXPECTED_SHA ?? '' });
+  await runSignedDmgE2E({
+    project: process.cwd(),
+    version: process.env.RELEASE_VERSION ?? '',
+    head: process.env.EXPECTED_SHA ?? '',
+    reportPhases: process.argv.includes('--report-signed-phases'),
+  });
 }

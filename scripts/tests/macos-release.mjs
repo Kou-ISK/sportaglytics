@@ -794,6 +794,23 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });
 
+test('real signed DMG CLI opts in to public phases while rejecting an invalid run', async (t) => {
+  const root = await fresh(t);
+  const cli = fileURLToPath(new URL('../macos/signed-dmg-e2e.mjs', import.meta.url));
+  for (const flags of [[], ['--report-signed-phases']]) {
+    const result = spawnSync(process.execPath, [cli, ...flags], {
+      cwd: root,
+      env: { ...process.env, RELEASE_VERSION: 'invalid' },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /requires a native arm64 macOS runner|Invalid release version/);
+    assert.equal(result.output[3], flags.length ? 'START signed-image-identity\n' : '');
+  }
+});
+
 test('signed suite publishes only registered scenario results and preserves child failures', {
   skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
 }, async (t) => {
