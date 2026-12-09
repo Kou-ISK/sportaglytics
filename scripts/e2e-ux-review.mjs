@@ -172,6 +172,9 @@ const waitForSavedNote = async () => {
 };
 try {
   app = await electron.launch(getElectronLaunchOptions(profile));
+  app.on('console', message => {
+    if (message.text().includes('FIND_SAVE_OBSERVATION') || message.text().includes('[Playlist] Save error')) console.log(message.text());
+  });
   let main = await app.firstWindow();
   await main.evaluate(() =>
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
@@ -578,6 +581,15 @@ try {
     findPlaylist,
   );
   const matchesPlaylist = await route('#/playlist');
+  matchesPlaylist.on('console', message => {
+    if (/FIND_SAVE_OBSERVATION|Invalid playlist payload/.test(message.text())) console.log(message.text());
+  });
+  await matchesPlaylist.evaluate(() => {
+    window.addEventListener('keydown', e => {
+      if (e.key.toLowerCase() !== 's') return;
+      console.log('FIND_SAVE_OBSERVATION captured', Date.now(), e.target?.tagName, e.metaKey, e.ctrlKey, e.isComposing);
+    }, true);
+  });
   await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
   await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
   await search.fill('継続');
@@ -607,6 +619,7 @@ try {
     if (delivered.length === 120) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  console.log('FIND_SAVE_OBSERVATION disk', Date.now(), delivered.length, await matchesPlaylist.getByTestId(/^organizer-clip-/).count(), await matchesPlaylist.title());
   const expectedFind = editedDocument.instances.filter((item) =>
     item.labels?.some((label) => label.name === '継続'),
   );

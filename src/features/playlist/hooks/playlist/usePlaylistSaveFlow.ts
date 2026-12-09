@@ -80,6 +80,7 @@ export const usePlaylistSaveFlow = ({
 
   const handleSavePlaylist = useCallback(
     async (shouldCloseAfterSave = false): Promise<void> => {
+      console.log('FIND_SAVE_OBSERVATION renderer', Date.now(), items.length, renderedToken, getChangeToken(), saving.current, playlistType, playlistName === 'Find matches');
       if (saving.current || renderedToken !== getChangeToken()) return;
       const token = renderedToken;
       const document = getDocumentGeneration();

@@ -30,6 +30,7 @@ export const buildSaveHandler = (
   setSaveDialogOpen: React.Dispatch<React.SetStateAction<boolean>>,
 ): (() => void) => {
   return () => {
+    console.log('FIND_SAVE_OBSERVATION binding', Date.now(), loadedFilePath?.endsWith('Find matches.stpl') ?? false);
     if (loadedFilePath) {
       void handleSavePlaylist(false);
       return;

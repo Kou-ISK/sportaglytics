@@ -196,6 +196,7 @@ export const registerPlaylistHandlers = (): void => {
 
         const windowInfo = getWindowInfoBySender(event.sender);
         if (!windowInfo) return null;
+        console.log('FIND_SAVE_OBSERVATION ipc', Date.now(), playlist.items.length, windowInfo.filePath?.endsWith('Find matches.stpl') ?? false, playlistDocumentRevision(windowInfo));
         releaseSave = acquirePlaylistSave(windowInfo);
         if (!releaseSave) return null;
         const revision = playlistDocumentRevision(windowInfo);
@@ -242,6 +243,7 @@ export const registerPlaylistHandlers = (): void => {
           windowInfo.filePath = targetPath;
         }
 
+        console.log('FIND_SAVE_OBSERVATION committed', Date.now(), playlist.items.length, targetPath.endsWith('Find matches.stpl'));
         return targetPath;
       } catch (error) {
         console.error('[Playlist] Save error:', error);

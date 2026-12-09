@@ -42,6 +42,9 @@ export const useGlobalHotkeys = (
     const completedReleases = new WeakSet<KeyboardEvent>();
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
+        console.log('FIND_SAVE_OBSERVATION global', Date.now(), event.target instanceof Element ? event.target.tagName : '-', shouldYieldWorkspaceKey(event), findMatchingHotkey(event, sortedHotkeys)?.id ?? 'none');
+      }
       if (shouldYieldWorkspaceKey(event)) {
         return;
       }
