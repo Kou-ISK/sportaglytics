@@ -1,3 +1,4 @@
+import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -49,6 +50,14 @@ export const isSportscodeImportRequest = (
   )
     return false;
   const isLegacy = /\.tlcodes$/i.test(value.xmlPath);
+  if (
+    /\.sctimeline$/i.test(value.xmlPath) &&
+    (!path.isAbsolute(value.xmlPath) ||
+      !path.isAbsolute(value.videoPath) ||
+      value.offsetSeconds !== 0 ||
+      value.sessionStart !== null)
+  )
+    return false;
   const recorded = value.legacyTimelineDurationSeconds;
   if (
     isLegacy
@@ -99,29 +108,31 @@ export const readSportscodeXmlSource = async (
   xmlPath: string,
 ): Promise<SportscodeXmlSource> => {
   const legacy = /\.tlcodes$/i.test(xmlPath);
-  if (!legacy && !/\.xml$/i.test(xmlPath))
+  const native = /\.sctimeline$/i.test(xmlPath);
+  if (!legacy && !native && !/\.xml$/i.test(xmlPath))
     throw new Error('Sportscodeから書き出した.xmlを選択してください。');
-  if (legacy && !path.isAbsolute(xmlPath))
+  if ((native || legacy) && !path.isAbsolute(xmlPath))
     throw new Error(
-      '旧Sportscodeタイムラインをファイル選択から指定してください。',
+      'Sportscodeタイムラインをファイル選択から指定してください。',
     );
   const stat = await fs.lstat(xmlPath);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_XML_BYTES)
     throw new Error(
-      'XMLまたは.TLCodesはシンボリックリンクでない16MiB以下のファイルを選択してください。',
+      'タイムラインはシンボリックリンクでない16MiB以下のファイルを選択してください。',
     );
   const bytes = await readBoundedSportscodeMetadata(xmlPath, MAX_XML_BYTES);
   const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const content = legacy
     ? stripSportscodeLegacyTimelineProlog(decoded)
     : decoded;
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
+  if (!native && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
     throw new Error('外部参照や実体宣言を含むXMLには対応していません。');
   return {
     path: xmlPath,
     text: content,
     sha256: createHash('sha256').update(bytes).digest('hex'),
     ...(legacy ? { format: 'legacy-tlcodes' as const } : {}),
+    ...(native ? { format: 'native-sctimeline' as const } : {}),
   };
 };
 
@@ -169,9 +180,15 @@ export const importSportscodePackage = async (
     throw new Error('Sportscode読み込みの指定が不正です。');
   const xml = await readSportscodeXmlSource(request.xmlPath);
   if (xml.sha256 !== request.xmlSha256)
-    throw new Error('XMLが選択後に変更されました。選び直してください。');
+    throw new Error(
+      'タイムラインが選択後に変更されました。選び直してください。',
+    );
   return commitSportscodeCopy({
     ...request,
+    document:
+      xml.format === 'native-sctimeline'
+        ? convertSportscodeNativeTimeline(xml.text)
+        : request.document,
     sourcePath: request.xmlPath,
     media: [
       {
@@ -181,25 +198,24 @@ export const importSportscodePackage = async (
         file: request.videoPath,
       },
     ],
-    provenance:
-      xml.format === 'legacy-tlcodes'
-        ? {
-            format: 'legacy-tlcodes',
-            timelineName: path.basename(request.xmlPath),
-            timelineSha256: xml.sha256,
-            videoName: path.basename(request.videoPath),
-            reportedDurationSeconds: request.legacyTimelineDurationSeconds,
-            warnings: request.warnings,
-          }
-        : {
-            format: 'xml-edit-list',
-            xmlName: path.basename(request.xmlPath),
-            xmlSha256: xml.sha256,
-            videoName: path.basename(request.videoPath),
-            offsetSeconds: request.offsetSeconds,
-            sessionStart: request.sessionStart,
-            warnings: request.warnings,
-          },
+    provenance: xml.format
+      ? {
+          format: xml.format,
+          timelineName: path.basename(request.xmlPath),
+          timelineSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          reportedDurationSeconds: request.legacyTimelineDurationSeconds,
+          warnings: request.warnings,
+        }
+      : {
+          format: 'xml-edit-list',
+          xmlName: path.basename(request.xmlPath),
+          xmlSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          offsetSeconds: request.offsetSeconds,
+          sessionStart: request.sessionStart,
+          warnings: request.warnings,
+        },
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
   });

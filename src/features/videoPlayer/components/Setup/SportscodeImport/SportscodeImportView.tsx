@@ -24,7 +24,7 @@ export interface SportscodeImportViewProps {
   videoName: string;
   name: string;
   offset: string;
-  legacyTimeline?: boolean;
+  fixedTimelineTimes?: boolean;
   legacyDuration?: number;
   confirmed: boolean;
   preview: ParsedSportscodeXml | null;
@@ -59,7 +59,7 @@ export const SportscodeImportView = (
         <Typography variant="body2">
           {props.native
             ? 'パッケージ内の映像とタイムラインを新しい.stpkgにコピーします。元ファイルは変更しません。'
-            : 'Sportscodeパッケージ、またはタイムラインファイル（.xml / .TLCodes）を新しい.stpkgにコピーします。元ファイルは変更しません。'}
+            : 'Sportscodeパッケージ、またはタイムラインファイル（.xml / .TLCodes / .SCTimeline）を新しい.stpkgにコピーします。元ファイルは変更しません。'}
         </Typography>
         <Button
           variant="outlined"
@@ -75,7 +75,7 @@ export const SportscodeImportView = (
               disabled={props.busy}
               onClick={props.onSelectXml}
             >
-              XMLまたはTLCodesを選択
+              タイムラインファイルを選択
             </Button>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
               {props.xmlName || 'タイムライン未選択'}
@@ -99,7 +99,7 @@ export const SportscodeImportView = (
           disabled={props.busy}
           onChange={(event) => props.onNameChange(event.target.value)}
         />
-        {!props.native && !props.legacyTimeline && (
+        {!props.native && !props.fixedTimelineTimes && (
           <TextField
             size="small"
             label="XML時刻に加える秒数"
@@ -158,7 +158,7 @@ export const SportscodeImportView = (
               ? '音声が再生される可能性を確認しました'
               : props.native
                 ? 'コピーする映像とタイムラインを確認しました'
-                : props.legacyTimeline
+                : props.fixedTimelineTimes
                   ? '対応する元映像と読み込めない項目を確認しました'
                   : '選んだ映像と秒数補正、読み込めない項目を確認しました'
           }

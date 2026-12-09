@@ -594,3 +594,44 @@ it('imports only the explicitly selected timeline and binds the chosen file to t
   expect(await fs.readFile(alternative, 'utf8')).toBe(otherRaw);
   expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
 });
+
+it('imports a standalone SCTimeline from its source bytes and only the explicitly selected movie', async () => {
+  const request = await fixture();
+  request.xmlPath = path.join(request.directory, 'Fixture.SCTimeline');
+  const text = JSON.stringify({
+    timeline: {
+      uniqueId: 'timeline-a',
+      packagePath: 'file:///unavailable.SCVideo',
+      rows: [
+        {
+          rowNum: 0,
+          uniqueId: 'empty-row',
+          name: 'Empty',
+          color: '#123456',
+          instances: [],
+        },
+      ],
+    },
+  });
+  await fs.writeFile(request.xmlPath, text);
+  const source = await readSportscodeXmlSource(request.xmlPath);
+  expect(source.format).toBe('native-sctimeline');
+  request.xmlSha256 = source.sha256;
+  expect(isSportscodeImportRequest({ ...request, offsetSeconds: 1 })).toBe(
+    false,
+  );
+  const result = await importSportscodePackage(request);
+  expect(JSON.parse(await fs.readFile(result.timelinePath, 'utf8'))).toEqual({
+    version: 2,
+    rows: [{ id: 'empty-row', name: 'Empty', color: '#123456' }],
+    instances: [],
+  });
+  expect(vi.mocked(createPackage).mock.calls[0][3]).toMatchObject({
+    sportscodeImport: {
+      format: 'native-sctimeline',
+      timelineName: 'Fixture.SCTimeline',
+      timelineSha256: source.sha256,
+    },
+  });
+  expect(await fs.readFile(request.xmlPath, 'utf8')).toBe(text);
+});
