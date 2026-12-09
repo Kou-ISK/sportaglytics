@@ -190,3 +190,70 @@ it('never tags through native buttons over detached window commands or direct ho
   expect(hook.result.current.viewProps.labelSelections).toEqual({});
   expect(add).not.toHaveBeenCalled();
 });
+
+it('resolves detached removal against the current mode, button and selected document', () => {
+  const apply = vi.fn();
+  const add = vi.fn();
+  const hook = renderHook(
+    ({ editable }) =>
+      useEnhancedCodePanelController({
+        codingTime: 1,
+        documentEditable: editable,
+        documentRevision: 1,
+        addTimelineData: add,
+        onApplyLabels: apply,
+        selectedIds: ['scene'],
+        teamNames: [],
+      }),
+    { initialProps: { editable: true } },
+  );
+  const frame = { x: 0, y: 0, width: 120, height: 36 };
+  act(() =>
+    state.command({
+      type: 'layout-updated',
+      layout: {
+        id: 'cw',
+        name: 'CW',
+        canvasWidth: 300,
+        canvasHeight: 180,
+        buttons: [
+          {
+            ...frame,
+            id: 'label',
+            type: 'label',
+            name: 'Group',
+            labelValue: 'Won',
+          },
+          { ...frame, id: 'action', type: 'action', name: 'Scrum' },
+          {
+            ...frame,
+            id: 'blocked',
+            type: 'label',
+            name: 'Group',
+            labelValue: 'Won',
+            scriptSource: 'RENAME #"missing"',
+          },
+        ],
+      },
+    }),
+  );
+  const remove = (buttonId: string) =>
+    act(() => state.command({ type: 'remove-selected-label', buttonId }));
+  remove('label');
+  act(() => state.command({ type: 'set-mode', mode: 'label' }));
+  remove('action');
+  remove('blocked');
+  remove('absent');
+  expect(apply).not.toHaveBeenCalled();
+  remove('label');
+  expect(apply).toHaveBeenCalledExactlyOnceWith(
+    ['scene'],
+    [{ group: 'Group', name: 'Won' }],
+    'remove',
+  );
+  hook.rerender({ editable: false });
+  remove('label');
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(add).not.toHaveBeenCalled();
+  expect(hook.result.current.viewProps.isRecording).toBe(false);
+});

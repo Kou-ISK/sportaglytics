@@ -1,3 +1,4 @@
+import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
 import {
   Divider,
@@ -63,6 +64,22 @@ export const ButtonBasicTab = ({
         <Typography variant="caption" color="text.secondary">
           名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
         </Typography>
+        {(button.nativeOrigin?.shortcut ||
+          button.nativeOrigin?.appearance?.showHotkey !== undefined) && (
+          <Typography variant="caption" display="block">
+            原本のキー割当：
+            {button.nativeOrigin?.shortcut
+              ? nativeShortcutLabel(button.nativeOrigin.shortcut) ||
+                '表示できないキー'
+              : 'なし'}
+            {' ／ 表示設定：'}
+            {button.nativeOrigin?.appearance?.showHotkey === undefined
+              ? '未指定'
+              : button.nativeOrigin.appearance.showHotkey
+                ? '表示'
+                : '非表示'}
+          </Typography>
+        )}
         {timing && <NativeRecordingTimingView timing={timing} />}
       </>
     );

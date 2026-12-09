@@ -1,3 +1,4 @@
+import { isNativeShortcut, type NativeShortcut } from './nativeShortcut';
 import {
   isNativeButtonAppearance,
   isNativeCanvasAppearance,
@@ -30,6 +31,7 @@ export interface NativeButtonOrigin {
   secondaryName?: string;
   frame?: NativeRect;
   applyLabelBeforeDeactivations?: boolean;
+  shortcut?: NativeShortcut;
   sourceTiming?: NativeButtonTiming;
   appearance?: NativeButtonAppearance;
 }
@@ -80,6 +82,7 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.secondaryName === undefined || typeof v.secondaryName === 'string') &&
     (v.applyLabelBeforeDeactivations === undefined ||
       typeof v.applyLabelBeforeDeactivations === 'boolean') &&
+    (v.shortcut === undefined || isNativeShortcut(v.shortcut)) &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
     (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||

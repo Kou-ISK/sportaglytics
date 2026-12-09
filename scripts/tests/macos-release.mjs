@@ -10,6 +10,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { scenarios } from '../e2e-scenarios.mjs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -790,6 +792,66 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(step(sequence[5]), /steps.upgrade.outcome == 'success' \|\| steps.upgrade.outcome == 'failure'/);
   assert.match(step(sequence[5]), /cmp -s/);
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
+});
+
+test('signed suite publishes only registered scenario results and preserves child failures', {
+  skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'scripts'));
+  const failingScenarios = new Set(['live-capture', 'package-reopen']);
+  for (const scenario of scenarios) {
+    assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
+    const [script] = scenario.split(' ');
+    await writeFile(join(root, 'scripts', 'e2e-' + script + '.mjs'), [
+      "import { writeSync } from 'node:fs';",
+      "console.log('fixture-private-output');",
+      "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      failingScenarios.has(script) ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
+    ].join('\n'));
+  }
+  const runner = fileURLToPath(new URL('../run-electron-e2e.mjs', import.meta.url));
+  for (const failure of [0, 1]) {
+    const result = spawnSync(process.execPath, [runner, '--report-signed-phases'], {
+      cwd: root, env: { ...process.env, FIXTURE_FAILURE: String(failure) },
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+    });
+    assert.equal(result.status, failure);
+    assert.match(result.stdout, /fixture-private-output/);
+    assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
+      'START scenario ' + name,
+      (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ' scenario ' + name,
+    ]));
+  }
+});
+
+test('signed workflow reports only fixed capture measurements and propagates the original exit code', {
+  skip: process.platform === 'win32' && 'The signing workflow runs in bash on macOS',
+}, async (t) => {
+  const workflow = await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const block = workflow.split('      - name: Exercise the signed arm64 DMG')[1].split('      - name: ')[0];
+  const command = block.split('        run: |\n')[1].trimEnd().replace(/^          /gm, '');
+  const root = await mkdtemp(join(tmpdir(), 'signed-suite-redaction-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'scripts/macos'), { recursive: true });
+  const allowed = 'Capture clock 25.000 s, video 25.001 s, non-seek waiting 1, emptied 0, same element/source true.';
+  await writeFile(join(root, 'summary.txt'), [allowed, allowed + ' fixture-private-detail', 'another-private-line'].join('\n') + '\n');
+  await writeFile(join(root, 'scripts/macos/signed-dmg-e2e.mjs'), [
+    "import {writeSync} from 'node:fs';",
+    "writeSync(3, 'START signed-app-launch\\n');",
+    "console.error('private-diagnostic-output');",
+    'process.exitCode = Number(process.env.FIXTURE_FAILURE);',
+  ].join('\n'));
+  for (const failure of [0, 17]) {
+    const result = spawnSync('bash', ['-e', '-c', command], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: '.', GITHUB_STEP_SUMMARY: 'summary.txt', FIXTURE_FAILURE: String(failure) },
+    });
+    assert.equal(result.status, failure, result.stderr);
+    assert.equal(result.stdout, 'START signed-app-launch\n' + allowed + '\n');
+    assert.equal(result.stderr, '');
+    assert.match(await readFile(join(root, 'signed-suite.log'), 'utf8'), /private-diagnostic-output/);
+  }
 });
 
 test('release capture comparisons reject different fixture bytes and duplicate creation', async () => {

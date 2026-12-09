@@ -207,3 +207,69 @@ it('draws imported fills and title visibility while keeping native buttons inert
   fireEvent.click(imported);
   expect(onButtonClick).not.toHaveBeenCalled();
 });
+
+it('recognizes a Mac pointer click with exactly Shift+Option only on a label in Label Mode', () => {
+  const onButtonClick = vi.fn();
+  const label = button('result', { type: 'label', labelValue: 'Won' });
+  const action = button('scrum');
+  const props = {
+    layout: {
+      id: 'cw',
+      name: 'CW',
+      canvasWidth: 300,
+      canvasHeight: 180,
+      buttons: [label, action],
+    },
+    teamContext: { team1Name: '', team2Name: '' },
+    activeButtonIds: [],
+    activeLabelButtons: {},
+    isRecording: false,
+    selectedTimelineLabels: [],
+    layoutContainerRef: React.createRef<HTMLDivElement>(),
+    onButtonClick,
+  };
+  const platform = vi
+    .spyOn(window.navigator, 'platform', 'get')
+    .mockReturnValue('MacIntel');
+  try {
+    const { container, rerender } = render(
+      <CustomCodeLayout {...props} labelMode />,
+    );
+    const click = (id: string, event = {}) =>
+      fireEvent.click(
+        container.querySelector('[data-code-window-button="' + id + '"]')!,
+        {
+          detail: 1,
+          shiftKey: true,
+          altKey: true,
+          ...event,
+        },
+      );
+    click('result');
+    expect(onButtonClick.mock.lastCall).toEqual([label, 'remove']);
+    for (const event of [
+      { detail: 0 },
+      { altKey: false },
+      { shiftKey: false },
+      { ctrlKey: true },
+      { metaKey: true },
+    ]) {
+      click('result', event);
+      expect(onButtonClick.mock.lastCall).toEqual([label]);
+    }
+    click('scrum');
+    expect(onButtonClick.mock.lastCall).toEqual([action]);
+    rerender(<CustomCodeLayout {...props} labelMode={false} />);
+    click('result');
+    expect(onButtonClick.mock.lastCall).toEqual([label]);
+    rerender(<CustomCodeLayout {...props} labelMode isRecording />);
+    click('result');
+    expect(onButtonClick.mock.lastCall).toEqual([label]);
+    platform.mockReturnValue('Win32');
+    rerender(<CustomCodeLayout {...props} labelMode />);
+    click('result');
+    expect(onButtonClick.mock.lastCall).toEqual([label]);
+  } finally {
+    platform.mockRestore();
+  }
+});

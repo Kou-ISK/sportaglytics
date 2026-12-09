@@ -59,6 +59,7 @@ export function makeNativeDraft(
         role,
         secondaryName,
         applyLabelBeforeDeactivations,
+        ...(b.shortcut ? { shortcut: b.shortcut } : {}),
         ...(sourceTiming !== undefined ? { sourceTiming } : {}),
         ...(appearance ? { appearance } : {}),
         frame,

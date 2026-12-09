@@ -1,7 +1,8 @@
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
 import type { NativeButtonTiming } from '../../../src/types/settings/nativeDraft';
-import { demand } from './binaryPropertyList';
+import type { NativeShortcut } from '../../../src/types/settings/nativeShortcut';
+import { demand, UnsupportedWindow } from './binaryPropertyList';
 import {
   BUTTON_APPEARANCE_FIELDS,
   createNativeAppearanceReader,
@@ -73,6 +74,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     'm_secondaryName',
     'm_identifier',
     'm_scriptData',
+    'm_hotkey',
     'm_frame.cg',
     'm_codeButtonType',
     'm_applyLabelBeforeDeactivations',
@@ -81,6 +83,30 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   ];
   const omittedButtonFields = new Set<string>();
   const omittedScriptFields = new Set<string>();
+  function readShortcut(ref: number | undefined): NativeShortcut | undefined {
+    if (ref === undefined) return undefined;
+    try {
+      if (p.uid(ref) === 0) return undefined;
+      const keyEvent = p.dict(a.deref(ref)).get('m_keyEvent');
+      if (keyEvent === undefined) {
+        omittedButtonFields.add('m_hotkey');
+        return undefined;
+      }
+      if (p.uid(keyEvent) === 0) return undefined;
+      const fields = p.dict(a.deref(keyEvent));
+      const keys = text(field(fields, 'NSKeys'), 64);
+      const unmodifiedKeys = text(field(fields, 'NSUnmodKeys'), 64);
+      const keyCode = p.integer(field(fields, 'NSKeyCode'));
+      const modifierFlags = p.integer(field(fields, 'NSModifierFlags'));
+      // The plist reader already bounds strings and reads safe unsigned integers.
+      if (keys !== undefined && unmodifiedKeys !== undefined && keyCode <= 0xffff)
+        return { keys, unmodifiedKeys, keyCode, modifierFlags };
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+    }
+    omittedButtonFields.add('m_hotkey');
+    return undefined;
+  }
   const buttons = a.group('m_codeButtons', 2048).map((ref) => {
     demand(!keys.has(ref), 'ボタンのオブジェクトが重複しています。');
     keys.add(ref);
@@ -108,6 +134,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       secondaryName: text(b.get('m_secondaryName')),
       identifier: text(b.get('m_identifier')),
       source: text(script?.get('script_code'), 1_048_576),
+      shortcut: readShortcut(b.get('m_hotkey')),
       sourceTiming: observeTiming(b),
       appearance: appearance.readButton(b, omittedButtonFields),
       frame: frame(b.get('m_frame.cg')),
