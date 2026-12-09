@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifyBufferedSecondaryLag } from "./e2e-secondary-decoder-lag.mjs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -527,6 +528,8 @@ try {
   }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
+  if (process.argv.includes("--buffered-secondary-lag"))
+    await verifyBufferedSecondaryLag(page, delay);
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",
     delay,

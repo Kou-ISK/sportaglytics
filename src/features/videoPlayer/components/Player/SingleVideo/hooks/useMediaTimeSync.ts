@@ -12,6 +12,7 @@ import {
   playbackAuthorityRevision,
   subscribePlaybackAuthority,
 } from '../../../../shared/nativePlayback/playbackAuthority';
+import { getRangePlaybackClock } from '../../../../shared/playbackRanges/rangePlaybackRegistry';
 import { RunningPackageTime } from '../../../../shared/runningPackageTime';
 import { useContext, useSyncExternalStore } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
@@ -48,6 +49,34 @@ const canFinishPendingLocalSeek = (player: ClockPlayer): boolean => {
   } catch {
     return false;
   }
+};
+
+// A small forward seek throws away decoded frames even when the file is fully
+// buffered. A healthy secondary at normal speed can recover that lag in place.
+const secondaryCatchupRate = 1.08;
+const canCatchUpInBuffer = (
+  video: HTMLVideoElement,
+  target: number,
+  alreadyCorrecting: boolean,
+): boolean => {
+  const lag = target - video.currentTime;
+  if (
+    !Number.isFinite(lag) ||
+    !video.muted ||
+    video.paused ||
+    video.ended ||
+    video.error ||
+    video.seeking ||
+    video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+    video.playbackRate !== (alreadyCorrecting ? secondaryCatchupRate : 1) ||
+    lag <= (alreadyCorrecting ? 0.035 : 0.15) ||
+    lag > 0.3
+  ) return false;
+  for (let i = 0; i < video.buffered.length; i++) {
+    if (video.buffered.start(i) <= video.currentTime && video.buffered.end(i) >= target + 0.08)
+      return true;
+  }
+  return false;
 };
 
 /** Coalesce seeks while decoding; native playback advances between corrections. */
@@ -89,6 +118,13 @@ export const useMediaTimeSync = (
       lastRequestedTime.current = undefined;
     latest.current = { targetTime, playing, rate, ready };
   }, [targetTime, playing, rate, ready]);
+  const catchupVideo = useRef<HTMLVideoElement | null>(null);
+  const catchupStartedAt = useRef(0);
+  const releaseCatchup = useCallback(() => {
+    const video = catchupVideo.current;
+    catchupVideo.current = null;
+    if (video?.playbackRate === secondaryCatchupRate) video.playbackRate = latest.current.rate;
+  }, []);
   const lastSeekAt = useRef(-Infinity);
   const sync = useCallback((): void => {
     const player = playerRef.current;
@@ -100,8 +136,10 @@ export const useMediaTimeSync = (
       state.targetTime === undefined ||
       !Number.isFinite(state.targetTime) ||
       (player.seeking() && (!force.current || waitForPendingSeek.current))
-    )
+    ) {
+      releaseCatchup();
       return;
+    }
     if (pendingReverseTarget.current) {
       if (pendingReverseTarget.current.previous === state.targetTime) return;
       pendingReverseTarget.current = null;
@@ -115,6 +153,7 @@ export const useMediaTimeSync = (
       deferredPause.current.source === player.currentSrc?.()
     ) return;
     const precise = forced || !state.playing;
+    if (precise || state.rate !== 1) releaseCatchup();
     const tolerance =
       forced && exactReverse.current
         ? 0.000001
@@ -139,15 +178,37 @@ export const useMediaTimeSync = (
       !precise &&
       playerId &&
       readRunningTime &&
-      Math.abs(position - targetTime) > tolerance
+      (catchupVideo.current || Math.abs(position - targetTime) > tolerance)
     ) {
-      const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
+      const source = player.currentSrc?.() ?? '';
+      const sample = readRunningTime(playerId, source);
       if (sample) {
+        if (
+          playerId !== 'video_0' &&
+          state.rate === 1 &&
+          video instanceof HTMLVideoElement &&
+          source.startsWith('file:') &&
+          video.currentSrc === source &&
+          !getRangePlaybackClock(video) &&
+          (catchupVideo.current !== video || now - catchupStartedAt.current < 4_000) &&
+          canCatchUpInBuffer(video, sample.projected, catchupVideo.current === video)
+        ) {
+          if (catchupVideo.current !== video) {
+            releaseCatchup();
+            clearLocalDriftSeek(video);
+            video.playbackRate = secondaryCatchupRate;
+            catchupVideo.current = video;
+            catchupStartedAt.current = now;
+          }
+          return;
+        }
+        releaseCatchup();
         if (Math.abs(position - sample.projected) <= tolerance) return;
         // Only a position already reached by the package clock can drive a seek.
         targetTime = sample.committed;
       }
     }
+    releaseCatchup();
     if (Math.abs(position - targetTime) <= tolerance) {
       // A completed seek may later be reset by the source's load restoration.
       // Only an unresolved request is suppressed; an aligned frame can drift again.
@@ -173,7 +234,7 @@ export const useMediaTimeSync = (
     issueVideoPresentationSeek(htmlVideo, () => {
       player.currentTime(target);
     });
-  }, [playerRef, playerId, readRunningTime]);
+  }, [playerRef, playerId, readRunningTime, releaseCatchup]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -216,6 +277,7 @@ export const useMediaTimeSync = (
       unsubscribePause = () => signal.removeEventListener('abort', release);
     };
     const clearDrift = (): void => {
+      releaseCatchup();
       const video = player.el?.()?.querySelector('video');
       if (video instanceof HTMLVideoElement) clearLocalDriftSeek(video);
     };
@@ -261,6 +323,11 @@ export const useMediaTimeSync = (
       waitForPendingSeek.current = false;
       sync();
     };
+    const checkMute = (): void => {
+      if (catchupVideo.current && !catchupVideo.current.muted) releaseCatchup();
+    };
+    player.on('volumechange', checkMute);
+    player.on('pause', releaseCatchup);
     player.on('loadstart', loading);
     player.on('seeked', settled);
     player.on('loadeddata', loaded);
@@ -270,6 +337,8 @@ export const useMediaTimeSync = (
     sync();
     return () => {
       clearDrift();
+      player.off('volumechange', checkMute);
+      player.off('pause', releaseCatchup);
       player.off('loadstart', loading);
       player.off('seeked', settled);
       player.off('loadeddata', loaded);
@@ -279,7 +348,7 @@ export const useMediaTimeSync = (
       window.removeEventListener('video-seek-start', requestSeek);
       pendingReverseTarget.current = null;
     };
-  }, [playerRef, ready, sync, authority]);
+  }, [playerRef, ready, sync, authority, releaseCatchup]);
 
   useEffect(sync, [sync, ready, targetTime, playing, rate, authority]);
 };
