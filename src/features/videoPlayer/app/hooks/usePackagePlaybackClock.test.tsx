@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { usePackagePlaybackClock } from './usePackagePlaybackClock';
 import {
+  localAnglesReadyAtHold,
   measureDecodedProgress,
   commonProgressBeforeHold,
   isPackageMediaBuffering,
@@ -11,6 +12,7 @@ import {
 } from './packagePlaybackReadiness';
 
 vi.mock('./packagePlaybackReadiness', () => ({
+  localAnglesReadyAtHold: vi.fn(() => false),
   measureDecodedProgress: vi.fn(() => undefined),
   commonProgressBeforeHold: vi.fn(() => 0),
   isPackageMediaBuffering: vi.fn(() => false),
@@ -224,6 +226,7 @@ it('holds the clock through decode waits and seeks without catching up on recove
   });
   expect(setCurrentTime).not.toHaveBeenCalled();
   expect(hook.result.current.holdPlayback).toBe(true);
+  expect(hook.result.current.confirmPlaybackHold()).toBe(true);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
   act(() => {
     frame(2300);
@@ -262,6 +265,9 @@ it('holds the clock through decode waits and seeks without catching up on recove
   );
   expect(setCurrentTime).toHaveBeenCalledTimes(1);
   expect(setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(7000.3);
+  vi.mocked(localAnglesReadyAtHold).mockReturnValueOnce(true);
+  act(() => { expect(hook.result.current.confirmPlaybackHold()).toBe(false); });
+  expect(hook.result.current.holdPlayback).toBe(false);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
   act(() => {
     frame(6100);

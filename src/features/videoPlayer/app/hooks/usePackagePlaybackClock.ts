@@ -22,6 +22,7 @@ import {
 import {
   isPackageMediaBuffering,
   measureDecodedProgress,
+  localAnglesReadyAtHold,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
@@ -58,6 +59,7 @@ export const usePackagePlaybackClock = ({
   timelineEnd: number;
   holdPlayback: boolean;
   readRunningTime: ReadRunningPackageTime;
+  confirmPlaybackHold: () => boolean;
 } => {
   const soleClip =
     mediaAngles.length === 1 && mediaAngles[0].clips.length === 1
@@ -109,6 +111,16 @@ export const usePackagePlaybackClock = ({
   const clock = useRef(currentTime);
   const seekRevision = useRef(0);
   const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
+  const confirmPlaybackHold = useCallback(() => {
+    if (getNativePlayback() || bounds.current.livePlaybackEnd !== undefined ||
+        !localAnglesReadyAtHold(media.current.mediaAngles, media.current.syncData, clock.current))
+      return true;
+    // A new real stall must notify the transports even if it occurs before
+    // the next animation frame observes this recovery.
+    bufferingRef.current = false;
+    setMediaBuffering(false);
+    return false;
+  }, []);
   const readRunningTime = useCallback<ReadRunningPackageTime>((id, source) => {
     const frame = lastRunningFrame.current;
     const { mediaAngles: angles, syncData: sync } = media.current;
@@ -322,6 +334,7 @@ export const usePackagePlaybackClock = ({
   return {
     useTimelineClock,
     readRunningTime,
+    confirmPlaybackHold,
     timelineEnd,
     holdPlayback:
       nativeOwned || (useTimelineClock && isVideoPlaying && mediaBuffering),

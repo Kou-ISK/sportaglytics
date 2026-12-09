@@ -1,6 +1,6 @@
 import type { VideoViewMode } from '../../../../shared/media/angleView';
 import React from 'react';
-import { RunningPackageTime } from '../../shared/runningPackageTime';
+import { ConfirmPackageHold, RunningPackageTime } from '../../shared/runningPackageTime';
 import { Box } from '@mui/material';
 import { VideoPlayer, VideoController } from '../..';
 import type { VideoSyncData } from '../../../../types/video/sync';
@@ -62,7 +62,7 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
     setVideoPlayBackRate,
     setIsVideoPlaying,
   );
-  const { useTimelineClock, holdPlayback, readRunningTime } =
+  const { useTimelineClock, holdPlayback, readRunningTime, confirmPlaybackHold } =
     usePackagePlaybackClock({
       mediaAngles,
       syncData,
@@ -115,6 +115,7 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
             overflow: 'hidden',
           }}
         >
+          <ConfirmPackageHold.Provider value={confirmPlaybackHold}>
           <RunningPackageTime.Provider value={readRunningTime}>
             <VideoPlayer
               holdPlayback={holdPlayback}
@@ -134,6 +135,7 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
               viewMode={viewMode}
             />
           </RunningPackageTime.Provider>
+          </ConfirmPackageHold.Provider>
         </Box>
 
         {/* 自動モードでは共通コントローラーを表示 */}

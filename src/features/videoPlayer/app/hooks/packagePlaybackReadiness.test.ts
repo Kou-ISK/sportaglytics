@@ -8,6 +8,7 @@ import { formatSource } from '../../../../shared/media/videoSource';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
 import {
+  localAnglesReadyAtHold,
   commonProgressBeforeHold,
   measureDecodedProgress,
   isPackageMediaBuffering,
@@ -297,6 +298,23 @@ it('keeps the primary playing during a short buffered secondary correction and t
     });
     clock.mockReturnValue(580);
     expect(isPackageMediaBuffering(pair, undefined, 15.08)).toBe(true);
+    expect(localAnglesReadyAtHold(pair, undefined, 15.08)).toBe(false);
+    Object.defineProperties(secondary.video, {
+      seeking: {configurable: true, value: false},
+      readyState: {configurable: true, value: 4},
+      currentTime: {configurable: true, value: 5.08},
+    });
+    expect(localAnglesReadyAtHold(pair, undefined, 15.08)).toBe(true);
+    expect(localAnglesReadyAtHold([{...pair[0], playbackFormat:'fragmented-mp4'}, pair[1]], undefined, 15.08)).toBe(false);
+    expect(localAnglesReadyAtHold([pair[0], makeAngle('secondary','/other.mp4')], undefined, 15.08)).toBe(false);
+    expect(localAnglesReadyAtHold(pair, undefined, 16)).toBe(false);
+    clearLocalDriftSeek(secondary.video);
+    expect(localAnglesReadyAtHold(pair, undefined, 15.08)).toBe(false);
+    Object.defineProperties(secondary.video, {
+      seeking: {configurable: true, value: true},
+      readyState: {configurable: true, value: 1},
+      currentTime: {configurable: true, value: 4.83},
+    });
     clock.mockReturnValue(501);
     clearLocalDriftSeek(secondary.video);
     expect(isPackageMediaBuffering(pair, undefined, 15)).toBe(true);
