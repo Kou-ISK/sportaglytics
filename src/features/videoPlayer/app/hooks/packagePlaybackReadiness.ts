@@ -64,6 +64,17 @@ export const isPackageMediaBuffering = (
     );
   });
 
+/** Current primary decoder position expressed in package time. */
+export function decodedPrimaryTime(angle: PackageMediaAngle, offsetSeconds: number, time: number) {
+  const active = resolveMediaTime({ clips: angle.clips, offsetSeconds }, time);
+  const video = getVideoJsPlayer('video_0')?.el?.()?.querySelector('video');
+  if (!active || !(video instanceof HTMLVideoElement) || video.paused || video.seeking ||
+      video.ended || video.error || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+      !video.currentSrc.startsWith('file:') || video.currentSrc !== formatSource(active.clip.source) ||
+      getRangePlaybackClock(video) || !Number.isFinite(video.currentTime)) return undefined;
+  return video.currentTime - active.sourceTimeOffset;
+}
+
 /** Read actual local decoder progress within a single measured clock interval. */
 export const measureDecodedProgress = (
   angles: PackageMediaAngle[],

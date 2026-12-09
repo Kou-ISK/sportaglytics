@@ -436,3 +436,62 @@ it('rechecks a delayed running target before rewinding a decoded angle but still
   expect(player.seek.mock.calls).toEqual([[4.7987], [2]]);
   hook.unmount();
 });
+
+it.each([true, false])('only follows when the secondary was late at startup (%s) and releases for explicit seeks', (late) => {
+  const player = fixture(),
+    element = document.createElement('div'),
+    video = document.createElement('video');
+  element.append(video);
+  const source = 'file:///secondary.mp4';
+  Object.defineProperties(video, {
+    currentSrc: { value: source },
+    paused: { value: false },
+    readyState: { value: 4 },
+    buffered: { value: { length: 1, start: () => 0, end: () => 32 } },
+  });
+  video.muted = true;
+  video.currentTime = 5.588099;
+  player.advance(video.currentTime);
+  const ref = {
+    current: {
+      ...player.ref.current,
+      el: () => element,
+      currentSrc: () => source,
+    },
+  };
+  let decoded = late ? 5.974422 : 5.588099;
+  const read = () => ({
+    committed: 5.974422,
+    projected: 6.0,
+    decodedPrimary: decoded,
+  });
+  const hook = renderHook(
+    ({ target }) => useMediaTimeSync(ref, true, target, true, 1, 'video_1'),
+    {
+      initialProps: { target: 5.588099 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={read}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  hook.rerender({ target: late ? 5.974422 : 5.60 });
+  expect(player.seek).not.toHaveBeenCalled();
+  if (late) expect(video.playbackRate).toBeGreaterThan(1);
+  else {
+    expect(video.playbackRate).toBe(1);
+    decoded = 5.70;
+    hook.rerender({target:5.70});
+    expect(video.playbackRate).toBe(1);
+  }
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+    ),
+  );
+  expect(video.playbackRate).toBe(1);
+  hook.rerender({ target: 2 });
+  expect(player.seek.mock.calls).toEqual([[2]]);
+  hook.unmount();
+});
