@@ -34,6 +34,7 @@ const scenarios = [
   'export-fast',
   'export-progress',
   'timeline-rows',
+  'label-mode-removal',
   'paint',
   'tactical-board',
   'paint-export',

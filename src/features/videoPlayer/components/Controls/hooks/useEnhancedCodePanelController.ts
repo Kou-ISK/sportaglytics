@@ -296,7 +296,15 @@ export const useEnhancedCodePanelController = ({
   });
 
   const handleCustomButtonClick = useCallback(
-    (button: CodeWindowButton): void => {
+    (button: CodeWindowButton, operation?: 'remove'): void => {
+      if (
+        operation === 'remove' &&
+        (isRecording ||
+          activeMode !== 'label' ||
+          button.type !== 'label' ||
+          scripted.unavailable.has(button.id))
+      )
+        return;
       if (button.type === 'native') return;
       if (scripted.unavailable.has(button.id)) {
         const activeKey =
@@ -312,9 +320,12 @@ export const useEnhancedCodePanelController = ({
       const effectiveButton = customLayout?.buttons.find(
         ({ id }) => id === button.id,
       );
-      if (effectiveButton) handleResolvedButtonClick(effectiveButton);
+      if (effectiveButton)
+        handleResolvedButtonClick(effectiveButton, operation);
     },
     [
+      activeMode,
+      isRecording,
       scripted,
       canvasScope,
       activeRecordingsRef,
@@ -435,12 +446,18 @@ export const useEnhancedCodePanelController = ({
 
       if (!documentEditable) return;
 
-      if (command.type === 'custom-button-click') {
+      if (
+        command.type === 'custom-button-click' ||
+        command.type === 'remove-selected-label'
+      ) {
         const button = customLayout?.buttons.find(
           (entry) => entry.id === command.buttonId,
         );
         if (button) {
-          handleCustomButtonClick(button);
+          handleCustomButtonClick(
+            button,
+            command.type === 'remove-selected-label' ? 'remove' : undefined,
+          );
         }
         return;
       }
@@ -459,7 +476,11 @@ export const useEnhancedCodePanelController = ({
       }
 
       if (command.type === 'label-select')
-        handleLabelSelect(command.actionName, command.groupName, command.option);
+        handleLabelSelect(
+          command.actionName,
+          command.groupName,
+          command.option,
+        );
     },
     [
       activeActions,

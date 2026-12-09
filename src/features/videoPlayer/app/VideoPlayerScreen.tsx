@@ -35,7 +35,7 @@ import { usePlaylistIntegration } from './hooks/usePlaylistIntegration';
 import { VideoPlayerLayout } from './components/VideoPlayerLayout';
 import { useAnalysisIntegration } from './hooks/useAnalysisIntegration';
 import { useMetadataTeamNames } from './hooks/useMetadataTeamNames';
-import { buildSelectionLabelUpdates } from './utils/applyLabelsToTimelineSelection';
+import { applyLabelsToTimelineSelection } from './utils/applyLabelsToTimelineSelection';
 import { getCommonTimelineLabels } from './utils/getCommonTimelineLabels';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import type { SCLabel } from '../../../types/timeline/sportscode';
@@ -461,12 +461,16 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   );
 
   const handleApplyLabelsToTimeline = useCallback(
-    (ids: string[], labels: { name: string; group: string }[]): void => {
-      for (const update of buildSelectionLabelUpdates(timeline, ids, labels)) {
-        bulkUpdateTimelineItems([update.id], { labels: update.labels });
-      }
+    (
+      ids: string[],
+      labels: { name: string; group: string }[],
+      operation?: 'remove',
+    ): void => {
+      setTimeline((current) =>
+        applyLabelsToTimelineSelection(current, ids, labels, operation),
+      );
     },
-    [bulkUpdateTimelineItems, timeline],
+    [setTimeline],
   );
 
   const selectedTimelineLabels = React.useMemo<SCLabel[]>(
