@@ -1,0 +1,113 @@
+diff --git a/electron/src/playlistWindow/handlers.ts b/electron/src/playlistWindow/handlers.ts
+index 10db8cc4..1245f77e 100644
+--- a/electron/src/playlistWindow/handlers.ts
++++ b/electron/src/playlistWindow/handlers.ts
+@@ -196,6 +196,7 @@ export const registerPlaylistHandlers = (): void => {
+ 
+         const windowInfo = getWindowInfoBySender(event.sender);
+         if (!windowInfo) return null;
++        console.log('FIND_SAVE_OBSERVATION ipc', Date.now(), playlist.items.length, windowInfo.filePath?.endsWith('Find matches.stpl') ?? false, playlistDocumentRevision(windowInfo));
+         releaseSave = acquirePlaylistSave(windowInfo);
+         if (!releaseSave) return null;
+         const revision = playlistDocumentRevision(windowInfo);
+@@ -242,6 +243,7 @@ export const registerPlaylistHandlers = (): void => {
+           windowInfo.filePath = targetPath;
+         }
+ 
++        console.log('FIND_SAVE_OBSERVATION committed', Date.now(), playlist.items.length, targetPath.endsWith('Find matches.stpl'));
+         return targetPath;
+       } catch (error) {
+         console.error('[Playlist] Save error:', error);
+diff --git a/scripts/e2e-ux-review.mjs b/scripts/e2e-ux-review.mjs
+index b3acfa40..17bda839 100644
+--- a/scripts/e2e-ux-review.mjs
++++ b/scripts/e2e-ux-review.mjs
+@@ -172,6 +172,9 @@ const waitForSavedNote = async () => {
+ };
+ try {
+   app = await electron.launch(getElectronLaunchOptions(profile));
++  app.on('console', message => {
++    if (message.text().includes('FIND_SAVE_OBSERVATION') || message.text().includes('[Playlist] Save error')) console.log(message.text());
++  });
+   let main = await app.firstWindow();
+   await main.evaluate(() =>
+     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+@@ -578,6 +581,15 @@ try {
+     findPlaylist,
+   );
+   const matchesPlaylist = await route('#/playlist');
++  matchesPlaylist.on('console', message => {
++    if (/FIND_SAVE_OBSERVATION|Invalid playlist payload/.test(message.text())) console.log(message.text());
++  });
++  await matchesPlaylist.evaluate(() => {
++    window.addEventListener('keydown', e => {
++      if (e.key.toLowerCase() !== 's') return;
++      console.log('FIND_SAVE_OBSERVATION captured', Date.now(), e.target?.tagName, e.metaKey, e.ctrlKey, e.isComposing);
++    }, true);
++  });
+   await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
+   await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
+   await search.fill('継続');
+@@ -607,6 +619,7 @@ try {
+     if (delivered.length === 120) break;
+     await new Promise((resolve) => setTimeout(resolve, 100));
+   }
++  console.log('FIND_SAVE_OBSERVATION disk', Date.now(), delivered.length, await matchesPlaylist.getByTestId(/^organizer-clip-/).count(), await matchesPlaylist.title());
+   const expectedFind = editedDocument.instances.filter((item) =>
+     item.labels?.some((label) => label.name === '継続'),
+   );
+diff --git a/scripts/windows/test-installed-app.ps1 b/scripts/windows/test-installed-app.ps1
+index 16336c26..f687f248 100644
+--- a/scripts/windows/test-installed-app.ps1
++++ b/scripts/windows/test-installed-app.ps1
+@@ -15,22 +15,8 @@ try {
+   if ($LASTEXITCODE -ne 0) { throw 'Native runtime has missing dependencies' }
+   node scripts/windows/verify-h264.mjs "$target/resources/media-tools"
+   if ($LASTEXITCODE -ne 0) { throw 'Installed CPU H.264 encoder failed' }
+-  foreach ($scenario in @('synthetic-first-run', 'ux-review', 'ux-density', 'package-safety', 'timeline-close', 'sportscode-import', 'legacy-external', 'live-capture', 'capture-reopen', 'capture-gaps', 'unified-open', 'clip-sync', 'new-package-audio-sync', 'multi-clip-playback', 'playback-buffering', 'code-window-menu', 'window-security', 'export-progress', 'export-menu', 'export-text-geometry', 'export-fast', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps', 'timeline-rows', 'paint', 'tactical-board', 'package-reopen', 'playlist-open-menu', 'playlist-references-angles', 'event-detection')) {
+-    node "scripts/e2e-$scenario.mjs"
+-    if ($LASTEXITCODE -ne 0) { throw "Installed application failed: $scenario" }
+-  }
+-  # Exercise actual second launches of the installed binary, not simulated events.
+-  $env:E2E_WINDOWS_REAL_HANDOFF = '1'
+-  try {
+-    foreach ($scenario in @('sportscode-window-editable', 'sportscode-native-import')) {
+-      node "scripts/e2e-$scenario.mjs"
+-      if ($LASTEXITCODE -ne 0) { throw "Installed Windows vendor handoff failed: $scenario" }
+-    }
+-  } finally {
+-    Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
+-  }
+-  $association = Get-ItemPropertyValue 'HKCU:\Software\Classes\Directory\shell\SporTagLytics\command' '(default)'
+-  if (-not $association.Contains($target)) { throw 'Explorer package opening is not registered' }
++  node scripts/e2e-ux-review.mjs
++  if ($LASTEXITCODE -ne 0) { throw 'Installed Find save observation failed' }
+ } finally {
+   Remove-Item Env:E2E_APP_PATH -ErrorAction SilentlyContinue
+   $uninstaller = Join-Path $target 'Uninstall SporTagLytics.exe'
+diff --git a/src/features/playlist/hooks/playlist/playlistHotkeyUtils.ts b/src/features/playlist/hooks/playlist/playlistHotkeyUtils.ts
+index 9b694d2c..238ed335 100644
+--- a/src/features/playlist/hooks/playlist/playlistHotkeyUtils.ts
++++ b/src/features/playlist/hooks/playlist/playlistHotkeyUtils.ts
+@@ -30,6 +30,7 @@ export const buildSaveHandler = (
+   setSaveDialogOpen: React.Dispatch<React.SetStateAction<boolean>>,
+ ): (() => void) => {
+   return () => {
++    console.log('FIND_SAVE_OBSERVATION binding', Date.now(), loadedFilePath?.endsWith('Find matches.stpl') ?? false);
+     if (loadedFilePath) {
+       void handleSavePlaylist(false);
+       return;
+diff --git a/src/hooks/useGlobalHotkeys.ts b/src/hooks/useGlobalHotkeys.ts
+index 97095169..a422ed3e 100644
+--- a/src/hooks/useGlobalHotkeys.ts
++++ b/src/hooks/useGlobalHotkeys.ts
+@@ -42,6 +42,9 @@ export const useGlobalHotkeys = (
+     const completedReleases = new WeakSet<KeyboardEvent>();
+ 
+     const handleKeyDown = (event: KeyboardEvent) => {
++      if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
++        console.log('FIND_SAVE_OBSERVATION global', Date.now(), event.target instanceof Element ? event.target.tagName : '-', shouldYieldWorkspaceKey(event), findMatchingHotkey(event, sortedHotkeys)?.id ?? 'none');
++      }
+       if (shouldYieldWorkspaceKey(event)) {
+         return;
+       }
