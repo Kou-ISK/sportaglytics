@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only inspection of the observed Sportscode CWcode2SC archive format."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -95,7 +96,7 @@ def literal_name_references(buttons, ids):
     return observations
 
 
-def inspect_window(data):
+def open_window_archive(data):
     require(len(data) <= FILE_LIMIT, 'input exceeds size limit')
     top, outer = archive(data)
     wrapper = obj(top.get('root'), outer, dict)
@@ -110,7 +111,11 @@ def inspect_window(data):
         inner = decoder.decompress(packed, INNER_LIMIT + 1)
         require(len(inner) <= INNER_LIMIT and decoder.eof and not decoder.unused_data,
                 'oversized, truncated or trailing compressed data')
-    top, objects = archive(inner)
+    return archive(inner)
+
+
+def inspect_window(data):
+    top, objects = open_window_archive(data)
     buttons, links, issues = [], [], []
     by_object, ids = set(), {}
     text_size = 0
@@ -156,13 +161,90 @@ def inspect_window(data):
             'literalNameReferenceLines': literal_name_references(buttons, ids)}
 
 
+def button_field_signatures(data, identifier):
+    """Compare data by value. Object table indexes are local to each save."""
+    top, objects = open_window_archive(data)
+    candidates = []
+    for ref in collection(top.get('m_codeButtons'), objects, MAX_BUTTONS):
+        fields = obj(ref, objects, dict)
+        if text_field(fields, 'm_identifier', objects) == identifier:
+            candidates.append(fields)
+    require(len(candidates) == 1, 'expected one matching button identifier')
+    fields = candidates[0]
+    require(len(fields) <= 512, 'too many fields on button')
+    cache = {}
+    remaining = 20000
+
+    def digest(value, active, depth=0):
+        nonlocal remaining
+        remaining -= 1
+        if depth > 40 or remaining < 0:
+            raise Unsupported('field traversal limit')
+        if isinstance(value, plistlib.UID):
+            idx = value.data
+            if idx == 0:
+                return hashlib.sha256(b'null').digest()
+            require(0 < idx < len(objects) and idx not in active, 'cycle or invalid reference')
+            if idx not in cache:
+                cache[idx] = digest(objects[idx], active | {idx}, depth + 1)
+            return cache[idx]
+        signature = hashlib.sha256(type(value).__name__.encode('ascii') + b':')
+        if isinstance(value, dict):
+            require(len(value) <= 512, 'dictionary limit')
+            for key in sorted(value):
+                signature.update(digest(key, active, depth + 1))
+                signature.update(digest(value[key], active, depth + 1))
+        elif isinstance(value, list):
+            require(len(value) <= 2048, 'array limit')
+            for child in value:
+                signature.update(digest(child, active, depth + 1))
+        elif isinstance(value, (str, bytes, int, float, bool)):
+            signature.update(value if isinstance(value, bytes) else str(value).encode('utf-8'))
+        else:
+            raise Unsupported('unsupported field type')
+        return signature.digest()
+
+    signatures = {}
+    for field, value in sorted(fields.items()):
+        # Only schema keys are suitable as report labels. Never emit button
+        # names, scripts, property values, raw bytes or their fingerprints.
+        require(re.fullmatch(r'(?:m_[A-Za-z0-9_.]{1,100}|\$class)', field),
+                'button contains a non-schema field name')
+        try:
+            signatures[field] = digest(value, set())
+        except Unsupported:
+            signatures[field] = None
+    return signatures
+
+
+def compare_button(before, after, identifier):
+    old = button_field_signatures(before, identifier)
+    new = button_field_signatures(after, identifier)
+    shared = sorted(old.keys() & new.keys())
+    return {
+        'addedFields': sorted(new.keys() - old.keys()),
+        'removedFields': sorted(old.keys() - new.keys()),
+        'changedFields': [key for key in shared if old[key] and new[key] and old[key] != new[key]],
+        'uncomparedFields': [key for key in shared if old[key] is None or new[key] is None],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('window', type=Path)
+    parser.add_argument('--compare-with', type=Path, help='second locally saved synthetic window')
+    parser.add_argument('--button-id', help='unique source button identifier for a field-name-only comparison')
     args = parser.parse_args()
+    if bool(args.compare_with) != bool(args.button_id):
+        parser.error('--compare-with and --button-id must be supplied together')
     try:
         with args.window.open('rb') as handle:
-            result = inspect_window(handle.read(FILE_LIMIT + 1))
+            data = handle.read(FILE_LIMIT + 1)
+        if args.compare_with:
+            with args.compare_with.open('rb') as handle:
+                result = compare_button(data, handle.read(FILE_LIMIT + 1), args.button_id)
+        else:
+            result = inspect_window(data)
     except (OSError, ValueError, RecursionError, OverflowError, plistlib.InvalidFileException,
             zlib.error) as exc:
         print(f'Could not inspect Code Window: {type(exc).__name__}: {exc}', file=sys.stderr)
