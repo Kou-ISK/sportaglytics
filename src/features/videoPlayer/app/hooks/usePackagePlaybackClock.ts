@@ -236,7 +236,7 @@ export const usePackagePlaybackClock = ({
           ? 0
           : (Math.max(0, timestamp - previous) / 1000) * videoPlayBackRate;
       // play() may start both decoders before a busy renderer receives its
-      // first animation frame. Only adopt progress that every angle decoded.
+      // first animation frame. Wait for all angles, then use the real primary.
       const startupProgress =
         firstFrameAt !== undefined &&
         startedAtRevision === seekRevision.current &&
@@ -253,6 +253,7 @@ export const usePackagePlaybackClock = ({
               clock.current,
               (Math.max(0, timestamp - firstFrameAt) / 1000) *
                 videoPlayBackRate,
+              'starting',
             )
           : undefined;
       // Ready data can precede a resolved play(). Keep the real transports

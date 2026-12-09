@@ -68,6 +68,7 @@ jobs:
         run: |
           node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
           node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
+          node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
       - name: Verify cross-clip ruler presentation on macOS
         run: |
           pnpm run native:build

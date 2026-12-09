@@ -345,7 +345,7 @@ it('samples the running angle at decoder time and invalidates that sample on a h
   }
 });
 
-it('counts only decoded common progress before the first scheduled frame and ignores a superseding seek', () => {
+it('waits for decoded startup progress before the first frame and ignores a superseding seek', () => {
   let frame: FrameRequestCallback = () => {};
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     frame = callback;
@@ -394,6 +394,7 @@ it('counts only decoded common progress before the first scheduled frame and ign
       undefined,
       4,
       0.54,
+      'starting',
     );
     expect(params.setCurrentTime).toHaveBeenLastCalledWith(4.41);
     timer.mockReturnValue(1700);

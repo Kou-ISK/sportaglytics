@@ -217,7 +217,8 @@ it('credits only shared local progress on entering a hold, within the elapsed in
   const sync = { isAnalyzed: true, syncOffset: 1 };
   const progress = () => commonProgressBeforeHold(pair, sync, 15, 0.4);
   expect(progress()).toBeCloseTo(0.2);
-  expect(measureDecodedProgress(pair, sync, 0, 0.4)).toBeUndefined();
+  expect(measureDecodedProgress(pair, sync, 15, 0.4, 'starting')).toBeCloseTo(0.3);
+  expect(measureDecodedProgress(pair, sync, 0, 0.4, 'starting')).toBeUndefined();
   expect(commonProgressBeforeHold(angles, undefined, 15, 0.1)).toBe(0.1);
   expect(commonProgressBeforeHold(angles, undefined, 2, 0.4)).toBe(0);
   Object.defineProperty(players[1].video, 'seeking', {
@@ -225,6 +226,7 @@ it('credits only shared local progress on entering a hold, within the elapsed in
     value: true,
   });
   expect(progress()).toBe(0);
+  expect(measureDecodedProgress(pair, sync, 15, 0.4, 'starting')).toBe(0);
   Object.defineProperty(players[1].video, 'seeking', { value: false });
   Object.defineProperty(players[1].video, 'currentSrc', {
     value: 'file:///previous.mp4',

@@ -463,12 +463,13 @@ try {
       }), 540);
     });
   }
-  if (process.argv.includes("--delay-decoder-start")) {
+  const delaySecondary = process.argv.includes("--delay-secondary-start");
+  if (process.argv.includes("--delay-decoder-start") || delaySecondary) {
     // Keep both files ready while the actual play requests are pending.
-    await page.evaluate(() => {
+    await page.evaluate((secondaryOnly) => {
       const videos = [...document.querySelectorAll("#video_0 video, #video_1 video")];
       if (videos.length !== 2) throw new Error("Expected a mounted local pair");
-      for (const video of videos) {
+      for (const video of secondaryOnly ? videos.slice(1) : videos) {
         let starting;
         video.play = () => {
           if (!starting) {
@@ -480,7 +481,7 @@ try {
           return starting;
         };
       }
-    });
+    }, delaySecondary);
   }
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {

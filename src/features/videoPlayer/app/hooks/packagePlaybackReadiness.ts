@@ -64,12 +64,13 @@ export const isPackageMediaBuffering = (
     );
   });
 
-/** Progress every active local decoder has already made within the measured interval. */
+/** Read actual local decoder progress within a single measured clock interval. */
 export const measureDecodedProgress = (
   angles: PackageMediaAngle[],
   syncData: VideoSyncData | undefined,
   time: number,
   elapsed: number,
+  phase: 'starting' | 'holding',
 ): number | undefined => {
   if (!angles.length) return undefined;
   let progress = elapsed;
@@ -100,11 +101,13 @@ export const measureDecodedProgress = (
       video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
     )
       progress = 0;
-    progress = Math.min(
-      progress,
-      video.currentTime - active.sourceTime,
-      active.globalEnd - time,
-    );
+    const decoded = video.currentTime - active.sourceTime;
+    // All angles must have started. Once they have, the primary owns startup
+    // placement; a slower secondary must not rewind the primary. At a real
+    // hold, only the progress shared by every decoder can be committed.
+    progress = Math.min(progress, active.globalEnd - time);
+    if (phase === 'holding' || index === 0 || decoded <= 0)
+      progress = Math.min(progress, decoded);
   }
   return Math.max(0, progress);
 };
@@ -115,7 +118,7 @@ export const commonProgressBeforeHold = (
   syncData: VideoSyncData | undefined,
   time: number,
   elapsed: number,
-): number => measureDecodedProgress(angles, syncData, time, elapsed) ?? 0;
+): number => measureDecodedProgress(angles, syncData, time, elapsed, 'holding') ?? 0;
 
 /** Paused seeks must request missing ranges without waiting for a playing rAF. */
 export const demandPackagePlaybackRanges = (
