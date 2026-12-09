@@ -27,6 +27,59 @@ interface Props {
 const labelKey = (label: { group?: string; name: string }) =>
   JSON.stringify([label.group ?? '', label.name]);
 
+function labelOptions(entries: TimelineData[]): Map<string, string> {
+  const labels = new Map<string, string>();
+  for (const entry of entries)
+    for (const label of getLabelsFromTimelineData(entry))
+      labels.set(
+        labelKey(label),
+        label.group ? `${label.group} / ${label.name}` : label.name,
+      );
+  return labels;
+}
+
+function LabelSelect({
+  id,
+  title,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  title: string;
+  options: Map<string, string>;
+  value: string[];
+  onChange: (keys: string[]) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <FormControl size="small" disabled={disabled}>
+      <InputLabel id={id}>{title}</InputLabel>
+      <Select<string[]>
+        multiple
+        labelId={id}
+        label={title}
+        value={value}
+        renderValue={(keys) =>
+          keys
+            .map((key) => options.get(key) ?? '現在の対象にないラベル')
+            .join('、')
+        }
+        onChange={(event) => {
+          if (Array.isArray(event.target.value)) onChange(event.target.value);
+        }}
+      >
+        {[...options].map(([key, name]) => (
+          <MenuItem key={key} value={key}>
+            {name}
+          </MenuItem>
+        ))}
+      </Select>
+    </FormControl>
+  );
+}
+
 export function LabelRateReport({
   timeline,
   onReview,
@@ -34,6 +87,9 @@ export function LabelRateReport({
 }: Props) {
   const [row, setRow] = useState('');
   const [conditions, setConditions] = useState<string[]>([]);
+  const [useOutcomes, setUseOutcomes] = useState(false);
+  const [eligible, setEligible] = useState<string[]>([]);
+  const [wins, setWins] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
   const rows = useMemo(
@@ -44,37 +100,51 @@ export function LabelRateReport({
     () => timeline.filter((entry) => entry.actionName === row),
     [timeline, row],
   );
-  const options = useMemo(() => {
-    const labels = new Map<string, string>();
-    for (const entry of population)
-      for (const label of getLabelsFromTimelineData(entry))
-        labels.set(
-          labelKey(label),
-          label.group ? `${label.group} / ${label.name}` : label.name,
-        );
-    return labels;
-  }, [population]);
-  const matches = useMemo(
-    () =>
-      conditions.length
-        ? population.filter((entry) => {
-            const labels = new Set(
-              getLabelsFromTimelineData(entry).map(labelKey),
-            );
-            return conditions.every((condition) => labels.has(condition));
-          })
-        : [],
-    [population, conditions],
+  const options = useMemo(() => labelOptions(population), [population]);
+  const allOptions = useMemo(
+    () => (useOutcomes ? labelOptions(timeline) : new Map<string, string>()),
+    [useOutcomes, timeline],
   );
-  const validConditions =
-    conditions.length > 0 && conditions.every((key) => options.has(key));
+  const eligibleOptions = useMemo(
+    () => new Map([...allOptions].filter(([key]) => eligible.includes(key))),
+    [allOptions, eligible],
+  );
+  const validConditions = useOutcomes
+    ? eligible.length > 0 &&
+      wins.length > 0 &&
+      eligible.every((key) => allOptions.has(key)) &&
+      wins.every((key) => eligibleOptions.has(key))
+    : conditions.length > 0 && conditions.every((key) => options.has(key));
+  const { denominator, matches } = useMemo(() => {
+    const matches: TimelineData[] = [];
+    let denominator = 0;
+    const allowed = new Set(eligible);
+    const positive = new Set(wins);
+    for (const entry of population) {
+      const keys = getLabelsFromTimelineData(entry).map(labelKey);
+      if (useOutcomes && !keys.some((key) => allowed.has(key))) continue;
+      denominator++;
+      if (
+        useOutcomes
+          ? keys.some((key) => positive.has(key))
+          : conditions.length && conditions.every((key) => keys.includes(key))
+      )
+        matches.push(entry);
+    }
+    return { denominator, matches };
+  }, [population, useOutcomes, eligible, wins, conditions]);
   const available = validConditions && matches.length > 0;
   const save = async () => {
     if (!available || !onCreatePlaylist || saving) return;
     setSaving(true);
     try {
       await onCreatePlaylist({
-        name: [row, ...conditions.map((key) => options.get(key))].join(' · '),
+        name: [
+          row,
+          ...(useOutcomes
+            ? wins.map((key) => allOptions.get(key))
+            : conditions.map((key) => options.get(key))),
+        ].join(' · '),
         items: buildAnalysisPlaylistItems(matches),
       });
       setStatus('該当クリップをプレイリストに送信しました。');
@@ -105,34 +175,66 @@ export function LabelRateReport({
           ))}
         </Select>
       </FormControl>
-      <FormControl size="small" disabled={!population.length}>
-        <InputLabel id="report-labels">成功条件（すべてのラベル）</InputLabel>
-        <Select<string[]>
-          multiple
-          labelId="report-labels"
-          label="成功条件（すべてのラベル）"
-          value={conditions}
-          renderValue={(keys) =>
-            keys
-              .map((key) => options.get(key) ?? '現在の行にないラベル')
-              .join('、')
-          }
+      <FormControl size="small" disabled={!row}>
+        <InputLabel id="report-population">分母の範囲</InputLabel>
+        <Select
+          labelId="report-population"
+          label="分母の範囲"
+          value={useOutcomes ? 'outcomes' : 'row'}
           onChange={(event) => {
-            if (Array.isArray(event.target.value))
-              setConditions(event.target.value);
+            setUseOutcomes(event.target.value === 'outcomes');
             setStatus('');
           }}
         >
-          {[...options].map(([key, label]) => (
-            <MenuItem key={key} value={key}>
-              {label}
-            </MenuItem>
-          ))}
+          <MenuItem value="row">行の全場面</MenuItem>
+          <MenuItem value="outcomes">指定した結果の場面</MenuItem>
         </Select>
       </FormControl>
+      {useOutcomes ? (
+        <>
+          <LabelSelect
+            id="report-eligible"
+            title="分母に含める結果（いずれか）"
+            value={eligible}
+            options={allOptions}
+            onChange={(keys) => {
+              setEligible(keys);
+              setWins((previous) =>
+                previous.filter((key) => keys.includes(key)),
+              );
+              setStatus('');
+            }}
+          />
+          <LabelSelect
+            id="report-positive"
+            title="成功とする結果（いずれか）"
+            value={wins}
+            disabled={!eligible.length}
+            options={eligibleOptions}
+            onChange={(keys) => {
+              setWins(keys);
+              setStatus('');
+            }}
+          />
+        </>
+      ) : (
+        <LabelSelect
+          id="report-labels"
+          title="成功条件（すべてのラベル）"
+          value={conditions}
+          disabled={!population.length}
+          options={options}
+          onChange={(keys) => {
+            setConditions(keys);
+            setStatus('');
+          }}
+        />
+      )}
       <Typography role="status">
-        {population.length && validConditions
-          ? `成功率 ${new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 1 }).format(matches.length / population.length)}（${matches.length} / ${population.length}場面）`
+        {rows.includes(row) && validConditions
+          ? denominator
+            ? `成功率 ${new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 1 }).format(matches.length / denominator)}（${matches.length} / ${denominator}場面）`
+            : '対象となる場面はありません（分母0件）。'
           : '集計する行と成功条件を選んでください。'}
       </Typography>
       {matches.length > MAX_ANALYSIS_REVIEW_IDS && (

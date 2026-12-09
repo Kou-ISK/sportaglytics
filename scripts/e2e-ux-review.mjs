@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+import { verifyScrumReport } from './e2e-scrum-rate-report.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { resizeTimelineReviewWindow } from './e2e-timeline-review-resize.mjs';
@@ -39,6 +40,13 @@ const names = Array.from({ length: 24 }, (_, i) =>
     ? 'Blue / ラインブレイク：長いアクション名で幅と検索を確認する'
     : `Red / ${['Attack', 'Defense', 'Tackle', 'Kick', 'Scrum', 'Lineout'][i % 6]} ${Math.floor(i / 6 + 1)}`,
 );
+function scrumOutcomes(index) {
+  const row = index % 24;
+  const number = Math.floor(index / 24);
+  const outcomes = ['勝ち', '相手反則', '負け', '自チーム反則', 'その他'];
+  const outcome = row === 4 ? outcomes[number] : row === 10 && number < 4 ? '負け' : undefined;
+  return outcome ? [{ group: 'スクラム結果', name: outcome }] : [];
+}
 const document = {
   version: 2,
   rows: names.map((name, i) => ({
@@ -54,6 +62,7 @@ const document = {
     memo: i === 239 ? '終盤の幅を使った攻撃。'.repeat(25) : `合成ノート ${i}`,
     labels: [
       { group: '結果', name: i % 2 ? '成功' : '継続' },
+      ...scrumOutcomes(i),
       ...(i % 24 === 5 ? [{ group: '位置', name: Math.floor(i / 24) % 2 ? '後方' : '前方' }] : []),
     ],
     color: i % 2 ? '#2277aa' : '#bb5533',
@@ -620,6 +629,7 @@ try {
   await screenshot(analysis, 'ux-review-analysis');
   console.log('Analysis menu initial sync verified');
   await verifyLabelRateReport({ app, analysis, main, route });
+  await verifyScrumReport({ app, analysis, main, route, work, instances: editedDocument.instances });
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
