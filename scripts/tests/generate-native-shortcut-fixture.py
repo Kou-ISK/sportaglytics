@@ -1,13 +1,12 @@
 """Generate a synthetic display-only shortcut case from the public appearance fixture."""
 import base64
-import json
 from pathlib import Path
 import plistlib
 import zlib
 
 root = Path(__file__).resolve().parents[2]
-fixture = root / 'electron/src/testing/native-frame-cases.json'
-outer = plistlib.loads(base64.b64decode(json.loads(fixture.read_text())['appearance-overlap']))
+fixture = root / 'electron/src/sportscodeWindow/appearance.synthetic.b64'
+outer = plistlib.loads(base64.b64decode(fixture.read_text()))
 outer_objects = outer['$objects']
 payload = outer_objects[outer['$top']['root'].data]['973rbp[ag'].data
 packed = outer_objects[payload]
