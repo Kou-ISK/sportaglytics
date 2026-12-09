@@ -1,0 +1,127 @@
+name: Compare media layout and exercise the isolated document upgrade
+on:
+  push:
+    branches: [test/staged-media-layout]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Use exact upgrade harness with the same RC1 product
+        run: |
+          test "$(git rev-parse HEAD^)" = 7464d4aedf76f08321d420a98e1424bb64b2b818
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/staged-media-layout.yml
+          git checkout --detach 7464d4aedf76f08321d420a98e1424bb64b2b818
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Compare signed public tools to their own build manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/release-upgrade"
+          mkdir "$D" "$D/installed" "$D/replacement" "$D/mount" "$RUNNER_TEMP/Finder.SCVideo"
+          touch "$RUNNER_TEMP/Finder.CWcode2SC"
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$D/before"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/SporTagLytics-0.27.0-arm64.dmg -o "$D/public.dmg"
+          printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/public.dmg" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount" "$D/public.dmg" >/dev/null
+          trap 'hdiutil detach "$D/mount" >/dev/null' EXIT
+          app="$D/installed/SporTagLytics.app"
+          ditto "$D/mount/SporTagLytics.app" "$app"
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          resources="$app/Contents/Resources/media-tools"
+          for tool in ffmpeg ffprobe; do
+            cmp "$resources/$tool" "$D/mount/SporTagLytics.app/Contents/Resources/media-tools/$tool"
+            built=$(jq -er --arg tool "$tool" '.binaries[$tool]' "$resources/build.json")
+            signed=$(shasum -a 256 "$resources/$tool" | cut -d' ' -f1)
+            echo "$tool build=$built signed=$signed"
+            test "$built" != "$signed"
+          done
+      - name: Build the unsigned product at the failed RC1 source
+        id: build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+          pnpm run native:build
+          pnpm run llama:prepare:mac
+      - name: Measure Apple signing layout on the actual FFmpeg tools
+        id: layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release-upgrade"
+          for tool in ffmpeg ffprobe; do
+            cp "$GITHUB_WORKSPACE/.cache/media-tools/darwin-arm64/$tool" "raw-$tool"
+            cp "raw-$tool" "resigned-$tool"
+            codesign --force --sign - --options runtime --identifier "org.example.diagnostic.$tool" "resigned-$tool"
+            for prefix in raw resigned; do
+              cp "$prefix-$tool" "$prefix-canonical-$tool"
+              codesign --force --sign - --timestamp=none --identifier "org.example.compare.$tool" "$prefix-canonical-$tool"
+              codesign --remove-signature "$prefix-$tool"
+            done
+            if cmp -s "raw-canonical-$tool" "resigned-canonical-$tool"; then echo 'canonical signature equal'; else echo 'canonical signature differs'; fi
+            python3 - "$tool" <<'PYLAYOUT'
+          import pathlib,struct,sys
+          def measure(path):
+              b=pathlib.Path(path).read_bytes()
+              n=struct.unpack_from('<I',b,16)[0]
+              p=32
+              for _ in range(n):
+                  cmd,size=struct.unpack_from('<II',b,p)
+                  if cmd==0x19 and b[p+8:p+24].rstrip(b'\0')==b'__LINKEDIT':
+                      vmaddr,vmsize,fileoff,filesize=struct.unpack_from('<QQQQ',b,p+24)
+                      print(path,'command',p,'vmsize',vmsize,'fileoff',fileoff,'filesize',filesize,'length',len(b))
+                  p+=size
+              return b
+          x,y=map(measure,('raw-'+sys.argv[1],'resigned-'+sys.argv[1]))
+          diff=[i for i,(a,b) in enumerate(zip(x,y)) if a!=b]
+          tail=(x if len(x)>len(y) else y)[min(len(x),len(y)):]
+          print('differing count',len(diff),'initial byte offsets',diff[:20], 'extra bytes',len(tail),'nonzero extra bytes',sum(bool(b) for b in tail))
+          PYLAYOUT
+          done
+      - name: Install unsigned RC1 replacement in the isolated directory
+        id: install
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/release-upgrade"
+          node --input-type=module - "$D" <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const dir=process.argv[2],config=JSON.parse(readFileSync('electron-builder.json'));
+          config.directories.output=dir+'/pack';
+          config.mac.identity=null;
+          config.mac.notarize=false;
+          config.publish=null;
+          delete config.afterSign;
+          writeFileSync(dir+'/builder.json',JSON.stringify(config),{flag:'wx'});
+          JS
+          CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --dir --mac --arm64 --publish never -c "$D/builder.json"
+          ditto "$D/pack/mac-arm64/SporTagLytics.app" "$D/replacement/SporTagLytics.app"
+          for tool in ffmpeg ffprobe; do cmp ".cache/media-tools/darwin-arm64/$tool" "$D/replacement/SporTagLytics.app/Contents/Resources/media-tools/$tool"; done
+      - name: Exercise the genuine baseline to unsigned RC1 isolated upgrade
+        id: document
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: RELEASE_VERSION=0.30.0 node scripts/e2e-synthetic-first-run.mjs --release-upgrade --report-upgrade-phases 3>&1
+      - name: Exercise the installed replacement under the combined delay
+        if: "!cancelled() && steps.document.outcome == 'success'"
+        run: E2E_APP_PATH="$RUNNER_TEMP/release-upgrade/installed/SporTagLytics.app/Contents/MacOS/SporTagLytics" node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
+      - name: Compare Finder defaults
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        shell: bash
+        run: |
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$RUNNER_TEMP/release-upgrade/after"
+          cmp -s "$RUNNER_TEMP/release-upgrade/before" "$RUNNER_TEMP/release-upgrade/after"
