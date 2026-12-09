@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { RunningPackageTime } from '../../../../shared/runningPackageTime';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { isRecentLocalDriftSeek } from '../../../../../../shared/media/localDriftSeek';
@@ -397,5 +398,41 @@ it('marks a buffered playing correction but clears it before an explicit seek', 
   expect(isRecentLocalDriftSeek(video, source, 5)).toBe(true);
   act(() => window.dispatchEvent(new CustomEvent('video-seek-start')));
   expect(isRecentLocalDriftSeek(video, source, 5)).toBe(false);
+  hook.unmount();
+});
+
+it('rechecks a delayed running target before rewinding a decoded angle but still corrects real drift and explicit seeks', () => {
+  const player = fixture();
+  player.advance(4.7);
+  const ref = {
+    current: { ...player.ref.current, currentSrc: () => 'file:///primary.mp4' },
+  };
+  const readTime = vi.fn(() => ({ committed: 4.7987, projected: 4.965905 }));
+  const hook = renderHook(
+    ({ target }) => useMediaTimeSync(ref, true, target, true, 1, 'video_0'),
+    {
+      initialProps: { target: 4.7 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={readTime}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  player.advance(4.965905);
+  hook.rerender({ target: 4.7987 });
+  expect(player.seek).not.toHaveBeenCalled();
+  expect(readTime).toHaveBeenCalledWith('video_0', 'file:///primary.mp4');
+  player.advance(4.2);
+  hook.rerender({ target: 4.81 });
+  expect(player.seek.mock.calls).toEqual([[4.7987]]);
+  act(() => {
+    player.settle();
+    window.dispatchEvent(
+      new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+    );
+  });
+  hook.rerender({ target: 2 });
+  expect(player.seek.mock.calls).toEqual([[4.7987], [2]]);
   hook.unmount();
 });

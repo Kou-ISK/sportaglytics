@@ -1,13 +1,22 @@
 import { formatSource } from '../../../../shared/media/videoSource';
 import { useNativePackageClock } from './useNativePackageClock';
 import { getNativePlayback } from '../../shared/nativePlayback/nativePlaybackRegistry';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReadRunningPackageTime } from '../../shared/runningPackageTime';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import type { VideoSyncData } from '../../../../types/video/sync';
 import {
   getAngleOffset,
   getMediaTimelineEnd,
+  resolveMediaTime,
 } from '../../../../shared/media/mediaTimeline';
 import {
   isPackageMediaBuffering,
@@ -46,6 +55,7 @@ export const usePackagePlaybackClock = ({
   useTimelineClock: boolean;
   timelineEnd: number;
   holdPlayback: boolean;
+  readRunningTime: ReadRunningPackageTime;
 } => {
   const soleClip =
     mediaAngles.length === 1 && mediaAngles[0].clips.length === 1
@@ -95,6 +105,50 @@ export const usePackagePlaybackClock = ({
   const media = useRef({ mediaAngles, syncData });
   media.current = { mediaAngles, syncData };
   const clock = useRef(currentTime);
+  const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
+  const readRunningTime = useCallback<ReadRunningPackageTime>((id, source) => {
+    const frame = lastRunningFrame.current;
+    const { mediaAngles: angles, syncData: sync } = media.current;
+    if (
+      !frame ||
+      bounds.current.livePlaybackEnd !== undefined ||
+      angles.length < 2 ||
+      !source.startsWith('file:')
+    )
+      return undefined;
+    const index = angles.findIndex((_, i) => id === `video_${i}`);
+    const angle = angles[index];
+    if (
+      !angle ||
+      !angles.every(
+        (item) =>
+          item.playbackFormat !== 'fragmented-mp4' &&
+          item.clips.length === 1 &&
+          item.clips[0].sourceKind === 'local' &&
+          Number.isFinite(item.clips[0].durationSeconds),
+      )
+    )
+      return undefined;
+    const placement = {
+      clips: angle.clips,
+      offsetSeconds: getAngleOffset(sync, index),
+    };
+    const active = resolveMediaTime(placement, clock.current);
+    if (
+      !active ||
+      formatSource(active.clip.source) !== source ||
+      isPackageMediaBuffering(angles, sync, clock.current)
+    )
+      return undefined;
+    // The decoder continues between rAF and a delayed React effect. Use the
+    // same running interval as advance(), bounded by this file's placement.
+    const elapsed =
+      (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
+    return clock.current + elapsed < active.globalEnd
+      ? { committed: active.sourceTime, projected: active.sourceTime + elapsed }
+      : undefined;
+  }, []);
+
   useLayoutEffect(() => {
     // Playing timeline demands come from the authoritative rAF/seek clock.
     // A delayed React commit must not bring range eviction/read back in time.
@@ -140,6 +194,7 @@ export const usePackagePlaybackClock = ({
           );
           return;
         }
+        lastRunningFrame.current = null;
         clock.current = requested;
         demandPackagePlaybackRanges(
           media.current.mediaAngles,
@@ -206,11 +261,18 @@ export const usePackagePlaybackClock = ({
       }
       // Discard the waiting interval. Catching up to wall time would immediately
       // seek past the decoded frame and start another expensive decode.
+      lastRunningFrame.current =
+        !buffering && previous !== undefined
+          ? { at: timestamp, rate: videoPlayBackRate }
+          : null;
       previous = buffering ? undefined : timestamp;
       frame = requestAnimationFrame(advance);
     };
     frame = requestAnimationFrame(advance);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      lastRunningFrame.current = null;
+      cancelAnimationFrame(frame);
+    };
   }, [
     isVideoPlaying,
     setCurrentTime,
@@ -221,6 +283,7 @@ export const usePackagePlaybackClock = ({
   ]);
   return {
     useTimelineClock,
+    readRunningTime,
     timelineEnd,
     holdPlayback:
       nativeOwned || (useTimelineClock && isVideoPlaying && mediaBuffering),

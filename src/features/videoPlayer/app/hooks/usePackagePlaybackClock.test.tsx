@@ -268,3 +268,77 @@ it('holds the clock through decode waits and seeks without catching up on recove
   expect(setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(7000.4);
   hook.unmount();
 });
+
+it('samples the running angle at decoder time and invalidates that sample on a hold, source change or seek', () => {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
+    frame = next;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const now = vi.spyOn(performance, 'now').mockReturnValue(267.205);
+  const mediaAngles: PackageMediaAngle[] = [
+    '/primary.mp4',
+    '/secondary.mp4',
+  ].map((source) => ({
+    id: source,
+    name: source,
+    sourceKind: 'local',
+    clips: [
+      {
+        id: source,
+        source,
+        sourceKind: 'local',
+        timelineStartSeconds: 0,
+        durationSeconds: 10,
+        gapBeforeSeconds: 0,
+      },
+    ],
+  }));
+  const params = {
+    mediaAngles,
+    syncMode: 'auto' as const,
+    syncData: { syncOffset: 1.25, isAnalyzed: true },
+    isVideoPlaying: true,
+    videoPlayBackRate: 1,
+    currentTime: 4.6987,
+    setCurrentTime: vi.fn(),
+    setIsVideoPlaying: vi.fn(),
+    setMaxSec: vi.fn(),
+  };
+  const hook = renderHook((props) => usePackagePlaybackClock(props), {
+    initialProps: params,
+  });
+  try {
+    act(() => {
+      frame(0);
+      frame(100);
+    });
+    const sample = hook.result.current.readRunningTime;
+    expect(sample('video_0', 'file:///primary.mp4')?.committed).toBeCloseTo(
+      4.7987,
+    );
+    expect(sample('video_0', 'file:///primary.mp4')?.projected).toBeCloseTo(
+      4.965905,
+    );
+    expect(sample('video_1', 'file:///secondary.mp4')?.projected).toBeCloseTo(
+      6.215905,
+    );
+    expect(sample('video_0', 'file:///old.mp4')).toBeUndefined();
+    vi.mocked(isPackageMediaBuffering).mockReturnValue(true);
+    expect(sample('video_0', 'file:///primary.mp4')).toBeUndefined();
+    vi.mocked(isPackageMediaBuffering).mockReturnValue(false);
+    now.mockReturnValue(6100);
+    expect(sample('video_0', 'file:///primary.mp4')).toBeUndefined();
+    now.mockReturnValue(267.205);
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+      ),
+    );
+    expect(sample('video_0', 'file:///primary.mp4')).toBeUndefined();
+  } finally {
+    now.mockRestore();
+    hook.unmount();
+  }
+});
