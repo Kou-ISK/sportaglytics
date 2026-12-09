@@ -1,3 +1,4 @@
+import { buildAnalysisPlaylistItems } from '../utils/analysisPlaylistItems';
 import { useCallback, useMemo, useState } from 'react';
 import { useNotification } from '../../../../../../contexts/NotificationContext';
 import type { TimelineData } from '../../../../../../types/timeline/core';
@@ -43,24 +44,6 @@ export interface MatrixTabControllerParams {
     items: PlaylistItem[];
   }) => Promise<void> | void;
 }
-
-const createPlaylistItemId = (index: number): string => {
-  return globalThis.crypto?.randomUUID?.() ?? `matrix-${Date.now()}-${index}`;
-};
-
-const buildMatrixPlaylistItems = (entries: TimelineData[]): PlaylistItem[] => {
-  const addedAt = Date.now();
-  return entries.map((entry, index) => ({
-    id: createPlaylistItemId(index),
-    timelineItemId: entry.id,
-    actionName: entry.actionName,
-    startTime: entry.startTime,
-    endTime: entry.endTime,
-    labels: entry.labels,
-    memo: entry.memo,
-    addedAt,
-  }));
-};
 
 export const useMatrixTabController = ({
   hasData,
@@ -247,7 +230,7 @@ export const useMatrixTabController = ({
       try {
         await onCreateAiPlaylist({
           name: `クロス集計: ${title}`,
-          items: buildMatrixPlaylistItems(entries),
+          items: buildAnalysisPlaylistItems(entries),
         });
         notification.success('プレイリストを作成しました。');
       } catch (error) {

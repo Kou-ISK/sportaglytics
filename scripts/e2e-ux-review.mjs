@@ -1,3 +1,4 @@
+import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -51,7 +52,10 @@ const document = {
     startTime: (i % 10) * 5 + 1,
     endTime: (i % 10) * 5 + 3,
     memo: i === 239 ? '終盤の幅を使った攻撃。'.repeat(25) : `合成ノート ${i}`,
-    labels: [{ group: '結果', name: i % 2 ? '成功' : '継続' }],
+    labels: [
+      { group: '結果', name: i % 2 ? '成功' : '継続' },
+      ...(i % 24 === 5 ? [{ group: '位置', name: Math.floor(i / 24) % 2 ? '後方' : '前方' }] : []),
+    ],
     color: i % 2 ? '#2277aa' : '#bb5533',
   })),
 };
@@ -615,6 +619,7 @@ try {
   );
   await screenshot(analysis, 'ux-review-analysis');
   console.log('Analysis menu initial sync verified');
+  await verifyLabelRateReport({ app, analysis, main, route });
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
