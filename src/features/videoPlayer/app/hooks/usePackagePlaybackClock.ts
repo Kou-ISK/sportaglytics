@@ -1,4 +1,5 @@
 import { formatSource } from '../../../../shared/media/videoSource';
+import { prepareLocalAngleStart } from './prepareLocalAngleStart';
 import { useNativePackageClock } from './useNativePackageClock';
 import { getNativePlayback } from '../../shared/nativePlayback/nativePlaybackRegistry';
 import type { ReadRunningPackageTime } from '../../shared/runningPackageTime';
@@ -219,6 +220,10 @@ export const usePackagePlaybackClock = ({
     let previous: number | undefined;
     let firstFrameAt: number | undefined = performance.now();
     const startedAtRevision = seekRevision.current;
+    const stopPreparing = bounds.current.livePlaybackEnd === undefined
+      ? prepareLocalAngleStart(media.current.mediaAngles, media.current.syncData, clock.current,
+          () => firstFrameAt !== undefined && startedAtRevision === seekRevision.current && !getNativePlayback())
+      : undefined;
     const advance = (timestamp: number): void => {
       if (getNativePlayback()) return;
       const buffering = isPackageMediaBuffering(
@@ -303,6 +308,7 @@ export const usePackagePlaybackClock = ({
     frame = requestAnimationFrame(advance);
     return () => {
       lastRunningFrame.current = null;
+      stopPreparing?.();
       cancelAnimationFrame(frame);
     };
   }, [

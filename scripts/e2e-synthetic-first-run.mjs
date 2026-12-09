@@ -8,6 +8,18 @@ import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { primaryModifier } from './e2e-platform.mjs';
 import { ffprobePath } from './media-tool-paths.mjs';
 
+const upgrade = process.argv.includes('--release-upgrade');
+let installDir;
+let expectedVersion;
+if (upgrade) {
+  assert.equal(process.platform, 'darwin');
+  assert.equal(process.arch, 'arm64');
+  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+  installDir = path.join(await fs.realpath(process.env.RUNNER_TEMP), 'release-upgrade');
+  process.env.E2E_APP_PATH = path.join(installDir, 'installed/SporTagLytics.app/Contents/MacOS/SporTagLytics');
+  expectedVersion = '0.27.0';
+}
+
 const work = await fs.mkdtemp(
   path.join(os.tmpdir(), 'sportaglytics-first-run-'),
 );
@@ -75,6 +87,17 @@ const launch = async () => {
   };
   application.on('window', watch);
   application.windows().forEach(watch);
+  if (upgrade) {
+    const identity = await application.evaluate(({ app }) => ({
+      packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath,
+      userData: app.getPath('userData'), session: app.getPath('sessionData'),
+    }));
+    assert.equal(identity.packaged, true);
+    assert.equal(identity.version, expectedVersion);
+    assert.equal(await fs.realpath(identity.exe), await fs.realpath(process.env.E2E_APP_PATH));
+    for (const dir of [identity.userData, identity.session])
+      assert.equal(await fs.realpath(dir), await fs.realpath(path.join(work, 'profile')));
+  }
   return application;
 };
 const childExited = (child) =>
@@ -221,6 +244,12 @@ try {
   );
   assert.equal(saved.instances.length, 2);
   await closeAfterSave();
+  if (upgrade) {
+    await fs.cp(packagePath, path.join(work, 'pre-upgrade.stpkg'), { recursive: true });
+    await fs.rename(path.join(installDir, 'installed/SporTagLytics.app'), path.join(installDir, 'previous.app'));
+    await fs.rename(path.join(installDir, 'replacement/SporTagLytics.app'), path.join(installDir, 'installed/SporTagLytics.app'));
+    expectedVersion = process.env.RELEASE_VERSION;
+  }
   phase = 'reopen';
   app = await launch();
   ({ timeline } = await openSample(false));
@@ -239,9 +268,21 @@ try {
       .inputValue(),
     'はじめての練習',
   );
+  if (upgrade) {
+    await timeline.getByRole('dialog').getByRole('textbox', { name: 'ノート', exact: true }).fill('更新後の再保存');
+    await timeline.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();
+    const updated = await waitForSaved(doc => doc.instances.some(item => item.id === copy.id && item.memo === '更新後の再保存'));
+    await closeAfterSave();
+    app = await launch();
+    ({ timeline } = await openSample(false));
+    await timeline.getByTestId(`timeline-instance-${copy.id}`).waitFor();
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(packagePath, 'timeline.json'), 'utf8')), updated);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(work, 'pre-upgrade.stpkg/timeline.json'), 'utf8')), saved);
+  } else {
   await timeline
     .getByRole('button', { name: 'キャンセル', exact: true })
     .click();
+  }
   await timeline.getByTestId(`timeline-instance-${copy.id}`).click();
   const owner = await (
     await app.browserWindow(timeline)
