@@ -206,7 +206,7 @@ export const CodeWindowButtonSurface = ({
             overflowWrap: native?.wrapText ? 'anywhere' : undefined,
             textDecoration: native?.name?.underline ? 'underline' : undefined,
             minWidth: 0,
-            ...(showBadge && { lineHeight: 1.15 }),
+            ...(showHotkey && { lineHeight: 1.15 }),
             ...(scriptOutput !== undefined && { maxWidth: '50%' }),
           }}
         >
