@@ -436,3 +436,119 @@ it('rechecks a delayed running target before rewinding a decoded angle but still
   expect(player.seek.mock.calls).toEqual([[4.7987], [2]]);
   hook.unmount();
 });
+
+it('closes a small measured secondary lag without seeking and restores the normal rate', () => {
+  const player = fixture();
+  const source = 'file:///secondary.mp4';
+  const root = document.createElement('div');
+  const video = document.createElement('video');
+  video.muted = true;
+  root.append(video);
+  let position = 5.8;
+  let bufferedEnd = 20;
+  Object.defineProperties(video, {
+    currentSrc: { value: source },
+    currentTime: { get: () => position },
+    paused: { value: false },
+    readyState: { value: 4 },
+    buffered: { value: { length: 1, start: () => 0, end: () => bufferedEnd } },
+  });
+  player.advance(position);
+  const ref = {
+    current: {
+      ...player.ref.current,
+      el: () => root,
+      currentSrc: () => source,
+    },
+  };
+  let projected = position;
+  const readClock = () => ({ committed: projected, projected });
+  const hook = renderHook(
+    ({ time, id, rate }) => useMediaTimeSync(ref, true, time, true, rate, id),
+    {
+      initialProps: { time: position, id: 'video_1', rate: 1 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={readClock}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  const tick = (at: number, target: number, id = 'video_1', rate = 1) => {
+    position = at;
+    projected = target;
+    player.advance(at);
+    hook.rerender({ time: target, id, rate });
+  };
+  tick(5.987333, 6.313075);
+  expect(video.playbackRate).toBeGreaterThan(1);
+  expect(player.seek).not.toHaveBeenCalled();
+  tick(6.009119, 6.205903);
+  expect(video.playbackRate).toBeGreaterThan(1);
+  expect(player.seek).not.toHaveBeenCalled();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 300);
+  try {
+    // The Mac probe advanced 0.44 s over 0.67 s at requested rate 1.125.
+    tick(6.20, 6.61);
+    expect(video.playbackRate).toBeGreaterThan(1.125);
+    expect(video.playbackRate).toBeLessThanOrEqual(2);
+    expect(player.seek).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+  }
+  tick(6.6, 6.7);
+  expect(video.playbackRate).toBeGreaterThan(1);
+  tick(7, 7.02);
+  expect(video.playbackRate).toBe(1);
+  tick(7.05, 7.25);
+  expect(video.playbackRate).toBeGreaterThan(1);
+  tick(7.15, 7.16, 'video_1', 1.5);
+  expect(video.playbackRate).toBe(1.5);
+  video.playbackRate = 1;
+  tick(7.3, 7.5);
+  video.muted = false;
+  act(() => player.listeners.get('volumechange')?.());
+  expect(video.playbackRate).toBe(1);
+  video.muted = true;
+  tick(7.7, 7.9);
+  const future = vi
+    .spyOn(performance, 'now')
+    .mockReturnValue(performance.now() + 4100);
+  try {
+    tick(7.8, 8.0);
+    expect(video.playbackRate).toBe(1);
+    expect(player.seek).toHaveBeenLastCalledWith(8.0);
+  } finally {
+    future.mockRestore();
+  }
+  act(() => player.settle());
+  tick(8, 8.2);
+  act(() => window.dispatchEvent(new Event('video-seek-start')));
+  expect(video.playbackRate).toBe(1);
+  tick(8, 5);
+  expect(player.seek).toHaveBeenLastCalledWith(5);
+  act(() => player.settle());
+  hook.unmount();
+  expect(video.playbackRate).toBe(1);
+
+  // A missing target range must use the original seek/hold path.
+  bufferedEnd = 6;
+  position = 6;
+  player.advance(6);
+  projected = 6.2;
+  const other = renderHook(
+    ({ time }) => useMediaTimeSync(ref, true, time, true, 1, 'video_1'),
+    {
+      initialProps: { time: 6 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={readClock}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  other.rerender({ time: 6.2 });
+  expect(player.seek).toHaveBeenLastCalledWith(6.2);
+  expect(video.playbackRate).toBe(1);
+  other.unmount();
+});

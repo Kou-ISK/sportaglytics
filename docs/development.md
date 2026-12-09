@@ -545,6 +545,8 @@ AVPlayerのドラッグは近傍画像の描画確認後に最新位置へ進み
 
 連続ドラッグの回帰では`useMediaTimeSync.test.tsx`で実際の`video-seek-start`イベントも発行し、位置propsだけの更新で代替しない。有限ローカル全区間seekable時の集約と、録画バッファ欠落・source読直し・gap再入時の置換を併せて検査する。`NativeSurfaceController.test.tsx`は適格外操作からの復帰を明示したfixtureで、確認済み中間画像の表示・共有時計・最終位置までのlease保持を合成確認する。これは実マウス入力・実デコーダー・物理表示の検証ではない。復帰中の取消・設定変更・実エラー・遅延完了は`nativePlaybackController.test.ts`で確認する。
 
+ローカルの複数映像を等速再生中、消音の副映像だけが 150 ms を超えて遅れ、現在位置から目標位置の直後までバッファ済みなら、まず1.125倍で副映像を補正し、200 ms以上にわたる主・副の実際の時刻の進みを測ります。差が縮まらなければ消音副映像だけの速度を最大2倍まで補正します。正常範囲に戻るか4秒を過ぎたら利用者の速度に戻します。35 ms 以内で等速へ戻し、4秒で解消しない遅れ、利用者のシーク、音声を出す角度、バッファ不足は通常の同期・停止判定に従います。音声再解析の回帰は `node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag` で、実ローカル映像に観測済みの約197 ms（別実行の `--buffered-secondary-lag=326ms` では約326 ms）の時刻差とシーク直後の復号待ちを模した条件を追加できます。元の4条件も実行してください。
+
 Native時計の通知を変更するときは、`nativeSnapshotDelivery`の配送中1件・最新保留1件、preloadのowner/ACK検証、非同期write失敗、UI購読者の例外、再open/文書変更の回帰を実行する。Rendererタイマーを進めない通知試験と、背景状態を記録した実BrowserWindow試験を分ける。
 
 Native seekの要求整理を変更するときは、未完了の同一停止位置へのpointer releaseが新しい復号や期限延長を起こさないこと、異なる最新位置・再生中・完了後の要求が残ることをcontroller回帰で確認する。実UIでは通常倍率のdragとreleaseを対照比較し、画像ACK、音声ready、最終位置、物理表示を混同しない。
