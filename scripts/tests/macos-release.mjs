@@ -761,7 +761,7 @@ test('summary CLI hashes actual candidate bytes and refuses to overwrite its evi
 });
 
 test('release dispatch keeps private binaries on the runner and retains the checked publication path', async () => {
-  const workflow = await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const workflow = (await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   const steps = workflow.split(/^      - name: /m).slice(1);
   const step = (name) => {
     const matches = steps.filter(s => s.startsWith(name + '\n'));
