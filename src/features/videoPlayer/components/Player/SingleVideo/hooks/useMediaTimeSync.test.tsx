@@ -437,7 +437,7 @@ it('rechecks a delayed running target before rewinding a decoded angle but still
   hook.unmount();
 });
 
-it('uses the decoded primary for a buffered late secondary and restores its rate for a user seek', () => {
+it.each([true, false])('only follows when the secondary was late at startup (%s) and releases for explicit seeks', (late) => {
   const player = fixture(),
     element = document.createElement('div'),
     video = document.createElement('video');
@@ -459,10 +459,11 @@ it('uses the decoded primary for a buffered late secondary and restores its rate
       currentSrc: () => source,
     },
   };
+  let decoded = late ? 5.974422 : 5.588099;
   const read = () => ({
     committed: 5.974422,
     projected: 6.0,
-    decodedPrimary: 5.974422,
+    decodedPrimary: decoded,
   });
   const hook = renderHook(
     ({ target }) => useMediaTimeSync(ref, true, target, true, 1, 'video_1'),
@@ -475,9 +476,15 @@ it('uses the decoded primary for a buffered late secondary and restores its rate
       ),
     },
   );
-  hook.rerender({ target: 5.974422 });
+  hook.rerender({ target: late ? 5.974422 : 5.60 });
   expect(player.seek).not.toHaveBeenCalled();
-  expect(video.playbackRate).toBeGreaterThan(1);
+  if (late) expect(video.playbackRate).toBeGreaterThan(1);
+  else {
+    expect(video.playbackRate).toBe(1);
+    decoded = 5.70;
+    hook.rerender({target:5.70});
+    expect(video.playbackRate).toBe(1);
+  }
   act(() =>
     window.dispatchEvent(
       new CustomEvent('video-seek-start', { detail: { time: 2 } }),

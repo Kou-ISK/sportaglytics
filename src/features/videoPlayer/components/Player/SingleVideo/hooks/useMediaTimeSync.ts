@@ -69,6 +69,7 @@ export const useMediaTimeSync = (
   const latest = useRef({ targetTime, playing, rate, ready });
   const lastRequestedTime = useRef<number | undefined>(undefined);
   const force = useRef(true);
+  const secondaryStart = useRef<'measure' | 'following' | 'done'>('measure');
   const exactReverse = useRef(false);
   const pendingReverseTarget = useRef<{
     previous: number | undefined;
@@ -77,7 +78,10 @@ export const useMediaTimeSync = (
   const waitForPendingSeek = useRef(false);
   const deferredPause = useRef<{ source: string; signal: AbortSignal } | null>(null);
   useLayoutEffect(() => {
-    if (latest.current.playing !== playing) pendingReverseTarget.current = null;
+    if (latest.current.playing !== playing) {
+      pendingReverseTarget.current = null;
+      secondaryStart.current = playing ? 'measure' : 'done';
+    }
     // Returning from a recording gap must replace any unfinished old seek.
     if (latest.current.targetTime === undefined && targetTime !== undefined) {
       force.current = true;
@@ -126,18 +130,27 @@ export const useMediaTimeSync = (
     const htmlVideo = video instanceof HTMLVideoElement ? video : null;
     const position = player.currentTime() ?? 0;
     const needsClock =
-      playerId !== 'video_0' ||
+      (playerId !== 'video_0' && secondaryStart.current !== 'done') ||
       Math.abs(position - state.targetTime) > tolerance;
     const running =
       !precise && needsClock && readRunningTime && playerId
         ? readRunningTime(playerId, player.currentSrc?.() ?? '')
         : undefined;
     if (htmlVideo) {
-      if (
-        running?.decodedPrimary !== undefined &&
-        followDecodedPrimary(htmlVideo, running.decodedPrimary, state.rate)
-      )
-        return;
+      const primary = running?.decodedPrimary;
+      if (primary !== undefined && !htmlVideo.paused && !htmlVideo.seeking &&
+          htmlVideo.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        // Only a late start gets catch-up. Once the first pair is aligned,
+        // normal playback and later drift continue to use the original policy.
+        if (secondaryStart.current === 'measure')
+          secondaryStart.current = primary - position > tolerance ? 'following' : 'done';
+        if (secondaryStart.current === 'following') {
+          const following = followDecodedPrimary(htmlVideo, primary, state.rate);
+          if (!following || htmlVideo.playbackRate === state.rate)
+            secondaryStart.current = 'done';
+          if (following) return;
+        }
+      }
       restoreLocalAngleRate(htmlVideo, state.rate);
     }
     if (!precise && now - lastSeekAt.current < 250) return;
@@ -231,6 +244,7 @@ export const useMediaTimeSync = (
       }
     };
     const requestSeek = (event: Event): void => {
+      secondaryStart.current = 'done';
       clearDrift();
       forgetPause();
       force.current = true;
@@ -250,6 +264,7 @@ export const useMediaTimeSync = (
         player.seeking() && canFinishPendingLocalSeek(player);
     };
     const loading = (): void => {
+      secondaryStart.current = 'done';
       clearDrift();
       forgetPause();
       pendingReverseTarget.current = null;
