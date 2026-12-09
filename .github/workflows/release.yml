@@ -248,6 +248,11 @@ jobs:
             shasum -a 256 "SporTagLytics-Setup-$RELEASE_VERSION-x64.exe" "media-tools-sources-$RELEASE_VERSION-windows.tar.gz" >> SHA256SUMS.txt
           fi
 
+      - name: Confirm validated images still belong to the current remote refs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/macos/release-guard.mjs
+
       - name: Preserve verified candidate and evidence
         if: inputs.publish
         uses: actions/upload-artifact@v4

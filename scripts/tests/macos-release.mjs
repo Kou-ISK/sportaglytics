@@ -16,7 +16,7 @@ import {
   sourceBundleOptions,
   sourcesForTargets,
 } from '../media-tools/source-bundle.mjs';
-import { validateReleaseIdentity } from '../macos/release-guard.mjs';
+import { remoteReleaseRefs, validateReleaseIdentity } from '../macos/release-guard.mjs';
 import { desktopReleaseNotes } from '../desktop-release-notes.mjs';
 import { releaseVerificationSummary } from '../release-verification-summary.mjs';
 import { cleanupSignedDmg, validateSignedDmgReport } from '../macos/signed-dmg-e2e.mjs';
@@ -807,4 +807,16 @@ test('release capture comparisons reject different fixture bytes and duplicate c
   } finally {
     await rm(root,{ recursive:true, force:true });
   }
+});
+
+test('remote release identity observes deletions and peels annotated tags', () => {
+  const head = '1'.repeat(40), tag = '2'.repeat(40);
+  const version = '0.30.0', candidate = 'v0.30.0-rc.1';
+  const main = head + '\trefs/heads/main';
+  const rc = tag + '\trefs/tags/' + candidate;
+  const peeled = head + '\trefs/tags/' + candidate + '^{}';
+  assert.deepEqual(remoteReleaseRefs(main, candidate, version), {main:head, candidateHead:null, stableTag:null});
+  assert.deepEqual(remoteReleaseRefs([main,rc,peeled].join('\n'),candidate,version), {main:head,candidateHead:head,stableTag:null});
+  assert.equal(remoteReleaseRefs(main+'\n'+tag+'\trefs/tags/v'+version,candidate,version).stableTag, tag);
+  assert.throws(() => remoteReleaseRefs('invalid',candidate,version));
 });
