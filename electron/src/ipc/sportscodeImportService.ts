@@ -1,5 +1,3 @@
-import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
-import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +15,8 @@ import { isPlainObject } from './ipcPayloadGuards';
 import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
+import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 import { stripSportscodeLegacyTimelineProlog } from '../../../src/shared/timeline/sportscodeLegacyEnvelope';
 
