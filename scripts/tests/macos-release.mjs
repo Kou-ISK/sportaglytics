@@ -780,13 +780,16 @@ test('release dispatch keeps private binaries on the runner and retains the chec
     assert.match(step(name), /\n        if: inputs.publish\n/);
   const sequence = ['Recheck reviewed main and candidate before signing','Package signed and notarized macOS DMGs',
     'Verify actual apps inside the final DMGs','Exercise the signed arm64 DMG','Upgrade from the pinned public 0.27.0 image on the same runner',
-    'Preserve verified candidate and evidence','Recheck identity before publication','Create new verified desktop release'];
+    'Verify Finder defaults after the isolated upgrade','Preserve verified candidate and evidence','Recheck identity before publication','Create new verified desktop release'];
   const indexes = sequence.map(name => steps.indexOf(step(name)));
   assert.deepEqual(indexes, [...indexes].sort((a,b) => a-b));
   assert.match(step(sequence[0]), /node scripts\/macos\/release-guard.mjs/);
   assert.match(step(sequence[3]), /RELEASE_CAPTURE_INPUTS: reuse/);
-  assert.match(step(sequence[4]), /cmp -s/);
-  assert.match(step(sequence[6]), /shasum -a 256 -c SHA256SUMS.txt/);
+  assert.match(step(sequence[4]), /isolated-upgrade\.sh 3>&1/);
+  assert.match(step(sequence[4]), /id: upgrade/);
+  assert.match(step(sequence[5]), /steps.upgrade.outcome == 'success' \|\| steps.upgrade.outcome == 'failure'/);
+  assert.match(step(sequence[5]), /cmp -s/);
+  assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });
 
 test('release capture comparisons reject different fixture bytes and duplicate creation', async () => {
@@ -820,3 +823,115 @@ test('remote release identity observes deletions and peels annotated tags', () =
   assert.equal(remoteReleaseRefs(main+'\n'+tag+'\trefs/tags/v'+version,candidate,version).stableTag, tag);
   assert.throws(() => remoteReleaseRefs('invalid',candidate,version));
 });
+
+test('installed media must match both phases of the same verified tool', async () => {
+  const { verifyMediaReceipts } =
+    await import('../macos/verify-upgrade-media.mjs');
+  const buildHash = 'a'.repeat(64),
+    installedHash = 'b'.repeat(64);
+  const path = 'media-tools/ffmpeg';
+  const input = {
+    tool: 'ffmpeg',
+    buildHash,
+    installedHash,
+    before: {
+      passed: true,
+      arch: 'arm64',
+      native: [{ path, sha256: buildHash, preSigningSha256: buildHash }],
+    },
+    final: {
+      payload: {
+        native: [{ path, sha256: installedHash, preSigningSha256: buildHash }],
+      },
+      native: [{ path: 'Contents/Resources/' + path, sha256: installedHash }],
+    },
+  };
+  verifyMediaReceipts(input);
+  for (const change of [
+    (x) => {
+      x.before.arch = 'x64';
+    },
+    (x) => {
+      x.before.passed = false;
+    },
+    (x) => {
+      x.buildHash = installedHash;
+    },
+    (x) => {
+      x.installedHash = buildHash;
+    },
+    (x) => {
+      x.before.native[0].sha256 = installedHash;
+    },
+    (x) => {
+      x.final.payload.native[0].preSigningSha256 = installedHash;
+    },
+    (x) => {
+      x.final.native[0].sha256 = buildHash;
+    },
+    (x) => {
+      x.final.payload.native.length = 0;
+    },
+    (x) => {
+      x.final.native.push(x.final.native[0]);
+    },
+    (x) => {
+      x.tool = 'ffprobe';
+    },
+  ]) {
+    const bad = structuredClone(input);
+    change(bad);
+    assert.throws(() => verifyMediaReceipts(bad));
+  }
+});
+
+test(
+  'Mac media comparison accepts a signature change and rejects different signed code',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const { compareMediaCode } =
+      await import('../macos/verify-upgrade-media.mjs');
+    const dir = await mkdtemp(join(tmpdir(), 'media-code-test-'));
+    try {
+      const build = join(dir, 'build'),
+        installed = join(dir, 'installed');
+      // The actual tools span enough code pages to change the signature allocation.
+      const compile = (file, value) =>
+        execFileSync('clang', ['-arch', 'arm64', '-x', 'c', '-', '-o', file], {
+          input:
+            'const volatile unsigned char data[4194304] = {' +
+            value +
+            '}; int main(void) { return data[0]; }',
+        });
+      compile(build, 0);
+      await writeFile(installed, await readFile(build));
+      const sign = (file, id, pageSize) =>
+        execFileSync('/usr/bin/codesign', [
+          '--force',
+          '--sign',
+          '-',
+          '--identifier',
+          id,
+          '--pagesize',
+          pageSize,
+          file,
+        ]);
+      sign(build, 'test.build', '4096');
+      sign(installed, 'test.installed', '16384');
+      const original = await readFile(build),
+        signed = await readFile(installed);
+      assert.notDeepEqual(original, signed);
+      await compareMediaCode(build, installed, dir);
+      assert.deepEqual(await readFile(build), original);
+      assert.deepEqual(await readFile(installed), signed);
+      compile(installed, 1);
+      sign(installed, 'test.installed', '16384');
+      await assert.rejects(
+        compareMediaCode(build, installed, dir),
+        /Executable media bytes differ/,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
