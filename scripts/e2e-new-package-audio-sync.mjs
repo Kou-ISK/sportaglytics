@@ -420,6 +420,35 @@ try {
     savedCodes,
   );
   await timeline.bringToFront();
+  // Delay only this synthetic renderer's first paints. Real decoders, clock,
+  // reanalysis, IPC and the transport assertions below remain active.
+  if (process.argv.includes("--delay-first-paint")) {
+    await page.evaluate(() => {
+      const request = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      const pending = new Map();
+      let next = -1;
+      window.requestAnimationFrame = (callback) => {
+        const id = next--;
+        pending.set(id, callback);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        if (!pending.delete(id)) cancel(id);
+      };
+      setTimeout(() => request((timestamp) => {
+        window.requestAnimationFrame = request;
+        try {
+          for (const [id, callback] of pending) {
+            pending.delete(id);
+            callback(timestamp);
+          }
+        } finally {
+          window.cancelAnimationFrame = cancel;
+        }
+      }), 540);
+    });
+  }
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {
     const a = document.querySelector("#video_0 video");

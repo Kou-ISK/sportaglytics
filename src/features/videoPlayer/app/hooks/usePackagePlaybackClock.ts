@@ -20,7 +20,7 @@ import {
 } from '../../../../shared/media/mediaTimeline';
 import {
   isPackageMediaBuffering,
-  commonProgressBeforeHold,
+  commonDecodedProgress,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
@@ -105,6 +105,7 @@ export const usePackagePlaybackClock = ({
   const media = useRef({ mediaAngles, syncData });
   media.current = { mediaAngles, syncData };
   const clock = useRef(currentTime);
+  const seekRevision = useRef(0);
   const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
   const readRunningTime = useCallback<ReadRunningPackageTime>((id, source) => {
     const frame = lastRunningFrame.current;
@@ -194,6 +195,7 @@ export const usePackagePlaybackClock = ({
           );
           return;
         }
+        seekRevision.current += 1;
         lastRunningFrame.current = null;
         clock.current = requested;
         demandPackagePlaybackRanges(
@@ -214,6 +216,8 @@ export const usePackagePlaybackClock = ({
     if (nativeOwned || !useTimelineClock || !isVideoPlaying) return;
     let frame = 0;
     let previous: number | undefined;
+    let firstFrameAt: number | undefined = performance.now();
+    const startedAtRevision = seekRevision.current;
     const advance = (timestamp: number): void => {
       if (getNativePlayback()) return;
       const buffering = isPackageMediaBuffering(
@@ -230,11 +234,27 @@ export const usePackagePlaybackClock = ({
         previous === undefined
           ? 0
           : (Math.max(0, timestamp - previous) / 1000) * videoPlayBackRate;
+      // play() may start both decoders before a busy renderer receives its
+      // first animation frame. Only adopt progress that every angle decoded.
+      const startupProgress =
+        firstFrameAt !== undefined &&
+        !buffering &&
+        startedAtRevision === seekRevision.current &&
+        bounds.current.livePlaybackEnd === undefined &&
+        media.current.mediaAngles.length > 1
+          ? commonDecodedProgress(
+              media.current.mediaAngles,
+              media.current.syncData,
+              clock.current,
+              (Math.max(0, timestamp - firstFrameAt) / 1000) * videoPlayBackRate,
+            )
+          : 0;
+      firstFrameAt = undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
         bounds.current.livePlaybackEnd === undefined
-          ? commonProgressBeforeHold(
+          ? commonDecodedProgress(
               media.current.mediaAngles,
               media.current.syncData,
               clock.current,
@@ -242,8 +262,8 @@ export const usePackagePlaybackClock = ({
             )
           : buffering
             ? 0
-            : elapsed;
-      if (previous !== undefined && (!buffering || progress > 0)) {
+            : Math.max(elapsed, startupProgress);
+      if ((previous !== undefined && !buffering) || progress > 0) {
         const { livePlaybackEnd, timelineEnd, durationsKnown } = bounds.current;
         const next = Math.min(86400, clock.current + progress);
         if (livePlaybackEnd !== undefined) {
@@ -262,7 +282,7 @@ export const usePackagePlaybackClock = ({
       // Discard the waiting interval. Catching up to wall time would immediately
       // seek past the decoded frame and start another expensive decode.
       lastRunningFrame.current =
-        !buffering && previous !== undefined
+        !buffering && (previous !== undefined || startupProgress > 0)
           ? { at: timestamp, rate: videoPlayBackRate }
           : null;
       previous = buffering ? undefined : timestamp;

@@ -64,8 +64,8 @@ export const isPackageMediaBuffering = (
     );
   });
 
-/** Progress already made by every local angle before the first buffering tick. */
-export const commonProgressBeforeHold = (
+/** Progress every active local decoder has already made within the measured interval. */
+export const commonDecodedProgress = (
   angles: PackageMediaAngle[],
   syncData: VideoSyncData | undefined,
   time: number,

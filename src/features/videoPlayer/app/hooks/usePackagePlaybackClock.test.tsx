@@ -4,13 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PackageMediaAngle } from '../../../../types/package/media';
 import { usePackagePlaybackClock } from './usePackagePlaybackClock';
 import {
-  commonProgressBeforeHold,
+  commonDecodedProgress,
   isPackageMediaBuffering,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
 
 vi.mock('./packagePlaybackReadiness', () => ({
-  commonProgressBeforeHold: vi.fn(() => 0),
+  commonDecodedProgress: vi.fn(() => 0),
   isPackageMediaBuffering: vi.fn(() => false),
   demandPackagePlaybackRanges: vi.fn(),
 }));
@@ -244,15 +244,15 @@ it('holds the clock through decode waits and seeks without catching up on recove
   });
   expect(setCurrentTime).toHaveBeenLastCalledWith(7000.1);
   // Both decoders advanced before the next animation frame observed buffering.
-  vi.mocked(commonProgressBeforeHold).mockClear().mockReturnValueOnce(0.2);
+  vi.mocked(commonDecodedProgress).mockClear().mockReturnValueOnce(0.2);
   vi.mocked(isPackageMediaBuffering).mockReturnValue(true);
   setCurrentTime.mockClear();
   act(() => {
     frame(5000);
     frame(6000);
   });
-  expect(commonProgressBeforeHold).toHaveBeenCalledTimes(1);
-  expect(commonProgressBeforeHold).toHaveBeenCalledWith(
+  expect(commonDecodedProgress).toHaveBeenCalledTimes(1);
+  expect(commonDecodedProgress).toHaveBeenCalledWith(
     expect.any(Array),
     undefined,
     7000.1,
@@ -340,5 +340,73 @@ it('samples the running angle at decoder time and invalidates that sample on a h
   } finally {
     now.mockRestore();
     hook.unmount();
+  }
+});
+
+it('counts only decoded common progress before the first scheduled frame and ignores a superseding seek', () => {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frame = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const timer = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const mediaAngles: PackageMediaAngle[] = ['a', 'b'].map((id) => ({
+    id,
+    name: id,
+    sourceKind: 'local',
+    clips: [
+      {
+        id,
+        source: '/' + id + '.mp4',
+        sourceKind: 'local',
+        timelineStartSeconds: 0,
+        durationSeconds: 30,
+        gapBeforeSeconds: 0,
+      },
+    ],
+  }));
+  const params = {
+    mediaAngles,
+    syncMode: 'auto' as const,
+    isVideoPlaying: true,
+    videoPlayBackRate: 1,
+    currentTime: 4,
+    setCurrentTime: vi.fn(),
+    setIsVideoPlaying: vi.fn(),
+    setMaxSec: vi.fn(),
+  };
+  const hook = renderHook((props) => usePackagePlaybackClock(props), {
+    initialProps: params,
+  });
+  try {
+    vi.mocked(commonDecodedProgress).mockReturnValueOnce(0.41);
+    act(() => frame(1540));
+    expect(commonDecodedProgress).toHaveBeenCalledWith(
+      mediaAngles,
+      undefined,
+      4,
+      0.54,
+    );
+    expect(params.setCurrentTime).toHaveBeenLastCalledWith(4.41);
+    timer.mockReturnValue(1700);
+    expect(hook.result.current.readRunningTime('video_0', 'file:///a.mp4')?.projected).toBeCloseTo(4.57);
+    act(() => frame(1640));
+    expect(params.setCurrentTime).toHaveBeenLastCalledWith(4.51);
+    hook.rerender({ ...params, isVideoPlaying: false });
+    hook.rerender(params);
+    vi.mocked(commonDecodedProgress).mockClear();
+    params.setCurrentTime.mockClear();
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+      );
+      frame(1540);
+    });
+    expect(commonDecodedProgress).not.toHaveBeenCalled();
+    expect(params.setCurrentTime).not.toHaveBeenCalled();
+  } finally {
+    hook.unmount();
+    timer.mockRestore();
   }
 });
