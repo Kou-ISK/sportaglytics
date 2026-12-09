@@ -895,33 +895,37 @@ test(
     try {
       const build = join(dir, 'build'),
         installed = join(dir, 'installed');
-      const compile = (file) =>
-        execFileSync('clang', ['-x', 'c', '-', '-o', file], {
-          input: 'int main(void) { return 0; }',
+      // The actual tools span enough code pages to change the signature allocation.
+      const compile = (file, value) =>
+        execFileSync('clang', ['-arch', 'arm64', '-x', 'c', '-', '-o', file], {
+          input:
+            'const volatile unsigned char data[4194304] = {' +
+            value +
+            '}; int main(void) { return data[0]; }',
         });
-      compile(build);
+      compile(build, 0);
       await writeFile(installed, await readFile(build));
-      const sign = (file, id) =>
+      const sign = (file, id, pageSize) =>
         execFileSync('/usr/bin/codesign', [
           '--force',
           '--sign',
           '-',
           '--identifier',
           id,
+          '--pagesize',
+          pageSize,
           file,
         ]);
-      sign(build, 'test.build');
-      sign(installed, 'test.installed');
+      sign(build, 'test.build', '4096');
+      sign(installed, 'test.installed', '16384');
       const original = await readFile(build),
         signed = await readFile(installed);
       assert.notDeepEqual(original, signed);
       await compareMediaCode(build, installed, dir);
       assert.deepEqual(await readFile(build), original);
       assert.deepEqual(await readFile(installed), signed);
-      execFileSync('clang', ['-x', 'c', '-', '-o', installed], {
-        input: 'int main(void) { return 1; }',
-      });
-      sign(installed, 'test.installed');
+      compile(installed, 1);
+      sign(installed, 'test.installed', '16384');
       await assert.rejects(
         compareMediaCode(build, installed, dir),
         /Executable media bytes differ/,
