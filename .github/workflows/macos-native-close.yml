@@ -56,7 +56,9 @@ jobs:
         run: node scripts/e2e-new-package-audio-sync.mjs
       - name: Verify package safety and cold legacy reopen
         timeout-minutes: 5
-        run: node scripts/e2e-package-safety.mjs
+        run: |
+          node scripts/e2e-package-safety.mjs
+          node scripts/e2e-package-reopen.mjs
       - name: Verify Sportscode bundle import with synthetic media
         timeout-minutes: 5
         run: node scripts/e2e-sportscode-import.mjs
