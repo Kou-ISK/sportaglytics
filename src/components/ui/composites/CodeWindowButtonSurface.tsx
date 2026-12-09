@@ -61,13 +61,14 @@ export const CodeWindowButtonSurface = ({
   );
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
+  const localKey = button.hotkey ?? button.copiedRecordingKey;
   const showHotkey = Boolean(
-    button.type !== 'native' && button.hotkey && button.showHotkey,
+    button.type !== 'native' && localKey && button.showHotkey,
   );
   // Only an explicit imported Wrap Text setting changes the existing behavior.
   const overflowingNativeTitle =
     native?.wrapText === false && native?.showTitle !== false;
-  const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
+  const shortcutLabel = formatShortcutLabel(localKey ?? '', 'portable');
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const nativeKey = button.type === 'native';
   const badgeLabel = nativeKey

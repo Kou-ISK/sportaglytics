@@ -139,6 +139,14 @@ def fixture(variant):
         away_label["m_scriptData"] = add({**code, "script_code": add(
             '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP "Set Piece"'
         )})
+        def assigned_key(key, flags):
+            return add({"m_keyEvent": add({
+                "NSKeys": add(key), "NSUnmodKeys": add("c"),
+                "NSKeyCode": 8, "NSModifierFlags": flags,
+            })})
+
+        away_code.update(m_codeButtonType=0, m_hotkey=assigned_key("c", 0), m_showHotkey=False)
+        away_label.update(m_hotkey=assigned_key("C", 1 << 17), m_showHotkey=True)
         buttons["NS.objects"].extend(add(item) for item in (label, away, away_code, away_label))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
