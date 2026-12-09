@@ -535,6 +535,51 @@ try {
     throw error;
   }
   console.log("Audio sync maintained playback in both reopened angles");
+  if (process.argv.includes("--observe-running-pair")) {
+    const result = await page.evaluate(async (offset) => {
+      const primary = document.querySelector("#video_0 video");
+      const secondary = document.querySelector("#video_1 video");
+      const source = secondary.currentSrc;
+      const start = performance.now(), initial = primary.currentTime;
+      const lags = [];
+      let reads = 0, alignedReads = 0, longestOutside = 0, outsideSince;
+      let peakRate = secondary.playbackRate;
+      while (performance.now() - start < 12000) {
+        const now = performance.now();
+        const lag = primary.currentTime + offset - secondary.currentTime;
+        lags.push(Math.abs(lag));
+        if (Math.abs(lag) <= 0.15) { alignedReads++; outsideSince = undefined; }
+        else {
+          outsideSince ??= now;
+          longestOutside = Math.max(longestOutside, now-outsideSince);
+        }
+        reads++;
+        peakRate = Math.max(peakRate, secondary.playbackRate);
+        await new Promise(r => setTimeout(r, 30));
+      }
+      lags.sort((a,b)=>a-b);
+      const count = (name) => window.__syncTimingTrace.filter(x => x.kind === name).length;
+      const writes = window.__syncTimingTrace.filter(x=>x.kind === "setter").map(x=>
+        ({secondary:x.video.startsWith('video_1_'),delta:x.next-x.before,ready:x.ready,paused:x.paused}));
+      return { reads, alignedReads, longestOutside, maxLag:lags.at(-1), median: lags[Math.floor(lags.length/2)],
+        p95:lags[Math.floor(lags.length*0.95)], peakRate, played:primary.currentTime-initial,
+        pause:count('pause'), userSeeks:count('user-seek-event'), boundedTrace:window.__syncTimingTrace.length<50,
+        sameSource:source===secondary.currentSrc, writes };
+    },delay);
+    console.log("Sustained real local pair",JSON.stringify(result));
+    assert.ok(result.boundedTrace && result.sameSource && result.played > 10);
+    assert.equal(result.pause,0);
+    assert.equal(result.userSeeks,0);
+    assert.ok(result.writes.every(w => w.secondary && !w.paused && w.ready>=2 && w.delta>=0.149 && w.delta<=0.30));
+    await timeline.bringToFront(); await timeline.keyboard.press("Space");
+    await page.waitForFunction(() => {
+      const a=document.querySelector("#video_0 video"), b=document.querySelector("#video_1 video");
+      return a.paused && b.paused && b.playbackRate === 1;
+    });
+    await timeline.evaluate(() => window.electronAPI.timelineWindow.sendCommand({type:"seek",time:10}));
+    await verifyPlayers(page,10);
+    console.log("User pause restores speed and explicit seek aligns both angles");
+  }
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   if (process.argv.includes("--buffered-secondary-lag"))
     await verifyBufferedSecondaryLag(page, delay, 0.197);

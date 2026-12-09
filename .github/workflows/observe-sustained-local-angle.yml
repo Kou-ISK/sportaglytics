@@ -1,0 +1,33 @@
+name: Verify sustained local pair and user transport on a Mac
+on:
+  push:
+    branches: [test/long-local-angle-correction]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin reviewed product and test-only changes
+        run: |
+          test "$(git rev-parse HEAD^)" = cea28ba8ad009cc4683aed87b82bc339510a2813
+          git diff --exit-code HEAD^ HEAD -- src electron package.json pnpm-lock.yaml resources
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build the reviewed app and verified media tools
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Observe both clocks, transport and original reanalysis acceptance
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --observe-running-pair
