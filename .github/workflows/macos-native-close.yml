@@ -85,6 +85,7 @@ jobs:
           node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
           node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
           node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag
+          node scripts/e2e-new-package-audio-sync.mjs --buffered-secondary-lag=326ms
       - name: Verify cross-clip ruler presentation on macOS
         run: |
           pnpm run native:build

@@ -140,6 +140,14 @@ async function watchTransportEvents(page) {
             next,
             paused: this.paused,
             ready: this.readyState,
+            muted: this.muted,
+            rate: this.playbackRate,
+            seeking: this.seeking,
+            buffered: Array.from({ length: this.buffered.length }, (_, i) =>
+              [this.buffered.start(i), this.buffered.end(i)]),
+            pair: [...document.querySelectorAll("#video_0 video, #video_1 video")].map(v =>
+              ({ time: v.currentTime, ready: v.readyState, paused: v.paused })),
+
             stack: new Error().stack?.split("\n").slice(2, 12),
           });
           return originalTime.set.call(this, next);
@@ -529,7 +537,9 @@ try {
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
   if (process.argv.includes("--buffered-secondary-lag"))
-    await verifyBufferedSecondaryLag(page, delay);
+    await verifyBufferedSecondaryLag(page, delay, 0.197);
+  if (process.argv.includes("--buffered-secondary-lag=326ms"))
+    await verifyBufferedSecondaryLag(page, delay, 0.326);
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",
     delay,

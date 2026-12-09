@@ -53,7 +53,13 @@ const canFinishPendingLocalSeek = (player: ClockPlayer): boolean => {
 
 // A small forward seek throws away decoded frames even when the file is fully
 // buffered. A healthy secondary at normal speed can recover that lag in place.
-const secondaryCatchupRate = 1.08;
+const secondaryCatchupRate = 1.125;
+const catchupWindowSeconds = 4;
+const alignedLagSeconds = 0.035;
+// Only correct in place when the secondary can reach alignment within the
+// time budget. Larger discontinuities still need an immediate seek.
+const recoverableLagSeconds =
+  alignedLagSeconds + (secondaryCatchupRate - 1) * catchupWindowSeconds;
 const canCatchUpInBuffer = (
   video: HTMLVideoElement,
   target: number,
@@ -69,8 +75,8 @@ const canCatchUpInBuffer = (
     video.seeking ||
     video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
     video.playbackRate !== (alreadyCorrecting ? secondaryCatchupRate : 1) ||
-    lag <= (alreadyCorrecting ? 0.035 : 0.15) ||
-    lag > 0.3
+    lag <= (alreadyCorrecting ? alignedLagSeconds : 0.15) ||
+    lag > recoverableLagSeconds
   ) return false;
   for (let i = 0; i < video.buffered.length; i++) {
     if (video.buffered.start(i) <= video.currentTime && video.buffered.end(i) >= target + 0.08)
@@ -190,7 +196,7 @@ export const useMediaTimeSync = (
           source.startsWith('file:') &&
           video.currentSrc === source &&
           !getRangePlaybackClock(video) &&
-          (catchupVideo.current !== video || now - catchupStartedAt.current < 4_000) &&
+          (catchupVideo.current !== video || now - catchupStartedAt.current < catchupWindowSeconds * 1000) &&
           canCatchUpInBuffer(video, sample.projected, catchupVideo.current === video)
         ) {
           if (catchupVideo.current !== video) {

@@ -480,6 +480,9 @@ it('closes a small measured secondary lag without seeking and restores the norma
     player.advance(at);
     hook.rerender({ time: target, id, rate });
   };
+  tick(5.987333, 6.313075);
+  expect(video.playbackRate).toBeGreaterThan(1);
+  expect(player.seek).not.toHaveBeenCalled();
   tick(6.009119, 6.205903);
   expect(video.playbackRate).toBeGreaterThan(1);
   expect(player.seek).not.toHaveBeenCalled();
