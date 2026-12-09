@@ -21,6 +21,7 @@ export interface NativeSportscodeSelection {
   timelineName: string;
   rows: number;
   clips: number;
+  mutedAngleNames?: string[];
   sourceAudioMuted?: true;
 }
 

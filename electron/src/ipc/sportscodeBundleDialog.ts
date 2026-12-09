@@ -70,6 +70,13 @@ export const selectSportscodeBundle = async (
         timelineName: path.basename(snapshot.timelinePath),
         rows: snapshot.document.rows.length,
         clips: snapshot.document.instances.length,
+        ...(sourceAudioMuted
+          ? {
+              mutedAngleNames: media
+                .filter((angle) => angle.sourceAudioMuted)
+                .map((angle) => angle.name),
+            }
+          : {}),
         ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
       },
     };

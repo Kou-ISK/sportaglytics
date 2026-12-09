@@ -195,7 +195,12 @@ try {
     'lavfi',
     '-i',
     'color=c=blue:s=320x180:r=24:d=6',
-    '-an',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=880:sample_rate=48000:duration=6',
+    '-c:a',
+    'aac',
     '-threads',
     '2',
     '-c:v',
@@ -281,7 +286,7 @@ try {
     .fill('Imported native');
   await dialog
     .getByRole('alert')
-    .filter({ hasText: '元のミュート設定は引き継げません' })
+    .filter({ hasText: /元のミュート設定は引き継げません.*サイド映像/ })
     .waitFor({ timeout: 10000 });
   assert.equal(
     await dialog
@@ -299,6 +304,14 @@ try {
     await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
   );
   assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
+  assert.deepEqual(metadata.sportscodeImport.audioSettings, [
+    { angleId: 'sportscode-Stream0000', name: '試合映像' },
+    {
+      angleId: 'sportscode-Stream0001',
+      name: 'サイド映像',
+      isAudioMuted: true,
+    },
+  ]);
   assert.equal(metadata.sportscodeImport.timelineName, 'Original.SCTimeline');
   assert.deepEqual(
     metadata.angles.map((angle) => [
@@ -314,6 +327,24 @@ try {
   const copiedSecond = path.resolve(
     expected,
     metadata.angles[1].clips[0].relativePath,
+  );
+  assert.equal(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'a:0',
+        '-show_entries',
+        'stream=codec_name',
+        '-of',
+        'csv=p=0',
+        copiedSecond,
+      ],
+      { encoding: 'utf8' },
+    ).trim(),
+    'aac',
   );
   assert.ok(copiedSecond.startsWith(path.join(expected, 'videos') + path.sep));
   assert.deepEqual(await fs.readFile(copiedSecond), originalBytes[2]);

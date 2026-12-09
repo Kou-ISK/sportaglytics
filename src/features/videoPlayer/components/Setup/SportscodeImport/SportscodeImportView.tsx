@@ -125,6 +125,13 @@ export const SportscodeImportView = (
         {props.native?.sourceAudioMuted && (
           <Alert severity="warning">
             元のミュート設定は引き継げません。映像に音声がある場合は、コピー先で再生されます。
+            {Boolean(props.native.mutedAngleNames?.length) && (
+              <>
+                {' '}
+                元でミュートされているアングル：
+                {props.native.mutedAngleNames?.join('、')}
+              </>
+            )}
           </Alert>
         )}
         {props.preview && (
