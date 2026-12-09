@@ -4,6 +4,14 @@ test "${RUNNER_ENVIRONMENT:?}" = github-hosted
 test "$(uname -m)" = arm64
 D="$RUNNER_TEMP/release-upgrade"
 mkdir "$D" "$D/installed" "$D/replacement" "$D/mount"
+# Only fixed phase names and results leave this job. Command output stays local.
+check() {
+  local phase="$1"
+  shift
+  printf 'START %s\n' "$phase" >&3
+  "$@"
+  printf 'PASS %s\n' "$phase" >&3
+}
 old=SporTagLytics-0.27.0-arm64.dmg
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   "https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/$old" -o "$D/$old"
@@ -31,14 +39,12 @@ stage() {
   xcrun stapler validate "$app"
   spctl --assess --type execute "$app"
 }
-stage "$D/$old" "$D/installed" 0.27.0
-stage "dist/SporTagLytics-$RELEASE_VERSION-arm64.dmg" "$D/replacement" "$RELEASE_VERSION"
-for tool in ffmpeg ffprobe; do
-  cmp ".cache/media-tools/darwin-arm64/$tool" "$D/replacement/SporTagLytics.app/Contents/Resources/media-tools/$tool"
-done
-node scripts/e2e-synthetic-first-run.mjs --release-upgrade
+check baseline-stage stage "$D/$old" "$D/installed" 0.27.0
+check replacement-stage stage "dist/SporTagLytics-$RELEASE_VERSION-arm64.dmg" "$D/replacement" "$RELEASE_VERSION"
+check verified-media node scripts/macos/verify-upgrade-media.mjs
+check isolated-document-upgrade node scripts/e2e-synthetic-first-run.mjs --release-upgrade
 # Check #435 on the installed signed replacement as well as in ordinary Mac CI.
 export E2E_APP_PATH="$D/installed/SporTagLytics.app/Contents/MacOS/SporTagLytics"
-node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
-node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
-node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
+check first-paint node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
+check decoder-start node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
+check combined-delay node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
