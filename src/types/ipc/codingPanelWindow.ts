@@ -38,6 +38,7 @@ export interface CodingPanelWindowSyncPayload {
 
 export type CodingPanelWindowCommand =
   | { type: 'request-sync' }
+  | { type: 'open-label-report' }
   | { type: 'set-mode'; mode: 'code' | 'label' }
   | { type: 'layout-updated'; layout: CodeWindowLayout }
   | {
@@ -234,7 +235,7 @@ export const isCodingPanelWindowCommand = (
 ): value is CodingPanelWindowCommand => {
   if (!isPlainObject(value) || !isString(value.type)) return false;
 
-  if (value.type === 'request-sync') {
+  if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
   }
 

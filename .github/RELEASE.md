@@ -27,6 +27,33 @@
 
 1.0.0以降は、公開した互換契約に対し、後方互換の修正はパッチ、後方互換の追加や非推奨化はマイナー、後方互換のない変更はメジャーを進めます。メジャーではマイナーとパッチを、マイナーではパッチを0へ戻します。
 
+## 0.30.0 の通常ルート準備（未配布）
+
+基準は公開済み v0.27.0。develop の [多角度コピー #413](https://github.com/Kou-ISK/sportaglytics/pull/413)、[旧 TLCodes #416](https://github.com/Kou-ISK/sportaglytics/pull/416)、[複数タイムラインの選択 #417](https://github.com/Kou-ISK/sportaglytics/pull/417) は対応する入力を増やすため、独立したマイナー版として扱います。既存の v0.29.0-rc.4 は従来のソースを指します。モデル選定 lock は 0.30.0 の空 catalog を参照し、追加 event pack を含めません。Paint の EfficientDet-Lite2 と WASM は従来どおり実配布物で照合します。
+
+develop への準備 PR で品質・macOS・Windows CI を確認し、次に develop → main の差分と実マージ結果をレビューします。新候補の署名済み arm64 DMG で v0.27.0 からの隔離更新、既存文書の再保存・再起動、チーム設定あり／なし、音声同期、プレイリスト MP4 の行名、アプリ内の純正取込と原本保持を確認します。両 DMG の同梱物と Info.plist を照合し、隔離 Mac で既定の開き先が維持されることを検査します。Windows を公開対象とする場合は、同じソース・run からのインストーラ受入とハッシュ照合が必要です。
+
+### 次の配布範囲のレビュー
+
+製品ソースは develop の `d8902a6748b290344921e3123f74d9e84458fbe6`（tree `299d99be5dd0e4547d529e11608a6d3c1c5a866c`）を基準とします。[#439](https://github.com/Kou-ISK/sportaglytics/pull/439) は #424 直後の履歴を固定した比較用 Draft です。#435 の通常ファイル再解析修正を含む新しい範囲は次のとおりです。
+
+| 範囲 | 依存と受入条件 |
+| --- | --- |
+| 純正取込・編集 | #413・#416・#417 を土台に #425・#426・#429・#433。確認できた純正構造で編集コピーを作成し、元ファイルを保持。単一タイムライン v2、全件保持を選んだ新規コピー v3、素材欠落時の選択・取消を検査する。v0.27.0 の文書を複製して更新・保存・再開し、旧版に戻す場合は更新前に退避した文書を使う。 |
+| 集計とクリップ | #427 の行全体の分母を維持し、#437 の対象結果を明示する集計を追加。#434 の Find、#436 の Matrix、#422・#431 の Organizer と合わせ、表示・再生・保存・書き出しまで対応する場面を照合する。 |
+| 再生と録画 | #435 は通常ローカル映像について、通常と3種の開始遅延を検査する。#438 は録画の合否を維持し、元の blob URL とイベント生成・受信時刻を照合する外部テスト。RC4 の非シーク waiting は公開前の未解決事項。 |
+| 診断と仕様 | #428・#430 は受入条件と原本を持ち出さない調査用。#432 の純正ホットキー取込は対象外。未確認のキーボード配列、純正プレイリストの参照・同梱形式、分割映像・非ゼロのオフセットを対応済みと案内しない。 |
+
+0.30.0 は v0.27.0 以降の入力・レポート追加を含む未公開のマイナー版。空 catalog、mode none、追加 event pack なしを維持する。配布前に最終 SHA と候補版、両アーキテクチャの payload・署名・公証、隔離アップグレード、Finder の開き先、対応する Windows インストーラを照合する。
+
+### ライブ録画中の waiting の切り分け
+
+[署名済み RC4](https://github.com/Kou-ISK/sportaglytics/actions/runs/48156492864) は arm64 DMG で非シークの waiting が1件発生し、保留です。[非配布の Mac 比較](https://github.com/Kou-ISK/sportaglytics/actions/runs/48185128692/job/147898029179) は同じ RC4 製品ソース・FFmpeg で、未梱包は25.283秒、未署名パッケージは25.245秒再生し、両方とも waiting 0件、デコーダ再生成0回でした。#419 が扱う副アングルのローカルファイル補正と、このライブ MediaSource の停止を結び付ける根拠は得られていません。
+
+失敗時の署名済み RC4 は保存されていません。次候補の検証は正式タグを作る前に、照合済み main と未使用 RC の同一 SHA で行います。公開 repo の artifact は非公開保管に使えません。既定の非配布実行では同じランナーの中で署名済み DMG まで検査し、バイナリをアップロードしません。各診断用パッケージはその実行で測ったハッシュで識別します。
+
+次の署名候補では合成入力、各ツールのハッシュ、初期バッファ、ウィンドウを隠す操作、25秒の観測区間を揃えます。`e2e-live-capture.mjs` の waiting 時刻・seeking・buffered 範囲、500ms ごとの入力別 segmentCount／recordedSeconds、availableEnd、videoTime／readyState を比較します。入力の伸びが止まったか、入力が進んでも映像のバッファ末尾が伸びなかったか、時刻補正が先行したかを同じ時計で調べ、どの境界で遅延したかを特定します。合格条件はパッケージ時計と映像が各20秒超進行、同じ video 要素・連続 MediaSource、emptied 0、非シーク waiting 0、再生エラーなし、および既存シナリオ全体の成功です。署名済み配布物で未達なら公開を保留します。
+
 ## 0.29.0 の版準備
 
 直前の公開版 v0.27.0 を基準に、[チーム名なしで作成・記録・分析する変更 #410](https://github.com/Kou-ISK/sportaglytics/pull/410) を独立して配布するマイナー版です（ARCH-EX-050）。取り込める形式と既存パッケージのチームデータは変えません。Sportscodeの完全なスクリプト互換・Windowsの新規公開は含みません。
@@ -334,14 +361,14 @@ tag pushやmain pushでは起動しません。**GitHub Actionsの明示的なwo
 2. `main`の40文字SHAと`package.json`のversionを確認します。正式タグがまだない状態で、そのcommitへ未使用の `v<version>-rc.1` タグを作成します。修正した候補は既存タグを動かさず `-rc.2` などに進めます。正式タグはこの時点で作りません。タグ作成だけでは署名・Apple送信・公開を開始しません。
 3. [Release desktop](https://github.com/Kou-ISK/sportaglytics/actions/workflows/release.yml) → **Run workflow** → branch **main**を選びます。
 4. `version`には正式版で予定する番号、`candidate_tag`には今回の候補タグ、`expected_sha`にはレビュー済みmainの40文字SHAを入力します。macOSのみの公開では `include_windows=false` を指定します。
-5. `publish=false`（既定）は署名・公証・最終DMG検証まで行い、Actions artifactとして90日間保存します。候補タグはソースの識別子です。非公開DMG内の版は移行検証のため正式版予定番号のままです。GitHub ReleaseとHomebrewは更新しません。**これは未署名dry-runではなく、Appleへのアプリ送信を含みます。**
+5. `publish=false`（既定）は Mac 専用です。`include_windows=true` を組み合わせた場合は Windows ビルドと署名の前に停止します。Runner 上で未署名対照と新規署名・公証済み arm64 アプリを同じ合成入力と FFmpeg で検査し、v0.27.0 の SHA-256 固定 DMG から同一の隔離インストール先・プロファイルへ更新します。旧版で保存した合成文書を候補で再保存・再起動・書き出しし、更新前の退避コピーを照合します。Finder の開き先は両拡張子を更新前後で読み取り比較します。DMG、映像、詳細ログはランナー内に限り、Actions のステップ結果・ハッシュ・数値を検証記録にします。Apple への公証送信を含みます。
 6. 署名版を使う隔離更新を含めて合格した後にだけ、同じmain・候補タグのcommitへ正式タグ `v<version>` を作り、同じ `candidate_tag` を指定して `publish=true` を実行します。同じ品質・署名・公証・DMG検証を再実行し、その実行で検査したbytesだけを公開します。先行runのartifactを無検査で流用しません。
 
-CLIでも同じ入力を使います。`REVIEWED_MAIN_SHA` にレビュー済み main の40文字SHAを設定してから実行してください。
+CLIでも同じ入力を使います。`RELEASE_VERSION`、`CANDIDATE_TAG`、`REVIEWED_MAIN_SHA` に対象版、その候補タグ、レビュー済み main の40文字SHAを設定します。
 
 ```bash
 gh workflow run release.yml --ref main \
-  -f version=0.29.0 -f candidate_tag=v0.29.0-rc.1 \
+  -f version="$RELEASE_VERSION" -f candidate_tag="$CANDIDATE_TAG" \
   -f expected_sha="$REVIEWED_MAIN_SHA" -F include_windows=false -F publish=false
 ```
 
@@ -374,11 +401,11 @@ Macは既存`release.yml`と同じ認証方式です。正規の本番実行権�
 4. Release専用の`afterPack`が署名前に、ASAR全fileと生成buildの同一性、モデル2配置の固定SHA、WASM、アプリ/JS/nativeの告知、media/llamaのmanifestとnative hashを検査します。通常の`afterPack`検査も引き続き実行します。
 5. 現行Mac Releaseはevent packなしです。ASAR/ResourcesのGGUF・私有pack・未知の重みを拒否します。Paintの既製EfficientDet-Lite2は含まれるため、「モデルを含まない」とは表現しません。素材の権利確認は[由来の確認台帳](../docs/provenance-review.md)で別途レビューします。
 6. `scripts/macos/verify-dmg.mjs`が最終DMGをread-onlyでmountします。全Mach-Oのarchitecture / Developer ID / hardened runtime / timestamp、strict署名、stapler、Gatekeeperの`Notarized Developer ID`判定、バージョン、実Resources/ASARの告知・モデル・hashを確認します。署名前reportと同梱payloadの一致も確認します。
-7. 対応source archive、公開用検証要約、SHA256SUMSを生成してActions artifactに保存します。`publish=true`のときだけ、新規Release作成とHomebrew更新へ進みます。
+7. 対応source archive、公開用検証要約、SHA256SUMSを生成します。Actions artifact への保存は公開実行に限ります。`publish=true`のときだけ、新規Release作成とHomebrew更新へ進みます。
 
 `scripts/release-verification-summary.mjs`は最終DMG reportの両architecture・version・source SHA・署名検査件数・公証・staple・Gatekeeper・payload一致を要求し、実際のDMG bytesのSHA256と照合します。Windowsを含むときは検証済みinstallerのsource commit/tree、実bytes、署名状態も照合します。`release-verification.json`には許可した検証値、配布物hash、source commit/tree、Actions run URLだけを保存し、raw log、署名者の個人名、runnerの絶対path、環境変数を転記しません。要約自体もSHA256SUMSに含め、新規Releaseのassetとして残します。
 
-このJSONは配布reportの要約であり、独立したattestationやunit/E2Eの再実行ではありません。品質・E2Eの結果はリンク先の同一workflowで確認します。詳細reportを含むActions artifactの保持は90日、公開要約はReleaseのassetとして保持します。既存v0.17.10以前へ後付けしません。GitHubのRelease immutabilityやbranch protectionを設定する処理は含めず、これらの管理者設定は別途確認・判断します。
+このJSONは配布reportの要約であり、独立したattestationやunit/E2Eの再実行ではありません。品質・E2Eの結果はリンク先の同一workflowで確認します。公開実行で保存した詳細reportを含むActions artifactの保持は90日、公開要約はReleaseのassetとして保持します。既存v0.17.10以前へ後付けしません。GitHubのRelease immutabilityやbranch protectionを設定する処理は含めず、これらの管理者設定は別途確認・判断します。
 
 どれか失敗した候補、未公証候補、検証省略のDMGを一般利用者向け完成Releaseとして扱いません。署名・公証の成功は法的な権利安全性や実機での全操作を保証しません。初回のこのworkflow変更は、本番署名・公証と最終DMGのCI成功が得られるまで「手順準備済み」と「配布検証済み」を区別します。
 

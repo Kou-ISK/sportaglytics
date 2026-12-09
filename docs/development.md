@@ -390,8 +390,8 @@ macOSのオフライン書き出し設定の変更時は、ハードウェアが
 2. Mac候補はevent packなしを確認し、同梱モデルと告知をレビュー
 3. `develop -> main` PR
 4. main PR品質ゲート
-5. merge後のmain commitへrelease tag
-6. Release desktopをmainから手動dispatchし、全ゲート後にpackage/release assets作成。同じバージョンの公開済みタグ・DMGを上書きしません（[ADR 0032](adr/0032-immutable-release-artifacts.md)）。
+5. merge後のmain commitに未使用の候補タグ `vX.Y.Z-rc.N` を付け、正式タグがない状態で `publish=false` の署名・公証・最終DMG検証と隔離更新を完了
+6. 合格した候補と同じmain commitに正式タグを付け、同じ候補タグで `publish=true` を指定して全ゲートを再実行。手順と入力は[Release desktopの起動方法](../.github/RELEASE.md#起動方法)、タグ・配布物の運用は[ADR 0032](adr/0032-immutable-release-artifacts.md)を参照。
 
 Electron E2Eは `scripts/run-electron-e2e.mjs` で全シナリオの成否を収集し、1件でも失敗すると配布へ進みません。詳細は[テスト手順](testing.md)を参照してください。
 
@@ -504,6 +504,10 @@ Macのelectron-builder publisherは`mac.publish: null`で明示的に無効化�
 BrowserWindow/preload/IPCを変更するときは[ADR0070](adr/0070-renderer-document-and-frame-trust.md)の脅威モデルを確認します。共通guardはmainFrameと`getRendererUrl()`のentry documentを照合し、既存のsession/expected-window検証も維持します。新しいrenderer URL・外部ページ・子frameへ権限を広げる変更は、正規用途と拒否する経路を先に列挙してください。
 
 `node scripts/e2e-window-security.mjs`は一時profileと合成文書だけで、実preload/Mainの許可・拒否と生成Help/Settingsを検査します。実行前に通常の`e2e:prepare`が必要です。Linuxクラウドでsandboxを利用できない場合の起動フラグは検証環境の制約として記録し、本番BrowserWindowの`sandbox`を変更しません。この限定検査の成功をMac/Windows配布検証や全IPCの完全隔離とは扱いません。[必須試験](testing.md#settings--timeline--ipc)。
+
+## 将来リリースのevent model選定
+
+`pnpm run check:event-model-release`は公開candidate catalogとapp-to-model lock、根拠ファイルのhashを検査します。`test:run` / `test:ci`でもchecked-in metadataと合成負例を検査します。アプリ版を変更するときはlockを明示更新してください。モデルの取得・runner実行・署名は開始しません。現時点は空catalogによるモデルなし判断で、実pack同梱は[選定方針と残る工程](event-model-release-policy.md)に従って別実装します。
 
 再生用コピーの短尺接続の範囲と[通常リリース条件](playback-cache.md)を区別してください。120秒以内の全fileで実機qualificationを行い、全長変換は別途実行範囲を確認します。`electron/src/playbackCache`の検証用portsは実FFmpeg/HW効果の代替ではありません。パッケージopenの取消は専用IPCを使い、読み取り待ちの中止と更新commitの完了を区別してください。
 

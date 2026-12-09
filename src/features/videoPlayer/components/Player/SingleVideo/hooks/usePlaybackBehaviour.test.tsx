@@ -1,4 +1,6 @@
 /* @vitest-environment jsdom */
+import { ConfirmPackageHold } from '../../../../shared/runningPackageTime';
+import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type Player from 'video.js/dist/types/player';
 import { expect, it, vi } from 'vitest';
@@ -103,4 +105,53 @@ it('cancels pending canplay retries when the user releases a paused playback key
   act(() => pending?.());
   expect(pause).toHaveBeenCalled();
   expect(play).not.toHaveBeenCalled();
+});
+
+it('checks the current buffered pair before pausing, while an explicit pause or offset always wins', () => {
+  const pause = vi.fn();
+  const confirm = vi.fn(() => false);
+  const ref = {
+    current: {
+      pause,
+      paused: () => false,
+      isDisposed: () => false,
+      playbackRate: () => 1,
+      on: vi.fn(),
+      off: vi.fn(),
+    } as unknown as Player,
+  };
+  const { rerender } = renderHook(
+    ({ playing, block, hold }) =>
+      usePlaybackBehaviour({
+        playerRef: ref,
+        id: 'video_0',
+        isReady: true,
+        isVideoPlaying: playing,
+        blockPlay: block,
+        holdPlayback: hold,
+        videoPlayBackRate: 1,
+        durationSec: 0,
+        setShowEndMask: vi.fn(),
+        allowSeek: true,
+      }),
+    {
+      initialProps: { playing: true, block: false, hold: false },
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ConfirmPackageHold.Provider value={confirm}>
+          {children}
+        </ConfirmPackageHold.Provider>
+      ),
+    },
+  );
+  rerender({ playing: true, block: false, hold: true });
+  expect(confirm).toHaveBeenCalled();
+  expect(pause).not.toHaveBeenCalled();
+  rerender({ playing: true, block: false, hold: false });
+  confirm.mockReturnValue(true);
+  rerender({ playing: true, block: false, hold: true });
+  expect(pause).toHaveBeenCalledTimes(1);
+  confirm.mockReturnValue(false);
+  rerender({ playing: false, block: false, hold: true });
+  rerender({ playing: true, block: true, hold: true });
+  expect(pause).toHaveBeenCalledTimes(3);
 });

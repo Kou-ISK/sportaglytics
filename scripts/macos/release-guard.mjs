@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
 const validVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
@@ -7,6 +7,21 @@ function isCandidateTag(version, name) {
   const prefix = `v${version}-rc.`;
   return typeof name === 'string' && name.startsWith(prefix) &&
     /^[1-9]\d*$/.test(name.slice(prefix.length));
+}
+
+// A checkout may retain a tag that has since been deleted from the remote.
+export function remoteReleaseRefs(output, candidateTag, version) {
+  const refs = new Map(output.trim().split('\n').filter(Boolean).map(line => {
+    const [sha, name] = line.split('\t');
+    if (!/^[a-f0-9]{40}$/.test(sha) || !name) throw Error('Invalid remote ref');
+    return [name, sha];
+  }));
+  const commit = name => refs.get(name + '^{}') ?? refs.get(name) ?? null;
+  return {
+    main: refs.get('refs/heads/main') ?? null,
+    candidateHead: commit('refs/tags/' + candidateTag),
+    stableTag: commit('refs/tags/v' + version),
+  };
 }
 
 export function validateReleaseIdentity({
@@ -55,18 +70,16 @@ if (process.argv[1]?.endsWith('/release-guard.mjs')) {
   if (!['true', 'false'].includes(publishInput))
     throw Error('Specify whether to publish');
   const stableRef = `refs/tags/v${version}`;
-  const stable = spawnSync('git', ['show-ref', '--verify', '--quiet', stableRef]);
-  if (stable.error || ![0, 1].includes(stable.status))
-    throw Error('Could not read stable tag state');
+  const candidateRef = `refs/tags/${candidateTag}`;
+  const remote = git('ls-remote', 'origin', 'refs/heads/main',
+    stableRef, stableRef + '^{}', candidateRef, candidateRef + '^{}');
   validateReleaseIdentity({
+    ...remoteReleaseRefs(remote, candidateTag, version),
     version,
     inputVersion: process.env.RELEASE_VERSION,
     expectedHead: process.env.EXPECTED_SHA,
     head: git('rev-parse', 'HEAD'),
-    main: git('rev-parse', 'origin/main'),
-    stableTag: stable.status === 0 ? git('rev-parse', `${stableRef}^{commit}`) : null,
     candidateTag,
-    candidateHead: git('rev-parse', `refs/tags/${candidateTag}^{commit}`),
     publish: publishInput === 'true',
     event: process.env.GITHUB_EVENT_NAME,
     ref: process.env.GITHUB_REF,

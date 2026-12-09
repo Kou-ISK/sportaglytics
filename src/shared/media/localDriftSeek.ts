@@ -64,3 +64,13 @@ export const isRecentLocalDriftSeek = (
     Math.abs(activeTime - marker.time) <= MAX_LOCAL_CORRECTION_SECONDS
   );
 };
+
+/** A completed buffered correction can outlive the render that requested a hold. */
+export function hasSettledLocalDriftSeek(video: HTMLVideoElement, source: string, activeTime: number): boolean {
+  const marker = corrections.get(video);
+  return !!marker && marker.source === source && source === video.currentSrc &&
+    !video.paused && !video.seeking && !video.ended && !video.error &&
+    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+    Math.abs(activeTime - marker.time) <= MAX_LOCAL_CORRECTION_SECONDS &&
+    Math.abs(video.currentTime - activeTime) <= MAX_LOCAL_CORRECTION_SECONDS;
+}

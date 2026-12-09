@@ -4,6 +4,7 @@ export interface SportscodeXmlSource {
   path: string;
   text: string;
   sha256: string;
+  format?: 'legacy-tlcodes' | 'native-sctimeline';
 }
 
 export interface SportscodeBundleSelection {
@@ -20,13 +21,17 @@ export interface NativeSportscodeSelection {
   timelineName: string;
   rows: number;
   clips: number;
+  mutedAngleNames?: string[];
   sourceAudioMuted?: true;
+  availableTimelines?: string[];
 }
 
 export interface NativeSportscodeImportRequest {
   source: string;
   expectedFingerprint: string;
+  timelineName?: string;
   acceptOriginalAudio?: boolean;
+  retainTimelines?: string[];
   directory: string;
   packageName: string;
 }
@@ -38,6 +43,7 @@ export interface SportscodeImportRequest {
   directory: string;
   packageName: string;
   offsetSeconds: number;
+  legacyTimelineDurationSeconds?: number;
   document: TimelineDocument;
   sessionStart: string | null;
   warnings: string[];

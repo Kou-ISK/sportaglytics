@@ -35,6 +35,7 @@ export interface EnhancedCodePanelProps {
 }
 
 export interface EnhancedCodePanelHandle {
+  isRecording?: boolean;
   triggerAction: (
     teamName: string,
     actionName: string,

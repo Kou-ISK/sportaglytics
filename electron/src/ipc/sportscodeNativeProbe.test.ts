@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import {
+  inspectNativeSportscodePackage,
+  NativeSportscodeMediaMissing,
+} from './sportscodeNativeProbe';
 
 it('inventories native timeline and stream data without opening video or an external source', async () => {
   const temp = await fs.mkdtemp(
@@ -36,7 +39,7 @@ it('inventories native timeline and stream data without opening video or an exte
     );
     await fs.writeFile(
       path.join(secondary, 'stream.json'),
-      '{"id":"second","name":"Near"}',
+      '{"id":"second","name":"Near","isAudioMuted":false}',
     );
     await fs.writeFile(
       path.join(primary, 'one.mov'),
@@ -55,7 +58,13 @@ it('inventories native timeline and stream data without opening video or an exte
         files: ['one.mov'],
         declared: [{ basename: 'one.mov', offset: 0 }],
       },
-      { folder: 'Stream0001', name: 'Near', files: ['two.mp4'], declared: [] },
+      {
+        folder: 'Stream0001',
+        name: 'Near',
+        files: ['two.mp4'],
+        declared: [],
+        sourceAudioMuted: false,
+      },
     ]);
     expect(await fs.readFile(timelinePath, 'utf8')).toBe(timeline);
     await fs.writeFile(
@@ -68,6 +77,22 @@ it('inventories native timeline and stream data without opening video or an exte
     );
     await expect(inspectNativeSportscodePackage(bundle)).rejects.toThrow(
       '映像区間',
+    );
+    await fs.rm(secondary, { recursive: true });
+    await fs.unlink(path.join(primary, 'one.mov'));
+    await expect(
+      inspectNativeSportscodePackage(bundle),
+    ).rejects.not.toBeInstanceOf(NativeSportscodeMediaMissing);
+    await fs.writeFile(
+      manifest,
+      JSON.stringify({
+        id: 'first',
+        name: 'Wide',
+        segments: [{ fileName: 'one.mov', offset: 0 }],
+      }),
+    );
+    await expect(inspectNativeSportscodePackage(bundle)).rejects.toBeInstanceOf(
+      NativeSportscodeMediaMissing,
     );
     expect(await fs.readFile(timelinePath, 'utf8')).toBe(timeline);
   } finally {

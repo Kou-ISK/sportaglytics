@@ -1,3 +1,4 @@
+import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -12,8 +13,13 @@ import { createPackage } from './packageCreationService';
 import { inspectPackageCompatibility } from './packageCompatibilityValidation';
 import { checkMigrationCapacity } from './packageSourceSnapshot';
 import { isPlainObject } from './ipcPayloadGuards';
+import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
+import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
+import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
+import { stripSportscodeLegacyTimelineProlog } from '../../../src/shared/timeline/sportscodeLegacyEnvelope';
 
 const MAX_XML_BYTES = 16 * 1024 * 1024;
 const text = (value: unknown): value is string =>
@@ -45,6 +51,29 @@ export const isSportscodeImportRequest = (
     )
   )
     return false;
+  const isLegacy = /\.tlcodes$/i.test(value.xmlPath);
+  if (
+    /\.sctimeline$/i.test(value.xmlPath) &&
+    (!path.isAbsolute(value.xmlPath) ||
+      !path.isAbsolute(value.videoPath) ||
+      value.offsetSeconds !== 0 ||
+      value.sessionStart !== null)
+  )
+    return false;
+  const recorded = value.legacyTimelineDurationSeconds;
+  if (
+    isLegacy
+      ? !path.isAbsolute(value.xmlPath) ||
+        !path.isAbsolute(value.videoPath) ||
+        value.offsetSeconds !== 0 ||
+        value.sessionStart !== null ||
+        typeof recorded !== 'number' ||
+        !Number.isFinite(recorded) ||
+        recorded <= 0 ||
+        recorded > 86400
+      : recorded !== undefined
+  )
+    return false;
   try {
     validateTimelineDocumentData(value.document);
   } catch {
@@ -67,7 +96,12 @@ export const isSportscodeImportRequest = (
       (item: unknown) =>
         isPlainObject(item) &&
         typeof item.memo === 'string' &&
-        rowNames.has(item.actionName),
+        rowNames.has(item.actionName) &&
+        (!isLegacy ||
+          (typeof recorded === 'number' &&
+            Number(item.endTime) <= recorded &&
+            Array.isArray(item.labels) &&
+            item.labels.length === 0)),
     ) && Buffer.byteLength(JSON.stringify(value.document)) <= MAX_XML_BYTES
   );
 };
@@ -75,23 +109,32 @@ export const isSportscodeImportRequest = (
 export const readSportscodeXmlSource = async (
   xmlPath: string,
 ): Promise<SportscodeXmlSource> => {
-  if (!/\.xml$/i.test(xmlPath))
+  const legacy = /\.tlcodes$/i.test(xmlPath);
+  const native = /\.sctimeline$/i.test(xmlPath);
+  if (!legacy && !native && !/\.xml$/i.test(xmlPath))
     throw new Error('Sportscodeから書き出した.xmlを選択してください。');
+  if ((native || legacy) && !path.isAbsolute(xmlPath))
+    throw new Error(
+      'Sportscodeタイムラインをファイル選択から指定してください。',
+    );
   const stat = await fs.lstat(xmlPath);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_XML_BYTES)
     throw new Error(
-      'XMLはシンボリックリンクでない16MiB以下のファイルを選択してください。',
+      'タイムラインはシンボリックリンクでない16MiB以下のファイルを選択してください。',
     );
-  const bytes = await fs.readFile(xmlPath);
-  if (bytes.length > MAX_XML_BYTES)
-    throw new Error('XMLは16MiB以下にしてください。');
-  const content = bytes.toString('utf8');
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
+  const bytes = await readBoundedSportscodeMetadata(xmlPath, MAX_XML_BYTES);
+  const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const content = legacy
+    ? stripSportscodeLegacyTimelineProlog(decoded)
+    : decoded;
+  if (!native && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
     throw new Error('外部参照や実体宣言を含むXMLには対応していません。');
   return {
     path: xmlPath,
     text: content,
     sha256: createHash('sha256').update(bytes).digest('hex'),
+    ...(legacy ? { format: 'legacy-tlcodes' as const } : {}),
+    ...(native ? { format: 'native-sctimeline' as const } : {}),
   };
 };
 
@@ -139,19 +182,42 @@ export const importSportscodePackage = async (
     throw new Error('Sportscode読み込みの指定が不正です。');
   const xml = await readSportscodeXmlSource(request.xmlPath);
   if (xml.sha256 !== request.xmlSha256)
-    throw new Error('XMLが選択後に変更されました。選び直してください。');
+    throw new Error(
+      'タイムラインが選択後に変更されました。選び直してください。',
+    );
   return commitSportscodeCopy({
     ...request,
+    document:
+      xml.format === 'native-sctimeline'
+        ? convertSportscodeNativeTimeline(xml.text)
+        : request.document,
     sourcePath: request.xmlPath,
-    provenance: {
-      format: 'xml-edit-list',
-      xmlName: path.basename(request.xmlPath),
-      xmlSha256: xml.sha256,
-      videoName: path.basename(request.videoPath),
-      offsetSeconds: request.offsetSeconds,
-      sessionStart: request.sessionStart,
-      warnings: request.warnings,
-    },
+    media: [
+      {
+        id: 'sportscode-video',
+        name: 'Imported video',
+        clipId: 'sportscode-source',
+        file: request.videoPath,
+      },
+    ],
+    provenance: xml.format
+      ? {
+          format: xml.format,
+          timelineName: path.basename(request.xmlPath),
+          timelineSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          reportedDurationSeconds: request.legacyTimelineDurationSeconds,
+          warnings: request.warnings,
+        }
+      : {
+          format: 'xml-edit-list',
+          xmlName: path.basename(request.xmlPath),
+          xmlSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          offsetSeconds: request.offsetSeconds,
+          sessionStart: request.sessionStart,
+          warnings: request.warnings,
+        },
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
   });
@@ -177,87 +243,150 @@ export const isNativeSportscodeImportRequest = (
   text(request.packageName) &&
   typeof request.expectedFingerprint === 'string' &&
   /^[a-f0-9]{64}$/.test(request.expectedFingerprint) &&
+  (request.timelineName === undefined ||
+    (text(request.timelineName) &&
+      /^[^\\/]+\.sctimeline$/i.test(request.timelineName))) &&
+  (request.retainTimelines === undefined ||
+    (request.timelineName !== undefined &&
+      Array.isArray(request.retainTimelines) &&
+      request.retainTimelines.length >= 2 &&
+      request.retainTimelines.length <= 256 &&
+      request.retainTimelines.every(text))) &&
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
-export const previewNativeSportscodePackage = async (source: string) => {
-  const snapshot = await inspectNativeSportscodePackage(source);
-  const stream = snapshot.streams[0];
-  if (
-    snapshot.streams.length !== 1 ||
-    stream.files.length !== 1 ||
-    stream.declared.length !== 1 ||
-    stream.declared[0].offset !== 0
-  )
-    throw new Error('1アングル・開始位置0秒の連続映像のみ直接読み込めます。');
-  const basename = stream.declared[0].basename;
+const MAX_NATIVE_ANGLES = 8;
+
+export const previewNativeSportscodePackage = async (
+  source: string,
+  timelineName?: string,
+) => {
+  const snapshot = await inspectNativeSportscodePackage(source, timelineName);
+  if (snapshot.streams.length > MAX_NATIVE_ANGLES)
+    throw new Error('一度に読み込めるアングルは8つまでです。');
   const root = path.dirname(snapshot.timelinePath);
-  const directory = path.join(root, 'Video', stream.folder);
-  const videoPath = path.join(directory, basename);
-  if ((await fs.realpath(videoPath)) !== videoPath)
-    throw new Error('パッケージ外を参照する映像は読み込めません。');
+  const media = await Promise.all(
+    snapshot.streams.map(async (stream) => {
+      if (
+        stream.files.length !== 1 ||
+        stream.declared.length !== 1 ||
+        stream.declared[0].offset !== 0
+      )
+        throw new Error(
+          '全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。同期位置が不明な映像や分割映像は読み込めません。',
+        );
+      const basename = stream.declared[0].basename;
+      const file = path.join(root, 'Video', stream.folder, basename);
+      if ((await fs.realpath(file)) !== file)
+        throw new Error('パッケージ外を参照する映像は読み込めません。');
+      return {
+        id: `sportscode-${stream.folder}`,
+        name: stream.name.trim() || stream.folder,
+        clipId: `sportscode-${stream.folder}-source`,
+        file,
+        basename,
+        sourceAudioMuted: stream.sourceAudioMuted,
+      };
+    }),
+  );
   return {
     snapshot,
-    basename,
-    videoPath,
+    media,
+    basename: media[0].basename,
+    videoPath: media[0].file,
+    sourceAudioMuted: media.some((angle) => angle.sourceAudioMuted),
     fingerprint: fingerprintNativePackage(snapshot),
   };
 };
 
-/** Import only a single continuous in-package video declared at timeline zero. */
+/** All angles must specify the same unambiguous start; never infer synchronization. */
 export const importNativeSportscodePackage = async (
   request: NativeSportscodeImportRequest,
 ): Promise<PackageDatas> => {
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
-  const { snapshot, basename, videoPath, fingerprint } =
-    await previewNativeSportscodePackage(request.source);
+  const { snapshot, basename, media, sourceAudioMuted, fingerprint } =
+    await previewNativeSportscodePackage(request.source, request.timelineName);
   if (request.expectedFingerprint !== fingerprint)
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
-  const sourceAudioMuted = snapshot.streams[0]?.sourceAudioMuted === true;
   if (sourceAudioMuted && request.acceptOriginalAudio !== true)
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
     );
+  const readCollection = () =>
+    request.retainTimelines && request.timelineName
+      ? readSportscodeTimelineCollection(
+          request.source,
+          request.timelineName,
+          request.retainTimelines,
+        )
+      : undefined;
+  const retained = await readCollection();
   return commitSportscodeCopy({
     directory: request.directory,
     packageName: request.packageName,
     document: snapshot.document,
+    collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
-    videoPath,
+    media,
     provenance: {
       format: 'native-scvideo',
       timelineName: path.basename(snapshot.timelinePath),
       packageFingerprint: fingerprint,
       videoName: basename,
+      angleCount: media.length,
+      audioSettings: media.map(({ id, name, sourceAudioMuted }) => ({
+        angleId: id,
+        name,
+        ...(sourceAudioMuted === undefined
+          ? {}
+          : { isAudioMuted: sourceAudioMuted }),
+      })),
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
+      (!retained || (await readCollection())?.hash === retained.hash) &&
       fingerprintNativePackage(
-        await inspectNativeSportscodePackage(request.source),
-      ) === fingerprint && (await fs.realpath(videoPath)) === videoPath,
+        await inspectNativeSportscodePackage(
+          request.source,
+          request.timelineName,
+        ),
+      ) === fingerprint,
   });
 };
+
+interface SportscodeCopyMedia {
+  id: string;
+  name: string;
+  clipId: string;
+  file: string;
+}
 
 interface SportscodeCopyInput {
   document: SportscodeImportRequest['document'];
   directory: string;
   packageName: string;
   sourcePath: string;
-  videoPath: string;
+  legacyTimelineDurationSeconds?: number;
+  media: SportscodeCopyMedia[];
   provenance: Record<string, unknown>;
+  collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
 }
 
 const commitSportscodeCopy = async (
   request: SportscodeCopyInput,
 ): Promise<PackageDatas> => {
-  if (!/\.(mp4|mov|m4v|webm)$/i.test(request.videoPath))
-    throw new Error('対応するローカル映像を明示的に選択してください。');
-  const videoStat = await fs.lstat(request.videoPath);
-  if (!videoStat.isFile() || videoStat.isSymbolicLink())
-    throw new Error('映像ファイルを確認できません。');
-  const videoRealPath = await fs.realpath(request.videoPath);
+  const sources = await Promise.all(
+    request.media.map(async (media) => {
+      if (!/\.(mp4|mov|m4v|webm)$/i.test(media.file))
+        throw new Error('対応するローカル映像を明示的に選択してください。');
+      const stat = await fs.lstat(media.file);
+      if (!stat.isFile() || stat.isSymbolicLink())
+        throw new Error('映像ファイルを確認できません。');
+      return { ...media, stat, realPath: await fs.realpath(media.file) };
+    }),
+  );
   const directory = await fs.realpath(request.directory);
   if (
     directory
@@ -266,7 +395,8 @@ const commitSportscodeCopy = async (
   )
     throw new Error('元のパッケージの外に保存先を選択してください。');
   assertOutsideNativePackage(await fs.realpath(request.sourcePath), directory);
-  assertOutsideNativePackage(videoRealPath, directory);
+  for (const source of sources)
+    assertOutsideNativePackage(source.realPath, directory);
   const packageName = /\.stpkg$/i.test(request.packageName)
     ? request.packageName
     : `${request.packageName}.stpkg`;
@@ -281,61 +411,91 @@ const commitSportscodeCopy = async (
     throw new Error('同名のパッケージがあります。別の名前を指定してください。');
   await checkMigrationCapacity(
     directory,
-    videoStat.size + Buffer.byteLength(JSON.stringify(request.document)),
+    sources.reduce((size, source) => size + source.stat.size, 0) +
+      Buffer.byteLength(JSON.stringify(request.document)),
   );
   const staging = await fs.mkdtemp(
     path.join(directory, '.sportaglytics-import-'),
   );
   try {
-    const result = await createPackage(
-      staging,
-      packageName,
-      [
+    const angles: PackageAnglePayload[] = sources.map((source, index) => ({
+      id: source.id,
+      name: source.name,
+      ...(index === 0 ? { role: 'primary' as const } : {}),
+      ...(index === 1 ? { role: 'secondary' as const } : {}),
+      clips: [
         {
-          id: 'sportscode-video',
-          name: 'Imported video',
-          role: 'primary',
-          clips: [
-            {
-              id: 'sportscode-source',
-              sourceKind: 'local',
-              source: videoRealPath,
-              gapBeforeSeconds: 0,
-            },
-          ],
+          id: source.clipId,
+          sourceKind: 'local',
+          source: source.realPath,
+          gapBeforeSeconds: 0,
         },
       ],
-      {
-        actionList: request.document.rows.map((row) => row.name),
-        sportscodeImport: request.provenance,
-      },
+    }));
+    const result = await createPackage(staging, packageName, angles, {
+      actionList: request.document.rows.map((row) => row.name),
+      sportscodeImport: request.provenance,
+    });
+    const documents = request.collection?.timelines.map(
+      (entry) => entry.document,
+    ) ?? [request.document];
+    const lastEventEnd = documents.reduce(
+      (latest, document) =>
+        document.instances.reduce(
+          (end, item) => Math.max(end, item.endTime),
+          latest,
+        ),
+      0,
     );
-    const duration = result.angles[0]?.clips[0]?.durationSeconds;
     if (
-      duration === undefined ||
-      !Number.isFinite(duration) ||
-      request.document.instances.some((item) => item.endTime > duration)
+      result.angles.length !== sources.length ||
+      result.angles.some(({ clips }) => {
+        const duration = clips[0]?.durationSeconds;
+        return (
+          clips.length !== 1 ||
+          duration === undefined ||
+          !Number.isFinite(duration) ||
+          duration <= 0 ||
+          lastEventEnd > duration
+        );
+      })
     )
       throw new Error(
-        '場面の時刻が選択した映像の長さを超えています。映像と秒数補正を確認してください。',
+        '映像の長さを確認できないか、場面の時刻がいずれかの映像の長さを超えています。',
+      );
+    const primaryDuration = result.angles[0]?.clips[0]?.durationSeconds;
+    if (
+      request.legacyTimelineDurationSeconds !== undefined &&
+      (primaryDuration === undefined ||
+        Math.abs(primaryDuration - request.legacyTimelineDurationSeconds) >
+          0.125)
+    )
+      throw new Error(
+        '選択した映像の長さが旧タイムラインの記録と異なります。元映像を選び直してください。',
       );
     await writeTextFileAtomically(
       result.timelinePath,
-      JSON.stringify(request.document),
+      JSON.stringify(request.collection ?? request.document),
     );
     const stagedPackage = path.dirname(result.timelinePath);
     const compatibility = await inspectPackageCompatibility(stagedPackage);
     if (compatibility.needsMigration || compatibility.missingMedia.length)
       throw new Error('作成したプロジェクトの検証に失敗しました。');
-    const currentVideo = await fs.lstat(request.videoPath);
-    if (
-      currentVideo.size !== videoStat.size ||
-      currentVideo.mtimeMs !== videoStat.mtimeMs ||
-      currentVideo.ino !== videoStat.ino ||
-      currentVideo.dev !== videoStat.dev ||
-      currentVideo.isSymbolicLink() ||
-      !(await request.sourceIsUnchanged())
-    )
+    const unchanged = await Promise.all(
+      sources.map(async (source) => {
+        const current = await fs.lstat(source.file);
+        return (
+          current.isFile() &&
+          !current.isSymbolicLink() &&
+          current.size === source.stat.size &&
+          current.mtimeMs === source.stat.mtimeMs &&
+          current.ino === source.stat.ino &&
+          current.dev === source.stat.dev &&
+          (await fs.realpath(source.file)) === source.realPath
+        );
+      }),
+    );
+    if (!unchanged.every(Boolean) || !(await request.sourceIsUnchanged()))
       throw new Error(
         '読み込み中に元ファイルが変更されました。再試行してください。',
       );

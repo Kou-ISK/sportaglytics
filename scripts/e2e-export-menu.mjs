@@ -1,3 +1,4 @@
+import { verifyOrganizerOverlayPixels } from './e2e-organizer-overlay-pixels.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -368,6 +369,10 @@ try {
     ]);
   }
   console.log('Playlist native menu -> its own dialog -> FFmpeg output passed');
+  await verifyOrganizerOverlayPixels({
+    app, main, dir, output, original: path.join(output, playlistFiles[0]),
+    playlistPath, progress: playlistProgress, clickExportMenu,
+  });
   await exercisePlaylistSorter({ app, main, dir, output, clickExportMenu });
 } finally {
   await app.close().catch(() => undefined);

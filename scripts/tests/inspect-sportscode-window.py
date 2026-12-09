@@ -79,6 +79,28 @@ class InspectorTest(unittest.TestCase):
         self.assertEqual(len(result['buttons']), 2)
         self.assertEqual(len(result['links']), 1)
 
+    def test_compares_schema_fields_without_returning_private_values(self):
+        compare = subject['compare_button']
+        def with_value(text, padding):
+            def mutate(objects):
+                objects.extend(['unused'] * padding)
+                leaf = len(objects)
+                objects.extend([text, {'NS.objects': [uid(leaf)]}])
+                objects[3]['m_demo'] = uid(leaf + 1)
+            return fixture(mutate=mutate)
+        one = with_value('synthetic base', 0)
+        other = with_value('synthetic private value', 2)
+        self.assertEqual(compare(one, with_value('synthetic base', 3), 'anchor')['changedFields'], [])
+        result = compare(one, other, 'anchor')
+        self.assertEqual(result, {'addedFields': [], 'removedFields': [],
+                                  'changedFields': ['m_demo'], 'uncomparedFields': []})
+        self.assertEqual(compare(fixture(), other, 'anchor')['addedFields'], ['m_demo'])
+        self.assertEqual(compare(other, fixture(), 'anchor')['removedFields'], ['m_demo'])
+        cyclic = fixture(mutate=lambda o: o[3].update(m_demo=uid(3)))
+        self.assertEqual(compare(cyclic, other, 'anchor')['uncomparedFields'], ['m_demo'])
+        with self.assertRaises(Unsupported):
+            compare(one, fixture(mutate=lambda o: o[4].update(m_identifier=uid(7))), 'anchor')
+
     def test_unknown_envelope_and_null_or_out_of_range_refs_rejected(self):
         cases = [fixture(wrap=lambda o: o[1].update({"a8p73;'mfv;": True})),
                  fixture(mutate=lambda o: o[4].update(m_primaryName=uid(99))),

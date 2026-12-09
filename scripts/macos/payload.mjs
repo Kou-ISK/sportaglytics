@@ -120,10 +120,6 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
   entries.sort((a, b) => a.path.localeCompare(b.path, 'en'));
 
   const resourceFiles = await filesUnder(resources);
-  const inspectorPresent = entries.some((entry) =>
-    inspectorWorkerFiles.includes(entry.path),
-  );
-  const expectedUnpacked = inspectorPresent ? inspectorWorkerFiles : [];
   const unpackedEntries = entries
     .filter((entry) => entry.type === 'file' && entry.unpacked)
     .map((entry) => entry.path);
@@ -131,15 +127,15 @@ export async function verifyMacPayload({ project, app, arch, signed = false }) {
     .filter((name) => name.startsWith(unpackedPrefix))
     .map((name) => name.slice(unpackedPrefix.length));
   const exactUnpackedFiles = (names) =>
-    names.length === expectedUnpacked.length &&
-    expectedUnpacked.every((name) => names.includes(name));
+    names.length === inspectorWorkerFiles.length &&
+    inspectorWorkerFiles.every((name) => names.includes(name));
   if (
     !exactUnpackedFiles(unpackedEntries) ||
     !exactUnpackedFiles(unpackedResources)
   )
     throw Error('Unexpected ASAR unpacked resource set');
   const verifiedUnpackedResources = new Set(
-    expectedUnpacked.map((name) => unpackedPrefix + name),
+    inspectorWorkerFiles.map((name) => unpackedPrefix + name),
   );
   const nativeResources = resourceFiles.filter((name) =>
     name.startsWith('native-playback/'),

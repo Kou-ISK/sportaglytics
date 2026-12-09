@@ -1,3 +1,4 @@
+import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -5,10 +6,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+import { verifyScrumReport } from './e2e-scrum-rate-report.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { resizeTimelineReviewWindow } from './e2e-timeline-review-resize.mjs';
 import { verifySavedPlaylistLoadDelivery } from './e2e-playlist-load-delivery.mjs';
+import { verifyMatrixPlaylist } from './e2e-matrix-playlist.mjs';
 import { verifyPlaylistDocumentIdentity } from './e2e-playlist-document-identity.mjs';
 
 const work = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-ux-'));
@@ -38,6 +41,13 @@ const names = Array.from({ length: 24 }, (_, i) =>
     ? 'Blue / ラインブレイク：長いアクション名で幅と検索を確認する'
     : `Red / ${['Attack', 'Defense', 'Tackle', 'Kick', 'Scrum', 'Lineout'][i % 6]} ${Math.floor(i / 6 + 1)}`,
 );
+function scrumOutcomes(index) {
+  const row = index % 24;
+  const number = Math.floor(index / 24);
+  const outcomes = ['勝ち', '相手反則', '負け', '自チーム反則', 'その他'];
+  const outcome = row === 4 ? outcomes[number] : row === 10 && number < 4 ? '負け' : undefined;
+  return outcome ? [{ group: 'スクラム結果', name: outcome }] : [];
+}
 const document = {
   version: 2,
   rows: names.map((name, i) => ({
@@ -51,7 +61,11 @@ const document = {
     startTime: (i % 10) * 5 + 1,
     endTime: (i % 10) * 5 + 3,
     memo: i === 239 ? '終盤の幅を使った攻撃。'.repeat(25) : `合成ノート ${i}`,
-    labels: [{ group: '結果', name: i % 2 ? '成功' : '継続' }],
+    labels: [
+      { group: '結果', name: i % 2 ? '成功' : '継続' },
+      ...scrumOutcomes(i),
+      ...(i % 24 === 5 ? [{ group: '位置', name: Math.floor(i / 24) % 2 ? '後方' : '前方' }] : []),
+    ],
     color: i % 2 ? '#2277aa' : '#bb5533',
   })),
 };
@@ -543,6 +557,71 @@ try {
     playlist.waitForEvent('close', { timeout: 5000 }),
     (await app.browserWindow(playlist)).evaluate((window) => window.destroy()),
   ]);
+  const findPlaylist = path.join(work, 'Find matches.stpl');
+  const findDocument = path.join(findPlaylist, 'playlist.json');
+  await fs.mkdir(findPlaylist);
+  await fs.writeFile(
+    findDocument,
+    JSON.stringify({
+      id: 'find-all',
+      name: 'Find matches',
+      type: 'reference',
+      rows: [],
+      items: [],
+      schemaVersion: 2,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await main.evaluate(
+    (file) => window.electronAPI.playlist.loadPlaylistFile(file),
+    findPlaylist,
+  );
+  const matchesPlaylist = await route('#/playlist');
+  await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
+  await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
+  await search.fill('継続');
+  await timeline.getByText('120 / 240 件').waitFor();
+  await timeline.getByRole('button', { name: '次の40件' }).click();
+  await clickReviewAction(timeline, '検索結果をプレイリストに追加（120件）');
+  await matchesPlaylist.waitForFunction(
+    () =>
+      document.querySelectorAll('[data-testid^="organizer-clip-"]').length ===
+      120,
+  );
+  // The preceding Find action belongs to Timeline. A user's save shortcut
+  // must reach the loaded destination playlist after it becomes the key window.
+  const savedWindow = await app.browserWindow(matchesPlaylist);
+  try {
+    console.log('Find destination focused before save:', await savedWindow.evaluate(win => win.isFocused()));
+    await savedWindow.evaluate(win => win.focus());
+    await matchesPlaylist.waitForFunction(() => document.hasFocus());
+    assert.equal(await savedWindow.evaluate(win => win.isFocused()), true);
+    await matchesPlaylist.keyboard.press(primaryModifier + '+s');
+  } finally {
+    await savedWindow.dispose();
+  }
+  let delivered = [];
+  for (let i = 0; i < 80; i++) {
+    delivered = JSON.parse(await fs.readFile(findDocument, 'utf8')).items;
+    if (delivered.length === 120) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const expectedFind = editedDocument.instances.filter((item) =>
+    item.labels?.some((label) => label.name === '継続'),
+  );
+  const byId = (a, b) => a[0].localeCompare(b[0]);
+  assert.deepEqual(
+    delivered.map((x) => [x.timelineItemId, x.startTime, x.endTime]).sort(byId),
+    expectedFind.map((x) => [x.id, x.startTime, x.endTime]).sort(byId),
+  );
+  await Promise.all([
+    matchesPlaylist.waitForEvent('close'),
+    (await app.browserWindow(matchesPlaylist)).evaluate((win) => win.destroy()),
+  ]);
+  console.log(
+    'Find: all 120 matching scene IDs and ranges saved from the second results page',
+  );
   await verifySavedPlaylistLoadDelivery(
     app,
     main,
@@ -584,6 +663,9 @@ try {
   await main.getByText(/^映像レビュー 1 \/ [0-9]+$/).waitFor();
   await main.getByRole('button', { name: 'レビューを終了' }).click();
   await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
+  await verifyMatrixPlaylist({
+    app, main, analysis, route, work, instances: editedDocument.instances,
+  });
   // Real renderer reload discards its listener while the owner document remains
   // unchanged. It must recover the same 240 scenes through the ready handshake.
   await analysis.reload();
@@ -615,6 +697,8 @@ try {
   );
   await screenshot(analysis, 'ux-review-analysis');
   console.log('Analysis menu initial sync verified');
+  await verifyLabelRateReport({ app, analysis, main, route });
+  await verifyScrumReport({ app, analysis, main, route, work, instances: editedDocument.instances });
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();

@@ -17,7 +17,12 @@ const expected = path.join(destination, 'Imported native.stpkg');
 const primary = path.join(source, 'Video', 'Stream0000');
 const movie = path.join(primary, 'original.mp4');
 const manifest = path.join(primary, 'stream.json');
+const secondary = path.join(source, 'Video', 'Stream0001');
+const secondMovie = path.join(secondary, 'sideline.mp4');
+const secondManifest = path.join(secondary, 'stream.json');
 const timeline = path.join(source, 'Original.SCTimeline');
+const unselectedTimeline = path.join(source, 'Other.SCTimeline');
+const retainAll = process.argv.includes('--retain-timelines');
 let app;
 const quit = async () => {
   const current = app;
@@ -94,6 +99,7 @@ const assertPlaybackAdvances = async (page, stage) => {
 };
 try {
   await fs.mkdir(primary, { recursive: true });
+  await fs.mkdir(secondary);
   await fs.mkdir(destination);
   await fs.writeFile(
     path.join(source, 'Video', 'video.json'),
@@ -104,8 +110,16 @@ try {
     JSON.stringify({
       id: 'primary',
       name: '試合映像',
-      isAudioMuted: true,
       segments: [{ fileName: 'original.mp4', offset: 0 }],
+    }),
+  );
+  await fs.writeFile(
+    secondManifest,
+    JSON.stringify({
+      id: 'sideline',
+      name: 'サイド映像',
+      isAudioMuted: true,
+      segments: [{ fileName: 'sideline.mp4', offset: 0 }],
     }),
   );
   await fs.writeFile(
@@ -147,6 +161,31 @@ try {
       },
     }),
   );
+  await fs.writeFile(
+    unselectedTimeline,
+    JSON.stringify({
+      timeline: {
+        uniqueId: 'other-timeline',
+        rows: [
+          {
+            rowNum: 0,
+            uniqueId: 'alt',
+            name: '別の行',
+            color: '#332211',
+            instances: [
+              {
+                uniqueId: 'instance',
+                startTime: 0.25,
+                endTime: 0.5,
+                notes: '別場面',
+                labels: [],
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
   execFileSync(ffmpegPath, [
     '-v',
     'error',
@@ -171,10 +210,35 @@ try {
     '-y',
     movie,
   ]);
+  execFileSync(ffmpegPath, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=blue:s=320x180:r=24:d=6',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=880:sample_rate=48000:duration=6',
+    '-c:a',
+    'aac',
+    '-threads',
+    '2',
+    '-c:v',
+    fixtureH264Encoder,
+    '-pix_fmt',
+    'yuv420p',
+    '-y',
+    secondMovie,
+  ]);
   const checkedFiles = [
     movie,
     manifest,
+    secondMovie,
+    secondManifest,
     timeline,
+    unselectedTimeline,
     path.join(source, 'Video', 'video.json'),
   ];
   const originalBytes = await Promise.all(
@@ -186,14 +250,31 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   await main.reload();
-  const useInstalledWindowsHandoff = process.platform === 'win32' &&
+  const useInstalledWindowsHandoff =
+    process.platform === 'win32' &&
     process.env.E2E_WINDOWS_REAL_HANDOFF === '1';
   await app.evaluate(
-    ({ dialog, app: nativeApp }, { source, destination, useInstalledWindowsHandoff }) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [destination],
-      });
+    (
+      { dialog, app: nativeApp },
+      { source, destination, timeline, useInstalledWindowsHandoff },
+    ) => {
+      globalThis.__sctimelineChoice = null;
+      dialog.showOpenDialog = async (...args) => {
+        const options = args.at(-1);
+        const chooseTimeline = options.filters?.some((filter) =>
+          filter.extensions?.includes('sctimeline'),
+        );
+        if (chooseTimeline) {
+          globalThis.__sctimelineChoice = {
+            title: options.title,
+            properties: options.properties,
+          };
+        }
+        return {
+          canceled: false,
+          filePaths: [chooseTimeline ? timeline : destination],
+        };
+      };
       if (useInstalledWindowsHandoff) return;
       if (process.platform === 'darwin') {
         nativeApp.emit('open-file', { preventDefault() {} }, source);
@@ -201,7 +282,7 @@ try {
         nativeApp.emit('second-instance', {}, [process.execPath, source]);
       }
     },
-    { source, destination, useInstalledWindowsHandoff },
+    { source, destination, timeline, useInstalledWindowsHandoff },
   );
   if (useInstalledWindowsHandoff) {
     deliverFixtureToRunningApp(source, profile);
@@ -212,8 +293,14 @@ try {
   await dialog
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
+  await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
+  const selectedVia = await app.evaluate(() => globalThis.__sctimelineChoice);
+  assert.equal(selectedVia?.title, '読み込むSportscodeタイムラインを選択');
+  assert.ok(selectedVia.properties.includes('openFile'));
   assert.equal(
-    await dialog.getByRole('button', { name: 'XMLを選択' }).count(),
+    await dialog
+      .getByRole('button', { name: 'タイムラインファイルを選択' })
+      .count(),
     0,
   );
   await dialog
@@ -221,7 +308,7 @@ try {
     .fill('Imported native');
   await dialog
     .getByRole('alert')
-    .filter({ hasText: '元のミュート設定は引き継げません' })
+    .filter({ hasText: /元のミュート設定は引き継げません.*サイド映像/ })
     .waitFor({ timeout: 10000 });
   assert.equal(
     await dialog
@@ -229,6 +316,10 @@ try {
       .isEnabled(),
     false,
   );
+  if (retainAll)
+    await dialog
+      .getByRole('checkbox', { name: /すべてのタイムライン/ })
+      .check();
   await dialog
     .getByRole('checkbox', { name: '音声が再生される可能性を確認しました' })
     .check();
@@ -239,7 +330,50 @@ try {
     await fs.readFile(path.join(expected, '.metadata', 'config.json'), 'utf8'),
   );
   assert.equal(metadata.sportscodeImport.sourceAudioMuted, true);
-  assert.equal(metadata.angles.length, 1);
+  assert.deepEqual(metadata.sportscodeImport.audioSettings, [
+    { angleId: 'sportscode-Stream0000', name: '試合映像' },
+    {
+      angleId: 'sportscode-Stream0001',
+      name: 'サイド映像',
+      isAudioMuted: true,
+    },
+  ]);
+  assert.equal(metadata.sportscodeImport.timelineName, 'Original.SCTimeline');
+  assert.deepEqual(
+    metadata.angles.map((angle) => [
+      angle.name,
+      angle.role,
+      angle.clips[0].timelineStartSeconds,
+    ]),
+    [
+      ['試合映像', 'primary', 0],
+      ['サイド映像', 'secondary', 0],
+    ],
+  );
+  const copiedSecond = path.resolve(
+    expected,
+    metadata.angles[1].clips[0].relativePath,
+  );
+  assert.equal(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'a:0',
+        '-show_entries',
+        'stream=codec_name',
+        '-of',
+        'csv=p=0',
+        copiedSecond,
+      ],
+      { encoding: 'utf8' },
+    ).trim(),
+    'aac',
+  );
+  assert.ok(copiedSecond.startsWith(path.join(expected, 'videos') + path.sep));
+  assert.deepEqual(await fs.readFile(copiedSecond), originalBytes[2]);
   const copiedMedia = path.resolve(
     expected,
     metadata.angles[0].clips[0].relativePath,
@@ -267,14 +401,20 @@ try {
     { codec_name: 'aac', sample_rate: '48000' },
   ]);
   const copiedTimeline = path.join(expected, 'timeline.json');
-  const document = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
+  const stored = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
+  const document = retainAll
+    ? stored.timelines.find((entry) => entry.name === stored.active).document
+    : stored;
+  assert.equal(stored.version, retainAll ? 3 : 2);
   assert.deepEqual(document.rows, [
     { id: 'empty', name: '空の行', color: '#ABCDEF' },
     { id: 'lineout', name: 'ラインアウト', color: '#123456' },
   ]);
   assert.deepEqual(document.instances, [
     {
-      id: 'instance',
+      id: retainAll
+        ? 'st-multi:' + JSON.stringify([path.basename(timeline), 'instance'])
+        : 'instance',
       actionName: 'ラインアウト',
       startTime: 1.125,
       endTime: 3.625,
@@ -306,10 +446,63 @@ try {
   await page
     .getByRole('button', { name: '空の行 行', exact: true })
     .waitFor({ timeout: 20000 });
+  await reopened.getByRole('button', { name: '一時停止', exact: true }).click();
+  await page.getByRole('slider', { name: 'タイムラインの再生位置' }).waitFor();
+  await page.evaluate(() =>
+    window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time: 2.25 }),
+  );
+  await reopened.waitForFunction(() => {
+    const first = document.querySelector('#video_0 video');
+    const second = document.querySelector('#video_1 video');
+    return (
+      first?.readyState >= 2 &&
+      second?.readyState >= 2 &&
+      !first.seeking &&
+      !second.seeking &&
+      Math.abs(first.currentTime - 2.25) < 0.15 &&
+      Math.abs(second.currentTime - 2.25) < 0.15 &&
+      first.currentSrc !== second.currentSrc
+    );
+  });
   assert.deepEqual(
     JSON.parse(await fs.readFile(copiedTimeline, 'utf8')),
-    document,
+    stored,
   );
+  if (retainAll) {
+    await reopened
+      .getByRole('combobox', { name: '表示するタイムライン' })
+      .click();
+    await reopened.getByRole('option', { name: 'Other.SCTimeline' }).click();
+    await page
+      .getByRole('button', { name: '別の行 行', exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole('button', { name: 'ラインアウト 行', exact: true })
+        .count(),
+      0,
+    );
+    await quit();
+    app = await launch([expected]);
+    const next = await app.firstWindow();
+    await next
+      .getByRole('combobox', { name: '表示するタイムライン' })
+      .filter({ hasText: 'Other.SCTimeline' })
+      .waitFor();
+    await assertPlaybackAdvances(next, 'retained timeline after cold reopen');
+    const savedSet = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
+    assert.equal(savedSet.active, 'Other.SCTimeline');
+    assert.equal(
+      savedSet.timelines.find((entry) => entry.name === savedSet.active)
+        .document.instances[0].id,
+      'st-multi:' + JSON.stringify([savedSet.active, 'instance']),
+    );
+    assert.deepEqual(
+      savedSet.timelines.find((entry) => entry.name === path.basename(timeline))
+        .document,
+      document,
+    );
+  }
   assert.deepEqual(
     await Promise.all(checkedFiles.map((file) => fs.readFile(file))),
     originalBytes,

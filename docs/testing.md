@@ -12,7 +12,7 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 単一WindowのCloseでは所有元とTimelineの消滅、実ファイルの最終memoを明示的なQuitより前に確認します。macOSはWindowが0件でもprocessを残す既存仕様をassertし、その後の明示的なQuitも実process終了まで待ちます。Windows/Linuxは最後のWindowのCloseによるprocess終了を確認します。新processでの再読込、保存失敗時のClose/Quit取消と再試行は両経路で維持します。`macos-native-close.yml`は対象source変更のPRで同じ合成回帰をmacOS runner上で実行し、署名秘密情報や実試合データを使いません。正式Releaseの全E2E・署名・公証・配布物検査は別途必須です。
 
-パッケージ参照の2画面プレイリストでは、片側のファイル切替で待機するとき、再生済み側を共通位置に一度だけ合わせ、両方の準備後に再開することを検査します。局所テストは読み込み状態と時計の模擬であり、合成映像を使った同一ウィンドウ画像の両フレーム番号の比較とは別です。
+パッケージ映像を参照するプレイリストの2画面再生は、`src/features/playlist/media/usePlaylistMediaTimeline.test.tsx` で検査します。片側だけが素材を読み込んでいる間はもう一方を停止し、複数の描画周期にわたって再生要求を発行しないこと、準備後に両方が再開することを確認します。この試験のメディア時計と読み込み状態は模擬です。速度キーを押したまま片側のファイルが切り替わる場合の倍率と、解放後の倍率は `playlistHotkeyUtils.test.ts` で確認します。
 
 Playlistの保存後Quitはfile内容に加え、実Main registryの対象windowが生存し`isDirty === false`となるまで既存15秒以内で待ちます。atomic publicationだけでは保存IPC応答とRendererからのclean通知が完了したとは限りません。dirty値やACKの書換え、終了assertionの除去、単なるsleep/期限延長で代替しません。
 
@@ -349,6 +349,10 @@ Windows同時公開の`release-evidence.mjs`は同一runのinstalled reportと�
 Macのelectron-builder publisherは`mac.publish: null`で明示的に無効化する。`--publish never`だけでは既存GH_TOKENから更新用`app-update.yml`が自動生成されるため、DMG出力そのもので署名前の同梱物検査を実行する。公開は検証後の既存`gh release create`工程だけで行い、同梱物の許可リストは緩めない。
 
 `e2e-capture-reopen`は合成84秒の確定録画で全体duration、60秒へのシーク、逆方向・終端・終端からの戻り、同じvideo要素での連続再生、別process再開を検査する。`e2e-unified-open`はOS picker応答のみstub化し、共通UI→実Main→別保存先の再利用→実動画再生を新processでも検証する。両方を標準runnerにも登録する。unitはEOSによるduration再計算、録画sampleによるduration伸長、移行先オフライン・索引書込失敗・欠番・Finderメタデータ変更・予約解放を固定する。
+
+## Model release selection foundation
+
+`node --test scripts/tests/event-model-release-policy.mjs`は版順、未承認/withdrawn/アプリ版不一致/target不足の除外、同版衝突、catalog・候補・根拠のhash改変、古いlock、noneとrollback拒否、symlink、CLI失敗時の入力非開示を合成データで確認します。checked-in catalog/lockとpackage.jsonの対応も実検査し、`test:run` / `test:ci`へ含めます。これは選定metadataの整合試験で、実モデル精度・許諾・target固有runtime・署名公証の試験ではありません。[実同梱前に必要な検証](event-model-release-policy.md#次の実装と受入条件)。
 
 ## 再生用コピーと取消可能な履歴確認
 

@@ -1,3 +1,8 @@
+import {
+  readTimelineCollection,
+  withActiveDocument,
+  type TimelineCollection,
+} from '../../../../shared/timeline/timelineCollection';
 import type {
   TimelineData,
   TimelineDocument,
@@ -11,20 +16,27 @@ export interface ParsedTimelineDocument {
   timeline: TimelineData[];
   rows: TimelineRow[];
   snapshot: string;
+  collection?: TimelineCollection;
 }
 
 export const serializeTimelineDocument = (
   timeline: TimelineData[],
   rows: TimelineRow[],
-): string =>
-  JSON.stringify({
-    version: 2,
-    rows,
-    instances: timeline,
-  } satisfies TimelineDocument);
+  collection?: TimelineCollection,
+): string => {
+  const document: TimelineDocument = { version: 2, rows, instances: timeline };
+  return JSON.stringify(
+    collection ? withActiveDocument(collection, document) : document,
+  );
+};
 
 export const parseTimelineDocument = (text: string): ParsedTimelineDocument => {
-  const raw = JSON.parse(text) as unknown;
+  const data: unknown = JSON.parse(text);
+  const collection = readTimelineCollection(data);
+  const raw = collection
+    ? collection.timelines.find((entry) => entry.name === collection.active)!
+        .document
+    : data;
   validateTimelineDocumentData(raw);
   const rawDocument =
     typeof raw === 'object' && raw !== null
@@ -45,6 +57,7 @@ export const parseTimelineDocument = (text: string): ParsedTimelineDocument => {
   return {
     timeline,
     rows,
-    snapshot: serializeTimelineDocument(timeline, rows),
+    snapshot: serializeTimelineDocument(timeline, rows, collection),
+    ...(collection ? { collection } : {}),
   };
 };

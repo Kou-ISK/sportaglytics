@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
+
+export class NativeSportscodeMediaMissing extends Error {}
 
 const MAX_CHILDREN = 256;
 const MAX_TIMELINE_BYTES = 16 * 1024 * 1024;
@@ -23,54 +26,10 @@ const list = async (directory: string) => {
   return entries;
 };
 
-const readMetadata = async (file: string, limit: number) => {
-  const checked = await fs.lstat(file);
-  if (!checked.isFile() || checked.isSymbolicLink() || checked.size > limit)
-    throw new Error('Sportscodeのメタデータを安全に読み込めません。');
-  const handle = await fs.open(file, 'r');
-  try {
-    const opened = await handle.stat();
-    // Node 22.12 on Windows can return no device ID for lstat while fstat
-    // has the volume ID. A nonzero matching inode, kind, size and mtime
-    // remain mandatory in that case. See the Windows 2025 stat fixture.
-    const deviceMatches =
-      opened.dev === checked.dev ||
-      (process.platform === 'win32' &&
-        checked.dev === 0 &&
-        opened.dev !== 0 &&
-        checked.ino !== 0);
-    if (
-      !opened.isFile() ||
-      opened.size !== checked.size ||
-      !deviceMatches ||
-      opened.ino !== checked.ino ||
-      opened.mtimeMs !== checked.mtimeMs
-    )
-      throw new Error('Sportscodeのメタデータが変更されました。');
-    const data = Buffer.alloc(opened.size + 1);
-    let read = 0;
-    while (read < data.length) {
-      const { bytesRead } = await handle.read(
-        data,
-        read,
-        data.length - read,
-        read,
-      );
-      if (bytesRead === 0) break;
-      read += bytesRead;
-    }
-    if (
-      read !== opened.size ||
-      (await handle.stat()).mtimeMs !== opened.mtimeMs
-    )
-      throw new Error('Sportscodeのメタデータが変更されました。');
-    return new TextDecoder('utf-8', { fatal: true }).decode(
-      data.subarray(0, read),
-    );
-  } finally {
-    await handle.close();
-  }
-};
+const readMetadata = async (file: string, limit: number): Promise<string> =>
+  new TextDecoder('utf-8', { fatal: true }).decode(
+    await readBoundedSportscodeMetadata(file, limit),
+  );
 
 const record = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) {
@@ -83,7 +42,7 @@ const record = (v: unknown): Record<string, unknown> => {
  * Read only actual timelines, stream metadata and directory entries.
  * Do not follow stored locations or infer how to align clips across angles.
  */
-export const inspectNativeSportscodePackage = async (source: string) => {
+const readNativePackageRoot = async (source: string) => {
   const stat = await fs.lstat(source);
   if (
     !/\.scvideo$/i.test(source) ||
@@ -91,15 +50,45 @@ export const inspectNativeSportscodePackage = async (source: string) => {
     stat.isSymbolicLink()
   )
     throw new Error('フォルダ形式の .SCVideo を選択してください。');
-  const root = await fs.realpath(source);
+  return await fs.realpath(source);
+};
+
+const nativeTimelineNames = (
+  files: Awaited<ReturnType<typeof list>>,
+): string[] => {
+  const candidates = files.filter(({ name }) => /\.sctimeline$/i.test(name));
+  if (!candidates.length || candidates.some((item) => !item.file))
+    throw new Error('パッケージ直下の .SCTimeline ファイルを確認できません。');
+  return candidates.map(({ name }) => name).sort((a, b) => a.localeCompare(b));
+};
+
+export const listNativeSportscodePackageTimelines = async (source: string) => {
+  const root = await readNativePackageRoot(source);
+  return { root, names: nativeTimelineNames(await list(root)) };
+};
+
+export const inspectNativeSportscodePackage = async (
+  source: string,
+  selectedTimeline?: string,
+) => {
+  const root = await readNativePackageRoot(source);
   const files = await list(root);
-  const timelines = files.filter((x) => /\.sctimeline$/i.test(x.name));
-  if (timelines.length !== 1 || !timelines[0].file)
-    throw new Error('1件の純正 .SCTimeline を含むパッケージが必要です。');
+  const names = nativeTimelineNames(files);
+  if (selectedTimeline === undefined && names.length !== 1)
+    throw new Error(
+      '複数のタイムラインがあります。読み込む1件を選んでください。',
+    );
+  const timelineName = selectedTimeline ?? names[0];
+  if (!names.includes(timelineName))
+    throw new Error('選択したパッケージ直下のタイムラインを指定してください。');
+  if (!files.some((x) => x.name === 'Video'))
+    throw new NativeSportscodeMediaMissing('映像フォルダがありません。');
   if (!files.some((x) => x.name === 'Video' && x.directory))
     throw new Error('Sportscode パッケージ内に Video フォルダがありません。');
 
-  const timelinePath = path.join(root, timelines[0].name);
+  const timelinePath = path.join(root, timelineName);
+  if ((await fs.realpath(timelinePath)) !== timelinePath)
+    throw new Error('選択したタイムラインがパッケージ直下にありません。');
   const timelineText = await readMetadata(timelinePath, MAX_TIMELINE_BYTES);
   const document = convertSportscodeNativeTimeline(timelineText);
   const videoDirectory = path.join(root, 'Video');
@@ -127,7 +116,8 @@ export const inspectNativeSportscodePackage = async (source: string) => {
       const metadata = record(manifest);
       if (typeof metadata.id !== 'string' || typeof metadata.name !== 'string')
         throw new Error('Sportscode のストリーム識別子や名称が不正です。');
-      const files = (await list(directory))
+      const entries = await list(directory);
+      const files = entries
         .filter((entry) => entry.file && MOVIE_EXTENSION.test(entry.name))
         .map((entry) => entry.name)
         .sort();
@@ -141,6 +131,21 @@ export const inspectNativeSportscodePackage = async (source: string) => {
         throw new Error('Sportscode の映像区間情報が不正です。');
       const declared = (segments ?? []).map((segment: unknown) => {
         const { fileName, offset } = record(segment);
+        if (
+          streams.length === 1 &&
+          Array.isArray(segments) &&
+          segments.length === 1 &&
+          metadata.isAudioMuted !== true &&
+          files.length === 0 &&
+          typeof fileName === 'string' &&
+          MOVIE_EXTENSION.test(fileName) &&
+          !/[/\\]/.test(fileName) &&
+          offset === 0 &&
+          !entries.some((entry) => entry.name === fileName)
+        )
+          throw new NativeSportscodeMediaMissing(
+            '宣言された映像ファイルがありません。',
+          );
         if (
           typeof fileName !== 'string' ||
           fileName.includes('/') ||
@@ -163,8 +168,8 @@ export const inspectNativeSportscodePackage = async (source: string) => {
           name: metadata.name,
           files,
           declared,
-          ...(metadata.isAudioMuted === true
-            ? { sourceAudioMuted: true as const }
+          ...(typeof metadata.isAudioMuted === 'boolean'
+            ? { sourceAudioMuted: metadata.isAudioMuted }
             : {}),
         },
         manifestText,

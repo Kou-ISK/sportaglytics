@@ -211,6 +211,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
         canSave={Boolean(draftLayout)}
         onModeChange={handleModeChange}
+        onOpenReport={() =>
+          sendCodingPanelWindowCommand({ type: 'open-label-report' })
+        }
         onSave={() => handleSave(false)}
         onSaveAs={() => handleSave(true)}
       />

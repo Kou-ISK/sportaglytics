@@ -18,8 +18,9 @@ export const EnhancedCodePanel = forwardRef<
     ref,
     () => ({
       triggerAction,
+      isRecording: viewProps.isRecording,
     }),
-    [triggerAction],
+    [triggerAction, viewProps.isRecording],
   );
 
   return <EnhancedCodePanelView {...viewProps} />;

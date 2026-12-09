@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureFixtures } from './macos/capture-fixtures.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,52 +25,59 @@ const pkg = path.join(root, 'live.stpkg');
 const fixture = path.join(root, 'network.mp4');
 const cameraFixture = path.join(root, 'camera.y4m');
 const microphoneFixture = path.join(root, 'microphone.wav');
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'sine=frequency=440:sample_rate=48000:duration=2',
-  '-c:a',
-  'pcm_s16le',
-  microphoneFixture,
-]);
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'testsrc2=size=1280x720:rate=30',
-  '-t',
-  '2',
-  '-pix_fmt',
-  'yuv420p',
-  '-f',
-  'yuv4mpegpipe',
-  cameraFixture,
-]);
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'color=c=blue:s=1280x720:r=30:d=12',
-  '-f',
-  'lavfi',
-  '-i',
-  'sine=frequency=880:duration=12',
-  '-c:v',
-  fixtureH264Encoder,
-  '-g',
-  '60',
-  '-c:a',
-  'aac',
-  '-shortest',
-  fixture,
-]);
+await captureFixtures({
+  mode: process.env.RELEASE_CAPTURE_INPUTS,
+  directory: process.env.RUNNER_TEMP && path.join(process.env.RUNNER_TEMP, 'release-capture-inputs'),
+  files: [microphoneFixture, cameraFixture, fixture],
+  generate() {
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:sample_rate=48000:duration=2',
+      '-c:a',
+      'pcm_s16le',
+      microphoneFixture,
+    ]);
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=1280x720:rate=30',
+      '-t',
+      '2',
+      '-pix_fmt',
+      'yuv420p',
+      '-f',
+      'yuv4mpegpipe',
+      cameraFixture,
+    ]);
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=1280x720:r=30:d=12',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=880:duration=12',
+      '-c:v',
+      fixtureH264Encoder,
+      '-g',
+      '60',
+      '-c:a',
+      'aac',
+      '-shortest',
+      fixture,
+    ]);
+  },
+});
 const feeds = new Map();
 const server = createServer((request, response) => {
   if (request.url === '/unavailable.ts') {
@@ -366,6 +374,10 @@ try {
   await main.evaluate(() => {
     globalThis.initialCaptureVideo = document.querySelector('#video_0 video');
     globalThis.initialCaptureTime = globalThis.initialCaptureVideo.currentTime;
+    globalThis.initialCaptureSource = globalThis.initialCaptureVideo.currentSrc;
+    const observation = new AbortController();
+    globalThis.stopCaptureEvents = () => observation.abort();
+    globalThis.captureTransitions = [];
     globalThis.captureWaiting = 0;
     globalThis.captureWaits = [];
     globalThis.captureEmptied = 0;
@@ -382,11 +394,16 @@ try {
     const sample = () => {
       const video = globalThis.initialCaptureVideo;
       const state = globalThis.captureSnapshot;
+      const quality = video.getVideoPlaybackQuality();
       const end = video.buffered.length
         ? video.buffered.end(video.buffered.length - 1)
         : null;
       return {
-        wallMs: Math.round(performance.now()),
+        wallMs: performance.now(),
+        visibility: document.visibilityState,
+        sameSource: video.currentSrc === globalThis.initialCaptureSource,
+        totalVideoFrames: quality.totalVideoFrames,
+        droppedVideoFrames: quality.droppedVideoFrames,
         videoTime: video.currentTime,
         bufferedEnd: end,
         readyState: video.readyState,
@@ -404,25 +421,39 @@ try {
     globalThis.captureTraceTimer = setInterval(() => {
       globalThis.captureTrace.push(sample());
     }, 500);
-    globalThis.initialCaptureVideo?.addEventListener('waiting', () => {
+    const record = (event) => {
+      const video = globalThis.initialCaptureVideo;
+      const state = sample();
+      // Both timestamps use the document's monotonic clock. The frame counters
+      // describe the browser's presentation, not a decoded audio queue.
+      const transition = {
+        event: event.type,
+        eventMs: event.timeStamp,
+        handledMs: state.wallMs,
+        time: state.videoTime,
+        readyState: state.readyState,
+        seeking: state.seeking,
+        visibility: state.visibility,
+        sameSource: state.sameSource,
+        totalVideoFrames: state.totalVideoFrames,
+        droppedVideoFrames: state.droppedVideoFrames,
+      };
+      if (globalThis.captureTransitions.length === 80) globalThis.captureTransitions.shift();
+      globalThis.captureTransitions.push(transition);
+      if (event.type === 'emptied') globalThis.captureEmptied++;
+      if (event.type !== 'waiting') return;
       globalThis.captureWaiting++;
       globalThis.captureWaits.push({
-        time: globalThis.initialCaptureVideo.currentTime,
-        seeking: globalThis.initialCaptureVideo.seeking,
-        ranges: Array.from(
-          { length: globalThis.initialCaptureVideo.buffered.length },
-          (_, i) => [
-            globalThis.initialCaptureVideo.buffered.start(i),
-            globalThis.initialCaptureVideo.buffered.end(i),
-          ],
-        ),
-        producer: sample(),
+        ...transition,
+        ranges: Array.from({ length: video.buffered.length }, (_, i) => [
+          video.buffered.start(i), video.buffered.end(i),
+        ]),
+        producer: state,
       });
-    });
-    globalThis.initialCaptureVideo?.addEventListener(
-      'emptied',
-      () => globalThis.captureEmptied++,
-    );
+    };
+    for (const type of ['waiting', 'playing', 'seeking', 'seeked', 'emptied', 'stalled'])
+      globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
+    document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
   await code.bringToFront();
   await button.click();
@@ -460,6 +491,8 @@ try {
   const playback = await main.evaluate(() => {
     clearInterval(globalThis.captureTraceTimer);
     globalThis.stopCaptureTraceState?.();
+    globalThis.stopCaptureEvents();
+    const video = document.querySelector('#video_0 video');
     return {
       sameElement:
         globalThis.initialCaptureVideo ===
@@ -467,6 +500,8 @@ try {
       source: document
         .querySelector('#video_0 video')
         ?.currentSrc?.startsWith('blob:'),
+      sameSource: video.currentSrc === globalThis.initialCaptureSource,
+      transitions: globalThis.captureTransitions,
       emptied: globalThis.captureEmptied,
       waiting: globalThis.captureWaiting,
       playedSeconds:
@@ -477,9 +512,17 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
-  const { trace, ...playbackSummary } = playback;
+  const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
-  if (playback.waits.some((wait) => !wait.seeking)) {
+  if (process.env.RELEASE_CAPTURE_INPUTS && process.env.GITHUB_STEP_SUMMARY) {
+    const nonSeek = playback.waits.filter(wait => !wait.seeking).length;
+    const identity = playback.sameElement && playback.source && playback.sameSource;
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,
+      `Capture clock ${Number(liveEnd-liveStart).toFixed(3)} s, video ${Number(playback.playedSeconds).toFixed(3)} s, non-seek waiting ${nonSeek}, emptied ${Number(playback.emptied)}, same element/source ${Boolean(identity)}.\n`);
+  }
+  if (process.env.E2E_CAPTURE_TRACE === '1' || !playback.sameSource ||
+      playback.waits.some((wait) => !wait.seeking)) {
+    console.log('Live capture presentation events:', JSON.stringify(transitions));
     console.log('Live capture producer/buffer trace:', JSON.stringify(trace));
   }
   assert.ok(
@@ -496,6 +539,7 @@ try {
     true,
     'live recording uses one continuous MediaSource',
   );
+  assert.equal(playback.sameSource, true, 'the recorded MediaSource URL must stay attached');
   assert.equal(playback.emptied, 0);
   assert.equal(
     playback.waits.filter((wait) => !wait.seeking).length,

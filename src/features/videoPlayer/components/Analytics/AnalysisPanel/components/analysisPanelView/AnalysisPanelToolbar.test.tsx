@@ -49,7 +49,8 @@ describe('analysis mode navigation', () => {
         onExportPdf={vi.fn()}
       />,
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getByRole('tab', { name: '成功率レポート' })).toBeDefined();
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab.hasAttribute('disabled')).toBe(true);
       fireEvent.click(tab);

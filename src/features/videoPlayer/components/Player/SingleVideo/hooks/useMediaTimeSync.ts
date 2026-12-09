@@ -12,7 +12,8 @@ import {
   playbackAuthorityRevision,
   subscribePlaybackAuthority,
 } from '../../../../shared/nativePlayback/playbackAuthority';
-import { useSyncExternalStore } from 'react';
+import { RunningPackageTime } from '../../../../shared/runningPackageTime';
+import { useContext, useSyncExternalStore } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 interface ClockPlayer {
@@ -56,7 +57,9 @@ export const useMediaTimeSync = (
   targetTime: number | undefined,
   playing: boolean,
   rate = 1,
+  playerId?: string,
 ): void => {
+  const readRunningTime = useContext(RunningPackageTime);
   const authority = useSyncExternalStore(
     subscribePlaybackAuthority,
     playbackAuthorityRevision,
@@ -130,7 +133,22 @@ export const useMediaTimeSync = (
       isConfirmedDisplayedFrame(video, state.targetTime)
     )
       return;
-    if (Math.abs((player.currentTime() ?? 0) - state.targetTime) <= tolerance) {
+    const position = player.currentTime() ?? 0;
+    let targetTime = state.targetTime;
+    if (
+      !precise &&
+      playerId &&
+      readRunningTime &&
+      Math.abs(position - targetTime) > tolerance
+    ) {
+      const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
+      if (sample) {
+        if (Math.abs(position - sample.projected) <= tolerance) return;
+        // Only a position already reached by the package clock can drive a seek.
+        targetTime = sample.committed;
+      }
+    }
+    if (Math.abs(position - targetTime) <= tolerance) {
       // A completed seek may later be reset by the source's load restoration.
       // Only an unresolved request is suppressed; an aligned frame can drift again.
       lastRequestedTime.current = undefined;
@@ -145,8 +163,8 @@ export const useMediaTimeSync = (
     )
       return;
     lastSeekAt.current = now;
-    lastRequestedTime.current = state.targetTime;
-    const target = Math.max(0, state.targetTime);
+    lastRequestedTime.current = targetTime;
+    const target = Math.max(0, targetTime);
     const htmlVideo = video instanceof HTMLVideoElement ? video : null;
     if (htmlVideo) {
       if (!precise) noteLocalDriftSeek(htmlVideo, target);
@@ -155,7 +173,7 @@ export const useMediaTimeSync = (
     issueVideoPresentationSeek(htmlVideo, () => {
       player.currentTime(target);
     });
-  }, [playerRef]);
+  }, [playerRef, playerId, readRunningTime]);
 
   useEffect(() => {
     const player = playerRef.current;

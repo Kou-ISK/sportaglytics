@@ -15,47 +15,62 @@ import {
 vi.mock('./packageCreationService', () => ({ createPackage: vi.fn() }));
 const roots: string[] = [];
 beforeEach(() => {
-  vi.mocked(createPackage).mockImplementation(async (directory, name) => {
-    const folder = path.join(directory, name);
-    await fs.mkdir(path.join(folder, '.metadata'), { recursive: true });
-    await fs.mkdir(path.join(folder, 'videos'));
-    await fs.writeFile(
-      path.join(folder, 'videos/source.mp4'),
-      'synthetic-media',
-    );
-    const clip = {
-      id: 'clip',
-      sourceKind: 'local' as const,
-      relativePath: 'videos/source.mp4',
-      absolutePath: path.join(folder, 'videos/source.mp4'),
-      gapBeforeSeconds: 0,
-      timelineStartSeconds: 0,
-      durationSeconds: 60,
-    };
-    const angle = {
-      id: 'angle',
-      name: 'Imported video',
-      sourceKind: 'local' as const,
-      relativePath: 'videos/source.mp4',
-      absolutePath: clip.absolutePath,
-      clips: [clip],
-    };
-    await fs.writeFile(
-      path.join(folder, '.metadata/config.json'),
-      JSON.stringify({ packageFormatVersion: 1, angles: [angle] }),
-    );
-    await fs.writeFile(
-      path.join(folder, 'timeline.json'),
-      '{"version":2,"rows":[],"instances":[]}',
-    );
-    return {
-      timelinePath: path.join(folder, 'timeline.json'),
-      tightViewPath: clip.absolutePath,
-      wideViewPath: null,
-      angles: [angle],
-      metaDataConfigFilePath: path.join(folder, '.metadata/config.json'),
-    };
-  });
+  vi.mocked(createPackage).mockImplementation(
+    async (directory, name, sources) => {
+      const folder = path.join(directory, name);
+      await fs.mkdir(path.join(folder, '.metadata'), { recursive: true });
+      await fs.mkdir(path.join(folder, 'videos'));
+      const angles = await Promise.all(
+        (
+          sources as Array<{
+            id: string;
+            name: string;
+            role?: 'primary' | 'secondary';
+            clips: Array<{ id: string; source: string }>;
+          }>
+        ).map(async (source, index) => {
+          const relativePath =
+            index === 0 ? 'videos/source.mp4' : `videos/source-${index}.mp4`;
+          const absolutePath = path.join(folder, relativePath);
+          await fs.copyFile(source.clips[0].source, absolutePath);
+          return {
+            id: source.id,
+            name: source.name,
+            role: source.role,
+            sourceKind: 'local' as const,
+            relativePath,
+            absolutePath,
+            clips: [
+              {
+                id: source.clips[0].id,
+                sourceKind: 'local' as const,
+                relativePath,
+                absolutePath,
+                gapBeforeSeconds: 0,
+                timelineStartSeconds: 0,
+                durationSeconds: 60,
+              },
+            ],
+          };
+        }),
+      );
+      await fs.writeFile(
+        path.join(folder, '.metadata/config.json'),
+        JSON.stringify({ packageFormatVersion: 1, angles }),
+      );
+      await fs.writeFile(
+        path.join(folder, 'timeline.json'),
+        '{"version":2,"rows":[],"instances":[]}',
+      );
+      return {
+        timelinePath: path.join(folder, 'timeline.json'),
+        tightViewPath: angles[0].absolutePath,
+        wideViewPath: angles[1]?.absolutePath ?? null,
+        angles,
+        metaDataConfigFilePath: path.join(folder, '.metadata/config.json'),
+      };
+    },
+  );
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -364,4 +379,288 @@ it('rejects nonzero offsets, destinations inside the original and source changes
   await expect(importNativeSportscodePackage(request)).rejects.toThrow('変更');
   expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
   await expect(fs.stat(timeline)).resolves.toBeDefined();
+});
+
+const legacyFixture = async (): Promise<SportscodeImportRequest> => {
+  const request = await fixture();
+  request.xmlPath = path.join(request.directory, 'legacy.TLCodes');
+  await fs.writeFile(
+    request.xmlPath,
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+      '<plist version="1.0"><dict><key>movie_duration_seconds</key><real>60.0</real></dict></plist>',
+  );
+  request.xmlSha256 = (await readSportscodeXmlSource(request.xmlPath)).sha256;
+  request.legacyTimelineDurationSeconds = 60;
+  request.document.instances[0].labels = [];
+  return request;
+};
+it('recognizes legacy plist without resolving the declaration; verifies duration and preserves the source', async () => {
+  const request = await legacyFixture();
+  const original = await fs.readFile(request.xmlPath);
+  const source = await readSportscodeXmlSource(request.xmlPath);
+  expect(source.format).toBe('legacy-tlcodes');
+  expect(source.text).not.toContain('DOCTYPE');
+  expect(source.sha256).toBe(request.xmlSha256);
+  const result = await importSportscodePackage(request);
+  expect(JSON.parse(await fs.readFile(result.timelinePath, 'utf8'))).toEqual(
+    request.document,
+  );
+  expect(await fs.readFile(request.xmlPath)).toEqual(original);
+  const args = vi.mocked(createPackage).mock.calls[0];
+  expect(args[3]).toMatchObject({
+    sportscodeImport: {
+      format: 'legacy-tlcodes',
+      timelineName: 'legacy.TLCodes',
+      reportedDurationSeconds: 60,
+      timelineSha256: source.sha256,
+    },
+  });
+});
+it('prevents wrong-length footage, unsupported correction and arbitrary header content', async () => {
+  const request = await legacyFixture();
+  expect(isSportscodeImportRequest({ ...request, offsetSeconds: 1 })).toBe(
+    false,
+  );
+  expect(
+    isSportscodeImportRequest({
+      ...request,
+      legacyTimelineDurationSeconds: undefined,
+    }),
+  ).toBe(false);
+  await expect(
+    importSportscodePackage({
+      ...request,
+      legacyTimelineDurationSeconds: 61,
+    }),
+  ).rejects.toThrow('旧タイムラインの記録');
+  expect(
+    (await fs.readdir(request.directory)).filter(
+      (p) => p.endsWith('.stpkg') || p.startsWith('.sportaglytics-import-'),
+    ),
+  ).toEqual([]);
+  await fs.writeFile(
+    request.xmlPath,
+    '<!DOCTYPE plist SYSTEM "https://example.invalid/"><plist version="1.0"><dict/></plist>',
+  );
+  await expect(readSportscodeXmlSource(request.xmlPath)).rejects.toThrow(
+    '未対応のXML宣言',
+  );
+});
+
+const addSecondAngle = async (
+  source: string,
+  options: { offset?: number; muted?: boolean; undeclared?: boolean } = {},
+) => {
+  const folder = path.join(source, 'Video', 'Stream0001');
+  const media = path.join(folder, 'side.mp4');
+  await fs.mkdir(folder);
+  await fs.writeFile(media, 'synthetic-from-the-sideline');
+  await fs.writeFile(
+    path.join(folder, 'stream.json'),
+    JSON.stringify({
+      id: 'sideline',
+      name: 'サイド映像',
+      segments: options.undeclared
+        ? []
+        : [{ fileName: 'side.mp4', offset: options.offset ?? 0 }],
+      isAudioMuted: options.muted ?? false,
+    }),
+  );
+  return media;
+};
+
+it('copies both declared zero-offset angles without XML and preserves their order, bytes and timeline', async () => {
+  const { request, media: primary, timeline, raw } = await nativeFixture();
+  const second = await addSecondAngle(request.source);
+  const preview = await previewNativeSportscodePackage(request.source);
+  const result = await importNativeSportscodePackage({
+    ...request,
+    expectedFingerprint: preview.fingerprint,
+  });
+  expect(
+    result.angles.map(({ name, role, clips }) => [
+      name,
+      role,
+      clips[0].timelineStartSeconds,
+    ]),
+  ).toEqual([
+    ['Main', 'primary', 0],
+    ['サイド映像', 'secondary', 0],
+  ]);
+  expect(await fs.readFile(result.angles[0].absolutePath)).toEqual(
+    await fs.readFile(primary),
+  );
+  expect(await fs.readFile(result.angles[1].absolutePath)).toEqual(
+    await fs.readFile(second),
+  );
+  const document = JSON.parse(await fs.readFile(result.timelinePath, 'utf8'));
+  expect(document.instances[0]).toMatchObject({
+    id: 'clip',
+    startTime: 1.125,
+    endTime: 2.875,
+    labels: [{ group: '方向', name: '左' }],
+  });
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});
+
+it.each([{ offset: 0.5 }, { undeclared: true }])(
+  'does not infer an unproven common start: %j',
+  async (options) => {
+    const { request } = await nativeFixture();
+    await addSecondAngle(request.source, options);
+    await expect(
+      previewNativeSportscodePackage(request.source),
+    ).rejects.toThrow('開始位置0秒');
+    expect(createPackage).not.toHaveBeenCalled();
+  },
+);
+
+it('requires audio consent even when only the second angle is muted', async () => {
+  const { request } = await nativeFixture();
+  await addSecondAngle(request.source, { muted: true });
+  const preview = await previewNativeSportscodePackage(request.source);
+  expect(preview.sourceAudioMuted).toBe(true);
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      expectedFingerprint: preview.fingerprint,
+    }),
+  ).rejects.toThrow('ミュート');
+  expect(createPackage).not.toHaveBeenCalled();
+});
+
+it('rejects a partial copy if the second angle is shorter than a tagged instance', async () => {
+  const { request } = await nativeFixture();
+  await addSecondAngle(request.source);
+  const preview = await previewNativeSportscodePackage(request.source);
+  const stage = vi.mocked(createPackage).getMockImplementation()!;
+  vi.mocked(createPackage).mockImplementationOnce(async (...args) => {
+    const output = await stage(...args);
+    output.angles[1].clips[0].durationSeconds = 2;
+    return output;
+  });
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      expectedFingerprint: preview.fingerprint,
+    }),
+  ).rejects.toThrow('映像の長さ');
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+});
+
+it('aborts a retained copy when a scene in an inactive timeline exceeds the video duration', async () => {
+  const { request, timeline, raw } = await nativeFixture();
+  const name = path.basename(timeline);
+  const other = 'Second.SCTimeline';
+  const parsed = JSON.parse(raw);
+  parsed.timeline.rows[1].instances[0].endTime = 600;
+  await fs.writeFile(path.join(request.source, other), JSON.stringify(parsed));
+  const selected = await previewNativeSportscodePackage(request.source, name);
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: name,
+      retainTimelines: [name, 'Changed.SCTimeline'],
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('一覧');
+  expect(createPackage).not.toHaveBeenCalled();
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: name,
+      retainTimelines: [name, other].sort(),
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('映像の長さ');
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});
+
+it('imports only the explicitly selected timeline and binds the chosen file to the preview', async () => {
+  const { request, timeline, raw } = await nativeFixture();
+  const chosenName = 'Second.SCTimeline';
+  const alternative = path.join(request.source, chosenName);
+  const parsed = JSON.parse(raw);
+  parsed.timeline.uniqueId = 'second-timeline';
+  parsed.timeline.rows[1].name = '反則';
+  parsed.timeline.rows[1].instances[0].notes = '選択した方のメモ';
+  const otherRaw = JSON.stringify(parsed);
+  await fs.writeFile(alternative, otherRaw);
+  await expect(previewNativeSportscodePackage(request.source)).rejects.toThrow(
+    '1件を選',
+  );
+  await expect(
+    previewNativeSportscodePackage(request.source, '../Second.SCTimeline'),
+  ).rejects.toThrow('直下');
+  const selected = await previewNativeSportscodePackage(
+    request.source,
+    chosenName,
+  );
+  const first = await previewNativeSportscodePackage(
+    request.source,
+    path.basename(timeline),
+  );
+  expect(selected.fingerprint).not.toBe(first.fingerprint);
+  await expect(
+    importNativeSportscodePackage({
+      ...request,
+      timelineName: path.basename(timeline),
+      expectedFingerprint: selected.fingerprint,
+    }),
+  ).rejects.toThrow('変更');
+  expect(createPackage).not.toHaveBeenCalled();
+  const result = await importNativeSportscodePackage({
+    ...request,
+    timelineName: chosenName,
+    expectedFingerprint: selected.fingerprint,
+  });
+  const converted = JSON.parse(await fs.readFile(result.timelinePath, 'utf8'));
+  expect(converted.instances).toEqual([
+    expect.objectContaining({ actionName: '反則', memo: '選択した方のメモ' }),
+  ]);
+  expect(await fs.readFile(alternative, 'utf8')).toBe(otherRaw);
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});
+
+it('imports a standalone SCTimeline from its source bytes and only the explicitly selected movie', async () => {
+  const request = await fixture();
+  request.xmlPath = path.join(request.directory, 'Fixture.SCTimeline');
+  const text = JSON.stringify({
+    timeline: {
+      uniqueId: 'timeline-a',
+      packagePath: 'file:///unavailable.SCVideo',
+      rows: [
+        {
+          rowNum: 0,
+          uniqueId: 'empty-row',
+          name: 'Empty',
+          color: '#123456',
+          instances: [],
+        },
+      ],
+    },
+  });
+  await fs.writeFile(request.xmlPath, text);
+  const source = await readSportscodeXmlSource(request.xmlPath);
+  expect(source.format).toBe('native-sctimeline');
+  request.xmlSha256 = source.sha256;
+  expect(isSportscodeImportRequest({ ...request, offsetSeconds: 1 })).toBe(
+    false,
+  );
+  const result = await importSportscodePackage(request);
+  expect(JSON.parse(await fs.readFile(result.timelinePath, 'utf8'))).toEqual({
+    version: 2,
+    rows: [{ id: 'empty-row', name: 'Empty', color: '#123456' }],
+    instances: [],
+  });
+  expect(vi.mocked(createPackage).mock.calls[0][3]).toMatchObject({
+    sportscodeImport: {
+      format: 'native-sctimeline',
+      timelineName: 'Fixture.SCTimeline',
+      timelineSha256: source.sha256,
+    },
+  });
+  expect(await fs.readFile(request.xmlPath, 'utf8')).toBe(text);
 });

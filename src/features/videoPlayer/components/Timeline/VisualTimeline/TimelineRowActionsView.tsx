@@ -44,9 +44,10 @@ export const TimelineRowActionsView = ({
   onSelectRowItems,
 }: Props): ReactElement => (
   <>
-    {/* Unmount the transient menu on close so its modal cannot steal the
-        first keyboard command back from the timeline during the exit. */}
-    {rowContextMenu !== null && (
+    {/* Timeline commands can follow immediately after choosing a row action.
+        Remove this keyboard owner on close, rather than leaving an exiting
+        menu and its focusable items over the timeline. */}
+    {rowContextMenu && (
       <Menu
         open
         onClose={onCloseRowContextMenu}

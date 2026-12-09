@@ -45,3 +45,26 @@ it('selects first; double-click or keyboard plays cells and leaf headings withou
   fireEvent.contextMenu(count);
   expect(onDrilldown).toHaveBeenCalledWith('Scrum × Won', [item]);
 });
+
+it('keeps the group and row text in accessible cell names and drilldowns', () => {
+  const item = { id: 'a', actionName: 'Lineout', startTime: 1, endTime: 3, memo: '' };
+  const onDrilldown = vi.fn();
+  const onSelectForReview = vi.fn();
+  render(
+    <MatrixSection
+      rowHeaders={[{ parent: 'Red', child: 'Lineout' }]}
+      columnHeaders={[{ parent: 'Result', child: 'Won' }]}
+      rowParentSpans={new Map([['Red', 1]])}
+      colParentSpans={new Map([['Result', 1]])}
+      matrix={[[{ count: 1, entries: [item] }]]}
+      onSelectForReview={onSelectForReview}
+      onReviewInstances={vi.fn()}
+      onDrilldown={onDrilldown}
+    />,
+  );
+  const cell = screen.getByRole('button', { name: 'Red Lineout × Result Won、1件を再生' });
+  fireEvent.click(cell, { detail: 1 });
+  expect(onSelectForReview).toHaveBeenCalledWith('Red Lineout × Result Won', [item]);
+  fireEvent.contextMenu(cell);
+  expect(onDrilldown).toHaveBeenCalledWith('Red Lineout × Result Won', [item]);
+});

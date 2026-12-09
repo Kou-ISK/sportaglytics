@@ -47,6 +47,7 @@ export const SingleVideoPlayer: React.FC<SingleVideoPlayerProps> = ({
     timelineTimeSeconds,
     isVideoPlaying,
     videoPlayBackRate,
+    id,
   );
 
   const [showEndMask, setShowEndMask] = useState(false);
@@ -75,7 +76,8 @@ export const SingleVideoPlayer: React.FC<SingleVideoPlayerProps> = ({
     id,
     isReady,
     isVideoPlaying,
-    blockPlay: blockPlay || holdPlayback,
+    blockPlay,
+    holdPlayback,
     videoPlayBackRate,
     durationSec,
     setShowEndMask,
