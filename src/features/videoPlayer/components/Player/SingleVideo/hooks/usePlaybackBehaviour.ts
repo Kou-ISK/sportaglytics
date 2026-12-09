@@ -1,9 +1,11 @@
+import { ConfirmPackageHold } from '../../../../shared/runningPackageTime';
 import {
   htmlPlaybackAllowed,
   playbackAuthorityRevision,
   subscribePlaybackAuthority,
 } from '../../../../shared/nativePlayback/playbackAuthority';
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +19,7 @@ interface UsePlaybackBehaviourParams {
   isReady: boolean;
   isVideoPlaying: boolean;
   blockPlay: boolean;
+  holdPlayback?: boolean;
   videoPlayBackRate: number;
   durationSec: number;
   setShowEndMask: (value: boolean) => void;
@@ -35,6 +38,7 @@ export const usePlaybackBehaviour = ({
   isReady,
   isVideoPlaying,
   blockPlay,
+  holdPlayback = false,
   videoPlayBackRate,
   durationSec,
   setShowEndMask,
@@ -45,22 +49,18 @@ export const usePlaybackBehaviour = ({
     playbackAuthorityRevision,
     playbackAuthorityRevision,
   );
-  const desiredPlay = useRef(false);
+  const confirmHold = useContext(ConfirmPackageHold);
+  const desiredPlay = useRef<() => boolean>(() => false);
   useLayoutEffect(() => {
-    desiredPlay.current = isVideoPlaying && !blockPlay;
-  }, [isVideoPlaying, blockPlay]);
+    desiredPlay.current = () => isVideoPlaying && !blockPlay && (!holdPlayback || !confirmHold());
+  }, [isVideoPlaying, blockPlay, holdPlayback, confirmHold]);
   useEffect(() => {
     const player = playerRef.current;
     if (!player || !isReady) {
       return;
     }
 
-    if (!htmlPlaybackAllowed() || blockPlay) {
-      player.pause();
-      return;
-    }
-
-    if (!isVideoPlaying) {
+    if (!htmlPlaybackAllowed() || !desiredPlay.current()) {
       player.pause();
       return;
     }
@@ -100,7 +100,7 @@ export const usePlaybackBehaviour = ({
           .then(() => {
             if (
               !player.isDisposed() &&
-              (!htmlPlaybackAllowed() || !desiredPlay.current)
+              (!htmlPlaybackAllowed() || !desiredPlay.current())
             ) {
               player.pause();
               return;
@@ -129,7 +129,7 @@ export const usePlaybackBehaviour = ({
       cancelled = true;
       clearReadyListener();
     };
-  }, [playerRef, isReady, blockPlay, isVideoPlaying, id, authority]);
+  }, [playerRef, isReady, blockPlay, holdPlayback, confirmHold, isVideoPlaying, id, authority]);
 
   useEffect(() => {
     const player = playerRef.current;

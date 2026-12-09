@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { expect } from 'playwright/test';
+import { primaryModifier } from './e2e-platform.mjs';
+
+export async function verifyScrumReport({
+  app,
+  analysis,
+  main,
+  route,
+  work,
+  instances,
+}) {
+  const choose = async (field, values) => {
+    await analysis.getByRole('combobox', { name: field, exact: true }).click();
+    for (const name of values)
+      await analysis.getByRole('option', { name, exact: true }).click();
+    if (values.length > 1) await analysis.keyboard.press('Escape');
+  };
+  const row = (number) => choose('集計する行', [`Red / Scrum ${number}`]);
+  await row(1);
+  await choose('分母の範囲', ['指定した結果の場面']);
+  const outcomes = ['勝ち', '相手反則', '負け', '自チーム反則'].map(
+    (name) => 'スクラム結果 / ' + name,
+  );
+  await choose('分母に含める結果（いずれか）', outcomes);
+  await choose('成功とする結果（いずれか）', outcomes.slice(0, 2));
+  await analysis
+    .getByText('成功率 50%（2 / 4場面）', { exact: true })
+    .waitFor();
+  const expected = instances.filter(
+    (entry) =>
+      entry.actionName === 'Red / Scrum 1' &&
+      entry.labels.some(
+        (label) =>
+          label.group === 'スクラム結果' &&
+          ['勝ち', '相手反則'].includes(label.name),
+      ),
+  );
+  assert.equal(expected.length, 2);
+  await main.evaluate(() => {
+    window.__stopScrumReview = window.electronAPI.analysis.onReviewInstances(
+      (ids) => {
+        window.__scrumReview = ids;
+      },
+    );
+  });
+  try {
+    await analysis.getByRole('button', { name: '該当クリップを再生' }).click();
+    await main.getByText('映像レビュー 1 / 2', { exact: true }).waitFor();
+    await main.waitForFunction(() => {
+      const video = document.querySelector('#video_0 video');
+      return (
+        window.__scrumReview?.length === 2 &&
+        video &&
+        !video.paused &&
+        video.videoWidth > 0
+      );
+    });
+    assert.deepEqual(
+      (await main.evaluate(() => window.__scrumReview)).sort(),
+      expected.map((x) => x.id).sort(),
+    );
+    await main.getByRole('button', { name: 'レビューを終了' }).click();
+  } finally {
+    await main.evaluate(() => {
+      window.__stopScrumReview();
+      delete window.__stopScrumReview;
+      delete window.__scrumReview;
+    });
+  }
+  for (const page of app
+    .windows()
+    .filter((page) => new URL(page.url()).hash === '#/playlist')) {
+    await Promise.all([
+      page.waitForEvent('close'),
+      (await app.browserWindow(page)).evaluate((win) => win.destroy()),
+    ]);
+  }
+  const folder = path.join(work, 'Scrum outcomes.stpl');
+  const file = path.join(folder, 'playlist.json');
+  await fs.mkdir(folder);
+  await fs.writeFile(
+    file,
+    JSON.stringify({
+      id: 'scrum-wins',
+      name: 'Scrum outcomes',
+      schemaVersion: 2,
+      type: 'reference',
+      rows: [],
+      items: [],
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await main.evaluate(
+    (folder) => window.electronAPI.playlist.loadPlaylistFile(folder),
+    folder,
+  );
+  const playlist = await route('#/playlist');
+  await playlist.getByTestId('playlist-organizer').waitFor();
+  await analysis
+    .getByRole('button', { name: '該当クリップをプレイリストに追加' })
+    .click();
+  const clips = playlist.getByTestId(/^organizer-clip-/);
+  await expect(clips).toHaveCount(2);
+  await (await app.browserWindow(playlist)).evaluate((win) => win.focus());
+  await clips.first().click();
+  await playlist.keyboard.press(primaryModifier + '+s');
+  const sorted = (rows) => rows.sort((a, b) => a[0].localeCompare(b[0]));
+  await expect
+    .poll(async () =>
+      sorted(
+        JSON.parse(await fs.readFile(file, 'utf8')).items.map((x) => [
+          x.timelineItemId,
+          x.startTime,
+          x.endTime,
+        ]),
+      ),
+    )
+    .toEqual(sorted(expected.map((x) => [x.id, x.startTime, x.endTime])));
+  await row(2);
+  await analysis.getByText('成功率 0%（0 / 4場面）', { exact: true }).waitFor();
+  await expect(
+    analysis.getByRole('button', { name: '該当クリップを再生' }),
+  ).toBeDisabled();
+  await row(3);
+  await analysis
+    .getByText('対象となる場面はありません（分母0件）。', { exact: true })
+    .waitFor();
+  await expect(
+    analysis.getByRole('button', { name: '該当クリップをプレイリストに追加' }),
+  ).toBeDisabled();
+  console.log(
+    'Scrum report: 2/4 of 10 scenes, identical two review and saved playlist IDs, 0/4 and no eligible scenes passed.',
+  );
+}

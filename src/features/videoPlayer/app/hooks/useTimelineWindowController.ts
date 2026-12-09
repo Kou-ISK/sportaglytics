@@ -169,7 +169,11 @@ const useTimelineWindowControllerState = () => {
         ids: items.map((item) => item.id),
       }),
     onAddToPlaylist: (items: TimelineData[]): void =>
-      send({ type: 'add-to-playlist', ids: items.map((item) => item.id) }),
+      send({
+        type: 'add-to-playlist',
+        documentId: snapshot.documentId,
+        ids: items.map((item) => item.id),
+      }),
   };
 };
 

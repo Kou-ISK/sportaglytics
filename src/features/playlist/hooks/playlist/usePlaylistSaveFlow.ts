@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import type {
   ItemAnnotation,
   PlaylistItem,
@@ -62,6 +62,12 @@ export const usePlaylistSaveFlow = ({
   setSaveProgress,
 }: UsePlaylistSaveFlowParams): UsePlaylistSaveFlowResult => {
   const saving = useRef(false);
+  const pendingOverwrite = useRef<{
+    generation: number;
+    token: string;
+    close: boolean;
+  } | null>(null);
+  const renderedGeneration = getDocumentGeneration();
   const renderedToken = getChangeToken();
   const createPlaylistPayload = useCallback(
     (name: string, type: PlaylistType) =>
@@ -80,7 +86,18 @@ export const usePlaylistSaveFlow = ({
 
   const handleSavePlaylist = useCallback(
     async (shouldCloseAfterSave = false): Promise<void> => {
-      if (saving.current || renderedToken !== getChangeToken()) return;
+      if (saving.current || renderedGeneration !== getDocumentGeneration()) return;
+      const currentToken = getChangeToken();
+      if (renderedToken !== currentToken) {
+        // An edit (including media resolution) can reach the document before
+        // React commits its new items. Keep the user's overwrite request for
+        // that document and serialize only a committed, current snapshot.
+        pendingOverwrite.current = {
+          generation: renderedGeneration, token: currentToken, close: shouldCloseAfterSave,
+        };
+        return;
+      }
+      pendingOverwrite.current = null;
       const token = renderedToken;
       const document = getDocumentGeneration();
       saving.current = true;
@@ -111,6 +128,7 @@ export const usePlaylistSaveFlow = ({
       getChangeToken,
       getDocumentGeneration,
       renderedToken,
+      renderedGeneration,
       playlistName,
       playlistType,
       setHasUnsavedChanges,
@@ -119,6 +137,19 @@ export const usePlaylistSaveFlow = ({
       setSaveProgress,
     ],
   );
+
+  useLayoutEffect(() => {
+    const request = pendingOverwrite.current;
+    if (!request) return;
+    if (request.generation !== getDocumentGeneration()) {
+      pendingOverwrite.current = null;
+      return;
+    }
+    if (renderedToken === getChangeToken()) {
+      pendingOverwrite.current = null;
+      void handleSavePlaylist(request.close && request.token === renderedToken);
+    }
+  }, [getChangeToken, getDocumentGeneration, handleSavePlaylist, renderedToken]);
 
   const handleSavePlaylistAs = useCallback(
     async (

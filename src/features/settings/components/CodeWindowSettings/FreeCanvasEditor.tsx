@@ -1,3 +1,4 @@
+import { NativeDraftLinkPaths } from './NativeDraftLinkPaths';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
@@ -179,13 +180,18 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
         linkStartButton={linkStartButton}
         selectedButtonIds={selectedButtonIds}
         rangeSelectionBox={rangeSelectionBox}
-        links={renderCanvasLinks({
-          layout,
-          showLinks,
-          selectedLinkId,
-          selectedPrimaryId,
-          onSelectLink: handleSelectLink,
-        })}
+        links={
+          <>
+            {showLinks && <NativeDraftLinkPaths layout={layout} />}
+            {renderCanvasLinks({
+              layout,
+              showLinks,
+              selectedLinkId,
+              selectedPrimaryId,
+              onSelectLink: handleSelectLink,
+            })}
+          </>
+        }
         draggingLink={renderCanvasDraggingLink({
           linkStartButton,
           linkEndPos,

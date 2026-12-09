@@ -125,7 +125,7 @@ export type TimelineWindowCommand =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'review-instances'; documentId: string; ids: string[] }
-  | { type: 'add-to-playlist'; ids: string[] }
+  | { type: 'add-to-playlist'; ids: string[]; documentId?: string }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string };
 
@@ -329,8 +329,13 @@ export const isTimelineWindowCommand = (
         value.ids.length <= 20000
       );
     case 'delete-rows':
-    case 'add-to-playlist':
       return isStringArray(value.ids);
+    case 'add-to-playlist':
+      return (
+        isStringArray(value.ids) &&
+        (value.documentId === undefined ||
+          parseTimelineDocumentId(value.documentId) !== null)
+      );
     case 'split-item':
       return (
         isString(value.id) &&

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -98,6 +99,31 @@ const waitForTimeline = async () => {
   throw new Error('The native Timeline window did not open');
 };
 let app;
+const quitFixture = async () => {
+  const current = app;
+  app = undefined;
+  if (!current) return;
+  const child = current.process();
+  let timer;
+  try {
+    const exited = child.exitCode === null && child.signalCode === null
+      ? once(child, 'exit')
+      : Promise.resolve();
+    await Promise.race([
+      Promise.all([exited, current.close()]),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Sportscode fixture did not quit normally')), 20000);
+      }),
+    ]);
+    assert.equal(child.signalCode, null, 'Sportscode fixture must not crash on quit');
+    assert.equal(child.exitCode, 0, 'Sportscode fixture must exit successfully');
+  } catch (error) {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 try {
   app = await electron.launch({
     ...getElectronLaunchOptions(path.join(root, 'profile')),
@@ -134,7 +160,7 @@ try {
     .click();
   const dialog = main.getByRole('dialog');
   await dialog
-    .getByRole('button', { name: 'XMLまたはTLCodesを選択', exact: true })
+    .getByRole('button', { name: 'タイムラインファイルを選択', exact: true })
     .click();
   await dialog.getByText('3行 / 2場面', { exact: false }).waitFor();
   await dialog
@@ -242,7 +268,11 @@ try {
   );
   const calls = await app.evaluate(() => globalThis.importDialogCalls);
   assert.deepEqual(calls[0].properties, ['openFile']);
-  assert.deepEqual(calls[0].filters[0].extensions, ['xml', 'tlcodes']);
+  assert.deepEqual(calls[0].filters[0].extensions, [
+    'xml',
+    'tlcodes',
+    'sctimeline',
+  ]);
   assert.deepEqual(calls[1].filters[0].extensions, [
     'mov',
     'mp4',
@@ -287,10 +317,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await screenshot(main, 'created');
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
+  await quitFixture();
   // Simulate the original drive going offline, using only this synthetic fixture.
   const offline = path.join(root, 'Disconnected source');
   await fs.rename(sources, offline);
@@ -389,11 +416,7 @@ try {
   ]);
   const profile = path.join(root, 'legacy-profile');
   const legacyTarget = path.join(destination, 'Legacy.stpkg');
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
-  app = undefined;
+  await quitFixture();
   app = await electron.launch({
     ...getElectronLaunchOptions(profile),
     timeout: 60000,
@@ -418,7 +441,7 @@ try {
     .click();
   const legacyDialog = legacyMain.getByRole('dialog');
   await legacyDialog
-    .getByRole('button', { name: 'XMLまたはTLCodesを選択', exact: true })
+    .getByRole('button', { name: 'タイムラインファイルを選択', exact: true })
     .click();
   await legacyDialog.getByText('1行 / 1場面', { exact: false }).waitFor();
   await legacyDialog.getByText('映像未選択', { exact: true }).waitFor();
@@ -439,7 +462,9 @@ try {
     exact: true,
   });
   await chooseMovie.click();
-  await legacyDialog.getByText(path.basename(wrongLength), { exact: true }).waitFor();
+  await legacyDialog
+    .getByText(path.basename(wrongLength), { exact: true })
+    .waitFor();
   assert.equal(await legacyConfirm.isChecked(), false);
   await legacyConfirm.check();
   await saveLegacy.click();
@@ -448,7 +473,9 @@ try {
     .waitFor();
   assert.ok(!(await fs.readdir(destination)).includes('Legacy.stpkg'));
   await chooseMovie.click();
-  await legacyDialog.getByText(path.basename(matching), { exact: true }).waitFor();
+  await legacyDialog
+    .getByText(path.basename(matching), { exact: true })
+    .waitFor();
   assert.equal(await legacyConfirm.isChecked(), false);
   await legacyConfirm.check();
   await saveLegacy.click();
@@ -473,11 +500,7 @@ try {
       },
     ],
   });
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
-  await app.close();
-  app = undefined;
+  await quitFixture();
   app = await electron.launch({
     ...getElectronLaunchOptions(profile, [legacyTarget]),
     timeout: 60000,
@@ -535,14 +558,128 @@ try {
   console.log(
     'Sportscode TLCodes: rejected mismatched movie, copied exact rows/notes/times, reopened with decoded playback and unchanged originals',
   );
-} finally {
-  if (app) {
-    await app
-      .evaluate(({ BrowserWindow }) => {
-        for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  await quitFixture();
+  for (const missingMedia of [false, true]) {
+    const name = missingMedia ? 'Disconnected' : 'Standalone';
+    const nativeProfile = path.join(root, name + '-profile');
+    const bundle = path.join(root, 'Disconnected.SCVideo');
+    if (missingMedia) await fs.mkdir(bundle);
+    const sourceFile = path.join(
+      missingMedia ? bundle : root,
+      'Standalone.SCTimeline',
+    );
+    const source = JSON.stringify({
+      timeline: {
+        uniqueId: 'standalone',
+        packagePath: 'file:///unavailable.SCVideo',
+        rows: [
+          {
+            rowNum: 1,
+            uniqueId: 'row-id',
+            name: 'Lineout',
+            color: '#225588',
+            instances: [
+              {
+                uniqueId: 'clip-id',
+                startTime: 7.5,
+                endTime: 9.25,
+                notes: 'Synthetic note',
+                labels: [{ group: 'Outcome', name: 'Won' }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await fs.writeFile(sourceFile, source);
+    app = await electron.launch(getElectronLaunchOptions(nativeProfile));
+    const standaloneMain = await app.firstWindow();
+    await standaloneMain.evaluate(() =>
+      localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+    );
+    await standaloneMain.reload();
+    await app.evaluate(
+      ({ dialog }, picks) => {
+        dialog.showMessageBox = async (...args) => {
+          const options = args.at(-1);
+          if (options.buttons?.includes('タイムラインと別の映像を使う'))
+            return { response: 1 };
+          throw Error('Unexpected source dialog');
+        };
+        dialog.showOpenDialog = async () => {
+          const picked = picks.shift();
+          return { canceled: !picked, filePaths: picked ? [picked] : [] };
+        };
+      },
+      [missingMedia ? bundle : sourceFile, matching, destination],
+    );
+    await standaloneMain
+      .getByRole('button', { name: 'Sportscodeデータから作成', exact: true })
+      .click();
+    const standaloneDialog = standaloneMain.getByRole('dialog');
+    await standaloneDialog
+      .getByRole('button', {
+        name: missingMedia
+          ? 'Sportscodeパッケージを選択'
+          : 'タイムラインファイルを選択',
       })
-      .catch(() => {});
-    await app.close().catch(() => {});
+      .click();
+    await standaloneDialog.getByText('1行 / 1場面', { exact: false }).waitFor();
+    await standaloneDialog.getByText('映像未選択', { exact: true }).waitFor();
+    const createStandalone = standaloneDialog.getByRole('button', {
+      name: '保存先を選んで作成',
+    });
+    assert.ok(await createStandalone.isDisabled());
+    await standaloneDialog
+      .getByRole('button', { name: '対応する映像を選択' })
+      .click();
+    await standaloneDialog.getByRole('checkbox').check();
+    await createStandalone.click();
+    await standaloneDialog.waitFor({ state: 'hidden' });
+    const standaloneTarget = path.join(destination, name + '.stpkg');
+    const saved = JSON.parse(
+      await fs.readFile(path.join(standaloneTarget, 'timeline.json'), 'utf8'),
+    );
+    assert.deepEqual(saved.rows, [
+      { id: 'row-id', name: 'Lineout', color: '#225588' },
+    ]);
+    assert.deepEqual(saved.instances, [
+      {
+        id: 'clip-id',
+        actionName: 'Lineout',
+        startTime: 7.5,
+        endTime: 9.25,
+        memo: 'Synthetic note',
+        labels: [{ group: 'Outcome', name: 'Won' }],
+      },
+    ]);
+    await standaloneMain.waitForFunction(
+      () => document.querySelector('#video_0 video')?.videoWidth > 0,
+    );
+    await (await waitForTimeline()).getByRole('button', {name:'Lineout 行', exact:true}).waitFor();
+    await quitFixture();
+    app = await electron.launch(
+      getElectronLaunchOptions(nativeProfile, [standaloneTarget]),
+    );
+    const reopenedStandalone = await app.firstWindow();
+    await reopenedStandalone.waitForFunction(
+      () => document.querySelector('#video_0 video')?.videoWidth > 0,
+    );
+    await (await waitForTimeline())
+      .getByRole('button', { name: 'Lineout 行', exact: true })
+      .waitFor();
+    assert.equal(await fs.readFile(sourceFile, 'utf8'), source);
+    assert.deepEqual(await fs.readFile(matching), originalVideo);
+    await quitFixture();
+    console.log(
+      name +
+        ': explicit media selection, exact data, cold reopen and unchanged sources passed.',
+    );
   }
-  await fs.rm(root, { recursive: true, force: true });
+} finally {
+  try {
+    await quitFixture();
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 }

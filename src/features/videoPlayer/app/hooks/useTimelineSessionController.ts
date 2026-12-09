@@ -1,3 +1,4 @@
+import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ChangeEvent, Dispatch, SetStateAction } from 'react';
 import { ulid } from 'ulid';
@@ -45,6 +46,8 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
   canUndo: boolean;
   canRedo: boolean;
   timelineFilePath: string;
+  collection?: TimelineCollection;
+  switchTimeline: (name: string) => void;
   setTimelineFilePath: Dispatch<SetStateAction<string>>;
   setPersistedTimeline: Dispatch<SetStateAction<TimelineData[]>>;
   selectedTimelineIdList: string[];
@@ -111,6 +114,8 @@ export const useTimelineSessionController =
       setTimeline: setPersistedTimeline,
       timelineRows,
       setTimelineRows: setPersistedTimelineRows,
+      collection,
+      switchTimeline,
       timelineFilePath,
       setTimelineFilePath,
     } = useTimelinePersistence({ completeRows });
@@ -403,6 +408,8 @@ export const useTimelineSessionController =
       setTimeline,
       canUndo: timelineEditable && canUndo,
       canRedo: timelineEditable && canRedo,
+      collection,
+      switchTimeline,
       timelineFilePath,
       setTimelineFilePath,
       setPersistedTimeline,

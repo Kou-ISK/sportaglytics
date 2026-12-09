@@ -8,6 +8,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import AssessmentIcon from '@mui/icons-material/Assessment';
 import EditIcon from '@mui/icons-material/Edit';
 import LabelIcon from '@mui/icons-material/Label';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -22,6 +23,7 @@ interface CodingPanelWindowToolbarProps {
   mode: CodingPanelWindowMode;
   title: string;
   canSave: boolean;
+  onOpenReport?: () => void;
   onModeChange: (
     event: React.MouseEvent<HTMLElement>,
     mode: CodingPanelWindowMode | null,
@@ -41,6 +43,7 @@ export const CodingPanelWindowToolbar = ({
   title,
   canSave,
   onModeChange,
+  onOpenReport,
   onSave,
   onSaveAs,
 }: CodingPanelWindowToolbarProps): React.ReactElement => {
@@ -90,6 +93,17 @@ export const CodingPanelWindowToolbar = ({
           </ToggleButton>
         </Tooltip>
       </ToggleButtonGroup>
+      {onOpenReport && (
+        <Tooltip title="タイムラインの成功率レポート">
+          <IconButton
+            size="small"
+            aria-label="成功率レポートを開く"
+            onClick={onOpenReport}
+          >
+            <AssessmentIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
       <Typography
         variant="caption"
         color="text.secondary"

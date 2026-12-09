@@ -42,15 +42,16 @@ export const MatrixBodyRow = ({
   const rowTotal = rowCells.reduce((sum, cell) => sum + cell.count, 0);
   const rowEntries = rowCells.flatMap((cell) => cell.entries);
   const rowName = rowHeader.child || '未設定';
+  const rowLabel = rowHeader.parent ? `${rowHeader.parent} ${rowName}` : rowName;
   const rowHeading =
     !isPrint && rowEntries.length > 0 && onReviewInstances ? (
       <Button
         size="small"
         sx={{ minWidth: 0, padding: 0, font: 'inherit', color: 'inherit' }}
-        aria-label={`${rowHeader.parent ?? ''} ${rowName}、行の映像を再生`.trim()}
+        aria-label={`${rowLabel}、行の映像を再生`}
         onClick={(event) => {
           if (event.detail === 0) onReviewInstances(rowEntries);
-          else onSelectForReview?.(rowName, rowEntries);
+          else onSelectForReview?.(rowLabel, rowEntries);
         }}
         onDoubleClick={() => onReviewInstances(rowEntries)}
       >
@@ -139,9 +140,6 @@ export const MatrixBodyRow = ({
       )}
       {columnHeaders.map((columnHeader, colIndex) => {
         const cell = rowCells[colIndex] ?? { count: 0, entries: [] };
-        const rowLabel = rowHeader.parent
-          ? `${rowHeader.parent} ${rowHeading}`
-          : rowHeader.child || '未設定';
         const colLabel = columnHeader.parent
           ? `${columnHeader.parent} ${columnHeader.child || '未設定'}`
           : columnHeader.child || '未設定';
@@ -239,9 +237,6 @@ export const MatrixBodyRow = ({
           <Button
             size="small"
             onClick={() => {
-              const rowLabel = rowHeader.parent
-                ? `${rowHeader.parent} ${rowHeading}`
-                : rowHeader.child || '未設定';
               onDrilldown(`${rowLabel} × 合計`, rowEntries);
             }}
             sx={{ fontSize: rowHeaderFontSize, minWidth: 30, p: 0.5 }}

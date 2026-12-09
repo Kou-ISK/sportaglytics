@@ -16,7 +16,7 @@ on:
         type: string
         required: true
       publish:
-        description: 'Publish verified DMGs and update Homebrew (false still signs and notarizes)'
+        description: 'Publish DMGs and update Homebrew (false verifies on-runner without an artifact)'
         type: boolean
         default: false
         required: true
@@ -35,14 +35,14 @@ concurrency:
 
 jobs:
   windows:
-    if: github.ref == 'refs/heads/main' && inputs.include_windows
+    if: github.ref == 'refs/heads/main' && inputs.publish && inputs.include_windows
     uses: ./.github/workflows/windows.yml
     permissions:
       contents: read
 
   release:
     needs: windows
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && ((inputs.include_windows && needs.windows.result == 'success') || (!inputs.include_windows && needs.windows.result == 'skipped')) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && ((inputs.include_windows && needs.windows.result == 'success') || ((!inputs.include_windows || !inputs.publish) && needs.windows.result == 'skipped')) }}
     runs-on: macos-latest
     env:
       RELEASE_VERSION: ${{ inputs.version }}
@@ -54,6 +54,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
 
       - name: Setup Python for public sample extraction
         uses: actions/setup-python@v5
@@ -66,11 +67,23 @@ jobs:
           node-version: '22.12.0'
 
       - name: Validate new release and exact main HEAD
+        id: identity
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git fetch origin main --tags
           node scripts/macos/release-guard.mjs
+
+      - name: Reject a Windows artifact in a private diagnostic
+        if: inputs.include_windows && !inputs.publish
+        run: exit 1
+
+      - name: Snapshot existing Finder defaults on the disposable runner
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          mkdir "$RUNNER_TEMP/Finder.SCVideo"
+          touch "$RUNNER_TEMP/Finder.CWcode2SC"
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$RUNNER_TEMP/finder-before"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -140,12 +153,25 @@ jobs:
           pnpm run test:native-runtime
 
       - name: Run Electron E2E
+        timeout-minutes: 40
         env:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
         run: |
           pnpm run llama:prepare:mac
           node scripts/prepare-test-model.mjs
-          pnpm run test:e2e
+          RELEASE_CAPTURE_INPUTS=create pnpm run test:e2e > "$RUNNER_TEMP/source-suite.log" 2>&1
+
+      - name: Exercise the unsigned control with the same capture inputs
+        timeout-minutes: 12
+        run: bash scripts/macos/private-capture-control.sh > "$RUNNER_TEMP/control.log" 2>&1
+
+      - name: Recheck reviewed main and candidate before signing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch origin main --tags
+          git diff --exit-code HEAD --
+          node scripts/macos/release-guard.mjs
 
       - name: Package signed and notarized macOS DMGs
         timeout-minutes: 45
@@ -175,7 +201,27 @@ jobs:
         timeout-minutes: 45
         env:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
-        run: node scripts/macos/signed-dmg-e2e.mjs
+          RELEASE_CAPTURE_INPUTS: reuse
+        run: node scripts/macos/signed-dmg-e2e.mjs > "$RUNNER_TEMP/signed-suite.log" 2>&1
+
+      - name: Upgrade from the pinned public 0.27.0 image on the same runner
+        timeout-minutes: 12
+        run: |
+          bash scripts/macos/isolated-upgrade.sh > "$RUNNER_TEMP/upgrade.log" 2>&1
+          swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$RUNNER_TEMP/finder-after"
+          cmp -s "$RUNNER_TEMP/finder-before" "$RUNNER_TEMP/finder-after"
+
+      - name: Record non-secret image and input hashes
+        if: always() && !cancelled() && steps.identity.outcome == 'success'
+        run: |
+          for file in "$RUNNER_TEMP"/release-capture-inputs/{camera.y4m,microphone.wav,network.mp4} \
+              "$RUNNER_TEMP/release-unsigned/control.zip" "$RUNNER_TEMP/release-upgrade/SporTagLytics-0.27.0-arm64.dmg" \
+              .cache/media-tools/darwin-arm64/{ffmpeg,ffprobe} "dist/SporTagLytics-$RELEASE_VERSION-"{arm64,x64}.dmg; do
+            if [[ -f "$file" ]]; then
+              (cd "$(dirname "$file")" && shasum -a 256 "$(basename "$file")") >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
 
       - name: Package macOS corresponding media sources
         run: node scripts/package-media-sources.mjs --platform macos --require-builds
@@ -202,7 +248,13 @@ jobs:
             shasum -a 256 "SporTagLytics-Setup-$RELEASE_VERSION-x64.exe" "media-tools-sources-$RELEASE_VERSION-windows.tar.gz" >> SHA256SUMS.txt
           fi
 
+      - name: Confirm validated images still belong to the current remote refs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/macos/release-guard.mjs
+
       - name: Preserve verified candidate and evidence
+        if: inputs.publish
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ inputs.version }}-${{ github.sha }}

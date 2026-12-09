@@ -1,3 +1,7 @@
+import {
+  withActiveDocument,
+  type TimelineCollection,
+} from '../../../../shared/timeline/timelineCollection';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   TimelineData,
@@ -24,6 +28,8 @@ interface UseTimelinePersistenceResult {
   persistenceFeedback: TimelinePersistenceFeedback | null;
   timelineEditable: boolean;
   loadRevision: number;
+  collection?: TimelineCollection;
+  switchTimeline: (name: string) => void;
   canEditTimeline: () => boolean;
   getDocumentId: () => string;
   timeline: TimelineData[];
@@ -60,6 +66,7 @@ export const useTimelinePersistence = ({
   completeRowsRef.current = completeRows;
   const [timelineFilePath, updateTimelineFilePath] = useState('');
   const filePathRef = useRef('');
+  const collectionRef = useRef<TimelineCollection | undefined>(undefined);
   const [timelineEditable, setTimelineEditable] = useState(false);
   const [loadRevision, setLoadRevision] = useState(0);
   const timelineLoadedRef = useRef(false);
@@ -185,7 +192,11 @@ export const useTimelinePersistence = ({
     updateTimelineRows(rows);
     return saveSnapshot(
       filePathRef.current,
-      serializeTimelineDocument(timelineRef.current, rows),
+      serializeTimelineDocument(
+        timelineRef.current,
+        rows,
+        collectionRef.current,
+      ),
       generationRef.current,
     );
   }, [clearSaveTimer, saveSnapshot]);
@@ -206,6 +217,7 @@ export const useTimelinePersistence = ({
   useEffect(() => {
     timelineLoadedRef.current = false;
     generationRef.current += 1;
+    collectionRef.current = undefined;
     setLoadRevision((revision) => revision + 1);
     setTimelineEditable(false);
     setLoadError(null);
@@ -235,6 +247,7 @@ export const useTimelinePersistence = ({
         // must adopt the loaded document before it can accept editing commands.
         documentGeneration.current += 1;
         // 旧配列形式は読み込み時だけ移行し、ユーザーが編集するまでは書き換えない。
+        collectionRef.current = parsed.collection;
         timelinePersistedSnapshotRef.current = parsed.snapshot;
         timelineLoadedRef.current = true;
         setTimelineEditable(!closingRef.current);
@@ -269,7 +282,11 @@ export const useTimelinePersistence = ({
       return;
     }
 
-    const nextSnapshot = serializeTimelineDocument(timeline, timelineRows);
+    const nextSnapshot = serializeTimelineDocument(
+      timeline,
+      timelineRows,
+      collectionRef.current,
+    );
     if (
       nextSnapshot === timelinePersistedSnapshotRef.current &&
       pendingWritesRef.current === 0
@@ -296,6 +313,42 @@ export const useTimelinePersistence = ({
     saveSnapshot,
   ]);
 
+  const switchTimeline = useCallback(
+    (name: string) => {
+      const collection = collectionRef.current;
+      const next = collection?.timelines.find((entry) => entry.name === name);
+      if (
+        !canEditTimeline() ||
+        !collection ||
+        !next ||
+        name === collection.active
+      )
+        return;
+      clearSaveTimer();
+      const rows =
+        completeRowsRef.current?.(timelineRef.current, rowsRef.current) ??
+        rowsRef.current;
+      const retained = withActiveDocument(collection, {
+        version: 2,
+        rows,
+        instances: timelineRef.current,
+      });
+      collectionRef.current = { ...retained, active: name };
+      documentGeneration.current += 1;
+      timelineRef.current = next.document.instances;
+      rowsRef.current = next.document.rows;
+      updateTimeline(next.document.instances);
+      updateTimelineRows(next.document.rows);
+      setLoadRevision((revision) => revision + 1);
+      void saveSnapshot(
+        filePathRef.current,
+        JSON.stringify(collectionRef.current),
+        generationRef.current,
+      );
+    },
+    [canEditTimeline, clearSaveTimer, saveSnapshot],
+  );
+
   const persistenceFeedback = useMemo<TimelinePersistenceFeedback | null>(
     () =>
       loadError
@@ -307,6 +360,8 @@ export const useTimelinePersistence = ({
   );
   return {
     persistenceFeedback,
+    collection: collectionRef.current,
+    switchTimeline,
     timelineEditable,
     loadRevision,
     canEditTimeline,

@@ -31,8 +31,14 @@ export const describeScriptBlock = (
   id: string,
 ): string => {
   const result = scripted.statuses.get(id);
-  if (result?.status !== 'blocked')
+  if (result?.status !== 'blocked') {
+    if (
+      result?.status === 'resolved' &&
+      result.effects.renameGroup !== undefined
+    )
+      return 'RENAME GROUP は名前と値が空でないラベルボタンにのみ使えます。';
     return 'スクリプトで指定された名前が空です。';
+  }
   const { line, code, identifier } = result.issue;
   // Only presentation is bounded; matching still uses the entire literal ID.
   const characters = Array.from(identifier ?? '');
@@ -77,17 +83,28 @@ export const resolveScriptedLayout = (
       unavailable.add(button.id);
       return button;
     }
-    const { rename, show } = status.effects;
-    if (show !== undefined) output.set(button.id, show);
-    if (rename === undefined) return button;
-    // A blank code/label cannot be safely written as a timeline event.
-    if (!rename.trim()) {
+    const { rename, renameGroup, show } = status.effects;
+    // A group write applies only to labels. Never run part of a mismatched
+    // script or silently record a label with a blank group/value.
+    if (
+      (rename !== undefined && !rename.trim()) ||
+      (renameGroup !== undefined &&
+        (button.type !== 'label' ||
+          !renameGroup.trim() ||
+          !(rename ?? button.labelValue)?.trim()))
+    ) {
       unavailable.add(button.id);
       return button;
     }
+    if (show !== undefined) output.set(button.id, show);
+    if (rename === undefined && renameGroup === undefined) return button;
     return button.type === 'label'
-      ? { ...button, labelValue: rename }
-      : { ...button, name: rename };
+      ? {
+          ...button,
+          name: renameGroup ?? button.name,
+          labelValue: rename ?? button.labelValue,
+        }
+      : { ...button, name: rename ?? button.name };
   });
 
   return {

@@ -1,3 +1,4 @@
+import { LabelRateReport } from '../LabelRateReport';
 import React from 'react';
 import { CircularProgress, Stack, Typography } from '@mui/material';
 import type { TimelineData } from '../../../../../../../types/timeline/core';
@@ -115,6 +116,14 @@ export const AnalysisPanelContent = ({
           timeline={timeline}
           emptyMessage="モメンタムを表示するにはタイムラインを作成してください。"
           onJumpToSegment={onJumpToSegment}
+        />
+      )}
+
+      {!isSyncing && currentView === 'report' && (
+        <LabelRateReport
+          timeline={timeline}
+          onReview={onReviewInstances}
+          onCreatePlaylist={onCreateAiPlaylist}
         />
       )}
 

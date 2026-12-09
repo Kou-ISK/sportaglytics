@@ -9,14 +9,15 @@ export const CodingPanelRuntime = forwardRef<
   EnhancedCodePanelHandle,
   EnhancedCodePanelProps
 >((props, ref) => {
-  const { triggerAction } = useEnhancedCodePanelController(props);
+  const { triggerAction, viewProps } = useEnhancedCodePanelController(props);
 
   useImperativeHandle(
     ref,
     () => ({
       triggerAction,
+      isRecording: viewProps.isRecording,
     }),
-    [triggerAction],
+    [triggerAction, viewProps.isRecording],
   );
 
   return null;

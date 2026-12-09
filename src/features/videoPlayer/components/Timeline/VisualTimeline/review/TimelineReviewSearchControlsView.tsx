@@ -22,6 +22,7 @@ type ControlsProps = Pick<
   | 'query'
   | 'inputRef'
   | 'totalCount'
+  | 'allMatches'
   | 'matchCount'
   | 'results'
   | 'selectedItem'
@@ -44,6 +45,7 @@ export const TimelineReviewSearchControlsView = ({
   query,
   inputRef,
   totalCount,
+  allMatches,
   matchCount,
   results,
   selectedItem,
@@ -173,7 +175,7 @@ export const TimelineReviewSearchControlsView = ({
       <IconButton
         size="small"
         aria-label="場面の操作"
-        disabled={!selectedItem}
+        disabled={!selectedItem && !(onAddToPlaylist && allMatches.length)}
         aria-haspopup="menu"
         aria-expanded={Boolean(actionsAnchor)}
         onClick={(event) => onOpenActions(event.currentTarget)}
@@ -186,7 +188,10 @@ export const TimelineReviewSearchControlsView = ({
     </Stack>
     <Menu
       anchorEl={actionsAnchor}
-      open={Boolean(actionsAnchor) && Boolean(selectedItem)}
+      open={Boolean(
+        actionsAnchor &&
+        (selectedItem || (onAddToPlaylist && allMatches.length)),
+      )}
       onClose={onCloseActions}
     >
       {selectedItem && onRevealInTimeline && (
@@ -217,6 +222,16 @@ export const TimelineReviewSearchControlsView = ({
           }}
         >
           Playlistに追加
+        </MenuItem>
+      )}
+      {onAddToPlaylist && allMatches.length > 0 && (
+        <MenuItem
+          onClick={() => {
+            onCloseActions();
+            onAddToPlaylist(allMatches);
+          }}
+        >
+          検索結果をプレイリストに追加（{allMatches.length}件）
         </MenuItem>
       )}
     </Menu>

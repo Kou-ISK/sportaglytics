@@ -139,6 +139,10 @@ const sendCodingPanelCommand = (
   command: CodingPanelWindowCommand,
 ): void => {
   if (!session.mainWindow.isDestroyed()) {
+    if (command.type === 'open-label-report') {
+      session.mainWindow.webContents.send('menu-show-stats', 'report');
+      return;
+    }
     session.mainWindow.webContents.send(CODING_PANEL_WINDOW_CHANNELS.command, command);
   }
 };

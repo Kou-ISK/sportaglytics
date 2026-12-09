@@ -335,7 +335,17 @@ async function verifyPlayers(page, globalTime) {
     },
     { delay, globalTime },
     { timeout: 30000 },
-  );
+  ).catch(async (cause) => {
+    const observation = await page.evaluate(() => ({
+      videos: [...document.querySelectorAll("#video_0 video, #video_1 video")].map(v => ({
+        time: v.currentTime, duration: v.duration, paused: v.paused,
+        ended: v.ended, seeking: v.seeking, readyState: v.readyState,
+      })),
+      trace: window.__syncTimingTrace,
+    }));
+    throw new Error("Angles did not reach their expected placement: " +
+      JSON.stringify(observation), { cause });
+  });
 }
 
 async function analyze(app, page) {
@@ -420,6 +430,59 @@ try {
     savedCodes,
   );
   await timeline.bringToFront();
+  // Delay only this synthetic renderer's first paints. Real decoders, clock,
+  // reanalysis, IPC and the transport assertions below remain active.
+  if (process.argv.includes("--delay-first-paint")) {
+    await page.evaluate(() => {
+      const request = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      const pending = new Map();
+      let next = -1;
+      let deferred = true;
+      window.requestAnimationFrame = (callback) => {
+        // A consumer may hold this function beyond the first delayed paint.
+        if (!deferred) return request(callback);
+        const id = next--;
+        pending.set(id, callback);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        if (!pending.delete(id)) cancel(id);
+      };
+      setTimeout(() => request((timestamp) => {
+        deferred = false;
+        window.requestAnimationFrame = request;
+        try {
+          for (const [id, callback] of pending) {
+            pending.delete(id);
+            callback(timestamp);
+          }
+        } finally {
+          window.cancelAnimationFrame = cancel;
+        }
+      }), 540);
+    });
+  }
+  const delaySecondary = process.argv.includes("--delay-secondary-start");
+  if (process.argv.includes("--delay-decoder-start") || delaySecondary) {
+    // Keep both files ready while the actual play requests are pending.
+    await page.evaluate((secondaryOnly) => {
+      const videos = [...document.querySelectorAll("#video_0 video, #video_1 video")];
+      if (videos.length !== 2) throw new Error("Expected a mounted local pair");
+      for (const video of secondaryOnly ? videos.slice(1) : videos) {
+        let starting;
+        video.play = () => {
+          if (!starting) {
+            starting = new Promise((resolve, reject) => setTimeout(() => {
+              delete video.play;
+              video.play().then(resolve, reject);
+            }, 230));
+          }
+          return starting;
+        };
+      }
+    }, delaySecondary);
+  }
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {
     const a = document.querySelector("#video_0 video");

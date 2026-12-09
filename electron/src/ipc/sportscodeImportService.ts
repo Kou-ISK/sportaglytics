@@ -1,3 +1,4 @@
+import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,8 @@ import { isPlainObject } from './ipcPayloadGuards';
 import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
 import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
+import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 import { stripSportscodeLegacyTimelineProlog } from '../../../src/shared/timeline/sportscodeLegacyEnvelope';
 
@@ -49,6 +52,14 @@ export const isSportscodeImportRequest = (
   )
     return false;
   const isLegacy = /\.tlcodes$/i.test(value.xmlPath);
+  if (
+    /\.sctimeline$/i.test(value.xmlPath) &&
+    (!path.isAbsolute(value.xmlPath) ||
+      !path.isAbsolute(value.videoPath) ||
+      value.offsetSeconds !== 0 ||
+      value.sessionStart !== null)
+  )
+    return false;
   const recorded = value.legacyTimelineDurationSeconds;
   if (
     isLegacy
@@ -99,29 +110,31 @@ export const readSportscodeXmlSource = async (
   xmlPath: string,
 ): Promise<SportscodeXmlSource> => {
   const legacy = /\.tlcodes$/i.test(xmlPath);
-  if (!legacy && !/\.xml$/i.test(xmlPath))
+  const native = /\.sctimeline$/i.test(xmlPath);
+  if (!legacy && !native && !/\.xml$/i.test(xmlPath))
     throw new Error('Sportscodeから書き出した.xmlを選択してください。');
-  if (legacy && !path.isAbsolute(xmlPath))
+  if ((native || legacy) && !path.isAbsolute(xmlPath))
     throw new Error(
-      '旧Sportscodeタイムラインをファイル選択から指定してください。',
+      'Sportscodeタイムラインをファイル選択から指定してください。',
     );
   const stat = await fs.lstat(xmlPath);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_XML_BYTES)
     throw new Error(
-      'XMLまたは.TLCodesはシンボリックリンクでない16MiB以下のファイルを選択してください。',
+      'タイムラインはシンボリックリンクでない16MiB以下のファイルを選択してください。',
     );
   const bytes = await readBoundedSportscodeMetadata(xmlPath, MAX_XML_BYTES);
   const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const content = legacy
     ? stripSportscodeLegacyTimelineProlog(decoded)
     : decoded;
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
+  if (!native && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content))
     throw new Error('外部参照や実体宣言を含むXMLには対応していません。');
   return {
     path: xmlPath,
     text: content,
     sha256: createHash('sha256').update(bytes).digest('hex'),
     ...(legacy ? { format: 'legacy-tlcodes' as const } : {}),
+    ...(native ? { format: 'native-sctimeline' as const } : {}),
   };
 };
 
@@ -169,9 +182,15 @@ export const importSportscodePackage = async (
     throw new Error('Sportscode読み込みの指定が不正です。');
   const xml = await readSportscodeXmlSource(request.xmlPath);
   if (xml.sha256 !== request.xmlSha256)
-    throw new Error('XMLが選択後に変更されました。選び直してください。');
+    throw new Error(
+      'タイムラインが選択後に変更されました。選び直してください。',
+    );
   return commitSportscodeCopy({
     ...request,
+    document:
+      xml.format === 'native-sctimeline'
+        ? convertSportscodeNativeTimeline(xml.text)
+        : request.document,
     sourcePath: request.xmlPath,
     media: [
       {
@@ -181,25 +200,24 @@ export const importSportscodePackage = async (
         file: request.videoPath,
       },
     ],
-    provenance:
-      xml.format === 'legacy-tlcodes'
-        ? {
-            format: 'legacy-tlcodes',
-            timelineName: path.basename(request.xmlPath),
-            timelineSha256: xml.sha256,
-            videoName: path.basename(request.videoPath),
-            reportedDurationSeconds: request.legacyTimelineDurationSeconds,
-            warnings: request.warnings,
-          }
-        : {
-            format: 'xml-edit-list',
-            xmlName: path.basename(request.xmlPath),
-            xmlSha256: xml.sha256,
-            videoName: path.basename(request.videoPath),
-            offsetSeconds: request.offsetSeconds,
-            sessionStart: request.sessionStart,
-            warnings: request.warnings,
-          },
+    provenance: xml.format
+      ? {
+          format: xml.format,
+          timelineName: path.basename(request.xmlPath),
+          timelineSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          reportedDurationSeconds: request.legacyTimelineDurationSeconds,
+          warnings: request.warnings,
+        }
+      : {
+          format: 'xml-edit-list',
+          xmlName: path.basename(request.xmlPath),
+          xmlSha256: xml.sha256,
+          videoName: path.basename(request.videoPath),
+          offsetSeconds: request.offsetSeconds,
+          sessionStart: request.sessionStart,
+          warnings: request.warnings,
+        },
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
   });
@@ -228,6 +246,12 @@ export const isNativeSportscodeImportRequest = (
   (request.timelineName === undefined ||
     (text(request.timelineName) &&
       /^[^\\/]+\.sctimeline$/i.test(request.timelineName))) &&
+  (request.retainTimelines === undefined ||
+    (request.timelineName !== undefined &&
+      Array.isArray(request.retainTimelines) &&
+      request.retainTimelines.length >= 2 &&
+      request.retainTimelines.length <= 256 &&
+      request.retainTimelines.every(text))) &&
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
@@ -261,7 +285,7 @@ export const previewNativeSportscodePackage = async (
         clipId: `sportscode-${stream.folder}-source`,
         file,
         basename,
-        sourceAudioMuted: stream.sourceAudioMuted === true,
+        sourceAudioMuted: stream.sourceAudioMuted,
       };
     }),
   );
@@ -289,10 +313,20 @@ export const importNativeSportscodePackage = async (
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
     );
+  const readCollection = () =>
+    request.retainTimelines && request.timelineName
+      ? readSportscodeTimelineCollection(
+          request.source,
+          request.timelineName,
+          request.retainTimelines,
+        )
+      : undefined;
+  const retained = await readCollection();
   return commitSportscodeCopy({
     directory: request.directory,
     packageName: request.packageName,
     document: snapshot.document,
+    collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
     media,
     provenance: {
@@ -301,9 +335,17 @@ export const importNativeSportscodePackage = async (
       packageFingerprint: fingerprint,
       videoName: basename,
       angleCount: media.length,
+      audioSettings: media.map(({ id, name, sourceAudioMuted }) => ({
+        angleId: id,
+        name,
+        ...(sourceAudioMuted === undefined
+          ? {}
+          : { isAudioMuted: sourceAudioMuted }),
+      })),
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
+      (!retained || (await readCollection())?.hash === retained.hash) &&
       fingerprintNativePackage(
         await inspectNativeSportscodePackage(
           request.source,
@@ -328,6 +370,7 @@ interface SportscodeCopyInput {
   legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
   provenance: Record<string, unknown>;
+  collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
 }
 
@@ -393,8 +436,15 @@ const commitSportscodeCopy = async (
       actionList: request.document.rows.map((row) => row.name),
       sportscodeImport: request.provenance,
     });
-    const lastEventEnd = request.document.instances.reduce(
-      (end, item) => Math.max(end, item.endTime),
+    const documents = request.collection?.timelines.map(
+      (entry) => entry.document,
+    ) ?? [request.document];
+    const lastEventEnd = documents.reduce(
+      (latest, document) =>
+        document.instances.reduce(
+          (end, item) => Math.max(end, item.endTime),
+          latest,
+        ),
       0,
     );
     if (
@@ -425,7 +475,7 @@ const commitSportscodeCopy = async (
       );
     await writeTextFileAtomically(
       result.timelinePath,
-      JSON.stringify(request.document),
+      JSON.stringify(request.collection ?? request.document),
     );
     const stagedPackage = path.dirname(result.timelinePath);
     const compatibility = await inspectPackageCompatibility(stagedPackage);

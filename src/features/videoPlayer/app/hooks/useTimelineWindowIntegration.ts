@@ -419,23 +419,22 @@ export const useTimelineWindowIntegration = (
         case 'redo':
           current.onRedo();
           break;
-        case 'review-instances': {
-          if (command.documentId !== current.getDocumentId()) break;
+        case 'review-instances':
+        case 'add-to-playlist': {
+          if (
+            command.documentId !== undefined &&
+            command.documentId !== current.getDocumentId()
+          )
+            break;
           const byId = new Map(current.timeline.map((item) => [item.id, item]));
-          current.onReviewInstances?.(
-            command.ids
-              .map((id) => byId.get(id))
-              .filter((item): item is TimelineData => item !== undefined),
-          );
+          const items = command.ids
+            .map((id) => byId.get(id))
+            .filter((item): item is TimelineData => item !== undefined);
+          if (command.type === 'review-instances')
+            current.onReviewInstances?.(items);
+          else if (items.length) current.onAddToPlaylist(items);
           break;
         }
-        case 'add-to-playlist':
-          current.onAddToPlaylist(
-            command.ids
-              .map((id) => current.timeline.find((item) => item.id === id))
-              .filter((item): item is TimelineData => item !== undefined),
-          );
-          break;
         case 'hotkey-key-down':
           current.hotkeyHandlers[command.hotkeyId]?.();
           break;

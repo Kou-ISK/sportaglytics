@@ -10,13 +10,13 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   sourceBundleOptions,
   sourcesForTargets,
 } from '../media-tools/source-bundle.mjs';
-import { validateReleaseIdentity } from '../macos/release-guard.mjs';
+import { remoteReleaseRefs, validateReleaseIdentity } from '../macos/release-guard.mjs';
 import { desktopReleaseNotes } from '../desktop-release-notes.mjs';
 import { releaseVerificationSummary } from '../release-verification-summary.mjs';
 import { cleanupSignedDmg, validateSignedDmgReport } from '../macos/signed-dmg-e2e.mjs';
@@ -219,10 +219,7 @@ test('desktop release notes distinguish unsigned installers, valid signatures an
   const mac = desktopReleaseNotes({ includeWindows: false });
   assert.match(mac, /DMG内のアプリは署名・公証済み/);
   assert.match(mac, /Windows installerはこのReleaseに含みません。/);
-  assert.match(mac, /0\.17\.24/);
-  assert.match(mac, /重い素材では開始待ち/);
-  assert.match(mac, /未完成の再生用プロキシ/);
-  assert.doesNotMatch(mac, /0\.17\.19は/);
+  assert.match(mac, /blob\/main\/CHANGELOG\.md/);
   assert.doesNotMatch(mac, /Windows installerは未署名|Windows x64/);
   for (const [status, expected, excluded] of [
     [
@@ -245,6 +242,37 @@ test('desktop release notes distinguish unsigned installers, valid signatures an
     assert.match(notes, /インストール後の全E2Eと同梱物を検査済み/);
     assert.doesNotMatch(notes, /\d+\s*E2E|\uFFFD/);
     assert.match(notes, /Windows Nと実カメラは未検証/);
+  }
+});
+
+test('desktop release notes include only the exact version section', () => {
+  const changelog = [
+    '## [Unreleased]',
+    'Not shipped',
+    '## [0.24.10]',
+    'Different patch',
+    '## [0.24.1] - 2026-12-07',
+    '### 修正',
+    '- ボタンの書体を再現',
+    '## [0.24.0]',
+    'Older release',
+  ].join('\r\n');
+  const notes = desktopReleaseNotes({
+    includeWindows: false,
+    version: '0.24.1',
+    changelog,
+  });
+  assert.match(notes, /## v0\.24\.1 の変更/);
+  assert.match(notes, /### 修正\r?\n- ボタンの書体を再現/);
+  assert.doesNotMatch(notes, /Not shipped|Different patch|Older release|0\.17\.31/);
+  for (const input of [changelog, '## [0.24.2]\n\n## [0.24.1]\nOlder release']) {
+    const fallback = desktopReleaseNotes({
+      includeWindows: false,
+      version: '0.24.2',
+      changelog: input,
+    });
+    assert.match(fallback, /blob\/v0\.24\.2\/CHANGELOG\.md/);
+    assert.doesNotMatch(fallback, /Not shipped|Older release|0\.17\.31/);
   }
 });
 
@@ -285,7 +313,7 @@ test('release notes CLI writes UTF-8 independently of the shell locale and needs
         env: {
           ...process.env,
           INCLUDE_WINDOWS: String(includeWindows),
-          RELEASE_VERSION: '0.17.39',
+          RELEASE_VERSION: '0.24.1',
           LC_ALL: locale,
           LANG: locale,
         },
@@ -301,11 +329,9 @@ test('release notes CLI writes UTF-8 independently of the shell locale and needs
             : 'Windows installerはこのReleaseに含みません。',
         ),
       );
-      assert.match(notes, /v0\.17\.36 からの変更/);
-      assert.match(notes, /\.stpkg に変更/);
-      assert.match(notes, /連続映像1本と Sportscode XML/);
-      assert.match(notes, /v0\.17\.37 と v0\.17\.38 は未配信/);
-      assert.match(notes, /模擬カメラの録画が停止した原因は未特定/);
+      assert.match(notes, /v0\.24\.1 の変更/);
+      assert.match(notes, /ボタンの書体名・文字サイズ/);
+      assert.match(notes, /外部からは取得しません/);
       assert.doesNotMatch(notes, /0\.17\.31では|\uFFFD|\d+\s*E2E/);
       assert.ok(
         bytes.includes(
@@ -516,8 +542,31 @@ test('private candidate and publication require matching RC and exact reviewed m
   assert.throws(() => validateReleaseIdentity({ ...publish, candidateTag: undefined }));
 });
 
+const expectedWorkerPaths = [
+  'build/electron/src/sportscodeWindow/authoringSnapshot.js',
+  'build/electron/src/sportscodeWindow/binaryPropertyList.js',
+  'build/electron/src/sportscodeWindow/inspection.js',
+  'build/electron/src/sportscodeWindow/inspectionWorker.js',
+  'build/electron/src/sportscodeWindow/nativeAppearance.js',
+  'build/electron/src/sportscodeWindow/nativeArchive.js',
+  'build/electron/src/sportscodeWindow/nativeBitmap.js',
+  'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
+  'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/textProgram.js',
+  'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeBitmap.js',
+];
+const workerNames = expectedWorkerPaths.map((path) => basename(path));
+
+async function writeWorkerModules(root) {
+  for (const path of expectedWorkerPaths) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), `// ${basename(path)}`);
+  }
+}
+
 test('Mac payload rejects altered ASAR bytes, unexpected models and changed notices', async (t) => {
-  const { createPackage } = await import('@electron/asar');
+  const { createPackageWithOptions } = await import('@electron/asar');
   const { verifyMacPayload } = await import('../macos/payload.mjs');
   const root = await fresh(t);
   let index = 0;
@@ -562,7 +611,11 @@ test('Mac payload rejects altered ASAR bytes, unexpected models and changed noti
       await writeFile(join(project, 'LICENSE'), 'source notice');
       await writeFile(join(resources, 'LICENSE'), 'different notice');
     }
-    await createPackage(staging, join(resources, 'app.asar'));
+    await writeWorkerModules(project);
+    await writeWorkerModules(staging);
+    await createPackageWithOptions(staging, join(resources, 'app.asar'), {
+      unpack: `{${workerNames.join(',')}}`,
+    });
     await assert.rejects(
       // Shared payload checks use the Intel fixture; arm64 additionally requires native resources.
       verifyMacPayload({
@@ -577,6 +630,60 @@ test('Mac payload rejects altered ASAR bytes, unexpected models and changed noti
           : scenario === 'gguf'
             ? /models found/
             : /byte mismatch: LICENSE/,
+    );
+  }
+});
+
+test('Mac payload permits only the exact source-matched Sportscode worker modules unpacked', async (t) => {
+  const { createPackageWithOptions } = await import('@electron/asar');
+  const { verifyMacPayload } = await import('../macos/payload.mjs');
+  const root = await fresh(t);
+  const workerDir = 'build/electron/src/sportscodeWindow';
+  const configured = JSON.parse(
+    await readFile('electron-builder.json', 'utf8'),
+  ).asarUnpack;
+  assert.deepEqual([...configured].sort(), expectedWorkerPaths);
+  for (const scenario of ['expected', 'extra-declared', 'extra-loose', 'altered', 'missing', 'all-omitted']) {
+    const directory = join(root, scenario);
+    const project = join(directory, 'source');
+    const staging = join(directory, 'stage');
+    const app = join(directory, 'App.app');
+    const resources = join(app, 'Contents/Resources');
+    const archive = join(resources, 'app.asar');
+    await mkdir(resources, { recursive: true });
+    for (const dir of [project, staging]) {
+      await mkdir(join(dir, workerDir), { recursive: true });
+      await writeFile(join(dir, 'package.json'), '{"name":"fixture","version":"1.0.0"}');
+      if (dir === project || scenario !== 'all-omitted')
+        await writeWorkerModules(dir);
+      if (scenario === 'extra-declared')
+        await writeFile(join(dir, workerDir, 'other.js'), '// excluded');
+      // Match the pinned model inventory to reach the later license gate.
+      for (const prefix of ['build/pitch-vision', 'build/electron/src/pitch-vision']) {
+        await mkdir(join(dir, prefix), { recursive: true });
+        await writeFile(join(dir, prefix, 'efficientdet-lite2.tflite'), 'fixture');
+      }
+    }
+    await createPackageWithOptions(staging, archive, {
+      unpack: scenario === 'extra-declared'
+        ? '*.js'
+        : scenario === 'missing'
+          ? `{${workerNames.filter((name) => name !== 'textProgram.js').join(',')}}`
+          : `{${workerNames.join(',')}}`,
+    });
+    const sidecar = join(resources, 'app.asar.unpacked', workerDir);
+    if (scenario === 'extra-loose') await writeFile(join(sidecar, 'other.js'), '// excluded');
+    if (scenario === 'altered')
+      await writeFile(join(sidecar, 'inspection.js'), '// changed');
+    await writeFile(join(project, 'LICENSE'), 'expected license');
+    await writeFile(join(resources, 'LICENSE'), 'intentionally different license');
+    await assert.rejects(
+      verifyMacPayload({ project, app, arch: 'x64' }),
+      scenario === 'expected'
+        ? /byte mismatch: LICENSE/
+        : scenario === 'altered'
+          ? /ASAR size|byte mismatch/
+          : /Unexpected ASAR unpacked resource set/,
     );
   }
 });
@@ -651,4 +758,65 @@ test('summary CLI hashes actual candidate bytes and refuses to overwrite its evi
   );
   assert.notEqual(run().status, 0);
   await assert.rejects(readFile(path), /ENOENT/);
+});
+
+test('release dispatch keeps private binaries on the runner and retains the checked publication path', async () => {
+  const workflow = (await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const steps = workflow.split(/^      - name: /m).slice(1);
+  const step = (name) => {
+    const matches = steps.filter(s => s.startsWith(name + '\n'));
+    assert.equal(matches.length, 1, name);
+    return matches[0];
+  };
+  assert.match(workflow, /on:\n  workflow_dispatch:\n/);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|pull_request_target|workflow_call):/m);
+  assert.match(workflow, /publish:[\s\S]*?default: false/);
+  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.publish && inputs.include_windows/);
+  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish\n        run: exit 1/);
+  assert.match(step('Checkout exact workflow commit'), /ref: \$\{\{ github.sha \}\}/);
+  assert.equal(steps.filter(s => s.includes('actions/upload-artifact')).length, 1);
+  for (const name of ['Preserve verified candidate and evidence', 'Recheck identity before publication',
+    'Create new verified desktop release', 'Checkout Homebrew Tap using its existing token', 'Update Homebrew Tap after publication'])
+    assert.match(step(name), /\n        if: inputs.publish\n/);
+  const sequence = ['Recheck reviewed main and candidate before signing','Package signed and notarized macOS DMGs',
+    'Verify actual apps inside the final DMGs','Exercise the signed arm64 DMG','Upgrade from the pinned public 0.27.0 image on the same runner',
+    'Preserve verified candidate and evidence','Recheck identity before publication','Create new verified desktop release'];
+  const indexes = sequence.map(name => steps.indexOf(step(name)));
+  assert.deepEqual(indexes, [...indexes].sort((a,b) => a-b));
+  assert.match(step(sequence[0]), /node scripts\/macos\/release-guard.mjs/);
+  assert.match(step(sequence[3]), /RELEASE_CAPTURE_INPUTS: reuse/);
+  assert.match(step(sequence[4]), /cmp -s/);
+  assert.match(step(sequence[6]), /shasum -a 256 -c SHA256SUMS.txt/);
+});
+
+test('release capture comparisons reject different fixture bytes and duplicate creation', async () => {
+  const { captureFixtures } = await import('../macos/capture-fixtures.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'release-fixtures-'));
+  try {
+    const directory = join(root, 'frozen');
+    const file = join(root, 'synthetic');
+    const options = { directory, files: [file], generate: () => writeFile(file, 'same') };
+    await captureFixtures({ ...options, mode: 'create' });
+    await assert.rejects(captureFixtures({ ...options, mode: 'create' }), /EEXIST/);
+    await writeFile(file, 'changed at destination');
+    await captureFixtures({ ...options, mode: 'reuse' });
+    assert.equal(await readFile(file,'utf8'), 'same');
+    await writeFile(join(directory, 'synthetic'), 'changed at source');
+    await assert.rejects(captureFixtures({ ...options, mode: 'reuse' }), { name: 'AssertionError' });
+    await assert.rejects(captureFixtures({ ...options, mode: 'external' }));
+  } finally {
+    await rm(root,{ recursive:true, force:true });
+  }
+});
+
+test('remote release identity observes deletions and peels annotated tags', () => {
+  const head = '1'.repeat(40), tag = '2'.repeat(40);
+  const version = '0.30.0', candidate = 'v0.30.0-rc.1';
+  const main = head + '\trefs/heads/main';
+  const rc = tag + '\trefs/tags/' + candidate;
+  const peeled = head + '\trefs/tags/' + candidate + '^{}';
+  assert.deepEqual(remoteReleaseRefs(main, candidate, version), {main:head, candidateHead:null, stableTag:null});
+  assert.deepEqual(remoteReleaseRefs([main,rc,peeled].join('\n'),candidate,version), {main:head,candidateHead:head,stableTag:null});
+  assert.equal(remoteReleaseRefs(main+'\n'+tag+'\trefs/tags/v'+version,candidate,version).stableTag, tag);
+  assert.throws(() => remoteReleaseRefs('invalid',candidate,version));
 });

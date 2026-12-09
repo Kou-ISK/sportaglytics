@@ -4,6 +4,8 @@ import path from 'node:path';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
 
+export class NativeSportscodeMediaMissing extends Error {}
+
 const MAX_CHILDREN = 256;
 const MAX_TIMELINE_BYTES = 16 * 1024 * 1024;
 const MAX_METADATA_BYTES = 64 * 1024;
@@ -79,6 +81,8 @@ export const inspectNativeSportscodePackage = async (
   const timelineName = selectedTimeline ?? names[0];
   if (!names.includes(timelineName))
     throw new Error('選択したパッケージ直下のタイムラインを指定してください。');
+  if (!files.some((x) => x.name === 'Video'))
+    throw new NativeSportscodeMediaMissing('映像フォルダがありません。');
   if (!files.some((x) => x.name === 'Video' && x.directory))
     throw new Error('Sportscode パッケージ内に Video フォルダがありません。');
 
@@ -112,7 +116,8 @@ export const inspectNativeSportscodePackage = async (
       const metadata = record(manifest);
       if (typeof metadata.id !== 'string' || typeof metadata.name !== 'string')
         throw new Error('Sportscode のストリーム識別子や名称が不正です。');
-      const files = (await list(directory))
+      const entries = await list(directory);
+      const files = entries
         .filter((entry) => entry.file && MOVIE_EXTENSION.test(entry.name))
         .map((entry) => entry.name)
         .sort();
@@ -126,6 +131,21 @@ export const inspectNativeSportscodePackage = async (
         throw new Error('Sportscode の映像区間情報が不正です。');
       const declared = (segments ?? []).map((segment: unknown) => {
         const { fileName, offset } = record(segment);
+        if (
+          streams.length === 1 &&
+          Array.isArray(segments) &&
+          segments.length === 1 &&
+          metadata.isAudioMuted !== true &&
+          files.length === 0 &&
+          typeof fileName === 'string' &&
+          MOVIE_EXTENSION.test(fileName) &&
+          !/[/\\]/.test(fileName) &&
+          offset === 0 &&
+          !entries.some((entry) => entry.name === fileName)
+        )
+          throw new NativeSportscodeMediaMissing(
+            '宣言された映像ファイルがありません。',
+          );
         if (
           typeof fileName !== 'string' ||
           fileName.includes('/') ||
@@ -148,8 +168,8 @@ export const inspectNativeSportscodePackage = async (
           name: metadata.name,
           files,
           declared,
-          ...(metadata.isAudioMuted === true
-            ? { sourceAudioMuted: true as const }
+          ...(typeof metadata.isAudioMuted === 'boolean'
+            ? { sourceAudioMuted: metadata.isAudioMuted }
             : {}),
         },
         manifestText,

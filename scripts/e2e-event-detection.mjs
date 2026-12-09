@@ -32,6 +32,38 @@ const sources = ['前半.MP4', '後半.mp4'].map((name) => {
   ]);
   return output;
 });
+// Use Playwright's native quit handshake. Calling app.exit() inside an
+// inspector evaluation can tear down the transport before it acknowledges.
+const stage = async (label, run, timeoutMs = 30_000) => {
+  console.log(`Event detection E2E: ${label}`);
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(run),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Timed out: ${label}`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+const closeFixture = async (current, label) => {
+  if (!current) return;
+  try {
+    await stage(label, () => current.close());
+  } catch (error) {
+    // Fail rather than turning a forced close into a successful assertion.
+    // The only process touched is the Electron child this test launched.
+    const child = current.process();
+    if (child?.exitCode === null && child.signalCode === null)
+      child.kill('SIGKILL');
+    throw error;
+  }
+};
 let app = await electron.launch(
   getElectronLaunchOptions(path.join(workPath, 'profile')),
 );
@@ -405,26 +437,44 @@ try {
     },
     path.join(workPath, packageName),
   );
-  await app.evaluate(({ app: application }) => application.exit(0));
-  await app.close();
-  app = await electron.launch(
-    getElectronLaunchOptions(path.join(workPath, 'profile')),
+  const initial = app;
+  app = null;
+  await closeFixture(
+    initial,
+    'close first fixture after persisting the new package',
   );
-  const reopened = await app.firstWindow();
+  app = await stage('restart Electron against the same fixture profile', () =>
+    electron.launch({
+      ...getElectronLaunchOptions(path.join(workPath, 'profile')),
+      timeout: 25_000,
+    }),
+  );
+  const reopened = await stage('wait for the reopened main window', () =>
+    app.firstWindow(),
+  );
   await reopened
     .getByRole('list', { name: '最近開いたパッケージ一覧' })
     .getByRole('button')
     .first()
     .click();
-  await reopened.waitForFunction(() => {
-    const video = document.querySelector('#video_0_html5_api');
-    return video instanceof HTMLVideoElement && video.readyState >= 2;
-  });
+  console.log('Event detection E2E: wait for video readiness');
+  await reopened.waitForFunction(
+    () => {
+      const video = document.querySelector('#video_0_html5_api');
+      return video instanceof HTMLVideoElement && video.readyState >= 2;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+  console.log(
+    'Event detection E2E: verify the reopened timeline and provenance',
+  );
   const reopenedTimeline =
     app.windows().find((window) => window.url().includes('/timeline')) ??
-    (await app.waitForEvent('window', (window) =>
-      window.url().includes('/timeline'),
-    ));
+    (await app.waitForEvent('window', {
+      predicate: (window) => window.url().includes('/timeline'),
+      timeout: 20_000,
+    }));
   await reopenedTimeline
     .getByRole('button', { name: '場面を検索', exact: true })
     .waitFor();
@@ -469,20 +519,20 @@ try {
     'Legacy history reopens the package; provenance survives a new process and is keyboard-accessible without a human-review claim',
   );
 } catch (error) {
-  for (const page of app.windows()) {
+  for (const page of app?.windows() ?? []) {
     if (!page.isClosed())
       console.error(
         await page
           .locator('body')
-          .innerText()
+          .innerText({ timeout: 2_000 })
           .catch(() => ''),
       );
   }
   throw error;
 } finally {
-  await app
-    .evaluate(({ app: application }) => application.exit(0))
-    .catch(() => {});
-  await app.close();
-  await fs.rm(workPath, { recursive: true, force: true });
+  try {
+    await closeFixture(app, 'close the reopened fixture');
+  } finally {
+    await fs.rm(workPath, { recursive: true, force: true });
+  }
 }

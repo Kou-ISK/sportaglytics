@@ -4,7 +4,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SportscodeBundleSelection } from '../../../src/shared/timeline/sportscodeImport';
 import { listSportscodeBundleFiles } from './sportscodeBundle';
-import { listNativeSportscodePackageTimelines } from './sportscodeNativeProbe';
+import {
+  listNativeSportscodePackageTimelines,
+  NativeSportscodeMediaMissing,
+} from './sportscodeNativeProbe';
 import {
   previewNativeSportscodePackage,
   readSportscodeXmlSource,
@@ -50,6 +53,33 @@ export const selectSportscodeBundle = async (
           '選択したパッケージ直下のタイムラインを指定してください。',
         );
     }
+    let preview: Awaited<ReturnType<typeof previewNativeSportscodePackage>>;
+    try {
+      preview = await previewNativeSportscodePackage(
+        packageRoot,
+        selectedTimeline,
+      );
+    } catch (error) {
+      if (!(error instanceof NativeSportscodeMediaMissing)) throw error;
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message: 'パッケージ内の映像が見つかりません。',
+        detail:
+          '選択中のタイムラインと、次に手動で指定する映像1本から新しいコピーを作れます。元のアングル・同期・音声設定は含みません。',
+        buttons: ['キャンセル', 'タイムラインと別の映像を使う'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return null;
+      return {
+        name: path.basename(root).replace(/\.scvideo$/i, ''),
+        xml: await readSportscodeXmlSource(
+          path.join(packageRoot, selectedTimeline),
+        ),
+        videoPath: '',
+        videoDisplayName: '',
+      };
+    }
     const {
       snapshot,
       media,
@@ -57,7 +87,7 @@ export const selectSportscodeBundle = async (
       videoPath,
       sourceAudioMuted,
       fingerprint,
-    } = await previewNativeSportscodePackage(packageRoot, selectedTimeline);
+    } = preview;
     return {
       name: path.basename(root).replace(/\.scvideo$/i, ''),
       videoPath,
@@ -68,8 +98,16 @@ export const selectSportscodeBundle = async (
         source: root,
         fingerprint,
         timelineName: path.basename(snapshot.timelinePath),
+        ...(names.length > 1 ? { availableTimelines: names } : {}),
         rows: snapshot.document.rows.length,
         clips: snapshot.document.instances.length,
+        ...(sourceAudioMuted
+          ? {
+              mutedAngleNames: media
+                .filter((angle) => angle.sourceAudioMuted)
+                .map((angle) => angle.name),
+            }
+          : {}),
         ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
       },
     };
