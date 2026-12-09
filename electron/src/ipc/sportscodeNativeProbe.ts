@@ -168,8 +168,8 @@ export const inspectNativeSportscodePackage = async (
           name: metadata.name,
           files,
           declared,
-          ...(metadata.isAudioMuted === true
-            ? { sourceAudioMuted: true as const }
+          ...(typeof metadata.isAudioMuted === 'boolean'
+            ? { sourceAudioMuted: metadata.isAudioMuted }
             : {}),
         },
         manifestText,

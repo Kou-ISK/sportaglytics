@@ -285,7 +285,7 @@ export const previewNativeSportscodePackage = async (
         clipId: `sportscode-${stream.folder}-source`,
         file,
         basename,
-        sourceAudioMuted: stream.sourceAudioMuted === true,
+        sourceAudioMuted: stream.sourceAudioMuted,
       };
     }),
   );
@@ -335,6 +335,13 @@ export const importNativeSportscodePackage = async (
       packageFingerprint: fingerprint,
       videoName: basename,
       angleCount: media.length,
+      audioSettings: media.map(({ id, name, sourceAudioMuted }) => ({
+        angleId: id,
+        name,
+        ...(sourceAudioMuted === undefined
+          ? {}
+          : { isAudioMuted: sourceAudioMuted }),
+      })),
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>

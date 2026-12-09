@@ -39,7 +39,7 @@ it('inventories native timeline and stream data without opening video or an exte
     );
     await fs.writeFile(
       path.join(secondary, 'stream.json'),
-      '{"id":"second","name":"Near"}',
+      '{"id":"second","name":"Near","isAudioMuted":false}',
     );
     await fs.writeFile(
       path.join(primary, 'one.mov'),
@@ -58,7 +58,13 @@ it('inventories native timeline and stream data without opening video or an exte
         files: ['one.mov'],
         declared: [{ basename: 'one.mov', offset: 0 }],
       },
-      { folder: 'Stream0001', name: 'Near', files: ['two.mp4'], declared: [] },
+      {
+        folder: 'Stream0001',
+        name: 'Near',
+        files: ['two.mp4'],
+        declared: [],
+        sourceAudioMuted: false,
+      },
     ]);
     expect(await fs.readFile(timelinePath, 'utf8')).toBe(timeline);
     await fs.writeFile(
