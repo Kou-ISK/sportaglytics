@@ -64,6 +64,8 @@ export async function verifyMatrixPlaylist({
   await expect(
     playlist.locator('[data-testid^="organizer-clip-"]'),
   ).toHaveCount(10);
+  await (await app.browserWindow(playlist)).evaluate((win) => win.focus());
+  await playlist.getByTestId(/^organizer-clip-/).first().click();
   await playlist.keyboard.press(primaryModifier + '+s');
   const expected = instances.filter(
     (item) =>
