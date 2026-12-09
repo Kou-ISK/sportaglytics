@@ -1,29 +1,35 @@
 import type { TimelineData } from '../../../../types/timeline/core';
 import type { SCLabel } from '../../../../types/timeline/sportscode';
 
-export const buildSelectionLabelUpdates = (
+const sameLabel = (a: SCLabel, b: SCLabel) =>
+  a.group === b.group && a.name === b.name;
+
+export const applyLabelsToTimelineSelection = (
   timeline: TimelineData[],
   ids: string[],
   labels: SCLabel[],
-): Array<{ id: string; labels: SCLabel[] }> => {
-  if (ids.length === 0 || labels.length === 0) {
-    return [];
-  }
-
-  return ids.map((id) => {
-    const current = timeline.find((entry) => entry.id === id)?.labels ?? [];
-    const merged = [...current];
-
-    for (const label of labels) {
-      const exists = merged.some(
-        (existing) =>
-          existing.group === label.group && existing.name === label.name,
-      );
-      if (!exists) {
-        merged.push(label);
+  operation?: 'remove',
+): TimelineData[] => {
+  if (!ids.length || !labels.length) return timeline;
+  const selected = new Set(ids);
+  let changed = false;
+  const result = timeline.map((scene) => {
+    if (!selected.has(scene.id)) return scene;
+    const current = scene.labels ?? [];
+    const next =
+      operation === 'remove'
+        ? current.filter(
+            (entry) => !labels.some((label) => sameLabel(entry, label)),
+          )
+        : [...current];
+    if (operation !== 'remove') {
+      for (const label of labels) {
+        if (!next.some((entry) => sameLabel(entry, label))) next.push(label);
       }
     }
-
-    return { id, labels: merged };
+    if (next.length === current.length) return scene;
+    changed = true;
+    return { ...scene, labels: next };
   });
+  return changed ? result : timeline;
 };

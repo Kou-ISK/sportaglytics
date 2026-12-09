@@ -23,6 +23,7 @@ export interface EnhancedCodePanelProps {
   onApplyLabels?: (
     ids: string[],
     labels: { name: string; group: string }[],
+    operation?: 'remove',
   ) => void;
   windowHotkeys?: Array<{ id: string; label: string; key: string }>;
   onHotkeyKeyDown?: (hotkeyId: string) => void;

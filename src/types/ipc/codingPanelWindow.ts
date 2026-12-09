@@ -50,6 +50,7 @@ export type CodingPanelWindowCommand =
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
   | { type: 'custom-button-click'; buttonId: string }
+  | { type: 'remove-selected-label'; buttonId: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -259,7 +260,10 @@ export const isCodingPanelWindowCommand = (
     return isString(value.hotkeyId);
   }
 
-  if (value.type === 'custom-button-click') {
+  if (
+    value.type === 'custom-button-click' ||
+    value.type === 'remove-selected-label'
+  ) {
     return isString(value.buttonId);
   }
 

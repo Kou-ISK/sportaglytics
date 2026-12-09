@@ -73,12 +73,18 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     syncedFilePathRef.current = payload.codeWindowFilePath;
   }, [payload, windowMode]);
 
-  const handleCustomButtonClick = useCallback((button: CodeWindowButton) => {
-    sendCodingPanelWindowCommand({
-      type: 'custom-button-click',
-      buttonId: button.id,
-    });
-  }, []);
+  const handleCustomButtonClick = useCallback(
+    (button: CodeWindowButton, operation?: 'remove') => {
+      sendCodingPanelWindowCommand({
+        type:
+          operation === 'remove'
+            ? 'remove-selected-label'
+            : 'custom-button-click',
+        buttonId: button.id,
+      });
+    },
+    [],
+  );
 
   const handleActionClick = useCallback(
     (teamName: string, action: ActionDefinition) => {
