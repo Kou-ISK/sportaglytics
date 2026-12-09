@@ -1,0 +1,77 @@
+name: Verify equivalent signature allocation with real media tools
+on:
+  push:
+    branches: [test/media-signature-reservation]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Use the reviewed verifier
+        run: |
+          test "$(git rev-parse HEAD^)" = f0462a88612d003e0082ff24a173fd624e459b69
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/media-signature-reservation.yml
+          git checkout --detach f0462a88612d003e0082ff24a173fd624e459b69
+      - name: Exercise signature-only and swapped-file cases on the pinned public DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/public-comparison"
+          mkdir "$D" "$D/mount" "$D/adhoc"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/SporTagLytics-0.27.0-arm64.dmg -o "$D/public.dmg"
+          printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/public.dmg" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$D/mount" "$D/public.dmg" >/dev/null
+          trap 'hdiutil detach "$D/mount" >/dev/null' EXIT
+          export PUBLIC_MEDIA="$D/mount/SporTagLytics.app/Contents/Resources/media-tools"
+          export CONTROL_MEDIA="$D/adhoc"
+          for tool in ffmpeg ffprobe; do
+            codesign --verify --strict "$PUBLIC_MEDIA/$tool"
+            codesign --display --verbose=4 "$PUBLIC_MEDIA/$tool" 2>&1 | grep -q '^Authority=Developer ID Application: '
+            cp "$PUBLIC_MEDIA/$tool" "$CONTROL_MEDIA/$tool"
+            codesign --force --sign - --identifier "org.example.fixture.$tool" "$CONTROL_MEDIA/$tool"
+            if cmp -s "$PUBLIC_MEDIA/$tool" "$CONTROL_MEDIA/$tool"; then exit 1; fi
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {join} from 'node:path';
+          import {compareMediaCode} from './scripts/macos/verify-upgrade-media.mjs';
+          const temp=process.env.RUNNER_TEMP;
+          const publicFile=name=>join(process.env.PUBLIC_MEDIA,name);
+          const control=name=>join(process.env.CONTROL_MEDIA,name);
+          for(const tool of ['ffmpeg','ffprobe']) await compareMediaCode(control(tool),publicFile(tool),temp);
+          await assert.rejects(compareMediaCode(control('ffprobe'),publicFile('ffmpeg'),temp), /Executable media bytes differ/);
+          console.log('Both signature-only controls matched, swapped FFmpeg and ffprobe rejected');
+          JS
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Build the same media tools used in the release
+        run: node scripts/build-media-tools.mjs
+      - name: Compare a linker signature with a replacement signature on actual tool bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/linker-controls"
+          mkdir "$D"
+          for tool in ffmpeg ffprobe; do
+            cp ".cache/media-tools/darwin-arm64/$tool" "$D/$tool"
+            codesign --force --sign - --options runtime --identifier "org.example.diagnostic.$tool" "$D/$tool"
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {join} from 'node:path';
+          import {compareMediaCode} from './scripts/macos/verify-upgrade-media.mjs';
+          const temp=process.env.RUNNER_TEMP;
+          const raw=name=>join('.cache/media-tools/darwin-arm64',name);
+          const signed=name=>join(temp,'linker-controls',name);
+          for(const tool of ['ffmpeg','ffprobe']) await compareMediaCode(raw(tool),signed(tool),temp);
+          await assert.rejects(compareMediaCode(raw('ffprobe'),signed('ffmpeg'),temp), /Executable media bytes differ/);
+          console.log('Actual build and re-signed copies both matched; swapped tools rejected');
+          JS
