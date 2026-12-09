@@ -343,3 +343,33 @@ it.each<{ ids: string[] }>([
     f.unmount();
   },
 );
+
+it('sends only matching instances from the active Find document in the requested order', () => {
+  const f = make();
+  const one = {
+    id: 'one',
+    actionName: 'Lineout',
+    startTime: 1,
+    endTime: 2,
+    memo: '',
+  };
+  const two = { ...one, id: 'two', startTime: 3, endTime: 4 };
+  f.rerender({ ...f.params, timeline: [one, two] });
+  act(() =>
+    bus.receive({
+      type: 'add-to-playlist',
+      documentId: '00000000-0000-4000-8000-000000000002:1',
+      ids: ['one'],
+    }),
+  );
+  expect(f.params.onAddToPlaylist).not.toHaveBeenCalled();
+  act(() =>
+    bus.receive({
+      type: 'add-to-playlist',
+      documentId: f.params.getDocumentId(),
+      ids: ['two', 'removed', 'one'],
+    }),
+  );
+  expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one]);
+  f.unmount();
+});

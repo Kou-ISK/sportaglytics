@@ -543,6 +543,59 @@ try {
     playlist.waitForEvent('close', { timeout: 5000 }),
     (await app.browserWindow(playlist)).evaluate((window) => window.destroy()),
   ]);
+  const findPlaylist = path.join(work, 'Find matches.stpl');
+  const findDocument = path.join(findPlaylist, 'playlist.json');
+  await fs.mkdir(findPlaylist);
+  await fs.writeFile(
+    findDocument,
+    JSON.stringify({
+      id: 'find-all',
+      name: 'Find matches',
+      type: 'reference',
+      rows: [],
+      items: [],
+      schemaVersion: 2,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await main.evaluate(
+    (file) => window.electronAPI.playlist.loadPlaylistFile(file),
+    findPlaylist,
+  );
+  const matchesPlaylist = await route('#/playlist');
+  await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
+  await search.fill('継続');
+  await timeline.getByText('120 / 240 件').waitFor();
+  await timeline.getByRole('button', { name: '次の40件' }).click();
+  await clickReviewAction(timeline, '検索結果をプレイリストに追加（120件）');
+  await matchesPlaylist.waitForFunction(
+    () =>
+      document.querySelectorAll('[data-testid^="organizer-clip-"]').length ===
+      120,
+  );
+  await matchesPlaylist.keyboard.press(primaryModifier + '+s');
+  let delivered = [];
+  for (let i = 0; i < 80; i++) {
+    delivered = JSON.parse(await fs.readFile(findDocument, 'utf8')).items;
+    if (delivered.length === 120) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const expectedFind = editedDocument.instances.filter((item) =>
+    item.labels?.some((label) => label.name === '継続'),
+  );
+  const byId = (a, b) => a[0].localeCompare(b[0]);
+  assert.deepEqual(
+    delivered.map((x) => [x.timelineItemId, x.startTime, x.endTime]).sort(byId),
+    expectedFind.map((x) => [x.id, x.startTime, x.endTime]).sort(byId),
+  );
+  await Promise.all([
+    matchesPlaylist.waitForEvent('close'),
+    (await app.browserWindow(matchesPlaylist)).evaluate((win) => win.destroy()),
+  ]);
+  console.log(
+    'Find: all 120 matching scene IDs and ranges saved from the second results page',
+  );
   await verifySavedPlaylistLoadDelivery(
     app,
     main,

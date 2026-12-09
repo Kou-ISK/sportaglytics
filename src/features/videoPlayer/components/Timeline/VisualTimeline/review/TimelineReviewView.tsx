@@ -17,6 +17,7 @@ export interface TimelineReviewViewProps {
   onCloseActions: () => void;
   onRevealInTimeline?: (id: string) => void;
   totalCount: number;
+  allMatches: TimelineData[];
   matchCount: number;
   results: TimelineData[];
   selectedItem: TimelineData | null;
