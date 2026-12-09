@@ -1,3 +1,4 @@
+import type { CopiedRecordingKey } from './nativeShortcut';
 import type { NativeButtonOrigin, NativeDraft } from './nativeDraft';
 
 export interface ActionGroup {
@@ -21,6 +22,8 @@ export interface HotkeyConfig {
 }
 
 export interface CodeWindowButton {
+  /** Only in the focused Code Window, with matching character and physical key. */
+  copiedRecordingKey?: CopiedRecordingKey;
   id: string;
   type: 'action' | 'label' | 'native';
   nativeOrigin?: NativeButtonOrigin;

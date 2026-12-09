@@ -19,6 +19,7 @@ import {
   subscribeCodingPanelWindowSync,
 } from '../components/Controls/gateways/codingPanelWindowGateway';
 import type { TeamContext } from '../../../utils/teamPlaceholder';
+import { useCopiedRecordingKeys } from './useCopiedRecordingKeys';
 import { useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
 import {
@@ -142,6 +143,14 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     windowMode === 'edit' ? [] : (payload?.hotkeys ?? []),
     hotkeyHandlers,
     hotkeyKeyUpHandlers,
+  );
+
+  useCopiedRecordingKeys(
+    windowMode !== 'edit' && payload?.documentEditable && payload.customLayout?.nativeDraft
+      ? payload.customLayout.buttons : undefined,
+    payload?.hotkeys,
+    handleCustomButtonClick,
+    windowMode === 'label',
   );
 
   const handleModeChange = useCallback(

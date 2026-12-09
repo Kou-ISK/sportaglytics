@@ -26,9 +26,9 @@ export const useButtonPropertiesEditorController = ({
 
   useEffect(() => {
     setLocalColor(button?.color || '');
-    setCapturedHotkey(button?.hotkey || '');
+    setCapturedHotkey(button?.hotkey || button?.copiedRecordingKey || '');
     setIsCapturingHotkey(false);
-  }, [button?.id, button?.color, button?.hotkey]);
+  }, [button?.id, button?.color, button?.hotkey, button?.copiedRecordingKey]);
 
   useEffect(() => {
     if (!isCapturingHotkey) {
@@ -41,7 +41,7 @@ export const useButtonPropertiesEditorController = ({
 
       if (event.key === 'Escape') {
         setIsCapturingHotkey(false);
-        setCapturedHotkey(button?.hotkey || '');
+        setCapturedHotkey(button?.hotkey || button?.copiedRecordingKey || '');
         return;
       }
 
@@ -54,7 +54,7 @@ export const useButtonPropertiesEditorController = ({
       setIsCapturingHotkey(false);
 
       if (button) {
-        onUpdate({ ...button, hotkey: keyCombo });
+        onUpdate({ ...button, copiedRecordingKey: undefined, hotkey: keyCombo });
       }
     };
 
@@ -76,6 +76,10 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
+      if (field === 'hotkey' && !value) {
+        onUpdate({ ...button, hotkey: undefined, copiedRecordingKey: undefined, showHotkey: false });
+        return;
+      }
       onUpdate({ ...button, [field]: value });
     },
     [button, onUpdate],

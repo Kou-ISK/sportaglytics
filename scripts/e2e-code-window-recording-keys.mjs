@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function assignRecordingKeys(code, inspector) {
+export async function assignRecordingKeys(code, inspector, { letter = 'c', current = '未設定' } = {}) {
   const localButtons = code.locator(
     '[data-code-window-button]:not([data-code-window-button^="native-ref-"])',
   );
@@ -8,16 +8,16 @@ export async function assignRecordingKeys(code, inspector) {
     await button.dblclick();
     await inspector.getByRole('tab', { name: '基本', exact: true }).click();
     const capture = inspector.getByRole('button', { name: 'ホットキーを設定' });
-    await capture.getByText('未設定', { exact: true }).waitFor();
+    await capture.getByText(current === '未設定' ? current : /C$/).waitFor();
     await capture.focus();
     await capture.press('Enter');
     await capture.getByText('キーを押してください...', { exact: true }).waitFor();
     await code.keyboard.press(key);
-    await capture.getByText(/C/).waitFor();
+    await capture.getByText(new RegExp(letter.toUpperCase())).waitFor();
     await inspector.getByRole('button', { name: '閉じる' }).click();
   };
-  await assignKey(localButtons.nth(0), 'c');
-  await assignKey(localButtons.nth(1), 'Shift+C');
+  await assignKey(localButtons.nth(0), letter);
+  await assignKey(localButtons.nth(1), 'Shift+' + letter.toUpperCase());
 }
 
 export async function verifySelectedLabelShortcut({
@@ -33,7 +33,7 @@ export async function verifySelectedLabelShortcut({
   assert.ok(selected);
   await timeline.getByTestId('timeline-instance-' + selected.id).click();
   await code.getByRole('button', { name: 'ラベル', exact: true }).click();
-  await code.keyboard.press('Shift+C');
+  await code.keyboard.press('Shift+V');
   await until(
     async () =>
       (await readTimeline())?.instances
@@ -68,4 +68,27 @@ export async function verifySelectedLabelShortcut({
     }
   }
   return afterLabel;
+}
+
+export async function verifyColdImportedLabel({
+  desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline,
+}) {
+  await desktop.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+  }, editedPath);
+  const coldWindow = desktop.waitForEvent('window', { timeout: 15000 });
+  await open();
+  const coldCode = await coldWindow;
+  const coldTarget = afterLabel.instances.find(i => i.actionName === 'Edited anchor Scrum');
+  await reopenedMatch.getByTestId('timeline-instance-' + coldTarget.id).click();
+  await coldCode.getByRole('button', { name: 'ラベル', exact: true }).click();
+  await coldCode.keyboard.press('Shift+C');
+  await until(async () => (await readTimeline())?.instances.find(i => i.id === coldTarget.id)?.labels.some(l => l.group === 'Set Piece' && l.name === 'Away Club Throw'), 'inherited label from cold-opened Code Window');
+  const updated = await readTimeline();
+  assert.deepEqual(updated.rows, afterLabel.rows);
+  const changed = updated.instances.find(scene => scene.id === coldTarget.id);
+  assert.deepEqual({ ...changed, labels: coldTarget.labels }, coldTarget);
+  assert.deepEqual(changed.labels.slice(0, -1), coldTarget.labels);
+  assert.deepEqual([changed.labels.at(-1).group, changed.labels.at(-1).name], ['Set Piece', 'Away Club Throw']);
+  assert.deepEqual(updated.instances.map(scene => scene.id === coldTarget.id ? coldTarget : scene), afterLabel.instances);
 }

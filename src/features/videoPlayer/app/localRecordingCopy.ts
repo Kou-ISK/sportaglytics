@@ -1,3 +1,4 @@
+import { recordingKeyForShortcut } from '../../../types/settings/nativeShortcut';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -13,6 +14,7 @@ type Preview =
       layout: CodeWindowLayout;
       recordingName: string;
       labelValue?: string;
+      copiedRecordingKey?: CodeWindowButton['copiedRecordingKey'];
     }
   | { ok: false; reason: string };
 
@@ -50,7 +52,13 @@ export function previewLocalRecordingCopy(
     )
   )
     return { ok: false, reason: 'キャンバスの範囲内に追加できません。' };
+  const sameRole =
+    source.nativeOrigin.role === (target === 'action' ? 'code' : 'label');
+  const copiedRecordingKey = sameRole
+    ? recordingKeyForShortcut(source.nativeOrigin.shortcut)
+    : undefined;
   const button: CodeWindowButton = {
+    ...(copiedRecordingKey ? { copiedRecordingKey } : {}),
     id: newId,
     type: target,
     name: target === 'label' ? (sourceGroup ?? '') : source.name,
@@ -80,6 +88,7 @@ export function previewLocalRecordingCopy(
     ok: true,
     layout: next,
     recordingName: projected.name,
+    copiedRecordingKey,
     ...(target === 'label' ? { labelValue: projected.labelValue } : {}),
   };
 }
