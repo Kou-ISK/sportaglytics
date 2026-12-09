@@ -786,6 +786,8 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(step(sequence[0]), /node scripts\/macos\/release-guard.mjs/);
   assert.match(step(sequence[3]), /RELEASE_CAPTURE_INPUTS: reuse/);
   assert.match(step(sequence[4]), /isolated-upgrade\.sh 3>&1/);
+  assert.match(step(sequence[4]), /id: upgrade/);
+  assert.match(step(sequence[5]), /steps.upgrade.outcome == 'success' \|\| steps.upgrade.outcome == 'failure'/);
   assert.match(step(sequence[5]), /cmp -s/);
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });

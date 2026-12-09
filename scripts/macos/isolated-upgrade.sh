@@ -13,9 +13,11 @@ check() {
   printf 'PASS %s\n' "$phase" >&3
 }
 old=SporTagLytics-0.27.0-arm64.dmg
+printf 'START baseline-download-and-hash\n' >&3
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   "https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/$old" -o "$D/$old"
 printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/$old" | shasum -a 256 -c -
+printf 'PASS baseline-download-and-hash\nSTART candidate-image-identity\n' >&3
 # Verify the exact image that passed the signed E2E, before copying its app.
 node --input-type=module <<'JS'
 import { readFile } from 'node:fs/promises';
@@ -26,6 +28,7 @@ validateSignedDmgReport(JSON.parse(await readFile('dist/mac-verification/final-a
   version, head: process.env.EXPECTED_SHA, sha256: await sha256(`dist/SporTagLytics-${version}-arm64.dmg`)
 });
 JS
+printf 'PASS candidate-image-identity\n' >&3
 stage() {
   local image="$1" destination="$2" version="$3"
   local app="$destination/SporTagLytics.app"
@@ -42,7 +45,7 @@ stage() {
 check baseline-stage stage "$D/$old" "$D/installed" 0.27.0
 check replacement-stage stage "dist/SporTagLytics-$RELEASE_VERSION-arm64.dmg" "$D/replacement" "$RELEASE_VERSION"
 check verified-media node scripts/macos/verify-upgrade-media.mjs
-check isolated-document-upgrade node scripts/e2e-synthetic-first-run.mjs --release-upgrade
+check isolated-document-upgrade node scripts/e2e-synthetic-first-run.mjs --release-upgrade --report-upgrade-phases
 # Check #435 on the installed signed replacement as well as in ordinary Mac CI.
 export E2E_APP_PATH="$D/installed/SporTagLytics.app/Contents/MacOS/SporTagLytics"
 check first-paint node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint

@@ -205,11 +205,13 @@ jobs:
         run: node scripts/macos/signed-dmg-e2e.mjs > "$RUNNER_TEMP/signed-suite.log" 2>&1
 
       - name: Upgrade from the pinned public 0.27.0 image on the same runner
+        id: upgrade
         timeout-minutes: 12
         run: |
           bash scripts/macos/isolated-upgrade.sh 3>&1 > "$RUNNER_TEMP/upgrade.log" 2>&1
 
       - name: Verify Finder defaults after the isolated upgrade
+        if: "!cancelled() && (steps.upgrade.outcome == 'success' || steps.upgrade.outcome == 'failure')"
         run: |
           swift scripts/macos/finder-defaults.swift "$RUNNER_TEMP/Finder.SCVideo" "$RUNNER_TEMP/Finder.CWcode2SC" > "$RUNNER_TEMP/finder-after"
           cmp -s "$RUNNER_TEMP/finder-before" "$RUNNER_TEMP/finder-after"

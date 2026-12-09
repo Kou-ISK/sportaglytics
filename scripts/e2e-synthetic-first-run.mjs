@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { writeSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +10,11 @@ import { primaryModifier } from './e2e-platform.mjs';
 import { ffprobePath } from './media-tool-paths.mjs';
 
 const upgrade = process.argv.includes('--release-upgrade');
+// FD 3 carries only these call sites' fixed labels. Normal E2E keeps its original output.
+const reportUpgradePhase = (label) => {
+  if (upgrade && process.argv.includes('--report-upgrade-phases'))
+    writeSync(3, 'START ' + label + '\n');
+};
 let installDir;
 let expectedVersion;
 if (upgrade) {
@@ -165,6 +171,7 @@ const closeAfterSave = async () => {
   await app.close().catch(() => {});
 };
 try {
+  reportUpgradePhase('baseline-open-and-play');
   app = await launch();
   const firstOpen = await openSample(true);
   const { main } = firstOpen;
@@ -209,6 +216,7 @@ try {
   console.log(
     'Instance and row double-click play bounded review without opening the edit dialog',
   );
+  reportUpgradePhase('baseline-edit-and-save');
   await timeline.getByTestId('timeline-instance-synthetic-first-tag').click();
   await timeline.keyboard.press(`${primaryModifier}+c`);
   await timeline
@@ -245,11 +253,13 @@ try {
   assert.equal(saved.instances.length, 2);
   await closeAfterSave();
   if (upgrade) {
+    reportUpgradePhase('backup-and-replace-application');
     await fs.cp(packagePath, path.join(work, 'pre-upgrade.stpkg'), { recursive: true });
     await fs.rename(path.join(installDir, 'installed/SporTagLytics.app'), path.join(installDir, 'previous.app'));
     await fs.rename(path.join(installDir, 'replacement/SporTagLytics.app'), path.join(installDir, 'installed/SporTagLytics.app'));
     expectedVersion = process.env.RELEASE_VERSION;
   }
+  reportUpgradePhase('candidate-reopen-baseline-document');
   phase = 'reopen';
   app = await launch();
   ({ timeline } = await openSample(false));
@@ -269,10 +279,12 @@ try {
     'はじめての練習',
   );
   if (upgrade) {
+    reportUpgradePhase('candidate-edit-and-save');
     await timeline.getByRole('dialog').getByRole('textbox', { name: 'ノート', exact: true }).fill('更新後の再保存');
     await timeline.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();
     const updated = await waitForSaved(doc => doc.instances.some(item => item.id === copy.id && item.memo === '更新後の再保存'));
     await closeAfterSave();
+    reportUpgradePhase('candidate-cold-reopen-and-check-backup');
     app = await launch();
     ({ timeline } = await openSample(false));
     await timeline.getByTestId(`timeline-instance-${copy.id}`).waitFor();
@@ -284,6 +296,7 @@ try {
     .click();
   }
   await timeline.getByTestId(`timeline-instance-${copy.id}`).click();
+  reportUpgradePhase('candidate-export-mp4');
   const owner = await (
     await app.browserWindow(timeline)
   ).evaluate((window) => window.id);
@@ -322,6 +335,7 @@ try {
   await progress
     .getByText('書き出し完了', { exact: true })
     .waitFor({ timeout: 60000 });
+  reportUpgradePhase('candidate-verify-exported-mp4');
   const videos = (await fs.readdir(output)).filter((name) =>
     name.endsWith('.mp4'),
   );
