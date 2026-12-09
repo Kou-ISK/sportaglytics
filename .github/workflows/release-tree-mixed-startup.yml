@@ -1,0 +1,54 @@
+name: Validate measured startup on the proposed release tree
+on:
+  push:
+    branches: [test/release-tree-mixed-startup]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin both product trees and observer
+        run: |
+          test "$(git rev-parse HEAD^)" = 19e65e1fece99933fe611aaaeced5c2cea14b2b0
+          git merge-base --is-ancestor e7a7bf792a0c8c88fcf9853937c001cc047bf116 HEAD^
+          diff -u <(printf '%s\n' .github/workflows/release-tree-mixed-startup.yml scripts/observe-local-startup.mjs scripts/observe-pair-clocks.mjs) <(git diff --name-only HEAD^ HEAD)
+          cp scripts/observe-pair-clocks.mjs "$RUNNER_TEMP/pair.mjs"
+          cp scripts/observe-local-startup.mjs "$RUNNER_TEMP/observe.mjs"
+          git checkout --detach e7a7bf792a0c8c88fcf9853937c001cc047bf116
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Prepare the verified common media tools and baseline
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Observe known late start before the fix
+        run: node "$RUNNER_TEMP/observe.mjs" before
+      - name: Build the reviewed product change
+        if: "!cancelled()"
+        run: |
+          git checkout --detach 19e65e1fece99933fe611aaaeced5c2cea14b2b0
+          test "$(git rev-parse HEAD^{tree})" = 058cdc6076c56c3f3a71bd936f46d09350474793
+          pnpm run e2e:prepare
+          test -s build/electron/src/main.js
+      - name: Require measured-skew acceptance on the fixed product
+        if: "!cancelled()"
+        run: node "$RUNNER_TEMP/observe.mjs" after
+      - name: Require the unmodified mixed-delay regression
+        timeout-minutes: 4
+        if: "!cancelled()"
+        run: node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
+      - name: Verify ordinary reanalysis and observe both media clocks
+        if: "!cancelled()"
+        timeout-minutes: 4
+        run: node "$RUNNER_TEMP/pair.mjs"
