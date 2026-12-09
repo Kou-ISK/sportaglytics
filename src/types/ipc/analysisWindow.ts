@@ -63,8 +63,12 @@ export interface IAnalysisWindowAPI {
   onDashboardExternalOpen: (callback: (filePath: string) => void) => () => void;
 }
 
+export const MAX_ANALYSIS_REVIEW_IDS = 20_000;
+
 export const isAnalysisReviewIds = (value: unknown): value is string[] =>
-  isStringArray(value) && value.length > 0 && value.length <= 20000;
+  isStringArray(value) &&
+  value.length > 0 &&
+  value.length <= MAX_ANALYSIS_REVIEW_IDS;
 
 export const isAnalysisView = (value: unknown): value is AnalysisView => {
   return typeof value === 'string' && ANALYSIS_VIEWS.has(value as AnalysisView);

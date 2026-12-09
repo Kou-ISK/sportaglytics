@@ -10,6 +10,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { TimelineData } from '../../../../../../types/timeline/core';
+import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../../types/ipc/analysisWindow';
 import type { PlaylistItem } from '../../../../../../types/playlist/core';
 import { getLabelsFromTimelineData } from '../../../../../../utils/labelExtractors';
 import { buildAnalysisPlaylistItems } from '../utils/analysisPlaylistItems';
@@ -134,9 +135,17 @@ export function LabelRateReport({
           ? `成功率 ${new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 1 }).format(matches.length / population.length)}（${matches.length} / ${population.length}場面）`
           : '集計する行と成功条件を選んでください。'}
       </Typography>
+      {matches.length > MAX_ANALYSIS_REVIEW_IDS && (
+        <Alert severity="info">
+          一度に再生できるのは {MAX_ANALYSIS_REVIEW_IDS.toLocaleString('ja-JP')}{' '}
+          場面までです。成功条件を追加して絞り込んでください。
+        </Alert>
+      )}
       <Stack direction="row" spacing={1}>
         <Button
-          disabled={!available || !onReview}
+          disabled={
+            !available || !onReview || matches.length > MAX_ANALYSIS_REVIEW_IDS
+          }
           onClick={() => onReview?.(matches)}
         >
           該当クリップを再生
