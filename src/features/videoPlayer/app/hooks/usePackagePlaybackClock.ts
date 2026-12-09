@@ -23,6 +23,7 @@ import {
   isPackageMediaBuffering,
   measureDecodedProgress,
   localAnglesReadyAtHold,
+  runningLocalPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
@@ -110,7 +111,7 @@ export const usePackagePlaybackClock = ({
   media.current = { mediaAngles, syncData };
   const clock = useRef(currentTime);
   const seekRevision = useRef(0);
-  const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
+  const lastRunningFrame = useRef<{ at: number; rate: number; decoded: boolean } | null>(null);
   const confirmPlaybackHold = useCallback(() => {
     if (
       getNativePlayback() ||
@@ -166,8 +167,10 @@ export const usePackagePlaybackClock = ({
     // same running interval as advance(), bounded by this file's placement.
     const elapsed =
       (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
-    return clock.current + elapsed < active.globalEnd
-      ? { committed: active.sourceTime, projected: active.sourceTime + elapsed }
+    const primaryTime = frame.decoded ? runningLocalPrimaryTime(angles, sync, clock.current) : undefined;
+    const projected = primaryTime ?? clock.current + elapsed;
+    return projected < active.globalEnd
+      ? { committed: active.sourceTime, projected: projected + active.sourceTimeOffset }
       : undefined;
   }, []);
 
@@ -284,6 +287,12 @@ export const usePackagePlaybackClock = ({
       // free to start, without moving the common clock ahead of both decoders.
       const waitingForStart = startupProgress === 0;
       if (!waitingForStart) firstFrameAt = undefined;
+      // Elapsed wall time is not decoded media. Once started, keep the package
+      // aligned with its running local master without seeking that master.
+      const decoded = previous !== undefined && !buffering && !waitingForStart &&
+        bounds.current.livePlaybackEnd === undefined && startedAtRevision === seekRevision.current
+        ? runningLocalPrimaryTime(media.current.mediaAngles, media.current.syncData, clock.current)
+        : undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
@@ -296,7 +305,7 @@ export const usePackagePlaybackClock = ({
             )
           : buffering || waitingForStart
             ? 0
-            : Math.max(elapsed, startupProgress ?? 0);
+            : decoded !== undefined ? Math.max(0, decoded - clock.current) : Math.max(elapsed, startupProgress ?? 0);
       if ((previous !== undefined && !buffering) || progress > 0) {
         const { livePlaybackEnd, timelineEnd, durationsKnown } = bounds.current;
         const next = Math.min(86400, clock.current + progress);
@@ -319,7 +328,7 @@ export const usePackagePlaybackClock = ({
         !buffering &&
         !waitingForStart &&
         (previous !== undefined || (startupProgress ?? 0) > 0)
-          ? { at: timestamp, rate: videoPlayBackRate }
+          ? { at: timestamp, rate: videoPlayBackRate, decoded: decoded !== undefined }
           : null;
       previous = buffering || waitingForStart ? undefined : timestamp;
       frame = requestAnimationFrame(advance);
