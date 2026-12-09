@@ -37,3 +37,8 @@ for tool in ffmpeg ffprobe; do
   cmp ".cache/media-tools/darwin-arm64/$tool" "$D/replacement/SporTagLytics.app/Contents/Resources/media-tools/$tool"
 done
 node scripts/e2e-synthetic-first-run.mjs --release-upgrade
+# Check #435 on the installed signed replacement as well as in ordinary Mac CI.
+export E2E_APP_PATH="$D/installed/SporTagLytics.app/Contents/MacOS/SporTagLytics"
+node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
+node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
+node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
