@@ -704,3 +704,13 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 - [FreeCanvasEditor.tsx](../src/features/settings/components/CodeWindowSettings/FreeCanvasEditor.tsx): エディタ実装
 
 編集キャンバスで選択したボタン／リンクの Delete・Backspace は、プロパティのダイアログ、メニュー、入力や変換中には適用しません。
+
+### 純正ショートカットの保存フィールドをローカルで比較する
+
+Hudl 上で架空のボタンに一意な ID `A` を付け、新規テンプレートを未割当・同じ状態で再保存・キーを割当・修飾キーを追加・割当を解除の順で別名保存します。Hudl のバージョンと各状態で表示されたキーを記録します。次のコマンドを Mac 上で、対照として未変更の再保存にも実行します。
+
+```sh
+python3 scripts/inspect-sportscode-window.py unset.CWcode2SC --compare-with assigned.CWcode2SC --button-id A
+```
+
+比較結果は指定ボタンの追加・削除・変更・比較できなかったフィールド名です。値、ボタン名、スクリプト、ハッシュは出力しません。保存ごとのオブジェクト番号の変化は同じ値として扱います。対照でも変わるフィールドを除き、解除と複数のキーで変化が再現するか照合します。ウィンドウ側の共有マッピング、循環参照、未確認のキーコードはこの比較だけでは特定できません。実行は読み取り専用です。
