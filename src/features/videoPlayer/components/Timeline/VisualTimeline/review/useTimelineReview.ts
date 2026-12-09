@@ -99,6 +99,7 @@ export const useTimelineReview = (
     },
     selectedItem,
     totalCount: timeline.length,
+    allMatches: matches,
     matchCount: matches.length,
     results: matches.slice(
       currentPage * PAGE_SIZE,
