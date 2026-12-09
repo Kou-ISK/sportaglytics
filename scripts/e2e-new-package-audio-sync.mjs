@@ -424,6 +424,10 @@ let app;
 try {
   await createMedia();
   app = await electron.launch(getElectronLaunchOptions(profile));
+  if (process.argv.includes("--clock-probe")) {
+    const { measureStandaloneClocks } = await import('./diagnose-synthetic-clock.mjs');
+    await measureStandaloneClocks(app, root);
+  }
   let page = await mainPage(app);
   await page.evaluate(() =>
     localStorage.setItem("sportaglytics-onboarding-completed", "true"),
@@ -518,6 +522,8 @@ try {
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
+  if (process.argv.includes("--secondary-no-pitch"))
+    await page.locator("#video_1 video").evaluate(v => { v.preservesPitch = false; });
   const reopened = await analyze(app, page);
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
   await page.waitForFunction(start => {
