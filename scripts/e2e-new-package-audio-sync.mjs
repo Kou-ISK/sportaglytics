@@ -335,7 +335,17 @@ async function verifyPlayers(page, globalTime) {
     },
     { delay, globalTime },
     { timeout: 30000 },
-  );
+  ).catch(async (cause) => {
+    const observation = await page.evaluate(() => ({
+      videos: [...document.querySelectorAll("#video_0 video, #video_1 video")].map(v => ({
+        time: v.currentTime, duration: v.duration, paused: v.paused,
+        ended: v.ended, seeking: v.seeking, readyState: v.readyState,
+      })),
+      trace: window.__syncTimingTrace,
+    }));
+    throw new Error("Angles did not reach their expected placement: " +
+      JSON.stringify(observation), { cause });
+  });
 }
 
 async function analyze(app, page) {
@@ -428,7 +438,10 @@ try {
       const cancel = window.cancelAnimationFrame.bind(window);
       const pending = new Map();
       let next = -1;
+      let deferred = true;
       window.requestAnimationFrame = (callback) => {
+        // A consumer may hold this function beyond the first delayed paint.
+        if (!deferred) return request(callback);
         const id = next--;
         pending.set(id, callback);
         return id;
@@ -437,6 +450,7 @@ try {
         if (!pending.delete(id)) cancel(id);
       };
       setTimeout(() => request((timestamp) => {
+        deferred = false;
         window.requestAnimationFrame = request;
         try {
           for (const [id, callback] of pending) {
