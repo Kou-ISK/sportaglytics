@@ -26,13 +26,18 @@ export const ButtonHotkeyField = ({
         color="text.secondary"
         sx={{ display: 'block', mb: 1 }}
       >
-        ボタンを起動するショートカットキー（Shift+キーで2チーム目）
+        C と Shift+C のように、ボタンごとに異なるキーの組み合わせを設定できます。
       </Typography>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         <Box
+          component="button"
+          type="button"
+          aria-label="ホットキーを設定"
           onClick={() => setIsCapturingHotkey(true)}
           sx={{
             flex: 1,
+            color: 'inherit',
+            textAlign: 'left',
             p: 1.5,
             border: '1px solid',
             borderColor: isCapturingHotkey ? 'primary.main' : 'divider',
@@ -52,6 +57,7 @@ export const ButtonHotkeyField = ({
             color={isCapturingHotkey ? 'primary' : 'action'}
           />
           <Typography
+            component="span"
             variant="body2"
             color={
               isCapturingHotkey
