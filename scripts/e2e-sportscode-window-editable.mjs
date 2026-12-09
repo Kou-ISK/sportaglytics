@@ -199,6 +199,8 @@ try {
     });
   };
   await assertAppearance(code);
+  await bottom.waitFor({ state: 'visible' });
+  assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
   const assertArchivedArrow = async (page) => {
     const arrow = page.locator('path[data-native-link-from="3"][data-native-link-to="4"]');
     await arrow.waitFor({ state: 'attached' });
@@ -207,8 +209,6 @@ try {
     assert.equal(await arrow.evaluate((path) => getComputedStyle(path).pointerEvents), 'none');
   };
   await assertArchivedArrow(code);
-  await bottom.waitFor({ state: 'visible' });
-  assert.deepEqual(await bottom.boundingBox(), await top.boundingBox());
   assert.equal(
     await bottom.evaluate((el) => {
       const r = el.getBoundingClientRect();
