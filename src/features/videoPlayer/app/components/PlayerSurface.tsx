@@ -116,25 +116,25 @@ export const PlayerSurface: React.FC<PlayerSurfaceProps> = ({
           }}
         >
           <ConfirmPackageHold.Provider value={confirmPlaybackHold}>
-          <RunningPackageTime.Provider value={readRunningTime}>
-            <VideoPlayer
-              holdPlayback={holdPlayback}
-              maskedScrubAngles={maskedScrubAngles}
-              captureActive={livePlaybackEnd !== undefined}
-              key={videoList.join('|')}
-              videoList={videoList}
-              isVideoPlaying={isVideoPlaying}
-              videoPlayBackRate={videoPlayBackRate}
-              setMaxSec={setMaxSec}
-              syncData={syncData}
-              syncMode={syncMode}
-              currentTime={playbackTime}
-              mediaAngles={mediaAngles}
-              setMediaAngles={setMediaAngles}
-              forceUpdateKey={playerForceUpdateKey}
-              viewMode={viewMode}
-            />
-          </RunningPackageTime.Provider>
+            <RunningPackageTime.Provider value={readRunningTime}>
+              <VideoPlayer
+                holdPlayback={holdPlayback}
+                maskedScrubAngles={maskedScrubAngles}
+                captureActive={livePlaybackEnd !== undefined}
+                key={videoList.join('|')}
+                videoList={videoList}
+                isVideoPlaying={isVideoPlaying}
+                videoPlayBackRate={videoPlayBackRate}
+                setMaxSec={setMaxSec}
+                syncData={syncData}
+                syncMode={syncMode}
+                currentTime={playbackTime}
+                mediaAngles={mediaAngles}
+                setMediaAngles={setMediaAngles}
+                forceUpdateKey={playerForceUpdateKey}
+                viewMode={viewMode}
+              />
+            </RunningPackageTime.Provider>
           </ConfirmPackageHold.Provider>
         </Box>
 

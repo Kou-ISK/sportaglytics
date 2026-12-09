@@ -112,8 +112,15 @@ export const usePackagePlaybackClock = ({
   const seekRevision = useRef(0);
   const lastRunningFrame = useRef<{ at: number; rate: number } | null>(null);
   const confirmPlaybackHold = useCallback(() => {
-    if (getNativePlayback() || bounds.current.livePlaybackEnd !== undefined ||
-        !localAnglesReadyAtHold(media.current.mediaAngles, media.current.syncData, clock.current))
+    if (
+      getNativePlayback() ||
+      bounds.current.livePlaybackEnd !== undefined ||
+      !localAnglesReadyAtHold(
+        media.current.mediaAngles,
+        media.current.syncData,
+        clock.current,
+      )
+    )
       return true;
     // A new real stall must notify the transports even if it occurs before
     // the next animation frame observes this recovery.
