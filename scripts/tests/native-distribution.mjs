@@ -30,3 +30,26 @@ test('rejects unlisted resources and arm64 helpers in the Intel package', () => 
   assert.throws(() => verifyNativeResourceSet(complete, 'x64'), /resource set/);
   assert.doesNotThrow(() => verifyNativeResourceSet([], 'x64'));
 });
+
+test('native package does not claim Sportscode extensions in Launch Services', async () => {
+  const config = JSON.parse(
+    await readFile(new URL('../../electron-builder.json', import.meta.url), 'utf8'),
+  );
+  const info = config.mac.extendInfo;
+  const extensions = [
+    ...info.CFBundleDocumentTypes.flatMap(
+      (type) => type.CFBundleTypeExtensions ?? [],
+    ),
+    ...[
+      ...(info.UTExportedTypeDeclarations ?? []),
+      ...(info.UTImportedTypeDeclarations ?? []),
+    ].flatMap(
+      (type) => type.UTTypeTagSpecification?.['public.filename-extension'] ?? [],
+    ),
+  ].map((extension) => extension.toLowerCase());
+  assert.ok(!extensions.includes('scvideo'));
+  assert.ok(!extensions.includes('cwcode2sc'));
+  for (const extension of ['stpkg', 'stpl', 'stcw', 'stad']) {
+    assert.ok(extensions.includes(extension));
+  }
+});
