@@ -579,6 +579,7 @@ try {
   );
   const matchesPlaylist = await route('#/playlist');
   await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
+  await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
   await search.fill('継続');
   await timeline.getByText('120 / 240 件').waitFor();
   await timeline.getByRole('button', { name: '次の40件' }).click();
@@ -588,7 +589,18 @@ try {
       document.querySelectorAll('[data-testid^="organizer-clip-"]').length ===
       120,
   );
-  await matchesPlaylist.keyboard.press(primaryModifier + '+s');
+  // The preceding Find action belongs to Timeline. A user's save shortcut
+  // must reach the loaded destination playlist after it becomes the key window.
+  const savedWindow = await app.browserWindow(matchesPlaylist);
+  try {
+    console.log('Find destination focused before save:', await savedWindow.evaluate(win => win.isFocused()));
+    await savedWindow.evaluate(win => win.focus());
+    await matchesPlaylist.waitForFunction(() => document.hasFocus());
+    assert.equal(await savedWindow.evaluate(win => win.isFocused()), true);
+    await matchesPlaylist.keyboard.press(primaryModifier + '+s');
+  } finally {
+    await savedWindow.dispose();
+  }
   let delivered = [];
   for (let i = 0; i < 80; i++) {
     delivered = JSON.parse(await fs.readFile(findDocument, 'utf8')).items;
