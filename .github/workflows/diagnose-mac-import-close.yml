@@ -1,0 +1,75 @@
+name: Diagnose fixed Mac import transitions (no distribution)
+on:
+  push:
+    branches: [test/diagnose-mac-import-close]
+permissions:
+  contents: read
+jobs:
+  close:
+    name: Trace synthetic import and check remaining compatibility
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify reviewed base and diagnostic-only changes
+        run: |
+          test "$(git rev-parse HEAD^)" = d8902a6748b290344921e3123f74d9e84458fbe6
+          diff -u <(printf '%s\n' .github/workflows/diagnose-mac-import-close.yml scripts/e2e-sportscode-import.mjs) <(git diff --name-only HEAD^ HEAD)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - name: Verify held publication contract before media build
+        run: pnpm exec vitest run electron/src/testing/nativeFixtureCompilation.test.ts electron/src/ipc/exportHeldPublish.test.ts
+      - name: Build verified host media tools
+        run: pnpm run media:build
+      - name: Build application and preload
+        run: |
+          pnpm run e2e:prepare
+          test ! -e build/electron/src/testing/nativeFixtureCompilation.js
+      - name: Build the same native playback helper as in the capture comparison
+        run: pnpm run native:build
+      - name: Verify Sportscode bundle import with synthetic media
+        timeout-minutes: 5
+        run: node scripts/e2e-sportscode-import.mjs
+      - name: Verify native Sportscode video import and original retention
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node scripts/e2e-sportscode-native-import.mjs
+      - name: Verify switching between retained Sportscode timelines
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-sportscode-native-import.mjs --retain-timelines
+      - name: Verify Code Window script references after copy and reopen
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-code-window-script-names.mjs
+      - name: Verify Code Window batch rename and file round trip
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-code-window-batch-rename.mjs
+      - name: Verify editable Sportscode copy and actual recording on macOS
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-sportscode-window-editable.mjs
+      - name: Verify timeline row and selection interactions
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-timeline-rows.mjs
+      - name: Verify audio reanalysis with delayed rendering and decoder startup
+        if: ${{ !cancelled() }}
+        run: |
+          node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
+          node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
+          node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
+      - name: Verify cross-clip ruler presentation on macOS
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm run native:build
+          node scripts/e2e-multi-clip-playback.mjs
+      - name: Verify Organizer presentation and MP4 contents on macOS
+        if: ${{ !cancelled() }}
+        run: |
+          node scripts/e2e-export-menu.mjs
+          node scripts/e2e-paint-export.mjs

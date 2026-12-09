@@ -543,9 +543,34 @@ try {
   console.log(
     'Sportscode TLCodes: rejected mismatched movie, copied exact rows/notes/times, reopened with decoded playback and unchanged originals',
   );
+  const watch = setInterval(() => {
+    const current = app;
+    if (!current) return;
+    console.log(
+      'Import trace: runner windows',
+      current.windows().map((page) => new URL(page.url()).hash || 'main'),
+    );
+    void current
+      .evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map((win) => ({
+          visible: win.isVisible(),
+          enabled: win.isEnabled(),
+          focused: win.isFocused(),
+          modal: win.isModal(),
+          documentEdited: win.isDocumentEdited(),
+        })),
+      )
+      .then((state) =>
+        console.log('Import trace: native windows', JSON.stringify(state)),
+      )
+      .catch(() => {});
+  }, 15000);
+  watch.unref();
+  console.log('Import trace: close TLCodes windows');
   await app.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) window.destroy();
   });
+  console.log('Import trace: quit TLCodes');
   await app.close();
   app = undefined;
   for (const missingMedia of [false, true]) {
@@ -581,11 +606,15 @@ try {
       },
     });
     await fs.writeFile(sourceFile, source);
+    console.log('Import trace:', name, 'launch import');
     app = await electron.launch(getElectronLaunchOptions(nativeProfile));
+    console.log('Import trace:', name, 'open main');
     const standaloneMain = await app.firstWindow();
     await standaloneMain.evaluate(() =>
       localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
     );
+    console.log('Import trace:', name, 'reload main');
+    standaloneMain.setDefaultTimeout(20000);
     await standaloneMain.reload();
     await app.evaluate(
       ({ dialog }, picks) => {
@@ -602,10 +631,12 @@ try {
       },
       [missingMedia ? bundle : sourceFile, matching, destination],
     );
+    console.log('Import trace:', name, 'open create dialog');
     await standaloneMain
       .getByRole('button', { name: 'Sportscodeデータから作成', exact: true })
       .click();
     const standaloneDialog = standaloneMain.getByRole('dialog');
+    console.log('Import trace:', name, 'select timeline or package');
     await standaloneDialog
       .getByRole('button', {
         name: missingMedia
@@ -613,19 +644,26 @@ try {
           : 'タイムラインファイルを選択',
       })
       .click();
+    console.log('Import trace:', name, 'wait for preview');
     await standaloneDialog.getByText('1行 / 1場面', { exact: false }).waitFor();
+    console.log('Import trace:', name, 'wait for missing media');
     await standaloneDialog.getByText('映像未選択', { exact: true }).waitFor();
     const createStandalone = standaloneDialog.getByRole('button', {
       name: '保存先を選んで作成',
     });
     assert.ok(await createStandalone.isDisabled());
+    console.log('Import trace:', name, 'select timeline or package');
     await standaloneDialog
       .getByRole('button', { name: '対応する映像を選択' })
       .click();
+    console.log('Import trace:', name, 'confirm copy');
     await standaloneDialog.getByRole('checkbox').check();
+    console.log('Import trace:', name, 'create copy');
     await createStandalone.click();
+    console.log('Import trace:', name, 'wait for new package');
     await standaloneDialog.waitFor({ state: 'hidden' });
     const standaloneTarget = path.join(destination, name + '.stpkg');
+    console.log('Import trace:', name, 'read copied timeline');
     const saved = JSON.parse(
       await fs.readFile(path.join(standaloneTarget, 'timeline.json'), 'utf8'),
     );
@@ -642,23 +680,32 @@ try {
         labels: [{ group: 'Outcome', name: 'Won' }],
       },
     ]);
+    console.log('Import trace:', name, 'close copied windows');
     await app.evaluate(({ BrowserWindow }) => {
       for (const window of BrowserWindow.getAllWindows()) window.destroy();
     });
+    console.log('Import trace:', name, 'quit Electron');
     await app.close();
     app = undefined;
+    console.log('Import trace:', name, 'reopen copied package');
     app = await electron.launch(
       getElectronLaunchOptions(nativeProfile, [standaloneTarget]),
     );
+    console.log('Import trace:', name, 'await reopened main');
     const reopenedStandalone = await app.firstWindow();
+    console.log('Import trace:', name, 'wait for decoded video');
+    reopenedStandalone.setDefaultTimeout(20000);
     await reopenedStandalone.waitForFunction(
       () => document.querySelector('#video_0 video')?.videoWidth > 0,
     );
+    console.log('Import trace:', name, 'wait for timeline row');
     await (await waitForTimeline())
       .getByRole('button', { name: 'Lineout 行', exact: true })
       .waitFor();
+    console.log('Import trace:', name, 'verify original bytes');
     assert.equal(await fs.readFile(sourceFile, 'utf8'), source);
     assert.deepEqual(await fs.readFile(matching), originalVideo);
+    console.log('Import trace:', name, 'quit Electron');
     await app.close();
     app = undefined;
     console.log(
@@ -666,7 +713,11 @@ try {
         ': explicit media selection, exact data, cold reopen and unchanged sources passed.',
     );
   }
+} catch (error) {
+  console.error('Import trace: assertion or operation failed', error);
+  throw error;
 } finally {
+  console.log('Import trace: final cleanup');
   if (app) {
     await app
       .evaluate(({ BrowserWindow }) => {
