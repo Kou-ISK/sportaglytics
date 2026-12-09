@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { captureFixtures } from './macos/capture-fixtures.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,52 +25,59 @@ const pkg = path.join(root, 'live.stpkg');
 const fixture = path.join(root, 'network.mp4');
 const cameraFixture = path.join(root, 'camera.y4m');
 const microphoneFixture = path.join(root, 'microphone.wav');
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'sine=frequency=440:sample_rate=48000:duration=2',
-  '-c:a',
-  'pcm_s16le',
-  microphoneFixture,
-]);
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'testsrc2=size=1280x720:rate=30',
-  '-t',
-  '2',
-  '-pix_fmt',
-  'yuv420p',
-  '-f',
-  'yuv4mpegpipe',
-  cameraFixture,
-]);
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'color=c=blue:s=1280x720:r=30:d=12',
-  '-f',
-  'lavfi',
-  '-i',
-  'sine=frequency=880:duration=12',
-  '-c:v',
-  fixtureH264Encoder,
-  '-g',
-  '60',
-  '-c:a',
-  'aac',
-  '-shortest',
-  fixture,
-]);
+await captureFixtures({
+  mode: process.env.RELEASE_CAPTURE_INPUTS,
+  directory: process.env.RUNNER_TEMP && path.join(process.env.RUNNER_TEMP, 'release-capture-inputs'),
+  files: [microphoneFixture, cameraFixture, fixture],
+  generate() {
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:sample_rate=48000:duration=2',
+      '-c:a',
+      'pcm_s16le',
+      microphoneFixture,
+    ]);
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=1280x720:rate=30',
+      '-t',
+      '2',
+      '-pix_fmt',
+      'yuv420p',
+      '-f',
+      'yuv4mpegpipe',
+      cameraFixture,
+    ]);
+    execFileSync(ffmpegPath, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=1280x720:r=30:d=12',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=880:duration=12',
+      '-c:v',
+      fixtureH264Encoder,
+      '-g',
+      '60',
+      '-c:a',
+      'aac',
+      '-shortest',
+      fixture,
+    ]);
+  },
+});
 const feeds = new Map();
 const server = createServer((request, response) => {
   if (request.url === '/unavailable.ts') {
@@ -506,6 +514,12 @@ try {
   });
   const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
+  if (process.env.RELEASE_CAPTURE_INPUTS && process.env.GITHUB_STEP_SUMMARY) {
+    const nonSeek = playback.waits.filter(wait => !wait.seeking).length;
+    const identity = playback.sameElement && playback.source && playback.sameSource;
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,
+      `Capture clock ${Number(liveEnd-liveStart).toFixed(3)} s, video ${Number(playback.playedSeconds).toFixed(3)} s, non-seek waiting ${nonSeek}, emptied ${Number(playback.emptied)}, same element/source ${Boolean(identity)}.\n`);
+  }
   if (process.env.E2E_CAPTURE_TRACE === '1' || !playback.sameSource ||
       playback.waits.some((wait) => !wait.seeking)) {
     console.log('Live capture presentation events:', JSON.stringify(transitions));
