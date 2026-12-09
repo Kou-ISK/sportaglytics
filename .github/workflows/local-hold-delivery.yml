@@ -1,0 +1,52 @@
+name: Compare settled decoder holds at command delivery
+on:
+  push:
+    branches: [test/local-hold-delivery]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin product trees and copy the diagnostic observer
+        run: |
+          test "$(git rev-parse HEAD^)" = bed523274bd186cbd07823f916e9173d35399b08
+          cp scripts/observe-local-hold.mjs "$RUNNER_TEMP/hold.mjs"
+          git checkout --detach 8bbf5d1f39288930b3666eed21c65a1e122a6a44
+          test "$(git rev-parse HEAD^{tree})" = 6025115de17035a749d07f6461c1694a6fa9adc9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build previous product with the test-only clock probe
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          node "$RUNNER_TEMP/hold.mjs" install
+          pnpm run e2e:prepare
+      - name: Observe ordinary transport commands without injecting a hold
+        run: node "$RUNNER_TEMP/hold.mjs" observe
+      - name: Require previous product to expose a stale actual pause
+        if: "!cancelled()"
+        run: node "$RUNNER_TEMP/hold.mjs" before
+      - name: Build corrected product with the same test-only probe
+        if: "!cancelled()"
+        run: |
+          git restore src/features/videoPlayer/app/hooks/usePackagePlaybackClock.ts
+          git checkout --detach bed523274bd186cbd07823f916e9173d35399b08
+          test "$(git rev-parse HEAD^{tree})" = 18f0d8b6c03ae34e4937f42b47c28c1ec45bdc25
+          node "$RUNNER_TEMP/hold.mjs" install
+          pnpm run e2e:prepare
+      - name: Require continuous transport through the same replayed recovery
+        if: "!cancelled()"
+        run: node "$RUNNER_TEMP/hold.mjs" after
+      - name: Require ordinary playback on the corrected product
+        if: "!cancelled()"
+        run: node "$RUNNER_TEMP/hold.mjs" observe
