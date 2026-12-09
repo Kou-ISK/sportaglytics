@@ -61,30 +61,34 @@ export const CodeWindowButtonSurface = ({
   );
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
-  const nativeKey = button.type === 'native';
-  const shortcutLabel = nativeKey
-    ? nativeShortcutLabel(button.nativeOrigin?.shortcut)
-    : formatShortcutLabel(button.hotkey ?? '', 'portable');
   const showHotkey = Boolean(
-    shortcutLabel && (nativeKey ? native?.showHotkey : button.showHotkey),
+    button.type !== 'native' && button.hotkey && button.showHotkey,
   );
+  const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
+  const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
+  const nativeKey = button.type === 'native';
+  const badgeLabel = nativeKey
+    ? nativeShortcutLabel(button.nativeOrigin?.shortcut)
+    : shortcutLabel;
+  const showBadge = nativeKey
+    ? Boolean(native?.showHotkey && badgeLabel)
+    : showHotkey;
   const keyStyle = native?.hotkeyText;
   const keyFontFamily = useNativeCodeWindowFont(keyStyle?.fontName);
-  const badgeFontSize =
-    keyStyle?.fontSize ?? Math.max(8, Math.round(fontSize * 0.62));
-  const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
+  const displayFontSize = keyStyle?.fontSize ?? badgeFontSize;
+  const badgeLineHeight = Math.ceil(displayFontSize * 1.15);
   // Reserve the badge line if both lines fit. Custom short buttons use an
   // inline badge rather than obscuring text or changing their canvas bounds.
   const stackedBadge =
-    showHotkey &&
+    showBadge &&
     button.height >= Math.ceil(fontSize * 1.15) + badgeLineHeight + 4;
 
   return (
     <Box
       data-code-window-button={button.id}
       title={
-        showHotkey
-          ? `${hint ?? displayText} (${shortcutLabel})`
+        showBadge
+          ? `${hint ?? displayText} (${badgeLabel})`
           : (hint ?? displayText)
       }
       onMouseDown={onMouseDown}
@@ -202,7 +206,7 @@ export const CodeWindowButtonSurface = ({
             overflowWrap: native?.wrapText ? 'anywhere' : undefined,
             textDecoration: native?.name?.underline ? 'underline' : undefined,
             minWidth: 0,
-            ...(showHotkey && { lineHeight: 1.15 }),
+            ...(showBadge && { lineHeight: 1.15 }),
             ...(scriptOutput !== undefined && { maxWidth: '50%' }),
           }}
         >
@@ -229,7 +233,7 @@ export const CodeWindowButtonSurface = ({
           {scriptOutput}
         </Box>
       )}
-      {showHotkey && (
+      {showBadge && (
         <Box
           data-code-window-shortcut={nativeKey ? 'source' : 'local'}
           component="span"
@@ -248,7 +252,7 @@ export const CodeWindowButtonSurface = ({
             color: nativeCodeWindowColor(keyStyle?.color),
             ...(keyFontFamily && { fontFamily: keyFontFamily }),
             ...(keyStyle?.underline && { textDecoration: 'underline' }),
-            fontSize: badgeFontSize,
+            fontSize: displayFontSize,
             lineHeight: 1.15,
             backgroundColor: 'rgba(0,0,0,0.16)',
             overflow: 'hidden',
@@ -257,7 +261,7 @@ export const CodeWindowButtonSurface = ({
             pointerEvents: 'none',
           }}
         >
-          {shortcutLabel}
+          {badgeLabel}
         </Box>
       )}
       {children}
