@@ -27,6 +27,8 @@ export const BUTTON_APPEARANCE_FIELDS = [
   'm_borderWidth',
   'm_buttonOpacity',
   'm_nameStringAttributes.cw',
+  'm_hotkeyStringAttributes.cw',
+  'm_showHotkey',
   'm_showTitle',
   'm_showIdentifiers',
   'm_wrapText',
@@ -127,7 +129,10 @@ export function createNativeAppearanceReader(a: Archive): {
     b: Fields,
     omitted: Set<string>,
   ): NativeButtonAppearance | undefined => {
-    const readName = (ref: number): NativeTextAppearance | undefined => {
+    const readText = (
+      ref: number,
+      fieldName: string,
+    ): NativeTextAppearance | undefined => {
       const d = dictionary(ref, 16);
       const attr = new Set<string>();
       const readFont = (v: number): NativeTextAppearance => {
@@ -160,7 +165,7 @@ export function createNativeAppearanceReader(a: Archive): {
             !['__CWFont', '__CWForegroundColor', 'NSUnderline'].includes(k),
         )
       )
-        omitted.add('m_nameStringAttributes.cw');
+        omitted.add(fieldName);
       const appearance = {
         ...font,
         ...(foreground ? { color: foreground } : {}),
@@ -177,7 +182,13 @@ export function createNativeAppearanceReader(a: Archive): {
     const opacity = optional(b, 'm_buttonOpacity', omitted, (r) =>
       readNumber(p.coordinate(r), 0, 1),
     );
-    const name = optional(b, 'm_nameStringAttributes.cw', omitted, readName);
+    const readStyle = (fieldName: string) =>
+      optional(b, fieldName, omitted, (ref) => readText(ref, fieldName));
+    const name = readStyle('m_nameStringAttributes.cw');
+    const hotkeyText = readStyle('m_hotkeyStringAttributes.cw');
+    const showHotkey = optional(b, 'm_showHotkey', omitted, (r) =>
+      p.boolean(r),
+    );
     const showTitle = optional(b, 'm_showTitle', omitted, (r) => p.boolean(r));
     const showIdentifiers = optional(b, 'm_showIdentifiers', omitted, (r) =>
       p.boolean(r),
@@ -190,6 +201,8 @@ export function createNativeAppearanceReader(a: Archive): {
       ...(borderWidth !== undefined ? { borderWidth } : {}),
       ...(opacity !== undefined ? { opacity } : {}),
       ...(name ? { name } : {}),
+      ...(hotkeyText ? { hotkeyText } : {}),
+      ...(showHotkey !== undefined ? { showHotkey } : {}),
       ...(showTitle !== undefined ? { showTitle } : {}),
       ...(showIdentifiers !== undefined ? { showIdentifiers } : {}),
       ...(wrapText !== undefined ? { wrapText } : {}),

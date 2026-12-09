@@ -31,6 +31,12 @@ Hudl の[パッシングマトリクスの例](https://www.hudl.com/blog/sportsc
 - `scriptSource` は文字列として保持するだけ。参照先の名前、実行順や発火時点を推定しない。重複 ID や一覧にないリンク先は `issues` に出力する。原本の数値種別を未確認の動作に割り当てない。
 - これは実行用ウィンドウとして開く機能、編集、タグ付け、`.stcw` 変換ではない。読めない形式・壊れた参照・サイズ超過はエラーで終了し、部分的な成功結果を返さない。[Hudl のボタン種別一覧](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)は機能の説明であって、バイナリ保存仕様書ではない。
 
+## 純正ボタンのキー割当と表示
+
+Mac で読み取り確認した19原本で、割当のあるボタンの表示フラグは表示88件・非表示35件でした。編集用コピーには `m_hotkey → m_keyEvent` の文字・修飾を除いた文字・キーコード・修飾フラグを保存します。`m_showHotkey` が真で割当がある場合だけキーを描き、対応する文字属性を適用します。非表示の割当もプロパティで確認できます。純正の割当から記録用ショートカットを自動登録しません。
+
+Hudl は C と Shift+C の個別割当、Label Mode で選択中の場面にラベルを付ける操作を案内しています。キーボード配列を切り替えた際に同じ物理キーと同じ文字のどちらが発火するかは未確認です。配列変更を許可された試験用 Mac で、同じ位置から異なる文字が出る2配列を使い、別位置から元と同じ文字を入力する対照と比較します。[Hudl のキー割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US)・[Hudl の Label Mode](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US)
+
 ## 概要
 
 SporTagLyticsのコードウィンドウは、`.stcw` ドキュメントとして作成・保存し、独立ウィンドウ上でボタン配置をカスタマイズします。ドラッグ&ドロップによるボタン配置、ボタン間のリンク設定、Undo/Redo履歴管理を行えます。

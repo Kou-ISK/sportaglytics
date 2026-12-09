@@ -1,3 +1,4 @@
+import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
 import { formatShortcutLabel } from '../../../utils/platformShortcut';
 import React from 'react';
 import { Box } from '@mui/material';
@@ -60,11 +61,17 @@ export const CodeWindowButtonSurface = ({
   );
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
+  const nativeKey = button.type === 'native';
+  const shortcutLabel = nativeKey
+    ? nativeShortcutLabel(button.nativeOrigin?.shortcut)
+    : formatShortcutLabel(button.hotkey ?? '', 'portable');
   const showHotkey = Boolean(
-    button.type !== 'native' && button.hotkey && button.showHotkey,
+    shortcutLabel && (nativeKey ? native?.showHotkey : button.showHotkey),
   );
-  const shortcutLabel = formatShortcutLabel(button.hotkey ?? '', 'portable');
-  const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
+  const keyStyle = native?.hotkeyText;
+  const keyFontFamily = useNativeCodeWindowFont(keyStyle?.fontName);
+  const badgeFontSize =
+    keyStyle?.fontSize ?? Math.max(8, Math.round(fontSize * 0.62));
   const badgeLineHeight = Math.ceil(badgeFontSize * 1.15);
   // Reserve the badge line if both lines fit. Custom short buttons use an
   // inline badge rather than obscuring text or changing their canvas bounds.
@@ -224,6 +231,7 @@ export const CodeWindowButtonSurface = ({
       )}
       {showHotkey && (
         <Box
+          data-code-window-shortcut={nativeKey ? 'source' : 'local'}
           component="span"
           sx={{
             ...(stackedBadge
@@ -237,6 +245,9 @@ export const CodeWindowButtonSurface = ({
             boxSizing: 'border-box',
             px: 0.5,
             borderRadius: '3px',
+            color: nativeCodeWindowColor(keyStyle?.color),
+            ...(keyFontFamily && { fontFamily: keyFontFamily }),
+            ...(keyStyle?.underline && { textDecoration: 'underline' }),
             fontSize: badgeFontSize,
             lineHeight: 1.15,
             backgroundColor: 'rgba(0,0,0,0.16)',
