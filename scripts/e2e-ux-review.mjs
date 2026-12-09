@@ -1,4 +1,3 @@
-import { verifyMatrixPlaylist } from './e2e-matrix-playlist.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,6 +9,7 @@ import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { resizeTimelineReviewWindow } from './e2e-timeline-review-resize.mjs';
 import { verifySavedPlaylistLoadDelivery } from './e2e-playlist-load-delivery.mjs';
+import { verifyMatrixPlaylist } from './e2e-matrix-playlist.mjs';
 import { verifyPlaylistDocumentIdentity } from './e2e-playlist-document-identity.mjs';
 
 const work = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-ux-'));
