@@ -21,6 +21,7 @@ import {
 import {
   isPackageMediaBuffering,
   measureDecodedProgress,
+  decodedPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
 } from './packagePlaybackReadiness';
@@ -146,9 +147,20 @@ export const usePackagePlaybackClock = ({
     // same running interval as advance(), bounded by this file's placement.
     const elapsed =
       (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
-    return clock.current + elapsed < active.globalEnd
-      ? { committed: active.sourceTime, projected: active.sourceTime + elapsed }
-      : undefined;
+    if (clock.current + elapsed >= active.globalEnd) return undefined;
+    const primary =
+      index > 0
+        ? decodedPrimaryTime(angles[0], getAngleOffset(sync, 0), clock.current)
+        : undefined;
+    // Map the displayed primary to the same secondary clip, including its offset.
+    const secondary =
+      primary === undefined ? null : resolveMediaTime(placement, primary);
+    return {
+      committed: active.sourceTime,
+      projected: active.sourceTime + elapsed,
+      decodedPrimary:
+        secondary?.clip === active.clip ? secondary.sourceTime : undefined,
+    };
   }, []);
 
   useLayoutEffect(() => {

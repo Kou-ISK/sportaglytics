@@ -1,3 +1,4 @@
+import { followDecodedPrimary, restoreLocalAngleRate } from '../../../../../../shared/media/localAngleRate';
 import {
   clearLocalDriftSeek,
   noteLocalDriftSeek,
@@ -121,11 +122,28 @@ export const useMediaTimeSync = (
         : precise
           ? 0.015
           : 0.15 * Math.max(1, state.rate);
+    const video = player.el?.()?.querySelector('video');
+    const htmlVideo = video instanceof HTMLVideoElement ? video : null;
+    const position = player.currentTime() ?? 0;
+    const needsClock =
+      playerId !== 'video_0' ||
+      Math.abs(position - state.targetTime) > tolerance;
+    const running =
+      !precise && needsClock && readRunningTime && playerId
+        ? readRunningTime(playerId, player.currentSrc?.() ?? '')
+        : undefined;
+    if (htmlVideo) {
+      if (
+        running?.decodedPrimary !== undefined &&
+        followDecodedPrimary(htmlVideo, running.decodedPrimary, state.rate)
+      )
+        return;
+      restoreLocalAngleRate(htmlVideo, state.rate);
+    }
     if (!precise && now - lastSeekAt.current < 250) return;
     force.current = false;
     exactReverse.current = false;
     waitForPendingSeek.current = false;
-    const video = player.el?.()?.querySelector('video');
     if (
       !forced &&
       !state.playing &&
@@ -133,20 +151,11 @@ export const useMediaTimeSync = (
       isConfirmedDisplayedFrame(video, state.targetTime)
     )
       return;
-    const position = player.currentTime() ?? 0;
     let targetTime = state.targetTime;
-    if (
-      !precise &&
-      playerId &&
-      readRunningTime &&
-      Math.abs(position - targetTime) > tolerance
-    ) {
-      const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
-      if (sample) {
-        if (Math.abs(position - sample.projected) <= tolerance) return;
-        // Only a position already reached by the package clock can drive a seek.
-        targetTime = sample.committed;
-      }
+    if (running && Math.abs(position - targetTime) > tolerance) {
+      if (Math.abs(position - running.projected) <= tolerance) return;
+      // Only a position already reached by the package clock can drive a seek.
+      targetTime = running.committed;
     }
     if (Math.abs(position - targetTime) <= tolerance) {
       // A completed seek may later be reset by the source's load restoration.
@@ -165,7 +174,6 @@ export const useMediaTimeSync = (
     lastSeekAt.current = now;
     lastRequestedTime.current = targetTime;
     const target = Math.max(0, targetTime);
-    const htmlVideo = video instanceof HTMLVideoElement ? video : null;
     if (htmlVideo) {
       if (!precise) noteLocalDriftSeek(htmlVideo, target);
       else clearLocalDriftSeek(htmlVideo);
@@ -217,7 +225,10 @@ export const useMediaTimeSync = (
     };
     const clearDrift = (): void => {
       const video = player.el?.()?.querySelector('video');
-      if (video instanceof HTMLVideoElement) clearLocalDriftSeek(video);
+      if (video instanceof HTMLVideoElement) {
+        clearLocalDriftSeek(video);
+        restoreLocalAngleRate(video, latest.current.rate);
+      }
     };
     const requestSeek = (event: Event): void => {
       clearDrift();

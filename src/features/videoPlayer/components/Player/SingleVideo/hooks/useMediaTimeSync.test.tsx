@@ -436,3 +436,55 @@ it('rechecks a delayed running target before rewinding a decoded angle but still
   expect(player.seek.mock.calls).toEqual([[4.7987], [2]]);
   hook.unmount();
 });
+
+it('uses the decoded primary for a buffered late secondary and restores its rate for a user seek', () => {
+  const player = fixture(),
+    element = document.createElement('div'),
+    video = document.createElement('video');
+  element.append(video);
+  const source = 'file:///secondary.mp4';
+  Object.defineProperties(video, {
+    currentSrc: { value: source },
+    paused: { value: false },
+    readyState: { value: 4 },
+    buffered: { value: { length: 1, start: () => 0, end: () => 32 } },
+  });
+  video.muted = true;
+  video.currentTime = 5.588099;
+  player.advance(video.currentTime);
+  const ref = {
+    current: {
+      ...player.ref.current,
+      el: () => element,
+      currentSrc: () => source,
+    },
+  };
+  const read = () => ({
+    committed: 5.974422,
+    projected: 6.0,
+    decodedPrimary: 5.974422,
+  });
+  const hook = renderHook(
+    ({ target }) => useMediaTimeSync(ref, true, target, true, 1, 'video_1'),
+    {
+      initialProps: { target: 5.588099 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={read}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  hook.rerender({ target: 5.974422 });
+  expect(player.seek).not.toHaveBeenCalled();
+  expect(video.playbackRate).toBeGreaterThan(1);
+  act(() =>
+    window.dispatchEvent(
+      new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+    ),
+  );
+  expect(video.playbackRate).toBe(1);
+  hook.rerender({ target: 2 });
+  expect(player.seek.mock.calls).toEqual([[2]]);
+  hook.unmount();
+});
