@@ -10,7 +10,7 @@ git checkout --detach $revision
 if ($LASTEXITCODE -ne 0 -or (git rev-parse 'HEAD^{tree}') -ne $tree) { throw 'Unexpected product tree' }
 git apply "$env:RUNNER_TEMP/find-save-probe/observer.patch"
 if ($LASTEXITCODE -ne 0) { throw 'Observer failed to apply' }
-python "$env:RUNNER_TEMP/find-save-probe/install-probe.py"
+python -X utf8 "$env:RUNNER_TEMP/find-save-probe/install-probe.py"
 if ($LASTEXITCODE -ne 0) { throw 'Probe failed to install' }
 pnpm run e2e:prepare
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
