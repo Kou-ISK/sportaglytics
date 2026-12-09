@@ -29,6 +29,8 @@ jobs:
         with:
           version: 9.1.0
       - run: pnpm install --frozen-lockfile
+      - name: Verify staged signed media comparison and release gates
+        run: node --test scripts/tests/macos-release.mjs
       - name: Verify held publication contract before media build
         run: pnpm exec vitest run electron/src/testing/nativeFixtureCompilation.test.ts electron/src/ipc/exportHeldPublish.test.ts
       - name: Build verified host media tools
