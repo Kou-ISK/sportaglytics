@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, writeSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm, rmdir } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -50,10 +50,14 @@ export async function cleanupSignedDmg({ mount, profile, attached, attachAttempt
   }
 }
 
-export async function runSignedDmgE2E({ project, version, head }) {
+export async function runSignedDmgE2E({ project, version, head, reportPhases = false }) {
   if (process.platform !== 'darwin' || process.arch !== 'arm64')
     throw Error('Signed DMG E2E requires a native arm64 macOS runner');
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid release version');
+  const mark = (phase) => {
+    if (reportPhases) writeSync(3, phase + '\n');
+  };
+  mark('START signed-image-identity');
   const dmg = join(project, 'dist', `SporTagLytics-${version}-arm64.dmg`);
   const report = JSON.parse(
     await readFile(join(project, 'dist/mac-verification/final-arm64.json'), 'utf8'),
@@ -61,6 +65,8 @@ export async function runSignedDmgE2E({ project, version, head }) {
   const originalHash = await hashFile(dmg);
   validateSignedDmgReport(report, { head, version, sha256: originalHash });
 
+  mark('PASS signed-image-identity');
+  mark('START signed-app-launch');
   const mount = await mkdtemp(join(tmpdir(), 'sportag-signed-dmg-'));
   let profile;
   let attachAttempted = false;
@@ -97,21 +103,32 @@ export async function runSignedDmgE2E({ project, version, head }) {
       throw Error('Signed application identity or isolated profile does not match');
     await application.close();
     application = undefined;
-    const result = spawnSync(process.execPath, [join(project, 'scripts/run-electron-e2e.mjs')], {
+    mark('PASS signed-app-launch');
+    mark('START signed-scenarios');
+    const args = [join(project, 'scripts/run-electron-e2e.mjs')];
+    if (reportPhases) args.push('--report-signed-phases');
+    const result = spawnSync(process.execPath, args, {
       cwd: project,
       env: process.env,
-      stdio: 'inherit',
+      // The suite coordinator writes fixed scenario IDs to fd 3. Scenario
+      // processes still inherit only standard input/output/error.
+      stdio: reportPhases ? ['inherit', 'inherit', 'inherit', 3] : 'inherit',
     });
     if (result.error || result.status !== 0)
       throw Error('Signed application E2E failed');
+    mark('PASS signed-scenarios');
+    mark('START signed-image-rehash');
     if ((await hashFile(dmg)) !== originalHash) throw Error('DMG changed during E2E');
+    mark('PASS signed-image-rehash');
     console.log(`Signed arm64 application E2E passed for ${version} (${originalHash})`);
   } finally {
+    mark('START signed-image-cleanup');
     try {
       if (application) await application.close();
     } finally {
       await cleanupSignedDmg({ mount, profile, attached, attachAttempted });
     }
+    mark('PASS signed-image-cleanup');
   }
 }
 
