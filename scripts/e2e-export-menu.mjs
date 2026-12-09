@@ -263,13 +263,15 @@ try {
       id: 'review',
       name: 'Export review',
       type: 'reference',
+      rows: [{ id: 'review-theme', name: 'ORG REVIEW', enabled: true, order: 0 }],
       createdAt: 1,
       updatedAt: 1,
       items: [
         {
           id: 'review-one',
           timelineItemId: 'one',
-          actionName: 'Review',
+          actionName: 'SOURCE ALPHA',
+          rowId: 'review-theme',
           startTime: 1,
           endTime: 2,
           addedAt: 1,
@@ -313,6 +315,9 @@ try {
   await playlistDialog
     .getByRole('radio', { name: '含める', exact: true })
     .check();
+  await playlistDialog.getByRole('combobox', { name: '確認するクリップ' })
+    .getByText(/ORG REVIEW/).waitFor();
+  await playlistDialog.getByRole('img', { name: '書き出し映像のテキスト配置' }).waitFor();
   const playlistProgressPromise = app.waitForEvent('window');
   await playlistDialog
     .getByRole('button', { name: '書き出す', exact: true })
@@ -344,6 +349,24 @@ try {
     Math.abs(duration - 1) < 0.2,
     'Playlist export must use its own clip range',
   );
+  const renderFrame = [
+    '-v', 'error', '-ss', '0.5', '-i', path.join(output, playlistFiles[0]),
+    '-frames:v', '1',
+  ];
+  const rgb = execFileSync(ffmpegPath, [
+    ...renderFrame, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1',
+  ]);
+  let whitePixels = 0;
+  for (let i = rgb.length - 320 * 30 * 3; i < rgb.length; i += 3) {
+    if (rgb[i] > 150 && rgb[i + 1] > 150 && rgb[i + 2] > 150) whitePixels++;
+  }
+  assert.ok(whitePixels > 5, 'exported MP4 must contain visible text on the solid blue fixture');
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    execFileSync(ffmpegPath, [
+      ...renderFrame, '-vf', 'scale=1280:720',
+      path.join(process.env.E2E_SCREENSHOT_DIR, 'playlist-organizer-row-overlay.png'),
+    ]);
+  }
   console.log('Playlist native menu -> its own dialog -> FFmpeg output passed');
   await exercisePlaylistSorter({ app, main, dir, output, clickExportMenu });
 } finally {
