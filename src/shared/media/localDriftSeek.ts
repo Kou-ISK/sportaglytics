@@ -8,7 +8,8 @@ const corrections = new WeakMap<
   HTMLVideoElement,
   {
     source: string;
-    time: number;
+    landing: number;
+    packageTarget: number;
     startedAt: number;
     lastProgressAt: number;
     frames: number | undefined;
@@ -41,7 +42,7 @@ export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
 export const noteLocalDriftSeek = (
   video: HTMLVideoElement,
   time: number,
-  permittedLag = 0,
+  allowPartialStep = false,
 ): number => {
   clearLocalDriftSeek(video);
   if (
@@ -57,18 +58,21 @@ export const noteLocalDriftSeek = (
   const position = video.currentTime;
   if (!bufferedAcross(video, position, time)) return time;
   let target = time;
-  if (time - position > MAX_LOCAL_CORRECTION_SECONDS && permittedLag > 0) {
-    // One normal correction can reach the clock's tolerance without a full
-    // decoder jump. Aim inside the overlap to leave margin for the next frame.
-    const earliest = time - permittedLag;
-    const furthest = position + MAX_LOCAL_CORRECTION_SECONDS;
-    if (earliest < furthest) target = (earliest + furthest) / 2;
+  const delta = time - position;
+  if (allowPartialStep && delta > MAX_LOCAL_CORRECTION_SECONDS &&
+      delta < 2 * MAX_LOCAL_CORRECTION_SECONDS) {
+    // Leave one millisecond inside the decoder's step limit. The next
+    // ordinary clock sample will measure the remaining lag after decoding.
+    target = position + MAX_LOCAL_CORRECTION_SECONDS - 0.001;
   }
   if (Math.abs(target - position) > MAX_LOCAL_CORRECTION_SECONDS) return time;
   const now = performance.now();
   corrections.set(video, {
     source: video.currentSrc,
-    time: target,
+    landing: target,
+    // The common clock advances from the requested position even when the
+    // secondary lands at an intermediate frame.
+    packageTarget: time,
     startedAt: now,
     lastProgressAt: now,
     frames: decodedFrames(video),
@@ -87,11 +91,11 @@ export const isRecentLocalDriftSeek = (
   if (!marker || marker.stalled || marker.source !== source ||
       marker.source !== video.currentSrc || video.paused || video.ended ||
       video.error || !Number.isFinite(activeTime) ||
-      Math.abs(activeTime - marker.time) > MAX_LOCAL_CORRECTION_SECONDS) return false;
+      Math.abs(activeTime - marker.packageTarget) > MAX_LOCAL_CORRECTION_SECONDS) return false;
 
   const now = performance.now();
   if (now - marker.startedAt >= MAX_DECODE_OBSERVATION_MS ||
-      !bufferedAcross(video, marker.time, activeTime)) {
+      !bufferedAcross(video, marker.landing, activeTime)) {
     marker.stalled = true;
     return false;
   }
@@ -115,6 +119,6 @@ export function hasSettledLocalDriftSeek(video: HTMLVideoElement, source: string
   return !!marker && marker.source === source && source === video.currentSrc &&
     !video.paused && !video.seeking && !video.ended && !video.error &&
     video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
-    Math.abs(activeTime - marker.time) <= MAX_LOCAL_CORRECTION_SECONDS &&
+    Math.abs(activeTime - marker.packageTarget) <= MAX_LOCAL_CORRECTION_SECONDS &&
     Math.abs(video.currentTime - activeTime) <= MAX_LOCAL_CORRECTION_SECONDS;
 }
