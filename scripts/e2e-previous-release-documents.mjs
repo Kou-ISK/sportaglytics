@@ -9,8 +9,10 @@ import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { assignRecordingKeys } from './e2e-code-window-recording-keys.mjs';
 
 const signed = process.argv.includes('--signed-upgrade');
+const sourceComparison = process.argv.includes('--public-baseline-source');
+if (signed && sourceComparison) throw Error('Choose one migration target');
 const report = (phase) =>
-  signed ? writeSync(3, phase + '\n') : console.log(phase);
+  signed || sourceComparison ? writeSync(3, phase + '\n') : console.log(phase);
 const root = await fs.mkdtemp(path.join(tmpdir(), 'stg-v3-upgrade-'));
 const profile = path.join(root, 'profile');
 const pkg = path.join(root, 'Synthetic-first-run.stpkg');
@@ -64,9 +66,16 @@ const starter = {
   },
 };
 let app;
+let phase = '';
+let visit = '';
+const checkpoint = (name) => {
+  phase = visit + '-' + name;
+  report('STEP ' + phase);
+};
 
 async function openPackage(baseline, firstLaunch = false) {
-  if (signed) {
+  const packaged = signed || (sourceComparison && baseline);
+  if (packaged) {
     assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
     assert.equal(process.platform, 'darwin');
     assert.equal(process.arch, 'arm64');
@@ -76,10 +85,13 @@ async function openPackage(baseline, firstLaunch = false) {
       'SporTagLytics.app/Contents/MacOS/SporTagLytics',
     );
   }
+  if (sourceComparison && !baseline) delete process.env.E2E_APP_PATH;
+  checkpoint('launch');
   const options = getElectronLaunchOptions(profile);
-  if (!signed && baseline && process.env.E2E_PREVIOUS_SOURCE)
+  if (!packaged && baseline && process.env.E2E_PREVIOUS_SOURCE)
     options.args[0] = await fs.realpath(process.env.E2E_PREVIOUS_SOURCE);
   app = await electron.launch(options);
+  checkpoint('identity');
   const identity = await app.evaluate(({ app }) => ({
     version: app.getVersion(),
     packaged: app.isPackaged,
@@ -97,13 +109,14 @@ async function openPackage(baseline, firstLaunch = false) {
         ? process.env.RELEASE_VERSION
         : (await read('package.json')).version,
   );
-  if (signed) {
+  if (packaged) {
     assert.equal(identity.packaged, true);
     assert.equal(
       await fs.realpath(identity.exe),
       await fs.realpath(process.env.E2E_APP_PATH),
     );
   }
+  checkpoint('onboarding');
   const main = await app.firstWindow();
   const skip = main.getByRole('button', { name: 'スキップ', exact: true });
   if (firstLaunch) await skip.click();
@@ -116,6 +129,7 @@ async function openPackage(baseline, firstLaunch = false) {
       filePaths: [folder],
     });
   }, pkg);
+  checkpoint('package-open');
   const timelineWindow = app.waitForEvent('window', {
     predicate: async (p) => {
       await p.waitForLoadState('domcontentloaded');
@@ -126,6 +140,7 @@ async function openPackage(baseline, firstLaunch = false) {
     .getByRole('button', { name: 'パッケージを開く', exact: true })
     .click();
   const page = await timelineWindow;
+  checkpoint('timeline-ready');
   await page.getByTestId('timeline-instance-clip-' + expected.active).waitFor();
   await main
     .getByRole('combobox', { name: '表示するタイムライン' })
@@ -149,11 +164,25 @@ async function openWindow(file, saveAs) {
     },
     [file, saveAs],
   );
-  const opened = app.waitForEvent('window');
+  checkpoint('open-code-window');
+  const isCodeWindow = (page) => page.url().endsWith('#/coding-panel');
+  const existing = app.windows().find(isCodeWindow);
+  const opened =
+    existing ??
+    app.waitForEvent('window', {
+      predicate: async (page) => {
+        await page.waitForLoadState('domcontentloaded');
+        return isCodeWindow(page);
+      },
+    });
   await app.evaluate(({ Menu }) =>
     Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click(),
   );
   const code = await opened;
+  checkpoint('code-document-ready');
+  await code
+    .getByText((await read(file)).layout.name, { exact: true })
+    .waitFor();
   await code.locator('[data-code-window-button="label"]').waitFor();
   return code;
 }
@@ -174,11 +203,18 @@ async function untilSaved(file, predicate) {
 }
 
 async function switchAndLabel({ main, page }, code, name) {
+  checkpoint('select-timeline');
   await main.getByRole('combobox', { name: '表示するタイムライン' }).click();
   await main.getByRole('option', { name, exact: true }).click();
   await page.getByTestId('timeline-instance-clip-' + name).click();
   await code.getByRole('button', { name: 'ラベル', exact: true }).click();
+  checkpoint('apply-assigned-key');
+  const native = await app.browserWindow(code);
+  await native.evaluate((win) => win.focus());
+  await code.waitForFunction(() => document.hasFocus());
+  assert.equal(await native.evaluate((win) => win.isFocused()), true);
   await code.keyboard.press('Shift+C');
+  checkpoint('read-saved-label');
   const saved = await untilSaved(
     timelineFile,
     (set) =>
@@ -211,16 +247,31 @@ try {
   await fs.writeFile(timelineFile, JSON.stringify(expected));
   await fs.writeFile(input, JSON.stringify(starter));
   report('START previous-v3-save');
+  visit = 'baseline-first';
   const previous = await openPackage(true, true);
   const previousCode = await openWindow(input, manual);
+  checkpoint('edit-code-window');
   await previousCode.getByRole('button', { name: '編集', exact: true }).click();
+  // Moving off the mode switch dismisses its hover help. On a compact
+  // window the tooltip otherwise covers the first editable canvas button.
+  // A locator click waits for an unobstructed target before moving the mouse.
+  checkpoint('leave-mode-tooltip');
+  const viewport = await previousCode.evaluate(() => ({
+    x: window.innerWidth - 2,
+    y: window.innerHeight - 2,
+  }));
+  await previousCode.mouse.move(viewport.x, viewport.y);
+  await previousCode.getByRole('tooltip').waitFor({ state: 'hidden' });
+  checkpoint('assign-keys');
   await assignRecordingKeys(
     previousCode,
     previousCode.getByRole('dialog', { name: 'ボタン Inspector' }),
   );
+  checkpoint('save-manual-code-window');
   await previousCode
     .getByRole('button', { name: '別名保存', exact: true })
     .click();
+  checkpoint('check-manual-code-window');
   const savedKeys = await untilSaved(
     manual,
     (doc) => doc.layout.buttons[1].hotkey === 'Shift+C',
@@ -230,16 +281,21 @@ try {
     ['C', 'Shift+C'],
   );
   await switchAndLabel(previous, previousCode, 'Two');
+  checkpoint('quit');
   await quit();
+  visit = 'baseline-cold';
   await openPackage(true);
   await openWindow(manual, resaved);
+  checkpoint('quit');
   await quit();
   report('PASS previous-v3-save');
 
   report('START replacement-v3-save');
+  visit = 'replacement-first';
   const replacement = await openPackage(false);
   const replacementCode = await openWindow(manual, resaved);
   await switchAndLabel(replacement, replacementCode, 'One');
+  checkpoint('edit-and-resave');
   await replacementCode
     .getByRole('button', { name: '編集', exact: true })
     .click();
@@ -247,13 +303,25 @@ try {
     .getByRole('button', { name: '別名保存', exact: true })
     .click();
   assert.deepEqual(await untilSaved(resaved, () => true), savedKeys);
+  checkpoint('quit');
   await quit();
+  visit = 'replacement-cold';
   await openPackage(false);
   await openWindow(resaved, resaved);
+  checkpoint('verify-originals');
   assert.deepEqual(await read(manual), savedKeys);
   assert.deepEqual(await read(input), starter);
   await quit();
   report('PASS replacement-v3-save');
+} catch (error) {
+  const category =
+    error instanceof assert.AssertionError
+      ? 'assertion'
+      : error?.name === 'TimeoutError'
+        ? 'timeout'
+        : 'operation';
+  report('FAIL ' + phase + ' ' + category);
+  throw error;
 } finally {
   await quit();
   await fs.rm(root, { recursive: true, force: true });
