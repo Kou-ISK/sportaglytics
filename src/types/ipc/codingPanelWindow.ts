@@ -1,3 +1,4 @@
+import { isCodeWindowReport } from '../settings/codeWindowReport';
 import { validCopiedShortcut } from '../settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../settings/nativeBitmap';
 import type { NativeButtonBitmap } from '../settings/nativeBitmap';
@@ -158,6 +159,7 @@ function* validatedLayoutImages(
 const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.report === undefined || isCodeWindowReport(value.report)) &&
     isString(value.id) &&
     isString(value.name) &&
     isFiniteNumber(value.canvasWidth) &&

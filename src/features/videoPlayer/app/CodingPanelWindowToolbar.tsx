@@ -15,7 +15,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SaveIcon from '@mui/icons-material/Save';
 import SaveAsIcon from '@mui/icons-material/SaveAs';
 
-export type CodingPanelWindowMode = 'code' | 'label' | 'edit';
+export type CodingPanelWindowMode = 'code' | 'label' | 'edit' | 'report';
 export const CODING_PANEL_WINDOW_CREATION_ACTIONS_ID =
   'coding-panel-window-creation-actions';
 
@@ -92,6 +92,7 @@ export const CodingPanelWindowToolbar = ({
             <EditIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
+        <Tooltip title="Report モード"><ToggleButton value="report" aria-label="Report"><AssessmentIcon fontSize="small"/></ToggleButton></Tooltip>
       </ToggleButtonGroup>
       {onOpenReport && (
         <Tooltip title="タイムラインの成功率レポート">
@@ -122,7 +123,7 @@ export const CodingPanelWindowToolbar = ({
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }} />
-      {mode === 'edit' && (
+      {(mode === 'edit' || mode === 'report') && (
         <>
           <Tooltip title="保存">
             <span>

@@ -1,3 +1,5 @@
+import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
+import { normalizeTimelineData } from '../../../../utils/scTimelineConverter';
 import type { VideoSeekMode } from '../../../../types/video/seek';
 import { usePlaybackAudioSelections } from './usePlaybackAudioSelections';
 import { createTimelineWindowSeek } from './timelineWindowSeek';
@@ -42,6 +44,8 @@ interface UseTimelineWindowIntegrationParams {
   timelineEditable: boolean;
   timeline: TimelineData[];
   frontTimelineName?: string;
+  reportCollection?: TimelineCollection;
+  reportPlaybackBusy?: boolean;
   rows: TimelineRow[];
   maxSec: number;
   currentTime: number;
@@ -109,6 +113,10 @@ export const useTimelineWindowIntegration = (
   useLayoutEffect(() => {
     paramsRef.current = params;
   }, [params]);
+  const reportSubscribed = useRef(false);
+  const reportTarget = useRef<{ documentId: string; name: string } | undefined>(
+    undefined,
+  );
   const active = useRef(false);
   const syncVersion = useRef(0);
   useLayoutEffect(() => {
@@ -186,6 +194,56 @@ export const useTimelineWindowIntegration = (
   const lastClockSyncAtRef = useRef(0);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const resolveReportSource = useCallback(() => {
+    const owner = paramsRef.current;
+    const selection = reportTarget.current;
+    const collection = owner.reportCollection;
+    const name =
+      selection?.documentId === owner.getDocumentId() &&
+      collection?.timelines.some((t) => t.name === selection.name)
+        ? selection.name
+        : (owner.frontTimelineName ?? '');
+    const alternate =
+      name === owner.frontTimelineName
+        ? undefined
+        : collection?.timelines.find((t) => t.name === name)?.document;
+    return {
+      name,
+      timeline: !owner.timelineEditable
+        ? []
+        : alternate
+          ? alternate.instances.map((item) =>
+              normalizeTimelineData(item, 'preserve'),
+            )
+          : owner.timeline,
+      rows: !owner.timelineEditable ? [] : (alternate?.rows ?? owner.rows),
+      reportSources: collection
+        ? {
+            names: collection.timelines.map((t) => t.name),
+            switchable:
+              !owner.reportPlaybackBusy &&
+              owner.timelineEditable && !owner.angleSync && !owner.liveCapture,
+          }
+        : undefined,
+    };
+  }, []);
+
+  const syncReport = useCallback(() => {
+    if (!reportSubscribed.current || !active.current) return;
+    const payload = payloadRef.current;
+    if (payload.documentId !== paramsRef.current.getDocumentId()) return;
+    const source = resolveReportSource();
+    syncTimelineWindow({
+      ...payload,
+      syncVersion: syncVersion.current,
+      reportOnly: true,
+      frontTimelineName: source.name,
+      timeline: source.timeline,
+      rows: source.rows,
+      reportSources: source.reportSources,
+    });
+  }, [resolveReportSource]);
+
   const syncLatest = useCallback((): void => {
     if (!paramsRef.current.isFileSelected) return;
     if (
@@ -198,7 +256,8 @@ export const useTimelineWindowIntegration = (
       ...payloadRef.current,
       syncVersion: ++syncVersion.current,
     });
-  }, []);
+    syncReport();
+  }, [syncReport]);
 
   const syncLatestClock = useCallback((): void => {
     const current = paramsRef.current;
@@ -244,6 +303,9 @@ export const useTimelineWindowIntegration = (
     syncLatest();
   }, [
     audioSelections,
+    params.frontTimelineName,
+    params.reportPlaybackBusy,
+    params.reportCollection,
     params.persistenceFeedback,
     params.liveCapture,
     params.angleSync,
@@ -317,6 +379,52 @@ export const useTimelineWindowIntegration = (
         case 'retry-persistence':
           current.persistenceFeedback?.onRetry();
           break;
+        case 'report-subscribe':
+          reportSubscribed.current = command.active;
+          reportTarget.current = undefined;
+          if (command.active) syncLatest();
+          break;
+        case 'report-switch-source':
+          if (
+            current.canEditTimeline() &&
+            !current.angleSync &&
+            !current.reportPlaybackBusy &&
+            !current.liveCapture &&
+            current.getDocumentId() === command.documentId &&
+            current.reportCollection?.timelines.some(
+              (t) => t.name === command.name,
+            )
+          ) {
+            reportTarget.current = {
+              documentId: command.documentId,
+              name: command.name,
+            };
+            syncReport();
+          }
+          break;
+        case 'report-evidence': {
+          if (
+            !current.canEditTimeline() ||
+            command.documentId !== current.getDocumentId() ||
+            !reportSubscribed.current
+          )
+            break;
+          const source = resolveReportSource();
+          if (source.name !== command.source) break;
+          const byId = new Map(source.timeline.map((item) => [item.id, item]));
+          const items = command.ids.flatMap((id) => byId.get(id) ?? []);
+          if (!items.length || items.length !== command.ids.length) break;
+          if (command.action === 'play') current.onReviewInstances?.(items);
+          else if (command.action === 'playlist')
+            current.onAddToPlaylist(items);
+          else if (source.name === current.frontTimelineName)
+            current.onSelectionRequest(
+              command.documentId,
+              crypto.randomUUID(),
+              command.ids,
+            );
+          break;
+        }
         case 'request-sync':
           syncLatest();
           break;
@@ -446,7 +554,6 @@ export const useTimelineWindowIntegration = (
           break;
       }
     });
-  }, []);
-
+  }, [resolveReportSource, syncReport, syncLatest]);
   return { open };
 };

@@ -2,14 +2,9 @@ import type { TimelineData } from '../../types/timeline/core';
 import type { SCLabel } from '../../types/timeline/sportscode';
 import { getLabelsFromTimelineData } from '../../utils/labelExtractors';
 
-export interface LabelRateDefinition {
-  row: string;
-  /** The user explicitly bound this row and these grouped label values. */
-  mappingConfirmed?: true;
-  population: 'row' | 'outcomes';
-  eligible: SCLabel[];
-  success: SCLabel[];
-}
+import type { LabelRateDefinition } from '../../types/settings/codeWindowReport';
+export type { LabelRateDefinition } from '../../types/settings/codeWindowReport';
+
 
 export interface LabelRateResult {
   state: 'unconfigured' | 'unmapped' | 'empty' | 'ready';

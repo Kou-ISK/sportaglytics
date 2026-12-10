@@ -1,3 +1,4 @@
+import { isCodeWindowReport } from './codeWindowReport';
 import { isCopiedRecordingKey, isNativeShortcut, validCopiedShortcut } from './nativeShortcut';
 import { isNativeButtonOrigin, isNativeDraft } from './nativeDraft';
 import { normalizePortableShortcut } from '../../utils/platformShortcut';
@@ -303,6 +304,7 @@ const normalizeCodeWindowLayout = (
     : [];
 
   const normalized: CodeWindowLayout = {
+    ...(isCodeWindowReport(value.report) ? { report:value.report } : {}),
     ...(isNativeDraft(value.nativeDraft)
       ? { nativeDraft: value.nativeDraft }
       : {}),

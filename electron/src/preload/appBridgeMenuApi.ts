@@ -40,9 +40,10 @@ export const createAppBridgeMenuApi = (
       registerListener('menu-open-code-window-file', () => {
         callback();
       }),
-    onCreateCodeWindowFile: (callback: () => void) =>
-      registerListener('menu-create-code-window-file', () => {
-        callback();
+    onCreateCodeWindowFile: (callback: (template?: 'lineout' | 'scrum') => void) =>
+      registerListener('menu-create-code-window-file', (template: unknown) => {
+        if (template === 'lineout' || template === 'scrum') callback(template);
+        else if (template === undefined) callback();
       }),
     onCreateVideoPackage: (callback: () => void) =>
       registerListener('menu-create-video-package', () => {

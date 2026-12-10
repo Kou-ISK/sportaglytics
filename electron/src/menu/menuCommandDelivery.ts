@@ -31,12 +31,12 @@ export const sendToAllWindows = (channel: string, ...args: unknown[]): void => {
   }
 };
 
-export const sendCodeWindowCommand = (channel: string): void => {
+export const sendCodeWindowCommand = (channel: string, ...args: unknown[]): void => {
   const session = getPackageSessionForWindow(BrowserWindow.getFocusedWindow());
   const target =
     session?.mainWindow ??
     BrowserWindow.getAllWindows().find(
       (window) => getPackageSessionForWindow(window)?.mainWindow === window,
     );
-  sendMenuCommand(target, channel);
+  sendMenuCommand(target, channel, ...args);
 };

@@ -1,3 +1,4 @@
+import { isCodeWindowReport } from '../../../../../types/settings/codeWindowReport';
 import { validCopiedShortcut } from '../../../../../types/settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../../../../../types/settings/nativeBitmap';
 import type { NativeButtonBitmap } from '../../../../../types/settings/nativeBitmap';
@@ -8,7 +9,7 @@ import {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   layout: CodeWindowLayout;
 };
 
@@ -91,26 +92,28 @@ function validNativeBindings(buttons: unknown[], links: unknown): boolean {
 export const isCodeWindowFilePayload = (
   value: unknown,
 ): value is CodeWindowFilePayload => {
+  const native = isRecord(value) && isRecord(value.layout) && value.layout.nativeDraft !== undefined;
   return (
     isRecord(value) &&
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4) &&
+      value.version === 4 || value.version === 5) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' &&
     Array.isArray(value.layout.buttons) &&
-    (value.version === 4
+    (value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
+    (value.version === 4 || (value.version === 5 && value.layout.nativeDraft !== undefined)
       ? isNativeDraft(value.layout.nativeDraft)
       : value.layout.nativeDraft === undefined) &&
     (value.version >= 3
       ? value.layout.buttons.every((button: unknown) =>
-          validScriptButton(button, value.version === 4),
+          validScriptButton(button, native),
         ) &&
-        (value.version !== 4 ||
+        (value.layout.nativeDraft === undefined ||
           validNativeBindings(
             value.layout.buttons,
             value.layout.buttonLinks,
@@ -184,7 +187,7 @@ export const createCodeWindowFilePayload = (
     Boolean(button.scriptIdentifier || button.scriptSource),
   );
   return {
-    version:
+    version: layout.report ? 5 :
       layout.nativeDraft ||
       layout.buttons.some(
         (b) => b.type === 'native' || b.nativeOrigin !== undefined,
@@ -279,7 +282,7 @@ export const subscribeRuntimeCodeWindowMenuOpen = (
 };
 
 export const subscribeRuntimeCodeWindowMenuCreate = (
-  callback: () => void,
+  callback: (template?: 'lineout' | 'scrum') => void,
 ): (() => void) => {
   const api = globalThis.window.electronAPI;
   if (!api?.onCreateCodeWindowFile) {

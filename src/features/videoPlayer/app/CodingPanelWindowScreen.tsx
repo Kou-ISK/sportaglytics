@@ -1,3 +1,4 @@
+import { CodeWindowReportPane } from './CodeWindowReportPane';
 import React, {
   useCallback,
   useEffect,
@@ -60,14 +61,16 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     if (!payload) return;
     const documentChanged =
       syncedFilePathRef.current !== payload.codeWindowFilePath;
-    if (documentChanged || windowMode !== 'edit') {
+    if (documentChanged || (windowMode !== 'edit' && windowMode !== 'report')) {
       setDraftLayout(payload.customLayout);
     }
-    if (documentChanged && payload.customLayout?.nativeDraft) {
+    if (documentChanged && payload.customLayout?.report) {
+      setWindowMode('report');
+    } else if (documentChanged && payload.customLayout?.nativeDraft) {
       setWindowMode('edit');
     } else if (
-      windowMode !== 'edit' &&
-      syncedPayloadModeRef.current !== payload.activeMode
+      documentChanged || (windowMode !== 'edit' && windowMode !== 'report' &&
+      syncedPayloadModeRef.current !== payload.activeMode)
     ) {
       setWindowMode(payload.activeMode);
     }
@@ -142,7 +145,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
   const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
   useGlobalHotkeys(
-    windowMode === 'edit' ? [] : workspaceKeys,
+    windowMode === 'code' || windowMode === 'label' ? workspaceKeys : [],
     hotkeyHandlers,
     hotkeyKeyUpHandlers,
   );
@@ -153,14 +156,14 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     b.nativeOrigin?.shortcut && playable.unavailable.has(b.id)).map(b =>
       ({ id: b.id, message: b.name + '：' + describeScriptBlock(playable, b.id) })), [playable]);
   const keyIssues = useCodeWindowRecordingKeys(
-    windowMode !== 'edit' && payload?.documentEditable
+    (windowMode === 'code' || windowMode === 'label') && payload?.documentEditable
       ? activeButtons : undefined,
     workspaceKeys,
     handleCustomButtonClick,
     windowMode === 'label',
   );
 
-  const shortcutIssues = windowMode === 'edit' ? [] : [...assignedIssues, ...keyIssues];
+  const shortcutIssues = windowMode === 'edit' || windowMode === 'report' ? [] : [...assignedIssues, ...keyIssues];
 
   const handleModeChange = useCallback(
     (
@@ -168,7 +171,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       nextMode: CodingPanelWindowMode | null,
     ): void => {
       if (!nextMode) return;
-      if (nextMode === 'edit') {
+      if (nextMode === 'edit' || nextMode === 'report') {
         setDraftLayout(
           (current) =>
             current ?? payload?.customLayout ?? createEmptyLayout(720, 480),
@@ -255,7 +258,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           <ul>{shortcutIssues.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>
       )}
-      {windowMode === 'edit' ? (
+      {windowMode === 'report' && draftLayout ? (
+        <CodeWindowReportPane key={payload.codeWindowFilePath} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+      ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           layout={draftLayout}
           onLayoutChange={handleDraftLayoutChange}

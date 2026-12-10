@@ -48,6 +48,8 @@ export const parseTimelineDocumentId = (
 
 export interface TimelineWindowSyncPayload {
   frontTimelineName?: string;
+  reportOnly?: boolean;
+  reportSources?: { names: string[]; switchable: boolean };
   documentId: string;
   /** Assigned at committed-state emission by the owner, never from wall time. */
   syncVersion: number;
@@ -82,6 +84,9 @@ export type TimelineWindowCommand =
   | { type: 'show-capture-controls' }
   | { type: 'clip-export-ready'; ready: boolean }
   | { type: 'angle-sync'; command: AngleSyncCommand }
+  | { type: 'report-evidence'; documentId:string; source:string; action:'select'|'play'|'playlist'; ids:string[] }
+  | { type: 'report-subscribe'; active: boolean }
+  | { type: 'report-switch-source'; documentId: string; name: string }
   | { type: 'request-sync' }
   | { type: 'retry-persistence' }
   | { type: 'seek'; time: number; seekMode?: VideoSeekMode }
@@ -273,6 +278,8 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
+  (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
+  (value.reportSources === undefined || (isObject(value.reportSources) && isStringArray(value.reportSources.names) && typeof value.reportSources.switchable === 'boolean')) &&
   (value.frontTimelineName === undefined ||
     isString(value.frontTimelineName)) &&
   (value.angleSync === undefined || isAngleSyncSnapshot(value.angleSync)) &&
@@ -334,6 +341,9 @@ export const isTimelineWindowCommand = (
       );
     case 'seek-relative':
       return isNumber(value.seconds);
+    case 'report-evidence': return parseTimelineDocumentId(value.documentId) !== null && isString(value.source) && ['select','play','playlist'].includes(String(value.action)) && isStringArray(value.ids);
+    case 'report-subscribe': return typeof value.active === 'boolean';
+    case 'report-switch-source': return parseTimelineDocumentId(value.documentId) !== null && isString(value.name);
     case 'selection-change':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
