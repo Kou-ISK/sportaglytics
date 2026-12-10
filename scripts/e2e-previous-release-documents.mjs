@@ -116,13 +116,47 @@ async function openPackage(baseline, firstLaunch = false) {
       await fs.realpath(process.env.E2E_APP_PATH),
     );
   }
-  checkpoint('onboarding');
+  checkpoint('onboarding-window');
   const main = await app.firstWindow();
   const skip = main.getByRole('button', { name: 'スキップ', exact: true });
-  if (firstLaunch) await skip.click();
-  await main.waitForFunction(
-    () => localStorage.getItem('sportaglytics-onboarding-completed') === 'true',
-  );
+  try {
+    if (firstLaunch) {
+      checkpoint('onboarding-skip');
+      await skip.click();
+    }
+    checkpoint('onboarding-saved');
+    await main.waitForFunction(
+      () => localStorage.getItem('sportaglytics-onboarding-completed') === 'true',
+    );
+  } catch (error) {
+    // Only allowlisted observations from the synthetic profile go to the CI log.
+    const state = main.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      const find = (label) => buttons.find((b) => b.textContent?.trim() === label);
+      const skip = find('スキップ');
+      let target = 'absent';
+      if (skip) {
+        const rect = skip.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        if (skip.disabled) target = 'disabled';
+        else if (!rect.width || !rect.height) target = 'hidden';
+        else target = hit && skip.contains(hit) ? 'available' : 'covered';
+      }
+      return [
+        'ready=' + document.readyState,
+        'body=' + Boolean(document.body?.childElementCount),
+        'skip=' + target,
+        'open=' + Boolean(find('パッケージを開く')),
+        'saved=' + (localStorage.getItem('sportaglytics-onboarding-completed') === 'true'),
+      ].join(' ');
+    }).catch(() => 'renderer=unavailable');
+    const snapshot = await Promise.race([
+      state,
+      new Promise((resolve) => setTimeout(() => resolve('renderer=unresponsive'), 1200)),
+    ]);
+    report('OBSERVE ' + phase + ' ' + snapshot);
+    throw error;
+  }
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,

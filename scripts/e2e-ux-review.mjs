@@ -352,8 +352,19 @@ try {
   );
   await find.getByRole('button', { name: '次の40件', exact: true }).click();
   await find.getByRole('button', { name: '前の40件', exact: true }).click();
+  await find.bringToFront();
   await search.focus();
-  await Promise.all([find.waitForEvent('close'), find.keyboard.down('Escape')]);
+  // Escape closes this renderer. Send the key from the surviving main process
+  // so the dispatch acknowledgment does not race the expected window close.
+  const findWindow = await app.browserWindow(find);
+  await Promise.all([
+    find.waitForEvent('close'),
+    findWindow.evaluate((window) => {
+      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    }),
+  ]);
+  assert.ok(!timeline.isClosed() && !main.isClosed());
   const closedBounds = await timeline
     .getByRole('region', { name: 'タイムライン', exact: true })
     .boundingBox();
