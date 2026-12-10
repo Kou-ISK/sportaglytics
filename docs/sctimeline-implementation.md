@@ -6,7 +6,7 @@ SCTimelineとXMLは別の入力経路です。SCTimelineは既存の`timeline.ro
 
 `timelineImportExportService`がJSON配列を先に判定し、SCTimeline JSON構造をfallbackとして扱います。成功すると現在の場面一覧を置き換え、暗黙mergeはしません。通常JSON入力は時刻・ID・ラベルを検証してから正規化します。旧actionType/actionResultはType/Result labelsへ移します。
 
-JSON・CSV・SCTimelineの既存exportは場面中心です。version 2の空行、行の固有ID、順番・色の完全バックアップではありません。TimelineメニューのCSVはType/Result以外のラベル群や内部メタデータを保持しません。分析画面のデータCSVは全ラベル群の列を含みますが、これも完全バックアップではありません。完全な分析を保管・移動するときは`.stpkg`を保存してください。SCTimelineでの外部Sportscode実機往復は未検証です。
+「ファイル」→「エクスポート」→「SCTimeline（JSON）」は表示中のタイムラインを1件書き出します。空の行も含め、保存済みの行 ID・行名・順序・色と、その行に属する場面の ID・時刻・ノート・ラベルを出力します。グループ未指定のラベルは空のグループ名で書き出します。複数タイムラインのパッケージでは切り替え後にもう一度書き出して別の文書を作れます。出力した文書を行ごと読み直すには「Sportscodeデータから作成」で単体ファイルと対応映像を選び、新規 `.stpkg` に保存します。JSON配列とCSVは場面中心です。TimelineメニューのCSVはType/Result以外のラベル群や内部メタデータを保持しません。分析画面のデータCSVは全ラベル群の列を含みますが、これも完全バックアップではありません。完全な分析を保管・移動するときは`.stpkg`を保存してください。SCTimelineでの外部Sportscode実機往復は未検証です。
 
 ## 表計算ソフト向けCSVの文字列
 
