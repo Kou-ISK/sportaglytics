@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
+## [0.35.0]
+
+- 表示中のタイムラインから Matrix を直接開けます。行・列・交点を選んで該当する場面を再生し、同じ区間をプレイリストに追加できます。[Matrix の操作](docs/timeline-review.md)
+- 2アングルのローカル映像で、副映像の同期補正時に両映像が一時停止する問題を修正しました。
+
 ## [0.34.0]
 
 - 「ファイル → 新規」からスクラム・ラインアウトの Code Window Report テンプレートを複製できます。行、ラベルのグループと値、分母・成功条件、集計の配置を作業用 `.stcw` に保存して別の試合で使えます。分子・分母を選ぶと、その場面を再生してプレイリストへ送れます。[Report の使い方](docs/code-window-report-templates.md)

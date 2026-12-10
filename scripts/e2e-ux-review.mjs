@@ -1,3 +1,4 @@
+import { verifyStatisticalDashboard } from './e2e-statistical-dashboard.mjs';
 import { verifySecondPackageMatrix } from './e2e-front-timeline-matrix.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
@@ -754,6 +755,7 @@ try {
     instances: editedDocument.instances,
   });
   await verifySecondPackageMatrix(app, analysis, timeline, packagePath, work);
+  await verifyStatisticalDashboard(app, analysis, work);
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
