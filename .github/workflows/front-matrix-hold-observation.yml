@@ -1,4 +1,4 @@
-name: Compare front Matrix and its release control on one Mac
+name: Compare short secondary decoder holds on one Mac
 on:
   push:
     branches: [test/front-matrix-audio-hold-observation]
@@ -8,42 +8,64 @@ jobs:
   compare:
     runs-on: macos-latest
     timeout-minutes: 35
+    env:
+      CONTROL: ab4434bae154dd72159b8dbf556b14d9e90ac712
+      MATRIX: 89f90189e72a56e88f5c55c6188b61243d80e16d
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify fixed product revisions and the original acceptance harness
+      - name: Check the two fixed products and original acceptance harness
         run: |
-          test "$(git rev-parse HEAD^)" = 63342bd17f73646230ca456c53aa892e3c09513e
-          test "$(git rev-parse HEAD^:scripts/e2e-new-package-audio-sync.mjs)" = "$(git rev-parse 9d940e3a0ab844c0c1646893b20bf132d1c19b75:scripts/e2e-new-package-audio-sync.mjs)"
-          git diff --exit-code HEAD^ HEAD -- src electron
-          git worktree add --detach "$RUNNER_TEMP/control" 9d940e3a0ab844c0c1646893b20bf132d1c19b75
-          cp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/control/scripts/"
+          set -eu
+          test "$(git rev-parse "$CONTROL:scripts/e2e-new-package-audio-sync.mjs")" = ce084b710cbb8f44c81fea8749990ea61d1b40b2
+          test "$(git rev-parse "$MATRIX:scripts/e2e-new-package-audio-sync.mjs")" = ce084b710cbb8f44c81fea8749990ea61d1b40b2
+          git diff --exit-code "$CONTROL" "$MATRIX" -- src/shared/media/localDriftSeek.ts src/features/videoPlayer/app/hooks/packagePlaybackReadiness.ts src/features/videoPlayer/app/hooks/usePackagePlaybackClock.ts src/features/videoPlayer/components/Player/SingleVideo/hooks
+          git worktree add --detach "$RUNNER_TEMP/control" "$CONTROL"
+          git worktree add --detach "$RUNNER_TEMP/matrix" "$MATRIX"
+          for target in control matrix; do
+            cp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/$target/scripts/"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
       - uses: pnpm/action-setup@v4
         with:
           version: 9.1.0
-      - name: Build both reviewed products with identical media tools
+      - name: Build both products with the same verified media tools
         run: |
+          cd "$RUNNER_TEMP/control"
           pnpm install --frozen-lockfile
           pnpm run media:build
           pnpm run e2e:prepare
-          cd "$RUNNER_TEMP/control"
+          cd "$RUNNER_TEMP/matrix"
           pnpm install --frozen-lockfile --offline
           mkdir -p .cache
-          ln -s "$GITHUB_WORKSPACE/.cache/media-tools" .cache/media-tools
+          ln -s "$RUNNER_TEMP/control/.cache/media-tools" .cache/media-tools
           pnpm run e2e:prepare
-      - name: Observe the release control and generate the synthetic media once
+      - name: Create the two synthetic files and observe the fixed release control
         env:
           MATRIX_DIAGNOSTIC_CONTROL: '1'
         run: |
           cd "$RUNNER_TEMP/control"
           MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-new-package-audio-sync.mjs
-      - name: Observe Matrix with the exact same source files and acceptance criteria
-        if: "!cancelled()"
+      - name: Compare normal and controlled low readiness without suppressing failures
+        if: ${{ !cancelled() }}
         run: |
+          set -eu
           shasum -a 256 "$RUNNER_TEMP/paired-fixtures/"*.mp4
-          MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-new-package-audio-sync.mjs
+          failed=0
+          for spec in matrix:0 control:40 matrix:40 control:120 matrix:120; do
+            product=${spec%:*}
+            duration=${spec#*:}
+            echo "::group::$product secondary-ready-state $duration ms"
+            if (cd "$RUNNER_TEMP/$product" && MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" MATRIX_DIAGNOSTIC_READY_MS="$duration" node scripts/e2e-new-package-audio-sync.mjs); then
+              echo "PASS observation $spec"
+            else
+              echo "FAIL observation $spec"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"

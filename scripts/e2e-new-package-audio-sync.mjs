@@ -118,8 +118,37 @@ async function createFromWizard(app, page) {
 }
 
 // Observe actual media events, even if an accidental resume immediately pauses.
-async function watchTransportEvents(page) {
-  await page.evaluate(() => {
+async function watchTransportEvents(page, secondaryReadinessMs = 0) {
+  await page.evaluate((holdMs) => {
+    // Only the observation run advertises temporary low readiness. The decoder,
+    // actual seek, package clock, play/pause methods and acceptance stay live.
+    let exercised = false;
+    const exposeLowReadiness = (video, current, target) => {
+      if (!holdMs || exercised || video !== document.querySelector("#video_1 video") ||
+          video.paused || video.seeking || video.readyState < 3 ||
+          target - current < 0.149 || target - current > 0.30) return;
+      const buffered = video.buffered;
+      if (!Array.from({length: buffered.length}, (_, i) =>
+        buffered.start(i) <= current && buffered.end(i) > target + 0.3).some(Boolean)) return;
+      const actualReady = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")?.get;
+      if (!actualReady || Object.hasOwn(video, "readyState")) throw new Error("Unexpected readiness descriptor");
+      exercised = true;
+      const started = performance.now();
+      window.__readinessObservation = {holdMs, started, reads: 0, maxObservedMs: 0, recovered: false};
+      Object.defineProperty(video, "readyState", { configurable: true, get() {
+        const elapsed = performance.now() - started;
+        if (elapsed < holdMs) {
+          window.__readinessObservation.reads++;
+          window.__readinessObservation.maxObservedMs = Math.max(window.__readinessObservation.maxObservedMs, elapsed);
+          return HTMLMediaElement.HAVE_METADATA;
+        }
+        return actualReady.call(video);
+      }});
+      setTimeout(() => {
+        delete video.readyState;
+        Object.assign(window.__readinessObservation, {recovered: true, nativeReady: actualReady.call(video)});
+      }, holdMs);
+    };
     window.__syncTransportEvents = [];
     window.__syncTimingTrace = [];
     const trace = (event) => {
@@ -128,7 +157,9 @@ async function watchTransportEvents(page) {
       }
     };
     const pairSample = () => [...document.querySelectorAll('#video_0 video, #video_1 video')].map(v=>({
-      video:v.id,time:v.currentTime,ready:v.readyState,paused:v.paused,seeking:v.seeking,network:v.networkState,
+      video:v.id,time:v.currentTime,ready:v.readyState,
+      nativeReady:Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"readyState").get.call(v),
+      paused:v.paused,seeking:v.seeking,network:v.networkState,
       frames:v.getVideoPlaybackQuality().totalVideoFrames,
       buffered:Array.from({length:v.buffered.length},(_,i)=>[v.buffered.start(i),v.buffered.end(i)]),
     }));
@@ -155,6 +186,7 @@ async function watchTransportEvents(page) {
             ready: this.readyState,
             stack: new Error().stack?.split("\n").slice(2, 12),
           });
+          if (this instanceof HTMLVideoElement) exposeLowReadiness(this, originalTime.get.call(this), next);
           return originalTime.set.call(this, next);
         },
       });
@@ -171,7 +203,7 @@ async function watchTransportEvents(page) {
         }
       }, true);
     }
-  });
+  }, secondaryReadinessMs);
 }
 
 async function assertTransport(page, playing) {
@@ -513,7 +545,9 @@ try {
     return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
-  await watchTransportEvents(page);
+  const readinessMs = Number(process.env.MATRIX_DIAGNOSTIC_READY_MS ?? 0);
+  assert.ok([0, 40, 120].includes(readinessMs));
+  await watchTransportEvents(page, readinessMs);
   const reopened = await analyze(app, page);
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
   await page.waitForFunction(start => {
@@ -521,6 +555,11 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
+  if (readinessMs) {
+    const observation = await page.evaluate(() => window.__readinessObservation);
+    console.log("Controlled secondary readiness", JSON.stringify(observation ?? null));
+    assert.ok(observation?.recovered && observation.reads > 0, "A buffered secondary-only correction must exercise the injected observation");
+  }
   const sample = await page.evaluate(()=>window.__syncTimingTrace.map(({stack,...event})=>event));
   console.log('Paired synthetic reanalysis observation',JSON.stringify(sample));
   try {
