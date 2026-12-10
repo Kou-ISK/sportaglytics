@@ -12,7 +12,10 @@ import {
 import type { TimelineData } from '../../../../../../types/timeline/core';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../../types/ipc/analysisWindow';
 import type { PlaylistItem } from '../../../../../../types/playlist/core';
-import { getLabelsFromTimelineData } from '../../../../../../utils/labelExtractors';
+import {
+  collectReportLabels,
+  evaluateLabelRate,
+} from '../../../../../../shared/codeWindowReport/labelRate';
 import { buildAnalysisPlaylistItems } from '../utils/analysisPlaylistItems';
 
 interface Props {
@@ -24,18 +27,13 @@ interface Props {
   }) => Promise<void> | void;
 }
 
-const labelKey = (label: { group?: string; name: string }) =>
-  JSON.stringify([label.group ?? '', label.name]);
-
 function labelOptions(entries: TimelineData[]): Map<string, string> {
-  const labels = new Map<string, string>();
-  for (const entry of entries)
-    for (const label of getLabelsFromTimelineData(entry))
-      labels.set(
-        labelKey(label),
-        label.group ? `${label.group} / ${label.name}` : label.name,
-      );
-  return labels;
+  return new Map(
+    [...collectReportLabels(entries)].map(([key, label]) => [
+      key,
+      label.group ? `${label.group} / ${label.name}` : label.name,
+    ]),
+  );
 }
 
 function LabelSelect({
@@ -109,30 +107,28 @@ export function LabelRateReport({
     () => new Map([...allOptions].filter(([key]) => eligible.includes(key))),
     [allOptions, eligible],
   );
-  const validConditions = useOutcomes
-    ? eligible.length > 0 &&
-      wins.length > 0 &&
-      eligible.every((key) => allOptions.has(key)) &&
-      wins.every((key) => eligibleOptions.has(key))
-    : conditions.length > 0 && conditions.every((key) => options.has(key));
-  const { denominator, matches } = useMemo(() => {
-    const matches: TimelineData[] = [];
-    let denominator = 0;
-    const allowed = new Set(eligible);
-    const positive = new Set(wins);
-    for (const entry of population) {
-      const keys = getLabelsFromTimelineData(entry).map(labelKey);
-      if (useOutcomes && !keys.some((key) => allowed.has(key))) continue;
-      denominator++;
-      if (
-        useOutcomes
-          ? keys.some((key) => positive.has(key))
-          : conditions.length && conditions.every((key) => keys.includes(key))
-      )
-        matches.push(entry);
-    }
-    return { denominator, matches };
-  }, [population, useOutcomes, eligible, wins, conditions]);
+  const result = useMemo(() => {
+    const vocabulary = collectReportLabels(useOutcomes ? timeline : population);
+    const bindings = (keys: string[]) =>
+      keys.flatMap((key) => vocabulary.get(key) ?? []);
+    const selected = useOutcomes ? wins : conditions;
+    if (
+      !selected.every((key) => vocabulary.has(key)) ||
+      (useOutcomes && !eligible.every((key) => vocabulary.has(key)))
+    )
+      return null;
+    return evaluateLabelRate(timeline, {
+      row,
+      population: useOutcomes ? 'outcomes' : 'row',
+      eligible: bindings(eligible),
+      success: bindings(selected),
+      mappingConfirmed: true,
+    });
+  }, [conditions, eligible, population, row, timeline, useOutcomes, wins]);
+  const validConditions =
+    result?.state === 'ready' || result?.state === 'empty';
+  const denominator = result?.denominator.length ?? 0;
+  const matches = result?.numerator ?? [];
   const available = validConditions && matches.length > 0;
   const save = async () => {
     if (!available || !onCreatePlaylist || saving) return;

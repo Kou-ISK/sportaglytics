@@ -1,0 +1,140 @@
+import { useEffect, useState, type ReactElement } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
+import type { ReportCard } from '../../../types/settings/codeWindowReport';
+import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
+import {
+  sendTimelineWindowCommand,
+  subscribeTimelineWindowSync,
+} from './gateways/timelineWindowGateway';
+import { ReportRateCard } from './ReportRateCard';
+
+export function CodeWindowReportPane({
+  layout,
+  onChange,
+  editable,
+}: {
+  layout: CodeWindowLayout;
+  onChange: (layout: CodeWindowLayout) => void;
+  editable: boolean;
+}): ReactElement {
+  const [source, setSource] = useState<TimelineWindowSyncPayload>();
+  const [edit, setEdit] = useState(false);
+  useEffect(() => {
+    const stop = subscribeTimelineWindowSync(setSource);
+    sendTimelineWindowCommand({ type: 'report-subscribe', active: true });
+    return () => {
+      stop();
+      sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
+    };
+  }, []);
+  const cards = layout.report?.cards ?? [];
+  const change = (next: ReportCard[]) =>
+    onChange({ ...layout, report: { cards: next } });
+  return (
+    <Stack sx={{ overflow: 'auto', p: 1.5 }} spacing={1}>
+      <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+        {source?.reportSources ? (
+          <TextField
+            select
+            size="small"
+            label="対象タイムライン"
+            value={source.frontTimelineName ?? ''}
+            disabled={!editable || !source.reportSources.switchable}
+            onChange={(e) =>
+              sendTimelineWindowCommand({
+                type: 'report-switch-source',
+                documentId: source.documentId,
+                name: e.target.value,
+              })
+            }
+          >
+            {source.reportSources.names.map((name) => (
+              <MenuItem value={name} key={name}>
+                {name}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : (
+          <Typography>
+            対象タイムライン ·{' '}
+            {source && editable
+              ? source.frontTimelineName || '表示中のタイムライン'
+              : '未接続'}
+          </Typography>
+        )}
+        <Button onClick={() => setEdit(!edit)}>
+          {edit ? '割当を閉じる' : '割当を編集'}
+        </Button>
+        {edit && (
+          <Button
+            disabled={cards.length >= 64}
+            onClick={() =>
+              change([
+                ...cards,
+                {
+                  id: crypto.randomUUID(),
+                  title: '成功率',
+                  width: 1,
+                  definition: {
+                    row: '',
+                    population: 'row',
+                    eligible: [],
+                    success: [],
+                  },
+                },
+              ])
+            }
+          >
+            集計を追加
+          </Button>
+        )}
+      </Stack>
+      {!source || !editable || source.persistence?.kind === 'load-error' ? (
+        <Alert severity="info">試合のタイムラインを開いてください。</Alert>
+      ) : (
+        <Box
+          key={JSON.stringify([source.documentId, source.frontTimelineName])}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2,minmax(0,1fr))' },
+            gap: 1,
+          }}
+        >
+          {cards.map((card, i) => (
+            <ReportRateCard
+              key={card.id}
+              card={card}
+              edit={edit}
+              source={source}
+              update={(c) =>
+                change(cards.map((old) => (old.id === c.id ? c : old)))
+              }
+              earlier={
+                i > 0
+                  ? () => {
+                      const next = [...cards];
+                      [next[i - 1], next[i]] = [next[i], next[i - 1]];
+                      change(next);
+                    }
+                  : undefined
+              }
+              remove={() => change(cards.filter((c) => c.id !== card.id))}
+            />
+          ))}
+          {!cards.length && (
+            <Typography>このコードウィンドウには集計がありません。</Typography>
+          )}
+        </Box>
+      )}
+    </Stack>
+  );
+}

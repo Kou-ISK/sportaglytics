@@ -45,6 +45,40 @@ describe('Code Window file capability version', () => {
     });
   });
 
+  it('keeps report layout and predicates together without embedding match data', () => {
+    const card = {
+      id: 'rate',
+      title: 'セットプレー',
+      width: 2 as const,
+      definition: {
+        row: '再利用',
+        population: 'row' as const,
+        eligible: [],
+        success: [{ group: '結果', name: '成功' }],
+      },
+    };
+    const doc = createCodeWindowFilePayload({
+      ...layout(button),
+      report: { cards: [card] },
+    });
+    expect(doc.version).toBe(5);
+    expect(isCodeWindowFilePayload(JSON.parse(JSON.stringify(doc)))).toBe(true);
+    expect(isCodeWindowFilePayload({ ...doc, version: 1 })).toBe(false);
+    for (const cards of [
+      [card, card],
+      [{ ...card, width: 3 }],
+      [{ ...card, sceneIDs: ['one'] }],
+      [{ ...card, definition: { ...card.definition, videoPath: 'sample' } }],
+    ]) {
+      expect(
+        isCodeWindowFilePayload({
+          ...doc,
+          layout: { ...doc.layout, report: { cards } },
+        }),
+      ).toBe(false);
+    }
+  });
+
   it('marks either recording or label behavior that an old app would ignore', () => {
     for (const configured of [
       { ...button, recordingMode: 'single-click', extendOnRepeat: true },

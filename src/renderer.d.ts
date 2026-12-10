@@ -338,7 +338,7 @@ export interface IElectronAPI {
     callback: (mode: 'code' | 'label') => void,
   ) => () => void;
   onOpenCodeWindowFile: (callback: () => void) => () => void;
-  onCreateCodeWindowFile: (callback: () => void) => () => void;
+  onCreateCodeWindowFile: (callback: (template?: 'lineout' | 'scrum') => void) => () => void;
   onCreateVideoPackage: (callback: () => void) => () => void;
   onOpenPackage: (callback: () => void) => () => void;
   onOpenRecentPackage: (callback: (path: string) => void) => () => void;

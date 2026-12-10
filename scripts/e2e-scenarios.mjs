@@ -22,6 +22,7 @@ export const scenarios = [
   'angle-sync-multi',
   'angle-sync-gaps',
   'code-window-menu',
+  'code-window-report',
   'native-shortcut-display',
   'code-window-script-names',
   'code-window-batch-rename',
