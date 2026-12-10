@@ -71,3 +71,23 @@ it('recognizes normal playback after landing and immediately honors missing medi
   clearLocalDriftSeek(video);
   expect(recent(108)).toBe(false);
 });
+
+it('uses one buffered step only when it can reach the permitted running lag', () => {
+  const { video, state } = correction();
+  state.seeking = false;
+  state.ready = 4;
+  state.time = 5.897804;
+  const target = 6.255737;
+  const step = noteLocalDriftSeek(video, target, 0.15);
+  expect(step - state.time).toBeLessThanOrEqual(0.3);
+  expect(target - step).toBeLessThan(0.15);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(true);
+  expect(noteLocalDriftSeek(video, target)).toBe(target);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(false);
+  const large = state.time + 0.7;
+  expect(noteLocalDriftSeek(video, large, 0.15)).toBe(large);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, large)).toBe(false);
+  state.end = target - 0.01;
+  expect(noteLocalDriftSeek(video, target, 0.15)).toBe(target);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(false);
+});

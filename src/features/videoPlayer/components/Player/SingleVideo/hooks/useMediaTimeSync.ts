@@ -135,6 +135,7 @@ export const useMediaTimeSync = (
       return;
     const position = player.currentTime() ?? 0;
     let targetTime = state.targetTime;
+    let permittedLag = 0;
     if (
       !precise &&
       playerId &&
@@ -146,6 +147,8 @@ export const useMediaTimeSync = (
         if (Math.abs(position - sample.projected) <= tolerance) return;
         // Only a position already reached by the package clock can drive a seek.
         targetTime = sample.committed;
+        if (playerId !== 'video_0' && state.rate === 1 && video?.muted)
+          permittedLag = tolerance;
       }
     }
     if (Math.abs(position - targetTime) <= tolerance) {
@@ -163,13 +166,13 @@ export const useMediaTimeSync = (
     )
       return;
     lastSeekAt.current = now;
-    lastRequestedTime.current = targetTime;
-    const target = Math.max(0, targetTime);
+    let target = Math.max(0, targetTime);
     const htmlVideo = video instanceof HTMLVideoElement ? video : null;
     if (htmlVideo) {
-      if (!precise) noteLocalDriftSeek(htmlVideo, target);
+      if (!precise) target = noteLocalDriftSeek(htmlVideo, target, permittedLag);
       else clearLocalDriftSeek(htmlVideo);
     }
+    lastRequestedTime.current = target;
     issueVideoPresentationSeek(htmlVideo, () => {
       player.currentTime(target);
     });

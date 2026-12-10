@@ -37,10 +37,12 @@ export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
   corrections.delete(video);
 };
 
+/** Return the seek position and record its existing decoder-observation budget. */
 export const noteLocalDriftSeek = (
   video: HTMLVideoElement,
   time: number,
-): void => {
+  permittedLag = 0,
+): number => {
   clearLocalDriftSeek(video);
   if (
     !video.currentSrc.startsWith('file:') ||
@@ -49,21 +51,31 @@ export const noteLocalDriftSeek = (
     video.seeking ||
     video.error ||
     video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-    !Number.isFinite(time) ||
-    Math.abs(video.currentTime - time) > MAX_LOCAL_CORRECTION_SECONDS
+    !Number.isFinite(time)
   )
-    return;
-  if (!bufferedAcross(video, video.currentTime, time)) return;
+    return time;
+  const position = video.currentTime;
+  if (!bufferedAcross(video, position, time)) return time;
+  let target = time;
+  if (time - position > MAX_LOCAL_CORRECTION_SECONDS && permittedLag > 0) {
+    // One normal correction can reach the clock's tolerance without a full
+    // decoder jump. Aim inside the overlap to leave margin for the next frame.
+    const earliest = time - permittedLag;
+    const furthest = position + MAX_LOCAL_CORRECTION_SECONDS;
+    if (earliest < furthest) target = (earliest + furthest) / 2;
+  }
+  if (Math.abs(target - position) > MAX_LOCAL_CORRECTION_SECONDS) return time;
   const now = performance.now();
   corrections.set(video, {
     source: video.currentSrc,
-    time,
+    time: target,
     startedAt: now,
     lastProgressAt: now,
     frames: decodedFrames(video),
-    playedTime: time,
+    playedTime: target,
     stalled: false,
   });
+  return target;
 };
 
 export const isRecentLocalDriftSeek = (
