@@ -1,3 +1,4 @@
+import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
@@ -581,9 +582,14 @@ try {
   await verifyColdImportedLabel({
     desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline, importedLabelKey,
   });
-  if (expanded) await verifyDirectRecordingKeys({
-    desktop, root, originalPath, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
-  });
+  if (expanded) {
+    const clicks = await verifyDirectRecordingKeys({
+      desktop, root, originalPath, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
+    });
+    await desktop.close();
+    desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [match]));
+    await verifyColdUnassignedClicks(desktop, clicks, until, readTimeline);
+  }
   assert.deepEqual(await fs.readFile(originalPath), original);
   console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');
   console.log(

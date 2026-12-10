@@ -131,7 +131,7 @@ it('keeps opt-in SHOW separate from the clicked button name and blocks invalid o
   );
 });
 
-it('draws imported fills and title visibility while keeping native buttons inert', () => {
+it('draws imported fills and title visibility while allowing a known unassigned code button to be clicked', () => {
   const onButtonClick = vi.fn();
   const layout: CodeWindowLayout = {
     id: 'native',
@@ -205,7 +205,8 @@ it('draws imported fills and title visibility while keeping native buttons inert
     ),
   ).not.toBeNull();
   fireEvent.click(imported);
-  expect(onButtonClick).not.toHaveBeenCalled();
+  expect(onButtonClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'imported', type: 'action' }));
+  expect(layout.buttons[0].hotkey).toBeUndefined();
 });
 
 it('recognizes a Mac pointer click with exactly Shift+Option only on a label in Label Mode', () => {

@@ -199,9 +199,36 @@ export async function exercisePlaylistSorter({
   const pending = app.waitForEvent('window');
   await dialog.getByRole('button', { name: '書き出す', exact: true }).click();
   const progress = await pending;
-  await progress
-    .getByText('書き出し完了', { exact: true })
-    .waitFor({ timeout: 60000 });
+  try {
+    await progress
+      .getByText('書き出し完了', { exact: true })
+      .waitFor({ timeout: 60000 });
+  } catch (error) {
+    // Distinguish a missed completion from a failed or unfinished native export.
+    // Only log state and counts from this synthetic fixture.
+    const snapshot = progress.evaluate(async () => {
+      const latest = await window.electronAPI?.requestExportProgressWindowState?.();
+      const bar = document.querySelector('[data-testid="export-progress-bar"]');
+      return {
+        progressWindow: location.hash === '#/export-progress',
+        status: latest?.status ?? null,
+        current: latest?.current ?? null,
+        total: latest?.total ?? null,
+        percent: bar?.getAttribute('aria-valuenow') ?? null,
+        retained: latest?.retainedDirectories?.length ?? 0,
+        errorCodes: latest?.error?.match(
+          /\b(?:EACCES|EPERM|ENOENT|ENOSPC|EIO|EBUSY|EEXIST|EPIPE)\b/g,
+        ) ?? [],
+      };
+    }).catch(() => ({ unavailable: true }));
+    const state = await Promise.race([snapshot, delay(1500, { unavailable: true })]);
+    const outputs = await fs.readdir(output).then(
+      (files) => files.filter((name) => name.startsWith('sorter-order') && name.endsWith('.mp4')).length,
+      () => null,
+    );
+    console.error('Sorter export timeout:', JSON.stringify({ ...state, outputs }));
+    throw error;
+  }
   const file = (await fs.readdir(output)).find(
     (name) => name.startsWith('sorter-order') && name.endsWith('.mp4'),
   );

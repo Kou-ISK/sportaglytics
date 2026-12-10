@@ -1,9 +1,8 @@
-import type { TimelineData } from '../types/timeline/core';
+import type { TimelineData, TimelineRow } from '../types/timeline/core';
 import type {
   SCTimelineFile,
   SCTimelineContent,
   SCRow,
-  SCInstance,
   SCLabel,
 } from '../types/timeline/sportscode';
 import { migrateLegacyTimelineLabels } from './timelineLabelMigration';
@@ -78,53 +77,43 @@ const extractLabelsFromTimelineData = (item: TimelineData): SCLabel[] => {
 export const convertToSCTimeline = (
   timelineData: TimelineData[],
   packagePath: string = '',
+  timelineRows: readonly TimelineRow[] = [],
 ): SCTimelineFile => {
-  // actionName別にグループ化
-  const rowMap = new Map<string, TimelineData[]>();
-
-  for (const item of timelineData) {
-    const actionName = item.actionName || 'Unknown';
-    if (!rowMap.has(actionName)) {
-      rowMap.set(actionName, []);
-    }
-    rowMap.get(actionName)!.push(item);
-  }
-
-  // 行を生成
+  // Seed rows in document order, including rows that currently have no instances.
   const rows: SCRow[] = [];
-  let rowNum = 1;
-
-  for (const [actionName, items] of rowMap.entries()) {
-    // インスタンスを生成
-    const instances: SCInstance[] = items.map((item, index) => {
-      const labels = extractLabelsFromTimelineData(item);
-
-      return {
-        uniqueId: item.id,
-        instanceNum: index + 1,
-        modifyCount: 1,
-        startTime: item.startTime,
-        endTime: item.endTime,
-        notes: item.memo || '',
-        sharing: true,
-        labels: labels.map((l) => ({
-          name: l.name,
-          group: l.group,
-        })),
-      };
-    });
-
-    // 行を追加
-    rows.push({
-      rowNum,
+  const byName = new Map<string, SCRow>();
+  const appendRow = (name: string, uniqueId: string, color: string): SCRow => {
+    const row: SCRow = {
+      rowNum: rows.length + 1,
       modifyCount: 1,
-      name: actionName,
-      uniqueId: generateUUID(),
-      color: generateColorForAction(actionName),
-      instances,
+      name,
+      uniqueId,
+      color,
+      instances: [],
+    };
+    rows.push(row);
+    byName.set(name, row);
+    return row;
+  };
+  for (const row of timelineRows) appendRow(row.name, row.id, row.color);
+  for (const item of timelineData) {
+    const name = item.actionName || 'Unknown';
+    const row =
+      byName.get(name) ??
+      appendRow(name, generateUUID(), generateColorForAction(name));
+    row.instances.push({
+      uniqueId: item.id,
+      instanceNum: row.instances.length + 1,
+      modifyCount: 1,
+      startTime: item.startTime,
+      endTime: item.endTime,
+      notes: item.memo || '',
+      sharing: true,
+      labels: extractLabelsFromTimelineData(item).map(({ name, group }) => ({
+        name,
+        group: group ?? '',
+      })),
     });
-
-    rowNum++;
   }
 
   // SCTimeline形式のファイル構造を生成
