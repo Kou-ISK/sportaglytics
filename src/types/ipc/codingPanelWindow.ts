@@ -1,3 +1,4 @@
+import { isCodeWindowReport } from '../settings/codeWindowReport';
 import { validCopiedShortcut } from '../settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../settings/nativeBitmap';
 import type { NativeButtonBitmap } from '../settings/nativeBitmap';
@@ -35,6 +36,7 @@ export interface CodingPanelWindowSyncPayload {
   statusMessage: string | null;
   hotkeys: HotkeyConfig[];
   codeWindowFilePath?: string;
+  codeWindowDocumentId?: string;
 }
 
 export type CodingPanelWindowCommand =
@@ -158,6 +160,7 @@ function* validatedLayoutImages(
 const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.report === undefined || isCodeWindowReport(value.report)) &&
     isString(value.id) &&
     isString(value.name) &&
     isFiniteNumber(value.canvasWidth) &&
@@ -228,6 +231,7 @@ export const isCodingPanelWindowSyncPayload = (
     (value.statusMessage === null || isString(value.statusMessage)) &&
     Array.isArray(value.hotkeys) &&
     value.hotkeys.every(isHotkeyConfig) &&
+    (value.codeWindowDocumentId === undefined || isString(value.codeWindowDocumentId)) &&
     (value.codeWindowFilePath === undefined ||
       isString(value.codeWindowFilePath))
   );

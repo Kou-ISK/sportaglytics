@@ -1,3 +1,6 @@
+import lineoutTemplate from '../../../../../shared/codeWindowReport/templates/lineout.stcw?raw';
+import scrumTemplate from '../../../../../shared/codeWindowReport/templates/scrum.stcw?raw';
+import {isCodeWindowFilePayload} from '../gateways/codeWindowRuntimeFileGateway';
 import { useCodingPanelCommands } from './useCodingPanelCommands';
 import {
   useCallback,
@@ -170,8 +173,13 @@ export const useEnhancedCodePanelController = ({
     });
   }, [chooseRuntimeCodeWindow]);
 
-  const createRuntimeCodeWindow = useCallback(async () => {
-    const layout = createEmptyCodeWindowLayout();
+  const createRuntimeCodeWindow = useCallback(async (template?: 'lineout' | 'scrum') => {
+    let layout = createEmptyCodeWindowLayout();
+    if (template) {
+      const sample: unknown = JSON.parse(template === 'lineout' ? lineoutTemplate : scrumTemplate);
+      if (!isCodeWindowFilePayload(sample)) throw new Error('同梱 Report テンプレートを読み込めません。');
+      layout = { ...sample.layout, id: layout.id };
+    }
     const savedPath = await saveRuntimeCodeWindowFile(layout);
     if (!savedPath) return;
     const namedLayout = {
@@ -186,8 +194,8 @@ export const useEnhancedCodePanelController = ({
   }, []);
 
   useEffect(() => {
-    return subscribeRuntimeCodeWindowMenuCreate(() => {
-      void createRuntimeCodeWindow();
+    return subscribeRuntimeCodeWindowMenuCreate((template) => {
+      void createRuntimeCodeWindow(template);
     });
   }, [createRuntimeCodeWindow]);
 
@@ -363,6 +371,7 @@ export const useEnhancedCodePanelController = ({
       documentEditable,
       hotkeys: windowHotkeys,
       codeWindowFilePath: sessionFilePath ?? undefined,
+      codeWindowDocumentId: canvasScope,
     }),
     [
       activeActions,
@@ -377,6 +386,7 @@ export const useEnhancedCodePanelController = ({
       labelSelections,
       primaryAction,
       selectedTimelineLabels,
+      canvasScope,
       sessionFilePath,
       statusMessage,
       teamNames,

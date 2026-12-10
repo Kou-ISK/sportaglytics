@@ -1,3 +1,4 @@
+import { getSessionCodingPanelWindow } from './codingPanelWindow';
 import {
   getDocumentWindowPackageName,
   presentDocumentWindow,
@@ -32,6 +33,7 @@ import {
 interface TimelineSessionState {
   timelineWindow: BrowserWindow | null;
   findWindow: BrowserWindow | null;
+  reportSubscriber?: number;
   lastBounds: Electron.Rectangle | null;
   clipExportReady: boolean;
   clipExportPending: boolean;
@@ -340,6 +342,12 @@ export const registerTimelineWindowHandlers = (
         return;
       }
       const state = getState(session);
+      if (payload.reportOnly) {
+        const report = getSessionCodingPanelWindow(session);
+        if (state.syncAdmission.owns(payload.documentId) && report && state.reportSubscriber === report.id && !report.isDestroyed())
+          report.webContents.send(TIMELINE_WINDOW_CHANNELS.sync, payload);
+        return;
+      }
       if (!state.syncAdmission.accept(payload)) return;
       if (state.findWindow && !state.findWindow.isDestroyed())
         state.findWindow.webContents.send(
@@ -381,7 +389,18 @@ export const registerTimelineWindowHandlers = (
     const session = getSenderSession(event.sender);
     if (!session || !isTimelineWindowCommand(command)) return;
     const state = getState(session);
-    if (isEventFromWindow(event, state.findWindow)) {
+    const codeWindow = getSessionCodingPanelWindow(session);
+    if (isEventFromWindow(event, codeWindow) && codeWindow) {
+      if (command.type === 'report-subscribe') {
+        state.reportSubscriber = command.active ? codeWindow.id : undefined;
+        if (!session.mainWindow.isDestroyed()) session.mainWindow.webContents.send(TIMELINE_WINDOW_CHANNELS.command, command);
+        return;
+      }
+      if (state.reportSubscriber !== codeWindow.id ||
+          !(command.type === 'report-evidence' || command.type === 'report-switch-source') ||
+          !command.documentId || !state.syncAdmission.owns(command.documentId)) return;
+    } else if (command.type === 'report-subscribe' || command.type === 'report-evidence' || command.type === 'report-switch-source') return;
+    else if (isEventFromWindow(event, state.findWindow)) {
       if (
         command.type !== 'request-sync' &&
         !(

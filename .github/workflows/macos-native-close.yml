@@ -39,12 +39,17 @@ jobs:
         run: |
           pnpm run e2e:prepare
           test ! -e build/electron/src/testing/nativeFixtureCompilation.js
+      - name: Check published 0.31.0 documents against the source replacement
+        timeout-minutes: 8
+        run: bash scripts/macos/verify-previous-documents.sh --public-baseline-source 3>&1 > "$RUNNER_TEMP/source-upgrade.log" 2>&1
       - name: Verify measured export text with macOS fonts
         run: |
           node scripts/test-export-text-layout.mjs
           node scripts/e2e-export-text-geometry.mjs
       - name: Verify timeline review at compact native window sizes
         run: node scripts/e2e-ux-review.mjs
+      - name: Verify reusable Code Window reports and source evidence
+        run: node scripts/e2e-code-window-report.mjs
       - name: Verify selected-label removal by Mac Shift+Option click and cold reopen
         run: node scripts/e2e-label-mode-removal.mjs
       - name: Verify native close and quit persistence

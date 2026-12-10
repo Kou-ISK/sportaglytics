@@ -64,8 +64,12 @@ describe('codingPanelWindow IPC guards', () => {
       isCodingPanelWindowSyncPayload({
         ...syncPayload,
         codeWindowFilePath: '/tmp/window.stcw',
+        codeWindowDocumentId: '1/window',
       }),
     ).toBe(true);
+    expect(
+      isCodingPanelWindowSyncPayload({ ...syncPayload, codeWindowDocumentId: 1 }),
+    ).toBe(false);
     expect(
       isCodingPanelWindowCommand({
         type: 'request-sync',

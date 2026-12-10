@@ -16,4 +16,8 @@ codesign --verify --strict --deep "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 echo 'PASS previous-signed-image' >&3
-node scripts/e2e-previous-release-documents.mjs --signed-upgrade
+case "${1-}" in
+  '') node scripts/e2e-previous-release-documents.mjs --signed-upgrade ;;
+  --public-baseline-source) node scripts/e2e-previous-release-documents.mjs --public-baseline-source ;;
+  *) exit 2 ;;
+esac

@@ -1,3 +1,4 @@
+import { MAX_ANALYSIS_REVIEW_IDS } from './analysisWindow';
 import type { VideoSeekMode } from '../video/seek';
 import { isClipExportAudioSelections } from '../../shared/clipExport/clipExportAudio';
 import type { ClipExportAudioSelection } from '../../shared/clipExport/clipExportAudio';
@@ -48,6 +49,8 @@ export const parseTimelineDocumentId = (
 
 export interface TimelineWindowSyncPayload {
   frontTimelineName?: string;
+  reportOnly?: boolean;
+  reportSources?: { names: string[]; switchable: boolean };
   documentId: string;
   /** Assigned at committed-state emission by the owner, never from wall time. */
   syncVersion: number;
@@ -78,6 +81,15 @@ export interface TimelineWindowClockPayload {
 }
 
 export type TimelineWindowCommand =
+  | {
+      type: 'report-evidence';
+      documentId: string;
+      source: string;
+      action: 'select' | 'play' | 'playlist';
+      ids: string[];
+    }
+  | { type: 'report-subscribe'; active: boolean }
+  | { type: 'report-switch-source'; documentId: string; name: string }
   | { type: 'go-live' }
   | { type: 'show-capture-controls' }
   | { type: 'clip-export-ready'; ready: boolean }
@@ -274,6 +286,11 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
+  (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
+  (value.reportSources === undefined ||
+    (isObject(value.reportSources) &&
+      isStringArray(value.reportSources.names) &&
+      typeof value.reportSources.switchable === 'boolean')) &&
   (value.frontTimelineName === undefined ||
     isString(value.frontTimelineName)) &&
   (value.angleSync === undefined || isAngleSyncSnapshot(value.angleSync)) &&
@@ -314,6 +331,23 @@ export const isTimelineWindowCommand = (
 ): value is TimelineWindowCommand => {
   if (!isObject(value) || !isString(value.type)) return false;
   switch (value.type) {
+    case 'report-evidence':
+      return (
+        parseTimelineDocumentId(value.documentId) !== null &&
+        isString(value.source) &&
+        (value.action === 'select' ||
+          value.action === 'play' ||
+          value.action === 'playlist') &&
+        isStringArray(value.ids) &&
+        (value.action !== 'play' || value.ids.length <= MAX_ANALYSIS_REVIEW_IDS)
+      );
+    case 'report-subscribe':
+      return typeof value.active === 'boolean';
+    case 'report-switch-source':
+      return (
+        parseTimelineDocumentId(value.documentId) !== null &&
+        isString(value.name)
+      );
     case 'clip-export-ready':
       return typeof value.ready === 'boolean';
     case 'angle-sync':

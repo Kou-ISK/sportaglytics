@@ -6,6 +6,23 @@ import {
 } from './timelineWindow';
 
 describe('timeline window IPC guards', () => {
+  it('binds report evidence playback to an identified source and the existing review limit', () => {
+    const play = {
+      type: 'report-evidence',
+      documentId: '00000000-0000-4000-8000-000000000001:1',
+      source: 'Timeline A',
+      action: 'play',
+      ids: ['L'],
+    };
+    expect(isTimelineWindowCommand(play)).toBe(true);
+    expect(isTimelineWindowCommand({ ...play, source: undefined })).toBe(false);
+    expect(isTimelineWindowCommand({ ...play, documentId: 'old' })).toBe(false);
+    expect(isTimelineWindowCommand({ ...play, action: 'remove' })).toBe(false);
+    expect(
+      isTimelineWindowCommand({ ...play, ids: Array(20_001).fill('L') }),
+    ).toBe(false);
+  });
+
   it('requires an explicit boolean for export subscription readiness', () => {
     expect(
       isTimelineWindowCommand({ type: 'clip-export-ready', ready: true }),

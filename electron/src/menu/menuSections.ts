@@ -87,6 +87,13 @@ export const buildFileMenuItems = (): Electron.MenuItemConstructorOptions[] => [
           sendCodeWindowCommand('menu-create-code-window-file');
         },
       },
+      {
+        label: 'Report テンプレートから…',
+        submenu: [
+          { label: 'ラインアウト成功率', click: () => sendCodeWindowCommand('menu-create-code-window-file','lineout') },
+          { label: 'スクラム成功率', click: () => sendCodeWindowCommand('menu-create-code-window-file','scrum') },
+        ],
+      },
     ],
   },
   {

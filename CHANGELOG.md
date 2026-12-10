@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
+## [0.34.0]
+
+- 「ファイル → 新規」からスクラム・ラインアウトの Code Window Report テンプレートを複製できます。行、ラベルのグループと値、分母・成功条件、集計の配置を作業用 `.stcw` に保存して別の試合で使えます。分子・分母を選ぶと、その場面を再生してプレイリストへ送れます。[Report の使い方](docs/code-window-report-templates.md)
+
+## [0.33.0]
+
+- コードウィンドウで保存したボタンのキー割当を再オープン後も使えます。対応する純正 `.CWcode2SC` では、元のコード・ラベルボタンに割り当てられたキーで記録できます。同一割当の重複や解釈できない入力の理由を表示します。[対応表](docs/native-recording-shortcuts.md)
+- 現在のタイムラインの行名・ラベル・ノートを、Find メニューまたは Cmd/Ctrl+F から専用ウィンドウで検索できます。結果から元の場面への移動、再生、プレイリストへの追加ができます。[Find の操作](docs/timeline-review.md)
+
 ## [0.32.0]
 
 - 対応する純正 `.CWcode2SC` のコード・ラベルを録画用にコピーすると、独立コードウィンドウで `C` と `Shift+C` の割当をそのまま使えます。保存された文字・修飾・物理位置が入力と一致する場合に対応し、既存の手動割当や入力欄を優先します。[操作と対象範囲](docs/code-window-settings.md#純正ボタンのキー割当と表示)。

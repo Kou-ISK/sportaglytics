@@ -153,6 +153,11 @@ try {
     await fs.readFile(codeWindowSaveAsPath, 'utf-8'),
   );
   assert.equal(renamedDocument.version, 1);
+  assert.equal(
+    await codeWindowPage.getByRole('button', { name: '編集', exact: true }).getAttribute('aria-pressed'),
+    'true',
+    'Save As must keep the current Code Window in edit mode',
+  );
   const emptyStateColor = await codeWindowPage
     .getByText('空白を右クリック → ボタンを追加')
     .evaluate((element) => getComputedStyle(element).color);
