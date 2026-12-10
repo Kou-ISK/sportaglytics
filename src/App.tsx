@@ -10,12 +10,14 @@ import { ExportProgressWindowApp } from './pages/ExportProgressWindowApp';
 import { useAppShellController } from './hooks/useAppShellController';
 import {
   EventDetectionWindowScreen,
+  FrontTimelineFindScreen,
   CodingPanelWindowScreen,
   TimelineWindowScreen,
 } from './features/videoPlayer';
 
 function App() {
   const currentView = useAppShellController();
+  if (currentView === 'find') return <FrontTimelineFindScreen />;
   if (currentView === 'live-capture') return <CaptureScreen />;
 
   // プレイリストウィンドウ（別ウィンドウで開かれた場合）

@@ -1,5 +1,6 @@
 export { AnalysisWindowScreen } from './app/AnalysisWindowScreen';
 export { CodingPanelWindowScreen } from './app/CodingPanelWindowScreen';
+export { FrontTimelineFindScreen } from './app/FrontTimelineFindScreen';
 export { TimelineWindowScreen } from './app/TimelineWindowScreen';
 export { VideoPlayerScreen } from './app/VideoPlayerScreen';
 export { AnalysisPanel } from './components/Analytics/AnalysisPanel/AnalysisPanel';

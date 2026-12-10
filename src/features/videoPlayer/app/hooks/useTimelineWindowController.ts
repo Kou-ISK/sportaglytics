@@ -100,6 +100,7 @@ const useTimelineWindowControllerState = () => {
     isPlaying: snapshot.isPlaying,
     onAngleSyncCommand,
     timeline: snapshot.timeline,
+    documentId: snapshot.documentId,
     timelineRows: snapshot.rows,
     maxSec: snapshot.maxSec,
     currentTime: snapshot.currentTime,

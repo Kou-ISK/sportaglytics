@@ -9,7 +9,7 @@ import {
 import { createPlaylistWindow, openPlaylistFile } from '../playlistWindow';
 import { openHelpWindow } from '../helpWindow';
 import { openSettingsWindow } from '../settingsWindow';
-import { openTimelineWindow } from '../timelineWindow';
+import { openTimelineFind, openTimelineWindow } from '../timelineWindow';
 import { buildRecentPackageItems } from './recentPackageMenu';
 import { openClipExportFromMenu } from './clipExportMenuAction';
 import { openPackageBackupFromMenu } from './packageBackupMenuAction';
@@ -51,6 +51,20 @@ export const buildAppMenuItems = (
   { role: 'unhide' as const, label: 'すべて表示' },
   { type: 'separator' },
   { role: 'quit' as const, label: `${app.name}を終了` },
+];
+
+export const buildFindMenuItems = (): Electron.MenuItemConstructorOptions[] => [
+  {
+    id: 'open-front-timeline-find',
+    label:
+      process.platform === 'darwin' ? 'Find を開く　⌘F' : 'Find を開く　Ctrl+F',
+    // The focused renderer handles the chord so text fields and IMEs retain it.
+    click: (_item, win) => {
+      void openTimelineFind(
+        getBrowserWindowOwner(win) ?? BrowserWindow.getFocusedWindow(),
+      );
+    },
+  },
 ];
 
 export const buildFileMenuItems = (): Electron.MenuItemConstructorOptions[] => [
@@ -229,8 +243,14 @@ const sendSyncCommand = (
   channel: string,
   ...args: unknown[]
 ): void => {
-  const owner = window ? getBrowserWindowOwner(window) : BrowserWindow.getFocusedWindow();
-  sendMenuCommand(getPackageSessionForWindow(owner)?.mainWindow, channel, ...args);
+  const owner = window
+    ? getBrowserWindowOwner(window)
+    : BrowserWindow.getFocusedWindow();
+  sendMenuCommand(
+    getPackageSessionForWindow(owner)?.mainWindow,
+    channel,
+    ...args,
+  );
 };
 
 export const buildSyncMenuItems = (): Electron.MenuItemConstructorOptions[] => [
@@ -243,7 +263,8 @@ export const buildSyncMenuItems = (): Electron.MenuItemConstructorOptions[] => [
   {
     label: '手動同期モード',
     accelerator: 'CmdOrCtrl+Shift+T',
-    click: (_item, window) => sendSyncCommand(window, 'menu-set-sync-mode', 'manual'),
+    click: (_item, window) =>
+      sendSyncCommand(window, 'menu-set-sync-mode', 'manual'),
   },
   { type: 'separator' },
   {

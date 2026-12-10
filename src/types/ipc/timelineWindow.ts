@@ -14,6 +14,8 @@ import type {
 
 export const TIMELINE_WINDOW_CHANNELS = {
   openWindow: 'timeline-window:open',
+  openFind: 'timeline-window:open-find',
+  findAction: 'timeline-window:find-action',
   closeWindow: 'timeline-window:close',
   isWindowOpen: 'timeline-window:is-open',
   syncToWindow: 'timeline-window:sync-to-window',
@@ -45,6 +47,7 @@ export const parseTimelineDocumentId = (
 };
 
 export interface TimelineWindowSyncPayload {
+  frontTimelineName?: string;
   documentId: string;
   /** Assigned at committed-state emission by the owner, never from wall time. */
   syncVersion: number;
@@ -139,7 +142,26 @@ export const isTimelineWindowOpenOptions = (
   Object.keys(value).length === 1 &&
   typeof value.activate === 'boolean';
 
+export interface TimelineFindAction {
+  type: 'select' | 'reveal' | 'edit';
+  id: string;
+  documentId: string;
+}
+
+export const isTimelineFindAction = (
+  value: unknown,
+): value is TimelineFindAction =>
+  isObject(value) &&
+  ['select', 'reveal', 'edit'].some((type) => type === value.type) &&
+  typeof value.id === 'string' &&
+  value.id.length > 0 &&
+  value.id.length <= 4096 &&
+  parseTimelineDocumentId(value.documentId) !== null;
+
 export interface ITimelineWindowAPI {
+  openFind?: () => Promise<void>;
+  findAction?: (action: TimelineFindAction) => void;
+  onFindAction?: (callback: (action: TimelineFindAction) => void) => () => void;
   openWindow: (options?: TimelineWindowOpenOptions) => Promise<void>;
   closeWindow: () => Promise<void>;
   isWindowOpen: () => Promise<boolean>;
@@ -251,6 +273,8 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
+  (value.frontTimelineName === undefined ||
+    isString(value.frontTimelineName)) &&
   (value.angleSync === undefined || isAngleSyncSnapshot(value.angleSync)) &&
   (value.liveCapture === undefined ||
     (isObject(value.liveCapture) &&

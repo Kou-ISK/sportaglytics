@@ -4,7 +4,7 @@
 
 Accepted
 
-Tabキーボード判断のみ Superseded by [0064 Scoped Tab action navigation](0064-scoped-tab-action-navigation.md)。それ以外の判断はAcceptedを維持する。
+Tabキーボード判断は Superseded by [0064 Scoped Tab action navigation](0064-scoped-tab-action-navigation.md)。検索面の配置は本記録の2026-12-10改訂を適用する。
 
 ## Date
 
@@ -37,3 +37,7 @@ Window > 分析は所有Rendererへ配送する。Mainは所有sessionの最新�
 PR189/190の統合nativeで分析初回240件の受信が失敗したため、試験のtimeout/件数を緩めずこのhandshakeを追加した。重点unitは遅いlistenerとsession隔離、nativeは初回と実Renderer reload後の240件・編集済みノートを確認する。
 
 検索revealのscroll marginを4px確保し、fractionalなviewport下端へ選択borderが接触しないようにする。Mac実測ではnearestの下端がviewportを0.055px越え、厳密な完全表示条件が失敗した。表示判定へtoleranceを加えるのではなく、実表示の余白を確保する。
+
+## 2026-12-10 専用 Find への移動
+
+Find をメニューまたは映像・タイムラインの Cmd/Ctrl+F から開く。パッケージ単位の専用ウィンドウで表示中のタイムラインに追従し、元のタイムラインは全高を使える。結果から編集・再生・プレイリスト追加を実行する際は、現在の文書と場面を照合する。検索と文書の保存を分ける当初の判断は引き続き適用する。[操作と公式資料](../timeline-review.md)
