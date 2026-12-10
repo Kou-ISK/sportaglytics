@@ -475,7 +475,9 @@ try {
     await useActionAxes(matrix);
     await matrix
       .getByRole('button', { name: /ラインアウト.*行の映像を再生/ })
-      .waitFor();
+      .click();
+    await matrix.getByRole('button', {name:'場面一覧'}).click();
+    await matrix.getByRole('dialog').getByText(/^件数: 2件/).waitFor();
     const find = await openTimelineFind(app, page, true);
     const search = find.getByRole('textbox', {
       name: '行名・ラベル・ノートを検索',
@@ -503,6 +505,7 @@ try {
     await find
       .getByText('Front Timeline · Other.SCTimeline', { exact: true })
       .waitFor();
+    await matrix.getByRole('dialog').waitFor({state:'hidden'});
     await openMatrix(app, page, matrix);
     await useActionAxes(matrix);
     await matrix
