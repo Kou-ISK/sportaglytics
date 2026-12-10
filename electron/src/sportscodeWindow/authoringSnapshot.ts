@@ -83,14 +83,14 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   ];
   const omittedButtonFields = new Set<string>();
   const omittedScriptFields = new Set<string>();
-  function readShortcut(ref: number | undefined): NativeShortcut | undefined {
+  function readShortcut(ref: number | undefined): NativeShortcut | null | undefined {
     if (ref === undefined) return undefined;
     try {
       if (p.uid(ref) === 0) return undefined;
       const keyEvent = p.dict(a.deref(ref)).get('m_keyEvent');
       if (keyEvent === undefined) {
         omittedButtonFields.add('m_hotkey');
-        return undefined;
+        return null;
       }
       if (p.uid(keyEvent) === 0) return undefined;
       const fields = p.dict(a.deref(keyEvent));
@@ -105,7 +105,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       if (!(error instanceof UnsupportedWindow)) throw error;
     }
     omittedButtonFields.add('m_hotkey');
-    return undefined;
+    return null;
   }
   const buttons = a.group('m_codeButtons', 2048).map((ref) => {
     demand(!keys.has(ref), 'ボタンのオブジェクトが重複しています。');

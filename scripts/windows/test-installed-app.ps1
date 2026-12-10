@@ -28,6 +28,8 @@ try {
       node "scripts/e2e-$scenario.mjs"
       if ($LASTEXITCODE -ne 0) { throw "Installed Windows vendor handoff failed: $scenario" }
     }
+    node scripts/e2e-sportscode-native-import.mjs --retain-timelines
+    if ($LASTEXITCODE -ne 0) { throw "Installed Windows selected timeline export failed" }
     node scripts/e2e-sportscode-window-editable.mjs --expanded-keys
     if ($LASTEXITCODE -ne 0) { throw "Installed Windows expanded native shortcuts failed" }
   } finally {
