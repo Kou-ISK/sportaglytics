@@ -19,7 +19,8 @@ import {
   subscribeCodingPanelWindowSync,
 } from '../components/Controls/gateways/codingPanelWindowGateway';
 import type { TeamContext } from '../../../utils/teamPlaceholder';
-import { useCopiedRecordingKeys } from './useCopiedRecordingKeys';
+import { describeScriptBlock, resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
+import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
 import { useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
 import {
@@ -139,19 +140,27 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     return handlers;
   }, [payload?.hotkeys]);
 
+  const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
   useGlobalHotkeys(
-    windowMode === 'edit' ? [] : (payload?.hotkeys ?? []),
+    windowMode === 'edit' ? [] : workspaceKeys,
     hotkeyHandlers,
     hotkeyKeyUpHandlers,
   );
 
-  const shortcutIssues = useCopiedRecordingKeys(
-    windowMode !== 'edit' && payload?.documentEditable && payload.customLayout?.nativeDraft
-      ? payload.customLayout.buttons : undefined,
-    payload?.hotkeys,
+  const playable = useMemo(() => resolveScriptedLayout(payload?.customLayout ?? null, true), [payload?.customLayout]);
+  const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
+  const assignedIssues = useMemo(() => (playable.layout?.buttons ?? []).filter(b =>
+    b.nativeOrigin?.shortcut && playable.unavailable.has(b.id)).map(b =>
+      ({ id: b.id, message: b.name + '：' + describeScriptBlock(playable, b.id) })), [playable]);
+  const keyIssues = useCodeWindowRecordingKeys(
+    windowMode !== 'edit' && payload?.documentEditable
+      ? activeButtons : undefined,
+    workspaceKeys,
     handleCustomButtonClick,
     windowMode === 'label',
   );
+
+  const shortcutIssues = windowMode === 'edit' ? [] : [...assignedIssues, ...keyIssues];
 
   const handleModeChange = useCallback(
     (
@@ -235,7 +244,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
-          Sportscodeから取り込んだ編集用コピーです。取り込んだボタンでのタグ付けや、リンク・スクリプト・ショートカットの実行はできません。
+          Sportscode のコードウィンドウです。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>

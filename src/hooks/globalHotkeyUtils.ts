@@ -33,7 +33,9 @@ export const parseElectronKey = (
     key: '',
   };
 
-  for (const part of electronKey.split('+')) {
+  // Accept old files that stored a literal '+' as the final accelerator part.
+  const shortcut = electronKey === '+' || electronKey.endsWith('++') ? electronKey.slice(0, -1) + 'Plus' : electronKey;
+  for (const part of shortcut.split('+')) {
     const trimmed = part.trim();
     const normalized = getNormalizedPart(part);
 
@@ -79,7 +81,7 @@ export const parseElectronKey = (
       continue;
     }
 
-    modifiers.key = normalized === 'space' ? ' ' : trimmed.toLowerCase();
+    modifiers.key = normalized === 'space' ? ' ' : normalized === 'plus' ? '+' : trimmed.normalize('NFC').toLowerCase();
   }
 
   return modifiers;

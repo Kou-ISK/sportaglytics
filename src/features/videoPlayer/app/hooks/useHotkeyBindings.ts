@@ -1,3 +1,4 @@
+import { parseElectronKey } from '../../../../hooks/globalHotkeyUtils';
 import { useHeldPlayback } from '../../../../shared/hooks/useHeldPlayback';
 import { ANGLE_VIEW_MODES } from '../../../../shared/media/angleView';
 import type { VideoViewMode } from '../../../../shared/media/angleView';
@@ -219,7 +220,13 @@ export const useHotkeyBindings = ({
         key: btn.hotkey,
       });
     }
-    return hotkeys;
+    const counts = new Map<string, number>();
+    const keyId = (key: string) => JSON.stringify(parseElectronKey(key));
+    for (const entry of hotkeys) {
+      const id = keyId(entry.key);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return hotkeys.filter(entry => counts.get(keyId(entry.key)) === 1);
   }, [codeWindowButtons]);
 
   const actionHandlers = useMemo(() => {

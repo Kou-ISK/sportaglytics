@@ -1,3 +1,4 @@
+import { nativeRecordingIssue } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
 import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScript/resolveNames';
 import type {
@@ -10,6 +11,7 @@ type ScriptedLayout = {
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
+  nativeIssues: ReadonlyMap<string, string>;
 };
 
 const EMPTY_STATUS = new Map<string, ResolvedButtonScript>();
@@ -30,6 +32,8 @@ export const describeScriptBlock = (
   scripted: ScriptedLayout,
   id: string,
 ): string => {
+  const issue = scripted.nativeIssues.get(id);
+  if (issue) return issue;
   const result = scripted.statuses.get(id);
   if (result?.status !== 'blocked') {
     if (
@@ -51,6 +55,7 @@ export const describeScriptBlock = (
 /** A projection for coding. Never write it back to the layout or timeline. */
 export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
+  recordAssignedNative = false,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -62,16 +67,34 @@ export const resolveScriptedLayout = (
       statuses: EMPTY_STATUS,
       unavailable: EMPTY_UNAVAILABLE,
       output: EMPTY_OUTPUT,
+      nativeIssues: EMPTY_OUTPUT,
     };
 
+  const nativeIssues = new Map<string, string>();
+  const linked = new Set(source.nativeDraft?.links.flatMap(link => [link.from, link.to]));
+  const direct = new Set<string>();
+  if (recordAssignedNative && source.nativeDraft) {
+    for (const button of source.buttons) {
+      if (button.type !== 'native' || !button.nativeOrigin?.shortcut) continue;
+      const issue = nativeRecordingIssue(button, linked);
+      if (issue) nativeIssues.set(button.id, issue);
+      else direct.add(button.id);
+    }
+  }
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) =>
-      button.type === 'native' ? { ...button, skipEvaluation: true } : button,
+      button.type === 'native' && !direct.has(button.id) ? { ...button, skipEvaluation: true } : button,
     ),
   );
   const unavailable = new Set<string>();
   const output = new Map<string, string>();
-  const buttons = source.buttons.map((button): CodeWindowButton => {
+  const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    let button = sourceButton;
+    if (direct.has(button.id) && button.nativeOrigin) {
+      button = button.nativeOrigin.role === 'code'
+        ? { ...button, type: 'action' }
+        : { ...button, type: 'label', name: button.nativeOrigin.secondaryName!, labelValue: button.name };
+    }
     if (button.type === 'native') {
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
@@ -117,6 +140,7 @@ export const resolveScriptedLayout = (
       ),
     },
     statuses,
+    nativeIssues,
     unavailable,
     output,
   };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function assignRecordingKeys(code, inspector, { letter = 'c', current = '未設定' } = {}) {
+export async function assignRecordingKeys(code, inspector, { letter = 'c', current = '未設定', actionKey = letter, labelKey = 'Shift+' + letter.toUpperCase() } = {}) {
   const localButtons = code.locator(
     '[data-code-window-button]:not([data-code-window-button^="native-ref-"])',
   );
@@ -13,17 +13,18 @@ export async function assignRecordingKeys(code, inspector, { letter = 'c', curre
     await capture.press('Enter');
     await capture.getByText('キーを押してください...', { exact: true }).waitFor();
     await code.keyboard.press(key);
-    await capture.getByText(new RegExp(letter.toUpperCase())).waitFor();
+    await capture.getByText('キーを押してください...', { exact: true }).waitFor({state:'hidden'});
     await inspector.getByRole('button', { name: '閉じる' }).click();
   };
-  await assignKey(localButtons.nth(0), letter);
-  await assignKey(localButtons.nth(1), 'Shift+' + letter.toUpperCase());
+  await assignKey(localButtons.nth(0), actionKey);
+  await assignKey(localButtons.nth(1), labelKey);
 }
 
 export async function verifySelectedLabelShortcut({
   code,
   timeline,
   readTimeline,
+  manualLabelKey = 'Shift+V',
   until,
 }) {
   const beforeLabel = await readTimeline();
@@ -33,7 +34,7 @@ export async function verifySelectedLabelShortcut({
   assert.ok(selected);
   await timeline.getByTestId('timeline-instance-' + selected.id).click();
   await code.getByRole('button', { name: 'ラベル', exact: true }).click();
-  await code.keyboard.press('Shift+V');
+  await code.keyboard.press(manualLabelKey);
   await until(
     async () =>
       (await readTimeline())?.instances

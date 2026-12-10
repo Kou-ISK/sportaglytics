@@ -146,3 +146,29 @@ it('limits just the visible identifier and keeps complete IDs distinct', () => {
     ).output.get('dependent'),
   ).toBe('Away');
 });
+
+it('uses the original assigned IDs and preserves unsupported source behaviour with a reason', () => {
+  const event = { keys:'j', unmodifiedKeys:'j', keyCode:38, modifierFlags:0 };
+  const source = (id: string, ref: number, patch: Partial<CodeWindowButton> = {}) =>
+    button(id, { type:'native', nativeOrigin: { ref, kind:0, role:'code', shortcut:event }, ...patch });
+  const raw: CodeWindowLayout = {
+    ...layout(
+      source('assigned', 1),
+      source('unassigned', 2, {nativeOrigin:{ref:2,kind:0,role:'code'}}),
+      source('unknown-script', 3, {scriptSource:'UNSUPPORTED COMMAND'}),
+      source('linked', 4),
+      source('timed', 5, {nativeOrigin:{ref:5,kind:0,role:'code',shortcut:event,sourceTiming:{customLeadEnabled:true,customLeadSeconds:3}}}),
+    ),
+    nativeDraft: {format:'sportscode-edit-only-v1', offsetX:0,offsetY:0,fallbackRefs:[],
+      omittedWindowFields:[],omittedButtonFields:[],omittedScriptFields:[],omittedLinkFields:[],
+      links:[{ref:9,from:4,to:2,kind:0,unresolved:false}]},
+  };
+  const before = structuredClone(raw);
+  const result = resolveScriptedLayout(raw,true);
+  expect(result.layout?.buttons[0]).toMatchObject({id:'assigned',type:'action'});
+  expect(Array.from(result.unavailable)).toEqual(['unassigned','unknown-script','linked','timed']);
+  expect(describeScriptBlock(result,'unknown-script')).toMatch(/スクリプト/);
+  expect(describeScriptBlock(result,'linked')).toMatch(/リンク/);
+  expect(describeScriptBlock(result,'timed')).toMatch(/時間設定/);
+  expect(raw).toEqual(before);
+});

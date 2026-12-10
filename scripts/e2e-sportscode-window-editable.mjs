@@ -1,3 +1,4 @@
+import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import fs from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLab
 
 const expanded = process.argv.includes('--expanded-keys');
 const fixture = expanded ? 'expanded-recording' : 'label-recording';
-const importedActionKey = expanded ? 'F8' : 'c';
+const importedActionKey = expanded ? 'Control+Shift+F8' : 'c';
 const importedLabelKey = expanded ? 'Shift+>' : 'Shift+C';
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
 const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
@@ -462,9 +463,9 @@ try {
   // The manual keys won the collision above. Free the pair for the imported
   // copies, then dispatch the very same keys without touching either copy.
   await nextCode.getByRole('button', { name: '編集', exact: true }).click();
-  await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C' });
+  await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C', ...(expanded ? {actionKey:'Control+Shift+F6', labelKey:'Shift+Equal'} : {}) });
   await nextCode.getByRole('button', { name: '保存', exact: true }).click();
-  await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === 'Shift+V', 'changed manual key on disk');
+  await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === (expanded ? 'Shift+Plus' : 'Shift+V'), 'changed manual key on disk');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   if (expanded) {
     // Exercise Chromium focus in the active recording window with the same
@@ -483,7 +484,7 @@ try {
     await input.evaluate(element => element.remove());
     assert.equal(await nextCode.evaluate(() => {
       const event = new KeyboardEvent('keydown', {
-        code: 'F8', key: 'F8', isComposing: true, bubbles: true, cancelable: true,
+        code: 'F8', key: 'F8', ctrlKey: true, shiftKey: true, isComposing: true, bubbles: true, cancelable: true,
       });
       return window.dispatchEvent(event);
     }), true);
@@ -512,7 +513,7 @@ try {
     }), expectedSequence);
   };
   await assertSaved();
-  const afterLabel = await verifySelectedLabelShortcut({ code: nextCode, timeline, readTimeline, until });
+  const afterLabel = await verifySelectedLabelShortcut({ code: nextCode, timeline, readTimeline, until, manualLabelKey: expanded ? 'Shift+Equal' : 'Shift+V' });
   await nextCode.close();
   // The same native archive may only be opened after app-level OS delivery
   // (or the actual file chooser), not from an unrelated renderer path.
@@ -579,6 +580,9 @@ try {
   assert.deepEqual((await readTimeline()).instances, afterLabel.instances);
   await verifyColdImportedLabel({
     desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline, importedLabelKey,
+  });
+  if (expanded) await verifyDirectRecordingKeys({
+    desktop, root, originalPath, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
   });
   assert.deepEqual(await fs.readFile(originalPath), original);
   console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');

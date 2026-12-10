@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { join } from 'node:path';
+
+export async function verifyDirectRecordingKeys({
+  desktop,
+  root,
+  originalPath,
+  editedPath,
+  open,
+  until,
+  readTimeline,
+  timeline,
+  main,
+}) {
+  const codingPage = () =>
+    desktop.windows().find((p) => p.url().includes('coding-panel'));
+  const openFile = async (source, destination) => {
+    const previous = codingPage();
+    if (previous) await previous.close();
+    await desktop.evaluate(
+      ({ dialog }, [filePath, target]) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [filePath],
+        });
+        dialog.showMessageBox = async () => ({ response: 1 });
+        dialog.showSaveDialog = async () => ({
+          canceled: false,
+          filePath: target,
+        });
+      },
+      [source, destination],
+    );
+    const opened = desktop.waitForEvent('window', { timeout: 15000 });
+    await open();
+    const page = await opened;
+    await page.getByRole('button', { name: 'コード', exact: true }).click();
+    return page;
+  };
+  const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
+  const record = async (page, actionKey, labelKey, name, label) => {
+    const before = await readTimeline();
+    await page.bringToFront();
+    await page.keyboard.press(actionKey);
+    const start = await main
+      .locator('#video_0_html5_api')
+      .evaluate((v) => v.currentTime);
+    await timeline.bringToFront();
+    await timeline.keyboard.press('Space');
+    await main.waitForFunction(
+      (t) => document.querySelector('#video_0_html5_api')?.currentTime > t,
+      start + 0.35,
+    );
+    await timeline.keyboard.press('Space');
+    await main.waitForFunction(
+      () => document.querySelector('#video_0_html5_api')?.paused,
+    );
+    await page.bringToFront();
+    await page.keyboard.press(labelKey);
+    await page.keyboard.press(actionKey);
+    await until(
+      async () =>
+        (await readTimeline())?.instances.length ===
+        before.instances.length + 1,
+      'one new scene from the original button',
+    );
+    const after = await readTimeline();
+    const clip = after.instances.find(
+      (c) => !before.instances.some((old) => old.id === c.id),
+    );
+    assert.equal(clip.actionName, name);
+    assert.ok(clip.endTime > clip.startTime);
+    assert.deepEqual(
+      clip.labels.map((l) => [l.group, l.name]),
+      [label],
+    );
+    for (const old of before.instances)
+      assert.deepEqual(
+        after.instances.find((c) => c.id === old.id),
+        old,
+      );
+    return clip;
+  };
+  const manualPage = await openFile(editedPath, editedPath);
+  const manualKeys = (await read(editedPath)).layout.buttons
+    .filter((b) => b.hotkey)
+    .map((b) => b.hotkey);
+  assert.ok(
+    manualKeys.includes(
+      process.platform === 'darwin'
+        ? 'Control+Shift+F6'
+        : 'CommandOrControl+Shift+F6',
+    ),
+  );
+  assert.ok(manualKeys.includes('Shift+Plus'));
+  await record(
+    manualPage,
+    'Control+Shift+F6',
+    'Shift+Equal',
+    'Edited anchor Scrum',
+    ['Set Piece', 'Edited anchor Feed'],
+  );
+  const native = join(root, 'Direct.stcw');
+  const page = await openFile(originalPath, native);
+  const imported = await read(native);
+  assert.equal(imported.layout.buttons.length, 6);
+  assert.ok(
+    imported.layout.buttons.every((b) => b.type === 'native' && !b.hotkey),
+  );
+  assert.equal(
+    imported.layout.buttons.filter((b) => b.nativeOrigin.shortcut).length,
+    2,
+  );
+  const action = 'Control+Shift+F8',
+    label = 'Shift+>';
+  const attributes = imported.layout.buttons.map(
+    (b) => b.nativeOrigin.shortcut,
+  );
+  const beforeTyping = await readTimeline();
+  await page.evaluate(() => {
+    const field = document.createElement('input');
+    field.setAttribute('aria-label', 'Synthetic focused input');
+    document.body.appendChild(field);
+    field.focus();
+  });
+  const field = page.getByRole('textbox', { name: 'Synthetic focused input' });
+  await field.press(action);
+  await field.press(label);
+  assert.equal(await field.inputValue(), '>');
+  await field.evaluate((el) => el.remove());
+  assert.equal(
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code: 'F8',
+          key: 'F8',
+          ctrlKey: true,
+          shiftKey: true,
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+    true,
+  );
+  await page.keyboard.press('F7');
+  assert.deepEqual((await readTimeline()).instances, beforeTyping.instances);
+  await record(page, action, label, 'Away input Lineout', [
+    'Set Piece',
+    'Away input Throw',
+  ]);
+  assert.deepEqual(
+    (await read(native)).layout.buttons.map((b) => b.nativeOrigin.shortcut),
+    attributes,
+  );
+  const reopened = await openFile(native, native);
+  const beforeSelected = await readTimeline();
+  const selected = beforeSelected.instances.find(
+    (i) => i.actionName === 'Away Club Lineout',
+  );
+  await timeline.getByTestId('timeline-instance-' + selected.id).click();
+  await reopened.getByRole('button', { name: 'ラベル', exact: true }).click();
+  await reopened.keyboard.press(label);
+  await until(
+    async () =>
+      (await readTimeline()).instances
+        .find((i) => i.id === selected.id)
+        .labels.some((l) => l.name === 'Away input Throw'),
+    'original label after reopen',
+  );
+  const duplicate = join(root, 'Duplicate.CWcode2SC');
+  const bytes = Buffer.from(
+    await fs.readFile(
+      new URL(
+        '../electron/src/sportscodeWindow/duplicate-recording.synthetic.b64',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+    'base64',
+  );
+  await fs.writeFile(duplicate, bytes);
+  const repeated = await openFile(duplicate, join(root, 'Duplicate.stcw'));
+  await repeated.getByText(/使用できないキー割当/).click();
+  assert.equal(await repeated.getByText(/ボタン間で同じキーが重複/).count(), 2);
+  const beforeDuplicate = await readTimeline();
+  const claimed = await repeated.evaluate(() => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'F8',
+      code: 'F8',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    return !window.dispatchEvent(event);
+  });
+  assert.equal(claimed, false);
+  await repeated.keyboard.press(action);
+  assert.deepEqual(await readTimeline(), beforeDuplicate);
+  assert.deepEqual(await fs.readFile(duplicate), bytes);
+  console.log(
+    'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
+  );
+}

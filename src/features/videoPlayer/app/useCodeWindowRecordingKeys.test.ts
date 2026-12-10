@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 import { recordingKeyForShortcut } from '../../../types/settings/nativeShortcut';
-import { useCopiedRecordingKeys } from './useCopiedRecordingKeys';
+import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
 
 const code: CodeWindowButton = {
   id: 'code',
@@ -51,7 +51,7 @@ it('requires matching position, character and modifiers, and yields to editors, 
   const activate = vi.fn();
   const { rerender } = renderHook(
     ({ buttons, reserved, labelMode }) =>
-      useCopiedRecordingKeys(
+      useCodeWindowRecordingKeys(
         buttons,
         reserved ? [{ id: 'existing', key: 'c', label: 'Existing' }] : [],
         activate,
@@ -126,7 +126,7 @@ it('uses the produced character and position together across layouts and reports
   };
   const buttons = [button];
   const { result } = renderHook(() =>
-    useCopiedRecordingKeys(buttons, undefined, activate, false),
+    useCodeWindowRecordingKeys(buttons, undefined, activate, false),
   );
   const press = (physical: string, key: string) =>
     act(() => {

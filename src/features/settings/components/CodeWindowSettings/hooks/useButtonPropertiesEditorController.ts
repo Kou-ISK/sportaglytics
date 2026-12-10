@@ -38,10 +38,12 @@ export const useButtonPropertiesEditorController = ({
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229 || event.repeat ||
+          event.getModifierState('AltGraph') || ['Dead', 'Process', 'Unidentified'].includes(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
 
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
         setIsCapturingHotkey(false);
         setCapturedHotkey(button?.hotkey || inheritedLabel);
         return;
@@ -78,8 +80,8 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
-      if (field === 'hotkey' && !value) {
-        onUpdate({ ...button, hotkey: undefined, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, showHotkey: false });
+      if (field === 'hotkey') {
+        onUpdate({ ...button, hotkey: typeof value === 'string' ? value : undefined, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, ...(!value ? {showHotkey:false} : {}) });
         return;
       }
       onUpdate({ ...button, [field]: value });

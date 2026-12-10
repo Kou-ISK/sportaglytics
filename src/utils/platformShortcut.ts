@@ -36,7 +36,8 @@ export const capturePortableShortcut = (
   if (event.altKey) keys.push('Alt');
   if (event.shiftKey) keys.push('Shift');
   if (event.key && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) {
-    keys.push(event.key.length === 1 ? event.key.toUpperCase() : event.key);
+    const literal = event.key === '+' ? 'Plus' : event.key === ' ' ? 'Space' : event.key.normalize('NFC');
+    keys.push(/^[a-z]$/i.test(literal) ? literal.toUpperCase() : literal);
   }
   return keys.join('+');
 };

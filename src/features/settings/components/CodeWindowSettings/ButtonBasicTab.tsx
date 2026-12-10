@@ -360,6 +360,11 @@ export const ButtonBasicTab = ({
         capturedHotkey={capturedHotkey}
         isCapturingHotkey={isCapturingHotkey}
         setIsCapturingHotkey={setIsCapturingHotkey}
+        onAssignEscape={() => {
+          setIsCapturingHotkey(false);
+          setCapturedHotkey('Escape');
+          onChange('hotkey', 'Escape');
+        }}
         onClear={() => {
           setCapturedHotkey('');
           onChange('hotkey', undefined);

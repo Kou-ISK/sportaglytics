@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False):
+def fixture(variant, expanded_keys=False, duplicate=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -148,8 +148,8 @@ def fixture(variant, expanded_keys=False):
         away_code.update(m_codeButtonType=0, m_hotkey=assigned_key("c", 0), m_showHotkey=False)
         away_label.update(m_hotkey=assigned_key("C", 1 << 17), m_showHotkey=True)
         if expanded_keys:
-            away_code["m_hotkey"] = assigned_key("\uf70b", 1 << 23, "\uf70b", 100)  # F8
-            away_label["m_hotkey"] = assigned_key(">", 1 << 17, ".", 47)
+            away_code["m_hotkey"] = assigned_key("\uf70b", (1 << 23) | (1 << 18) | (1 << 17), "\uf70b", 100)  # F8
+            away_label["m_hotkey"] = away_code["m_hotkey"] if duplicate else assigned_key(">", 1 << 17, ".", 47)
         buttons["NS.objects"].extend(add(item) for item in (label, away, away_code, away_label))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
@@ -170,3 +170,4 @@ def fixture(variant, expanded_keys=False):
 
 (FOLDER / "label-recording.synthetic.b64").write_text(fixture("label-recording") + "\n")
 (FOLDER / "expanded-recording.synthetic.b64").write_text(fixture("label-recording", expanded_keys=True) + "\n")
+(FOLDER / "duplicate-recording.synthetic.b64").write_text(fixture("label-recording", expanded_keys=True, duplicate=True) + "\n")
