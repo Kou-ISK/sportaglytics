@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 対応する純正コードウィンドウの編集コピーで、キー未割当のコードボタンとラベルボタンをクリックして記録できます。[コードウィンドウの設定](docs/code-window-settings.md)
 - 「ファイル」→「エクスポート」→「SCTimeline（JSON）」で、表示中のタイムラインの空行・順序・行 ID・色を保持します。[書き出す内容](docs/sctimeline-implementation.md)
+- 2アングルのローカル映像を等速再生したとき、ミュートした副映像の短い遅れを補正して両映像が一時停止する条件を修正しました。
 
 ## [0.35.0]
 
