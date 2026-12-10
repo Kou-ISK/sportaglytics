@@ -8,6 +8,7 @@ import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
+import { describeCorrection } from "./macos/audio-correction-report.mjs";
 import { ffmpegPath } from "./media-tool-paths.mjs";
 
 // Signed-upgrade logs stay runner-local. Only literal phase names from this
@@ -543,6 +544,10 @@ try {
       !paused && ready >= 2 &&
       next - before >= 0.149 && next - before <= 0.30;
     markAudioPhase("correction-write");
+    if (reportUpgradeAudio) {
+      const rejected = seekWrites.find(write => !normalCorrection(write));
+      if (rejected) writeSync(3, describeCorrection(rejected));
+    }
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");
     const seekEvents = trace.filter(({ kind }) => kind === "seeking");

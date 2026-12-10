@@ -1058,3 +1058,15 @@ test('isolated audio verification exposes only fixed phases and preserves a real
     assert.equal(result.output[3], flags.length ? 'START audio-inputs\nFAIL audio-inputs\n' : '');
   }
 });
+
+test('rejected corrections publish bounded measurements without raw renderer fields', async () => {
+  const { describeCorrection } = await import('../macos/audio-correction-report.mjs');
+  assert.equal(describeCorrection({ video: 'video_1_private', before: 6.2, next: 6.739, ready: 4,
+    paused: false, stack: ['private-path'] }), 'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539\n');
+  assert.equal(describeCorrection({ video: 'video_0_private', before: 8.5, next: 8.1, ready: 1,
+    paused: true }), 'DETAIL audio-correction angle=primary ready=1 paused=yes delta_ms=-400\n');
+  for (const next of [NaN, 1e9, Infinity]) {
+    assert.equal(describeCorrection({ video: 'secret-path', before: 0, next, ready: '<private>', paused: 'x' }),
+      'DETAIL audio-correction angle=unknown ready=unknown paused=unknown delta_ms=out-of-range\n');
+  }
+});
