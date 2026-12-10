@@ -24,6 +24,8 @@ export function makeNativeDraft(
   const offsetX = -Math.min(0, ...frames.map((r) => r.x)) || 0,
     offsetY = -Math.min(0, ...frames.map((r) => r.y)) || 0;
   const bottom = Math.max(0, ...frames.map((r) => r.y + offsetY + r.height));
+  const hasUnreadableShortcut =
+    s.diagnostics.omittedButtonFields.includes('m_hotkey');
   const fallbackRefs: number[] = [];
   const buttons = s.buttons.map((b): CodeWindowButton => {
     const {
@@ -60,6 +62,14 @@ export function makeNativeDraft(
         secondaryName,
         applyLabelBeforeDeactivations,
         ...(b.shortcut ? { shortcut: b.shortcut } : {}),
+        ...(hasUnreadableShortcut && !b.shortcut
+          ? {
+              shortcutReadStatus:
+                b.shortcut === null
+                  ? ('unreadable' as const)
+                  : ('unassigned' as const),
+            }
+          : {}),
         ...(sourceTiming !== undefined ? { sourceTiming } : {}),
         ...(appearance ? { appearance } : {}),
         frame,
