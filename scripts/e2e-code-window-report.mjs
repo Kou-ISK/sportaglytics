@@ -292,6 +292,18 @@ try {
     ]);
   await choose(page, '対象タイムライン', '場面なし');
   await page.getByText('対象場面がありません（分母0件）').waitFor();
+  // The Report has explicitly selected an empty source. The Timeline Matrix
+  // must still show the front timeline of this package.
+  const frontTimeline = await route('#/timeline');
+  await frontTimeline.getByTestId('timeline-instance-one0').waitFor();
+  await button(frontTimeline, 'Matrix を開く').click();
+  const matrix = await route('#/analysis');
+  await matrix.getByRole('tab', { name: 'クロス集計', selected: true }).waitFor();
+  const frontCount = firstData.timelines[0].document.instances.length;
+  await matrix.getByText('対象データ数: ' + frontCount + ' / ' + frontCount, { exact: true }).waitFor();
+  await page.getByText('対象場面がありません（分母0件）').waitFor();
+  assert.equal((await read(path.join(first, 'timeline.json'))).active, '開始');
+  await matrix.close();
   await choose(page, '対象タイムライン', '開始');
   await button(page, '割当を編集').click();
   await page.getByRole('textbox', { name: '集計名' }).fill('保存済みの集計');

@@ -60,10 +60,13 @@ export const useMatrixTabController = ({
   onCreateAiPlaylist,
 }: MatrixTabControllerParams): MatrixTabViewProps => {
   const notification = useNotification();
-  const [detail, setDetail] = useState<{
+  const [openedDetail, setDetail] = useState<{
+    source: TimelineData[];
     title: string;
     entries: TimelineData[];
   } | null>(null);
+
+  const detail = openedDetail?.source === timeline ? openedDetail : null;
 
   const availableGroups = useMemo(
     () => extractUniqueGroups(timeline),
@@ -267,7 +270,7 @@ export const useMatrixTabController = ({
     onExportMatrix: exportMatrix,
     onCreateDetailPlaylist: handleCreateDetailPlaylist,
     onDrilldown: (title, entries) => {
-      setDetail({ title, entries });
+      setDetail({ source: timeline, title, entries });
     },
     onDetailClose: () => {
       setDetail(null);

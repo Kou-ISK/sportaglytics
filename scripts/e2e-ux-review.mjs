@@ -1,3 +1,4 @@
+import { verifySecondPackageMatrix } from './e2e-front-timeline-matrix.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
 import assert from 'node:assert/strict';
@@ -664,9 +665,15 @@ try {
     path.join(packagePath, 'videos/synthetic.mp4'),
     screenshot,
   );
-  await clickMenu('分析を開く', timeline);
+  await resizeTimelineReviewWindow(app, timeline, 720, 300);
+  await timeline
+    .getByRole('button', { name: 'Matrix を開く', exact: true })
+    .click();
   const analysis = await route('#/analysis');
-  await analysis.getByRole('tab', { name: 'クロス集計', exact: true }).click();
+  await analysis
+    .getByRole('tab', { name: 'クロス集計', selected: true })
+    .waitFor();
+  await clickMenu('Matrix を開く', timeline);
   await analysis
     .getByText('対象データ数: 240 / 240', { exact: true })
     .waitFor();
@@ -692,6 +699,12 @@ try {
   await main.getByText(/^映像レビュー 1 \/ [0-9]+$/).waitFor();
   await main.getByRole('button', { name: 'レビューを終了' }).click();
   await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
+  for (const heading of [/、行の映像を再生$/, /、列の映像を再生$/]) {
+    await analysis.getByRole('button', { name: heading }).first().dblclick();
+    await main.getByText(/^映像レビュー 1 \/ [0-9]+$/).waitFor();
+    await main.getByRole('button', { name: 'レビューを終了' }).click();
+    await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
+  }
   await verifyMatrixPlaylist({
     app,
     main,
@@ -740,6 +753,7 @@ try {
     work,
     instances: editedDocument.instances,
   });
+  await verifySecondPackageMatrix(app, analysis, timeline, packagePath, work);
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();

@@ -1,6 +1,9 @@
 import type { VideoSeekMode } from '../../../../types/video/seek';
 import type { ClipExportAudioSelection } from '../../../../shared/clipExport/clipExportAudio';
 import React from 'react';
+import GridOnIcon from '@mui/icons-material/GridOn';
+import { IconButton, Tooltip } from '@mui/material';
+import { sendTimelineWindowCommand } from '../gateways/timelineWindowGateway';
 import type { CaptureTimelineState } from '../../../../types/liveCapture';
 import { LiveCaptureTimelineView } from './LiveCaptureTimelineView';
 import type {
@@ -177,6 +180,12 @@ export const TimelineActionSection = ({
             onSeek={(time) => handleCurrentTime(new Event('sync-seek'), time)}
             onCommand={onAngleSyncCommand}
           />
+          <Tooltip title="Matrix を開く">
+            <IconButton size="small" aria-label="Matrix を開く" disabled={!documentId}
+              onClick={() => documentId && sendTimelineWindowCommand({type:'open-matrix', documentId})}>
+              <GridOnIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <TimelineRowSortControl onSort={sortTimelineRows} />
           {liveCapture && onGoLive && (
             <LiveCaptureTimelineView

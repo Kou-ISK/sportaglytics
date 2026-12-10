@@ -412,6 +412,12 @@ export const registerTimelineWindowHandlers = (
       )
         return;
     } else if (!isEventFromWindow(event, state.timelineWindow)) return;
+    if (command.type === 'open-matrix') {
+      if (state.syncAdmission.owns(command.documentId) && !session.mainWindow.isDestroyed()) {
+        session.mainWindow.webContents.send('menu-show-stats', 'matrix');
+      }
+      return;
+    }
     if (
       (command.type === 'selection-change' ||
         command.type === 'delete-items') &&
