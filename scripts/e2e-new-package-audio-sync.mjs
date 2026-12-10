@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
+import { writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
-import { ffmpegPath, ffprobePath } from "./media-tool-paths.mjs";
+import { ffmpegPath } from "./media-tool-paths.mjs";
+
+// Signed-upgrade logs stay runner-local. Only literal phase names from this
+// sequence are written to descriptor 3. Keep the ordinary E2E output intact.
+const reportUpgradeAudio = process.argv.includes("--report-upgrade-audio-phases");
+let currentPhase;
+function markAudioPhase(phase) {
+  currentPhase = phase;
+  if (reportUpgradeAudio) writeSync(3, "START audio-" + phase + "\n");
+}
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "sportag-audio-pair-"));
 const folder = path.join(root, "Audio Pair.stpkg");
@@ -21,8 +31,6 @@ const sources = ["primary", "secondary"].map((name) =>
 );
 
 async function createMedia() {
-  const gop = Number(process.env.MATRIX_DIAGNOSTIC_GOP);
-  assert.ok(gop === 1 || gop === 120, "Use one of the two fixed keyframe intervals");
   // Aperiodic amplitude and waveform give the correlator a unique match.
   const pcm = Buffer.alloc(sampleRate * seconds * 2);
   let seed = 42;
@@ -58,15 +66,13 @@ async function createMedia() {
         "-f",
         "lavfi",
         "-i",
-        "testsrc2=s=1280x720:r=30",
+        "color=c=blue:s=160x90:r=10",
         "-map",
         "1:v",
         "-map",
         "0:a",
         "-c:v",
         fixtureH264Encoder,
-        "-g", String(gop),
-        "-b:v", "3M",
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -77,17 +83,6 @@ async function createMedia() {
       ],
       { timeout: 60000 },
     );
-    const rendered = JSON.parse(execFileSync(ffprobePath, [
-      "-v","error","-select_streams","v:0","-show_entries","packet=pts_time,flags",
-      "-of","json",source,
-    ], { encoding:"utf8",timeout:30000 }));
-    const keys = rendered.packets.filter(packet=>packet.flags.includes("K"))
-      .map(packet=>Number(packet.pts_time)).sort((a,b)=>a-b);
-    const maxGap = Math.max(0,...keys.slice(1).map((time,i)=>time-keys[i]));
-    console.log("Measured fixture", JSON.stringify({angle:index,gop,packets:rendered.packets.length,keyframes:keys.length,maxGap}));
-    assert.ok(rendered.packets.length >= 950 && keys.length > 2);
-    assert.ok(gop === 1 ? keys.length === rendered.packets.length : maxGap > 2);
-
   }
 }
 
@@ -142,27 +137,6 @@ async function watchTransportEvents(page) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
       }
     };
-    const lastFrame = new WeakMap();
-    for (const video of document.querySelectorAll('#video_0 video, #video_1 video')) {
-      const frame = (now, meta) => {
-        lastFrame.set(video, {at:now, time:meta.mediaTime, presented:meta.presentedFrames});
-        if (video.isConnected) video.requestVideoFrameCallback(frame);
-      };
-      video.requestVideoFrameCallback(frame);
-    }
-    const pairSample = () => [...document.querySelectorAll('#video_0 video, #video_1 video')].map(v=>({
-      video:v.id,time:v.currentTime,ready:v.readyState,paused:v.paused,seeking:v.seeking,network:v.networkState,
-      frames:v.getVideoPlaybackQuality().totalVideoFrames, lastPresented:lastFrame.get(v) ?? null,
-      buffered:Array.from({length:v.buffered.length},(_,i)=>[v.buffered.start(i),v.buffered.end(i)]),
-    }));
-    const mediaPause=HTMLMediaElement.prototype.pause;
-    HTMLMediaElement.prototype.pause=function(...args) {
-      trace({kind:'observed-pause-call',video:this.id,pair:pairSample()});
-      return mediaPause.apply(this,args);
-    };
-    for(const kind of ['waiting','seeked','playing']) document.addEventListener(kind,({target})=>{
-      if(target instanceof HTMLVideoElement) trace({kind:'observed-'+kind,video:target.id,pair:pairSample()});
-    },true);
     const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     if (originalTime?.configurable && originalTime.set && originalTime.get) {
       Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
@@ -171,7 +145,6 @@ async function watchTransportEvents(page) {
           if (this instanceof HTMLVideoElement) trace({
             kind: "setter",
             video: this.id,
-            pair: pairSample(),
             before: originalTime.get.call(this),
             next,
             paused: this.paused,
@@ -203,7 +176,9 @@ async function assertTransport(page, playing) {
     paused: [...document.querySelectorAll("#video_0 video, #video_1 video")]
       .map(video => video.paused),
   }));
+  markAudioPhase("transport-state");
   assert.deepEqual(observed.paused, [!playing, !playing], "audio sync preserves transport");
+  markAudioPhase("transport-events");
   assert.ok(!observed.events.includes(playing ? "pause" : "play"),
     "audio sync must not send a transient transport command: " + JSON.stringify(observed));
 }
@@ -387,6 +362,7 @@ async function verifyPlayers(page, globalTime) {
 
 async function analyze(app, page) {
   const timeline = await getTimelineWindow(app);
+  markAudioPhase("analysis-command");
   const handle = await app.browserWindow(timeline);
   try {
     await app.evaluate(({ Menu }, owner) => {
@@ -399,10 +375,13 @@ async function analyze(app, page) {
   } finally {
     await handle.dispose();
   }
+  markAudioPhase("analysis-notification");
   await page
     .getByText("音声同期完了", { exact: true })
     .waitFor({ timeout: 30000 });
+  markAudioPhase("analysis-angle-placement");
   await verifyPlayers(page);
+  markAudioPhase("analysis-persistence");
   await page.waitForFunction(async (configPath) => {
     const data = await window.electronAPI.readJsonFile(configPath);
     return (
@@ -410,6 +389,7 @@ async function analyze(app, page) {
     );
   }, config);
   const data = JSON.parse(await fs.readFile(config, "utf8"));
+  markAudioPhase("analysis-offset");
   assert.ok(
     Math.abs(data.syncData.syncOffset - delay) < 0.06,
     JSON.stringify(data.syncData),
@@ -432,6 +412,7 @@ async function mainPage(app) {
 
 let app;
 try {
+  markAudioPhase("inputs");
   const shared = process.env.MATRIX_DIAGNOSTIC_FIXTURES;
   if (shared) {
     await fs.mkdir(shared,{recursive:true});
@@ -442,20 +423,25 @@ try {
       for(const src of sources) await fs.copyFile(path.join(shared,path.basename(src)),src);
     }
   } else await createMedia();
+  markAudioPhase("fresh-launch");
   app = await electron.launch(getElectronLaunchOptions(profile));
   let page = await mainPage(app);
   await page.evaluate(() =>
     localStorage.setItem("sportaglytics-onboarding-completed", "true"),
   );
   await page.reload();
+  markAudioPhase("create-package");
   await createFromWizard(app, page);
   await watchTransportEvents(page);
+  markAudioPhase("fresh-analysis");
   const fresh = await analyze(app, page);
   await assertTransport(page, false);
+  markAudioPhase("record-and-save");
   const savedCodes = await recordNeutralCodes(app, page);
   await assertTransport(page, false);
   console.log("Audio sync did not start paused angles before or during coding");
   console.log("Fresh package offset (seconds):", fresh);
+  markAudioPhase("cold-open");
   await app.close();
   app = undefined;
   app = await electron.launch(getElectronLaunchOptions(profile, [folder]));
@@ -466,7 +452,9 @@ try {
   await timeline.evaluate(() => {
     window.electronAPI.timelineWindow.sendCommand({ type: "seek", time: 4 });
   });
+  markAudioPhase("saved-placement");
   await verifyPlayers(page, 4);
+  markAudioPhase("saved-codes");
   for (const item of savedCodes) {
     await timeline.getByTestId(`timeline-instance-${item.id}`).waitFor();
   }
@@ -475,6 +463,7 @@ try {
       .instances,
     savedCodes,
   );
+  markAudioPhase("delay-setup");
   await timeline.bringToFront();
   // Delay only this synthetic renderer's first paints. Real decoders, clock,
   // reanalysis, IPC and the transport assertions below remain active.
@@ -529,6 +518,7 @@ try {
       }
     }, delaySecondary);
   }
+  markAudioPhase("play-start");
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {
     const a = document.querySelector("#video_0 video");
@@ -537,31 +527,20 @@ try {
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
-  if (process.env.MATRIX_DIAGNOSTIC_CLOCK_LAG === '1') {
-    await page.evaluate(() => {
-      const secondary = document.querySelector("#video_1 video");
-      if (!secondary || secondary.paused || secondary.playbackRate !== 1)
-        throw new Error("Expected a running secondary at normal speed");
-      // Establish measurable real decoder drift. The product alone decides
-      // whether to correct it and supplies every native seek target.
-      secondary.playbackRate = 0.70;
-      const restore = () => { secondary.playbackRate = 1; };
-      secondary.addEventListener("seeking", restore, {once:true});
-      setTimeout(restore, 1100);
-    });
-  }
+  markAudioPhase("running-analysis");
   const reopened = await analyze(app, page);
+  markAudioPhase("reanalysis-offset");
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
+  markAudioPhase("play-progress");
   await page.waitForFunction(start => {
     const a = document.querySelector("#video_0 video");
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
-  const sample = await page.evaluate(()=>window.__syncTimingTrace.map(({stack,...event})=>event));
-  console.log('Paired synthetic reanalysis observation',JSON.stringify(sample));
   try {
     await assertTransport(page, true);
     const trace = await page.evaluate(() => window.__syncTimingTrace);
+    markAudioPhase("global-seek");
     assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),
       "unchanged alignment must not request a global seek");
     const seekWrites = trace.filter(({ kind }) => kind === "setter");
@@ -572,11 +551,11 @@ try {
       video.startsWith("video_1_") &&
       !paused && ready >= 2 &&
       next - before >= 0.149 && next - before <= 0.30;
+    markAudioPhase("correction-write");
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");
-    if (process.env.MATRIX_DIAGNOSTIC_CLOCK_LAG === '1')
-      assert.ok(seekWrites.length, "Challenge must exercise a product-initiated secondary seek");
     const seekEvents = trace.filter(({ kind }) => kind === "seeking");
+    markAudioPhase("seek-attribution");
     assert.ok(seekEvents.every(({ video, time }) => seekWrites.some(
       write => write.video === video && Math.abs(write.next - time) < 0.01,
     )), "all decoder seeks must be attributable to observed drift correction");
@@ -596,6 +575,10 @@ try {
     fresh,
     reopened,
   );
+  markAudioPhase("cleanup");
+} catch (error) {
+  if (reportUpgradeAudio && currentPhase) writeSync(3, "FAIL audio-" + currentPhase + "\n");
+  throw error;
 } finally {
   await app?.close();
   await fs.rm(root, { recursive: true, force: true });

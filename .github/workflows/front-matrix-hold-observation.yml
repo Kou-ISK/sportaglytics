@@ -1,4 +1,4 @@
-name: Compare native secondary decoder progress before and after the fix
+name: Compare isolated first-paint reanalysis without signing
 on:
   push:
     branches: [test/front-matrix-audio-hold-observation]
@@ -9,63 +9,65 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 35
     env:
-      CONTROL: 89f90189e72a56e88f5c55c6188b61243d80e16d
-      FIX: 106f8068ca79f44208cc66d417ed69519a71a3cf
+      RC_SOURCE: ab4434bae154dd72159b8dbf556b14d9e90ac712
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the two fixed products and original acceptance harness
+      - name: Prepare the fixed RC source and diagnostic harness
         run: |
-          set -eu
-          test "$(git rev-parse "$CONTROL:scripts/e2e-new-package-audio-sync.mjs")" = ce084b710cbb8f44c81fea8749990ea61d1b40b2
-          test "$(git rev-parse "$FIX:scripts/e2e-new-package-audio-sync.mjs")" = ce084b710cbb8f44c81fea8749990ea61d1b40b2
-          git worktree add --detach "$RUNNER_TEMP/control" "$CONTROL"
-          git worktree add --detach "$RUNNER_TEMP/fixed" "$CONTROL"
-          git -C "$RUNNER_TEMP/fixed" restore --source="$FIX" -- src/shared/media/localDriftSeek.ts
-          test "$(git -C "$RUNNER_TEMP/fixed" hash-object src/shared/media/localDriftSeek.ts)" = "$(git rev-parse "$FIX:src/shared/media/localDriftSeek.ts")"
-          test "$(git -C "$RUNNER_TEMP/fixed" diff --name-only)" = src/shared/media/localDriftSeek.ts
-          for target in control fixed; do
-            cp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/$target/scripts/"
-          done
+          test "$(git rev-parse "$RC_SOURCE^{tree}")" = 84cf1d9a5b70418b7a97461888646dfe179c50a9
+          git worktree add --detach "$RUNNER_TEMP/rc-source" "$RC_SOURCE"
+          cp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/rc-source/scripts/"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
       - uses: pnpm/action-setup@v4
         with:
           version: 9.1.0
-      - name: Build both products with the same verified media tools
+      - name: Build the source application with verified media tools
         run: |
-          cd "$RUNNER_TEMP/control"
+          cd "$RUNNER_TEMP/rc-source"
           pnpm install --frozen-lockfile
           pnpm run media:build
           pnpm run e2e:prepare
-          cd "$RUNNER_TEMP/fixed"
-          pnpm install --frozen-lockfile --offline
-          mkdir -p .cache
-          ln -s "$RUNNER_TEMP/control/.cache/media-tools" .cache/media-tools
-          pnpm run e2e:prepare
-      - name: Compare both products on identical native media and strict transport assertions
+      - name: Stage the already public arm64 control on the disposable runner
         run: |
           set -eu
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' https://github.com/Kou-ISK/sportaglytics/releases/download/v0.33.0/SporTagLytics-0.33.0-arm64.dmg -o public-control.dmg
+          echo '65b40941ed31bb0c7db3388923cc66627c088869662674ade589ef168f86256c  public-control.dmg' | shasum -a 256 -c -
+          mkdir control-mount public-installed
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/control-mount" public-control.dmg >/dev/null
+          trap 'hdiutil detach "$RUNNER_TEMP/control-mount" >/dev/null' EXIT
+          ditto control-mount/SporTagLytics.app public-installed/SporTagLytics.app
+          app="$RUNNER_TEMP/public-installed/SporTagLytics.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 0.33.0
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+      - name: Exercise both real entry points on identical synthetic inputs
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/rc-source"
           failed=0
-          for gop in 1 120; do
-            fixtures="$RUNNER_TEMP/paired-fixtures-$gop"
-            for spec in control:0 fixed:0 control:1 fixed:1; do
-              product=${spec%:*}
-              challenge=${spec#*:}
-              generate=0
-              if [ "$spec" = control:0 ]; then generate=1; fi
-              echo "::group::$product GOP $gop challenge $challenge"
-              if (cd "$RUNNER_TEMP/$product" && MATRIX_DIAGNOSTIC_GOP="$gop" MATRIX_DIAGNOSTIC_CLOCK_LAG="$challenge" MATRIX_DIAGNOSTIC_CONTROL="$generate" MATRIX_DIAGNOSTIC_FIXTURES="$fixtures" node scripts/e2e-new-package-audio-sync.mjs); then
-                echo "PASS native comparison $spec GOP $gop"
-              else
-                echo "FAIL native comparison $spec GOP $gop"
-                failed=1
-              fi
-              echo "::endgroup::"
-            done
-            shasum -a 256 "$fixtures/"*.mp4
+          for target in rc-source public-signed; do
+            generate=0
+            if [ "$target" = rc-source ]; then
+              generate=1
+              unset E2E_APP_PATH
+            else
+              export E2E_APP_PATH="$RUNNER_TEMP/public-installed/SporTagLytics.app/Contents/MacOS/SporTagLytics"
+            fi
+            echo "::group::$target first-paint"
+            if MATRIX_DIAGNOSTIC_CONTROL="$generate" MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/pair" node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --report-upgrade-audio-phases 3>&1 > "$RUNNER_TEMP/$target.log" 2>&1; then
+              echo "PASS $target first-paint"
+            else
+              echo "FAIL $target first-paint"
+              failed=1
+            fi
+            echo "::endgroup::"
           done
+          shasum -a 256 "$RUNNER_TEMP/pair/"*.mp4
           exit "$failed"
