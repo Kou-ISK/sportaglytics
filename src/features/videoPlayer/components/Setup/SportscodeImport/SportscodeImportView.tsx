@@ -29,6 +29,7 @@ export interface SportscodeImportViewProps {
   confirmed: boolean;
   preview: ParsedSportscodeXml | null;
   native?: NativeSportscodeSelection | null;
+  availableTimelines?: string[];
   retainTimelines?: boolean;
   onRetainTimelinesChange?: (value: boolean) => void;
   canImport: boolean;
@@ -124,7 +125,7 @@ export const SportscodeImportView = (
             {props.native.clips}場面
           </Typography>
         )}
-        {props.native?.availableTimelines && (
+        {props.availableTimelines && (
           <FormControlLabel
             control={
               <Checkbox
@@ -135,7 +136,7 @@ export const SportscodeImportView = (
                 }
               />
             }
-            label={`すべてのタイムライン（${props.native.availableTimelines.length}件）を切り替えられる形式で保持する（旧版では開けません）`}
+            label={`すべてのタイムライン（${props.availableTimelines.length}件）を切り替えられる形式で保持する（旧版では開けません）`}
           />
         )}
         {props.native?.sourceAudioMuted && (
