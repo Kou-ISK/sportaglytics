@@ -1,0 +1,81 @@
+name: Fixed v0.34.0 unsigned source E2E observation
+on:
+  push:
+    branches: [test/034-source-suite-control]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 65
+    env:
+      RELEASE_VERSION: 0.34.0
+      E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c3938e5d2a902cc831a374a4bfd64bc31e79f576
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 01f64a451a99c50d0b2bbff5a48a12b7aad7b439
+          path: observation
+          persist-credentials: false
+      - name: Check original source and use only the reviewed marker change
+        run: |
+          test "$(git rev-parse 'HEAD^{tree}')" = 2bb27ac54d92dec1ae9601e8728b76bfacd75f6e
+          cmp scripts/e2e-scenarios.mjs observation/scripts/e2e-scenarios.mjs
+          cp observation/scripts/run-electron-e2e.mjs scripts/run-electron-e2e.mjs
+          # Keep the other checkout outside the compiler's source and module globs.
+          mv observation "$RUNNER_TEMP/observer"
+          test "$(git diff --name-only)" = scripts/run-electron-e2e.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run media:build:all-mac
+      - run: pnpm run native:build && pnpm run test:native-runtime
+      - name: Exercise original source entry points with synthetic capture inputs
+        timeout-minutes: 40
+        run: |
+          echo 'START source-runtime'
+          pnpm run llama:prepare:mac > "$RUNNER_TEMP/source-runtime.log" 2>&1
+          echo 'PASS source-runtime'
+          echo 'START source-test-model'
+          node scripts/prepare-test-model.mjs > "$RUNNER_TEMP/source-test-model.log" 2>&1
+          echo 'PASS source-test-model'
+          echo 'START source-build'
+          export RELEASE_CAPTURE_INPUTS=create
+          pnpm run e2e:prepare > "$RUNNER_TEMP/source-build.log" 2>&1
+          echo 'PASS source-build'
+          node scripts/run-electron-e2e.mjs --report-source-phases 3>&1 > "$RUNNER_TEMP/source-suite.log" 2>&1
+      - name: Attribute failures using only registered names and source line numbers
+        if: failure()
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, existsSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { scenarios } from './scripts/e2e-scenarios.mjs';
+          const file = join(process.env.RUNNER_TEMP, 'source-suite.log');
+          if (!existsSync(file)) process.exit(0);
+          const allow = new Set(scenarios);
+          const files = new Set(scenarios.map(name => 'e2e-' + name.split(' ')[0] + '.mjs'));
+          let current, frames = new Set();
+          for (const line of readFileSync(file, 'utf8').split('\n')) {
+            if (line.startsWith('Running Electron E2E: ')) {
+              current = line.slice('Running Electron E2E: '.length);
+              frames = new Set();
+            }
+            const match = line.match(/\/scripts\/(e2e-[a-z0-9-]+\.mjs):(\d{1,5}):(\d{1,4})/);
+            if (match && files.has(match[1])) frames.add(match.slice(1).join(':'));
+            if (allow.has(current) && line.startsWith('Electron E2E failed: ' + current + ' (')) {
+              for (const frame of frames) console.log('Source frame', current, frame);
+            }
+          }
+          JS
