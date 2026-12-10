@@ -27,6 +27,8 @@
 
 1.0.0以降は、公開した互換契約に対し、後方互換の修正はパッチ、後方互換の追加や非推奨化はマイナー、後方互換のない変更はメジャーを進めます。メジャーではマイナーとパッチを、マイナーではパッチを0へ戻します。
 
+署名前の Electron E2E は、ランタイム・試験モデル・ビルドの開始と成功、続いて固定 manifest 各項目の `START/PASS/FAIL source-scenario` を出力します。詳細ログは使い捨てランナー内に保持します。署名後は従来の `START/PASS/FAIL scenario` を確認し、公開用の再構築でも両方の全項目が必要です。
+
 ## 0.34.0 の配布範囲
 
 #466・#469 の成功率計算と、Code Window の Report モードで編集できる Sportaglytics 用テンプレート2種を対象にします。新しい定義は作業用 `.stcw` v5 に保存します。Report を含む文書を旧版で編集する場合は旧版用のコピーを使ってください。純正 Report スクリプトやチャートの対応範囲、Matrix、既存の統計ウィンドウと出力は[対応表](../docs/code-window-report-templates.md)で確認できます。
@@ -384,6 +386,8 @@ Macの必須assets:
 Mac source bundleは2 targetのmanifestとFFmpeg / FreeType / HarfBuzzの固定sourceを要求します。Windows source bundleは同じrunのインストール済みmedia manifestと、zlibを含む4 sourceを要求します。Macだけを選択した場合はWindows jobとWindows用sourceの取得を省略します。署名後のnative hashと署名前build manifestのhashは別の値です。source bundleは規定のファイルだけを列挙し、uid/gid/mtimeを正規化し、既存出力を上書きしません。生成にはPython 3が必要です。
 
 ## 起動方法
+
+署名済みの隔離更新で初回描画・デコーダー開始の試験が失敗した場合、`START audio-…` と `FAIL audio-…` を確認します。シーク書き込みの拒否時は最初の拒否について、角度の区分、準備状態、一時停止の有無、合成映像内の補正量（ミリ秒）も表示します。パス、スタック、エラー本文はランナー内に限ります。
 
 tag pushやmain pushでは起動しません。**GitHub Actionsの明示的なworkflow_dispatchだけ**を使います。実行前に、そのversionのReleaseがまだなく、同じworkflowが進行中でないことを確認します。
 
