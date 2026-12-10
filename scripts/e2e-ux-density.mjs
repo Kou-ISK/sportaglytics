@@ -1,3 +1,4 @@
+import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -5,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
-import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 
 const work = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-ux-'));
@@ -330,13 +331,16 @@ try {
       x: scrollX,
       y: scrollY,
     }));
-    await timeline.keyboard.press(`${primaryModifier}+f`);
-    const search = timeline.getByRole('textbox', {
+    const find = await openTimelineFind(app, timeline);
+    await (
+      await app.browserWindow(find)
+    ).evaluate((win, size) => win.setSize(...size), [width, height]);
+    const search = find.getByRole('textbox', {
       name: '行名・ラベル・ノートを検索',
     });
     await search.waitFor();
     await search.fill('終盤');
-    await timeline.keyboard.press('Enter');
+    await find.keyboard.press('Enter');
     await settle(timeline);
     const opened = (await region.isVisible())
       ? await region.boundingBox()
@@ -374,7 +378,7 @@ try {
     }
     if (dockRequired) {
       await search.fill('');
-      const first = timeline
+      const first = find
         .getByRole('list', { name: '場面検索の結果' })
         .getByRole('button')
         .first();
@@ -398,7 +402,7 @@ try {
         true,
         'The complete result row must fit the actual scrolling client viewport',
       );
-      const listBounds = await timeline
+      const listBounds = await find
         .getByRole('list', { name: '場面検索の結果' })
         .evaluate((el) => el.parentElement.getBoundingClientRect().height);
       assert.ok(
@@ -406,10 +410,10 @@ try {
         'Minimum dock must contain a complete result row with all six pages',
       );
       for (let p = 0; p < 5; p++)
-        await timeline
+        await find
           .getByRole('button', { name: '次の40件', exact: true })
           .click();
-      const timecode = timeline
+      const timecode = find
         .getByRole('list', { name: '場面検索の結果' })
         .getByText('90:12.3–90:48.4', { exact: true });
       await timecode.scrollIntoViewIfNeeded();
@@ -426,8 +430,8 @@ try {
       );
     }
     await search.fill('終盤');
-    await timeline.keyboard.press('Enter');
-    await screenshot(timeline, `density-search-${width}x${height}`);
+    await find.keyboard.press('Enter');
+    await screenshot(find, `density-search-${width}x${height}`);
     if (dockRequired) {
       await assertCompleteTimelineRow(timeline);
       assert.deepEqual(
@@ -436,10 +440,10 @@ try {
         'Selection and screenshots must retain outer scroll position',
       );
     }
-    const pane = await timeline
+    const pane = await find
       .getByRole('complementary', { name: '場面を検索', exact: true })
       .boundingBox();
-    const controls = await measure(timeline);
+    const controls = await measure(find);
     metrics.windows.push({
       width,
       height,
@@ -451,7 +455,10 @@ try {
       typingStable:
         JSON.stringify(beforeTyping) === JSON.stringify(afterTyping),
     });
-    await timeline.getByRole('button', { name: '場面検索を閉じる' }).click();
+    await Promise.all([
+      find.waitForEvent('close'),
+      find.getByRole('button', { name: '場面検索を閉じる' }).click(),
+    ]);
     await settle(timeline);
     assert.deepEqual(
       await region.boundingBox(),
@@ -486,13 +493,13 @@ try {
   await (
     await app.browserWindow(timeline)
   ).evaluate((window) => window.setSize(1000, 700));
-  await timeline.keyboard.press(`${primaryModifier}+f`);
-  await timeline
+  const find = await openTimelineFind(app, timeline);
+  await find
     .getByRole('textbox', { name: '行名・ラベル・ノートを検索' })
     .fill('終盤');
-  await timeline.keyboard.press('Enter');
-  const detail = timeline.getByRole('region', { name: '選択した場面の詳細' });
-  await clickReviewAction(timeline, '編集');
+  await find.keyboard.press('Enter');
+  const detail = find.getByRole('region', { name: '選択した場面の詳細' });
+  await clickReviewAction(find, '編集');
   await timeline.getByRole('dialog').waitFor();
   await assertTimeLabelsVisible(timeline);
   metrics.controls.timelineEdit = await measure(timeline);
@@ -514,7 +521,7 @@ try {
     await (
       await app.browserWindow(timeline)
     ).evaluate((window) => window.setSize(720, 300));
-    await clickReviewAction(timeline, '編集');
+    await clickReviewAction(find, '編集');
     const smallDialog = timeline.getByRole('dialog');
     await smallDialog
       .getByRole('spinbutton', { name: '開始秒', exact: true })
@@ -544,7 +551,7 @@ try {
       await app.browserWindow(timeline)
     ).evaluate((window) => window.setSize(1000, 700));
   }
-  await clickReviewAction(timeline, 'Playlistに追加');
+  await clickReviewAction(find, 'Playlistに追加');
   const playlist = await route('#/playlist');
   await playlist
     .getByTestId(/^organizer-clip-/)

@@ -9,6 +9,7 @@ export const useTimelineReview = (
   timeline: TimelineData[],
   selectedIds: string[],
   initialQuery = '',
+  initiallyOpen = false,
 ): Omit<
   TimelineReviewViewProps,
   | 'onActivate'
@@ -17,7 +18,7 @@ export const useTimelineReview = (
   | 'onRevealInTimeline'
   | 'formatTime'
 > => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(0);
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
@@ -51,7 +52,7 @@ export const useTimelineReview = (
   }, [open]);
   useEffect(() => {
     const find = (event: KeyboardEvent): void => {
-      if (event.isComposing || event.defaultPrevented) return;
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
       if (
         event.target instanceof Element &&
         event.target.closest('[role="dialog"], [role="menu"]')

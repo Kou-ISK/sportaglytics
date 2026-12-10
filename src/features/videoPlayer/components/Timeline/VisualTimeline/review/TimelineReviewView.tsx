@@ -7,6 +7,7 @@ import type { TimelineData } from '../../../../../../types/timeline/core';
 
 export interface TimelineReviewViewProps {
   open: boolean;
+  frontTimelineName?: string;
   query: string;
   inputRef: RefObject<HTMLInputElement | null>;
   toggleRef: RefObject<HTMLButtonElement | null>;
@@ -28,6 +29,7 @@ export interface TimelineReviewViewProps {
   onToggle: () => void;
   onClose: () => void;
   onActivate: (id: string) => void;
+  onPlay?: (id: string) => void;
   onEdit?: (id: string) => void;
   onAddToPlaylist?: (items: TimelineData[]) => void;
   formatTime: (seconds: number) => string;

@@ -19,6 +19,7 @@ import type { TimelineReviewViewProps } from './TimelineReviewView';
 
 type ControlsProps = Pick<
   TimelineReviewViewProps,
+  | 'frontTimelineName'
   | 'query'
   | 'inputRef'
   | 'totalCount'
@@ -37,12 +38,14 @@ type ControlsProps = Pick<
   | 'onOpenActions'
   | 'onCloseActions'
   | 'onRevealInTimeline'
+  | 'onPlay'
   | 'onEdit'
   | 'onAddToPlaylist'
 >;
 
 export const TimelineReviewSearchControlsView = ({
   query,
+  frontTimelineName,
   inputRef,
   totalCount,
   allMatches,
@@ -60,6 +63,7 @@ export const TimelineReviewSearchControlsView = ({
   onOpenActions,
   onCloseActions,
   onRevealInTimeline,
+  onPlay,
   onEdit,
   onAddToPlaylist,
 }: ControlsProps): ReactElement => (
@@ -85,8 +89,8 @@ export const TimelineReviewSearchControlsView = ({
         '@container (max-width: 480px)': { flexWrap: 'wrap', gap: 0.5 },
       }}
     >
-      <Typography variant="subtitle2" sx={{ flexShrink: 0 }}>
-        場面検索
+      <Typography variant="subtitle2" title={frontTimelineName} noWrap sx={{ maxWidth: '35%' }}>
+        Front Timeline{frontTimelineName && ` · ${frontTimelineName}`}
       </Typography>
       <TextField
         placeholder="行名・ラベル・ノート · Enterで移動"
@@ -95,7 +99,7 @@ export const TimelineReviewSearchControlsView = ({
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           if (event.key === 'Enter' && results[0]) {
             event.preventDefault();
             onActivate(results[0].id);
@@ -213,6 +217,9 @@ export const TimelineReviewSearchControlsView = ({
         >
           編集
         </MenuItem>
+      )}
+      {selectedItem && onPlay && (
+        <MenuItem onClick={() => { onCloseActions(); onPlay(selectedItem.id); }}>場面を再生</MenuItem>
       )}
       {selectedItem && onAddToPlaylist && (
         <MenuItem

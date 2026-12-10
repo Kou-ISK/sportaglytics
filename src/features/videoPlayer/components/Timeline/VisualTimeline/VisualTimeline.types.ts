@@ -7,6 +7,7 @@ import type {
 } from '../../../../../types/timeline/core';
 
 export interface VisualTimelineProps {
+  documentId?: string;
   angleSync?: AngleSyncSnapshot;
   timeline: TimelineData[];
   rows: TimelineRow[];
