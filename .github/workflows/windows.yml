@@ -84,6 +84,8 @@ jobs:
       - name: Windows installer
         run: pnpm exec electron-builder --win nsis --x64 --publish never
       - name: Installed Windows desktop E2E
+        env:
+          E2E_SCREENSHOT_DIR: output/playwright/windows/installed
         run: ./scripts/windows/test-installed-app.ps1
       - name: Upload Windows screenshots
         if: always()

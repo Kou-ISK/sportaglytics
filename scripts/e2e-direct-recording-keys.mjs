@@ -1,3 +1,4 @@
+import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,10 +40,11 @@ export async function verifyDirectRecordingKeys({
     return page;
   };
   const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
-  const record = async (page, actionKey, labelKey, name, label) => {
+  const record = async (page, action, labelButton, name, label) => {
+    const activate = (control) => typeof control === 'string' ? page.keyboard.press(control) : control.click();
     const before = await readTimeline();
     await page.bringToFront();
-    await page.keyboard.press(actionKey);
+    await activate(action);
     const start = await main
       .locator('#video_0_html5_api')
       .evaluate((v) => v.currentTime);
@@ -57,8 +59,8 @@ export async function verifyDirectRecordingKeys({
       () => document.querySelector('#video_0_html5_api')?.paused,
     );
     await page.bringToFront();
-    await page.keyboard.press(labelKey);
-    await page.keyboard.press(actionKey);
+    await activate(labelButton);
+    await activate(action);
     await until(
       async () =>
         (await readTimeline())?.instances.length ===
@@ -204,4 +206,5 @@ export async function verifyDirectRecordingKeys({
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
+  return verifyUnassignedNativeClicks({root, openFile, record, readTimeline});
 }

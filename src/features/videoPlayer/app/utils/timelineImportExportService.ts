@@ -1,4 +1,7 @@
-import type { TimelineData } from '../../../../types/timeline/core';
+import type {
+  TimelineData,
+  TimelineRow,
+} from '../../../../types/timeline/core';
 import type { SCTimelineFile } from '../../../../types/timeline/sportscode';
 import {
   exportToCSV,
@@ -45,6 +48,7 @@ const hasSctimelineRows = (value: unknown): value is SCTimelineFile => {
 export const buildTimelineExportPlan = (
   format: string,
   timeline: TimelineData[],
+  rows: readonly TimelineRow[] = [],
 ): TimelineExportPlan | null => {
   switch (format) {
     case 'json':
@@ -63,7 +67,11 @@ export const buildTimelineExportPlan = (
       };
     case 'sctimeline':
       return {
-        content: JSON.stringify(convertToSCTimeline(timeline), null, 2),
+        content: JSON.stringify(
+          convertToSCTimeline(timeline, '', rows),
+          null,
+          2,
+        ),
         defaultFileName: 'timeline.SCTimeline',
         filters: [{ name: 'SCTimeline（JSON）', extensions: ['SCTimeline'] }],
         formatLabel: 'SCTimeline（JSON）',

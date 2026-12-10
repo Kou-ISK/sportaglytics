@@ -32,6 +32,8 @@ export interface NativeButtonOrigin {
   frame?: NativeRect;
   applyLabelBeforeDeactivations?: boolean;
   shortcut?: NativeShortcut;
+  /** On archives with unreadable hotkeys, distinguish affected buttons from known unassigned ones. */
+  shortcutReadStatus?: 'unassigned' | 'unreadable';
   sourceTiming?: NativeButtonTiming;
   appearance?: NativeButtonAppearance;
 }
@@ -83,6 +85,9 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.applyLabelBeforeDeactivations === undefined ||
       typeof v.applyLabelBeforeDeactivations === 'boolean') &&
     (v.shortcut === undefined || isNativeShortcut(v.shortcut)) &&
+    (v.shortcutReadStatus === undefined ||
+      (v.shortcut === undefined &&
+        (v.shortcutReadStatus === 'unassigned' || v.shortcutReadStatus === 'unreadable'))) &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
     (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||

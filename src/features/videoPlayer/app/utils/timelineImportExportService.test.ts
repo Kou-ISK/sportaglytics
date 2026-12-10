@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelineData } from '../../../../types/timeline/core';
+import { convertSportscodeNativeTimeline } from '../../../../shared/timeline/sportscodeNativeTimeline';
 import { convertToSCTimeline } from '../../../../utils/scTimelineConverter';
 import {
   buildTimelineExportPlan,
@@ -43,6 +44,38 @@ describe('timelineImportExportService', () => {
         ],
       },
     });
+  });
+
+  it('round-trips a selected document through the standalone reader, including empty rows', () => {
+    const rows = [
+      { id: 'unused', name: 'Empty', color: '#abcdef' },
+      { id: 'authored', name: 'Try', color: '#225588' },
+    ];
+    for (const instances of [sampleTimeline, []]) {
+      const plan = buildTimelineExportPlan('sctimeline', instances, rows);
+      expect(convertSportscodeNativeTimeline(plan!.content)).toEqual({
+        version: 2,
+        rows,
+        instances,
+      });
+    }
+  });
+
+  it('retains events beyond declared rows and supplies their missing row metadata', () => {
+    const rows = [{ id: 'empty', name: 'Empty', color: '#123456' }];
+    const plan = buildTimelineExportPlan('sctimeline', sampleTimeline, rows);
+    const doc = convertSportscodeNativeTimeline(plan!.content);
+    expect(doc.rows.map((row) => row.name)).toEqual(['Empty', 'Try']);
+    expect(doc.rows[0]).toEqual(rows[0]);
+    expect(doc.instances).toEqual(sampleTimeline);
+  });
+
+  it('writes an ungrouped label with an empty group accepted by the standalone reader', () => {
+    const item = { ...sampleTimeline[0], labels: [{ name: 'Flag' }] };
+    const plan = buildTimelineExportPlan('sctimeline', [item]);
+    const imported = convertSportscodeNativeTimeline(plan!.content);
+    expect(imported.instances[0].labels).toEqual([{ name: 'Flag', group: '' }]);
+    expect(item.labels).toEqual([{ name: 'Flag' }]);
   });
 
   it('builds an export plan for supported formats', () => {

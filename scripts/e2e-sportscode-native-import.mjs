@@ -1,3 +1,7 @@
+import {
+  reopenTimelineExport,
+  verifySelectedTimelineExport,
+} from './e2e-export-selected-sctimeline.mjs';
 import { openMatrix, useActionAxes } from './e2e-front-timeline-matrix.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import assert from 'node:assert/strict';
@@ -471,6 +475,12 @@ try {
     stored,
   );
   if (retainAll) {
+    await verifySelectedTimelineExport(
+      app,
+      reopened,
+      path.join(root, 'First.SCTimeline'),
+      document,
+    );
     const matrix = await openMatrix(app, page);
     await useActionAxes(matrix);
     await matrix
@@ -529,6 +539,16 @@ try {
     await assertPlaybackAdvances(next, 'retained timeline after cold reopen');
     const savedSet = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
     assert.equal(savedSet.active, 'Other.SCTimeline');
+    await verifySelectedTimelineExport(
+      app,
+      next,
+      path.join(root, 'Second.SCTimeline'),
+      savedSet.timelines.find((entry) => entry.name === savedSet.active)
+        .document,
+    );
+    console.log(
+      'SCTimeline export: File menu preserved both selected timelines independently, row order, empty row, IDs, colors and exact labeled clip intervals.',
+    );
     assert.equal(
       savedSet.timelines.find((entry) => entry.name === savedSet.active)
         .document.instances[0].id,
@@ -537,6 +557,15 @@ try {
     assert.deepEqual(
       savedSet.timelines.find((entry) => entry.name === path.basename(timeline))
         .document,
+      document,
+    );
+    await quit();
+    app = await launch();
+    await reopenTimelineExport(
+      app,
+      path.join(root, 'First.SCTimeline'),
+      movie,
+      destination,
       document,
     );
   }
