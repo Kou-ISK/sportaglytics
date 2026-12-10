@@ -117,7 +117,7 @@ export const useEnhancedCodePanelController = ({
     settings.codingPanel?.activeCodeWindowId,
   ]);
   const rawLayout = sessionLayout ?? settingsLayout;
-  const scripted = useMemo(() => resolveScriptedLayout(rawLayout), [rawLayout]);
+  const scripted = useMemo(() => resolveScriptedLayout(rawLayout, true), [rawLayout]);
   const customLayout = scripted.layout;
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.

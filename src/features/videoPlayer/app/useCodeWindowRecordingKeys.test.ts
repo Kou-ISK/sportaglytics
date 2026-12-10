@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
 import { recordingKeyForShortcut } from '../../../types/settings/nativeShortcut';
-import { useCopiedRecordingKeys } from './useCopiedRecordingKeys';
+import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
 
 const code: CodeWindowButton = {
   id: 'code',
@@ -51,7 +51,7 @@ it('requires matching position, character and modifiers, and yields to editors, 
   const activate = vi.fn();
   const { rerender } = renderHook(
     ({ buttons, reserved, labelMode }) =>
-      useCopiedRecordingKeys(
+      useCodeWindowRecordingKeys(
         buttons,
         reserved ? [{ id: 'existing', key: 'c', label: 'Existing' }] : [],
         activate,
@@ -110,4 +110,42 @@ it('requires matching position, character and modifiers, and yields to editors, 
   expect(activate).not.toHaveBeenCalled();
   press({ key: 'C', shiftKey: true });
   expect(activate.mock.calls).toEqual([[label]]);
+});
+
+it('uses the produced character and position together across layouts and reports the mismatch', () => {
+  const activate = vi.fn();
+  const local = { ...code, copiedRecordingKey: undefined };
+  const button = {
+    ...local,
+    copiedShortcutEvent: {
+      keys: 'a',
+      unmodifiedKeys: 'a',
+      keyCode: 12,
+      modifierFlags: 0,
+    },
+  };
+  const buttons = [button];
+  const { result } = renderHook(() =>
+    useCodeWindowRecordingKeys(buttons, undefined, activate, false),
+  );
+  const press = (physical: string, key: string) =>
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code: physical,
+          key,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  press('KeyA', 'a');
+  press('KeyQ', 'q');
+  expect(activate).not.toHaveBeenCalled();
+  expect(result.current.some((issue) => issue.message.includes('配列'))).toBe(
+    true,
+  );
+  press('KeyQ', 'a');
+  expect(activate).toHaveBeenCalledWith(button);
+  expect(result.current).toEqual([]);
 });

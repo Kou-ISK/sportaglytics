@@ -1,3 +1,4 @@
+import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import fs from 'node:fs/promises';
@@ -10,6 +11,10 @@ import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
 
+const expanded = process.argv.includes('--expanded-keys');
+const fixture = expanded ? 'expanded-recording' : 'label-recording';
+const importedActionKey = expanded ? 'Control+Shift+F8' : 'c';
+const importedLabelKey = expanded ? 'Shift+>' : 'Shift+C';
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
 const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
 const collisionPath = join(root, 'Existing.stcw');
@@ -18,7 +23,7 @@ const editedPath = join(root, 'Edited.stcw');
 const externalPath = join(root, 'Opened via OS.stcw');
 const original = Buffer.from(
   (await fs.readFile(
-    new URL('../electron/src/sportscodeWindow/label-recording.synthetic.b64', import.meta.url),
+    new URL(`../electron/src/sportscodeWindow/${fixture}.synthetic.b64`, import.meta.url),
     'utf8',
   )).trim(),
   'base64',
@@ -357,8 +362,13 @@ try {
   assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
   assert.equal(local.hotkey, 'C');
   assert.equal(localLabel.hotkey, 'Shift+C');
-  assert.equal(awayCode.copiedRecordingKey, 'C');
-  assert.equal(awayLabel.copiedRecordingKey, 'Shift+C');
+  if (expanded) {
+    assert.deepEqual(awayCode.copiedShortcutEvent, imported.layout.buttons[4].nativeOrigin.shortcut);
+    assert.deepEqual(awayLabel.copiedShortcutEvent, imported.layout.buttons[5].nativeOrigin.shortcut);
+  } else {
+    assert.equal(awayCode.copiedRecordingKey, 'C');
+    assert.equal(awayLabel.copiedRecordingKey, 'Shift+C');
+  }
   assert.equal(awayCode.hotkey, undefined);
   assert.equal(awayLabel.hotkey, undefined);
   for (const key of ['nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
@@ -423,7 +433,7 @@ try {
   };
   const recordClip = async (action, label, name, value, { occurrence = 1, useKeys = false } = {}) => {
     const start = await mainPage.locator('#video_0_html5_api').evaluate((v) => v.currentTime);
-    const toggleAction = () => useKeys ? nextCode.keyboard.press('c') : onCanvas(action).click();
+    const toggleAction = () => useKeys ? nextCode.keyboard.press(action.id === awayCode.id ? importedActionKey : 'c') : onCanvas(action).click();
     if (useKeys) await nextCode.bringToFront();
     await toggleAction();
     await timeline.bringToFront();
@@ -436,7 +446,7 @@ try {
     await mainPage.waitForFunction(() => document.querySelector('#video_0_html5_api')?.paused);
     if (useKeys) {
       await nextCode.bringToFront();
-      await nextCode.keyboard.press('Shift+C');
+      await nextCode.keyboard.press(label.id === awayLabel.id ? importedLabelKey : 'Shift+C');
     } else {
       await onCanvas(label).click();
     }
@@ -453,10 +463,33 @@ try {
   // The manual keys won the collision above. Free the pair for the imported
   // copies, then dispatch the very same keys without touching either copy.
   await nextCode.getByRole('button', { name: '編集', exact: true }).click();
-  await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C' });
+  await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C', ...(expanded ? {actionKey:'Control+Shift+F6', labelKey:'Shift+Equal'} : {}) });
   await nextCode.getByRole('button', { name: '保存', exact: true }).click();
-  await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === 'Shift+V', 'changed manual key on disk');
+  await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === (expanded ? 'Shift+Plus' : 'Shift+V'), 'changed manual key on disk');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
+  if (expanded) {
+    // Exercise Chromium focus in the active recording window with the same
+    // chords used immediately below. Synthetic composition is a separate check.
+    const beforeTyping = await readTimeline();
+    await nextCode.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Synthetic keyboard focus');
+      document.body.appendChild(input);
+      input.focus();
+    });
+    const input = nextCode.getByRole('textbox', { name: 'Synthetic keyboard focus' });
+    await input.press(importedActionKey);
+    await input.press(importedLabelKey);
+    assert.equal(await input.inputValue(), '>');
+    await input.evaluate(element => element.remove());
+    assert.equal(await nextCode.evaluate(() => {
+      const event = new KeyboardEvent('keydown', {
+        code: 'F8', key: 'F8', ctrlKey: true, shiftKey: true, isComposing: true, bubbles: true, cancelable: true,
+      });
+      return window.dispatchEvent(event);
+    }), true);
+    assert.deepEqual(await readTimeline(), beforeTyping);
+  }
   await recordClip(awayCode, awayLabel, 'Away Club Lineout', 'Away Club Throw', { useKeys: true });
   await nextCode.getByRole('button', { name: '編集', exact: true }).click();
   await editAwayName(nextCode, 'Away Club', 'New Away Club');
@@ -480,7 +513,7 @@ try {
     }), expectedSequence);
   };
   await assertSaved();
-  const afterLabel = await verifySelectedLabelShortcut({ code: nextCode, timeline, readTimeline, until });
+  const afterLabel = await verifySelectedLabelShortcut({ code: nextCode, timeline, readTimeline, until, manualLabelKey: expanded ? 'Shift+Equal' : 'Shift+V' });
   await nextCode.close();
   // The same native archive may only be opened after app-level OS delivery
   // (or the actual file chooser), not from an unrelated renderer path.
@@ -546,10 +579,13 @@ try {
     await reopenedMatch.getByText(rowName, { exact: true }).first().waitFor({ timeout: 15000 });
   assert.deepEqual((await readTimeline()).instances, afterLabel.instances);
   await verifyColdImportedLabel({
-    desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline,
+    desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline, importedLabelKey,
+  });
+  if (expanded) await verifyDirectRecordingKeys({
+    desktop, root, originalPath, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
   });
   assert.deepEqual(await fs.readFile(originalPath), original);
-  console.log('Manual and imported C / Shift+C: collision, recording, Save As and cold-open label passed');
+  console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );

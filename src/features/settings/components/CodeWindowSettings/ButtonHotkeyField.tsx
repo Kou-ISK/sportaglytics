@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
 import KeyboardIcon from '@mui/icons-material/Keyboard';
 import DeleteIcon from '@mui/icons-material/Delete';
 
@@ -8,6 +8,7 @@ interface ButtonHotkeyFieldProps {
   isCapturingHotkey: boolean;
   setIsCapturingHotkey: (value: boolean) => void;
   onClear: () => void;
+  onAssignEscape: () => void;
 }
 
 export const ButtonHotkeyField = ({
@@ -15,6 +16,7 @@ export const ButtonHotkeyField = ({
   isCapturingHotkey,
   setIsCapturingHotkey,
   onClear,
+  onAssignEscape,
 }: ButtonHotkeyFieldProps) => {
   return (
     <>
@@ -85,7 +87,7 @@ export const ButtonHotkeyField = ({
           color="text.secondary"
           sx={{ mt: 0.5, display: 'block' }}
         >
-          Escでキャンセル
+          Escでキャンセル。<Button size="small" onClick={onAssignEscape}>Esc を割り当てる</Button>
         </Typography>
       )}
     </>

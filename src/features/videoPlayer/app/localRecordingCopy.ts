@@ -1,3 +1,4 @@
+import { resolveArchivedShortcut } from '../../../types/settings/archivedRecordingShortcut';
 import { recordingKeyForShortcut } from '../../../types/settings/nativeShortcut';
 import type {
   CodeWindowButton,
@@ -14,7 +15,8 @@ type Preview =
       layout: CodeWindowLayout;
       recordingName: string;
       labelValue?: string;
-      copiedRecordingKey?: CodeWindowButton['copiedRecordingKey'];
+      copiedRecordingKey?: string;
+      shortcutIssue?: string;
     }
   | { ok: false; reason: string };
 
@@ -57,7 +59,10 @@ export function previewLocalRecordingCopy(
   const copiedRecordingKey = sameRole
     ? recordingKeyForShortcut(source.nativeOrigin.shortcut)
     : undefined;
+  const shortcut = sameRole ? source.nativeOrigin.shortcut : undefined;
+  const resolution = shortcut && resolveArchivedShortcut(shortcut);
   const button: CodeWindowButton = {
+    ...(!copiedRecordingKey && shortcut ? { copiedShortcutEvent: { ...shortcut } } : {}),
     ...(copiedRecordingKey ? { copiedRecordingKey } : {}),
     id: newId,
     type: target,
@@ -88,7 +93,8 @@ export function previewLocalRecordingCopy(
     ok: true,
     layout: next,
     recordingName: projected.name,
-    copiedRecordingKey,
+    copiedRecordingKey: resolution && 'label' in resolution ? resolution.label : undefined,
+    shortcutIssue: resolution && 'reason' in resolution ? resolution.reason : undefined,
     ...(target === 'label' ? { labelValue: projected.labelValue } : {}),
   };
 }

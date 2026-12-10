@@ -360,6 +360,11 @@ export const ButtonBasicTab = ({
         capturedHotkey={capturedHotkey}
         isCapturingHotkey={isCapturingHotkey}
         setIsCapturingHotkey={setIsCapturingHotkey}
+        onAssignEscape={() => {
+          setIsCapturingHotkey(false);
+          setCapturedHotkey('Escape');
+          onChange('hotkey', 'Escape');
+        }}
         onClear={() => {
           setCapturedHotkey('');
           onChange('hotkey', undefined);
@@ -370,7 +375,7 @@ export const ButtonBasicTab = ({
         control={
           <Switch
             checked={Boolean(button.showHotkey)}
-            disabled={!button.hotkey && !button.copiedRecordingKey}
+            disabled={!button.hotkey && !button.copiedRecordingKey && !button.copiedShortcutEvent}
             onChange={(event) => onChange('showHotkey', event.target.checked)}
           />
         }

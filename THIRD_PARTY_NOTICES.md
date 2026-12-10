@@ -32,3 +32,35 @@ This software uses FFmpeg under LGPL-2.1-or-later. The media build also uses Fre
 Download `media-tools-sources-<version>-macos.tar.gz` for the Mac DMGs or `media-tools-sources-<version>-windows.tar.gz` for the Windows installer at https://github.com/Kou-ISK/sportaglytics/releases. Earlier combined-platform releases use `media-tools-sources-<version>.tar.gz`. Select the archive attached to the same release as your installer. It contains checksum-verified upstream source archives, the build scripts (including the Windows UTF-8 manifest modification where applicable), source hashes, and the pre-signing build manifests for the distributed targets. It contains no models, match footage, or local dataset files. Verify its digest with the release's `SHA256SUMS.txt`. See `docs/third-party-distribution.md` for reproduction and audit limits.
 
 The original v0.17.3 assets predate this source-bundle workflow. On 2026-10-12, corresponding media source/FreeType FTL supplements and dedicated checksums were added to that release after comparison with its pinned recipes and distributed build manifests. Original installers, checksums and tags were retained. Supplement links and verification limits are recorded in `docs/provenance-review.md` in the source repository. This supplement does not establish completeness of every historical JavaScript/native notice or legal sufficiency of past distributions.
+
+## Chromium keyboard code mappings
+
+The Mac virtual-key and DOM code pairs in `macKeyboardCodes.ts` use the [Chromium 150.0.7871.250 table](https://github.com/chromium/chromium/blob/150.0.7871.250/ui/events/keycodes/dom/dom_code_data.inc). Copyright 2013 The Chromium Authors.
+
+Copyright 2015 The Chromium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
