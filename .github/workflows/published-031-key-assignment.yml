@@ -1,4 +1,4 @@
-name: Compare assignment gestures in the pinned public 0.31.0 application
+name: Observe edit-button actionability in the pinned public 0.31.0 application
 on:
   push:
     branches: [test/published-v31-key-assignment]
@@ -13,7 +13,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD^)" = 66a7225d57085ec8819e7a8cd817763c4f546ca0
+      - run: test "$(git rev-parse --short=8 HEAD^)" = 4f556521
       - uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
@@ -21,14 +21,7 @@ jobs:
         with:
           version: 9.1.0
       - run: pnpm install --frozen-lockfile
-      - name: Exercise the original double click and keyboard activation
+      - name: Measure visible edit targets and verify the baseline at ordinary working size
         env:
-          BASELINE_INPUT_TEST: original
-        run: bash scripts/macos/verify-previous-documents.sh 3>&1 > "$RUNNER_TEMP/original.log" 2>&1
-      - name: Exercise explicit button identities, context menu and pointer activation
-        if: "!cancelled()"
-        env:
-          BASELINE_INPUT_TEST: context
-        run: |
-          mv "$RUNNER_TEMP/release-031" "$RUNNER_TEMP/first-baseline"
-          bash scripts/macos/verify-previous-documents.sh 3>&1 > "$RUNNER_TEMP/context.log" 2>&1
+          BASELINE_INPUT_TEST: window
+        run: bash scripts/macos/verify-previous-documents.sh 3>&1 > "$RUNNER_TEMP/actionability.log" 2>&1

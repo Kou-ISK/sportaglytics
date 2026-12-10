@@ -252,6 +252,30 @@ try {
   const previousCode = await openWindow(input, manual);
   checkpoint('edit-code-window');
   await previousCode.getByRole('button', { name: '編集', exact: true }).click();
+  if (process.env.BASELINE_INPUT_TEST === 'window') {
+    const observeButtons = async (stage) => {
+      const evidence = await previousCode.evaluate(() => {
+        const rectangles = [...document.querySelectorAll('[data-code-window-button]')].map(button => {
+          const rect = button.getBoundingClientRect();
+          const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          return {
+            fixture: ['code', 'label'].includes(button.dataset.codeWindowButton) ? button.dataset.codeWindowButton : 'other',
+            box: [rect.x, rect.y, rect.width, rect.height].map(Math.round),
+            hit: !!target && button.contains(target),
+            hitTag: target?.tagName || 'none',
+            hitRole: ['button','dialog','toolbar','tooltip','tab'].find(role => target?.closest('[role="'+role+'"]')) || 'other',
+          };
+        });
+        return {viewport:[innerWidth,innerHeight],rectangles};
+      });
+      report('OBSERVED ' + stage + ' ' + JSON.stringify(evidence));
+    };
+    await observeButtons('initial');
+    const win = await app.browserWindow(previousCode);
+    await win.evaluate(w => { w.maximize(); w.focus(); });
+    await previousCode.waitForFunction(() => document.hasFocus());
+    await observeButtons('maximized');
+  }
   checkpoint('assign-keys');
   await assignRecordingKeys(
     previousCode,
@@ -320,6 +344,11 @@ try {
       prompting:document.body.textContent?.includes('キーを押してください...')??false,
     })).catch(()=>({available:false}));
     report('OBSERVED '+JSON.stringify(state));
+  }
+  if (process.env.BASELINE_INPUT_TEST) {
+    const detail = String(error.message);
+    const clues = ['intercepts pointer events','outside of the viewport','element is not stable','element is not visible','element is not enabled','element was detached','locator resolved to','waiting for locator','scrolling into view','Target closed','Timeout'].filter(term => detail.includes(term));
+    report('OBSERVED actionability ' + JSON.stringify(clues));
   }
   const category =
     error instanceof assert.AssertionError
