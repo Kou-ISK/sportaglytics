@@ -72,6 +72,7 @@ it('takes the full row for AND conditions and keeps empty and zero distinct', ()
     evaluateLabelRate([...clips, ...loss], {
       ...definition,
       row: '他のスクラム',
+      mappingConfirmed: true,
     }),
   ).toEqual({ state: 'ready', denominator: loss, numerator: [] });
   expect(evaluateLabelRate([other], all, ['ラインアウト']).state).toBe('empty');
@@ -82,4 +83,33 @@ it('takes the full row for AND conditions and keeps empty and zero distinct', ()
   expect(
     evaluateLabelRate(rows, { ...all, success: [label('前方', '別名')] }).state,
   ).toBe('unmapped');
+});
+
+it('reuses an explicitly mapped losing-only scrum without borrowing vocabulary from lineouts', () => {
+  const loss = scene('L', 'スクラム', 2, label('負け'));
+  const unrelated = scene('W', 'ラインアウト', 3, label('勝ち'));
+  const terms: LabelRateDefinition = {
+    row: 'スクラム',
+    population: 'outcomes',
+    eligible: [label('勝ち'), label('負け')],
+    success: [label('勝ち')],
+  };
+  const saved = JSON.parse(
+    JSON.stringify({ ...terms, mappingConfirmed: true }),
+  );
+  for (const match of [[loss], [loss, unrelated]]) {
+    expect(evaluateLabelRate(match, terms).state).toBe('unmapped');
+    expect(evaluateLabelRate(match, saved)).toEqual({
+      state: 'ready',
+      numerator: [],
+      denominator: [loss],
+    });
+  }
+  expect(evaluateLabelRate([unrelated], saved, ['スクラム']).state).toBe(
+    'empty',
+  );
+  expect(evaluateLabelRate([unrelated], saved).state).toBe('unmapped');
+  expect(evaluateLabelRate([loss], { ...saved, success: [] }).state).toBe(
+    'unconfigured',
+  );
 });

@@ -4,6 +4,8 @@ import { getLabelsFromTimelineData } from '../../utils/labelExtractors';
 
 export interface LabelRateDefinition {
   row: string;
+  /** The user explicitly bound this row and these grouped label values. */
+  mappingConfirmed?: true;
   population: 'row' | 'outcomes';
   eligible: SCLabel[];
   success: SCLabel[];
@@ -53,9 +55,10 @@ export function evaluateLabelRate(
   const successKeys = success.map(labelKey);
   if (outcomes && !successKeys.every((key) => eligibleKeys.has(key)))
     return empty('unconfigured');
-  const vocabulary = collectReportLabels(timeline);
+  const vocabulary = collectReportLabels(rowItems);
   if (
     rowItems.length &&
+    !definition.mappingConfirmed &&
     (!successKeys.every((key) => vocabulary.has(key)) ||
       (outcomes && !eligible.every((label) => vocabulary.has(labelKey(label)))))
   )

@@ -122,6 +122,7 @@ export function LabelRateReport({
       population: useOutcomes ? 'outcomes' : 'row',
       eligible: bindings(eligible),
       success: bindings(selected),
+      mappingConfirmed: true,
     });
   }, [conditions, eligible, population, row, timeline, useOutcomes, wins]);
   const validConditions =
