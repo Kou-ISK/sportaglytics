@@ -537,6 +537,19 @@ try {
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
+  if (process.env.MATRIX_DIAGNOSTIC_CLOCK_LAG === '1') {
+    await page.evaluate(() => {
+      const secondary = document.querySelector("#video_1 video");
+      if (!secondary || secondary.paused || secondary.playbackRate !== 1)
+        throw new Error("Expected a running secondary at normal speed");
+      // Establish measurable real decoder drift. The product alone decides
+      // whether to correct it and supplies every native seek target.
+      secondary.playbackRate = 0.70;
+      const restore = () => { secondary.playbackRate = 1; };
+      secondary.addEventListener("seeking", restore, {once:true});
+      setTimeout(restore, 1100);
+    });
+  }
   const reopened = await analyze(app, page);
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
   await page.waitForFunction(start => {
@@ -561,6 +574,8 @@ try {
       next - before >= 0.149 && next - before <= 0.30;
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");
+    if (process.env.MATRIX_DIAGNOSTIC_CLOCK_LAG === '1')
+      assert.ok(seekWrites.length, "Challenge must exercise a product-initiated secondary seek");
     const seekEvents = trace.filter(({ kind }) => kind === "seeking");
     assert.ok(seekEvents.every(({ video, time }) => seekWrites.some(
       write => write.video === video && Math.abs(write.next - time) < 0.01,
