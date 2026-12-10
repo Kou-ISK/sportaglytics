@@ -1,5 +1,6 @@
 import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
 import { formatShortcutLabel } from '../../../utils/platformShortcut';
+import { copiedShortcutLabel } from '../../../types/settings/archivedRecordingShortcut';
 import React from 'react';
 import { Box } from '@mui/material';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
@@ -61,14 +62,14 @@ export const CodeWindowButtonSurface = ({
   );
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
-  const localKey = button.hotkey ?? button.copiedRecordingKey;
+  const localKey = button.hotkey ?? copiedShortcutLabel(button);
   const showHotkey = Boolean(
     button.type !== 'native' && localKey && button.showHotkey,
   );
   // Only an explicit imported Wrap Text setting changes the existing behavior.
   const overflowingNativeTitle =
     native?.wrapText === false && native?.showTitle !== false;
-  const shortcutLabel = formatShortcutLabel(localKey ?? '', 'portable');
+  const shortcutLabel = button.hotkey ? formatShortcutLabel(button.hotkey, 'portable') : localKey;
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const nativeKey = button.type === 'native';
   const badgeLabel = nativeKey

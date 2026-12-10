@@ -41,6 +41,7 @@ interface UseTimelineWindowIntegrationParams {
   isFileSelected: boolean;
   timelineEditable: boolean;
   timeline: TimelineData[];
+  frontTimelineName?: string;
   rows: TimelineRow[];
   maxSec: number;
   currentTime: number;
@@ -141,6 +142,7 @@ export const useTimelineWindowIntegration = (
         : undefined,
       liveCapture: params.liveCapture,
       angleSync: params.angleSync,
+      frontTimelineName: params.frontTimelineName,
       documentId,
       selectionRequestId: editable ? params.selectionRequestId : null,
       timeline: editable ? params.timeline : [],
@@ -172,6 +174,7 @@ export const useTimelineWindowIntegration = (
       params.rows,
       params.selectedIds,
       params.teamNames,
+      params.frontTimelineName,
       params.timeline,
       params.videoSources,
     ],

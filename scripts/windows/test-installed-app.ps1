@@ -28,6 +28,8 @@ try {
       node "scripts/e2e-$scenario.mjs"
       if ($LASTEXITCODE -ne 0) { throw "Installed Windows vendor handoff failed: $scenario" }
     }
+    node scripts/e2e-sportscode-window-editable.mjs --expanded-keys
+    if ($LASTEXITCODE -ne 0) { throw "Installed Windows expanded native shortcuts failed" }
   } finally {
     Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
   }

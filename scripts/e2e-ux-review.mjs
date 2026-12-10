@@ -1,3 +1,4 @@
+import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -45,7 +46,12 @@ function scrumOutcomes(index) {
   const row = index % 24;
   const number = Math.floor(index / 24);
   const outcomes = ['勝ち', '相手反則', '負け', '自チーム反則', 'その他'];
-  const outcome = row === 4 ? outcomes[number] : row === 10 && number < 4 ? '負け' : undefined;
+  const outcome =
+    row === 4
+      ? outcomes[number]
+      : row === 10 && number < 4
+        ? '負け'
+        : undefined;
   return outcome ? [{ group: 'スクラム結果', name: outcome }] : [];
 }
 const document = {
@@ -64,7 +70,9 @@ const document = {
     labels: [
       { group: '結果', name: i % 2 ? '成功' : '継続' },
       ...scrumOutcomes(i),
-      ...(i % 24 === 5 ? [{ group: '位置', name: Math.floor(i / 24) % 2 ? '後方' : '前方' }] : []),
+      ...(i % 24 === 5
+        ? [{ group: '位置', name: Math.floor(i / 24) % 2 ? '後方' : '前方' }]
+        : []),
     ],
     color: i % 2 ? '#2277aa' : '#bb5533',
   })),
@@ -199,8 +207,14 @@ try {
     packagePath,
   );
   let timeline = await route('#/timeline');
+  let find, search, detail;
+  const openFind = async (menu = false) => {
+    find = await openTimelineFind(app, timeline, menu);
+    search = find.getByRole('textbox', { name: '行名・ラベル・ノートを検索' });
+    detail = find.getByRole('region', { name: '選択した場面の詳細' });
+  };
   await timeline
-    .getByRole('button', { name: '場面を検索', exact: true })
+    .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
   await main.waitForFunction(
     () => document.querySelector('video')?.readyState >= 2,
@@ -212,10 +226,36 @@ try {
   const beforeSearch = JSON.parse(
     await fs.readFile(path.join(packagePath, 'timeline.json'), 'utf8'),
   );
-  await timeline.keyboard.press(`${primaryModifier}+f`);
-  const search = timeline.getByRole('textbox', {
-    name: '行名・ラベル・ノートを検索',
-  });
+  const fixtureClip = timeline.getByTestId('timeline-instance-instance-0');
+  await fixtureClip.focus();
+  await fixtureClip.press('Enter');
+  const focusedEditor = timeline
+    .getByRole('dialog')
+    .getByRole('textbox', { name: 'ノート', exact: true });
+  await focusedEditor.focus();
+  await focusedEditor.press('ControlOrMeta+f');
+  assert.ok(!app.windows().some((p) => p.url().endsWith('#/find')));
+  await timeline
+    .getByRole('button', { name: 'キャンセル', exact: true })
+    .click();
+  assert.equal(
+    await timeline.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'f',
+          metaKey: navigator.platform.includes('Mac'),
+          ctrlKey: !navigator.platform.includes('Mac'),
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+    true,
+  );
+  assert.ok(!app.windows().some((p) => p.url().endsWith('#/find')));
+  await openFind(true);
+
   await search.fill('終盤');
   await search.evaluate((input) => {
     for (const key of ['Enter', 'Escape'])
@@ -236,12 +276,15 @@ try {
     'true',
   );
   const start = performance.now();
-  await timeline.keyboard.press('Enter');
+  await find.keyboard.press('Enter');
   await main.waitForFunction(
     () => Math.abs(document.querySelector('video').currentTime - 46) < 0.05,
   );
   const searchMs = Math.round(performance.now() - start);
-  await timeline.getByRole('status').filter({ hasText: '1 / 240' }).waitFor();
+  await clickReviewAction(find, '場面を再生');
+  await main.getByRole('button', { name: 'レビューを終了' }).click();
+
+  await find.getByRole('status').filter({ hasText: '1 / 240' }).waitFor();
   const targetClip = timeline.getByTestId('timeline-instance-instance-239');
   await timeline.waitForFunction(() => {
     const item = document.querySelector(
@@ -263,7 +306,7 @@ try {
     lane.y >= viewport.y &&
       lane.y + lane.height <= viewport.y + viewport.height,
   );
-  const detail = timeline.getByRole('region', { name: '選択した場面の詳細' });
+
   assert.ok((await detail.innerText()).includes(document.instances[239].memo));
   assert.equal(
     await timeline
@@ -271,7 +314,7 @@ try {
       .getAttribute('aria-pressed'),
     'true',
   );
-  await screenshot(timeline, 'ux-review-search');
+  await screenshot(find, 'ux-review-search');
   assert.deepEqual(
     JSON.parse(
       await fs.readFile(path.join(packagePath, 'timeline.json'), 'utf8'),
@@ -280,45 +323,35 @@ try {
     'Search and selection must not change the saved document',
   );
   await search.fill('該当しない語');
-  await timeline
-    .getByText('一致する場面がありません', { exact: true })
-    .waitFor();
+  await find.getByText('一致する場面がありません', { exact: true }).waitFor();
   assert.equal(
-    await timeline
+    await find
       .getByRole('button', { name: '場面の操作', exact: true })
       .isDisabled(),
     true,
   );
   assert.equal(await targetClip.getAttribute('aria-pressed'), 'true');
-  await screenshot(timeline, 'ux-review-no-match');
-  await timeline.keyboard.press('Escape');
+  await screenshot(find, 'ux-review-no-match');
+  await find.keyboard.press('Escape');
   assert.equal(await search.inputValue(), '');
-  await timeline
-    .getByRole('button', { name: '詳細へ移動', exact: true })
-    .click();
+  await find.getByRole('button', { name: '詳細へ移動', exact: true }).click();
   assert.equal(
     await detail.evaluate((element) => element === document.activeElement),
     true,
   );
   assert.ok(
     (
-      await timeline
+      await find
         .getByRole('list', { name: '場面検索の結果' })
         .getByRole('button')
         .first()
         .getAttribute('aria-description')
     ).includes('結果:'),
   );
-  await timeline.getByRole('button', { name: '次の40件', exact: true }).click();
-  await timeline.getByRole('button', { name: '前の40件', exact: true }).click();
+  await find.getByRole('button', { name: '次の40件', exact: true }).click();
+  await find.getByRole('button', { name: '前の40件', exact: true }).click();
   await search.focus();
-  await timeline.keyboard.press('Escape');
-  assert.equal(
-    await timeline
-      .getByRole('button', { name: '場面を検索', exact: true })
-      .evaluate((element) => element === document.activeElement),
-    true,
-  );
+  await Promise.all([find.waitForEvent('close'), find.keyboard.down('Escape')]);
   const closedBounds = await timeline
     .getByRole('region', { name: 'タイムライン', exact: true })
     .boundingBox();
@@ -399,9 +432,9 @@ try {
     'instance-239',
   );
   await timeline.getByTestId('timeline-instance-instance-239').click();
-  await timeline.keyboard.press(`${primaryModifier}+f`);
+  await openFind();
   await search.focus();
-  await timeline.keyboard.press('Tab');
+  await find.keyboard.press('Tab');
   assert.equal(
     await search.evaluate((element) => element === document.activeElement),
     false,
@@ -412,11 +445,11 @@ try {
       .getAttribute('aria-pressed'),
     'true',
   );
-  await timeline.keyboard.press(`${primaryModifier}+f`);
+  await openFind();
   await search.fill('終盤');
-  await timeline.keyboard.press('Enter');
+  await find.keyboard.press('Enter');
   await resizeTimelineReviewWindow(app, timeline, 720, 460);
-  await screenshot(timeline, 'ux-review-compact');
+  await screenshot(find, 'ux-review-compact');
   assert.equal(
     await timeline
       .getByRole('region', { name: 'タイムライン', exact: true })
@@ -430,7 +463,7 @@ try {
     false,
   );
   await resizeTimelineReviewWindow(app, timeline, 720, 300);
-  const reviewPane = timeline.getByRole('complementary', {
+  const reviewPane = find.getByRole('complementary', {
     name: '場面を検索',
     exact: true,
   });
@@ -439,8 +472,8 @@ try {
     'hidden',
   );
 
-  await screenshot(timeline, 'ux-review-min-height');
-  const closeBounds = await timeline
+  await screenshot(find, 'ux-review-min-height');
+  const closeBounds = await find
     .getByRole('button', { name: '場面検索を閉じる' })
     .boundingBox();
   const inputBounds = await search.boundingBox();
@@ -449,16 +482,9 @@ try {
   assert.ok(
     inputBounds.y + inputBounds.height <= paneBounds.y + paneBounds.height,
   );
-  await clickReviewAction(timeline, 'Timelineで表示');
-  await timeline.waitForFunction(
-    () => document.activeElement?.getAttribute('aria-expanded') === 'false',
-  );
-  assert.equal(
-    await timeline
-      .getByRole('button', { name: '場面を検索', exact: true })
-      .evaluate((element) => element === document.activeElement),
-    true,
-  );
+  await clickReviewAction(find, 'Timelineで表示');
+  await timeline.getByTestId('timeline-instance-instance-239').waitFor();
+  await timeline.waitForFunction(() => document.hasFocus());
   assert.equal(
     await timeline
       .getByRole('region', { name: 'タイムライン', exact: true })
@@ -468,10 +494,10 @@ try {
   await (
     await app.browserWindow(timeline)
   ).evaluate((window) => window.setSize(1280, 420));
-  await timeline.keyboard.press(`${primaryModifier}+f`);
+  await openFind();
   await search.fill('終盤');
-  await timeline.keyboard.press('Enter');
-  await clickReviewAction(timeline, '編集');
+  await find.keyboard.press('Enter');
+  await clickReviewAction(find, '編集');
   await timeline
     .getByRole('dialog')
     .getByRole('textbox', { name: 'ノート', exact: true })
@@ -485,7 +511,7 @@ try {
     ),
     beforeSearch,
   );
-  await clickReviewAction(timeline, '編集');
+  await clickReviewAction(find, '編集');
   await timeline
     .getByRole('dialog')
     .getByRole('textbox', { name: 'ノート', exact: true })
@@ -500,7 +526,7 @@ try {
     ),
     beforeSearch,
   );
-  await clickReviewAction(timeline, '編集');
+  await clickReviewAction(find, '編集');
   await timeline
     .getByRole('dialog')
     .getByRole('textbox', { name: 'ノート', exact: true })
@@ -535,7 +561,7 @@ try {
       return loadURL.call(this, url, ...options);
     };
   });
-  await clickReviewAction(timeline, 'Playlistに追加');
+  await clickReviewAction(find, 'Playlistに追加');
   const playlist = await route('#/playlist');
   await playlist
     .getByTestId(/^organizer-clip-/)
@@ -581,9 +607,9 @@ try {
   await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
   await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
   await search.fill('継続');
-  await timeline.getByText('120 / 240 件').waitFor();
-  await timeline.getByRole('button', { name: '次の40件' }).click();
-  await clickReviewAction(timeline, '検索結果をプレイリストに追加（120件）');
+  await find.getByText('120 / 240 件').waitFor();
+  await find.getByRole('button', { name: '次の40件' }).click();
+  await clickReviewAction(find, '検索結果をプレイリストに追加（120件）');
   await matchesPlaylist.waitForFunction(
     () =>
       document.querySelectorAll('[data-testid^="organizer-clip-"]').length ===
@@ -593,10 +619,13 @@ try {
   // must reach the loaded destination playlist after it becomes the key window.
   const savedWindow = await app.browserWindow(matchesPlaylist);
   try {
-    console.log('Find destination focused before save:', await savedWindow.evaluate(win => win.isFocused()));
-    await savedWindow.evaluate(win => win.focus());
+    console.log(
+      'Find destination focused before save:',
+      await savedWindow.evaluate((win) => win.isFocused()),
+    );
+    await savedWindow.evaluate((win) => win.focus());
     await matchesPlaylist.waitForFunction(() => document.hasFocus());
-    assert.equal(await savedWindow.evaluate(win => win.isFocused()), true);
+    assert.equal(await savedWindow.evaluate((win) => win.isFocused()), true);
     await matchesPlaylist.keyboard.press(primaryModifier + '+s');
   } finally {
     await savedWindow.dispose();
@@ -664,7 +693,12 @@ try {
   await main.getByRole('button', { name: 'レビューを終了' }).click();
   await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
   await verifyMatrixPlaylist({
-    app, main, analysis, route, work, instances: editedDocument.instances,
+    app,
+    main,
+    analysis,
+    route,
+    work,
+    instances: editedDocument.instances,
   });
   // Real renderer reload discards its listener while the owner document remains
   // unchanged. It must recover the same 240 scenes through the ready handshake.
@@ -698,19 +732,26 @@ try {
   await screenshot(analysis, 'ux-review-analysis');
   console.log('Analysis menu initial sync verified');
   await verifyLabelRateReport({ app, analysis, main, route });
-  await verifyScrumReport({ app, analysis, main, route, work, instances: editedDocument.instances });
+  await verifyScrumReport({
+    app,
+    analysis,
+    main,
+    route,
+    work,
+    instances: editedDocument.instances,
+  });
   await stopApp();
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
   timeline = await route('#/timeline');
   await timeline
-    .getByRole('button', { name: '場面を検索', exact: true })
+    .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
-  await timeline.keyboard.press(`${primaryModifier}+f`);
-  await timeline.getByRole('textbox').fill('確認済み');
-  await timeline.keyboard.press('Enter');
-  await timeline
+  await openFind();
+  await find.getByRole('textbox').fill('確認済み');
+  await find.keyboard.press('Enter');
+  await find
     .getByRole('region', { name: '選択した場面の詳細' })
     .getByText('確認済み・終盤', { exact: true })
     .waitFor();
@@ -750,7 +791,7 @@ try {
   await main.getByRole('button', { name: 'もう一度開く', exact: true }).click();
   timeline = await route('#/timeline');
   await timeline
-    .getByRole('button', { name: '場面を検索', exact: true })
+    .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
   await main.waitForFunction(
     () => document.querySelector('video')?.readyState >= 2,
@@ -765,11 +806,11 @@ try {
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
   timeline = await route('#/timeline');
   await timeline
-    .getByRole('button', { name: '場面を検索', exact: true })
+    .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
-  await timeline.keyboard.press(`${primaryModifier}+f`);
-  await timeline.getByText('まだタグがありません', { exact: true }).waitFor();
-  await screenshot(timeline, 'ux-review-empty');
+  await openFind();
+  await find.getByText('まだタグがありません', { exact: true }).waitFor();
+  await screenshot(find, 'ux-review-empty');
   console.log(
     JSON.stringify({
       result: 'passed',
@@ -787,7 +828,7 @@ try {
         'pagination',
         'Tab/Shift+Tab action jumps, wrap, DOM focus, Alt aliases, Escape and native input focus',
         'compact close',
-        'minimum-height dock access',
+        'dedicated Find access at minimum timeline height',
         'edit cancel and save',
         'Playlist handoff',
         'analysis menu initial sync',

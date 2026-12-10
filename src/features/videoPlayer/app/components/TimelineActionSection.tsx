@@ -19,6 +19,7 @@ import { TimelineRowSortControl } from '../../components/Timeline/VisualTimeline
 import { AngleSyncTransportView } from './AngleSyncTransportView';
 
 interface TimelineActionSectionProps {
+  documentId?: string;
   liveCapture?: CaptureTimelineState;
   onGoLive?: () => void;
   onShowCapture?: () => void;
@@ -87,6 +88,7 @@ interface TimelineActionSectionProps {
 }
 
 export const TimelineActionSection = ({
+  documentId,
   liveCapture,
   onGoLive,
   onShowCapture,
@@ -195,6 +197,7 @@ export const TimelineActionSection = ({
         )}
         <Box sx={{ flex: 1, minHeight: 0 }}>
           <VisualTimeline
+            documentId={documentId}
             angleSync={angleSync}
             timeline={timeline}
             rows={timelineRows}

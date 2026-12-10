@@ -9,6 +9,7 @@ export const scenarios = [
   'sportscode-native-import --retain-timelines',
   'sportscode-window-inspection',
   'sportscode-window-editable',
+  'sportscode-window-editable --expanded-keys',
   'legacy-external',
   'live-capture',
   'capture-reopen',

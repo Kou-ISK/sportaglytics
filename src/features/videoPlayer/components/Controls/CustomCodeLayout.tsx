@@ -65,7 +65,7 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
-  const scripted = useMemo(() => resolveScriptedLayout(layout), [layout]);
+  const scripted = useMemo(() => resolveScriptedLayout(layout, true), [layout]);
   return (
     <Box
       ref={layoutContainerRef}
@@ -82,7 +82,8 @@ export const CustomCodeLayout = ({
         border: 'none',
       }}
     >
-      {(scripted.layout ?? layout).buttons.map((button) => {
+      {(scripted.layout ?? layout).buttons.map((button, index) => {
+        const original = layout.buttons[index];
         const resolvedButtonName = replaceTeamPlaceholderAliases(
           button.name,
           teamContext,
@@ -115,7 +116,7 @@ export const CustomCodeLayout = ({
         return (
           <CodeWindowButtonSurface
             key={button.id}
-            button={button}
+            button={original.type === 'native' ? original : button}
             scriptOutput={
               !native &&
               !blocked &&
@@ -127,16 +128,16 @@ export const CustomCodeLayout = ({
                 : undefined
             }
             displayText={
-              native
-                ? button.name ||
-                  (button.nativeOrigin?.appearance ? '' : '（空欄）')
+              original.type === 'native'
+                ? original.name ||
+                  (original.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked
                   ? '⚠ ' + displayText
                   : displayText
             }
             hint={
               native
-                ? 'Sportscode由来（編集・名前参照のみ。記録には使えません）'
+                ? scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
                 : blocked
                   ? describeScriptBlock(scripted, button.id)
                   : preview !== undefined

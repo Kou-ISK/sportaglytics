@@ -10,6 +10,7 @@ import {
   TIMELINE_WINDOW_CHANNELS,
   isTimelineWindowOpenOptions,
   isTimelineWindowCommand,
+  isTimelineFindAction,
   isTimelineWindowClockPayload,
   isTimelineWindowSyncPayload,
   type TimelineWindowCommand,
@@ -30,6 +31,7 @@ import {
 
 interface TimelineSessionState {
   timelineWindow: BrowserWindow | null;
+  findWindow: BrowserWindow | null;
   lastBounds: Electron.Rectangle | null;
   clipExportReady: boolean;
   clipExportPending: boolean;
@@ -65,6 +67,7 @@ const getState = (session: PackageSession): TimelineSessionState => {
   if (current) return current;
   const next: TimelineSessionState = {
     timelineWindow: null,
+    findWindow: null,
     lastBounds: null,
     clipExportReady: false,
     clipExportPending: false,
@@ -72,6 +75,8 @@ const getState = (session: PackageSession): TimelineSessionState => {
   };
   states.set(session.id, next);
   session.mainWindow.once('closed', () => {
+    if (next.findWindow && !next.findWindow.isDestroyed())
+      next.findWindow.close();
     states.delete(session.id);
   });
   return next;
@@ -165,6 +170,50 @@ export const openTimelineWindow = async (
   });
 };
 
+export const openTimelineFind = async (
+  owner: BrowserWindow | null,
+): Promise<void> => {
+  const session = owner && getPackageSessionForWindow(owner);
+  if (!session?.packagePath) return;
+  const state = getState(session);
+  if (state.findWindow && !state.findWindow.isDestroyed()) {
+    presentDocumentWindow(state.findWindow, true);
+    return;
+  }
+  if (!state.timelineWindow)
+    await openTimelineWindow(session.mainWindow, false);
+  if (state.findWindow || session.mainWindow.isDestroyed()) return;
+  const find = new BrowserWindow({
+    show: false,
+    title: 'Find',
+    width: 760,
+    height: 480,
+    minWidth: 420,
+    minHeight: 240,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  state.findWindow = find;
+  registerAuxiliaryWindow(session, find);
+  registerDocumentWindowTitle(
+    find,
+    'Find',
+    getDocumentWindowPackageName(session.mainWindow),
+  );
+  applyWindowSecurity(find);
+  find.once('ready-to-show', () => presentDocumentWindow(find, true));
+  find.on('closed', () => {
+    state.findWindow = null;
+    unregisterAuxiliaryWindow(session, find);
+  });
+  await find.loadURL(getRendererUrl('/find'));
+};
+
 const deliverClipExportRequest = (state: TimelineSessionState): void => {
   const window = state.timelineWindow;
   if (
@@ -205,6 +254,34 @@ export const registerTimelineWindowHandlers = (
   preparedAppQuit: () => boolean = () => false,
 ): void => {
   isPreparedAppQuit = preparedAppQuit;
+  ipcMain.handle(TIMELINE_WINDOW_CHANNELS.openFind, async (event) => {
+    const session = getPackageSessionForSender(event.sender);
+    if (!session) return;
+    const state = getState(session);
+    if (
+      isEventFromWindow(event, session.mainWindow) ||
+      isEventFromWindow(event, state.timelineWindow)
+    )
+      await openTimelineFind(session.mainWindow);
+  });
+  ipcMain.on(TIMELINE_WINDOW_CHANNELS.findAction, (event, action: unknown) => {
+    const session = getPackageSessionForSender(event.sender);
+    if (!session || !isTimelineFindAction(action)) return;
+    const state = getState(session);
+    if (
+      !isEventFromWindow(event, state.findWindow) ||
+      !state.syncAdmission.owns(action.documentId) ||
+      !state.timelineWindow ||
+      state.timelineWindow.isDestroyed()
+    )
+      return;
+    if (action.type !== 'select')
+      presentDocumentWindow(state.timelineWindow, true);
+    state.timelineWindow.webContents.send(
+      TIMELINE_WINDOW_CHANNELS.findAction,
+      action,
+    );
+  });
   ipcMain.handle(
     TIMELINE_WINDOW_CHANNELS.openWindow,
     async (event, options: unknown) => {
@@ -264,6 +341,11 @@ export const registerTimelineWindowHandlers = (
       }
       const state = getState(session);
       if (!state.syncAdmission.accept(payload)) return;
+      if (state.findWindow && !state.findWindow.isDestroyed())
+        state.findWindow.webContents.send(
+          TIMELINE_WINDOW_CHANNELS.sync,
+          payload,
+        );
       const timelineWindow = state.timelineWindow;
       if (timelineWindow && !timelineWindow.isDestroyed()) {
         timelineWindow.webContents.send(
@@ -297,14 +379,20 @@ export const registerTimelineWindowHandlers = (
 
   ipcMain.on(TIMELINE_WINDOW_CHANNELS.command, (event, command: unknown) => {
     const session = getSenderSession(event.sender);
-    const timelineWindow = session ? getState(session).timelineWindow : null;
-    if (
-      !session ||
-      !isEventFromWindow(event, timelineWindow) ||
-      !isTimelineWindowCommand(command)
-    ) {
-      return;
-    }
+    if (!session || !isTimelineWindowCommand(command)) return;
+    const state = getState(session);
+    if (isEventFromWindow(event, state.findWindow)) {
+      if (
+        command.type !== 'request-sync' &&
+        !(
+          (command.type === 'add-to-playlist' ||
+            command.type === 'review-instances') &&
+          command.documentId &&
+          state.syncAdmission.owns(command.documentId)
+        )
+      )
+        return;
+    } else if (!isEventFromWindow(event, state.timelineWindow)) return;
     if (
       (command.type === 'selection-change' ||
         command.type === 'delete-items') &&

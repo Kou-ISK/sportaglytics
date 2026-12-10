@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron';
 
-type DocumentWindowRole = '再生画面' | 'タイムライン';
+type DocumentWindowRole = '再生画面' | 'タイムライン' | 'Find';
 const documents = new WeakMap<
   BrowserWindow,
   {

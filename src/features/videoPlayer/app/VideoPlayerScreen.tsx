@@ -392,6 +392,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   );
 
   useTimelineWindowIntegration({
+    frontTimelineName: collection?.active,
     persistenceFeedback,
     liveCapture: liveCapture.timelineState,
     onGoLive: liveCapture.goLive,

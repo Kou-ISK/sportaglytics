@@ -66,3 +66,5 @@ export const subscribeCodeWindowExternalOpenForShell = (
     return noop;
   }
 };
+
+export const openFrontTimelineFind = () => window.electronAPI?.timelineWindow?.openFind?.();

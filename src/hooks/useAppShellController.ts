@@ -1,3 +1,4 @@
+import { useFrontTimelineFindShortcut } from './useFrontTimelineFindShortcut';
 import { useCallback, useEffect, useState } from 'react';
 import {
   getCurrentLocationHash,
@@ -9,6 +10,7 @@ import {
 export type AppView =
   | 'live-capture'
   | 'event-detection'
+  | 'find'
   | 'main'
   | 'settings'
   | 'playlist'
@@ -22,6 +24,7 @@ const getViewFromHash = (): AppView => {
   const hash = getCurrentLocationHash();
   if (hash === '#/live-capture') return 'live-capture';
   if (hash === '#/event-detection') return 'event-detection';
+  if (hash === '#/find') return 'find';
   if (hash === '#/playlist') return 'playlist';
   if (hash === '#/settings') return 'settings';
   if (hash === '#/analysis') return 'analysis';
@@ -34,6 +37,10 @@ const getViewFromHash = (): AppView => {
 
 export const useAppShellController = (): AppView => {
   const [currentView, setCurrentView] = useState<AppView>(getViewFromHash);
+
+  useFrontTimelineFindShortcut(
+    currentView === 'main' || currentView === 'timeline',
+  );
 
   const openSettingsView = useCallback(() => {
     void openDetachedSettingsWindow().then((opened) => {

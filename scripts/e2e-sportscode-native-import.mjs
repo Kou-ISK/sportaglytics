@@ -1,3 +1,4 @@
+import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import { execFileSync } from 'node:child_process';
@@ -469,6 +470,15 @@ try {
     stored,
   );
   if (retainAll) {
+    const find = await openTimelineFind(app, page, true);
+    const search = find.getByRole('textbox', {
+      name: '行名・ラベル・ノートを検索',
+    });
+    const results = find.getByRole('list', { name: '場面検索の結果' });
+    await search.fill('ラインアウト');
+    await results.getByRole('button').first().waitFor();
+    const beforeSwitch = JSON.parse(await fs.readFile(copiedTimeline, 'utf8'));
+    assert.deepEqual(beforeSwitch, stored);
     await reopened
       .getByRole('combobox', { name: '表示するタイムライン' })
       .click();
@@ -482,6 +492,13 @@ try {
         .count(),
       0,
     );
+    await search.fill('ラインアウト');
+    await find.getByText('一致する場面がありません', { exact: true }).waitFor();
+    await find
+      .getByText('Front Timeline · Other.SCTimeline', { exact: true })
+      .waitFor();
+    await search.fill('別の行');
+    await results.getByRole('button').first().waitFor();
     await quit();
     app = await launch([expected]);
     const next = await app.firstWindow();

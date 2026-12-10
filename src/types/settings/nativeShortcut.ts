@@ -1,3 +1,4 @@
+import { resolveArchivedShortcut } from './archivedRecordingShortcut';
 // Read-only Cocoa event data. Keyboard bindings on the current OS are separate.
 export interface NativeShortcut {
   keys: string;
@@ -26,6 +27,8 @@ export function isNativeShortcut(value: unknown): value is NativeShortcut {
 
 export function nativeShortcutLabel(event?: NativeShortcut): string {
   if (!event) return '';
+  const resolved = resolveArchivedShortcut(event);
+  if ('label' in resolved) return resolved.label;
   const key = event.unmodifiedKeys || event.keys;
   if (!key || /[\u0000-\u001f\u007f]/u.test(key)) return '';
   const modifiers = [
@@ -56,4 +59,13 @@ export function recordingKeyForShortcut(
   if (event.modifierFlags === 0 && event.keys === 'c') return 'C';
   if (event.modifierFlags === 1 << 17 && event.keys === 'C') return 'Shift+C';
   return undefined;
+}
+
+export function validCopiedShortcut(button: Record<string, unknown>): boolean {
+  const { copiedRecordingKey, copiedShortcutEvent } = button;
+  if (copiedRecordingKey === undefined && copiedShortcutEvent === undefined) return true;
+  if (button.type === 'native' || button.hotkey !== undefined) return false;
+  return copiedShortcutEvent === undefined
+    ? isCopiedRecordingKey(copiedRecordingKey)
+    : copiedRecordingKey === undefined && isNativeShortcut(copiedShortcutEvent);
 }

@@ -1,4 +1,4 @@
-import { isCopiedRecordingKey } from '../settings/nativeShortcut';
+import { validCopiedShortcut } from '../settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../settings/nativeBitmap';
 import type { NativeButtonBitmap } from '../settings/nativeBitmap';
 import { isNativeButtonOrigin, isNativeDraft } from '../settings/nativeDraft';
@@ -135,8 +135,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
     isFiniteNumber(value.y) &&
     isFiniteNumber(value.width) &&
     isFiniteNumber(value.height) &&
-    (value.copiedRecordingKey === undefined ||
-      (value.type !== 'native' && value.hotkey === undefined && isCopiedRecordingKey(value.copiedRecordingKey))) &&
+    validCopiedShortcut(value) &&
     (value.scriptIdentifier === undefined ||
       isString(value.scriptIdentifier)) &&
     (value.scriptSource === undefined || isString(value.scriptSource))

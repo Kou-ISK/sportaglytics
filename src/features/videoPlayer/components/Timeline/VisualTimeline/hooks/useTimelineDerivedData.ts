@@ -1,5 +1,6 @@
+import { formatTimelineTime } from '../domain/formatTimelineTime';
 import { visibleTimeMarkers } from '../domain/timelineZoom';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type {
   TimelineData,
   TimelineRow,
@@ -47,14 +48,7 @@ export const useTimelineDerivedData = ({
     [actionNames],
   );
 
-  const formatTime = useCallback((seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    const text = Number.isInteger(seconds)
-      ? String(Math.floor(secs)).padStart(2, '0')
-      : secs.toFixed(1).padStart(4, '0');
-    return `${mins}:${text}`;
-  }, []);
+  const formatTime = formatTimelineTime;
 
   const timeMarkers = useMemo(
     () => visibleTimeMarkers(maxSec, containerWidth, zoomScale, scrollLeft),

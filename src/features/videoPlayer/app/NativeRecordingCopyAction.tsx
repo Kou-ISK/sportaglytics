@@ -78,7 +78,7 @@ export function NativeRecordingCopyAction({
             {preview.copiedRecordingKey
               ? `コードウィンドウで使うキー：${preview.copiedRecordingKey}（割当が競合する場合は無効）`
               : source.nativeOrigin?.shortcut &&
-                '元のキー割当は参照用に保持します。'}
+                ('元のキー割当は参照用に保持します。' + (preview.shortcutIssue ?? ''))}
           </Typography>
           {source.scriptSource?.trim() && (
             <details>

@@ -1,3 +1,4 @@
+import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -476,7 +477,7 @@ try {
       timeout: 20_000,
     }));
   await reopenedTimeline
-    .getByRole('button', { name: '場面を検索', exact: true })
+    .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
   const reopenedProvenance = await reopenedTimeline.evaluate(
     () =>
@@ -496,15 +497,13 @@ try {
       }),
   );
   assert.deepEqual(reopenedProvenance, timeline.instances[0].provenance);
-  await reopenedTimeline
-    .getByRole('button', { name: '場面を検索', exact: true })
-    .click();
-  await reopenedTimeline
+  const find = await openTimelineFind(app, reopenedTimeline, true);
+  await find
     .getByRole('list', { name: '場面検索の結果' })
     .getByRole('button')
     .first()
     .click();
-  const provenanceDetails = reopenedTimeline.getByRole('region', {
+  const provenanceDetails = find.getByRole('region', {
     name: '選択した場面の詳細',
   });
   await provenanceDetails
