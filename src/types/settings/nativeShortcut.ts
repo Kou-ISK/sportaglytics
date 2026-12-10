@@ -41,3 +41,19 @@ export function nativeShortcutLabel(event?: NativeShortcut): string {
     key === ' ' ? 'Space' : /^[a-z]$/i.test(key) ? key.toUpperCase() : key,
   ].join('+');
 }
+
+export type CopiedRecordingKey = 'C' | 'Shift+C';
+
+export const isCopiedRecordingKey = (
+  value: unknown,
+): value is CopiedRecordingKey => value === 'C' || value === 'Shift+C';
+
+export function recordingKeyForShortcut(
+  event?: NativeShortcut,
+): CopiedRecordingKey | undefined {
+  // kVK_ANSI_C. Reject extra flags, inconsistent characters and other positions.
+  if (event?.keyCode !== 8 || event.unmodifiedKeys !== 'c') return undefined;
+  if (event.modifierFlags === 0 && event.keys === 'c') return 'C';
+  if (event.modifierFlags === 1 << 17 && event.keys === 'C') return 'Shift+C';
+  return undefined;
+}

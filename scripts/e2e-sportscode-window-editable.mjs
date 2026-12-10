@@ -8,7 +8,7 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
-import { assignRecordingKeys, verifySelectedLabelShortcut } from './e2e-code-window-recording-keys.mjs';
+import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
 
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
 const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
@@ -357,6 +357,8 @@ try {
   assert.equal(local.scriptSource, imported.layout.buttons[1].scriptSource);
   assert.equal(local.hotkey, 'C');
   assert.equal(localLabel.hotkey, 'Shift+C');
+  assert.equal(awayCode.copiedRecordingKey, 'C');
+  assert.equal(awayLabel.copiedRecordingKey, 'Shift+C');
   assert.equal(awayCode.hotkey, undefined);
   assert.equal(awayLabel.hotkey, undefined);
   for (const key of ['nativeOrigin', 'scriptIdentifier', 'lagTimeSeconds'])
@@ -448,7 +450,14 @@ try {
     }, 'persisted ' + name + ' with ' + value);
   };
   await recordClip(local, localLabel, 'Edited anchor Scrum', 'Edited anchor Feed', { useKeys: true });
-  await recordClip(awayCode, awayLabel, 'Away Club Lineout', 'Away Club Throw');
+  // The manual keys won the collision above. Free the pair for the imported
+  // copies, then dispatch the very same keys without touching either copy.
+  await nextCode.getByRole('button', { name: '編集', exact: true }).click();
+  await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C' });
+  await nextCode.getByRole('button', { name: '保存', exact: true }).click();
+  await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === 'Shift+V', 'changed manual key on disk');
+  await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
+  await recordClip(awayCode, awayLabel, 'Away Club Lineout', 'Away Club Throw', { useKeys: true });
   await nextCode.getByRole('button', { name: '編集', exact: true }).click();
   await editAwayName(nextCode, 'Away Club', 'New Away Club');
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
@@ -536,7 +545,11 @@ try {
   for (const [rowName] of expectedByRow)
     await reopenedMatch.getByText(rowName, { exact: true }).first().waitFor({ timeout: 15000 });
   assert.deepEqual((await readTimeline()).instances, afterLabel.instances);
-  console.log('Explicit C / Shift+C bindings survived Save As and reopen; selected-scene labeling survived a fresh process');
+  await verifyColdImportedLabel({
+    desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline,
+  });
+  assert.deepEqual(await fs.readFile(originalPath), original);
+  console.log('Manual and imported C / Shift+C: collision, recording, Save As and cold-open label passed');
   console.log(
     'Sportscode Code Window: chooser, cancellation, no-overwrite, editable draft, Save As, reopening and OS import passed',
   );

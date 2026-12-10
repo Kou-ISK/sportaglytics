@@ -1,3 +1,4 @@
+import { isCopiedRecordingKey } from '../../../../../types/settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../../../../../types/settings/nativeBitmap';
 import type { NativeButtonBitmap } from '../../../../../types/settings/nativeBitmap';
 import {
@@ -36,6 +37,9 @@ const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
     button.hotkey === undefined) ||
     ((button.type === 'action' || button.type === 'label') &&
       button.nativeOrigin === undefined)) &&
+  (button.copiedRecordingKey === undefined ||
+    (allowNative && button.type !== 'native' && button.hotkey === undefined &&
+      isCopiedRecordingKey(button.copiedRecordingKey))) &&
   typeof button.name === 'string' &&
   (button.type === 'native' || button.name.trim().length > 0) &&
   typeof button.x === 'number' &&
@@ -119,6 +123,7 @@ export const isCodeWindowFilePayload = (
             isRecord(button) &&
             (hasScriptMetadata(button) ||
               button.nativeOrigin !== undefined ||
+              button.copiedRecordingKey !== undefined ||
               button.type === 'native'),
         ))
   );

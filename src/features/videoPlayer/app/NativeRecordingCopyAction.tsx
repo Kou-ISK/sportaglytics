@@ -74,7 +74,11 @@ export function NativeRecordingCopyAction({
             {asLabel
               ? '記録中またはラベルモードで選択した場面に、手動で付けるラベルを追加します。'
               : 'キャンバスの末尾にローカルの録画ボタンを追加します。'}
-            原本のボタンID・リンク・キー・録画設定は引き継ぎません。
+            元のID・リンク・録画設定はコピーしません。
+            {preview.copiedRecordingKey
+              ? `コードウィンドウで使うキー：${preview.copiedRecordingKey}（割当が競合する場合は無効）`
+              : source.nativeOrigin?.shortcut &&
+                '元のキー割当は参照用に保持します。'}
           </Typography>
           {source.scriptSource?.trim() && (
             <details>

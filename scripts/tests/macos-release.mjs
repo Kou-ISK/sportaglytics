@@ -791,6 +791,11 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(step(sequence[4]), /id: upgrade/);
   assert.match(step(sequence[5]), /steps.upgrade.outcome == 'success' \|\| steps.upgrade.outcome == 'failure'/);
   assert.match(step(sequence[5]), /cmp -s/);
+  const previous = step('Reopen public 0.31.0 timeline sets and manual keys in the signed replacement');
+  assert.ok(steps.indexOf(previous) > indexes[4] && steps.indexOf(previous) < indexes[5]);
+  assert.match(previous, /verify-previous-documents\.sh 3>&1/);
+  assert.doesNotMatch(previous, /continue-on-error|if:/);
+
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });
 
