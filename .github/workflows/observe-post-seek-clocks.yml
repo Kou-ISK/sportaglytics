@@ -1,0 +1,38 @@
+name: Compare muted secondary clocks after a buffered seek
+on:
+  push:
+    branches: [test/observe-macos-post-seek-clocks]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the fixed product under observation
+        run: |
+          test "$(git rev-parse HEAD^)" = f4f03d3882478d14048723b32c9e06c64838cd7e
+          git diff --exit-code HEAD^ HEAD -- src electron package.json pnpm-lock.yaml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - id: build
+        name: Build the same source and verified synthetic media tools
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Observe with the Timeline in front
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --observe-timeline-focus
+      - name: Observe with the movie in front
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/e2e-new-package-audio-sync.mjs --observe-movie-focus

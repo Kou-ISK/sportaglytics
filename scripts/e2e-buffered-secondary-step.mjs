@@ -22,11 +22,33 @@ export async function verifyBufferedSecondaryStep(page, offset, slip, decodeCost
     const lostTime = () => lastWrite === -Infinity ? 0 :
       Math.min(decodeCost, (performance.now() - lastWrite) / 1000);
     const rates = [];
+    const samples = [];
+    const initial = { wall: performance.now(), primary: time.get.call(a), secondary: time.get.call(b) };
+    function observe(reason) {
+      if (samples.length >= 140) return;
+      const frames = (v) => {
+        const stat = v.getVideoPlaybackQuality();
+        return stat.totalVideoFrames - stat.droppedVideoFrames;
+      };
+      samples.push({
+        reason, ms: Math.round(performance.now() - initial.wall),
+        primary: time.get.call(a) - initial.primary,
+        secondary: time.get.call(b) - initial.secondary,
+        lag: a.currentTime + offset - b.currentTime,
+        primaryFrames: frames(a), secondaryFrames: frames(b),
+        primaryReady: a.readyState, secondaryReady: ready.get.call(b),
+        primaryRate: a.playbackRate, secondaryRate: b.playbackRate,
+        paused: a.paused || b.paused, seeking: b.seeking, muted: b.muted,
+      });
+    }
     const rateChanged = () => rates.push({
       rate: b.playbackRate,
       lag: a.currentTime + offset - b.currentTime,
       elapsed: performance.now() - lastWrite,
     });
+    const rateObserved = () => observe('rate');
+    const sampling = setInterval(() => observe('sample'), 40);
+    b.addEventListener('ratechange', rateObserved);
     b.addEventListener('ratechange', rateChanged);
     const steps = [];
     const writes = [];
@@ -40,6 +62,7 @@ export async function verifyBufferedSecondaryStep(page, offset, slip, decodeCost
         configurable: true,
         get() { return time.get.call(this) - clockOffset - lostTime(); },
         set(value) {
+          observe('seek');
           steps.push(value - this.currentTime);
           if (writes.length < 8) writes.push({
             lag: a.currentTime + offset - this.currentTime,
@@ -63,6 +86,7 @@ export async function verifyBufferedSecondaryStep(page, offset, slip, decodeCost
       },
     });
     try {
+      observe('start');
       const start = a.currentTime;
       const deadline = performance.now() + 8000;
       while (!pauses && performance.now() < deadline) {
@@ -81,10 +105,13 @@ export async function verifyBufferedSecondaryStep(page, offset, slip, decodeCost
         await new Promise((resolve) => setTimeout(resolve, 20));
         steadyLag = Math.max(steadyLag, Math.abs(a.currentTime + offset - b.currentTime));
       }
-      return { slip, decodeCost, steps, writes, rates, finalRate: b.playbackRate,
+      const visibility = document.visibilityState, focused = document.hasFocus();
+      return { slip, decodeCost, steps, writes, rates, samples, visibility, focused, finalRate: b.playbackRate,
         settled, pauses, advanced, lag, steadyLag, extraSteps: steps.length - count };
 
     } finally {
+      clearInterval(sampling);
+      b.removeEventListener('ratechange', rateObserved);
       b.removeEventListener('ratechange', rateChanged);
       delete b.currentTime;
       delete b.readyState;

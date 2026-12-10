@@ -566,6 +566,11 @@ try {
   }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
+  if (process.argv.includes('--observe-movie-focus') || process.argv.includes('--observe-timeline-focus')) {
+    if (process.argv.includes('--observe-movie-focus')) await page.bringToFront();
+    else await timeline.bringToFront();
+    await verifyBufferedSecondaryStep(page, delay, 0.475);
+  }
   if (process.argv.length === 2) {
     for (const slip of [0.358, 0.475]) {
       await verifyBufferedSecondaryStep(page, delay, slip);
