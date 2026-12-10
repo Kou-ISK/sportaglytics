@@ -1019,3 +1019,54 @@ test(
     }
   },
 );
+
+test('isolated audio verification exposes only fixed phases and preserves a real child failure', {
+  skip: process.platform === 'win32' && 'The macOS diagnostic uses descriptor 3',
+}, async (t) => {
+  const root = await fresh(t);
+  const cli = fileURLToPath(new URL('../e2e-new-package-audio-sync.mjs', import.meta.url));
+  const script = await readFile(cli, 'utf8');
+  const approved = new Set([
+    'inputs', 'fresh-launch', 'create-package', 'fresh-analysis', 'record-and-save', 'cold-open',
+    'saved-placement', 'saved-codes', 'delay-setup', 'play-start', 'running-analysis',
+    'analysis-command', 'analysis-notification', 'analysis-angle-placement', 'analysis-persistence',
+    'analysis-offset', 'reanalysis-offset', 'play-progress', 'transport-state', 'transport-events',
+    'global-seek', 'correction-write', 'seek-attribution', 'cleanup',
+  ]);
+  const marks = [...script.matchAll(/^\s+markAudioPhase\((.*)\);$/gm)].map(([_, arg]) => {
+    assert.match(arg, /^"[a-z-]+"$/);
+    return JSON.parse(arg);
+  });
+  assert.deepEqual(new Set(marks), approved);
+  const upgrade = await readFile(new URL('../macos/isolated-upgrade.sh', import.meta.url), 'utf8');
+  for (const line of [
+    'check first-paint node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint',
+    'check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start',
+    'check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start',
+  ]) assert.ok(upgrade.split(/\r?\n/).includes(line));
+  for (const flags of [[], ['--report-upgrade-audio-phases']]) {
+    const result = spawnSync(process.execPath, [cli, ...flags], {
+      cwd: root,
+      // Node rejects FFmpeg's arguments. The underlying diagnostic must fail.
+      env: { ...process.env, SPORTAGLYTICS_FFMPEG_PATH: process.execPath,
+        SPORTAGLYTICS_FFPROBE_PATH: process.execPath },
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /hide_banner/);
+    assert.equal(result.output[3], flags.length ? 'START audio-inputs\nFAIL audio-inputs\n' : '');
+  }
+});
+
+test('rejected corrections publish bounded measurements without raw renderer fields', async () => {
+  const { describeCorrection } = await import('../macos/audio-correction-report.mjs');
+  assert.equal(describeCorrection({ video: 'video_1_private', before: 6.2, next: 6.739, ready: 4,
+    paused: false, stack: ['private-path'] }), 'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539\n');
+  assert.equal(describeCorrection({ video: 'video_0_private', before: 8.5, next: 8.1, ready: 1,
+    paused: true }), 'DETAIL audio-correction angle=primary ready=1 paused=yes delta_ms=-400\n');
+  for (const next of [NaN, 1e9, Infinity]) {
+    assert.equal(describeCorrection({ video: 'secret-path', before: 0, next, ready: '<private>', paused: 'x' }),
+      'DETAIL audio-correction angle=unknown ready=unknown paused=unknown delta_ms=out-of-range\n');
+  }
+});

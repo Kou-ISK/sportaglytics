@@ -88,9 +88,9 @@ jobs:
         run: node scripts/e2e-timeline-rows.mjs
       - name: Verify audio reanalysis with delayed rendering and decoder startup
         run: |
-          node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint
-          node scripts/e2e-new-package-audio-sync.mjs --delay-decoder-start
-          node scripts/e2e-new-package-audio-sync.mjs --delay-first-paint --delay-secondary-start
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint 3>&1
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start 3>&1
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start 3>&1
       - name: Verify cross-clip ruler presentation on macOS
         run: |
           pnpm run native:build
