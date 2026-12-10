@@ -256,6 +256,7 @@ try {
   await assignRecordingKeys(
     previousCode,
     previousCode.getByRole('dialog', { name: 'ボタン Inspector' }),
+    {observe:checkpoint, ...(process.env.BASELINE_INPUT_TEST==='context' ? {ids:['code','label'],gesture:'context-menu'} : {})},
   );
   checkpoint('save-manual-code-window');
   await previousCode
@@ -280,6 +281,9 @@ try {
   await quit();
   report('PASS previous-v3-save');
 
+  if (process.env.BASELINE_INPUT_TEST) {
+    report('PASS baseline-only-probe');
+  } else {
   report('START replacement-v3-save');
   visit = 'replacement-first';
   const replacement = await openPackage(false);
@@ -303,7 +307,20 @@ try {
   assert.deepEqual(await read(input), starter);
   await quit();
   report('PASS replacement-v3-save');
+  }
 } catch (error) {
+  const code=app?.windows().find(p=>p.url().endsWith('#/coding-panel'));
+  if(code) {
+    const state=await code.evaluate(()=>({
+      active:document.hasFocus(),edit:document.querySelector('[aria-label="編集"]')?.getAttribute('aria-pressed'),
+      buttons:document.querySelectorAll('[data-code-window-button]').length,
+      dialogs:document.querySelectorAll('[role="dialog"]').length,
+      capture:!!document.querySelector('[aria-label="ホットキーを設定"]'),
+      captureFocused:document.activeElement?.getAttribute('aria-label')==='ホットキーを設定',
+      prompting:document.body.textContent?.includes('キーを押してください...')??false,
+    })).catch(()=>({available:false}));
+    report('OBSERVED '+JSON.stringify(state));
+  }
   const category =
     error instanceof assert.AssertionError
       ? 'assertion'

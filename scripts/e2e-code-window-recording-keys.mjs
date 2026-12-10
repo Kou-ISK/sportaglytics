@@ -1,23 +1,36 @@
 import assert from 'node:assert/strict';
 
-export async function assignRecordingKeys(code, inspector, { letter = 'c', current = '未設定', actionKey = letter, labelKey = 'Shift+' + letter.toUpperCase() } = {}) {
-  const localButtons = code.locator(
-    '[data-code-window-button]:not([data-code-window-button^="native-ref-"])',
-  );
-  const assignKey = async (button, key) => {
-    await button.dblclick();
-    await inspector.getByRole('tab', { name: '基本', exact: true }).click();
-    const capture = inspector.getByRole('button', { name: 'ホットキーを設定' });
-    await capture.getByText(current === '未設定' ? current : /C$/).waitFor();
-    await capture.focus();
-    await capture.press('Enter');
-    await capture.getByText('キーを押してください...', { exact: true }).waitFor();
+export async function assignRecordingKeys(code, inspector, {
+  letter='c',current='未設定',actionKey=letter,labelKey='Shift+'+letter.toUpperCase(),
+  observe=()=>{}, ids, gesture='double-click',
+}={}) {
+  const local=code.locator('[data-code-window-button]:not([data-code-window-button^="native-ref-"])');
+  async function assign(index,key,role) {
+    const step=name=>observe(role+'-'+name);
+    const button=ids ? code.locator('[data-code-window-button="'+ids[index]+'"]') : local.nth(index);
+    step('open-inspector');
+    if(gesture==='context-menu') await button.click({button:'right'});
+    else await button.dblclick();
+    step('basic-tab');
+    await inspector.getByRole('tab',{name:'基本',exact:true}).click();
+    const capture=inspector.getByRole('button',{name:'ホットキーを設定'});
+    step('initial-key');
+    await capture.getByText(current==='未設定'?current:/C$/).waitFor();
+    step('activate-capture');
+    if(gesture==='context-menu') await capture.click();
+    else { await capture.focus(); await capture.press('Enter'); }
+    step('await-capture');
+    const prompt=capture.getByText('キーを押してください...',{exact:true});
+    await prompt.waitFor();
+    step('send-key');
     await code.keyboard.press(key);
-    await capture.getByText('キーを押してください...', { exact: true }).waitFor({state:'hidden'});
-    await inspector.getByRole('button', { name: '閉じる' }).click();
-  };
-  await assignKey(localButtons.nth(0), actionKey);
-  await assignKey(localButtons.nth(1), labelKey);
+    step('key-accepted');
+    await prompt.waitFor({state:'hidden'});
+    step('close-inspector');
+    await inspector.getByRole('button',{name:'閉じる'}).click();
+  }
+  await assign(0,actionKey,'action');
+  await assign(1,labelKey,'label');
 }
 
 export async function verifySelectedLabelShortcut({
