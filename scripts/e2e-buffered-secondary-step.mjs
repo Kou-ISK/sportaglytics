@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-// Recreate the observed 358 ms discrepancy on the playing, muted local angle.
+// Recreate the observed clock discrepancies on the playing, muted local angle.
 // Only its reported clock and its 42 ms post-seek readiness dip are synthetic.
-export async function verifyBufferedSecondaryStep(page, offset) {
+export async function verifyBufferedSecondaryStep(page, offset, slip) {
   await page.waitForFunction((offset) => {
     const a = document.querySelector('#video_0 video');
     const b = document.querySelector('#video_1 video');
@@ -10,13 +10,14 @@ export async function verifyBufferedSecondaryStep(page, offset) {
       a.readyState >= 3 && b.readyState >= 3 && b.muted && b.playbackRate === 1 &&
       b.currentSrc.startsWith('file:') && Math.abs(a.currentTime + offset - b.currentTime) < 0.12;
   }, offset, { timeout: 8000 });
-  const result = await page.evaluate(async (offset) => {
+  const result = await page.evaluate(async ({ offset, slip }) => {
     const a = document.querySelector('#video_0 video');
     const b = document.querySelector('#video_1 video');
     const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
     const ready = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
-    const clockOffset = b.currentTime - (a.currentTime + offset - 0.358);
+    const clockOffset = b.currentTime - (a.currentTime + offset - slip);
     const steps = [];
+    const writes = [];
     let pauses = 0;
     let recoveringUntil = -Infinity;
     const pause = () => { pauses++; };
@@ -28,6 +29,14 @@ export async function verifyBufferedSecondaryStep(page, offset) {
         get() { return time.get.call(this) - clockOffset; },
         set(value) {
           steps.push(value - this.currentTime);
+          if (writes.length < 8) writes.push({
+            lag: a.currentTime + offset - this.currentTime,
+            ready: ready.get.call(this),
+            seeking: this.seeking,
+            paused: this.paused,
+            bufferedAhead: this.buffered.length
+              ? this.buffered.end(this.buffered.length - 1) - value : 0,
+          });
           recoveringUntil = performance.now() + 42;
           time.set.call(this, value + clockOffset);
         },
@@ -46,14 +55,14 @@ export async function verifyBufferedSecondaryStep(page, offset) {
         await new Promise((resolve) => setTimeout(resolve, 20));
         if (steps.length && performance.now() >= recoveringUntil + 500) break;
       }
-      return { steps, pauses, advanced: a.currentTime - start, lag: a.currentTime + offset - b.currentTime };
+      return { slip, steps, writes, pauses, advanced: a.currentTime - start, lag: a.currentTime + offset - b.currentTime };
     } finally {
       delete b.currentTime;
       delete b.readyState;
       a.removeEventListener('pause', pause);
       b.removeEventListener('pause', pause);
     }
-  }, offset);
+  }, { offset, slip });
   console.log('Buffered secondary step:', JSON.stringify(result));
   assert.ok(result.steps.length > 0 && result.steps.every((step) => step > 0 && step <= 0.30));
   assert.equal(result.pauses, 0);

@@ -72,22 +72,31 @@ it('recognizes normal playback after landing and immediately honors missing medi
   expect(recent(108)).toBe(false);
 });
 
-it('uses one buffered step only when it can reach the permitted running lag', () => {
+it('bounds one- and two-step recovery and keeps large or unbuffered seeks exact', () => {
   const { video, state } = correction();
   state.seeking = false;
   state.ready = 4;
   state.time = 5.897804;
   const target = 6.255737;
-  const step = noteLocalDriftSeek(video, target, 0.15);
+  const step = noteLocalDriftSeek(video, target, true);
   expect(step - state.time).toBeLessThanOrEqual(0.3);
   expect(target - step).toBeLessThan(0.15);
   expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(true);
   expect(noteLocalDriftSeek(video, target)).toBe(target);
   expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(false);
+  const macTarget = state.time + 0.465237;
+  const first = noteLocalDriftSeek(video, macTarget, true);
+  expect(first - state.time).toBeGreaterThan(0.29);
+  expect(first - state.time).toBeLessThanOrEqual(0.3);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, macTarget)).toBe(true);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, macTarget + 0.08)).toBe(true);
+  expect(isRecentLocalDriftSeek(video, video.currentSrc, macTarget + 0.31)).toBe(false);
+  state.time = first;
+  expect(noteLocalDriftSeek(video, macTarget, true)).toBe(macTarget);
   const large = state.time + 0.7;
-  expect(noteLocalDriftSeek(video, large, 0.15)).toBe(large);
+  expect(noteLocalDriftSeek(video, large, true)).toBe(large);
   expect(isRecentLocalDriftSeek(video, video.currentSrc, large)).toBe(false);
   state.end = target - 0.01;
-  expect(noteLocalDriftSeek(video, target, 0.15)).toBe(target);
+  expect(noteLocalDriftSeek(video, target, true)).toBe(target);
   expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(false);
 });

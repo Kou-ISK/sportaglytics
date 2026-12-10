@@ -566,7 +566,11 @@ try {
   }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
-  if (process.argv.length === 2) await verifyBufferedSecondaryStep(page, delay);
+  if (process.argv.length === 2) {
+    for (const slip of [0.358, 0.475]) {
+      await verifyBufferedSecondaryStep(page, delay, slip);
+    }
+  }
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",
     delay,
