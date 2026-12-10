@@ -89,7 +89,47 @@ async function verifyDestination({
   const playlist = await route('#/playlist');
   await playlist.getByTestId('playlist-organizer').waitFor();
 
-  await analysis.getByRole('button', { name: target }).click();
+  const button = analysis.getByRole('button', { name: target });
+  await main.evaluate(() => {
+    window.__stopMatrixReview = window.electronAPI.analysis.onReviewInstances(
+      (ids) => {
+        window.__matrixReview = ids;
+      },
+    );
+  });
+  try {
+    await button.dblclick();
+    await main
+      .getByText('映像レビュー 1 / ' + expected.length, { exact: true })
+      .waitFor();
+    const received = await main.evaluate(() => window.__matrixReview);
+    assert.deepEqual(
+      [...received].sort(),
+      expected.map((item) => item.id).sort(),
+    );
+    const first = expected.find((item) => item.id === received[0]);
+    await main.waitForFunction(
+      ([start, end]) => {
+        const video = document.querySelector('#video_0 video');
+        return (
+          video &&
+          !video.paused &&
+          video.videoWidth > 0 &&
+          video.currentTime >= start &&
+          video.currentTime < end
+        );
+      },
+      [first.startTime, first.endTime],
+    );
+    await main.getByRole('button', { name: 'レビューを終了' }).click();
+  } finally {
+    await main.evaluate(() => {
+      window.__stopMatrixReview();
+      delete window.__stopMatrixReview;
+      delete window.__matrixReview;
+    });
+  }
+  await button.click();
   await analysis.getByRole('button', { name: '場面一覧' }).click();
   const detail = analysis.getByRole('dialog');
   await detail
