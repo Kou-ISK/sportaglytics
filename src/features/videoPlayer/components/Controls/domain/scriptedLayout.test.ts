@@ -172,3 +172,83 @@ it('uses the original assigned IDs and preserves unsupported source behaviour wi
   expect(describeScriptBlock(result,'timed')).toMatch(/時間設定/);
   expect(raw).toEqual(before);
 });
+
+it('enables clicks for known unassigned native code and label buttons without assigning a key', () => {
+  const source = (
+    id: string,
+    ref: number,
+    role: 'code' | 'label',
+    fields: Partial<CodeWindowButton> = {},
+  ) =>
+    button(id, {
+      type: 'native',
+      nativeOrigin: {
+        ref,
+        kind: role === 'code' ? 0 : 1,
+        role,
+        secondaryName: 'Outcome',
+      },
+      ...fields,
+    });
+  const raw: CodeWindowLayout = {
+    ...layout(
+      source('Run', 1, 'code'),
+      source('Won', 2, 'label'),
+      source('Unknown', 3, 'code', { scriptSource: 'UNSUPPORTED' }),
+      source('Timed', 4, 'code', {
+        nativeOrigin: {
+          ref: 4,
+          kind: 0,
+          role: 'code',
+          sourceTiming: { lagEnabled: true, lagSeconds: 0 },
+        },
+      }),
+    ),
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1',
+      offsetX: 0,
+      offsetY: 0,
+      fallbackRefs: [],
+      links: [],
+      omittedButtonFields: [],
+      omittedScriptFields: [],
+      omittedLinkFields: [],
+      omittedWindowFields: [],
+    },
+  };
+  const before = structuredClone(raw);
+  const projected = resolveScriptedLayout(raw, true);
+  expect(projected.layout?.buttons[0]).toMatchObject({
+    id: 'Run',
+    type: 'action',
+  });
+  expect(projected.layout?.buttons[1]).toMatchObject({
+    id: 'Won',
+    type: 'label',
+    name: 'Outcome',
+    labelValue: 'Won',
+  });
+  expect(projected.layout?.buttons.every((b) => !b.hotkey)).toBe(true);
+  expect(describeScriptBlock(projected, 'Unknown')).toMatch(/スクリプト/);
+  expect(describeScriptBlock(projected, 'Timed')).toMatch(/時間設定/);
+  const timedWithKey = source('Timed key', 5, 'code', {
+    nativeOrigin: {
+      ref: 5, kind: 0, role: 'code',
+      shortcut: { keys: 'j', unmodifiedKeys: 'j', keyCode: 38, modifierFlags: 0 },
+      sourceTiming: { lagEnabled: true, lagSeconds: 0 },
+    },
+  });
+  const timed = resolveScriptedLayout({ ...raw, buttons: [timedWithKey] }, true);
+  expect(describeScriptBlock(timed, 'Timed key')).toMatch(/時間設定/);
+  expect(raw).toEqual(before);
+  const ambiguous = resolveScriptedLayout(
+    {
+      ...raw,
+      nativeDraft: { ...raw.nativeDraft!, omittedButtonFields: ['m_hotkey'] },
+    },
+    true,
+  );
+  expect(describeScriptBlock(ambiguous, 'Run')).toMatch(
+    /未割当か確認できません/,
+  );
+});

@@ -55,7 +55,7 @@ export const describeScriptBlock = (
 /** A projection for coding. Never write it back to the layout or timeline. */
 export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
-  recordAssignedNative = false,
+  enableNativeRecording = false,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -73,10 +73,11 @@ export const resolveScriptedLayout = (
   const nativeIssues = new Map<string, string>();
   const linked = new Set(source.nativeDraft?.links.flatMap(link => [link.from, link.to]));
   const direct = new Set<string>();
-  if (recordAssignedNative && source.nativeDraft) {
+  if (enableNativeRecording && source.nativeDraft) {
+    const hasUnreadableShortcut = source.nativeDraft.omittedButtonFields.includes('m_hotkey');
     for (const button of source.buttons) {
-      if (button.type !== 'native' || !button.nativeOrigin?.shortcut) continue;
-      const issue = nativeRecordingIssue(button, linked);
+      if (button.type !== 'native' || !button.nativeOrigin) continue;
+      const issue = nativeRecordingIssue(button, linked, hasUnreadableShortcut);
       if (issue) nativeIssues.set(button.id, issue);
       else direct.add(button.id);
     }
