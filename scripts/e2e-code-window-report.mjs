@@ -331,46 +331,50 @@ try {
       ),
     );
     await button(main, 'レビューを終了').click();
+    const lossDest = path.join(root, source + '.stpl');
+    await fs.mkdir(lossDest);
+    const lossFile = path.join(lossDest, 'playlist.json');
+    await fs.writeFile(
+      lossFile,
+      JSON.stringify({
+        id: source,
+        name: 'Loss review',
+        type: 'reference',
+        createdAt: 1,
+        updatedAt: 1,
+        schemaVersion: 2,
+        rows: [],
+        items: [],
+      }),
+    );
+    await main.evaluate(
+      (dir) => window.electronAPI.playlist.loadPlaylistFile(dir),
+      lossDest,
+    );
+    const lossPlaylist = await route('#/playlist');
+    await lossPlaylist.getByTestId('playlist-organizer').waitFor();
+    await button(page, 'プレイリストに追加').click();
+    await expect(lossPlaylist.getByTestId(/^organizer-clip-/)).toHaveCount(1);
+    await (await app.browserWindow(lossPlaylist)).evaluate((w) => w.focus());
+    await lossPlaylist
+      .getByTestId(/^organizer-clip-/)
+      .first()
+      .click();
+    await lossPlaylist.keyboard.press(primaryModifier + '+s');
+    await expect
+      .poll(async () =>
+        (await read(lossFile)).items.map((i) => [
+          i.timelineItemId,
+          i.startTime,
+          i.endTime,
+        ]),
+      )
+      .toEqual([['L', 7, 8]]);
+    await Promise.all([
+      lossPlaylist.waitForEvent('close'),
+      (await app.browserWindow(lossPlaylist)).evaluate((w) => w.destroy()),
+    ]);
   }
-  const lossDest = path.join(root, 'Mapped loss.stpl');
-  await fs.mkdir(lossDest);
-  const lossFile = path.join(lossDest, 'playlist.json');
-  await fs.writeFile(
-    lossFile,
-    JSON.stringify({
-      id: 'loss-review',
-      name: 'Loss review',
-      type: 'reference',
-      createdAt: 1,
-      updatedAt: 1,
-      schemaVersion: 2,
-      rows: [],
-      items: [],
-    }),
-  );
-  await main.evaluate(
-    (dir) => window.electronAPI.playlist.loadPlaylistFile(dir),
-    lossDest,
-  );
-  const lossPlaylist = await route('#/playlist');
-  await lossPlaylist.getByTestId('playlist-organizer').waitFor();
-  await button(page, 'プレイリストに追加').click();
-  await expect(lossPlaylist.getByTestId(/^organizer-clip-/)).toHaveCount(1);
-  await (await app.browserWindow(lossPlaylist)).evaluate((w) => w.focus());
-  await lossPlaylist
-    .getByTestId(/^organizer-clip-/)
-    .first()
-    .click();
-  await lossPlaylist.keyboard.press(primaryModifier + '+s');
-  await expect
-    .poll(async () =>
-      (await read(lossFile)).items.map((i) => [
-        i.timelineItemId,
-        i.startTime,
-        i.endTime,
-      ]),
-    )
-    .toEqual([['L', 7, 8]]);
   await choose(page, '対象タイムライン', '開始');
   await button(page, '割当を編集').click();
   await choose(page, '対象行', 'セットプレー');
