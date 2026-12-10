@@ -252,6 +252,16 @@ try {
   const previousCode = await openWindow(input, manual);
   checkpoint('edit-code-window');
   await previousCode.getByRole('button', { name: '編集', exact: true }).click();
+  // Moving off the mode switch dismisses its hover help. On a compact
+  // window the tooltip otherwise covers the first editable canvas button.
+  // A locator click waits for an unobstructed target before moving the mouse.
+  checkpoint('leave-mode-tooltip');
+  const viewport = await previousCode.evaluate(() => ({
+    x: window.innerWidth - 2,
+    y: window.innerHeight - 2,
+  }));
+  await previousCode.mouse.move(viewport.x, viewport.y);
+  await previousCode.getByRole('tooltip').waitFor({ state: 'hidden' });
   checkpoint('assign-keys');
   await assignRecordingKeys(
     previousCode,
