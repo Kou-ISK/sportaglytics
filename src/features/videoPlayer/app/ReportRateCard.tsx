@@ -58,7 +58,10 @@ export function ReportRateCard({
   );
   const d = card.definition;
   const change = (patch: Partial<LabelRateDefinition>): void =>
-    update({ ...card, definition: { ...d, mappingConfirmed:undefined, ...patch } });
+    update({
+      ...card,
+      definition: { ...d, mappingConfirmed: undefined, ...patch },
+    });
   const result = useMemo(
     () => evaluateLabelRate(source.timeline, d, rows),
     [source.timeline, d, rows],
@@ -184,7 +187,19 @@ export function ReportRateCard({
             <Button disabled={!earlier} onClick={earlier}>
               前へ移動
             </Button>
-            <Button disabled={Boolean(d.mappingConfirmed) || !rows.includes(d.row) || !d.success.length || (d.population==='outcomes' && !d.eligible.length)} onClick={()=>change({mappingConfirmed:true})}>{d.mappingConfirmed?'対応を確定済み':'この行とラベルの対応を確定'}</Button>
+            <Button
+              disabled={
+                Boolean(d.mappingConfirmed) ||
+                !rows.includes(d.row) ||
+                !d.success.length ||
+                (d.population === 'outcomes' && !d.eligible.length)
+              }
+              onClick={() => change({ mappingConfirmed: true })}
+            >
+              {d.mappingConfirmed
+                ? '対応を確定済み'
+                : 'この行とラベルの対応を確定'}
+            </Button>
             <Button onClick={remove}>集計を外す</Button>
           </Stack>
         </>

@@ -62,8 +62,15 @@ export function isCodeWindowReport(value: unknown): value is CodeWindowReport {
     const d = card.definition;
     return (
       record(d) &&
-      onlyKeys(d, ['row','population','eligible','success','mappingConfirmed']) &&
-      (d.mappingConfirmed === undefined || d.mappingConfirmed === true) && text(d.row) &&
+      onlyKeys(d, [
+        'row',
+        'population',
+        'eligible',
+        'success',
+        'mappingConfirmed',
+      ]) &&
+      (d.mappingConfirmed === undefined || d.mappingConfirmed === true) &&
+      text(d.row) &&
       (d.population === 'row' || d.population === 'outcomes') &&
       labels(d.eligible) &&
       labels(d.success)

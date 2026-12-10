@@ -140,6 +140,37 @@ try {
   await fs.cp(first, second, { recursive: true });
   const firstData = fixture('スクラム', 'one'),
     secondData = fixture('セットプレー', 'two');
+  const loss = {
+    id: 'L',
+    actionName: 'スクラム',
+    startTime: 7,
+    endTime: 8,
+    memo: '',
+    labels: [{ group: '結果', name: '負け' }],
+  };
+  const unrelated = {
+    ...loss,
+    id: 'elsewhere',
+    actionName: 'ラインアウト',
+    labels: [{ group: '結果', name: '勝ち' }],
+  };
+  for (const [name, instances] of [
+    ['負けのみ', [loss]],
+    ['他行に勝ち', [loss, unrelated]],
+  ]) {
+    secondData.timelines.push({
+      name,
+      document: {
+        version: 2,
+        rows: [...new Set(instances.map((i) => i.actionName))].map((name) => ({
+          id: name,
+          name,
+          color: '#123456',
+        })),
+        instances,
+      },
+    });
+  }
   await fs.writeFile(
     path.join(first, 'timeline.json'),
     JSON.stringify(firstData),
@@ -178,6 +209,9 @@ try {
     .toBe(2);
   page = await newFromStock('スクラム成功率', copy);
   const value = '50%（2 / 4場面）';
+  await button(page, '割当を編集').click();
+  await button(page, 'この行とラベルの対応を確定').click();
+  await button(page, '割当を閉じる').click();
   await button(page, value).click();
   await main.getByText('映像レビュー 1 / 2', { exact: true }).waitFor();
   await main.waitForFunction(() =>
@@ -285,6 +319,59 @@ try {
   page = await reportWindow();
   await page.getByText(/このタイムラインにない行・ラベル/).waitFor();
   assert.equal(await button(page, value).count(), 0);
+  for (const source of ['負けのみ', '他行に勝ち']) {
+    await choose(page, '対象タイムライン', source);
+    await expect(button(page, '0%（0 / 1場面）')).toBeDisabled();
+    await button(page, '分母 1件').click();
+    await button(page, '選んだ場面を再生').click();
+    await main.getByText('映像レビュー 1 / 1', { exact: true }).waitFor();
+    await main.waitForFunction(() =>
+      Array.from(document.querySelectorAll('video')).some(
+        (v) => !v.paused && v.currentTime >= 7 && v.currentTime < 8,
+      ),
+    );
+    await button(main, 'レビューを終了').click();
+  }
+  const lossDest = path.join(root, 'Mapped loss.stpl');
+  await fs.mkdir(lossDest);
+  const lossFile = path.join(lossDest, 'playlist.json');
+  await fs.writeFile(
+    lossFile,
+    JSON.stringify({
+      id: 'loss-review',
+      name: 'Loss review',
+      type: 'reference',
+      createdAt: 1,
+      updatedAt: 1,
+      schemaVersion: 2,
+      rows: [],
+      items: [],
+    }),
+  );
+  await main.evaluate(
+    (dir) => window.electronAPI.playlist.loadPlaylistFile(dir),
+    lossDest,
+  );
+  const lossPlaylist = await route('#/playlist');
+  await lossPlaylist.getByTestId('playlist-organizer').waitFor();
+  await button(page, 'プレイリストに追加').click();
+  await expect(lossPlaylist.getByTestId(/^organizer-clip-/)).toHaveCount(1);
+  await (await app.browserWindow(lossPlaylist)).evaluate((w) => w.focus());
+  await lossPlaylist
+    .getByTestId(/^organizer-clip-/)
+    .first()
+    .click();
+  await lossPlaylist.keyboard.press(primaryModifier + '+s');
+  await expect
+    .poll(async () =>
+      (await read(lossFile)).items.map((i) => [
+        i.timelineItemId,
+        i.startTime,
+        i.endTime,
+      ]),
+    )
+    .toEqual([['L', 7, 8]]);
+  await choose(page, '対象タイムライン', '開始');
   await button(page, '割当を編集').click();
   await choose(page, '対象行', 'セットプレー');
   await button(page, value).click();

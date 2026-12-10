@@ -5,7 +5,6 @@ import { getLabelsFromTimelineData } from '../../utils/labelExtractors';
 import type { LabelRateDefinition } from '../../types/settings/codeWindowReport';
 export type { LabelRateDefinition } from '../../types/settings/codeWindowReport';
 
-
 export interface LabelRateResult {
   state: 'unconfigured' | 'unmapped' | 'empty' | 'ready';
   denominator: TimelineData[];
