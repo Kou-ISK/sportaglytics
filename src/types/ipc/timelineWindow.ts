@@ -94,6 +94,7 @@ export type TimelineWindowCommand =
   | { type: 'show-capture-controls' }
   | { type: 'clip-export-ready'; ready: boolean }
   | { type: 'angle-sync'; command: AngleSyncCommand }
+  | { type: 'open-matrix'; documentId: string }
   | { type: 'request-sync' }
   | { type: 'retry-persistence' }
   | { type: 'seek'; time: number; seekMode?: VideoSeekMode }
@@ -368,6 +369,8 @@ export const isTimelineWindowCommand = (
       );
     case 'seek-relative':
       return isNumber(value.seconds);
+    case 'open-matrix':
+      return parseTimelineDocumentId(value.documentId) !== null;
     case 'selection-change':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
