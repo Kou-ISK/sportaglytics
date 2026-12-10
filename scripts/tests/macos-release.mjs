@@ -816,7 +816,7 @@ test('real signed DMG CLI opts in to public phases while rejecting an invalid ru
   }
 });
 
-test('signed suite publishes only registered scenario results and preserves child failures', {
+test('source and signed suites publish only their own registered scenario results and preserves child failures', {
   skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
@@ -834,17 +834,57 @@ test('signed suite publishes only registered scenario results and preserves chil
     ].join('\n'));
   }
   const runner = fileURLToPath(new URL('../run-electron-e2e.mjs', import.meta.url));
-  for (const failure of [0, 1]) {
-    const result = spawnSync(process.execPath, [runner, '--report-signed-phases'], {
-      cwd: root, env: { ...process.env, FIXTURE_FAILURE: String(failure) },
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+  for (const [flag, label] of [['--report-signed-phases', 'scenario'], ['--report-source-phases', 'source-scenario']]) {
+    for (const failure of [0, 1]) {
+      const result = spawnSync(process.execPath, [runner, flag], {
+        cwd: root, env: { ...process.env, FIXTURE_FAILURE: String(failure) },
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+      });
+      assert.equal(result.status, failure);
+      assert.match(result.stdout, /fixture-private-output/);
+      assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
+        `START ${label} ${name}`,
+        (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
+      ]));
+    }
+  }
+});
+
+test('source release step isolates command output and stops at the first failing stage', {
+  skip: process.platform === 'win32' && 'This release step runs in bash on macOS',
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'source-release-phases-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workflow = await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const block = workflow.split('      - name: Run Electron E2E\n')[1].split('      - name: ')[0];
+  const command = block.split('        run: |\n')[1].trimEnd().replace(/^          /gm, '');
+  const fixture = [
+    'child() { echo fixture-private; echo fixture-private >&2; if [[ "$1" == "$FAIL_STAGE" ]]; then return 17; fi; }',
+    'pnpm() { child "$2"; }',
+    'node() { if [[ "$1" == scripts/run-electron-e2e.mjs ]]; then',
+    '  [[ "$2" == --report-source-phases && "$RELEASE_CAPTURE_INPUTS" == create ]] || return 29',
+    '  echo "START source-scenario synthetic-first-run" >&3',
+    'fi; child "$1"; }',
+  ].join('\n');
+  const stages = [
+    ['llama:prepare:mac', 'source-runtime'],
+    ['scripts/prepare-test-model.mjs', 'source-test-model'],
+    ['e2e:prepare', 'source-build'],
+  ];
+  for (const failure of [...stages.map(([cmd]) => cmd), 'scripts/run-electron-e2e.mjs', 'none']) {
+    const result = spawnSync('bash', ['-e', '-c', fixture + '\n' + command], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: root, FAIL_STAGE: failure },
     });
-    assert.equal(result.status, failure);
-    assert.match(result.stdout, /fixture-private-output/);
-    assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
-      'START scenario ' + name,
-      (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ' scenario ' + name,
-    ]));
+    assert.equal(result.status, failure === 'none' ? 0 : 17);
+    assert.equal(result.stderr, '');
+    const expected = [];
+    for (const [cmd, phase] of stages) {
+      expected.push('START ' + phase);
+      if (cmd === failure) break;
+      expected.push('PASS ' + phase);
+    }
+    if (expected.includes('PASS source-build')) expected.push('START source-scenario synthetic-first-run');
+    assert.deepEqual(result.stdout.trimEnd().split('\n'), expected);
   }
 });
 
