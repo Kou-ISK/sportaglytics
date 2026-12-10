@@ -392,7 +392,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   );
 
   useTimelineWindowIntegration({
-    frontTimelineName: collection?.active,
+    frontTimelineName: collection?.active ?? packagePath?.split(/[\\/]/).pop(),
+    reportCollection: collection,
+    reportPlaybackBusy: Boolean(isVideoPlaying || review.active),
     persistenceFeedback,
     liveCapture: liveCapture.timelineState,
     onGoLive: liveCapture.goLive,

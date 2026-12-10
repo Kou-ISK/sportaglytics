@@ -1,0 +1,31 @@
+{
+  "version": 5,
+  "layout": {
+    "id": "example-lineout",
+    "name": "ラインアウト成功率",
+    "canvasWidth": 640,
+    "canvasHeight": 440,
+    "buttons": [],
+    "buttonLinks": [],
+    "report": {
+      "cards": [
+        {
+          "id": "lineout",
+          "title": "ラインアウト成功率",
+          "width": 2,
+          "definition": {
+            "row": "ラインアウト",
+            "population": "row",
+            "eligible": [],
+            "success": [
+              {
+                "group": "結果",
+                "name": "成功"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

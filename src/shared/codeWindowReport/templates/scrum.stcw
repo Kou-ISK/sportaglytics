@@ -1,0 +1,52 @@
+{
+  "version": 5,
+  "layout": {
+    "id": "example-scrum",
+    "name": "スクラム成功率",
+    "canvasWidth": 640,
+    "canvasHeight": 440,
+    "buttons": [],
+    "buttonLinks": [],
+    "report": {
+      "cards": [
+        {
+          "id": "scrum",
+          "title": "スクラム成功率",
+          "width": 2,
+          "definition": {
+            "row": "スクラム",
+            "population": "outcomes",
+            "eligible": [
+              {
+                "group": "結果",
+                "name": "勝ち"
+              },
+              {
+                "group": "結果",
+                "name": "相手反則"
+              },
+              {
+                "group": "結果",
+                "name": "負け"
+              },
+              {
+                "group": "結果",
+                "name": "自チーム反則"
+              }
+            ],
+            "success": [
+              {
+                "group": "結果",
+                "name": "勝ち"
+              },
+              {
+                "group": "結果",
+                "name": "相手反則"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

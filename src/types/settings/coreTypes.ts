@@ -82,6 +82,7 @@ export interface TeamArea {
 }
 
 export interface CodeWindowLayout {
+  report?: import('./codeWindowReport').CodeWindowReport;
   nativeDraft?: NativeDraft;
   id: string;
   name: string;

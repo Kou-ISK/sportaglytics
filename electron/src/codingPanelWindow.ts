@@ -120,6 +120,9 @@ export const isCodingPanelWindowOpen = (mainWindow?: BrowserWindow | null): bool
   return [...states.values()].some(({ codingPanelWindow }) => codingPanelWindow && !codingPanelWindow.isDestroyed());
 };
 
+export const getSessionCodingPanelWindow = (session: PackageSession): BrowserWindow | null =>
+  states.get(session.id)?.codingPanelWindow ?? null;
+
 export const sendCodingPanelSync = (
   payload: CodingPanelWindowSyncPayload,
   mainWindow?: BrowserWindow | null,
