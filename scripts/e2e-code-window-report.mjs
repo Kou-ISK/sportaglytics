@@ -427,7 +427,10 @@ try {
     Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click(),
   );
   await expect(button(page, 'コード')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Report').click();
+  const reportMode = button(page, 'Report');
+  await reportMode.hover();
+  await page.getByRole('tooltip', { name: 'Report モード' }).waitFor();
+  await reportMode.click();
   await button(page, '割当を編集').click();
   await button(page, '集計を追加').click();
   await page.getByText('集計する行と条件が未設定です。').waitFor();

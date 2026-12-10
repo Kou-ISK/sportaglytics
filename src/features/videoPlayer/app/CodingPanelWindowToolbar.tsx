@@ -92,7 +92,11 @@ export const CodingPanelWindowToolbar = ({
             <EditIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
-        <Tooltip title="Report モード"><ToggleButton value="report" aria-label="Report"><AssessmentIcon fontSize="small"/></ToggleButton></Tooltip>
+        <Tooltip title="Report モード" disableInteractive>
+          <ToggleButton value="report" aria-label="Report">
+            <AssessmentIcon fontSize="small" />
+          </ToggleButton>
+        </Tooltip>
       </ToggleButtonGroup>
       {onOpenReport && (
         <Tooltip title="タイムラインの成功率レポート">
