@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 対応する純正コードウィンドウの編集コピーで、キー未割当のコードボタンとラベルボタンをクリックして記録できます。[コードウィンドウの設定](docs/code-window-settings.md)
 - 「ファイル」→「エクスポート」→「SCTimeline（JSON）」で、表示中のタイムラインの空行・順序・行 ID・色を保持します。[書き出す内容](docs/sctimeline-implementation.md)
+- Windowsで旧パッケージを開く際に、所有プロセスの開始時刻を確認する処理を改善しました。
 
 ## [0.35.0]
 
