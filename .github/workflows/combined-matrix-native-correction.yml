@@ -1,0 +1,40 @@
+name: Observe native local correction on the integrated Matrix product
+on:
+  push:
+    branches: [test/combined-matrix-native-correction]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a7fc89624e57bd6ac2c9df170b78e1a48ceaf0fa
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: bb6d853bd2f57f1c58610746adf79a5ec7cda94c
+          persist-credentials: false
+          path: .diagnostic-harness
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build the fixed product
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 95545bae2750aa124d51151da031f59b9c7c9d67
+          test "$(git hash-object .diagnostic-harness/scripts/e2e-new-package-audio-sync.mjs)" = a6c2f96e0d65aab95e55e49ca881161c10c69e43
+          mv .diagnostic-harness "$RUNNER_TEMP/harness"
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Measure secondary correction during continuous playback
+        run: |
+          cp "$RUNNER_TEMP/harness/scripts/e2e-new-package-audio-sync.mjs" scripts/e2e-observe-secondary-seek.mjs
+          MATRIX_DIAGNOSTIC_GOP=120 MATRIX_DIAGNOSTIC_CLOCK_LAG=1 MATRIX_DIAGNOSTIC_CONTROL=1 MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-observe-secondary-seek.mjs
+      - name: Check paired pause and recovery on actual decoder starvation
+        run: node scripts/e2e-playback-buffering.mjs
