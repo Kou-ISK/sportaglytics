@@ -137,6 +137,10 @@ async function watchTransportEvents(page) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
       }
     };
+    const pair = () => [...document.querySelectorAll("#video_0 video, #video_1 video")].map(v => ({
+      clock:v.currentTime, ready:v.readyState, paused:v.paused, seeking:v.seeking,
+      frames:v.getVideoPlaybackQuality().totalVideoFrames,
+    }));
     const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     if (originalTime?.configurable && originalTime.set && originalTime.get) {
       Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
@@ -145,6 +149,7 @@ async function watchTransportEvents(page) {
           if (this instanceof HTMLVideoElement) trace({
             kind: "setter",
             video: this.id,
+            pair: pair(),
             before: originalTime.get.call(this),
             next,
             paused: this.paused,
@@ -551,6 +556,21 @@ try {
       video.startsWith("video_1_") &&
       !paused && ready >= 2 &&
       next - before >= 0.149 && next - before <= 0.30;
+    for (const event of seekWrites.slice(0, 12)) {
+      const angle = event.video.startsWith("video_0_") ? "primary" :
+        event.video.startsWith("video_1_") ? "secondary" : "unknown";
+      const number = value => Number.isFinite(value) && Math.abs(value) <= 100000 ?
+        Math.round(value * 1000) / 1000 : null;
+      const pair = event.pair?.slice(0, 2).map(v => ({
+        clock: number(v.clock), ready: number(v.ready), paused: v.paused === true,
+        seeking:v.seeking === true, frames:number(v.frames),
+      }));
+      writeSync(3, "MEASURE correction " + JSON.stringify({
+        angle, before: number(event.before), next: number(event.next),
+        delta: number(event.next - event.before), ready: number(event.ready),
+        paused: event.paused === true, accepted: normalCorrection(event), pair,
+      }) + "\n");
+    }
     markAudioPhase("correction-write");
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");

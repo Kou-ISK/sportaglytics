@@ -1,4 +1,4 @@
-name: Compare isolated first-paint reanalysis without signing
+name: Measure correction direction and angle during first-paint reanalysis
 on:
   push:
     branches: [test/front-matrix-audio-hold-observation]
