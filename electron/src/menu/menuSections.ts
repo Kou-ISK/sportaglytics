@@ -310,6 +310,14 @@ export const buildWindowMenuItems =
       },
     },
     {
+      id: 'open-front-timeline-matrix',
+      label: 'Matrix を開く',
+      click: (_item, window) => {
+        const session = getPackageSessionForWindow(getBrowserWindowOwner(window) ?? BrowserWindow.getFocusedWindow());
+        if (session?.packagePath) sendMenuCommand(session.mainWindow, 'menu-show-stats', 'matrix');
+      },
+    },
+    {
       label: '分析を開く',
       click: (_menuItem, browserWindow) => {
         const owner =

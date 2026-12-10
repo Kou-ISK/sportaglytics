@@ -19,6 +19,13 @@ import { MatrixSection } from './MatrixSection';
 import { NoDataPlaceholder } from './NoDataPlaceholder';
 import type { MatrixFilterState } from '../controllers/matrixFilterUtils';
 
+// A scene can occur in several cells of a grouped label axis.
+function uniqueScenes(entries: TimelineData[]): TimelineData[] {
+  return [...new Map(entries.map((item) => [item.id, item])).values()].sort(
+    (a, b) => a.startTime - b.startTime,
+  );
+}
+
 export interface MatrixTabViewProps {
   hasData: boolean;
   emptyMessage: string;
@@ -206,23 +213,22 @@ export const MatrixTabView = ({
                   colParentSpans={customMatrix.colParentSpans}
                   matrix={customMatrix.matrix}
                   onSelectForReview={(title, entries) =>
-                    setSelected({ matrix: customMatrix, title, entries })
+                    setSelected({
+                      matrix: customMatrix,
+                      title,
+                      entries: uniqueScenes(entries),
+                    })
                   }
                   onReviewInstances={
                     onReviewInstances
                       ? (items) => {
-                          const unique = [
-                            ...new Map(
-                              items.map((item) => [item.id, item]),
-                            ).values(),
-                          ];
-                          onReviewInstances(
-                            unique.sort((a, b) => a.startTime - b.startTime),
-                          );
+                          onReviewInstances(uniqueScenes(items));
                         }
                       : undefined
                   }
-                  onDrilldown={onDrilldown}
+                  onDrilldown={(title, entries) =>
+                    onDrilldown(title, uniqueScenes(entries))
+                  }
                 />
                 <Typography variant="caption" color="text.secondary">
                   対象データ数: {filteredTimelineCount} / {timelineCount}
