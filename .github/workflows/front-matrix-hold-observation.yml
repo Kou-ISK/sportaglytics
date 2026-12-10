@@ -1,0 +1,49 @@
+name: Compare front Matrix and its release control on one Mac
+on:
+  push:
+    branches: [test/front-matrix-audio-hold-observation]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify fixed product revisions and the original acceptance harness
+        run: |
+          test "$(git rev-parse HEAD^)" = 63342bd17f73646230ca456c53aa892e3c09513e
+          test "$(git rev-parse HEAD^:scripts/e2e-new-package-audio-sync.mjs)" = "$(git rev-parse 9d940e3a0ab844c0c1646893b20bf132d1c19b75:scripts/e2e-new-package-audio-sync.mjs)"
+          git diff --exit-code HEAD^ HEAD -- src electron
+          git worktree add --detach "$RUNNER_TEMP/control" 9d940e3a0ab844c0c1646893b20bf132d1c19b75
+          cp scripts/e2e-new-package-audio-sync.mjs "$RUNNER_TEMP/control/scripts/"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Build both reviewed products with identical media tools
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run media:build
+          pnpm run e2e:prepare
+          cd "$RUNNER_TEMP/control"
+          pnpm install --frozen-lockfile --offline
+          mkdir -p .cache
+          ln -s "$GITHUB_WORKSPACE/.cache/media-tools" .cache/media-tools
+          pnpm run e2e:prepare
+      - name: Observe the release control and generate the synthetic media once
+        env:
+          MATRIX_DIAGNOSTIC_CONTROL: '1'
+        run: |
+          cd "$RUNNER_TEMP/control"
+          MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-new-package-audio-sync.mjs
+      - name: Observe Matrix with the exact same source files and acceptance criteria
+        if: "!cancelled()"
+        run: |
+          shasum -a 256 "$RUNNER_TEMP/paired-fixtures/"*.mp4
+          MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-new-package-audio-sync.mjs

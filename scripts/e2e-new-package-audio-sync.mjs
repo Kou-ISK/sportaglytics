@@ -127,6 +127,19 @@ async function watchTransportEvents(page) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
       }
     };
+    const pairSample = () => [...document.querySelectorAll('#video_0 video, #video_1 video')].map(v=>({
+      video:v.id,time:v.currentTime,ready:v.readyState,paused:v.paused,seeking:v.seeking,network:v.networkState,
+      frames:v.getVideoPlaybackQuality().totalVideoFrames,
+      buffered:Array.from({length:v.buffered.length},(_,i)=>[v.buffered.start(i),v.buffered.end(i)]),
+    }));
+    const mediaPause=HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause=function(...args) {
+      trace({kind:'observed-pause-call',video:this.id,pair:pairSample()});
+      return mediaPause.apply(this,args);
+    };
+    for(const kind of ['waiting','seeked','playing']) document.addEventListener(kind,({target})=>{
+      if(target instanceof HTMLVideoElement) trace({kind:'observed-'+kind,video:target.id,pair:pairSample()});
+    },true);
     const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
     if (originalTime?.configurable && originalTime.set && originalTime.get) {
       Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
@@ -135,6 +148,7 @@ async function watchTransportEvents(page) {
           if (this instanceof HTMLVideoElement) trace({
             kind: "setter",
             video: this.id,
+            pair: pairSample(),
             before: originalTime.get.call(this),
             next,
             paused: this.paused,
@@ -395,7 +409,16 @@ async function mainPage(app) {
 
 let app;
 try {
-  await createMedia();
+  const shared = process.env.MATRIX_DIAGNOSTIC_FIXTURES;
+  if (shared) {
+    await fs.mkdir(shared,{recursive:true});
+    if (process.env.MATRIX_DIAGNOSTIC_CONTROL === '1') {
+      await createMedia();
+      for(const src of sources) await fs.copyFile(src,path.join(shared,path.basename(src)));
+    } else {
+      for(const src of sources) await fs.copyFile(path.join(shared,path.basename(src)),src);
+    }
+  } else await createMedia();
   app = await electron.launch(getElectronLaunchOptions(profile));
   let page = await mainPage(app);
   await page.evaluate(() =>
@@ -498,6 +521,8 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
+  const sample = await page.evaluate(()=>window.__syncTimingTrace.map(({stack,...event})=>event));
+  console.log('Paired synthetic reanalysis observation',JSON.stringify(sample));
   try {
     await assertTransport(page, true);
     const trace = await page.evaluate(() => window.__syncTimingTrace);
