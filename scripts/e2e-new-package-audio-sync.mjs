@@ -570,6 +570,7 @@ try {
     for (const slip of [0.358, 0.475]) {
       await verifyBufferedSecondaryStep(page, delay, slip);
     }
+    await verifyBufferedSecondaryStep(page, delay, 0.358, 0.10);
   }
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",

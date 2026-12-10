@@ -336,6 +336,7 @@ it('samples the running angle at decoder time and invalidates that sample on a h
     expect(sample('video_1', 'file:///secondary.mp4')?.projected).toBeCloseTo(
       6.215905,
     );
+    expect(sample('video_1', 'file:///secondary.mp4')?.decoded).toBeUndefined();
     expect(sample('video_0', 'file:///old.mp4')).toBeUndefined();
     vi.mocked(isPackageMediaBuffering).mockReturnValue(true);
     expect(sample('video_0', 'file:///primary.mp4')).toBeUndefined();
@@ -349,6 +350,7 @@ it('samples the running angle at decoder time and invalidates that sample on a h
     expect(params.setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(4.801807);
     expect(sample('video_0', 'file:///primary.mp4')?.projected).toBeCloseTo(4.801807);
     expect(sample('video_1', 'file:///secondary.mp4')?.projected).toBeCloseTo(6.051807);
+    expect(sample('video_1', 'file:///secondary.mp4')?.decoded).toBeCloseTo(6.051807);
     vi.mocked(runningLocalPrimaryTime).mockReturnValue(undefined);
     act(() =>
       window.dispatchEvent(

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { clearLocalDriftSeek, isRecentLocalDriftSeek, noteLocalDriftSeek } from './localDriftSeek';
+import { catchUpAfterLocalSeek, clearLocalDriftSeek, isRecentLocalDriftSeek, noteLocalDriftSeek } from './localDriftSeek';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -99,4 +99,50 @@ it('bounds one- and two-step recovery and keeps large or unbuffered seeks exact'
   state.end = target - 0.01;
   expect(noteLocalDriftSeek(video, target, true)).toBe(target);
   expect(isRecentLocalDriftSeek(video, video.currentSrc, target)).toBe(false);
+});
+
+
+it('recovers a landed muted seek from decoded media time, then restores normal speed', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const { video, state } = correction();
+    const target = 6.8;
+    state.seeking = false;
+    state.ready = 4;
+    state.time = 6.36;
+    video.muted = true;
+    const land = () => {
+      state.time = 6.36;
+      noteLocalDriftSeek(video, target, true);
+      state.time = target - 0.18;
+    };
+    land();
+    expect(catchUpAfterLocalSeek(video, target)).toBe(true);
+    expect(video.playbackRate).toBe(1.5);
+    state.time = target - 0.06;
+    expect(catchUpAfterLocalSeek(video, target)).toBe(false);
+    expect(video.playbackRate).toBe(1);
+    land();
+    expect(catchUpAfterLocalSeek(video, target)).toBe(true);
+    vi.advanceTimersByTime(500);
+    expect(video.playbackRate).toBe(1);
+    land();
+    expect(catchUpAfterLocalSeek(video, target)).toBe(true);
+    video.playbackRate = 1.75;
+    video.dispatchEvent(new Event('pause'));
+    expect(video.playbackRate).toBe(1.75);
+    video.playbackRate = 1;
+    land();
+    video.muted = false;
+    expect(catchUpAfterLocalSeek(video, target)).toBe(false);
+    video.muted = true;
+    state.end = target - 0.05;
+    expect(catchUpAfterLocalSeek(video, target)).toBe(false);
+    state.end = 32;
+    noteLocalDriftSeek(video, target);
+    expect(catchUpAfterLocalSeek(video, target)).toBe(false);
+    clearLocalDriftSeek(video);
+  } finally {
+    vi.useRealTimers();
+  }
 });
