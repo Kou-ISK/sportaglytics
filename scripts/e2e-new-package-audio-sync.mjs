@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
+import { writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
+import { describeCorrection } from "./macos/audio-correction-report.mjs";
 import { ffmpegPath } from "./media-tool-paths.mjs";
+
+// Signed-upgrade logs stay runner-local. Only literal phase names from this
+// sequence are written to descriptor 3. Keep the ordinary E2E output intact.
+const reportUpgradeAudio = process.argv.includes("--report-upgrade-audio-phases");
+let currentPhase;
+function markAudioPhase(phase) {
+  currentPhase = phase;
+  if (reportUpgradeAudio) writeSync(3, "START audio-" + phase + "\n");
+}
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "sportag-audio-pair-"));
 const folder = path.join(root, "Audio Pair.stpkg");
@@ -166,7 +177,9 @@ async function assertTransport(page, playing) {
     paused: [...document.querySelectorAll("#video_0 video, #video_1 video")]
       .map(video => video.paused),
   }));
+  markAudioPhase("transport-state");
   assert.deepEqual(observed.paused, [!playing, !playing], "audio sync preserves transport");
+  markAudioPhase("transport-events");
   assert.ok(!observed.events.includes(playing ? "pause" : "play"),
     "audio sync must not send a transient transport command: " + JSON.stringify(observed));
 }
@@ -350,6 +363,7 @@ async function verifyPlayers(page, globalTime) {
 
 async function analyze(app, page) {
   const timeline = await getTimelineWindow(app);
+  markAudioPhase("analysis-command");
   const handle = await app.browserWindow(timeline);
   try {
     await app.evaluate(({ Menu }, owner) => {
@@ -362,10 +376,13 @@ async function analyze(app, page) {
   } finally {
     await handle.dispose();
   }
+  markAudioPhase("analysis-notification");
   await page
     .getByText("音声同期完了", { exact: true })
     .waitFor({ timeout: 30000 });
+  markAudioPhase("analysis-angle-placement");
   await verifyPlayers(page);
+  markAudioPhase("analysis-persistence");
   await page.waitForFunction(async (configPath) => {
     const data = await window.electronAPI.readJsonFile(configPath);
     return (
@@ -373,6 +390,7 @@ async function analyze(app, page) {
     );
   }, config);
   const data = JSON.parse(await fs.readFile(config, "utf8"));
+  markAudioPhase("analysis-offset");
   assert.ok(
     Math.abs(data.syncData.syncOffset - delay) < 0.06,
     JSON.stringify(data.syncData),
@@ -395,21 +413,27 @@ async function mainPage(app) {
 
 let app;
 try {
+  markAudioPhase("inputs");
   await createMedia();
+  markAudioPhase("fresh-launch");
   app = await electron.launch(getElectronLaunchOptions(profile));
   let page = await mainPage(app);
   await page.evaluate(() =>
     localStorage.setItem("sportaglytics-onboarding-completed", "true"),
   );
   await page.reload();
+  markAudioPhase("create-package");
   await createFromWizard(app, page);
   await watchTransportEvents(page);
+  markAudioPhase("fresh-analysis");
   const fresh = await analyze(app, page);
   await assertTransport(page, false);
+  markAudioPhase("record-and-save");
   const savedCodes = await recordNeutralCodes(app, page);
   await assertTransport(page, false);
   console.log("Audio sync did not start paused angles before or during coding");
   console.log("Fresh package offset (seconds):", fresh);
+  markAudioPhase("cold-open");
   await app.close();
   app = undefined;
   app = await electron.launch(getElectronLaunchOptions(profile, [folder]));
@@ -420,7 +444,9 @@ try {
   await timeline.evaluate(() => {
     window.electronAPI.timelineWindow.sendCommand({ type: "seek", time: 4 });
   });
+  markAudioPhase("saved-placement");
   await verifyPlayers(page, 4);
+  markAudioPhase("saved-codes");
   for (const item of savedCodes) {
     await timeline.getByTestId(`timeline-instance-${item.id}`).waitFor();
   }
@@ -429,6 +455,7 @@ try {
       .instances,
     savedCodes,
   );
+  markAudioPhase("delay-setup");
   await timeline.bringToFront();
   // Delay only this synthetic renderer's first paints. Real decoders, clock,
   // reanalysis, IPC and the transport assertions below remain active.
@@ -483,6 +510,7 @@ try {
       }
     }, delaySecondary);
   }
+  markAudioPhase("play-start");
   await timeline.keyboard.press("Space");
   await page.waitForFunction(() => {
     const a = document.querySelector("#video_0 video");
@@ -491,8 +519,11 @@ try {
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
   await watchTransportEvents(page);
+  markAudioPhase("running-analysis");
   const reopened = await analyze(app, page);
+  markAudioPhase("reanalysis-offset");
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
+  markAudioPhase("play-progress");
   await page.waitForFunction(start => {
     const a = document.querySelector("#video_0 video");
     const b = document.querySelector("#video_1 video");
@@ -501,6 +532,7 @@ try {
   try {
     await assertTransport(page, true);
     const trace = await page.evaluate(() => window.__syncTimingTrace);
+    markAudioPhase("global-seek");
     assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),
       "unchanged alignment must not request a global seek");
     const seekWrites = trace.filter(({ kind }) => kind === "setter");
@@ -511,9 +543,15 @@ try {
       video.startsWith("video_1_") &&
       !paused && ready >= 2 &&
       next - before >= 0.149 && next - before <= 0.30;
+    markAudioPhase("correction-write");
+    if (reportUpgradeAudio) {
+      const rejected = seekWrites.find(write => !normalCorrection(write));
+      if (rejected) writeSync(3, describeCorrection(rejected));
+    }
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");
     const seekEvents = trace.filter(({ kind }) => kind === "seeking");
+    markAudioPhase("seek-attribution");
     assert.ok(seekEvents.every(({ video, time }) => seekWrites.some(
       write => write.video === video && Math.abs(write.next - time) < 0.01,
     )), "all decoder seeks must be attributable to observed drift correction");
@@ -533,6 +571,10 @@ try {
     fresh,
     reopened,
   );
+  markAudioPhase("cleanup");
+} catch (error) {
+  if (reportUpgradeAudio && currentPhase) writeSync(3, "FAIL audio-" + currentPhase + "\n");
+  throw error;
 } finally {
   await app?.close();
   await fs.rm(root, { recursive: true, force: true });

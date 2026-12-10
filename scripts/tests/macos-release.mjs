@@ -816,7 +816,7 @@ test('real signed DMG CLI opts in to public phases while rejecting an invalid ru
   }
 });
 
-test('signed suite publishes only registered scenario results and preserves child failures', {
+test('source and signed suites publish only their own registered scenario results and preserves child failures', {
   skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
@@ -834,17 +834,57 @@ test('signed suite publishes only registered scenario results and preserves chil
     ].join('\n'));
   }
   const runner = fileURLToPath(new URL('../run-electron-e2e.mjs', import.meta.url));
-  for (const failure of [0, 1]) {
-    const result = spawnSync(process.execPath, [runner, '--report-signed-phases'], {
-      cwd: root, env: { ...process.env, FIXTURE_FAILURE: String(failure) },
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+  for (const [flag, label] of [['--report-signed-phases', 'scenario'], ['--report-source-phases', 'source-scenario']]) {
+    for (const failure of [0, 1]) {
+      const result = spawnSync(process.execPath, [runner, flag], {
+        cwd: root, env: { ...process.env, FIXTURE_FAILURE: String(failure) },
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+      });
+      assert.equal(result.status, failure);
+      assert.match(result.stdout, /fixture-private-output/);
+      assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
+        `START ${label} ${name}`,
+        (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
+      ]));
+    }
+  }
+});
+
+test('source release step isolates command output and stops at the first failing stage', {
+  skip: process.platform === 'win32' && 'This release step runs in bash on macOS',
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'source-release-phases-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workflow = await readFile(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const block = workflow.split('      - name: Run Electron E2E\n')[1].split('      - name: ')[0];
+  const command = block.split('        run: |\n')[1].trimEnd().replace(/^          /gm, '');
+  const fixture = [
+    'child() { echo fixture-private; echo fixture-private >&2; if [[ "$1" == "$FAIL_STAGE" ]]; then return 17; fi; }',
+    'pnpm() { child "$2"; }',
+    'node() { if [[ "$1" == scripts/run-electron-e2e.mjs ]]; then',
+    '  [[ "$2" == --report-source-phases && "$RELEASE_CAPTURE_INPUTS" == create ]] || return 29',
+    '  echo "START source-scenario synthetic-first-run" >&3',
+    'fi; child "$1"; }',
+  ].join('\n');
+  const stages = [
+    ['llama:prepare:mac', 'source-runtime'],
+    ['scripts/prepare-test-model.mjs', 'source-test-model'],
+    ['e2e:prepare', 'source-build'],
+  ];
+  for (const failure of [...stages.map(([cmd]) => cmd), 'scripts/run-electron-e2e.mjs', 'none']) {
+    const result = spawnSync('bash', ['-e', '-c', fixture + '\n' + command], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: root, FAIL_STAGE: failure },
     });
-    assert.equal(result.status, failure);
-    assert.match(result.stdout, /fixture-private-output/);
-    assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
-      'START scenario ' + name,
-      (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ' scenario ' + name,
-    ]));
+    assert.equal(result.status, failure === 'none' ? 0 : 17);
+    assert.equal(result.stderr, '');
+    const expected = [];
+    for (const [cmd, phase] of stages) {
+      expected.push('START ' + phase);
+      if (cmd === failure) break;
+      expected.push('PASS ' + phase);
+    }
+    if (expected.includes('PASS source-build')) expected.push('START source-scenario synthetic-first-run');
+    assert.deepEqual(result.stdout.trimEnd().split('\n'), expected);
   }
 });
 
@@ -1019,3 +1059,54 @@ test(
     }
   },
 );
+
+test('isolated audio verification exposes only fixed phases and preserves a real child failure', {
+  skip: process.platform === 'win32' && 'The macOS diagnostic uses descriptor 3',
+}, async (t) => {
+  const root = await fresh(t);
+  const cli = fileURLToPath(new URL('../e2e-new-package-audio-sync.mjs', import.meta.url));
+  const script = await readFile(cli, 'utf8');
+  const approved = new Set([
+    'inputs', 'fresh-launch', 'create-package', 'fresh-analysis', 'record-and-save', 'cold-open',
+    'saved-placement', 'saved-codes', 'delay-setup', 'play-start', 'running-analysis',
+    'analysis-command', 'analysis-notification', 'analysis-angle-placement', 'analysis-persistence',
+    'analysis-offset', 'reanalysis-offset', 'play-progress', 'transport-state', 'transport-events',
+    'global-seek', 'correction-write', 'seek-attribution', 'cleanup',
+  ]);
+  const marks = [...script.matchAll(/^\s+markAudioPhase\((.*)\);$/gm)].map(([_, arg]) => {
+    assert.match(arg, /^"[a-z-]+"$/);
+    return JSON.parse(arg);
+  });
+  assert.deepEqual(new Set(marks), approved);
+  const upgrade = await readFile(new URL('../macos/isolated-upgrade.sh', import.meta.url), 'utf8');
+  for (const line of [
+    'check first-paint node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint',
+    'check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start',
+    'check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start',
+  ]) assert.ok(upgrade.split(/\r?\n/).includes(line));
+  for (const flags of [[], ['--report-upgrade-audio-phases']]) {
+    const result = spawnSync(process.execPath, [cli, ...flags], {
+      cwd: root,
+      // Node rejects FFmpeg's arguments. The underlying diagnostic must fail.
+      env: { ...process.env, SPORTAGLYTICS_FFMPEG_PATH: process.execPath,
+        SPORTAGLYTICS_FFPROBE_PATH: process.execPath },
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /hide_banner/);
+    assert.equal(result.output[3], flags.length ? 'START audio-inputs\nFAIL audio-inputs\n' : '');
+  }
+});
+
+test('rejected corrections publish bounded measurements without raw renderer fields', async () => {
+  const { describeCorrection } = await import('../macos/audio-correction-report.mjs');
+  assert.equal(describeCorrection({ video: 'video_1_private', before: 6.2, next: 6.739, ready: 4,
+    paused: false, stack: ['private-path'] }), 'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539\n');
+  assert.equal(describeCorrection({ video: 'video_0_private', before: 8.5, next: 8.1, ready: 1,
+    paused: true }), 'DETAIL audio-correction angle=primary ready=1 paused=yes delta_ms=-400\n');
+  for (const next of [NaN, 1e9, Infinity]) {
+    assert.equal(describeCorrection({ video: 'secret-path', before: 0, next, ready: '<private>', paused: 'x' }),
+      'DETAIL audio-correction angle=unknown ready=unknown paused=unknown delta_ms=out-of-range\n');
+  }
+});

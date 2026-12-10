@@ -2,9 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { scenarios } from './e2e-scenarios.mjs';
 
-const reportSignedPhases = process.argv.includes('--report-signed-phases');
+const sourcePhases = process.argv.includes('--report-source-phases');
+const reportPhases = sourcePhases || process.argv.includes('--report-signed-phases');
+const phaseLabel = sourcePhases ? 'source-scenario' : 'scenario';
 const mark = (phase, scenario) => {
-  if (reportSignedPhases) writeSync(3, phase + ' scenario ' + scenario + '\n');
+  if (reportPhases) writeSync(3, `${phase} ${phaseLabel} ${scenario}\n`);
 };
 
 // Each scenario owns a temporary profile/package and closes its Electron process.

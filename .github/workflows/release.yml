@@ -157,9 +157,17 @@ jobs:
         env:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
         run: |
-          pnpm run llama:prepare:mac
-          node scripts/prepare-test-model.mjs
-          RELEASE_CAPTURE_INPUTS=create pnpm run test:e2e > "$RUNNER_TEMP/source-suite.log" 2>&1
+          echo 'START source-runtime'
+          pnpm run llama:prepare:mac > "$RUNNER_TEMP/source-runtime.log" 2>&1
+          echo 'PASS source-runtime'
+          echo 'START source-test-model'
+          node scripts/prepare-test-model.mjs > "$RUNNER_TEMP/source-test-model.log" 2>&1
+          echo 'PASS source-test-model'
+          echo 'START source-build'
+          export RELEASE_CAPTURE_INPUTS=create
+          pnpm run e2e:prepare > "$RUNNER_TEMP/source-build.log" 2>&1
+          echo 'PASS source-build'
+          node scripts/run-electron-e2e.mjs --report-source-phases 3>&1 > "$RUNNER_TEMP/source-suite.log" 2>&1
 
       - name: Exercise the unsigned control with the same capture inputs
         timeout-minutes: 12
