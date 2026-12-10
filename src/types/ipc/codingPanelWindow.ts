@@ -36,6 +36,7 @@ export interface CodingPanelWindowSyncPayload {
   statusMessage: string | null;
   hotkeys: HotkeyConfig[];
   codeWindowFilePath?: string;
+  codeWindowDocumentId?: string;
 }
 
 export type CodingPanelWindowCommand =
@@ -230,6 +231,7 @@ export const isCodingPanelWindowSyncPayload = (
     (value.statusMessage === null || isString(value.statusMessage)) &&
     Array.isArray(value.hotkeys) &&
     value.hotkeys.every(isHotkeyConfig) &&
+    (value.codeWindowDocumentId === undefined || isString(value.codeWindowDocumentId)) &&
     (value.codeWindowFilePath === undefined ||
       isString(value.codeWindowFilePath))
   );

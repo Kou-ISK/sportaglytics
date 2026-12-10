@@ -49,7 +49,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const syncedPayloadModeRef = useRef<'code' | 'label' | null>(null);
-  const syncedFilePathRef = useRef<string | undefined>(undefined);
+  const syncedDocumentRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const unsubscribe = subscribeCodingPanelWindowSync(setPayload);
@@ -59,8 +59,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
   useEffect(() => {
     if (!payload) return;
-    const documentChanged =
-      syncedFilePathRef.current !== payload.codeWindowFilePath;
+    const documentId = payload.codeWindowDocumentId ?? payload.codeWindowFilePath;
+    const documentChanged = syncedDocumentRef.current !== documentId;
     if (documentChanged || (windowMode !== 'edit' && windowMode !== 'report')) {
       setDraftLayout(payload.customLayout);
     }
@@ -69,13 +69,14 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     } else if (documentChanged && payload.customLayout?.nativeDraft) {
       setWindowMode('edit');
     } else if (
-      documentChanged || (windowMode !== 'edit' && windowMode !== 'report' &&
-      syncedPayloadModeRef.current !== payload.activeMode)
+      (documentChanged && windowMode === 'report') ||
+      (windowMode !== 'edit' && windowMode !== 'report' &&
+        syncedPayloadModeRef.current !== payload.activeMode)
     ) {
       setWindowMode(payload.activeMode);
     }
     syncedPayloadModeRef.current = payload.activeMode;
-    syncedFilePathRef.current = payload.codeWindowFilePath;
+    syncedDocumentRef.current = documentId;
   }, [payload, windowMode]);
 
   const handleCustomButtonClick = useCallback(
@@ -259,7 +260,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         </details>
       )}
       {windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane key={payload.codeWindowFilePath} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           layout={draftLayout}

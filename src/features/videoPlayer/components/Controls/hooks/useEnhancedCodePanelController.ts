@@ -371,6 +371,7 @@ export const useEnhancedCodePanelController = ({
       documentEditable,
       hotkeys: windowHotkeys,
       codeWindowFilePath: sessionFilePath ?? undefined,
+      codeWindowDocumentId: canvasScope,
     }),
     [
       activeActions,
@@ -385,6 +386,7 @@ export const useEnhancedCodePanelController = ({
       labelSelections,
       primaryAction,
       selectedTimelineLabels,
+      canvasScope,
       sessionFilePath,
       statusMessage,
       teamNames,

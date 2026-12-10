@@ -448,6 +448,17 @@ try {
       }
     })
     .toBe(5);
+  await expect(reportMode).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'コード').click();
+  await expect(button(page, 'コード')).toHaveAttribute('aria-pressed', 'true');
+  // Explicitly reopening even the same path must activate the saved report.
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, mixed);
+  await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click(),
+  );
+  await expect(reportMode).toHaveAttribute('aria-pressed', 'true');
   assert.equal((await read(mixed)).layout.buttons[0].hotkey, 'C');
   assert.deepEqual(await read(legacy), legacyDoc);
   assert.deepEqual(await read(path.join(second, 'timeline.json')), secondData);
