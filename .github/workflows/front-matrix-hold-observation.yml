@@ -1,4 +1,4 @@
-name: Compare short secondary decoder holds on one Mac
+name: Observe native decoder recovery with measured keyframe intervals
 on:
   push:
     branches: [test/front-matrix-audio-hold-observation]
@@ -44,28 +44,24 @@ jobs:
           mkdir -p .cache
           ln -s "$RUNNER_TEMP/control/.cache/media-tools" .cache/media-tools
           pnpm run e2e:prepare
-      - name: Create the two synthetic files and observe the fixed release control
-        env:
-          MATRIX_DIAGNOSTIC_CONTROL: '1'
-        run: |
-          cd "$RUNNER_TEMP/control"
-          MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" node scripts/e2e-new-package-audio-sync.mjs
-      - name: Compare normal and controlled low readiness without suppressing failures
-        if: ${{ !cancelled() }}
+      - name: Compare native decoding of intra-only and longer GOP files
         run: |
           set -eu
-          shasum -a 256 "$RUNNER_TEMP/paired-fixtures/"*.mp4
           failed=0
-          for spec in matrix:0 control:40 matrix:40 control:120 matrix:120; do
-            product=${spec%:*}
-            duration=${spec#*:}
-            echo "::group::$product secondary-ready-state $duration ms"
-            if (cd "$RUNNER_TEMP/$product" && MATRIX_DIAGNOSTIC_FIXTURES="$RUNNER_TEMP/paired-fixtures" MATRIX_DIAGNOSTIC_READY_MS="$duration" node scripts/e2e-new-package-audio-sync.mjs); then
-              echo "PASS observation $spec"
-            else
-              echo "FAIL observation $spec"
-              failed=1
-            fi
-            echo "::endgroup::"
+          for gop in 1 120; do
+            fixtures="$RUNNER_TEMP/paired-fixtures-$gop"
+            for product in control matrix; do
+              generate=0
+              if [ "$product" = control ]; then generate=1; fi
+              echo "::group::$product native keyframe interval $gop"
+              if (cd "$RUNNER_TEMP/$product" && MATRIX_DIAGNOSTIC_GOP="$gop" MATRIX_DIAGNOSTIC_CONTROL="$generate" MATRIX_DIAGNOSTIC_FIXTURES="$fixtures" node scripts/e2e-new-package-audio-sync.mjs); then
+                echo "PASS native observation $product:$gop"
+              else
+                echo "FAIL native observation $product:$gop"
+                failed=1
+              fi
+              echo "::endgroup::"
+            done
+            shasum -a 256 "$fixtures/"*.mp4
           done
           exit "$failed"

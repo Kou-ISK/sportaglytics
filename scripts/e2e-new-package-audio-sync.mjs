@@ -7,7 +7,7 @@ import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
-import { ffmpegPath } from "./media-tool-paths.mjs";
+import { ffmpegPath, ffprobePath } from "./media-tool-paths.mjs";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "sportag-audio-pair-"));
 const folder = path.join(root, "Audio Pair.stpkg");
@@ -21,6 +21,8 @@ const sources = ["primary", "secondary"].map((name) =>
 );
 
 async function createMedia() {
+  const gop = Number(process.env.MATRIX_DIAGNOSTIC_GOP);
+  assert.ok(gop === 1 || gop === 120, "Use one of the two fixed keyframe intervals");
   // Aperiodic amplitude and waveform give the correlator a unique match.
   const pcm = Buffer.alloc(sampleRate * seconds * 2);
   let seed = 42;
@@ -56,13 +58,15 @@ async function createMedia() {
         "-f",
         "lavfi",
         "-i",
-        "color=c=blue:s=160x90:r=10",
+        "testsrc2=s=1280x720:r=30",
         "-map",
         "1:v",
         "-map",
         "0:a",
         "-c:v",
         fixtureH264Encoder,
+        "-g", String(gop),
+        "-b:v", "3M",
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -73,6 +77,17 @@ async function createMedia() {
       ],
       { timeout: 60000 },
     );
+    const rendered = JSON.parse(execFileSync(ffprobePath, [
+      "-v","error","-select_streams","v:0","-show_entries","packet=pts_time,flags",
+      "-of","json",source,
+    ], { encoding:"utf8",timeout:30000 }));
+    const keys = rendered.packets.filter(packet=>packet.flags.includes("K"))
+      .map(packet=>Number(packet.pts_time)).sort((a,b)=>a-b);
+    const maxGap = Math.max(0,...keys.slice(1).map((time,i)=>time-keys[i]));
+    console.log("Measured fixture", JSON.stringify({angle:index,gop,packets:rendered.packets.length,keyframes:keys.length,maxGap}));
+    assert.ok(rendered.packets.length >= 950 && keys.length > 2);
+    assert.ok(gop === 1 ? keys.length === rendered.packets.length : maxGap > 2);
+
   }
 }
 
@@ -118,37 +133,8 @@ async function createFromWizard(app, page) {
 }
 
 // Observe actual media events, even if an accidental resume immediately pauses.
-async function watchTransportEvents(page, secondaryReadinessMs = 0) {
-  await page.evaluate((holdMs) => {
-    // Only the observation run advertises temporary low readiness. The decoder,
-    // actual seek, package clock, play/pause methods and acceptance stay live.
-    let exercised = false;
-    const exposeLowReadiness = (video, current, target) => {
-      if (!holdMs || exercised || video !== document.querySelector("#video_1 video") ||
-          video.paused || video.seeking || video.readyState < 3 ||
-          target - current < 0.149 || target - current > 0.30) return;
-      const buffered = video.buffered;
-      if (!Array.from({length: buffered.length}, (_, i) =>
-        buffered.start(i) <= current && buffered.end(i) > target + 0.3).some(Boolean)) return;
-      const actualReady = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")?.get;
-      if (!actualReady || Object.hasOwn(video, "readyState")) throw new Error("Unexpected readiness descriptor");
-      exercised = true;
-      const started = performance.now();
-      window.__readinessObservation = {holdMs, started, reads: 0, maxObservedMs: 0, recovered: false};
-      Object.defineProperty(video, "readyState", { configurable: true, get() {
-        const elapsed = performance.now() - started;
-        if (elapsed < holdMs) {
-          window.__readinessObservation.reads++;
-          window.__readinessObservation.maxObservedMs = Math.max(window.__readinessObservation.maxObservedMs, elapsed);
-          return HTMLMediaElement.HAVE_METADATA;
-        }
-        return actualReady.call(video);
-      }});
-      setTimeout(() => {
-        delete video.readyState;
-        Object.assign(window.__readinessObservation, {recovered: true, nativeReady: actualReady.call(video)});
-      }, holdMs);
-    };
+async function watchTransportEvents(page) {
+  await page.evaluate(() => {
     window.__syncTransportEvents = [];
     window.__syncTimingTrace = [];
     const trace = (event) => {
@@ -156,11 +142,17 @@ async function watchTransportEvents(page, secondaryReadinessMs = 0) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
       }
     };
+    const lastFrame = new WeakMap();
+    for (const video of document.querySelectorAll('#video_0 video, #video_1 video')) {
+      const frame = (now, meta) => {
+        lastFrame.set(video, {at:now, time:meta.mediaTime, presented:meta.presentedFrames});
+        if (video.isConnected) video.requestVideoFrameCallback(frame);
+      };
+      video.requestVideoFrameCallback(frame);
+    }
     const pairSample = () => [...document.querySelectorAll('#video_0 video, #video_1 video')].map(v=>({
-      video:v.id,time:v.currentTime,ready:v.readyState,
-      nativeReady:Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"readyState").get.call(v),
-      paused:v.paused,seeking:v.seeking,network:v.networkState,
-      frames:v.getVideoPlaybackQuality().totalVideoFrames,
+      video:v.id,time:v.currentTime,ready:v.readyState,paused:v.paused,seeking:v.seeking,network:v.networkState,
+      frames:v.getVideoPlaybackQuality().totalVideoFrames, lastPresented:lastFrame.get(v) ?? null,
       buffered:Array.from({length:v.buffered.length},(_,i)=>[v.buffered.start(i),v.buffered.end(i)]),
     }));
     const mediaPause=HTMLMediaElement.prototype.pause;
@@ -186,7 +178,6 @@ async function watchTransportEvents(page, secondaryReadinessMs = 0) {
             ready: this.readyState,
             stack: new Error().stack?.split("\n").slice(2, 12),
           });
-          if (this instanceof HTMLVideoElement) exposeLowReadiness(this, originalTime.get.call(this), next);
           return originalTime.set.call(this, next);
         },
       });
@@ -203,7 +194,7 @@ async function watchTransportEvents(page, secondaryReadinessMs = 0) {
         }
       }, true);
     }
-  }, secondaryReadinessMs);
+  });
 }
 
 async function assertTransport(page, playing) {
@@ -545,9 +536,7 @@ try {
     return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
   }, undefined, { timeout: 15000 });
   const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
-  const readinessMs = Number(process.env.MATRIX_DIAGNOSTIC_READY_MS ?? 0);
-  assert.ok([0, 40, 120].includes(readinessMs));
-  await watchTransportEvents(page, readinessMs);
+  await watchTransportEvents(page);
   const reopened = await analyze(app, page);
   assert.equal(reopened, fresh, "synthetic reanalysis must confirm the same placement");
   await page.waitForFunction(start => {
@@ -555,11 +544,6 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > start + 0.25;
   }, playingAt, { timeout: 10000 });
-  if (readinessMs) {
-    const observation = await page.evaluate(() => window.__readinessObservation);
-    console.log("Controlled secondary readiness", JSON.stringify(observation ?? null));
-    assert.ok(observation?.recovered && observation.reads > 0, "A buffered secondary-only correction must exercise the injected observation");
-  }
   const sample = await page.evaluate(()=>window.__syncTimingTrace.map(({stack,...event})=>event));
   console.log('Paired synthetic reanalysis observation',JSON.stringify(sample));
   try {
