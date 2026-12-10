@@ -8,6 +8,7 @@ import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
+import { verifyBufferedSecondaryStep } from "./e2e-buffered-secondary-step.mjs";
 import { describeCorrection } from "./macos/audio-correction-report.mjs";
 import { ffmpegPath } from "./media-tool-paths.mjs";
 
@@ -565,6 +566,7 @@ try {
   }
   console.log("Audio sync maintained playback in both reopened angles");
   assert.ok(Math.abs(fresh - reopened) < 0.02);
+  if (process.argv.length === 2) await verifyBufferedSecondaryStep(page, delay);
   console.log(
     "Synthetic audio delay, fresh/reopened seconds:",
     delay,
