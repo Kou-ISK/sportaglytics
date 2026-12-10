@@ -385,6 +385,8 @@ Mac source bundleは2 targetのmanifestとFFmpeg / FreeType / HarfBuzzの固定s
 
 ## 起動方法
 
+署名済みの隔離更新で初回描画・デコーダー開始の試験が失敗した場合、`START audio-…` と `FAIL audio-…` を確認します。公開ログに出すのは固定した試験段階名だけです。直前の開始段階は失敗位置の手掛かりになり、原因の確定には同じ操作での再現が必要です。
+
 tag pushやmain pushでは起動しません。**GitHub Actionsの明示的なworkflow_dispatchだけ**を使います。実行前に、そのversionのReleaseがまだなく、同じworkflowが進行中でないことを確認します。
 
 1. 準備PRとmain向けPRをレビューし、必要なCIを通して統合します。通常は`develop`→`main`、限定release branchを使う場合は、対象版に対して承認された例外の範囲に従います。
