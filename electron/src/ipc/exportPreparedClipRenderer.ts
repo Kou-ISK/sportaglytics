@@ -1,7 +1,7 @@
 import type { MeetingAudioProfile } from './meetingAudioProfile';
 import { renderMeetingSlide } from './exportMeetingSlide';
 import { exportResourceContext } from './exportResourceContext';
-import { qualifySilentFallback } from './exportFallbackQualification';
+import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
 import { evaluateNativeFallback, NativeFallbackBudgetUnavailable } from '../nativeExport/nativeFallbackPolicy';
 import type { NativeClipExporter } from '../nativeExport/nativeClipExport';
 import { nativeClipEligibility } from '../nativeExport/nativeClipEligibility';
@@ -58,7 +58,7 @@ export const createPreparedClipRenderer = (
     if (process.env.SPORTAGLYTICS_EXPORT_DIAGNOSTICS === '1') {
       console.info('[export] Native eligibility', { decision });
     }
-    let qualifyFallback = false;
+    let qualifyFallback: typeof qualifySilentFallback | undefined;
     if (nativeExporter && outputPath && decision === 'eligible') {
       const result = await nativeExporter({
         sourcePath: selected.sourcePath,
@@ -77,7 +77,8 @@ export const createPreparedClipRenderer = (
       if (resources) await resources.check();
       const fallback = evaluateNativeFallback(result.reason, !!resources);
       if (fallback.action === 'stop') throw new NativeFallbackBudgetUnavailable(fallback);
-      qualifyFallback = result.reason === 'native-pre-output-unsupported';
+      if (result.reason === 'native-pre-output-unsupported') qualifyFallback = qualifySilentFallback;
+      if (result.reason === 'native-pre-output-av') qualifyFallback = qualifyEncodedAvFallback;
     }
     const rendered = await renderClipWithFfmpeg({
       getFfmpegPath,
@@ -100,10 +101,10 @@ export const createPreparedClipRenderer = (
     // Preserve temporary encoding for single/per-row fallback failures.
     if (stageEncoderOutput && outputPath) {
       await concatFiles(getFfmpegPath, [rendered], outputPath);
-      if (qualifyFallback) await qualifySilentFallback(outputPath, clip.endTime - clip.startTime, signal);
+      if (qualifyFallback) await qualifyFallback(outputPath, clip.endTime - clip.startTime, signal);
       return outputPath;
     }
-    if (qualifyFallback) await qualifySilentFallback(rendered, clip.endTime - clip.startTime, signal);
+    if (qualifyFallback) await qualifyFallback(rendered, clip.endTime - clip.startTime, signal);
     return rendered;
   };
 };
