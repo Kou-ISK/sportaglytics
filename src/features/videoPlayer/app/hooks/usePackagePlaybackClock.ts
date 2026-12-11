@@ -161,7 +161,11 @@ export const usePackagePlaybackClock = ({
     const primaryTime = frame.decoded ? runningLocalPrimaryTime(angles, sync, clock.current) : undefined;
     const projected = primaryTime ?? clock.current + elapsed;
     return projected < active.globalEnd
-      ? { committed: active.sourceTime, projected: projected + active.sourceTimeOffset }
+      ? {
+          committed: active.sourceTime,
+          projected: projected + active.sourceTimeOffset,
+          decoded: primaryTime === undefined ? undefined : primaryTime + active.sourceTimeOffset,
+        }
       : undefined;
   }, []);
 

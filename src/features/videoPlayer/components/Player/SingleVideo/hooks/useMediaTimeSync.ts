@@ -1,4 +1,5 @@
 import {
+  catchUpAfterLocalSeek,
   clearLocalDriftSeek,
   noteLocalDriftSeek,
 } from '../../../../../../shared/media/localDriftSeek';
@@ -77,6 +78,10 @@ export const useMediaTimeSync = (
   const deferredPause = useRef<{ source: string; signal: AbortSignal } | null>(null);
   useLayoutEffect(() => {
     if (latest.current.playing !== playing) pendingReverseTarget.current = null;
+    if (latest.current.rate !== rate) {
+      const video = playerRef.current?.el?.()?.querySelector('video');
+      if (video instanceof HTMLVideoElement) clearLocalDriftSeek(video);
+    }
     // Returning from a recording gap must replace any unfinished old seek.
     if (latest.current.targetTime === undefined && targetTime !== undefined) {
       force.current = true;
@@ -88,7 +93,7 @@ export const useMediaTimeSync = (
     )
       lastRequestedTime.current = undefined;
     latest.current = { targetTime, playing, rate, ready };
-  }, [targetTime, playing, rate, ready]);
+  }, [targetTime, playing, rate, ready, playerRef]);
   const lastSeekAt = useRef(-Infinity);
   const sync = useCallback((): void => {
     const player = playerRef.current;
@@ -121,11 +126,18 @@ export const useMediaTimeSync = (
         : precise
           ? 0.015
           : 0.15 * Math.max(1, state.rate);
+    const video = player.el?.()?.querySelector('video');
+    const secondary = !precise && !!playerId && playerId !== 'video_0' &&
+      state.rate === 1 && video instanceof HTMLVideoElement && video.muted;
+    const sample = secondary
+      ? readRunningTime?.(playerId, player.currentSrc?.() ?? '')
+      : undefined;
+    if (secondary && sample?.decoded !== undefined &&
+        catchUpAfterLocalSeek(video, sample.decoded)) return;
     if (!precise && now - lastSeekAt.current < 250) return;
     force.current = false;
     exactReverse.current = false;
     waitForPendingSeek.current = false;
-    const video = player.el?.()?.querySelector('video');
     if (
       !forced &&
       !state.playing &&
@@ -135,17 +147,19 @@ export const useMediaTimeSync = (
       return;
     const position = player.currentTime() ?? 0;
     let targetTime = state.targetTime;
+    let allowPartialStep = false;
     if (
       !precise &&
       playerId &&
       readRunningTime &&
-      Math.abs(position - targetTime) > tolerance
+      (secondary || Math.abs(position - targetTime) > tolerance)
     ) {
-      const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
-      if (sample) {
-        if (Math.abs(position - sample.projected) <= tolerance) return;
+      const clock = secondary ? sample : readRunningTime(playerId, player.currentSrc?.() ?? '');
+      if (clock) {
+        if (Math.abs(position - clock.projected) <= tolerance) return;
         // Only a position already reached by the package clock can drive a seek.
-        targetTime = sample.committed;
+        targetTime = clock.committed;
+        allowPartialStep = secondary;
       }
     }
     if (Math.abs(position - targetTime) <= tolerance) {
@@ -163,13 +177,13 @@ export const useMediaTimeSync = (
     )
       return;
     lastSeekAt.current = now;
-    lastRequestedTime.current = targetTime;
-    const target = Math.max(0, targetTime);
+    let target = Math.max(0, targetTime);
     const htmlVideo = video instanceof HTMLVideoElement ? video : null;
     if (htmlVideo) {
-      if (!precise) noteLocalDriftSeek(htmlVideo, target);
+      if (!precise) target = noteLocalDriftSeek(htmlVideo, target, allowPartialStep);
       else clearLocalDriftSeek(htmlVideo);
     }
+    lastRequestedTime.current = target;
     issueVideoPresentationSeek(htmlVideo, () => {
       player.currentTime(target);
     });

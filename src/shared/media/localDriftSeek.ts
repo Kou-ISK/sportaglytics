@@ -4,16 +4,23 @@ const LOCAL_CORRECTION_GRACE_MS = 80;
 const MAX_LOCAL_CORRECTION_SECONDS = 0.3;
 // The normal drift controller can make its next correction after 250 ms.
 const MAX_DECODE_OBSERVATION_MS = 250;
+// Half a second at 1.5x can recover up to 250 ms of decode time on the
+// muted secondary. Only a completed bounded seek can arm this correction.
+const CATCH_UP_RATE = 1.5;
+const CATCH_UP_MS = 500;
 const corrections = new WeakMap<
   HTMLVideoElement,
   {
     source: string;
-    time: number;
+    landing: number;
+    packageTarget: number;
     startedAt: number;
     lastProgressAt: number;
     frames: number | undefined;
     playedTime: number;
     stalled: boolean;
+    canCatchUp: boolean;
+    restoreRate?: () => void;
   }
 >();
 
@@ -34,13 +41,16 @@ function decodedFrames(video: HTMLVideoElement): number | undefined {
 }
 
 export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
+  corrections.get(video)?.restoreRate?.();
   corrections.delete(video);
 };
 
+/** Return the seek position and record its existing decoder-observation budget. */
 export const noteLocalDriftSeek = (
   video: HTMLVideoElement,
   time: number,
-): void => {
+  allowPartialStep = false,
+): number => {
   clearLocalDriftSeek(video);
   if (
     !video.currentSrc.startsWith('file:') ||
@@ -49,22 +59,75 @@ export const noteLocalDriftSeek = (
     video.seeking ||
     video.error ||
     video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-    !Number.isFinite(time) ||
-    Math.abs(video.currentTime - time) > MAX_LOCAL_CORRECTION_SECONDS
+    !Number.isFinite(time)
   )
-    return;
-  if (!bufferedAcross(video, video.currentTime, time)) return;
+    return time;
+  const position = video.currentTime;
+  if (!bufferedAcross(video, position, time)) return time;
+  let target = time;
+  const delta = time - position;
+  if (allowPartialStep && delta > MAX_LOCAL_CORRECTION_SECONDS &&
+      delta < 2 * MAX_LOCAL_CORRECTION_SECONDS) {
+    // Leave one millisecond inside the decoder's step limit. The next
+    // ordinary clock sample will measure the remaining lag after decoding.
+    target = position + MAX_LOCAL_CORRECTION_SECONDS - 0.001;
+  }
+  if (Math.abs(target - position) > MAX_LOCAL_CORRECTION_SECONDS) return time;
   const now = performance.now();
   corrections.set(video, {
     source: video.currentSrc,
-    time,
+    landing: target,
+    // The common clock advances from the requested position even when the
+    // secondary lands at an intermediate frame.
+    packageTarget: time,
     startedAt: now,
     lastProgressAt: now,
     frames: decodedFrames(video),
-    playedTime: time,
+    playedTime: target,
     stalled: false,
+    canCatchUp: allowPartialStep && delta > 0,
   });
+  return target;
 };
+
+/** Recover the time spent decoding a bounded seek on a running muted file. */
+export function catchUpAfterLocalSeek(video: HTMLVideoElement, packageTime: number): boolean {
+  const marker = corrections.get(video);
+  if (!marker?.canCatchUp) return false;
+  const lag = packageTime - video.currentTime;
+  if (marker.source !== video.currentSrc || !video.muted || video.paused ||
+      video.ended || video.error || marker.stalled ||
+      performance.now() - marker.startedAt >= MAX_DECODE_OBSERVATION_MS + CATCH_UP_MS ||
+      lag <= 0.075 || lag > MAX_LOCAL_CORRECTION_SECONDS ||
+      !bufferedAcross(video, video.currentTime, packageTime)) {
+    marker.restoreRate?.();
+    return false;
+  }
+  if (video.seeking || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+    marker.restoreRate?.();
+    return false;
+  }
+  if (marker.restoreRate) return video.playbackRate === CATCH_UP_RATE;
+  if (video.playbackRate !== 1) return false;
+
+  // Seeking again for the residual can spend another decoder interval on
+  // the same lag. Let this decoder advance while the primary stays at 1x.
+  const restore = (): void => {
+    clearTimeout(timer);
+    video.removeEventListener('pause', restore);
+    video.removeEventListener('volumechange', onVolume);
+    marker.restoreRate = undefined;
+    marker.canCatchUp = false;
+    if (video.playbackRate === CATCH_UP_RATE) video.playbackRate = 1;
+  };
+  const onVolume = (): void => { if (!video.muted) restore(); };
+  const timer = setTimeout(restore, CATCH_UP_MS);
+  marker.restoreRate = restore;
+  video.addEventListener('pause', restore);
+  video.addEventListener('volumechange', onVolume);
+  video.playbackRate = CATCH_UP_RATE;
+  return true;
+}
 
 export const isRecentLocalDriftSeek = (
   video: HTMLVideoElement,
@@ -75,11 +138,11 @@ export const isRecentLocalDriftSeek = (
   if (!marker || marker.stalled || marker.source !== source ||
       marker.source !== video.currentSrc || video.paused || video.ended ||
       video.error || !Number.isFinite(activeTime) ||
-      Math.abs(activeTime - marker.time) > MAX_LOCAL_CORRECTION_SECONDS) return false;
+      Math.abs(activeTime - marker.packageTarget) > MAX_LOCAL_CORRECTION_SECONDS) return false;
 
   const now = performance.now();
   if (now - marker.startedAt >= MAX_DECODE_OBSERVATION_MS ||
-      !bufferedAcross(video, marker.time, activeTime)) {
+      !bufferedAcross(video, marker.landing, activeTime)) {
     marker.stalled = true;
     return false;
   }
@@ -103,6 +166,6 @@ export function hasSettledLocalDriftSeek(video: HTMLVideoElement, source: string
   return !!marker && marker.source === source && source === video.currentSrc &&
     !video.paused && !video.seeking && !video.ended && !video.error &&
     video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
-    Math.abs(activeTime - marker.time) <= MAX_LOCAL_CORRECTION_SECONDS &&
+    Math.abs(activeTime - marker.packageTarget) <= MAX_LOCAL_CORRECTION_SECONDS &&
     Math.abs(video.currentTime - activeTime) <= MAX_LOCAL_CORRECTION_SECONDS;
 }
