@@ -146,26 +146,60 @@ func visibleNativeDocument(_ app: AXUIElement, _ pid:pid_t) -> AXUIElement? {
         guard number.count==1 else { continue }
         let png=URL(fileURLWithPath:temp).appendingPathComponent("product-window-"+UUID().uuidString+".png")
         defer { try? FileManager.default.removeItem(at:png) }
-        let shot=Process()
-        shot.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
-        shot.arguments=["-x","-o","-l"+String(number[0]),png.path]
-        guard (try? shot.run()) != nil else { continue }
-        shot.waitUntilExit()
-        guard shot.terminationStatus==0 else { continue }
-        let request=VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages=["ja-JP","en-US"]
-        guard (try? VNImageRequestHandler(url:png).perform([request])) != nil else { continue }
-        let lines=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
-        // The overlapping “Same name” buttons in the fixture have a hidden
-        // title or an unspecified title. Feed and Throw explicitly show theirs.
-        let words = Set(lines.flatMap { $0.split { !$0.isLetter }.map(String.init) })
+        func visibleText() -> [VNRecognizedText] {
+            let shot=Process()
+            shot.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+            shot.arguments=["-x","-o","-l"+String(number[0]),png.path]
+            guard (try? shot.run()) != nil else { return [] }
+            shot.waitUntilExit()
+            guard shot.terminationStatus==0 else { return [] }
+            let request=VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages=["ja-JP","en-US"]
+            guard (try? VNImageRequestHandler(url:png).perform([request])) != nil else { return [] }
+            return (request.results ?? []).compactMap{ $0.topCandidates(1).first }
+        }
+        let text=visibleText(), lines=text.map{$0.string.lowercased()}
+        let words=Set(lines.flatMap { $0.split { !$0.isLetter }.map(String.init) })
         let sourceName = !words.isDisjoint(with:["feed","throw"])
         let banner=lines.contains { $0.contains("sportscode") }
         let file=lines.contains { $0.contains("sample") }
         let coding=lines.contains { $0.contains("ラベル") || $0.contains("コードウィンドウ") || $0.contains("コードパネル") }
         print("Local product pixels: fixture button",sourceName,"Sportscode banner",banner,"document name",file,"Code Window controls",coding)
         if sourceName && (banner || coding) { return window }
+
+        // At the default window size several native canvas titles clip or
+        // overlap. Open the product's own high-contrast button selector and
+        // identify multiple entries belonging to the synthetic document.
+        let selector=text.filter {
+            let compact=$0.string.filter{!$0.isWhitespace}
+            return compact.contains("ボタンを選") || compact.contains("取り込んだボタン")
+        }
+        guard banner && coding && file,selector.count==1,
+              let region=try? selector[0].boundingBox(for:selector[0].string.startIndex..<selector[0].string.endIndex),
+              let running=NSRunningApplication(processIdentifier:pid) else { continue }
+        _ = running.activate(options:[])
+        _ = AXUIElementPerformAction(window,kAXRaiseAction as CFString)
+        guard until(3,{running.isActive ? true : nil}) == true else { continue }
+        let box=region.boundingBox
+        let point=CGPoint(x:origin.x+box.midX*size.width,y:origin.y+(1-box.midY)*size.height)
+        var under:AXUIElement?
+        var owner:pid_t=0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),Float(point.x),Float(point.y),&under) == .success,
+              let under, AXUIElementGetPid(under,&owner) == .success, owner==pid else { continue }
+        for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
+            CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)?.post(tap:.cghidEventTap)
+        }
+        let matches=until(5, { () -> Bool? in
+            let visible=visibleText().map{ $0.string.lowercased().filter{ $0.isLetter } }
+            let names=["samename","awayinput","awaylineout","throw","feed"].filter { name in visible.contains(where:{$0.contains(name)}) }
+            return names.count>=2 ? true : nil
+        }) == true
+        for down in [true,false] {
+            CGEvent(keyboardEventSource:nil,virtualKey:53,keyDown:down)?.post(tap:.cghidEventTap)
+        }
+        print("Visible synthetic selector opened and matched multiple imported buttons:",matches)
+        if matches { return window }
     }
     return nil
 }
