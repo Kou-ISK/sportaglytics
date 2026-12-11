@@ -85,7 +85,8 @@ func savedWorkingDocument() -> Bool {
            let doc = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
            let layout = doc["layout"] as? [String:Any],
            let buttons = layout["buttons"] as? [[String:Any]],
-           buttons.contains(where:{ $0["name"] as? String == "Same name" }) { return true }
+           buttons.contains(where:{ $0["name"] as? String == "Feed" }) &&
+           buttons.contains(where:{ $0["name"] as? String == "Throw" }) { return true }
     }
     return false
 }
@@ -108,7 +109,7 @@ func viewEvidence(_ window:AXUIElement) -> CodingViewEvidence {
         let u=get(node,kAXURLAttribute)
         if ((u as? URL)?.absoluteString ?? (u as? String) ?? "").contains("#/coding-panel") { result.route=true }
         result.banner = result.banner || data.contains{ $0.contains("Sportscode のコードウィンドウです") }
-        result.sourceButton = result.sourceButton || data.contains{ $0.contains("Same name") }
+        result.sourceButton = result.sourceButton || data.contains{ ["Feed","Throw"].contains($0) }
         result.inspector = result.inspector || data.contains{ $0.contains("取り込んだボタンを選ぶ") }
         result.edit = result.edit || data.contains("編集")
         if depth>0 && !result.matches {
@@ -156,7 +157,10 @@ func visibleNativeDocument(_ app: AXUIElement, _ pid:pid_t) -> AXUIElement? {
         request.recognitionLanguages=["ja-JP","en-US"]
         guard (try? VNImageRequestHandler(url:png).perform([request])) != nil else { continue }
         let lines=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
-        let sourceName=lines.contains { $0.contains("same name") }
+        // The overlapping “Same name” buttons in the fixture have a hidden
+        // title or an unspecified title. Feed and Throw explicitly show theirs.
+        let words = Set(lines.flatMap { $0.split { !$0.isLetter }.map(String.init) })
+        let sourceName = !words.isDisjoint(with:["feed","throw"])
         let banner=lines.contains { $0.contains("sportscode") }
         let file=lines.contains { $0.contains("sample") }
         let coding=lines.contains { $0.contains("ラベル") || $0.contains("コードウィンドウ") || $0.contains("コードパネル") }
