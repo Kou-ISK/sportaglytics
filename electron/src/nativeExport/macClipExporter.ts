@@ -211,7 +211,7 @@ export const createMacClipExporter =
         && JSON.stringify(Object.keys(receipt).sort()) === JSON.stringify(['reason', 'status', 'version'])
         && 'version' in receipt && receipt.version === version
         && 'status' in receipt && receipt.status === 'unsupported'
-        && 'reason' in receipt && (receipt.reason === 'no-audio' || receipt.reason === 'range-not-covered') ? receipt.reason : undefined;
+        && 'reason' in receipt && (receipt.reason === 'no-audio' || receipt.reason === 'range-not-covered' || (version === 1 && receipt.reason === 'fractional-duration')) ? receipt.reason : undefined;
       if (unsupportedReason) {
         assertActive();
         try {
@@ -222,6 +222,7 @@ export const createMacClipExporter =
         }
         assertActive();
         if (before !== (await revision(request.sourcePath))) throw new NativeExportUnknownFailure(receipt, 'Export source changed');
+        if (unsupportedReason === 'fractional-duration') return { status: 'fallback', reason: 'native-fractional-duration' };
         return { status: 'fallback', reason: unsupportedReason === 'no-audio' ? 'native-pre-output-unsupported' : 'native-range-not-covered' };
       }
       if (!isReceipt(receipt, request, version))
