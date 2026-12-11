@@ -1,3 +1,5 @@
+import { reservedRecordingKey } from '../types/settings/reservedRecordingKey';
+import { chordId, suppressRecordingInput } from '../types/settings/recordingKeyIdentity';
 import {
   getKeyboardPlatform,
   usesAppleKeyboard,
@@ -19,7 +21,7 @@ type HotkeyKeyboardEvent = Pick<
 
 const getNormalizedPart = (part: string): string => part.trim().toLowerCase();
 const normalizeEventKey = (key: string): string =>
-  key === ' ' ? ' ' : key.toLowerCase();
+  key === ' ' ? ' ' : key.normalize('NFC').toLowerCase();
 
 export const parseElectronKey = (
   electronKey: string,
@@ -150,9 +152,12 @@ export const findMatchingHotkey = (
   event: HotkeyKeyboardEvent,
   hotkeys: HotkeyConfig[],
 ): HotkeyConfig | undefined =>
-  hotkeys.find((hotkey) =>
-    matchesHotkeyEvent(event, parseElectronKey(hotkey.key)),
-  );
+  hotkeys.find((hotkey) => {
+    if (hotkey.id.startsWith('codewindow-') && (suppressRecordingInput(event) || reservedRecordingKey(event, getKeyboardPlatform()))) return false;
+    return hotkey.recordingKeyId !== undefined
+      ? chordId(event) === hotkey.recordingKeyId
+      : matchesHotkeyEvent(event, parseElectronKey(hotkey.key));
+  });
 
 export const findFallbackKeyUpHotkey = (
   event: Pick<KeyboardEvent, 'key'>,

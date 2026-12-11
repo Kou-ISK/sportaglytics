@@ -133,7 +133,7 @@ export const isCodeWindowFilePayload = (
 };
 
 export const loadRuntimeCodeWindowFile = async (
-  filePath: string,
+  filePath: string, activeWorkingPath?: string,
 ): Promise<RuntimeCodeWindowFile | null> => {
   const api = getCodeWindowApi();
   if (!api?.loadFile) {
@@ -141,7 +141,7 @@ export const loadRuntimeCodeWindowFile = async (
   }
 
   try {
-    const result = await api.loadFile(filePath);
+    const result = await api.loadFile(filePath, activeWorkingPath);
     if (!result || !isCodeWindowFilePayload(result.codeWindow)) {
       return null;
     }

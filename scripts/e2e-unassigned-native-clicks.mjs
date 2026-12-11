@@ -1,3 +1,4 @@
+import { workingDocument } from './e2e-native-working-path.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,13 +7,13 @@ const button = (page, id) =>
   page.locator('[data-code-window-button="' + id + '"]');
 
 export async function verifyUnassignedNativeClicks({
-  root,
+  root, desktop,
   openFile,
   record,
   readTimeline,
 }) {
   const source = join(root, 'Unassigned.CWcode2SC');
-  const destination = join(root, 'Unassigned.stcw');
+
   const bytes = Buffer.from(
     await fs.readFile(
       new URL(
@@ -24,6 +25,7 @@ export async function verifyUnassignedNativeClicks({
     'base64',
   );
   await fs.writeFile(source, bytes);
+  const destination = await workingDocument(desktop, source);
   const page = await openFile(source, destination);
   const saved = await fs.readFile(destination);
   const { layout } = JSON.parse(saved);

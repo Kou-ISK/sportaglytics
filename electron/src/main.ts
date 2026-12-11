@@ -1,3 +1,5 @@
+import { registerDocumentOpenRoute } from './menu/openDocument';
+import { getValidatedEventSenderWindow } from './ipc/windowSenderGuards';
 import { nativePlaybackProvider } from './nativePlayback/nativePlaybackStartup';
 import { registerCommandLeftApplication } from './nativeInput/commandLeftApplication';
 import { registerEventDetectionWindowHandlers } from './eventDetectionWindow';
@@ -329,19 +331,27 @@ const timelineCloseProtection = registerTimelineCloseProtection({
 });
 registerTimelineWindowHandlers(timelineCloseProtection.isPreparedAppQuit);
 
-const routeExternalOpen = async (filePath: string): Promise<void> => {
+const routeExternalOpen = async (filePath: string, owner?: BrowserWindow): Promise<void> => {
   if (isExternalPackagePath(filePath)) {
     await openPackageInSession(filePath);
     return;
   }
 
-  let targetWindow = getCurrentMainWindow();
+  let targetWindow = owner ? getPackageSessionForWindow(owner)?.mainWindow : getCurrentMainWindow();
+  if (owner && !targetWindow) return;
   if (!targetWindow) {
     targetWindow = await createWindow();
   }
   focusWindow(targetWindow);
   handleFileOpen(filePath, targetWindow);
 };
+
+registerDocumentOpenRoute(routeExternalOpen);
+ipcMain.on('document:drop-code-window', (event, filePath:unknown) => {
+  const owner = getValidatedEventSenderWindow(event);
+  if (!owner || typeof filePath !== 'string' || !path.isAbsolute(filePath) || !/\.(stcw|cwcode2sc)$/i.test(filePath)) return;
+  void routeExternalOpen(filePath, owner);
+});
 
 const externalOpenQueue = createExternalOpenQueue({
   route: async (filePath) => {
