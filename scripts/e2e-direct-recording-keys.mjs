@@ -43,7 +43,9 @@ export async function verifyDirectRecordingKeys({
     return page;
   };
   const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
-  const record = async (page, action, labelButton, name, label) => {
+  const record = async (
+    page, action, labelButton, name, label, labelAfterClose = false,
+  ) => {
     const activate = (control) => typeof control === 'string' ? page.keyboard.press(control) : control.click();
     const before = await readTimeline();
     await page.bringToFront();
@@ -62,7 +64,7 @@ export async function verifyDirectRecordingKeys({
       () => document.querySelector('#video_0_html5_api')?.paused,
     );
     await page.bringToFront();
-    await activate(labelButton);
+    if (!labelAfterClose) await activate(labelButton);
     await activate(action);
     await until(
       async () =>
@@ -70,6 +72,25 @@ export async function verifyDirectRecordingKeys({
         before.instances.length + 1,
       'one new scene from the original button',
     );
+    if (labelAfterClose) {
+      const saved = await readTimeline();
+      const target = saved.instances.find(
+        (item) => !before.instances.some((old) => old.id === item.id),
+      );
+      assert.ok(target && !target.labels?.length);
+      await activate(labelButton);
+      await activate(labelButton);
+      await until(
+        async () =>
+          (await readTimeline()).instances
+            .find((item) => item.id === target.id)
+            ?.labels?.some(
+              (item) => item.group === label[0] && item.name === label[1],
+            ),
+        'native label saved on the just-finished code',
+      );
+    }
+
     const after = await readTimeline();
     const clip = after.instances.find(
       (c) => !before.instances.some((old) => old.id === c.id),
@@ -156,6 +177,11 @@ export async function verifyDirectRecordingKeys({
     'Set Piece',
     'Away input Throw',
   ]);
+  await record(
+    timeline, action, label, 'Away input Lineout',
+    ['Set Piece', 'Away input Throw'], true,
+  );
+  console.log('Native post-recording label: original key twice applied one grouped label to the just-finished instance');
   const movie = main.locator('#video_0_html5_api');
   await page.getByRole('button', {name:'ラベル', exact:true}).click();
   await page.getByRole('button', {name:'コード', exact:true}).click();

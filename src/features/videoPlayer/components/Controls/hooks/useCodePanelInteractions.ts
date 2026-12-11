@@ -16,6 +16,7 @@ import { useActionButtonInteractions } from './useActionButtonInteractions';
 import {
   findSourceRecordingKey,
   type ActiveRecordingSession,
+  type RecordedCodeInstance,
 } from './useActiveRecordings';
 import type { LabelSelectionsMap } from './useLabelSelections';
 import { useLabelButtonInteractions } from './useLabelButtonInteractions';
@@ -30,7 +31,8 @@ type UseCodePanelInteractionsParams = {
     ids: string[],
     labels: { name: string; group: string }[],
     operation?: 'remove',
-  ) => void;
+  ) => void | boolean;
+  lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   customLayout: CodeWindowLayout | null;
   canvasScope?: string;
   effectiveLinks: EffectiveLink[];
@@ -67,6 +69,7 @@ export const useCodePanelInteractions = ({
   teamContext,
   selectedIds,
   onApplyLabels,
+  lastRecorded,
   customLayout,
   canvasScope,
   effectiveLinks,
@@ -180,7 +183,18 @@ export const useCodePanelInteractions = ({
     [getActionButtonById, handleActionClick, teamNames],
   );
 
+  const applyLastRecordedLabel = useCallback(
+    (group: string, name: string) => {
+      const previous = lastRecorded?.current;
+      if (!previous || previous.scope !== canvasScope || !onApplyLabels)
+        return false;
+      return onApplyLabels([previous.id], [{ group, name }]) !== false;
+    },
+    [canvasScope, lastRecorded, onApplyLabels],
+  );
+
   const { handleLabelButtonClick } = useLabelButtonInteractions({
+    applyLastRecordedLabel,
     linkedActions: { getActiveRecordingKeyById, startLinkedAction },
     activeMode,
     hasSelectedTimelineItems: selectedIds.length > 0,

@@ -200,3 +200,46 @@ it('rejects loading-lease callbacks at read completion until the replacement his
   ]);
   expect(hook.result.current.canUndo).toBe(false);
 });
+
+it('labels the newly returned scene ID before a rerender and rejects a deleted or different document target', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(empty);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/synthetic/one.json'),
+  );
+  const labels = [{ group: 'Result', name: 'Won' }];
+  let first = '',
+    second = '';
+  act(() => {
+    first = hook.result.current.addTimelineData('Scrum', 30, 32, '')!;
+    second = hook.result.current.addTimelineData('Scrum', 10, 12, '')!;
+    expect(first).not.toBe(second);
+    expect(hook.result.current.applyTimelineLabels([second], labels)).toBe(
+      true,
+    );
+    expect(hook.result.current.applyTimelineLabels([second], labels)).toBe(
+      true,
+    );
+  });
+  expect(
+    hook.result.current.timeline.map((item) => [item.id, item.labels]),
+  ).toEqual([
+    [first, undefined],
+    [second, labels],
+  ]);
+  act(() => {
+    hook.result.current.deleteTimelineDatas([second]);
+    expect(hook.result.current.applyTimelineLabels([second], labels)).toBe(
+      false,
+    );
+  });
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/synthetic/two.json'),
+  );
+  act(() =>
+    expect(hook.result.current.applyTimelineLabels([first], labels)).toBe(
+      false,
+    ),
+  );
+  expect(hook.result.current.timeline).toEqual([]);
+});

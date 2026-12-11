@@ -1,3 +1,4 @@
+import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ChangeEvent, Dispatch, SetStateAction } from 'react';
@@ -62,7 +63,12 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
-  ) => void;
+  ) => string | undefined;
+  applyTimelineLabels: (
+    ids: string[],
+    labels: { name: string; group: string }[],
+    operation?: 'remove',
+  ) => boolean;
   addTimelineDatas: (items: NewTimelineData[]) => string[];
   addTimelineRow: (name?: string, color?: string) => void;
   updateTimelineRow: (
@@ -189,6 +195,28 @@ export const useTimelineSessionController =
         setPersistedTimeline(next);
       },
       [canEditTimeline, setPersistedTimeline, setTimelineWithHistory],
+    );
+
+    const applyTimelineLabels = useCallback<
+      UseTimelineSessionControllerResult['applyTimelineLabels']
+    >(
+      (ids, labels, operation) => {
+        if (!canEditTimeline()) return false;
+        const current = timelineRef.current;
+        const next = applyLabelsToTimelineSelection(
+          current,
+          ids,
+          labels,
+          operation,
+        );
+        if (next === current) {
+          const targets = new Set(ids);
+          return current.some((item) => targets.has(item.id));
+        }
+        setTimeline(next);
+        return true;
+      },
+      [canEditTimeline, setTimeline],
     );
 
     const performUndo = useCallback(
@@ -364,7 +392,8 @@ export const useTimelineSessionController =
         const rowColor = timelineRows.find(
           (row) => row.name === actionName,
         )?.color;
-        editing.addTimelineData(
+        if (!canEditTimeline()) return;
+        return editing.addTimelineData(
           actionName,
           startTime,
           endTime,
@@ -375,7 +404,7 @@ export const useTimelineSessionController =
           color ?? rowColor,
         );
       },
-      [editing, timelineRows],
+      [canEditTimeline, editing, timelineRows],
     );
 
     const addTimelineDatas = useCallback(
@@ -418,6 +447,7 @@ export const useTimelineSessionController =
       getSelectedTimelineId,
       ...editing,
       ...rangeEditing,
+      applyTimelineLabels,
       addTimelineData,
       addTimelineDatas,
       addTimelineRow,
