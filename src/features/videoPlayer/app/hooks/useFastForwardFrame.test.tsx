@@ -24,7 +24,12 @@ function fixture() {
   });
   video.playbackRate = 6;
   let id = 0;
-  let show: ((now: number, frame: { mediaTime: number }) => void) | undefined;
+  let show:
+    | ((
+        now: number,
+        frame: { mediaTime: number; presentedFrames?: number },
+      ) => void)
+    | undefined;
   Object.defineProperties(video, {
     requestVideoFrameCallback: {
       value: (next: typeof show) => {
@@ -41,7 +46,8 @@ function fixture() {
   vi.mocked(getVideoJsPlayer).mockReturnValue({ el: () => root });
   const hook = renderHook(() => useFastForwardFrame(source));
   const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  const draw = (pts: number) => show?.(performance.now(), { mediaTime: pts });
+  const draw = (pts: number, presentedFrames?: number) =>
+    show?.(performance.now(), { mediaTime: pts, presentedFrames });
   return { video, hook, clock, draw, queued: () => show };
 }
 
@@ -108,5 +114,57 @@ it('uses freshly presented normal-speed images after releasing fast-forward', ()
   draw(20.76);
   expect(hook.result.current()).toBe(20.76);
   clock.mockReturnValue(1266);
+  expect(hook.result.current()).toBeUndefined();
+});
+
+it('retains a visible low-rate image across a long tick only with an unchanged frame count', () => {
+  const { video, hook, clock, draw } = fixture();
+  const quality = { totalVideoFrames: 42, droppedVideoFrames: 2 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(14.833333);
+  video.playbackRate = 1;
+  clock.mockReturnValue(1130);
+  video.currentTime = 14.95;
+  expect(hook.result.current()).toBe(14.833333);
+  quality.totalVideoFrames++;
+  quality.droppedVideoFrames++;
+  expect(hook.result.current()).toBe(14.833333);
+  quality.totalVideoFrames++;
+  expect(hook.result.current()).toBeUndefined();
+  draw(15);
+  expect(hook.result.current()).toBe(15);
+  video.dispatchEvent(new Event('seeking'));
+  expect(hook.result.current()).toBeUndefined();
+});
+
+it('uses the last 1x image within one observed frame when the counter leads the callback', () => {
+  const { video, hook, clock, draw } = fixture();
+  video.playbackRate = 1;
+  const quality = { totalVideoFrames: 366, droppedVideoFrames: 0 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(27.5, 42);
+  clock.mockReturnValue(1250);
+  quality.totalVideoFrames++;
+  draw(27.75, 43);
+  clock.mockReturnValue(1441);
+  video.currentTime = 27.92112;
+  quality.totalVideoFrames++;
+  expect(hook.result.current()).toBe(27.75);
+  quality.totalVideoFrames++;
+  expect(hook.result.current()).toBeUndefined();
+  quality.totalVideoFrames--;
+  video.currentTime = 28;
+  expect(hook.result.current()).toBeUndefined();
+  video.currentTime = 27.99;
+  clock.mockReturnValue(1501);
+  expect(hook.result.current()).toBeUndefined();
+  draw(28.25, 45);
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1650);
+  video.currentTime = 28.4;
   expect(hook.result.current()).toBeUndefined();
 });

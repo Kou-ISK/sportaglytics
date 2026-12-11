@@ -1,3 +1,4 @@
+import { decodedVideoFrames } from '../../../../shared/media/decodedVideoFrames';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
 import { getNativePlayback } from '../../shared/nativePlayback/nativePlaybackRegistry';
@@ -16,7 +17,16 @@ export function useFastForwardFrame(
       !video.requestVideoFrameCallback
     )
       return;
-    let frame: { pts: number; at: number } | undefined;
+    let frame:
+      | {
+          pts: number;
+          at: number;
+          displayed?: number;
+          presented: number;
+          rate: number;
+          interval?: number;
+        }
+      | undefined;
     let id: number | undefined;
     const current = (): boolean =>
       video.isConnected &&
@@ -39,27 +49,62 @@ export function useFastForwardFrame(
         (video.playbackRate !== 6 && video.playbackRate !== 1)
       )
         return;
-      const request = video.requestVideoFrameCallback((at, { mediaTime }) => {
-        if (id !== request) return;
-        id = undefined;
-        if (!current()) return;
-        // Keep tracking the displayed image when key release restores 1x.
-        if (Number.isFinite(mediaTime)) frame = { pts: mediaTime, at };
-        watch();
-      });
+      const request = video.requestVideoFrameCallback(
+        (at, { mediaTime, presentedFrames }) => {
+          if (id !== request) return;
+          id = undefined;
+          if (!current()) return;
+          // Keep tracking the displayed image when key release restores 1x.
+          if (Number.isFinite(mediaTime)) {
+            const rate = video.playbackRate;
+            const interval =
+              frame?.rate === 1 &&
+              rate === 1 &&
+              presentedFrames === frame.presented + 1 &&
+              mediaTime > frame.pts
+                ? mediaTime - frame.pts
+                : undefined;
+            frame = {
+              pts: mediaTime,
+              at,
+              presented: presentedFrames,
+              rate,
+              interval,
+              displayed: decodedVideoFrames(video),
+            };
+          }
+          watch();
+        },
+      );
       id = request;
     };
     read.current = () => {
-      // 100 ms is the largest elapsed tick admitted by the held transport.
       if (
         !frame ||
-        performance.now() - frame.at > 100 ||
         !current() ||
         getVideoJsPlayer('video_0')?.el?.()?.querySelector('video') !== video ||
         (video.playbackRate !== 6 && video.playbackRate !== 1)
       )
         return undefined;
-      return frame.pts;
+      const age = performance.now() - frame.at;
+      if (age <= 100) return frame.pts;
+      const displayed = decodedVideoFrames(video);
+      if (frame.displayed && displayed === frame.displayed) return frame.pts;
+
+      // Chromium can count the next image before the frame callback sees it.
+      // During uninterrupted 1x playback the last presented PTS is still a
+      // bounded reverse origin while both clocks are inside one observed frame.
+      if (
+        frame.displayed &&
+        displayed === frame.displayed + 1 &&
+        video.playbackRate === 1 &&
+        frame.interval !== undefined &&
+        age <= frame.interval * 1000 &&
+        video.currentTime >= frame.pts &&
+        video.currentTime < frame.pts + frame.interval
+      )
+        return frame.pts;
+      return undefined;
     };
     const invalidations = ['pause', 'seeking', 'loadstart', 'emptied'];
     const starts = ['play', 'playing', 'seeked', 'ratechange'];

@@ -8,8 +8,8 @@ import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 
-export async function exerciseLowRateReverse(dir, pkg) {
-  const low = path.join(dir, 'Low-rate.stpkg');
+export async function exerciseLowRateReverse(dir, pkg, fps) {
+  const low = path.join(dir, `Low-rate-${fps}.stpkg`);
   await fs.mkdir(path.join(low, 'videos'), { recursive: true });
   await fs.cp(path.join(pkg, '.metadata'), path.join(low, '.metadata'), {
     recursive: true,
@@ -24,7 +24,7 @@ export async function exerciseLowRateReverse(dir, pkg) {
     '-f',
     'lavfi',
     '-i',
-    'testsrc2=size=640x360:rate=16:duration=36',
+    `testsrc2=size=640x360:rate=${fps}:duration=36`,
     '-c:v',
     fixtureH264Encoder,
     '-g',
@@ -34,7 +34,7 @@ export async function exerciseLowRateReverse(dir, pkg) {
     path.join(low, 'videos', 'angle.mp4'),
   ]);
   const app = await electron.launch(
-    getElectronLaunchOptions(path.join(dir, 'low-rate-profile'), [low]),
+    getElectronLaunchOptions(path.join(dir, `low-rate-profile-${fps}`), [low]),
   );
   try {
     const main = await app.firstWindow();
@@ -55,7 +55,8 @@ export async function exerciseLowRateReverse(dir, pkg) {
           };
         }
       });
-      const observe = (_now, frame) => {
+      const observe = (now, frame) => {
+        window.lastImageAt = now;
         window.lowRateFrames.push(frame.mediaTime);
         v.requestVideoFrameCallback(observe);
       };
@@ -125,6 +126,19 @@ export async function exerciseLowRateReverse(dir, pkg) {
       (n) => window.lowRateFrames.length >= n + 3,
       returned,
     );
+    if (fps === 4) {
+      // At four frames per second a visible frame can legitimately remain
+      // on screen for more than the normal 100 ms transport tick.
+      await main.waitForFunction(() => {
+        const age = performance.now() - window.lastImageAt;
+        return (
+          age > 130 &&
+          document.querySelector('#video_0 video').currentTime -
+            window.lowRateFrames.at(-1) >
+            0.12
+        );
+      });
+    }
     await video.evaluate(() => {
       window.directionPress = true;
     });
@@ -142,17 +156,17 @@ export async function exerciseLowRateReverse(dir, pkg) {
       const first = await video.evaluate(() => window.firstDirectionSeek);
       assert(
         first.requested < first.visible,
-        '16 fps reverse must start behind the displayed normal-speed frame',
+        `${fps} fps reverse must start behind the displayed normal-speed frame: ${JSON.stringify(first)}`,
       );
     } finally {
       await timeline.keyboard.up('ArrowLeft');
       await timeline.keyboard.up(primaryModifier);
     }
     console.log(
-      'Timeline: 16 fps forward, three normal-speed images and 6x reverse from the displayed frame passed',
+      `Timeline: ${fps} fps forward, three normal-speed images and 6x reverse from the displayed frame passed`,
     );
     console.log(
-      'Timeline: 16 fps decoded images continued for at least six seconds of source during held reverse',
+      `Timeline: ${fps} fps decoded images continued for at least six seconds of source during held reverse`,
     );
   } finally {
     await app.close();
