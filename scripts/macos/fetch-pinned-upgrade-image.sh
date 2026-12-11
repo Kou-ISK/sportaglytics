@@ -11,14 +11,15 @@ esac
 image="SporTagLytics-$version-arm64.dmg"
 fetch() {
   curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    "https://github.com/Kou-ISK/sportaglytics/releases/download/v$version/$image" -o "$directory/$image"
+    "https://github.com/Kou-ISK/sportaglytics/releases/download/v$version/$image" -o "$directory/$image" >/dev/null
 }
 # A hosted runner can temporarily lose DNS after signing. Retry only that
 # download once. A failed hash or a later upgrade step ends this execution.
 fetch || {
   status=$?
   if [[ "$status" != 6 ]]; then exit "$status"; fi
+  echo 'STEP pinned-image-dns-retry'
   sleep 2
   fetch
 }
-printf '%s  %s\n' "$digest" "$directory/$image" | shasum -a 256 -c -
+printf '%s  %s\n' "$digest" "$directory/$image" | shasum -a 256 -c - >&2

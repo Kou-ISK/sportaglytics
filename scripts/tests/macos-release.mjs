@@ -1121,6 +1121,7 @@ test('pinned upgrade images repeat only a DNS failure and always check the downl
     await writeFile(join(dir, 'curl'), [
       '#!/bin/bash',
       'echo "${*}" >> "$CALLS"',
+      'echo synthetic-tool-output',
       'status="$SECOND"',
       'if [[ "$(wc -l < "$CALLS")" -eq 1 ]]; then status="$FIRST"; fi',
       'if [[ "$status" == 0 ]]; then printf invalid > "${!#}"; fi',
@@ -1133,7 +1134,12 @@ test('pinned upgrade images repeat only a DNS failure and always check the downl
         encoding: 'utf8',
       });
       assert.ifError(result.error);
-      return { status: result.status, calls: (await readFile(calls, 'utf8')).split('\n').filter(Boolean), output: result.stdout + result.stderr };
+      return {
+        status: result.status,
+        calls: (await readFile(calls, 'utf8')).split('\n').filter(Boolean),
+        phases: result.stdout,
+        log: result.stderr,
+      };
     };
     const transient = await run('0.27.0', '6', '0');
     assert.deepEqual(transient.calls, Array(2).fill(
@@ -1142,19 +1148,24 @@ test('pinned upgrade images repeat only a DNS failure and always check the downl
       join(dir, 'SporTagLytics-0.27.0-arm64.dmg'),
     ));
     assert.notEqual(transient.status, 0);
-    assert.match(transient.output, /FAILED/);
+    assert.equal(transient.phases, 'STEP pinned-image-dns-retry\n');
+    assert.match(transient.log, /FAILED/);
     const corrupt = await run('0.31.0', '0', '0');
     assert.notEqual(corrupt.status, 0);
-    assert.match(corrupt.output, /FAILED/);
+    assert.equal(corrupt.phases, '');
+    assert.match(corrupt.log, /FAILED/);
     assert.equal(corrupt.calls.length, 1);
     const persistent = await run('0.31.0', '6', '6');
     assert.equal(persistent.status, 6);
+    assert.equal(persistent.phases, 'STEP pinned-image-dns-retry\n');
     assert.equal(persistent.calls.length, 2);
     const http = await run('0.31.0', '22', '0');
     assert.equal(http.status, 22);
+    assert.equal(http.phases, '');
     assert.equal(http.calls.length, 1);
     const unknown = await run('unrecognized', '0', '0');
     assert.equal(unknown.status, 2);
+    assert.equal(unknown.phases, '');
     assert.equal(unknown.calls.length, 0);
   } finally {
     await rm(dir, { recursive: true, force: true });

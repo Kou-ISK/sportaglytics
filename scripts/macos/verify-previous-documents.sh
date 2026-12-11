@@ -6,7 +6,7 @@ d="$RUNNER_TEMP/release-031"
 mkdir "$d" "$d/mount" "$d/baseline"
 old=SporTagLytics-0.31.0-arm64.dmg
 echo 'START previous-signed-image' >&3
-bash scripts/macos/fetch-pinned-upgrade-image.sh 0.31.0 "$d"
+bash scripts/macos/fetch-pinned-upgrade-image.sh 0.31.0 "$d" >&3
 hdiutil attach -readonly -nobrowse -mountpoint "$d/mount" "$d/$old" >/dev/null
 trap 'hdiutil detach "$d/mount" >/dev/null' EXIT
 app="$d/baseline/SporTagLytics.app"

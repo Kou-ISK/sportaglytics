@@ -14,7 +14,7 @@ check() {
 }
 old=SporTagLytics-0.27.0-arm64.dmg
 printf 'START baseline-download-and-hash\n' >&3
-bash scripts/macos/fetch-pinned-upgrade-image.sh 0.27.0 "$D"
+bash scripts/macos/fetch-pinned-upgrade-image.sh 0.27.0 "$D" >&3
 printf 'PASS baseline-download-and-hash\nSTART candidate-image-identity\n' >&3
 # Verify the exact image that passed the signed E2E, before copying its app.
 node --input-type=module <<'JS'
