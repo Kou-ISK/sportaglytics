@@ -1,0 +1,62 @@
+name: Observe held reverse in the fixed 0.37.1 source
+on:
+  push:
+    branches: [test/0371-held-reverse-source]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin product and retain the observation outside the checkout
+        run: |
+          cp scripts/observe-held-reverse.mjs "$RUNNER_TEMP/observe.mjs"
+          git fetch --depth=1 origin 0259aa31c4b8498b7f6a9bb68ff2a4f81acd5cae
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse 'HEAD^{tree}')" = 8f6076cd0259912ded469005e9e3277f70a02c49
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run media:build:all-mac
+      - run: pnpm run native:build && pnpm run test:native-runtime
+      - name: Prepare the same source runtime as the candidate
+        env:
+          RELEASE_VERSION: 0.37.1
+          E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
+        run: |
+          pnpm run llama:prepare:mac > "$RUNNER_TEMP/runtime.log" 2>&1
+          node scripts/prepare-test-model.mjs > "$RUNNER_TEMP/model.log" 2>&1
+          RELEASE_CAPTURE_INPUTS=create pnpm run e2e:prepare > "$RUNNER_TEMP/build.log" 2>&1
+          node "$RUNNER_TEMP/observe.mjs"
+          test "$(git diff --name-only)" = scripts/e2e-held-reverse.mjs
+      - name: Exercise the preceding scenario, default fixture and long GOP
+        env:
+          RELEASE_VERSION: 0.37.1
+          E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
+          RELEASE_CAPTURE_INPUTS: create
+        run: |
+          node scripts/e2e-multi-clip-playback.mjs > "$RUNNER_TEMP/predecessor.log" 2>&1
+          result=0
+          for mode in default long-gop; do
+            args=()
+            if [[ "$mode" == long-gop ]]; then args=(--long-gop); fi
+            if node scripts/e2e-held-reverse.mjs "${args[@]}" > "$RUNNER_TEMP/$mode.log" 2>&1; then
+              echo "PASS $mode"
+            else
+              echo "FAIL $mode"
+              result=1
+            fi
+            grep -E '^(DIAG |Timeline: |Playlist: )' "$RUNNER_TEMP/$mode.log" || true
+          done
+          exit "$result"
