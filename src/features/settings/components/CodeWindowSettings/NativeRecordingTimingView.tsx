@@ -49,7 +49,7 @@ export function NativeRecordingTimingView({
         </dd>
       </Box>
       <Typography variant="caption" color="text.secondary">
-        原本の設定です。Sportaglyticsの録画には適用されません。
+        原本から読み取った設定です。コードモードで対応するボタンに適用します。未対応の設定を含むボタンには理由が表示されます。
       </Typography>
     </Box>
   );
