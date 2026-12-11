@@ -8,6 +8,7 @@ import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { getTimelineWindow } from './e2e-angle-sync-workspace.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
+import { exerciseLowRateReverse } from './e2e-low-rate-reverse.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-reverse-'));
 const pkg = path.join(dir, 'Synthetic.stpkg');
@@ -374,6 +375,9 @@ try {
   console.log(
     'Timeline: repeated fast-forward, 6x reverse, release, resume and missing-image error passed',
   );
+  await app.close();
+  app = undefined;
+  await exerciseLowRateReverse(dir, pkg);
 } finally {
   await app?.close();
   await fs.rm(dir, { recursive: true, force: true });
