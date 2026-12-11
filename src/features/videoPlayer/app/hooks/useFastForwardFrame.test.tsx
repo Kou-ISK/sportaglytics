@@ -88,3 +88,25 @@ it('ignores a callback queued before an explicit seek to the same file', () => {
   draw(11);
   expect(hook.result.current()).toBe(11);
 });
+
+it('uses freshly presented normal-speed images after releasing fast-forward', () => {
+  const { video, hook, draw, clock } = fixture();
+  draw(20.6);
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('ratechange'));
+  clock.mockReturnValue(1050);
+  draw(20.67);
+  clock.mockReturnValue(1120);
+  draw(20.73);
+  expect(hook.result.current()).toBe(20.73);
+
+  // The playback-rate transition may also pause and resume the HTML player.
+  video.dispatchEvent(new Event('pause'));
+  expect(hook.result.current()).toBeUndefined();
+  video.dispatchEvent(new Event('playing'));
+  clock.mockReturnValue(1165);
+  draw(20.76);
+  expect(hook.result.current()).toBe(20.76);
+  clock.mockReturnValue(1266);
+  expect(hook.result.current()).toBeUndefined();
+});
