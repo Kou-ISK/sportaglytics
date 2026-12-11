@@ -44,6 +44,33 @@ execFileSync(ffmpegPath, [
 const electronApp = await electron.launch(
   getElectronLaunchOptions(profilePath),
 );
+// Collect only synthetic timings. All original deadlines and assertions remain in place.
+await electronApp.evaluate(async (_, root) => {
+  const fs = require('node:fs/promises');
+  const { monitorEventLoopDelay } = require('node:perf_hooks');
+  const latency = monitorEventLoopDelay({resolution: 20});
+  latency.enable();
+  const counters = {};
+  for (const name of ['lstat', 'statfs', 'stat']) {
+    const original = fs[name];
+    const samples = { count: 0, inFlight: 0, maxMs: 0, overTwoSeconds: 0 };
+    counters[name] = samples;
+    fs[name] = async (...args) => {
+      if (typeof args[0] !== 'string' || !args[0].startsWith(root)) return original(...args);
+      const start = performance.now();
+      samples.inFlight++;
+      try { return await original(...args); }
+      finally {
+        const elapsed = performance.now() - start;
+        samples.count++;
+        samples.inFlight--;
+        samples.maxMs = Math.max(samples.maxMs, Math.round(elapsed));
+        if (elapsed > 2000) samples.overTwoSeconds++;
+      }
+    };
+  }
+  globalThis.exportStats = () => ({ ...counters, maximumEventLoopDelayMs: Math.round(latency.max/1e6) });
+}, workPath);
 let nativeDiagnostics = '';
 electronApp.process().stderr?.on('data', (data) => {
   nativeDiagnostics = (nativeDiagnostics + data.toString()).slice(-64 * 1024);
@@ -275,5 +302,8 @@ try {
   }
   throw error;
 } finally {
+  const stats = await electronApp.evaluate(() => globalThis.exportStats());
+  const files = await fs.readdir(outputPath, {withFileTypes:true});
+  console.log('EXPORT_OBSERVATION '+ JSON.stringify({stats, publishedMp4:files.filter(f=>f.isFile()&&f.name.endsWith('.mp4')).length, stagingFolders:files.filter(f=>f.isDirectory()).length}));
   await electronApp.close().catch(() => undefined);
 }

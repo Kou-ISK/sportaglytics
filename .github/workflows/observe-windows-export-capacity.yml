@@ -1,0 +1,59 @@
+name: Observe Windows export capacity checks on a fixed source
+on:
+  push:
+    branches: [test/windows-export-capacity-sample]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: >-
+            make tar curl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+      - uses: actions/cache@v4
+        with:
+          path: .cache/media-tools
+          key: windows-x64-media-${{ hashFiles('scripts/build-media-tools.mjs', 'scripts/media-tools/**') }}
+      - name: Build verified Windows media tools
+        shell: msys2 {0}
+        run: node scripts/build-media-tools.mjs
+      - name: Verify CPU H.264 MP4 without a GPU
+        run: node scripts/windows/verify-h264.mjs
+      - run: pnpm run fonts:prepare
+      - run: pnpm run e2e:prepare
+      - name: Measure real output inspection and completed visibility on repeated exports
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = 0
+          foreach ($trial in 1..6) {
+            $log = Join-Path $env:RUNNER_TEMP "export-measure-$trial.log"
+            node scripts/e2e-export-progress.mjs *> $log
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+            Select-String -Path $log -Pattern '^EXPORT_OBSERVATION ' | ForEach-Object { $_.Line }
+            Write-Output "Completed trial $trial, cumulative failures $failed"
+          }
+          if ($failed -gt 0) { exit 1 }
