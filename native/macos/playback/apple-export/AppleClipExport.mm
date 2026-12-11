@@ -104,6 +104,25 @@ int runAppleClipExport(const char *requestPath) {
     if (!load(audio, @[@"formatDescriptions", @"timeRange", @"naturalTimeScale"], deadline) ||
         !format(audio, kAudioFormatMPEG4AAC)) return 1;
     if (!covers(audio.timeRange, range)) return unsupported(version, @"range-not-covered");
+    // v1 requires the duration to be within 1/120000 s after passthrough.
+    // Route an unrepresentable edit before a candidate or encoder exists.
+    if (version == 1) {
+      if (video.naturalTimeScale <= 0) return 1;
+      CMTime nearest = CMTimeConvertScale(range.duration, video.naturalTimeScale,
+                                          kCMTimeRoundingMethod_RoundHalfAwayFromZero);
+      if (!CMTIME_IS_NUMERIC(nearest)) return 1;
+      if (fabs(CMTimeGetSeconds(nearest) - duration) > 1.0 / 120000)
+        return unsupported(version, @"fractional-duration");
+    }
+    // Nonzero passthrough edits can lose AAC samples on clocks such as
+    // 44.1 kHz. Use the bounded encoder before creating any output.
+    if (start > 0) {
+      auto description = (__bridge CMAudioFormatDescriptionRef)audio.formatDescriptions.firstObject;
+      const AudioStreamBasicDescription *asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description);
+      if (!asbd || !std::isfinite(asbd->mSampleRate) || asbd->mSampleRate <= 0) return 1;
+      if (std::fmod(asbd->mSampleRate, 1000.0) != 0.0)
+        return unsupported(version, @"aac-edit-clock");
+    }
     AVMutableComposition *composition = [AVMutableComposition composition];
     AVMutableCompositionTrack *v = [composition addMutableTrackWithMediaType:AVMediaTypeVideo preferredTrackID:kCMPersistentTrackID_Invalid];
     AVMutableCompositionTrack *a = [composition addMutableTrackWithMediaType:AVMediaTypeAudio preferredTrackID:kCMPersistentTrackID_Invalid];

@@ -1,3 +1,4 @@
+import { exerciseFractionalClipExport } from './e2e-fractional-clip-export.mjs';
 import { verifyOrganizerOverlayPixels } from './e2e-organizer-overlay-pixels.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -78,7 +79,8 @@ const app = await electron.launch(
   getElectronLaunchOptions(path.join(dir, 'profile')),
 );
 
-const clickExportMenu = async (page) => {
+const clickExportMenu = (page) => clickVideoExport(app, page);
+async function clickVideoExport(app, page) {
   const id = await (
     await app.browserWindow(page)
   ).evaluate((window) => window.id);
@@ -98,7 +100,7 @@ const clickExportMenu = async (page) => {
     owner.focus();
     item.click(undefined, owner);
   }, id);
-};
+}
 const exportDialog = (page) =>
   page.getByRole('dialog').filter({ hasText: 'クリップ書き出し' });
 
@@ -378,3 +380,5 @@ try {
   await app.close().catch(() => undefined);
   await fs.rm(dir, { recursive: true, force: true });
 }
+
+await exerciseFractionalClipExport(clickVideoExport);
