@@ -125,11 +125,20 @@ for process in processes {
 }
 let names = actions(filter)
 print("Filter supports press",names.contains(kAXPressAction),"show menu",names.contains(kAXShowMenuAction))
-guard !observers.isEmpty, let action = [kAXShowMenuAction,kAXPressAction].first(where: { names.contains($0) })
-else { stop("menu notification or action unavailable") }
-DispatchQueue.global().async {
-    let result = AXUIElementPerformAction(filter,action as CFString)
-    print("Filter action returned",result.rawValue)
+guard !observers.isEmpty, names.contains(kAXPressAction) else { stop("popup press unavailable") }
+// AXShowMenu returned success without opening a menu on this control. Use
+// its primary press, allowing the caller to keep observing the native menu.
+var valueWritable = DarwinBoolean(false)
+let writable = AXUIElementIsAttributeSettable(filter,kAXValueAttribute as CFString,&valueWritable)
+print("Popup value directly adjustable",writable == .success && valueWritable.boolValue)
+if writable == .success && valueWritable.boolValue {
+    _ = AXUIElementSetAttributeValue(filter,kAXValueAttribute as CFString,allName as CFString)
+}
+if selectedFilter(allName) == nil {
+    DispatchQueue.global().async {
+        let result = AXUIElementPerformAction(filter,kAXPressAction as CFString)
+        print("Primary popup press returned",result.rawValue)
+    }
 }
 let verified = until(8, {
     if !choicePressed {
