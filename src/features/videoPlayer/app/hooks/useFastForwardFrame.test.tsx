@@ -20,7 +20,7 @@ function fixture() {
   document.body.appendChild(root);
   Object.defineProperties(video, {
     currentSrc: { configurable: true, value: source },
-    paused: { value: false },
+    paused: { configurable: true, value: false },
   });
   video.playbackRate = 6;
   let id = 0;
@@ -168,3 +168,26 @@ it('uses the last 1x image within one observed frame when the counter leads the 
   video.currentTime = 28.4;
   expect(hook.result.current()).toBeUndefined();
 });
+
+it.each([true, false])(
+  'anchors at the settled local seek while awaiting a frame (paused %s)',
+  (paused) => {
+    const { video, hook, draw } = fixture();
+    Object.defineProperties(video, {
+      paused: { configurable: true, value: paused },
+      readyState: { value: HTMLMediaElement.HAVE_CURRENT_DATA },
+    });
+    video.playbackRate = 1;
+    video.currentTime = 25.749392;
+    video.dispatchEvent(new Event('seeking'));
+    expect(hook.result.current()).toBeUndefined();
+    video.dispatchEvent(new Event('seeked'));
+    expect(hook.result.current()).toBe(25.749392);
+    window.dispatchEvent(new Event('video-seek-start'));
+    expect(hook.result.current()).toBeUndefined();
+    Object.defineProperty(video, 'paused', { value: false });
+    video.dispatchEvent(new Event('playing'));
+    draw(25.733333);
+    expect(hook.result.current()).toBe(25.733333);
+  },
+);

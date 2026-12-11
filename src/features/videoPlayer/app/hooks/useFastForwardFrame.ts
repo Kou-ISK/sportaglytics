@@ -28,16 +28,18 @@ export function useFastForwardFrame(
         }
       | undefined;
     let id: number | undefined;
-    const current = (): boolean =>
+    let settledClock = !video.paused && !video.seeking;
+    const ownsSource = (): boolean =>
       video.isConnected &&
-      !video.paused &&
       !video.seeking &&
       !video.ended &&
       !video.error &&
       video.currentSrc === source &&
       !getNativePlayback() &&
       !getRangePlaybackClock(video);
+    const current = (): boolean => ownsSource() && !video.paused;
     const invalidate = (): void => {
+      settledClock = false;
       frame = undefined;
       if (id !== undefined) video.cancelVideoFrameCallback(id);
       id = undefined;
@@ -80,12 +82,23 @@ export function useFastForwardFrame(
     };
     read.current = () => {
       if (
-        !frame ||
-        !current() ||
+        !ownsSource() ||
         getVideoJsPlayer('video_0')?.el?.()?.querySelector('video') !== video ||
         (video.playbackRate !== 6 && video.playbackRate !== 1)
       )
         return undefined;
+      // A rate handoff may align the HTML player with an internal seek. The
+      // package clock can still be ahead after the seek settles and before
+      // the compositor delivers its first callback for this position.
+      if (!frame) {
+        return settledClock &&
+          video.playbackRate === 1 &&
+          video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+          Number.isFinite(video.currentTime)
+          ? video.currentTime
+          : undefined;
+      }
+      if (video.paused) return undefined;
       const age = performance.now() - frame.at;
       if (age <= 100) return frame.pts;
       const displayed = decodedVideoFrames(video);
@@ -107,10 +120,16 @@ export function useFastForwardFrame(
       return undefined;
     };
     const invalidations = ['pause', 'seeking', 'loadstart', 'emptied'];
-    const starts = ['play', 'playing', 'seeked', 'ratechange'];
+    const resume = (): void => {
+      settledClock = true;
+      watch();
+    };
+    const starts = ['play', 'ratechange'];
+    const settled = ['seeked', 'playing'];
     for (const event of invalidations)
       video.addEventListener(event, invalidate);
     for (const event of starts) video.addEventListener(event, watch);
+    for (const event of settled) video.addEventListener(event, resume);
     window.addEventListener('video-seek-start', invalidate);
     watch();
     return () => {
@@ -119,6 +138,7 @@ export function useFastForwardFrame(
       for (const event of invalidations)
         video.removeEventListener(event, invalidate);
       for (const event of starts) video.removeEventListener(event, watch);
+      for (const event of settled) video.removeEventListener(event, resume);
       window.removeEventListener('video-seek-start', invalidate);
     };
   }, [source]);
