@@ -74,11 +74,26 @@ func facts(_ node: AXUIElement, depth: Int) -> [String] {
     }
     return items
 }
-if let enable = find(chooserWindow, depth: 8, match: { role($0) == kAXPopUpButtonRole &&
-    ((get($0,kAXValueAttribute) as? String ?? "").contains("Recommended") || title($0).hasPrefix("Enable")) }) {
-    _ = press(enable)
-    if let all = until(2, { find(enable, depth: 4) { title($0).hasPrefix("All Applications") } }) { _ = press(all) }
+// NSOpenPanel exposes the application filter as an untitled popup on some
+// runner images. Verify its actual menu item before selecting an application.
+func descendants(_ node: AXUIElement, depth: Int, role wanted: String) -> [AXUIElement] {
+    let here = role(node) == wanted ? [node] : []
+    return depth == 0 ? here : here + children(node).flatMap { descendants($0, depth: depth-1, role: wanted) }
 }
+let filters = descendants(chooserWindow,depth:8,role:kAXPopUpButtonRole)
+    .filter { !title($0).hasPrefix("Where") && get($0,kAXEnabledAttribute) as? Bool == true }
+var allApplications = false
+for filter in filters {
+    guard press(filter) else { continue }
+    if let all = until(2, { find(app,depth:12) { role($0) == kAXMenuItemRole && title($0).hasPrefix("All Applications") } }) {
+        allApplications = press(all)
+        if allApplications { break }
+    }
+    key(53)
+}
+guard allApplications else { print("Filter controls:",facts(chooserWindow,depth:7)); stop("All Applications filter") }
+guard let always = find(chooserWindow,depth:8,match:{ role($0) == kAXCheckBoxRole && title($0) == "Always Open With" }),
+      (get(always,kAXValueAttribute) as? NSNumber)?.intValue == 0 else { stop("one-time Open With selection") }
 // Go to Folder can be a sibling panel or expose a focused AXComboBox. Ask
 // the system for the focused control rather than searching only the old sheet.
 func focusedText() -> AXUIElement? {
