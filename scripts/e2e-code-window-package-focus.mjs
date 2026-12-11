@@ -15,8 +15,20 @@ export async function verifyOtherPackageFocus({
   const other = join(root, 'Other isolated match.stpkg');
   await fs.cp(join(root, 'Synthetic.stpkg'), other, { recursive: true });
   const timelineFile = join(other, 'timeline.json');
-  const empty = { version: 2, rows: [], instances: [] };
-  await fs.writeFile(timelineFile, JSON.stringify(empty));
+  const otherScene = {
+    id: 'other-match-instance',
+    actionName: 'Other match row',
+    startTime: 1,
+    endTime: 2,
+    labels: [],
+    memo: '',
+  };
+  const baseline = {
+    version: 2,
+    rows: [{ id: 'other-row', name: otherScene.actionName, color: '#123456' }],
+    instances: [otherScene],
+  };
+  await fs.writeFile(timelineFile, JSON.stringify(baseline));
   const previous = new Set(desktop.windows());
   await desktop.evaluate(
     ({ app }, path) => app.emit('open-file', { preventDefault() {} }, path),
@@ -42,6 +54,12 @@ export async function verifyOtherPackageFocus({
   await otherMain.waitForFunction(
     () => document.querySelector('#video_0_html5_api')?.duration > 0,
   );
+  await otherTimeline
+    .getByTestId('timeline-instance-' + otherScene.id)
+    .waitFor();
+  const expectedOther = JSON.parse(
+    await fs.readFile(timelineFile, 'utf8'),
+  ).instances;
   const original = await readTimeline();
   await otherTimeline.bringToFront();
   for (const key of [action, label, action, 'Space'])
@@ -60,7 +78,7 @@ export async function verifyOtherPackageFocus({
   assert.deepEqual((await readTimeline()).instances, original.instances);
   assert.deepEqual(
     JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
-    [],
+    expectedOther,
   );
   await otherMain.close();
   await page.bringToFront();

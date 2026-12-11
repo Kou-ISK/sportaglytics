@@ -21,7 +21,7 @@ type HotkeyKeyboardEvent = Pick<
 
 const getNormalizedPart = (part: string): string => part.trim().toLowerCase();
 const normalizeEventKey = (key: string): string =>
-  key === ' ' ? ' ' : key.toLowerCase();
+  key === ' ' ? ' ' : key.normalize('NFC').toLowerCase();
 
 export const parseElectronKey = (
   electronKey: string,

@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, expect, it } from 'vitest';
+import { chordId } from '../types/settings/recordingKeyIdentity';
 import type { HotkeyConfig } from '../types/settings/coreTypes';
 import {
   findFallbackKeyUpHotkey,
@@ -119,4 +120,18 @@ describe('shouldResetPlaybackHotkeyState', () => {
       ),
     ).toBe(true);
   });
+});
+
+it('matches stored text and position together for workspace recording without reducing it to its displayed accelerator', () => {
+  const source = new KeyboardEvent('keydown',{key:'é',code:'KeyE',altKey:true});
+  const binding = {id:'codewindow-example',key:'Option+É',label:'Synthetic label',recordingKeyId:chordId(source)};
+  const event = (key:string, code:string) => new KeyboardEvent('keydown',{key,code,altKey:true});
+  expect(findMatchingHotkey(event('e\u0301','KeyE'),[binding])).toBe(binding);
+  expect(findMatchingHotkey(event('é','KeyQ'),[binding])).toBeUndefined();
+  expect(findMatchingHotkey(event('e','KeyE'),[binding])).toBeUndefined();
+  const other = event('é','KeyE');
+  Object.defineProperty(other,'getModifierState',{value:(name:string)=>name==='AltGraph'});
+  expect(findMatchingHotkey(other,[binding])).toBeUndefined();
+  const manual = {id:'codewindow-manual',key:'Option+É',label:'Manual'};
+  expect(findMatchingHotkey(event('e\u0301','KeyE'),[manual])).toBe(manual);
 });
