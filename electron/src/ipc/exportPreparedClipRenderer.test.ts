@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createPreparedClipRenderer } from './exportPreparedClipRenderer';
 import { renderClipWithFfmpeg } from './exportClipRender';
-import { qualifySilentFallback } from './exportFallbackQualification';
+import { qualifyFractionalFallback, qualifySilentFallback } from './exportFallbackQualification';
 import { exportResourceContext } from './exportResourceContext';
 import type { ExportClipsPayload } from './exportHandlers.types';
 
-vi.mock('./exportFallbackQualification', () => ({ qualifySilentFallback: vi.fn(async () => undefined) }));
+vi.mock('./exportFallbackQualification', () => ({ qualifySilentFallback: vi.fn(async () => undefined), qualifyFractionalFallback: vi.fn(async () => undefined) }));
 vi.mock('./exportClipRender', () => ({
   renderClipWithFfmpeg: vi.fn(async () => 'output.mp4'),
 }));
@@ -298,17 +298,20 @@ it('passes the requested sub-half-second duration to the native exporter', async
 });
 
 
-it('requires qualification after bounded no-audio fallback and propagates failed admission', async () => {
+it.each([
+  ['native-pre-output-unsupported', qualifySilentFallback],
+  ['native-fractional-duration', qualifyFractionalFallback],
+] as const)('requires qualification after %s and propagates failed admission', async (reason, qualify) => {
   const clip = { ...payload.clips[0], startTime: 2, endTime: 2.2 };
   const request = { ...payload, clips: [clip], overlay: { ...payload.overlay, enabled: false } };
-  const native = vi.fn(async () => ({ status: 'fallback' as const, reason: 'native-pre-output-unsupported' }));
+  const native = vi.fn(async () => ({ status: 'fallback' as const, reason }));
   const signal = new AbortController().signal;
   const render = createPreparedClipRenderer(request, new Map(), [], () => 'ffmpeg', native, signal);
   const resources = { signal, maxFileBytes: 1000000, minFreeBytes: 1000, check: async () => undefined };
-  vi.mocked(qualifySilentFallback).mockRejectedValueOnce(new Error('Fallback video range unavailable'));
+  vi.mocked(qualify).mockRejectedValueOnce(new Error('Fallback video range unavailable'));
   await expect(exportResourceContext.run(resources, () => render(clip, 'final.mp4'))).rejects.toThrow('Fallback video range unavailable');
   expect(renderClipWithFfmpeg).toHaveBeenCalledOnce();
-  expect(qualifySilentFallback).toHaveBeenCalledWith('output.mp4', expect.closeTo(0.2, 8), signal);
+  expect(qualify).toHaveBeenCalledWith('output.mp4', expect.closeTo(0.2, 8), signal);
 });
 
 it('does not publish an unqualified no-audio fallback', async () => {

@@ -19,11 +19,11 @@ const frameTimes = (value: unknown): number[] => {
   if (!Array.isArray(value) || !value.every(record)) throw new Error('Cannot verify fallback frames');
   return value.map((f) => number(f.best_effort_timestamp_time)).filter(Number.isFinite);
 };
-const probe = async (file: string, interval: string, signal?: AbortSignal): Promise<Record<string, unknown>> => {
+const probe = async (file: string, interval: string, signal?: AbortSignal, stream = 'v:0'): Promise<Record<string, unknown>> => {
   const result = await runMediaProcess(getFfprobePath(), [
-    '-v', 'error', '-select_streams', 'v:0', '-read_intervals', interval,
+    '-v', 'error', '-select_streams', stream, '-read_intervals', interval,
     '-show_streams', '-show_format', '-show_frames',
-    '-show_entries', 'stream=codec_type,avg_frame_rate,start_time,duration:format=start_time,duration:frame=best_effort_timestamp_time',
+    '-show_entries', 'stream=codec_type,codec_name,sample_rate,avg_frame_rate,start_time,duration:format=start_time,duration:frame=best_effort_timestamp_time',
     '-of', 'json', file,
   ], { timeoutMs: 15000, maxOutputBytes: 65536, signal });
   signal?.throwIfAborted();
@@ -47,4 +47,25 @@ export const qualifySilentFallback = async (file: string, duration: number, sign
   const last = await probe(file, `${Math.max(0, duration - frame * 2)}%+#256`, signal);
   const ending = frameTimes(last.frames);
   if (!ending.some((pts) => pts >= duration - frame * 2 && pts < duration + frame)) throw new Error('Fallback end frame unavailable');
+};
+
+/** Apply the same decoded video bounds, and require the selected AAC interval. */
+export const qualifyFractionalFallback = async (file: string, duration: number, signal?: AbortSignal): Promise<void> => {
+  await qualifySilentFallback(file, duration, signal);
+  const audio = await probe(file, '%+#4', signal, 'a:0');
+  const tracks = audio.streams;
+  if (!Array.isArray(tracks) || tracks.length !== 1 || !record(tracks[0]) || tracks[0].codec_name !== 'aac')
+    throw new Error('Fallback audio stream missing');
+  const rate = number(tracks[0].sample_rate);
+  const start = number(tracks[0].start_time);
+  const length = number(tracks[0].duration);
+  if (!Number.isInteger(rate) || rate < 8000 || rate > 384000 || !Number.isFinite(start) || !Number.isFinite(length))
+    throw new Error('Fallback audio timing unavailable');
+  const packet = 1024 / rate;
+  if (Math.abs(start) > packet || Math.abs(length - duration) > packet ||
+      !frameTimes(audio.frames).some((pts) => Math.abs(pts) <= packet))
+    throw new Error('Fallback audio range unavailable');
+  const last = await probe(file, `${Math.max(0, duration - 2 * packet)}%+#256`, signal, 'a:0');
+  if (!frameTimes(last.frames).some((pts) => pts >= duration - 2 * packet && pts < duration + packet))
+    throw new Error('Fallback end audio unavailable');
 };
