@@ -10,13 +10,13 @@ export const decodedFrameCoversTime = (
     const frame = new VideoFrame(video);
     try {
       const { timestamp, duration } = frame;
-      const requested = Math.round(target * 1_000_000);
+      // Rounding a JS seek just below the boundary can move it into the next frame.
       return (
         timestamp === Math.round(pts * 1_000_000) &&
         duration !== null &&
         duration > 0 &&
-        requested >= timestamp &&
-        requested < timestamp + duration
+        target >= timestamp / 1_000_000 &&
+        target < (timestamp + duration) / 1_000_000
       );
     } finally {
       frame.close();

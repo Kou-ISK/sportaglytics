@@ -43,6 +43,18 @@ export async function exerciseLowRateReverse(dir, pkg) {
     const video = main.locator('#video_0 video');
     await video.evaluate((v) => {
       window.lowRateFrames = [];
+      window.addEventListener('video-seek-start', ({ detail }) => {
+        if (
+          detail?.reverse &&
+          window.directionPress &&
+          !window.firstDirectionSeek
+        ) {
+          window.firstDirectionSeek = {
+            requested: detail.time,
+            visible: window.lowRateFrames.at(-1),
+          };
+        }
+      });
       const observe = (_now, frame) => {
         window.lowRateFrames.push(frame.mediaTime);
         v.requestVideoFrameCallback(observe);
@@ -82,6 +94,62 @@ export async function exerciseLowRateReverse(dir, pkg) {
     }
     await main.waitForFunction(
       () => document.querySelector('#video_0 video').paused,
+    );
+    // Repeat the transition on the same low-rate source after paced 1x frames.
+    await timeline.keyboard.press('Space');
+    await main.waitForFunction(
+      () => !document.querySelector('#video_0 video').paused,
+    );
+    const beforeForward = await video.evaluate(
+      () => window.lowRateFrames.length,
+    );
+    await timeline.keyboard.down('Alt');
+    try {
+      await timeline.keyboard.down('ArrowRight');
+      await main.waitForFunction(
+        (n) =>
+          document.querySelector('#video_0 video').playbackRate === 6 &&
+          window.lowRateFrames.length >= n + 5,
+        beforeForward,
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowRight');
+      await timeline.keyboard.up('Alt');
+    }
+    await main.waitForFunction(() => {
+      const v = document.querySelector('#video_0 video');
+      return !v.paused && v.playbackRate === 1;
+    });
+    const returned = await video.evaluate(() => window.lowRateFrames.length);
+    await main.waitForFunction(
+      (n) => window.lowRateFrames.length >= n + 3,
+      returned,
+    );
+    await video.evaluate(() => {
+      window.directionPress = true;
+    });
+    await timeline.keyboard.down(primaryModifier);
+    try {
+      await timeline.keyboard.down('ArrowLeft');
+      await main.waitForFunction(
+        () => {
+          const first = window.firstDirectionSeek;
+          return first && window.lowRateFrames.at(-1) < first.visible - 1;
+        },
+        undefined,
+        { timeout: 4500 },
+      );
+      const first = await video.evaluate(() => window.firstDirectionSeek);
+      assert(
+        first.requested < first.visible,
+        '16 fps reverse must start behind the displayed normal-speed frame',
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowLeft');
+      await timeline.keyboard.up(primaryModifier);
+    }
+    console.log(
+      'Timeline: 16 fps forward, three normal-speed images and 6x reverse from the displayed frame passed',
     );
     console.log(
       'Timeline: 16 fps decoded images continued for at least six seconds of source during held reverse',
