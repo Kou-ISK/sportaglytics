@@ -7,6 +7,7 @@ import { usePlaylistWindowInteractionRuntime } from './usePlaylistWindowInteract
 const mocks = vi.hoisted(() => ({
   seek: vi.fn(),
   normal: vi.fn(),
+  pendingScrub: vi.fn<() => Promise<number | null> | undefined>(),
   error: vi.fn(),
   handlers: {} as Record<string, () => void>,
   up: {} as Record<string, () => void>,
@@ -44,6 +45,7 @@ vi.mock('./usePlaylistPlayback', () => ({
   usePlaylistPlayback: () => ({
     seekReverse: mocks.seek,
     handleSeek: mocks.normal,
+    pendingScrub: mocks.pendingScrub,
   }),
 }));
 
@@ -73,6 +75,7 @@ const buildRuntime = (source: string): PlaylistWindowDataRuntime =>
 const setup = () => {
   mocks.seek.mockReset();
   mocks.normal.mockReset();
+  mocks.pendingScrub.mockReset();
   mocks.error.mockReset();
   const frames = new Map<number, FrameRequestCallback>();
   let next = 0;
@@ -127,6 +130,7 @@ const setup = () => {
   };
 };
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -140,6 +144,7 @@ it.each([
   async (suffix, rate) => {
     const h = setup();
     const id = 'reverse-playback-' + suffix;
+    vi.spyOn(performance, 'now').mockReturnValue(990);
     try {
       act(() => {
         mocks.handlers[id]();
@@ -149,7 +154,8 @@ it.each([
         mocks.up[id]();
       });
       expect(mocks.seek).toHaveBeenCalledTimes(1);
-      expect(mocks.seek.mock.calls[0][0]).toBeCloseTo(10 - 0.05 * rate, 6);
+      const openingInterval = rate === 6 ? 0.01 : 0.05;
+      expect(mocks.seek.mock.calls[0][0]).toBeCloseTo(10 - openingInterval * rate, 6);
       await h.finish();
       expect(mocks.seek).toHaveBeenCalledTimes(1);
     } finally {
@@ -256,3 +262,29 @@ it('unmount invalidates an active playlist seek and ignores its old completion',
   expect(mocks.seek).toHaveBeenCalledTimes(1);
   expect(mocks.error).not.toHaveBeenCalled();
 });
+
+it.each(['held', 'released', 'failed', 'replaced'] as const)(
+  'waits for the slider destination before starting a %s rewind',
+  async (outcome) => {
+    const h = setup();
+    let confirm!: (time: number | null) => void;
+    mocks.pendingScrub.mockReturnValue(new Promise(resolve => { confirm = resolve; }));
+    try {
+      act(h.press);
+      expect(mocks.seek).not.toHaveBeenCalled();
+      if (outcome === 'released') act(h.release);
+      if (outcome === 'replaced')
+        act(() => h.hook.rerender({ source: 'second' }));
+      await act(async () => { confirm(outcome === 'failed' ? null : 24.8); });
+      if (outcome === 'held') {
+        act(() => { h.tick(1000); h.tick(1050); });
+        expect(mocks.seek.mock.calls[0][0]).toBeCloseTo(24.7);
+      } else {
+        expect(() => h.tick(1050)).toThrow('missing frame');
+        expect(mocks.seek).not.toHaveBeenCalled();
+      }
+    } finally {
+      h.hook.unmount();
+    }
+  },
+);

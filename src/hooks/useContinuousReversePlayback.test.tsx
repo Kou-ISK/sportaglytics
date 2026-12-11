@@ -36,6 +36,7 @@ describe('useContinuousReversePlayback', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -66,6 +67,59 @@ describe('useContinuousReversePlayback', () => {
     expect(callbacks.size).toBe(0);
   });
 
+  it('starts 6× on the first eligible paint without a tiny duplicate seek', () => {
+    const onSeek = vi.fn();
+    const { result } = renderHook(() =>
+      useContinuousReversePlayback({
+        currentTime: 10,
+        onPause: vi.fn(),
+        onSeek,
+      }),
+    );
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+
+    act(() => result.current.startReversePlayback(6));
+    act(() => runNextFrame(1003));
+    expect(onSeek).not.toHaveBeenCalled();
+    act(() => runNextFrame(1014));
+    expect(onSeek).toHaveBeenCalledTimes(1);
+    expect(onSeek.mock.calls[0][0]).toBeCloseTo(9.916);
+  });
+
+  it('does not issue an opening 6× seek after an early release', () => {
+    const onSeek = vi.fn();
+    const { result } = renderHook(() =>
+      useContinuousReversePlayback({
+        currentTime: 10,
+        onPause: vi.fn(),
+        onSeek,
+      }),
+    );
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+
+    act(() => result.current.startReversePlayback(6));
+    act(() => runNextFrame(1003));
+    act(() => result.current.stopReversePlayback(true));
+    expect(callbacks.size).toBe(0);
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it('bounds the opening step after a delayed paint', () => {
+    const onSeek = vi.fn();
+    const { result } = renderHook(() =>
+      useContinuousReversePlayback({
+        currentTime: 10,
+        onPause: vi.fn(),
+        onSeek,
+      }),
+    );
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+
+    act(() => result.current.startReversePlayback(6));
+    act(() => runNextFrame(1200));
+    expect(onSeek.mock.calls[0][0]).toBeCloseTo(9.9);
+  });
+
   it('stops automatically at a playlist clip start', () => {
     const onSeek = vi.fn();
     const { result } = renderHook(() =>
@@ -77,9 +131,9 @@ describe('useContinuousReversePlayback', () => {
       }),
     );
 
+    vi.spyOn(performance, 'now').mockReturnValue(990);
     act(() => result.current.startReversePlayback(6));
     act(() => runNextFrame(1000));
-    act(() => runNextFrame(1050));
 
     expect(onSeek).toHaveBeenLastCalledWith(5, expect.any(AbortSignal));
     expect(callbacks.size).toBe(0);

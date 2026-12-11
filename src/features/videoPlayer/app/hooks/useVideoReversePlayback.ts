@@ -11,6 +11,7 @@ import { waitForNativePresentation } from '../../shared/nativePlayback/waitForNa
 
 type Params = Parameters<typeof useContinuousReversePlayback>[0] & {
   videoList: readonly string[];
+  readForwardFrame?: () => number | undefined;
   onNativeControls?: (playing: boolean, rate: number) => void;
 };
 type Controller = ReturnType<typeof useContinuousReversePlayback> & {
@@ -18,6 +19,7 @@ type Controller = ReturnType<typeof useContinuousReversePlayback> & {
 };
 export const useVideoReversePlayback = ({
   videoList,
+  readForwardFrame,
   onNativeControls,
   ...params
 }: Params): Controller => {
@@ -92,7 +94,7 @@ export const useVideoReversePlayback = ({
     reverse.cancelReversePlayback();
   }, [onNativeControls, reverse.cancelReversePlayback]);
   const start = useCallback(
-    (rate: ReversePlaybackRate): void => {
+    (rate: ReversePlaybackRate, fromPosition?: number): void => {
       const native = getNativePlayback();
       stopWait.current?.abort();
       unwatch.current?.();
@@ -168,25 +170,29 @@ export const useVideoReversePlayback = ({
             (native.snapshot().phase === 'active' || native.isFallingBack)
           );
         }
+        let fromTime = fromPosition;
         if (
           !fallbackGestureActive.current &&
           fallbackUsesHtml.current &&
           reverse.isReverseSettled() &&
-          videoList.length === 2 &&
+          videoList.length >= 1 &&
+          videoList.length <= 2 &&
           rate === 6
         ) {
           pauseHandoff.current?.abort();
           pauseHandoff.current = beginReversePauseHandoff();
+          fromTime ??= readForwardFrame?.();
         }
         fallbackGestureActive.current = true;
         native?.controls({ playing: false, rate: 1 });
-        reverse.startReversePlayback(rate);
+        reverse.startReversePlayback(rate, fromTime);
       }
     },
     [
       cancel,
       onNativeControls,
       params.onError,
+      readForwardFrame,
       videoList,
       reverse.cancelReversePlayback,
       reverse.startReversePlayback,

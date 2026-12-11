@@ -1,5 +1,5 @@
 import { useNotification } from '../../../../contexts/NotificationContext';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect } from 'react';
 import { useGlobalHotkeys } from '../../../../hooks/useGlobalHotkeys';
 import {
   ANNOTATION_TIME_TOLERANCE,
@@ -16,6 +16,7 @@ import { usePlaylistPlayback } from './usePlaylistPlayback';
 import { usePlaylistSaveRequest } from './usePlaylistSaveRequest';
 import { usePlaylistVideoSizing } from './usePlaylistVideoSizing';
 import type { PlaylistWindowDataRuntime } from './usePlaylistWindowDataRuntime';
+import { useReverseAfterScrub } from '../../../../hooks/useReverseAfterScrub';
 import { useContinuousReversePlayback } from '../../../../hooks/useContinuousReversePlayback';
 
 interface PlaylistWindowInteractionRuntime {
@@ -119,10 +120,24 @@ export const usePlaylistWindowInteractionRuntime = (
         ),
     });
 
-  useEffect(
-    () => cancelReversePlayback,
+  const finish = useCallback(
+    () => stopReversePlayback(true),
+    [stopReversePlayback],
+  );
+  const held = useReverseAfterScrub(
+    playback.pendingScrub,
+    startReversePlayback,
+    cancelReversePlayback,
+    finish,
+  );
+  const cancelHeldReverse = held.stopReversePlayback;
+  useLayoutEffect(
+    () => cancelHeldReverse,
     [
-      cancelReversePlayback,
+      cancelHeldReverse,
+      core.loadQueue.documentGeneration,
+      core.workspaceMode,
+      currentItemState.currentItem?.endTime,
       core.currentIndex,
       currentItemState.currentItem?.id,
       currentItemState.currentItem?.startTime,
@@ -132,14 +147,12 @@ export const usePlaylistWindowInteractionRuntime = (
     ],
   );
   useEffect(() => {
-    if (core.isPlaying) cancelReversePlayback();
-  }, [core.isPlaying, cancelReversePlayback]);
+    if (core.isPlaying) cancelHeldReverse();
+  }, [core.isPlaying, cancelHeldReverse]);
   const hotkeyBindings = usePlaylistHotkeyBindings({
     isPlaying: core.isPlaying,
     handleTogglePlay: playback.handleTogglePlay,
-    startReversePlayback,
-    stopReversePlayback: cancelReversePlayback,
-    finishReversePlayback: () => stopReversePlayback(true),
+    ...held,
     handlePrevious: playback.handlePrevious,
     handleNext: playback.handleNext,
     handleDeleteSelected: () => {
@@ -170,11 +183,11 @@ export const usePlaylistWindowInteractionRuntime = (
     playback: {
       ...playback,
       handleScrub: (time: number, final: boolean): void => {
-        if (!final) cancelReversePlayback();
+        if (!final) cancelHeldReverse();
         playback.handleScrub(time, final);
       },
       handleSeek: (event: Event, value: number | number[]): void => {
-        cancelReversePlayback();
+        cancelHeldReverse();
         playback.handleSeek(event, value);
       },
     },

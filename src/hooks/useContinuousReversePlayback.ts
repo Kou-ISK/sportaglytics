@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { HeldSeekQueue } from '../shared/media/heldSeekQueue';
 
+const SIX_X_START_MIN_SECONDS = 1 / 120;
+const SIX_X_START_MAX_SECONDS = 1 / 60;
+
 export type ReversePlaybackRate = 0.5 | 2 | 4 | 6;
 interface UseContinuousReversePlaybackParams {
   currentTime: number;
@@ -197,14 +200,35 @@ export const useContinuousReversePlayback = (
           latest.current.onError?.(error);
         },
       );
+      // At 6×, 8.3 ms of input is already 50 ms of media. Start on the
+      // first eligible paint rather than using that paint only as a baseline.
+      // Leave slower rates and the presentation/clock confirmation unchanged.
+      const startedAt = nextRate === 6 ? performance.now() : null;
       let previous: number | null = null;
       const advance = (timestamp: number): void => {
         if (!active.current || run !== generation.current) return;
-        if (previous !== null) {
+        const initialSeconds =
+          previous === null && startedAt !== null && rate.current === 6
+            ? (timestamp - startedAt) / 1000
+            : null;
+        if (
+          initialSeconds !== null &&
+          initialSeconds < SIX_X_START_MIN_SECONDS
+        ) {
+          frame.current = requestAnimationFrame(advance);
+          return;
+        }
+        const elapsed =
+          previous === null
+            ? initialSeconds === null
+              ? null
+              : Math.min(initialSeconds, SIX_X_START_MAX_SECONDS)
+            : (timestamp - previous) / 1000;
+        if (elapsed !== null) {
           target.current = calculateReversePlaybackTime(
             target.current,
             rate.current,
-            (timestamp - previous) / 1000,
+            elapsed,
             latest.current.minimumTime ?? 0,
           );
           queue.current?.request(target.current);
