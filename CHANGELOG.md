@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
-## [0.36.0]
+## [0.36.1]
+
+- Mac のタイムラインで、元映像の時間単位で表せない長さの場面を文字なしで MP4 に書き出す際に停止する問題を修正。映像と選択音声の区間を検査してから保存します。
+- 公開版 v0.35.0 からは、次項のコードウィンドウ、SCTimeline、Windows 移行の変更も含みます。
+
+## [0.36.0]（未配布）
 
 - 対応する純正コードウィンドウの編集コピーで、キー未割当のコードボタンとラベルボタンをクリックして記録できます。[コードウィンドウの設定](docs/code-window-settings.md)
 - 「ファイル」→「エクスポート」→「SCTimeline（JSON）」で、表示中のタイムラインの空行・順序・行 ID・色を保持します。[書き出す内容](docs/sctimeline-implementation.md)
