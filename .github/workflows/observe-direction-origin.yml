@@ -17,9 +17,9 @@ jobs:
           cp scripts/observe-direction-origin.mjs "$RUNNER_TEMP/observe.mjs"
           git fetch --depth=1 origin e84d0b177f74cfc86fc9ce3c5734b4cae8455277
           git checkout --detach FETCH_HEAD
-          git fetch --depth=1 origin 20d6a15bc7d8849df2472c0da81e54e8b376c314
-          git fetch --depth=1 origin 8a57e2a0c703b0553fe36576da461ff990c7f753
-          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 37f1bd2c940f6978bf2f1ecf9f674bb6f8fb77e6
+          git fetch --depth=1 origin 3c2bf0e7c9417166530cbbf981df9c06d3a81ae4
+          git fetch --depth=1 origin fca25c5aac032b66a63730595071844f46f71cad
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = cacbc8d3471bfdeb887f069575c8f780d9505ee6
           test "$(git rev-parse 'HEAD^{tree}')" = 4022bb193fe55cda93ecdb7b0f278573f3d9a401
       - uses: actions/setup-node@v4
         with:
@@ -32,20 +32,20 @@ jobs:
       - name: Compare the original and corrected direction origin on this Mac
         run: |
           set -euo pipefail
-          product=8a57e2a0c703b0553fe36576da461ff990c7f753
+          product=fca25c5aac032b66a63730595071844f46f71cad
           hook=src/features/videoPlayer/app/hooks/useFastForwardFrame.ts
           transport=src/hooks/useContinuousReversePlayback.ts
           for stage in original corrected; do
             if [[ "$stage" == corrected ]]; then
               git restore --source=HEAD -- "$hook" "$transport"
               paths=("$hook" src/features/videoPlayer/app/VideoPlayerScreen.tsx src/features/videoPlayer/app/hooks/useVideoReversePlayback.ts src/shared/media/{decodedVideoFrames,localDriftSeek,waitForVideoPresentation}.ts)
-              git diff --binary 20d6a15bc7d8849df2472c0da81e54e8b376c314 "$product" -- "${paths[@]}" > "$RUNNER_TEMP/product.patch"
+              git diff --binary 3c2bf0e7c9417166530cbbf981df9c06d3a81ae4 "$product" -- "${paths[@]}" > "$RUNNER_TEMP/product.patch"
               index="$RUNNER_TEMP/original-product.index"
               GIT_INDEX_FILE="$index" git read-tree HEAD
               GIT_INDEX_FILE="$index" git apply --cached --check "$RUNNER_TEMP/product.patch"
               GIT_INDEX_FILE="$index" git apply --cached "$RUNNER_TEMP/product.patch"
               reviewed=$(GIT_INDEX_FILE="$index" git write-tree)
-              test "$reviewed" = 6e0b763485d4a9466b9f7949fcaedbe741a76681
+              test "$reviewed" = aa06087f5f5e2c1af210f674fcca4ac4b58fdfdd
               git restore --source="$reviewed" --worktree -- "${paths[@]}"
               for file in "${paths[@]}"; do
                 test "$(git hash-object "$file")" = "$(git rev-parse "$reviewed:$file")"

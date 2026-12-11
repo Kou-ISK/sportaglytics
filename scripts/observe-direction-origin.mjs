@@ -6,7 +6,7 @@ const insert = (file, anchor, value) => {
 };
 const hook='src/features/videoPlayer/app/hooks/useFastForwardFrame.ts';
 const extra = readFileSync(hook,'utf8').includes('let settledClock')
-  ? ',settledClock,count:frame?.displayed,currentCount:decodedVideoFrames(video),interval:frame?.interval' : '';
+  ? ',settledClock,count:frame?.displayed,currentCount:decodedVideoFrames(video),interval:frame?.interval,presented:frame?.presented' : '';
 insert(hook,'    read.current = () => {',
   '      Object.assign(window,{directionOrigin:{at:performance.now(),pts:frame?.pts,age:frame && performance.now()-frame.at,eligible:current(),rate:video.playbackRate,clock:video.currentTime'+extra+'}});');
 insert('src/hooks/useContinuousReversePlayback.ts','      const rebase = rebaseAfterRelease.current;',
@@ -19,7 +19,7 @@ change('    window.reverseFrames = [];',`    window.reverseFrames = [];
     for(const name of ['seeking','seeked','pause','playing','ratechange']) v.addEventListener(name,()=>window.observations.push([name,performance.now(),v.playbackRate,v.currentTime,window.lastPresented]));`);
 change('        window.reverseStarts.push({','        window.reverseStarts.push({\n          at:performance.now(), clock:v.currentTime, origin:window.directionOrigin, input:window.directionInput,');
 change('      window.lastPresented = metadata.mediaTime;',`      window.lastPresented = metadata.mediaTime;
-      window.observations.push(['frame',performance.now(),v.playbackRate,v.currentTime,metadata.mediaTime]);`);
+      window.observations.push(['frame',performance.now(),v.playbackRate,v.currentTime,metadata.mediaTime,metadata.presentedFrames]);`);
 change('  for (const position of [0.7, 0.32]) {',`  for(let trial=0; trial<36; trial++){
     const position=trial%2 ? 0.32 : 0.7;`);
 change('    const start = await video.evaluate((v) => {',`    await new Promise(r=>setTimeout(r,[0,125,45,225][trial%4]));
