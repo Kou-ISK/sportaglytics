@@ -107,7 +107,7 @@ try {
   const timeSlider = timeline.getByTestId('timeline-time-origin');
   const bounds = await timeSlider.boundingBox();
   assert(bounds);
-  for (const position of [0.7, 0.32]) {
+  const seekFromRuler = async (position) => {
     // The draggable playhead overlaps the ruler. Use the actual pointer target
     // and verify the decoded destination across the two application windows.
     await timeline.mouse.click(
@@ -123,6 +123,44 @@ try {
         Math.abs(window.lastPresented - target) < 0.3
       );
     }, duration * position);
+  };
+  for (const position of [0.78, 0.46]) {
+    await seekFromRuler(position);
+    const before = await main.evaluate(() => {
+      window.reverseFrames.length = 0;
+      return window.lastPresented;
+    });
+    await timeline.evaluate(() => document.activeElement?.blur());
+    await timeline.keyboard.down(primaryModifier);
+    try {
+      await timeline.keyboard.down('ArrowLeft');
+      await main.waitForFunction(
+        (from) => window.reverseFrames.some((pts) => pts < from - 0.04),
+        before,
+        { timeout: 4500 },
+      );
+      const first = await main.evaluate(
+        (from) => window.reverseFrames.find((pts) => pts < from - 0.04),
+        before,
+      );
+      assert(
+        first >= before - 0.65,
+        'rewind starts at the displayed ruler position',
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowLeft');
+      await timeline.keyboard.up(primaryModifier);
+    }
+    await main.waitForFunction(() => {
+      const v = document.querySelector('#video_0 video');
+      return v.paused && !v.seeking;
+    });
+  }
+  console.log(
+    'Timeline: immediate reverse from two displayed ruler seeks passed',
+  );
+  for (const position of [0.7, 0.32]) {
+    await seekFromRuler(position);
     await timeline.evaluate(() => document.activeElement?.blur());
     if (await video.evaluate((v) => v.paused))
       await timeline.keyboard.press('Space');

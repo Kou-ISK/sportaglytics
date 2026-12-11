@@ -321,6 +321,10 @@ export const usePlaylistPlayback = (params: UsePlaylistPlaybackParams) => {
       }
     }
   };
+  const pendingScrub = useCallback(
+    () => scrub.current?.waitForDestination(),
+    [],
+  );
   return {
     mediaTimeline: {
       ...mediaTimeline,
@@ -336,7 +340,7 @@ export const usePlaylistPlayback = (params: UsePlaylistPlaybackParams) => {
     handleScrub,
     scrubbing,
     seekReverse,
-    pendingScrub: () => scrub.current?.completion,
+    pendingScrub,
     cancelReverseSeek,
     handlePlayItem: (id?: string): void => {
       if (params.currentItem?.slide && id === params.currentItem.id) seekSlide(0);

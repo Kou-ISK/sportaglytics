@@ -94,7 +94,7 @@ export const useVideoReversePlayback = ({
     reverse.cancelReversePlayback();
   }, [onNativeControls, reverse.cancelReversePlayback]);
   const start = useCallback(
-    (rate: ReversePlaybackRate): void => {
+    (rate: ReversePlaybackRate, fromPosition?: number): void => {
       const native = getNativePlayback();
       stopWait.current?.abort();
       unwatch.current?.();
@@ -170,7 +170,7 @@ export const useVideoReversePlayback = ({
             (native.snapshot().phase === 'active' || native.isFallingBack)
           );
         }
-        let fromTime: number | undefined;
+        let fromTime = fromPosition;
         if (
           !fallbackGestureActive.current &&
           fallbackUsesHtml.current &&
@@ -181,7 +181,7 @@ export const useVideoReversePlayback = ({
         ) {
           pauseHandoff.current?.abort();
           pauseHandoff.current = beginReversePauseHandoff();
-          fromTime = readForwardFrame?.();
+          fromTime ??= readForwardFrame?.();
         }
         fallbackGestureActive.current = true;
         native?.controls({ playing: false, rate: 1 });

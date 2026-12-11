@@ -1,5 +1,5 @@
 import { useNotification } from '../../../../contexts/NotificationContext';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect } from 'react';
 import { useGlobalHotkeys } from '../../../../hooks/useGlobalHotkeys';
 import {
   ANNOTATION_TIME_TOLERANCE,
@@ -16,6 +16,7 @@ import { usePlaylistPlayback } from './usePlaylistPlayback';
 import { usePlaylistSaveRequest } from './usePlaylistSaveRequest';
 import { usePlaylistVideoSizing } from './usePlaylistVideoSizing';
 import type { PlaylistWindowDataRuntime } from './usePlaylistWindowDataRuntime';
+import { useReverseAfterScrub } from '../../../../hooks/useReverseAfterScrub';
 import { useContinuousReversePlayback } from '../../../../hooks/useContinuousReversePlayback';
 
 interface PlaylistWindowInteractionRuntime {
@@ -119,13 +120,17 @@ export const usePlaylistWindowInteractionRuntime = (
         ),
     });
 
-  // A displayed slider frame may still be awaiting its final paint fence.
-  // Start from its confirmed destination only while this key and item own it.
-  const reverseRequest = useRef(0);
-  const cancelHeldReverse = useCallback(() => {
-    reverseRequest.current++;
-    cancelReversePlayback();
-  }, [cancelReversePlayback]);
+  const finish = useCallback(
+    () => stopReversePlayback(true),
+    [stopReversePlayback],
+  );
+  const held = useReverseAfterScrub(
+    playback.pendingScrub,
+    startReversePlayback,
+    cancelReversePlayback,
+    finish,
+  );
+  const cancelHeldReverse = held.stopReversePlayback;
   useLayoutEffect(
     () => cancelHeldReverse,
     [
@@ -147,23 +152,7 @@ export const usePlaylistWindowInteractionRuntime = (
   const hotkeyBindings = usePlaylistHotkeyBindings({
     isPlaying: core.isPlaying,
     handleTogglePlay: playback.handleTogglePlay,
-    startReversePlayback: (rate) => {
-      const request = ++reverseRequest.current;
-      const pending = playback.pendingScrub();
-      if (!pending) {
-        startReversePlayback(rate);
-        return;
-      }
-      void pending.then((position) => {
-        if (position !== null && request === reverseRequest.current)
-          startReversePlayback(rate, position);
-      });
-    },
-    stopReversePlayback: cancelHeldReverse,
-    finishReversePlayback: () => {
-      reverseRequest.current++;
-      stopReversePlayback(true);
-    },
+    ...held,
     handlePrevious: playback.handlePrevious,
     handleNext: playback.handleNext,
     handleDeleteSelected: () => {

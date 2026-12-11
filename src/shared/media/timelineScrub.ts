@@ -9,7 +9,8 @@ export class TimelineScrub {
   private lastTime = 0;
   private ended = false;
   private resolveCompletion!: (position: number | null) => void;
-  readonly completion = new Promise<number | null>((resolve) => {
+  private revision = 0;
+  private readonly completion = new Promise<number | null>((resolve) => {
     this.resolveCompletion = resolve;
   });
 
@@ -25,10 +26,18 @@ export class TimelineScrub {
   ) {}
 
   request(time: number, final: boolean): void {
+    if (!final || time !== this.lastTime) this.revision++;
     this.pending = { time, final };
     this.lastTime = time;
     this.ended = final;
     if (!this.running) void this.run();
+  }
+
+  waitForDestination(): Promise<number | null> {
+    const revision = this.revision;
+    return this.completion.then((time) =>
+      revision === this.revision ? time : null,
+    );
   }
 
   finishPreview(): void {
@@ -42,8 +51,9 @@ export class TimelineScrub {
   }
 
   private complete(failed: boolean): void {
-    this.finish(failed);
+    // Cleanup may cancel this scrub while releasing its presentation owner.
     this.resolveCompletion(failed ? null : this.lastTime);
+    this.finish(failed);
   }
 
   private async run(): Promise<void> {
