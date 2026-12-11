@@ -2,6 +2,8 @@ name: Verify native Code Window discovery on a disposable Mac
 on:
   push:
     branches: [test/finder-working-document-discovery]
+    paths:
+      - scripts/macos/probe-finder-individual-document.swift
 permissions:
   contents: read
 jobs:

@@ -1,0 +1,19 @@
+name: Check explicit Finder Open With on a disposable Mac
+on:
+  push:
+    branches: [test/finder-working-document-discovery]
+    paths:
+      - scripts/macos/probe-finder-open-with.swift
+      - .github/workflows/finder-other-menu.yml
+permissions:
+  contents: read
+jobs:
+  explicit:
+    runs-on: macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the real temporary Finder chooser and inspect delivered document events
+        run: python3 scripts/macos/probe-native-code-window-handler.py
