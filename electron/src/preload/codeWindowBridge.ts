@@ -20,8 +20,15 @@ export const createCodeWindowBridge = (
       },
       loadFile: async (
         filePath?: string,
+        activeWorkingPath?: string,
       ): Promise<{ codeWindow: unknown; filePath: string } | null> => {
-        return await ipcRenderer.invoke('code-window:load-file', filePath);
+        return activeWorkingPath
+          ? ipcRenderer.invoke(
+              'code-window:load-file',
+              filePath,
+              activeWorkingPath,
+            )
+          : ipcRenderer.invoke('code-window:load-file', filePath);
       },
       onExternalOpen: (callback: (filePath: string) => void) => {
         const wrapped = (_: unknown, path: string) => callback(path);

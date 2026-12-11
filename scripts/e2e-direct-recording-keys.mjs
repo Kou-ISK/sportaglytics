@@ -1,4 +1,5 @@
 import { verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
+import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -104,7 +105,7 @@ export async function verifyDirectRecordingKeys({
     'Edited anchor Scrum',
     ['Set Piece', 'Edited anchor Feed'],
   );
-  const native = join(root, 'Direct.stcw');
+  const native = await workingDocument(desktop, originalPath);
   const page = await openFile(originalPath, native);
   const imported = await read(native);
   assert.equal(imported.layout.buttons.length, 6);
@@ -230,5 +231,5 @@ export async function verifyDirectRecordingKeys({
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
-  return verifyUnassignedNativeClicks({root, openFile, record, readTimeline});
+  return verifyUnassignedNativeClicks({desktop,root, openFile, record, readTimeline});
 }

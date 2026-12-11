@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import * as fs from 'node:fs/promises';
 import { extname } from 'node:path';
-import { writeTextFileAtomically } from './atomicTextFile';
+import { saveCodeWindowRevision } from '../sportscodeWindow/workingRevision';
 import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 import { importSportscodeDraft } from '../sportscodeWindow/importDraft';
@@ -11,8 +11,7 @@ interface RegisterCodeWindowHandlersOptions {
 }
 
 let isRegistered = false;
-let pendingCodeWindowExternalOpen: string | null = null;
-let pendingNativeOpen: { filePath: string; ownerId: number } | null = null;
+const pendingDocuments = new WeakMap<BrowserWindow, {path:string; announced:boolean}>();
 
 const isNativeCodeWindowPath = (filePath: string): boolean =>
   extname(filePath).toLowerCase() === '.cwcode2sc';
@@ -21,15 +20,8 @@ export const setPendingCodeWindowExternalOpen = (
   filePath: string | null,
   owner: BrowserWindow,
 ): void => {
-  pendingCodeWindowExternalOpen = filePath;
-  pendingNativeOpen =
-    filePath && isNativeCodeWindowPath(filePath)
-      ? { filePath, ownerId: owner.id }
-      : null;
-};
-
-export const getPendingCodeWindowExternalOpen = (): string | null => {
-  return pendingCodeWindowExternalOpen;
+  if (filePath) pendingDocuments.set(owner, {path:filePath, announced:true});
+  else pendingDocuments.delete(owner);
 };
 
 const isCodeWindowPath = (filePath: string): boolean =>
@@ -84,7 +76,10 @@ export const registerCodeWindowHandlers = ({
         if (!targetPath || !isCodeWindowPath(targetPath)) return null;
 
         const content = JSON.stringify(codeWindow, null, 2);
-        await writeTextFileAtomically(targetPath, content);
+        if (!(await saveCodeWindowRevision(senderWindow,targetPath,content))) {
+          await dialog.showMessageBox(senderWindow, {type:'warning', message:'他のウィンドウで作業文書が変更されました。', detail:'現在の編集を残すには別名保存してください。最新版は純正文書から開き直せます。'});
+          return null;
+        }
         return targetPath;
       } catch (error) {
         console.error('Failed to save code window file:', error);
@@ -93,7 +88,7 @@ export const registerCodeWindowHandlers = ({
     },
   );
 
-  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown) => {
+  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown, activeWorkingPath?: unknown) => {
     const senderWindow = getValidatedEventSenderWindow(event);
     if (!senderWindow) {
       throw new Error('Invalid code window load sender');
@@ -128,15 +123,9 @@ export const registerCodeWindowHandlers = ({
       if (isNativeCodeWindowPath(targetPath)) {
         // A raw renderer-supplied path is not a file selection. Only accept
         // the exact one-time document delivered to this window by the OS.
-        if (
-          pendingNativeOpen?.ownerId !== senderWindow.id ||
-          pendingNativeOpen.filePath !== targetPath
-        )
-          return null;
-        pendingNativeOpen = null;
-        if (pendingCodeWindowExternalOpen === targetPath)
-          pendingCodeWindowExternalOpen = null;
-        return await importSportscodeDraft(senderWindow, targetPath);
+        if (pendingDocuments.get(senderWindow)?.path !== targetPath) return null;
+        pendingDocuments.delete(senderWindow);
+        return await importSportscodeDraft(senderWindow, targetPath, toOptionalString(activeWorkingPath));
       }
 
       if (!isCodeWindowPath(targetPath)) return null;
@@ -152,9 +141,8 @@ export const registerCodeWindowHandlers = ({
   ipcMain.handle('code-window:peek-external-open', async (event) => {
     const senderWindow = getValidatedEventSenderWindow(event);
     if (!senderWindow) throw new Error('Invalid code window peek sender');
-    if (pendingNativeOpen && pendingNativeOpen.ownerId !== senderWindow.id)
-      return null;
-    return pendingCodeWindowExternalOpen;
+    const pending = pendingDocuments.get(senderWindow);
+    return pending?.announced ? pending.path : null;
   });
 
   ipcMain.handle(
@@ -162,20 +150,13 @@ export const registerCodeWindowHandlers = ({
     async (event, expectedPath?: unknown) => {
       const senderWindow = getValidatedEventSenderWindow(event);
       if (!senderWindow) throw new Error('Invalid code window consume sender');
-      if (pendingNativeOpen && pendingNativeOpen.ownerId !== senderWindow.id)
-        return null;
-
-      if (!pendingCodeWindowExternalOpen) return null;
-      const normalizedExpectedPath = toOptionalString(expectedPath);
-      if (
-        normalizedExpectedPath &&
-        pendingCodeWindowExternalOpen !== normalizedExpectedPath
-      ) {
-        return null;
-      }
-      const nextPath = pendingCodeWindowExternalOpen;
-      pendingCodeWindowExternalOpen = null;
-      return nextPath;
+      const pending = pendingDocuments.get(senderWindow);
+      if (!pending?.announced) return null;
+      const expected = toOptionalString(expectedPath);
+      if (expected && pending.path !== expected) return null;
+      if (isNativeCodeWindowPath(pending.path)) pending.announced = false;
+      else pendingDocuments.delete(senderWindow);
+      return pending.path;
     },
   );
 };

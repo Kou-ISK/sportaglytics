@@ -1,110 +1,96 @@
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { importSportscodeDraft } from './importDraft';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
+  userData: vi.fn(),
   message: vi.fn(),
-  save: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  dialog: { showMessageBox: mocks.message, showSaveDialog: mocks.save },
+  app: { getPath: mocks.userData },
+  dialog: { showMessageBox: mocks.message },
 }));
 vi.mock('./readInspection', () => ({ readNativeDraft: mocks.read }));
 vi.mock('./workerPath', () => ({
   getInspectionWorkerPath: () => '/worker.js',
 }));
-
-let home: string;
-let source: string;
-let target: string;
-const draft = { version: 4, layout: { name: 'Synthetic import' } };
 const parent = { isDestroyed: () => false } as Electron.BrowserWindow;
-
+let home: string, source: string;
+const draft = { version: 4, layout: { name: 'Synthetic' } };
 beforeEach(async () => {
   vi.resetAllMocks();
-  home = await fs.mkdtemp(join(tmpdir(), 'stg-import-draft-'));
+  home = await fs.mkdtemp(join(tmpdir(), 'native-working-'));
   source = join(home, 'Original.CWcode2SC');
-  target = join(home, 'Editable.stcw');
   await fs.writeFile(source, 'original');
-  mocks.read.mockResolvedValue(draft);
-  mocks.message.mockResolvedValue({ response: 1 });
-  mocks.save.mockResolvedValue({ filePath: target });
+  mocks.userData.mockReturnValue(join(home, 'Profile'));
+  mocks.read.mockImplementation(async (path: string) => ({
+    result: draft,
+    digest: createHash('sha256')
+      .update(await fs.readFile(path))
+      .digest('hex'),
+  }));
 });
-
 afterEach(async () => {
-  expect(await fs.readFile(source, 'utf8')).toBe('original');
-  expect(
-    (await fs.readdir(home)).some((name) => name.endsWith('.writing')),
-  ).toBe(false);
   await fs.rm(home, { recursive: true, force: true });
 });
 
-it('only opens a fresh, fully saved editing copy after confirmation', async () => {
-  expect(await importSportscodeDraft(parent, source)).toEqual({
-    codeWindow: draft,
-    filePath: target,
-  });
-  expect(mocks.read).toHaveBeenCalledWith(source, '/worker.js', 'Original');
-  expect(mocks.message.mock.calls[0][1].defaultId).toBe(0);
-  expect(JSON.parse(await fs.readFile(target, 'utf8'))).toEqual(draft);
-});
-
-it('cancels before save without touching the original or creating a copy', async () => {
-  mocks.message.mockResolvedValueOnce({ response: 0 });
-  expect(await importSportscodeDraft(parent, source)).toBeNull();
-  expect(mocks.save).not.toHaveBeenCalled();
-  expect(await fs.readdir(home)).toEqual(['Original.CWcode2SC']);
-});
-
-it('cancels at Save As without creating a copy', async () => {
-  mocks.save.mockResolvedValueOnce({ canceled: true, filePath: target });
-  expect(await importSportscodeDraft(parent, source)).toBeNull();
-  expect(await fs.readdir(home)).toEqual(['Original.CWcode2SC']);
-});
-
-it('does not reuse an existing result or let an alias replace the original', async () => {
-  await fs.link(source, target);
-  expect(await importSportscodeDraft(parent, source)).toBeNull();
-  expect(await fs.readFile(target, 'utf8')).toBe('original');
-  expect(mocks.message.mock.lastCall?.[1].detail).toContain('すでにあります');
-});
-
-it('cannot save with the source extension even if the chooser returns it', async () => {
-  mocks.save.mockResolvedValueOnce({ filePath: source });
-  expect(await importSportscodeDraft(parent, source)).toBeNull();
-  expect(await fs.readdir(home)).toEqual(['Original.CWcode2SC']);
-});
-
-it('does not show the original payload or error path on failed decoding', async () => {
-  mocks.read.mockRejectedValueOnce(new Error('private script and pathname'));
-  expect(await importSportscodeDraft(parent, source)).toBeNull();
-  expect(mocks.save).not.toHaveBeenCalled();
-  expect(JSON.stringify(mocks.message.mock.calls)).not.toContain(
-    'private script and pathname',
-  );
-});
-
-it('publishes exactly one full copy when two requests choose the same new filename', async () => {
-  const results = await Promise.all([
+it('reopens saved work from its original, including a second simultaneous open', async () => {
+  const [first, second] = await Promise.all([
     importSportscodeDraft(parent, source),
     importSportscodeDraft(parent, source),
   ]);
-  expect(results.filter(Boolean)).toHaveLength(1);
-  expect(JSON.parse(await fs.readFile(target, 'utf8'))).toEqual(draft);
+  expect(first?.codeWindow).toEqual(draft);
+  expect(second).toEqual(first);
+  const edited = { ...draft, layout: { name: 'Saved edit' } };
+  await fs.writeFile(first!.filePath, JSON.stringify(edited));
+  expect((await importSportscodeDraft(parent, source))?.codeWindow).toEqual(
+    edited,
+  );
+  expect(await fs.readdir(home)).toEqual(['Original.CWcode2SC', 'Profile']);
+  expect(await fs.readFile(source, 'utf8')).toBe('original');
+  expect(mocks.message).not.toHaveBeenCalled();
 });
 
-it('returns the same JSON shape on first open as on reopen', async () => {
-  mocks.read.mockResolvedValueOnce({
-    version: 4,
-    layout: { ...draft.layout, optional: undefined },
-  });
-  const result = await importSportscodeDraft(parent, source);
-  expect(result?.codeWindow).toEqual(draft);
-  expect(result?.codeWindow.layout).not.toHaveProperty('optional');
-  expect(result?.codeWindow).toEqual(
-    JSON.parse(await fs.readFile(target, 'utf8')),
+it('isolates distinct paths and revisions and preserves older saved work', async () => {
+  const first = await importSportscodeDraft(parent, source);
+  const other = join(home, 'sub', 'Original.CWcode2SC');
+  await fs.mkdir(join(home, 'sub'));
+  await fs.copyFile(source, other);
+  expect((await importSportscodeDraft(parent, other))?.filePath).not.toBe(
+    first!.filePath,
   );
+  await fs.writeFile(source, 'updated original');
+  expect((await importSportscodeDraft(parent, source))?.filePath).not.toBe(
+    first!.filePath,
+  );
+  expect(JSON.parse(await fs.readFile(first!.filePath, 'utf8'))).toEqual(draft);
+});
+
+it('preserves damaged work and reports an error without leaking contents', async () => {
+  const first = await importSportscodeDraft(parent, source);
+  await fs.writeFile(first!.filePath, 'incomplete');
+  expect(await importSportscodeDraft(parent, source)).toBeNull();
+  expect(await fs.readFile(first!.filePath, 'utf8')).toBe('incomplete');
+  mocks.read.mockRejectedValueOnce(new Error('private path'));
+  expect(await importSportscodeDraft(parent, source)).toBeNull();
+  expect(JSON.stringify(mocks.message.mock.calls)).not.toContain(
+    'private path',
+  );
+  expect(await fs.readFile(source, 'utf8')).toBe('original');
+});
+
+it('rejects a stale save from the other package window and retains the newer edit', async () => {
+  const { saveCodeWindowRevision } = await import('./workingRevision');
+  const second = { isDestroyed: () => false } as Electron.BrowserWindow;
+  const first = await importSportscodeDraft(parent, source);
+  await importSportscodeDraft(second, source);
+  const file = first!.filePath;
+  expect(await saveCodeWindowRevision(parent, file, '{"edit":1}')).toBe(true);
+  await importSportscodeDraft(second, source, file); // duplicate OS delivery, editor still holds its earlier view
+  expect(await saveCodeWindowRevision(second, file, '{"stale":2}')).toBe(false);
+  expect(await fs.readFile(file, 'utf8')).toBe('{"edit":1}');
 });
