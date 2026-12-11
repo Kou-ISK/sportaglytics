@@ -12,5 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check synthetic native document type, handler, and existing GUI access
+      - name: Double-click an individually assigned synthetic file in Finder
+        env:
+          PROBE_INDIVIDUAL_FILE: "1"
         run: python3 scripts/macos/probe-native-code-window-handler.py

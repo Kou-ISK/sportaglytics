@@ -59,6 +59,12 @@ app.run()
             "CFBundleDocumentTypes": native,
         }, file)
     baseline = subprocess.run(["swift", "scripts/macos/check-native-code-window-handler.swift", "probe", source, bundle])
+    if os.environ.get("PROBE_INDIVIDUAL_FILE") == "1":
+        (root / "Second.CWcode2SC").write_bytes(document)
+        subprocess.run(["swift", "scripts/macos/probe-finder-individual-document.swift", source, bundle], check=True)
+        # This experiment measures one individually selected file and never
+        # qualifies release. The separate full gate still requires listing.
+        raise SystemExit(0)
     subprocess.run(["swift", "scripts/macos/probe-finder-open-with.swift", source, bundle], check=True)
     first = (root / "delivered.tsv").read_text().splitlines()
     assert len(first) == 1 and first[0].split("\t")[1] == source.name
