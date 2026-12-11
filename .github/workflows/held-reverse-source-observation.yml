@@ -1,4 +1,4 @@
-name: Observe held reverse in the fixed 0.37.1 source
+name: Compare old and corrected ruler seeks on one Mac
 on:
   push:
     branches: [test/0371-held-reverse-source]
@@ -37,26 +37,41 @@ jobs:
         run: |
           pnpm run llama:prepare:mac > "$RUNNER_TEMP/runtime.log" 2>&1
           node scripts/prepare-test-model.mjs > "$RUNNER_TEMP/model.log" 2>&1
-          node "$RUNNER_TEMP/observe.mjs"
-          git diff --exit-code -- . ':(exclude)scripts/e2e-held-reverse.mjs' ':(exclude)src/shared/media/waitForVideoPresentation.ts'
-          RELEASE_CAPTURE_INPUTS=create pnpm run e2e:prepare > "$RUNNER_TEMP/build.log" 2>&1
-      - name: Exercise the preceding scenario, default fixture and long GOP
+      - name: Compare both pinned sources on the same media tools and runner
         env:
           RELEASE_VERSION: 0.37.1
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
           RELEASE_CAPTURE_INPUTS: create
         run: |
-          node scripts/e2e-multi-clip-playback.mjs > "$RUNNER_TEMP/predecessor.log" 2>&1
-          result=0
-          for mode in default long-gop; do
-            args=()
-            if [[ "$mode" == long-gop ]]; then args=(--long-gop); fi
-            if node scripts/e2e-held-reverse.mjs "${args[@]}" > "$RUNNER_TEMP/$mode.log" 2>&1; then
-              echo "PASS $mode"
-            else
-              echo "FAIL $mode"
-              result=1
+          git fetch --depth=1 origin 764bf9d029a369da61838bb2aafc29977e66a0c5
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 6ff811784c114fd908ee9d36f0b736ae842d953a
+          git diff --exit-code HEAD FETCH_HEAD -- pnpm-lock.yaml package.json native
+          for version in old corrected; do
+            if [[ "$version" == corrected ]]; then
+              git show HEAD:scripts/e2e-held-reverse.mjs > scripts/e2e-held-reverse.mjs
+              git diff --exit-code
+              git checkout --detach 764bf9d029a369da61838bb2aafc29977e66a0c5
             fi
-            grep -E '^(DIAG |Timeline: |Playlist: )' "$RUNNER_TEMP/$mode.log" || true
+            pnpm run e2e:prepare > "$RUNNER_TEMP/$version-build.log" 2>&1
+            node "$RUNNER_TEMP/observe.mjs"
+            test "$(git diff --name-only)" = scripts/e2e-held-reverse.mjs
+            node scripts/e2e-multi-clip-playback.mjs > "$RUNNER_TEMP/$version-predecessor.log" 2>&1
+            if node scripts/e2e-held-reverse.mjs > "$RUNNER_TEMP/$version.log" 2>&1; then
+              result=pass
+            else
+              result=fail
+            fi
+            echo "PAIR $version $result $(git rev-parse HEAD)"
+            grep -E '^(DIAG |Timeline: |Playlist: )' "$RUNNER_TEMP/$version.log" || true
+            if [[ "$version" == old ]]; then
+              if [[ "$result" == fail ]]; then
+                grep -q '16.560000000000002' "$RUNNER_TEMP/old.log"
+                grep -q '"reverseImages":\[\]' "$RUNNER_TEMP/old.log"
+                grep -q '"slider":28.080000000000002' "$RUNNER_TEMP/old.log"
+              fi
+            else
+              test "$result" = pass
+              node scripts/e2e-held-reverse.mjs --long-gop > "$RUNNER_TEMP/long-gop.log" 2>&1
+              grep -E '^(Timeline: |Playlist: )' "$RUNNER_TEMP/long-gop.log"
+            fi
           done
-          exit "$result"
