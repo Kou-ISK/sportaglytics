@@ -38,17 +38,20 @@ export function useFastForwardFrame(
       video.currentSrc === source &&
       !getNativePlayback() &&
       !getRangePlaybackClock(video);
-    const current = (): boolean => ownsSource() && !video.paused;
     const invalidate = (): void => {
       settledClock = false;
       frame = undefined;
       if (id !== undefined) video.cancelVideoFrameCallback(id);
       id = undefined;
     };
+    // Chromium can present a completed internal seek while the player is
+    // still paused, before the following playing event.
+    const canObserve = (): boolean =>
+      ownsSource() && (!video.paused || settledClock);
     const watch = (): void => {
       if (
         id !== undefined ||
-        !current() ||
+        !canObserve() ||
         (video.playbackRate !== 6 && video.playbackRate !== 1)
       )
         return;
@@ -56,7 +59,7 @@ export function useFastForwardFrame(
         (at, { mediaTime, presentedFrames }) => {
           if (id !== request) return;
           id = undefined;
-          if (!current()) return;
+          if (!canObserve()) return;
           // Keep tracking the displayed image when key release restores 1x.
           if (Number.isFinite(mediaTime)) {
             // These are source timestamps. The two most recent presented
@@ -75,7 +78,7 @@ export function useFastForwardFrame(
               displayed: decodedVideoFrames(video),
             };
           }
-          watch();
+          if (!video.paused) watch();
         },
       );
       id = request;

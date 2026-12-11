@@ -229,3 +229,22 @@ it('starts behind the last 6x image if 1x has not yet presented a frame', () => 
   quality.totalVideoFrames++;
   expect(hook.result.current()).toBeUndefined();
 });
+
+it('observes the settled seek image presented between seeked and playing', () => {
+  const { video, hook, draw } = fixture();
+  Object.defineProperty(video, 'readyState', {
+    value: HTMLMediaElement.HAVE_CURRENT_DATA,
+  });
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('seeking'));
+  Object.defineProperty(video, 'paused', { value: true });
+  video.dispatchEvent(new Event('pause'));
+  video.currentTime = 14.279508;
+  video.dispatchEvent(new Event('seeked'));
+  draw(14.166667, 118);
+  Object.defineProperty(video, 'paused', { value: false });
+  video.dispatchEvent(new Event('playing'));
+  expect(hook.result.current()).toBe(14.166667);
+  video.dispatchEvent(new Event('seeking'));
+  expect(hook.result.current()).toBeUndefined();
+});
