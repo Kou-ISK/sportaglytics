@@ -242,7 +242,7 @@ try {
       '無効',
     ]);
     assert.equal(
-      await settings.getByText(/録画には適用されません/).isVisible(),
+      await settings.getByText(/原本から読み取った設定/).isVisible(),
       true,
     );
     assert.equal(

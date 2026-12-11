@@ -1,4 +1,4 @@
-import { nativeRecordingIssue } from './nativeRecordingButton';
+import { nativeRecordingIssue, nativeRecordingTiming } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
 import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScript/resolveNames';
 import type {
@@ -93,7 +93,7 @@ export const resolveScriptedLayout = (
     let button = sourceButton;
     if (direct.has(button.id) && button.nativeOrigin) {
       button = button.nativeOrigin.role === 'code'
-        ? { ...button, type: 'action' }
+        ? { ...button, type: 'action', ...nativeRecordingTiming(button.nativeOrigin.sourceTiming) }
         : { ...button, type: 'label', name: button.nativeOrigin.secondaryName!, labelValue: button.name };
     }
     if (button.type === 'native') {
