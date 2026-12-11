@@ -59,10 +59,10 @@ export function useFastForwardFrame(
           if (!current()) return;
           // Keep tracking the displayed image when key release restores 1x.
           if (Number.isFinite(mediaTime)) {
-            // mediaTime is measured in source seconds across a rate change.
+            // These are source timestamps. The two most recent presented
+            // images may both precede a 6x-to-1x handoff.
             const interval =
               frame &&
-              video.playbackRate === 1 &&
               presentedFrames === frame.presented + 1 &&
               mediaTime > frame.pts
                 ? mediaTime - frame.pts
@@ -105,8 +105,8 @@ export function useFastForwardFrame(
       if (frame.displayed && displayed === frame.displayed) return frame.pts;
 
       // Chromium can count the next image before the frame callback sees it.
-      // During uninterrupted 1x playback the last presented PTS is still a
-      // bounded reverse origin while both clocks are inside one observed frame.
+      // At 1x, use the last presented PTS only within the observed interval
+      // on both clocks, including while waiting for the first 1x image.
       if (
         frame.displayed &&
         displayed === frame.displayed + 1 &&

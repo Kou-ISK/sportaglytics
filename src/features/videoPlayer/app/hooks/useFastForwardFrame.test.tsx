@@ -209,3 +209,23 @@ it('keeps the first normal-speed image after 6x when the next image has only bee
   video.currentTime = 14.980352;
   expect(hook.result.current()).toBe(14.833333);
 });
+
+it('starts behind the last 6x image if 1x has not yet presented a frame', () => {
+  const { video, hook, clock, draw } = fixture();
+  const quality = { totalVideoFrames: 12558, droppedVideoFrames: 0 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(28.333333, 91);
+  clock.mockReturnValue(1020.6);
+  quality.totalVideoFrames++;
+  draw(28.5, 92);
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('ratechange'));
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1130.1);
+  video.currentTime = 28.621312;
+  expect(hook.result.current()).toBe(28.5);
+  quality.totalVideoFrames++;
+  expect(hook.result.current()).toBeUndefined();
+});
