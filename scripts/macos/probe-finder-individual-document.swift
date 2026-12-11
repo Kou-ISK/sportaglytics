@@ -3,6 +3,7 @@ import ApplicationServices
 import CoreServices
 import Foundation
 import CryptoKit
+import Vision
 
 // Only configure the one synthetic file on an ephemeral hosted runner.
 // Finder's All Applications chooser and its recommended list are separate tests.
@@ -122,6 +123,48 @@ func codeWindow(_ app: AXUIElement) -> AXUIElement? {
     let found = windows.filter { viewEvidence($0).matches }
     return found.count == 1 ? found[0] : nil
 }
+// On some hosted images Chromium exposes only the native window frame to
+// accessibility clients. Read pixels from this one app window on the runner.
+func visibleNativeDocument(_ app: AXUIElement, _ pid:pid_t) -> AXUIElement? {
+    guard CGPreflightScreenCaptureAccess(),
+          let info=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else { return nil }
+    let windows = get(app,kAXWindowsAttribute) as? [AXUIElement] ?? []
+    for window in windows {
+        guard let p=get(window,kAXPositionAttribute),let z=get(window,kAXSizeAttribute),
+              CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(z)==AXValueGetTypeID() else { continue }
+        var origin=CGPoint.zero, size=CGSize.zero
+        guard AXValueGetValue(p as! AXValue,.cgPoint,&origin),AXValueGetValue(z as! AXValue,.cgSize,&size) else { continue }
+        let number=info.compactMap { row -> Int? in
+            guard (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value==pid,
+                  (row[kCGWindowLayer as String] as? Int)==0,
+                  let bounds=row[kCGWindowBounds as String] as? [String:CGFloat],
+                  abs((bounds["X"] ?? -50000)-origin.x)<3,abs((bounds["Y"] ?? -50000)-origin.y)<3,
+                  abs((bounds["Width"] ?? -50000)-size.width)<3,abs((bounds["Height"] ?? -50000)-size.height)<3 else { return nil }
+            return row[kCGWindowNumber as String] as? Int
+        }
+        guard number.count==1 else { continue }
+        let png=URL(fileURLWithPath:temp).appendingPathComponent("product-window-"+UUID().uuidString+".png")
+        defer { try? FileManager.default.removeItem(at:png) }
+        let shot=Process()
+        shot.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+        shot.arguments=["-x","-o","-l"+String(number[0]),png.path]
+        guard (try? shot.run()) != nil else { continue }
+        shot.waitUntilExit()
+        guard shot.terminationStatus==0 else { continue }
+        let request=VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages=["ja-JP","en-US"]
+        guard (try? VNImageRequestHandler(url:png).perform([request])) != nil else { continue }
+        let lines=(request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+        let sourceName=lines.contains { $0.contains("same name") }
+        let banner=lines.contains { $0.contains("sportscode") }
+        let file=lines.contains { $0.contains("sample") }
+        let coding=lines.contains { $0.contains("ラベル") || $0.contains("コードウィンドウ") || $0.contains("コードパネル") }
+        print("Local product pixels: fixture button",sourceName,"Sportscode banner",banner,"document name",file,"Code Window controls",coding)
+        if sourceName && (banner || coding) { return window }
+    }
+    return nil
+}
 var receiverPID:pid_t?
 if product {
     guard NSRunningApplication.runningApplications(withBundleIdentifier:expectedBundleID).isEmpty,
@@ -161,7 +204,9 @@ for expected in 1...2 {
         for key in ["AXManualAccessibility","AXEnhancedUserInterface"] {
             _ = AXUIElementSetAttributeValue(target,key as CFString,kCFBooleanTrue)
         }
-        guard let coding = until(15,{codeWindow(target)}), savedWorkingDocument(),
+        guard until(15,{ savedWorkingDocument() ? true : nil }) == true else { stop("product working file for this exact original") }
+        let codingWindow = until(5,{codeWindow(target)}) ?? visibleNativeDocument(target,running.processIdentifier)
+        guard let coding = codingWindow, savedWorkingDocument(),
               receiverPID == nil || receiverPID == running.processIdentifier,
               handler(other) == initial, try Data(contentsOf:url) == bytes, try Data(contentsOf:other) == bytes
         else {
@@ -181,7 +226,7 @@ for expected in 1...2 {
         if expected == 1 {
             guard let close = get(coding,kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID(),
                   AXUIElementPerformAction(close as! AXUIElement,kAXPressAction as CFString) == .success,
-                  until(6,{codeWindow(target) == nil ? true : nil}) == true else { stop("close Code Window before warm double click") }
+                  until(6,{ (get(target,kAXWindowsAttribute) as? [AXUIElement] ?? []).contains(where:{ CFEqual($0,coding) }) ? nil : true }) == true else { stop("close Code Window before warm double click") }
         }
         continue
     }
