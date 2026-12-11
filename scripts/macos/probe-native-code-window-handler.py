@@ -2,7 +2,6 @@
 import json
 import os
 import plistlib
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -21,7 +20,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
     contents = bundle / "Contents"
     binary = contents / "MacOS" / "Probe"
     binary.parent.mkdir(parents=True)
-    shutil.copy2("/usr/bin/true", binary)
+    subprocess.run(["xcrun", "clang", "-x", "c", "-", "-o", binary],
+                   input=b"int main(void) { return 0; }\n", check=True)
     with (contents / "Info.plist").open("wb") as file:
         plistlib.dump({
             "CFBundlePackageType": "APPL", "CFBundleExecutable": "Probe",
