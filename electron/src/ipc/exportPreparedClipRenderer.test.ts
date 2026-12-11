@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createPreparedClipRenderer } from './exportPreparedClipRenderer';
 import { renderClipWithFfmpeg } from './exportClipRender';
-import { qualifyFractionalFallback, qualifySilentFallback } from './exportFallbackQualification';
+import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
 import { exportResourceContext } from './exportResourceContext';
 import type { ExportClipsPayload } from './exportHandlers.types';
 
-vi.mock('./exportFallbackQualification', () => ({ qualifySilentFallback: vi.fn(async () => undefined), qualifyFractionalFallback: vi.fn(async () => undefined) }));
+vi.mock('./exportFallbackQualification', () => ({ qualifySilentFallback: vi.fn(async () => undefined), qualifyEncodedAvFallback: vi.fn(async () => undefined) }));
 vi.mock('./exportClipRender', () => ({
   renderClipWithFfmpeg: vi.fn(async () => 'output.mp4'),
 }));
@@ -300,7 +300,7 @@ it('passes the requested sub-half-second duration to the native exporter', async
 
 it.each([
   ['native-pre-output-unsupported', qualifySilentFallback],
-  ['native-fractional-duration', qualifyFractionalFallback],
+  ['native-pre-output-av', qualifyEncodedAvFallback],
 ] as const)('requires qualification after %s and propagates failed admission', async (reason, qualify) => {
   const clip = { ...payload.clips[0], startTime: 2, endTime: 2.2 };
   const request = { ...payload, clips: [clip], overlay: { ...payload.overlay, enabled: false } };

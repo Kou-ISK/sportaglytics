@@ -1,7 +1,7 @@
 import type { MeetingAudioProfile } from './meetingAudioProfile';
 import { renderMeetingSlide } from './exportMeetingSlide';
 import { exportResourceContext } from './exportResourceContext';
-import { qualifyFractionalFallback, qualifySilentFallback } from './exportFallbackQualification';
+import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
 import { evaluateNativeFallback, NativeFallbackBudgetUnavailable } from '../nativeExport/nativeFallbackPolicy';
 import type { NativeClipExporter } from '../nativeExport/nativeClipExport';
 import { nativeClipEligibility } from '../nativeExport/nativeClipEligibility';
@@ -78,7 +78,7 @@ export const createPreparedClipRenderer = (
       const fallback = evaluateNativeFallback(result.reason, !!resources);
       if (fallback.action === 'stop') throw new NativeFallbackBudgetUnavailable(fallback);
       if (result.reason === 'native-pre-output-unsupported') qualifyFallback = qualifySilentFallback;
-      if (result.reason === 'native-fractional-duration') qualifyFallback = qualifyFractionalFallback;
+      if (result.reason === 'native-pre-output-av') qualifyFallback = qualifyEncodedAvFallback;
     }
     const rendered = await renderClipWithFfmpeg({
       getFfmpegPath,

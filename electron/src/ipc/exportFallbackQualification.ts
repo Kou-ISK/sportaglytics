@@ -50,7 +50,7 @@ export const qualifySilentFallback = async (file: string, duration: number, sign
 };
 
 /** Apply the same decoded video bounds, and require the selected AAC interval. */
-export const qualifyFractionalFallback = async (file: string, duration: number, signal?: AbortSignal): Promise<void> => {
+export const qualifyEncodedAvFallback = async (file: string, duration: number, signal?: AbortSignal): Promise<void> => {
   await qualifySilentFallback(file, duration, signal);
   const audio = await probe(file, '%+#4', signal, 'a:0');
   const tracks = audio.streams;
@@ -65,6 +65,13 @@ export const qualifyFractionalFallback = async (file: string, duration: number, 
   if (Math.abs(start) > packet || Math.abs(length - duration) > packet ||
       !frameTimes(audio.frames).some((pts) => Math.abs(pts) <= packet))
     throw new Error('Fallback audio range unavailable');
+  // MP4 movie edits and the AAC track can both express this end exactly.
+  const milliseconds = duration * 1000;
+  const samples = duration * rate;
+  if (Math.abs(milliseconds - Math.round(milliseconds)) < 1e-6 &&
+      Math.abs(samples - Math.round(samples)) < 1e-4 &&
+      (Math.abs(start) > 2 / rate || Math.abs(start + length - duration) > 2 / rate))
+    throw new Error('Fallback audio sample range unavailable');
   const last = await probe(file, `${Math.max(0, duration - 2 * packet)}%+#256`, signal, 'a:0');
   if (!frameTimes(last.frames).some((pts) => pts >= duration - 2 * packet && pts < duration + packet))
     throw new Error('Fallback end audio unavailable');

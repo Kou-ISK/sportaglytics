@@ -114,6 +114,15 @@ int runAppleClipExport(const char *requestPath) {
       if (fabs(CMTimeGetSeconds(nearest) - duration) > 1.0 / 120000)
         return unsupported(version, @"fractional-duration");
     }
+    // Nonzero passthrough edits can lose AAC samples on clocks such as
+    // 44.1 kHz. Use the bounded encoder before creating any output.
+    if (start > 0) {
+      auto description = (__bridge CMAudioFormatDescriptionRef)audio.formatDescriptions.firstObject;
+      const AudioStreamBasicDescription *asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description);
+      if (!asbd || !std::isfinite(asbd->mSampleRate) || asbd->mSampleRate <= 0) return 1;
+      if (std::fmod(asbd->mSampleRate, 1000.0) != 0.0)
+        return unsupported(version, @"aac-edit-clock");
+    }
     AVMutableComposition *composition = [AVMutableComposition composition];
     AVMutableCompositionTrack *v = [composition addMutableTrackWithMediaType:AVMediaTypeVideo preferredTrackID:kCMPersistentTrackID_Invalid];
     AVMutableCompositionTrack *a = [composition addMutableTrackWithMediaType:AVMediaTypeAudio preferredTrackID:kCMPersistentTrackID_Invalid];
