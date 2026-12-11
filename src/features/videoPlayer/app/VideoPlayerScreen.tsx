@@ -1,3 +1,7 @@
+import { formatSource } from '../../../shared/media/videoSource';
+import { getAngleOffset } from '../../../shared/media/mediaTimeline';
+import { hasLocalPrimaryClock } from './hooks/packagePlaybackReadiness';
+import { useFastForwardFrame } from './hooks/useFastForwardFrame';
 import { getTimelineTeamOrder } from '../../../utils/teamOrder';
 import { subscribeAnalysisReviewInstances } from './gateways/analysisWindowGateway';
 import { useInstanceReview } from './hooks/useInstanceReview';
@@ -43,6 +47,7 @@ import { subscribeCreateVideoPackageMenu } from './gateways/menuEventGateway';
 import { useTimelineWindowIntegration } from './hooks/useTimelineWindowIntegration';
 import { TimelinePersistenceStatusView } from './components/TimelinePersistenceStatusView';
 import { useTimelineActionPresentationSync } from './hooks/useTimelineActionPresentationSync';
+import { useReverseAfterScrub } from '../../../hooks/useReverseAfterScrub';
 import { useVideoReversePlayback } from './hooks/useVideoReversePlayback';
 import { getMinAllowedGlobalTime } from './hooks/useVideoTimeController';
 import { useEventDetectionWindowHost } from '../eventDetection/hooks/useEventDetectionWindowHost';
@@ -70,6 +75,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     playbackTime,
     scrubbing,
     maskedScrubAngles,
+    pendingScrub,
     seekReverse,
     setCurrentTime,
     setTimelineFilePath,
@@ -257,24 +263,42 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     },
     [setVideoPlayBackRate, setisVideoPlaying],
   );
+  const readForwardFrame = useFastForwardFrame(
+    isVideoPlaying &&
+      syncMode === 'auto' &&
+      !liveCapture.timelineState &&
+      mediaAngles.length === 1 &&
+      hasLocalPrimaryClock(mediaAngles) &&
+      getAngleOffset(syncData, 0) === 0
+      ? formatSource(mediaAngles[0].clips[0].source)
+      : null,
+  );
+  const reverse = useVideoReversePlayback({
+    videoList,
+    readForwardFrame,
+    currentTime,
+    minimumTime: getMinAllowedGlobalTime(syncData),
+    onPause: () => {
+      setVideoPlayBackRate(1);
+      setisVideoPlaying(false);
+    },
+    onSeek: seekReverse,
+    onError: () =>
+      notify({
+        severity: 'error',
+        message:
+          '逆再生の画像を確認できませんでした。映像を読み直して再試行してください。',
+      }),
+    onNativeControls: onNativeReverseControls,
+  });
+
   const { startReversePlayback, stopReversePlayback, finishReversePlayback } =
-    useVideoReversePlayback({
-      videoList,
-      currentTime,
-      minimumTime: getMinAllowedGlobalTime(syncData),
-      onPause: () => {
-        setVideoPlayBackRate(1);
-        setisVideoPlaying(false);
-      },
-      onSeek: seekReverse,
-      onError: () =>
-        notify({
-          severity: 'error',
-          message:
-            '逆再生の画像を確認できませんでした。映像を読み直して再試行してください。',
-        }),
-      onNativeControls: onNativeReverseControls,
-    });
+    useReverseAfterScrub(
+      pendingScrub,
+      reverse.startReversePlayback,
+      reverse.stopReversePlayback,
+      reverse.finishReversePlayback,
+    );
 
   useEffect(() => {
     if (isVideoPlaying && videoPlayBackRate > 0) stopReversePlayback();

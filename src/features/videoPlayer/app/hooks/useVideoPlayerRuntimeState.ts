@@ -35,6 +35,7 @@ interface UseVideoPlayerRuntimeStateResult {
   playbackTime: number;
   scrubbing: boolean;
   maskedScrubAngles: readonly number[];
+  pendingScrub: () => Promise<number | null> | undefined;
   seekReverse: (time: number, signal: AbortSignal) => Promise<number | null>;
   setCurrentTime: Dispatch<SetStateAction<number>>;
   handleCurrentTime: (
@@ -94,6 +95,7 @@ export const useVideoPlayerRuntimeState =
       maskedScrubAngles,
       currentTime,
       playbackTime,
+      pendingScrub,
       seekReverse,
       setCurrentTime,
       handleCurrentTime,
@@ -149,6 +151,7 @@ export const useVideoPlayerRuntimeState =
       playbackTime,
       scrubbing,
       maskedScrubAngles,
+      pendingScrub,
       seekReverse,
       setCurrentTime,
       handleCurrentTime,

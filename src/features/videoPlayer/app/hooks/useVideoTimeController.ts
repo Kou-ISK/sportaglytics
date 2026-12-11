@@ -144,6 +144,7 @@ export const useVideoTimeController = ({
   playbackTime: number;
   scrubbing: boolean;
   maskedScrubAngles: readonly number[];
+  pendingScrub: () => Promise<number | null> | undefined;
   seekReverse: (time: number, signal: AbortSignal) => Promise<number | null>;
   setCurrentTime: Dispatch<SetStateAction<number>>;
   handleCurrentTime: (
@@ -203,6 +204,13 @@ export const useVideoTimeController = ({
   );
   const currentOwner = useRef<object | null>(seekOwner);
   currentOwner.current = seekOwner;
+  const pendingScrub = useCallback(
+    () =>
+      currentOwner.current === seekOwner
+        ? scrub.current?.waitForDestination()
+        : undefined,
+    [seekOwner],
+  );
   useEffect(() => {
     currentOwner.current = seekOwner;
     failedScrub.current = false;
@@ -502,6 +510,7 @@ export const useVideoTimeController = ({
     playbackTime: scrubDemand ?? reverseDemand ?? currentTime,
     scrubbing: scrubDemand !== null,
     maskedScrubAngles,
+    pendingScrub,
     seekReverse,
     setCurrentTime,
     handleCurrentTime,

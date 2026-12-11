@@ -92,9 +92,11 @@ it('plain pause still aligns immediately and an unmounted player cannot be touch
 it.each([
   [2, 6, 0],
   [2, 4, 1],
-  [1, 6, 1],
+  [1, 6, 0],
+  [1, 4, 1],
+  [3, 6, 1],
 ])(
-  'routes the handoff only for dual-angle 6× HTML (%i angles, %i×)',
+  'routes the handoff for qualified single and dual-angle 6× HTML (%i angles, %i×)',
   async (count, rate, expectedWrites) => {
     const f = fixture();
     const videos = Array.from(
