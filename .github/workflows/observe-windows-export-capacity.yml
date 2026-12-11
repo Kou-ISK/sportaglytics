@@ -48,12 +48,22 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $failed = 0
-          foreach ($trial in 1..6) {
+          foreach ($trial in @("baseline","delay","recovery")) {
             $log = Join-Path $env:RUNNER_TEMP "export-measure-$trial.log"
-            node scripts/e2e-export-progress.mjs *> $log
-            if ($LASTEXITCODE -ne 0) { $failed++ }
-            Select-String -Path $log -Pattern '^EXPORT_OBSERVATION ' | ForEach-Object { $_.Line }
-            Write-Output "Completed trial $trial, cumulative failures $failed"
+            $extra = @()
+            if ($trial -eq "delay") { $extra = @("--delay-probe") }
+            node scripts/e2e-export-progress.mjs @extra *> $log
+            $result = $LASTEXITCODE
+            $measurement = Select-String -Path $log -Pattern '^EXPORT_OBSERVATION '
+            if ($measurement.Count -ne 1) { throw "missing measurement for $trial" }
+            $sample = $measurement.Line.Substring("EXPORT_OBSERVATION ".Length) | ConvertFrom-Json
+            Write-Output "$trial $($measurement.Line)"
+            if ($trial -eq "delay") {
+              if ($result -eq 0 -or !$sample.stats.delayed -or $sample.publishedMp4 -ne 0) { throw "missing rejected result" }
+              if (!(Select-String -Quiet -Path $log -SimpleMatch '容量監視がタイムアウトしました')) { throw "missing capacity error" }
+            } elseif ($result -ne 0 -or $sample.publishedMp4 -ne 1 -or $sample.stagingFolders -ne 0) {
+              throw "unexpected healthy export for $trial"
+            }
+            Write-Output "PASS $trial"
           }
-          if ($failed -gt 0) { exit 1 }
+          exit 0

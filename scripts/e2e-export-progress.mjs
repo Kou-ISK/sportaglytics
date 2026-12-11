@@ -45,7 +45,8 @@ const electronApp = await electron.launch(
   getElectronLaunchOptions(profilePath),
 );
 // Collect only synthetic timings. All original deadlines and assertions remain in place.
-await electronApp.evaluate(async (_, root) => {
+await electronApp.evaluate(async (_, {root, inject}) => {
+  let delayed = false;
   const fs = process.getBuiltinModule('fs/promises');
   const { monitorEventLoopDelay } = process.getBuiltinModule('perf_hooks');
   const latency = monitorEventLoopDelay({resolution: 20});
@@ -59,7 +60,15 @@ await electronApp.evaluate(async (_, root) => {
       if (typeof args[0] !== 'string' || !args[0].startsWith(root)) return original(...args);
       const start = performance.now();
       samples.inFlight++;
-      try { return await original(...args); }
+      try {
+        const result = await original(...args);
+        if (inject && !delayed && name === 'lstat' && result.isFile() &&
+            args[0].includes('.sportag-export-')) {
+          delayed = true;
+          await new Promise(resolve => setTimeout(resolve, 2400));
+        }
+        return result;
+      }
       finally {
         const elapsed = performance.now() - start;
         samples.count++;
@@ -69,8 +78,8 @@ await electronApp.evaluate(async (_, root) => {
       }
     };
   }
-  globalThis.exportStats = () => ({ ...counters, maximumEventLoopDelayMs: Math.round(latency.max/1e6) });
-}, workPath);
+  globalThis.exportStats = () => ({ ...counters, delayed, maximumEventLoopDelayMs: Math.round(latency.max/1e6) });
+}, {root:workPath, inject:process.argv.includes('--delay-probe')});
 let nativeDiagnostics = '';
 electronApp.process().stderr?.on('data', (data) => {
   nativeDiagnostics = (nativeDiagnostics + data.toString()).slice(-64 * 1024);
