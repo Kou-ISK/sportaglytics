@@ -50,3 +50,22 @@ it('reads a foreign PID again to detect reuse or loss of access', async () => {
   await expect(readProcessStartIdentity(0)).rejects.toThrow('PACKAGE_UPDATE_OWNER_INVALID');
   expect(query).toHaveBeenCalledTimes(3);
 });
+
+it('shares one retry after a killed local helper and propagates a second failure', async () => {
+  const { readProcessStartIdentity } = await import('./packageUpdateOwner');
+  const killed = Object.assign(new Error('lookup timed out'), { killed: true, signal: 'SIGTERM' });
+  const stopped = new Error('access denied');
+  query.mockRejectedValueOnce(killed).mockRejectedValueOnce(stopped);
+  const failed = await Promise.allSettled([
+    readProcessStartIdentity(process.pid),
+    readProcessStartIdentity(process.pid),
+  ]);
+  expect(failed).toEqual([
+    { status: 'rejected', reason: stopped },
+    { status: 'rejected', reason: stopped },
+  ]);
+  expect(query).toHaveBeenCalledTimes(2);
+  query.mockRejectedValueOnce(killed);
+  await expect(readProcessStartIdentity(process.pid + 1)).rejects.toBe(killed);
+  expect(query).toHaveBeenCalledTimes(3);
+});
