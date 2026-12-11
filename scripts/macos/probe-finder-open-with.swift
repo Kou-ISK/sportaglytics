@@ -1,7 +1,6 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import Vision
 
 // Operate only on synthetic content in this job's private temporary directory.
 let environment = ProcessInfo.processInfo.environment
@@ -81,163 +80,76 @@ func descendants(_ node: AXUIElement, depth: Int, role wanted: String) -> [AXUIE
     let here = role(node) == wanted ? [node] : []
     return depth == 0 ? here : here + children(node).flatMap { descendants($0, depth: depth-1, role: wanted) }
 }
-func clickCenter(_ element: AXUIElement) -> Bool {
-    guard finder.isActive,
-          let p = get(element,kAXPositionAttribute), let z = get(element,kAXSizeAttribute),
-          CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(z) == AXValueGetTypeID() else { return false }
-    var origin = CGPoint.zero, size = CGSize.zero
-    guard AXValueGetValue(p as! AXValue,.cgPoint,&origin), AXValueGetValue(z as! AXValue,.cgSize,&size),
-          size.width > 0, size.height > 0 else { return false }
-    let point = CGPoint(x: origin.x + size.width/2,y:origin.y + size.height/2)
-    for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
-        let e = CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
-        e?.setIntegerValueField(.mouseEventClickState,value:1)
-        e?.post(tap:.cghidEventTap)
+// A popup may track its menu inside the AXPress call. Keep its event
+// observer on the main run loop while the action is sent on another thread.
+let allName = "All Applications"
+func selectedFilter(_ value: String) -> AXUIElement? {
+    find(app, depth: 13) {
+        role($0) == kAXPopUpButtonRole && get($0,kAXValueAttribute) as? String == value
     }
-    return true
 }
-// AppKit may present the menu only after a complete click. Locate its item
-// on the disposable chooser after mouse-up without relying on proxy AX children.
-func selectVisibleFilter(_ filter: AXUIElement) -> Bool {
-    guard finder.isActive, let rawP = get(filter,kAXPositionAttribute), let rawS = get(filter,kAXSizeAttribute),
-          CFGetTypeID(rawP) == AXValueGetTypeID(), CFGetTypeID(rawS) == AXValueGetTypeID() else { return false }
-    var origin = CGPoint.zero, size = CGSize.zero
-    guard AXValueGetValue(rawP as! AXValue,.cgPoint,&origin),
-          AXValueGetValue(rawS as! AXValue,.cgSize,&size), size.width > 0, size.height > 0 else { return false }
-    let arrow=CGPoint(x:origin.x+size.width-min(8,size.width/4),y:origin.y+size.height/2)
-    func mouse(_ kind: CGEventType, _ point:CGPoint) {
-        let e=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
-        e?.setIntegerValueField(.mouseEventClickState,value:1)
-        e?.post(tap:.cghidEventTap)
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.10))
-    }
-    mouse(.mouseMoved,arrow)
-    mouse(.leftMouseDown,arrow)
-    mouse(.leftMouseUp,arrow)
-    RunLoop.current.run(until:Date(timeIntervalSinceNow:0.25))
-    let region=CGRect(x:max(0,origin.x-90),y:max(0,origin.y-128),width:size.width+230,height:size.height+260).integral
-    guard CGPreflightScreenCaptureAccess() else { print("No existing screen capture access for local chooser observation");return false }
-    let png=URL(fileURLWithPath:temp).appendingPathComponent("disposable-filter-"+UUID().uuidString+".png")
-    defer { try? FileManager.default.removeItem(at:png) }
-    let shot=Process()
-    shot.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
-    shot.arguments=["-x","-R"+[region.minX,region.minY,region.width,region.height].map{String(Int($0))}.joined(separator:","),png.path]
-    guard (try? shot.run()) != nil else { return false }
-    shot.waitUntilExit()
-    guard shot.terminationStatus == 0 else { return false }
-    let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate;request.recognitionLanguages=["en-US"]
-    let reader=VNImageRequestHandler(url:png)
-    guard (try? reader.perform([request])) != nil else { return false }
-    let matches=(request.results ?? []).compactMap { row -> (VNRecognizedText,Range<String.Index>)? in
-        guard let text=row.topCandidates(1).first,let range=text.string.range(of:"All Applications",options:.caseInsensitive) else { return nil }
-        return (text,range)
-    }
-    guard matches.count==1,let (label,range)=matches.first,let observation=try? label.boundingBox(for:range) else {
-        let words=(request.results ?? []).compactMap{$0.topCandidates(1).first?.string.lowercased()}
-        print("Finder filter pixels after click: recommended",words.contains{$0.contains("recommended")},"all choices",matches.count)
-        return false
-    }
-    let box=observation.boundingBox
-    let option=CGPoint(x:region.minX+box.midX*region.width,y:region.minY+(1-box.midY)*region.height)
-    mouse(.mouseMoved,option)
-    mouse(.leftMouseDown,option)
-    mouse(.leftMouseUp,option)
-    print("Selected visible All Applications via actual chooser arrow")
-    return true
+guard let filter = selectedFilter("Recommended Applications") else { stop("initial filter") }
+func actions(_ node: AXUIElement) -> [String] {
+    var value: CFArray?
+    guard AXUIElementCopyActionNames(node, &value) == .success else { return [] }
+    return value as? [String] ?? []
 }
-let filters = descendants(chooserWindow,depth:8,role:kAXPopUpButtonRole)
-    .filter { !title($0).hasPrefix("Where") && get($0,kAXEnabledAttribute) as? Bool == true }
-var allApplications = false
-for filter in filters {
-    guard get(filter,kAXValueAttribute) as? String == "Recommended Applications",
-          finder.isActive else { continue }
-    if selectVisibleFilter(filter),
-       until(3,{
-         let current=descendants(app,depth:13,role:kAXPopUpButtonRole)
-         return current.contains { get($0,kAXValueAttribute) as? String == "All Applications" } ? true : nil
-       }) == true {
-        allApplications = true
-        break
+func namedChoice(_ node: AXUIElement) -> AXUIElement? {
+    find(node, depth: 5) {
+        role($0) == kAXMenuItemRole &&
+        [title($0), get($0,kAXDescriptionAttribute) as? String, get($0,kAXValueAttribute) as? String].contains(allName)
     }
-    guard clickCenter(filter) else { continue }
-    func attributeString(_ node: AXUIElement, _ key: String) -> String {
-        get(node,key) as? String ?? ""
+}
+var openedMenus = 0
+var choicePressed = false
+let callback: AXObserverCallback = { _, element, _, _ in
+    openedMenus += 1
+    if !choicePressed, let exact = namedChoice(element) {
+        choicePressed = press(exact)
     }
-    func namedAll(_ node: AXUIElement) -> Bool {
-        ![kAXWindowRole,kAXApplicationRole,kAXPopUpButtonRole].contains(role(node)) &&
-          [title(node),attributeString(node,kAXDescriptionAttribute),attributeString(node,kAXValueAttribute)]
-            .contains { $0.hasPrefix("All Applications") }
-    }
-    func focusedElement() -> AXUIElement? {
-        guard let raw = get(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return raw as! AXUIElement
-    }
-    let all = until(3, {
-        let nodes = [filter, chooserWindow, app] + [focusedElement()].compactMap { $0 }
-        for node in nodes {
-            if let result = find(node,depth:12,match:namedAll) { return result }
-        }
-        return nil as AXUIElement?
-    })
-    if let all {
-        _ = clickCenter(all) || press(all)
-        allApplications = until(3, { get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true
-    }
-    if !allApplications {
-        // The Open panel can vend a proxy AX element in Finder while its
-        // actual popup lives in the open-panel service. Find the physical
-        // control and its owning process before attempting keyboard selection.
-        let position = get(filter, kAXPositionAttribute) as! AXValue
-        let dimensions = get(filter, kAXSizeAttribute) as! AXValue
-        var origin = CGPoint.zero, size = CGSize.zero
-        guard AXValueGetValue(position, .cgPoint, &origin),
-              AXValueGetValue(dimensions, .cgSize, &size) else { stop("application-filter bounds") }
-        let x = Float(origin.x + size.width / 2), y = Float(origin.y + size.height / 2)
+}
+var observers = [AXObserver]()
+let processes = [finder] + NSRunningApplication.runningApplications(
+    withBundleIdentifier: "com.apple.appkit.xpc.openAndSavePanelService"
+)
+for process in processes {
+    var observer: AXObserver?
+    guard AXObserverCreate(process.processIdentifier, callback, &observer) == .success,
+          let observer else { continue }
+    let root = AXUIElementCreateApplication(process.processIdentifier)
+    let status = AXObserverAddNotification(observer,root,kAXMenuOpenedNotification as CFString,nil)
+    print("Menu notification registration", process == finder ? "Finder" : "Panel", status.rawValue)
+    guard status == .success else { continue }
+    observers.append(observer)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(),AXObserverGetRunLoopSource(observer),.defaultMode)
+}
+let names = actions(filter)
+print("Filter supports press",names.contains(kAXPressAction),"show menu",names.contains(kAXShowMenuAction))
+guard !observers.isEmpty, let action = [kAXShowMenuAction,kAXPressAction].first(where: { names.contains($0) })
+else { stop("menu notification or action unavailable") }
+DispatchQueue.global().async {
+    let result = AXUIElementPerformAction(filter,action as CFString)
+    print("Filter action returned",result.rawValue)
+}
+let verified = until(8, {
+    if !choicePressed {
+        // The popup and panel may be recreated during tracking. Verify the
+        // exact visible item through a current accessibility object.
         let system = AXUIElementCreateSystemWide()
-        func hit(_ atY: Float) -> AXUIElement? {
-            var item: AXUIElement?
-            return AXUIElementCopyElementAtPosition(system,x,atY,&item) == .success ? item : nil
-        }
-        func describe(_ node: AXUIElement) -> String {
-            var pid: pid_t = 0
-            AXUIElementGetPid(node,&pid)
-            let owner = NSRunningApplication(processIdentifier:pid)?.bundleIdentifier ?? "unknown"
-            return [owner, role(node), title(node), attributeString(node,kAXValueAttribute)].joined(separator:"/")
-        }
-        print("Filter location:", x, y, "proxy:", describe(filter), "hit:", hit(y).map(describe) ?? "none")
-        if let physical = hit(y), role(physical) == kAXPopUpButtonRole {
-            _ = AXUIElementSetAttributeValue(physical,kAXFocusedAttribute as CFString,kCFBooleanTrue)
-            key(49)
-            let item = until(3, {
-                // Menu items are often served by the panel process and
-                // absent from the original Finder window's AX children.
-                for distance in stride(from:-80, through:100, by:5) {
-                    if let entry = hit(y + Float(distance)), namedAll(entry) { return entry }
-                }
-                return nil as AXUIElement?
-            })
-            if let item {
-                print("Hit verified All Applications item:",describe(item))
-                _ = press(item) || clickCenter(item)
-            } else if let focus = focusedElement(),
-                      [kAXMenuRole,kAXMenuItemRole,kAXPopUpButtonRole].contains(role(focus)) {
-                key(0) // Type-select All Applications on this hosted US keyboard.
-                RunLoop.current.run(until:Date(timeIntervalSinceNow:0.25))
-                key(36)
-            }
-            allApplications = until(3, { get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true
-        }
-        if !allApplications {
-            print("Filter after selection:", describe(filter), "focus:", focusedElement().map(describe) ?? "none")
-            print("Nearby accessible choices:", Set(stride(from:-60,through:80,by:8).compactMap { hit(y+Float($0)).map(describe) }).sorted())
+        if let raw = get(system,kAXFocusedUIElementAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() {
+            let focused = raw as! AXUIElement
+            if let exact = namedChoice(focused) { choicePressed = press(exact) }
         }
     }
-    if allApplications { break }
-    key(53)
-}
-guard allApplications else { print("Filter controls:",facts(chooserWindow,depth:7)); stop("All Applications filter") }
-guard let always = find(chooserWindow,depth:8,match:{ role($0) == kAXCheckBoxRole && title($0) == "Always Open With" }),
+    return selectedFilter(allName) != nil ? true : nil
+})
+print("Menu observation: opened",openedMenus,"exact item pressed",choicePressed,"value confirmed",verified == true)
+guard verified == true else { stop("live All Applications filter") }
+guard let activePanel = until(3,{ find(app,depth:9) {
+    (role($0) == kAXWindowRole || role($0) == kAXSheetRole) &&
+    find($0,depth:8,match:{role($0) == kAXCheckBoxRole && title($0) == "Always Open With"}) != nil
+} }) else { stop("current chooser after filter") }
+guard let always = find(activePanel,depth:8,match:{ role($0) == kAXCheckBoxRole && title($0) == "Always Open With" }),
       (get(always,kAXValueAttribute) as? NSNumber)?.intValue == 0 else { stop("one-time Open With selection") }
 // Go to Folder can be a sibling panel or expose a focused AXComboBox. Ask
 // the system for the focused control rather than searching only the old sheet.
@@ -284,7 +196,7 @@ guard until(4, {
     stop("synthetic application path entry")
 }
 key(36)
-let openButton = until(6, { find(chooserWindow, depth:8) {
+let openButton = until(6, { find(app, depth:12) {
     role($0) == kAXButtonRole && ["Open","Choose"].contains(title($0)) && get($0,kAXEnabledAttribute) as? Bool == true
 } })
 guard let openButton, press(openButton) else { print("Chooser controls:",facts(chooserWindow,depth:6)); stop("chosen app Open button") }
