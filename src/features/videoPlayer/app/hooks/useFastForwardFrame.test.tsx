@@ -191,3 +191,21 @@ it.each([true, false])(
     expect(hook.result.current()).toBe(25.733333);
   },
 );
+
+it('keeps the first normal-speed image after 6x when the next image has only been counted', () => {
+  const { video, hook, clock, draw } = fixture();
+  const quality = { totalVideoFrames: 21190, droppedVideoFrames: 0 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(14.666667, 204);
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('ratechange'));
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1102);
+  draw(14.833333, 205);
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1256);
+  video.currentTime = 14.980352;
+  expect(hook.result.current()).toBe(14.833333);
+});

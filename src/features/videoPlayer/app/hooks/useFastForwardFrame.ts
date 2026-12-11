@@ -23,7 +23,6 @@ export function useFastForwardFrame(
           at: number;
           displayed?: number;
           presented: number;
-          rate: number;
           interval?: number;
         }
       | undefined;
@@ -58,10 +57,10 @@ export function useFastForwardFrame(
           if (!current()) return;
           // Keep tracking the displayed image when key release restores 1x.
           if (Number.isFinite(mediaTime)) {
-            const rate = video.playbackRate;
+            // mediaTime is measured in source seconds across a rate change.
             const interval =
-              frame?.rate === 1 &&
-              rate === 1 &&
+              frame &&
+              video.playbackRate === 1 &&
               presentedFrames === frame.presented + 1 &&
               mediaTime > frame.pts
                 ? mediaTime - frame.pts
@@ -70,7 +69,6 @@ export function useFastForwardFrame(
               pts: mediaTime,
               at,
               presented: presentedFrames,
-              rate,
               interval,
               displayed: decodedVideoFrames(video),
             };
