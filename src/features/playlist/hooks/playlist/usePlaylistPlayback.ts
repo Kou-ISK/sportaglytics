@@ -46,6 +46,7 @@ export const usePlaylistPlayback = (params: UsePlaylistPlaybackParams) => {
   const seekOwner = useMemo(
     () => ({}),
     [
+      params.documentGeneration,
       params.currentItem?.id,
       params.currentItem?.startTime,
       params.currentItem?.endTime,
@@ -335,6 +336,7 @@ export const usePlaylistPlayback = (params: UsePlaylistPlaybackParams) => {
     handleScrub,
     scrubbing,
     seekReverse,
+    pendingScrub: () => scrub.current?.completion,
     cancelReverseSeek,
     handlePlayItem: (id?: string): void => {
       if (params.currentItem?.slide && id === params.currentItem.id) seekSlide(0);

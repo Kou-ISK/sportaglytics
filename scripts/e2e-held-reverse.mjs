@@ -23,7 +23,9 @@ try {
     '-f',
     'lavfi',
     '-i',
-    'testsrc2=size=640x360:rate=60:duration=36',
+    process.argv.includes('--long-gop')
+      ? 'testsrc2=size=1920x1080:rate=60000/1001:duration=36'
+      : 'testsrc2=size=640x360:rate=60:duration=36',
     '-c:v',
     fixtureH264Encoder,
     '-g',
@@ -235,7 +237,10 @@ try {
         window.playlistFrames.some((pts) => Math.abs(pts - time) < 0.4)
       );
     }, target);
-    await list.evaluate(() => document.activeElement?.blur());
+    await list.evaluate(() => {
+      document.activeElement?.blur();
+      window.playlistFrames.length = 0;
+    });
     await list.keyboard.down(primaryModifier);
     try {
       await list.keyboard.down('ArrowLeft');
@@ -251,6 +256,16 @@ try {
         },
         target,
         { timeout: 4500 },
+      );
+      const firstEarlier = await list.evaluate(
+        (time) => window.playlistFrames.find((pts) => pts < time - 0.03),
+        target,
+      );
+      // One scheduling tick can move at most 0.6 s at 6x. Starting at
+      // the previous slider position would jump many seconds on this fixture.
+      assert(
+        firstEarlier >= target - 0.65,
+        'rewind starts at the selected clip position',
       );
     } finally {
       await list.keyboard.up('ArrowLeft');

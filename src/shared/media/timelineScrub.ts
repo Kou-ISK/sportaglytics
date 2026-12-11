@@ -8,6 +8,10 @@ export class TimelineScrub {
   private abort = new AbortController();
   private lastTime = 0;
   private ended = false;
+  private resolveCompletion!: (position: number | null) => void;
+  readonly completion = new Promise<number | null>((resolve) => {
+    this.resolveCompletion = resolve;
+  });
 
   constructor(
     readonly input: string,
@@ -34,6 +38,12 @@ export class TimelineScrub {
   cancel(): void {
     this.pending = null;
     this.abort.abort();
+    this.resolveCompletion(null);
+  }
+
+  private complete(failed: boolean): void {
+    this.finish(failed);
+    this.resolveCompletion(failed ? null : this.lastTime);
   }
 
   private async run(): Promise<void> {
@@ -51,7 +61,7 @@ export class TimelineScrub {
           if (this.abort.signal.aborted) return;
           // A superseded preview produced no image and cannot advance the coding clock.
           if (pts === undefined) {
-            if (request.final && !this.pending) this.finish(true);
+            if (request.final && !this.pending) this.complete(true);
             continue;
           }
           // During a drag the measured frame is the coding clock. The final
@@ -60,10 +70,10 @@ export class TimelineScrub {
             this.confirm(request.final ? request.time : (pts ?? request.time));
         } catch {
           if (this.abort.signal.aborted) return;
-          if (!this.pending && request.final) this.finish(true);
+          if (!this.pending && request.final) this.complete(true);
           continue;
         }
-        if (request.final && !this.pending) this.finish(false);
+        if (request.final && !this.pending) this.complete(false);
       }
     } finally {
       this.running = false;
