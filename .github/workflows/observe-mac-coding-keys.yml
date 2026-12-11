@@ -1,0 +1,32 @@
+name: Observe system key delivery to three coding windows
+on:
+  push:
+    branches: [test/mac-native-key-delivery]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check fixed product source and test-only changes
+        run: |
+          test "$(git rev-parse HEAD^)" = b9a26524e92e10a754119afa738c3dd2af843034
+          git diff --exit-code HEAD^ HEAD -- src electron package.json electron-builder.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          xcrun swiftc scripts/macos/probe-coding-key.swift -o "$RUNNER_TEMP/coding-key-probe"
+          pnpm run media:build
+          pnpm run e2e:prepare
+      - name: Check actual movie playback and saved synthetic scenes after system events
+        run: node scripts/e2e-sportscode-window-editable.mjs --expanded-keys

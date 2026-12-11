@@ -1,3 +1,4 @@
+import { pressHostedMacKey } from './e2e-hosted-mac-key.mjs';
 import { verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
@@ -43,8 +44,12 @@ export async function verifyDirectRecordingKeys({
     return page;
   };
   const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
+  const nativeKeys = new Set(['Space', 'Shift+>', 'Control+Shift+F8']);
+  const pressKey = (surface, key) => nativeKeys.has(key)
+    ? pressHostedMacKey(desktop, surface, key)
+    : surface.keyboard.press(key);
   const record = async (page, action, labelButton, name, label) => {
-    const activate = (control) => typeof control === 'string' ? page.keyboard.press(control) : control.click();
+    const activate = (control) => typeof control === 'string' ? pressKey(page, control) : control.click();
     const before = await readTimeline();
     await page.bringToFront();
     await activate(action);
@@ -52,12 +57,12 @@ export async function verifyDirectRecordingKeys({
       .locator('#video_0_html5_api')
       .evaluate((v) => v.currentTime);
     await timeline.bringToFront();
-    await timeline.keyboard.press('Space');
+    await pressKey(timeline, 'Space');
     await main.waitForFunction(
       (t) => document.querySelector('#video_0_html5_api')?.currentTime > t,
       start + 0.35,
     );
-    await timeline.keyboard.press('Space');
+    await pressKey(timeline, 'Space');
     await main.waitForFunction(
       () => document.querySelector('#video_0_html5_api')?.paused,
     );
@@ -130,8 +135,10 @@ export async function verifyDirectRecordingKeys({
     field.focus();
   });
   const field = page.getByRole('textbox', { name: 'Synthetic focused input' });
-  await field.press(action);
-  await field.press(label);
+  await page.bringToFront();
+  await field.focus();
+  await pressKey(page, action);
+  await pressKey(page, label);
   assert.equal(await field.inputValue(), '>');
   await field.evaluate((el) => el.remove());
   assert.equal(
@@ -159,13 +166,14 @@ export async function verifyDirectRecordingKeys({
   const movie = main.locator('#video_0_html5_api');
   await page.getByRole('button', {name:'ラベル', exact:true}).click();
   await page.getByRole('button', {name:'コード', exact:true}).click();
-  await page.keyboard.press('Space');
+  await pressKey(page, 'Space');
   await main.waitForFunction(() => !document.querySelector('#video_0_html5_api').paused);
-  await page.keyboard.press('Space');
+  await pressKey(page, 'Space');
   await main.waitForFunction(() => document.querySelector('#video_0_html5_api').paused);
   for (const surface of [main, timeline]) {
     await record(surface, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
   }
+  console.log('PASS hosted macOS key-down and key-up: actual Space, Ctrl+Shift+F8 and Shift+period through three windows; one persisted scene and grouped label per recording');
   await verifyOtherPackageFocus({desktop, root, main, page, action, label, until, readTimeline});
   const savedInCodeMode = (await readTimeline()).instances;
   await page.getByRole('button', {name:'編集', exact:true}).click();
