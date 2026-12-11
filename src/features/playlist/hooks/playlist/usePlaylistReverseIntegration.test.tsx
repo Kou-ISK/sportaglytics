@@ -127,6 +127,7 @@ const setup = () => {
   };
 };
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -140,6 +141,7 @@ it.each([
   async (suffix, rate) => {
     const h = setup();
     const id = 'reverse-playback-' + suffix;
+    vi.spyOn(performance, 'now').mockReturnValue(990);
     try {
       act(() => {
         mocks.handlers[id]();
@@ -149,7 +151,8 @@ it.each([
         mocks.up[id]();
       });
       expect(mocks.seek).toHaveBeenCalledTimes(1);
-      expect(mocks.seek.mock.calls[0][0]).toBeCloseTo(10 - 0.05 * rate, 6);
+      const openingInterval = rate === 6 ? 0.01 : 0.05;
+      expect(mocks.seek.mock.calls[0][0]).toBeCloseTo(10 - openingInterval * rate, 6);
       await h.finish();
       expect(mocks.seek).toHaveBeenCalledTimes(1);
     } finally {

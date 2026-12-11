@@ -172,7 +172,8 @@ export const useVideoReversePlayback = ({
           !fallbackGestureActive.current &&
           fallbackUsesHtml.current &&
           reverse.isReverseSettled() &&
-          videoList.length === 2 &&
+          videoList.length >= 1 &&
+          videoList.length <= 2 &&
           rate === 6
         ) {
           pauseHandoff.current?.abort();
