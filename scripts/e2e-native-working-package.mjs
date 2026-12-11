@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { _electron as electron } from 'playwright';
+import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+
+export async function verifyNativeWorkingPackage({
+  root,
+  source,
+  timeline,
+  movie,
+  manifest,
+}) {
+  const input = path.join(root, 'Single.SCVideo');
+  const profile = path.join(root, 'single-profile');
+  const inputs = [
+    [timeline, 'Match.SCTimeline'],
+    [movie, 'Video/Stream0000/original.mp4'],
+    [manifest, 'Video/Stream0000/stream.json'],
+    [path.join(source, 'Video', 'video.json'), 'Video/video.json'],
+  ];
+  await fs.mkdir(path.join(input, 'Video', 'Stream0000'), { recursive: true });
+  for (const [file, relative] of inputs)
+    await fs.copyFile(file, path.join(input, relative));
+  const original = await Promise.all(
+    inputs.map(([, relative]) => fs.readFile(path.join(input, relative))),
+  );
+  const start = () => electron.launch(getElectronLaunchOptions(profile));
+  let app = await start();
+  try {
+    async function openForReview(entry = 'menu') {
+      console.log('Opening synthetic SCVideo through', entry);
+      const main = await app.firstWindow();
+      await main.evaluate(() =>
+        localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+      );
+      await main.reload();
+      await main.getByText('新しいパッケージを作成', { exact: true }).waitFor();
+      await app.evaluate(({ dialog }, inputPath) => {
+        dialog.showOpenDialog = async (...args) => {
+          const options = args.at(-1);
+          if (
+            options.title !== 'ファイルを開く' &&
+            !(
+              options.message === '開くファイルまたはフォルダを選択する' &&
+              options.properties.includes('openDirectory')
+            )
+          )
+            throw new Error('Direct open asked for another folder or document');
+          return { canceled: false, filePaths: [inputPath] };
+        };
+      }, input);
+      if (entry === 'menu') {
+        await app.evaluate(async ({ Menu, BrowserWindow }) => {
+          const menu =
+            Menu.getApplicationMenu().getMenuItemById('open-document');
+          await menu.click(
+            menu,
+            BrowserWindow.getFocusedWindow() ??
+              BrowserWindow.getAllWindows()[0],
+          );
+        });
+      } else if (entry === 'folder') {
+        await main
+          .getByRole('button', { name: 'パッケージを開く', exact: true })
+          .click();
+      } else {
+        const zone = main.getByRole('status').filter({ hasText: 'ドロップ' });
+        await zone.scrollIntoViewIfNeeded();
+        const rect = await zone.boundingBox();
+        assert.ok(rect);
+        const drag = await main.context().newCDPSession(main);
+        try {
+          for (const type of ['dragEnter', 'dragOver', 'drop'])
+            await drag.send('Input.dispatchDragEvent', {
+              type,
+              x: rect.x + rect.width / 2,
+              y: rect.y + rect.height / 2,
+              data: { items: [], files: [input], dragOperationsMask: 1 },
+            });
+        } finally {
+          await drag.detach();
+        }
+      }
+      try {
+        await main.waitForFunction(
+          () => document.querySelector('#video_0 video')?.readyState >= 2,
+        );
+      } catch (error) {
+        console.log(
+          'Synthetic SCVideo open stage:',
+          entry,
+          'dialogs:',
+          await main.getByRole('dialog').allTextContents(),
+          'notices:',
+          await main.getByRole('alert').allTextContents(),
+        );
+        throw error;
+      }
+      await main.getByRole('button', { name: '再生', exact: true }).click();
+      await main.waitForFunction(
+        () => document.querySelector('#video_0 video')?.currentTime > 0.3,
+      );
+      await main.getByRole('button', { name: '一時停止', exact: true }).click();
+      const isTimeline = (page) => page.url().endsWith('#/timeline');
+      const page =
+        app.windows().find(isTimeline) ??
+        (await app.waitForEvent('window', {
+          predicate: isTimeline,
+          timeout: 15000,
+        }));
+      const item = page.getByTestId('timeline-instance-instance');
+      // The second synthetic instance overlaps the latter half of the first.
+      const box = await item.boundingBox();
+      assert.ok(box);
+      await item.click({
+        position: { x: Math.max(2, box.width * 0.16), y: box.height / 2 },
+      });
+
+      await page.keyboard.press('Enter');
+      await page.getByRole('dialog', { name: 'アクション編集' }).waitFor();
+      return page;
+    }
+    let page = await openForReview();
+    const memo = 'Working copy on a second launch';
+    await page.getByLabel('ノート').fill(memo);
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.keyboard.press(
+      process.platform === 'darwin' ? 'Meta+s' : 'Control+s',
+    );
+    const userData = await app.evaluate(({ app: desktop }) =>
+      desktop.getPath('userData'),
+    );
+    const store = path.join(userData, 'native-video-packages');
+    const files = await fs.readdir(store, { recursive: true });
+    const timelines = files.filter(
+      (file) => path.basename(file) === 'timeline.json',
+    );
+    assert.equal(timelines.length, 1);
+    const saved = path.join(store, timelines[0]);
+    let stored;
+    for (let i = 0; i < 100; i++) {
+      stored = JSON.parse(await fs.readFile(saved, 'utf8'));
+      if (stored.instances.find((x) => x.id === 'instance')?.memo === memo)
+        break;
+      await new Promise((ok) => setTimeout(ok, 60));
+    }
+    const edited = stored.instances.find((x) => x.id === 'instance');
+    assert.equal(edited.memo, memo);
+    assert.deepEqual([edited.startTime, edited.endTime], [1.125, 3.625]);
+    assert.ok(
+      edited.labels.some(
+        (label) => label.name === '中央' && label.group === '位置',
+      ),
+    );
+    await page.bringToFront();
+    const before = await app.evaluate(async ({ Menu, BrowserWindow }) => {
+      const windows = BrowserWindow.getAllWindows();
+      const owner = windows.find(
+        (w) => !w.webContents.getURL().endsWith('#/timeline'),
+      );
+      const timeline = windows.find((w) =>
+        w.webContents.getURL().endsWith('#/timeline'),
+      );
+      timeline.focus();
+      if (!timeline.isFocused() || owner.isFocused())
+        throw new Error('Duplicate-open foreground precondition');
+      const opened = Menu.getApplicationMenu().getMenuItemById('open-document');
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                'Reopening the original did not focus its existing movie window',
+              ),
+            ),
+          8000,
+        );
+        owner.once('focus', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        opened.click(opened, timeline);
+      });
+      return windows.map((w) => w.id).sort();
+    });
+    const after = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .map((w) => w.id)
+        .sort(),
+    );
+    assert.deepEqual(
+      after,
+      before,
+      'reopening the same original must focus the same working package',
+    );
+    await app.close();
+    for (const entry of ['folder', 'drop']) {
+      app = await start();
+      page = await openForReview(entry);
+      assert.equal(await page.getByLabel('ノート').inputValue(), memo);
+      await page
+        .getByRole('button', { name: 'キャンセル', exact: true })
+        .click();
+      if (entry === 'folder') await app.close();
+    }
+    assert.deepEqual(
+      await Promise.all(
+        inputs.map(([, relative]) => fs.readFile(path.join(input, relative))),
+      ),
+      original,
+    );
+    console.log(
+      'Native SCVideo: general Open, playback, edited note, same-window focus, cold folder and drop reopen, exact clip and unchanged originals passed',
+    );
+  } finally {
+    await app.close();
+  }
+}

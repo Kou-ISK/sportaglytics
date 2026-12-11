@@ -1,3 +1,4 @@
+import { verifyNativeWorkingPackage } from './e2e-native-working-package.mjs';
 import {
   reopenTimelineExport,
   verifySelectedTimelineExport,
@@ -573,6 +574,10 @@ try {
     await Promise.all(checkedFiles.map((file) => fs.readFile(file))),
     originalBytes,
   );
+  if (!retainAll) {
+    await quit();
+    await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest });
+  }
   console.log(
     'Native Sportscode import: plays after cold reopen, original bytes unchanged',
   );
