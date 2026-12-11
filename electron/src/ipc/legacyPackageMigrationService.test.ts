@@ -8,6 +8,53 @@ import { PackageMigrationIndex } from './packageMigrationIndex';
 import { packageCopyDigest } from './packageCopyDigest';
 import { packageUpdatePaths, strictPathExists } from './packageUpdateJournal';
 
+const timings = vi.hoisted(() => new Map<string, number[]>());
+const measured = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
+  const start = performance.now();
+  try { return await work(); }
+  finally {
+    const samples = timings.get(name) ?? [];
+    samples.push(Math.round(performance.now() - start));
+    timings.set(name, samples);
+  }
+};
+
+vi.mock(import('./packageUpdateOwner'), async (original) => {
+  const impl = await original();
+  return { ...impl,
+    readProcessStartIdentity: (...args: Parameters<typeof impl.readProcessStartIdentity>) => measured('readProcessStartIdentity', () => impl.readProcessStartIdentity(...args)),
+  };
+});
+
+vi.mock(import('./packageCopyDigest'), async (original) => {
+  const impl = await original();
+  return { ...impl,
+    packageCopyDigest: (...args: Parameters<typeof impl.packageCopyDigest>) => measured('packageCopyDigest', () => impl.packageCopyDigest(...args)),
+  };
+});
+
+vi.mock(import('./packageSourceSnapshot'), async (original) => {
+  const impl = await original();
+  return { ...impl,
+    snapshotPackageSource: (...args: Parameters<typeof impl.snapshotPackageSource>) => measured('snapshotPackageSource', () => impl.snapshotPackageSource(...args)),
+  };
+});
+
+vi.mock(import('./packageUpdateJournal'), async (original) => {
+  const impl = await original();
+  return { ...impl,
+    saveUpdateJournal: (...args: Parameters<typeof impl.saveUpdateJournal>) => measured('saveUpdateJournal', () => impl.saveUpdateJournal(...args)),
+  };
+});
+
+vi.mock(import('./packageInPlaceUpdate'), async (original) => {
+  const impl = await original();
+  return { ...impl,
+    recoverPackageUpdate: (...args: Parameters<typeof impl.recoverPackageUpdate>) => measured('recoverPackageUpdate', () => impl.recoverPackageUpdate(...args)),
+    updatePackageInPlace: (...args: Parameters<typeof impl.updatePackageInPlace>) => measured('updatePackageInPlace', () => impl.updatePackageInPlace(...args)),
+  };
+});
+
 const roots: string[] = [];
 const fixture = async (
   name = 'Sample.stpkg',
@@ -40,6 +87,10 @@ const useOriginal = async ({ source }: { source: string }): Promise<string> =>
 const open = (source: string): ReturnType<typeof preparePackageForOpen> =>
   preparePackageForOpen(source, { choose: useOriginal });
 afterEach(async () => {
+  console.info('ROLLBACK_STAGES', expect.getState().currentTestName, JSON.stringify(
+    Object.fromEntries(timings),
+  ));
+  timings.clear();
   vi.restoreAllMocks();
   await Promise.all(
     roots
