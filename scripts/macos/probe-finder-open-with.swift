@@ -85,10 +85,46 @@ let filters = descendants(chooserWindow,depth:8,role:kAXPopUpButtonRole)
 var allApplications = false
 for filter in filters {
     guard press(filter) else { continue }
-    if let all = until(2, { find(app,depth:12) { role($0) == kAXMenuItemRole && title($0).hasPrefix("All Applications") } }) {
-        allApplications = press(all)
-        if allApplications { break }
+    func attributeString(_ node: AXUIElement, _ key: String) -> String {
+        get(node,key) as? String ?? ""
     }
+    func namedAll(_ node: AXUIElement) -> Bool {
+        role(node) == kAXMenuItemRole &&
+          [title(node),attributeString(node,kAXDescriptionAttribute),attributeString(node,kAXValueAttribute)]
+            .contains { $0.hasPrefix("All Applications") }
+    }
+    func focusedElement() -> AXUIElement? {
+        guard let raw = get(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return raw as! AXUIElement
+    }
+    let all = until(3, {
+        let nodes = [filter, chooserWindow, app] + [focusedElement()].compactMap { $0 }
+        for node in nodes {
+            if let result = find(node,depth:12,match:namedAll) { return result }
+        }
+        return nil as AXUIElement?
+    })
+    if let all { allApplications = press(all) }
+    if !allApplications {
+        // Native popup menus may live in a separate window. Type-select the
+        // item through the keyboard and verify its displayed value afterwards.
+        print("Filter before:",
+              attributeString(filter,kAXDescriptionAttribute), attributeString(filter,kAXValueAttribute),
+              "focus:", focusedElement().map(role) ?? "none")
+        key(0)
+        key(36)
+        allApplications = until(3, {
+            let values = [title(filter), attributeString(filter,kAXDescriptionAttribute),
+                          attributeString(filter,kAXValueAttribute)] + children(filter).map(title)
+            return values.contains(where: { $0.contains("All Applications") }) ? true : nil
+        }) == true
+        if !allApplications {
+            print("Filter after:",attributeString(filter,kAXDescriptionAttribute),attributeString(filter,kAXValueAttribute),
+                  "child titles:",children(filter).map(title))
+        }
+    }
+    if allApplications { break }
     key(53)
 }
 guard allApplications else { print("Filter controls:",facts(chooserWindow,depth:7)); stop("All Applications filter") }
