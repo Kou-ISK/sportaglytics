@@ -28,6 +28,7 @@ export interface EnhancedCodePanelProps {
   windowHotkeys?: Array<{ id: string; label: string; key: string }>;
   onHotkeyKeyDown?: (hotkeyId: string) => void;
   onHotkeyKeyUp?: (hotkeyId: string) => void;
+  onRecordingLayoutChange?: (state: {scope?: string; labelMode:boolean; buttons: import('../../../../types/settings/coreTypes').CodeWindowButton[]}) => void;
   onActiveLayoutChange?: (
     layout:
       | import('../../../../types/settings/coreTypes').CodeWindowLayout
