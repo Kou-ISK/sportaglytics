@@ -1,4 +1,5 @@
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
+import { verifyNativeButtonTiming } from './e2e-native-button-timing.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -206,5 +207,6 @@ export async function verifyDirectRecordingKeys({
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
+  await verifyNativeButtonTiming({root, openFile, timeline, main, readTimeline, until});
   return verifyUnassignedNativeClicks({root, openFile, record, readTimeline});
 }

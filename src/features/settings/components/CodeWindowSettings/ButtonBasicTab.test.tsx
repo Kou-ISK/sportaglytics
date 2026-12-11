@@ -66,7 +66,7 @@ describe('imported recording settings', () => {
         .getAllByRole('definition')
         .map((value) => value.textContent),
     ).toEqual(['0 秒', '無効', '不明']);
-    expect(within(region).getByText(/録画には適用されません/)).toBeTruthy();
+    expect(within(region).getByText(/原本から読み取った設定/)).toBeTruthy();
     expect(region.querySelector('input, button, select, textarea')).toBeNull();
     fireEvent.change(
       screen.getByRole('textbox', { name: 'ボタン名（自由入力）' }),

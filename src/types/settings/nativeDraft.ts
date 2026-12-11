@@ -16,7 +16,7 @@ export type NativeRect = {
   height: number;
 };
 // Observed source fields only. Disabled values may be nonzero; never execute
-// these fields or fill missing fields with a recording default.
+// raw fields directly or fill missing fields with a recording default.
 export interface NativeButtonTiming {
   customLeadEnabled?: boolean;
   customLeadSeconds?: number;
