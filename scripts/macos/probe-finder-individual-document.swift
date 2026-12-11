@@ -14,6 +14,7 @@ let url = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath
 let bundle = URL(fileURLWithPath: CommandLine.arguments[2]).resolvingSymlinksInPath()
 let root = url.deletingLastPathComponent()
 let product = env["FINDER_PACKAGED_PRODUCT"] == "1"
+let dragToApp = product && env["FINDER_DROP_TO_APP"] == "1"
 let expectedBundleID = product ? "com.kouisk.sportaglytics" : "com.kouisk.testing.native-document-handler"
 guard root.path.hasPrefix(URL(fileURLWithPath:temp).resolvingSymlinksInPath().path + "/"),
       bundle.deletingLastPathComponent() == root, url.lastPathComponent == "Sample.CWcode2SC",
@@ -41,6 +42,7 @@ if product {
           handler(url) == initial,handler(other) == initial else { stop("product discovery changed the original default") }
     print("PASS discovery of Viewer/None packaged application retains unassigned siblings")
 }
+if !dragToApp {
 var assignment: Bool?
 ws.setDefaultApplication(at:bundle,toOpenFileAt:url) { error in
     if let error { print("Per-file selection error:", (error as NSError).domain, (error as NSError).code) }
@@ -53,22 +55,24 @@ guard callback == true, handler(url) == bundle.path, handler(other) == initial e
     stop("explicit one-document assignment")
 }
 print("PASS Apple file-specific association; sibling association retained")
+}
+
 func get(_ node: AXUIElement, _ attribute: String) -> CFTypeRef? {
     var value: CFTypeRef?
     return AXUIElementCopyAttributeValue(node,attribute as CFString,&value) == .success ? value : nil
 }
-func matches(_ node: AXUIElement) -> Bool {
-    if let file = get(node,kAXURLAttribute) as? URL, file.isFileURL && file.resolvingSymlinksInPath().path == url.path { return true }
+func matches(_ node: AXUIElement, _ wanted:URL) -> Bool {
+    if let file = get(node,kAXURLAttribute) as? URL, file.isFileURL && file.resolvingSymlinksInPath().path == wanted.path { return true }
     return [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,"AXFilename"].contains { attr in
         guard let text = get(node,attr as String) as? String else { return false }
-        return text == url.lastPathComponent || text == url.deletingPathExtension().lastPathComponent
+        return text == wanted.lastPathComponent || text == wanted.deletingPathExtension().lastPathComponent
     }
 }
-func find(_ node: AXUIElement, _ levels: Int) -> AXUIElement? {
-    if matches(node) { return node }
+func find(_ node: AXUIElement, _ levels: Int, _ wanted:URL = url) -> AXUIElement? {
+    if matches(node,wanted) { return node }
     guard levels > 0 else { return nil }
     for child in get(node,kAXChildrenAttribute) as? [AXUIElement] ?? [] {
-        if let result = find(child,levels-1) { return result }
+        if let result = find(child,levels-1,wanted) { return result }
     }
     return nil
 }
@@ -224,13 +228,38 @@ for expected in 1...2 {
     guard AXValueGetValue(p as! AXValue,.cgPoint,&origin), AXValueGetValue(s as! AXValue,.cgSize,&dimensions),
           dimensions.width > 0, dimensions.height > 0 else { stop("selected item position") }
     let point = CGPoint(x:origin.x + dimensions.width/2,y:origin.y + dimensions.height/2)
-    for click in 1...2 {
+    if dragToApp {
+        guard let fw=get(ax,kAXFocusedWindowAttribute),CFGetTypeID(fw)==AXUIElementGetTypeID(),
+              let icon=find(fw as! AXUIElement,12,bundle),
+              let p=get(icon,kAXPositionAttribute),let z=get(icon,kAXSizeAttribute),
+              CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(z)==AXValueGetTypeID() else { stop("Finder application icon") }
+        var top=CGPoint.zero,iconSize=CGSize.zero
+        guard AXValueGetValue(p as! AXValue,.cgPoint,&top),AXValueGetValue(z as! AXValue,.cgSize,&iconSize),
+              iconSize.width>0,iconSize.height>0 else { stop("Finder application bounds") }
+        let dest=CGPoint(x:top.x+iconSize.width/2,y:top.y+iconSize.height/2)
+        guard hypot(point.x-dest.x,point.y-dest.y)>12,handler(url)==initial,handler(other)==initial else { stop("unassigned drag precondition") }
+        func post(_ kind:CGEventType,_ at:CGPoint) {
+            let event=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:at,mouseButton:.left)
+            event?.setIntegerValueField(.mouseEventClickState,value:1)
+            event?.post(tap:.cghidEventTap)
+            RunLoop.current.run(until:Date(timeIntervalSinceNow:0.045))
+        }
+        post(.mouseMoved,point)
+        post(.leftMouseDown,point)
+        for step in 1...18 {
+            let f=CGFloat(step)/18
+            post(.leftMouseDragged,CGPoint(x:point.x+(dest.x-point.x)*f,y:point.y+(dest.y-point.y)*f))
+        }
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.23))
+        post(.leftMouseUp,dest)
+    } else { for click in 1...2 {
         for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
             let event = CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
             event?.setIntegerValueField(.mouseEventClickState,value:Int64(click))
             event?.post(tap:.cghidEventTap)
             RunLoop.current.run(until:Date(timeIntervalSinceNow:0.045))
         }
+    }
     }
     if product {
         guard let running = until(15,{
@@ -246,7 +275,7 @@ for expected in 1...2 {
         let codingWindow = until(5,{codeWindow(target)}) ?? visibleNativeDocument(target,running.processIdentifier)
         guard let coding = codingWindow, savedWorkingDocument(),
               receiverPID == nil || receiverPID == running.processIdentifier,
-              handler(other) == initial, try Data(contentsOf:url) == bytes, try Data(contentsOf:other) == bytes
+              handler(other) == initial, handler(url) == (dragToApp ? initial : bundle.path), try Data(contentsOf:url) == bytes, try Data(contentsOf:other) == bytes
         else {
             let windows = get(target,kAXWindowsAttribute) as? [AXUIElement] ?? []
             print("Product verification: windows", windows.count, "native working file",savedWorkingDocument())
@@ -259,7 +288,7 @@ for expected in 1...2 {
             stop("packaged product Code Window after Finder delivery")
         }
         receiverPID = running.processIdentifier
-        print("PASS packaged SporTagLytics Finder double click", expected == 1 ? "cold" : "warm",
+        print(dragToApp ? "PASS packaged SporTagLytics Finder drop on app icon" : "PASS packaged SporTagLytics Finder double click", expected == 1 ? "cold" : "warm",
               "native Code Window control, working file, original bytes and sibling default")
         if expected == 1 {
             guard let close = get(coding,kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID(),

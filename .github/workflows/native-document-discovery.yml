@@ -53,9 +53,10 @@ jobs:
           fs.writeFileSync(process.env.RUNNER_TEMP+'/finder-builder.json', JSON.stringify(c),{flag:'wx'});
           JS
           CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --dir --mac --arm64 --publish never -c "$RUNNER_TEMP/finder-builder.json"
-      - name: Open the original through actual Finder double clicks before and after launching the packaged app
+      - name: Drop the unassigned original on the actual packaged app icon before and after launch
         env:
           FINDER_PACKAGED_PRODUCT: '1'
+          FINDER_DROP_TO_APP: '1'
         run: |
           set -euo pipefail
           here="$RUNNER_TEMP/finder-diagnostic/mac-arm64"
