@@ -126,24 +126,52 @@ for filter in filters {
         allApplications = until(3, { get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true
     }
     if !allApplications {
-        // Native popup menus may live in a separate window. Type-select the
-        // item through the keyboard and verify its displayed value afterwards.
-        print("Filter before:",
-              attributeString(filter,kAXDescriptionAttribute), attributeString(filter,kAXValueAttribute),
-              "focus:", focusedElement().map(role) ?? "none")
-        if let focused = focusedElement() {
-            print("Focused choices:",children(focused).prefix(8).map { role($0) + "=" + title($0) })
+        // The Open panel can vend a proxy AX element in Finder while its
+        // actual popup lives in the open-panel service. Find the physical
+        // control and its owning process before attempting keyboard selection.
+        let position = get(filter, kAXPositionAttribute) as! AXValue
+        let dimensions = get(filter, kAXSizeAttribute) as! AXValue
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(position, .cgPoint, &origin),
+              AXValueGetValue(dimensions, .cgSize, &size) else { stop("application-filter bounds") }
+        let x = Float(origin.x + size.width / 2), y = Float(origin.y + size.height / 2)
+        let system = AXUIElementCreateSystemWide()
+        func hit(_ atY: Float) -> AXUIElement? {
+            var item: AXUIElement?
+            return AXUIElementCopyElementAtPosition(system,x,atY,&item) == .success ? item : nil
         }
-        key(125)
-        key(36)
-        allApplications = until(3, {
-            let values = [title(filter), attributeString(filter,kAXDescriptionAttribute),
-                          attributeString(filter,kAXValueAttribute)] + children(filter).map(title)
-            return values.contains(where: { $0.contains("All Applications") }) ? true : nil
-        }) == true
+        func describe(_ node: AXUIElement) -> String {
+            var pid: pid_t = 0
+            AXUIElementGetPid(node,&pid)
+            let owner = NSRunningApplication(processIdentifier:pid)?.bundleIdentifier ?? "unknown"
+            return [owner, role(node), title(node), attributeString(node,kAXValueAttribute)].joined(separator:"/")
+        }
+        print("Filter location:", x, y, "proxy:", describe(filter), "hit:", hit(y).map(describe) ?? "none")
+        if let physical = hit(y), role(physical) == kAXPopUpButtonRole {
+            _ = AXUIElementSetAttributeValue(physical,kAXFocusedAttribute as CFString,kCFBooleanTrue)
+            key(49)
+            let item = until(3, {
+                // Menu items are often served by the panel process and
+                // absent from the original Finder window's AX children.
+                for distance in stride(from:-80, through:100, by:5) {
+                    if let entry = hit(y + Float(distance)), namedAll(entry) { return entry }
+                }
+                return nil as AXUIElement?
+            })
+            if let item {
+                print("Hit verified All Applications item:",describe(item))
+                _ = press(item) || clickCenter(item)
+            } else if let focus = focusedElement(),
+                      [kAXMenuRole,kAXMenuItemRole,kAXPopUpButtonRole].contains(role(focus)) {
+                key(0) // Type-select All Applications on this hosted US keyboard.
+                RunLoop.current.run(until:Date(timeIntervalSinceNow:0.25))
+                key(36)
+            }
+            allApplications = until(3, { get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true
+        }
         if !allApplications {
-            print("Filter after:",attributeString(filter,kAXDescriptionAttribute),attributeString(filter,kAXValueAttribute),
-                  "child titles:",children(filter).map(title))
+            print("Filter after selection:", describe(filter), "focus:", focusedElement().map(describe) ?? "none")
+            print("Nearby accessible choices:", Set(stride(from:-60,through:80,by:8).compactMap { hit(y+Float($0)).map(describe) }).sorted())
         }
     }
     if allApplications { break }
