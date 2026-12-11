@@ -104,6 +104,16 @@ int runAppleClipExport(const char *requestPath) {
     if (!load(audio, @[@"formatDescriptions", @"timeRange", @"naturalTimeScale"], deadline) ||
         !format(audio, kAudioFormatMPEG4AAC)) return 1;
     if (!covers(audio.timeRange, range)) return unsupported(version, @"range-not-covered");
+    // v1 requires the duration to be within 1/120000 s after passthrough.
+    // Route an unrepresentable edit before a candidate or encoder exists.
+    if (version == 1) {
+      if (video.naturalTimeScale <= 0) return 1;
+      CMTime nearest = CMTimeConvertScale(range.duration, video.naturalTimeScale,
+                                          kCMTimeRoundingMethod_RoundHalfAwayFromZero);
+      if (!CMTIME_IS_NUMERIC(nearest)) return 1;
+      if (fabs(CMTimeGetSeconds(nearest) - duration) > 1.0 / 120000)
+        return unsupported(version, @"fractional-duration");
+    }
     AVMutableComposition *composition = [AVMutableComposition composition];
     AVMutableCompositionTrack *v = [composition addMutableTrackWithMediaType:AVMediaTypeVideo preferredTrackID:kCMPersistentTrackID_Invalid];
     AVMutableCompositionTrack *a = [composition addMutableTrackWithMediaType:AVMediaTypeAudio preferredTrackID:kCMPersistentTrackID_Invalid];

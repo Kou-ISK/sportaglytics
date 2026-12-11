@@ -471,18 +471,22 @@ it('v2 keeps both staging names when inner publish succeeds but its receipt is l
   await expect(fs.lstat(request.outputPath)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it.each(['no-audio', 'range-not-covered'])('accepts verified pre-output unsupported receipt for %s', async (reason) => {
+it.each([
+  ['no-audio', 'native-pre-output-unsupported'],
+  ['range-not-covered', 'native-range-not-covered'],
+  ['fractional-duration', 'native-fractional-duration'],
+])('accepts verified pre-output unsupported receipt for %s', async (reason, fallback) => {
   const request = await setup();
   const exporter = createMacClipExporter({ executable: 'helper', qualify: async () => true, run: async () => JSON.stringify({ version: 1, status: 'unsupported', reason }) });
-  expect(await exporter(request)).toEqual({ status: 'fallback', reason: reason === 'no-audio' ? 'native-pre-output-unsupported' : 'native-range-not-covered' });
+  expect(await exporter(request)).toEqual({ status: 'fallback', reason: fallback });
 });
 
-it('does not trust an unsupported receipt if a candidate already exists', async () => {
+it.each(['no-audio', 'fractional-duration'])('rejects %s if a candidate already exists', async (reason) => {
   const request = await setup();
   const exporter = createMacClipExporter({ executable: 'helper', qualify: async () => true, run: async (_binary, manifest) => {
     const payload = JSON.parse(await fs.readFile(manifest, 'utf8'));
     await fs.writeFile(payload.output, 'partial');
-    return JSON.stringify({ version: 1, status: 'unsupported', reason: 'no-audio' });
+    return JSON.stringify({ version: 1, status: 'unsupported', reason });
   } });
   await expect(exporter(request)).rejects.toThrow('Unexpected candidate');
   await expect(fs.stat(request.outputPath)).rejects.toMatchObject({ code: 'ENOENT' });
