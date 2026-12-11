@@ -15,9 +15,9 @@ jobs:
       - name: Pin the product and preserve the synthetic observation
         run: |
           cp scripts/observe-direction-origin.mjs "$RUNNER_TEMP/observe.mjs"
-          git fetch --depth=1 origin 83a21567753bcf7c5bf39e65c11e078e74bf1e8d
+          git fetch --depth=1 origin e84d0b177f74cfc86fc9ce3c5734b4cae8455277
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse 'HEAD^{tree}')" = adcf2f6efd42411e627a2ab7b3b13b648b92bdd1
+          test "$(git rev-parse 'HEAD^{tree}')" = 4022bb193fe55cda93ecdb7b0f278573f3d9a401
       - uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
@@ -31,9 +31,10 @@ jobs:
           node "$RUNNER_TEMP/observe.mjs"
           pnpm run e2e:prepare > "$RUNNER_TEMP/build.log" 2>&1
           result=0
-          for mode in default long-gop; do
+          for mode in default long-gop sparse; do
             args=()
             if [[ "$mode" == long-gop ]]; then args=(--long-gop); fi
+            if [[ "$mode" == sparse ]]; then args=(--sparse); fi
             if node scripts/.stress-direction.mjs "${args[@]}" > "$RUNNER_TEMP/$mode.log" 2>&1; then
               echo "PASS $mode"
             else
