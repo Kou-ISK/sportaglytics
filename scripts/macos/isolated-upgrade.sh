@@ -14,9 +14,7 @@ check() {
 }
 old=SporTagLytics-0.27.0-arm64.dmg
 printf 'START baseline-download-and-hash\n' >&3
-curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  "https://github.com/Kou-ISK/sportaglytics/releases/download/v0.27.0/$old" -o "$D/$old"
-printf '%s  %s\n' 2c5fedd83a0b9866b9ddf591b2ca7793b14e544a0ad1ae5742ddc79108f14ba3 "$D/$old" | shasum -a 256 -c -
+bash scripts/macos/fetch-pinned-upgrade-image.sh 0.27.0 "$D"
 printf 'PASS baseline-download-and-hash\nSTART candidate-image-identity\n' >&3
 # Verify the exact image that passed the signed E2E, before copying its app.
 node --input-type=module <<'JS'
