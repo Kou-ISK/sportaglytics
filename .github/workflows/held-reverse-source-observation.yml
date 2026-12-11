@@ -43,18 +43,18 @@ jobs:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
           RELEASE_CAPTURE_INPUTS: create
         run: |
-          git fetch --depth=1 origin 764bf9d029a369da61838bb2aafc29977e66a0c5
-          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 6ff811784c114fd908ee9d36f0b736ae842d953a
+          git fetch --depth=1 origin a13f6710958441483b1e8ce56d57b04f45474859
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = adcf2f6efd42411e627a2ab7b3b13b648b92bdd1
           git diff --exit-code HEAD FETCH_HEAD -- pnpm-lock.yaml package.json native
           for version in old corrected; do
             if [[ "$version" == corrected ]]; then
               git show HEAD:scripts/e2e-held-reverse.mjs > scripts/e2e-held-reverse.mjs
               git diff --exit-code
-              git checkout --detach 764bf9d029a369da61838bb2aafc29977e66a0c5
+              git checkout --detach a13f6710958441483b1e8ce56d57b04f45474859
             fi
             pnpm run e2e:prepare > "$RUNNER_TEMP/$version-build.log" 2>&1
             node "$RUNNER_TEMP/observe.mjs"
-            test "$(git diff --name-only)" = scripts/e2e-held-reverse.mjs
+            git diff --exit-code -- . ':(exclude)scripts/e2e-held-reverse.mjs' ':(exclude)scripts/e2e-low-rate-reverse.mjs'
             node scripts/e2e-multi-clip-playback.mjs > "$RUNNER_TEMP/$version-predecessor.log" 2>&1
             if node scripts/e2e-held-reverse.mjs > "$RUNNER_TEMP/$version.log" 2>&1; then
               result=pass
@@ -71,7 +71,10 @@ jobs:
               fi
             else
               test "$result" = pass
-              node scripts/e2e-held-reverse.mjs --long-gop > "$RUNNER_TEMP/long-gop.log" 2>&1
+              if ! node scripts/e2e-held-reverse.mjs --long-gop > "$RUNNER_TEMP/long-gop.log" 2>&1; then
+                grep -E '^(DIAG |Timeline: |Playlist: )' "$RUNNER_TEMP/long-gop.log" || true
+                exit 1
+              fi
               grep -E '^(Timeline: |Playlist: )' "$RUNNER_TEMP/long-gop.log"
             fi
           done

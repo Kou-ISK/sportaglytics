@@ -1,4 +1,4 @@
-import {readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 const path='scripts/e2e-held-reverse.mjs';
 let s=readFileSync(path,'utf8');
 const original="} finally {\n  await app?.close();";
@@ -38,3 +38,29 @@ s=s.replace(bounds,`  const initial = await timeSlider.boundingBox();
   console.log('DIAG ruler-width', goal);
 `+bounds);
 writeFileSync(path,s);
+
+const lowPath='scripts/e2e-low-rate-reverse.mjs';
+if (existsSync(lowPath)) {
+  let low = readFileSync(lowPath,'utf8');
+  low=low.replace('window.lowRateFrames = [];', `window.lowRateFrames = [];
+      window.lowRequests = [];
+      window.addEventListener('video-seek-start', ({ detail }) => {
+        if (detail?.reverse) window.lowRequests.push([detail.time, v.currentTime, window.lowRateFrames.at(-1)]);
+      });`);
+  low=low.replace('  } finally {\n    await app.close();', `} catch (e) {
+    console.log('DIAG low-location',String(e.stack).match(/e2e-low-rate-reverse[.]mjs:(\\d+):(\\d+)/)?.slice(1).join(':'));
+    for (const win of app.windows()) {
+      const result = await win.evaluate(()=>{
+        const v=document.querySelector('#video_0 video'), s=document.querySelector('[aria-label="タイムラインの再生位置"]');
+        const pts=window.lowRateFrames;
+        return {time:v?.currentTime,paused:v?.paused,ready:v?.readyState,slider:s?Number(s.getAttribute('aria-valuenow')):undefined,
+          n:pts?.length,first:pts?.slice(0,4),last:pts?.slice(-6),requests:window.lowRequests?.slice(-8),
+          reverseError:[...document.querySelectorAll('[role="alert"]')].some(e=>e.offsetWidth&&e.textContent.includes('逆再生'))};
+      }).catch(()=>({}));
+      console.log('DIAG low',JSON.stringify(result));
+    }
+    throw e;
+  } finally {
+    await app.close();`);
+  writeFileSync(lowPath,low);
+}
