@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import { normalizePackagePath } from '../packageSessionRegistry';
 import {
   openSportscodeWorkingPackage,
   existingSportscodeWorkingSession,
@@ -74,9 +75,16 @@ it('shares concurrent opens, preserves the edited working revision, and focuses 
   expect(await fs.readFile(path.join(first, 'timeline.json'), 'utf8')).toBe(
     'edited',
   );
-  expect(await existingSportscodeWorkingSession(profile, source, [first])).toBe(
-    first,
-  );
+  const registered = normalizePackagePath(first);
+  if (process.platform === 'win32') expect(registered).not.toBe(first);
+  expect(
+    await existingSportscodeWorkingSession(profile, source, [registered]),
+  ).toBe(first);
+  expect(
+    await existingSportscodeWorkingSession(profile, source, [
+      registered + '.other',
+    ]),
+  ).toBeNull();
   expect(
     await existingSportscodeWorkingSession(profile, source, []),
   ).toBeNull();
@@ -95,7 +103,11 @@ it('keeps earlier edits when either native metadata or the selected movie change
   const second = await openSportscodeWorkingPackage(profile, source, next);
   await fs.writeFile(video, 'new movie with different length');
   expect(
-    await existingSportscodeWorkingSession(profile, source, [first, second]),
+    await existingSportscodeWorkingSession(
+      profile,
+      source,
+      [first, second].map(normalizePackagePath),
+    ),
   ).toBeNull();
   const third = await openSportscodeWorkingPackage(profile, source, next);
   expect(new Set([first, second, third]).size).toBe(3);

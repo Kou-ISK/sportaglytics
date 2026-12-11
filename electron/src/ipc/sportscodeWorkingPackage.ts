@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { normalizePackagePath } from '../packageSessionRegistry';
 import { isPathInside } from './packageMigrationTargets';
 import {
   importNativeSportscodePackage,
@@ -73,7 +74,9 @@ export const existingSportscodeWorkingSession = async (
     const preview = await previewNativeSportscodePackage(source);
     const canonical = path.dirname(preview.snapshot.timelinePath);
     const { destination } = await workingLocation(profile, canonical, preview);
-    return openPaths.includes(destination) ? destination : null;
+    // The session registry stores canonical paths, lowercased on Windows.
+    const ownerPath = normalizePackagePath(destination);
+    return openPaths.includes(ownerPath) ? destination : null;
   } catch {
     // The normal open path will present the existing selection or error UI.
     return null;
