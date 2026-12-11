@@ -88,17 +88,39 @@ func savedWorkingDocument() -> Bool {
     }
     return false
 }
+struct CodingViewEvidence {
+    var route = false
+    var banner = false
+    var sourceButton = false
+    var inspector = false
+    var edit = false
+    var roles: Set<String> = []
+    var matches:Bool { (route || banner) && (sourceButton || inspector || edit) }
+}
+func viewEvidence(_ window:AXUIElement) -> CodingViewEvidence {
+    var result=CodingViewEvidence()
+    var seen=Set<CFHashCode>()
+    func visit(_ node:AXUIElement,_ depth:Int) {
+        if !seen.insert(CFHash(node)).inserted { return }
+        if let role=get(node,kAXRoleAttribute) as? String { result.roles.insert(role) }
+        let data=[kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXHelpAttribute,"AXPlaceholderValue"].compactMap { get(node,$0) as? String }
+        let u=get(node,kAXURLAttribute)
+        if ((u as? URL)?.absoluteString ?? (u as? String) ?? "").contains("#/coding-panel") { result.route=true }
+        result.banner = result.banner || data.contains{ $0.contains("Sportscode のコードウィンドウです") }
+        result.sourceButton = result.sourceButton || data.contains{ $0.contains("Same name") }
+        result.inspector = result.inspector || data.contains{ $0.contains("取り込んだボタンを選ぶ") }
+        result.edit = result.edit || data.contains("編集")
+        if depth>0 && !result.matches {
+            for child in (get(node,kAXChildrenAttribute) as? [AXUIElement] ?? []) { visit(child,depth-1) }
+        }
+    }
+    visit(window,35)
+    return result
+}
 func codeWindow(_ app: AXUIElement) -> AXUIElement? {
     let windows = get(app,kAXWindowsAttribute) as? [AXUIElement] ?? []
-    let matches = windows.filter { window in
-        func hasCodingControl(_ node:AXUIElement, _ depth:Int) -> Bool {
-            let labels = [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap { get(node,$0) as? String }
-            if labels.contains("取り込んだボタンを選ぶ") || labels.contains("Same name") { return true }
-            return depth > 0 && (get(node,kAXChildrenAttribute) as? [AXUIElement] ?? []).contains { hasCodingControl($0,depth-1) }
-        }
-        return hasCodingControl(window,18)
-    }
-    return matches.count == 1 ? matches[0] : nil
+    let found = windows.filter { viewEvidence($0).matches }
+    return found.count == 1 ? found[0] : nil
 }
 var receiverPID:pid_t?
 if product {
@@ -136,13 +158,21 @@ for expected in 1...2 {
             }
         }) else { stop("real product launch") }
         let target = AXUIElementCreateApplication(running.processIdentifier)
-        _ = AXUIElementSetAttributeValue(target,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+        for key in ["AXManualAccessibility","AXEnhancedUserInterface"] {
+            _ = AXUIElementSetAttributeValue(target,key as CFString,kCFBooleanTrue)
+        }
         guard let coding = until(15,{codeWindow(target)}), savedWorkingDocument(),
               receiverPID == nil || receiverPID == running.processIdentifier,
               handler(other) == initial, try Data(contentsOf:url) == bytes, try Data(contentsOf:other) == bytes
         else {
             let windows = get(target,kAXWindowsAttribute) as? [AXUIElement] ?? []
             print("Product verification: windows", windows.count, "native working file",savedWorkingDocument())
+            for window in windows {
+                let evidence=viewEvidence(window)
+                print("Isolated product window evidence: route",evidence.route,"native banner",evidence.banner,
+                      "source button",evidence.sourceButton,"inspector",evidence.inspector,"edit",evidence.edit,
+                      "roles",evidence.roles.sorted())
+            }
             stop("packaged product Code Window after Finder delivery")
         }
         receiverPID = running.processIdentifier
