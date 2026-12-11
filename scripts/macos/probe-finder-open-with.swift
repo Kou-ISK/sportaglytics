@@ -64,13 +64,6 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
         event?.post(tap: .cghidEventTap)
     }
 }
-func insert(_ value: String) {
-    let chars = Array(value.utf16)
-    let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)
-    chars.withUnsafeBufferPointer { event?.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: $0.baseAddress) }
-    event?.post(tap: .cghidEventTap)
-    CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)?.post(tap: .cghidEventTap)
-}
 func facts(_ node: AXUIElement, depth: Int) -> [String] {
     var items: [String] = []
     if [kAXButtonRole,kAXPopUpButtonRole,kAXCheckBoxRole].contains(role(node)) {
@@ -113,8 +106,23 @@ guard until(4, { focusedText() }) != nil else {
     stop("Go to Folder focused field")
 }
 key(0, flags: .maskCommand)
-insert(bundle.path)
-guard until(3, { focusedText().flatMap { get($0,kAXValueAttribute) as? String } == bundle.path ? true : nil }) != nil else { stop("synthetic application path entry") }
+// Paste a whole file path as one Finder edit. Posting a single CG key with
+// a long UTF-16 payload may truncate the temporary folder name.
+let clipboard = NSPasteboard.general
+clipboard.clearContents()
+guard clipboard.setString(bundle.path, forType: .string) else { stop("stage disposable application path") }
+key(9, flags: .maskCommand)
+let expectedPath = bundle.resolvingSymlinksInPath().standardizedFileURL.path
+guard until(4, {
+    guard let field = focusedText(), let value = get(field,kAXValueAttribute) as? String,
+          value.hasPrefix("/") else { return nil as Bool? }
+    let path = URL(fileURLWithPath:value).resolvingSymlinksInPath().standardizedFileURL.path
+    return path == expectedPath ? true : nil
+}) != nil else {
+    let value = focusedText().flatMap { get($0,kAXValueAttribute) as? String } ?? ""
+    print("Typed path length=\(value.utf16.count), expected=\(bundle.path.utf16.count), ends in probe=\(value.hasSuffix(bundle.lastPathComponent))")
+    stop("synthetic application path entry")
+}
 key(36)
 let openButton = until(6, { find(chooserWindow, depth:8) {
     role($0) == kAXButtonRole && ["Open","Choose"].contains(title($0)) && get($0,kAXEnabledAttribute) as? Bool == true
