@@ -80,16 +80,32 @@ func descendants(_ node: AXUIElement, depth: Int, role wanted: String) -> [AXUIE
     let here = role(node) == wanted ? [node] : []
     return depth == 0 ? here : here + children(node).flatMap { descendants($0, depth: depth-1, role: wanted) }
 }
+func clickCenter(_ element: AXUIElement) -> Bool {
+    guard finder.isActive,
+          let p = get(element,kAXPositionAttribute), let z = get(element,kAXSizeAttribute),
+          CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(z) == AXValueGetTypeID() else { return false }
+    var origin = CGPoint.zero, size = CGSize.zero
+    guard AXValueGetValue(p as! AXValue,.cgPoint,&origin), AXValueGetValue(z as! AXValue,.cgSize,&size),
+          size.width > 0, size.height > 0 else { return false }
+    let point = CGPoint(x: origin.x + size.width/2,y:origin.y + size.height/2)
+    for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
+        let e = CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
+        e?.setIntegerValueField(.mouseEventClickState,value:1)
+        e?.post(tap:.cghidEventTap)
+    }
+    return true
+}
 let filters = descendants(chooserWindow,depth:8,role:kAXPopUpButtonRole)
     .filter { !title($0).hasPrefix("Where") && get($0,kAXEnabledAttribute) as? Bool == true }
 var allApplications = false
 for filter in filters {
-    guard press(filter) else { continue }
+    guard get(filter,kAXValueAttribute) as? String == "Recommended Applications",
+          clickCenter(filter) else { continue }
     func attributeString(_ node: AXUIElement, _ key: String) -> String {
         get(node,key) as? String ?? ""
     }
     func namedAll(_ node: AXUIElement) -> Bool {
-        role(node) == kAXMenuItemRole &&
+        ![kAXWindowRole,kAXApplicationRole,kAXPopUpButtonRole].contains(role(node)) &&
           [title(node),attributeString(node,kAXDescriptionAttribute),attributeString(node,kAXValueAttribute)]
             .contains { $0.hasPrefix("All Applications") }
     }
@@ -105,14 +121,20 @@ for filter in filters {
         }
         return nil as AXUIElement?
     })
-    if let all { allApplications = press(all) }
+    if let all {
+        _ = clickCenter(all) || press(all)
+        allApplications = until(3, { get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true
+    }
     if !allApplications {
         // Native popup menus may live in a separate window. Type-select the
         // item through the keyboard and verify its displayed value afterwards.
         print("Filter before:",
               attributeString(filter,kAXDescriptionAttribute), attributeString(filter,kAXValueAttribute),
               "focus:", focusedElement().map(role) ?? "none")
-        key(0)
+        if let focused = focusedElement() {
+            print("Focused choices:",children(focused).prefix(8).map { role($0) + "=" + title($0) })
+        }
+        key(125)
         key(36)
         allApplications = until(3, {
             let values = [title(filter), attributeString(filter,kAXDescriptionAttribute),
