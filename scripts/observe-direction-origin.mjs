@@ -4,8 +4,11 @@ const insert = (file, anchor, value) => {
   if(text.split(anchor).length !== 2) throw Error('Unexpected source: '+file);
   writeFileSync(file,text.replace(anchor,anchor+'\n'+value));
 };
-insert('src/features/videoPlayer/app/hooks/useFastForwardFrame.ts','    read.current = () => {',
-  '      Object.assign(window,{directionOrigin:{at:performance.now(),pts:frame?.pts,age:frame && performance.now()-frame.at,eligible:current(),rate:video.playbackRate,clock:video.currentTime}});');
+const hook='src/features/videoPlayer/app/hooks/useFastForwardFrame.ts';
+const extra = readFileSync(hook,'utf8').includes('let settledClock')
+  ? ',settledClock,count:frame?.displayed,currentCount:decodedVideoFrames(video),interval:frame?.interval' : '';
+insert(hook,'    read.current = () => {',
+  '      Object.assign(window,{directionOrigin:{at:performance.now(),pts:frame?.pts,age:frame && performance.now()-frame.at,eligible:current(),rate:video.playbackRate,clock:video.currentTime'+extra+'}});');
 insert('src/hooks/useContinuousReversePlayback.ts','      const rebase = rebaseAfterRelease.current;',
   '      Object.assign(window,{directionInput:{at:performance.now(),fromTime,rebase,packageTime:latest.current.currentTime,target:target.current,settled:queue.current?.settled}});');
 const p='scripts/e2e-held-reverse.mjs';
