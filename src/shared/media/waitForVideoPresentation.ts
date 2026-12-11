@@ -58,19 +58,28 @@ const watchFrameInvalidation = (video: HTMLVideoElement): void => {
   for (const name of ['emptied', 'loadstart'])
     video.addEventListener(name, reload);
 };
-export const isConfirmedDisplayedFrame = (
+/** The decoded image can start before the selected instant inside its frame. */
+export const confirmedDisplayedTime = (
   video: HTMLVideoElement,
-  target: number,
-): boolean => {
+  requestedTime?: number,
+): number | undefined => {
   const frame = settledFrames.get(video);
-  return (
-    !!frame &&
+  if (
+    frame &&
     video.paused &&
     !video.seeking &&
     video.currentSrc === frame.source &&
     Math.abs(video.currentTime - frame.seekTime) < 0.000001 &&
-    Math.abs(target - frame.pts) < 0.000001
-  );
+    (requestedTime === undefined || requestedTime === frame.requestedTime)
+  ) return frame.pts;
+  return undefined;
+};
+export const isConfirmedDisplayedFrame = (
+  video: HTMLVideoElement,
+  target: number,
+): boolean => {
+  const pts = confirmedDisplayedTime(video);
+  return pts !== undefined && Math.abs(target - pts) < 0.000001;
 };
 
 /** The next seek cannot start until the compositor callback and a paint fence.
