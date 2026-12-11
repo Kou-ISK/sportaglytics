@@ -107,12 +107,22 @@ try {
   const timeSlider = timeline.getByTestId('timeline-time-origin');
   const bounds = await timeSlider.boundingBox();
   assert(bounds);
-  for (const position of [0.7, 0.55]) {
-    await timeSlider.click({ position: { x: bounds.width * position, y: 6 } });
-    await main.waitForFunction(() => {
+  for (const position of [0.7, 0.32]) {
+    // The draggable playhead overlaps the ruler. Use the actual pointer target
+    // and verify the decoded destination across the two application windows.
+    await timeline.mouse.click(
+      bounds.x + bounds.width * position,
+      bounds.y + 6,
+    );
+    await main.waitForFunction((target) => {
       const v = document.querySelector('#video_0 video');
-      return v.readyState >= 2 && !v.seeking && v.currentTime > 8;
-    });
+      return (
+        v.readyState >= 2 &&
+        !v.seeking &&
+        Math.abs(v.currentTime - target) < 0.3 &&
+        Math.abs(window.lastPresented - target) < 0.3
+      );
+    }, duration * position);
     await timeline.evaluate(() => document.activeElement?.blur());
     if (await video.evaluate((v) => v.paused))
       await timeline.keyboard.press('Space');
