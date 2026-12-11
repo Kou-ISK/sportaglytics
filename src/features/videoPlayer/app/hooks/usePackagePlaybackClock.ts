@@ -80,6 +80,20 @@ export const usePackagePlaybackClock = ({
     setCurrentTime,
     setIsVideoPlaying,
   );
+  // A playing local decoder remains the same clock when only its rate changes.
+  // Restarting the RAF effect drops its last sample just as the player sync
+  // checks the new 1x tolerance, causing a seek back to an older React tick.
+  const singleLocalMaster =
+    livePlaybackEnd === undefined &&
+    mediaAngles.length === 1 &&
+    hasLocalPrimaryClock(mediaAngles);
+  const rateThatRestartsClock = singleLocalMaster
+    ? undefined
+    : videoPlayBackRate;
+  const latestRate = useRef(videoPlayBackRate);
+  useLayoutEffect(() => {
+    latestRate.current = videoPlayBackRate;
+  }, [videoPlayBackRate]);
   const [mediaBuffering, setMediaBuffering] = useState(false);
   const bufferingRef = useRef(false);
   const useTimelineClock =
@@ -240,6 +254,7 @@ export const usePackagePlaybackClock = ({
       : undefined;
     const advance = (timestamp: number): void => {
       if (getNativePlayback()) return;
+      const rate = rateThatRestartsClock ?? latestRate.current;
       const buffering = isPackageMediaBuffering(
         media.current.mediaAngles,
         media.current.syncData,
@@ -253,7 +268,7 @@ export const usePackagePlaybackClock = ({
       const elapsed =
         previous === undefined
           ? 0
-          : (Math.max(0, timestamp - previous) / 1000) * videoPlayBackRate;
+          : (Math.max(0, timestamp - previous) / 1000) * rate;
       // play() may start both decoders before a busy renderer receives its
       // first animation frame. Wait for all angles, then use the real primary.
       const startupProgress =
@@ -271,7 +286,7 @@ export const usePackagePlaybackClock = ({
               media.current.syncData,
               clock.current,
               (Math.max(0, timestamp - firstFrameAt) / 1000) *
-                videoPlayBackRate,
+                rate,
               'starting',
             )
           : undefined;
@@ -325,7 +340,7 @@ export const usePackagePlaybackClock = ({
         !buffering &&
         !waitingForStart &&
         (previous !== undefined || (startupProgress ?? 0) > 0)
-          ? { at: timestamp, rate: videoPlayBackRate, decoded: decoded !== undefined }
+          ? { at: timestamp, rate, decoded: decoded !== undefined }
           : null;
       previous = buffering || waitingForStart ? undefined : timestamp;
       frame = requestAnimationFrame(advance);
@@ -341,7 +356,7 @@ export const usePackagePlaybackClock = ({
     setCurrentTime,
     setIsVideoPlaying,
     useTimelineClock,
-    videoPlayBackRate,
+    rateThatRestartsClock,
     nativeOwned,
   ]);
   return {

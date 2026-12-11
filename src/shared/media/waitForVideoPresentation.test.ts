@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  confirmedDisplayedTime,
   isConfirmedDisplayedFrame,
   issueVideoPresentationSeek,
   waitForVideoPresentation,
@@ -965,6 +966,9 @@ it('reuses only the identical requested destination after Chromium quantizes the
   f.paint();
   f.paint();
   await first;
+  expect(confirmedDisplayedTime(f.video, target.time)).toBe(16.55);
+  expect(confirmedDisplayedTime(f.video)).toBe(16.55);
+  expect(confirmedDisplayedTime(f.video, 16.559999)).toBeUndefined();
   assign.mockClear();
   const repeat = waitForVideoPresentation([target], signal, () => {}, true);
   expect(assign).not.toHaveBeenCalled();

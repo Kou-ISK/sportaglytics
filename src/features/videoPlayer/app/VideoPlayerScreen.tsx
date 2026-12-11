@@ -265,14 +265,14 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     [setVideoPlayBackRate, setisVideoPlaying],
   );
   const readForwardFrame = useFastForwardFrame(
-    isVideoPlaying &&
-      syncMode === 'auto' &&
+    syncMode === 'auto' &&
       !liveCapture.timelineState &&
       mediaAngles.length === 1 &&
       hasLocalPrimaryClock(mediaAngles) &&
       getAngleOffset(syncData, 0) === 0
       ? formatSource(mediaAngles[0].clips[0].source)
       : null,
+    isVideoPlaying,
   );
   const reverse = useVideoReversePlayback({
     videoList,
