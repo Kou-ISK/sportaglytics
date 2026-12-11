@@ -128,7 +128,7 @@
           "CFBundleTypeName": "Sportscode Code Window",
           "CFBundleTypeRole": "Viewer",
           "CFBundleTypeExtensions": ["CWcode2SC"],
-          "LSHandlerRank": "None"
+          "LSHandlerRank": "Alternate"
         },
         {
           "CFBundleTypeName": "SporTagLytics Package",

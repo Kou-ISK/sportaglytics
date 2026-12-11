@@ -17,6 +17,6 @@ Hudl の公式資料では複数の Timeline と、映像への参照を持つ P
 
 許可を得て Mac 上の純正ファイル25件をメタデータで照合した。Spotlight の型は全件が動的識別子 dyn.ah62d4rv4ge80g75dr7wgnqxxqq で、代表1件の URL の contentType と拡張子からの型も一致した。その環境の既定は Hudl Sportscode 12.10.0。同アプリは CWcode2SC を拡張子で宣言し、役割は Editor、順位は Alternate で、該当する固定の型識別子を宣言していなかった。
 
-Sportaglytics の試験中の宣言は同じ拡張子だけを Viewer / None として扱う。実測された動的識別子を固定値として埋め込まず、新しい型の所有権を登録しない。Apple は None を自動選択の対象外、ドロップの受入対象と説明している。Finder で選べることはこの文言だけでは確定できない。このため、OS の候補一覧、登録前後の既定、署名版への文書受渡しを別々に検査する。[Apple の型宣言と順位](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)・[候補を返す NSWorkspace API](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications(toopen:)-ualk)
+最初の試験では Viewer / None で既定は維持されたが、使い捨て Mac の候補一覧に掲載されなかった。現在は同じ拡張子に Viewer / Alternate を指定し、候補に載ることと既存の既定を一度も変更しないことの両方を検査する。実測された動的識別子を固定値として埋め込まず、新しい型の所有権を登録しない。Apple は None を自動選択の対象外、ドロップの受入対象と説明している。Finder で選べることはこの文言だけでは確定できない。このため、OS の候補一覧、登録前後の既定、署名版への文書受渡しを別々に検査する。[Apple の型宣言と順位](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)・[候補を返す NSWorkspace API](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications(toopen:)-ualk)
 
 Finder の「このアプリケーションで開く」と、情報ウィンドウから利用者が既定を選ぶ操作は別の確認項目。署名候補での実際のメニュー選択と、使い捨てファイルだけに既定を指定したダブルクリックは手動検証待ち。[Apple の Finder での選択手順](https://support.apple.com/guide/mac-help/mh35597/mac)
