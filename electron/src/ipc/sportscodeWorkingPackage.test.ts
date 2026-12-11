@@ -63,6 +63,9 @@ it('shares concurrent opens, preserves the edited working revision, and focuses 
     openSportscodeWorkingPackage(profile, source, initial),
   ]);
   expect(first).toBe(second);
+  const relative = path.relative(profile, first).split(path.sep);
+  expect(relative).toHaveLength(3);
+  expect(relative[1]).toMatch(/^[a-zA-Z0-9_-]{43}$/);
   expect(importNativeSportscodePackage).toHaveBeenCalledTimes(1);
   await fs.writeFile(path.join(first, 'timeline.json'), 'edited');
   expect(await openSportscodeWorkingPackage(profile, source, initial)).toBe(

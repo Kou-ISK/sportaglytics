@@ -10,7 +10,7 @@ import {
 type Preview = Awaited<ReturnType<typeof previewNativeSportscodePackage>>;
 
 const hash = (values: unknown): string =>
-  createHash('sha256').update(JSON.stringify(values)).digest('hex');
+  createHash('sha256').update(JSON.stringify(values)).digest('base64url');
 const preparing = new Map<string, Promise<string>>();
 
 const mediaIdentity = async (file: string): Promise<string[]> => {
@@ -33,17 +33,15 @@ const workingLocation = async (
   const realProfile = await fs.realpath(profile);
   if (isPathInside(source, realProfile))
     throw new Error('元のパッケージの外に作業保存先が必要です。');
-  const parts = [
-    'native-video-packages',
-    hash(source),
-    hash([metadata, identity]),
-  ];
+  // One full SHA-256 key keeps room for Windows' temporary directory and
+  // the media/metadata children without discarding any identity bits.
+  const parts = ['native-video-packages', hash([source, metadata, identity])];
   const directory = path.join(realProfile, ...parts);
   const base = path
     .basename(source)
     .replace(/\.scvideo$/i, '')
     .replace(/[<>:"|?*]/g, '_');
-  const name = (base || 'Match') + '.stpkg';
+  const name = (Array.from(base).slice(0, 32).join('') || 'Match') + '.stpkg';
   const destination = path.join(directory, name);
   return {
     file,
