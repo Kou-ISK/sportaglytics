@@ -86,12 +86,35 @@ if let enable = find(chooserWindow, depth: 8, match: { role($0) == kAXPopUpButto
     _ = press(enable)
     if let all = until(2, { find(enable, depth: 4) { title($0).hasPrefix("All Applications") } }) { _ = press(all) }
 }
+// Go to Folder can be a sibling panel or expose a focused AXComboBox. Ask
+// the system for the focused control rather than searching only the old sheet.
+func focusedText() -> AXUIElement? {
+    let system = AXUIElementCreateSystemWide()
+    guard let item = get(system, kAXFocusedUIElementAttribute),
+          CFGetTypeID(item) == AXUIElementGetTypeID() else { return nil }
+    let control = item as! AXUIElement
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(control, &pid) == .success,
+          let owner = NSRunningApplication(processIdentifier: pid),
+          [finder.bundleIdentifier, "com.apple.appkit.xpc.openAndSavePanelService"].contains(owner.bundleIdentifier),
+          [kAXTextFieldRole, kAXComboBoxRole, kAXTextAreaRole].contains(role(control)) else { return nil }
+    return control
+}
 key(5, flags: [.maskCommand,.maskShift])
-guard until(4, { find(chooserWindow, depth: 8) { role($0) == kAXTextFieldRole && get($0,kAXFocusedAttribute) as? Bool == true } }) != nil else {
-    print("Chooser controls:", facts(chooserWindow,depth:6)); stop("Go to Folder field")
+guard until(4, { focusedText() }) != nil else {
+    print("Chooser controls:", facts(chooserWindow,depth:6))
+    if let focused = get(AXUIElementCreateSystemWide(),kAXFocusedUIElementAttribute),
+       CFGetTypeID(focused) == AXUIElementGetTypeID() {
+        let element = focused as! AXUIElement
+        var pid: pid_t = 0
+        AXUIElementGetPid(element,&pid)
+        print("Focused role:",role(element),"owner:",NSRunningApplication(processIdentifier:pid)?.bundleIdentifier ?? "unknown")
+    }
+    stop("Go to Folder focused field")
 }
 key(0, flags: .maskCommand)
 insert(bundle.path)
+guard until(3, { focusedText().flatMap { get($0,kAXValueAttribute) as? String } == bundle.path ? true : nil }) != nil else { stop("synthetic application path entry") }
 key(36)
 let openButton = until(6, { find(chooserWindow, depth:8) {
     role($0) == kAXButtonRole && ["Open","Choose"].contains(title($0)) && get($0,kAXEnabledAttribute) as? Bool == true
