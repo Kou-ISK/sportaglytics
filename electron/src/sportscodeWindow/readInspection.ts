@@ -1,4 +1,5 @@
 import { open } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { MAX_CODE_WINDOW_BYTES } from './inspection';
@@ -10,7 +11,7 @@ async function readNativeWindow<T>(
   path: string,
   workerPath: string,
   draftName?: string,
-): Promise<T> {
+): Promise<{ result: T; digest: string }> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   let buffer: Buffer;
   try {
@@ -48,7 +49,11 @@ async function readNativeWindow<T>(
     }, 5000);
     worker.once('message', (reply: Reply<T>) => {
       clearTimeout(timer);
-      if (reply.ok) resolve(reply.result);
+      if (reply.ok)
+        resolve({
+          result: reply.result,
+          digest: createHash('sha256').update(buffer).digest('hex'),
+        });
       else reject(new Error(reply.reason));
     });
     worker.once('error', () => {
@@ -63,7 +68,7 @@ async function readNativeWindow<T>(
 }
 
 export const readInspection = (path: string, workerPath: string) =>
-  readNativeWindow<Inspection>(path, workerPath);
+  readNativeWindow<Inspection>(path, workerPath).then((reply) => reply.result);
 
 export const readNativeDraft = (
   path: string,
