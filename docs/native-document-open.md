@@ -6,9 +6,17 @@
 | .SCVideo | 対応するタイムラインと映像を選んで開く。参照切れは再選択して確認する。 | 現在は .stpkg への取り込み。作業保存の自動管理は後続。 |
 | .SCpkg | 対応する XML と選んだ映像を取り込む。拡張子だけでは内容を判別できない。 | .stpkg への取り込み。#401 のウィザードへの転送だけでは直接開きにはならない。 |
 | .SCTimeline / .TLCodes | 確認済み内部構造のタイムライン／コードを使用する。他のファイル構造の互換は未確認。 | 取込先の試合。単独文書として直接保存する機能は未確認。 |
-| .SCPlaylist | 参照型／映像同梱型および Sorter / Organizer の構造に依存する。対応実績を個々の形式に限定する。 | 純正への書き戻しは未確認。 |
+| .SCPlaylist | 参照型／映像同梱型および Sorter / Organizer の構造に依存する。純正参照型・独立型コンテナの読込は未対応。 | 純正への書き戻しは未確認。 |
 | Sportscode XML | 既存のインポートとエクスポート。 | 明示的に指定した出力先。 |
 
-同名でも場所が異なる原本は各々の作業として開く。内容が変更された原本は別の版として開き、以前の作業文書を保持する。ユーザーデータを削除する前や別の端末へ移るときは、必要な作業文書を別名保存する。通常の保存で純正ファイルに書き戻す機能は提供していない。
+改名・移動した原本、または別の Mac で開く原本は新しい作業になる。以前の編集を引き継ぐ場合は、移動前に作業文書を .stcw として別名保存し、それを開く。内容が変更された原本は別の版として開き、以前の作業文書を保持する。ユーザーデータを削除する前や別の端末へ移るときは、必要な作業文書を別名保存する。通常の保存で純正ファイルに書き戻す機能は提供していない。
 
 Hudl の公式資料では複数の Timeline と、映像への参照を持つ Playlist・映像同梱の Playlist が区別されている。[Hudl Sportscode リリースノート](https://www.hudl.com/releases/sportscode)・[Reference と Standalone の違い](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?language=en_US)
+
+## Mac の文書型と確認範囲
+
+許可を得て Mac 上の純正ファイル25件をメタデータで照合した。Spotlight の型は全件が動的識別子 dyn.ah62d4rv4ge80g75dr7wgnqxxqq で、代表1件の URL の contentType と拡張子からの型も一致した。その環境の既定は Hudl Sportscode 12.10.0。同アプリは CWcode2SC を拡張子で宣言し、役割は Editor、順位は Alternate で、該当する固定の型識別子を宣言していなかった。
+
+Sportaglytics の試験中の宣言は同じ拡張子だけを Viewer / None として扱う。実測された動的識別子を固定値として埋め込まず、新しい型の所有権を登録しない。Apple は None を自動選択の対象外、ドロップの受入対象と説明している。Finder で選べることはこの文言だけでは確定できない。このため、OS の候補一覧、登録前後の既定、署名版への文書受渡しを別々に検査する。[Apple の型宣言と順位](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)・[候補を返す NSWorkspace API](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications(toopen:)-ualk)
+
+Finder の「このアプリケーションで開く」と、情報ウィンドウから利用者が既定を選ぶ操作は別の確認項目。署名候補での実際のメニュー選択と、使い捨てファイルだけに既定を指定したダブルクリックは手動検証待ち。[Apple の Finder での選択手順](https://support.apple.com/guide/mac-help/mh35597/mac)

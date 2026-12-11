@@ -31,7 +31,7 @@ test('rejects unlisted resources and arm64 helpers in the Intel package', () => 
   assert.doesNotThrow(() => verifyNativeResourceSet([], 'x64'));
 });
 
-test('native package does not claim Sportscode extensions in Launch Services', async () => {
+test('only advertises the native Code Window as a viewer with no default rank', async () => {
   const config = JSON.parse(
     await readFile(new URL('../../electron-builder.json', import.meta.url), 'utf8'),
   );
@@ -48,7 +48,12 @@ test('native package does not claim Sportscode extensions in Launch Services', a
     ),
   ].map((extension) => extension.toLowerCase());
   assert.ok(!extensions.includes('scvideo'));
-  assert.ok(!extensions.includes('cwcode2sc'));
+  assert.equal(extensions.filter(extension => extension === 'cwcode2sc').length, 1);
+  const native = info.CFBundleDocumentTypes.filter(type =>
+    type.CFBundleTypeExtensions?.some(ext => ext.toLowerCase() === 'cwcode2sc')
+  );
+  assert.deepEqual(native, [{CFBundleTypeName:'Sportscode Code Window', CFBundleTypeRole:'Viewer',
+    CFBundleTypeExtensions:['CWcode2SC'], LSHandlerRank:'None'}]);
   for (const extension of ['stpkg', 'stpl', 'stcw', 'stad']) {
     assert.ok(extensions.includes(extension));
   }
