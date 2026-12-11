@@ -10,7 +10,7 @@ guard environment["RUNNER_ENVIRONMENT"] == "github-hosted",
 let document = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
 let bundle = URL(fileURLWithPath: CommandLine.arguments[2]).standardizedFileURL
 guard [document, bundle].allSatisfy({ $0.path.hasPrefix(temp + "/") }),
-      document.lastPathComponent == "Sample.CWcode2SC", bundle.lastPathComponent == "Working document probe.app"
+      ["Sample.CWcode2SC","Second.CWcode2SC"].contains(document.lastPathComponent), bundle.lastPathComponent == "Working document probe.app"
 else { exit(2) }
 func stop(_ message: String) -> Never { print("FAIL Finder " + message); exit(1) }
 func get(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -56,3 +56,48 @@ let chooser = until(12, { find(app, depth: 7) { role($0) == kAXSheetRole || role
     (role($0) == kAXWindowRole && (title($0).contains("Choose") || title($0).contains("Open With"))) } })
 guard chooser != nil else { stop("Other chooser presentation") }
 print("PASS actual Finder File > Open With > Other; ordinary menu listed probe=\(listed)")
+guard let chooserWindow = chooser else { stop("Other chooser") }
+func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+    }
+}
+func insert(_ value: String) {
+    let chars = Array(value.utf16)
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)
+    chars.withUnsafeBufferPointer { event?.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: $0.baseAddress) }
+    event?.post(tap: .cghidEventTap)
+    CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)?.post(tap: .cghidEventTap)
+}
+func facts(_ node: AXUIElement, depth: Int) -> [String] {
+    var items: [String] = []
+    if [kAXButtonRole,kAXPopUpButtonRole,kAXCheckBoxRole].contains(role(node)) {
+        items.append("\(role(node))=\(title(node)) enabled=\(get(node,kAXEnabledAttribute) as? Bool ?? false)")
+    }
+    if depth > 0 {
+        for child in children(node) { items += facts(child, depth: depth-1) }
+    }
+    return items
+}
+if let enable = find(chooserWindow, depth: 8, match: { role($0) == kAXPopUpButtonRole &&
+    ((get($0,kAXValueAttribute) as? String ?? "").contains("Recommended") || title($0).hasPrefix("Enable")) }) {
+    _ = press(enable)
+    if let all = until(2, { find(enable, depth: 4) { title($0).hasPrefix("All Applications") } }) { _ = press(all) }
+}
+key(5, flags: [.maskCommand,.maskShift])
+guard until(4, { find(chooserWindow, depth: 8) { role($0) == kAXTextFieldRole && get($0,kAXFocusedAttribute) as? Bool == true } }) != nil else {
+    print("Chooser controls:", facts(chooserWindow,depth:6)); stop("Go to Folder field")
+}
+key(0, flags: .maskCommand)
+insert(bundle.path)
+key(36)
+let openButton = until(6, { find(chooserWindow, depth:8) {
+    role($0) == kAXButtonRole && ["Open","Choose"].contains(title($0)) && get($0,kAXEnabledAttribute) as? Bool == true
+} })
+guard let openButton, press(openButton) else { print("Chooser controls:",facts(chooserWindow,depth:6)); stop("chosen app Open button") }
+let receipt = document.deletingLastPathComponent().appendingPathComponent("delivered.tsv")
+guard let record = until(12,{ (try? String(contentsOf:receipt,encoding:.utf8))?.split(separator:"\n").last.map(String.init).flatMap({ $0.hasSuffix("\t"+document.lastPathComponent) ? $0 : nil }) }),
+      record.hasSuffix("\t"+document.lastPathComponent) else { stop("receiving app document identity") }
+print("PASS actual Finder Other delivered the selected file")
