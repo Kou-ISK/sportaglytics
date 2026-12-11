@@ -4,6 +4,8 @@ export interface SportscodeXmlSource {
   path: string;
   text: string;
   sha256: string;
+  /** Sibling choices from the missing-media package picker only. */
+  availableTimelines?: string[];
   format?: 'legacy-tlcodes' | 'native-sctimeline';
 }
 
@@ -37,6 +39,7 @@ export interface NativeSportscodeImportRequest {
 }
 
 export interface SportscodeImportRequest {
+  retainTimelines?: string[];
   xmlPath: string;
   xmlSha256: string;
   videoPath: string;

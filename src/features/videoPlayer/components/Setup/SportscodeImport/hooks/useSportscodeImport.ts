@@ -108,6 +108,7 @@ export const useSportscodeImport = ({
       if (!next) return;
       setSource(next);
       setNative(null);
+      setRetainTimelines(false);
       setOffset('0');
       if (next.format) setVideo({ path: '', displayName: '' });
       setConfirmed(false);
@@ -207,6 +208,9 @@ export const useSportscodeImport = ({
           ? await createSportscodeProject({
               xmlPath: source.path,
               xmlSha256: source.sha256,
+              ...(retainTimelines && source.availableTimelines
+                ? { retainTimelines: source.availableTimelines }
+                : {}),
               videoPath: video.path,
               directory,
               packageName: name.trim(),
@@ -257,6 +261,8 @@ export const useSportscodeImport = ({
     confirmed,
     preview: parsed.result,
     native,
+    availableTimelines:
+      native?.availableTimelines ?? source?.availableTimelines,
     canImport,
     onSelectBundle: () => void pickBundle(),
     onSelectXml: () => void pickXml(),

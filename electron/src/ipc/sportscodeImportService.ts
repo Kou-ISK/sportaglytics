@@ -15,7 +15,10 @@ import { checkMigrationCapacity } from './packageSourceSnapshot';
 import { isPlainObject } from './ipcPayloadGuards';
 import type { PackageAnglePayload } from './packageTypes';
 import { writeTextFileAtomically } from './atomicTextFile';
-import { inspectNativeSportscodePackage } from './sportscodeNativeProbe';
+import {
+  inspectNativeSportscodePackage,
+  NativeSportscodeMediaMissing,
+} from './sportscodeNativeProbe';
 import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
 import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
@@ -27,6 +30,15 @@ const text = (value: unknown): value is string =>
   value.length > 0 &&
   value.length <= 32768 &&
   !value.includes('\0');
+
+const validTimelineNames = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length >= 2 &&
+  value.length <= 256 &&
+  value.every(
+    (name: unknown) => text(name) && /^[^\\/]+\.sctimeline$/i.test(name),
+  ) &&
+  new Set(value).size === value.length;
 
 export const isSportscodeImportRequest = (
   value: unknown,
@@ -58,6 +70,14 @@ export const isSportscodeImportRequest = (
       !path.isAbsolute(value.videoPath) ||
       value.offsetSeconds !== 0 ||
       value.sessionStart !== null)
+  )
+    return false;
+  if (
+    value.retainTimelines !== undefined &&
+    (!/\.sctimeline$/i.test(value.xmlPath) ||
+      !/\.scvideo$/i.test(path.dirname(value.xmlPath)) ||
+      !validTimelineNames(value.retainTimelines) ||
+      !value.retainTimelines.includes(path.basename(value.xmlPath)))
   )
     return false;
   const recorded = value.legacyTimelineDurationSeconds;
@@ -185,8 +205,29 @@ export const importSportscodePackage = async (
     throw new Error(
       'タイムラインが選択後に変更されました。選び直してください。',
     );
+  const readCollection = async () => {
+    if (!request.retainTimelines) return undefined;
+    const root = path.dirname(xml.path);
+    const active = path.basename(xml.path);
+    // Reconfirm the same missing-media condition that offered this route.
+    try {
+      await inspectNativeSportscodePackage(root, active);
+    } catch (error) {
+      if (!(error instanceof NativeSportscodeMediaMissing)) throw error;
+      return readSportscodeTimelineCollection(
+        root,
+        active,
+        request.retainTimelines,
+      );
+    }
+    throw new Error(
+      'パッケージの映像情報が変更されました。選び直してください。',
+    );
+  };
+  const retained = await readCollection();
   return commitSportscodeCopy({
     ...request,
+    collection: retained?.collection,
     document:
       xml.format === 'native-sctimeline'
         ? convertSportscodeNativeTimeline(xml.text)
@@ -219,7 +260,8 @@ export const importSportscodePackage = async (
           warnings: request.warnings,
         },
     sourceIsUnchanged: async () =>
-      (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256,
+      (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256 &&
+      (!retained || (await readCollection())?.hash === retained.hash),
   });
 };
 
@@ -248,10 +290,7 @@ export const isNativeSportscodeImportRequest = (
       /^[^\\/]+\.sctimeline$/i.test(request.timelineName))) &&
   (request.retainTimelines === undefined ||
     (request.timelineName !== undefined &&
-      Array.isArray(request.retainTimelines) &&
-      request.retainTimelines.length >= 2 &&
-      request.retainTimelines.length <= 256 &&
-      request.retainTimelines.every(text))) &&
+      validTimelineNames(request.retainTimelines))) &&
   (request.acceptOriginalAudio === undefined ||
     typeof request.acceptOriginalAudio === 'boolean');
 
@@ -412,7 +451,7 @@ const commitSportscodeCopy = async (
   await checkMigrationCapacity(
     directory,
     sources.reduce((size, source) => size + source.stat.size, 0) +
-      Buffer.byteLength(JSON.stringify(request.document)),
+      Buffer.byteLength(JSON.stringify(request.collection ?? request.document)),
   );
   const staging = await fs.mkdtemp(
     path.join(directory, '.sportaglytics-import-'),
