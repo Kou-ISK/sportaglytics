@@ -40,7 +40,11 @@ let initial = handler(other)
 if product {
     guard LSRegisterURL(bundle as CFURL,true) == noErr,
           handler(url) == initial,handler(other) == initial else { stop("product discovery changed the original default") }
-    print("PASS discovery of Viewer/None packaged application retains unassigned siblings")
+    let declared = (Bundle(url:bundle)?.object(forInfoDictionaryKey:"CFBundleDocumentTypes") as? [[String:Any]] ?? []).contains { kind in
+        (kind["CFBundleTypeExtensions"] as? [String] ?? []).contains { $0.lowercased()=="cwcode2sc" }
+    }
+    guard declared == (env["FINDER_CONTROL_ORIGINAL_DECLARATIONS"] != "1") else { stop("installed declaration did not match test arm") }
+    print("PASS packaged application discovery retained original defaults, native declaration",declared)
 }
 if !dragToApp {
 var assignment: Bool?
