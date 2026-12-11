@@ -12,8 +12,8 @@ it('allows only a pre-creation fallback after resource checks', () => {
   expect(evaluateNativeFallback('output-unqualified', true).action).toBe('stop');
 });
 
-it('permits a pre-output unsupported result only after budget checking', () => {
-  expect(evaluateNativeFallback('native-pre-output-unsupported').action).toBe('stop');
-  expect(evaluateNativeFallback('native-pre-output-unsupported', true)).toEqual({ action: 'allow', stage: 'not-started', budget: 'checked' });
+it.each(['native-pre-output-unsupported', 'native-pre-output-av'])('permits %s only after budget checking', (reason) => {
+  expect(evaluateNativeFallback(reason).action).toBe('stop');
+  expect(evaluateNativeFallback(reason, true)).toEqual({ action: 'allow', stage: 'not-started', budget: 'checked' });
   expect(evaluateNativeFallback('native-range-not-covered', true).action).toBe('stop');
 });

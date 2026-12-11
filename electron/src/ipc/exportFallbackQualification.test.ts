@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { qualifySilentFallback } from './exportFallbackQualification';
+import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
 import { runMediaProcess } from './mediaProcessRunner';
 vi.mock('../mediaTools', () => ({ getFfprobePath: () => '/ffprobe' }));
 vi.mock('./mediaProcessRunner', () => ({ runMediaProcess: vi.fn() }));
@@ -39,4 +39,16 @@ it.each(['0.235', '0.165'])('rejects duration beyond one 30fps frame (%s)', asyn
 it('rejects a final image after the permitted frame tolerance', async () => {
   run.mockResolvedValueOnce({ stdout: result([frame('0')]), stderr: '' }).mockResolvedValueOnce({ stdout: result([frame('0.24')]), stderr: '' });
   await expect(qualifySilentFallback('/candidate', 0.2)).rejects.toThrow('end frame');
+});
+
+it.each(['ok', 'missing', 'short', 'four milliseconds short', 'missing end'])('checks fractional output AAC coverage (%s)', async (mode) => {
+  const audio = { codec_name: 'aac', start_time: '0', duration: mode === 'short' ? '0.05' : mode === 'four milliseconds short' ? '0.196' : '0.2', sample_rate: '48000' };
+  for (const stdout of [
+    result([frame('0')]), result([frame('0.166667')]),
+    JSON.stringify({ streams: mode === 'missing' ? [] : [audio], frames: [frame('0')] }),
+    JSON.stringify({ frames: [frame(mode === 'missing end' ? '0' : '0.192')] }),
+  ]) run.mockResolvedValueOnce({ stdout, stderr: '' });
+  const checked = qualifyEncodedAvFallback('/candidate', 0.2);
+  if (mode === 'ok') await expect(checked).resolves.toBeUndefined();
+  else await expect(checked).rejects.toThrow(/audio/);
 });

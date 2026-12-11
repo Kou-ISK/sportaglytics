@@ -72,7 +72,8 @@ export const openExportProgressWindow = async (
   const window = getOrCreate();
   if (window.webContents.isLoading()) {
     await new Promise<void>((resolve) => {
-      window.webContents.once('did-finish-load', () => resolve());
+      // isLoading() can still be true after did-finish-load has already fired.
+      window.webContents.once('did-stop-loading', () => resolve());
     });
   }
   if (window.isDestroyed()) return;
