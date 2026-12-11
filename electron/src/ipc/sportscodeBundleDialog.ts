@@ -65,7 +65,7 @@ export const selectSportscodeBundle = async (
         type: 'question',
         message: 'パッケージ内の映像が見つかりません。',
         detail:
-          '選択中のタイムラインと、次に手動で指定する映像1本から新しいコピーを作れます。元のアングル・同期・音声設定は含みません。',
+          '指定した映像1本で、新しいコピーを作れます。タイムラインが複数ある場合は、次の画面で全件を保持するか選べます。元のアングル・同期・音声設定は含みません。',
         buttons: ['キャンセル', 'タイムラインと別の映像を使う'],
         defaultId: 0,
         cancelId: 0,
@@ -73,9 +73,12 @@ export const selectSportscodeBundle = async (
       if (response !== 1) return null;
       return {
         name: path.basename(root).replace(/\.scvideo$/i, ''),
-        xml: await readSportscodeXmlSource(
-          path.join(packageRoot, selectedTimeline),
-        ),
+        xml: {
+          ...(await readSportscodeXmlSource(
+            path.join(packageRoot, selectedTimeline),
+          )),
+          ...(names.length > 1 ? { availableTimelines: names } : {}),
+        },
         videoPath: '',
         videoDisplayName: '',
       };

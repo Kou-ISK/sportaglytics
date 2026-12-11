@@ -664,3 +664,60 @@ it('imports a standalone SCTimeline from its source bytes and only the explicitl
   });
   expect(await fs.readFile(request.xmlPath, 'utf8')).toBe(text);
 });
+
+it('checks all disconnected timelines against the selected movie and keeps a partial copy out of the destination', async () => {
+  const request = await fixture();
+  const { request: native, timeline, raw, media } = await nativeFixture();
+  const active = path.basename(timeline);
+  const other = 'Second.SCTimeline';
+  const alternate = path.join(native.source, other);
+  await fs.writeFile(alternate, raw);
+  const recovery = {
+    ...request,
+    xmlPath: timeline,
+    xmlSha256: (await readSportscodeXmlSource(timeline)).sha256,
+    retainTimelines: [active, other],
+  };
+  for (const invalid of [
+    [active, active],
+    [active, '../Other.SCTimeline'],
+    [other],
+  ]) {
+    expect(
+      isSportscodeImportRequest({ ...recovery, retainTimelines: invalid }),
+    ).toBe(false);
+  }
+  expect(
+    isSportscodeImportRequest({ ...request, retainTimelines: [active, other] }),
+  ).toBe(false);
+  await expect(importSportscodePackage(recovery)).rejects.toThrow(
+    '映像情報が変更',
+  );
+  // A declared single stream with a missing file is also a supported recovery entry.
+  await fs.unlink(media);
+  await expect(
+    importSportscodePackage({
+      ...recovery,
+      retainTimelines: [active, 'Removed.SCTimeline'],
+    }),
+  ).rejects.toThrow('一覧');
+  expect(createPackage).not.toHaveBeenCalled();
+  const before = await fs.readdir(request.directory);
+  const longer = JSON.parse(raw);
+  longer.timeline.rows[1].instances[0].endTime = 61;
+  await fs.writeFile(alternate, JSON.stringify(longer));
+  await expect(importSportscodePackage(recovery)).rejects.toThrow('映像の長さ');
+  expect(await fs.readdir(request.directory)).toEqual(before);
+  await fs.writeFile(alternate, raw);
+  const stage = vi.mocked(createPackage).getMockImplementation()!;
+  vi.mocked(createPackage).mockImplementationOnce(async (...args) => {
+    const built = await stage(...args);
+    await fs.writeFile(alternate, raw.replace('メモ', '別メモ'));
+    return built;
+  });
+  await expect(importSportscodePackage(recovery)).rejects.toThrow(
+    '元ファイルが変更',
+  );
+  expect(await fs.readdir(request.directory)).toEqual(before);
+  expect(await fs.readFile(timeline, 'utf8')).toBe(raw);
+});
