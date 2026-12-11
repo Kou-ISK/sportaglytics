@@ -46,8 +46,8 @@ const electronApp = await electron.launch(
 );
 // Collect only synthetic timings. All original deadlines and assertions remain in place.
 await electronApp.evaluate(async (_, root) => {
-  const fs = require('node:fs/promises');
-  const { monitorEventLoopDelay } = require('node:perf_hooks');
+  const fs = process.getBuiltinModule('fs/promises');
+  const { monitorEventLoopDelay } = process.getBuiltinModule('perf_hooks');
   const latency = monitorEventLoopDelay({resolution: 20});
   latency.enable();
   const counters = {};
