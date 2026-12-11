@@ -379,6 +379,7 @@ try {
   app = undefined;
   await exerciseLowRateReverse(dir, pkg, 16);
   await exerciseLowRateReverse(dir, pkg, 4);
+  await exerciseLowRateReverse(dir, pkg, 6);
 } finally {
   await app?.close();
   await fs.rm(dir, { recursive: true, force: true });

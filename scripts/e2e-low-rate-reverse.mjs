@@ -28,7 +28,7 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
     '-c:v',
     fixtureH264Encoder,
     '-g',
-    '48',
+    fps === 6 ? '180' : '48',
     '-pix_fmt',
     'yuv420p',
     path.join(low, 'videos', 'angle.mp4'),
@@ -106,7 +106,7 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
     await main.waitForFunction(
       () => document.querySelector('#video_0 video').paused,
     );
-    // Repeat the transition on the same low-rate source after paced 1x frames.
+    // Exercise both a settled 1x stream and the instant of key release.
     await timeline.keyboard.press('Space');
     await main.waitForFunction(
       () => !document.querySelector('#video_0 video').paused,
@@ -131,11 +131,13 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
       const v = document.querySelector('#video_0 video');
       return !v.paused && v.playbackRate === 1;
     });
-    const returned = await video.evaluate(() => window.lowRateFrames.length);
-    await main.waitForFunction(
-      (n) => window.lowRateFrames.length >= n + 3,
-      returned,
-    );
+    if (fps !== 6) {
+      const returned = await video.evaluate(() => window.lowRateFrames.length);
+      await main.waitForFunction(
+        (n) => window.lowRateFrames.length >= n + 3,
+        returned,
+      );
+    }
     if (fps === 4) {
       // At four frames per second a visible frame can legitimately remain
       // on screen for more than the normal 100 ms transport tick.
@@ -173,7 +175,9 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
       await timeline.keyboard.up(primaryModifier);
     }
     console.log(
-      `Timeline: ${fps} fps forward, three normal-speed images and 6x reverse from the displayed frame passed`,
+      fps === 6
+        ? 'Timeline: 6 fps immediate fast-forward release and reverse from the displayed frame passed'
+        : `Timeline: ${fps} fps forward, three normal-speed images and 6x reverse from the displayed frame passed`,
     );
     console.log(
       `Timeline: ${fps} fps decoded images continued for at least six seconds of source during held reverse`,
