@@ -19,8 +19,11 @@ hdiutil detach "$d/mount" >/dev/null
 trap - EXIT
 echo 'STEP previous-install-identity' >&3
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 0.31.0
+echo 'STEP previous-signature' >&3
 codesign --verify --strict --deep "$app"
+echo 'STEP previous-stapled-ticket' >&3
 xcrun stapler validate "$app"
+echo 'STEP previous-gatekeeper' >&3
 spctl --assess --type execute "$app"
 echo 'PASS previous-signed-image' >&3
 case "${1-}" in
