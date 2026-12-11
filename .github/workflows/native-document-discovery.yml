@@ -40,6 +40,11 @@ jobs:
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           const c=JSON.parse(fs.readFileSync('electron-builder.json'));
+          const reviewed=JSON.parse(fs.readFileSync('../harness/electron-builder.json'));
+          const docs=reviewed.mac.extendInfo.CFBundleDocumentTypes.filter(x=>x.CFBundleTypeExtensions?.includes('CWcode2SC'));
+          if(docs.length!==1||docs[0].LSHandlerRank!=='None'||docs[0].CFBundleTypeRole!=='Viewer') throw Error('Expected just the reviewed Finder declaration');
+          if(c.mac.extendInfo.CFBundleDocumentTypes.some(x=>x.CFBundleTypeExtensions?.includes('CWcode2SC'))) throw Error('Unexpected native declaration in the product');
+          c.mac.extendInfo.CFBundleDocumentTypes.push(docs[0]);
           c.directories.output=process.env.RUNNER_TEMP+'/finder-diagnostic';
           c.mac.identity=null;
           c.mac.notarize=false;

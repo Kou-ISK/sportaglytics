@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CoreServices
 import Foundation
 import CryptoKit
 
@@ -34,12 +35,22 @@ let bytes = try Data(contentsOf:url)
 guard try Data(contentsOf:other) == bytes, handler(url) == handler(other),
       handler(url) != bundle.path, !FileManager.default.fileExists(atPath:receipt.path) else { stop("initial state") }
 let initial = handler(other)
+if product {
+    guard LSRegisterURL(bundle as CFURL,true) == noErr,
+          handler(url) == initial,handler(other) == initial else { stop("product discovery changed the original default") }
+    print("PASS discovery of Viewer/None packaged application retains unassigned siblings")
+}
 var assignment: Bool?
 ws.setDefaultApplication(at:bundle,toOpenFileAt:url) { error in
     if let error { print("Per-file selection error:", (error as NSError).domain, (error as NSError).code) }
     assignment = error == nil
 }
-guard until(12,{assignment}) == true, handler(url) == bundle.path, handler(other) == initial else { stop("explicit one-document assignment") }
+let callback = until(12,{assignment})
+guard callback == true, handler(url) == bundle.path, handler(other) == initial else {
+    print("Assignment evidence: callback",callback.map(String.init) ?? "pending","A resolves to product",handler(url)==bundle.path,
+          "sibling retained",handler(other)==initial,"frontmost bundle",ws.frontmostApplication?.bundleIdentifier ?? "none")
+    stop("explicit one-document assignment")
+}
 print("PASS Apple file-specific association; sibling association retained")
 func get(_ node: AXUIElement, _ attribute: String) -> CFTypeRef? {
     var value: CFTypeRef?
