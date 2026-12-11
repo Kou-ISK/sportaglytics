@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreServices
 import Foundation
 import UniformTypeIdentifiers
@@ -27,6 +28,13 @@ let retained = current() == original && current() != app
 let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
 guard let type, type.tags[.filenameExtension]?.contains(where: { $0.lowercased() == "cwcode2sc" }) == true else {
     print("FAIL native Code Window type"); exit(4)
+}
+if CommandLine.arguments[1] == "probe" {
+    // Only preflight the disposable runner. Never ask for an accessibility
+    // grant, send events, or read the user's screen from this check.
+    let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+    print("Disposable Mac: Finder running=\(!finder.isEmpty), AX trusted=\(AXIsProcessTrusted()), can post events=\(CGPreflightPostEventAccess())")
+    print("Synthetic native archive type=\(type.identifier), matches extension lookup=\(type == UTType(filenameExtension: source.pathExtension))")
 }
 print("Native Code Window handler: initially assigned=\(original != nil), probe became default=\(current() == app)")
 print("Native Code Window handler: listed=\(listed), existing default retained=\(retained)")

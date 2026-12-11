@@ -1,4 +1,5 @@
 """Check the proposed document declaration in disposable macOS PR CI."""
+import base64
 import json
 import os
 import plistlib
@@ -15,7 +16,10 @@ assert len(native) == 1
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
     root = Path(temp)
     source = root / "Sample.CWcode2SC"
-    source.write_bytes(b"synthetic")
+    fixture = Path("electron/src/sportscodeWindow/expanded-recording.synthetic.b64")
+    document = base64.b64decode(fixture.read_bytes().strip(), validate=True)
+    assert document.startswith(b"bplist00")
+    source.write_bytes(document)
     bundle = root / "Working document probe.app"
     contents = bundle / "Contents"
     binary = contents / "MacOS" / "Probe"
