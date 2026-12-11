@@ -23,7 +23,7 @@ import {
   isPackageMediaBuffering,
   measureDecodedProgress,
   localAnglesReadyAtHold,
-  isSingleClipLocalGroup,
+  hasLocalPrimaryClock,
   runningLocalPrimaryTime,
   commonProgressBeforeHold,
   demandPackagePlaybackRanges,
@@ -136,7 +136,7 @@ export const usePackagePlaybackClock = ({
     if (
       !frame ||
       bounds.current.livePlaybackEnd !== undefined ||
-      !isSingleClipLocalGroup(angles) ||
+      !hasLocalPrimaryClock(angles) ||
       !source.startsWith('file:')
     )
       return undefined;

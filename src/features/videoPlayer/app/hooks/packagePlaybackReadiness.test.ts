@@ -342,3 +342,35 @@ it('keeps the primary playing during a short buffered secondary correction and t
     clock.mockRestore();
   }
 });
+
+it('uses the running media clock for one complete local clip when leaving fast-forward', () => {
+  const clip = {
+    ...angles[0].clips[0],
+    source: '/tmp/single.mp4',
+    timelineStartSeconds: 0,
+    gapBeforeSeconds: 0,
+    durationSeconds: 30,
+  };
+  const angle = { ...angles[0], clips: [clip] };
+  const video = document.createElement('video');
+  const container = document.createElement('div');
+  container.append(video);
+  Object.defineProperties(video, {
+    currentSrc: { value: formatSource(clip.source) },
+    currentTime: { value: 18.3 },
+    readyState: { value: HTMLMediaElement.HAVE_ENOUGH_DATA },
+    paused: { configurable: true, value: false },
+    seeking: { configurable: true, value: false },
+  });
+  vi.mocked(getVideoJsPlayer).mockReturnValue({ el: () => container });
+  expect(runningLocalPrimaryTime([angle], undefined, 18.8)).toBeCloseTo(18.3);
+  const offset = { ...angle, clips: [{ ...clip, timelineStartSeconds: 2 }] };
+  expect(runningLocalPrimaryTime([offset], undefined, 18.8)).toBeUndefined();
+  const fragmented: PackageMediaAngle = { ...angle, playbackFormat: 'fragmented-mp4' };
+  expect(runningLocalPrimaryTime([fragmented], undefined, 18.8)).toBeUndefined();
+  Object.defineProperty(video, 'seeking', { value: true });
+  expect(runningLocalPrimaryTime([angle], undefined, 18.8)).toBeUndefined();
+  Object.defineProperty(video, 'seeking', { value: false });
+  Object.defineProperty(video, 'paused', { value: true });
+  expect(runningLocalPrimaryTime([angle], undefined, 18.8)).toBeUndefined();
+});
