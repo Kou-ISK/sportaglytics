@@ -91,7 +91,7 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
         undefined,
         { timeout: 4500 },
       );
-      const firstEarlier = await video.evaluate(
+      const firstEarlier = await main.evaluate(
         (pts) => window.lowRateFrames.find((frame) => frame < pts - 0.04),
         rulerImage,
       );
