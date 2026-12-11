@@ -40,9 +40,16 @@ jobs:
               git restore --source=HEAD -- "$hook" "$transport"
               paths=("$hook" src/features/videoPlayer/app/VideoPlayerScreen.tsx src/features/videoPlayer/app/hooks/useVideoReversePlayback.ts src/shared/media/{decodedVideoFrames,localDriftSeek,waitForVideoPresentation}.ts)
               git diff --binary 20d6a15bc7d8849df2472c0da81e54e8b376c314 "$product" -- "${paths[@]}" > "$RUNNER_TEMP/product.patch"
-              git apply --index --check "$RUNNER_TEMP/product.patch"
-              git apply --index "$RUNNER_TEMP/product.patch"
-              test "$(git write-tree)" = 6e0b763485d4a9466b9f7949fcaedbe741a76681
+              index="$RUNNER_TEMP/original-product.index"
+              GIT_INDEX_FILE="$index" git read-tree HEAD
+              GIT_INDEX_FILE="$index" git apply --cached --check "$RUNNER_TEMP/product.patch"
+              GIT_INDEX_FILE="$index" git apply --cached "$RUNNER_TEMP/product.patch"
+              reviewed=$(GIT_INDEX_FILE="$index" git write-tree)
+              test "$reviewed" = 6e0b763485d4a9466b9f7949fcaedbe741a76681
+              git restore --source="$reviewed" --worktree -- "${paths[@]}"
+              for file in "${paths[@]}"; do
+                test "$(git hash-object "$file")" = "$(git rev-parse "$reviewed:$file")"
+              done
             fi
             node "$RUNNER_TEMP/observe.mjs"
             pnpm run e2e:prepare > "$RUNNER_TEMP/build-$stage.log" 2>&1
