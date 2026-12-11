@@ -795,6 +795,12 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.ok(steps.indexOf(previous) > indexes[4] && steps.indexOf(previous) < indexes[5]);
   assert.match(previous, /verify-previous-documents\.sh 3>&1/);
   assert.doesNotMatch(previous, /continue-on-error|if:/);
+  const baseline = (await readFile(new URL('../macos/verify-previous-documents.sh', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  for (const [phase, command] of [
+    ['previous-signature', 'codesign --verify --strict --deep "$app"'],
+    ['previous-stapled-ticket', 'xcrun stapler validate "$app"'],
+    ['previous-gatekeeper', 'spctl --assess --type execute "$app"'],
+  ]) assert.ok(baseline.includes(`echo 'STEP ${phase}' >&3\n${command}\n`), phase);
 
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });
