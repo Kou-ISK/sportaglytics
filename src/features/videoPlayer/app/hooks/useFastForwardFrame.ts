@@ -1,3 +1,4 @@
+import { confirmedDisplayedTime } from '../../../../shared/media/waitForVideoPresentation';
 import { decodedVideoFrames } from '../../../../shared/media/decodedVideoFrames';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
@@ -7,10 +8,11 @@ import { getRangePlaybackClock } from '../../shared/playbackRanges/rangePlayback
 /** A 6x forward timebase can lead the last image that the user actually saw. */
 export function useFastForwardFrame(
   source: string | null,
-): () => number | undefined {
+  playing = true,
+): (requestedTime?: number) => number | undefined {
   const read = useRef<(() => number | undefined) | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!source) return;
+    if (!source || !playing) return;
     const video = getVideoJsPlayer('video_0')?.el?.()?.querySelector('video');
     if (
       !(video instanceof HTMLVideoElement) ||
@@ -139,6 +141,24 @@ export function useFastForwardFrame(
       for (const event of settled) video.removeEventListener(event, resume);
       window.removeEventListener('video-seek-start', invalidate);
     };
-  }, [source]);
-  return useCallback(() => read.current?.(), []);
+  }, [source, playing]);
+  return useCallback(
+    (requestedTime?: number) => {
+      if (!source) return requestedTime;
+      const video = getVideoJsPlayer('video_0')?.el?.()?.querySelector('video');
+      if (
+        video instanceof HTMLVideoElement &&
+        video.isConnected &&
+        video.currentSrc === source &&
+        !video.error &&
+        !getNativePlayback() &&
+        !getRangePlaybackClock(video)
+      ) {
+        const displayed = confirmedDisplayedTime(video, requestedTime);
+        if (displayed !== undefined) return displayed;
+      }
+      return requestedTime ?? read.current?.();
+    },
+    [source],
+  );
 }

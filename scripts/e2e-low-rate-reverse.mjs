@@ -71,8 +71,10 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
       () => Math.abs(window.lowRateFrames.at(-1) - 28.08) < 0.3,
     );
     await timeline.evaluate(() => document.activeElement?.blur());
-    await video.evaluate(() => {
+    const rulerImage = await video.evaluate(() => {
+      const pts = window.lowRateFrames.at(-1);
       window.lowRateFrames.length = 0;
+      return pts;
     });
     await timeline.keyboard.down(primaryModifier);
     try {
@@ -88,6 +90,14 @@ export async function exerciseLowRateReverse(dir, pkg, fps) {
         },
         undefined,
         { timeout: 4500 },
+      );
+      const firstEarlier = await video.evaluate(
+        (pts) => window.lowRateFrames.find((frame) => frame < pts - 0.04),
+        rulerImage,
+      );
+      assert(
+        firstEarlier >= rulerImage - 0.65,
+        `${fps} fps ruler image ${rulerImage}, first earlier image ${firstEarlier}`,
       );
     } finally {
       await timeline.keyboard.up('ArrowLeft');
