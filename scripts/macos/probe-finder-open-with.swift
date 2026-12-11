@@ -96,35 +96,26 @@ func clickCenter(_ element: AXUIElement) -> Bool {
     }
     return true
 }
-// Finder's popup can track the pointer during mouse-down. Read only this
-// small region of the disposable chooser, and release only on the named item.
-func selectTrackedFilter(_ filter: AXUIElement) -> Bool {
+// AppKit may present the menu only after a complete click. Locate its item
+// on the disposable chooser after mouse-up without relying on proxy AX children.
+func selectVisibleFilter(_ filter: AXUIElement) -> Bool {
     guard finder.isActive, let rawP = get(filter,kAXPositionAttribute), let rawS = get(filter,kAXSizeAttribute),
           CFGetTypeID(rawP) == AXValueGetTypeID(), CFGetTypeID(rawS) == AXValueGetTypeID() else { return false }
     var origin = CGPoint.zero, size = CGSize.zero
     guard AXValueGetValue(rawP as! AXValue,.cgPoint,&origin),
           AXValueGetValue(rawS as! AXValue,.cgSize,&size), size.width > 0, size.height > 0 else { return false }
-    let center = CGPoint(x:origin.x+size.width/2,y:origin.y+size.height/2)
+    let arrow=CGPoint(x:origin.x+size.width-min(8,size.width/4),y:origin.y+size.height/2)
     func mouse(_ kind: CGEventType, _ point:CGPoint) {
         let e=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
         e?.setIntegerValueField(.mouseEventClickState,value:1)
         e?.post(tap:.cghidEventTap)
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.17))
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.10))
     }
-    mouse(.mouseMoved,center)
-    mouse(.leftMouseDown,center)
-    var finalPoint=center
-    defer { mouse(.leftMouseUp,finalPoint) }
-    let region=CGRect(x:max(0,origin.x-50),y:max(0,origin.y-100),width:size.width+140,height:size.height+215).integral
-    for y in stride(from:region.minY,through:region.maxY,by:5) {
-        var item:AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),Float(center.x),Float(y),&item) == .success,
-              let item, [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].contains(where:{ (get(item,$0) as? String) == "All Applications" }) else { continue }
-        finalPoint=CGPoint(x:center.x,y:y)
-        mouse(.leftMouseDragged,finalPoint)
-        print("Verified All Applications under tracked mouse via accessibility")
-        return true
-    }
+    mouse(.mouseMoved,arrow)
+    mouse(.leftMouseDown,arrow)
+    mouse(.leftMouseUp,arrow)
+    RunLoop.current.run(until:Date(timeIntervalSinceNow:0.25))
+    let region=CGRect(x:max(0,origin.x-90),y:max(0,origin.y-128),width:size.width+230,height:size.height+260).integral
     guard CGPreflightScreenCaptureAccess() else { print("No existing screen capture access for local chooser observation");return false }
     let png=URL(fileURLWithPath:temp).appendingPathComponent("disposable-filter-"+UUID().uuidString+".png")
     defer { try? FileManager.default.removeItem(at:png) }
@@ -134,17 +125,24 @@ func selectTrackedFilter(_ filter: AXUIElement) -> Bool {
     guard (try? shot.run()) != nil else { return false }
     shot.waitUntilExit()
     guard shot.terminationStatus == 0 else { return false }
-    let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate
+    let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate;request.recognitionLanguages=["en-US"]
     let reader=VNImageRequestHandler(url:png)
     guard (try? reader.perform([request])) != nil else { return false }
-    let matches=(request.results ?? []).filter { row in
-        row.topCandidates(1).first?.string.trimmingCharacters(in:.whitespaces).lowercased() == "all applications"
+    let matches=(request.results ?? []).compactMap { row -> (VNRecognizedText,Range<String.Index>)? in
+        guard let text=row.topCandidates(1).first,let range=text.string.range(of:"All Applications",options:.caseInsensitive) else { return nil }
+        return (text,range)
     }
-    guard matches.count == 1,let match=matches.first else { print("All Applications not visually present while tracking verified filter");return false }
-    finalPoint=CGPoint(x:region.minX + match.boundingBox.midX * region.width,
-                       y:region.minY + (1-match.boundingBox.midY) * region.height)
-    mouse(.leftMouseDragged,finalPoint)
-    print("Verified All Applications by local recognition of disposable Finder chooser")
+    guard matches.count==1,let (label,range)=matches.first,let observation=try? label.boundingBox(for:range) else {
+        let words=(request.results ?? []).compactMap{$0.topCandidates(1).first?.string.lowercased()}
+        print("Finder filter pixels after click: recommended",words.contains{$0.contains("recommended")},"all choices",matches.count)
+        return false
+    }
+    let box=observation.boundingBox
+    let option=CGPoint(x:region.minX+box.midX*region.width,y:region.minY+(1-box.midY)*region.height)
+    mouse(.mouseMoved,option)
+    mouse(.leftMouseDown,option)
+    mouse(.leftMouseUp,option)
+    print("Selected visible All Applications via actual chooser arrow")
     return true
 }
 let filters = descendants(chooserWindow,depth:8,role:kAXPopUpButtonRole)
@@ -153,8 +151,11 @@ var allApplications = false
 for filter in filters {
     guard get(filter,kAXValueAttribute) as? String == "Recommended Applications",
           finder.isActive else { continue }
-    if selectTrackedFilter(filter),
-       until(2,{ get(filter,kAXValueAttribute) as? String == "All Applications" ? true : nil }) == true {
+    if selectVisibleFilter(filter),
+       until(3,{
+         let current=descendants(app,depth:13,role:kAXPopUpButtonRole)
+         return current.contains { get($0,kAXValueAttribute) as? String == "All Applications" } ? true : nil
+       }) == true {
         allApplications = true
         break
     }
