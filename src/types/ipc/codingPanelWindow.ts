@@ -42,6 +42,7 @@ export interface CodingPanelWindowSyncPayload {
 export type CodingPanelWindowCommand =
   | { type: 'request-sync' }
   | { type: 'open-label-report' }
+  | { type: 'document-mode'; documentId: string; mode: 'code' | 'label' | 'edit' | 'report' }
   | { type: 'set-mode'; mode: 'code' | 'label' }
   | { type: 'layout-updated'; layout: CodeWindowLayout }
   | {
@@ -52,8 +53,8 @@ export type CodingPanelWindowCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string }
-  | { type: 'remove-selected-label'; buttonId: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -108,6 +109,7 @@ const isHotkeyConfig = (value: unknown): value is HotkeyConfig => {
     isString(value.id) &&
     isString(value.label) &&
     isString(value.key) &&
+    (value.recordingKeyId === undefined || typeof value.recordingKeyId === 'string') &&
     (value.disabled === undefined || typeof value.disabled === 'boolean')
   );
 };
@@ -246,6 +248,10 @@ export const isCodingPanelWindowCommand = (
     return true;
   }
 
+  if (value.type === 'document-mode') {
+    return isString(value.documentId) && ['code','label','edit','report'].some(mode => mode === value.mode);
+  }
+
   if (value.type === 'set-mode') {
     return value.mode === 'code' || value.mode === 'label';
   }
@@ -270,7 +276,7 @@ export const isCodingPanelWindowCommand = (
     value.type === 'custom-button-click' ||
     value.type === 'remove-selected-label'
   ) {
-    return isString(value.buttonId);
+    return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId));
   }
 
   if (value.type === 'action-click') {

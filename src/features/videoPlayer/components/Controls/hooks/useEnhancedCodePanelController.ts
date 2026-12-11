@@ -85,6 +85,7 @@ export const useEnhancedCodePanelController = ({
   onHotkeyKeyDown,
   onHotkeyKeyUp,
   onActiveLayoutChange,
+  onRecordingLayoutChange,
 }: EnhancedCodePanelProps): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
@@ -215,6 +216,14 @@ export const useEnhancedCodePanelController = ({
   const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
     settings.codingPanel,
   );
+  const [documentMode, setDocumentMode] = useState<{scope:string; mode:'code'|'label'|'edit'|'report'}>();
+  const keyboardMode = documentMode && documentMode.scope === canvasScope ? documentMode.mode :
+    customLayout?.report ? 'report' : customLayout?.nativeDraft ? 'edit' : activeMode;
+  useLayoutEffect(() => {
+    const buttons = documentEditable && (keyboardMode === 'code' || keyboardMode === 'label') ?
+      (customLayout?.buttons ?? []).filter(b => !scripted.unavailable.has(b.id)) : [];
+    onRecordingLayoutChange?.({scope:canvasScope, buttons, labelMode: keyboardMode === 'label'});
+  }, [canvasScope, customLayout, documentEditable, keyboardMode, onRecordingLayoutChange, scripted]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const setWarning = useCallback((message: string | null): void => {
     setStatusMessage(message);
@@ -429,6 +438,12 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (command.type === 'document-mode') {
+        if (command.documentId !== canvasScope) return;
+        setDocumentMode({scope:command.documentId, mode:command.mode});
+        if (command.mode === 'code' || command.mode === 'label') setActiveMode(command.mode);
+        return;
+      }
       if (command.type === 'set-mode') {
         setActiveMode(command.mode);
         return;
@@ -460,6 +475,7 @@ export const useEnhancedCodePanelController = ({
         command.type === 'custom-button-click' ||
         command.type === 'remove-selected-label'
       ) {
+        if (command.documentId !== undefined && command.documentId !== canvasScope) return;
         const button = customLayout?.buttons.find(
           (entry) => entry.id === command.buttonId,
         );
@@ -495,6 +511,7 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
+      canvasScope,
       customLayout?.buttons,
       documentEditable,
       handleActionClick,
@@ -538,7 +555,7 @@ export const useEnhancedCodePanelController = ({
         const button = customLayout?.buttons.find(
           (entry) => entry.id === buttonId,
         );
-        if (button) handleCustomButtonClick(button);
+        if (button && (keyboardMode === 'code' || (keyboardMode === 'label' && button.type === 'label'))) handleCustomButtonClick(button);
         return;
       }
       const { team: matchingTeam, action: baseActionName } = classifyActionName(
@@ -572,6 +589,7 @@ export const useEnhancedCodePanelController = ({
       );
     },
     [
+      keyboardMode,
       activeActions,
       customLayout?.buttons,
       getButtonColorByName,
