@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { useLayoutEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -84,6 +85,29 @@ describe('useContinuousReversePlayback', () => {
     act(() => runNextFrame(1014));
     expect(onSeek).toHaveBeenCalledTimes(1);
     expect(onSeek.mock.calls[0][0]).toBeCloseTo(9.916);
+  });
+
+  it('starts from the newly committed ruler time before passive effects run', () => {
+    const onSeek = vi.fn();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const hook = renderHook(
+      ({ time, press }) => {
+        const reverse = useContinuousReversePlayback({
+          currentTime: time,
+          onPause: vi.fn(),
+          onSeek,
+        });
+        useLayoutEffect(() => {
+          if (press) reverse.startReversePlayback(6);
+        }, [press, reverse.startReversePlayback]);
+        return reverse;
+      },
+      { initialProps: { time: 0, press: false } },
+    );
+
+    hook.rerender({ time: 28.08, press: true });
+    act(() => runNextFrame(1014));
+    expect(onSeek.mock.calls[0][0]).toBeCloseTo(27.996);
   });
 
   it('does not issue an opening 6× seek after an early release', () => {

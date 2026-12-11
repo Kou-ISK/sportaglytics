@@ -58,10 +58,6 @@ export const useContinuousReversePlayback = (
   const startRef = useRef<
     (rate: ReversePlaybackRate, fromTime?: number) => void
   >(() => {});
-  useEffect(() => {
-    if (!active.current && (!queue.current || queue.current.settled))
-      target.current = params.currentTime;
-  }, [params.currentTime]);
   const stopReversePlayback = useCallback((discardPending = false): void => {
     active.current = false;
     if (discardPending && waitingActive.current) {
@@ -183,9 +179,12 @@ export const useContinuousReversePlayback = (
         return;
       }
       cancelReversePlayback();
-      if (fromTime !== undefined) target.current = fromTime;
-      else if (rebase)
-        target.current = lastConfirmed ?? latest.current.currentTime;
+      // The next key event can arrive after a ruler commit but before passive
+      // effects. Read its confirmed clock at the beginning of this gesture.
+      target.current =
+        fromTime ??
+        (rebase ? lastConfirmed : null) ??
+        latest.current.currentTime;
       rebaseAfterRelease.current = false;
       active.current = true;
       const run = generation.current;
