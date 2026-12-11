@@ -86,8 +86,20 @@ try {
   // Observe compositor PTS across the real Timeline window and package owner.
   await video.evaluate((v) => {
     window.reverseFrames = [];
+    window.fastFrames = [];
+    window.reverseStarts = [];
+    window.addEventListener('video-seek-start', ({ detail }) => {
+      if (detail?.reverse)
+        window.reverseStarts.push({
+          requested: detail.time,
+          visible: window.lastPresented,
+        });
+    });
     const observe = (_, metadata) => {
+      window.lastPresented = metadata.mediaTime;
       window.reverseFrames.push(metadata.mediaTime);
+      if (v.playbackRate === 6 && !v.paused)
+        window.fastFrames.push(metadata.mediaTime);
       v.requestVideoFrameCallback(observe);
     };
     v.requestVideoFrameCallback(observe);
@@ -108,12 +120,17 @@ try {
       const v = document.querySelector('#video_0 video');
       return !v.paused && v.playbackRate === 1;
     });
+    await main.evaluate(() => {
+      window.fastFrames.length = 0;
+    });
     await timeline.keyboard.down('Alt');
     try {
       await timeline.keyboard.down('ArrowRight');
       await main.waitForFunction(() => {
         const v = document.querySelector('#video_0 video');
-        return !v.paused && v.playbackRate === 6;
+        return (
+          !v.paused && v.playbackRate === 6 && window.fastFrames.length >= 3
+        );
       });
     } finally {
       await timeline.keyboard.up('ArrowRight');
@@ -124,6 +141,7 @@ try {
       return !v.paused && v.playbackRate === 1;
     });
     const start = await video.evaluate((v) => {
+      window.reverseStarts.length = 0;
       window.reverseFrames.length = 0;
       return v.currentTime;
     });
@@ -146,6 +164,11 @@ try {
       await timeline.keyboard.up('ArrowLeft');
       await timeline.keyboard.up(primaryModifier);
     }
+    const first = await main.evaluate(() => window.reverseStarts[0]);
+    assert(
+      first?.requested < first?.visible,
+      'first reverse seek precedes the last presented image',
+    );
     await main.waitForFunction(() => {
       const v = document.querySelector('#video_0 video');
       return v.paused && !v.seeking;

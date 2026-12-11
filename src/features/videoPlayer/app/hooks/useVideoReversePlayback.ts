@@ -11,6 +11,7 @@ import { waitForNativePresentation } from '../../shared/nativePlayback/waitForNa
 
 type Params = Parameters<typeof useContinuousReversePlayback>[0] & {
   videoList: readonly string[];
+  readForwardFrame?: () => number | undefined;
   onNativeControls?: (playing: boolean, rate: number) => void;
 };
 type Controller = ReturnType<typeof useContinuousReversePlayback> & {
@@ -18,6 +19,7 @@ type Controller = ReturnType<typeof useContinuousReversePlayback> & {
 };
 export const useVideoReversePlayback = ({
   videoList,
+  readForwardFrame,
   onNativeControls,
   ...params
 }: Params): Controller => {
@@ -168,6 +170,7 @@ export const useVideoReversePlayback = ({
             (native.snapshot().phase === 'active' || native.isFallingBack)
           );
         }
+        let fromTime: number | undefined;
         if (
           !fallbackGestureActive.current &&
           fallbackUsesHtml.current &&
@@ -178,16 +181,18 @@ export const useVideoReversePlayback = ({
         ) {
           pauseHandoff.current?.abort();
           pauseHandoff.current = beginReversePauseHandoff();
+          fromTime = readForwardFrame?.();
         }
         fallbackGestureActive.current = true;
         native?.controls({ playing: false, rate: 1 });
-        reverse.startReversePlayback(rate);
+        reverse.startReversePlayback(rate, fromTime);
       }
     },
     [
       cancel,
       onNativeControls,
       params.onError,
+      readForwardFrame,
       videoList,
       reverse.cancelReversePlayback,
       reverse.startReversePlayback,

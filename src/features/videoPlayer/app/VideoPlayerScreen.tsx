@@ -1,3 +1,7 @@
+import { formatSource } from '../../../shared/media/videoSource';
+import { getAngleOffset } from '../../../shared/media/mediaTimeline';
+import { hasLocalPrimaryClock } from './hooks/packagePlaybackReadiness';
+import { useFastForwardFrame } from './hooks/useFastForwardFrame';
 import { getTimelineTeamOrder } from '../../../utils/teamOrder';
 import { subscribeAnalysisReviewInstances } from './gateways/analysisWindowGateway';
 import { useInstanceReview } from './hooks/useInstanceReview';
@@ -257,9 +261,20 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     },
     [setVideoPlayBackRate, setisVideoPlaying],
   );
+  const readForwardFrame = useFastForwardFrame(
+    isVideoPlaying &&
+      syncMode === 'auto' &&
+      !liveCapture.timelineState &&
+      mediaAngles.length === 1 &&
+      hasLocalPrimaryClock(mediaAngles) &&
+      getAngleOffset(syncData, 0) === 0
+      ? formatSource(mediaAngles[0].clips[0].source)
+      : null,
+  );
   const { startReversePlayback, stopReversePlayback, finishReversePlayback } =
     useVideoReversePlayback({
       videoList,
+      readForwardFrame,
       currentTime,
       minimumTime: getMinAllowedGlobalTime(syncData),
       onPause: () => {
