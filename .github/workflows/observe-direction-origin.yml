@@ -18,8 +18,8 @@ jobs:
           git fetch --depth=1 origin e84d0b177f74cfc86fc9ce3c5734b4cae8455277
           git checkout --detach FETCH_HEAD
           git fetch --depth=1 origin 3c2bf0e7c9417166530cbbf981df9c06d3a81ae4
-          git fetch --depth=1 origin 4b78cb7f26df9c007ede69dda3a36f6e815d71b3
-          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 4048828434f044f7fdf601698ca78e6563d5cb6f
+          git fetch --depth=1 origin e204ee2bd74d7d2275d03e14f68861a9d84e818b
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = df54152d1df77e650d3fe65abfb59b50b5eaacf5
           test "$(git rev-parse 'HEAD^{tree}')" = 4022bb193fe55cda93ecdb7b0f278573f3d9a401
       - uses: actions/setup-node@v4
         with:
@@ -32,20 +32,20 @@ jobs:
       - name: Compare the original and corrected direction origin on this Mac
         run: |
           set -euo pipefail
-          product=4b78cb7f26df9c007ede69dda3a36f6e815d71b3
+          product=e204ee2bd74d7d2275d03e14f68861a9d84e818b
           hook=src/features/videoPlayer/app/hooks/useFastForwardFrame.ts
           transport=src/hooks/useContinuousReversePlayback.ts
           for stage in original corrected; do
             if [[ "$stage" == corrected ]]; then
               git restore --source=HEAD -- "$hook" "$transport"
-              paths=("$hook" src/features/videoPlayer/app/VideoPlayerScreen.tsx src/features/videoPlayer/app/hooks/useVideoReversePlayback.ts src/shared/media/{decodedVideoFrames,localDriftSeek,waitForVideoPresentation}.ts)
+              paths=("$hook" src/features/videoPlayer/app/VideoPlayerScreen.tsx src/features/videoPlayer/app/hooks/{useVideoReversePlayback,usePackagePlaybackClock}.ts src/shared/media/{decodedVideoFrames,localDriftSeek,waitForVideoPresentation}.ts)
               git diff --binary 3c2bf0e7c9417166530cbbf981df9c06d3a81ae4 "$product" -- "${paths[@]}" > "$RUNNER_TEMP/product.patch"
               index="$RUNNER_TEMP/original-product.index"
               GIT_INDEX_FILE="$index" git read-tree HEAD
               GIT_INDEX_FILE="$index" git apply --cached --check "$RUNNER_TEMP/product.patch"
               GIT_INDEX_FILE="$index" git apply --cached "$RUNNER_TEMP/product.patch"
               reviewed=$(GIT_INDEX_FILE="$index" git write-tree)
-              test "$reviewed" = 29f71391cd1f5faad65a6a8d2cf476d2e37a5cf4
+              test "$reviewed" = 0094afed389627d3235d5a699b65bdc85a01f449
               git restore --source="$reviewed" --worktree -- "${paths[@]}"
               for file in "${paths[@]}"; do
                 test "$(git hash-object "$file")" = "$(git rev-parse "$reviewed:$file")"
@@ -58,7 +58,14 @@ jobs:
               entry=scripts/.stress-direction.mjs
               args=()
               if [[ "$mode" == long-gop ]]; then args=(--long-gop); fi
-              if [[ "$mode" == sparse ]]; then args=(--sparse); fi
+              if [[ "$mode" == sparse ]]; then
+                args=(--sparse)
+                if [[ "$stage" == corrected ]]; then
+                  sed 's/trial<36/trial<180/g; s/PASS all 36/PASS all 180/g' "$entry" > scripts/.stress-180.mjs
+                  grep -q 'trial<180' scripts/.stress-180.mjs
+                  entry=scripts/.stress-180.mjs
+                fi
+              fi
               if [[ "$mode" == rulers ]]; then entry=scripts/.stress-ruler-only.mjs; args=(--sparse); fi
               log="$RUNNER_TEMP/$stage-$mode.log"
               if node "$entry" ${args[@]+"${args[@]}"} > "$log" 2>&1; then
