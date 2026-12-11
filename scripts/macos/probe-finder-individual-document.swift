@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import CryptoKit
 
 // Only configure the one synthetic file on an ephemeral hosted runner.
 // Finder's All Applications chooser and its recommended list are separate tests.
@@ -10,10 +11,12 @@ guard env["RUNNER_ENVIRONMENT"] == "github-hosted", let temp = env["RUNNER_TEMP"
 let url = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
 let bundle = URL(fileURLWithPath: CommandLine.arguments[2]).resolvingSymlinksInPath()
 let root = url.deletingLastPathComponent()
+let product = env["FINDER_PACKAGED_PRODUCT"] == "1"
+let expectedBundleID = product ? "com.kouisk.sportaglytics" : "com.kouisk.testing.native-document-handler"
 guard root.path.hasPrefix(URL(fileURLWithPath:temp).resolvingSymlinksInPath().path + "/"),
       bundle.deletingLastPathComponent() == root, url.lastPathComponent == "Sample.CWcode2SC",
-      bundle.lastPathComponent == "Working document probe.app",
-      Bundle(url:bundle)?.bundleIdentifier == "com.kouisk.testing.native-document-handler" else { exit(2) }
+      bundle.lastPathComponent == (product ? "SporTagLytics.app" : "Working document probe.app"),
+      Bundle(url:bundle)?.bundleIdentifier == expectedBundleID else { exit(2) }
 let other = root.appendingPathComponent("Second.CWcode2SC")
 let receipt = root.appendingPathComponent("delivered.tsv")
 let ws = NSWorkspace.shared
@@ -60,6 +63,37 @@ func find(_ node: AXUIElement, _ levels: Int) -> AXUIElement? {
 func rows() -> [String] {
     ((try? String(contentsOf:receipt,encoding:.utf8)) ?? "").split(separator:"\n").map(String.init)
 }
+func hash(_ data: Data) -> String { SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined() }
+let relative = "native-code-windows/" + hash(Data(url.path.utf8)) + "/" + hash(bytes) + "/CodeWindow.stcw"
+let support = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:false)
+func savedWorkingDocument() -> Bool {
+    for appName in ["sportaglytics","SporTagLytics"] {
+        let saved = support.appendingPathComponent(appName).appendingPathComponent(relative)
+        if let data = try? Data(contentsOf:saved),
+           let doc = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
+           let layout = doc["layout"] as? [String:Any],
+           let buttons = layout["buttons"] as? [[String:Any]],
+           buttons.contains(where:{ $0["name"] as? String == "Same name" }) { return true }
+    }
+    return false
+}
+func codeWindow(_ app: AXUIElement) -> AXUIElement? {
+    let windows = get(app,kAXWindowsAttribute) as? [AXUIElement] ?? []
+    let matches = windows.filter { window in
+        func hasCodingControl(_ node:AXUIElement, _ depth:Int) -> Bool {
+            let labels = [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute].compactMap { get(node,$0) as? String }
+            if labels.contains("取り込んだボタンを選ぶ") || labels.contains("Same name") { return true }
+            return depth > 0 && (get(node,kAXChildrenAttribute) as? [AXUIElement] ?? []).contains { hasCodingControl($0,depth-1) }
+        }
+        return hasCodingControl(window,18)
+    }
+    return matches.count == 1 ? matches[0] : nil
+}
+var receiverPID:pid_t?
+if product {
+    guard NSRunningApplication.runningApplications(withBundleIdentifier:expectedBundleID).isEmpty,
+          !savedWorkingDocument() else { stop("cold product precondition") }
+}
 for expected in 1...2 {
     ws.activateFileViewerSelecting([url])
     guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.finder").first else { stop("Finder launch") }
@@ -83,6 +117,32 @@ for expected in 1...2 {
             event?.post(tap:.cghidEventTap)
             RunLoop.current.run(until:Date(timeIntervalSinceNow:0.045))
         }
+    }
+    if product {
+        guard let running = until(15,{
+            NSRunningApplication.runningApplications(withBundleIdentifier:expectedBundleID).first {
+                $0.bundleURL?.resolvingSymlinksInPath().path == bundle.path
+            }
+        }) else { stop("real product launch") }
+        let target = AXUIElementCreateApplication(running.processIdentifier)
+        _ = AXUIElementSetAttributeValue(target,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+        guard let coding = until(15,{codeWindow(target)}), savedWorkingDocument(),
+              receiverPID == nil || receiverPID == running.processIdentifier,
+              handler(other) == initial, try Data(contentsOf:url) == bytes, try Data(contentsOf:other) == bytes
+        else {
+            let windows = get(target,kAXWindowsAttribute) as? [AXUIElement] ?? []
+            print("Product verification: windows", windows.count, "native working file",savedWorkingDocument())
+            stop("packaged product Code Window after Finder delivery")
+        }
+        receiverPID = running.processIdentifier
+        print("PASS packaged SporTagLytics Finder double click", expected == 1 ? "cold" : "warm",
+              "native Code Window control, working file, original bytes and sibling default")
+        if expected == 1 {
+            guard let close = get(coding,kAXCloseButtonAttribute), CFGetTypeID(close) == AXUIElementGetTypeID(),
+                  AXUIElementPerformAction(close as! AXUIElement,kAXPressAction as CFString) == .success,
+                  until(6,{codeWindow(target) == nil ? true : nil}) == true else { stop("close Code Window before warm double click") }
+        }
+        continue
     }
     guard until(10,{ rows().count == expected ? true : nil }) == true,
           rows().allSatisfy({ $0.hasSuffix("\t"+url.lastPathComponent) }),

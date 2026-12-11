@@ -5,14 +5,59 @@ on:
 permissions:
   contents: read
 jobs:
-  discovery:
+  product:
     runs-on: macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Double-click an individually assigned synthetic file in Finder
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ac7fefc10f04fc76498a85f453915e2ef6281993
+          persist-credentials: false
+          path: product
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+          package_json_file: product/package.json
+      - working-directory: product
+        name: Prepare the reviewed product without a distribution identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'HEAD^{tree}')" = b9c4032dc78e83c8d3dc82625a54a9bc857c0649
+          pnpm install --frozen-lockfile
+          pnpm run e2e:prepare
+          pnpm run media:build
+          pnpm run native:build
+          pnpm run llama:prepare:mac
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('electron-builder.json'));
+          c.directories.output=process.env.RUNNER_TEMP+'/finder-diagnostic';
+          c.mac.identity=null;
+          c.mac.notarize=false;
+          c.publish=null;
+          delete c.afterSign;
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/finder-builder.json', JSON.stringify(c),{flag:'wx'});
+          JS
+          CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --dir --mac --arm64 --publish never -c "$RUNNER_TEMP/finder-builder.json"
+      - name: Open the original through actual Finder double clicks before and after launching the packaged app
         env:
-          PROBE_INDIVIDUAL_FILE: "1"
-        run: python3 scripts/macos/probe-native-code-window-handler.py
+          FINDER_PACKAGED_PRODUCT: '1'
+        run: |
+          set -euo pipefail
+          here="$RUNNER_TEMP/finder-diagnostic/mac-arm64"
+          python3 - "$here" <<'PY'
+          import base64,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          raw=base64.b64decode(pathlib.Path("product/electron/src/sportscodeWindow/expanded-recording.synthetic.b64").read_bytes().strip(),validate=True)
+          assert raw.startswith(b'bplist00')
+          for name in ("Sample","Second"):
+              with (root/(name+".CWcode2SC")).open("xb") as f:f.write(raw)
+          PY
+          swift harness/scripts/macos/probe-finder-individual-document.swift "$here/Sample.CWcode2SC" "$here/SporTagLytics.app"
