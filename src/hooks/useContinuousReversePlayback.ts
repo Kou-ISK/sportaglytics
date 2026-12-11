@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { HeldSeekQueue } from '../shared/media/heldSeekQueue';
 
 const SIX_X_START_MIN_SECONDS = 1 / 120;
@@ -58,6 +58,12 @@ export const useContinuousReversePlayback = (
   const startRef = useRef<
     (rate: ReversePlaybackRate, fromTime?: number) => void
   >(() => {});
+  // A focused Timeline can deliver its next key immediately after a ruler
+  // commit. Synchronize before paint, preserving any in-flight gesture owner.
+  useLayoutEffect(() => {
+    if (!active.current && (!queue.current || queue.current.settled))
+      target.current = params.currentTime;
+  }, [params.currentTime]);
   const stopReversePlayback = useCallback((discardPending = false): void => {
     active.current = false;
     if (discardPending && waitingActive.current) {
@@ -179,12 +185,9 @@ export const useContinuousReversePlayback = (
         return;
       }
       cancelReversePlayback();
-      // The next key event can arrive after a ruler commit but before passive
-      // effects. Read its confirmed clock at the beginning of this gesture.
-      target.current =
-        fromTime ??
-        (rebase ? lastConfirmed : null) ??
-        latest.current.currentTime;
+      if (fromTime !== undefined) target.current = fromTime;
+      else if (rebase)
+        target.current = lastConfirmed ?? latest.current.currentTime;
       rebaseAfterRelease.current = false;
       active.current = true;
       const run = generation.current;
