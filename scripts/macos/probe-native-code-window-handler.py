@@ -33,4 +33,6 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
             "CFBundleName": "Working document probe", "CFBundleVersion": "1",
             "CFBundleDocumentTypes": native,
         }, file)
-    subprocess.run(["swift", "scripts/macos/check-native-code-window-handler.swift", "probe", source, bundle], check=True)
+    baseline = subprocess.run(["swift", "scripts/macos/check-native-code-window-handler.swift", "probe", source, bundle])
+    subprocess.run(["swift", "scripts/macos/probe-finder-open-with.swift", source, bundle], check=True)
+    baseline.check_returncode()

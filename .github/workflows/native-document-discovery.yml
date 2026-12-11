@@ -11,7 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 735b6e7db3de9df5f52e29b0f52629158b427016
           persist-credentials: false
       - name: Check synthetic native document type, handler, and existing GUI access
         run: python3 scripts/macos/probe-native-code-window-handler.py
