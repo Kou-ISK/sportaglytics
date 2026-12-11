@@ -28,6 +28,18 @@ change('    assert(\n      first?.requested < first?.visible,',`    console.log(
     assert(
       first?.requested < first?.visible,`);
 change("      : 'testsrc2=size=640x360:rate=60:duration=36'", "      : process.argv.includes('--sparse') ? 'testsrc2=size=640x360:rate=6:duration=36' : 'testsrc2=size=640x360:rate=60:duration=36'");
+change(`        start,
+        { timeout: 4500 },
+      );`, `        start,
+        { timeout: 4500 },
+      ).catch(async error=>{
+        console.log('DIRECTION_STALL', JSON.stringify(await main.evaluate(({start,trial})=>{
+          const v=document.querySelector('#video_0 video');
+          return {trial,start,clock:v.currentTime,paused:v.paused,seeking:v.seeking,ready:v.readyState,
+            starts:window.reverseStarts.slice(0,4),tail:window.reverseStarts.slice(-2),
+            frames:window.reverseFrames.slice(-10),events:window.observations.slice(-15)};
+        },{start,trial})));throw error;
+      });`);
 s=s.slice(0,s.indexOf('  const playlist = path.join'))+`  console.log('PASS all 36 forward/reverse changes');
 } finally {
   await app?.close();

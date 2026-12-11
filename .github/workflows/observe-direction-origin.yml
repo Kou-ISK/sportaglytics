@@ -17,8 +17,8 @@ jobs:
           cp scripts/observe-direction-origin.mjs "$RUNNER_TEMP/observe.mjs"
           git fetch --depth=1 origin e84d0b177f74cfc86fc9ce3c5734b4cae8455277
           git checkout --detach FETCH_HEAD
-          git fetch --depth=1 origin fc6362a15a9f1a349cf0e43680dae7ad936a4607
-          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 010d72ac20c29ae73e90375d0382cdca2c0fe672
+          git fetch --depth=1 origin 9f565b56d087e2bd44d1ffd099e3c3f8e9ff2955
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 4f48767d2b57515f2882926abe514948c4e1f6f9
           test "$(git rev-parse 'HEAD^{tree}')" = 4022bb193fe55cda93ecdb7b0f278573f3d9a401
       - uses: actions/setup-node@v4
         with:
@@ -31,7 +31,7 @@ jobs:
       - name: Compare the original and corrected direction origin on this Mac
         run: |
           set -euo pipefail
-          product=fc6362a15a9f1a349cf0e43680dae7ad936a4607
+          product=9f565b56d087e2bd44d1ffd099e3c3f8e9ff2955
           hook=src/features/videoPlayer/app/hooks/useFastForwardFrame.ts
           transport=src/hooks/useContinuousReversePlayback.ts
           for stage in original corrected; do
@@ -55,7 +55,7 @@ jobs:
                 passed=$((passed + 1))
               else
                 echo "FAIL $stage $mode"
-                grep -E '^(AssertionError|page[.]waitForFunction:|Error:)' "$log" | tail -1 || true
+                grep -E '^(AssertionError|page[.]waitForFunction:|Error:|DIRECTION_STALL)' "$log" | tail -1 || true
               fi
               grep -E '^DIRECTION ' "$log" | tail -2 || true
             done
