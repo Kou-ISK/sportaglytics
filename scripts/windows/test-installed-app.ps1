@@ -19,6 +19,9 @@ try {
     node "scripts/e2e-$scenario.mjs"
     if ($LASTEXITCODE -ne 0) { throw "Installed application failed: $scenario" }
   }
+  node scripts/e2e-held-reverse.mjs --long-gop
+  if ($LASTEXITCODE -ne 0) { throw 'Installed application failed: held-reverse --long-gop' }
+  Write-Output 'Installed long-GOP held reverse passed'
   node scripts/e2e-label-mode-removal.mjs
   if ($LASTEXITCODE -ne 0) { throw 'Installed application failed: label-mode-removal' }
   # Exercise actual second launches of the installed binary, not simulated events.
