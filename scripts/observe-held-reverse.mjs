@@ -16,7 +16,7 @@ s=s.replace(original,`} catch (error) {
         nativeVisible:n?getComputedStyle(n).visibility==='visible':false,
         recentRequest:st.at(-1)?.requested ?? null, beforeRequest:st.at(-1)?.visible ?? null,
         fastImages:window.fastFrames?.length,reverseImages:window.reverseFrames?.slice(-8),
-        playlistImages:window.playlistFrames?.slice(-8), reverseError:[...document.querySelectorAll('[role="alert"]')].some(e=>e.offsetWidth&&e.textContent.includes('逆再生')),
+        playlistImages:window.playlistFrames?.slice(-8), trace:window.scrubObservation, reverseError:[...document.querySelectorAll('[role="alert"]')].some(e=>e.offsetWidth&&e.textContent.includes('逆再生')),
       };
     }).catch(()=>({unavailable:true}));
     console.log('DIAG scene', JSON.stringify(state));
@@ -24,3 +24,23 @@ s=s.replace(original,`} catch (error) {
   throw error;
 `+original);
 writeFileSync(path,s);
+
+const modulePath='src/shared/media/waitForVideoPresentation.ts';
+let module=readFileSync(modulePath,'utf8');
+function insert(needle, addition) {
+  if(module.split(needle).length!==2) throw Error('unexpected observation site '+needle);
+  module=module.replace(needle,addition+'\n'+needle);
+}
+insert('    let frame = 0;', `    const trace = (event: string, ...details: unknown[]) => {
+      if (!exactScrub) return;
+      const win = window as Window & {scrubObservation?: unknown[][]};
+      const values = win.scrubObservation ??= [];
+      values.push([event, performance.now(), targets[0]?.time, ...details]);
+      if(values.length > 40) values.shift();
+    };
+    trace('enter');`);
+insert('      cleanup();', "      trace('finish', error?.message, fenced);");
+insert('          if (\n            (!exactScrub', "          trace('image', metadata.mediaTime, video.currentTime, metadata.presentationTime, submitted, requestBeganAt, video.paused, video.seeking, seekStarted.has(video), early, orderedImage, video.currentSrc === source);");
+insert('          if (fromDistant) distant.add(video);', "          trace('assign', previous, beganAt, submittedAfter.get(video), video.currentTime, fromDistant);");
+insert('          const prior = displayed.get(video);', "          trace('seeking', video.currentTime, earlyImage.has(video), displayed.get(video)?.pts);");
+writeFileSync(modulePath,module);

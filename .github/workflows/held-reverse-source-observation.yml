@@ -37,9 +37,9 @@ jobs:
         run: |
           pnpm run llama:prepare:mac > "$RUNNER_TEMP/runtime.log" 2>&1
           node scripts/prepare-test-model.mjs > "$RUNNER_TEMP/model.log" 2>&1
-          RELEASE_CAPTURE_INPUTS=create pnpm run e2e:prepare > "$RUNNER_TEMP/build.log" 2>&1
           node "$RUNNER_TEMP/observe.mjs"
-          test "$(git diff --name-only)" = scripts/e2e-held-reverse.mjs
+          git diff --exit-code -- . ':(exclude)scripts/e2e-held-reverse.mjs' ':(exclude)src/shared/media/waitForVideoPresentation.ts'
+          RELEASE_CAPTURE_INPUTS=create pnpm run e2e:prepare > "$RUNNER_TEMP/build.log" 2>&1
       - name: Exercise the preceding scenario, default fixture and long GOP
         env:
           RELEASE_VERSION: 0.37.1
