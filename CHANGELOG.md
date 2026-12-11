@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
+## [0.37.1]
+
+- ローカルの単一映像を 6 倍早送りした直後の早戻しで、最後に見えた画像から戻るように修正しました。タイムラインの定規やプレイリストのスライダーで画像を選んだ直後の早戻しも、その位置から開始します。
+
 ## [0.37.0]
 
 - 対応する純正パッケージで参照先の映像が欠けているとき、使用する映像を明示的に選び、複数タイムラインを新しい作業コピーに保持できます。
