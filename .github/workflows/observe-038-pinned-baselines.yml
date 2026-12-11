@@ -1,0 +1,31 @@
+name: Verify the exact public migration images without signing
+on:
+  push:
+    branches: [test/038-pinned-baseline-availability]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the fixed product and original download commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b9a26524e92e10a754119afa738c3dd2af843034
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/observe-038-pinned-baselines.yml
+          test "$(uname -m)" = arm64
+          # Execute each released script through its pinned hash check only.
+          sed '/^printf .PASS baseline-download-and-hash/,$d' scripts/macos/isolated-upgrade.sh > "$RUNNER_TEMP/old-baseline.sh"
+          sed '/^hdiutil attach /,$d' scripts/macos/verify-previous-documents.sh > "$RUNNER_TEMP/previous-baseline.sh"
+          test "$(tail -1 "$RUNNER_TEMP/old-baseline.sh" | grep -c "shasum -a 256 -c -")" = 1
+          test "$(tail -1 "$RUNNER_TEMP/previous-baseline.sh" | grep -c "shasum -a 256 -c -")" = 1
+          bash "$RUNNER_TEMP/old-baseline.sh" 3>&1
+          echo 'PASS baseline-download-and-hash'
+          bash "$RUNNER_TEMP/previous-baseline.sh" 3>&1
+          echo 'PASS previous-download-and-hash'
