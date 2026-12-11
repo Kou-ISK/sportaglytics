@@ -1,3 +1,4 @@
+import { verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
 import assert from 'node:assert/strict';
@@ -154,6 +155,29 @@ export async function verifyDirectRecordingKeys({
     'Set Piece',
     'Away input Throw',
   ]);
+  const movie = main.locator('#video_0_html5_api');
+  await page.getByRole('button', {name:'ラベル', exact:true}).click();
+  await page.getByRole('button', {name:'コード', exact:true}).click();
+  await page.keyboard.press('Space');
+  await main.waitForFunction(() => !document.querySelector('#video_0_html5_api').paused);
+  await page.keyboard.press('Space');
+  await main.waitForFunction(() => document.querySelector('#video_0_html5_api').paused);
+  for (const surface of [main, timeline]) {
+    await record(surface, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
+  }
+  await verifyOtherPackageFocus({desktop, root, main, page, action, label, until, readTimeline});
+  const savedInCodeMode = (await readTimeline()).instances;
+  await page.getByRole('button', {name:'編集', exact:true}).click();
+  for (const surface of [main, timeline]) {
+    await surface.bringToFront();
+    await surface.keyboard.press(action);
+    await surface.keyboard.press(label);
+    await surface.keyboard.press(action);
+  }
+  await page.getByRole('button', {name:'コード', exact:true}).click();
+  assert.deepEqual((await readTimeline()).instances, savedInCodeMode);
+  assert.equal(await movie.evaluate(v => v.paused), true);
+  console.log('Code Window focus: pointer mode selection returned Space to playback; native recording from movie and Timeline saved the correct scene and grouped label');
   assert.deepEqual(
     (await read(native)).layout.buttons.map((b) => b.nativeOrigin.shortcut),
     attributes,

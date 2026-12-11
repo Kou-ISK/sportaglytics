@@ -1,4 +1,4 @@
-import { parseElectronKey } from '../../../../hooks/globalHotkeyUtils';
+import { resolveCodeWindowKeys } from '../codeWindowKeyBindings';
 import { useHeldPlayback } from '../../../../shared/hooks/useHeldPlayback';
 import { ANGLE_VIEW_MODES } from '../../../../shared/media/angleView';
 import type { VideoViewMode } from '../../../../shared/media/angleView';
@@ -16,12 +16,9 @@ interface UseHotkeyBindingsParams {
   teamNames: string[];
   settingsHotkeys: HotkeyConfig[];
   activeActions: ActionDefinition[];
-  codeWindowButtons?: {
-    id: string;
-    name: string;
-    hotkey?: string;
-    type?: CodeWindowButton['type'];
-  }[];
+  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'hotkey'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
+  codeWindowScope?: string;
+  codeWindowLabelsOnly?: boolean;
   timelineActionRef: RefObject<EnhancedCodePanelHandle | null>;
   isVideoPlaying: boolean;
   videoPlayBackRate: number;
@@ -50,6 +47,8 @@ export const useHotkeyBindings = ({
   settingsHotkeys,
   activeActions,
   codeWindowButtons = [],
+  codeWindowScope,
+  codeWindowLabelsOnly,
   timelineActionRef,
   isVideoPlaying,
   videoPlayBackRate,
@@ -209,25 +208,22 @@ export const useHotkeyBindings = ({
     return hotkeys;
   }, [teamNames, activeActions]);
 
-  // コードウィンドウボタンのホットキー（アクティブレイアウトのみ）
-  const codeWindowHotkeys = useMemo(() => {
-    const hotkeys: HotkeyConfig[] = [];
-    for (const btn of codeWindowButtons) {
-      if (!btn.hotkey || btn.type === 'native') continue;
-      hotkeys.push({
-        id: `codewindow-${btn.id}`,
-        label: btn.name,
-        key: btn.hotkey,
-      });
+  const codeWindowBindings = useMemo(() => {
+    const reserved = [...settingsHotkeys, ...actionHotkeys];
+    const { manuals, groups, signatures, issues } = resolveCodeWindowKeys(codeWindowButtons, reserved);
+    const bindings: { button: typeof codeWindowButtons[number]; config: HotkeyConfig }[] = [];
+    const idFor = (id: string) => 'codewindow-' + (codeWindowScope ? JSON.stringify([codeWindowScope, id]) : id);
+    const blocked = new Set(issues.map(issue => issue.id));
+    for (const {button} of manuals) {
+      if (blocked.has(button.id)) continue;
+      bindings.push({button, config: { id: idFor(button.id), label: button.name, key: button.hotkey! }});
     }
-    const counts = new Map<string, number>();
-    const keyId = (key: string) => JSON.stringify(parseElectronKey(key));
-    for (const entry of hotkeys) {
-      const id = keyId(entry.key);
-      counts.set(id, (counts.get(id) ?? 0) + 1);
+    for (const [recordingKeyId, [button]] of groups) {
+      bindings.push({button, config: { id: idFor(button.id), label: button.name, key: signatures.get(recordingKeyId)!, recordingKeyId }});
     }
-    return hotkeys.filter(entry => counts.get(keyId(entry.key)) === 1);
-  }, [codeWindowButtons]);
+    return codeWindowLabelsOnly ? bindings.filter(({button}) => button.type === 'label') : bindings;
+  }, [codeWindowButtons, settingsHotkeys, actionHotkeys, codeWindowScope, codeWindowLabelsOnly]);
+  const codeWindowHotkeys = useMemo(() => codeWindowBindings.map(entry => entry.config), [codeWindowBindings]);
 
   const actionHandlers = useMemo(() => {
     const handlers: Record<string, () => void> = {};
@@ -267,11 +263,10 @@ export const useHotkeyBindings = ({
         .replace(/^Team1\s+/, teamNames[0] ? `${teamNames[0]} ` : 'Team1 ')
         .replace(/^Team2\s+/, teamNames[1] ? `${teamNames[1]} ` : 'Team2 ');
 
-    for (const btn of codeWindowButtons) {
-      if (!btn.hotkey || btn.type === 'native') continue;
+    for (const {button: btn, config} of codeWindowBindings) {
       const actionName = replacePlaceholder(btn.name);
       if (/\$\{Team[12]\}/.test(actionName)) continue;
-      handlers[`codewindow-${btn.id}`] = () => {
+      handlers[config.id] = () => {
         // ボタン名がチーム名プレフィックスを含むためそのままトリガー
         const team = teamNames.find((t) => actionName.startsWith(`${t} `));
         const resolvedTeam = team || teamNames[0] || '';
@@ -283,7 +278,7 @@ export const useHotkeyBindings = ({
       };
     }
     return handlers;
-  }, [codeWindowButtons, teamNames, timelineActionRef]);
+  }, [codeWindowBindings, teamNames, timelineActionRef]);
 
   const combinedHotkeys = useMemo(
     () => [...settingsHotkeys, ...actionHotkeys, ...codeWindowHotkeys],

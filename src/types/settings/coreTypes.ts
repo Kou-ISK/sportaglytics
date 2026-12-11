@@ -19,6 +19,8 @@ export interface HotkeyConfig {
   label: string;
   key: string;
   disabled?: boolean;
+  /** Runtime-only identity for an archived character and physical position. */
+  recordingKeyId?: string;
 }
 
 export interface CodeWindowButton {

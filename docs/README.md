@@ -100,6 +100,7 @@ Sorterの再生順と旧ファイル移行は[ADR 0047](adr/0047-playlist-sorter
 - [Analysis Report Export](analysis-report.md): 分析レポート PDF / PNG / summary export の境界。
 - [音声同期オフセット仕様](audio-sync-offset-specification.md): 音声同期 offset の計算・適用とマルチアングル保存契約（関連 ADR: [0016](adr/0016-multi-angle-audio-sync-offset-persistence.md)）。
 - [コードウィンドウ編集](code-window-settings.md): `.stcw` ドキュメントと独立編集ウィンドウ。
+- 純正コードウィンドウの開き方、保存先と持ち運びは[Sportscode の文書を開く](native-document-open.md)を参照。
 - [SCTimeline 実装](sctimeline-implementation.md): SCTimeline JSONと専用XML取り込みの区別（関連 ADR: [0009](adr/0009-timeline-import-export-interoperability.md)）。
 - [タイムライン行モデル](adr/0017-row-owned-timeline-presentation.md): 行が名称・色・順序を所有する保存形式と行・区間の編集操作。
 - [カスタムファイルアイコン](custom-file-icons.md): 独自ファイル形式と icon / bundle 設定。

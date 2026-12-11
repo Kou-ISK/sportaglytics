@@ -22,3 +22,5 @@ Hudl の公式資料では複数の Timeline と、映像への参照を持つ P
 Finder の「このアプリケーションで開く」と、情報ウィンドウから利用者が既定を選ぶ操作は別の確認項目。署名候補での実際のメニュー選択と、使い捨てファイルだけに既定を指定したダブルクリックは手動検証待ち。[Apple の Finder での選択手順](https://support.apple.com/guide/mac-help/mh35597/mac)
 
 [None の候補・既定照合](https://github.com/Kou-ISK/sportaglytics/actions/runs/48793877150/job/150013773674)・[Alternate の候補・既定照合](https://github.com/Kou-ISK/sportaglytics/actions/runs/48794229055/job/150015024360)
+
+使い捨て Mac の合成 bplist でも拡張子と実ファイルから判定した型が一致した。Finder の実行、アクセシビリティ API と入力イベント配送の既存権限を確認できた。Viewer / None は未割当を維持し、OS の通常候補には現れなかった。[リモート Mac の実測](https://github.com/Kou-ISK/sportaglytics/actions/runs/48816157670/job/150092297753)
