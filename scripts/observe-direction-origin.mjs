@@ -46,4 +46,26 @@ s=s.slice(0,s.indexOf('  const playlist = path.join'))+`  console.log('PASS all 
   await fs.rm(dir,{recursive:true,force:true});
 }
 `;
-writeFileSync('scripts/.stress-direction.mjs',s);
+change('    const before = await main.evaluate(() => {', `    const before = await main.evaluate(() => {
+      window.reverseStarts.length = 0;`);
+change('      assert(\n        first >= before - 0.65,', `      if (first < before - 0.65) {
+        const record = await main.evaluate(() => ({
+          requests: window.reverseStarts.slice(0, 8), frames: window.reverseFrames.slice(0, 10),
+          recent: window.observations.slice(-24)
+        }));
+        console.log('RULER', JSON.stringify({position, before, first, ...record}));
+      }
+      assert(
+        first >= before - 0.65,`);
+writeFileSync('scripts/.stress-direction.mjs', s);
+const end = s.lastIndexOf('  console.log', s.indexOf('Timeline: immediate reverse'));
+if (end < 0) throw Error('Missing ruler endpoint');
+const ruler = s.slice(0, end).replace('  for (const position of [0.78, 0.46]) {', `  for (let trial=0; trial<120; trial++) {
+    const position = trial % 2 ? 0.46 : 0.78;`);
+if (!ruler.includes('trial<120')) throw Error('Missing ruler loop');
+writeFileSync('scripts/.stress-ruler-only.mjs', ruler + `  console.log('PASS all 120 displayed ruler origins');
+} finally {
+  await app?.close();
+  await fs.rm(dir, {recursive:true, force:true});
+}
+`);

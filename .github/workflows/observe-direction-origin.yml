@@ -17,8 +17,9 @@ jobs:
           cp scripts/observe-direction-origin.mjs "$RUNNER_TEMP/observe.mjs"
           git fetch --depth=1 origin e84d0b177f74cfc86fc9ce3c5734b4cae8455277
           git checkout --detach FETCH_HEAD
-          git fetch --depth=1 origin 9f565b56d087e2bd44d1ffd099e3c3f8e9ff2955
-          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 4f48767d2b57515f2882926abe514948c4e1f6f9
+          git fetch --depth=1 origin 20d6a15bc7d8849df2472c0da81e54e8b376c314
+          git fetch --depth=1 origin 8a57e2a0c703b0553fe36576da461ff990c7f753
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 37f1bd2c940f6978bf2f1ecf9f674bb6f8fb77e6
           test "$(git rev-parse 'HEAD^{tree}')" = 4022bb193fe55cda93ecdb7b0f278573f3d9a401
       - uses: actions/setup-node@v4
         with:
@@ -31,37 +32,40 @@ jobs:
       - name: Compare the original and corrected direction origin on this Mac
         run: |
           set -euo pipefail
-          product=9f565b56d087e2bd44d1ffd099e3c3f8e9ff2955
+          product=8a57e2a0c703b0553fe36576da461ff990c7f753
           hook=src/features/videoPlayer/app/hooks/useFastForwardFrame.ts
           transport=src/hooks/useContinuousReversePlayback.ts
           for stage in original corrected; do
             if [[ "$stage" == corrected ]]; then
-              git restore --source=HEAD -- "$transport"
-              for file in "$hook" src/shared/media/decodedVideoFrames.ts src/shared/media/localDriftSeek.ts; do
-                git show "$product:$file" > "$file"
-                test "$(git hash-object "$file")" = "$(git rev-parse "$product:$file")"
-              done
+              git restore --source=HEAD -- "$hook" "$transport"
+              paths=("$hook" src/features/videoPlayer/app/VideoPlayerScreen.tsx src/features/videoPlayer/app/hooks/useVideoReversePlayback.ts src/shared/media/{decodedVideoFrames,localDriftSeek,waitForVideoPresentation}.ts)
+              git diff --binary 20d6a15bc7d8849df2472c0da81e54e8b376c314 "$product" -- "${paths[@]}" > "$RUNNER_TEMP/product.patch"
+              git apply --index --check "$RUNNER_TEMP/product.patch"
+              git apply --index "$RUNNER_TEMP/product.patch"
+              test "$(git write-tree)" = 6e0b763485d4a9466b9f7949fcaedbe741a76681
             fi
             node "$RUNNER_TEMP/observe.mjs"
             pnpm run e2e:prepare > "$RUNNER_TEMP/build-$stage.log" 2>&1
             passed=0
-            for mode in default long-gop sparse; do
+            for mode in default long-gop sparse rulers; do
+              entry=scripts/.stress-direction.mjs
               args=()
               if [[ "$mode" == long-gop ]]; then args=(--long-gop); fi
               if [[ "$mode" == sparse ]]; then args=(--sparse); fi
+              if [[ "$mode" == rulers ]]; then entry=scripts/.stress-ruler-only.mjs; args=(--sparse); fi
               log="$RUNNER_TEMP/$stage-$mode.log"
-              if node scripts/.stress-direction.mjs ${args[@]+"${args[@]}"} > "$log" 2>&1; then
+              if node "$entry" ${args[@]+"${args[@]}"} > "$log" 2>&1; then
                 echo "PASS $stage $mode"
                 passed=$((passed + 1))
               else
                 echo "FAIL $stage $mode"
                 grep -E '^(AssertionError|page[.]waitForFunction:|Error:|DIRECTION_STALL)' "$log" | tail -1 || true
               fi
-              grep -E '^DIRECTION ' "$log" | tail -2 || true
+              grep -E '^(DIRECTION |RULER )' "$log" | tail -2 || true
             done
             if [[ "$stage" == original ]]; then
-              echo "Original passed $passed of 3 conditions"
+              echo "Original passed $passed of 4 conditions"
             else
-              test "$passed" -eq 3
+              test "$passed" -eq 4
             fi
           done
