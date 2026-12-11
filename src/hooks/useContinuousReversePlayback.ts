@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { HeldSeekQueue } from '../shared/media/heldSeekQueue';
 
 const SIX_X_START_MIN_SECONDS = 1 / 120;
@@ -58,7 +58,9 @@ export const useContinuousReversePlayback = (
   const startRef = useRef<
     (rate: ReversePlaybackRate, fromTime?: number) => void
   >(() => {});
-  useEffect(() => {
+  // A focused Timeline can deliver its next key immediately after a ruler
+  // commit. Synchronize before paint, preserving any in-flight gesture owner.
+  useLayoutEffect(() => {
     if (!active.current && (!queue.current || queue.current.settled))
       target.current = params.currentTime;
   }, [params.currentTime]);

@@ -33,7 +33,7 @@ const displayed = new WeakMap<
 
 const settledFrames = new WeakMap<
   HTMLVideoElement,
-  { source: string; seekTime: number; pts: number }
+  { source: string; requestedTime: number; seekTime: number; pts: number }
 >();
 const watchedFrames = new WeakSet<HTMLVideoElement>();
 const mediaEpochs = new WeakMap<HTMLVideoElement, number>();
@@ -119,8 +119,8 @@ export const waitForVideoPresentation = (
         !video.seeking &&
         video.currentSrc === source &&
         proof.source === source &&
-        Math.abs(proof.seekTime - time) <= 0.000001 &&
-        Math.abs(video.currentTime - proof.seekTime) <= 0.000001
+        proof.requestedTime === time &&
+        video.currentTime === proof.seekTime
       );
     };
     const confirmed = new Map<HTMLVideoElement, number>();
@@ -158,6 +158,7 @@ export const waitForVideoPresentation = (
           if (image && image.source === target.source)
             settledFrames.set(target.video, {
               source: target.source,
+              requestedTime: target.time,
               seekTime: target.video.currentTime,
               pts: image.pts,
             });
