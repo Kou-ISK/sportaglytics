@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { preparePackageForOpen } from './legacyPackageMigrationService';
 import { prepareLegacyPackageCopy } from './legacyPackageCopyService';
 import { PackageMigrationIndex } from './packageMigrationIndex';
@@ -88,40 +88,52 @@ afterEach(async () => {
   );
 });
 
-it.each([false, true])(
-  'honors a restored original, preserving retained edits and repeating no conversion; earlier copy=%s',
-  async (withCopy) => {
-    const { root, source, copy, index, retained, retainedDigest, before } =
-      await fixture(withCopy);
-    const copyDigest = withCopy ? await packageCopyDigest(copy) : undefined;
-    await expect(
-      preparePackageForOpen(source, { index, choose: async () => null }),
-    ).rejects.toThrow('PACKAGE_MIGRATION_CANCELLED');
-    expect(await packageCopyDigest(source)).toBe(before);
-    expect(await packageCopyDigest(retained)).toBe(retainedDigest);
-    const choose = vi.fn(originalChoice);
-    const result = await preparePackageForOpen(source, { index, choose });
-    expect(choose).toHaveBeenCalledExactlyOnceWith({
-      source,
-      candidates: withCopy ? [copy] : [],
-      reason: 'restored',
+describe.each([false, true])(
+  'restored original, earlier copy=%s',
+  (withCopy) => {
+    let restored: Awaited<ReturnType<typeof fixture>>;
+    let reopen: typeof preparePackageForOpen;
+
+    beforeAll(async () => {
+      // A previous session created the archive. The user's first restored Open
+      // must perform its own cold OS owner lookup, separate from that session.
+      restored = await fixture(withCopy);
+      vi.resetModules();
+      ({ preparePackageForOpen: reopen } =
+        await import('./legacyPackageMigrationService'));
+    }, 5_000);
+
+    it('honors a restored original, preserving retained edits and repeating no conversion', async () => {
+      const { root, source, copy, index, retained, retainedDigest, before } =
+        restored;
+      const copyDigest = withCopy ? await packageCopyDigest(copy) : undefined;
+      await expect(
+        reopen(source, { index, choose: async () => null }),
+      ).rejects.toThrow('PACKAGE_MIGRATION_CANCELLED');
+      expect(await packageCopyDigest(source)).toBe(before);
+      expect(await packageCopyDigest(retained)).toBe(retainedDigest);
+      const choose = vi.fn(originalChoice);
+      const result = await reopen(source, { index, choose });
+      expect(choose).toHaveBeenCalledExactlyOnceWith({
+        source,
+        candidates: withCopy ? [copy] : [],
+        reason: 'restored',
+      });
+      expect(result.packagePath).toBe(source);
+      expect(result.migrated).toBe(true);
+      expect(await memoAt(source)).toBe('Original');
+      expect(await packageCopyDigest(result.backupPath!)).toBe(before);
+      await setMemo(source, 'Saved after restoration');
+      choose.mockClear();
+      expect((await reopen(source, { index, choose })).migrated).toBe(false);
+      expect(choose).not.toHaveBeenCalled();
+      expect(await memoAt(source)).toBe('Saved after restoration');
+      expect(await packageCopyDigest(retained)).toBe(retainedDigest);
+      if (withCopy) expect(await packageCopyDigest(copy)).toBe(copyDigest);
+      expect(
+        (await fs.readdir(root)).filter((name) => name.includes('.backup-')),
+      ).toHaveLength(2);
     });
-    expect(result.packagePath).toBe(source);
-    expect(result.migrated).toBe(true);
-    expect(await memoAt(source)).toBe('Original');
-    expect(await packageCopyDigest(result.backupPath!)).toBe(before);
-    await setMemo(source, 'Saved after restoration');
-    choose.mockClear();
-    expect(
-      (await preparePackageForOpen(source, { index, choose })).migrated,
-    ).toBe(false);
-    expect(choose).not.toHaveBeenCalled();
-    expect(await memoAt(source)).toBe('Saved after restoration');
-    expect(await packageCopyDigest(retained)).toBe(retainedDigest);
-    if (withCopy) expect(await packageCopyDigest(copy)).toBe(copyDigest);
-    expect(
-      (await fs.readdir(root)).filter((name) => name.includes('.backup-')),
-    ).toHaveLength(2);
   },
 );
 
