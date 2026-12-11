@@ -248,3 +248,71 @@ it('observes the settled seek image presented between seeked and playing', () =>
   video.dispatchEvent(new Event('seeking'));
   expect(hook.result.current()).toBeUndefined();
 });
+
+it('uses the only observed 6x image across key release until a second image is counted', () => {
+  const { video, hook, draw, clock } = fixture();
+  const quality = { totalVideoFrames: 13909, droppedVideoFrames: 0 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(14.833333, 334);
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('ratechange'));
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1164);
+  video.currentTime = 14.932371;
+  expect(hook.result.current()).toBe(14.833333);
+  quality.totalVideoFrames++;
+  expect(hook.result.current()).toBeUndefined();
+});
+
+it('uses the presented normal-speed image after the handoff skipped a callback', () => {
+  const { video, hook, draw, clock } = fixture();
+  const quality = { totalVideoFrames: 13909, droppedVideoFrames: 0 };
+  Object.defineProperty(video, 'getVideoPlaybackQuality', {
+    value: () => quality,
+  });
+  draw(14.666667, 1685);
+  video.playbackRate = 1;
+  video.dispatchEvent(new Event('ratechange'));
+  quality.totalVideoFrames += 2;
+  clock.mockReturnValue(1169);
+  draw(15, 1687);
+  quality.totalVideoFrames++;
+  clock.mockReturnValue(1305);
+  video.currentTime = 15.14733;
+  expect(hook.result.current()).toBe(15);
+  video.dispatchEvent(new Event('seeking'));
+  expect(hook.result.current()).toBeUndefined();
+});
+
+it('uses the decoded PTS when a seek image is drawn before seeked and the clock advances', () => {
+  const { video, hook } = fixture();
+  let closed = 0;
+  vi.stubGlobal(
+    'VideoFrame',
+    class {
+      timestamp = 15_500_000;
+      close() {
+        closed++;
+      }
+    },
+  );
+  try {
+    Object.defineProperty(video, 'readyState', {
+      value: HTMLMediaElement.HAVE_CURRENT_DATA,
+    });
+    video.playbackRate = 1;
+    video.currentTime = 15.508651;
+    video.dispatchEvent(new Event('seeking'));
+    video.dispatchEvent(new Event('pause'));
+    expect(hook.result.current()).toBeUndefined();
+    video.dispatchEvent(new Event('seeked'));
+    video.dispatchEvent(new Event('playing'));
+    video.currentTime = 15.643024;
+    expect(hook.result.current()).toBe(15.5);
+    expect(closed).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

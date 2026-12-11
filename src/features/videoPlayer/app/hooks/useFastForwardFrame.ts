@@ -28,6 +28,7 @@ export function useFastForwardFrame(
           interval?: number;
         }
       | undefined;
+    let sawFastImage = false;
     let id: number | undefined;
     let settledClock = !video.paused && !video.seeking;
     const ownsSource = (): boolean =>
@@ -41,6 +42,7 @@ export function useFastForwardFrame(
     const invalidate = (): void => {
       settledClock = false;
       frame = undefined;
+      sawFastImage = false;
       if (id !== undefined) video.cancelVideoFrameCallback(id);
       id = undefined;
     };
@@ -70,6 +72,7 @@ export function useFastForwardFrame(
               mediaTime > frame.pts
                 ? mediaTime - frame.pts
                 : undefined;
+            if (video.playbackRate === 6) sawFastImage = true;
             frame = {
               pts: mediaTime,
               at,
@@ -82,6 +85,31 @@ export function useFastForwardFrame(
         },
       );
       id = request;
+    };
+    // A settled seek can already be on screen before Chromium dispatches
+    // seeked or attaches our next presentation callback. Read the decoded
+    // frame once at key-down, without copying pixels or starting a seek.
+    const decodedOrigin = (): number | undefined => {
+      if (
+        typeof VideoFrame === 'undefined' ||
+        !settledClock ||
+        video.playbackRate !== 1 ||
+        video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
+      )
+        return undefined;
+      try {
+        const snapshot = new VideoFrame(video);
+        try {
+          const pts = snapshot.timestamp / 1_000_000;
+          return Number.isFinite(pts) && pts >= 0 && pts <= video.currentTime
+            ? pts
+            : undefined;
+        } finally {
+          snapshot.close();
+        }
+      } catch {
+        return undefined;
+      }
     };
     read.current = () => {
       if (
@@ -98,7 +126,7 @@ export function useFastForwardFrame(
           video.playbackRate === 1 &&
           video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
           Number.isFinite(video.currentTime)
-          ? video.currentTime
+          ? (decodedOrigin() ?? video.currentTime)
           : undefined;
       }
       if (video.paused) return undefined;
@@ -106,6 +134,19 @@ export function useFastForwardFrame(
       if (age <= 100) return frame.pts;
       const displayed = decodedVideoFrames(video);
       if (frame.displayed && displayed === frame.displayed) return frame.pts;
+
+      // After fast-forward the newest presented PTS is a lower bound even
+      // when Chromium skips callbacks during the handoff. Only carry it
+      // across one counted image in the same uninterrupted forward stream.
+      if (
+        sawFastImage &&
+        video.playbackRate === 1 &&
+        Number.isFinite(frame.presented) &&
+        frame.displayed &&
+        displayed === frame.displayed + 1 &&
+        video.currentTime >= frame.pts
+      )
+        return frame.pts;
 
       // Chromium can count the next image before the frame callback sees it.
       // At 1x, use the last presented PTS only within the observed interval
@@ -120,7 +161,7 @@ export function useFastForwardFrame(
         video.currentTime < frame.pts + frame.interval
       )
         return frame.pts;
-      return undefined;
+      return decodedOrigin();
     };
     const invalidations = ['pause', 'seeking', 'loadstart', 'emptied'];
     const resume = (): void => {

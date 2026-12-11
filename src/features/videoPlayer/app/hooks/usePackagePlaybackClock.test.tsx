@@ -435,3 +435,33 @@ it('waits for decoded startup progress before the first frame and ignores a supe
     timer.mockRestore();
   }
 });
+
+it('keeps the decoded single local master available as fast-forward returns to normal', () => {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
+    frame = next;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const mediaAngles: PackageMediaAngle[] = [{
+    id: 'a', name: 'a', sourceKind: 'local', clips: [{
+      id: 'clip', sourceKind: 'local', source: '/a.mp4', timelineStartSeconds: 0,
+      durationSeconds: 36, gapBeforeSeconds: 0,
+    }],
+  }];
+  const params = { mediaAngles, syncMode: 'auto' as const, isVideoPlaying: true,
+    videoPlayBackRate: 6, currentTime: 15, setCurrentTime: vi.fn(),
+    setIsVideoPlaying: vi.fn(), setMaxSec: vi.fn() };
+  const hook = renderHook((props) => usePackagePlaybackClock(props), { initialProps: params });
+  try {
+    vi.mocked(runningLocalPrimaryTime).mockReturnValue(15.333333);
+    act(() => { frame(100); frame(120); });
+    const read = () => hook.result.current.readRunningTime('video_0', 'file:///a.mp4')?.projected;
+    expect(read()).toBe(15.333333);
+    hook.rerender({ ...params, videoPlayBackRate: 1 });
+    vi.mocked(runningLocalPrimaryTime).mockReturnValue(15.508651);
+    expect(read()).toBe(15.508651);
+    act(() => window.dispatchEvent(new CustomEvent('video-seek-start', { detail: { time: 2 } })));
+    expect(read()).toBeUndefined();
+  } finally { hook.unmount(); }
+});
