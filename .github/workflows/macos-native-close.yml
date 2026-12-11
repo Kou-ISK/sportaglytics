@@ -30,8 +30,6 @@ jobs:
         with:
           version: 9.1.0
       - run: pnpm install --frozen-lockfile
-      - name: Check native Code Window discovery and existing Finder default
-        run: python3 scripts/macos/probe-native-code-window-handler.py
       - name: Verify staged signed media comparison and release gates
         run: node --test scripts/tests/macos-release.mjs
       - name: Verify held publication contract before media build
@@ -106,3 +104,5 @@ jobs:
         run: |
           node scripts/e2e-export-menu.mjs --verify-native-preflight
           node scripts/e2e-paint-export.mjs
+      - name: Check native Code Window discovery and existing Finder default
+        run: python3 scripts/macos/probe-native-code-window-handler.py
