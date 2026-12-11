@@ -47,6 +47,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   );
   const [windowMode, setWindowMode] = useState<CodingPanelWindowMode>('code');
   const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  const keyboardSurface = useRef<HTMLDivElement>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const syncedPayloadModeRef = useRef<'code' | 'label' | null>(null);
   const syncedDocumentRef = useRef<string | undefined>(undefined);
@@ -64,15 +65,11 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     if (documentChanged || (windowMode !== 'edit' && windowMode !== 'report')) {
       setDraftLayout(payload.customLayout);
     }
-    if (documentChanged && payload.customLayout?.report) {
-      setWindowMode('report');
-    } else if (documentChanged && payload.customLayout?.nativeDraft) {
-      setWindowMode('edit');
-    } else if (
-      (documentChanged && windowMode === 'report') ||
-      (windowMode !== 'edit' && windowMode !== 'report' &&
-        syncedPayloadModeRef.current !== payload.activeMode)
-    ) {
+    if (documentChanged) {
+      const mode = payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode;
+      setWindowMode(mode);
+      if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
+    } else if (windowMode !== 'edit' && windowMode !== 'report' && syncedPayloadModeRef.current !== payload.activeMode) {
       setWindowMode(payload.activeMode);
     }
     syncedPayloadModeRef.current = payload.activeMode;
@@ -87,9 +84,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        documentId: payload?.codeWindowDocumentId,
       });
     },
-    [],
+    [payload?.codeWindowDocumentId],
   );
 
   const handleActionClick = useCallback(
@@ -168,7 +166,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
   const handleModeChange = useCallback(
     (
-      _: React.MouseEvent<HTMLElement>,
+      event: React.MouseEvent<HTMLElement>,
       nextMode: CodingPanelWindowMode | null,
     ): void => {
       if (!nextMode) return;
@@ -178,12 +176,16 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
             current ?? payload?.customLayout ?? createEmptyLayout(720, 480),
         );
       }
-      if (nextMode === 'code' || nextMode === 'label') {
+      if (payload?.codeWindowDocumentId) {
+        sendCodingPanelWindowCommand({ type: 'document-mode', documentId: payload.codeWindowDocumentId, mode: nextMode });
+      } else if (nextMode === 'code' || nextMode === 'label') {
         sendCodingPanelWindowCommand({ type: 'set-mode', mode: nextMode });
       }
+      if (event.detail > 0 && (nextMode === 'code' || nextMode === 'label'))
+        keyboardSurface.current?.focus({preventScroll:true});
       setWindowMode(nextMode);
     },
-    [payload?.customLayout],
+    [payload?.customLayout, payload?.codeWindowDocumentId],
   );
 
   const handleDraftLayoutChange = useCallback(
@@ -227,6 +229,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
   return (
     <Box
+      ref={keyboardSurface} tabIndex={-1}
       sx={{
         height: '100vh',
         display: 'flex',
@@ -248,7 +251,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
-          Sportscode のコードウィンドウです。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          Sportscode のコードウィンドウです。保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>
@@ -267,7 +270,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           onLayoutChange={handleDraftLayoutChange}
         />
       ) : (
-        <Box sx={{ minHeight: 0, flex: 1, p: 1.5, boxSizing: 'border-box' }}>
+        <Box onClick={event => {
+          if (event.detail > 0 && event.target instanceof Element && event.target.closest('[data-code-window-button]'))
+            keyboardSurface.current?.focus({preventScroll:true});
+        }} sx={{ minHeight: 0, flex: 1, p: 1.5, boxSizing: 'border-box' }}>
           <EnhancedCodePanelView
             documentEditable={payload.documentEditable}
             activeMode={windowMode}

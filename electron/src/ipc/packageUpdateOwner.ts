@@ -26,6 +26,25 @@ const queryStartIdentity = async (pid: number): Promise<string> => {
 
 let ownWindowsStart: Promise<string> | undefined;
 
+async function readOwnWindowsStart(): Promise<string> {
+  try {
+    return await queryStartIdentity(process.pid);
+  } catch (error) {
+    // execFile kills its child at the 5-second deadline. A slow first
+    // PowerShell launch does not change our process identity. A second
+    // OS lookup must still return the exact start ticks before we proceed.
+    if (
+      !(error instanceof Error) ||
+      !('killed' in error) ||
+      error.killed !== true ||
+      ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+    ) {
+      throw error;
+    }
+    return queryStartIdentity(process.pid);
+  }
+}
+
 /** A live but reused PID must not keep an interrupted transaction locked. */
 export const readProcessStartIdentity = async (pid: number): Promise<string> => {
   if (!Number.isSafeInteger(pid) || pid < 1)
@@ -34,7 +53,7 @@ export const readProcessStartIdentity = async (pid: number): Promise<string> => 
   // between journal reads and must always be checked against the OS.
   if (process.platform !== 'win32' || pid !== process.pid)
     return queryStartIdentity(pid);
-  ownWindowsStart ??= queryStartIdentity(pid).catch((error: unknown) => {
+  ownWindowsStart ??= readOwnWindowsStart().catch((error: unknown) => {
     ownWindowsStart = undefined;
     throw error;
   });

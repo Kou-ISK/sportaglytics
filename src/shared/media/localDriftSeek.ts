@@ -1,3 +1,5 @@
+import { decodedVideoFrames } from './decodedVideoFrames';
+
 // A small, already-buffered correction is not a stalled source. Give the
 // secondary decoder a few frames before it can hold the whole package clock.
 const LOCAL_CORRECTION_GRACE_MS = 80;
@@ -24,13 +26,6 @@ function bufferedAcross(video: HTMLVideoElement, from: number, to: number): bool
         buffered.end(i) >= Math.max(from, to) + 0.08) return true;
   }
   return false;
-}
-
-function decodedFrames(video: HTMLVideoElement): number | undefined {
-  const quality = video.getVideoPlaybackQuality?.();
-  if (!quality) return undefined;
-  const frames = quality.totalVideoFrames - quality.droppedVideoFrames;
-  return Number.isFinite(frames) && frames >= 0 ? frames : undefined;
 }
 
 export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
@@ -60,7 +55,7 @@ export const noteLocalDriftSeek = (
     time,
     startedAt: now,
     lastProgressAt: now,
-    frames: decodedFrames(video),
+    frames: decodedVideoFrames(video),
     playedTime: time,
     stalled: false,
   });
@@ -86,7 +81,7 @@ export const isRecentLocalDriftSeek = (
   // A buffered long-GOP seek can still be decoding its reference frames.
   // Setting currentTime immediately moves to the target, so count playback
   // time only after seeking ends and it has advanced beyond that target.
-  const frames = decodedFrames(video);
+  const frames = decodedVideoFrames(video);
   const frameProgress = frames !== undefined && marker.frames !== undefined && frames > marker.frames;
   const clockProgress = !video.seeking && video.currentTime > marker.playedTime;
   if (frameProgress || clockProgress) marker.lastProgressAt = now;

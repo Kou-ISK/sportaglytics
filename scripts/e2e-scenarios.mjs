@@ -19,6 +19,7 @@ export const scenarios = [
   'new-package-audio-sync',
   'multi-clip-playback',
   'held-reverse',
+  'held-reverse --long-gop',
   'playback-buffering',
   'angle-sync-multi',
   'angle-sync-gaps',

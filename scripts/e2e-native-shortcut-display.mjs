@@ -1,3 +1,4 @@
+import { workingDocument } from './e2e-native-working-path.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { fixtureH264Encoder } from './e2e-platform.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'synthetic-native-keys-'));
 const source = path.join(root, 'Bindings.CWcode2SC');
-const saved = path.join(root, 'Display.stcw');
+let saved;
 const local = path.join(root, 'Local.stcw');
 const pkg = path.join(root, 'Example.stpkg');
 const timelinePath = path.join(pkg, 'timeline.json');
@@ -155,9 +156,10 @@ try {
   };
   await fs.writeFile(timelinePath, JSON.stringify(initial));
   let view = await openWindow(source);
+  saved = await workingDocument(app, source);
   await inspectDisplay(view.code);
   await stop();
-  view = await openWindow(saved);
+  view = await openWindow(source);
   await inspectDisplay(view.code);
   await view.code.getByRole('button', { name: 'コード', exact: true }).click();
   await view.code.keyboard.press('c');

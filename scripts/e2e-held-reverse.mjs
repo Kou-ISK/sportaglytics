@@ -216,7 +216,7 @@ try {
     const first = await main.evaluate(() => window.reverseStarts[0]);
     assert(
       first?.requested < first?.visible,
-      'first reverse seek precedes the last presented image',
+      'first reverse seek precedes the last presented image: ' + JSON.stringify(first),
     );
     await main.waitForFunction(() => {
       const v = document.querySelector('#video_0 video');
@@ -377,7 +377,9 @@ try {
   );
   await app.close();
   app = undefined;
-  await exerciseLowRateReverse(dir, pkg);
+  await exerciseLowRateReverse(dir, pkg, 16);
+  await exerciseLowRateReverse(dir, pkg, 4);
+  await exerciseLowRateReverse(dir, pkg, 6);
 } finally {
   await app?.close();
   await fs.rm(dir, { recursive: true, force: true });

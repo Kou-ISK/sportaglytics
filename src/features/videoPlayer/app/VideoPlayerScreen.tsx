@@ -231,6 +231,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   const { activeActions } = useActionPreset();
   const [activeRuntimeCodeWindow, setActiveRuntimeCodeWindow] =
     useState<CodeWindowLayout | null>(null);
+  const [recordingLayout, setRecordingLayout] = useState<{scope?: string; labelMode:boolean; buttons: CodeWindowLayout['buttons']}>();
   const activeCodeWindow =
     (activeRuntimeCodeWindow ??
       settings.codingPanel?.codeWindows?.find(
@@ -264,14 +265,14 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     [setVideoPlayBackRate, setisVideoPlaying],
   );
   const readForwardFrame = useFastForwardFrame(
-    isVideoPlaying &&
-      syncMode === 'auto' &&
+    syncMode === 'auto' &&
       !liveCapture.timelineState &&
       mediaAngles.length === 1 &&
       hasLocalPrimaryClock(mediaAngles) &&
       getAngleOffset(syncData, 0) === 0
       ? formatSource(mediaAngles[0].clips[0].source)
       : null,
+    isVideoPlaying,
   );
   const reverse = useVideoReversePlayback({
     videoList,
@@ -340,7 +341,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       teamNames,
       settingsHotkeys: settings.hotkeys,
       activeActions,
-      codeWindowButtons: activeCodeWindow?.buttons,
+      codeWindowButtons: recordingLayout?.buttons,
+      codeWindowScope: recordingLayout?.scope,
+      codeWindowLabelsOnly: recordingLayout?.labelMode,
       timelineActionRef: codingPanelRuntimeRef,
       isVideoPlaying,
       videoPlayBackRate,
@@ -625,6 +628,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         onHotkeyKeyDown={handleCodingWindowHotkeyKeyDown}
         onHotkeyKeyUp={handleCodingWindowHotkeyKeyUp}
         onActiveLayoutChange={setActiveRuntimeCodeWindow}
+        onRecordingLayoutChange={setRecordingLayout}
       />
       <AnalysisPanel
         open={analysisOpen}

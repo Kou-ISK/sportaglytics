@@ -252,7 +252,8 @@ const isHotkey = (value: unknown): value is HotkeyConfig =>
   isString(value.id) &&
   isString(value.label) &&
   isString(value.key) &&
-  (value.disabled === undefined || typeof value.disabled === 'boolean');
+  (value.recordingKeyId === undefined || typeof value.recordingKeyId === 'string') &&
+    (value.disabled === undefined || typeof value.disabled === 'boolean');
 
 const isTimelineRowSortSpec = (
   value: unknown,
