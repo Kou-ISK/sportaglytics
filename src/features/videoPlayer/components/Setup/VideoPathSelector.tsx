@@ -19,13 +19,17 @@ export const VideoPathSelector: React.FC<VideoPathSelectorProps> = ({
 }) => {
   const [sportscodeOpen, setSportscodeOpen] = useState(false);
   const [bundle, setBundle] = useState<SportscodeBundleSelection | null>(null);
-  const onOpenBundle = useCallback(async (path: string): Promise<void> => {
-    const selected = await pickSportscodeBundle(path);
-    if (selected) {
-      setBundle(selected);
-      setSportscodeOpen(true);
-    }
-  }, []);
+  const onOpenBundle = useCallback(
+    async (path: string): Promise<string | void> => {
+      const selected = await pickSportscodeBundle(path);
+      if (selected?.workingPackagePath) return selected.workingPackagePath;
+      if (selected) {
+        setBundle(selected);
+        setSportscodeOpen(true);
+      }
+    },
+    [],
+  );
   const {
     handlePackageCreated,
     handleOpenPackage,

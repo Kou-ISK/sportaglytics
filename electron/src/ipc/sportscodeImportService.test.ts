@@ -381,6 +381,16 @@ it('rejects nonzero offsets, destinations inside the original and source changes
   await expect(fs.stat(timeline)).resolves.toBeDefined();
 });
 
+it('discards the staged package when the movie no longer matches the working revision', async () => {
+  const { request, media } = await nativeFixture();
+  const bytes = await fs.readFile(media);
+  await expect(
+    importNativeSportscodePackage(request, async () => false),
+  ).rejects.toThrow('変更');
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+  expect(await fs.readFile(media)).toEqual(bytes);
+});
+
 const legacyFixture = async (): Promise<SportscodeImportRequest> => {
   const request = await fixture();
   request.xmlPath = path.join(request.directory, 'legacy.TLCodes');

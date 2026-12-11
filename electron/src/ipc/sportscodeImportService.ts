@@ -341,6 +341,7 @@ export const previewNativeSportscodePackage = async (
 /** All angles must specify the same unambiguous start; never infer synchronization. */
 export const importNativeSportscodePackage = async (
   request: NativeSportscodeImportRequest,
+  workingMediaIsUnchanged?: () => Promise<boolean>,
 ): Promise<PackageDatas> => {
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
@@ -384,6 +385,7 @@ export const importNativeSportscodePackage = async (
       ...(sourceAudioMuted ? { sourceAudioMuted: true } : {}),
     },
     sourceIsUnchanged: async () =>
+      (!workingMediaIsUnchanged || (await workingMediaIsUnchanged())) &&
       (!retained || (await readCollection())?.hash === retained.hash) &&
       fingerprintNativePackage(
         await inspectNativeSportscodePackage(
