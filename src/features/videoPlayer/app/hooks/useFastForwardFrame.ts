@@ -33,12 +33,17 @@ export function useFastForwardFrame(
       id = undefined;
     };
     const watch = (): void => {
-      if (id !== undefined || !current() || video.playbackRate !== 6) return;
+      if (
+        id !== undefined ||
+        !current() ||
+        (video.playbackRate !== 6 && video.playbackRate !== 1)
+      )
+        return;
       const request = video.requestVideoFrameCallback((at, { mediaTime }) => {
         if (id !== request) return;
         id = undefined;
         if (!current()) return;
-        // Also accept the last callback delivered during the handoff back to 1x.
+        // Keep tracking the displayed image when key release restores 1x.
         if (Number.isFinite(mediaTime)) frame = { pts: mediaTime, at };
         watch();
       });
