@@ -84,8 +84,10 @@ jobs:
         run: |
           node scripts/e2e-sportscode-window-editable.mjs
           node scripts/e2e-sportscode-window-editable.mjs --expanded-keys
-      - name: Verify held reverse and playlist seeks with long-GOP media
-        run: node scripts/e2e-held-reverse.mjs --long-gop
+      - name: Verify held reverse and playlist seeks with both release fixtures
+        run: |
+          node scripts/e2e-held-reverse.mjs
+          node scripts/e2e-held-reverse.mjs --long-gop
       - name: Verify timeline row and selection interactions
         run: node scripts/e2e-timeline-rows.mjs
       - name: Verify audio reanalysis with delayed rendering and decoder startup

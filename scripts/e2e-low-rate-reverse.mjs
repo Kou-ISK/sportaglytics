@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { _electron as electron } from 'playwright';
+import { getTimelineWindow } from './e2e-angle-sync-workspace.mjs';
+import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
+import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
+
+export async function exerciseLowRateReverse(dir, pkg) {
+  const low = path.join(dir, 'Low-rate.stpkg');
+  await fs.mkdir(path.join(low, 'videos'), { recursive: true });
+  await fs.cp(path.join(pkg, '.metadata'), path.join(low, '.metadata'), {
+    recursive: true,
+  });
+  await fs.copyFile(
+    path.join(pkg, 'timeline.json'),
+    path.join(low, 'timeline.json'),
+  );
+  execFileSync(ffmpegPath, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=size=640x360:rate=16:duration=36',
+    '-c:v',
+    fixtureH264Encoder,
+    '-g',
+    '48',
+    '-pix_fmt',
+    'yuv420p',
+    path.join(low, 'videos', 'angle.mp4'),
+  ]);
+  const app = await electron.launch(
+    getElectronLaunchOptions(path.join(dir, 'low-rate-profile'), [low]),
+  );
+  try {
+    const main = await app.firstWindow();
+    const timeline = await getTimelineWindow(app);
+    await timeline.getByTestId('timeline-instance-scene').waitFor();
+    const video = main.locator('#video_0 video');
+    await video.evaluate((v) => {
+      window.lowRateFrames = [];
+      window.addEventListener('video-seek-start', ({ detail }) => {
+        if (
+          detail?.reverse &&
+          window.directionPress &&
+          !window.firstDirectionSeek
+        ) {
+          window.firstDirectionSeek = {
+            requested: detail.time,
+            visible: window.lowRateFrames.at(-1),
+          };
+        }
+      });
+      const observe = (_now, frame) => {
+        window.lowRateFrames.push(frame.mediaTime);
+        v.requestVideoFrameCallback(observe);
+      };
+      v.requestVideoFrameCallback(observe);
+    });
+    const box = await timeline
+      .getByTestId('timeline-time-origin')
+      .boundingBox();
+    assert(box);
+    await timeline.mouse.click(box.x + box.width * 0.78, box.y + 6);
+    await main.waitForFunction(
+      () => Math.abs(window.lowRateFrames.at(-1) - 28.08) < 0.3,
+    );
+    await timeline.evaluate(() => document.activeElement?.blur());
+    await video.evaluate(() => {
+      window.lowRateFrames.length = 0;
+    });
+    await timeline.keyboard.down(primaryModifier);
+    try {
+      await timeline.keyboard.down('ArrowLeft');
+      await main.waitForFunction(
+        () => {
+          const frames = window.lowRateFrames;
+          return (
+            frames.filter((pts, i) => i && pts < frames[i - 1]).length >= 8 &&
+            frames[0] > 27 &&
+            frames[0] - frames.at(-1) >= 6
+          );
+        },
+        undefined,
+        { timeout: 4500 },
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowLeft');
+      await timeline.keyboard.up(primaryModifier);
+    }
+    await main.waitForFunction(
+      () => document.querySelector('#video_0 video').paused,
+    );
+    // Repeat the transition on the same low-rate source after paced 1x frames.
+    await timeline.keyboard.press('Space');
+    await main.waitForFunction(
+      () => !document.querySelector('#video_0 video').paused,
+    );
+    const beforeForward = await video.evaluate(
+      () => window.lowRateFrames.length,
+    );
+    await timeline.keyboard.down('Alt');
+    try {
+      await timeline.keyboard.down('ArrowRight');
+      await main.waitForFunction(
+        (n) =>
+          document.querySelector('#video_0 video').playbackRate === 6 &&
+          window.lowRateFrames.length >= n + 5,
+        beforeForward,
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowRight');
+      await timeline.keyboard.up('Alt');
+    }
+    await main.waitForFunction(() => {
+      const v = document.querySelector('#video_0 video');
+      return !v.paused && v.playbackRate === 1;
+    });
+    const returned = await video.evaluate(() => window.lowRateFrames.length);
+    await main.waitForFunction(
+      (n) => window.lowRateFrames.length >= n + 3,
+      returned,
+    );
+    await video.evaluate(() => {
+      window.directionPress = true;
+    });
+    await timeline.keyboard.down(primaryModifier);
+    try {
+      await timeline.keyboard.down('ArrowLeft');
+      await main.waitForFunction(
+        () => {
+          const first = window.firstDirectionSeek;
+          return first && window.lowRateFrames.at(-1) < first.visible - 1;
+        },
+        undefined,
+        { timeout: 4500 },
+      );
+      const first = await video.evaluate(() => window.firstDirectionSeek);
+      assert(
+        first.requested < first.visible,
+        '16 fps reverse must start behind the displayed normal-speed frame',
+      );
+    } finally {
+      await timeline.keyboard.up('ArrowLeft');
+      await timeline.keyboard.up(primaryModifier);
+    }
+    console.log(
+      'Timeline: 16 fps forward, three normal-speed images and 6x reverse from the displayed frame passed',
+    );
+    console.log(
+      'Timeline: 16 fps decoded images continued for at least six seconds of source during held reverse',
+    );
+  } finally {
+    await app.close();
+  }
+}

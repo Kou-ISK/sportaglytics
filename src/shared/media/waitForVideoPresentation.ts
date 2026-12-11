@@ -1,3 +1,5 @@
+import { decodedFrameCoversTime } from './decodedFrameCoversTime';
+
 export interface VideoPresentationTarget {
   video: HTMLVideoElement;
   source: string;
@@ -31,7 +33,7 @@ const displayed = new WeakMap<
 
 const settledFrames = new WeakMap<
   HTMLVideoElement,
-  { source: string; seekTime: number; pts: number }
+  { source: string; requestedTime: number; seekTime: number; pts: number }
 >();
 const watchedFrames = new WeakSet<HTMLVideoElement>();
 const mediaEpochs = new WeakMap<HTMLVideoElement, number>();
@@ -117,11 +119,16 @@ export const waitForVideoPresentation = (
         !video.seeking &&
         video.currentSrc === source &&
         proof.source === source &&
-        Math.abs(proof.seekTime - time) <= 0.000001 &&
-        Math.abs(video.currentTime - proof.seekTime) <= 0.000001
+        proof.requestedTime === time &&
+        video.currentTime === proof.seekTime
       );
     };
     const confirmed = new Map<HTMLVideoElement, number>();
+    // Scope decoder-interval evidence to this seek and this callback object.
+    const coveringImages = new Map<
+      HTMLVideoElement,
+      { source: string; pts: number }
+    >();
     let frame = 0;
     let done = false;
     let fenced = false;
@@ -151,6 +158,7 @@ export const waitForVideoPresentation = (
           if (image && image.source === target.source)
             settledFrames.set(target.video, {
               source: target.source,
+              requestedTime: target.time,
               seekTime: target.video.currentTime,
               pts: image.pts,
             });
@@ -189,6 +197,13 @@ export const waitForVideoPresentation = (
             return;
           }
           const submitted = submittedAfter.get(video);
+          const intervalProven =
+            target.time - metadata.mediaTime > 0.05 &&
+            video.currentSrc === source &&
+            video.paused &&
+            Math.abs(video.currentTime - target.time) <= domClockTolerance &&
+            metadata.presentationTime > (submitted ?? requestBeganAt) &&
+            decodedFrameCoversTime(video, metadata.mediaTime, target.time);
           // Chromium can present the destination image before delivering its
           // queued DOM seeking event. Only a synchronous distant seek can use
           // this ordering: an adjacent or already queued old image is ambiguous.
@@ -198,7 +213,7 @@ export const waitForVideoPresentation = (
             !seekStarted.has(video) &&
             metadata.presentationTime > submitted &&
             metadata.mediaTime <= target.time + 0.000001 &&
-            target.time - metadata.mediaTime <= 0.05;
+            (target.time - metadata.mediaTime <= 0.05 || intervalProven);
           // On a clip change, repeated assignments may arrive after the
           // paused compositor has already submitted the exact target frame.
           // Its PTS and fresh source generation identify it independently of
@@ -222,7 +237,9 @@ export const waitForVideoPresentation = (
             !expectedSourceChanges.has(video) &&
             video.currentSrc === source
           ) {
-            displayed.set(video, { source, pts: metadata.mediaTime });
+            const image = { source, pts: metadata.mediaTime };
+            displayed.set(video, image);
+            if (intervalProven) coveringImages.set(video, image);
             if (!seekStarted.has(video) && (early || exactDestinationImage))
               earlyImage.add(video);
           } else if (exactScrub) {
@@ -398,7 +415,9 @@ export const waitForVideoPresentation = (
           // A cached image later than the reverse target is not its display.
           // Reusing it would complete another seek before any reverse image.
           image.pts <= time + 0.000001 &&
-          time - image.pts <= 0.05
+          (time - image.pts <= 0.05 ||
+            coveringImages.get(video) === image ||
+            (sameSeek(target) && settledFrames.get(video)?.pts === image.pts))
         ) {
           confirmed.set(video, image.pts - offset);
         }

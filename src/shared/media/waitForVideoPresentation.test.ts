@@ -47,6 +47,79 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+it.each([
+  {
+    name: 'a matching frame containing the target',
+    pts: 9_937_500,
+    duration: 62_500,
+    valid: true,
+  },
+  {
+    name: 'a different decoder frame',
+    pts: 9_937_501,
+    duration: 62_500,
+    valid: false,
+  },
+  {
+    name: 'the exclusive end of the frame',
+    pts: 9_937_500,
+    duration: 55_000,
+    valid: false,
+  },
+  {
+    name: 'a frame without a duration',
+    pts: 9_937_500,
+    duration: null,
+    valid: false,
+  },
+])(
+  'requires decoder interval evidence for $name beyond 50 ms',
+  async ({ pts, duration, valid }) => {
+    const f = setup();
+    const target = { ...f.target, time: 9.9925 };
+    const closed = vi.fn();
+    vi.stubGlobal(
+      'VideoFrame',
+      class {
+        timestamp = pts;
+        duration = duration;
+        close = closed;
+      },
+    );
+    const abort = new AbortController();
+    const work = waitForVideoPresentation([target], abort.signal, () => {
+      f.video.currentTime = target.time;
+    }).catch((e: Error) => e.message);
+    f.image(9.9375);
+    f.paint();
+    f.paint();
+    expect(closed).toHaveBeenCalledOnce();
+    if (valid) {
+      expect(await work).toBeCloseTo(9.9375 - target.offset, 8);
+      const same = waitForVideoPresentation([target], abort.signal, () => {});
+      f.paint();
+      f.paint();
+      expect(await same).toBeCloseTo(9.9375 - target.offset, 8);
+      // A new target within the same long frame needs its own fresh evidence.
+      const changed = waitForVideoPresentation(
+        [{ ...target, time: 9.994 }],
+        abort.signal,
+        () => {
+          f.video.currentTime = 9.994;
+          f.video.dispatchEvent(new Event('seeking'));
+        },
+      ).catch((e: Error) => e.message);
+      f.paint();
+      f.paint();
+      abort.abort();
+      expect(await changed).toBe('REVERSE_CANCELLED');
+    } else {
+      abort.abort();
+      expect(await work).toBe('REVERSE_CANCELLED');
+    }
+  },
+);
 it('does not confirm the assigned clock or receipt before the paint fence', async () => {
   const f = setup();
   const done = vi.fn();
@@ -866,3 +939,50 @@ it.each([
     }
   },
 );
+
+it('reuses only the identical requested destination after Chromium quantizes the stopped clock', async () => {
+  const f = setup();
+  const target = { ...f.target, time: 16.560000000000002 };
+  let clock = 28.08;
+  const assign = vi.fn(() => {
+    clock = 16.559999;
+  });
+  Object.defineProperty(f.video, 'currentTime', {
+    get: () => clock,
+    set: assign,
+  });
+  const signal = new AbortController().signal;
+  const first = waitForVideoPresentation(
+    [target],
+    signal,
+    () => {
+      f.video.currentTime = target.time;
+      f.video.dispatchEvent(new Event('seeking'));
+    },
+    true,
+  );
+  f.image(16.55);
+  f.paint();
+  f.paint();
+  await first;
+  assign.mockClear();
+  const repeat = waitForVideoPresentation([target], signal, () => {}, true);
+  expect(assign).not.toHaveBeenCalled();
+  f.paint();
+  f.paint();
+  expect(await repeat).toBeCloseTo(16.55 - target.offset);
+
+  // The same quantized readback cannot establish a different requested instant.
+  const abort = new AbortController();
+  const changed = waitForVideoPresentation(
+    [{ ...target, time: 16.559999 }],
+    abort.signal,
+    () => {},
+    true,
+  ).catch((error: Error) => error.message);
+  expect(assign).toHaveBeenCalledOnce();
+  f.paint();
+  f.paint();
+  abort.abort();
+  expect(await changed).toBe('REVERSE_CANCELLED');
+});
