@@ -91,7 +91,12 @@ export const useEnhancedCodePanelController = ({
   const [sessionLayout, setSessionLayout] = useState<CodeWindowLayout | null>(
     null,
   );
-  const [sessionFilePath, setSessionFilePath] = useState<string | null>(null);
+  const [sessionFilePath, setSessionFilePathState] = useState<string | null>(null);
+  const activeFile = useRef<string | null>(null);
+  const setSessionFilePath = useCallback((path:string) => {
+    activeFile.current = path;
+    setSessionFilePathState(path);
+  }, []);
   const [canvasGeneration, setCanvasGeneration] = useState(0);
   const saveLayoutInFlightRef = useRef(false);
 
@@ -133,14 +138,19 @@ export const useEnhancedCodePanelController = ({
   }, [customLayout, onActiveLayoutChange]);
 
   const openRuntimeCodeWindowFile = useCallback(async (filePath: string) => {
-    const file = await loadRuntimeCodeWindowFile(filePath);
+    const file = await loadRuntimeCodeWindowFile(filePath, activeFile.current ?? undefined);
     if (!file) return;
+    if (/\.cwcode2sc$/i.test(filePath) && activeFile.current === file.filePath) {
+      await consumeRuntimeCodeWindowExternalOpen(filePath);
+      await openCodingPanelWindow();
+      return;
+    }
     setCanvasGeneration((previous) => previous + 1);
     setSessionLayout(file.layout);
     setSessionFilePath(file.filePath);
     await consumeRuntimeCodeWindowExternalOpen(filePath);
     await openCodingPanelWindow();
-  }, []);
+  }, [setSessionFilePath]);
 
   const chooseRuntimeCodeWindow = useCallback(async () => {
     const file = await chooseRuntimeCodeWindowFile();
@@ -149,7 +159,7 @@ export const useEnhancedCodePanelController = ({
     setSessionLayout(file.layout);
     setSessionFilePath(file.filePath);
     await openCodingPanelWindow();
-  }, []);
+  }, [setSessionFilePath]);
 
   useEffect(() => {
     const unsubscribe = subscribeRuntimeCodeWindowExternalOpen((filePath) => {
@@ -191,7 +201,7 @@ export const useEnhancedCodePanelController = ({
     setSessionLayout(namedLayout);
     setSessionFilePath(savedPath);
     await openCodingPanelWindow();
-  }, []);
+  }, [setSessionFilePath]);
 
   useEffect(() => {
     return subscribeRuntimeCodeWindowMenuCreate((template) => {
@@ -419,7 +429,7 @@ export const useEnhancedCodePanelController = ({
         saveLayoutInFlightRef.current = false;
       }
     },
-    [sessionFilePath],
+    [sessionFilePath, setSessionFilePath],
   );
 
   const handleCodingPanelWindowCommand = useCallback(

@@ -248,7 +248,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
-          Sportscode のコードウィンドウです。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          Sportscode のコードウィンドウです。保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>

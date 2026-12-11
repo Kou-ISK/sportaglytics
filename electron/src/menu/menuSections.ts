@@ -1,3 +1,4 @@
+import { chooseDocument } from './openDocument';
 import { app, BrowserWindow } from 'electron';
 import { openSportscodeInspection } from '../sportscodeWindow/openInspection';
 import { openLiveCaptureWindow } from '../liveCapture/captureWindow';
@@ -100,9 +101,15 @@ export const buildFileMenuItems = (): Electron.MenuItemConstructorOptions[] => [
     label: '開く',
     submenu: [
       {
+        id: 'open-document',
+        label: 'ファイル…',
+        accelerator: process.platform === 'darwin' ? 'Cmd+O' : undefined,
+        click: (_item, win) => void chooseDocument(getBrowserWindowOwner(win) ?? BrowserWindow.getFocusedWindow()),
+      },
+      {
         id: 'open-video-package',
         label: 'パッケージ…',
-        accelerator: 'CmdOrCtrl+O',
+        accelerator: process.platform === 'darwin' ? undefined : 'Ctrl+O',
         click: () => {
           sendToAllWindows('menu-open-package');
         },

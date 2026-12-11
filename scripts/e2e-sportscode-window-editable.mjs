@@ -1,3 +1,4 @@
+import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import assert from 'node:assert/strict';
@@ -19,9 +20,9 @@ const importedLabelKey = expanded ? 'Shift+>' : 'Shift+C';
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-code-window-editable-'));
 const originalPath = join(root, '試合 コードウィンドウ.CWcode2SC');
 const collisionPath = join(root, 'Existing.stcw');
-const importedPath = join(root, 'Imported.stcw');
+let importedPath;
 const editedPath = join(root, 'Edited.stcw');
-const externalPath = join(root, 'Opened via OS.stcw');
+
 const original = Buffer.from(
   (await fs.readFile(
     new URL(`../electron/src/sportscodeWindow/${fixture}.synthetic.b64`, import.meta.url),
@@ -46,6 +47,7 @@ try {
     getElectronLaunchOptions(join(root, 'profile')),
   );
   const mainPage = await desktop.firstWindow();
+  importedPath = await workingDocument(desktop, originalPath);
   await mainPage.evaluate(() =>
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
@@ -64,7 +66,8 @@ try {
         const filter = args.at(-1)?.filters?.[0]?.extensions;
         if (!filter?.includes('stcw') || !filter?.includes('CWcode2SC'))
           throw new Error('Code Window Open does not support both formats');
-        const path = state.open++ < 4 ? paths.originalPath : paths.editedPath;
+        if (state.open++ === 0) return {canceled:true, filePaths:[]};
+        const path = state.open === 2 ? paths.originalPath : paths.editedPath;
         return { canceled: false, filePaths: [path] };
       };
       dialog.showMessageBox = async (...args) => {
@@ -73,12 +76,8 @@ try {
         return { response: state.open === 1 ? 0 : 1 };
       };
       dialog.showSaveDialog = async () => {
-        const result = [
-          { canceled: true },
-          { filePath: paths.collisionPath },
-          { filePath: paths.importedPath },
-          { filePath: paths.editedPath },
-        ][state.save++];
+        state.save++;
+        const result = {filePath:paths.editedPath};
         return result;
       };
     },
@@ -102,27 +101,12 @@ try {
     );
   const dialogs = () => desktop.evaluate(() => globalThis.__nativeDraftDialogs);
 
-  await open(); // confirm cancel
-  await until(
-    async () => (await dialogs()).warnings.length === 1,
-    'confirmation',
-  );
-  assert.deepEqual((await dialogs()).warnings, ['Sportscode コードウィンドウを編集用コピーとして開く']);
+  await open(); // Canceling the ordinary open dialog must leave no working file.
+  await until(async () => (await dialogs()).open === 1, 'source chooser canceled');
   assert.equal((await dialogs()).save, 0);
-
-  await open(); // destination cancel
-  await until(async () => (await dialogs()).save === 1, 'save chooser');
-
-  await open(); // collision
-  await until(
-    async () =>
-      (await dialogs()).warnings.includes(
-        '編集用コピーを作成できませんでした。',
-      ),
-    'collision refused',
-  );
-  assert.equal(await fs.readFile(collisionPath, 'utf8'), 'unrelated content');
-  await assert.rejects(fs.access(importedPath), { code: 'ENOENT' });
+  assert.deepEqual((await dialogs()).warnings, []);
+  assert.equal(await fs.readFile(collisionPath,'utf8'), 'unrelated content');
+  await assert.rejects(fs.access(importedPath), {code:'ENOENT'});
 
   // Open a real disposable match before using the detached code window.
   const match = join(root, 'Synthetic.stpkg');
@@ -154,7 +138,7 @@ try {
   }, undefined, { timeout: 30000 });
 
   const opened = desktop.waitForEvent('window', { timeout: 15000 });
-  await open(); // fresh import
+  await desktop.evaluate(({Menu,BrowserWindow}) => Menu.getApplicationMenu().getMenuItemById('open-document').click(undefined,BrowserWindow.getFocusedWindow()));
   const code = await opened;
   // The source contains two identical names with exactly overlapping rectangles.
   const bottom = code.locator('[data-code-window-button="native-ref-3"]'),
@@ -526,34 +510,30 @@ try {
     null,
   );
   const beforeExternal = await dialogs();
-  const useInstalledWindowsHandoff =
-    process.platform === 'win32' && process.env.E2E_WINDOWS_REAL_HANDOFF === '1';
+  const useInstalledHandoff =
+    (process.platform === 'win32' && process.env.E2E_WINDOWS_REAL_HANDOFF === '1') ||
+    (process.platform === 'darwin' && Boolean(process.env.E2E_APP_PATH));
   const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
   await desktop.evaluate(
-    ({ app, dialog }, { originalPath, externalPath, useInstalledWindowsHandoff }) => {
-      dialog.showSaveDialog = async () => ({ filePath: externalPath });
-      if (useInstalledWindowsHandoff) return;
+    ({ app }, { originalPath, useInstalledHandoff }) => {
+      if (useInstalledHandoff) return;
       if (process.platform === 'darwin') {
         app.emit('open-file', { preventDefault() {} }, originalPath);
       } else {
         app.emit('second-instance', {}, [process.execPath, originalPath]);
       }
     },
-    { originalPath, externalPath, useInstalledWindowsHandoff },
+    { originalPath, useInstalledHandoff },
   );
-  if (useInstalledWindowsHandoff) {
+  if (useInstalledHandoff) {
     deliverFixtureToRunningApp(originalPath, join(root, 'profile'));
   }
-  await until(
-    () => fs.access(externalPath).then(() => true, () => false),
-    'OS-opened native draft saved to its own file',
-  );
   const importedWindow = await openedFromOs;
   await assertAppearance(importedWindow);
   assert.equal((await dialogs()).open, beforeExternal.open);
   assert.deepEqual((await dialogs()).warnings.slice(beforeExternal.warnings.length),
-    ['Sportscode コードウィンドウを編集用コピーとして開く']);
-  assert.deepEqual(JSON.parse(await fs.readFile(externalPath, 'utf8')), imported);
+    []);
+  assert.deepEqual(JSON.parse(await fs.readFile(importedPath, 'utf8')), imported);
   assert.deepEqual(await fs.readFile(originalPath), original);
   assert.equal(
     await mainPage.evaluate(
@@ -562,12 +542,42 @@ try {
     ),
     null,
   );
+  await importedWindow.getByRole('combobox', {name:'取り込んだボタンを選ぶ'}).click();
+  await importedWindow.getByRole('option', {name:'1. Same name', exact:true}).click();
+  await importedWindow.getByRole('textbox', {name:'ボタン名（自由入力）',exact:true}).fill('Persistent native edit');
+  await importedWindow.keyboard.press('Escape');
+  await importedWindow.getByRole('button', {name:'保存',exact:true}).click();
+  await until(async () => JSON.parse(await fs.readFile(importedPath,'utf8')).layout.buttons[0].name === 'Persistent native edit','normal Save updated only working document');
   await importedWindow.close();
   // Quit and start with a fresh renderer so the rows have to come from disk.
   await desktop.close();
-  desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile')));
+  desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [originalPath]));
   const matchHome = await desktop.firstWindow();
   await matchHome.getByText('新しいパッケージを作成', { exact: true }).waitFor({ timeout: 15000 });
+  const restoredCode = desktop.windows().find(p => p.url().includes('coding-panel')) ?? await desktop.waitForEvent('window',{
+    predicate:async p=>{await p.waitForLoadState('domcontentloaded');return p.url().includes('coding-panel');}
+  });
+  await restoredCode.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).click();
+  await restoredCode.getByRole('option',{name:'1. Persistent native edit',exact:true}).click();
+  await restoredCode.close();
+  assert.deepEqual(await fs.readFile(originalPath),original);
+  console.log('Native file: general File Open, Save and cold re-open from the same original preserved edits');
+  const droppedWindow = desktop.waitForEvent('window', {predicate: async p => {
+    await p.waitForLoadState('domcontentloaded'); return p.url().includes('coding-panel');
+  }});
+  await matchHome.bringToFront();
+  const drag = await matchHome.context().newCDPSession(matchHome);
+  const data = {items: [], files:[originalPath], dragOperationsMask:1};
+  try {
+    for (const type of ['dragEnter','dragOver','drop']) {
+      await drag.send('Input.dispatchDragEvent', {type,x:40,y:40,data});
+    }
+  } finally { await drag.detach(); }
+  const dropped = await droppedWindow;
+  await dropped.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).click();
+  await dropped.getByRole('option',{name:'1. Persistent native edit',exact:true}).click();
+  await dropped.close();
+  console.log('Native file: dropping the original opened the same saved working document');
   const matchTimeline = desktop.waitForEvent('window', { predicate: async (page) => {
     await page.waitForLoadState('domcontentloaded');
     return new URL(page.url()).hash === '#/timeline';
@@ -583,8 +593,10 @@ try {
     desktop, editedPath, open, afterLabel, reopenedMatch, until, readTimeline, importedLabelKey,
   });
   if (expanded) {
+    const freshNative = join(root, 'Another.CWcode2SC');
+    await fs.writeFile(freshNative, original);
     const clicks = await verifyDirectRecordingKeys({
-      desktop, root, originalPath, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
+      desktop, root, originalPath:freshNative, editedPath, open, until, readTimeline, timeline: reopenedMatch, main: matchHome,
     });
     await desktop.close();
     desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [match]));

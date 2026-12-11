@@ -42,6 +42,22 @@ try {
   // noop
 }
 
+// Only a real OS drag yields a filesystem path. Keep this capability in the
+// isolated preload rather than exposing a renderer method that accepts a path.
+window.addEventListener('dragover', event => {
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+});
+window.addEventListener('drop', event => {
+  if (!event.isTrusted || event.dataTransfer?.files.length !== 1) return;
+  const file = event.dataTransfer.files[0];
+  if (!/\.(cwcode2sc|stcw)$/i.test(file.name)) return;
+  const filePath = webUtils.getPathForFile(file);
+  if (!filePath) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  ipcRenderer.send('document:drop-code-window', filePath);
+}, true);
+
 const electronAPI = {
   nativeCommandLeft: createNativeCommandLeftBridge(ipcRenderer),
   timelinePersistence: createTimelinePersistenceBridge(ipcRenderer),
