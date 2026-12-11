@@ -13,8 +13,22 @@ export async function pressHostedMacKey(desktop, page, key) {
   const [code, value, control, shift] = keys[key];
   const pid = desktop.process().pid;
   assert(Number.isSafeInteger(pid) && pid > 1);
-  const focused = await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL());
-  assert.equal(focused, page.url(), 'The requested product window must already have OS focus');
+  // Playwright's bringToFront can select a renderer while a detached coding
+  // window remains the OS key window. Activate the real window before input.
+  const windowHandle = await desktop.browserWindow(page);
+  try {
+    await desktop.evaluate((_electron, owner) => owner.focus(), windowHandle);
+    let ready = false;
+    for (let n = 0; n < 40; n++) {
+      ready = await desktop.evaluate(({ BrowserWindow }, owner) =>
+        owner.isFocused() && BrowserWindow.getFocusedWindow() === owner, windowHandle);
+      if (ready) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert(ready, 'Native focus must belong to the requested window');
+  } finally {
+    await windowHandle.dispose();
+  }
   await page.evaluate((expected) => {
     window.__hostedKey = null;
     const onKey = (event) => {

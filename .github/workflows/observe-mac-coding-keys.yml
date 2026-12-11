@@ -12,11 +12,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Check fixed product source and test-only changes
         run: |
-          test "$(git rev-parse HEAD^)" = b9a26524e92e10a754119afa738c3dd2af843034
-          git diff --exit-code HEAD^ HEAD -- src electron package.json electron-builder.json
+          base=b9a26524e92e10a754119afa738c3dd2af843034
+          git merge-base --is-ancestor "$base" HEAD
+          python3 - "$base" <<'PYTHON'
+          import subprocess as sp, sys
+          files = sp.check_output(['git', 'diff', '--name-only', sys.argv[1], 'HEAD'], text=True).splitlines()
+          assert set(files) == {'.github/workflows/observe-mac-coding-keys.yml',
+            'scripts/e2e-direct-recording-keys.mjs','scripts/e2e-hosted-mac-key.mjs','scripts/macos/probe-coding-key.swift'}
+          PYTHON
       - uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
