@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyDisconnectedTimelineSet } from './e2e-disconnected-timeline-set.mjs';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -671,6 +672,43 @@ try {
     assert.equal(await fs.readFile(sourceFile, 'utf8'), source);
     assert.deepEqual(await fs.readFile(matching), originalVideo);
     await quitFixture();
+    if (missingMedia) {
+      const set = path.join(root, 'Recovered.SCVideo');
+      await fs.mkdir(set);
+      const alternate = path.join(set, 'Alternate.SCTimeline');
+      const active = path.join(set, 'Selected.SCTimeline');
+      await fs.writeFile(active, source);
+      const second = JSON.parse(source);
+      second.timeline.uniqueId = 'alternate';
+      second.timeline.rows[0].name = 'Scrum';
+      Object.assign(second.timeline.rows[0].instances[0], {
+        startTime: 1.25,
+        endTime: 2.75,
+        notes: 'Other note',
+        labels: [{ group: 'Result', name: 'Won' }],
+      });
+      await fs.writeFile(alternate, JSON.stringify(second));
+      const openCopy = async (file) => {
+        app = await electron.launch(
+          getElectronLaunchOptions(nativeProfile, file ? [file] : []),
+        );
+        return app.firstWindow();
+      };
+      const main = await openCopy();
+      await verifyDisconnectedTimelineSet({
+        app,
+        main,
+        bundle: set,
+        active,
+        alternate,
+        destination,
+        sourceMovie: path.join(offline, path.relative(sources, otherVideoPath)),
+        alternateMovie: matching,
+        getTimeline: waitForTimeline,
+        quit: quitFixture,
+        openCopy,
+      });
+    }
     console.log(
       name +
         ': explicit media selection, exact data, cold reopen and unchanged sources passed.',

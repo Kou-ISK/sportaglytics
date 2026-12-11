@@ -1,15 +1,22 @@
 // @vitest-environment node
+import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: never[]) => unknown>(),
-  window: null as unknown,
+  isLoading: vi.fn(() => false),
+  send: vi.fn(),
   isFrom: vi.fn(),
   cancel: vi.fn(),
 }));
+const loadEvents = new EventEmitter();
 vi.mock('electron', () => ({
   BrowserWindow: class {
-    webContents = { isLoading: () => false, send: () => undefined };
+    webContents = {
+      isLoading: mocks.isLoading,
+      once: loadEvents.once.bind(loadEvents),
+      send: mocks.send,
+    };
     setMenuBarVisibility() {}
     loadURL() {}
     on() {}
@@ -62,4 +69,24 @@ it('allows only the progress window to cancel the currently displayed running jo
   expect(handler({} as never, 'job-a' as never)).toBe('accepted');
   expect(mocks.cancel).toHaveBeenCalledWith('job-a');
   expect(handler({} as never, 'job-a' as never)).toBe('not-found');
+});
+
+it('delivers a terminal update when the document finished but loading has not stopped', async () => {
+  const completed = {
+    id: 'completed-during-navigation',
+    status: 'completed' as const,
+    current: 36,
+    total: 36,
+    message: 'done',
+    startedAt: 1,
+    updatedAt: 2,
+  };
+  mocks.send.mockClear();
+  mocks.isLoading.mockReturnValue(true);
+  loadEvents.emit('did-finish-load');
+  updateExportProgressWindow(completed);
+  mocks.isLoading.mockReturnValue(false);
+  loadEvents.emit('did-stop-loading');
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(mocks.send).toHaveBeenCalledWith('export-progress:sync', completed);
 });

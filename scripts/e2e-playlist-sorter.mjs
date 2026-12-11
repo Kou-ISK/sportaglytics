@@ -177,7 +177,7 @@ export async function exercisePlaylistSorter({
     });
   }
   for (const candidate of app.windows()) {
-    if (candidate.url().includes('export-progress')) {
+    if (candidate.url().endsWith('#/export-progress')) {
       const closedProgress = candidate.waitForEvent('close');
       await (
         await app.browserWindow(candidate)
