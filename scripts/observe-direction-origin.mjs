@@ -5,10 +5,12 @@ const insert = (file, anchor, value) => {
   writeFileSync(file,text.replace(anchor,anchor+'\n'+value));
 };
 const hook='src/features/videoPlayer/app/hooks/useFastForwardFrame.ts';
-const extra = readFileSync(hook,'utf8').includes('let settledClock')
+const source = readFileSync(hook, 'utf8');
+const eligibility = source.includes('const canObserve =') ? 'canObserve()' : 'current()';
+const extra = source.includes('let settledClock')
   ? ',settledClock,count:frame?.displayed,currentCount:decodedVideoFrames(video),interval:frame?.interval,presented:frame?.presented' : '';
 insert(hook,'    read.current = () => {',
-  '      Object.assign(window,{directionOrigin:{at:performance.now(),pts:frame?.pts,age:frame && performance.now()-frame.at,eligible:current(),rate:video.playbackRate,clock:video.currentTime'+extra+'}});');
+  '      Object.assign(window,{directionOrigin:{at:performance.now(),pts:frame?.pts,age:frame && performance.now()-frame.at,eligible:'+eligibility+',rate:video.playbackRate,clock:video.currentTime'+extra+'}});');
 insert('src/hooks/useContinuousReversePlayback.ts','      const rebase = rebaseAfterRelease.current;',
   '      Object.assign(window,{directionInput:{at:performance.now(),fromTime,rebase,packageTime:latest.current.currentTime,target:target.current,settled:queue.current?.settled}});');
 const p='scripts/e2e-held-reverse.mjs';
