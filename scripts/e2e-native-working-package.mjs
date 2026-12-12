@@ -11,7 +11,11 @@ export async function verifyNativeWorkingPackage({
   movie,
   manifest,
   secondMovie,
+  otherTimeline,
 }) {
+  const instance = otherTimeline
+    ? 'st-multi:' + JSON.stringify(['Match.SCTimeline', 'instance'])
+    : 'instance';
   const input = path.join(
     root,
     secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
@@ -26,6 +30,7 @@ export async function verifyNativeWorkingPackage({
     [manifest, 'Video/Stream0000/stream.json'],
     [path.join(source, 'Video', 'video.json'), 'Video/video.json'],
   ];
+  if (otherTimeline) copies.push([otherTimeline, 'Other.SCTimeline']);
   await fs.mkdir(path.join(input, 'Video', 'Stream0000'), { recursive: true });
   for (const [file, relative] of copies)
     await fs.copyFile(file, path.join(input, relative));
@@ -62,20 +67,39 @@ export async function verifyNativeWorkingPackage({
       );
       await main.reload();
       await main.getByText('新しいパッケージを作成', { exact: true }).waitFor();
-      await app.evaluate(({ dialog }, inputPath) => {
-        dialog.showOpenDialog = async (...args) => {
-          const options = args.at(-1);
-          if (
-            options.title !== 'ファイルを開く' &&
-            !(
-              options.message === '開くファイルまたはフォルダを選択する' &&
-              options.properties.includes('openDirectory')
+      await app.evaluate(
+        ({ dialog }, { inputPath, choice }) => {
+          let remaining = choice;
+          dialog.showOpenDialog = async (...args) => {
+            const options = args.at(-1);
+            if (
+              remaining &&
+              options.title === '読み込むSportscodeタイムラインを選択'
+            ) {
+              remaining = false;
+              return { canceled: false, filePaths: [choice] };
+            }
+            if (
+              options.title !== 'ファイルを開く' &&
+              !(
+                options.message === '開くファイルまたはフォルダを選択する' &&
+                options.properties.includes('openDirectory')
+              )
             )
-          )
-            throw new Error('Direct open asked for another folder or document');
-          return { canceled: false, filePaths: [inputPath] };
-        };
-      }, input);
+              throw new Error(
+                'Direct open asked for another folder or document',
+              );
+            return { canceled: false, filePaths: [inputPath] };
+          };
+        },
+        {
+          inputPath: input,
+          choice:
+            otherTimeline && entry === 'menu'
+              ? path.join(input, 'Other.SCTimeline')
+              : null,
+        },
+      );
       if (entry === 'menu') {
         await app.evaluate(async ({ Menu, BrowserWindow }) => {
           const menu =
@@ -150,7 +174,21 @@ export async function verifyNativeWorkingPackage({
           predicate: isTimeline,
           timeout: 15000,
         }));
-      const item = page.getByTestId('timeline-instance-instance');
+      if (otherTimeline) {
+        const selector = main.getByRole('combobox', {
+          name: '表示するタイムライン',
+        });
+        if (entry === 'menu') {
+          await page
+            .getByRole('button', { name: '別の行 行', exact: true })
+            .waitFor();
+          await selector.filter({ hasText: 'Other.SCTimeline' }).click();
+          await main.getByRole('option', { name: 'Match.SCTimeline' }).click();
+        }
+        await selector.filter({ hasText: 'Match.SCTimeline' }).waitFor();
+      }
+      const item = page.getByTestId('timeline-instance-' + instance);
+      await item.waitFor();
       // The second synthetic instance overlaps the latter half of the first.
       const box = await item.boundingBox();
       assert.ok(box);
@@ -207,11 +245,24 @@ export async function verifyNativeWorkingPackage({
     let stored;
     for (let i = 0; i < 100; i++) {
       stored = JSON.parse(await fs.readFile(saved, 'utf8'));
-      if (stored.instances.find((x) => x.id === 'instance')?.memo === memo)
-        break;
+      if (otherTimeline) {
+        assert.equal(stored.version, 3);
+        assert.equal(stored.timelines.length, 2);
+        const alt = stored.timelines.find((t) => t.name === 'Other.SCTimeline')
+          .document.instances[0];
+        assert.deepEqual(
+          [alt.memo, alt.startTime, alt.endTime],
+          ['別場面', 0.25, 0.5],
+        );
+        assert.notEqual(alt.id, instance);
+        stored = stored.timelines.find(
+          (t) => t.name === stored.active,
+        ).document;
+      }
+      if (stored.instances.find((x) => x.id === instance)?.memo === memo) break;
       await new Promise((ok) => setTimeout(ok, 60));
     }
-    const edited = stored.instances.find((x) => x.id === 'instance');
+    const edited = stored.instances.find((x) => x.id === instance);
     assert.equal(edited.memo, memo);
     assert.deepEqual([edited.startTime, edited.endTime], [1.125, 3.625]);
     assert.ok(
@@ -228,7 +279,25 @@ export async function verifyNativeWorkingPackage({
       const timeline = windows.find((w) =>
         w.webContents.getURL().endsWith('#/timeline'),
       );
-      timeline.focus();
+      // Window managers may acknowledge the focus request asynchronously.
+      if (!timeline.isFocused()) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () =>
+              reject(
+                new Error(
+                  'Timeline never received focus before duplicate open',
+                ),
+              ),
+            8000,
+          );
+          timeline.once('focus', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          timeline.focus();
+        });
+      }
       if (!timeline.isFocused() || owner.isFocused())
         throw new Error('Duplicate-open foreground precondition');
       const opened = Menu.getApplicationMenu().getMenuItemById('open-document');
@@ -277,9 +346,11 @@ export async function verifyNativeWorkingPackage({
       original,
     );
     console.log(
-      secondMovie
-        ? 'Native SCVideo pair: general Open, two playing angles, edit, same-window focus, cold folder and drop reopen and unchanged originals passed'
-        : 'Native SCVideo: general Open, playback, edited note, same-window focus, cold folder and drop reopen, exact clip and unchanged originals passed',
+      otherTimeline
+        ? 'Native SCVideo timelines: selected second, switched, saved, cold folder and drop resumed both timelines with unchanged originals'
+        : secondMovie
+          ? 'Native SCVideo pair: general Open, two playing angles, edit, same-window focus, cold folder and drop reopen and unchanged originals passed'
+          : 'Native SCVideo: general Open, playback, edited note, same-window focus, cold folder and drop reopen, exact clip and unchanged originals passed',
     );
   } finally {
     await app.close();
