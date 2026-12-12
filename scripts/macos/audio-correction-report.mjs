@@ -31,3 +31,14 @@ export function lastAudioCheckpoint(output) {
   }
   return null;
 }
+
+// Accept only the single measurement immediately preceding the failed check.
+export function rejectedCorrectionDetail(output) {
+  const lines = String(output ?? '').split(/\r?\n/);
+  const end = lines.lastIndexOf('FAIL audio-correction-write');
+  if (end < 2 || lines[end - 2] !== 'START audio-correction-write') return null;
+  const line = lines[end - 1];
+  const match = /^DETAIL audio-correction angle=(primary|secondary|unknown) ready=([0-4]|unknown) paused=(yes|no|unknown) delta_ms=(out-of-range|0|-?[1-9]\d{0,4})$/.exec(line);
+  if (!match || (match[4] !== 'out-of-range' && Math.abs(Number(match[4])) > 32000)) return null;
+  return line;
+}
