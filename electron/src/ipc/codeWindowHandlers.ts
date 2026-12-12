@@ -116,7 +116,12 @@ export const registerCodeWindowHandlers = ({
           return null;
         targetPath = result.filePaths[0];
         if (isNativeCodeWindowPath(targetPath)) {
-          return await importSportscodeDraft(senderWindow, targetPath);
+          const draft = await importSportscodeDraft(
+            senderWindow,
+            targetPath,
+            toOptionalString(activeWorkingPath),
+          );
+          return draft && { ...draft, nativeSource: true };
         }
       }
 

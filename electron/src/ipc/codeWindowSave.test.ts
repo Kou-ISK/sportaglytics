@@ -28,7 +28,7 @@ type Save = (
   target?: unknown,
 ) => Promise<string | null>;
 let save: Save;
-let load: (event: unknown, path?: unknown) => Promise<unknown>;
+let load: (event: unknown, path?: unknown, activeWorkingPath?: string) => Promise<unknown>;
 const payload = { version: 1, layout: { name: 'Synthetic' } };
 const original = Buffer.from('synthetic original');
 beforeAll(() => {
@@ -137,10 +137,13 @@ it('routes only a native selection from the dialog into the importer, not render
   expect(await load({}, file)).toBeNull();
   expect(mocks.draft).not.toHaveBeenCalled();
   expect(mocks.open).not.toHaveBeenCalled();
-  expect(await load({})).toEqual(result);
+  expect(await load({}, undefined, result.filePath)).toEqual({
+    ...result,
+    nativeSource: true,
+  });
   expect(mocks.open.mock.calls[0][1].filters[0].extensions).toEqual([
     'stcw',
     'CWcode2SC',
   ]);
-  expect(mocks.draft.mock.calls[0][1]).toBe(file);
+  expect(mocks.draft.mock.calls[0].slice(1)).toEqual([file, result.filePath]);
 });

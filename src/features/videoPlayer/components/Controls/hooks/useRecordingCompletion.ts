@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { resolveRecordingRange } from '../domain/recordingRange';
-import type { ActiveRecordingSession } from './useActiveRecordings';
+import type { ActiveRecordingSession, RecordedCodeInstance } from './useActiveRecordings';
 import type { LabelSelectionsMap } from './useLabelSelections';
 
 type AddTimelineData = (
@@ -12,7 +12,7 @@ type AddTimelineData = (
   actionResult?: string,
   labels?: Array<{ name: string; group: string }>,
   color?: string,
-) => void;
+) => void | string;
 
 export type CompleteRecording = (
   actionName: string,
@@ -24,6 +24,7 @@ interface UseRecordingCompletionParams {
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   getCodingDuration: () => number | null;
   addTimelineData: AddTimelineData;
+  lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   getCurrentTime: () => number | null;
   labelSelectionsRef: React.MutableRefObject<LabelSelectionsMap>;
   updateLabelSelections: (
@@ -40,6 +41,7 @@ interface UseRecordingCompletionParams {
 
 export const useRecordingCompletion = ({
   addTimelineData,
+  lastRecorded,
   activeRecordingsRef,
   getCodingDuration,
   getCurrentTime,
@@ -92,7 +94,7 @@ export const useRecordingCompletion = ({
       }));
 
       // メインアクションをタイムラインに追加（色付き）
-      addTimelineData(
+      const id = addTimelineData(
         actionName,
         range.startTime,
         range.endTime,
@@ -102,6 +104,15 @@ export const useRecordingCompletion = ({
         labels.length > 0 ? labels : undefined,
         session.color,
       );
+
+      if (lastRecorded) {
+        lastRecorded.current =
+          typeof id === 'string' &&
+          session.source &&
+          !session.activateTargets.length
+            ? { scope: session.source.scope, id }
+            : null;
+      }
 
       // Activateリンクのターゲットも同じ時間範囲で追加（ターゲットの色付き）
       session.activateTargets.forEach((targetName) => {
@@ -132,6 +143,7 @@ export const useRecordingCompletion = ({
     [
       activeRecordingsRef,
       addTimelineData,
+      lastRecorded,
       getCodingDuration,
       getCurrentTime,
       labelSelectionsRef,

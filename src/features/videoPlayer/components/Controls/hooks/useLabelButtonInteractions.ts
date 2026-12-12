@@ -42,6 +42,7 @@ interface UseLabelButtonInteractionsParams {
     React.SetStateAction<Record<string, boolean>>
   >;
   getButtonColorByName: (buttonName: string) => string | undefined;
+  applyLastRecordedLabel?: (group: string, name: string) => boolean;
   handleApplyLabel: (groupName: string, option: string) => void;
 }
 
@@ -63,6 +64,7 @@ export const useLabelButtonInteractions = ({
   setActiveLabelButtons,
   getButtonColorByName,
   handleApplyLabel,
+  applyLastRecordedLabel,
 }: UseLabelButtonInteractionsParams) => {
   const handleLabelButtonClick = useCallback(
     (button: CodeWindowButton, labelButtonName: string, labelValue: string) => {
@@ -123,6 +125,20 @@ export const useLabelButtonInteractions = ({
       }
 
       const alreadyRecording = Object.keys(activeRecordingsRef.current);
+      if (
+        !alreadyRecording.length &&
+        !relatedLinks.length &&
+        button.nativeOrigin?.role === 'label'
+      ) {
+        const applied = applyLastRecordedLabel?.(labelButtonName, labelValue);
+        setWarning(
+          applied
+            ? null
+            : 'このコードウィンドウでコードを記録するか、ラベルモードで場面を選択してください。',
+        );
+        return;
+      }
+
       for (const targetActionName of effects.activateTargets) {
         const time = getCurrentTime();
         if (time === null) break;
@@ -180,6 +196,7 @@ export const useLabelButtonInteractions = ({
       getButtonColorByName,
       getCurrentTime,
       handleApplyLabel,
+      applyLastRecordedLabel,
       hasSelectedTimelineItems,
       isSameActionName,
       linkedActions,

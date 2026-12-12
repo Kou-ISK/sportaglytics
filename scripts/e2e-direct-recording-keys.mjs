@@ -1,4 +1,4 @@
-import { verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
+import { focusShortcutWindow, verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyNativeButtonTiming } from './e2e-native-button-timing.mjs';
@@ -43,15 +43,17 @@ export async function verifyDirectRecordingKeys({
     return page;
   };
   const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
-  const record = async (page, action, labelButton, name, label) => {
+  const record = async (
+    page, action, labelButton, name, label, labelAfterClose = false,
+  ) => {
     const activate = (control) => typeof control === 'string' ? page.keyboard.press(control) : control.click();
     const before = await readTimeline();
-    await page.bringToFront();
+    await focusShortcutWindow(desktop, page, until);
     await activate(action);
     const start = await main
       .locator('#video_0_html5_api')
       .evaluate((v) => v.currentTime);
-    await timeline.bringToFront();
+    await focusShortcutWindow(desktop, timeline, until);
     await timeline.keyboard.press('Space');
     await main.waitForFunction(
       (t) => document.querySelector('#video_0_html5_api')?.currentTime > t,
@@ -61,8 +63,8 @@ export async function verifyDirectRecordingKeys({
     await main.waitForFunction(
       () => document.querySelector('#video_0_html5_api')?.paused,
     );
-    await page.bringToFront();
-    await activate(labelButton);
+    await focusShortcutWindow(desktop, page, until);
+    if (!labelAfterClose) await activate(labelButton);
     await activate(action);
     await until(
       async () =>
@@ -70,6 +72,25 @@ export async function verifyDirectRecordingKeys({
         before.instances.length + 1,
       'one new scene from the original button',
     );
+    if (labelAfterClose) {
+      const saved = await readTimeline();
+      const target = saved.instances.find(
+        (item) => !before.instances.some((old) => old.id === item.id),
+      );
+      assert.ok(target && !target.labels?.length);
+      await activate(labelButton);
+      await activate(labelButton);
+      await until(
+        async () =>
+          (await readTimeline()).instances
+            .find((item) => item.id === target.id)
+            ?.labels?.some(
+              (item) => item.group === label[0] && item.name === label[1],
+            ),
+        'native label saved on the just-finished code',
+      );
+    }
+
     const after = await readTimeline();
     const clip = after.instances.find(
       (c) => !before.instances.some((old) => old.id === c.id),
@@ -156,6 +177,11 @@ export async function verifyDirectRecordingKeys({
     'Set Piece',
     'Away input Throw',
   ]);
+  await record(
+    timeline, action, label, 'Away input Lineout',
+    ['Set Piece', 'Away input Throw'], true,
+  );
+  console.log('Native post-recording label: original key twice applied one grouped label to the just-finished instance');
   const movie = main.locator('#video_0_html5_api');
   await page.getByRole('button', {name:'ラベル', exact:true}).click();
   await page.getByRole('button', {name:'コード', exact:true}).click();
@@ -170,7 +196,7 @@ export async function verifyDirectRecordingKeys({
   const savedInCodeMode = (await readTimeline()).instances;
   await page.getByRole('button', {name:'編集', exact:true}).click();
   for (const surface of [main, timeline]) {
-    await surface.bringToFront();
+    await focusShortcutWindow(desktop, surface, until);
     await surface.keyboard.press(action);
     await surface.keyboard.press(label);
     await surface.keyboard.press(action);

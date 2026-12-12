@@ -31,6 +31,7 @@ import { useLabelSelections } from './useLabelSelections';
 import {
   findSourceRecordingKey,
   useActiveRecordings,
+  type RecordedCodeInstance,
 } from './useActiveRecordings';
 import {
   describeScriptBlock,
@@ -154,8 +155,12 @@ export const useEnhancedCodePanelController = ({
   }, [setSessionFilePath]);
 
   const chooseRuntimeCodeWindow = useCallback(async () => {
-    const file = await chooseRuntimeCodeWindowFile();
+    const file = await chooseRuntimeCodeWindowFile(activeFile.current ?? undefined);
     if (!file) return;
+    if (file.nativeSource && file.filePath === activeFile.current) {
+      await openCodingPanelWindow();
+      return;
+    }
     setCanvasGeneration((previous) => previous + 1);
     setSessionLayout(file.layout);
     setSessionFilePath(file.filePath);
@@ -239,6 +244,10 @@ export const useEnhancedCodePanelController = ({
     setStatusMessage(message);
   }, []);
   const recentActionsRef = useRef<string[]>([]);
+  const lastRecorded = useRef<RecordedCodeInstance | null>(null);
+  useLayoutEffect(() => {
+    lastRecorded.current = null;
+  }, [canvasScope, documentEditable, documentRevision]);
   const [activeLabelButtons, setActiveLabelButtons] = useState<
     Record<string, boolean>
   >({});
@@ -273,6 +282,7 @@ export const useEnhancedCodePanelController = ({
     activeRecordingsRef,
     getCodingDuration,
     addTimelineData,
+    lastRecorded,
     getCurrentTime,
     labelSelectionsRef,
     updateLabelSelections,
@@ -306,6 +316,7 @@ export const useEnhancedCodePanelController = ({
     teamContext,
     selectedIds,
     onApplyLabels,
+    lastRecorded,
     customLayout,
     canvasScope,
     effectiveLinks,

@@ -257,3 +257,97 @@ it('resolves detached removal against the current mode, button and selected docu
   expect(add).not.toHaveBeenCalled();
   expect(hook.result.current.viewProps.isRecording).toBe(false);
 });
+
+it('limits a native post-recording label to the same code window and loaded timeline', () => {
+  const apply = vi.fn().mockReturnValue(true);
+  const add = vi.fn().mockReturnValue('just-finished');
+  const hook = renderHook(
+    ({ revision }) =>
+      useEnhancedCodePanelController({
+        codingTime: 8,
+        documentEditable: true,
+        documentRevision: revision,
+        addTimelineData: add,
+        selectedIds: ['an-unrelated-selection'],
+        onApplyLabels: apply,
+        teamNames: [],
+      }),
+    { initialProps: { revision: 1 } },
+  );
+  const frame = { x: 0, y: 0, width: 80, height: 30 };
+  const load = (id: string) =>
+    act(() =>
+      state.command({
+        type: 'layout-updated',
+        layout: {
+          id,
+          name: id,
+          canvasWidth: 240,
+          canvasHeight: 80,
+          nativeDraft: {
+            format: 'sportscode-edit-only-v1',
+            offsetX: 0,
+            offsetY: 0,
+            fallbackRefs: [],
+            links: [],
+            omittedButtonFields: [],
+            omittedWindowFields: [],
+            omittedLinkFields: [],
+            omittedScriptFields: [],
+          },
+          buttons: [
+            {
+              ...frame,
+              id: 'scrum',
+              type: 'native',
+              name: 'Scrum',
+              nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+            },
+            {
+              ...frame,
+              id: 'won',
+              type: 'native',
+              name: 'Won',
+              nativeOrigin: {
+                ref: 2,
+                kind: 1,
+                role: 'label',
+                secondaryName: 'Result',
+              },
+            },
+          ],
+        },
+      }),
+    );
+  const click = (buttonId: string) =>
+    act(() => state.command({ type: 'custom-button-click', buttonId }));
+  load('A');
+  act(() => state.command({ type: 'set-mode', mode: 'code' }));
+  click('won');
+  expect(apply).not.toHaveBeenCalled();
+  click('scrum');
+  click('scrum');
+  click('won');
+  expect(apply).toHaveBeenCalledExactlyOnceWith(
+    ['just-finished'],
+    [{ group: 'Result', name: 'Won' }],
+  );
+  load('B');
+  click('won');
+  expect(apply).toHaveBeenCalledTimes(1);
+  load('A');
+  click('won');
+  expect(apply).toHaveBeenCalledTimes(1);
+  click('scrum');
+  click('scrum');
+  hook.rerender({ revision: 2 });
+  click('won');
+  expect(apply).toHaveBeenCalledTimes(1);
+  act(() => state.command({ type: 'set-mode', mode: 'label' }));
+  click('won');
+  expect(apply).toHaveBeenLastCalledWith(
+    ['an-unrelated-selection'],
+    [{ group: 'Result', name: 'Won' }],
+    undefined,
+  );
+});

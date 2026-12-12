@@ -39,7 +39,6 @@ import { usePlaylistIntegration } from './hooks/usePlaylistIntegration';
 import { VideoPlayerLayout } from './components/VideoPlayerLayout';
 import { useAnalysisIntegration } from './hooks/useAnalysisIntegration';
 import { useMetadataTeamNames } from './hooks/useMetadataTeamNames';
-import { applyLabelsToTimelineSelection } from './utils/applyLabelsToTimelineSelection';
 import { getCommonTimelineLabels } from './utils/getCommonTimelineLabels';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import type { SCLabel } from '../../../types/timeline/sportscode';
@@ -67,6 +66,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     timeline,
     timelineRows,
     setTimeline,
+    applyTimelineLabels,
     selectedTimelineIdList,
     setSelectedTimelineIdList,
     videoList,
@@ -490,19 +490,6 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     [teamNames, timeline],
   );
 
-  const handleApplyLabelsToTimeline = useCallback(
-    (
-      ids: string[],
-      labels: { name: string; group: string }[],
-      operation?: 'remove',
-    ): void => {
-      setTimeline((current) =>
-        applyLabelsToTimelineSelection(current, ids, labels, operation),
-      );
-    },
-    [setTimeline],
-  );
-
   const selectedTimelineLabels = React.useMemo<SCLabel[]>(
     () => getCommonTimelineLabels(timeline, selectedTimelineIdList),
     [selectedTimelineIdList, timeline],
@@ -623,7 +610,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         firstTeamName={firstTeamName}
         selectedIds={selectedTimelineIdList}
         selectedTimelineLabels={selectedTimelineLabels}
-        onApplyLabels={handleApplyLabelsToTimeline}
+        onApplyLabels={applyTimelineLabels}
         windowHotkeys={combinedHotkeys}
         onHotkeyKeyDown={handleCodingWindowHotkeyKeyDown}
         onHotkeyKeyUp={handleCodingWindowHotkeyKeyUp}
