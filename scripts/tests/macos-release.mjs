@@ -846,7 +846,7 @@ test('source and signed suites publish only their own registered scenario result
       ...(script === 'package-reopen' ? ["writeSync(4, '42-private-output');"] : []),
       ...(script === 'live-capture' ? [
         "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
-        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-nonseek-waiting\\nSTART capture-private-value\\n');",
+        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19\\n');",
       ] : []),
       ...(script === 'new-package-audio-sync' ? [
         "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
@@ -868,7 +868,7 @@ test('source and signed suites publish only their own registered scenario result
         `START ${label} ${name}`,
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
-        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`] : []),
+        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19'] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
           'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539'] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
