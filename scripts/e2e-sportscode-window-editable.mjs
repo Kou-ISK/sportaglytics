@@ -1,4 +1,4 @@
-import { workingDocument } from './e2e-native-working-path.mjs';
+import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import assert from 'node:assert/strict';
@@ -67,7 +67,7 @@ try {
         if (!filter?.includes('stcw') || !filter?.includes('CWcode2SC'))
           throw new Error('Code Window Open does not support both formats');
         if (state.open++ === 0) return {canceled:true, filePaths:[]};
-        const path = state.open === 2 ? paths.originalPath : paths.editedPath;
+        const path = state.open === 2 || state.reselectOriginal ? paths.originalPath : paths.editedPath;
         return { canceled: false, filePaths: [path] };
       };
       dialog.showMessageBox = async (...args) => {
@@ -546,9 +546,11 @@ try {
   await importedWindow.getByRole('option', {name:'1. Same name', exact:true}).click();
   await importedWindow.getByRole('textbox', {name:'ボタン名（自由入力）',exact:true}).fill('Persistent native edit');
   await importedWindow.keyboard.press('Escape');
-  await importedWindow.getByRole('button', {name:'保存',exact:true}).click();
+  const active = await reopenActiveDraft(desktop, importedWindow, open);
+  assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
+  await active.getByRole('button', {name:'保存',exact:true}).click();
   await until(async () => JSON.parse(await fs.readFile(importedPath,'utf8')).layout.buttons[0].name === 'Persistent native edit','normal Save updated only working document');
-  await importedWindow.close();
+  await active.close();
   // Quit and start with a fresh renderer so the rows have to come from disk.
   await desktop.close();
   desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [originalPath]));

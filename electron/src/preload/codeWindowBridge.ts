@@ -21,7 +21,7 @@ export const createCodeWindowBridge = (
       loadFile: async (
         filePath?: string,
         activeWorkingPath?: string,
-      ): Promise<{ codeWindow: unknown; filePath: string } | null> => {
+      ): Promise<{ codeWindow: unknown; filePath: string; nativeSource?: boolean } | null> => {
         return activeWorkingPath
           ? ipcRenderer.invoke(
               'code-window:load-file',

@@ -156,20 +156,21 @@ export const loadRuntimeCodeWindowFile = async (
 };
 
 export const chooseRuntimeCodeWindowFile =
-  async (): Promise<RuntimeCodeWindowFile | null> => {
+  async (activeWorkingPath?: string): Promise<(RuntimeCodeWindowFile & { nativeSource?: boolean }) | null> => {
     const api = getCodeWindowApi();
     if (!api?.loadFile) {
       return null;
     }
 
     try {
-      const result = await api.loadFile();
+      const result = await api.loadFile(undefined, activeWorkingPath);
       if (!result || !isCodeWindowFilePayload(result.codeWindow)) {
         return null;
       }
       return {
         layout: result.codeWindow.layout,
         filePath: result.filePath,
+        nativeSource: result.nativeSource,
       };
     } catch (error: unknown) {
       console.debug('[codeWindowRuntimeFileGateway] choose failed', error);
