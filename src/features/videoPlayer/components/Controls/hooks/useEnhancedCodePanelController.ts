@@ -31,6 +31,7 @@ import { useLabelSelections } from './useLabelSelections';
 import {
   findSourceRecordingKey,
   useActiveRecordings,
+  type RecordedCodeInstance,
 } from './useActiveRecordings';
 import {
   describeScriptBlock,
@@ -239,6 +240,10 @@ export const useEnhancedCodePanelController = ({
     setStatusMessage(message);
   }, []);
   const recentActionsRef = useRef<string[]>([]);
+  const lastRecorded = useRef<RecordedCodeInstance | null>(null);
+  useLayoutEffect(() => {
+    lastRecorded.current = null;
+  }, [canvasScope, documentEditable, documentRevision]);
   const [activeLabelButtons, setActiveLabelButtons] = useState<
     Record<string, boolean>
   >({});
@@ -273,6 +278,7 @@ export const useEnhancedCodePanelController = ({
     activeRecordingsRef,
     getCodingDuration,
     addTimelineData,
+    lastRecorded,
     getCurrentTime,
     labelSelectionsRef,
     updateLabelSelections,
@@ -306,6 +312,7 @@ export const useEnhancedCodePanelController = ({
     teamContext,
     selectedIds,
     onApplyLabels,
+    lastRecorded,
     customLayout,
     canvasScope,
     effectiveLinks,

@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 export type RecordingSource = { scope: string; buttonId: string };
 
+export type RecordedCodeInstance = { scope: string; id: string };
+
 export type ActiveRecordingSession = {
   source?: RecordingSource;
   teamName: string;
