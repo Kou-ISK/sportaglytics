@@ -23,14 +23,22 @@ const mediaIdentity = async (file: string): Promise<string[]> => {
   );
 };
 
+// Preserve the v0.39 single-angle key. Multi-angle revisions depend on
+// every movie in manifest order, including changes outside the primary.
+const movieIdentities = async (media: Preview['media']) => {
+  const identities = await Promise.all(
+    media.map(({ file }) => mediaIdentity(file)),
+  );
+  return identities.length === 1 ? identities[0] : identities;
+};
+
 const workingLocation = async (
   profile: string,
   source: string,
   preview: Preview,
 ) => {
-  const file = preview.videoPath;
   const metadata = preview.fingerprint;
-  const identity = await mediaIdentity(file);
+  const identity = await movieIdentities(preview.media);
   const realProfile = await fs.realpath(profile);
   if (isPathInside(source, realProfile))
     throw new Error('元のパッケージの外に作業保存先が必要です。');
@@ -45,7 +53,6 @@ const workingLocation = async (
   const name = (Array.from(base).slice(0, 32).join('') || 'Match') + '.stpkg';
   const destination = path.join(directory, name);
   return {
-    file,
     metadata,
     identity,
     realProfile,
@@ -90,7 +97,6 @@ export const openSportscodeWorkingPackage = async (
   preview: Preview,
 ): Promise<string> => {
   const {
-    file,
     metadata,
     identity,
     realProfile,
@@ -100,7 +106,7 @@ export const openSportscodeWorkingPackage = async (
     destination,
   } = await workingLocation(profile, source, preview);
   const mediaIsUnchanged = async () =>
-    hash(await mediaIdentity(file)) === hash(identity);
+    hash(await movieIdentities(preview.media)) === hash(identity);
   const pending = preparing.get(destination);
   if (pending) return pending;
   const open = async (): Promise<string> => {

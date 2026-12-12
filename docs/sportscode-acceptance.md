@@ -51,3 +51,10 @@ Hudl の手順では Organizer でインスタンステキストを表示し、�
 
 - キー割当と Label Mode。Hudl の説明では C と Shift+C を個別に割り当てられる。Label Mode では選択済みの場面にラベルを付ける。#432 は通常記録と Label Mode を別々に操作した。キーボード配列を実際に切り替えた場合の規則と OS 日本語 IME の実入力は Mac 内で確認する。[ボタンのホットキー](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US)・[Label Mode](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US)
 - Hudl のプレイリスト書き出しには全角度・表示中・既定の選択がある。元ファイルのストリーム開始値の単位、各角度のミュートが書き出した音声へどう反映されるかは、識別音を付けた2本を使って実物で確認する。[プレイリストの書き出し](https://support.hudl.com/s/article/export-video-from-a-playlist-sportscode?language=en_US)
+
+
+## 複数アングルの直接オープン
+
+[Hudl の機能比較](https://www.hudl.com/products/sportscode/tiers) にある複数アングル再生を参照。保存先の分離は Sportaglytics の仕様です。タイムライン1件で、全アングルが開始位置0秒の連続ファイルかつミュートなしの場合に限り、通常の「開く」で作業を再開します。既存の読取上限は8アングルです。
+
+合成2アングルで、両方の映像が進むこと、各映像のコピーと配置、ノート保存、同一ウィンドウへの復帰、別プロセスでのフォルダ選択とドロップ、場面の時刻・ラベル・元ファイルの不変を検査します。単一映像の従来の保存先と、副映像だけが更新された場合の分離も検査します。3〜8アングルの実再生、純正アプリとの同一文書比較、分割・非ゼロオフセット・ミュートの復元、純正形式への書き戻しはこの試験の対象外です。

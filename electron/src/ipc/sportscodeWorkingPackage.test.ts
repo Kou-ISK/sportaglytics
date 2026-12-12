@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,7 @@ const preview = (fingerprint: string) =>
   ({
     snapshot: { timelinePath: path.join(source, 'Match.SCTimeline') },
     videoPath: video,
+    media: [{ file: video }],
     fingerprint,
   }) as Awaited<ReturnType<typeof previewNativeSportscodePackage>>;
 
@@ -66,7 +68,16 @@ it('shares concurrent opens, preserves the edited working revision, and focuses 
   expect(first).toBe(second);
   const relative = path.relative(profile, first).split(path.sep);
   expect(relative).toHaveLength(3);
-  expect(relative[1]).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+  // A saved v0.39 single-angle document must keep its original working key.
+  const stat = await fs.lstat(video, { bigint: true });
+  const key = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(
+    String,
+  );
+  expect(relative[1]).toBe(
+    createHash('sha256')
+      .update(JSON.stringify([source, initial.fingerprint, key]))
+      .digest('base64url'),
+  );
   expect(importNativeSportscodePackage).toHaveBeenCalledTimes(1);
   await fs.writeFile(path.join(first, 'timeline.json'), 'edited');
   expect(await openSportscodeWorkingPackage(profile, source, initial)).toBe(
@@ -130,4 +141,31 @@ it('never creates working files inside the original, and does not replace a dama
   ).rejects.toThrow('作業パッケージ');
   expect(await fs.readFile(dest, 'utf8')).toBe('do not replace');
   expect(importNativeSportscodePackage).toHaveBeenCalledTimes(1);
+});
+
+it('keys a multi-angle working session by every movie, including a secondary-only revision', async () => {
+  const native = preview('b'.repeat(64));
+  const other = path.join(source, 'side.mp4');
+  await fs.writeFile(other, 'side');
+  native.media.push({ ...native.media[0], file: other });
+  vi.mocked(previewNativeSportscodePackage).mockResolvedValue(native);
+  const open = () => openSportscodeWorkingPackage(profile, source, native);
+  const first = await open();
+  const owners = [normalizePackagePath(first)];
+  expect(await existingSportscodeWorkingSession(profile, source, owners)).toBe(
+    first,
+  );
+  const check = vi.mocked(importNativeSportscodePackage).mock.calls[0][1]!;
+  expect(await check()).toBe(true);
+  await fs.writeFile(other, 'changed side only');
+  expect(await check()).toBe(false);
+  expect(
+    await existingSportscodeWorkingSession(profile, source, owners),
+  ).toBeNull();
+  expect(await open()).not.toBe(first);
+  expect(await fs.readFile(path.join(first, 'timeline.json'), 'utf8')).toBe(
+    'original timeline',
+  );
+  await fs.unlink(other);
+  await expect(open()).rejects.toThrow();
 });

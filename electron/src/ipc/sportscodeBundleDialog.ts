@@ -93,7 +93,7 @@ export const selectSportscodeBundle = async (
       fingerprint,
     } = preview;
     const direct =
-      selected && names.length === 1 && media.length === 1 && !sourceAudioMuted;
+      selected && names.length === 1 && media.length > 0 && !sourceAudioMuted;
     const workingPackagePath = direct
       ? await openSportscodeWorkingPackage(
           app.getPath('userData'),
