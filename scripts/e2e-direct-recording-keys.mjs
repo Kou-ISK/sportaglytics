@@ -1,4 +1,4 @@
-import { verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
+import { focusShortcutWindow, verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyNativeButtonTiming } from './e2e-native-button-timing.mjs';
@@ -48,12 +48,12 @@ export async function verifyDirectRecordingKeys({
   ) => {
     const activate = (control) => typeof control === 'string' ? page.keyboard.press(control) : control.click();
     const before = await readTimeline();
-    await page.bringToFront();
+    await focusShortcutWindow(desktop, page, until);
     await activate(action);
     const start = await main
       .locator('#video_0_html5_api')
       .evaluate((v) => v.currentTime);
-    await timeline.bringToFront();
+    await focusShortcutWindow(desktop, timeline, until);
     await timeline.keyboard.press('Space');
     await main.waitForFunction(
       (t) => document.querySelector('#video_0_html5_api')?.currentTime > t,
@@ -63,7 +63,7 @@ export async function verifyDirectRecordingKeys({
     await main.waitForFunction(
       () => document.querySelector('#video_0_html5_api')?.paused,
     );
-    await page.bringToFront();
+    await focusShortcutWindow(desktop, page, until);
     if (!labelAfterClose) await activate(labelButton);
     await activate(action);
     await until(
@@ -196,7 +196,7 @@ export async function verifyDirectRecordingKeys({
   const savedInCodeMode = (await readTimeline()).instances;
   await page.getByRole('button', {name:'編集', exact:true}).click();
   for (const surface of [main, timeline]) {
-    await surface.bringToFront();
+    await focusShortcutWindow(desktop, surface, until);
     await surface.keyboard.press(action);
     await surface.keyboard.press(label);
     await surface.keyboard.press(action);

@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 
+// A renderer can be selected in Playwright while another detached window
+// still receives keyboard input from the OS.
+export async function focusShortcutWindow(desktop, page, until) {
+  const owner = await desktop.browserWindow(page);
+  try {
+    await owner.evaluate(window => window.focus());
+    await until(() => owner.evaluate(window => window.isFocused()), 'shortcut window has native focus');
+    await page.waitForFunction(() => document.hasFocus());
+  } finally {
+    await owner.dispose();
+  }
+}
+
 export async function verifyOtherPackageFocus({
   desktop,
   root,
@@ -61,7 +74,7 @@ export async function verifyOtherPackageFocus({
     await fs.readFile(timelineFile, 'utf8'),
   ).instances;
   const original = await readTimeline();
-  await otherTimeline.bringToFront();
+  await focusShortcutWindow(desktop, otherTimeline, until);
   for (const key of [action, label, action, 'Space'])
     await otherTimeline.keyboard.press(key);
   await otherMain.waitForFunction(
@@ -81,5 +94,5 @@ export async function verifyOtherPackageFocus({
     expectedOther,
   );
   await otherMain.close();
-  await page.bringToFront();
+  await focusShortcutWindow(desktop, page, until);
 }
