@@ -14,7 +14,8 @@ import {
   previewNativeSportscodePackage,
 } from './sportscodeImportService';
 
-vi.mock('./sportscodeImportService', () => ({
+vi.mock(import('./sportscodeImportService'), async (original) => ({
+  ...(await original()),
   importNativeSportscodePackage: vi.fn(),
   previewNativeSportscodePackage: vi.fn(),
 }));
@@ -41,6 +42,7 @@ beforeEach(async () => {
   video = path.join(source, 'match.mp4');
   await fs.mkdir(profile);
   await fs.mkdir(source);
+  await fs.writeFile(path.join(source, 'Match.SCTimeline'), 'fixture');
   await fs.writeFile(video, 'fixture movie');
   vi.mocked(importNativeSportscodePackage).mockImplementation(
     async (request) => {
@@ -128,11 +130,12 @@ it('keeps earlier edits when either native metadata or the selected movie change
 });
 
 it('never creates working files inside the original, and does not replace a damaged working path', async () => {
+  const originalFiles = await fs.readdir(source);
   const native = preview('a'.repeat(64));
   await expect(
     openSportscodeWorkingPackage(source, source, native),
   ).rejects.toThrow('元のパッケージの外');
-  expect(await fs.readdir(source)).toEqual(['match.mp4']);
+  expect(await fs.readdir(source)).toEqual(originalFiles);
   const dest = await openSportscodeWorkingPackage(profile, source, native);
   await fs.rename(dest, dest + '.backup');
   await fs.writeFile(dest, 'do not replace');
@@ -168,4 +171,56 @@ it('keys a multi-angle working session by every movie, including a secondary-onl
   );
   await fs.unlink(other);
   await expect(open()).rejects.toThrow();
+});
+
+it('shares all timelines across initial selections but isolates inactive edits and rejects unreadable siblings', async () => {
+  const names = ['Match.SCTimeline', 'Other.SCTimeline'];
+  const write = (index: number, name: string) =>
+    fs.writeFile(
+      path.join(source, names[index]),
+      JSON.stringify({
+        timeline: {
+          uniqueId: name,
+          rows: [
+            {
+              rowNum: 0,
+              uniqueId: 'row',
+              name,
+              color: '#332211',
+              instances: [],
+            },
+          ],
+        },
+      }),
+    );
+  await write(0, 'A');
+  await write(1, 'B');
+  const first = preview('a'.repeat(64));
+  const other = preview('b'.repeat(64));
+  other.snapshot.timelinePath = path.join(source, names[1]);
+  const open = () =>
+    openSportscodeWorkingPackage(profile, source, first, names);
+  const working = await openSportscodeWorkingPackage(
+    profile,
+    source,
+    other,
+    names,
+  );
+  expect(importNativeSportscodePackage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      timelineName: names[1],
+      retainTimelines: names,
+      expectedFingerprint: other.fingerprint,
+    }),
+    expect.any(Function),
+  );
+  expect(await open()).toBe(working);
+  vi.mocked(previewNativeSportscodePackage).mockResolvedValue(first);
+  expect(await existingSportscodeWorkingSession(profile, source)).toBe(working);
+  await write(1, 'C');
+  expect(await existingSportscodeWorkingSession(profile, source)).toBeNull();
+  expect(await open()).not.toBe(working);
+  await fs.writeFile(path.join(source, names[1]), 'broken');
+  await expect(open()).rejects.toThrow();
+  expect(importNativeSportscodePackage).toHaveBeenCalledTimes(2);
 });

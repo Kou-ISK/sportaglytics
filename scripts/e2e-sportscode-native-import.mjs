@@ -574,7 +574,10 @@ try {
     await Promise.all(checkedFiles.map((file) => fs.readFile(file))),
     originalBytes,
   );
-  if (!retainAll) {
+  if (retainAll) {
+    await quit();
+    await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest, secondMovie, otherTimeline: unselectedTimeline });
+  } else {
     await quit();
     await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest });
     await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest, secondMovie });
