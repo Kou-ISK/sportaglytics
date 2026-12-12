@@ -577,6 +577,7 @@ try {
   if (!retainAll) {
     await quit();
     await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest });
+    await verifyNativeWorkingPackage({ root, source, timeline, movie, manifest, secondMovie });
   }
   console.log(
     'Native Sportscode import: plays after cold reopen, original bytes unchanged',
