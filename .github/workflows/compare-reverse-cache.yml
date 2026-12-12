@@ -1,0 +1,71 @@
+name: Compare presented reverse frames on the same cold and warm synthetic movie
+on:
+  push:
+    branches: [test/rc2-150min-reverse]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 540eb061fa173950db5c131b68b1998f7deb0275
+          path: public-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b056b914b6fa60394eb17044375c08a0b520e4ac
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.1.0
+      - name: Prepare synthetic fixture and both unmodified products
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg xvfb xauth
+          dir="$RUNNER_TEMP/synthetic-reverse-cache"
+          mkdir "$dir"
+          ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=60000/1001:duration=15 -c:v libx264 -threads 4 -preset veryfast -g 180 -keyint_min 180 -sc_threshold 0 -b:v 1500k -maxrate 1500k -bufsize 3000k -pix_fmt yuv420p "$dir/seed.mp4"
+          ffmpeg -nostdin -loglevel error -stream_loop -1 -i "$dir/seed.mp4" -t 9000 -c copy -movflags +faststart "$dir/150min.mp4"
+          sha256sum "$dir/150min.mp4"
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,avg_frame_rate -of default=nw=1 "$dir/150min.mp4"
+          for tree in public-source candidate-source; do
+            (
+              cd "$tree"
+              pnpm install --frozen-lockfile
+              pnpm run e2e:prepare
+              mkdir -p scripts/diagnostics
+              cp ../diagnostic/scripts/diagnostics/reverse-fixture-cache.py scripts/diagnostics/
+              cp ../diagnostic/scripts/measure-reverse-cache.mjs scripts/
+              git diff --exit-code -- src electron
+            )
+          done
+      - name: Compare the 105-minute position through the Timeline keyboard
+        env:
+          E2E_CLOUD_LINUX: '1'
+        run: |
+          set -euo pipefail
+          failed=0
+          for tree in public-source candidate-source; do
+            for condition in cold warm; do
+              echo "BEGIN $tree $condition"
+              if (cd "$tree" && xvfb-run -a --server-args='-screen 0 1440x900x24' node scripts/measure-reverse-cache.mjs "$condition"); then
+                echo "PASS $tree $condition"
+              else
+                echo "FAIL $tree $condition"
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"
