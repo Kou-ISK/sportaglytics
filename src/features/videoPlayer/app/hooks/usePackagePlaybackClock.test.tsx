@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { RunningPackageTime } from '../../shared/runningPackageTime';
+import { useMediaTimeSync } from '../../components/Player/SingleVideo/hooks/useMediaTimeSync';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PackageMediaAngle } from '../../../../types/package/media';
@@ -464,4 +466,108 @@ it('keeps the decoded single local master available as fast-forward returns to n
     act(() => window.dispatchEvent(new CustomEvent('video-seek-start', { detail: { time: 2 } })));
     expect(read()).toBeUndefined();
   } finally { hook.unmount(); }
+});
+
+it('projects a running capture in continuous MSE time across saved fragments but never across a real gap or the live limit', () => {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
+    frame = next;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const timer = vi.spyOn(performance, 'now').mockReturnValue(1250);
+  const angle: PackageMediaAngle = {
+    id: 'camera',
+    name: 'A',
+    sourceKind: 'local',
+    playbackFormat: 'fragmented-mp4',
+    clips: [0, 2, 4, 8].map((start) => ({
+      id: String(start),
+      source: 'segment-' + start + '.mp4',
+      sourceKind: 'local',
+      timelineStartSeconds: start,
+      durationSeconds: 2,
+      gapBeforeSeconds: start === 8 ? 2 : 0,
+    })),
+  };
+  const params = {
+    mediaAngles: [angle],
+    syncMode: 'auto' as const,
+    isVideoPlaying: true,
+    videoPlayBackRate: 1,
+    currentTime: 3.8,
+    setCurrentTime: vi.fn(),
+    setIsVideoPlaying: vi.fn(),
+    setMaxSec: vi.fn(),
+    livePlaybackEnd: 10,
+  };
+  const hook = renderHook((props) => usePackagePlaybackClock(props), {
+    initialProps: params,
+  });
+  try {
+    const sample = () =>
+      hook.result.current.readRunningTime('video_0', 'blob:camera');
+    act(() => {
+      frame(900);
+      frame(1000);
+    });
+    let position = 3.8;
+    const seek = vi.fn();
+    const player = {
+      current: {
+        currentSrc: () => 'blob:camera',
+        currentTime: (value?: number) => {
+          if (value !== undefined) seek(value);
+          return position;
+        },
+        seeking: () => false,
+        on: vi.fn(),
+        off: vi.fn(),
+      },
+    };
+    const transport = renderHook(
+      ({ target }) =>
+        useMediaTimeSync(player, true, target, true, 1, 'video_0'),
+      {
+        initialProps: { target: position },
+        wrapper: ({ children }) => (
+          <RunningPackageTime.Provider
+            value={hook.result.current.readRunningTime}
+          >
+            {children}
+          </RunningPackageTime.Provider>
+        ),
+      },
+    );
+    try {
+      position = 4.15;
+      transport.rerender({ target: 3.9 });
+      expect(seek).not.toHaveBeenCalled();
+      position = 3.1;
+      transport.rerender({ target: 3.91 });
+      expect(seek.mock.calls).toEqual([[3.9]]);
+    } finally {
+      transport.unmount();
+    }
+    expect(sample()?.committed).toBeCloseTo(3.9);
+    expect(sample()?.projected).toBeCloseTo(4.15);
+    expect(
+      hook.result.current.readRunningTime('video_0', 'file:///segment-2.mp4'),
+    ).toBeUndefined();
+    hook.rerender({ ...params, livePlaybackEnd: 4 });
+    expect(sample()?.projected).toBeCloseTo(3.9);
+    hook.rerender(params);
+    act(() => frame(3000));
+    timer.mockReturnValue(3250);
+    expect(sample()).toBeUndefined();
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent('video-seek-start', { detail: { time: 2 } }),
+      ),
+    );
+    expect(sample()).toBeUndefined();
+  } finally {
+    hook.unmount();
+    timer.mockRestore();
+  }
 });
