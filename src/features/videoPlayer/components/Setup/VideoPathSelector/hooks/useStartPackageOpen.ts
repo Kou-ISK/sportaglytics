@@ -28,7 +28,7 @@ export interface StartPackageOpen {
 /** 開く・履歴・drop・native menuを同じロード状態に集約する。 */
 export const useStartPackageOpen = (
   onLoaded: (result: PackageLoadResult) => void,
-  onOpenBundle?: (path: string) => Promise<void>,
+  onOpenBundle?: (path: string) => Promise<string | void>,
 ): StartPackageOpen => {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{
@@ -54,10 +54,13 @@ export const useStartPackageOpen = (
       try {
         selectedPath = (await pickPackagePath(path)) ?? undefined;
         if (!selectedPath || request.current !== requestId) return;
+        let nativeWorking = false;
         if (onOpenBundle && /\.(?:scpkg|scvideo)$/i.test(selectedPath)) {
           await releasePackageSessionReservation(selectedPath, requestId);
-          await onOpenBundle(selectedPath);
-          return;
+          const working = await onOpenBundle(selectedPath);
+          if (!working || request.current !== requestId) return;
+          selectedPath = working;
+          nativeWorking = true;
         }
         const loaded = await loadPackageDirectory(
           selectedPath,
@@ -66,6 +69,9 @@ export const useStartPackageOpen = (
         );
         if (request.current !== requestId) return;
         const notices = [
+          nativeWorking
+            ? '純正パッケージを開きました。変更はこの端末の作業パッケージに保存します。'
+            : undefined,
           loaded.warning,
           loaded.missingSyncData
             ? '音声同期データがありません。必要に応じてメニューから同期を実行してください。'

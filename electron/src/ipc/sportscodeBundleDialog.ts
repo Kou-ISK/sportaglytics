@@ -1,4 +1,5 @@
-import { dialog } from 'electron';
+import { app, dialog } from 'electron';
+import { openSportscodeWorkingPackage } from './sportscodeWorkingPackage';
 import type { BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -91,7 +92,17 @@ export const selectSportscodeBundle = async (
       sourceAudioMuted,
       fingerprint,
     } = preview;
+    const direct =
+      selected && names.length === 1 && media.length === 1 && !sourceAudioMuted;
+    const workingPackagePath = direct
+      ? await openSportscodeWorkingPackage(
+          app.getPath('userData'),
+          packageRoot,
+          preview,
+        )
+      : undefined;
     return {
+      ...(workingPackagePath ? { workingPackagePath } : {}),
       name: path.basename(root).replace(/\.scvideo$/i, ''),
       videoPath,
       videoDisplayName:

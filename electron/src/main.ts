@@ -1,3 +1,4 @@
+import { existingSportscodeWorkingSession } from './ipc/sportscodeWorkingPackage';
 import { registerDocumentOpenRoute } from './menu/openDocument';
 import { getValidatedEventSenderWindow } from './ipc/windowSenderGuards';
 import { nativePlaybackProvider } from './nativePlayback/nativePlaybackStartup';
@@ -333,7 +334,11 @@ registerTimelineWindowHandlers(timelineCloseProtection.isPreparedAppQuit);
 
 const routeExternalOpen = async (filePath: string, owner?: BrowserWindow): Promise<void> => {
   if (isExternalPackagePath(filePath)) {
-    await openPackageInSession(filePath);
+    const existing = await existingSportscodeWorkingSession(
+      app.getPath('userData'), filePath,
+      getPackageSessions().flatMap((session) => session.packagePath ? [session.packagePath] : []),
+    );
+    await openPackageInSession(existing ?? filePath);
     return;
   }
 

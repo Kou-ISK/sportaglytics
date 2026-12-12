@@ -10,6 +10,7 @@ export interface SportscodeXmlSource {
 }
 
 export interface SportscodeBundleSelection {
+  workingPackagePath?: string;
   name: string;
   videoPath: string;
   videoDisplayName: string;

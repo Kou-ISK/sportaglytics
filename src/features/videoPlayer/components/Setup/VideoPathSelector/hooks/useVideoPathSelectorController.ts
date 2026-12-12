@@ -39,7 +39,7 @@ export const useVideoPathSelectorController = ({
   setSyncData,
   setMediaAngles,
 }: VideoPathSelectorProps & {
-  onOpenBundle?: (path: string) => Promise<void>;
+  onOpenBundle?: (path: string) => Promise<string | void>;
 }): VideoPathSelectorController => {
   const [searchQuery, setSearchQuery] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
