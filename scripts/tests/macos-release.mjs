@@ -795,6 +795,12 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.ok(steps.indexOf(previous) > indexes[4] && steps.indexOf(previous) < indexes[5]);
   assert.match(previous, /verify-previous-documents\.sh 3>&1/);
   assert.doesNotMatch(previous, /continue-on-error|if:/);
+  const baseline = (await readFile(new URL('../macos/verify-previous-documents.sh', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  for (const [phase, command] of [
+    ['previous-signature', 'codesign --verify --strict --deep "$app"'],
+    ['previous-stapled-ticket', 'xcrun stapler validate "$app"'],
+    ['previous-gatekeeper', 'spctl --assess --type execute "$app"'],
+  ]) assert.ok(baseline.includes(`echo 'STEP ${phase}' >&3\n${command}\n`), phase);
 
   assert.match(step(sequence[7]), /shasum -a 256 -c SHA256SUMS.txt/);
 });
@@ -822,7 +828,7 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['live-capture', 'package-reopen']);
+  const failingScenarios = new Set(['live-capture', 'new-package-audio-sync', 'package-reopen']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -830,6 +836,10 @@ test('source and signed suites publish only their own registered scenario result
       "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      ...(script === 'new-package-audio-sync' ? [
+        "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
+        "writeSync(3, '\\nSTART audio-play-progress\\nFAIL audio-play-progress\\nFAIL audio-private-value\\n');",
+      ] : []),
       failingScenarios.has(script) ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
     ].join('\n'));
   }
@@ -844,6 +854,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-play-progress`] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
       ]));
     }

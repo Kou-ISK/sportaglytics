@@ -13,3 +13,21 @@ export function describeCorrection(write) {
     ? Math.round(delta * 1000) : 'out-of-range';
   return `DETAIL audio-correction angle=${angle} ready=${ready} paused=${paused} delta_ms=${deltaMs}\n`;
 }
+
+// Only these built-in checkpoints can cross from the private scenario pipe to CI.
+const audioCheckpoints = new Set([
+  'inputs', 'fresh-launch', 'create-package', 'fresh-analysis', 'analysis-command',
+  'analysis-notification', 'analysis-angle-placement', 'analysis-persistence',
+  'analysis-offset', 'transport-state', 'transport-events', 'record-and-save',
+  'cold-open', 'saved-placement', 'saved-codes', 'delay-setup', 'play-start',
+  'running-analysis', 'reanalysis-offset', 'play-progress', 'global-seek',
+  'correction-write', 'seek-attribution', 'cleanup',
+]);
+
+export function lastAudioCheckpoint(output) {
+  for (const line of String(output ?? '').split(/\r?\n/).reverse()) {
+    const match = /^(?:START|FAIL) audio-([a-z-]+)$/.exec(line);
+    if (match && audioCheckpoints.has(match[1])) return match[1];
+  }
+  return null;
+}

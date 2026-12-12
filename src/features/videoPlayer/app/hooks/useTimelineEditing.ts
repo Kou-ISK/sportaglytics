@@ -17,7 +17,7 @@ interface TimelineEditingHandlers {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
-  ) => void;
+  ) => string;
   addTimelineDatas: (items: NewTimelineData[]) => string[];
   deleteTimelineDatas: (idList: string[]) => void;
   updateMemo: (id: string, memo: string) => void;
@@ -91,6 +91,7 @@ export const useTimelineEditing = (
         }
       }
 
+      const id = ulid();
       setTimeline((prev) => {
         // 同じアクション名の既存アイテムがあれば、その色を引き継ぐ（行単位の色管理）
         const existingItem = prev.find(
@@ -99,7 +100,7 @@ export const useTimelineEditing = (
         const finalColor = existingItem?.color ?? color;
 
         const newTimelineInstance: TimelineData = {
-          id: ulid(),
+          id,
           actionName,
           startTime,
           endTime,
@@ -109,6 +110,7 @@ export const useTimelineEditing = (
         };
         return [...prev, newTimelineInstance];
       });
+      return id;
     },
     [setTimeline],
   );

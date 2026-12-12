@@ -15,7 +15,7 @@ export interface EnhancedCodePanelProps {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
-  ) => void;
+  ) => void | string;
   teamNames: string[];
   firstTeamName?: string;
   selectedIds?: string[];
@@ -24,7 +24,7 @@ export interface EnhancedCodePanelProps {
     ids: string[],
     labels: { name: string; group: string }[],
     operation?: 'remove',
-  ) => void;
+  ) => boolean | void;
   windowHotkeys?: Array<{ id: string; label: string; key: string }>;
   onHotkeyKeyDown?: (hotkeyId: string) => void;
   onHotkeyKeyUp?: (hotkeyId: string) => void;
