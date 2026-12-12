@@ -93,6 +93,17 @@ export async function verifyOtherPackageFocus({
     JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
     expectedOther,
   );
-  await otherMain.close();
+  // Closing the player starts closing its auxiliary windows. Win32 may still
+  // activate the departing timeline until its native window has been destroyed.
+  const otherPlayer = await desktop.browserWindow(otherMain);
+  try {
+    await Promise.all([
+      otherTimeline.waitForEvent('close'),
+      otherMain.waitForEvent('close'),
+      otherPlayer.evaluate(window => window.close()),
+    ]);
+  } finally {
+    await otherPlayer.dispose();
+  }
   await focusShortcutWindow(desktop, page, until);
 }
