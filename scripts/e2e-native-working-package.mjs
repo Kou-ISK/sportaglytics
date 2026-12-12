@@ -10,20 +10,46 @@ export async function verifyNativeWorkingPackage({
   timeline,
   movie,
   manifest,
+  secondMovie,
 }) {
-  const input = path.join(root, 'Single.SCVideo');
-  const profile = path.join(root, 'single-profile');
-  const inputs = [
+  const input = path.join(
+    root,
+    secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
+  );
+  const profile = path.join(
+    root,
+    secondMovie ? 'pair-profile' : 'single-profile',
+  );
+  const copies = [
     [timeline, 'Match.SCTimeline'],
     [movie, 'Video/Stream0000/original.mp4'],
     [manifest, 'Video/Stream0000/stream.json'],
     [path.join(source, 'Video', 'video.json'), 'Video/video.json'],
   ];
   await fs.mkdir(path.join(input, 'Video', 'Stream0000'), { recursive: true });
-  for (const [file, relative] of inputs)
+  for (const [file, relative] of copies)
     await fs.copyFile(file, path.join(input, relative));
+  const inputs = copies.map(([, relative]) => relative);
+  if (secondMovie) {
+    const stream = path.join(input, 'Video', 'Stream0001');
+    await fs.mkdir(stream);
+    await fs.copyFile(secondMovie, path.join(stream, 'sideline.mp4'));
+    await fs.writeFile(
+      path.join(stream, 'stream.json'),
+      JSON.stringify({
+        id: 'sideline',
+        name: 'サイド映像',
+        isAudioMuted: false,
+        segments: [{ fileName: 'sideline.mp4', offset: 0 }],
+      }),
+    );
+    inputs.push(
+      'Video/Stream0001/sideline.mp4',
+      'Video/Stream0001/stream.json',
+    );
+  }
   const original = await Promise.all(
-    inputs.map(([, relative]) => fs.readFile(path.join(input, relative))),
+    inputs.map((relative) => fs.readFile(path.join(input, relative))),
   );
   const start = () => electron.launch(getElectronLaunchOptions(profile));
   let app = await start();
@@ -101,6 +127,21 @@ export async function verifyNativeWorkingPackage({
       await main.waitForFunction(
         () => document.querySelector('#video_0 video')?.currentTime > 0.3,
       );
+      if (secondMovie) {
+        await main.waitForFunction(() => {
+          const a = document.querySelector('#video_0 video');
+          const b = document.querySelector('#video_1 video');
+          return (
+            a &&
+            b &&
+            !a.paused &&
+            !b.paused &&
+            a.currentSrc !== b.currentSrc &&
+            b.currentTime > 0.3 &&
+            Math.abs(a.currentTime - b.currentTime) < 0.15
+          );
+        });
+      }
       await main.getByRole('button', { name: '一時停止', exact: true }).click();
       const isTimeline = (page) => page.url().endsWith('#/timeline');
       const page =
@@ -138,6 +179,31 @@ export async function verifyNativeWorkingPackage({
     );
     assert.equal(timelines.length, 1);
     const saved = path.join(store, timelines[0]);
+    if (secondMovie) {
+      const working = path.dirname(saved);
+      const config = JSON.parse(
+        await fs.readFile(path.join(working, '.metadata/config.json'), 'utf8'),
+      );
+      assert.deepEqual(
+        config.angles.map((a) => [
+          a.name,
+          a.role,
+          a.clips[0].timelineStartSeconds,
+        ]),
+        [
+          ['試合映像', 'primary', 0],
+          ['サイド映像', 'secondary', 0],
+        ],
+      );
+      for (const [index, file] of [movie, secondMovie].entries()) {
+        const copy = path.resolve(
+          working,
+          config.angles[index].clips[0].relativePath,
+        );
+        assert.ok(copy.startsWith(path.join(working, 'videos') + path.sep));
+        assert.deepEqual(await fs.readFile(copy), await fs.readFile(file));
+      }
+    }
     let stored;
     for (let i = 0; i < 100; i++) {
       stored = JSON.parse(await fs.readFile(saved, 'utf8'));
@@ -206,12 +272,14 @@ export async function verifyNativeWorkingPackage({
     }
     assert.deepEqual(
       await Promise.all(
-        inputs.map(([, relative]) => fs.readFile(path.join(input, relative))),
+        inputs.map((relative) => fs.readFile(path.join(input, relative))),
       ),
       original,
     );
     console.log(
-      'Native SCVideo: general Open, playback, edited note, same-window focus, cold folder and drop reopen, exact clip and unchanged originals passed',
+      secondMovie
+        ? 'Native SCVideo pair: general Open, two playing angles, edit, same-window focus, cold folder and drop reopen and unchanged originals passed'
+        : 'Native SCVideo: general Open, playback, edited note, same-window focus, cold folder and drop reopen, exact clip and unchanged originals passed',
     );
   } finally {
     await app.close();
