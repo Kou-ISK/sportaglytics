@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
-## [0.41.0]
+## [0.41.1]
+
+- 録画中に新しい映像区間が届くと次の定期更新を待たずに再生バッファへ通知します。公開 v0.40.0 からの更新には下記の複数タイムライン対応も含みます。
+
+## [0.41.0]（未配布）
 
 - 複数のタイムラインを含む対応 .SCVideo を直接開けます。初回に表示するタイムラインを選ぶと全件を端末内に保存し、次回は最後の表示と編集を再開します。原本には書き戻しません。
 - 非表示のタイムラインだけが変更された場合も以前の編集を別に保持します。構成の制約は[文書を開く手順](docs/native-document-open.md)を参照してください。

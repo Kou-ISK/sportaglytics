@@ -563,6 +563,20 @@ try {
   assert.equal(playback.sameSource, true, 'the recorded MediaSource URL must stay attached');
   assert.equal(playback.emptied, 0);
   checkpoint('nonseek-waiting');
+  const firstWait = playback.waits.find((wait) => !wait.seeking);
+  if (firstWait && process.argv.includes('--report-capture-phases')) {
+    // Never publish device labels, paths, errors or the full trace.
+    const ms = (seconds) => Number.isFinite(seconds) && Math.abs(seconds) <= 60
+      ? Math.round(seconds * 1000) : 'unknown';
+    const range = firstWait.ranges.find(([start,end]) =>
+      start <= firstWait.time && firstWait.time <= end);
+    const ahead = range ? range[1] - firstWait.time : NaN;
+    const available = firstWait.producer.availableEnd - firstWait.time;
+    const dispatch = firstWait.handledMs - firstWait.eventMs;
+    writeSync(3, 'DETAIL capture-wait ready=' + firstWait.readyState +
+      ' ahead_ms=' + ms(ahead) + ' available_ms=' + ms(available) +
+      ' dispatch_ms=' + ms(dispatch / 1000) + '\n');
+  }
   assert.equal(
     playback.waits.filter((wait) => !wait.seeking).length,
     0,

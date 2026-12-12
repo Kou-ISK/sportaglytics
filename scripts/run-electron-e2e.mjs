@@ -71,6 +71,13 @@ for (const scenario of scenarios) {
     }
     const capturePhase = observeCapture && lastCaptureCheckpoint(result.output?.[3]);
     if (capturePhase) writeSync(3, `LAST ${phaseLabel} capture-${capturePhase}\n`);
+    if (capturePhase === 'nonseek-waiting') {
+      const lines = String(result.output[3]).trimEnd().split(/\r?\n/);
+      const detail = lines.at(-1);
+      if (lines.at(-2) === 'START capture-nonseek-waiting' &&
+          /^DETAIL capture-wait ready=[0-4] ahead_ms=(?:unknown|\d{1,5}) available_ms=(?:unknown|-?\d{1,5}) dispatch_ms=(?:unknown|-?\d{1,5})$/.test(detail))
+        writeSync(3, detail + '\n');
+    }
     mark('FAIL', scenario);
     failed.push(scenario);
     console.error(
