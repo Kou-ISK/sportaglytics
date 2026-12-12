@@ -41,15 +41,23 @@ for (const scenario of scenarios) {
   const observeCapture = reportPhases && scenario === 'live-capture';
   if (observeCapture) args.push('--report-capture-phases');
   if (observeAudio) args.push('--report-upgrade-audio-phases');
+  const diagnostic = reportPhases
+    ? ['--import', new URL('./macos/scenario-failure-line.mjs', import.meta.url).href]
+    : [];
   const result = spawnSync(
     process.execPath,
-    [`scripts/e2e-${script}.mjs`, ...args],
+    [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
     {
-      stdio: observeAudio || observeCapture || observeGaps ? ['inherit', 'inherit', 'inherit', 'pipe'] : 'inherit',
+      stdio: reportPhases
+        ? ['inherit', 'inherit', 'inherit', observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+        : 'inherit',
       env: process.env,
     },
   );
   if (result.error || result.status !== 0) {
+    const line = String(result.output?.[4] ?? '');
+    if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
+      writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
     if (observeGaps) {
       const phase = String(result.output?.[3] ?? '').split(/\r?\n/).reverse().find(line =>
         /^START gap-(natural|drift|short-audio|explicit-gap) (open|initial-seek|paused-gap|play|drift|resume|end|bounds|loop|close)$/.test(line));

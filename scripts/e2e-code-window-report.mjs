@@ -124,6 +124,28 @@ async function stop() {
   await app.close();
   app = undefined;
 }
+// A review advances automatically, even while the other window is still
+// acknowledging the click. Observe the first scene before dispatching it.
+async function review(main, trigger, count, interval) {
+  const title = main.getByText('映像レビュー 1 / ' + count, { exact: true });
+  const finish = button(main, 'レビューを終了');
+  await expect(finish).toHaveCount(0);
+  await Promise.all([
+    (async () => {
+      await title.waitFor();
+      if (interval) {
+        await main.waitForFunction(([start, end]) =>
+          Array.from(document.querySelectorAll('video')).some(
+            (v) => !v.paused && v.currentTime >= start && v.currentTime < end,
+          ), interval);
+      }
+      await finish.click();
+      await expect(finish).toHaveCount(0);
+    })(),
+    trigger.click(),
+  ]);
+}
+
 async function reportWindow() {
   const page = await route('#/coding-panel');
   await expect(button(page, 'Report')).toHaveAttribute('aria-pressed', 'true');
@@ -189,7 +211,9 @@ try {
       });
     }, file);
     await menu(label, main);
-    return reportWindow();
+    const panel = await reportWindow();
+    await panel.getByRole('region', { name: label, exact: true }).waitFor();
+    return panel;
   }
   let page = await newFromStock('ラインアウト成功率', lineCopy);
   await button(page, '100%（10 / 10場面）').waitFor();
@@ -197,9 +221,7 @@ try {
   await page.getByRole('combobox', { name: '成功条件（すべて）' }).click();
   await page.getByRole('option', { name: '位置 / 前方', exact: true }).click();
   await page.keyboard.press('Escape');
-  await button(page, '50%（5 / 10場面）').click();
-  await main.getByText('映像レビュー 1 / 5', { exact: true }).waitFor();
-  await button(main, 'レビューを終了').click();
+  await review(main, button(page, '50%（5 / 10場面）'), 5);
   await button(page, '保存').click();
   await expect
     .poll(
@@ -212,14 +234,7 @@ try {
   await button(page, '割当を編集').click();
   await button(page, 'この行とラベルの対応を確定').click();
   await button(page, '割当を閉じる').click();
-  await button(page, value).click();
-  await main.getByText('映像レビュー 1 / 2', { exact: true }).waitFor();
-  await main.waitForFunction(() =>
-    Array.from(document.querySelectorAll('video')).some(
-      (v) => !v.paused && v.currentTime >= 1 && v.currentTime < 2.75,
-    ),
-  );
-  await button(main, 'レビューを終了').click();
+  await review(main, button(page, value), 2, [1, 2.75]);
   const destination = path.join(root, 'Evidence.stpl');
   await fs.mkdir(destination);
   const playlistFile = path.join(destination, 'playlist.json');
@@ -266,9 +281,7 @@ try {
   await expect(button(page, '0%（0 / 4場面）')).toBeDisabled();
   assert.equal((await read(path.join(first, 'timeline.json'))).active, '開始');
   await button(page, '分母 4件').click();
-  await button(page, '選んだ場面を再生').click();
-  await main.getByText('映像レビュー 1 / 4', { exact: true }).waitFor();
-  await button(main, 'レビューを終了').click();
+  await review(main, button(page, '選んだ場面を再生'), 4);
   await button(page, 'プレイリストに追加').click();
   await expect(playlist.getByTestId(/^organizer-clip-/)).toHaveCount(6);
   await (await app.browserWindow(playlist)).evaluate((w) => w.focus());
@@ -335,14 +348,7 @@ try {
     await choose(page, '対象タイムライン', source);
     await expect(button(page, '0%（0 / 1場面）')).toBeDisabled();
     await button(page, '分母 1件').click();
-    await button(page, '選んだ場面を再生').click();
-    await main.getByText('映像レビュー 1 / 1', { exact: true }).waitFor();
-    await main.waitForFunction(() =>
-      Array.from(document.querySelectorAll('video')).some(
-        (v) => !v.paused && v.currentTime >= 7 && v.currentTime < 8,
-      ),
-    );
-    await button(main, 'レビューを終了').click();
+    await review(main, button(page, '選んだ場面を再生'), 1, [7, 8]);
     const lossDest = path.join(root, source + '.stpl');
     await fs.mkdir(lossDest);
     const lossFile = path.join(lossDest, 'playlist.json');
@@ -390,9 +396,7 @@ try {
   await choose(page, '対象タイムライン', '開始');
   await button(page, '割当を編集').click();
   await choose(page, '対象行', 'セットプレー');
-  await button(page, value).click();
-  await main.getByText('映像レビュー 1 / 2', { exact: true }).waitFor();
-  await button(main, 'レビューを終了').click();
+  await review(main, button(page, value), 2);
   await button(page, '保存').click();
   await expect
     .poll(async () => (await read(copy)).layout.report.cards[0].definition.row)

@@ -828,7 +828,7 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen']);
+  const failingScenarios = new Set(['live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -840,6 +840,10 @@ test('source and signed suites publish only their own registered scenario result
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART gap-natural open\\nSTART gap-short-audio bounds\\nSTART gap-drift private\\nSTART gap-private play\\n');",
       ] : []),
+      ...(script === 'code-window-report' ? [
+        "if (process.env.FIXTURE_FAILURE === '1') throw Error('fixture-private-error');",
+      ] : []),
+      ...(script === 'package-reopen' ? ["writeSync(4, '42-private-output');"] : []),
       ...(script === 'live-capture' ? [
         "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART capture-clock\\nSTART capture-nonseek-waiting\\nSTART capture-private-value\\n');",
@@ -862,6 +866,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
