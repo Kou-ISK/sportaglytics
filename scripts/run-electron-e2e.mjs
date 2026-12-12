@@ -3,6 +3,24 @@ import { writeSync } from 'node:fs';
 import { scenarios } from './e2e-scenarios.mjs';
 import { lastAudioCheckpoint } from './macos/audio-correction-report.mjs';
 
+// Only forward a fixed checkpoint. Device labels, media paths and exception
+// text must remain in the disposable runner's private log.
+const captureStages = new Set([
+  'fixtures', 'launch', 'window', 'recorded-segments',
+  'timeline', 'paused-seek', 'code-window', 'live-position',
+  'decoder-ready', 'record-start', 'playback', 'record-end',
+  'read-playback', 'clock', 'source', 'nonseek-waiting',
+  'video-progress', 'paused-coding', 'disconnect', 'reconnect',
+  'saved-tracks', 'export', 'reopen',
+]);
+function lastCaptureCheckpoint(output) {
+  for (const line of String(output ?? '').split(/\r?\n/).reverse()) {
+    const match = /^START capture-([a-z-]+)$/.exec(line);
+    if (match && captureStages.has(match[1])) return match[1];
+  }
+  return null;
+}
+
 const sourcePhases = process.argv.includes('--report-source-phases');
 const reportPhases = sourcePhases || process.argv.includes('--report-signed-phases');
 const phaseLabel = sourcePhases ? 'source-scenario' : 'scenario';
@@ -18,18 +36,22 @@ for (const scenario of scenarios) {
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
   const observeAudio = reportPhases && scenario === 'new-package-audio-sync';
+  const observeCapture = reportPhases && scenario === 'live-capture';
+  if (observeCapture) args.push('--report-capture-phases');
   if (observeAudio) args.push('--report-upgrade-audio-phases');
   const result = spawnSync(
     process.execPath,
     [`scripts/e2e-${script}.mjs`, ...args],
     {
-      stdio: observeAudio ? ['inherit', 'inherit', 'inherit', 'pipe'] : 'inherit',
+      stdio: observeAudio || observeCapture ? ['inherit', 'inherit', 'inherit', 'pipe'] : 'inherit',
       env: process.env,
     },
   );
   if (result.error || result.status !== 0) {
     const audioPhase = observeAudio && lastAudioCheckpoint(result.output?.[3]);
     if (audioPhase) writeSync(3, `LAST ${phaseLabel} audio-${audioPhase}\n`);
+    const capturePhase = observeCapture && lastCaptureCheckpoint(result.output?.[3]);
+    if (capturePhase) writeSync(3, `LAST ${phaseLabel} capture-${capturePhase}\n`);
     mark('FAIL', scenario);
     failed.push(scenario);
     console.error(
