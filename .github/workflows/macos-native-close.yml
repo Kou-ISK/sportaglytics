@@ -59,6 +59,8 @@ jobs:
         run: node scripts/e2e-event-detection.mjs
       - name: Verify simultaneous camera, microphone and network recording
         run: node scripts/e2e-live-capture.mjs
+      - name: Verify playback across completed recording gaps
+        run: node scripts/e2e-capture-gaps.mjs --report-gap-phases 3>&1
       - name: Verify audio sync after package creation and reopen
         run: node scripts/e2e-new-package-audio-sync.mjs
       - name: Verify package safety and cold legacy reopen

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { writeSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -20,6 +21,11 @@ try {
     { name: 'short-audio', audio: 1.8 },
     { name: 'explicit-gap', audio: 2, seekGap: true },
   ]) {
+    const checkpoint = (step) => {
+      if (process.argv.includes('--report-gap-phases'))
+        writeSync(3, `START gap-${scenario.name} ${step}\n`);
+    };
+    checkpoint('open');
     const pkg = path.join(root, `${scenario.name}.stpkg`);
     await fs.mkdir(path.join(pkg, '.metadata'), { recursive: true });
     await fs.mkdir(path.join(pkg, 'media'));
@@ -122,6 +128,7 @@ try {
       await main.waitForTimeout(50);
     }
     assert.ok(timeline);
+    checkpoint('initial-seek');
     await timeline.getByTestId('timeline-ruler').waitFor();
     await timeline.evaluate(() =>
       window.electronAPI.timelineWindow.sendCommand({
@@ -140,6 +147,7 @@ try {
       });
     });
     if (scenario.seekGap) {
+      checkpoint('paused-gap');
       await timeline.evaluate(() =>
         window.electronAPI.timelineWindow.sendCommand({
           type: 'seek',
@@ -169,16 +177,22 @@ try {
         'a paused explicit gap seek must not request a nonexistent frame',
       );
     }
+    checkpoint('play');
     await timeline.keyboard.press('Space');
     if (scenario.drift) {
-      await main.waitForFunction(() => {
+      checkpoint('drift');
+      // A second host/renderer round trip can move the injection into the
+      // missing interval. Sample and inject on the same playing frame.
+      await main.waitForFunction((drift) => {
         const video = document.querySelector('video');
-        return !video.paused && video.currentTime > 1.6;
-      });
-      await main.evaluate((drift) => {
-        document.querySelector('video').currentTime += drift;
+        const time = video.currentTime;
+        if (video.paused || time <= 1.6) return false;
+        if (time + drift >= 2) throw new Error('Missed the first clip drift window');
+        video.currentTime = time + drift;
+        return true;
       }, scenario.drift);
     }
+    checkpoint('resume');
     await main.waitForFunction(
       () => {
         const video = document.querySelector('video');
@@ -187,6 +201,7 @@ try {
       undefined,
       { timeout: 10000 },
     );
+    checkpoint('end');
     await main.waitForFunction(
       () => {
         const video = document.querySelector('video');
@@ -204,15 +219,18 @@ try {
         ) === 6,
     );
     await main.getByRole('button', { name: '再生', exact: true }).waitFor();
+    checkpoint('bounds');
     const seeks = await main.evaluate(() => window.captureGapSeeks);
     assert.ok(
       seeks.every((time) => time < 2 || time >= 4),
       `never seek into the recording gap: ${JSON.stringify(seeks)}`,
     );
+    checkpoint('loop');
     assert.ok(seeks.length <= 4, `no seek loop: ${JSON.stringify(seeks)}`);
     console.log(
       `Capture gap ${scenario.name}: resumed and reached package end`,
     );
+    checkpoint('close');
     await app.close();
     app = undefined;
   }
