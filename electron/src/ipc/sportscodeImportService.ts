@@ -31,7 +31,7 @@ const text = (value: unknown): value is string =>
   value.length <= 32768 &&
   !value.includes('\0');
 
-const validTimelineNames = (value: unknown): value is string[] =>
+export const validTimelineNames = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length >= 2 &&
   value.length <= 256 &&

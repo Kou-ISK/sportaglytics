@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { listNativeSportscodePackageTimelines } from './sportscodeNativeProbe';
+import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePackagePath } from '../packageSessionRegistry';
@@ -6,6 +8,7 @@ import { isPathInside } from './packageMigrationTargets';
 import {
   importNativeSportscodePackage,
   previewNativeSportscodePackage,
+  validTimelineNames,
 } from './sportscodeImportService';
 
 type Preview = Awaited<ReturnType<typeof previewNativeSportscodePackage>>;
@@ -36,8 +39,25 @@ const workingLocation = async (
   profile: string,
   source: string,
   preview: Preview,
+  names: string[],
 ) => {
-  const metadata = preview.fingerprint;
+  // The selected timeline is UI state. Every timeline contributes to
+  // revision identity, independent of which one was displayed first.
+  if (names.length > 1 && !validTimelineNames(names))
+    throw new Error(
+      'タイムラインの名前と件数（最大256件）を確認してください。',
+    );
+  const timelineName = path.basename(preview.snapshot.timelinePath);
+  const readRevision = async () =>
+    (await readSportscodeTimelineCollection(source, timelineName, names)).hash;
+  const revision = names.length > 1 ? await readRevision() : undefined;
+  const metadata = revision
+    ? hash([
+        revision,
+        preview.snapshot.mediaMetadataSha256,
+        preview.snapshot.streams,
+      ])
+    : preview.fingerprint;
   const identity = await movieIdentities(preview.media);
   const realProfile = await fs.realpath(profile);
   if (isPathInside(source, realProfile))
@@ -53,7 +73,9 @@ const workingLocation = async (
   const name = (Array.from(base).slice(0, 32).join('') || 'Match') + '.stpkg';
   const destination = path.join(directory, name);
   return {
-    metadata,
+    revision,
+    readRevision,
+    timelineName,
     identity,
     realProfile,
     parts,
@@ -66,21 +88,36 @@ const workingLocation = async (
 export const existingSportscodeWorkingSession = async (
   profile: string,
   source: string,
-  openPaths: string[],
+  openPaths?: string[],
 ): Promise<string | null> => {
-  if (!/\.scvideo$/i.test(source) || !openPaths.length) return null;
+  if (!/\.scvideo$/i.test(source) || openPaths?.length === 0) return null;
   const workingRoot = path.join(
     await fs.realpath(profile),
     'native-video-packages',
   );
-  if (!openPaths.some((openPath) => isPathInside(workingRoot, openPath)))
+  if (
+    openPaths &&
+    !openPaths.some((openPath) => isPathInside(workingRoot, openPath))
+  )
     return null;
   try {
     // Resolve the current original again: its metadata or media may have
     // changed while a working package from an earlier revision is open.
-    const preview = await previewNativeSportscodePackage(source);
+    const { names } = await listNativeSportscodePackageTimelines(source);
+    const preview = await previewNativeSportscodePackage(source, names[0]);
     const canonical = path.dirname(preview.snapshot.timelinePath);
-    const { destination } = await workingLocation(profile, canonical, preview);
+    const { destination } = await workingLocation(
+      profile,
+      canonical,
+      preview,
+      names,
+    );
+    if (!openPaths) {
+      return (await fs.lstat(destination)).isDirectory() &&
+        (await fs.realpath(destination)) === destination
+        ? destination
+        : null;
+    }
     // The session registry stores canonical paths, lowercased on Windows.
     const ownerPath = normalizePackagePath(destination);
     return openPaths.includes(ownerPath) ? destination : null;
@@ -95,17 +132,21 @@ export const openSportscodeWorkingPackage = async (
   profile: string,
   source: string,
   preview: Preview,
+  names: string[] = [],
 ): Promise<string> => {
   const {
-    metadata,
+    revision,
+    readRevision,
+    timelineName,
     identity,
     realProfile,
     parts,
     directory,
     name,
     destination,
-  } = await workingLocation(profile, source, preview);
+  } = await workingLocation(profile, source, preview, names);
   const mediaIsUnchanged = async () =>
+    (!revision || (await readRevision()) === revision) &&
     hash(await movieIdentities(preview.media)) === hash(identity);
   const pending = preparing.get(destination);
   if (pending) return pending;
@@ -137,7 +178,8 @@ export const openSportscodeWorkingPackage = async (
       await importNativeSportscodePackage(
         {
           source,
-          expectedFingerprint: metadata,
+          expectedFingerprint: preview.fingerprint,
+          ...(revision ? { timelineName, retainTimelines: names } : {}),
           directory,
           packageName: name,
         },
@@ -146,7 +188,7 @@ export const openSportscodeWorkingPackage = async (
     }
     if (!(await mediaIsUnchanged()))
       throw new Error(
-        '読み込み中に元の映像が変更されました。開き直してください。',
+        '読み込み中に元の映像またはタイムラインが変更されました。開き直してください。',
       );
     return destination;
   };

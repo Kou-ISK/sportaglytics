@@ -1,5 +1,8 @@
 import { app, dialog } from 'electron';
-import { openSportscodeWorkingPackage } from './sportscodeWorkingPackage';
+import {
+  existingSportscodeWorkingSession,
+  openSportscodeWorkingPackage,
+} from './sportscodeWorkingPackage';
 import type { BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -35,6 +38,20 @@ export const selectSportscodeBundle = async (
       await listNativeSportscodePackageTimelines(root);
     let selectedTimeline = names[0];
     if (names.length > 1) {
+      if (selected) {
+        const workingPackagePath = await existingSportscodeWorkingSession(
+          app.getPath('userData'),
+          packageRoot,
+        );
+        if (workingPackagePath)
+          return {
+            workingPackagePath,
+            name: path.basename(root).replace(/\.scvideo$/i, ''),
+            xml: null,
+            videoPath: '',
+            videoDisplayName: '',
+          };
+      }
       const pickedTimeline = await dialog.showOpenDialog(window, {
         title: '読み込むSportscodeタイムラインを選択',
         defaultPath: packageRoot,
@@ -92,13 +109,13 @@ export const selectSportscodeBundle = async (
       sourceAudioMuted,
       fingerprint,
     } = preview;
-    const direct =
-      selected && names.length === 1 && media.length > 0 && !sourceAudioMuted;
+    const direct = selected && media.length > 0 && !sourceAudioMuted;
     const workingPackagePath = direct
       ? await openSportscodeWorkingPackage(
           app.getPath('userData'),
           packageRoot,
           preview,
+          names,
         )
       : undefined;
     return {
