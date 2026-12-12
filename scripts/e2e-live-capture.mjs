@@ -1,3 +1,4 @@
+import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
 import fs from 'node:fs/promises';
@@ -15,6 +16,11 @@ import {
 import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
+
+const checkpoint = (stage) => {
+  if (process.argv.includes('--report-capture-phases'))
+    writeSync(3, 'START capture-' + stage + '\n');
+};
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'live-capture-'));
 const artifacts = path.resolve(
   process.env.E2E_SCREENSHOT_DIR ?? 'output/playwright',
@@ -25,6 +31,7 @@ const pkg = path.join(root, 'live.stpkg');
 const fixture = path.join(root, 'network.mp4');
 const cameraFixture = path.join(root, 'camera.y4m');
 const microphoneFixture = path.join(root, 'microphone.wav');
+checkpoint('fixtures');
 await captureFixtures({
   mode: process.env.RELEASE_CAPTURE_INPUTS,
   directory: process.env.RUNNER_TEMP && path.join(process.env.RUNNER_TEMP, 'release-capture-inputs'),
@@ -114,6 +121,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 assert.ok(address && typeof address === 'object');
 const url = `http://fixture:synthetic-password@127.0.0.1:${address.port}/live.ts`;
+checkpoint('launch');
 let app = await electron.launch(
   getElectronLaunchOptions(path.join(root, 'profile'), [
     '--use-fake-device-for-media-stream',
@@ -161,6 +169,7 @@ try {
   await main
     .getByRole('button', { name: 'ライブキャプチャ', exact: true })
     .click();
+  checkpoint('window');
   capture = await findWindow('#/live-capture');
   await capture
     .getByRole('button', { name: '録画を開始', exact: true })
@@ -265,6 +274,7 @@ try {
   await capture
     .getByRole('button', { name: '録画を開始', exact: true })
     .click();
+  checkpoint('recorded-segments');
   await waitForCapture((state) => {
     if (state?.inputs.length !== 3) return false;
     for (const input of state.inputs.slice(0, 2)) {
@@ -282,6 +292,7 @@ try {
   console.log(
     'USB fake camera and HTTP input record with audio; an unavailable input does not block coding',
   );
+  checkpoint('timeline');
   await main.locator('#video_0 video').waitFor({ timeout: 20000 });
   timeline = await findWindow('#/timeline');
   console.log(
@@ -320,6 +331,7 @@ try {
       time,
     );
   };
+  checkpoint('paused-seek');
   await seek(3);
   await delay(2500);
   assert.ok(
@@ -328,6 +340,7 @@ try {
     ) < 0.05,
     'recording growth must not move a paused review cursor',
   );
+  checkpoint('code-window');
   await capture.evaluate(() =>
     window.electronAPI.codingPanelWindow.openWindow(),
   );
@@ -361,11 +374,13 @@ try {
     });
   });
   const button = code.locator('[data-code-window-button="event"]');
+  checkpoint('live-position');
   await button.waitFor();
   await timeline
     .getByRole('button', { name: 'ライブ位置', exact: true })
     .click();
   await timeline.waitForFunction(() => globalThis.captureClock?.isPlaying);
+  checkpoint('decoder-ready');
   await main.waitForFunction(() => {
     const video = document.querySelector('#video_0 video');
     return video?.readyState >= 3 && !video.seeking && !video.paused;
@@ -455,6 +470,7 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
+  checkpoint('record-start');
   await code.bringToFront();
   await button.click();
   await button.locator('svg').waitFor();
@@ -477,7 +493,9 @@ try {
   const liveStart = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
+  checkpoint('playback');
   await delay(25000);
+  checkpoint('record-end');
   await code.keyboard.press('q');
   await button.locator('svg').waitFor({ state: 'detached' });
   await app.evaluate(({ BrowserWindow }, url) => {
@@ -488,6 +506,7 @@ try {
   const liveEnd = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
+  checkpoint('read-playback');
   const playback = await main.evaluate(() => {
     clearInterval(globalThis.captureTraceTimer);
     globalThis.stopCaptureTraceState?.();
@@ -525,10 +544,12 @@ try {
     console.log('Live capture presentation events:', JSON.stringify(transitions));
     console.log('Live capture producer/buffer trace:', JSON.stringify(trace));
   }
+  checkpoint('clock');
   assert.ok(
     liveEnd - liveStart > 20,
     'package clock advances while coding is focused',
   );
+  checkpoint('source');
   assert.equal(
     playback.sameElement,
     true,
@@ -541,16 +562,19 @@ try {
   );
   assert.equal(playback.sameSource, true, 'the recorded MediaSource URL must stay attached');
   assert.equal(playback.emptied, 0);
+  checkpoint('nonseek-waiting');
   assert.equal(
     playback.waits.filter((wait) => !wait.seeking).length,
     0,
     'buffered live playback must not starve at segment boundaries (clock corrections seek intentionally)',
   );
+  checkpoint('video-progress');
   assert.ok(
     playback.playedSeconds > 20,
     'the video advances while its window is hidden',
   );
   assert.equal(playback.error, undefined);
+  checkpoint('paused-coding');
   // Keep the live regression instance, then verify exact paused review timestamps.
   await timeline.evaluate(() =>
     window.electronAPI.timelineWindow.sendCommand({ type: 'request-sync' }),
@@ -603,6 +627,7 @@ try {
     !JSON.stringify(current).includes('synthetic-password'),
     'credentials never enter capture snapshots',
   );
+  checkpoint('disconnect');
   // Interrupt one source while the other continues, then restore it with a preserved gap.
   for (const [process, response] of feeds) {
     response.destroy();
@@ -674,6 +699,7 @@ try {
     .getByRole('button', { name: '再接続', exact: true })
     .first()
     .click();
+  checkpoint('reconnect');
   await waitForCapture(
     (state) =>
       state?.mediaAngles[1].clips.some((clip) =>
@@ -705,6 +731,7 @@ try {
     'network addresses and credentials are never persisted',
   );
   const config = JSON.parse(configText);
+  checkpoint('saved-tracks');
   assert.equal(config.liveCapture.phase, 'completed');
   assert.equal(config.angles.length, 2);
   for (const angle of config.angles) {
@@ -745,6 +772,7 @@ try {
   // Finished capture is the same portable document used by normal playback/export.
   const output = path.join(root, 'output');
   await fs.mkdir(output);
+  checkpoint('export');
   const result = await main.evaluate(
     async ({ source, output }) =>
       window.electronAPI.exportClipsWithOverlay({
@@ -803,6 +831,7 @@ try {
   await app.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) window.destroy();
   });
+  checkpoint('reopen');
   await app.close();
   capture = undefined;
   timeline = undefined;

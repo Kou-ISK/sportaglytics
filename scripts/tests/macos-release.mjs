@@ -836,6 +836,10 @@ test('source and signed suites publish only their own registered scenario result
       "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      ...(script === 'live-capture' ? [
+        "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
+        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-nonseek-waiting\\nSTART capture-private-value\\n');",
+      ] : []),
       ...(script === 'new-package-audio-sync' ? [
         "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART audio-play-progress\\nFAIL audio-play-progress\\nFAIL audio-private-value\\n');",
@@ -854,6 +858,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-play-progress`] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
       ]));
