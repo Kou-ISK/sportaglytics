@@ -176,19 +176,20 @@ export const inspectNativeSportscodePackage = async (
       };
     }),
   );
+  const mediaMetadata = [
+    videoText,
+    ...inspectedStreams.map(({ manifestText }) => manifestText),
+  ];
   const metadataSha256 = createHash('sha256')
-    .update(
-      JSON.stringify([
-        timelineText,
-        videoText,
-        ...inspectedStreams.map(({ manifestText }) => manifestText),
-      ]),
-    )
+    .update(JSON.stringify([timelineText, ...mediaMetadata]))
     .digest('hex');
   return {
     document,
     timelinePath,
     metadataSha256,
+    mediaMetadataSha256: createHash('sha256')
+      .update(JSON.stringify(mediaMetadata))
+      .digest('hex'),
     streams: inspectedStreams.map(({ stream }) => stream),
   };
 };
