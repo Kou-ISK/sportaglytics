@@ -179,9 +179,9 @@ export async function verifyDirectRecordingKeys({
   await page.getByRole('button', {name:'編集', exact:true}).click();
   for (const surface of [main, timeline]) {
     await surface.bringToFront();
-    await surface.keyboard.press(action);
-    await surface.keyboard.press(label);
-    await surface.keyboard.press(action);
+    await pressKey(surface, action);
+    await pressKey(surface, label);
+    await pressKey(surface, action);
   }
   await page.getByRole('button', {name:'コード', exact:true}).click();
   assert.deepEqual((await readTimeline()).instances, savedInCodeMode);
@@ -198,7 +198,7 @@ export async function verifyDirectRecordingKeys({
   );
   await timeline.getByTestId('timeline-instance-' + selected.id).click();
   await reopened.getByRole('button', { name: 'ラベル', exact: true }).click();
-  await reopened.keyboard.press(label);
+  await pressKey(reopened, label);
   await until(
     async () =>
       (await readTimeline()).instances
@@ -234,12 +234,13 @@ export async function verifyDirectRecordingKeys({
     return !window.dispatchEvent(event);
   });
   assert.equal(claimed, false);
-  await repeated.keyboard.press(action);
+  await pressKey(repeated, action);
   assert.deepEqual(await readTimeline(), beforeDuplicate);
   assert.deepEqual(await fs.readFile(duplicate), bytes);
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
+  console.log('PASS hosted macOS edit mode, reopened selected-label and duplicate native key against saved timeline state');
   await verifyNativeButtonTiming({root, openFile, timeline, main, readTimeline, until});
   return verifyUnassignedNativeClicks({desktop, root, openFile, record, readTimeline});
 }

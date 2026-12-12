@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Check fixed product source and test-only changes
         run: |
           base=b9a26524e92e10a754119afa738c3dd2af843034
@@ -21,7 +21,7 @@ jobs:
           import subprocess as sp, sys
           files = sp.check_output(['git', 'diff', '--name-only', sys.argv[1], 'HEAD'], text=True).splitlines()
           assert set(files) == {'.github/workflows/observe-mac-coding-keys.yml',
-            'scripts/e2e-direct-recording-keys.mjs','scripts/e2e-hosted-mac-key.mjs','scripts/macos/probe-coding-key.swift'}
+            'scripts/e2e-direct-recording-keys.mjs','scripts/e2e-code-window-package-focus.mjs','scripts/e2e-hosted-mac-key.mjs','scripts/macos/probe-coding-key.swift'}
           PYTHON
       - uses: actions/setup-node@v4
         with:

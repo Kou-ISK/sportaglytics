@@ -1,3 +1,4 @@
+import { pressHostedMacKey } from './e2e-hosted-mac-key.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -63,7 +64,7 @@ export async function verifyOtherPackageFocus({
   const original = await readTimeline();
   await otherTimeline.bringToFront();
   for (const key of [action, label, action, 'Space'])
-    await otherTimeline.keyboard.press(key);
+    await pressHostedMacKey(desktop, otherTimeline, key);
   await otherMain.waitForFunction(
     () => !document.querySelector('#video_0_html5_api').paused,
   );
@@ -71,7 +72,7 @@ export async function verifyOtherPackageFocus({
     await main.locator('#video_0_html5_api').evaluate((v) => v.paused),
     true,
   );
-  await otherTimeline.keyboard.press('Space');
+  await pressHostedMacKey(desktop, otherTimeline, 'Space');
   await otherMain.waitForFunction(
     () => document.querySelector('#video_0_html5_api').paused,
   );
@@ -80,6 +81,7 @@ export async function verifyOtherPackageFocus({
     JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
     expectedOther,
   );
+  console.log('PASS hosted macOS second package: its Space changed only its movie, and both saved timelines retained all scenes and labels');
   await otherMain.close();
   await page.bringToFront();
 }
