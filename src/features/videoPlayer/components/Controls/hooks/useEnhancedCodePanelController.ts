@@ -155,8 +155,12 @@ export const useEnhancedCodePanelController = ({
   }, [setSessionFilePath]);
 
   const chooseRuntimeCodeWindow = useCallback(async () => {
-    const file = await chooseRuntimeCodeWindowFile();
+    const file = await chooseRuntimeCodeWindowFile(activeFile.current ?? undefined);
     if (!file) return;
+    if (file.nativeSource && file.filePath === activeFile.current) {
+      await openCodingPanelWindow();
+      return;
+    }
     setCanvasGeneration((previous) => previous + 1);
     setSessionLayout(file.layout);
     setSessionFilePath(file.filePath);
