@@ -842,7 +842,7 @@ test('source and signed suites publish only their own registered scenario result
       ] : []),
       ...(script === 'new-package-audio-sync' ? [
         "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
-        "writeSync(3, '\\nSTART audio-play-progress\\nFAIL audio-play-progress\\nFAIL audio-private-value\\n');",
+        "writeSync(3, '\\nSTART audio-play-progress\\nSTART audio-correction-write\\nDETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539\\nFAIL audio-correction-write\\nFAIL audio-private-value\\n');",
       ] : []),
       failingScenarios.has(script) ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
     ].join('\n'));
@@ -859,7 +859,8 @@ test('source and signed suites publish only their own registered scenario result
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
         ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`] : []),
-        ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-play-progress`] : []),
+        ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
+          'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539'] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
       ]));
     }
@@ -1113,6 +1114,18 @@ test('isolated audio verification exposes only fixed phases and preserves a real
     assert.match(result.stderr, /hide_banner/);
     assert.equal(result.output[3], flags.length ? 'START audio-inputs\nFAIL audio-inputs\n' : '');
   }
+});
+
+test('audio diagnostics only expose bounded fields adjacent to the rejected check', async () => {
+  const { rejectedCorrectionDetail } = await import('../macos/audio-correction-report.mjs');
+  const detail = 'DETAIL audio-correction angle=primary ready=1 paused=yes delta_ms=-400';
+  const report = line => 'START audio-correction-write\n' + line + '\nFAIL audio-correction-write\n';
+  assert.equal(rejectedCorrectionDetail(report(detail)), detail);
+  for (const bad of [detail + ' private', detail.replace('primary', 'path'), detail.replace('-400', '32001'),
+    detail.replace('-400', '-32001'), detail + '\n' + detail, 'private\n' + detail]) {
+    assert.equal(rejectedCorrectionDetail(report(bad)), null);
+  }
+  assert.equal(rejectedCorrectionDetail(detail), null);
 });
 
 test('rejected corrections publish bounded measurements without raw renderer fields', async () => {

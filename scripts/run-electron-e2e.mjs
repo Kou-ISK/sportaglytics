@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { scenarios } from './e2e-scenarios.mjs';
-import { lastAudioCheckpoint } from './macos/audio-correction-report.mjs';
+import { lastAudioCheckpoint, rejectedCorrectionDetail } from './macos/audio-correction-report.mjs';
 
-// Only forward a fixed checkpoint. Device labels, media paths and exception
+// Only forward fixed checkpoints and bounded correction measurements. Device labels, media paths and exception
 // text must remain in the disposable runner's private log.
 const captureStages = new Set([
   'fixtures', 'launch', 'window', 'recorded-segments',
@@ -50,6 +50,10 @@ for (const scenario of scenarios) {
   if (result.error || result.status !== 0) {
     const audioPhase = observeAudio && lastAudioCheckpoint(result.output?.[3]);
     if (audioPhase) writeSync(3, `LAST ${phaseLabel} audio-${audioPhase}\n`);
+    if (audioPhase === 'correction-write') {
+      const detail = rejectedCorrectionDetail(result.output[3]);
+      if (detail) writeSync(3, detail + '\n');
+    }
     const capturePhase = observeCapture && lastCaptureCheckpoint(result.output?.[3]);
     if (capturePhase) writeSync(3, `LAST ${phaseLabel} capture-${capturePhase}\n`);
     mark('FAIL', scenario);

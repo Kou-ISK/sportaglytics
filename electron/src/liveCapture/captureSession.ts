@@ -39,6 +39,7 @@ export class CaptureSession {
   private prepared = false;
   private stopPending: Promise<void> | undefined;
   private diskCheckAt = 0;
+  private diskCheck?: Promise<void>;
 
   constructor(
     readonly packagePath: string,
@@ -248,13 +249,27 @@ export class CaptureSession {
     if (changed) {
       await persistCapturePackage(this.snapshot, this.request);
     }
-    if (performance.now() > this.diskCheckAt) {
+    // statfs can outlast the live buffer. Keep serializing segment writes,
+    // but don't make the next collection wait for this independent read.
+    if (!this.diskCheck && performance.now() > this.diskCheckAt) {
       this.diskCheckAt = performance.now() + 15000;
+      this.diskCheck = this.checkSpace().finally(() => {
+        this.diskCheck = undefined;
+      });
+    }
+    if (changed) this.onState(this.snapshot);
+  }
+
+  private async checkSpace(): Promise<void> {
+    try {
       const disk = await fs.statfs(this.packagePath);
       if (disk.bavail * disk.bsize < 256 * 1024 * 1024)
         throw new Error('Low disk space');
+    } catch {
+      this.failed = true;
+      this.message = '保存先の接続と空き容量を確認してください。';
+      if (this.phase === 'recording') void this.stop();
     }
-    if (changed) this.onState(this.snapshot);
   }
 
   private input(id: string): InputRuntime {
@@ -326,6 +341,7 @@ export class CaptureSession {
     try {
       await Promise.all(this.inputs.map((input) => input.process?.stop()));
       await this.collect();
+      await this.diskCheck;
       if (!this.inputs.some((input) => input.media.clips.length)) {
         this.failed = true;
         this.message =
