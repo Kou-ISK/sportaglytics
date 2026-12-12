@@ -401,6 +401,33 @@ it('marks a buffered playing correction but clears it before an explicit seek', 
   hook.unmount();
 });
 
+it.each([
+  [4.7, 5.3],
+  [5.3, 4.7],
+])('defers contradictory running samples %s and %s until the clocks agree', (committed, projected) => {
+  const player = fixture();
+  player.advance(5);
+  const sample = { committed, projected };
+  const readTime = () => sample;
+  const hook = renderHook(
+    ({ target }) => useMediaTimeSync(player.ref, true, target, true, 1, 'video_1'),
+    {
+      initialProps: { target: 5 },
+      wrapper: ({ children }) => (
+        <RunningPackageTime.Provider value={readTime}>
+          {children}
+        </RunningPackageTime.Provider>
+      ),
+    },
+  );
+  hook.rerender({ target: committed });
+  expect(player.seek).not.toHaveBeenCalled();
+  sample.committed = projected;
+  hook.rerender({ target: projected });
+  expect(player.seek.mock.calls).toEqual([[projected]]);
+  hook.unmount();
+});
+
 it('rechecks a delayed running target before rewinding a decoded angle but still corrects real drift and explicit seeks', () => {
   const player = fixture();
   player.advance(4.7);

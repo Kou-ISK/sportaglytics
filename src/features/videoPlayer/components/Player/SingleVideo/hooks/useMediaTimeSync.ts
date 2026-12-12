@@ -144,6 +144,9 @@ export const useMediaTimeSync = (
       const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
       if (sample) {
         if (Math.abs(position - sample.projected) <= tolerance) return;
+        // During a delayed frame the decoder may be between two package
+        // readings. Wait for agreement instead of seeking away from the master.
+        if ((sample.committed - position) * (sample.projected - position) < 0) return;
         // Only a position already reached by the package clock can drive a seek.
         targetTime = sample.committed;
       }
