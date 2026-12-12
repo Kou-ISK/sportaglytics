@@ -147,11 +147,11 @@ export const usePackagePlaybackClock = ({
   const readRunningTime = useCallback<ReadRunningPackageTime>((id, source) => {
     const frame = lastRunningFrame.current;
     const { mediaAngles: angles, syncData: sync } = media.current;
+    if (!frame) return undefined;
+    const liveEnd = bounds.current.livePlaybackEnd;
     if (
-      !frame ||
-      bounds.current.livePlaybackEnd !== undefined ||
-      !hasLocalPrimaryClock(angles) ||
-      !source.startsWith('file:')
+      liveEnd === undefined &&
+      (!hasLocalPrimaryClock(angles) || !source.startsWith('file:'))
     )
       return undefined;
     const index = angles.findIndex((_, i) => id === `video_${i}`);
@@ -161,7 +161,39 @@ export const usePackagePlaybackClock = ({
       clips: angle.clips,
       offsetSeconds: getAngleOffset(sync, index),
     };
+    const elapsed =
+      (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
     const active = resolveMediaTime(placement, clock.current);
+    if (liveEnd !== undefined) {
+      // One MSE clock spans adjacent recorded fragments. A delayed render
+      // must not rewind a decoder already between package clock samples.
+      if (
+        !active ||
+        angle.playbackFormat !== 'fragmented-mp4' ||
+        !source.startsWith('blob:')
+      )
+        return undefined;
+      const projected = Math.max(
+        clock.current,
+        Math.min(liveEnd - 0.1, clock.current + elapsed),
+      );
+      const end = resolveMediaTime(placement, projected);
+      if (
+        !end ||
+        (end.clip !== active.clip &&
+          angle.clips.some(
+            (clip) =>
+              clip.timelineStartSeconds > active.clip.timelineStartSeconds &&
+              clip.timelineStartSeconds <= end.clip.timelineStartSeconds &&
+              (clip.gapBeforeSeconds ?? 0) > 0,
+          ))
+      )
+        return undefined;
+      return {
+        committed: clock.current + placement.offsetSeconds,
+        projected: projected + placement.offsetSeconds,
+      };
+    }
     if (
       !active ||
       formatSource(active.clip.source) !== source ||
@@ -170,12 +202,15 @@ export const usePackagePlaybackClock = ({
       return undefined;
     // The decoder continues between rAF and a delayed React effect. Use the
     // same running interval as advance(), bounded by this file's placement.
-    const elapsed =
-      (Math.max(0, performance.now() - frame.at) * frame.rate) / 1000;
-    const primaryTime = frame.decoded ? runningLocalPrimaryTime(angles, sync, clock.current) : undefined;
+    const primaryTime = frame.decoded
+      ? runningLocalPrimaryTime(angles, sync, clock.current)
+      : undefined;
     const projected = primaryTime ?? clock.current + elapsed;
     return projected < active.globalEnd
-      ? { committed: active.sourceTime, projected: projected + active.sourceTimeOffset }
+      ? {
+          committed: active.sourceTime,
+          projected: projected + active.sourceTimeOffset,
+        }
       : undefined;
   }, []);
 

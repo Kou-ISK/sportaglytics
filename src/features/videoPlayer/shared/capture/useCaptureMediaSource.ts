@@ -12,6 +12,7 @@ export const useCaptureMediaSource = (
   const [failed, setFailed] = useState(false);
   const latest = useRef({ angle, time, complete });
   latest.current = { angle, time, complete };
+  const notify = useRef<(() => void) | null>(null);
   const enabled = angle?.playbackFormat === 'fragmented-mp4';
   useEffect(() => {
     setSource('');
@@ -32,14 +33,20 @@ export const useCaptureMediaSource = (
         latest.current.time,
         latest.current.complete,
       );
-    update();
+    notify.current = update;
     const timer = setInterval(update, 200);
     setSource(url);
     return () => {
+      notify.current = null;
       clearInterval(timer);
       buffer.dispose();
       URL.revokeObjectURL(url);
     };
   }, [angle?.id, enabled]);
+  // The poll follows seeks and clock changes. A newly committed segment
+  // must not wait another poll interval when playback is near the edge.
+  useEffect(() => {
+    notify.current?.();
+  }, [angle?.id, enabled, angle?.clips.length, complete]);
   return { source: failed ? '' : source, failed };
 };
