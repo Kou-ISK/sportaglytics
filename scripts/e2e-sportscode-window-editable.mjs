@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
@@ -513,6 +513,10 @@ try {
   const useInstalledHandoff =
     (process.platform === 'win32' && process.env.E2E_WINDOWS_REAL_HANDOFF === '1') ||
     (process.platform === 'darwin' && Boolean(process.env.E2E_APP_PATH));
+  if (process.platform === 'darwin' && process.env.E2E_APP_PATH) {
+    execFileSync('/usr/bin/swift', ['scripts/macos/check-native-code-window-handler.swift',
+      'installed', originalPath, resolve(process.env.E2E_APP_PATH,'../../..')], {stdio:'inherit'});
+  }
   const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
   await desktop.evaluate(
     ({ app }, { originalPath, useInstalledHandoff }) => {

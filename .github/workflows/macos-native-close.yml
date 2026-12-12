@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/macos-native-close.yml'
       - 'electron/**'
+      - 'electron-builder.json'
       - 'src/**'
       - 'scripts/**'
       - 'package.json'
@@ -103,3 +104,5 @@ jobs:
         run: |
           node scripts/e2e-export-menu.mjs --verify-native-preflight
           node scripts/e2e-paint-export.mjs
+      - name: Check native Code Window discovery and existing Finder default
+        run: python3 scripts/macos/probe-native-code-window-handler.py

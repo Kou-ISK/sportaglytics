@@ -125,6 +125,12 @@
       ],
       "CFBundleDocumentTypes": [
         {
+          "CFBundleTypeName": "Sportscode Code Window",
+          "CFBundleTypeRole": "Viewer",
+          "CFBundleTypeExtensions": ["CWcode2SC"],
+          "LSHandlerRank": "None"
+        },
+        {
           "CFBundleTypeName": "SporTagLytics Package",
           "CFBundleTypeRole": "Editor",
           "CFBundleTypeIconFile": "stpkg.icns",

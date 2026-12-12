@@ -13,4 +13,14 @@
 
 Hudl の公式資料では複数の Timeline と、映像への参照を持つ Playlist・映像同梱の Playlist が区別されている。[Hudl Sportscode リリースノート](https://www.hudl.com/releases/sportscode)・[Reference と Standalone の違い](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?language=en_US)
 
-Mac の Finder に表示されるアプリ一覧と、Finder のダブルクリックで開く操作は別途検証中です。
+## Mac の文書型と確認範囲
+
+許可を得て Mac 上にある .CWcode2SC ファイル25件の型メタデータを照合した。Spotlight の型は全件が動的識別子 dyn.ah62d4rv4ge80g75dr7wgnqxxqq で、代表1件の URL の contentType と拡張子からの型も一致した。その環境の既定は Hudl Sportscode 12.10.0。同アプリは CWcode2SC を拡張子で宣言し、役割は Editor、順位は Alternate で、該当する固定の型識別子を宣言していなかった。
+
+最初の試験では Viewer / None で既定は維持されたが、使い捨て Mac の候補一覧に掲載されなかった。Viewer / Alternate は候補に載った一方、未割当の既定がアプリに変わった。製品案は安全側の Viewer / None に戻し、両条件を満たすまで Finder のリリースを保留する。実測された動的識別子を固定値として埋め込まず、新しい型の所有権を登録しない。Apple は None を自動選択の対象外、ドロップの受入対象と説明している。Finder で選べることはこの文言だけでは確定できない。このため、OS の候補一覧、登録前後の既定、署名版への文書受渡しを別々に検査する。[Apple の型宣言と順位](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html)・[候補を返す NSWorkspace API](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications(toopen:)-ualk)
+
+Finder の「このアプリケーションで開く」と、情報ウィンドウから利用者が既定を選ぶ操作は別の確認項目。署名候補での実際のメニュー選択と、使い捨てファイルだけに既定を指定したダブルクリックは手動検証待ち。[Apple の Finder での選択手順](https://support.apple.com/guide/mac-help/mh35597/mac)
+
+[None の候補・既定照合](https://github.com/Kou-ISK/sportaglytics/actions/runs/48793877150/job/150013773674)・[Alternate の候補・既定照合](https://github.com/Kou-ISK/sportaglytics/actions/runs/48794229055/job/150015024360)
+
+使い捨て Mac の合成 bplist でも拡張子と実ファイルから判定した型が一致した。Finder の実行、アクセシビリティ API と入力イベント配送の既存権限を確認できた。Viewer / None は未割当を維持し、OS の通常候補には現れなかった。[リモート Mac の実測](https://github.com/Kou-ISK/sportaglytics/actions/runs/48816157670/job/150092297753)
