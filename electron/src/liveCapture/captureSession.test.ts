@@ -13,6 +13,11 @@ import {
   isPackageCaptureActive,
 } from './captureRegistry';
 
+vi.mock('node:fs/promises', async (load) => {
+  const original = await load<typeof import('node:fs/promises')>();
+  return { ...original, statfs: vi.fn(original.statfs) };
+});
+
 vi.mock('../mediaReferences/packageLocationRegistry', () => ({
   registerPackageLocation: vi.fn().mockResolvedValue(undefined),
 }));
@@ -78,6 +83,46 @@ const setup = async (
   return session;
 };
 describe('capture durability and lifecycle', () => {
+  it('keeps publishing saved segments while a periodic disk check is pending', async () => {
+    const publish = vi.fn();
+    const capture = await setup(publish);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const stat = await fs.statfs(root);
+    const disk = vi.mocked(fs.statfs);
+    disk.mockClear();
+    disk.mockImplementationOnce(async () => {
+      await pending;
+      return stat;
+    });
+    try {
+      await vi.waitFor(() => expect(disk).toHaveBeenCalledOnce(), { timeout: 2000 });
+      processes[0].segments.push({ file: 'segment-000000.mp4', start: 0, end: 2 });
+      await vi.waitFor(() => expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({ availableEndSeconds: 2, phase: 'recording' }),
+      ), { timeout: 2000 });
+      expect(disk).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
+    await capture.stop();
+    expect(capture.snapshot.phase).toBe('completed');
+  });
+
+  it.each(['low', 'unavailable'])('stops recording on %s disk space during polling', async (condition) => {
+    const capture = await setup(vi.fn());
+    processes[0].segments.push({ file: 'segment-000000.mp4', start: 0, end: 2 });
+    if (condition === 'low') {
+      const stat = await fs.statfs(root);
+      vi.mocked(fs.statfs).mockResolvedValueOnce({ ...stat, bavail: 0 });
+    } else {
+      vi.mocked(fs.statfs).mockRejectedValueOnce(new Error('unavailable'));
+    }
+    await vi.waitFor(() => expect(capture.snapshot.phase).toBe('error'), { timeout: 3000 });
+    await capture.stop();
+    expect(isPackageCaptureActive(capture.packagePath)).toBe(false);
+  });
+
   it('preserves Timeline edits, excludes connection credentials, and finalizes independent clips', async () => {
     const capture = await setup(vi.fn());
     expect(isPackageCaptureActive(capture.packagePath)).toBe(true);
