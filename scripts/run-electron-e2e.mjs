@@ -35,6 +35,8 @@ for (const scenario of scenarios) {
   mark('START', scenario);
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
+  const observeGaps = reportPhases && scenario === 'capture-gaps';
+  if (observeGaps) args.push('--report-gap-phases');
   const observeAudio = reportPhases && scenario === 'new-package-audio-sync';
   const observeCapture = reportPhases && scenario === 'live-capture';
   if (observeCapture) args.push('--report-capture-phases');
@@ -43,11 +45,16 @@ for (const scenario of scenarios) {
     process.execPath,
     [`scripts/e2e-${script}.mjs`, ...args],
     {
-      stdio: observeAudio || observeCapture ? ['inherit', 'inherit', 'inherit', 'pipe'] : 'inherit',
+      stdio: observeAudio || observeCapture || observeGaps ? ['inherit', 'inherit', 'inherit', 'pipe'] : 'inherit',
       env: process.env,
     },
   );
   if (result.error || result.status !== 0) {
+    if (observeGaps) {
+      const phase = String(result.output?.[3] ?? '').split(/\r?\n/).reverse().find(line =>
+        /^START gap-(natural|drift|short-audio|explicit-gap) (open|initial-seek|paused-gap|play|drift|resume|end|bounds|loop|close)$/.test(line));
+      if (phase) writeSync(3, `LAST ${phaseLabel} ${phase.slice(6)}\n`);
+    }
     const audioPhase = observeAudio && lastAudioCheckpoint(result.output?.[3]);
     if (audioPhase) writeSync(3, `LAST ${phaseLabel} audio-${audioPhase}\n`);
     if (audioPhase === 'correction-write') {
