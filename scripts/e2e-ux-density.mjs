@@ -455,9 +455,30 @@ try {
       typingStable:
         JSON.stringify(beforeTyping) === JSON.stringify(afterTyping),
     });
+    // The renderer is destroyed by the click itself. Deliver the trusted
+    // mouse events from Main so the acknowledgement survives that renderer.
+    await find.bringToFront();
+    await find.waitForFunction(() => document.hasFocus());
+    const close = find.getByRole('button', { name: '場面検索を閉じる' });
+    await close.click({ trial: true });
+    const point = await close.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      const x = Math.floor(rect.x + rect.width / 2);
+      const y = Math.floor(rect.y + rect.height / 2);
+      if (!button.contains(button.ownerDocument.elementFromPoint(x, y)))
+        throw Error('Find close button is obscured');
+      return { x, y };
+    });
+    const nativeFind = await app.browserWindow(find);
     await Promise.all([
-      find.waitForEvent('close'),
-      find.getByRole('button', { name: '場面検索を閉じる' }).click(),
+      find.waitForEvent('close', { timeout: 15000 }),
+      nativeFind.evaluate((win, coords) => {
+        if (!win.isFocused()) throw Error('Find lost focus before close');
+        for (const type of ['mouseDown', 'mouseUp'])
+          win.webContents.sendInputEvent({
+            ...coords, type, button: 'left', clickCount: 1,
+          });
+      }, point),
     ]);
     await settle(timeline);
     assert.deepEqual(
