@@ -48,12 +48,14 @@ jobs:
           node scripts/e2e-export-text-geometry.mjs
       - name: Verify timeline review at compact native window sizes
         run: node scripts/e2e-ux-review.mjs
+      - name: Verify Find close and Timeline bounds at each review size
+        run: node scripts/e2e-ux-density.mjs
       - name: Verify reusable Code Window reports and source evidence
         run: node scripts/e2e-code-window-report.mjs
       - name: Verify selected-label removal by Mac Shift+Option click and cold reopen
         run: node scripts/e2e-label-mode-removal.mjs
       - name: Verify native close and quit persistence
-        run: node scripts/e2e-timeline-close.mjs
+        run: node scripts/e2e-timeline-close.mjs --report-close-phases 3>&1
       - name: Verify event detection, cold reopen and provenance
         timeout-minutes: 4
         run: node scripts/e2e-event-detection.mjs

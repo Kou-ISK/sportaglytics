@@ -35,6 +35,8 @@ for (const scenario of scenarios) {
   mark('START', scenario);
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
+  const observeClose = reportPhases && scenario === 'timeline-close';
+  if (observeClose) args.push('--report-close-phases');
   const observeGaps = reportPhases && scenario === 'capture-gaps';
   if (observeGaps) args.push('--report-gap-phases');
   const observeAudio = reportPhases && scenario === 'new-package-audio-sync';
@@ -49,7 +51,7 @@ for (const scenario of scenarios) {
     [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
     {
       stdio: reportPhases
-        ? ['inherit', 'inherit', 'inherit', observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+        ? ['inherit', 'inherit', 'inherit', observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
         : 'inherit',
       env: process.env,
     },
@@ -58,6 +60,12 @@ for (const scenario of scenarios) {
     const line = String(result.output?.[4] ?? '');
     if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
       writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
+    if (observeClose) {
+      const stages = String(result.output?.[3] ?? '').split(/\r?\n/).filter(line =>
+        /^(START|TIMEOUT) close-(fixtures|launch|open|request|quit|reopen|queued|failure|multi|playlist|playlist-loaded|failure-cleanup)$/.test(line));
+      for (const stage of stages.slice(-3))
+        writeSync(3, 'LAST ' + phaseLabel + ' ' + stage + '\n');
+    }
     if (observeGaps) {
       const phase = String(result.output?.[3] ?? '').split(/\r?\n/).reverse().find(line =>
         /^START gap-(natural|drift|short-audio|explicit-gap) (open|initial-seek|paused-gap|play|drift|resume|end|bounds|loop|close)$/.test(line));

@@ -828,7 +828,7 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -844,6 +844,10 @@ test('source and signed suites publish only their own registered scenario result
         "if (process.env.FIXTURE_FAILURE === '1') throw Error('fixture-private-error');",
       ] : []),
       ...(script === 'package-reopen' ? ["writeSync(4, '42-private-output');"] : []),
+      ...(script === 'timeline-close' ? [
+        "if (!process.argv.includes('--report-close-phases')) process.exit(2);",
+        "writeSync(3, '\\nSTART close-open\\nSTART close-private\\nTIMEOUT close-quit\\n');",
+      ] : []),
       ...(script === 'live-capture' ? [
         "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19\\n');",
@@ -868,6 +872,7 @@ test('source and signed suites publish only their own registered scenario result
         `START ${label} ${name}`,
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
+        ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
         ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19'] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
           'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539'] : []),

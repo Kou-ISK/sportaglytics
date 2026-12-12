@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
-## [0.41.1]
+## [0.41.2]
+
+- 公開版 0.40.0 からの変更には、複数タイムラインの直接オープン、録画区間の即時通知、画面反映の遅れによる録画中の不要な補正シークの抑制を含みます。Find と終了時の検証を更新しました。
+
+## [0.41.1]（未配布）
 
 - 録画中に新しい映像区間が届くと次の定期更新を待たずに再生バッファへ通知します。公開 v0.40.0 からの更新には下記の複数タイムライン対応も含みます。
 

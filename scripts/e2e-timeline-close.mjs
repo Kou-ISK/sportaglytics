@@ -1,3 +1,4 @@
+import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -14,6 +15,20 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 
 // Only synthetic files and private profiles are used. The application's IPC
 // handlers, atomic writer, renderer persistence and native close events remain.
+// Only the synthetic release test process is watched. A stalled operation
+// fails the scenario before it can consume the entire suite's budget.
+let phase = 'fixtures';
+const watch = process.argv.includes('--report-close-phases');
+const mark = (value) => {
+  phase = value;
+  if (watch) writeSync(3, 'START close-' + phase + '\n');
+};
+mark(phase);
+if (watch) setTimeout(() => {
+  writeSync(3, 'TIMEOUT close-' + phase + '\n');
+  process.exit(1);
+}, 8 * 60_000).unref();
+
 const root = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-close-')),
 );
@@ -100,6 +115,7 @@ const processes = new WeakMap();
 const quitEvidence = new WeakMap();
 let profileSequence = 0;
 const launch = async () => {
+  mark('launch');
   app = await electron.launch({
     ...getElectronLaunchOptions(
       path.join(root, `profile-${++profileSequence}`),
@@ -117,6 +133,7 @@ const launch = async () => {
   return main;
 };
 const openPackage = async (fixture, existingMain) => {
+  mark('open');
   const before = new Set(app.windows());
   await app.evaluate(({ app: nativeApp }, folder) => {
     nativeApp.emit('open-file', { preventDefault() {} }, folder);
@@ -291,6 +308,7 @@ const requestClose = async ({
   acknowledgedAt = null,
   quit = false,
 }) => {
+  mark('request');
   const evidence = path.join(root, `close-${id}-${Date.now()}.json`);
   await app.evaluate(
     ({ app: nativeApp, BrowserWindow }, data) => {
@@ -380,6 +398,7 @@ const closeApplication = async () => {
       nativeApp.quit();
     }, 0);
   }, file);
+  mark('quit');
   await waitExited(current);
   app = null;
 };
@@ -411,6 +430,7 @@ const finishWindowClose = async (opened, fixture, expected) => {
   }
 };
 const verifyFreshProcess = async (fixture, expected) => {
+  mark('reopen');
   const main = await launch();
   const opened = await openPackage(fixture, main);
   const restored = await opened.timeline.evaluate(
@@ -490,6 +510,7 @@ try {
     });
   }
 
+  mark('queued');
   const queued = await makePackage('Queued undo');
   let main = await launch();
   let opened = await openPackage(queued, main);
@@ -574,6 +595,7 @@ try {
     freshProcess: true,
   });
 
+  mark('failure');
   const failed = await makePackage('Failed close');
   main = await launch();
   opened = await openPackage(failed, main);
@@ -600,6 +622,7 @@ try {
     freshProcess: true,
   });
 
+  mark('multi');
   const first = await makePackage('Quit first');
   const second = await makePackage('Quit second');
   main = await launch();
@@ -647,6 +670,7 @@ try {
     case: 'all-main-quit-failure-resume-and-success',
     freshProcess: true,
   });
+  mark('playlist');
   const playlistFirst = await makePackage('Playlist quit owner');
   const playlistSecond = await makePackage('Playlist quit other');
   main = await launch();
@@ -681,6 +705,7 @@ try {
       playlistPath,
     ),
   ]);
+  mark('playlist-loaded');
   await playlist.getByTestId('organizer-clip-synthetic-clip').waitFor();
   await owner.main.evaluate(
     (item) => window.electronAPI.playlist.deliverItemsToPlaylistWindow([item]),
@@ -779,6 +804,7 @@ try {
 } finally {
   if (app && processes.get(app)?.exitCode === null) {
     // Failure cleanup only; never used to satisfy a close/quit assertion.
+    mark('failure-cleanup');
     await app.close().catch(() => undefined);
   }
   await fs.rm(root, { recursive: true, force: true });
