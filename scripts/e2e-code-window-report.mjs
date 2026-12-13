@@ -127,23 +127,41 @@ async function stop() {
 // A review advances automatically, even while the other window is still
 // acknowledging the click. Observe the first scene before dispatching it.
 async function review(main, trigger, count, interval) {
-  const title = main.getByText('映像レビュー 1 / ' + count, { exact: true });
   const finish = button(main, 'レビューを終了');
   await expect(finish).toHaveCount(0);
-  await Promise.all([
-    (async () => {
-      await title.waitFor();
-      if (interval) {
-        await main.waitForFunction(([start, end]) =>
-          Array.from(document.querySelectorAll('video')).some(
-            (v) => !v.paused && v.currentTime >= start && v.currentTime < end,
-          ), interval);
+  // The first lineout lasts 500 ms. Sample visible frames in the renderer,
+  // independently of locator polling and the other window's click response.
+  await main.evaluate(({ expected, interval }) => {
+    const state = { seen: false, frame: 0 };
+    globalThis.reportObservation = state;
+    const sample = () => {
+      const visible = Array.from(document.querySelectorAll('[role="status"]'))
+        .some((node) => node.textContent.trim() === expected &&
+          node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          node.getBoundingClientRect().height > 0);
+      if (visible && (!interval || Array.from(document.querySelectorAll('video')).some(
+        (v) => !v.paused && v.currentTime >= interval[0] && v.currentTime < interval[1],
+      ))) {
+        state.seen = true;
+        return;
       }
-      await finish.click();
-      await expect(finish).toHaveCount(0);
-    })(),
-    trigger.click(),
-  ]);
+      state.frame = requestAnimationFrame(sample);
+    };
+    state.frame = requestAnimationFrame(sample);
+  }, { expected: '映像レビュー 1 / ' + count, interval });
+  try {
+    await Promise.all([
+      main.waitForFunction(() => globalThis.reportObservation.seen),
+      trigger.click(),
+    ]);
+    await finish.click();
+    await expect(finish).toHaveCount(0);
+  } finally {
+    await main.evaluate(() => {
+      cancelAnimationFrame(globalThis.reportObservation.frame);
+      delete globalThis.reportObservation;
+    });
+  }
 }
 
 async function reportWindow() {
@@ -221,7 +239,8 @@ try {
   await page.getByRole('combobox', { name: '成功条件（すべて）' }).click();
   await page.getByRole('option', { name: '位置 / 前方', exact: true }).click();
   await page.keyboard.press('Escape');
-  await review(main, button(page, '50%（5 / 10場面）'), 5);
+  await page.getByRole('listbox').waitFor({ state: 'detached' });
+  await review(main, button(page, '50%（5 / 10場面）'), 5, [2, 2.5]);
   await button(page, '保存').click();
   await expect
     .poll(

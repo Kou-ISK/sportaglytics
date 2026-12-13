@@ -83,7 +83,7 @@ for (const scenario of scenarios) {
       const lines = String(result.output[3]).trimEnd().split(/\r?\n/);
       const detail = lines.at(-1);
       if (lines.at(-2) === 'START capture-nonseek-waiting' &&
-          /^DETAIL capture-wait ready=[0-4] ahead_ms=(?:unknown|\d{1,5}) available_ms=(?:unknown|-?\d{1,5}) dispatch_ms=(?:unknown|-?\d{1,5})$/.test(detail))
+          /^DETAIL capture-wait ready=[0-4] ahead_ms=(?:unknown|\d{1,5}) available_ms=(?:unknown|-?\d{1,5}) dispatch_ms=(?:unknown|-?\d{1,5}) operation=(?:arm|start|hidden|stop|show|unknown) since_ms=(?:unknown|\d{1,5}) seek_start_age_ms=(?:unknown|\d{1,5}) seek_end_age_ms=(?:unknown|\d{1,5}) playing_after_ms=(?:unknown|\d{1,5}) sample_age_ms=(?:unknown|\d{1,5}) sample_ahead_ms=(?:unknown|\d{1,5})$/.test(detail))
         writeSync(3, detail + '\n');
     }
     mark('FAIL', scenario);

@@ -1,3 +1,4 @@
+import { captureWaitTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -388,6 +389,7 @@ try {
   await delay(750);
   await main.evaluate(() => {
     globalThis.initialCaptureVideo = document.querySelector('#video_0 video');
+    globalThis.captureOperations = [{ step: 'arm', at: performance.now() }];
     globalThis.initialCaptureTime = globalThis.initialCaptureVideo.currentTime;
     globalThis.initialCaptureSource = globalThis.initialCaptureVideo.currentSrc;
     const observation = new AbortController();
@@ -470,7 +472,13 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
+  // Mark command boundaries on the same renderer clock as event.timeStamp.
+  // The wait handler can run much later, including after the window reappears.
+  const operation = (step) => main.evaluate((name) => {
+    globalThis.captureOperations.push({ step: name, at: performance.now() });
+  }, step);
   checkpoint('record-start');
+  await operation('start');
   await code.bringToFront();
   await button.click();
   await button.locator('svg').waitFor();
@@ -490,14 +498,37 @@ try {
       .find((window) => window.webContents.getURL() === url)
       ?.hide();
   }, main.url());
+  await operation('hidden');
   const liveStart = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
+  const delayLocalFragment = process.argv.includes('--delay-local-fragment');
+  if (delayLocalFragment) {
+    // Isolated synthetic source run only. Hold delivery of one completed file,
+    // leaving recording, code input, the decoder and all acceptance checks intact.
+    await main.evaluate(() => {
+      const original = window.fetch;
+      let selected;
+      globalThis.fragmentReads = 0;
+      window.fetch = async (...args) => {
+        const url = String(args[0]);
+        const primary = globalThis.captureSnapshot?.inputs[0]?.id;
+        if (!selected && primary && url.includes('/media/' + encodeURIComponent(primary) + '/') && /^file:.*\/segment-\d{6}\.mp4$/.test(url)) selected = url;
+        if (url !== selected) return original(...args);
+        const attempt = ++globalThis.fragmentReads;
+        const response = await original(...args);
+        if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 5600));
+        return response;
+      };
+    });
+  }
   checkpoint('playback');
   await delay(25000);
   checkpoint('record-end');
+  await operation('stop');
   await code.keyboard.press('q');
   await button.locator('svg').waitFor({ state: 'detached' });
+  await operation('show');
   await app.evaluate(({ BrowserWindow }, url) => {
     BrowserWindow.getAllWindows()
       .find((window) => window.webContents.getURL() === url)
@@ -520,6 +551,7 @@ try {
         .querySelector('#video_0 video')
         ?.currentSrc?.startsWith('blob:'),
       sameSource: video.currentSrc === globalThis.initialCaptureSource,
+      operations: globalThis.captureOperations,
       transitions: globalThis.captureTransitions,
       emptied: globalThis.captureEmptied,
       waiting: globalThis.captureWaiting,
@@ -575,13 +607,19 @@ try {
     const dispatch = firstWait.handledMs - firstWait.eventMs;
     writeSync(3, 'DETAIL capture-wait ready=' + firstWait.readyState +
       ' ahead_ms=' + ms(ahead) + ' available_ms=' + ms(available) +
-      ' dispatch_ms=' + ms(dispatch / 1000) + '\n');
+      ' dispatch_ms=' + ms(dispatch / 1000) +
+      captureWaitTiming(firstWait, transitions, trace, playback.operations) + '\n');
   }
   assert.equal(
     playback.waits.filter((wait) => !wait.seeking).length,
     0,
     'buffered live playback must not starve at segment boundaries (clock corrections seek intentionally)',
   );
+  if (delayLocalFragment) {
+    assert.equal(await main.evaluate(() => globalThis.fragmentReads), 2,
+      'one delayed local segment is recovered with exactly one additional read');
+    console.log('Recovered one delayed local recording fragment before starvation');
+  }
   checkpoint('video-progress');
   assert.ok(
     playback.playedSeconds > 20,

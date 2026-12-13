@@ -47,3 +47,65 @@ it('A stops B only when A starts; stopping A preserves a restarted B', () => {
   expect(completed.mock.calls).toEqual([['B'], ['A']]);
   expect(result.current.active).toEqual(['B']);
 });
+
+it.each(['exclusive', 'deactivate'] as const)(
+  'stops %s by button identity at a shared time and never closes the same name in another window',
+  (type) => {
+    const completed = vi.fn();
+    let now = 1;
+    const { result, rerender } = renderHook(
+      ({ scope }) => {
+        const recordings = useActiveRecordings([]);
+        const { handleActionClick } = useActionButtonInteractions({
+          ...recordings,
+          canvasScope: scope,
+          activeMode: 'code',
+          effectiveLinks: [
+            { fromId: 'b', toId: 'a', from: 'B', to: 'A', type },
+          ],
+          getCurrentTime: () => now,
+          updateLabelSelections: vi.fn(),
+          setWarning: vi.fn(),
+          completeRecording: (name, _labels, end) => {
+            completed(name, end);
+            recordings.setActiveRecordings((previous) => {
+              const next = { ...previous };
+              delete next[name];
+              return next;
+            });
+          },
+          recentActionsRef: useRef<string[]>([]),
+          getButtonColorByName: () => undefined,
+        });
+        return {
+          active: recordings.activeRecordings,
+          press: (id: string, name: string) =>
+            handleActionClick(
+              '',
+              { action: name, types: [], results: [], groups: [] },
+              name,
+              undefined,
+              id,
+            ),
+        };
+      },
+      { initialProps: { scope: 'one' } },
+    );
+    act(() => result.current.press('a', 'A before rename'));
+    now = 2.125;
+    act(() => result.current.press('b', 'B'));
+    expect(completed.mock.calls).toEqual([['A before rename', now]]);
+    expect(result.current.active.B.startTime).toBe(now);
+    now = 4.625;
+    if (type === 'deactivate') act(() => result.current.press('b', 'B'));
+    act(() => result.current.press('a', 'A'));
+    expect(completed.mock.calls.at(-1)).toEqual([
+      'B',
+      type === 'exclusive' ? now : undefined,
+    ]);
+    rerender({ scope: 'two' });
+    act(() => result.current.press('b', 'B'));
+    expect(Object.keys(result.current.active)).toEqual(['A', 'B']);
+    expect(completed).toHaveBeenCalledTimes(2);
+  },
+);

@@ -17,7 +17,7 @@ export const exerciseMultiClipCoding = async (
   }
   assert.ok(panel, 'detached coding panel opens');
   await panel.getByRole('button', { name: 'コード', exact: true }).waitFor();
-  await panel.evaluate(() => {
+  const loadCodingLayout = (name) => {
     window.electronAPI.codingPanelWindow.sendCommand({
       type: 'layout-updated',
       layout: {
@@ -39,14 +39,40 @@ export const exerciseMultiClipCoding = async (
           {
             id: 'secondary',
             type: 'action',
-            name: 'Secondary',
+            name,
             x: 200,
             y: 20,
             width: 140,
             height: 60,
           },
+          {
+            id: 'side-a',
+            type: 'action',
+            name: 'Possession A',
+            x: 20,
+            y: 110,
+            width: 140,
+            height: 60,
+            hotkey: 'V',
+          },
+          {
+            id: 'side-b',
+            type: 'action',
+            name: 'Possession B',
+            x: 200,
+            y: 110,
+            width: 140,
+            height: 60,
+            hotkey: 'B',
+          },
         ],
         buttonLinks: [
+          {
+            id: 'switch-side',
+            fromButtonId: 'side-a',
+            toButtonId: 'side-b',
+            type: 'exclusive',
+          },
           {
             id: 'stop-secondary',
             fromButtonId: 'record',
@@ -60,7 +86,8 @@ export const exerciseMultiClipCoding = async (
       type: 'set-mode',
       mode: 'code',
     });
-  });
+  };
+  await panel.evaluate(loadCodingLayout, 'Secondary');
   const button = panel.locator('[data-code-window-button="record"]');
   await button.waitFor();
   const seek = async (time) => {
@@ -185,6 +212,83 @@ export const exerciseMultiClipCoding = async (
       'deactivate links fire only on source activation',
     );
     console.log('Detached Code Window deactivate link activation edge passed');
+
+    await seek(11.25);
+    await secondary.click();
+    await secondary.locator('svg').waitFor();
+    await panel.evaluate(loadCodingLayout, 'Renamed target');
+    await secondary.getByText('Renamed target', { exact: true }).waitFor();
+    await seek(11.75);
+    await toggle(false, true);
+    await seek(12.75);
+    await toggle(false, false);
+    let stopped;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { instances } = JSON.parse(await fs.readFile(timelinePath, 'utf8'));
+      stopped = instances.filter(
+        (item) => item.actionName === 'Secondary' && item.startTime === 11.25,
+      );
+      if (stopped.length) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(
+      stopped.map((item) => item.endTime),
+      [11.75],
+      'stop the renamed target once on its original row',
+    );
+    console.log(
+      'Directed stop preserved the original row and switch time after rename',
+    );
+
+    // An explicit local .stcw rule, never an inferred Hudl link type.
+    const sideA = panel.locator('[data-code-window-button="side-a"]');
+    const sideB = panel.locator('[data-code-window-button="side-b"]');
+    for (const [time, key, active] of [
+      [1.25, null, 'A'],
+      [3.5, 'b', 'B'],
+      [6.25, 'v', 'A'],
+      [8.5, null, 'none'],
+    ]) {
+      await seek(time);
+      await panel.bringToFront();
+      if (key) await panel.keyboard.press(key);
+      else await sideA.click();
+      for (const [side, control] of [
+        ['A', sideA],
+        ['B', sideB],
+      ])
+        await control.locator('svg').waitFor({
+          state: active === side ? 'visible' : 'detached',
+          timeout: 5000,
+        });
+    }
+    let possession;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const saved = JSON.parse(await fs.readFile(timelinePath, 'utf8'));
+      possession = saved.instances
+        .filter((item) =>
+          ['Possession A', 'Possession B'].includes(item.actionName),
+        )
+        .sort((a, b) => a.startTime - b.startTime);
+      if (possession.length >= 3) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(
+      possession.map(({ actionName, startTime, endTime }) => [
+        actionName,
+        startTime,
+        endTime,
+      ]),
+      [
+        ['Possession A', 1.25, 3.5],
+        ['Possession B', 3.5, 6.25],
+        ['Possession A', 6.25, 8.5],
+      ],
+    );
+    assert.equal(new Set(possession.map((item) => item.id)).size, 3);
+    console.log(
+      'Local exclusive possession: pointer, B, V, pointer saved three contiguous intervals',
+    );
   } finally {
     // Invoke from the owner so the closing panel cannot destroy the reply context.
     await main.evaluate(() =>

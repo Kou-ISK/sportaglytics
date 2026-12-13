@@ -1,3 +1,7 @@
+import json
+import subprocess
+import sys
+import tempfile
 import plistlib
 import runpy
 import unittest
@@ -38,6 +42,55 @@ def fixture(*, zipped=False, mutate=None, wrap=None, suffix=b''):
 
 
 class InspectorTest(unittest.TestCase):
+    def test_isolated_edge_uses_ids_not_names_and_never_infers_behavior(self):
+        probe = subject['inspect_synthetic_link']
+
+        def sample(origin=3, target=4, code=49, extra=lambda _: None):
+            def modify(o):
+                o[3]['m_identifier'] = uid(11)
+                o[4].pop('m_scriptData')
+                o[4]['m_identifier'] = uid(12)
+                o[5].update(m_fromButton=uid(origin), m_toButton=uid(target))
+                o[9] = code
+                o.extend(['A', 'B', 'L', dict(o[3], m_identifier=uid(13))])
+                o[1]['NS.objects'].append(uid(14))
+                extra(o)
+            return fixture(mutate=modify)
+
+        for origin, target, code, pair in [
+                (3, 4, 49, 'AB'), (4, 3, 50, 'BA'), (3, 4, 51, 'AB'), (14, 3, 52, 'LA')]:
+            self.assertEqual(probe(sample(origin, target, code), '12.3.0'), {
+                'mode': 'synthetic-inspection-only', 'declaredSaveVersion': '12.3.0',
+                'buttonCodes': {'A': 0, 'B': 2, 'L': 0}, 'from': pair[0], 'to': pair[1],
+                'linkCode': code, 'behaviorVerified': False})
+        for invalid in [fixture(), sample(3, 3), sample(3, 8), sample(code=-1),
+                        sample(extra=lambda o: o[4].update(m_scriptData=uid(8))),
+                        sample(extra=lambda o: o[2]['NS.objects'].append(uid(5))),
+                        sample(extra=lambda o: o.__setitem__(11, 'private'))]:
+            with self.assertRaises(Unsupported):
+                probe(invalid, '12.3.0')
+        with self.assertRaises(Unsupported):
+            probe(sample(), 'private')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(__file__).resolve().parents[1] / 'inspect-sportscode-window.py'
+            source = Path(tmp) / 'synthetic.CWcode2SC'
+            for data, status in [(sample(), 0), (fixture(), 1)]:
+                source.write_bytes(data)
+                output = subprocess.run([sys.executable, str(entry), str(source),
+                                         '--probe-single-link', '12.3.0'],
+                                        capture_output=True, text=True)
+                self.assertEqual(output.returncode, status)
+                self.assertEqual(source.read_bytes(), data)
+                self.assertNotIn('Same name', output.stdout + output.stderr)
+                self.assertNotIn('anchor', output.stdout + output.stderr)
+                self.assertNotIn(str(source), output.stdout + output.stderr)
+                if not status:
+                    self.assertEqual(json.loads(output.stdout), probe(data, '12.3.0'))
+                else:
+                    self.assertEqual(output.stdout, '')
+
+
     def test_uncompressed_and_compressed_keep_identity_and_source(self):
         result = inspect_window(fixture())
         self.assertEqual(result, inspect_window(fixture(zipped=True)))

@@ -13,10 +13,24 @@ export async function verifyScrumReport({
   instances,
 }) {
   const choose = async (field, values) => {
-    await analysis.getByRole('combobox', { name: field, exact: true }).click();
+    const select = analysis.getByRole('combobox', { name: field, exact: true });
+    await select.click();
+    // The popup is a portal. Its options can be in the DOM before the
+    // opening transition ends and remain there while the previous menu exits.
+    const menu = analysis.getByRole('listbox', { name: field, exact: true });
+    await menu.waitFor();
+    await menu.evaluate(async (list) => {
+      const paper = list.parentElement;
+      await Promise.all(
+        paper.getAnimations().map((animation) => animation.finished),
+      );
+    });
     for (const name of values)
-      await analysis.getByRole('option', { name, exact: true }).click();
+      await menu.getByRole('option', { name, exact: true }).click();
     if (values.length > 1) await analysis.keyboard.press('Escape');
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
+    await expect(analysis.locator('[role="listbox"]')).toHaveCount(0);
+    if (values.length === 1) await expect(select).toHaveText(values[0]);
   };
   const row = (number) => choose('集計する行', [`Red / Scrum ${number}`]);
   await row(1);
@@ -120,6 +134,9 @@ export async function verifyScrumReport({
       ),
     )
     .toEqual(sorted(expected.map((x) => [x.id, x.startTime, x.endTime])));
+  // Playlist Save leaves the playlist in front on macOS.
+  await (await app.browserWindow(analysis)).evaluate((win) => win.focus());
+  await analysis.waitForFunction(() => document.hasFocus());
   await row(2);
   await analysis.getByText('成功率 0%（0 / 4場面）', { exact: true }).waitFor();
   await expect(
