@@ -97,38 +97,41 @@ export const useTimelineEditActions = ({
     setEditingDraft(null);
   }, [editingDraft, onDelete]);
 
-  const handleSaveDialog = useCallback(() => {
-    if (!editingDraft) return;
+  const handleSaveDialog = useCallback(
+    (labels?: TimelineEditDraft['labels']) => {
+      if (!editingDraft) return;
 
-    const parsedStart = Number(editingDraft.startTime);
-    const parsedEnd = Number(editingDraft.endTime);
+      const parsedStart = Number(editingDraft.startTime);
+      const parsedEnd = Number(editingDraft.endTime);
 
-    const safeStart = Number.isFinite(parsedStart)
-      ? Math.max(0, parsedStart)
-      : editingDraft.originalStartTime;
-    const safeEndSource = Number.isFinite(parsedEnd)
-      ? parsedEnd
-      : editingDraft.originalEndTime;
-    const safeEnd = Math.max(safeStart, safeEndSource);
+      const safeStart = Number.isFinite(parsedStart)
+        ? Math.max(0, parsedStart)
+        : editingDraft.originalStartTime;
+      const safeEndSource = Number.isFinite(parsedEnd)
+        ? parsedEnd
+        : editingDraft.originalEndTime;
+      const safeEnd = Math.max(safeStart, safeEndSource);
 
-    if (onUpdateTimelineItem) {
-      onUpdateTimelineItem(editingDraft.id, {
-        memo: editingDraft.memo,
-        labels: editingDraft.labels,
-        startTime: safeStart,
-        endTime: safeEnd,
-      });
-    } else {
-      if (onUpdateMemo) {
-        onUpdateMemo(editingDraft.id, editingDraft.memo);
+      if (onUpdateTimelineItem) {
+        onUpdateTimelineItem(editingDraft.id, {
+          memo: editingDraft.memo,
+          labels: labels ?? editingDraft.labels,
+          startTime: safeStart,
+          endTime: safeEnd,
+        });
+      } else {
+        if (onUpdateMemo) {
+          onUpdateMemo(editingDraft.id, editingDraft.memo);
+        }
+        if (onUpdateTimeRange) {
+          onUpdateTimeRange(editingDraft.id, safeStart, safeEnd);
+        }
       }
-      if (onUpdateTimeRange) {
-        onUpdateTimeRange(editingDraft.id, safeStart, safeEnd);
-      }
-    }
 
-    setEditingDraft(null);
-  }, [editingDraft, onUpdateMemo, onUpdateTimeRange, onUpdateTimelineItem]);
+      setEditingDraft(null);
+    },
+    [editingDraft, onUpdateMemo, onUpdateTimeRange, onUpdateTimelineItem],
+  );
 
   const handleContextMenuJumpTo = useCallback(
     (itemId: string) => {
