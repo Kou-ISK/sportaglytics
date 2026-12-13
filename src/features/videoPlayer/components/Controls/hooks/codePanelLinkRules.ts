@@ -2,7 +2,7 @@ import type { EffectiveLink } from '../effectiveLinks';
 
 interface LinkEffects {
   activateTargets: string[];
-  exclusiveTargets: string[];
+  exclusiveTargets: { name: string; buttonId?: string }[];
   deactivateTargets: string[];
 }
 
@@ -70,7 +70,18 @@ export const resolveLinkEffects = (
     }
 
     if (link.type === 'exclusive') {
-      pushUnique(effects.exclusiveTargets, counterpart);
+      const buttonId = clickedId
+        ? isFromClicked
+          ? link.toId
+          : link.fromId
+        : undefined;
+      if (
+        !effects.exclusiveTargets.some(
+          (target) =>
+            target.name === counterpart && target.buttonId === buttonId,
+        )
+      )
+        effects.exclusiveTargets.push({ name: counterpart, buttonId });
       continue;
     }
 

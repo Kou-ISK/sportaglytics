@@ -134,10 +134,18 @@ export const useActionButtonInteractions = ({
         buttonId,
       );
 
-      effects.exclusiveTargets.forEach((targetName) => {
-        const targetKey = resolveRecordingKey(targetName);
+      effects.exclusiveTargets.forEach(({ name, buttonId: linkedId }) => {
+        // A renamed button still owns the recording it started. Never close
+        // another document's recording just because its row name matches.
+        const targetKey =
+          linkedId && canvasScope
+            ? findSourceRecordingKey(activeRecordingsRef.current, {
+                scope: canvasScope,
+                buttonId: linkedId,
+              })
+            : resolveRecordingKey(name);
         if (!targetKey) return;
-        completeRecording(targetKey);
+        completeRecording(targetKey, undefined, time);
       });
       effects.deactivateTargets.forEach((targetName) => {
         const targetKey = resolveRecordingKey(targetName);
