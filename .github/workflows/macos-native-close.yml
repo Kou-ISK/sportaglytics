@@ -50,6 +50,8 @@ jobs:
         run: node scripts/e2e-ux-review.mjs
       - name: Verify Find close and Timeline bounds at each review size
         run: node scripts/e2e-ux-density.mjs
+      - name: Verify Return and Space in two playlist windows
+        run: node scripts/e2e-inspector-return.mjs
       - name: Verify reusable Code Window reports and source evidence
         run: node scripts/e2e-code-window-report.mjs
       - name: Verify selected-label removal by Mac Shift+Option click and cold reopen

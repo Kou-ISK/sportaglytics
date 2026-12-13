@@ -80,3 +80,22 @@ it('adds a newline with Control+Enter and commits compact cells with Enter', () 
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(onCommit).toHaveBeenCalledWith('First\n', undefined);
 });
+
+it('returns Space to playback after Return, even with an unchanged note', () => {
+  const onCommit = vi.fn();
+  render(<PlaylistNoteEditor note="Before" onCommit={onCommit} />);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  for (const modifier of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { shiftKey: true },
+  ]) {
+    fireEvent.keyDown(input, { key: 'Enter', ...modifier });
+    expect(document.activeElement).toBe(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  }
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onCommit).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).not.toBe(input);
+});
