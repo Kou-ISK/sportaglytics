@@ -16,6 +16,7 @@ export class CaptureMediaBuffer {
   private time = 0;
   private complete = false;
   private loaded = new Map<string, { start: number; end: number }>();
+  private checkSlowRead?: () => void;
   private abort = new AbortController();
 
   constructor(
@@ -33,6 +34,7 @@ export class CaptureMediaBuffer {
     this.complete = complete;
     this.clips = clips;
     this.time = Math.max(0, time);
+    this.checkSlowRead?.();
     this.updatePending = true;
     this.pump();
   }
@@ -88,6 +90,53 @@ export class CaptureMediaBuffer {
       });
   };
 
+  private async readFragment(clip: PackageMediaClip): Promise<ArrayBuffer> {
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([cancel.signal, this.abort.signal]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise<ArrayBuffer>((resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Recorded fragment read timed out')),
+          IO_TIMEOUT_MS,
+        );
+        this.read(clip.source, signal).then(resolve, reject);
+        // Only absolute on-device paths from the recorder. Never issue an
+        // additional network request or repeat a read during paused review.
+        if (
+          this.complete ||
+          clip.sourceKind !== 'local' ||
+          !/^(?:\/(?![\\/])|[A-Za-z]:[\\/])/.test(clip.source)
+        )
+          return;
+        const startedAt = performance.now();
+        const initialTime = this.time;
+        this.checkSlowRead = () => {
+          const ahead = clip.timelineStartSeconds - this.time;
+          if (
+            this.complete ||
+            signal.aborted ||
+            this.time <= initialTime ||
+            ahead < 0 ||
+            ahead > 3 ||
+            performance.now() - startedAt < 1000
+          )
+            return;
+          // One pending local read can block every later append. Race one
+          // more read of the same immutable segment against the original.
+          this.checkSlowRead = undefined;
+          this.read(clip.source, signal).then(resolve, () => {
+            // A failed speculative read must not cancel the original.
+          });
+        };
+      });
+    } finally {
+      this.checkSlowRead = undefined;
+      clearTimeout(timer);
+      cancel.abort();
+    }
+  }
+
   private async fill(): Promise<void> {
     const time = this.time;
     // Seeking must use the whole saved timeline, not only the nearby buffer.
@@ -138,16 +187,7 @@ export class CaptureMediaBuffer {
     for (const clip of candidates) {
       if (this.disposed || Math.abs(this.time - time) > KEEP_AHEAD) return;
       if (this.loaded.has(clip.id)) continue;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const data = await Promise.race([
-        this.read(clip.source, this.abort.signal),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(new Error('Recorded fragment read timed out')),
-            IO_TIMEOUT_MS,
-          );
-        }),
-      ]).finally(() => clearTimeout(timer));
+      const data = await this.readFragment(clip);
       if (this.disposed) return;
       if (!this.buffer) {
         const mime = captureMp4MimeType(data);

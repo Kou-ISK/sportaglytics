@@ -279,3 +279,52 @@ it('never shrinks a live duration already extended by appended audio samples', a
   expect(error).not.toHaveBeenCalled();
   controller.dispose();
 });
+
+it.each([
+  ['live disk', false, '/media/next.mp4', true],
+  ['finished recording', true, '/media/next.mp4', false],
+  ['remote', false, 'https://example.invalid/next.mp4', false],
+  ['network share', false, '\\\\server\\media\\next.mp4', false],
+] as const)(
+  'bounds a delayed read at the live edge: %s',
+  async (_, complete, path, recover) => {
+    vi.useFakeTimers();
+    const { source, buffer } = setup();
+    const append = vi.spyOn(buffer, 'appendBuffer');
+    const error = vi.fn();
+    const input = [clips[0], { ...clips[1], source: path }];
+    Object.assign(source, { endOfStream: vi.fn() });
+    const read = vi.fn(
+      async (_path: string, _signal: AbortSignal) => new ArrayBuffer(8),
+    );
+    const controller = new CaptureMediaBuffer(source, read, error);
+    try {
+      controller.update(input.slice(0, 1), 0, complete);
+      await vi.advanceTimersByTimeAsync(0);
+      let release = () => {};
+      read.mockImplementationOnce(
+        () =>
+          new Promise<ArrayBuffer>((resolve) => {
+            release = () => resolve(new ArrayBuffer(8));
+          }),
+      );
+      controller.update(input, 0.25, complete);
+      await vi.advanceTimersByTimeAsync(1100);
+      controller.update(input, 1.35, complete);
+      controller.update(input, 1.4, complete);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read).toHaveBeenCalledTimes(recover ? 3 : 2);
+      if (recover) {
+        expect(read.mock.calls[1][1].aborted).toBe(true);
+        expect(buffer.end).toBe(4);
+      }
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(append).toHaveBeenCalledTimes(2);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      controller.dispose();
+      vi.useRealTimers();
+    }
+  },
+);

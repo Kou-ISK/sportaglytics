@@ -850,7 +850,7 @@ test('source and signed suites publish only their own registered scenario result
       ] : []),
       ...(script === 'live-capture' ? [
         "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
-        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200\\n');",
+        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200\\n');",
       ] : []),
       ...(script === 'new-package-audio-sync' ? [
         "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
@@ -873,7 +873,7 @@ test('source and signed suites publish only their own registered scenario result
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
-        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200'] : []),
+        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200'] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
           'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539'] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
@@ -1228,7 +1228,9 @@ test('non-seek wait context uses event timestamps and omits private fields', asy
   ], [
     { wallMs: 900, bufferedEnd: 7.25, videoTime: 5, inputs: ['private'] },
     { wallMs: 1150, bufferedEnd: 10, videoTime: 6 },
-  ]), ' seek_start_age_ms=300 seek_end_age_ms=150 playing_after_ms=10 sample_age_ms=200 sample_ahead_ms=2250');
+  ], [
+    { step: 'hidden', at: 1000 }, { step: 'stop', at: 1150 },
+  ]), ' operation=hidden since_ms=100 seek_start_age_ms=300 seek_end_age_ms=150 playing_after_ms=10 sample_age_ms=200 sample_ahead_ms=2250');
   assert.equal(captureWaitTiming(wait, [], []),
-    ' seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=unknown sample_age_ms=unknown sample_ahead_ms=unknown');
+    ' operation=unknown since_ms=unknown seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=unknown sample_age_ms=unknown sample_ahead_ms=unknown');
 });
