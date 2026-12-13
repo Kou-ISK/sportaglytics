@@ -339,6 +339,16 @@ try {
       canvasWidth: 800,
       canvasHeight: 600,
       buttons: [
+        ...[
+          { id: "holder", type: "action", name: "Holder A" },
+          { id: "receiver", type: "action", name: "Receiver B" },
+          {
+            id: "transfer", type: "label", name: "TO", labelValue: "B",
+            labelTargetMode: "linked", hotkey: "J",
+          },
+        ].map((button, i) => ({
+          ...button, x: 225, y: 20 + i * 65, width: 170, height: 50,
+        })),
         {
           id: "synthetic-code",
           type: "action",
@@ -390,6 +400,8 @@ try {
         })),
       ],
       buttonLinks: [
+        { id: "finish-holder", fromButtonId: "transfer", toButtonId: "holder", type: "deactivate" },
+        { id: "begin-receiver", fromButtonId: "transfer", toButtonId: "receiver", type: "activate" },
         {
           id: "tag-and-stop",
           fromButtonId: "won",
@@ -708,6 +720,46 @@ try {
     await delay(50);
   }
   console.log("Code Window rename left the recording and prior tags intact");
+  // Explicit local label routes. No inferred archive type or code-to-label chain.
+  for (const [start, input] of [[1, "pointer"], [7, "key"], [13, "control"]]) {
+    await seekCodingPosition(start);
+    await pressCode("holder");
+    await seekCodingPosition(start + 2);
+    if (input === "pointer") await pressCode("transfer");
+    if (input === "key") {
+      await coding.bringToFront();
+      await coding.waitForFunction(() => document.hasFocus());
+      await coding.keyboard.press("J");
+    }
+    if (input === "control") {
+      // Manually switching the same two codes has no TO link.
+      await pressCode("holder");
+      await pressCode("receiver");
+    }
+    await coding.locator('[data-code-window-button="receiver"] svg').waitFor();
+    await seekCodingPosition(start + 4);
+    await pressCode("receiver");
+  }
+  const transfers = (items) => items.filter((item) =>
+    ["Holder A", "Receiver B"].includes(item.actionName),
+  ).sort((a, b) => a.startTime - b.startTime);
+  let persisted;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    persisted = transfers(JSON.parse(await fs.readFile(emptyPath, "utf8")).instances);
+    if (persisted.length >= 6) break;
+    await delay(50);
+  }
+  assert.equal(persisted.length, 6);
+  assert.equal(new Set(persisted.map((item) => item.id)).size, 6);
+  for (const [index, item] of persisted.entries()) {
+    const start = [1, 3, 7, 9, 13, 15][index];
+    assert.equal(item.actionName, index % 2 ? "Receiver B" : "Holder A");
+    assert.ok(Math.abs(item.startTime - start) < 0.1);
+    assert.ok(Math.abs(item.endTime - start - 2) < 0.1);
+    assert.deepEqual(item.labels ?? [], index === 0 || index === 2
+      ? [{ group: "TO", name: "B" }] : []);
+  }
+  assert.equal(await fs.readFile(timelinePath, "utf8"), savedFirstProject);
   const probe = path.join(root, "atomic.json");
   await fs.writeFile(probe, '{"sequence":-1}');
   const writes = main.evaluate(async (file) => {
@@ -761,6 +813,11 @@ try {
         api.sendCommand({ type: "request-sync" });
       }),
   );
+  const transferData = (items) => transfers(items).map((item) =>
+    [item.id, item.actionName, item.startTime, item.endTime, item.labels ?? []],
+  );
+  assert.deepEqual(transferData(loadedInstances), transferData(persisted));
+  console.log("Local TO before stop: pointer, J and manual control verified after cold reopen");
   assert.deepEqual(loadedInstances.map((item) => item.actionName).sort(), [
     "Coral Lineout",
     "Coral Lineout",
@@ -770,6 +827,8 @@ try {
     "Falcon Lineout",
     "Falcon One-click Scrum",
     "Falcon Possession",
+    "Holder A", "Holder A", "Holder A",
+    "Receiver B", "Receiver B", "Receiver B",
   ]);
   await capture(reopenedTimeline, "retry-empty-reopened");
   console.log(

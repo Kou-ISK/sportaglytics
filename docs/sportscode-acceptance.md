@@ -154,3 +154,11 @@ python3 scripts/inspect-sportscode-window.py synthetic.CWcode2SC --probe-single-
 ```
 
 出力の版は申告値。ボタンとリンクの数値・保存方向だけを原本と突き合わせる。順序と効果は別途実測し、作成版・最終保存版・再読込版とビルドを記録する。リンク数違い、欠けた参照、スクリプト本文あり、ID 重複などは失敗とする。未検証の数値は実行用マッピングに使わない。手順の検査は `python3 scripts/tests/inspect-sportscode-window.py`。合成の番号は任意のテスト値であり、Hudl の値を示さない。
+
+### 交代時に直前の場面へ付けるラベル
+
+[Hudl の Passing Matrix 解説（2016 年）](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) にある、停止前に直前の保持者へラベルを付ける結果を比較する。現行の純正アプリとの往復は未検証。
+
+`node scripts/e2e-package-safety.mjs` では、Sportaglytics の「リンク先だけ」に設定した TO / B ラベルに、Holder A の停止と Receiver B の開始を明示する。クリック、割当 J、両コードを手で停止・開始する対照の順に試す。切替時刻は3秒、9秒、15秒。最初の2組は A にだけ TO / B が1件あり、手動対照は両方0件。6区間の ID・開始・終了・ラベルを保存後に別プロセスで再検査する。
+
+これはローカル設定で同じ付与先を作る例。純正 B コードからラベルを連鎖起動する保存形式、任意の起動順、純正リンクの数値対応は検証外。
