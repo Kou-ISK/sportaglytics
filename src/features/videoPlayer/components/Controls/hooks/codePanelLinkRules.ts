@@ -1,9 +1,11 @@
 import type { EffectiveLink } from '../effectiveLinks';
 
+type StopTarget = { name: string; buttonId?: string };
+
 interface LinkEffects {
   activateTargets: string[];
-  exclusiveTargets: { name: string; buttonId?: string }[];
-  deactivateTargets: string[];
+  exclusiveTargets: StopTarget[];
+  deactivateTargets: StopTarget[];
 }
 
 const pushUnique = (items: string[], value: string): void => {
@@ -55,38 +57,32 @@ export const resolveLinkEffects = (
       clickedId && (link.fromId || link.toId)
         ? link.fromId === clickedId
         : isSameActionName(link.from, clickedName);
-    const counterpart =
-      clickedId && (link.fromId || link.toId)
-        ? link.fromId === clickedId
-          ? link.to
-          : link.from
-        : isSameActionName(link.from, clickedName)
-          ? link.to
-          : link.from;
-
     if (link.type === 'activate' && isFromClicked) {
       pushUnique(effects.activateTargets, link.to);
       continue;
     }
 
-    if (link.type === 'exclusive') {
-      const buttonId = clickedId
-        ? isFromClicked
-          ? link.toId
-          : link.fromId
-        : undefined;
-      if (
-        !effects.exclusiveTargets.some(
-          (target) =>
-            target.name === counterpart && target.buttonId === buttonId,
-        )
-      )
-        effects.exclusiveTargets.push({ name: counterpart, buttonId });
+    if (
+      link.type !== 'exclusive' &&
+      !(link.type === 'deactivate' && isFromClicked)
+    )
       continue;
-    }
-
-    if (link.type === 'deactivate' && isFromClicked) {
-      pushUnique(effects.deactivateTargets, link.to);
+    const targets =
+      link.type === 'exclusive'
+        ? effects.exclusiveTargets
+        : effects.deactivateTargets;
+    const name = isFromClicked ? link.to : link.from;
+    const buttonId = clickedId
+      ? isFromClicked
+        ? link.toId
+        : link.fromId
+      : undefined;
+    if (
+      !targets.some(
+        (target) => target.name === name && target.buttonId === buttonId,
+      )
+    ) {
+      targets.push({ name, buttonId });
     }
   }
 

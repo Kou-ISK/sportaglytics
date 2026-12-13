@@ -117,7 +117,7 @@ export const useLabelButtonInteractions = ({
       );
 
       const toDeactivate: string[] = [];
-      for (const targetName of effects.deactivateTargets) {
+      for (const { name: targetName } of effects.deactivateTargets) {
         const targetKey = resolveRecordingKey(targetName);
         if (!targetKey) continue;
         toDeactivate.push(targetKey);
