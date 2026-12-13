@@ -229,24 +229,55 @@ def compare_button(before, after, identifier):
     }
 
 
+def inspect_synthetic_link(data, build):
+    """Return only the saved direction and opaque codes of a controlled fixture."""
+    require(re.fullmatch(r'[0-9]{1,5}(?:[.][0-9]{1,5}){2,3}', build), 'use a numeric version')
+    window = inspect_window(data)
+    buttons = window['buttons']
+    require(not window['issues'] and len(buttons) == 3 and len(window['links']) == 1,
+            'expected three synthetic buttons and one valid link')
+    ids = {b['objectKey']: b.get('scriptIdentifier') for b in buttons}
+    require(set(ids.values()) == {'A', 'B', 'L'}, 'expected synthetic identifiers A, B, L')
+    require(not any(b.get('scriptSource') for b in buttons), 'use a fixture without scripts')
+    link = window['links'][0]
+    origin = ids[link['fromObjectKey']]
+    target = ids[link['toObjectKey']]
+    require(origin != target, 'self link is not a control')
+    codes = {ids[b['objectKey']]: b['kindCode'] for b in buttons}
+    require(all(type(n) is int and 0 <= n <= 65535
+                for n in [*codes.values(), link['kindCode']]), 'unrecognized numeric field')
+    return {'mode': 'synthetic-inspection-only', 'declaredSaveVersion': build,
+            'buttonCodes': codes, 'from': origin, 'to': target,
+            'linkCode': link['kindCode'], 'behaviorVerified': False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('window', type=Path)
     parser.add_argument('--compare-with', type=Path, help='second locally saved synthetic window')
     parser.add_argument('--button-id', help='unique source button identifier for a field-name-only comparison')
+    parser.add_argument('--probe-single-link', metavar='SAVE_VERSION',
+                        help='inspect one synthetic A/B/L edge, without emitting names or scripts')
     args = parser.parse_args()
+    if args.probe_single_link is not None and (args.compare_with or args.button_id):
+        parser.error('probe and comparison are separate operations')
     if bool(args.compare_with) != bool(args.button_id):
         parser.error('--compare-with and --button-id must be supplied together')
     try:
         with args.window.open('rb') as handle:
             data = handle.read(FILE_LIMIT + 1)
-        if args.compare_with:
+        if args.probe_single_link is not None:
+            result = inspect_synthetic_link(data, args.probe_single_link)
+        elif args.compare_with:
             with args.compare_with.open('rb') as handle:
                 result = compare_button(data, handle.read(FILE_LIMIT + 1), args.button_id)
         else:
             result = inspect_window(data)
     except (OSError, ValueError, RecursionError, OverflowError, plistlib.InvalidFileException,
             zlib.error) as exc:
+        if args.probe_single_link is not None:
+            print('Invalid or unsupported synthetic single-link fixture', file=sys.stderr)
+            return 1
         print(f'Could not inspect Code Window: {type(exc).__name__}: {exc}', file=sys.stderr)
         return 1
     # JSON escaping also keeps control characters in private script text inert.
