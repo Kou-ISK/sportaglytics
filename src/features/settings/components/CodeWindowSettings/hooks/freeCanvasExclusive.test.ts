@@ -1,0 +1,57 @@
+import { expect, it } from 'vitest';
+import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
+import { addLayoutLink } from './freeCanvasDragOperations';
+
+const layout: CodeWindowLayout = {
+  id: 'doc',
+  name: 'Local',
+  canvasWidth: 400,
+  canvasHeight: 80,
+  buttons: ['A', 'B', 'L', 'N'].map((id, i) => ({
+    id,
+    type: i === 3 ? 'native' : i === 2 ? 'label' : 'action',
+    name: 'same name',
+    x: i * 80,
+    y: 0,
+    width: 72,
+    height: 30,
+  })),
+};
+const link = (fromButtonId: string, toButtonId: string, doc = layout) =>
+  addLayoutLink({
+    layout: doc,
+    fromButtonId,
+    toButtonId,
+    linkType: 'exclusive',
+  });
+
+it.each([
+  ['L', 'A'],
+  ['A', 'L'],
+])('routes a new label-code pair by ID %s → %s', (from, to) => {
+  const next = link(from, to)!;
+  expect(next.buttons.map((b) => b.labelTargetMode)).toEqual([
+    undefined,
+    undefined,
+    'linked',
+    undefined,
+  ]);
+  expect(next.buttonLinks).toMatchObject([
+    { fromButtonId: from, toButtonId: to, type: 'exclusive' },
+  ]);
+  expect(layout.buttons[2].labelTargetMode).toBeUndefined();
+  expect(link(to, from, next)).toBeNull();
+});
+it('never promotes native edges, unrelated buttons or an existing legacy graph', () => {
+  expect(link('A', 'B')!.buttons).toBe(layout.buttons);
+  expect(link('L', 'N')).toBeNull();
+  expect(link('L', 'missing')).toBeNull();
+  expect(link('L', 'L')).toBeNull();
+  const legacy: CodeWindowLayout = {
+    ...layout,
+    buttonLinks: [
+      { id: 'prior', fromButtonId: 'L', toButtonId: 'A', type: 'activate' },
+    ],
+  };
+  expect(link('B', 'L', legacy)!.buttons).toBe(legacy.buttons);
+});

@@ -2,6 +2,26 @@
 
 対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
 
+## Code Window の互換契約
+
+互換の方向は **Sportscode → Sportaglytics**。利用者は対応する純正ファイルを変更せずに開く。再登録、ボタンの複製、プロジェクト名・チーム名による分岐を要求しない。同じ機能を .stcw で作成したときも、記録対象・順序・時刻・キーの意味は Sportscode を基準にする。Sportaglytics 独自機能は明示的に選べる追加機能とし、読み込み時に純正の指定を置き換えない。これは目標であり、現時点で全機能に合格していない。
+
+原本のバイト不変、端末内作業文書の再開、記録した Timeline の再読込を別々に検査する。拡張子の変更、純正バイナリへの書き戻し、他製品への逆変換は受入条件外。既存 .stcw は従来の形式で読み、開いただけで記録・書き換え・リンク再分類をしない。実ファイルは最終受入用とし、製品はファイル名や固有のボタン名を識別に使わない。
+
+### 保存値から操作結果への照合
+
+対象は Apple keyed archive を読める .CWcode2SC と、その読取情報を保持する .stcw。内部の snapshot v1 と nativeDraft の v1 は Hudl 製品版を示さない。既存 .stcw は形式版1〜5を識別し、純正由来の情報は別途検証する。作成版・最終保存版の不明な公開4標本の構造とハッシュは下表に記録した。12.3.0 の保存境界を全世代での読取保証に使わない。
+
+| 保存された指定 | 実行と検査 | 未達・旧データ |
+| --- | --- | --- |
+| m_codeButtons、m_codeButtonType、m_identifier、名前、フレーム | アーカイブ参照、スクリプト ID、表示名を分け、元の配置・文字・外観を保持する。実行するコード／ラベルは Code モード用に投影する | 未知のボタン種別は無効。フォントや重なりの全組合せは未照合 |
+| m_hotkey → m_keyEvent、m_showHotkey | [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode) と表示を分離。クリックと保存キーで同じボタンの最終区間・ラベルを比較。未割当にはキーを生成しない | 配列差・重複・IME・別窓は [記録キーの境界](native-recording-shortcuts.md) を参照。物理キーボード全種は未確認 |
+| m_hasCustomLeadTime、m_customLeadTime、m_hasLagTime、m_lagTime、m_lagTimeIsReactive | 明示された個別リードと正のラグを既存の自動終了処理に渡す。[再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) 有効時は終了前に再度押すと同じ区間を延長する。[旧マニュアル](https://static.hudl.com/craft/SportsCodeManual-2.pdf) は補助資料。4秒開始、リード1.25、ラグ1.5、5秒再押下で開始2.75、終了は無効5.5／有効6.5を合成回帰にする | 再押下位置からの再計時は本実装の検証値。現行 Hudl の端数丸め・同時刻境界は実測なし。継承値不明の自動終了・矛盾は無効 |
+| m_scriptData、script_code、m_primaryName、m_secondaryName | [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) と [RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) を含む対応文字列プログラムの全体が解決した後に記録名とグループを検証。空の初期値を明示的に補う合成入力を追加 | 未知命令、未解決・重複 ID、最終値が空の動作を実行しない。条件・任意のスクリプト実行は対象外 |
+| m_codeButtonLinks、m_fromButton、m_toButton、m_type、m_applyLabelBeforeDeactivations | [公式比較](https://www.hudl.com/products/sportscode/tiers) の排他を基準に、ローカルの A→B→A は切替時の区間、ラベルとコードの排他は指定コードだけへの付与を検査。最初の排他リンクを新規作成したラベルには対象限定を設定 | 純正の数値型は未同定。方向・順序フラグを保存し、関連ボタンを無効化。旧 .stcw のリンクは自動移行しない。ローカルの開始リンクでの区間複製は純正の独立起動と別。連鎖・停止順は未達 |
+
+新規合成データはリポジトリ内の生成器から作成。旧公開ファイルは同梱しない。単体の照合と、アプリの「開く」からの通し試験を別に記録する。後者は既存の `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys` に追加し、固定・延長・スクリプト指定の3ファイルを使う。純正アプリでの実測と同一とは扱わない。
+
 ## 作業フロー別の判定
 
 「対応済み」は記載した合成条件で最終結果を検査した範囲に限る。「部分対応」は入口・内容・保存のいずれかに制限がある。「未対応」は実行経路がないもの、「検証不可」は正規の比較環境や版付き実物が必要なもの。公開版の判定にはその版のリリース記録を使い、開発中の試験と区別する。[Hudl の現行機能比較](https://www.hudl.com/products/sportscode/tiers)は操作の分類に使う。保存形式の仕様や全契約での提供を示す資料ではない。

@@ -25,13 +25,13 @@ export function nativeRecordingTiming(
     !timing.customLeadEnabled ||
     !validSeconds(timing.customLeadSeconds) ||
     timing.lagEnabled === undefined ||
-    timing.lagReactive
+    (!timing.lagEnabled && timing.lagReactive)
   )
     return null;
   const leadTimeSeconds = timing.customLeadSeconds;
   if (!timing.lagEnabled) return { leadTimeSeconds };
   if (
-    timing.lagReactive !== false ||
+    typeof timing.lagReactive !== 'boolean' ||
     !validSeconds(timing.lagSeconds) ||
     timing.lagSeconds === 0
   )
@@ -40,16 +40,16 @@ export function nativeRecordingTiming(
     leadTimeSeconds,
     lagTimeSeconds: timing.lagSeconds,
     recordingMode: 'single-click',
-    extendOnRepeat: false,
+    extendOnRepeat: timing.lagReactive,
   };
 }
 
 /** Validate archived behaviour before allowing the normal code/label action. */
-export function nativeRecordingIssue(
+export function projectNativeRecordingButton(
   button: CodeWindowButton,
   linked: ReadonlySet<number>,
   hasUnreadableShortcut: boolean,
-): string | undefined {
+): CodeWindowButton | string {
   const origin = button.nativeOrigin;
   if (!origin) return '純正ボタンの種別を確認できません。';
   if (origin.shortcut) {
@@ -66,13 +66,25 @@ export function nativeRecordingIssue(
   if (origin.role === 'unsupported')
     return 'この純正ボタンの動作を特定できません。';
   if (linked.has(origin.ref)) return 'このボタンの純正リンク動作は未対応です。';
-  if (
-    origin.role === 'code' &&
-    nativeRecordingTiming(origin.sourceTiming) === null
-  )
-    return 'このボタンの純正録画時間設定は未対応です。';
-  if (!button.name.trim()) return '記録する名前が空です。';
-  if (origin.role === 'label' && !origin.secondaryName?.trim())
-    return 'ラベルグループが指定されていません。';
-  return undefined;
+  // Only archive fields determine recording semantics. Never inherit an
+  // optional local mode from a serialized working document.
+  if (origin.role === 'code') {
+    const timing = nativeRecordingTiming(origin.sourceTiming);
+    if (!timing) return 'このボタンの純正録画時間設定は未対応です。';
+    return {
+      ...button,
+      type: 'action',
+      recordingMode: timing.recordingMode,
+      extendOnRepeat: timing.extendOnRepeat,
+      leadTimeSeconds: timing.leadTimeSeconds,
+      lagTimeSeconds: timing.lagTimeSeconds,
+    };
+  }
+  return {
+    ...button,
+    type: 'label',
+    name: origin.secondaryName ?? '',
+    labelValue: button.name,
+    labelTargetMode: undefined,
+  };
 }

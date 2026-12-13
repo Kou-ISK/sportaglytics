@@ -1,0 +1,136 @@
+import {
+  getDueAutomaticRecordingEnd,
+  repeatAutomaticRecording,
+} from '../domain/automaticRecording';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, it } from 'vitest';
+import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
+import {
+  resolveScriptedLayout,
+  describeScriptBlock,
+} from '../domain/scriptedLayout';
+import { isCodeWindowFilePayload } from './codeWindowRuntimeFileGateway';
+
+function documentFor(name: string) {
+  const bytes = Buffer.from(
+    readFileSync(
+      resolve('electron/src/sportscodeWindow', name + '.synthetic.b64'),
+      'utf8',
+    ),
+    'base64',
+  );
+  const draft = makeNativeDraft(bytes, 'synthetic');
+  const copy = JSON.parse(JSON.stringify(draft));
+  if (!isCodeWindowFilePayload(copy))
+    throw new Error('invalid working document');
+  return copy.layout;
+}
+
+it.each([
+  ['reactive-recording', true],
+  ['timed-recording', false],
+] as const)(
+  'binds %s to the shared lead/lag engine, without changing the stored definition',
+  (filename, extendOnRepeat) => {
+    const layout = documentFor(filename);
+    const original = structuredClone(layout);
+    const code = layout.buttons.find(
+      (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+    )!;
+    expect(code.nativeOrigin?.sourceTiming?.lagReactive).toBe(extendOnRepeat);
+    expect(resolveScriptedLayout(layout).unavailable.has(code.id)).toBe(true);
+    const result = resolveScriptedLayout(layout, true);
+    expect(result.unavailable.has(code.id)).toBe(false);
+    expect(result.layout?.buttons.find((b) => b.id === code.id)).toMatchObject({
+      type: 'action',
+      recordingMode: 'single-click',
+      leadTimeSeconds: 1.25,
+      lagTimeSeconds: 1.5,
+      extendOnRepeat,
+    });
+    expect(layout).toEqual(original);
+  },
+);
+it('resolves names and groups by identifier before checking required text, and blocks partial results', () => {
+  const layout = documentFor('script-fields');
+  const target = layout.buttons.find((b) => b.scriptIdentifier === 'visitor')!;
+  target.name = 'North';
+  const code = layout.buttons.find(
+    (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+  )!;
+  const label = layout.buttons.find(
+    (b) => b.nativeOrigin?.shortcut?.keys === 'C',
+  )!;
+  expect(code.name).toBe('');
+  expect(label.nativeOrigin?.secondaryName).toBe('');
+  const result = resolveScriptedLayout(layout, true);
+  expect(result.layout?.buttons.find((b) => b.id === code.id)).toMatchObject({
+    type: 'action',
+    name: 'North Lineout',
+  });
+  expect(result.layout?.buttons.find((b) => b.id === label.id)).toMatchObject({
+    type: 'label',
+    name: 'Set Piece',
+    labelValue: 'North Throw',
+  });
+  label.scriptSource += '\nUNKNOWN';
+  const invalid = resolveScriptedLayout(layout, true);
+  expect(invalid.unavailable.has(label.id)).toBe(true);
+  expect(describeScriptBlock(invalid, label.id)).toContain('スクリプト');
+  label.scriptSource = undefined;
+  code.scriptSource = undefined;
+  const missing = resolveScriptedLayout(layout, true);
+  expect(describeScriptBlock(missing, label.id)).toContain('グループ');
+  expect(describeScriptBlock(missing, code.id)).toContain('空');
+});
+it('keeps both endpoints unavailable regardless of shortcut and timing, even for unrecognized edges', () => {
+  const layout = documentFor('reactive-recording');
+  const [a, b] = layout.buttons.filter((v) => v.nativeOrigin?.shortcut);
+  layout.nativeDraft!.links.push({
+    ref: 999,
+    from: a.nativeOrigin!.ref,
+    to: b.nativeOrigin!.ref,
+    kind: 987,
+    unresolved: false,
+  });
+  const blocked = resolveScriptedLayout(layout, true);
+  for (const { id } of [a, b]) {
+    expect(blocked.unavailable.has(id)).toBe(true);
+    expect(describeScriptBlock(blocked, id)).toContain('リンク');
+  }
+});
+
+it.each([
+  ['reactive-recording', 6.5],
+  ['timed-recording', 5.5],
+] as const)(
+  'uses the media clock for %s and never extends an already expired interval',
+  (file, end) => {
+    const raw = documentFor(file);
+    const runtime = resolveScriptedLayout(raw, true);
+    const code = runtime.layout!.buttons.find(
+      (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+    )!;
+    const session = {
+      teamName: '',
+      startTime: 4,
+      leadTimeSeconds: code.leadTimeSeconds!,
+      lagTimeSeconds: code.lagTimeSeconds!,
+      automatic: {
+        deadline: 4 + code.lagTimeSeconds!,
+        duration: code.lagTimeSeconds!,
+        extendOnRepeat: code.extendOnRepeat!,
+      },
+      activateTargets: [],
+      activateTargetColors: {},
+    };
+    const next = repeatAutomaticRecording(session, 5)!;
+    expect(next.startTime - next.leadTimeSeconds).toBe(2.75);
+    expect(getDueAutomaticRecordingEnd(next, end - 0.01)).toBeNull();
+    expect(getDueAutomaticRecordingEnd(next, end + 0.1)).toBe(end);
+    expect(repeatAutomaticRecording(next, end)).toBeNull();
+    expect(repeatAutomaticRecording(next, 3)).toBe(next);
+    expect(getDueAutomaticRecordingEnd(next, 5.2, 5.2)).toBe(5.2);
+  },
+);
