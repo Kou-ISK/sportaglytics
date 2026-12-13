@@ -18,6 +18,29 @@
 | Playlist → シーク・並替・スライド・動画 | 部分対応。下表の .stpl を検査。純正 .SCPlaylist 読込は未対応。 | 参照型・独立型と行名オーバーレイは下記の実物対照待ち。 |
 | 再生 → 6倍往復 → 解放 → 再開 | 部分対応。`e2e-held-reverse.mjs` と `e2e-low-rate-reverse.mjs` の合成映像で検査。 | 許諾と同一性を確かめた長尺実物で冷・温別に逆方向初画面と連続時の最大間隔を測る。 |
 
+### 公開仕様から再現できる操作
+
+ライセンスや純正文書の入手を待たず、次の合成入力を実アプリで検査する。
+2026 年 1 月 21 日付の Hudl Support と[製品比較表](https://www.hudl.com/products/sportscode/tiers)を期待動作の根拠とする。
+[現行の更新履歴](https://www.hudl.com/releases/sportscode)のリンク表示修正から保存値の意味は判断できない。
+以下の時刻、キー、名前はテスト用。保存値の復号や純正での再生結果まで確認できたことを意味しない。
+
+| 根拠と操作 | 合成入力と確認する結果 | 検査の境界 |
+| --- | --- | --- |
+| [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)と製品比較表のラベル先限定 | 9〜10秒に Recorded、9.5〜11秒に Secondary を記録。両方が動く間に通常ラベルをクリックし、Secondary だけを指定したラベルを J で押す。両方が記録を続け、保存された Phase/Open は両方、Result/Won は後者だけ。8〜9秒の同名コードは無変更。 | 明示したローカルのリンク。コード同士の排他 A→B→A と一方向停止の検査も維持。自動起動の連鎖順や純正の番号との対応は未確認。 |
+| [ボタンへのキー割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US) | 合成 Code Window を開き、C でコードを記録、Shift+C でラベル付与。別名保存・再起動後に対応を照合。 | 修飾単独は割当対象外。文字と物理キーの配列差や OS が奪う組合せは別検査。 |
+| [Passing Matrix の例](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)（2016 年の資料） | team-a の表示名を編集し、BUTTON NAME 参照と RENAME が作る名前を保存・再開。存在しない参照は診断。 | ローカルで扱える構文だけ。旧記事の条件分岐・状態判定を含む全文や実行順の互換を主張しない。 |
+| [映像ファイルの取り込み](https://support.hudl.com/s/article/import-a-video-file-sportscode?language=en_US) | 同じタイムラインに2アングルがある合成 .SCVideo を通常の「開く」から開く。両方の再生、ノート保存、フォルダ選択とドロップで再開、原本不変を照合。 | 複数アングルを同じタイムラインで使えることを確認。Hudl の新規作成時の移動・変換・並べ替えとは別の操作。 |
+
+リポジトリ直下で `pnpm e2e:prepare` 後、各行の順に実行する。
+
+```sh
+node scripts/e2e-multi-clip-playback.mjs
+node scripts/e2e-sportscode-window-editable.mjs
+node scripts/e2e-code-window-script-names.mjs
+node scripts/e2e-sportscode-native-import.mjs
+```
+
 ### 純正リンクの実行を許可するための比較
 
 [旧版マニュアルのリンク説明](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=50)は比較項目に限定する。現行の正規利用環境で版・ビルドを控え、A→B 起動、A→B 停止、A/B コード排他、L とコードのラベル先限定を各1辺の独立文書にする。逆向き、ラベル順序、連鎖、循環は別々に比較する。各々クリックとキーで開始・終了順、区間、付与先 ID と重複数を記録する。保存値との対応を確認するまで色や番号から推測しない。代替はリンクに依存しない手動の記録・ラベル操作。現行版の比較は検証不可。
