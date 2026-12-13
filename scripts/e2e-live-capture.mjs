@@ -1,3 +1,4 @@
+import { captureWaitTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -575,7 +576,8 @@ try {
     const dispatch = firstWait.handledMs - firstWait.eventMs;
     writeSync(3, 'DETAIL capture-wait ready=' + firstWait.readyState +
       ' ahead_ms=' + ms(ahead) + ' available_ms=' + ms(available) +
-      ' dispatch_ms=' + ms(dispatch / 1000) + '\n');
+      ' dispatch_ms=' + ms(dispatch / 1000) +
+      captureWaitTiming(firstWait, transitions, trace) + '\n');
   }
   assert.equal(
     playback.waits.filter((wait) => !wait.seeking).length,
