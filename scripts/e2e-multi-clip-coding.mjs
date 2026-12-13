@@ -24,8 +24,30 @@ export const exerciseMultiClipCoding = async (
         id: 'coding-clock',
         name: 'Coding clock',
         canvasWidth: 400,
-        canvasHeight: 200,
+        canvasHeight: 280,
         buttons: [
+          {
+            id: 'shared',
+            type: 'label',
+            name: 'Phase',
+            labelValue: 'Open',
+            x: 20,
+            y: 200,
+            width: 140,
+            height: 50,
+          },
+          {
+            id: 'restricted',
+            type: 'label',
+            name: 'Result',
+            labelValue: 'Won',
+            labelTargetMode: 'linked',
+            hotkey: 'J',
+            x: 200,
+            y: 200,
+            width: 140,
+            height: 50,
+          },
           {
             id: 'record',
             type: 'action',
@@ -67,6 +89,12 @@ export const exerciseMultiClipCoding = async (
           },
         ],
         buttonLinks: [
+          {
+            id: 'secondary-only',
+            fromButtonId: 'secondary',
+            toButtonId: 'restricted',
+            type: 'exclusive',
+          },
           {
             id: 'switch-side',
             fromButtonId: 'side-a',
@@ -185,6 +213,12 @@ export const exerciseMultiClipCoding = async (
     await seek(9.5);
     await secondary.click();
     await secondary.locator('svg').waitFor();
+    // Two codes active. Ordinary labels go to both, exclusive labels only
+    // to their designated code. Neither label should end a recording.
+    await panel.locator('[data-code-window-button="shared"]').click();
+    await panel.keyboard.press('j');
+    await button.locator('svg').waitFor({ state: 'visible', timeout: 3000 });
+    await secondary.locator('svg').waitFor({ state: 'visible', timeout: 3000 });
     await seek(10);
     await toggle(false, false);
     assert.equal(
@@ -238,6 +272,31 @@ export const exerciseMultiClipCoding = async (
     );
     console.log(
       'Directed stop preserved the original row and switch time after rename',
+    );
+
+    const savedCodes = JSON.parse(
+      await fs.readFile(timelinePath, 'utf8'),
+    ).instances;
+    const labelsAt = (row, start, end) => {
+      const matches = savedCodes.filter(
+        (item) =>
+          item.actionName === row &&
+          item.startTime === start &&
+          item.endTime === end,
+      );
+      assert.equal(matches.length, 1, row);
+      return (matches[0].labels ?? [])
+        .map(({ group, name }) => [group, name])
+        .sort();
+    };
+    assert.deepEqual(labelsAt('Recorded', 9, 10), [['Phase', 'Open']]);
+    assert.deepEqual(labelsAt('Secondary', 8, 9), []);
+    assert.deepEqual(labelsAt('Secondary', 9.5, 11), [
+      ['Phase', 'Open'],
+      ['Result', 'Won'],
+    ]);
+    console.log(
+      'Two active codes: shared label on both and exclusive label only on the designated interval',
     );
 
     // An explicit local .stcw rule, never an inferred Hudl link type.
