@@ -57,11 +57,25 @@
 
 | 資料・試験 | 作成版 | 最終保存版 | 読み込み版 | 原本から開く | 端末内で再開 | 純正へ返す |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Passing Matrix 公式記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の [legacy 候補](https://static.hudl.com/craft/Passing_Matrix.CWcode2SC) | 不明 | 不明 | 未実施 | 取得不可（HTTP 403）、ハッシュ未取得 | 未実施 | 未対応 |
+| [Passing Matrix 公式記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の [legacy サンプル](https://static.hudl.com/craft/Passing_Matrix.CWcode2SC) | 不明 | 不明 | 下記 CLI のみ | 構造を確認、画面未検証 | 未実施 | 未対応 |
+| [Hudl 公式記事の入力文書と出力文書3点](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite)（legacy） | 不明 | 不明 | 下記 CLI のみ | 構造を確認、画面未検証 | 未実施 | 未対応 |
 | Code Window の旧版作成文書の複製 | 12.3.0 未満の実測版を記入 | 元の版／12.3.0 での編集保存を分ける | Sportaglytics の版と比較用 Hudl の旧版・12.3.0 以降を各記入 | 実物未実施 | 実物未実施 | 未対応 |
 | Playlist の参照型／独立型 | 12.57.0 前後を分ける | 編集保存した実測版を記入 | 読み込んだ製品・版を各記入 | .SCPlaylist 未対応 | 未対応 | 未対応 |
 
 実測時は OS、製品のビルド、入口、期待した結果、実測値、キャンセル・失敗後の原本不変も添える。私物のファイル名・パス・ハッシュ・スクリプトは公開記録に含めない。公開サンプルを取得した場合だけ取得元とハッシュを記録し、旧資料だけで現行リンクの数値を解釈しない。
+
+### 旧公開サンプルの構造検査（2026-12-13）
+
+Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-window.py <ファイル>` を使用した。対象は公式記事から入手した Apple binary plist 4点。読み取り前後に `sha256sum` で同一性を照合した。表の数は順に `buttons` 件数、空でない `scriptSource` の件数、`links` 件数。全件で `issues` は空。本文と原本は同梱しない。
+
+| 公開ファイル | バイト | ボタン / スクリプト / リンク | SHA-256 |
+| --- | ---: | --- | --- |
+| [Passing_Matrix](https://static.hudl.com/craft/Passing_Matrix.CWcode2SC) | 8870 | 10 / 5 / 11 | `91d96f90f2a2906f1fd41c47e8760c7202e05070000d05b0fa811fa5a32f8178` |
+| [basicplaytype](https://static.hudl.com/craft/basicplaytype.CWcode2SC) | 17250 | 15 / 0 / 9 | `0758d9185d341b60722bc6f34a991eb9665f28a3e342388b1b0dcced3e89cb67` |
+| [Basic-Pick-and-Roll](https://static.hudl.com/craft/Basic-Pick-and-Roll.CWcode2SC) | 190014 | 5 / 1 / 0 | `9a9a90c095981214b9727b41ab56574058284a45044ce48958596df5018e4f90` |
+| [Synergy-Pick-and-Rolls](https://static.hudl.com/craft/Synergy-Pick-and-Rolls.CWcode2SC?v=1472850150) | 219269 | 45 / 40 / 0 | `57fb6b4b3ede9e9d8d03358028009ae78899eea3acfb73c080145d61c286c33b` |
+
+`fromObjectKey` と `toObjectKey` をボタンの `objectKey` で引き、保存された **起点ボタン種別・リンク種別・終点ボタン種別** の順に `kindCode` を数える。Passing_Matrix は (0, 1, 1) が8件、(0, 0, 0) が3件。basicplaytype は (1, 1, 1) が9件。旧記事の説明と複数辺の保存値だけでは現行版のリンク型・操作順・ラベルの適用先を確定できない。スクリプトの実行も検査外。公開ファイルが差し替わった場合は別の標本として扱う。
 
 ## 純正プレイリストの世代と素材の所在
 
