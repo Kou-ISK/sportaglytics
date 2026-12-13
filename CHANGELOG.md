@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 将来リリース向けの最新適格event model選定方針、公開candidate catalogとapp-to-model lockのhash検査、合成CI負例を追加。現在は空catalogで追加イベントモデルなし。取得・同梱・rollback例外は未実装で、公開済みv0.17.12の固定配布内容は変更しない。[方針と残る受入条件](docs/event-model-release-policy.md)。
 
+## [0.41.4]
+
+- Playlist のクリップ詳細でノートを Return で確定すると、クリックし直さずに Space で選択中のクリップを再生・停止できます。入力中の Space は空白のままです。改行には Shift+Return または Control+Return を使います。
+
 ## [0.41.3]
 
 - 対応する .SCVideo を開くと、複数のタイムラインを切り替えられます。編集内容と最後に選んだタイムラインを端末内に保存します。原本には書き戻しません。
