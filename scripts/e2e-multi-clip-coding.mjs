@@ -17,7 +17,7 @@ export const exerciseMultiClipCoding = async (
   }
   assert.ok(panel, 'detached coding panel opens');
   await panel.getByRole('button', { name: 'コード', exact: true }).waitFor();
-  await panel.evaluate(() => {
+  const loadCodingLayout = (name) => {
     window.electronAPI.codingPanelWindow.sendCommand({
       type: 'layout-updated',
       layout: {
@@ -39,7 +39,7 @@ export const exerciseMultiClipCoding = async (
           {
             id: 'secondary',
             type: 'action',
-            name: 'Secondary',
+            name,
             x: 200,
             y: 20,
             width: 140,
@@ -86,7 +86,8 @@ export const exerciseMultiClipCoding = async (
       type: 'set-mode',
       mode: 'code',
     });
-  });
+  };
+  await panel.evaluate(loadCodingLayout, 'Secondary');
   const button = panel.locator('[data-code-window-button="record"]');
   await button.waitFor();
   const seek = async (time) => {
@@ -211,6 +212,33 @@ export const exerciseMultiClipCoding = async (
       'deactivate links fire only on source activation',
     );
     console.log('Detached Code Window deactivate link activation edge passed');
+
+    await seek(11.25);
+    await secondary.click();
+    await secondary.locator('svg').waitFor();
+    await panel.evaluate(loadCodingLayout, 'Renamed target');
+    await secondary.getByText('Renamed target', { exact: true }).waitFor();
+    await seek(11.75);
+    await toggle(false, true);
+    await seek(12.75);
+    await toggle(false, false);
+    let stopped;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { instances } = JSON.parse(await fs.readFile(timelinePath, 'utf8'));
+      stopped = instances.filter(
+        (item) => item.actionName === 'Secondary' && item.startTime === 11.25,
+      );
+      if (stopped.length) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(
+      stopped.map((item) => item.endTime),
+      [11.75],
+      'stop the renamed target once on its original row',
+    );
+    console.log(
+      'Directed stop preserved the original row and switch time after rename',
+    );
 
     // An explicit local .stcw rule, never an inferred Hudl link type.
     const sideA = panel.locator('[data-code-window-button="side-a"]');
