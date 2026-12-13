@@ -37,7 +37,7 @@ export const PlaylistNoteEditorView = ({
     helperText={
       compact
         ? undefined
-        : '入力後に外側をクリックして確定。Escで取消。書き出し時に映像への表示を選べます。'
+        : 'Enterで確定、Shift+Enterで改行。Escで取消。書き出し時に映像への表示を選べます。'
     }
     sx={{
       '& textarea': { fontSize: 13 },
