@@ -545,3 +545,9 @@ Macは既存`release.yml`と同じ認証方式です。正規の本番実行権�
 builderの一時keychain unlock失敗では、既存の証明書パスワードと一時keychainのパスワードを取り違えないよう実行ログと固定builder版を確認します。electron-builder 26.16.1は[upstream #10172](https://github.com/electron-userland/electron-builder/pull/10172)の修正版です。secret値を露出させたり、署名を省略したりして回避しません。
 
 Macのelectron-builder publisherは`mac.publish: null`で明示的に無効化する。`--publish never`だけでは既存GH_TOKENから更新用`app-update.yml`が自動生成されるため、DMG出力そのもので署名前の同梱物検査を実行する。公開は検証後の既存`gh release create`工程だけで行い、同梱物の許可リストは緩めない。
+
+### 0.41.2 公開用録画の切り分け
+
+[RC.1](https://github.com/Kou-ISK/sportaglytics/actions/runs/49036506214/job/150832529865) と [公開用](https://github.com/Kou-ISK/sportaglytics/actions/runs/49043365347/job/150854783934) は同一コミット f641a4b5、同じ macOS 26 arm64 ランナーイメージ。再構築した arm64 DMG の SHA-256 はそれぞれ 4acc0eac…、303eb336…。公開用では署名前と同一入力の未署名対照が成功し、署名後は live-capture で非シーク待ちが1件あり未配布。検知処理時の先読みは2517ms、通知遅延は76ms。イベント生成時の先読み・操作の内訳は旧ログから復元できません。
+
+次の検査では同一画面の単調時計で観測開始（arm）、記録開始操作前（start）、映像窓を隠した後（hidden）、終了キー送信前（stop）、映像窓を戻す前（show）をマークします。最初の非シーク待ちの生成時点で最後に通過した区切りと、そこからの経過時間（since_ms）を出します。操作との前後関係だけを示し、因果を断定しません。時間を計測できない場合は unknown とします。
