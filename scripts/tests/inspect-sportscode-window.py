@@ -42,6 +42,41 @@ def fixture(*, zipped=False, mutate=None, wrap=None, suffix=b''):
 
 
 class InspectorTest(unittest.TestCase):
+    def test_link_structure_keeps_false_missing_and_direction_separate(self):
+        def modify(objects):
+            objects[3]['m_applyLabelBeforeDeactivations'] = False
+            objects[9] = 49
+            objects.append(dict(objects[5], m_fromButton=uid(4), m_toButton=uid(3)))
+            objects[2]['NS.objects'].append(uid(11))
+
+        data = fixture(zipped=True, mutate=modify)
+        result = subject['inspect_link_structure'](data)
+        self.assertFalse(result['behaviorVerified'])
+        self.assertEqual(result['links'], 2)
+        self.assertEqual(result['groups'], [
+            dict(fromKind=0, fromBefore=False, linkKind=49, toKind=2, toBefore=None,
+                 self=False, count=1),
+            dict(fromKind=2, fromBefore=None, linkKind=49, toKind=0, toBefore=False,
+                 self=False, count=1)])
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(__file__).resolve().parents[1] / 'inspect-sportscode-window.py'
+            source = Path(tmp) / 'private.CWcode2SC'
+            bad = fixture(mutate=lambda o: o[3].update(m_applyLabelBeforeDeactivations=1))
+            missing = fixture(mutate=lambda o: o[5].update(m_toButton=uid(7)))
+            for raw, status in [(data, 0), (bad, 1), (missing, 1)]:
+                source.write_bytes(raw)
+                out = subprocess.run([sys.executable, str(entry), str(source), '--link-structure'],
+                                     capture_output=True, text=True)
+                self.assertEqual(out.returncode, status)
+                self.assertEqual(source.read_bytes(), raw)
+                for private in (str(source), 'Same name', 'anchor', 'SHOW'):
+                    self.assertNotIn(private, out.stdout + out.stderr)
+                if status:
+                    self.assertEqual(out.stdout, '')
+                else:
+                    self.assertEqual(json.loads(out.stdout), result)
+
+
     def test_isolated_edge_uses_ids_not_names_and_never_infers_behavior(self):
         probe = subject['inspect_synthetic_link']
 

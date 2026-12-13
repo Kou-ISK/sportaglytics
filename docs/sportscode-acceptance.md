@@ -182,3 +182,9 @@ python3 scripts/inspect-sportscode-window.py synthetic.CWcode2SC --probe-single-
 `node scripts/e2e-package-safety.mjs` では、Sportaglytics の「リンク先だけ」に設定した TO / B ラベルに、Holder A の停止と Receiver B の開始を明示する。クリック、割当 J、両コードを手で停止・開始する対照の順に試す。切替時刻は3秒、9秒、15秒。最初の2組は A にだけ TO / B が1件あり、手動対照は両方0件。6区間の ID・開始・終了・ラベルを保存後に別プロセスで再検査する。
 
 これはローカル設定で同じ付与先を作る例。純正 B コードからラベルを連鎖起動する保存形式、任意の起動順、純正リンクの数値対応は検証外。
+
+### 純正リンクの方向とラベル順序を分けて観測する
+
+Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)と[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)の矢印は手動で操作するボタンから対象へ向く。[ラベルとコードの排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode)はラベルの対象を限定する。いずれもアーカイブの整数値を定義する資料ではない。
+
+許可済みのファイルがある端末で `python3 scripts/inspect-sportscode-window.py example.CWcode2SC --link-structure` を使う。両端の種類、両端それぞれの `m_applyLabelBeforeDeactivations`、保存方向、リンク数値、自己参照の有無ごとに集計する。未保存は null、明示的な無効は false。有効な順序フラグだけで起動や停止を推定しない。未解決の参照や不正な値があれば集計を返さない。氏名、キー、スクリプト、パス、ハッシュは集計に含めない。結果は構造上の観測に限定し、操作結果の確認とは分けて記録する。
