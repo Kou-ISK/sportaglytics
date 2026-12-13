@@ -1,3 +1,4 @@
+import { liveDecoderTime } from './liveDecoderTime';
 import { formatSource } from '../../../../shared/media/videoSource';
 import { prepareLocalAngleStart } from './prepareLocalAngleStart';
 import { useNativePackageClock } from './useNativePackageClock';
@@ -283,6 +284,7 @@ export const usePackagePlaybackClock = ({
     let firstFrameAt: number | undefined = performance.now();
     const startedAtRevision = seekRevision.current;
     let positionedRevision = startedAtRevision;
+    let lastLivePosition: number | undefined;
     const stopPreparing = bounds.current.livePlaybackEnd === undefined
       ? prepareLocalAngleStart(media.current.mediaAngles, media.current.syncData, clock.current,
           () => firstFrameAt !== undefined && startedAtRevision === seekRevision.current && !getNativePlayback())
@@ -340,6 +342,16 @@ export const usePackagePlaybackClock = ({
       if (primaryPosition !== undefined && Math.abs(primaryPosition - clock.current) <= 0.015)
         positionedRevision = seekRevision.current;
       const decoded = positionedRevision === seekRevision.current ? primaryPosition : undefined;
+      const liveSample =
+        bounds.current.livePlaybackEnd !== undefined && rate === 1 && !buffering
+          ? liveDecoderTime(media.current.mediaAngles[0], clock.current, elapsed, lastLivePosition)
+          : undefined;
+      if (liveSample && Math.abs(liveSample.position - clock.current) <= 0.015)
+        positionedRevision = seekRevision.current;
+      lastLivePosition = liveSample?.position;
+      const liveProgress = positionedRevision === seekRevision.current
+        ? liveSample?.progress
+        : undefined;
       const progress =
         enteringHold &&
         previous !== undefined &&
@@ -352,7 +364,7 @@ export const usePackagePlaybackClock = ({
             )
           : buffering || waitingForStart
             ? 0
-            : decoded !== undefined ? Math.max(0, decoded - clock.current) : Math.max(elapsed, startupProgress ?? 0);
+            : decoded !== undefined ? Math.max(0, decoded - clock.current) : Math.max(liveProgress ?? elapsed, startupProgress ?? 0);
       if ((previous !== undefined && !buffering) || progress > 0) {
         const { livePlaybackEnd, timelineEnd, durationsKnown } = bounds.current;
         const next = Math.min(86400, clock.current + progress);
