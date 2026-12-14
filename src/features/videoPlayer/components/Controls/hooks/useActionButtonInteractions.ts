@@ -15,6 +15,7 @@ interface UseActionButtonInteractionsParams {
   canvasScope?: string;
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   effectiveLinks: EffectiveLink[];
+  isImportedButton?: (id: string) => boolean;
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
   getCurrentTime: () => number | null;
@@ -44,6 +45,7 @@ export const useActionButtonInteractions = ({
   canvasScope,
   activeRecordingsRef,
   effectiveLinks,
+  isImportedButton,
   isSameActionName,
   resolveRecordingKey,
   getCurrentTime,
@@ -65,7 +67,7 @@ export const useActionButtonInteractions = ({
     lagTimeSeconds?: number,
     recordingMode?: 'single-click',
     extendOnRepeat?: boolean,
-    explicitActivation?: true,
+    explicitActivation?: { time: number; isolated: boolean },
   ) => void;
 } => {
   const handleActionClick = useCallback(
@@ -79,7 +81,7 @@ export const useActionButtonInteractions = ({
       lagTimeSeconds?: number,
       recordingMode?: 'single-click',
       extendOnRepeat?: boolean,
-      explicitActivation?: true,
+      explicitActivation?: { time: number; isolated: boolean },
     ) => {
       if (activeMode === 'label') {
         return;
@@ -88,7 +90,7 @@ export const useActionButtonInteractions = ({
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
-      const time = getCurrentTime();
+      const time = explicitActivation?.time ?? getCurrentTime();
       if (time === null) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
@@ -121,8 +123,12 @@ export const useActionButtonInteractions = ({
         return;
       }
 
+      // A local settings link matched by display name cannot supply missing
+      // archive behavior. Isolated edges also never infer a chain order.
+      const isolated = explicitActivation?.isolated ||
+        (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
-        effectiveLinks,
+        isolated ? [] : effectiveLinks,
         clickedButtonName,
         isSameActionName,
         buttonId,
@@ -202,6 +208,7 @@ export const useActionButtonInteractions = ({
       getButtonColorByName,
       getCurrentTime,
       isSameActionName,
+      isImportedButton,
       recentActionsRef,
       resolveRecordingKey,
       setActiveRecordings,

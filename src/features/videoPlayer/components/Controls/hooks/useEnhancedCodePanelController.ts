@@ -310,6 +310,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    unavailable: scripted.unavailable,
     activeMode,
     activeActions,
     teamNames,

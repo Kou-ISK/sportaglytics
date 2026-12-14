@@ -19,6 +19,7 @@ import {
   type RecordedCodeInstance,
 } from './useActiveRecordings';
 import type { LabelSelectionsMap } from './useLabelSelections';
+import type { CompleteRecording } from './useRecordingCompletion';
 import { useLabelButtonInteractions } from './useLabelButtonInteractions';
 
 type UseCodePanelInteractionsParams = {
@@ -49,10 +50,8 @@ type UseCodePanelInteractionsParams = {
   ) => void;
   setPrimaryAction: React.Dispatch<React.SetStateAction<string | null>>;
   setWarning: (message: string | null) => void;
-  completeRecording: (
-    actionName: string,
-    labelsPatch?: Record<string, string>,
-  ) => void;
+  completeRecording: CompleteRecording;
+  unavailable?: ReadonlySet<string>;
   recentActionsRef: React.MutableRefObject<string[]>;
   activeRecordingsRef: React.MutableRefObject<
     Record<string, ActiveRecordingSession>
@@ -81,6 +80,7 @@ export const useCodePanelInteractions = ({
   setPrimaryAction,
   setWarning,
   completeRecording,
+  unavailable,
   recentActionsRef,
   activeRecordingsRef,
   setActiveLabelButtons,
@@ -113,7 +113,12 @@ export const useCodePanelInteractions = ({
     [onApplyLabels, selectedIds, setWarning],
   );
 
+  const isImportedButton = useCallback(
+    (id: string) => Boolean(customLayout?.buttons.find((button) => button.id === id)?.nativeOrigin),
+    [customLayout],
+  );
   const { handleActionClick } = useActionButtonInteractions({
+    isImportedButton,
     activeRecordingsRef,
     activeMode,
     canvasScope,
@@ -161,10 +166,31 @@ export const useCodePanelInteractions = ({
     [activeRecordingsRef, canvasScope],
   );
 
-  const startLinkedAction = useCallback(
-    (id: string) => {
-      const target = getActionButtonById(id);
-      if (!target) return;
+  // One already-resolved edge, never raw archive values, a script or a
+  // click on a guessed Action type. The caller owns source activation.
+  const handleRecordingLink = useCallback(
+    (
+      source: 'code' | 'action-toggle' | 'linked-label',
+      fromId: string,
+      toId: string,
+      effect: 'activate' | 'deactivate',
+    ): void => {
+      if (
+        activeMode !== 'code' || !canvasScope || !fromId || !toId ||
+        fromId === toId || unavailable?.has(fromId) || unavailable?.has(toId) ||
+        isImportedButton(fromId) || isImportedButton(toId)
+      ) return;
+      if (source === 'code' && getActiveRecordingKeyById(fromId) === undefined)
+        return;
+      const time = getCurrentTime();
+      if (time === null || !Number.isFinite(time)) return;
+      if (effect === 'deactivate') {
+        const key = getActiveRecordingKeyById(toId);
+        if (key !== undefined) completeRecording(key, undefined, time);
+        return;
+      }
+      const target = getActionButtonById(toId);
+      if (!target || getActiveRecordingKeyById(toId) !== undefined) return;
       const { button, name } = target;
       const teamName = classifyActionName(name, teamNames).team ?? '';
       handleActionClick(
@@ -177,10 +203,20 @@ export const useCodePanelInteractions = ({
         button.lagTimeSeconds,
         button.recordingMode,
         button.extendOnRepeat,
-        true,
+        { time, isolated: source !== 'linked-label' },
       );
     },
-    [getActionButtonById, handleActionClick, teamNames],
+    [
+      activeMode, canvasScope, unavailable, isImportedButton, getCurrentTime,
+      getActiveRecordingKeyById, completeRecording, getActionButtonById,
+      teamNames, handleActionClick,
+    ],
+  );
+
+  const startLinkedAction = useCallback(
+    (fromId: string, toId: string) =>
+      handleRecordingLink('linked-label', fromId, toId, 'activate'),
+    [handleRecordingLink],
   );
 
   const applyLastRecordedLabel = useCallback(
@@ -318,6 +354,7 @@ export const useCodePanelInteractions = ({
   );
 
   return {
+    handleRecordingLink,
     handleActionClick,
     handleLabelSelect,
     handleCustomButtonClick,
