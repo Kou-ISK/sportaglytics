@@ -229,6 +229,39 @@ def compare_button(before, after, identifier):
     }
 
 
+def inspect_link_structure(data):
+    """Aggregate opaque edge codes and independently stored endpoint flags only."""
+    top, objects = open_window_archive(data)
+    buttons = {}
+    for ref in collection(top.get('m_codeButtons'), objects, MAX_BUTTONS):
+        key = ref_id(ref, objects)
+        require(key not in buttons, 'duplicate button')
+        fields = obj(ref, objects, dict)
+        kind = fields.get('m_codeButtonType')
+        require(type(kind) is int and 0 <= kind <= 65535, 'invalid button kind')
+        flag = fields.get('m_applyLabelBeforeDeactivations')
+        require(flag is None or type(flag) is bool, 'invalid order flag')
+        buttons[key] = kind, flag
+
+    counts = {}
+    for ref in collection(top.get('m_codeButtonLinks'), objects, MAX_LINKS):
+        fields = obj(ref, objects, dict)
+        origin = ref_id(fields.get('m_fromButton'), objects)
+        target = ref_id(fields.get('m_toButton'), objects)
+        require(origin in buttons and target in buttons, 'unresolved endpoint')
+        kind = obj(fields.get('m_type'), objects, int)
+        require(0 <= kind <= 65535, 'invalid link kind')
+        edge = (buttons[origin], kind, buttons[target], origin == target)
+        counts[edge] = counts.get(edge, 0) + 1
+
+    return {'mode': 'link-structure-only', 'behaviorVerified': False,
+            'buttons': len(buttons), 'links': sum(counts.values()),
+            'groups': [{'fromKind': source[0], 'fromBefore': source[1],
+                        'linkKind': kind, 'toKind': target[0], 'toBefore': target[1],
+                        'self': same, 'count': count}
+                       for (source, kind, target, same), count in counts.items()]}
+
+
 def inspect_synthetic_link(data, build):
     """Return only the saved direction and opaque codes of a controlled fixture."""
     require(re.fullmatch(r'[0-9]{1,5}(?:[.][0-9]{1,5}){2,3}', build), 'use a numeric version')
@@ -258,7 +291,11 @@ def main():
     parser.add_argument('--button-id', help='unique source button identifier for a field-name-only comparison')
     parser.add_argument('--probe-single-link', metavar='SAVE_VERSION',
                         help='inspect one synthetic A/B/L edge, without emitting names or scripts')
+    parser.add_argument('--link-structure', action='store_true',
+                        help='count directed links by endpoint kinds and order flags only')
     args = parser.parse_args()
+    if args.link_structure and (args.probe_single_link is not None or args.compare_with or args.button_id):
+        parser.error('link structure is a separate operation')
     if args.probe_single_link is not None and (args.compare_with or args.button_id):
         parser.error('probe and comparison are separate operations')
     if bool(args.compare_with) != bool(args.button_id):
@@ -266,7 +303,9 @@ def main():
     try:
         with args.window.open('rb') as handle:
             data = handle.read(FILE_LIMIT + 1)
-        if args.probe_single_link is not None:
+        if args.link_structure:
+            result = inspect_link_structure(data)
+        elif args.probe_single_link is not None:
             result = inspect_synthetic_link(data, args.probe_single_link)
         elif args.compare_with:
             with args.compare_with.open('rb') as handle:
@@ -275,6 +314,9 @@ def main():
             result = inspect_window(data)
     except (OSError, ValueError, RecursionError, OverflowError, plistlib.InvalidFileException,
             zlib.error) as exc:
+        if args.link_structure:
+            print('Invalid or unsupported link structure', file=sys.stderr)
+            return 1
         if args.probe_single_link is not None:
             print('Invalid or unsupported synthetic single-link fixture', file=sys.stderr)
             return 1

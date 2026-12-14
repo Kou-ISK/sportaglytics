@@ -36,7 +36,11 @@ export const LiveCaptureTimelineView = ({
         size="small"
         variant={state.following ? 'contained' : 'outlined'}
         startIcon={<FiberManualRecordIcon fontSize="small" />}
-        onClick={onGoLive}
+        onClick={(event) => {
+          // Keep Space available for playback after a pointer click.
+          if (event.detail > 0) event.currentTarget.blur();
+          onGoLive();
+        }}
         disabled={state.availableEndSeconds <= 0}
         sx={{ whiteSpace: 'nowrap' }}
       >

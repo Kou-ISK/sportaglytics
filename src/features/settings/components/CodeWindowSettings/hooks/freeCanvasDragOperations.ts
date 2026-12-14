@@ -142,9 +142,34 @@ export const addLayoutLink = ({
     return null;
   }
 
+  const from = layout.buttons.find((button) => button.id === fromButtonId);
+  const to = layout.buttons.find((button) => button.id === toButtonId);
+  if (!from || !to || from === to) return null;
+  // Only the first mixed exclusive link opts the label into ID routing.
+  // Loading an old layout or adding to a pre-existing graph must never
+  // reinterpret another edge, including legacy start/stop behavior.
+  const label =
+    from.type === 'label' && to.type === 'action'
+      ? from
+      : to.type === 'label' && from.type === 'action'
+        ? to
+        : undefined;
+  const restrictLabel =
+    linkType === 'exclusive' &&
+    label &&
+    !layout.buttonLinks?.some(
+      (link) => link.fromButtonId === label.id || link.toButtonId === label.id,
+    );
   const newLink = createButtonLink(fromButtonId, toButtonId, linkType);
   return {
     ...layout,
+    buttons: restrictLabel
+      ? layout.buttons.map((button) =>
+          button === label
+            ? { ...button, labelTargetMode: 'linked' as const }
+            : button,
+        )
+      : layout.buttons,
     buttonLinks: [...(layout.buttonLinks || []), newLink],
   };
 };

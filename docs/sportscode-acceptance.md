@@ -2,6 +2,45 @@
 
 対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
 
+## Code Window の互換契約
+
+互換の方向は **Sportscode → Sportaglytics**。利用者は対応する純正ファイルを変更せずに開く。再登録、ボタンの複製、プロジェクト名・チーム名による分岐を要求しない。同じ機能を .stcw で作成したときも、記録対象・順序・時刻・キーの意味は Sportscode を基準にする。Sportaglytics 独自機能は明示的に選べる追加機能とし、読み込み時に純正の指定を置き換えない。これは目標であり、現時点で全機能に合格していない。
+
+原本のバイト不変、端末内作業文書の再開、記録した Timeline の再読込を別々に検査する。拡張子の変更、純正バイナリへの書き戻し、他製品への逆変換は受入条件外。既存 .stcw は従来の形式で読み、開いただけで記録・書き換え・リンク再分類をしない。実ファイルは最終受入用とし、製品はファイル名や固有のボタン名を識別に使わない。
+
+### 保存値から操作結果への照合
+
+対象は Apple keyed archive を読める .CWcode2SC と、その読取情報を保持する .stcw。内部の snapshot v1 と nativeDraft の v1 は Hudl 製品版を示さない。既存 .stcw は形式版1〜5を識別し、純正由来の情報は別途検証する。作成版・最終保存版の不明な公開4標本の構造とハッシュは下表に記録した。12.3.0 の保存境界を全世代での読取保証に使わない。
+
+| 保存された指定 | 実行と検査 | 未達・旧データ |
+| --- | --- | --- |
+| m_codeButtons、m_codeButtonType、m_identifier、名前、フレーム | アーカイブ参照、スクリプト ID、表示名を分け、元の配置・文字・外観を保持する。実行するコード／ラベルは Code モード用に投影する | 未知のボタン種別は無効。フォントや重なりの全組合せは未照合 |
+| m_hotkey → m_keyEvent、m_showHotkey | [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode) と表示を分離。クリックと保存キーで同じボタンの最終区間・ラベルを比較。未割当にはキーを生成しない | 配列差・重複・IME・別窓は [記録キーの境界](native-recording-shortcuts.md) を参照。物理キーボード全種は未確認 |
+| m_hasCustomLeadTime、m_customLeadTime、m_hasLagTime、m_lagTime、m_lagTimeIsReactive | 明示された個別リードと正のラグを既存の自動終了処理に渡す。[再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) 有効時は終了前に再度押すと同じ区間を延長する。[旧マニュアル](https://static.hudl.com/craft/SportsCodeManual-2.pdf) は補助資料。4秒開始、リード1.25、ラグ1.5、5秒再押下で開始2.75、終了は無効5.5／有効6.5を合成回帰にする | 再押下位置からの再計時は本実装の検証値。現行 Hudl の端数丸め・同時刻境界は実測なし。継承値不明の自動終了・矛盾は無効 |
+| m_scriptData、script_code、m_primaryName、m_secondaryName | [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) と [RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) を含む対応文字列プログラムの全体が解決した後に記録名とグループを検証。空の初期値を明示的に補う合成入力を追加 | 未知命令、未解決・重複 ID、最終値が空の動作を実行しない。条件・任意のスクリプト実行は対象外 |
+| m_codeButtonLinks、m_fromButton、m_toButton、m_type、m_applyLabelBeforeDeactivations | [公式比較](https://www.hudl.com/products/sportscode/tiers) の排他を基準に、ローカルの A→B→A は切替時の区間、ラベルとコードの排他は指定コードだけへの付与を検査。最初の排他リンクを新規作成したラベルには対象限定を設定 | 純正の数値型は未同定。方向・順序フラグを保存し、関連ボタンを無効化。旧 .stcw のリンクは自動移行しない。ローカルの開始リンクでの区間複製は純正の独立起動と別。連鎖・停止順は未達 |
+
+新規合成データはリポジトリ内の生成器から作成。旧公開ファイルは同梱しない。単体の照合と、アプリの「開く」からの通し試験を別に記録する。後者は既存の `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys` に追加し、固定・延長・スクリプト指定の3ファイルを使う。純正アプリでの実測と同一とは扱わない。
+
+### 同じ Code Window を録画中と録画済み映像に使う
+
+[Hudl のモード説明](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US)では Code は再生ヘッドの位置への記録、Capture は収録中のリアルタイム記録。ファイル名による切替はしない。Sportaglytics ではコードモードでパッケージの時刻を使う。録画中と停止処理中の一時的な映像末尾でラグを切り詰めず、確定した尺でのみ終了を制限する。
+
+- `node scripts/e2e-live-capture.mjs --native-recording-fields` は合成カメラとネットワークの収録中、続いて同一試合の保存・プロセス再起動後に同一の `reactive-recording.synthetic.b64` 由来の .CWcode2SC をファイルメニューから開く。各回、位置 T でクリック、T+1 で C、T+2 で Shift+C、Space で再生・停止。T は順に10秒、16秒。区間 [T−1.25, T+2.5] が1件だけ増え、スクリプト由来の名称・グループ・ラベル、既存区間の ID と内容、原本バイトを照合する。
+- 収録中の対照は位置を固定するため追いかけ再生でタグ付けし、収録自体が進行し続けることを確認する。既存のライブ位置の連続再生検査と別に扱う。純正ボタンを実時間のライブ位置で操作する対照、実カメラ、実 Hudl での比較は未確認。録画済み単一映像の `--expanded-keys` でも同じ区間判定を使う。
+
+### タイマーの起動と停止の受入例
+
+[Hudl のタイマー手順](https://support.hudl.com/s/article/run-timer-count-instances)を参照する。次の番号は例のボタン名で保存形式の数値ではない。各ケースを個別の初期状態で、クリックとファイル内の割当キーからそれぞれ試す。例の時刻は合成パッケージの秒数。前後の余白はゼロとする。
+
+| 操作 | 対象 Code #2 の確認 | 対照 |
+| --- | --- | --- |
+| Code #1 → Code #2 の起動 | 4秒で Code #1 を開始。Code #2 は4秒から記録中となり、7秒で直接終了すると [4, 7] が1件 | 起動リンクなしでは開始しない |
+| Action Toggle #1 → Code #2 の起動 | 4秒で Toggle #1 を操作。Code #2 を7秒で直接終了し [4, 7] を確認 | 起動元をコードとして別に記録しない |
+| Action Toggle #2 → Code #2 の停止 | 4秒で Code #2 を直接開始し、7秒で別ボタン Toggle #2 を操作。対象だけが7秒に終了 | 停止リンクなしでは終了しない |
+
+全ケースで既存の同名別 ID の記録 [1, 2] を保持し、対象 ID・時刻・件数を保存再開後に照合する。文字列スクリプトによる改名を併用する場合は別の対照とし、同名への誤操作や二重起動を検出する。**未達**。純正の型番号・順序・トグルの保存表現は未同定で、リンクを含む純正入力の実行は許可しない。未同定の種別にキーと同名を持たせても、クリック・キー経由で別の記録を終了できないことをコントローラーの負例で検査する。
+
 ## 作業フロー別の判定
 
 「対応済み」は記載した合成条件で最終結果を検査した範囲に限る。「部分対応」は入口・内容・保存のいずれかに制限がある。「未対応」は実行経路がないもの、「検証不可」は正規の比較環境や版付き実物が必要なもの。公開版の判定にはその版のリリース記録を使い、開発中の試験と区別する。[Hudl の現行機能比較](https://www.hudl.com/products/sportscode/tiers)は操作の分類に使う。保存形式の仕様や全契約での提供を示す資料ではない。
@@ -162,3 +201,9 @@ python3 scripts/inspect-sportscode-window.py synthetic.CWcode2SC --probe-single-
 `node scripts/e2e-package-safety.mjs` では、Sportaglytics の「リンク先だけ」に設定した TO / B ラベルに、Holder A の停止と Receiver B の開始を明示する。クリック、割当 J、両コードを手で停止・開始する対照の順に試す。切替時刻は3秒、9秒、15秒。最初の2組は A にだけ TO / B が1件あり、手動対照は両方0件。6区間の ID・開始・終了・ラベルを保存後に別プロセスで再検査する。
 
 これはローカル設定で同じ付与先を作る例。純正 B コードからラベルを連鎖起動する保存形式、任意の起動順、純正リンクの数値対応は検証外。
+
+### 純正リンクの方向とラベル順序を分けて観測する
+
+Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)と[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)の矢印は手動で操作するボタンから対象へ向く。[ラベルとコードの排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode)はラベルの対象を限定する。いずれもアーカイブの整数値を定義する資料ではない。
+
+許可済みのファイルがある端末で `python3 scripts/inspect-sportscode-window.py example.CWcode2SC --link-structure` を使う。両端の種類、両端それぞれの `m_applyLabelBeforeDeactivations`、保存方向、リンク数値、自己参照の有無ごとに集計する。未保存は null、明示的な無効は false。有効な順序フラグだけで起動や停止を推定しない。未解決の参照や不正な値があれば集計を返さない。氏名、キー、スクリプト、パス、ハッシュは集計に含めない。結果は構造上の観測に限定し、操作結果の確認とは分けて記録する。

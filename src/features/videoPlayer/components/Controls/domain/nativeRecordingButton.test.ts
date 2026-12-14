@@ -30,8 +30,18 @@ describe('native code button timing', () => {
       }),
     ).toEqual({});
   });
+  it('restarts the explicit lag on a second activation only for an enabled lag', () => {
+    expect(nativeRecordingTiming({ ...fixed, lagReactive: true })).toEqual({
+      leadTimeSeconds: 1.25,
+      lagTimeSeconds: 1.5,
+      recordingMode: 'single-click',
+      extendOnRepeat: true,
+    });
+  });
   it.each([
-    { lagReactive: true },
+    { lagReactive: true, lagEnabled: false },
+    { lagReactive: true, customLeadEnabled: false },
+    { lagReactive: true, lagSeconds: 0 },
     { lagReactive: undefined },
     { lagSeconds: undefined },
     { lagSeconds: 0 },
