@@ -340,6 +340,8 @@ Model outputは直接persisted `timeline.json` を書き換えません。Render
 
 ## テストとデバッグ
 
+純正リンクの保存方向を調べる場合は[公開図と保存された個別辺の再照合](sportscode-acceptance.md#公開図と保存された個別辺の再照合)を使う。外部標本や図はコミットしない。
+
 再生プレイヤーの生成・破棄は映像sourceと設定の変更に従います。複数クリップの経過時間通知でcallbackの参照が変わっても、読み込み中のplayerを再生成しません。通知先は最新callbackへ更新し、source変更・unmountでは従来どおり破棄します。`useVideoJsInitialization`の回帰テストと実映像での読み込み完了を確認してください。
 
 ```bash

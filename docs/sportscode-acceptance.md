@@ -145,6 +145,23 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 
 `fromObjectKey` と `toObjectKey` をボタンの `objectKey` で引き、保存された **起点ボタン種別・リンク種別・終点ボタン種別** の順に `kindCode` を数える。Passing_Matrix は (0, 1, 1) が8件、(0, 0, 0) が3件。basicplaytype は (1, 1, 1) が9件。旧記事の説明と複数辺の保存値だけでは現行版のリンク型・操作順・ラベルの適用先を確定できない。スクリプトの実行も検査外。公開ファイルが差し替わった場合は別の標本として扱う。
 
+### 公開図と保存された個別辺の再照合
+
+上表の4ファイルと [basicplaytype の図](https://static.hudl.com/craft/sportscode-building-blocks-image-1.jpg)、[Passing Matrix の図](https://static.hudl.com/craft/codewindow.png) をリポジトリ外の同じディレクトリに元のファイル名で保存し、`python3 scripts/check-hudl-public-edges.py /path/to/public-samples` を実行する。クエリはファイル名に含めない。6点の SHA-256 を固定し、図を目視転記した行・列と `m_frame.cg` の座標を照合する。画像認識やスクリプト実行はしない。出力は辺の UID、保存方向のボタン UID と座標、両端と辺の種類、図の線、終点の停止前適用。起点の同フラグは全辺 false。UID は標本内限定。
+
+| 図の対応 | 辺 UID（列順） | 保存されたボタン UID（from → to） | m_type | 終点の停止前適用 |
+| --- | --- | --- | --- | --- |
+| basicplaytype 左列・緑上向き | 395,398,399 | 186,209,232 → 2 | 1 | false |
+| 中列・緑上向き | 400,401,402 | 255,278,301 → 78 | 1 | false |
+| 右列・緑上向き | 403,404,405 | 324,347,370 → 53 | 1 | false |
+| Passing Matrix 中段から上段 TO・緑上向き | 313,314,315,318 | 2→166, 56→194, 83→222, 277→250 | 1 | true |
+| 中段から下段 FROM・緑下向き | 306,309,310,316 | 2,56,83,277 → 138 | 1 | false |
+| 中段の紫線・矢印なし | 311,312,317 | 2→56, 56→83, 83→277 | 0 | false |
+
+[プレー種別の記事](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) は方向ラベルから種別ラベルへの起動を説明する。9辺ともスクリプトなし。[パスの記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の上段4個は対応する中段の識別子を各1件参照する。下段中央の緑は保存名が PLAYER 3 でも y=124 の UID 138 で、[Inspector 図](https://static.hudl.com/craft/Inspector.png) と同様に4件の参照、状態による改名と START の件数条件を持つ。図の START と同名の灰色コード（y=164、UID 110）は接続されない。中段4個は個別リード10秒・ラグ5秒、再押下延長なし。TO と FROM の順序差をリンク数値だけで説明できない。
+
+緑17辺は保存方向と図の矢印が一致。紫3辺は端点だけ一致し、操作方向や排他効果の実測ではない。4標本とも内外の NSKeyedArchiver の `$version` は 100000、外側のクラスは共通で、不透明な16バイト値の意味は未確認。作成・最終保存した製品版を一意に判別できず、記事年、標本名、ハッシュ、配置、数値で製品のリンク実行を有効にしない。
+
 ## 純正プレイリストの世代と素材の所在
 
 Hudl は 12.57.0 で Sorter／Organizer の保存モデルを更新しました。12.57.0 以降で新規作成したプレイリストは、それ以前の Sportscode では開けません。また、参照型は元のタイムラインの映像にリンクし、独立型はパッケージに映像を含められます。参照型から独立型にする場合は別名で保存できます。[Hudl の 12.57.0／12.58.0 変更履歴](https://www.hudl.com/releases/sportscode)・[参照型から独立型への変換](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?language=en_US)

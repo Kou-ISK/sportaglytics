@@ -78,6 +78,8 @@ Playlist Sorterの操作と保存順は`pnpm run test:e2e:export-menu`に含み�
 
 ## 公開合成サンプルと限定負荷測定
 
+Hudl 公開標本の任意検査は `python3 scripts/check-hudl-public-edges.py /path/to/public-samples`。必要な6点と[辺ごとの判定](sportscode-acceptance.md#公開図と保存された個別辺の再照合)を確認する。純正アプリでの動作試験とは区別する。
+
 `pnpm run test:sample`はPython 3とlibx264付きFFmpeg/FFprobeを使い、配布ZIPの全hash・相対パス・MIT告知・20秒H.264の全フレーム復号、同じencoderでの連続生成一致、既存出力の上書き拒否を検査します。Ubuntu quality-checkでPythonとFFmpegを明示的に準備して実行します。通常のアプリはPythonを必要としません。
 
 `pnpm run test:e2e:sample`は公開ZIPを展開し、実Open UI、コピーによるタグ追加、時刻・ノート編集、実disk保存、別プロセス再開、選択した3秒のMP4を確認します。OS pickerの返答だけを模擬し、writer/exportは置き換えません。標準runnerとWindowsインストール後runnerの両方に登録し、対応CIではPython 3を用意します。保存完了後に終了するため、終了直前のflush/ack・失敗時終了取消の回帰を代替しません。[手順とLinux検証範囲](quickstart.md)。
