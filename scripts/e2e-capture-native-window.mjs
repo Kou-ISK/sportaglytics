@@ -43,9 +43,12 @@ export async function verifyCaptureNativeWindow({
 
   await timeline.evaluate(() => {
     globalThis.nativeClock = null;
-    window.electronAPI.timelineWindow.onClock((clock) => {
-      globalThis.nativeClock = clock;
-    });
+    // request-sync returns a snapshot even when the paused clock isn't ticking.
+    const update = ({ currentTime, isPlaying }) => {
+      globalThis.nativeClock = { currentTime, isPlaying };
+    };
+    window.electronAPI.timelineWindow.onSync(update);
+    window.electronAPI.timelineWindow.onClock(update);
     window.electronAPI.timelineWindow.sendCommand({ type: 'request-sync' });
   });
   const paused = () => timeline.evaluate(() => globalThis.nativeClock?.isPlaying === false);
