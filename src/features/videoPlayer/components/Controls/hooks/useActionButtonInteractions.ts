@@ -162,7 +162,9 @@ export const useActionButtonInteractions = ({
       setPrimaryAction(clickedButtonName);
 
       const targetColors: Record<string, string | undefined> = {};
-      effects.activateTargets.forEach((targetName) => {
+      // Existing Code → Code copies are persisted per row, not per button.
+      const activateTargets = [...new Set(effects.activateTargets.map(({ name }) => name))];
+      activateTargets.forEach((targetName) => {
         targetColors[targetName] = getButtonColorByName(targetName);
       });
 
@@ -184,7 +186,7 @@ export const useActionButtonInteractions = ({
                 }
               : undefined,
           color: buttonColor,
-          activateTargets: effects.activateTargets,
+          activateTargets,
           activateTargetColors: targetColors,
         },
       }));

@@ -35,6 +35,6 @@ describe('codePanelLinkRules', () => {
         isSameBaseActionName,
         'actual-team-button',
       ).activateTargets,
-    ).toEqual(['Team1 ポゼッション']);
+    ).toEqual([{ name: 'Team1 ポゼッション', buttonId: 'placeholder-button' }]);
   });
 });

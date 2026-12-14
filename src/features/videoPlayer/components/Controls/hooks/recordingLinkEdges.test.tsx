@@ -71,6 +71,10 @@ function scenario(
       now = time;
       act(() => result.current.handleCustomButtonClick(button));
     },
+    toggle: (time: number, sourceId: string) => {
+      now = time;
+      act(() => result.current.handleActionToggle(sourceId));
+    },
     edge: (
       time: number,
       source: 'code' | 'action-toggle',
@@ -83,6 +87,11 @@ function scenario(
     },
   };
 }
+
+const controls: EffectiveLink[] = [
+  { from: 'Control', fromId: 'control-1', to: 'Old name', toId: timer.id, type: 'activate' },
+  { from: 'Control', fromId: 'control-2', to: 'Old name', toId: timer.id, type: 'deactivate' },
+];
 
 // Semantic fixtures for the separate connections in Hudl's timer example.
 // They never imply an archive kind, script evaluation or toggle state machine.
@@ -99,30 +108,88 @@ describe('one resolved Code Window edge at a time', () => {
   });
 
   it('an activation from Toggle #1 starts only the target, once', () => {
-    const run = scenario();
+    const run = scenario(controls);
     run.press(1, timer);
     run.press(2, timer);
-    run.edge(4, 'action-toggle', 'control-1', 'activate');
-    run.edge(5, 'action-toggle', 'control-1', 'activate');
+    run.toggle(4, 'control-1');
+    run.toggle(5, 'control-1');
     run.press(7, timer);
     expect(run.intervals()).toEqual([['Target', 1, 2], ['Target', 4, 7]]);
   });
 
   it('a stop from Toggle #2 cannot close a same-name recording by another ID or scope', () => {
     const other = code('other', timer.name);
-    const run = scenario([], [timer, other]);
+    const run = scenario(controls, [timer, other]);
     run.press(1, other);
-    run.edge(1.5, 'action-toggle', 'control-2', 'deactivate');
+    run.toggle(1.5, 'control-2');
     expect(run.intervals()).toEqual([]);
     run.press(2, other);
     run.press(4, timer);
     run.scope('second');
-    run.edge(6, 'action-toggle', 'control-2', 'deactivate');
+    run.toggle(6, 'control-2');
     expect(run.intervals()).toEqual([['Target', 1, 2]]);
     run.scope('first');
-    run.edge(7, 'action-toggle', 'control-2', 'deactivate');
-    run.edge(8, 'action-toggle', 'control-2', 'deactivate');
+    run.toggle(7, 'control-2');
+    run.toggle(8, 'control-2');
     expect(run.intervals()).toEqual([['Target', 1, 2], ['Target', 4, 7]]);
+  });
+
+  it('routes the two controls by ID after a rename without stealing an occupied row', () => {
+    const other = code('other', timer.name);
+    const run = scenario(controls, [other, timer]);
+    run.press(1, other);
+    run.toggle(1.5, 'control-1');
+    expect(run.active().Target.source?.buttonId).toBe(other.id);
+    run.press(2, other);
+    run.toggle(4, 'control-1');
+    expect(run.active().Target.source?.buttonId).toBe(timer.id);
+    run.toggle(7, 'control-2');
+    expect(run.intervals()).toEqual([['Target', 1, 2], ['Target', 4, 7]]);
+  });
+
+  it('does not turn an incoming edge, an unknown control or conflicting edges into a press', () => {
+    const run = scenario([...controls, { ...controls[0], type: 'deactivate' }]);
+    run.toggle(4, 'control-1');
+    run.toggle(5, 'missing');
+    run.toggle(6, timer.id);
+    expect(run.active()).toEqual({});
+    expect(run.intervals()).toEqual([]);
+  });
+
+  it('uses the exact linked label destination even with stale or repeated titles', () => {
+    const label: CodeWindowButton = {
+      ...code('label', 'Group'), type: 'label', labelValue: 'Selected',
+    };
+    const run = scenario([{
+      type: 'activate', fromId: label.id, from: 'Old group',
+      toId: timer.id, to: 'Old row',
+    }], [label, code('other', timer.name), timer]);
+    run.press(4, label);
+    expect(run.active().Target.source?.buttonId).toBe(timer.id);
+    run.press(7, timer);
+    expect(run.intervals()).toEqual([['Target', 4, 7]]);
+  });
+
+  it('never starts or stops through an ambiguous ID', () => {
+    const run = scenario(controls, [timer, code(timer.id, 'Other')]);
+    run.toggle(3, 'control-1');
+    expect(run.active()).toEqual({});
+    run.press(4, timer);
+    run.toggle(5, 'control-2');
+    expect(run.intervals()).toEqual([]);
+    run.press(7, timer);
+    expect(run.intervals()).toEqual([['Target', 4, 7]]);
+  });
+
+  it('does not interpret an unknown stored effect as a stop', () => {
+    const edge = { ...controls[0] };
+    Reflect.set(edge, 'type', 'unrecognized');
+    const run = scenario([edge]);
+    run.press(4, timer);
+    run.toggle(5, 'control-1');
+    expect(run.intervals()).toEqual([]);
+    run.press(7, timer);
+    expect(run.intervals()).toEqual([['Target', 4, 7]]);
   });
 
   it('shares the exact click time at both exclusive boundaries', () => {

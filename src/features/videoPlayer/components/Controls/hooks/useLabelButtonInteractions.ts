@@ -141,17 +141,9 @@ export const useLabelButtonInteractions = ({
         return;
       }
 
-      for (const targetActionName of effects.activateTargets) {
-        // An ID edge starts a real session owned by the target. Never replace
-        // the start time, labels or owner of an already-running interval.
-        const edge = relatedLinks.find(
-          (link) =>
-            link.type === 'activate' &&
-            link.fromId === button.id &&
-            link.to === targetActionName,
-        );
-        if (edge?.toId) {
-          linkedActions?.startLinkedAction(button.id, edge.toId);
+      for (const { name: targetActionName, buttonId } of effects.activateTargets) {
+        if (buttonId) {
+          linkedActions?.startLinkedAction(button.id, buttonId);
           break;
         }
         if (activeRecordingsRef.current[targetActionName]) break;

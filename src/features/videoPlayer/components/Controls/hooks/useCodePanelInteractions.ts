@@ -137,20 +137,15 @@ export const useCodePanelInteractions = ({
 
   const getActionButtonById = useCallback(
     (id: string) => {
-      const button = customLayout?.buttons.find(
-        (entry) => entry.id === id && entry.type === 'action',
-      );
-      if (!button || !customLayout) return undefined;
+      // Different buttons may legitimately share the same display name.
+      // Resolve only the stable ID. An occupied row is protected separately
+      // by the recording owner check in handleActionClick.
+      const matches = customLayout?.buttons.filter((entry) => entry.id === id);
+      if (matches?.length !== 1 || matches[0].type !== 'action') return undefined;
+      const button = matches[0];
       const name = replaceTeamPlaceholderAliases(button.name, teamContext);
-      if (containsUnresolvedTeamPlaceholder(name)) return undefined;
-      // The current timeline runtime keys recordings by name. Do not guess if
-      // two buttons in the layout resolve to the same row.
-      const matches = customLayout.buttons.filter(
-        (entry) =>
-          entry.type === 'action' &&
-          replaceTeamPlaceholderAliases(entry.name, teamContext) === name,
-      );
-      return matches.length === 1 ? { button, name } : undefined;
+      if (!name.trim() || containsUnresolvedTeamPlaceholder(name)) return undefined;
+      return { button, name };
     },
     [customLayout, teamContext],
   );
@@ -180,17 +175,19 @@ export const useCodePanelInteractions = ({
         fromId === toId || unavailable?.has(fromId) || unavailable?.has(toId) ||
         isImportedButton(fromId) || isImportedButton(toId)
       ) return;
+      if (effect !== 'activate' && effect !== 'deactivate') return;
       if (source === 'code' && getActiveRecordingKeyById(fromId) === undefined)
         return;
       const time = getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
+      const target = getActionButtonById(toId);
+      if (!target) return;
       if (effect === 'deactivate') {
         const key = getActiveRecordingKeyById(toId);
         if (key !== undefined) completeRecording(key, undefined, time);
         return;
       }
-      const target = getActionButtonById(toId);
-      if (!target || getActiveRecordingKeyById(toId) !== undefined) return;
+      if (getActiveRecordingKeyById(toId) !== undefined) return;
       const { button, name } = target;
       const teamName = classifyActionName(name, teamNames).team ?? '';
       handleActionClick(
@@ -211,6 +208,25 @@ export const useCodePanelInteractions = ({
       getActiveRecordingKeyById, completeRecording, getActionButtonById,
       teamNames, handleActionClick,
     ],
+  );
+
+  // Only for a Toggle already classified by the caller. A raw button kind
+  // or a display name is never evidence of a Toggle. Do not infer ordering
+  // for mixed, chained or ambiguous effects.
+  const handleActionToggle = useCallback(
+    (sourceId: string): void => {
+      const edges = effectiveLinks.filter(
+        (link) => link.fromId === sourceId || link.toId === sourceId,
+      );
+      if (edges.length !== 1) return;
+      const edge = edges[0];
+      if (
+        edge.fromId !== sourceId || !edge.toId ||
+        (edge.type !== 'activate' && edge.type !== 'deactivate')
+      ) return;
+      handleRecordingLink('action-toggle', sourceId, edge.toId, edge.type);
+    },
+    [effectiveLinks, handleRecordingLink],
   );
 
   const startLinkedAction = useCallback(
@@ -354,6 +370,7 @@ export const useCodePanelInteractions = ({
   );
 
   return {
+    handleActionToggle,
     handleRecordingLink,
     handleActionClick,
     handleLabelSelect,
