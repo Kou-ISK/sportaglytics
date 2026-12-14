@@ -171,6 +171,37 @@ describe('one resolved Code Window edge at a time', () => {
     expect(run.intervals()).toEqual([['Target', 4, 7]]);
   });
 
+  it('keeps button ownership and start time when a local label reactivates a code', () => {
+    const label: CodeWindowButton = {
+      ...code('label', 'Group'), type: 'label', labelValue: 'Selected',
+    };
+    const run = scenario([{
+      type: 'activate', fromId: label.id, from: label.name,
+      toId: timer.id, to: timer.name,
+    }], [label, timer]);
+    run.press(4, label);
+    run.press(5, label);
+    expect(run.active().Target.source?.buttonId).toBe(timer.id);
+    run.press(7, timer);
+    expect(run.intervals()).toEqual([['Target', 4, 7]]);
+  });
+
+  it('does not use a same-name fallback for a label stop edge', () => {
+    const label: CodeWindowButton = {
+      ...code('label', 'Group'), type: 'label', labelValue: 'Selected',
+    };
+    const other = code('other', timer.name);
+    const run = scenario([{
+      type: 'deactivate', fromId: label.id, from: label.name,
+      toId: timer.id, to: timer.name,
+    }], [label, timer, other]);
+    run.press(4, other);
+    run.press(5, label);
+    expect(run.intervals()).toEqual([]);
+    run.press(7, other);
+    expect(run.intervals()).toEqual([['Target', 4, 7]]);
+  });
+
   it('rejects an unclassified source, self-links and missing destinations', () => {
     const unknown: CodeWindowButton = {
       ...start,

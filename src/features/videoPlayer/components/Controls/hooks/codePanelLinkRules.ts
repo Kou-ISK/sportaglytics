@@ -20,7 +20,8 @@ const isLinkRelatedToTarget = (
   isSameActionName: (a: string, b: string) => boolean,
   targetId?: string,
 ): boolean => {
-  if (targetId && (link.fromId || link.toId)) {
+  if (link.fromId || link.toId) {
+    if (!targetId || !link.fromId || !link.toId) return false;
     return link.fromId === targetId || link.toId === targetId;
   }
   return (

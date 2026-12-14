@@ -117,8 +117,10 @@ export const useLabelButtonInteractions = ({
       );
 
       const toDeactivate: string[] = [];
-      for (const { name: targetName } of effects.deactivateTargets) {
-        const targetKey = resolveRecordingKey(targetName);
+      for (const { name: targetName, buttonId } of effects.deactivateTargets) {
+        const targetKey = buttonId
+          ? linkedActions?.getActiveRecordingKeyById(buttonId)
+          : resolveRecordingKey(targetName);
         if (!targetKey) continue;
         toDeactivate.push(targetKey);
         break;
@@ -140,6 +142,19 @@ export const useLabelButtonInteractions = ({
       }
 
       for (const targetActionName of effects.activateTargets) {
+        // An ID edge starts a real session owned by the target. Never replace
+        // the start time, labels or owner of an already-running interval.
+        const edge = relatedLinks.find(
+          (link) =>
+            link.type === 'activate' &&
+            link.fromId === button.id &&
+            link.to === targetActionName,
+        );
+        if (edge?.toId) {
+          linkedActions?.startLinkedAction(button.id, edge.toId);
+          break;
+        }
+        if (activeRecordingsRef.current[targetActionName]) break;
         const time = getCurrentTime();
         if (time === null) break;
         const targetColors: Record<string, string | undefined> = {};
