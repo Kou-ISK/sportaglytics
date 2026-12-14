@@ -81,6 +81,8 @@ jobs:
           pnpm run test:ci
       - name: Windows Electron E2E
         run: pnpm run test:e2e
+      - name: Verify Return and Space in two playlist windows
+        run: node scripts/e2e-inspector-return.mjs
       - name: Windows installer
         run: pnpm exec electron-builder --win nsis --x64 --publish never
       - name: Installed Windows desktop E2E

@@ -39,7 +39,8 @@ export const usePlaylistNoteDraft = ({
         return;
       }
       event.stopPropagation();
-      if (event.nativeEvent.isComposing) return;
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+        return;
       if (event.key === 'Escape') {
         event.preventDefault();
         completed.current = true;
@@ -64,10 +65,12 @@ export const usePlaylistNoteDraft = ({
         setValue(event.target.value);
       } else if (
         event.key === 'Enter' &&
-        (event.metaKey || (compact && !event.shiftKey))
+        (event.metaKey || (!event.shiftKey && (compact || !event.altKey)))
       ) {
         event.preventDefault();
         commit();
+        if (!compact && event.target instanceof HTMLTextAreaElement)
+          event.target.blur();
       }
     },
   };
