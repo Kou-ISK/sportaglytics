@@ -178,14 +178,21 @@ try {
   await capture
     .getByRole('button', { name: 'カメラ・音声を確認', exact: true })
     .click();
-  await capture.getByLabel('録画画質', { exact: true }).click();
-  await capture
-    .getByRole('option', { name: '最大720p / 30fps', exact: true })
-    .click();
-  await capture.getByLabel('音声入力', { exact: true }).click();
-  await capture
-    .getByRole('option', { name: '既定の音声入力', exact: true })
-    .click();
+  // Device enumeration can change menu geometry. Require a committed
+  // selection and a closed listbox before touching the next control.
+  for (const [label, choice] of [
+    ['録画画質', '最大720p / 30fps'],
+    ['音声入力', '既定の音声入力'],
+  ]) {
+    const field = capture.getByLabel(label, { exact: true });
+    await field.click();
+    const list = capture.getByRole('listbox', { includeHidden: true });
+    const option = list.getByRole('option', { name: choice, exact: true });
+    await expect(option).toBeVisible();
+    await option.press('Enter');
+    await list.waitFor({ state: 'detached' });
+    await expect(field).toHaveText(choice);
+  }
   assert.equal(
     await main.evaluate(() => window.electronAPI.liveCapture.getState()),
     null,
