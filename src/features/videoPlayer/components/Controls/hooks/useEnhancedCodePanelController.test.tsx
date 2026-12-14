@@ -351,3 +351,86 @@ it('limits a native post-recording label to the same code window and loaded time
     undefined,
   );
 });
+
+it('does not let an unknown native button stop an unrelated recording with the same name', () => {
+  const add = vi.fn();
+  const layoutChanged = vi.fn();
+  const hook = renderHook(
+    ({ time }) =>
+      useEnhancedCodePanelController({
+        codingTime: time,
+        documentEditable: true,
+        documentRevision: 1,
+        addTimelineData: add,
+        onRecordingLayoutChange: layoutChanged,
+        teamNames: [],
+      }),
+    { initialProps: { time: 4 } },
+  );
+  const frame = { x: 0, y: 0, width: 80, height: 30, name: 'Phase' };
+  act(() =>
+    state.command({
+      type: 'layout-updated',
+      layout: {
+        id: 'synthetic',
+        name: 'Synthetic',
+        canvasWidth: 200,
+        canvasHeight: 80,
+        nativeDraft: {
+          format: 'sportscode-edit-only-v1',
+          offsetX: 0,
+          offsetY: 0,
+          fallbackRefs: [],
+          links: [],
+          omittedButtonFields: [],
+          omittedWindowFields: [],
+          omittedLinkFields: [],
+          omittedScriptFields: [],
+        },
+        buttons: [
+          {
+            ...frame,
+            id: 'known',
+            type: 'native',
+            nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+          },
+          {
+            ...frame,
+            x: 90,
+            id: 'unknown',
+            type: 'native',
+            nativeOrigin: {
+              ref: 2,
+              kind: 999,
+              role: 'unsupported',
+              shortcut: {
+                keys: 'c',
+                unmodifiedKeys: 'c',
+                keyCode: 8,
+                modifierFlags: 0,
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  const documentId = layoutChanged.mock.calls.at(-1)?.[0].scope;
+  expect(documentId).toBeDefined();
+  act(() => state.command({ type: 'document-mode', documentId, mode: 'code' }));
+  expect(layoutChanged.mock.calls.at(-1)?.[0].buttons).toEqual([
+    expect.objectContaining({ id: 'known' }),
+  ]);
+  const click = (buttonId: string) =>
+    act(() => state.command({ type: 'custom-button-click', documentId, buttonId }));
+  click('known');
+  hook.rerender({ time: 5 });
+  click('unknown');
+  act(() => hook.result.current.triggerAction('', 'Phase', 'unknown'));
+  expect(add).not.toHaveBeenCalled();
+  expect(hook.result.current.viewProps.activeCanvasButtonIds).toEqual(['known']);
+  hook.rerender({ time: 7 });
+  click('known');
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(add.mock.calls[0].slice(0, 3)).toEqual(['Phase', 4, 7]);
+});

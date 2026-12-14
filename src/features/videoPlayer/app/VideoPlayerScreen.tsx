@@ -604,7 +604,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         }
         documentEditable={timelineEditable}
         documentRevision={loadRevision}
-        codingDuration={maxSec}
+        codingDuration={liveCapture.timelineState ? undefined : maxSec}
         addTimelineData={addTimelineData}
         teamNames={teamNames}
         firstTeamName={firstTeamName}

@@ -3,6 +3,7 @@ import type { SCLabel } from '../../../../types/timeline/sportscode';
 export interface EnhancedCodePanelProps {
   /** Common package time, never a source file's currentTime; null when unavailable. */
   codingTime: number | null;
+  /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;
   documentEditable?: boolean;
   documentRevision?: number;
