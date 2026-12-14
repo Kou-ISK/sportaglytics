@@ -9,7 +9,7 @@ import { planLinkedLabelOperation } from '../domain/linkedLabelOperation';
 
 interface LinkedActions {
   getActiveRecordingKeyById: (id: string) => string | undefined;
-  startLinkedAction: (id: string) => void;
+  startLinkedAction: (fromId: string, toId: string) => void;
 }
 
 interface UseLabelButtonInteractionsParams {
@@ -98,13 +98,13 @@ export const useLabelButtonInteractions = ({
         });
         for (const name of stopNames)
           completeRecording(name, { [labelButtonName]: labelValue });
-        for (const id of startIds) linkedActions.startLinkedAction(id);
+        for (const id of startIds) linkedActions.startLinkedAction(button.id, id);
         setWarning(null);
         return;
       }
 
       const relatedLinks = findRelatedLinks(
-        effectiveLinks,
+        button.nativeOrigin ? [] : effectiveLinks,
         labelButtonName,
         isSameActionName,
         button.id,
