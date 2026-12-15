@@ -167,10 +167,22 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                         m_scriptData=add({**code, "script_code": add(
                             '$group = "${Team2} Source"\nRENAME GROUP $group'
                         )}))
-            away_code.update(m_primaryName=add(""), m_showTitle=True)
+            away_code.update(m_primaryName=add(""), m_showTitle=True,
+                             m_identifier=add("interval"))
             away_label["m_scriptData"] = add({**code, "script_code": add(
                 '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP "Team2 Phase"'
             )})
+            # Negative control for Hudl's Change Dynamic Button Name workflow.
+            # Use a known label and a real target ID, not a guessed Toggle kind.
+            conditional = dict(away_label)
+            conditional.update(m_primaryName=add(""), m_secondaryName=add("Conditional"),
+                               m_hotkey=assigned_key("d", 0, "d", 2),
+                               m_scriptData=add({**code, "script_code": add(
+                                   '$value = BUTTON NAME "visitor"\n'
+                                   'IF (BUTTON #"interval" STATE = 1, RENAME $value)'
+                               )}))
+            conditional["m_frame.cg"] = rect(140, 115, 140, 32)
+            buttons["NS.objects"].append(add(conditional))
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),

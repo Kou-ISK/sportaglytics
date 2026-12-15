@@ -109,7 +109,14 @@ export async function verifyReactiveInterval({
   const reactive = await openArchivedFields({
     desktop, root, openFile, name: titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive',
   });
+  const assertConditionalBlocked = async () => {
+    const conditional = reactive.button('d');
+    assert.equal(await conditional.locator('[data-code-window-title]').textContent(), '');
+    assert.equal(await conditional.locator('[data-code-window-shortcut="source"]').innerText(), 'D');
+    assert.match(await conditional.getAttribute('title'), /スクリプト 2行目：未対応の命令/);
+  };
   if (titles) {
+    await assertConditionalBlocked();
     const title = (key) => reactive.button(key).locator('[data-code-window-title]');
     const badge = (key) => reactive.button(key).locator('[data-code-window-shortcut="source"]');
     assert.equal(await title('c').innerText(), input + ' Lineout');
@@ -137,6 +144,12 @@ export async function verifyReactiveInterval({
   await reactive.button('c').click();
   if (titles) {
     await focusShortcutWindow(desktop, reactive.page, until);
+    // Exercise the negative control while the referenced row is active.
+    // The group is unique, so no valid label can overwrite a false positive.
+    await reactive.button('d').click();
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('d');
+    await assertConditionalBlocked();
     await reactive.page.keyboard.press('b');
   }
   if (ungrouped) {
@@ -190,6 +203,7 @@ export async function verifyReactiveInterval({
     after.filter((c) => c.id !== clip.id),
     before,
   );
+  if (titles) await assertConditionalBlocked();
   await reactive.unchanged();
   return clip;
 }

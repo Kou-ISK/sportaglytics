@@ -316,3 +316,63 @@ it('renders the resolved native value and records it literally without applying 
   ]);
   expect(buttons[1].name).toBe('');
 });
+
+it('clears a previously resolved title when the same label has an unsupported state condition', () => {
+  const canvas = (scriptSource: string) => (
+    <CustomCodeLayout
+      layout={{
+        id: 'same-window',
+        name: 'Window',
+        canvasWidth: 400,
+        canvasHeight: 150,
+        nativeDraft: {
+          format: 'sportscode-edit-only-v1',
+          links: [],
+          offsetX: 0,
+          offsetY: 0,
+          fallbackRefs: [],
+          omittedWindowFields: [],
+          omittedButtonFields: [],
+          omittedScriptFields: [],
+          omittedLinkFields: [],
+        },
+        buttons: [
+          button('code', {
+            type: 'native',
+            name: 'Active',
+            scriptIdentifier: 'interval',
+            nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+          }),
+          button('conditional', {
+            type: 'native',
+            name: '',
+            scriptSource,
+            nativeOrigin: {
+              ref: 2,
+              kind: 1,
+              role: 'label',
+              secondaryName: 'Conditional',
+              appearance: { showTitle: true },
+            },
+          }),
+        ],
+      }}
+      teamContext={{ team1Name: 'Red', team2Name: 'Blue' }}
+      activeButtonIds={['code']}
+      activeLabelButtons={{}}
+      isRecording
+      selectedTimelineLabels={[]}
+      layoutContainerRef={React.createRef<HTMLDivElement>()}
+      onButtonClick={vi.fn()}
+    />
+  );
+  const { container, rerender } = render(canvas('RENAME "Previously resolved"'));
+  const surface = () =>
+    container.querySelector('[data-code-window-button="conditional"]')!;
+  expect(surface().textContent).toBe('Previously resolved');
+  rerender(canvas('IF (BUTTON #"interval" STATE = 1, RENAME "Unexpected")'));
+  expect(surface().querySelector('[data-code-window-title]')?.textContent).toBe('');
+  expect(surface().getAttribute('title')).toContain('未対応の命令');
+  expect(screen.queryByText('Previously resolved')).toBeNull();
+  expect(screen.queryByText('Unexpected')).toBeNull();
+});

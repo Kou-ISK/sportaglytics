@@ -235,3 +235,31 @@ it('uses a native label’s stable primary value when only its group is scripted
     expect(blocked.unavailable.has(label.id)).toBe(true);
   }
 });
+
+it('keeps an empty conditional native title inert even when the referenced code exists', () => {
+  const layout = documentFor('resolved-titles');
+  const before = structuredClone(layout);
+  const conditional = layout.buttons.find(
+    (button) => button.nativeOrigin?.shortcut?.keys === 'd',
+  )!;
+  expect(conditional).toMatchObject({
+    name: '',
+    nativeOrigin: { role: 'label', secondaryName: 'Conditional' },
+    scriptSource:
+      '$value = BUTTON NAME "visitor"\nIF (BUTTON #"interval" STATE = 1, RENAME $value)',
+  });
+  const interval = layout.buttons.find(
+    (button) => button.scriptIdentifier === 'interval',
+  )!;
+  expect(interval.nativeOrigin?.role).toBe('code');
+  const runtime = resolveScriptedLayout(layout, true);
+  expect(runtime.unavailable.has(interval.id)).toBe(false);
+  expect(runtime.unavailable.has(conditional.id)).toBe(true);
+  expect(runtime.statuses.get(conditional.id)).toMatchObject({
+    status: 'blocked',
+    issue: { line: 2, code: 'unsupported' },
+  });
+  expect(runtime.output.has(conditional.id)).toBe(false);
+  expect(runtime.layout?.buttons.find((b) => b.id === conditional.id)?.labelValue).toBe('');
+  expect(layout).toEqual(before);
+});
