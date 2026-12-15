@@ -1,3 +1,4 @@
+import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
 import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScript/resolveNames';
@@ -71,7 +72,7 @@ export const resolveScriptedLayout = (
     };
 
   const nativeIssues = new Map<string, string>();
-  const linked = new Set(source.nativeDraft?.links.flatMap(link => [link.from, link.to]));
+  const { blockedRefs: linked } = inspectNativeLinks(source);
   const direct = new Map<string, CodeWindowButton>();
   if (enableNativeRecording && source.nativeDraft) {
     const hasUnreadableShortcut = source.nativeDraft.omittedButtonFields.includes('m_hotkey');

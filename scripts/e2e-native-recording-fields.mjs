@@ -1,3 +1,4 @@
+import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -31,6 +32,7 @@ export async function verifyNativeRecordingFields({
       'paused recording frame ' + time,
     );
   };
+  await checkPublicWindows(desktop, openFile);
   const fields = await openArchivedFields({
     desktop, root, openFile, name: 'script-fields',
   });
@@ -101,9 +103,21 @@ export async function verifyReactiveInterval({
   desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at,
 }) {
   const reactive = await openArchivedFields({
-    desktop, root, openFile, name: 'reactive-recording',
+    desktop, root, openFile, name: 'linked-reactive',
   });
   const before = (await readTimeline()).instances;
+  const evidence = await showStoredEdges(reactive.page, 1);
+  const detail = await evidence.rows.first().innerText();
+  assert.match(detail, /ID native-ref-3、停止前にラベルを適用 オン/);
+  assert.match(detail, /ID native-ref-4、停止前にラベルを適用 オフ/);
+  await evidence.close();
+  const blocked = reactive.button('j');
+  assert.match(await blocked.getAttribute('title'), /純正リンク/);
+  await seek(at - 2);
+  await blocked.click();
+  await seek(at - 1);
+  await focusShortcutWindow(desktop, reactive.page, until);
+  await reactive.page.keyboard.press('j');
   await seek(at);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.button('c').click();

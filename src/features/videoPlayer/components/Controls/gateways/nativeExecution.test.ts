@@ -1,3 +1,4 @@
+import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import {
   getDueAutomaticRecordingEnd,
   repeatAutomaticRecording,
@@ -134,3 +135,46 @@ it.each([
     expect(getDueAutomaticRecordingEnd(next, 5.2, 5.2)).toBe(5.2);
   },
 );
+
+it('retains both endpoint flags and disables only the linked controls in a mixed archive', () => {
+  const layout = documentFor('linked-reactive');
+  const { rows } = inspectNativeLinks(layout);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    link: { from: 3, to: 4, kind: 2 },
+    from: { id: 'native-ref-3', nativeOrigin: { applyLabelBeforeDeactivations: true } },
+    to: { id: 'native-ref-4', nativeOrigin: { applyLabelBeforeDeactivations: false } },
+    issues: [],
+  });
+  const runtime = resolveScriptedLayout(layout, true);
+  for (const id of ['native-ref-3', 'native-ref-4'])
+    expect(runtime.unavailable.has(id)).toBe(true);
+  const active = runtime.layout?.buttons.filter(
+    (button) => button.nativeOrigin?.shortcut && !runtime.unavailable.has(button.id),
+  );
+  expect(active?.map((button) => button.type)).toEqual(['action', 'label']);
+});
+
+it('quarantines broken endpoints even when the stored unresolved flag is stale', () => {
+  const layout = documentFor('linked-reactive');
+  const original = layout.nativeDraft!.links[0];
+  layout.nativeDraft!.links.push(
+    { ...original, from: 3, to: 3 },
+    { ...original, ref: 20000, to: 99999 },
+  );
+  const first = layout.buttons[0];
+  layout.buttons.push({ ...first, id: 'duplicate' });
+  const second = layout.buttons[1];
+  second.nativeOrigin = { ...second.nativeOrigin!, ref: 88888, role: 'code', kind: 0 };
+  const evidence = inspectNativeLinks(layout);
+  expect(evidence.rows[0].issues).toEqual(expect.arrayContaining([
+    'リンク参照の重複', 'ボタン参照の重複 #3', 'ID と参照の不一致 #4',
+  ]));
+  expect(evidence.rows[1].issues).toContain('自己参照');
+  expect(evidence.rows[2].issues).toContain('参照先なし #99999');
+  const runtime = resolveScriptedLayout(layout, true);
+  for (const id of [first.id, second.id, 'duplicate'])
+    expect(runtime.unavailable.has(id)).toBe(true);
+  expect(runtime.layout?.buttons.find((button) =>
+    button.nativeOrigin?.shortcut?.keys === 'c')?.type).toBe('action');
+});

@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -153,6 +153,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         if timed:
             away_code.update(m_hasCustomLeadTime=True, m_customLeadTime=1.25,
                              m_hasLagTime=True, m_lagTime=1.5, m_lagTimeIsReactive=reactive)
+        if linked_key:
+            # A normal two-press code apart from its unclassified edge.
+            first.update(m_hasCustomLeadTime=False, m_hasLagTime=False,
+                         m_hotkey=assigned_key("j", 0, "j", 38), m_showHotkey=True)
+            second["m_frame.cg"] = rect(0, 115, 130, 32)
         if expanded_keys:
             away_code["m_hotkey"] = assigned_key("\uf70b", (1 << 23) | (1 << 18) | (1 << 17), "\uf70b", 100)  # F8
             away_label["m_hotkey"] = away_code["m_hotkey"] if duplicate else assigned_key(">", 1 << 17, ".", 47)
@@ -188,3 +193,5 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")
 (FOLDER / "reactive-recording.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True) + "\n")
 (FOLDER / "script-fields.synthetic.b64").write_text(fixture("label-recording", scripted_fields=True) + "\n")
+
+(FOLDER / "linked-reactive.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True) + "\n")
