@@ -54,7 +54,6 @@ export async function verifyGroupedFind(app, timeline, main, source, work) {
   assert.equal(await search(find).inputValue(), '合成ノート');
   await find.getByRole('button', { name: '含むに変更 方向 / 左' }).waitFor();
   await count(find, 2);
-  await close(find);
 
   // Same clip IDs, independent package, different playback intervals.
   const other = path.join(work, 'Grouped-second.stpkg');
@@ -78,12 +77,25 @@ export async function verifyGroupedFind(app, timeline, main, source, work) {
     other,
   );
   const owner = await nextTimeline;
-  const next = await openTimelineFind(app, owner);
+  const secondMain = app
+    .windows()
+    .find(
+      (page) =>
+        !existing.has(page) &&
+        new URL(page.url()).pathname === new URL(main.url()).pathname &&
+        !new URL(page.url()).hash,
+    );
+  assert.ok(secondMain, 'Expected an independent player for the second match');
+  const next = await openTimelineFind(app, owner, false, find);
+  assert.notEqual(next, find);
   assert.equal(await search(next).inputValue(), '');
   await count(next, 4);
   await search(next).fill('別試合だけ');
   await count(next, 1);
   await search(next).press('Enter');
+  await secondMain.waitForFunction(
+    () => Math.abs(document.querySelector('video')?.currentTime - 26) < 0.05,
+  );
   await owner
     .locator('[data-timeline-item-id="instance-0"][aria-pressed="true"]')
     .waitFor();
@@ -95,10 +107,15 @@ export async function verifyGroupedFind(app, timeline, main, source, work) {
       () => Math.abs(document.querySelector('video').currentTime - 11) < 0.05,
     ),
   );
-  await close(next);
-  const reopened = await openTimelineFind(app, timeline);
+  await count(find, 2);
+  assert.equal(await search(find).inputValue(), '合成ノート');
+  await close(find);
+  const reopened = await openTimelineFind(app, timeline, false, next);
   await count(reopened, 2);
   assert.equal(await search(reopened).inputValue(), '合成ノート');
+  await count(next, 1);
+  assert.equal(await search(next).inputValue(), '別試合だけ');
+  await close(next);
   assert.equal(await fs.readFile(file, 'utf8'), before);
   assert.equal(await fs.readFile(secondFile, 'utf8'), JSON.stringify(second));
   console.log(

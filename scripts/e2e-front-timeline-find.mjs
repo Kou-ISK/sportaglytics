@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function openTimelineFind(app, timeline, menu = false) {
+export async function openTimelineFind(app, timeline, menu = false, otherFind) {
   await timeline
     .getByRole('region', { name: 'タイムライン', exact: true })
     .waitFor();
@@ -10,7 +10,9 @@ export async function openTimelineFind(app, timeline, menu = false) {
       .count(),
     0,
   );
-  const previous = app.windows().find((p) => p.url().endsWith('#/find'));
+  const previous = app
+    .windows()
+    .find((p) => p !== otherFind && p.url().endsWith('#/find'));
   const ready =
     previous ??
     app.waitForEvent('window', {
