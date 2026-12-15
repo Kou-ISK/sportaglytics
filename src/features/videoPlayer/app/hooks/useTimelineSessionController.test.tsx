@@ -224,7 +224,7 @@ it('labels the newly returned scene ID before a rerender and rejects a deleted o
   expect(
     hook.result.current.timeline.map((item) => [item.id, item.labels]),
   ).toEqual([
-    [first, undefined],
+    [first, []],
     [second, labels],
   ]);
   act(() => {
