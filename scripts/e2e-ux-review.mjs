@@ -1,5 +1,6 @@
 import { verifyStatisticalDashboard } from './e2e-statistical-dashboard.mjs';
 import { verifySecondPackageMatrix } from './e2e-front-timeline-matrix.mjs';
+import { verifyGroupedFind, seedGroupedFind } from './e2e-grouped-find.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import { verifyLabelRateReport } from './e2e-label-rate-report.mjs';
 import assert from 'node:assert/strict';
@@ -79,6 +80,8 @@ const document = {
     color: i % 2 ? '#2277aa' : '#bb5533',
   })),
 };
+const groupedFind = process.argv.includes('--grouped-find');
+if (groupedFind) seedGroupedFind(document);
 await fs.writeFile(
   path.join(packagePath, 'timeline.json'),
   JSON.stringify(document),
@@ -180,7 +183,7 @@ const waitForSavedNote = async () => {
   }
   throw new Error('Edited note was not saved');
 };
-try {
+async function exerciseReview() {
   app = await electron.launch(getElectronLaunchOptions(profile));
   let main = await app.firstWindow();
   await main.evaluate(() =>
@@ -221,6 +224,7 @@ try {
   await main.waitForFunction(
     () => document.querySelector('video')?.readyState >= 2,
   );
+  if (groupedFind) return verifyGroupedFind(app, timeline, main, packagePath, work);
   const initialBounds = await timeline
     .getByRole('region', { name: 'タイムライン', exact: true })
     .boundingBox();
@@ -870,6 +874,9 @@ try {
       ],
     }),
   );
+}
+try {
+  await exerciseReview();
 } catch (error) {
   console.error(error);
   throw error;

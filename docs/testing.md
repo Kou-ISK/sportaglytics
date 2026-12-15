@@ -436,3 +436,8 @@ macOS PR CIでも同じ行操作E2Eを実行します。選択失敗時は合成
 `node scripts/e2e-export-menu.mjs` は、別行に同じアクションと同名の行を持つ合成文書を開きます。行だけの再生、無効なドロップと Undo、再読込、行・アクション別 MP4 の画素順を確認します。スライドを挿入したケースでは、ローカル画像と表示秒数を保存して再読込し、MP4 の途中の画像を復号します。ネイティブの保存先選択結果と案内ダイアログはテスト用です。登録済みの署名済みアプリ E2E でも同じシナリオを実行します。
 
 `node scripts/test-playlist-format-compatibility.mjs` は Linux 品質検査で固定した v0.17.34 と未公開 v0.17.35 の実際の読み書きコードを使い、合成メディアを使った別名保存・同一パス上書き・新版への読戻しを確認します。旧版でスライド文書を開けないこと、映像だけの文書は往復できることを検査します。
+
+
+### Find のラベル条件と未保存検索
+
+アプリのビルド後に `node scripts/e2e-ux-review.mjs --grouped-find` を実行します。合成した4場面で別グループの同名値、重複、AND・OR・NOT、メニューから開いて閉じた後の Cmd/Ctrl+F、選択時刻、同じ場面 ID を持つ2試合の分離、両 timeline.json のバイト不変を確認します。通常の `node scripts/e2e-ux-review.mjs` では従来の自由語・IME・結果の再生とプレイリストも確認します。単体は `pnpm exec vitest run timelineReviewSearch.test.ts useTimelineReview.test.tsx findDraft.test.ts`、Storybook は Workspace/Timeline/Review の Grouped Labels を使います。

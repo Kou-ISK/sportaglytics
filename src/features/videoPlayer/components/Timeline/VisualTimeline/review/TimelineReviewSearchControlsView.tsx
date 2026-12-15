@@ -1,3 +1,4 @@
+import { MAX_FIND_QUERY } from '../../../../../../types/ipc/findDraft';
 import type { ReactElement } from 'react';
 import {
   Box,
@@ -106,7 +107,7 @@ export const TimelineReviewSearchControlsView = ({
           }
         }}
         slotProps={{
-          htmlInput: { 'aria-label': '行名・ラベル・ノートを検索' },
+          htmlInput: { maxLength: MAX_FIND_QUERY, 'aria-label': '行名・ラベル・ノートを検索' },
           input: {
             startAdornment: (
               <InputAdornment position="start">

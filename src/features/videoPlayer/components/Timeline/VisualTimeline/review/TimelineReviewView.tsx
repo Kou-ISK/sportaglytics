@@ -1,3 +1,4 @@
+import { LabelConditions, type LabelConditionsProps } from './LabelConditions';
 import type { ReactElement, RefObject } from 'react';
 import { Box } from '@mui/material';
 import { TimelineReviewSearchControlsView } from './TimelineReviewSearchControlsView';
@@ -7,6 +8,7 @@ import type { TimelineData } from '../../../../../../types/timeline/core';
 
 export interface TimelineReviewViewProps {
   open: boolean;
+  filters?: LabelConditionsProps;
   frontTimelineName?: string;
   query: string;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -53,6 +55,7 @@ export const TimelineReviewView = (
     }}
   >
     <TimelineReviewSearchControlsView {...props} />
+    {props.filters && <LabelConditions {...props.filters} />}
     <Box
       sx={{
         flex: 1,
