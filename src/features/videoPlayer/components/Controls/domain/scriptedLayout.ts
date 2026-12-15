@@ -84,9 +84,14 @@ export const resolveScriptedLayout = (
     }
   }
   const statuses = resolveCodeWindowNames(
-    source.buttons.map((button) =>
-      button.type === 'native' && !direct.has(button.id) ? { ...button, skipEvaluation: true } : button,
-    ),
+    source.buttons.map((button) => ({
+      id: button.id,
+      name: button.name,
+      scriptIdentifier: button.scriptIdentifier,
+      scriptSource: button.scriptSource,
+      skipEvaluation: button.type === 'native' && !direct.has(button.id),
+      nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
+    })),
   );
   const unavailable = new Set<string>();
   const output = new Map<string, string>();

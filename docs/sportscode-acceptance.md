@@ -249,3 +249,11 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - この実装では、既知の純正ラベルで保存した `m_secondaryName` が空文字の場合だけ、グループなしとして扱う。項目欠落、空白のみ、明示的に空を返す RENAME GROUP、未解釈の命令、未解明のリンクはグループなしへ置き換えない。対応する命令で有効なグループが確定すればその値を使う。
 - グループなしの異なる値を個別に保持し、同値の再入力を重複させない。グループ付きの同名ラベルと共存する。Label モードで選択場面を変更するとき、既存のタイムライン上でグループ省略と空文字は同じグループなしとして照合する。起動・読み込み時に既存項目を書き換えない。従来の自作ボタンのグループ選択は維持する。
 - 録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --ungrouped-labels`、収録中の追いかけと終了後の再起動は `node scripts/e2e-live-capture.mjs --native-recording-fields --ungrouped-labels`。同一合成原本の時刻指定・再押下、クリックと D、V、Shift+C を使い、区間と3ラベル、元ファイルのバイトを照合する。競合する Space は従来の再生停止が優先され、ラベルを追加しないことを確認する。通常の Space は追加オプションなしの従来試験で確認する。合成入力であり、現行 Hudl 実機や実利用ファイルでの同等性は未確認。
+
+### 純正ラベルのグループ変更とボタン名の参照（統合検証待ち）
+
+[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) は名前の取得、[RENAME](https://support.hudl.com/s/article/rename-sportscode) は現在のボタンの改名、[RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) はグループの改名。両方を使う例は [2016年の Hudl 解説](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) にある。同記事の状態条件やリンク実行を再現するものではない。
+
+- 対応済みの純正ラベルが他 ID に依存せず空でないグループだけを変更するとき、同じウィンドウの別ボタンから ID でそのラベルの元の値を参照できる。参照先自身も名前を変更する場合、依存順序が必要な場合、命令不明、重複 ID は対象外。
+- コード・ラベルモードのキャンバスは、解決した記録名とラベル値を表示する。タイトル非表示やキー表示の設定は個別に尊重し、編集モードの原文と原本は変更しない。純正の値やグループが自作テンプレートのチーム置換記号に似ていても、そのまま使用する。従来の自作ボタンは既存の置換を続ける。
+- 合成 `resolved-titles.synthetic.b64` をファイルから開き、非表示の参照元を B で操作、コードはクリック後にタイムラインから C で延長、ラベルはクリックと Shift+C。表示、区間、グループ違いの2ラベル、リンク抑止、原本バイトを照合する。録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --resolved-titles`、収録中の追いかけと再起動は `node scripts/e2e-live-capture.mjs --native-recording-fields --resolved-titles`。別原本の `--ungrouped-labels` とは別々に実施する。

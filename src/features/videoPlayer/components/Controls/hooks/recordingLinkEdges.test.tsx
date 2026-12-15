@@ -309,3 +309,23 @@ it('keeps independent ungrouped values across active rows without leaking them t
   expect(run.labels()).toEqual([both, [...both, { group: '', name: 'Left' }], undefined]);
   expect(run.intervals()).toEqual([['Target', 2, 6], ['Source', 3, 8], ['Target', 9, 10]]);
 });
+
+it('applies authored literals to the native row and group, keeping local placeholders guarded', () => {
+  const action = {
+    ...code('native', '${Team1} Lineout'),
+    nativeOrigin: { ref: 4, kind: 0, role: 'code' as const },
+  };
+  const label: CodeWindowButton = {
+    ...code('label', '${Team2} Source'), type: 'label', labelValue: 'Left',
+    nativeOrigin: { ref: 5, kind: 1, role: 'label', secondaryName: 'Initial' },
+  };
+  const local = code('manual', '${Team1} Lineout');
+  const run = scenario([], [action, label, local]);
+  run.press(1, local);
+  expect(run.active()).toEqual({});
+  run.press(2, action);
+  run.press(3, label);
+  run.press(5, action);
+  expect(run.intervals()).toEqual([['${Team1} Lineout', 2, 5]]);
+  expect(run.labels()).toEqual([[{ group: '${Team2} Source', name: 'Left' }]]);
+});

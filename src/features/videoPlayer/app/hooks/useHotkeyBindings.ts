@@ -264,8 +264,8 @@ export const useHotkeyBindings = ({
         .replace(/^Team2\s+/, teamNames[1] ? `${teamNames[1]} ` : 'Team2 ');
 
     for (const {button: btn, config} of codeWindowBindings) {
-      const actionName = replacePlaceholder(btn.name);
-      if (/\$\{Team[12]\}/.test(actionName)) continue;
+      const actionName = btn.nativeOrigin ? btn.name : replacePlaceholder(btn.name);
+      if (!btn.nativeOrigin && /\$\{Team[12]\}/.test(actionName)) continue;
       handlers[config.id] = () => {
         // ボタン名がチーム名プレフィックスを含むためそのままトリガー
         const team = teamNames.find((t) => actionName.startsWith(`${t} `));

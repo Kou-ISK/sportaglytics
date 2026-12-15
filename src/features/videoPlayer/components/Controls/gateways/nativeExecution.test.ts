@@ -200,3 +200,38 @@ it('projects only explicitly ungrouped native values and preserves unresolved so
     expect(resolveScriptedLayout(layout, true).unavailable.has(label.id)).toBe(true);
   }
 });
+
+it('uses a native label’s stable primary value when only its group is scripted', () => {
+  const source = documentFor('resolved-titles');
+  const before = structuredClone(source);
+  const byKey = (key: string) => source.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === key)!;
+  const anchor = byKey('b');
+  const code = byKey('c');
+  const label = byKey('C');
+  const projection = () => resolveScriptedLayout(source, true);
+  const projected = projection().layout!.buttons;
+  expect(projected.find((b) => b.id === anchor.id)).toMatchObject({
+    type: 'label', name: '${Team2} Source', labelValue: '${Team1}',
+  });
+  expect(projected.find((b) => b.id === code.id)).toMatchObject({
+    name: '${Team1} Lineout', type: 'action',
+  });
+  expect(projected.find((b) => b.id === label.id)).toMatchObject({
+    name: 'Team2 Phase', labelValue: '${Team1} Throw',
+  });
+  expect(source).toEqual(before);
+  anchor.name = 'New value';
+  expect(projection().layout?.buttons.find((b) => b.id === code.id)?.name).toBe('New value Lineout');
+  for (const script of [
+    'RENAME GROUP "Source"\nRENAME "Changed"',
+    'RENAME GROUP "Source"\nUNKNOWN',
+    'RENAME GROUP #"visitor"',
+    'RENAME GROUP ""',
+    'RENAME GROUP $missing',
+  ]) {
+    anchor.scriptSource = script;
+    const blocked = projection();
+    expect(blocked.unavailable.has(code.id)).toBe(true);
+    expect(blocked.unavailable.has(label.id)).toBe(true);
+  }
+});

@@ -103,9 +103,22 @@ export async function verifyReactiveInterval({
   desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at,
 }) {
   const ungrouped = process.argv.includes('--ungrouped-labels');
+  const titles = process.argv.includes('--resolved-titles');
+  assert.ok(!ungrouped || !titles, 'Run each native archive separately');
+  const input = titles ? '${Team1}' : 'Away input';
   const reactive = await openArchivedFields({
-    desktop, root, openFile, name: ungrouped ? 'ungrouped-reactive' : 'linked-reactive',
+    desktop, root, openFile, name: titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive',
   });
+  if (titles) {
+    const title = (key) => reactive.button(key).locator('[data-code-window-title]');
+    const badge = (key) => reactive.button(key).locator('[data-code-window-shortcut="source"]');
+    assert.equal(await title('c').innerText(), input + ' Lineout');
+    assert.equal(await title('C').innerText(), input + ' Throw');
+    assert.equal(await title('b').count(), 0);
+    assert.equal(await badge('c').count(), 0);
+    assert.equal(await badge('C').innerText(), 'Shift+C');
+    assert.equal(await badge('b').innerText(), 'B');
+  }
   const before = (await readTimeline()).instances;
   const evidence = await showStoredEdges(reactive.page, 1);
   const detail = await evidence.rows.first().innerText();
@@ -122,6 +135,10 @@ export async function verifyReactiveInterval({
   await seek(at);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.button('c').click();
+  if (titles) {
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('b');
+  }
   if (ungrouped) {
     await reactive.button('d').click();
     await focusShortcutWindow(desktop, reactive.page, until);
@@ -129,11 +146,14 @@ export async function verifyReactiveInterval({
   }
   await seek(at + 1);
   await focusShortcutWindow(desktop, reactive.page, until);
-  await reactive.page.keyboard.press('c');
+  const repeatOwner = titles ? timeline : reactive.page;
+  if (titles) await focusShortcutWindow(desktop, timeline, until);
+  await repeatOwner.keyboard.press('c');
   // Two seconds after activation the fixed interval would already have ended. The label must be
   // inside the single extended interval and the original start must survive.
   await seek(at + 2);
   await focusShortcutWindow(desktop, reactive.page, until);
+  if (titles) await reactive.button('C').click();
   await reactive.page.keyboard.press('Shift+C');
   if (ungrouped) {
     await reactive.page.keyboard.press('v');
@@ -155,11 +175,12 @@ export async function verifyReactiveInterval({
   const fresh = after.filter((c) => !before.some((old) => old.id === c.id));
   assert.equal(fresh.length, 1);
   const [clip] = fresh;
-  assert.equal(clip.actionName, 'Away input Lineout');
+  assert.equal(clip.actionName, input + ' Lineout');
   assert.ok(Math.abs(clip.startTime - (at - 1.25)) < 0.04, String(clip.startTime));
   assert.ok(Math.abs(clip.endTime - (at + 2.5)) < 0.04, String(clip.endTime));
   assert.deepEqual(clip.labels, [
-    { group: 'Set Piece', name: 'Away input Throw' },
+    ...(titles ? [{ group: '${Team2} Source', name: input }] : []),
+    { group: titles ? 'Team2 Phase' : 'Set Piece', name: input + ' Throw' },
     ...(ungrouped ? [
       { group: '', name: 'Away input Throw' },
       { group: '', name: 'Loose' },

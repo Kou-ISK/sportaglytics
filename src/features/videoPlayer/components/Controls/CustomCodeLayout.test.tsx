@@ -274,3 +274,45 @@ it('recognizes a Mac pointer click with exactly Shift+Option only on a label in 
     platform.mockRestore();
   }
 });
+
+it('renders the resolved native value and records it literally without applying local aliases', () => {
+  const click = vi.fn();
+  const buttons = [
+    button('local', { name: 'Team1 Attack' }),
+    button('import', {
+      type: 'native', name: '', scriptSource: 'RENAME "Team1 Attack"',
+      nativeOrigin: { ref: 1, kind: 0, role: 'code', appearance: { showTitle: true } },
+    }),
+    button('value', {
+      type: 'native', name: 'Old label',
+      scriptSource: 'RENAME "Won"\nRENAME GROUP "Team1 Outcome"',
+      nativeOrigin: { ref: 2, kind: 1, role: 'label', secondaryName: 'Before' },
+    }),
+    button('unsafe', {
+      type: 'native', name: 'Original',
+      scriptSource: 'RENAME "Partial"\nUNKNOWN',
+      nativeOrigin: { ref: 3, kind: 0, role: 'code' },
+    }),
+  ];
+  const layout: CodeWindowLayout = {
+    id: 'window', name: 'Window', canvasWidth: 750, canvasHeight: 120, buttons,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', links: [], omittedWindowFields: [],
+      omittedButtonFields: [], omittedScriptFields: [], omittedLinkFields: [],
+      offsetX: 0, offsetY: 0, fallbackRefs: [],
+    },
+  };
+  render(<CustomCodeLayout layout={layout} teamContext={{team1Name:'Red',team2Name:'Blue'}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+    layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={click} />);
+  expect(screen.getByText('Red Attack')).toBeTruthy();
+  expect(screen.queryByText('Partial')).toBeNull();
+  expect(screen.getByText('Original').closest('[data-code-window-button]')?.getAttribute('title')).toContain('スクリプト');
+  expect(click).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Team1 Attack'));
+  fireEvent.click(screen.getByText('Won'));
+  expect(click.mock.calls.map(([b]) => [b.id, b.name, b.labelValue])).toEqual([
+    ['import', 'Team1 Attack', undefined], ['value', 'Team1 Outcome', 'Won'],
+  ]);
+  expect(buttons[1].name).toBe('');
+});

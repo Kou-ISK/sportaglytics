@@ -1,3 +1,4 @@
+import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCallback } from 'react';
 import type {
   ActionDefinition,
@@ -6,7 +7,6 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import {
   containsUnresolvedTeamPlaceholder,
-  replaceTeamPlaceholderAliases,
   type TeamContext,
 } from '../../../../../utils/teamPlaceholder';
 import { classifyActionName } from '../../../../../utils/labelExtractors';
@@ -90,7 +90,7 @@ export const useCodePanelInteractions = ({
       if (!customLayout) return undefined;
       const button = customLayout.buttons.find(
         (entry) =>
-          replaceTeamPlaceholderAliases(entry.name, teamContext) === buttonName,
+          runtimeButtonName(entry, teamContext) === buttonName,
       );
       return button?.color;
     },
@@ -143,8 +143,8 @@ export const useCodePanelInteractions = ({
       const matches = customLayout?.buttons.filter((entry) => entry.id === id);
       if (matches?.length !== 1 || matches[0].type !== 'action') return undefined;
       const button = matches[0];
-      const name = replaceTeamPlaceholderAliases(button.name, teamContext);
-      if (!name.trim() || containsUnresolvedTeamPlaceholder(name)) return undefined;
+      const name = runtimeButtonName(button, teamContext);
+      if (!name.trim() || (!button.nativeOrigin && containsUnresolvedTeamPlaceholder(name))) return undefined;
       return { button, name };
     },
     [customLayout, teamContext],
@@ -302,7 +302,7 @@ export const useCodePanelInteractions = ({
           button.labelValue
         ) {
           handleApplyLabel(
-            replaceTeamPlaceholderAliases(button.name, teamContext),
+            runtimeButtonName(button, teamContext),
             button.labelValue,
             operation,
           );
@@ -310,11 +310,8 @@ export const useCodePanelInteractions = ({
         return;
       }
       if (button.type === 'action') {
-        const buttonName = replaceTeamPlaceholderAliases(
-          button.name,
-          teamContext,
-        );
-        if (containsUnresolvedTeamPlaceholder(buttonName)) {
+        const buttonName = runtimeButtonName(button, teamContext);
+        if (!button.nativeOrigin && containsUnresolvedTeamPlaceholder(buttonName)) {
           setWarning(null);
           return;
         }
@@ -351,10 +348,7 @@ export const useCodePanelInteractions = ({
       }
 
       if (button.type === 'label' && button.labelValue) {
-        const labelButtonName = replaceTeamPlaceholderAliases(
-          button.name,
-          teamContext,
-        );
+        const labelButtonName = runtimeButtonName(button, teamContext);
         handleLabelButtonClick(button, labelButtonName, button.labelValue);
       }
     },

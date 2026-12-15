@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -158,6 +158,19 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             first.update(m_hasCustomLeadTime=False, m_hasLagTime=False,
                          m_hotkey=assigned_key("j", 0, "j", 38), m_showHotkey=True)
             second["m_frame.cg"] = rect(0, 115, 130, 32)
+        if resolved_titles:
+            # The anchor changes only its group. Its value is stable even when
+            # the owner has a different local team or no team configured.
+            away.update(m_codeButtonType=1, m_primaryName=add("${Team1}"),
+                        m_secondaryName=add("Old"), m_showTitle=False,
+                        m_hotkey=assigned_key("b", 0, "b", 11), m_showHotkey=True,
+                        m_scriptData=add({**code, "script_code": add(
+                            '$group = "${Team2} Source"\nRENAME GROUP $group'
+                        )}))
+            away_code.update(m_primaryName=add(""), m_showTitle=True)
+            away_label["m_scriptData"] = add({**code, "script_code": add(
+                '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP "Team2 Phase"'
+            )})
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),
@@ -209,3 +222,5 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "linked-reactive.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True) + "\n")
 
 (FOLDER / "ungrouped-reactive.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, ungrouped=True) + "\n")
+
+(FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
