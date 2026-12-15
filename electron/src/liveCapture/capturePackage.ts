@@ -9,6 +9,7 @@ import { registerPackageLocation } from '../mediaReferences/packageLocationRegis
 
 export const createCapturePackage = async (
   directory: string,
+  register = true,
 ): Promise<void> => {
   // Exclusive creation: selecting an existing document never overwrites it.
   await fs.mkdir(directory);
@@ -29,7 +30,7 @@ export const createCapturePackage = async (
     JSON.stringify({ packageFormatVersion: 1, angles: [] }),
     { flag: 'wx' },
   );
-  await registerPackageLocation(directory).catch(() => undefined);
+  if (register) await registerPackageLocation(directory).catch(() => undefined);
 };
 
 /** Called serially by the capture owner; Timeline edits remain in their own document. */

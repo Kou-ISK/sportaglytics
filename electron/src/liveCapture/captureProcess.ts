@@ -26,7 +26,7 @@ export class CaptureProcess {
     readonly directory: string,
     readonly input: CaptureInput,
     quality: CaptureStartRequest['quality'],
-    private readonly onExit: (expected: boolean) => void,
+    private readonly onExit: (expected: boolean, successful?: boolean) => void,
   ) {
     this.child = spawn(ffmpeg, buildCaptureCommand(input, quality), {
       cwd: directory,
@@ -39,12 +39,12 @@ export class CaptureProcess {
     this.child.stderr.resume();
     this.child.stdin.on('error', () => undefined);
     this.closed = new Promise((resolve) => {
-      const finish = (): void => {
+      const finish = (code: number | null | Error): void => {
         if (this.exited) return;
         this.exited = true;
         // A closing renderer must not keep process shutdown waiting forever.
         try {
-          this.onExit(this.stopping);
+          this.onExit(this.stopping, code === 0);
         } catch {
           /* The owner may have closed. */
         }

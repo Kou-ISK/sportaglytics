@@ -1,3 +1,4 @@
+import { prepareCaptureAppend } from './captureAppend';
 import { ensureWindowsH264Encoder } from '../windowsH264Capability';
 import {
   app,
@@ -69,6 +70,7 @@ export const registerLiveCaptureHandlers = (options: {
       releaseSleepBlocker();
     const captureWindow = getCaptureWindow();
     captureWindow?.webContents.send(channels.state, state);
+    if (state.appendTargetName) return;
     const packageSession = getPackageSessionForPackagePath(state.packagePath);
     if (captureWindow && packageSession)
       setPackageWindowContext(captureWindow, packageSession);
@@ -190,11 +192,24 @@ export const registerLiveCaptureHandlers = (options: {
         await ensureWindowsH264Encoder(getFfmpegPath());
       const owner = getCaptureWindow();
       if (!owner) throw new Error('録画ウィンドウが閉じています。');
-      const destination = await dialog.showSaveDialog(owner, {
-        title: 'ライブ録画パッケージを作成',
-        defaultPath: `${request.name}.stpkg`,
-        filters: [{ name: 'SporTagLytics Package', extensions: ['stpkg'] }],
-      });
+      const picker =
+        request.destination === 'append'
+          ? await dialog.showOpenDialog(owner, {
+              title: '閉じた録画パッケージを選択（1アングル）',
+              properties: ['openDirectory', 'treatPackageAsDirectory'],
+            })
+          : undefined;
+      if (picker && (picker.canceled || !picker.filePaths[0])) return null;
+      const addition = picker
+        ? await prepareCaptureAppend(picker.filePaths[0])
+        : undefined;
+      const destination = addition
+        ? { canceled: false, filePath: addition.stage }
+        : await dialog.showSaveDialog(owner, {
+            title: 'ライブ録画パッケージを作成',
+            defaultPath: `${request.name}.stpkg`,
+            filters: [{ name: 'SporTagLytics Package', extensions: ['stpkg'] }],
+          });
       if (destination.canceled || !destination.filePath) return null;
       if (!isOwner(event) || owner.isDestroyed())
         throw new Error('録画ウィンドウが閉じています。');
@@ -207,6 +222,7 @@ export const registerLiveCaptureHandlers = (options: {
         request,
         getFfmpegPath(),
         publish,
+        addition,
       );
       current = capture;
       sleepBlocker = powerSaveBlocker.start('prevent-app-suspension');
@@ -242,8 +258,12 @@ export const registerLiveCaptureHandlers = (options: {
       await ownedSession(event, id).retry(inputId);
     },
   );
-  ipcMain.handle(channels.stop, async (event, id: unknown) => {
-    await ownedSession(event, id).stop();
+  ipcMain.handle(channels.stop, async (event, id: unknown, intent: unknown) => {
+    await ownedSession(event, id).stop(
+      intent === 'save-append'
+        ? () => !finishingQuit && isOwner(event)
+        : undefined,
+    );
   });
   ipcMain.handle(channels.request, (event) => {
     if (event.senderFrame !== event.sender.mainFrame)

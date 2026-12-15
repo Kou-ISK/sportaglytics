@@ -87,7 +87,9 @@ describe('capture durability and lifecycle', () => {
     const publish = vi.fn();
     const capture = await setup(publish);
     let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const stat = await fs.statfs(root);
     const disk = vi.mocked(fs.statfs);
     disk.mockClear();
@@ -96,11 +98,24 @@ describe('capture durability and lifecycle', () => {
       return stat;
     });
     try {
-      await vi.waitFor(() => expect(disk).toHaveBeenCalledOnce(), { timeout: 2000 });
-      processes[0].segments.push({ file: 'segment-000000.mp4', start: 0, end: 2 });
-      await vi.waitFor(() => expect(publish).toHaveBeenCalledWith(
-        expect.objectContaining({ availableEndSeconds: 2, phase: 'recording' }),
-      ), { timeout: 2000 });
+      await vi.waitFor(() => expect(disk).toHaveBeenCalledOnce(), {
+        timeout: 2000,
+      });
+      processes[0].segments.push({
+        file: 'segment-000000.mp4',
+        start: 0,
+        end: 2,
+      });
+      await vi.waitFor(
+        () =>
+          expect(publish).toHaveBeenCalledWith(
+            expect.objectContaining({
+              availableEndSeconds: 2,
+              phase: 'recording',
+            }),
+          ),
+        { timeout: 2000 },
+      );
       expect(disk).toHaveBeenCalledOnce();
     } finally {
       release();
@@ -109,19 +124,28 @@ describe('capture durability and lifecycle', () => {
     expect(capture.snapshot.phase).toBe('completed');
   });
 
-  it.each(['low', 'unavailable'])('stops recording on %s disk space during polling', async (condition) => {
-    const capture = await setup(vi.fn());
-    processes[0].segments.push({ file: 'segment-000000.mp4', start: 0, end: 2 });
-    if (condition === 'low') {
-      const stat = await fs.statfs(root);
-      vi.mocked(fs.statfs).mockResolvedValueOnce({ ...stat, bavail: 0 });
-    } else {
-      vi.mocked(fs.statfs).mockRejectedValueOnce(new Error('unavailable'));
-    }
-    await vi.waitFor(() => expect(capture.snapshot.phase).toBe('error'), { timeout: 3000 });
-    await capture.stop();
-    expect(isPackageCaptureActive(capture.packagePath)).toBe(false);
-  });
+  it.each(['low', 'unavailable'])(
+    'stops recording on %s disk space during polling',
+    async (condition) => {
+      const capture = await setup(vi.fn());
+      processes[0].segments.push({
+        file: 'segment-000000.mp4',
+        start: 0,
+        end: 2,
+      });
+      if (condition === 'low') {
+        const stat = await fs.statfs(root);
+        vi.mocked(fs.statfs).mockResolvedValueOnce({ ...stat, bavail: 0 });
+      } else {
+        vi.mocked(fs.statfs).mockRejectedValueOnce(new Error('unavailable'));
+      }
+      await vi.waitFor(() => expect(capture.snapshot.phase).toBe('error'), {
+        timeout: 3000,
+      });
+      await capture.stop();
+      expect(isPackageCaptureActive(capture.packagePath)).toBe(false);
+    },
+  );
 
   it('preserves Timeline edits, excludes connection credentials, and finalizes independent clips', async () => {
     const capture = await setup(vi.fn());
@@ -293,3 +317,50 @@ it('does not leave an input connecting indefinitely while no recorded media arri
     clock.mockRestore();
   }
 });
+
+it.each(['quit', 'disconnect', 'explicit-stop'])(
+  'only accepts an uninterrupted explicit append stop: %s',
+  async (action) => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'capture-intent-'));
+    const stage = path.join(root, 'stage.stpkg');
+    const target = path.join(root, 'old.stpkg');
+    const publish = vi.fn();
+    const commit = vi.fn(async (allowed: () => boolean) => {
+      if (!allowed()) throw new Error('abort');
+      publish();
+    });
+    session = new CaptureSession(
+      stage,
+      {
+        name: 'Append',
+        destination: 'append',
+        quality: '720p',
+        inputs: [{ id: 'one', name: 'Angle', kind: 'device' }],
+      },
+      'fixture-ffmpeg',
+      vi.fn(),
+      {
+        root: target,
+        stage,
+        bind: vi.fn(),
+        checkStage: vi.fn(),
+        commit,
+      },
+    );
+    await session.start();
+    processes[0].segments.push({
+      file: 'segment-000000.mp4',
+      start: 0,
+      end: 2,
+    });
+    if (action === 'disconnect') await session.endInput('one');
+    await session.stop(action === 'quit' ? undefined : () => true);
+    expect(publish).toHaveBeenCalledTimes(action === 'explicit-stop' ? 1 : 0);
+    expect(session.snapshot.phase).toBe(
+      action === 'explicit-stop' ? 'completed' : 'error',
+    );
+    expect(session.snapshot.packagePath).toBe(
+      action === 'explicit-stop' ? target : stage,
+    );
+  },
+);

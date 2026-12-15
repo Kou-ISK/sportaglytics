@@ -39,6 +39,7 @@ export interface CaptureSetupViewProps {
   onRefreshDevices: () => void;
   onAddSource: () => void;
   onStart: () => void;
+  onAppend?: () => void;
   onStop: () => void;
   onHide?: () => void;
   onRetry: (id: string) => void;
@@ -105,9 +106,12 @@ export const CaptureSetupView = (
         {snapshot?.message && (
           <Alert severity="warning">{snapshot.message}</Alert>
         )}
-        {snapshot?.phase === 'completed' && (
+        {!error && snapshot?.phase === 'completed' && (
           <Alert severity="success">
-            録画を保存しました。通常のパッケージとして再生・編集・書き出しできます。
+            {snapshot.appendTargetName
+              ? snapshot.appendTargetName +
+                ' の末尾に追加しました。開き直して確認できます。'
+              : '録画を保存しました。通常のパッケージとして再生・編集・書き出しできます。'}
           </Alert>
         )}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -177,7 +181,11 @@ export const CaptureSetupView = (
               devices={devices}
               disabled={active || busy}
               removable={sources.length > 1}
-              canRetry={!busy && snapshot?.phase === 'recording'}
+              canRetry={
+                !busy &&
+                snapshot?.phase === 'recording' &&
+                !snapshot.appendTargetName
+              }
               stream={streams?.[source.id]}
               status={snapshot?.inputs.find((input) => input.id === source.id)}
               onChange={(updated) =>
@@ -206,6 +214,20 @@ export const CaptureSetupView = (
             映像入力を追加
           </Button>
         )}
+        {!active && sources.length === 1 && props.onAppend && (
+          <Box>
+            <Button
+              variant="outlined"
+              disabled={busy || !name.trim()}
+              onClick={props.onAppend}
+            >
+              既存の録画に追加
+            </Button>
+            <Typography variant="body2" color="text.secondary">
+              このアプリで録画した1アングルの試合を閉じ、同じ画質・音声設定で選択してください。停止して保存すると末尾に追加します。追加中は試合を開かずに録画します。
+            </Typography>
+          </Box>
+        )}
         <Divider />
         <Typography variant="body2" color="text.secondary">
           HDMIカメラはUSBキャプチャ機器へ接続します。iPhoneはMacの連係カメラ、またはIP配信ができるカメラアプリを使います。WindowsではOSにカメラとして認識される入力やIP映像を利用できます。
@@ -230,10 +252,12 @@ export const CaptureSetupView = (
       >
         <Typography variant="caption" color="text.secondary">
           {active
-            ? '映像とコードをローカルのパッケージに保存しています'
+            ? snapshot.appendTargetName
+              ? '追加先：' + snapshot.appendTargetName
+              : '映像とコードをローカルのパッケージに保存しています'
             : '保存先は録画開始時に選択します'}
         </Typography>
-        {active && (
+        {active && !snapshot.appendTargetName && (
           <Button onClick={props.onHide} sx={{ whiteSpace: 'nowrap' }}>
             録画を続けて閉じる
           </Button>

@@ -93,3 +93,23 @@ describe('capture IPC validation', () => {
     expect(isCaptureChunk({ ...chunk, data: [1, 2] })).toBe(false);
   });
 });
+
+it('restricts append to a single input and accepts no destination path', () => {
+  const input = { id: 'input', name: 'A', kind: 'device' };
+  const request = {
+    name: 'Test',
+    quality: '720p',
+    destination: 'append',
+    inputs: [input],
+  };
+  expect(isCaptureStartRequest(request)).toBe(true);
+  expect(
+    isCaptureStartRequest({ ...request, destination: '../Match.stpkg' }),
+  ).toBe(false);
+  expect(
+    isCaptureStartRequest({
+      ...request,
+      inputs: [input, { ...input, id: 'second' }],
+    }),
+  ).toBe(false);
+});

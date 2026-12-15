@@ -15,11 +15,14 @@ export const CaptureScreen = (): ReactElement => {
         void controller.refreshDevices();
       }}
       onAddSource={controller.addSource}
+      onAppend={() => {
+        void controller.start(true);
+      }}
       onStart={() => {
         void controller.start();
       }}
       onStop={() => {
-        void controller.stop();
+        void controller.stop(true);
       }}
       onRetry={(id) => {
         void controller.retry(id);

@@ -134,3 +134,7 @@ export const RecordingLight: Story = {
   args: Recording.args,
   globals: { themeMode: 'light' },
 };
+
+export const Append: Story = {
+  args: { sources: [sources[0]], onAppend: () => {} },
+};

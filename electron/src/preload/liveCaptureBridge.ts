@@ -14,7 +14,7 @@ export const createLiveCaptureBridge = (ipc: IpcRenderer): ILiveCaptureAPI => ({
   append: (chunk) => ipc.invoke(channels.append, chunk),
   endInput: (id, inputId) => ipc.invoke(channels.endInput, id, inputId),
   retry: (id, inputId) => ipc.invoke(channels.retry, id, inputId),
-  stop: (id) => ipc.invoke(channels.stop, id),
+  stop: (id, intent) => ipc.invoke(channels.stop, id, intent),
   getState: () => ipc.invoke(channels.request),
   onState: (callback) => {
     const listener = (

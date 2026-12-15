@@ -40,8 +40,8 @@ type CaptureController = Omit<CaptureSetupViewProps, `on${string}`> & {
   setSources: (value: CaptureSourceDraft[]) => void;
   setQuality: (value: CaptureStartRequest['quality']) => void;
   refreshDevices: () => Promise<void>;
-  start: () => Promise<void>;
-  stop: () => Promise<void>;
+  start: (append?: boolean) => Promise<void>;
+  stop: (saveAppend?: boolean) => Promise<void>;
   hide: () => void;
   retry: (id: string) => Promise<void>;
   addSource: () => void;
@@ -71,32 +71,40 @@ export const useCaptureController = (): CaptureController => {
     if (mounted.current) setError(message);
   }, []);
 
-  const stop = useCallback((): Promise<void> => {
-    if (stopping.current) return stopping.current;
-    const id = current.current?.id;
-    if (!id) return Promise.resolve();
-    setBusy(true);
-    stopping.current = (async () => {
-      await Promise.all(
-        [...recordings.current.values()].map((recording) => recording.stop()),
-      );
-      recordings.current.clear();
-      await captureAPI().stop(id);
-    })()
-      .catch(() =>
-        reportError(
-          '録画の停止に失敗しました。キャプチャ画面で保存状態を確認してください。',
-        ),
-      )
-      .finally(() => {
-        stopping.current = null;
-        if (mounted.current) {
-          setBusy(false);
-          setStreams({});
-        }
-      });
-    return stopping.current;
-  }, [reportError]);
+  const stop = useCallback(
+    (saveAppend = false): Promise<void> => {
+      if (stopping.current) return stopping.current;
+      const id = current.current?.id;
+      if (!id) return Promise.resolve();
+      setBusy(true);
+      stopping.current = (async () => {
+        await Promise.all(
+          [...recordings.current.values()].map((recording) => recording.stop()),
+        );
+        recordings.current.clear();
+        await captureAPI().stop(
+          id,
+          saveAppend && current.current?.appendTargetName
+            ? 'save-append'
+            : undefined,
+        );
+      })()
+        .catch(() =>
+          reportError(
+            '録画の停止に失敗しました。キャプチャ画面で保存状態を確認してください。',
+          ),
+        )
+        .finally(() => {
+          stopping.current = null;
+          if (mounted.current) {
+            setBusy(false);
+            setStreams({});
+          }
+        });
+      return stopping.current;
+    },
+    [reportError],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -171,98 +179,108 @@ export const useCaptureController = (): CaptureController => {
     }
   }, [reportError]);
 
-  const start = useCallback(async (): Promise<void> => {
-    const request: CaptureStartRequest = {
-      name: name.trim(),
-      quality,
-      inputs: sources.map((source) =>
-        source.kind === 'network'
-          ? {
-              id: source.id,
-              name: source.name,
-              kind: 'network',
-              url: source.url.trim(),
-            }
-          : {
-              id: source.id,
-              name: source.name,
-              kind: 'device',
-              videoCodec: getDeviceRecordingCodec(),
-            },
-      ),
-    };
-    if (!isCaptureStartRequest(request)) {
-      reportError(
-        '名前と映像入力を確認してください。IP映像には配信URLを指定します。',
-      );
-      return;
-    }
-    if (
-      sources.some((source) => source.kind === 'network') &&
-      !networkAvailable
-    ) {
-      reportError(
-        'この映像処理ツールはIP入力に対応していません。最新のメディアツールを同梱したアプリをご利用ください。',
-      );
-      return;
-    }
-    const deviceIds = sources
-      .filter((source) => source.kind === 'device')
-      .map((source) => source.videoDeviceId);
-    if (new Set(deviceIds).size !== deviceIds.length) {
-      reportError('同じカメラを複数の入力に選択できません。');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const prepared = new Map<string, MediaStream>();
-    let started: CaptureSnapshot | null = null;
-    try {
-      if (deviceIds.length) await captureAPI().authorizeDevices();
-      for (const source of sources) {
-        if (source.kind === 'device')
-          prepared.set(
-            source.id,
-            await openCaptureDevice({ ...source, quality }),
-          );
-      }
-      if (!mounted.current) throw new Error('Capture window closed');
-      started = await captureAPI().start(request);
-      if (!mounted.current) throw new Error('Capture window closed');
-      if (!started) {
-        for (const stream of prepared.values())
-          stream.getTracks().forEach((track) => track.stop());
+  const start = useCallback(
+    async (append = false): Promise<void> => {
+      const request: CaptureStartRequest = {
+        ...(append ? { destination: 'append' as const } : {}),
+        name: name.trim(),
+        quality,
+        inputs: sources.map((source) =>
+          source.kind === 'network'
+            ? {
+                id: source.id,
+                name: source.name,
+                kind: 'network',
+                url: source.url.trim(),
+              }
+            : {
+                id: source.id,
+                name: source.name,
+                kind: 'device',
+                videoCodec: getDeviceRecordingCodec(),
+              },
+        ),
+      };
+      if (!isCaptureStartRequest(request)) {
+        reportError(
+          '名前と映像入力を確認してください。IP映像には配信URLを指定します。',
+        );
         return;
       }
-      current.current = started;
-      setSnapshot(started);
-      for (const [id, stream] of prepared)
-        recordings.current.set(
-          id,
-          recordCaptureDevice(
-            stream,
-            started.id,
-            id,
-            captureAPI(),
-            reportError,
-            quality,
-          ),
+      if (
+        sources.some((source) => source.kind === 'network') &&
+        !networkAvailable
+      ) {
+        reportError(
+          'この映像処理ツールはIP入力に対応していません。最新のメディアツールを同梱したアプリをご利用ください。',
         );
-      setStreams(Object.fromEntries(prepared));
-    } catch {
-      for (const stream of prepared.values())
-        stream.getTracks().forEach((track) => track.stop());
-      if (started)
-        await captureAPI()
-          .stop(started.id)
-          .catch(() => undefined);
-      reportError(
-        '録画を開始できません。カメラ・マイクの権限、接続、保存先の空き容量を確認してください。',
-      );
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  }, [name, networkAvailable, quality, reportError, sources]);
+        return;
+      }
+      const deviceIds = sources
+        .filter((source) => source.kind === 'device')
+        .map((source) => source.videoDeviceId);
+      if (new Set(deviceIds).size !== deviceIds.length) {
+        reportError('同じカメラを複数の入力に選択できません。');
+        return;
+      }
+      setBusy(true);
+      setError('');
+      const prepared = new Map<string, MediaStream>();
+      let started: CaptureSnapshot | null = null;
+      try {
+        if (deviceIds.length) await captureAPI().authorizeDevices();
+        for (const source of sources) {
+          if (source.kind === 'device')
+            prepared.set(
+              source.id,
+              await openCaptureDevice({ ...source, quality }),
+            );
+        }
+        if (!mounted.current) throw new Error('Capture window closed');
+        started = await captureAPI().start(request);
+        if (!mounted.current) throw new Error('Capture window closed');
+        if (!started) {
+          if (append)
+            reportError(
+              '追加をキャンセルしました。元の録画は変更していません。',
+            );
+          for (const stream of prepared.values())
+            stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        current.current = started;
+        setSnapshot(started);
+        for (const [id, stream] of prepared)
+          recordings.current.set(
+            id,
+            recordCaptureDevice(
+              stream,
+              started.id,
+              id,
+              captureAPI(),
+              reportError,
+              quality,
+            ),
+          );
+        setStreams(Object.fromEntries(prepared));
+      } catch {
+        for (const stream of prepared.values())
+          stream.getTracks().forEach((track) => track.stop());
+        if (started)
+          await captureAPI()
+            .stop(started.id)
+            .catch(() => undefined);
+        reportError(
+          append
+            ? '追加を開始できません。閉じた単一アングルの録画、書き込み権限、機器と空き容量を確認してください。'
+            : '録画を開始できません。カメラ・マイクの権限、接続、保存先の空き容量を確認してください。',
+        );
+      } finally {
+        if (mounted.current) setBusy(false);
+      }
+    },
+    [name, networkAvailable, quality, reportError, sources],
+  );
 
   const retry = useCallback(
     async (id: string): Promise<void> => {

@@ -2,6 +2,7 @@ import {
   MAX_PACKAGE_TIMELINE_CLIPS,
   MAX_PACKAGE_TIMELINE_SECONDS,
 } from '../../../src/shared/media/packageMediaLimits';
+import type { CaptureAppend } from './captureAppend';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -36,6 +37,9 @@ export class CaptureSession {
   private timer: ReturnType<typeof setInterval> | undefined;
   private pending: Promise<void> = Promise.resolve();
   private failed = false;
+  private appendInterrupted = false;
+  private appendSaved = false;
+  private commitAllowed?: () => boolean;
   private prepared = false;
   private stopPending: Promise<void> | undefined;
   private diskCheckAt = 0;
@@ -46,6 +50,7 @@ export class CaptureSession {
     private readonly request: CaptureStartRequest,
     private readonly ffmpeg: string,
     private readonly onState: (snapshot: CaptureSnapshot) => void,
+    private readonly addition?: CaptureAppend,
   ) {
     this.inputs = request.inputs.map((source) => ({
       source,
@@ -84,16 +89,22 @@ export class CaptureSession {
         : Math.max(0, ...ends);
     return {
       id: this.id,
-      packagePath: this.packagePath,
+      packagePath:
+        this.appendSaved && this.addition
+          ? this.addition.root
+          : this.packagePath,
+      appendTargetName: this.addition && path.basename(this.addition.root),
       name: this.request.name,
       phase: this.phase,
       elapsedSeconds: (performance.now() - this.startedAt) / 1000,
       availableEndSeconds: liveEnd,
       inputs: this.inputs.map((input) => ({ ...input.status })),
-      mediaAngles: this.inputs.map((input) => ({
-        ...input.media,
-        clips: [...input.media.clips],
-      })),
+      mediaAngles: this.appendSaved
+        ? []
+        : this.inputs.map((input) => ({
+            ...input.media,
+            clips: [...input.media.clips],
+          })),
       message: this.message,
     };
   }
@@ -108,7 +119,8 @@ export class CaptureSession {
           throw new Error('保存先の空き容量が不足しています。');
         if (this.phase !== 'recording')
           throw new Error('録画は取り消されました。');
-        await createCapturePackage(this.packagePath);
+        await createCapturePackage(this.packagePath, !this.addition);
+        if (this.addition) await this.addition.bind(this.id);
         this.prepared = true;
         this.startedAt = performance.now();
         if (this.phase !== 'recording')
@@ -168,7 +180,8 @@ export class CaptureSession {
       directory,
       input.source,
       this.request.quality,
-      (expected) => {
+      (expected, successful) => {
+        if (!expected || successful === false) this.appendInterrupted = true;
         input.status.phase = expected ? 'stopped' : 'disconnected';
         if (!expected)
           input.status.message =
@@ -247,6 +260,7 @@ export class CaptureSession {
       }
     }
     if (changed) {
+      if (this.addition) await this.addition.checkStage();
       await persistCapturePackage(this.snapshot, this.request);
     }
     // statfs can outlast the live buffer. Keep serializing segment writes,
@@ -285,6 +299,7 @@ export class CaptureSession {
     try {
       await input.process.append(chunk.sequence, chunk.data);
     } catch (error) {
+      this.appendInterrupted = true;
       await input.process.stop();
       input.status.phase = 'disconnected';
       input.status.message =
@@ -296,6 +311,7 @@ export class CaptureSession {
 
   async endInput(inputId: string): Promise<void> {
     const input = this.input(inputId);
+    this.appendInterrupted = true;
     await input.process?.stop();
     input.status.phase = 'disconnected';
     input.status.message =
@@ -321,8 +337,10 @@ export class CaptureSession {
     });
   }
 
-  stop(): Promise<void> {
+  stop(commitAllowed?: () => boolean): Promise<void> {
+    if (!commitAllowed) this.appendInterrupted = true;
     if (!this.stopPending) {
+      this.commitAllowed = commitAllowed;
       if (this.timer) clearInterval(this.timer);
       this.phase = 'stopping';
       this.onState(this.snapshot);
@@ -347,15 +365,38 @@ export class CaptureSession {
         this.message =
           '映像を保存できませんでした。入力機器と配信URLを確認して、新しい録画を開始してください。';
       }
-      this.phase = this.failed ? 'error' : 'completed';
-      await persistCapturePackage(this.snapshot, this.request);
+      const phase = this.failed ? 'error' : 'completed';
+      if (this.addition) await this.addition.checkStage();
+      await persistCapturePackage({ ...this.snapshot, phase }, this.request);
+      if (this.addition && phase === 'completed') {
+        try {
+          await this.addition.commit(
+            () => !this.appendInterrupted && this.commitAllowed?.() === true,
+          );
+          this.appendSaved = true;
+        } catch {
+          this.phase = 'error';
+          this.message =
+            '追加できませんでした。元の録画は変更していません。追加分は同じフォルダーの ' +
+            path.basename(this.packagePath) +
+            ' に保存しました。入力の切断、映像形式・音声の違い、追加先の変更を確認してください。';
+          return;
+        }
+      }
+      this.phase = phase;
     } catch {
       this.phase = 'error';
-      this.message =
-        '録画の終了処理に失敗しました。既に保存できた区間はパッケージに残っています。';
+      this.message = this.addition
+        ? '追加を中止しました。元の録画は変更していません。追加分の状態を確認してください。' +
+          path.basename(this.packagePath)
+        : '録画の終了処理に失敗しました。既に保存できた区間はパッケージに残っています。';
     } finally {
       setPackageCaptureActive(this.packagePath, false);
+      if (this.addition && !this.appendSaved && this.failed)
+        this.message =
+          '追加録画に失敗しました。元の録画は変更していません。' +
+          (this.message ?? '');
+      this.onState(this.snapshot);
     }
-    this.onState(this.snapshot);
   }
 }

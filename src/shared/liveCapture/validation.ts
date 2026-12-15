@@ -58,6 +58,8 @@ export const isCaptureStartRequest = (
     value.name.length > 100 ||
     /[\\/:*?"<>|\x00-\x1f]/.test(value.name) ||
     !Array.isArray(value.inputs) ||
+    (value.destination !== undefined &&
+      (value.destination !== 'append' || value.inputs.length !== 1)) ||
     !value.inputs.every(isInput) ||
     value.inputs.length < 1 ||
     value.inputs.length > CAPTURE_MAX_INPUTS ||

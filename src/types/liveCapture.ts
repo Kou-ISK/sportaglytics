@@ -5,6 +5,7 @@ export type CaptureInput =
   | { id: string; name: string; kind: 'network'; url: string };
 
 export interface CaptureStartRequest {
+  destination?: 'append';
   name: string;
   inputs: CaptureInput[];
   quality: '1080p' | '720p';
@@ -28,6 +29,7 @@ export interface CaptureInputStatus {
 
 /** Only local recorded media is published. Connection URLs and device IDs stay private. */
 export interface CaptureSnapshot {
+  appendTargetName?: string;
   id: string;
   packagePath: string;
   name: string;
@@ -61,7 +63,7 @@ export interface ILiveCaptureAPI {
   append: (chunk: CaptureChunk) => Promise<void>;
   endInput: (sessionId: string, inputId: string) => Promise<void>;
   retry: (sessionId: string, inputId: string) => Promise<void>;
-  stop: (sessionId: string) => Promise<void>;
+  stop: (sessionId: string, intent?: 'save-append') => Promise<void>;
   getState: () => Promise<CaptureSnapshot | null>;
   onState: (callback: (state: CaptureSnapshot | null) => void) => () => void;
   onStopRequest: (callback: () => void) => () => void;
