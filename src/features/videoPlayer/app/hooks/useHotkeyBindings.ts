@@ -16,7 +16,7 @@ interface UseHotkeyBindingsParams {
   teamNames: string[];
   settingsHotkeys: HotkeyConfig[];
   activeActions: ActionDefinition[];
-  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'hotkey'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
+  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'labelValue'|'hotkey'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
   codeWindowScope?: string;
   codeWindowLabelsOnly?: boolean;
   timelineActionRef: RefObject<EnhancedCodePanelHandle | null>;
@@ -216,10 +216,10 @@ export const useHotkeyBindings = ({
     const blocked = new Set(issues.map(issue => issue.id));
     for (const {button} of manuals) {
       if (blocked.has(button.id)) continue;
-      bindings.push({button, config: { id: idFor(button.id), label: button.name, key: button.hotkey! }});
+      bindings.push({button, config: { id: idFor(button.id), label: button.name || button.labelValue || button.id, key: button.hotkey! }});
     }
     for (const [recordingKeyId, [button]] of groups) {
-      bindings.push({button, config: { id: idFor(button.id), label: button.name, key: signatures.get(recordingKeyId)!, recordingKeyId }});
+      bindings.push({button, config: { id: idFor(button.id), label: button.name || button.labelValue || button.id, key: signatures.get(recordingKeyId)!, recordingKeyId }});
     }
     return codeWindowLabelsOnly ? bindings.filter(({button}) => button.type === 'label') : bindings;
   }, [codeWindowButtons, settingsHotkeys, actionHotkeys, codeWindowScope, codeWindowLabelsOnly]);

@@ -102,8 +102,9 @@ export async function openArchivedFields({ desktop, root, openFile, name }) {
 export async function verifyReactiveInterval({
   desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at,
 }) {
+  const ungrouped = process.argv.includes('--ungrouped-labels');
   const reactive = await openArchivedFields({
-    desktop, root, openFile, name: 'linked-reactive',
+    desktop, root, openFile, name: ungrouped ? 'ungrouped-reactive' : 'linked-reactive',
   });
   const before = (await readTimeline()).instances;
   const evidence = await showStoredEdges(reactive.page, 1);
@@ -121,6 +122,11 @@ export async function verifyReactiveInterval({
   await seek(at);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.button('c').click();
+  if (ungrouped) {
+    await reactive.button('d').click();
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('d'); // same value, no duplicate
+  }
   await seek(at + 1);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.page.keyboard.press('c');
@@ -129,6 +135,11 @@ export async function verifyReactiveInterval({
   await seek(at + 2);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.page.keyboard.press('Shift+C');
+  if (ungrouped) {
+    await reactive.page.keyboard.press('v');
+    await reactive.button(' ').waitFor(); // saved Space loses to workspace playback
+    assert.equal(await isPaused(), true);
+  }
   await focusShortcutWindow(desktop, timeline, until);
   await timeline.keyboard.press('Space');
   await until(
@@ -149,6 +160,10 @@ export async function verifyReactiveInterval({
   assert.ok(Math.abs(clip.endTime - (at + 2.5)) < 0.04, String(clip.endTime));
   assert.deepEqual(clip.labels, [
     { group: 'Set Piece', name: 'Away input Throw' },
+    ...(ungrouped ? [
+      { group: '', name: 'Away input Throw' },
+      { group: '', name: 'Loose' },
+    ] : []),
   ]);
   assert.deepEqual(
     after.filter((c) => c.id !== clip.id),

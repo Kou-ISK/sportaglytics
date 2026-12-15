@@ -241,3 +241,11 @@ python3 scripts/inspect-sportscode-window.py synthetic.CWcode2SC --probe-single-
 Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)と[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)の矢印は手動で操作するボタンから対象へ向く。[ラベルとコードの排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode)はラベルの対象を限定する。いずれもアーカイブの整数値を定義する資料ではない。
 
 許可済みのファイルがある端末で `python3 scripts/inspect-sportscode-window.py example.CWcode2SC --link-structure` を使う。両端の種類、両端それぞれの `m_applyLabelBeforeDeactivations`、保存方向、リンク数値、自己参照の有無ごとに集計する。未保存は null、明示的な無効は false。有効な順序フラグだけで起動や停止を推定しない。未解決の参照や不正な値があれば集計を返さない。氏名、キー、スクリプト、パス、ハッシュは集計に含めない。結果は構造上の観測に限定し、操作結果の確認とは分けて記録する。
+
+### グループなしのラベル（実装済み、統合試験待ち）
+
+[旧版 Hudl マニュアルの Label Column](https://static.hudl.com/craft/SportsCodeManual-2.pdf) はグループを指定しないラベルボタンを説明し、[公式リリースノート](https://www.hudl.com/releases/sportscode) にも ungrouped label と同名グループの区別がある。公開資料から現行アーカイブの全表現や押下順の意味は確定できない。
+
+- この実装では、既知の純正ラベルで保存した `m_secondaryName` が空文字の場合だけ、グループなしとして扱う。項目欠落、空白のみ、明示的に空を返す RENAME GROUP、未解釈の命令、未解明のリンクはグループなしへ置き換えない。対応する命令で有効なグループが確定すればその値を使う。
+- グループなしの異なる値を個別に保持し、同値の再入力を重複させない。グループ付きの同名ラベルと共存する。Label モードで選択場面を変更するとき、既存のタイムライン上でグループ省略と空文字は同じグループなしとして照合する。起動・読み込み時に既存項目を書き換えない。従来の自作ボタンのグループ選択は維持する。
+- 録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --ungrouped-labels`、収録中の追いかけと終了後の再起動は `node scripts/e2e-live-capture.mjs --native-recording-fields --ungrouped-labels`。同一合成原本の時刻指定・再押下、クリックと D、V、Shift+C を使い、区間と3ラベル、元ファイルのバイトを照合する。競合する Space は従来の再生停止が優先され、ラベルを追加しないことを確認する。通常の Space は追加オプションなしの従来試験で確認する。合成入力であり、現行 Hudl 実機や実利用ファイルでの同等性は未確認。

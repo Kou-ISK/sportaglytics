@@ -65,6 +65,7 @@ function scenario(
   );
   return {
     active: () => result.current.active,
+    labels: () => saved.mock.calls.map((call) => call[6]),
     intervals: () => saved.mock.calls.map((call) => call.slice(0, 3)),
     scope: (scope: string) => rerender({ scope }),
     press: (time: number, button: CodeWindowButton) => {
@@ -282,4 +283,29 @@ describe('one resolved Code Window edge at a time', () => {
     expect(run.active()).toEqual({});
     expect(run.intervals()).toEqual([]);
   });
+});
+
+it('keeps independent ungrouped values across active rows without leaking them to later recordings', () => {
+  const label = (id: string, ref: number, name: string, labelValue: string): CodeWindowButton => ({
+    ...code(id, name), type: 'label', labelValue,
+    nativeOrigin: { ref, kind: 1, role: 'label', secondaryName: name },
+  });
+  const raw = label('raw', 7, '', 'Won');
+  const other = label('other', 8, '', 'Left');
+  const grouped = label('grouped', 9, 'Result', 'Won');
+  const run = scenario([], [timer, start, raw, other, grouped]);
+  run.press(1, raw);
+  run.press(2, timer);
+  run.press(3, start);
+  run.press(4, raw);
+  run.press(4, raw);
+  run.press(5, grouped);
+  run.press(6, timer);
+  run.press(7, other);
+  run.press(8, start);
+  run.press(9, timer);
+  run.press(10, timer);
+  const both = [{ group: 'Result', name: 'Won' }, { group: '', name: 'Won' }];
+  expect(run.labels()).toEqual([both, [...both, { group: '', name: 'Left' }], undefined]);
+  expect(run.intervals()).toEqual([['Target', 2, 6], ['Source', 3, 8], ['Target', 9, 10]]);
 });

@@ -91,7 +91,7 @@ export const TimelineLaneItem: React.FC<TimelineLaneItemProps> = ({
           </Typography>
           {item.labels?.map((label) => (
             <Typography key={`${label.group}-${label.name}`} variant="caption">
-              {label.group}: {label.name}
+              {label.group ? `${label.group}: ${label.name}` : label.name}
             </Typography>
           ))}
           {item.memo && (

@@ -100,8 +100,14 @@ export const resolveScriptedLayout = (
       const isLabel = candidate.type === 'label';
       const name = effects?.rename ?? (isLabel ? candidate.labelValue : candidate.name);
       if (!name?.trim()) nativeIssues.set(candidate.id, '記録する名前が空です。');
-      else if (isLabel && !(effects?.renameGroup ?? candidate.name).trim())
-        nativeIssues.set(candidate.id, 'ラベルグループが指定されていません。');
+      else if (
+        isLabel &&
+        !(effects?.renameGroup ?? candidate.name).trim() &&
+        // Only an explicitly archived empty secondary name means ungrouped.
+        // Missing fields, whitespace and blank script writes remain blocked.
+        !(candidate.nativeOrigin?.secondaryName === '' && effects?.renameGroup === undefined)
+      )
+        nativeIssues.set(candidate.id, 'ラベルグループを確認できません。');
     }
     const button = candidate && !nativeIssues.has(sourceButton.id) ? candidate : sourceButton;
     if (button.type === 'native') {

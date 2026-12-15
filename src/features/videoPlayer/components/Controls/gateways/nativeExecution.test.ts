@@ -80,6 +80,7 @@ it('resolves names and groups by identifier before checking required text, and b
   expect(invalid.unavailable.has(label.id)).toBe(true);
   expect(describeScriptBlock(invalid, label.id)).toContain('スクリプト');
   label.scriptSource = undefined;
+  delete label.nativeOrigin!.secondaryName;
   code.scriptSource = undefined;
   const missing = resolveScriptedLayout(layout, true);
   expect(describeScriptBlock(missing, label.id)).toContain('グループ');
@@ -177,4 +178,25 @@ it('quarantines broken endpoints even when the stored unresolved flag is stale',
     expect(runtime.unavailable.has(id)).toBe(true);
   expect(runtime.layout?.buttons.find((button) =>
     button.nativeOrigin?.shortcut?.keys === 'c')?.type).toBe('action');
+});
+
+it('projects only explicitly ungrouped native values and preserves unresolved source settings', () => {
+  const layout = documentFor('ungrouped-reactive');
+  const original = structuredClone(layout);
+  const label = layout.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === 'd')!;
+  const controls = resolveScriptedLayout(layout, true);
+  expect(controls.layout?.buttons.find((b) => b.id === label.id)).toMatchObject({
+    type: 'label', name: '', labelValue: 'Away input Throw',
+  });
+  expect(controls.unavailable.has(label.id)).toBe(false);
+  expect(layout).toEqual(original);
+  for (const script of ['UNKNOWN', 'RENAME GROUP ""', 'RENAME #"missing"']) {
+    label.scriptSource = script;
+    expect(resolveScriptedLayout(layout, true).unavailable.has(label.id)).toBe(true);
+  }
+  label.scriptSource = undefined;
+  for (const group of [undefined, '   ']) {
+    label.nativeOrigin!.secondaryName = group;
+    expect(resolveScriptedLayout(layout, true).unavailable.has(label.id)).toBe(true);
+  }
 });

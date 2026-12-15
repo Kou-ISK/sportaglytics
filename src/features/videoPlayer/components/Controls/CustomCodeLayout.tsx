@@ -41,7 +41,7 @@ const hasSelectedTimelineLabel = (
   return labels.some(
     (label) =>
       label.name === labelValue &&
-      groupNames.some((groupName) => label.group === groupName),
+      groupNames.some((groupName) => (label.group ?? '') === groupName),
   );
 };
 
