@@ -54,15 +54,19 @@ const setup = async () => {
   return panel;
 };
 const segments = async (panel) => {
-  await panel.waitForFunction(
-    async () => {
-      const state = await window.electronAPI.liveCapture.getState();
-      if (state?.phase === 'error') throw new Error(state.message);
-      return state?.phase === 'recording' && state.inputs[0].segmentCount >= 3;
-    },
-    undefined,
-    { timeout: 60000 },
-  );
+  // Await the IPC result on every poll; a pending Promise is itself truthy.
+  await expect
+    .poll(
+      async () => {
+        const state = await panel.evaluate(() =>
+          window.electronAPI.liveCapture.getState(),
+        );
+        if (state?.phase === 'error') throw new Error(state.message);
+        return state?.phase === 'recording' ? state.inputs[0].segmentCount : 0;
+      },
+      { timeout: 60000 },
+    )
+    .toBeGreaterThanOrEqual(3);
 };
 const quit = async () => {
   await app.evaluate(({ BrowserWindow }) => {
@@ -101,6 +105,7 @@ try {
 
   const before = await read(config);
   const old = before.angles[0].clips;
+  assert.ok(old.length >= 3);
   const boundary = old.at(-1).timelineStartSeconds + old.at(-1).durationSeconds;
   await fs.writeFile(
     timeline,
@@ -157,6 +162,7 @@ try {
   const after = await read(config);
   const clips = after.angles[0].clips;
   assert.ok(clips.length > old.length);
+  assert.ok(clips.length - old.length >= 3);
   assert.deepEqual(clips.slice(0, old.length), old);
   assert.equal(clips[old.length].timelineStartSeconds, boundary);
   assert.equal(new Set(clips.map((c) => c.id)).size, clips.length);
@@ -191,6 +197,12 @@ try {
     return !video.paused && !video.error && video.currentTime > t;
   }, boundary + 1.5);
   assert.ok((await frames()) > atBoundary);
+  console.log(
+    'Append clips, boundary (s):',
+    old.length,
+    clips.length - old.length,
+    boundary,
+  );
   assert.deepEqual(await hashes(), initial);
   console.log(
     'Append passed: cancel, invalid target, preservation and cold boundary playback',
