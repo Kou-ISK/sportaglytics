@@ -169,3 +169,5 @@ Mac配布時のpublisher自動検出を無効にする判断と、許可リス�
 - [0089 One-click Code Window recording](0089-one-click-code-recording.md) — Accepted
 
 - [0090 Team-neutral package creation and analysis](0090-team-neutral-package-creation.md) — Proposed
+
+- [0091 Independent Mac verification](0091-independent-mac-verification.md) — Proposed
