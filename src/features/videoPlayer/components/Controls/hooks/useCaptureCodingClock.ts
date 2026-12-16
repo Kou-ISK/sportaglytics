@@ -1,0 +1,85 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { CaptureSnapshot } from '../../../../../types/liveCapture';
+import { readCaptureClock } from '../gateways/codingPanelWindowGateway';
+import { useCodingTime } from './useCodingTime';
+
+type Session = Pick<CaptureSnapshot, 'id' | 'packagePath' | 'phase' | 'inputs' | 'elapsedSeconds'>;
+
+export function captureSeconds(owner: Session, sample: Session | null): number | null {
+  if (!sample || owner.id !== sample.id || owner.packagePath !== sample.packagePath ||
+      owner.phase !== 'recording' || sample.phase !== 'recording' ||
+      !sample.inputs.length || !sample.inputs.every(input => input.phase === 'recording') ||
+      !Number.isFinite(sample.elapsedSeconds) || sample.elapsedSeconds < 0) return null;
+  return sample.elapsedSeconds;
+}
+
+// Never interpolate from renderer wall time or use the buffered playback edge.
+// Only request samples while the operator explicitly selects the recording clock.
+export function useCaptureCodingClock(
+  owner: Session | undefined,
+  scope: string | undefined,
+  revision: number,
+  playhead: number | null,
+) {
+  const sessionId = owner && captureSeconds(owner, owner) !== null && scope && playhead !== null
+    ? owner.id : undefined;
+  const identity = sessionId && JSON.stringify([sessionId, scope, revision, owner?.packagePath]);
+  const [selection, select] = useState<string>();
+  const [halted, halt] = useState(false);
+  const reset = useCallback((next?: string) => {
+    select(next);
+    halt(false);
+  }, []);
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const last = useRef<number | null>(null);
+  const validUntil = useRef(0);
+  const enabled = Boolean(selection);
+  const matches = enabled && !halted && identity === selection;
+  const previous = useRef<{scope?: string; revision: number; sessionId?: string}>({revision});
+  const retained = previous.current;
+  const interrupted = enabled && !matches && scope !== undefined &&
+    retained.scope === scope && retained.revision === revision;
+  useLayoutEffect(() => {
+    if (!enabled || matches) previous.current = { scope, revision, sessionId };
+    else if (!halted) halt(true);
+  }, [enabled, matches, scope, revision, sessionId, halted]);
+  const source = useRef(owner);
+  useLayoutEffect(() => { source.current = owner; }, [owner]);
+
+  useLayoutEffect(() => {
+    validUntil.current = 0;
+    if (!selection || matches) last.current = null;
+    setSeconds(null);
+    if (!matches) return;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const sample = async () => {
+      const started = performance.now();
+      const value = await readCaptureClock().catch(() => null);
+      if (closed) return;
+      const time = source.current && captureSeconds(source.current, value);
+      if (time == null || time < (last.current ?? 0) || performance.now() - started > 500) {
+        validUntil.current = 0;
+        setSeconds(null);
+      } else {
+        last.current = time;
+        validUntil.current = started + 500;
+        setSeconds(time);
+      }
+      timer = setTimeout(() => void sample(), 200);
+    };
+    void sample();
+    return () => { closed = true; clearTimeout(timer); };
+  }, [matches, selection]);
+
+  const current = matches ? seconds : enabled ? null : playhead;
+  const read = useCodingTime(current);
+  const getCurrentTime = useCallback(
+    () => enabled && performance.now() >= validUntil.current ? null : read(),
+    [enabled, read],
+  );
+  return {
+    enabled, matches, interrupted, sessionId: interrupted ? retained.sessionId : sessionId,
+    current, getCurrentTime, select: reset, identity, last,
+  };
+}

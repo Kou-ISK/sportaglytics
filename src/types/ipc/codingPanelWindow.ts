@@ -20,6 +20,7 @@ export const CODING_PANEL_WINDOW_CHANNELS = {
 } as const;
 
 export interface CodingPanelWindowSyncPayload {
+  captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
@@ -40,6 +41,7 @@ export interface CodingPanelWindowSyncPayload {
 }
 
 export type CodingPanelWindowCommand =
+  | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
   | { type: 'open-label-report' }
   | { type: 'document-mode'; documentId: string; mode: 'code' | 'label' | 'edit' | 'report' }
@@ -213,6 +215,10 @@ export const isCodingPanelWindowSyncPayload = (
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.captureClock === undefined ||
+      (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
+        typeof value.captureClock.enabled === 'boolean' &&
+        typeof value.captureClock.ready === 'boolean')) &&
     (value.documentEditable === undefined ||
       typeof value.documentEditable === 'boolean') &&
     (value.activeMode === 'code' || value.activeMode === 'label') &&
@@ -246,6 +252,11 @@ export const isCodingPanelWindowCommand = (
 
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
+  }
+
+  if (value.type === 'capture-clock') {
+    return isString(value.sessionId) && isString(value.documentId) &&
+      typeof value.enabled === 'boolean';
   }
 
   if (value.type === 'document-mode') {

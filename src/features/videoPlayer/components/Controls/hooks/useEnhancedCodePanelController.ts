@@ -1,3 +1,4 @@
+import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import lineoutTemplate from '../../../../../shared/codeWindowReport/templates/lineout.stcw?raw';
 import scrumTemplate from '../../../../../shared/codeWindowReport/templates/scrum.stcw?raw';
@@ -71,6 +72,7 @@ interface UseEnhancedCodePanelControllerResult {
 
 export const useEnhancedCodePanelController = ({
   codingTime,
+  captureSource,
   codingDuration,
   documentEditable = true,
   documentRevision = 0,
@@ -251,7 +253,17 @@ export const useEnhancedCodePanelController = ({
   >({});
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const getCurrentTime = useCodingTime(documentEditable ? codingTime : null);
+  const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
+    useCaptureCodingClock(
+      captureSource,
+      keyboardMode === 'code' && rawLayout?.nativeDraft ? canvasScope : undefined,
+      documentRevision,
+      documentEditable ? codingTime : null,
+    );
+  const ready = current !== null;
+  useLayoutEffect(() => {
+    lastRecorded.current = null;
+  }, [enabled]);
   useLayoutEffect(() => {
     // Pending recordings and labels belong to the successfully loaded document.
     activeRecordingsRef.current = {};
@@ -272,7 +284,7 @@ export const useEnhancedCodePanelController = ({
   ]);
 
   const getCodingDuration = useCodingTime(
-    typeof codingDuration === 'number' && codingDuration > 0
+    !enabled && typeof codingDuration === 'number' && codingDuration > 0
       ? codingDuration
       : null,
   );
@@ -289,9 +301,21 @@ export const useEnhancedCodePanelController = ({
     setActiveRecordings,
   });
 
+  useLayoutEffect(() => {
+    if (!enabled || matches) return;
+    // At Stop (or loss of the source), finish only on the last trusted
+    // recording sample. Never close an interval at the rewound playhead.
+    if (last.current !== null && documentEditable) {
+      for (const key of Object.keys(activeRecordingsRef.current))
+        completeRecording(key, undefined, last.current);
+    }
+    if (!interrupted) select(undefined);
+    else setWarning('収録時刻での記録を終了しました。区間を確認し、Capture を解除して再生位置での記録に戻ってください。');
+  }, [activeRecordingsRef, completeRecording, documentEditable, enabled, interrupted, last, matches, select, setWarning]);
+
   useAutomaticRecordingCompletion(
-    documentEditable ? codingTime : null,
-    codingDuration,
+    current,
+    enabled ? undefined : codingDuration,
     activeRecordingsRef,
     completeRecording,
     activeRecordings,
@@ -342,6 +366,7 @@ export const useEnhancedCodePanelController = ({
           scripted.unavailable.has(button.id))
       )
         return;
+      if (enabled && getCurrentTime() === null) return;
       if (button.type === 'native') return;
       if (scripted.unavailable.has(button.id)) {
         const activeKey =
@@ -370,6 +395,8 @@ export const useEnhancedCodePanelController = ({
       setWarning,
       customLayout,
       handleResolvedButtonClick,
+      enabled,
+      getCurrentTime,
     ],
   );
 
@@ -382,6 +409,7 @@ export const useEnhancedCodePanelController = ({
   );
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
+      captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
       customLayout: rawLayout,
       teamNames,
@@ -403,6 +431,9 @@ export const useEnhancedCodePanelController = ({
       codeWindowDocumentId: canvasScope,
     }),
     [
+      sessionId,
+      enabled,
+      ready,
       activeActions,
       activeCanvasButtonIds,
       activeLabelButtons,
@@ -458,6 +489,15 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (command.type === 'capture-clock') {
+        if (command.documentId !== canvasScope || command.sessionId !== sessionId ||
+            (command.enabled && (!identity || interrupted)) || Object.keys(activeRecordingsRef.current).length) return;
+        select(command.enabled ? identity : undefined);
+        setWarning(null);
+        return;
+      }
+      if (enabled && (command.type === 'document-mode' || command.type === 'set-mode') &&
+          Object.keys(activeRecordingsRef.current).length) return;
       if (command.type === 'document-mode') {
         if (command.documentId !== canvasScope) return;
         setDocumentMode({scope:command.documentId, mode:command.mode});
@@ -531,6 +571,7 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
+      enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,
       documentEditable,

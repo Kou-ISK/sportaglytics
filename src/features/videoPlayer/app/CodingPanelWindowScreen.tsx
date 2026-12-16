@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert, Box } from '@mui/material';
+import { Alert, Box, Button } from '@mui/material';
 import type { CodingPanelWindowSyncPayload } from '../../../types/ipc/codingPanelWindow';
 import type {
   ActionDefinition,
@@ -175,7 +175,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       event: React.MouseEvent<HTMLElement>,
       nextMode: CodingPanelWindowMode | null,
     ): void => {
-      if (!nextMode) return;
+      if (!nextMode || (payload?.captureClock?.enabled && payload.isRecording)) return;
       if (nextMode === 'edit' || nextMode === 'report') {
         setDraftLayout(
           (current) =>
@@ -191,7 +191,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         keyboardSurface.current?.focus({preventScroll:true});
       setWindowMode(nextMode);
     },
-    [payload?.customLayout, payload?.codeWindowDocumentId],
+    [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording],
   );
 
   const handleDraftLayoutChange = useCallback(
@@ -261,6 +261,27 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>
+      )}
+      {windowMode === 'code' && payload.captureClock && (
+        <Box sx={{ mx: 1.5 }}>
+          <Button
+            aria-pressed={payload.captureClock.enabled}
+            disabled={payload.isRecording}
+            onClick={() => {
+              if (!payload.captureClock || !payload.codeWindowDocumentId) return;
+              sendCodingPanelWindowCommand({
+                type: 'capture-clock', sessionId: payload.captureClock.sessionId,
+                documentId: payload.codeWindowDocumentId, enabled: !payload.captureClock.enabled,
+              });
+              keyboardSurface.current?.focus({ preventScroll: true });
+            }}
+          >
+            Capture（収録時刻で記録）
+          </Button>
+          {payload.captureClock.enabled
+            ? payload.captureClock.ready ? '収録時刻で記録中' : '収録時刻を確認中・入力停止'
+            : '再生位置で記録'}
+        </Box>
       )}
       <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
       {shortcutIssues.length > 0 && (

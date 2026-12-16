@@ -19,7 +19,7 @@ jobs:
   close:
     name: Verify native macOS close and quit
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 56
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,3 +128,7 @@ jobs:
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 6
         run: node scripts/e2e-live-capture.mjs --native-recording-fields --resolved-titles --report-capture-phases 3>&1
+      - name: Verify explicit Capture clock against a paused Code position and cold reopen
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --report-capture-phases 3>&1
