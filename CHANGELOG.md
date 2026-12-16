@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.41.5]
 
 - Playlist のクリップ詳細でノートを Return で確定すると、クリックし直さずに Space で選択中のクリップを再生・停止できます。入力中の Space は空白のままです。改行には Shift+Return または Control+Return を使います。
+- 0.41.4 は配布前の依存関係監査で停止したため未配布とし、この版で semver の脆弱性を修正しました。
 
 ## [0.41.4]（未配布）
 
