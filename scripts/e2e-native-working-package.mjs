@@ -12,26 +12,27 @@ export async function verifyNativeWorkingPackage({
   manifest,
   secondMovie,
   otherTimeline,
+  xml,
 }) {
-  const instance = otherTimeline
+  const instance = xml ? 'sportscode-1' : otherTimeline
     ? 'st-multi:' + JSON.stringify(['Match.SCTimeline', 'instance'])
     : 'instance';
   const input = path.join(
     root,
-    secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
+    xml ? 'Simple.scpkg' : secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
   );
   const profile = path.join(
     root,
-    secondMovie ? 'pair-profile' : 'single-profile',
+    xml ? 'xml-profile' : secondMovie ? 'pair-profile' : 'single-profile',
   );
-  const copies = [
+  const copies = xml ? [[xml, 'Match.xml'], [movie, 'Video/original.mp4']] : [
     [timeline, 'Match.SCTimeline'],
     [movie, 'Video/Stream0000/original.mp4'],
     [manifest, 'Video/Stream0000/stream.json'],
     [path.join(source, 'Video', 'video.json'), 'Video/video.json'],
   ];
   if (otherTimeline) copies.push([otherTimeline, 'Other.SCTimeline']);
-  await fs.mkdir(path.join(input, 'Video', 'Stream0000'), { recursive: true });
+  await fs.mkdir(path.join(input, 'Video', ...(xml ? [] : ['Stream0000'])), { recursive: true });
   for (const [file, relative] of copies)
     await fs.copyFile(file, path.join(input, relative));
   const inputs = copies.map(([, relative]) => relative);
@@ -60,7 +61,7 @@ export async function verifyNativeWorkingPackage({
   let app = await start();
   try {
     async function openForReview(entry = 'menu') {
-      console.log('Opening synthetic SCVideo through', entry);
+      console.log('Opening synthetic', path.extname(input), 'through', entry);
       const main = await app.firstWindow();
       await main.evaluate(() =>
         localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
@@ -138,7 +139,7 @@ export async function verifyNativeWorkingPackage({
         );
       } catch (error) {
         console.log(
-          'Synthetic SCVideo open stage:',
+          'Synthetic package open stage:',
           entry,
           'dialogs:',
           await main.getByRole('dialog').allTextContents(),
@@ -264,7 +265,7 @@ export async function verifyNativeWorkingPackage({
     }
     const edited = stored.instances.find((x) => x.id === instance);
     assert.equal(edited.memo, memo);
-    assert.deepEqual([edited.startTime, edited.endTime], [1.125, 3.625]);
+    assert.deepEqual([edited.startTime, edited.endTime], xml ? [4.25, 8.75] : [1.125, 3.625]);
     assert.ok(
       edited.labels.some(
         (label) => label.name === '中央' && label.group === '位置',
@@ -339,6 +340,10 @@ export async function verifyNativeWorkingPackage({
         .click();
       if (entry === 'folder') await app.close();
     }
+    if (xml) {
+      const contents = (await fs.readdir(input, { recursive: true })).sort();
+      assert.deepEqual(contents, ['Match.xml', 'Video', path.join('Video', 'original.mp4')].sort());
+    }
     assert.deepEqual(
       await Promise.all(
         inputs.map((relative) => fs.readFile(path.join(input, relative))),
@@ -346,7 +351,7 @@ export async function verifyNativeWorkingPackage({
       original,
     );
     console.log(
-      otherTimeline
+      xml ? 'XML-backed scpkg: open, playback, edit, duplicate focus, cold folder and drop reopen and unchanged originals passed' : otherTimeline
         ? 'Native SCVideo timelines: selected second, switched, saved, cold folder and drop resumed both timelines with unchanged originals'
         : secondMovie
           ? 'Native SCVideo pair: general Open, two playing angles, edit, same-window focus, cold folder and drop reopen and unchanged originals passed'

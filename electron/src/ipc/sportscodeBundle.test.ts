@@ -45,3 +45,24 @@ it('distinguishes raw native data from an XML interchange file', async () => {
   });
   await expect(listSportscodeBundleFiles(work)).rejects.toThrow('.scpkg');
 });
+
+it('rejects ambiguous, incomplete or partly unsupported direct opens without changing explicit import', async () => {
+  const source = path.join(work, 'Export.scpkg');
+  await fs.mkdir(source);
+  const inspect = () => listSportscodeBundleFiles(source, true);
+  await fs.writeFile(path.join(source, 'a.xml'), 'xml');
+  await expect(inspect()).rejects.toThrow('連続映像');
+  await fs.writeFile(path.join(source, 'a.mp4'), 'movie');
+  expect((await inspect()).movies).toHaveLength(1);
+  for (const extra of ['second.xml', 'second.mov', 'native.timeline', '.hidden.xml']) {
+    const file = path.join(source, extra);
+    await fs.writeFile(file, 'extra');
+    await expect(inspect()).rejects.toThrow();
+    await fs.unlink(file);
+  }
+  const other = path.join(work, 'other');
+  await fs.mkdir(other);
+  await fs.symlink(other, path.join(source, 'alias'), 'junction');
+  await expect(inspect()).rejects.toThrow('リンク');
+  expect((await listSportscodeBundleFiles(source)).movies).toHaveLength(1);
+});

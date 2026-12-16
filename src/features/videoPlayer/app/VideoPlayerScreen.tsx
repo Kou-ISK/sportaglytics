@@ -597,6 +597,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       />
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
+        captureSource={liveCapture.captureSource}
         codingTime={
           isFileSelected && timelineEditable && !angleSync.snapshot
             ? currentTime

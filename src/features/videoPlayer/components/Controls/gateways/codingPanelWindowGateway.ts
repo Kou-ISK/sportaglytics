@@ -97,3 +97,7 @@ export const subscribeCodingPanelWindowSync = (
     return noop;
   }
 };
+
+// The owner process limits this request to the current package session.
+export const readCaptureClock = async () =>
+  (await window.electronAPI?.liveCapture?.getState()) ?? null;

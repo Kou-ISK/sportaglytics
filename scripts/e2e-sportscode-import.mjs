@@ -126,6 +126,12 @@ const quitFixture = async () => {
   }
 };
 try {
+  if (process.argv.includes('--direct-xml')) {
+    const { verifyNativeWorkingPackage } = await import('./e2e-native-working-package.mjs');
+    const directXml = path.join(root, 'no-session.xml');
+    await fs.writeFile(directXml, baseXml.replace(/<SESSION_INFO>.*?<\/SESSION_INFO>/, ''));
+    await verifyNativeWorkingPackage({ root, movie: videoPath, xml: directXml });
+  }
   app = await electron.launch({
     ...getElectronLaunchOptions(path.join(root, 'profile')),
     timeout: 60000,
@@ -210,11 +216,18 @@ try {
   );
   await screenshot(main, 'time-mismatch');
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
   await app.evaluate(({ app: nativeApp }, source) => {
     nativeApp.emit('open-file', { preventDefault() {} }, source);
   }, sources);
+  // Wait for the actual picker result, not the previous closing dialog.
+  await dialog.getByText(
+    'Near/Synthetic #%.mp4（候補2本のうち、この1本のみ取り込みます）',
+    { exact: true },
+  ).waitFor();
   await dialog.getByText('3行 / 2場面', { exact: false }).waitFor();
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
   assert.deepEqual(await fs.readdir(destination), []);
   await main
     .getByRole('button', { name: 'パッケージを開く', exact: true })

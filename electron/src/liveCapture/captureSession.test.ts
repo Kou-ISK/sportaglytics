@@ -60,10 +60,16 @@ afterEach(async () => {
 
 const setup = async (
   publish: (snapshot: CaptureSnapshot) => void,
+  alias = false,
 ): Promise<CaptureSession> => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'capture-unit-'));
+  const parent = alias ? path.join(root, 'alias') : root;
+  if (alias) {
+    await fs.mkdir(path.join(root, 'real'));
+    await fs.symlink(path.join(root, 'real'), parent, 'junction');
+  }
   session = new CaptureSession(
-    path.join(root, 'sample.stpkg'),
+    path.join(parent, 'sample.stpkg'),
     {
       name: 'Live',
       quality: '720p',
@@ -83,6 +89,18 @@ const setup = async (
   return session;
 };
 describe('capture durability and lifecycle', () => {
+  it('uses the opened package identity for both pushed and requested snapshots through an alias', async () => {
+    const publish = vi.fn();
+    const capture = await setup(publish, true);
+    const canonical = await fs.realpath(path.join(root, 'real', 'sample.stpkg'));
+    expect(capture.packagePath).toBe(canonical);
+    expect(capture.snapshot.packagePath).toBe(canonical);
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({
+      id: capture.id, packagePath: canonical, phase: 'recording',
+    }));
+    expect(isPackageCaptureActive(path.join(root, 'alias', 'sample.stpkg'))).toBe(true);
+  });
+
   it('keeps publishing saved segments while a periodic disk check is pending', async () => {
     const publish = vi.fn();
     const capture = await setup(publish);

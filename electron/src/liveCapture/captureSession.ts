@@ -42,7 +42,7 @@ export class CaptureSession {
   private diskCheck?: Promise<void>;
 
   constructor(
-    readonly packagePath: string,
+    private destination: string,
     private readonly request: CaptureStartRequest,
     private readonly ffmpeg: string,
     private readonly onState: (snapshot: CaptureSnapshot) => void,
@@ -68,6 +68,10 @@ export class CaptureSession {
       attempt: 0,
       connectingAt: 0,
     }));
+  }
+
+  get packagePath(): string {
+    return this.destination;
   }
 
   get snapshot(): CaptureSnapshot {
@@ -103,7 +107,12 @@ export class CaptureSession {
       await this.exclusive(async () => {
         if (this.phase !== 'recording')
           throw new Error('録画は取り消されました。');
-        const disk = await fs.statfs(path.dirname(this.packagePath));
+        // Match preparePackageForOpen and the package registry (e.g. macOS
+        // /var vs /private/var). Never follow the new package leaf: mkdir
+        // must still reject an existing file, directory or symlink.
+        const parent = await fs.realpath(path.dirname(this.destination));
+        this.destination = path.join(parent, path.basename(this.destination));
+        const disk = await fs.statfs(parent);
         if (disk.bavail * disk.bsize < 256 * 1024 * 1024)
           throw new Error('保存先の空き容量が不足しています。');
         if (this.phase !== 'recording')
