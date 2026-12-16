@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { expect } from 'playwright/test';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -119,19 +120,44 @@ export async function verifyCaptureNativeWindow({
     });
     const { page, button } = controls;
     const toggle = clockButton(page);
-    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
-    await toggle.click();
-    await page.getByText('収録時刻で記録中', { exact: true }).waitFor();
+    const status = page.getByRole('status', { name: '記録の基準時刻' });
+    try {
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toHaveText('再生位置で記録');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(status).toBeVisible();
+      await expect(status).toHaveText('収録時刻で記録中');
+    } catch (error) {
+      const snapshot = await capture();
+      console.error('Capture clock transition', {
+        pressed: await toggle.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-pressed'))),
+        status: await status.allTextContents(),
+        sameSession: snapshot?.id === initial.id,
+        phase: snapshot?.phase,
+        elapsed: snapshot?.elapsedSeconds,
+        inputs: snapshot?.inputs.map(({ phase, segmentCount }) => ({ phase, segmentCount })),
+      });
+      throw error;
+    }
     const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
     const frozen = await position();
     const before = (await readTimeline()).instances;
-    const start = (await capture()).elapsedSeconds;
+    const sample = await capture();
+    assert.equal(sample.id, initial.id);
+    assert.equal(sample.phase, 'recording');
+    const start = sample.elapsedSeconds;
     assert.ok(start > frozen + 5);
     await button('c').click();
     await until(() => toggle.isDisabled(), 'clock locked while tagging');
     await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press('Shift+C');
-    const stop = (await capture()).elapsedSeconds;
+    const confirmation = await capture();
+    assert.equal(confirmation.id, initial.id);
+    assert.equal(confirmation.phase, 'recording');
+    const stop = confirmation.elapsedSeconds;
+    assert.ok(stop >= start);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await until(async () => (await readTimeline())?.instances.length === before.length + 1,
       'automatic completion while the playhead remains paused');
     const saved = (await readTimeline()).instances;

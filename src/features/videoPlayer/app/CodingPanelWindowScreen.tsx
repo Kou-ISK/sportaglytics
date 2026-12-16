@@ -278,9 +278,11 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           >
             Capture（収録時刻で記録）
           </Button>
-          {payload.captureClock.enabled
-            ? payload.captureClock.ready ? '収録時刻で記録中' : '収録時刻を確認中・入力停止'
-            : '再生位置で記録'}
+          <span role="status" aria-label="記録の基準時刻">
+            {payload.captureClock.enabled
+              ? payload.captureClock.ready ? '収録時刻で記録中' : '収録時刻を確認中・入力停止'
+              : '再生位置で記録'}
+          </span>
         </Box>
       )}
       <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
