@@ -1,18 +1,12 @@
 import type { EffectiveLink } from '../effectiveLinks';
 
-type StopTarget = { name: string; buttonId?: string };
+type LinkTarget = { name: string; buttonId?: string };
 
 interface LinkEffects {
-  activateTargets: string[];
-  exclusiveTargets: StopTarget[];
-  deactivateTargets: StopTarget[];
+  activateTargets: LinkTarget[];
+  exclusiveTargets: LinkTarget[];
+  deactivateTargets: LinkTarget[];
 }
-
-const pushUnique = (items: string[], value: string): void => {
-  if (!items.includes(value)) {
-    items.push(value);
-  }
-};
 
 const isLinkRelatedToTarget = (
   link: EffectiveLink,
@@ -20,7 +14,8 @@ const isLinkRelatedToTarget = (
   isSameActionName: (a: string, b: string) => boolean,
   targetId?: string,
 ): boolean => {
-  if (targetId && (link.fromId || link.toId)) {
+  if (link.fromId || link.toId) {
+    if (!targetId || !link.fromId || !link.toId) return false;
     return link.fromId === targetId || link.toId === targetId;
   }
   return (
@@ -53,24 +48,21 @@ export const resolveLinkEffects = (
   };
 
   for (const link of relatedLinks) {
+    if (!isLinkRelatedToTarget(link, clickedName, isSameActionName, clickedId))
+      continue;
     const isFromClicked =
       clickedId && (link.fromId || link.toId)
         ? link.fromId === clickedId
         : isSameActionName(link.from, clickedName);
-    if (link.type === 'activate' && isFromClicked) {
-      pushUnique(effects.activateTargets, link.to);
+    if (link.type !== 'activate' && link.type !== 'deactivate' && link.type !== 'exclusive')
       continue;
-    }
-
-    if (
-      link.type !== 'exclusive' &&
-      !(link.type === 'deactivate' && isFromClicked)
-    )
-      continue;
+    if (!isFromClicked && link.type !== 'exclusive') continue;
     const targets =
       link.type === 'exclusive'
         ? effects.exclusiveTargets
-        : effects.deactivateTargets;
+        : link.type === 'activate'
+          ? effects.activateTargets
+          : effects.deactivateTargets;
     const name = isFromClicked ? link.to : link.from;
     const buttonId = clickedId
       ? isFromClicked
@@ -79,7 +71,8 @@ export const resolveLinkEffects = (
       : undefined;
     if (
       !targets.some(
-        (target) => target.name === name && target.buttonId === buttonId,
+        (target) =>
+          target.buttonId === buttonId && (buttonId !== undefined || target.name === name),
       )
     ) {
       targets.push({ name, buttonId });

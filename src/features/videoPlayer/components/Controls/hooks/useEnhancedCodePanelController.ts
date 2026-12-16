@@ -1,3 +1,4 @@
+import { runtimeButtonName } from '../domain/runtimeButtonName';
 import lineoutTemplate from '../../../../../shared/codeWindowReport/templates/lineout.stcw?raw';
 import scrumTemplate from '../../../../../shared/codeWindowReport/templates/scrum.stcw?raw';
 import {isCodeWindowFilePayload} from '../gateways/codeWindowRuntimeFileGateway';
@@ -21,10 +22,7 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { useSettings } from '../../../../../hooks/useSettings';
-import {
-  replaceTeamPlaceholderAliases,
-  type TeamContext,
-} from '../../../../../utils/teamPlaceholder';
+import type { TeamContext } from '../../../../../utils/teamPlaceholder';
 import { classifyActionName } from '../../../../../utils/labelExtractors';
 import { buildEffectiveLinks } from '../effectiveLinks';
 import { useLabelSelections } from './useLabelSelections';
@@ -310,6 +308,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    unavailable: scripted.unavailable,
     activeMode,
     activeActions,
     teamNames,
@@ -560,7 +559,7 @@ export const useEnhancedCodePanelController = ({
       if (!customLayout) return undefined;
       const button = customLayout.buttons.find(
         (entry) =>
-          replaceTeamPlaceholderAliases(entry.name, teamContext) === buttonName,
+          runtimeButtonName(entry, teamContext) === buttonName,
       );
       return button?.color;
     },
@@ -594,7 +593,7 @@ export const useEnhancedCodePanelController = ({
       const configuredButton = customLayout?.buttons.find(
         (entry) =>
           entry.type === 'action' &&
-          replaceTeamPlaceholderAliases(entry.name, teamContext) === actionName,
+          runtimeButtonName(entry, teamContext) === actionName,
       );
 
       handleActionClick(

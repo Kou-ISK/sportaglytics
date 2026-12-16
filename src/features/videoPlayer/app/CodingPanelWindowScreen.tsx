@@ -1,3 +1,5 @@
+import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
+import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
 import { CodeWindowReportPane } from './CodeWindowReportPane';
 import React, {
   useCallback,
@@ -149,6 +151,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     hotkeyKeyUpHandlers,
   );
 
+  const edges = useMemo(
+    () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
+    [payload?.customLayout],
+  );
   const playable = useMemo(() => resolveScriptedLayout(payload?.customLayout ?? null, true), [payload?.customLayout]);
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const assignedIssues = useMemo(() => (playable.layout?.buttons ?? []).filter(b =>
@@ -256,6 +262,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>
       )}
+      <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
       {shortcutIssues.length > 0 && (
         <details style={{ marginInline: 12 }}>
           <summary>使用できないキー割当（{shortcutIssues.length}件）</summary>

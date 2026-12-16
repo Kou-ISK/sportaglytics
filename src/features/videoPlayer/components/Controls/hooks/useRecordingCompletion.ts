@@ -93,6 +93,10 @@ export const useRecordingCompletion = ({
         group,
       }));
 
+      for (const name of session.ungroupedLabels ?? []) {
+        labels.push({ group: '', name });
+      }
+
       // メインアクションをタイムラインに追加（色付き）
       const id = addTimelineData(
         actionName,

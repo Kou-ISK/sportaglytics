@@ -1,3 +1,4 @@
+import { verifyNativeRecordingFields } from './e2e-native-recording-fields.mjs';
 import { focusShortcutWindow, verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 import { verifyUnassignedNativeClicks } from './e2e-unassigned-native-clicks.mjs';
@@ -259,5 +260,7 @@ export async function verifyDirectRecordingKeys({
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
   await verifyNativeButtonTiming({root, openFile, timeline, main, readTimeline, until});
-  return verifyUnassignedNativeClicks({desktop, root, openFile, record, readTimeline});
+  const reactiveClip = await verifyNativeRecordingFields({desktop, root, openFile, timeline, main, readTimeline, until, record});
+  const clicks = await verifyUnassignedNativeClicks({desktop, root, openFile, record, readTimeline});
+  return { ...clicks, reactiveClip };
 }
