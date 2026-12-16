@@ -6,6 +6,8 @@ export type RecordedCodeInstance = { scope: string; id: string };
 
 export type ActiveRecordingSession = {
   source?: RecordingSource;
+  /** Native labels without a group do not compete for a shared option slot. */
+  ungroupedLabels?: readonly string[];
   teamName: string;
   startTime: number;
   leadTimeSeconds: number;

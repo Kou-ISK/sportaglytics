@@ -18,13 +18,18 @@ export type EffectiveLink = {
   toId?: string;
 };
 
+const isSupportedLink = (type: unknown): type is EffectiveLink['type'] =>
+  type === 'activate' || type === 'deactivate' || type === 'exclusive';
+
 const getButtonNameById = (
   layout: CodeWindowLayout | null,
   buttonId: string,
 ): string | null => {
-  if (!layout) return null;
-  const button = layout.buttons.find((b) => b.id === buttonId);
-  return button?.type === 'native' ? null : button?.name || null;
+  if (!layout || !buttonId) return null;
+  const matches = layout.buttons.filter((b) => b.id === buttonId);
+  if (matches.length !== 1) return null;
+  const [button] = matches;
+  return button.type === 'native' || button.nativeOrigin ? null : button.name || null;
 };
 
 export const buildEffectiveLinks = (
@@ -35,6 +40,7 @@ export const buildEffectiveLinks = (
   const links: EffectiveLink[] = [];
 
   actionLinks.forEach((link) => {
+    if (!isSupportedLink(link.type)) return;
     links.push({
       from: replaceTeamPlaceholderAliases(link.from, teamContext),
       to: replaceTeamPlaceholderAliases(link.to, teamContext),
@@ -46,11 +52,11 @@ export const buildEffectiveLinks = (
     customLayout.buttonLinks.forEach((link) => {
       const fromName = getButtonNameById(customLayout, link.fromButtonId);
       const toName = getButtonNameById(customLayout, link.toButtonId);
-      if (fromName && toName && link.type !== 'sequence') {
+      if (fromName && toName && isSupportedLink(link.type)) {
         links.push({
           from: replaceTeamPlaceholderAliases(fromName, teamContext),
           to: replaceTeamPlaceholderAliases(toName, teamContext),
-          type: link.type as 'exclusive' | 'deactivate' | 'activate',
+          type: link.type,
           fromId: link.fromButtonId,
           toId: link.toButtonId,
         });

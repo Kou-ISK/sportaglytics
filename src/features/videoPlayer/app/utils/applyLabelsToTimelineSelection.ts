@@ -2,7 +2,7 @@ import type { TimelineData } from '../../../../types/timeline/core';
 import type { SCLabel } from '../../../../types/timeline/sportscode';
 
 const sameLabel = (a: SCLabel, b: SCLabel) =>
-  a.group === b.group && a.name === b.name;
+  (a.group ?? '') === (b.group ?? '') && a.name === b.name;
 
 export const applyLabelsToTimelineSelection = (
   timeline: TimelineData[],

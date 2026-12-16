@@ -383,6 +383,10 @@ try {
     imported.layout.buttons[0].nativeOrigin.appearance,
   );
   assert.deepEqual(edited.layout.nativeDraft, imported.layout.nativeDraft);
+  for (const [ref, value] of [[3, true], [4, false]]) {
+    const origin = edited.layout.buttons.find((b) => b.nativeOrigin?.ref === ref)?.nativeOrigin;
+    assert.equal(origin?.applyLabelBeforeDeactivations, value);
+  }
   assert.deepEqual(await fs.readFile(originalPath), original);
 
   await code.close();

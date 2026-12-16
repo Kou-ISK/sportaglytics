@@ -1,0 +1,265 @@
+import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
+import {
+  getDueAutomaticRecordingEnd,
+  repeatAutomaticRecording,
+} from '../domain/automaticRecording';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, it } from 'vitest';
+import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
+import {
+  resolveScriptedLayout,
+  describeScriptBlock,
+} from '../domain/scriptedLayout';
+import { isCodeWindowFilePayload } from './codeWindowRuntimeFileGateway';
+
+function documentFor(name: string) {
+  const bytes = Buffer.from(
+    readFileSync(
+      resolve('electron/src/sportscodeWindow', name + '.synthetic.b64'),
+      'utf8',
+    ),
+    'base64',
+  );
+  const draft = makeNativeDraft(bytes, 'synthetic');
+  const copy = JSON.parse(JSON.stringify(draft));
+  if (!isCodeWindowFilePayload(copy))
+    throw new Error('invalid working document');
+  return copy.layout;
+}
+
+it.each([
+  ['reactive-recording', true],
+  ['timed-recording', false],
+] as const)(
+  'binds %s to the shared lead/lag engine, without changing the stored definition',
+  (filename, extendOnRepeat) => {
+    const layout = documentFor(filename);
+    const original = structuredClone(layout);
+    const code = layout.buttons.find(
+      (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+    )!;
+    expect(code.nativeOrigin?.sourceTiming?.lagReactive).toBe(extendOnRepeat);
+    expect(resolveScriptedLayout(layout).unavailable.has(code.id)).toBe(true);
+    const result = resolveScriptedLayout(layout, true);
+    expect(result.unavailable.has(code.id)).toBe(false);
+    expect(result.layout?.buttons.find((b) => b.id === code.id)).toMatchObject({
+      type: 'action',
+      recordingMode: 'single-click',
+      leadTimeSeconds: 1.25,
+      lagTimeSeconds: 1.5,
+      extendOnRepeat,
+    });
+    expect(layout).toEqual(original);
+  },
+);
+it('resolves names and groups by identifier before checking required text, and blocks partial results', () => {
+  const layout = documentFor('script-fields');
+  const target = layout.buttons.find((b) => b.scriptIdentifier === 'visitor')!;
+  target.name = 'North';
+  const code = layout.buttons.find(
+    (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+  )!;
+  const label = layout.buttons.find(
+    (b) => b.nativeOrigin?.shortcut?.keys === 'C',
+  )!;
+  expect(code.name).toBe('');
+  expect(label.nativeOrigin?.secondaryName).toBe('');
+  const result = resolveScriptedLayout(layout, true);
+  expect(result.layout?.buttons.find((b) => b.id === code.id)).toMatchObject({
+    type: 'action',
+    name: 'North Lineout',
+  });
+  expect(result.layout?.buttons.find((b) => b.id === label.id)).toMatchObject({
+    type: 'label',
+    name: 'Set Piece',
+    labelValue: 'North Throw',
+  });
+  label.scriptSource += '\nUNKNOWN';
+  const invalid = resolveScriptedLayout(layout, true);
+  expect(invalid.unavailable.has(label.id)).toBe(true);
+  expect(describeScriptBlock(invalid, label.id)).toContain('スクリプト');
+  label.scriptSource = undefined;
+  delete label.nativeOrigin!.secondaryName;
+  code.scriptSource = undefined;
+  const missing = resolveScriptedLayout(layout, true);
+  expect(describeScriptBlock(missing, label.id)).toContain('グループ');
+  expect(describeScriptBlock(missing, code.id)).toContain('空');
+});
+it('keeps both endpoints unavailable regardless of shortcut and timing, even for unrecognized edges', () => {
+  const layout = documentFor('reactive-recording');
+  const [a, b] = layout.buttons.filter((v) => v.nativeOrigin?.shortcut);
+  layout.nativeDraft!.links.push({
+    ref: 999,
+    from: a.nativeOrigin!.ref,
+    to: b.nativeOrigin!.ref,
+    kind: 987,
+    unresolved: false,
+  });
+  const blocked = resolveScriptedLayout(layout, true);
+  for (const { id } of [a, b]) {
+    expect(blocked.unavailable.has(id)).toBe(true);
+    expect(describeScriptBlock(blocked, id)).toContain('リンク');
+  }
+});
+
+it.each([
+  ['reactive-recording', 6.5],
+  ['timed-recording', 5.5],
+] as const)(
+  'uses the media clock for %s and never extends an already expired interval',
+  (file, end) => {
+    const raw = documentFor(file);
+    const runtime = resolveScriptedLayout(raw, true);
+    const code = runtime.layout!.buttons.find(
+      (b) => b.nativeOrigin?.shortcut?.keys === 'c',
+    )!;
+    const session = {
+      teamName: '',
+      startTime: 4,
+      leadTimeSeconds: code.leadTimeSeconds!,
+      lagTimeSeconds: code.lagTimeSeconds!,
+      automatic: {
+        deadline: 4 + code.lagTimeSeconds!,
+        duration: code.lagTimeSeconds!,
+        extendOnRepeat: code.extendOnRepeat!,
+      },
+      activateTargets: [],
+      activateTargetColors: {},
+    };
+    const next = repeatAutomaticRecording(session, 5)!;
+    expect(next.startTime - next.leadTimeSeconds).toBe(2.75);
+    expect(getDueAutomaticRecordingEnd(next, end - 0.01)).toBeNull();
+    expect(getDueAutomaticRecordingEnd(next, end + 0.1)).toBe(end);
+    expect(repeatAutomaticRecording(next, end)).toBeNull();
+    expect(repeatAutomaticRecording(next, 3)).toBe(next);
+    expect(getDueAutomaticRecordingEnd(next, 5.2, 5.2)).toBe(5.2);
+  },
+);
+
+it('retains both endpoint flags and disables only the linked controls in a mixed archive', () => {
+  const layout = documentFor('linked-reactive');
+  const { rows } = inspectNativeLinks(layout);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    link: { from: 3, to: 4, kind: 2 },
+    from: { id: 'native-ref-3', nativeOrigin: { applyLabelBeforeDeactivations: true } },
+    to: { id: 'native-ref-4', nativeOrigin: { applyLabelBeforeDeactivations: false } },
+    issues: [],
+  });
+  const runtime = resolveScriptedLayout(layout, true);
+  for (const id of ['native-ref-3', 'native-ref-4'])
+    expect(runtime.unavailable.has(id)).toBe(true);
+  const active = runtime.layout?.buttons.filter(
+    (button) => button.nativeOrigin?.shortcut && !runtime.unavailable.has(button.id),
+  );
+  expect(active?.map((button) => button.type)).toEqual(['action', 'label']);
+});
+
+it('quarantines broken endpoints even when the stored unresolved flag is stale', () => {
+  const layout = documentFor('linked-reactive');
+  const original = layout.nativeDraft!.links[0];
+  layout.nativeDraft!.links.push(
+    { ...original, from: 3, to: 3 },
+    { ...original, ref: 20000, to: 99999 },
+  );
+  const first = layout.buttons[0];
+  layout.buttons.push({ ...first, id: 'duplicate' });
+  const second = layout.buttons[1];
+  second.nativeOrigin = { ...second.nativeOrigin!, ref: 88888, role: 'code', kind: 0 };
+  const evidence = inspectNativeLinks(layout);
+  expect(evidence.rows[0].issues).toEqual(expect.arrayContaining([
+    'リンク参照の重複', 'ボタン参照の重複 #3', 'ID と参照の不一致 #4',
+  ]));
+  expect(evidence.rows[1].issues).toContain('自己参照');
+  expect(evidence.rows[2].issues).toContain('参照先なし #99999');
+  const runtime = resolveScriptedLayout(layout, true);
+  for (const id of [first.id, second.id, 'duplicate'])
+    expect(runtime.unavailable.has(id)).toBe(true);
+  expect(runtime.layout?.buttons.find((button) =>
+    button.nativeOrigin?.shortcut?.keys === 'c')?.type).toBe('action');
+});
+
+it('projects only explicitly ungrouped native values and preserves unresolved source settings', () => {
+  const layout = documentFor('ungrouped-reactive');
+  const original = structuredClone(layout);
+  const label = layout.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === 'd')!;
+  const controls = resolveScriptedLayout(layout, true);
+  expect(controls.layout?.buttons.find((b) => b.id === label.id)).toMatchObject({
+    type: 'label', name: '', labelValue: 'Away input Throw',
+  });
+  expect(controls.unavailable.has(label.id)).toBe(false);
+  expect(layout).toEqual(original);
+  for (const script of ['UNKNOWN', 'RENAME GROUP ""', 'RENAME #"missing"']) {
+    label.scriptSource = script;
+    expect(resolveScriptedLayout(layout, true).unavailable.has(label.id)).toBe(true);
+  }
+  label.scriptSource = undefined;
+  for (const group of [undefined, '   ']) {
+    label.nativeOrigin!.secondaryName = group;
+    expect(resolveScriptedLayout(layout, true).unavailable.has(label.id)).toBe(true);
+  }
+});
+
+it('uses a native label’s stable primary value when only its group is scripted', () => {
+  const source = documentFor('resolved-titles');
+  const before = structuredClone(source);
+  const byKey = (key: string) => source.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === key)!;
+  const anchor = byKey('b');
+  const code = byKey('c');
+  const label = byKey('C');
+  const projection = () => resolveScriptedLayout(source, true);
+  const projected = projection().layout!.buttons;
+  expect(projected.find((b) => b.id === anchor.id)).toMatchObject({
+    type: 'label', name: '${Team2} Source', labelValue: '${Team1}',
+  });
+  expect(projected.find((b) => b.id === code.id)).toMatchObject({
+    name: '${Team1} Lineout', type: 'action',
+  });
+  expect(projected.find((b) => b.id === label.id)).toMatchObject({
+    name: 'Team2 Phase', labelValue: '${Team1} Throw',
+  });
+  expect(source).toEqual(before);
+  anchor.name = 'New value';
+  expect(projection().layout?.buttons.find((b) => b.id === code.id)?.name).toBe('New value Lineout');
+  for (const script of [
+    'RENAME GROUP "Source"\nRENAME "Changed"',
+    'RENAME GROUP "Source"\nUNKNOWN',
+    'RENAME GROUP #"visitor"',
+    'RENAME GROUP ""',
+    'RENAME GROUP $missing',
+  ]) {
+    anchor.scriptSource = script;
+    const blocked = projection();
+    expect(blocked.unavailable.has(code.id)).toBe(true);
+    expect(blocked.unavailable.has(label.id)).toBe(true);
+  }
+});
+
+it('keeps an empty conditional native title inert even when the referenced code exists', () => {
+  const layout = documentFor('resolved-titles');
+  const before = structuredClone(layout);
+  const conditional = layout.buttons.find(
+    (button) => button.nativeOrigin?.shortcut?.keys === 'd',
+  )!;
+  expect(conditional).toMatchObject({
+    name: '',
+    nativeOrigin: { role: 'label', secondaryName: 'Conditional' },
+    scriptSource:
+      '$value = BUTTON NAME "visitor"\nIF (BUTTON #"interval" STATE = 1, RENAME $value)',
+  });
+  const interval = layout.buttons.find(
+    (button) => button.scriptIdentifier === 'interval',
+  )!;
+  expect(interval.nativeOrigin?.role).toBe('code');
+  const runtime = resolveScriptedLayout(layout, true);
+  expect(runtime.unavailable.has(interval.id)).toBe(false);
+  expect(runtime.unavailable.has(conditional.id)).toBe(true);
+  expect(runtime.statuses.get(conditional.id)).toMatchObject({
+    status: 'blocked',
+    issue: { line: 2, code: 'unsupported' },
+  });
+  expect(runtime.output.has(conditional.id)).toBe(false);
+  expect(runtime.layout?.buttons.find((b) => b.id === conditional.id)?.labelValue).toBe('');
+  expect(layout).toEqual(before);
+});

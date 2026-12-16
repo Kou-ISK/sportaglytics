@@ -81,7 +81,18 @@ export async function verifyColdUnassignedClicks(
       },
     }));
   await timeline.getByTestId('timeline-instance-' + state.clip.id).waitFor();
-  assert.deepEqual(await readTimeline(), state.snapshot);
+  const persisted = await readTimeline();
+  assert.deepEqual(persisted, state.snapshot);
+  // Other synthetic recordings can share a row or overlap this interval.
+  // Compare by ID against the checked archive-specific result from before
+  // the unassigned control, including every grouped and ungrouped label.
+  const reactive = state.reactiveClip;
+  await timeline.getByTestId('timeline-instance-' + reactive.id).waitFor();
+  assert.deepEqual(
+    persisted.instances.find((item) => item.id === reactive.id),
+    reactive,
+    'original reactive recording survived the next document and restart',
+  );
   // This row contains one scene. Other synthetic rows deliberately have overlapping scenes.
   const targets = state.snapshot.instances.filter(
     (clip) => clip.actionName === 'New Away Club Lineout',

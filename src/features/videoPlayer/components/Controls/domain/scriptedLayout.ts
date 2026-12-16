@@ -1,4 +1,5 @@
-import { nativeRecordingIssue, nativeRecordingTiming } from './nativeRecordingButton';
+import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
+import { projectNativeRecordingButton } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
 import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScript/resolveNames';
 import type {
@@ -71,37 +72,54 @@ export const resolveScriptedLayout = (
     };
 
   const nativeIssues = new Map<string, string>();
-  const linked = new Set(source.nativeDraft?.links.flatMap(link => [link.from, link.to]));
-  const direct = new Set<string>();
+  const { blockedRefs: linked } = inspectNativeLinks(source);
+  const direct = new Map<string, CodeWindowButton>();
   if (enableNativeRecording && source.nativeDraft) {
     const hasUnreadableShortcut = source.nativeDraft.omittedButtonFields.includes('m_hotkey');
     for (const button of source.buttons) {
-      if (button.type !== 'native' || !button.nativeOrigin) continue;
-      const issue = nativeRecordingIssue(button, linked, hasUnreadableShortcut);
-      if (issue) nativeIssues.set(button.id, issue);
-      else direct.add(button.id);
+      if (button.type !== 'native') continue;
+      const projected = projectNativeRecordingButton(button, linked, hasUnreadableShortcut);
+      if (typeof projected === 'string') nativeIssues.set(button.id, projected);
+      else direct.set(button.id, projected);
     }
   }
   const statuses = resolveCodeWindowNames(
-    source.buttons.map((button) =>
-      button.type === 'native' && !direct.has(button.id) ? { ...button, skipEvaluation: true } : button,
-    ),
+    source.buttons.map((button) => ({
+      id: button.id,
+      name: button.name,
+      scriptIdentifier: button.scriptIdentifier,
+      scriptSource: button.scriptSource,
+      skipEvaluation: button.type === 'native' && !direct.has(button.id),
+      nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
+    })),
   );
   const unavailable = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
-    let button = sourceButton;
-    if (direct.has(button.id) && button.nativeOrigin) {
-      button = button.nativeOrigin.role === 'code'
-        ? { ...button, type: 'action', ...nativeRecordingTiming(button.nativeOrigin.sourceTiming) }
-        : { ...button, type: 'label', name: button.nativeOrigin.secondaryName!, labelValue: button.name };
+    const status = statuses.get(sourceButton.id);
+    const candidate = direct.get(sourceButton.id);
+    // Validate what will actually be recorded after the WHOLE text program
+    // succeeds. Never patch the archive or use a partial script result.
+    if (candidate && status?.status !== 'blocked') {
+      const effects = status?.status === 'resolved' ? status.effects : undefined;
+      const isLabel = candidate.type === 'label';
+      const name = effects?.rename ?? (isLabel ? candidate.labelValue : candidate.name);
+      if (!name?.trim()) nativeIssues.set(candidate.id, '記録する名前が空です。');
+      else if (
+        isLabel &&
+        !(effects?.renameGroup ?? candidate.name).trim() &&
+        // Only an explicitly archived empty secondary name means ungrouped.
+        // Missing fields, whitespace and blank script writes remain blocked.
+        !(candidate.nativeOrigin?.secondaryName === '' && effects?.renameGroup === undefined)
+      )
+        nativeIssues.set(candidate.id, 'ラベルグループを確認できません。');
     }
+    const button = candidate && !nativeIssues.has(sourceButton.id) ? candidate : sourceButton;
     if (button.type === 'native') {
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
       return inert;
     }
-    const status = statuses.get(button.id);
     if (!status || status.status === 'original') return button;
     if (status.status === 'blocked') {
       unavailable.add(button.id);

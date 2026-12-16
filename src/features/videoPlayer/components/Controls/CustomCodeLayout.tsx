@@ -1,3 +1,4 @@
+import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
 import {
   getKeyboardPlatform,
@@ -14,10 +15,7 @@ import type {
   CodeWindowButton,
 } from '../../../../types/settings/coreTypes';
 import type { SCLabel } from '../../../../types/timeline/sportscode';
-import {
-  replaceTeamPlaceholderAliases,
-  type TeamContext,
-} from '../../../../utils/teamPlaceholder';
+import type { TeamContext } from '../../../../utils/teamPlaceholder';
 import { CodeWindowButtonSurface } from '../../../../components/ui/composites/CodeWindowButtonSurface';
 
 type CustomCodeLayoutProps = {
@@ -41,7 +39,7 @@ const hasSelectedTimelineLabel = (
   return labels.some(
     (label) =>
       label.name === labelValue &&
-      groupNames.some((groupName) => label.group === groupName),
+      groupNames.some((groupName) => (label.group ?? '') === groupName),
   );
 };
 
@@ -84,10 +82,7 @@ export const CustomCodeLayout = ({
     >
       {(scripted.layout ?? layout).buttons.map((button, index) => {
         const original = layout.buttons[index];
-        const resolvedButtonName = replaceTeamPlaceholderAliases(
-          button.name,
-          teamContext,
-        );
+        const resolvedButtonName = runtimeButtonName(button, teamContext);
         const isActive =
           button.type === 'action' && activeButtonIds.includes(button.id);
         const isLabelSelected =
@@ -128,7 +123,7 @@ export const CustomCodeLayout = ({
                 : undefined
             }
             displayText={
-              original.type === 'native'
+              original.type === 'native' && (native || blocked)
                 ? original.name ||
                   (original.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked

@@ -134,6 +134,7 @@ let app = await electron.launch(
 observeElectronErrors(app);
 app.context().setDefaultTimeout(15000);
 let capture;
+let nativeInterval;
 let main;
 let timeline;
 const waitForCapture = async (predicate, timeout = 60000) => {
@@ -679,6 +680,13 @@ try {
   console.log(
     'Live Code Window persisted a cross-segment instance on the standard Timeline clock',
   );
+  if (process.argv.includes('--native-recording-fields')) {
+    const { verifyCaptureNativeWindow } = await import('./e2e-capture-native-window.mjs');
+    checkpoint('native-delayed-review');
+    nativeInterval = await verifyCaptureNativeWindow({
+      desktop: app, main, timeline, root, pkg,
+    });
+  }
   const current = await capture.evaluate(() =>
     window.electronAPI.liveCapture.getState(),
   );
@@ -913,6 +921,15 @@ try {
   console.log(
     'Saved capture reopened with its coded interval and playable source',
   );
+  if (process.argv.includes('--native-recording-fields')) {
+    checkpoint('native-cold-reopen');
+    assert.ok(nativeInterval, 'missing delayed-live interval');
+    const { verifyCaptureNativeWindow } = await import('./e2e-capture-native-window.mjs');
+    await verifyCaptureNativeWindow({
+      desktop: app, main, timeline, root, pkg, previous: nativeInterval,
+    });
+    console.log('Same native Code Window passed during capture and after cold reopen');
+  }
   console.log('Live capture E2E passed');
 } catch (error) {
   if (timeline) {

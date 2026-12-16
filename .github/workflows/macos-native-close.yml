@@ -19,7 +19,7 @@ jobs:
   close:
     name: Verify native macOS close and quit
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +36,7 @@ jobs:
       - name: Build verified host media tools
         run: pnpm run media:build
       - name: Build application and preload
+        id: application
         run: |
           pnpm run e2e:prepare
           test ! -e build/electron/src/testing/nativeFixtureCompilation.js
@@ -111,3 +112,19 @@ jobs:
         run: |
           node scripts/e2e-export-menu.mjs --verify-native-preflight
           node scripts/e2e-paint-export.mjs
+      - name: Verify native ungrouped-labels on recorded footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --ungrouped-labels
+      - name: Verify native ungrouped-labels on delayed-live footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --ungrouped-labels --report-capture-phases 3>&1
+      - name: Verify native resolved-titles on recorded footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --resolved-titles
+      - name: Verify native resolved-titles on delayed-live footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --resolved-titles --report-capture-phases 3>&1
