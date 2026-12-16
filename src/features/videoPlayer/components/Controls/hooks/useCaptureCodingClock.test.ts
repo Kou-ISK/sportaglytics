@@ -12,6 +12,10 @@ const owner = {
 
 it('uses only the current session clock, independent of the written duration', () => {
   expect(captureSeconds(owner, owner)).toBe(20);
+  const unavailable = { ...owner.inputs[0], id: 'unavailable', segmentCount: 0,
+    phase: 'disconnected' as const, recordedSeconds: 0 };
+  expect(captureSeconds(owner, { ...owner, inputs: [...owner.inputs, unavailable] })).toBe(20);
+  expect(captureSeconds(owner, { ...owner, inputs: [unavailable] })).toBeNull();
   expect(captureSeconds(owner, null)).toBeNull();
   expect(captureSeconds(owner, { ...owner, id: 'old' })).toBeNull();
   expect(captureSeconds(owner, { ...owner, packagePath: 'other.stpkg' })).toBeNull();

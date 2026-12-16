@@ -76,6 +76,7 @@ jobs:
           node scripts/e2e-package-safety.mjs
           node scripts/e2e-package-reopen.mjs
       - name: Verify direct XML bundle open and explicit Sportscode import with synthetic media
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 7
         run: node scripts/e2e-sportscode-import.mjs --direct-xml
       - name: Verify native Sportscode video import and original retention

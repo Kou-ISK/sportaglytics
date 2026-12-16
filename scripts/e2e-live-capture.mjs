@@ -304,12 +304,14 @@ try {
   checkpoint('timeline');
   await main.locator('#video_0 video').waitFor({ timeout: 20000 });
   timeline = await findWindow('#/timeline');
-  console.log(
-    'Package capture access:',
-    Boolean(
-      await main.evaluate(() => window.electronAPI.liveCapture.getState()),
-    ),
-  );
+  const ownerCapture = await main.evaluate(() => window.electronAPI.liveCapture.getState());
+  console.log('Package capture access:', Boolean(ownerCapture));
+  assert.ok(ownerCapture, 'active package owner must receive the recording session');
+  assert.ok(ownerCapture.packagePath === await fs.realpath(pkg),
+    'capture snapshot and opened package must use the same canonical path');
+  assert.ok(ownerCapture.id && ownerCapture.phase === 'recording' &&
+    Number.isFinite(ownerCapture.elapsedSeconds) && ownerCapture.elapsedSeconds > 0,
+    'recording owner must publish its session ID and elapsed clock');
   await timeline.evaluate(() => {
     window.electronAPI.timelineWindow.sendCommand({ type: 'request-sync' });
   });

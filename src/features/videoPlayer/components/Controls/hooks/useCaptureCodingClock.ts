@@ -8,7 +8,10 @@ type Session = Pick<CaptureSnapshot, 'id' | 'packagePath' | 'phase' | 'inputs' |
 export function captureSeconds(owner: Session, sample: Session | null): number | null {
   if (!sample || owner.id !== sample.id || owner.packagePath !== sample.packagePath ||
       owner.phase !== 'recording' || sample.phase !== 'recording' ||
-      !sample.inputs.length || !sample.inputs.every(input => input.phase === 'recording') ||
+      // A configured source that never supplied a segment is not a lost track.
+      // At least one recorded track must be live, and none may be interrupted.
+      !sample.inputs.some(input => input.segmentCount > 0 && input.phase === 'recording') ||
+      sample.inputs.some(input => input.segmentCount > 0 && input.phase !== 'recording') ||
       !Number.isFinite(sample.elapsedSeconds) || sample.elapsedSeconds < 0) return null;
   return sample.elapsedSeconds;
 }
