@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { expect } from 'playwright/test';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
-import { verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
+import { openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
 
 async function until(check, description) {
   const end = Date.now() + 15000;
@@ -29,8 +30,15 @@ export async function verifyCaptureNativeWindow({
   };
   const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getState());
   const initial = await capture();
+  const exerciseClock = process.argv.includes('--capture-clock');
+  const clockButton = (page) => page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
   if (previous) {
     assert.equal(initial, null);
+    if (exerciseClock) {
+      const saved = (await readTimeline()).instances;
+      assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
+      previous = previous.review;
+    }
     await timeline.getByTestId('timeline-instance-' + previous.id).waitFor();
     assert.deepEqual(
       (await readTimeline()).instances.find((item) => item.id === previous.id),
@@ -76,6 +84,7 @@ export async function verifyCaptureNativeWindow({
     });
     const page = await opened;
     await page.getByRole('button', { name: 'コード', exact: true }).click();
+    if (previous) assert.equal(await clockButton(page).count(), 0);
     return page;
   };
   const clip = await verifyReactiveInterval({
@@ -104,5 +113,83 @@ export async function verifyCaptureNativeWindow({
       return state.inputs[0].segmentCount > initial.inputs[0].segmentCount;
     }, 'capture kept growing while tagging');
   }
+  if (!previous && exerciseClock) {
+    console.log('START native Capture clock on a paused review frame');
+    const controls = await openArchivedFields({
+      desktop, root, openFile, name: 'linked-reactive',
+    });
+    const { page, button } = controls;
+    const toggle = clockButton(page);
+    const status = page.getByRole('status', { name: '記録の基準時刻' });
+    try {
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toHaveText('再生位置で記録');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(status).toBeVisible();
+      await expect(status).toHaveText('収録時刻で記録中');
+    } catch (error) {
+      const snapshot = await capture();
+      console.error('Capture clock transition', {
+        pressed: await toggle.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-pressed'))),
+        status: await status.allTextContents(),
+        sameSession: snapshot?.id === initial.id,
+        phase: snapshot?.phase,
+        elapsed: snapshot?.elapsedSeconds,
+        inputs: snapshot?.inputs.map(({ phase, segmentCount }) => ({ phase, segmentCount })),
+      });
+      throw error;
+    }
+    const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
+    const frozen = await position();
+    const before = (await readTimeline()).instances;
+    const sample = await capture();
+    assert.equal(sample.id, initial.id);
+    assert.equal(sample.phase, 'recording');
+    const start = sample.elapsedSeconds;
+    assert.ok(start > frozen + 5);
+    await button('c').click();
+    await until(() => toggle.isDisabled(), 'clock locked while tagging');
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('Shift+C');
+    const confirmation = await capture();
+    assert.equal(confirmation.id, initial.id);
+    assert.equal(confirmation.phase, 'recording');
+    const stop = confirmation.elapsedSeconds;
+    assert.ok(stop >= start);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await until(async () => (await readTimeline())?.instances.length === before.length + 1,
+      'automatic completion while the playhead remains paused');
+    const saved = (await readTimeline()).instances;
+    const realtime = saved.find((item) => !before.some((old) => old.id === item.id));
+    assert.equal(realtime.actionName, clip.actionName);
+    assert.deepEqual(realtime.labels, clip.labels);
+    assert.ok(realtime.startTime + 1.25 >= start - 0.5 && realtime.startTime + 1.25 <= stop);
+    assert.ok(Math.abs(realtime.endTime - realtime.startTime - 2.75) < 0.001);
+    assert.deepEqual(saved.filter(item => item.id !== realtime.id), before);
+    assert.equal(await paused(), true);
+    assert.equal(await position(), frozen);
+    await controls.unchanged();
+    console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
+    return { review: clip, realtime };
+  }
   return clip;
+}
+
+
+// The fixture loses an input while rewound. Never silently interpret the
+// user's next key on another clock, even if remaining inputs keep recording.
+export async function verifyInterruptedClock(desktop, pkg) {
+  const page = desktop.windows().find(p => p.url().includes('#/coding-panel'));
+  const toggle = page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
+  await page.getByText(/収録時刻での記録を終了しました/).waitFor();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const file = join(pkg, 'timeline.json');
+  const before = await fs.readFile(file);
+  await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('c');
+  await toggle.click({ timeout: 3000 });
+  await until(async () => !(await toggle.count()) ||
+    (await toggle.getAttribute('aria-pressed')) === 'false', 'Capture explicitly released');
+  assert.deepEqual(await fs.readFile(file), before);
 }

@@ -7,6 +7,8 @@ import path from 'node:path';
 import { normalizePackagePath } from '../packageSessionRegistry';
 import {
   openSportscodeWorkingPackage,
+  inspectXmlBundle,
+  openXmlWorkingPackage,
   existingSportscodeWorkingSession,
 } from './sportscodeWorkingPackage';
 import {
@@ -223,4 +225,25 @@ it('shares all timelines across initial selections but isolates inactive edits a
   await fs.writeFile(path.join(source, names[1]), 'broken');
   await expect(open()).rejects.toThrow();
   expect(importNativeSportscodePackage).toHaveBeenCalledTimes(2);
+});
+
+it('keys XML-backed work by canonical source, XML bytes and movie identity before materialization', async () => {
+  const bundle = path.join(root, 'Match.scpkg');
+  const xml = path.join(bundle, 'export.xml');
+  const movie = path.join(bundle, 'recording.mp4');
+  await fs.mkdir(bundle);
+  await fs.writeFile(xml, '<file/>');
+  await fs.writeFile(movie, 'one');
+  const preview = () => inspectXmlBundle(profile, bundle);
+  const original = await preview();
+  await fs.writeFile(xml, '<file />');
+  const updated = await preview();
+  expect(updated.destination).not.toBe(original.destination);
+  await fs.writeFile(movie, 'replacement');
+  expect((await preview()).destination).not.toBe(updated.destination);
+  await expect(openXmlWorkingPackage(profile, bundle, {
+    revision: updated.revision, document: {}, sessionStart: null,
+  })).rejects.toThrow('変更');
+  expect(await fs.readdir(profile)).toEqual([]);
+  await expect(inspectXmlBundle(bundle, bundle)).rejects.toThrow('保存先');
 });

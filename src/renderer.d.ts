@@ -26,6 +26,7 @@ import type {
   SportscodeImportRequest,
   SportscodeXmlSource,
   SportscodeBundleSelection,
+  DirectXmlTimeline,
 } from './shared/timeline/sportscodeImport';
 
 export interface LlamaModelInfo {
@@ -139,6 +140,7 @@ export interface IElectronAPI {
   selectPackagePath: () => Promise<string>;
   selectSportscodeBundle: (
     selected?: string,
+    direct?: DirectXmlTimeline,
   ) => Promise<SportscodeBundleSelection | null>;
   readSportscodeXml: (path: string) => Promise<SportscodeXmlSource>;
   importSportscodePackage: (

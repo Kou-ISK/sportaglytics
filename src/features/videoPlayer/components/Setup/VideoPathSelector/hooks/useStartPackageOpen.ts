@@ -54,6 +54,7 @@ export const useStartPackageOpen = (
       try {
         selectedPath = (await pickPackagePath(path)) ?? undefined;
         if (!selectedPath || request.current !== requestId) return;
+        const xmlBundle = /\.scpkg$/i.test(selectedPath);
         let nativeWorking = false;
         if (onOpenBundle && /\.(?:scpkg|scvideo)$/i.test(selectedPath)) {
           await releasePackageSessionReservation(selectedPath, requestId);
@@ -69,7 +70,9 @@ export const useStartPackageOpen = (
         );
         if (request.current !== requestId) return;
         const notices = [
-          nativeWorking
+          nativeWorking && xmlBundle
+            ? 'XML の時刻を補正せずに映像と開きました。変更はこの端末の作業パッケージに保存します。'
+            : nativeWorking
             ? '純正パッケージを開きました。変更はこの端末の作業パッケージに保存します。'
             : undefined,
           loaded.warning,

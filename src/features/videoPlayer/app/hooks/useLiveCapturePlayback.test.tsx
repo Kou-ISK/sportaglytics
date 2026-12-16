@@ -79,7 +79,12 @@ it('appends segments, ignores stale snapshots, and leaves a reviewed clock alone
     initialProps: args,
   });
   act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })));
+  act(() => receive({ ...snapshot(12), packagePath: '/other/live.stpkg' }));
+  expect(hook.result.current.captureSource).toBeUndefined();
+  expect(hook.result.current.timelineState).toBeUndefined();
+  expect(setMediaAngles).not.toHaveBeenCalled();
   act(() => receive(snapshot(8)));
+  expect(hook.result.current.captureSource).toEqual(snapshot(8));
   expect(onSeek).toHaveBeenLastCalledWith(expect.any(Event), 4);
   expect(setPlaying).toHaveBeenLastCalledWith(true);
   await act(async () => resolveInitial(snapshot(2)));

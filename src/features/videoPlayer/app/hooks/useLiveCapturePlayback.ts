@@ -22,6 +22,7 @@ export const useLiveCapturePlayback = (
   params: CapturePlaybackParameters,
 ): {
   timelineState: CaptureTimelineState | undefined;
+  captureSource?: CaptureSnapshot;
   goLive: () => void;
 } => {
   const [snapshot, setSnapshot] = useState<CaptureSnapshot | null>(null);
@@ -38,7 +39,7 @@ export const useLiveCapturePlayback = (
     let latestElapsed = -1;
     let latestSession = '';
     const receive = (state: CaptureSnapshot | null): void => {
-      if (!mounted || !state) return;
+      if (!mounted || !state || state.packagePath !== params.packagePath) return;
       if (state.id === latestSession && state.elapsedSeconds < latestElapsed)
         return;
       latestSession = state.id;
@@ -113,5 +114,5 @@ export const useLiveCapturePlayback = (
         : undefined,
     [active, availableEndSeconds, following, interrupted],
   );
-  return { goLive, timelineState };
+  return { goLive, timelineState, captureSource: snapshot?.packagePath === params.packagePath ? snapshot : undefined };
 };

@@ -19,7 +19,7 @@ jobs:
   close:
     name: Verify native macOS close and quit
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,9 +75,10 @@ jobs:
         run: |
           node scripts/e2e-package-safety.mjs
           node scripts/e2e-package-reopen.mjs
-      - name: Verify Sportscode bundle import with synthetic media
-        timeout-minutes: 5
-        run: node scripts/e2e-sportscode-import.mjs
+      - name: Verify direct XML bundle open and explicit Sportscode import with synthetic media
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 7
+        run: node scripts/e2e-sportscode-import.mjs --direct-xml
       - name: Verify native Sportscode video import and original retention
         timeout-minutes: 5
         run: node scripts/e2e-sportscode-native-import.mjs
@@ -128,3 +129,7 @@ jobs:
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 6
         run: node scripts/e2e-live-capture.mjs --native-recording-fields --resolved-titles --report-capture-phases 3>&1
+      - name: Verify explicit Capture clock against a paused Code position and cold reopen
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --report-capture-phases 3>&1

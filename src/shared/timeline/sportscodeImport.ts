@@ -9,7 +9,14 @@ export interface SportscodeXmlSource {
   format?: 'legacy-tlcodes' | 'native-sctimeline';
 }
 
+export interface DirectXmlTimeline {
+  revision: string;
+  document: TimelineDocument;
+  sessionStart: string | null;
+}
+
 export interface SportscodeBundleSelection {
+  xmlRevision?: string;
   workingPackagePath?: string;
   name: string;
   videoPath: string;

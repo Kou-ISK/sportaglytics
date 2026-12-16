@@ -320,6 +320,8 @@ export const toPackageLoadErrorMessage = (error: unknown): string => {
     errorMessage.match(/\bPACKAGE_[A-Z_]+\b/)?.[0] ?? errorMessage;
 
   switch (errorCode) {
+    case 'PACKAGE_XML_BUNDLE_UNSUPPORTED':
+      return '直接開けるのは、時刻の補正や項目の省略が不要な XML 1件と映像 1本だけの .scpkg です。「Sportscodeデータから作成」で内容を確認して選択してください。';
     case 'PACKAGE_NAMED_INSTALL_INTERRUPTED':
       return '変換を完了できませんでした。元フォルダと作業フォルダを保管してください。詳しい場所は詳細に表示します。';
     case 'PACKAGE_MIGRATION_TARGET_EXISTS':

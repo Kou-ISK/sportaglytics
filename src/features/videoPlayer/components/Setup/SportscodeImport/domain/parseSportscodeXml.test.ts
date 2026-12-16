@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/synthetic-edit-list.xml?raw';
-import { parseSportscodeXml } from './parseSportscodeXml';
+import { parseDirectXmlTimeline, parseSportscodeXml } from './parseSportscodeXml';
 
 describe('official Sportscode XML edit-list subset', () => {
   it('preserves decimal seconds, group identity, notes, empty rows, color and order', () => {
@@ -127,4 +127,12 @@ describe('official Sportscode XML edit-list subset', () => {
       parsed.document.rows.length,
     );
   });
+});
+
+it('opens only lossless unshifted edit lists without a session alignment decision', () => {
+  const simple = fixture.replace(/<SESSION_INFO>.*?<\/SESSION_INFO>/, '');
+  expect(parseDirectXmlTimeline(simple)).toStrictEqual(parseSportscodeXml(simple, 0).document);
+  expect(() => parseDirectXmlTimeline(fixture)).toThrow('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+  expect(() => parseDirectXmlTimeline(simple.replace('</file>', '<merge/></file>')))
+    .toThrow('PACKAGE_XML_BUNDLE_UNSUPPORTED');
 });

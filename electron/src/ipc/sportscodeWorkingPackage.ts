@@ -1,3 +1,5 @@
+import type { DirectXmlTimeline } from '../../../src/shared/timeline/sportscodeImport';
+import { listSportscodeBundleFiles } from './sportscodeBundle';
 import { createHash } from 'node:crypto';
 import { listNativeSportscodePackageTimelines } from './sportscodeNativeProbe';
 import { readSportscodeTimelineCollection } from './sportscodeTimelineCollection';
@@ -7,6 +9,9 @@ import { normalizePackagePath } from '../packageSessionRegistry';
 import { isPathInside } from './packageMigrationTargets';
 import {
   importNativeSportscodePackage,
+  importSportscodePackage,
+  isSportscodeImportRequest,
+  readSportscodeXmlSource,
   previewNativeSportscodePackage,
   validTimelineNames,
 } from './sportscodeImportService';
@@ -59,38 +64,75 @@ const workingLocation = async (
       ])
     : preview.fingerprint;
   const identity = await movieIdentities(preview.media);
+  return {
+    revision, readRevision, timelineName, identity,
+    ...await destinationFor(profile, source, hash([source, metadata, identity])),
+  };
+};
+
+async function destinationFor(profile: string, source: string, key: string) {
   const realProfile = await fs.realpath(profile);
   if (isPathInside(source, realProfile))
     throw new Error('元のパッケージの外に作業保存先が必要です。');
   // One full SHA-256 key keeps room for Windows' temporary directory and
   // the media/metadata children without discarding any identity bits.
-  const parts = ['native-video-packages', hash([source, metadata, identity])];
+  const parts = ['native-video-packages', key];
   const directory = path.join(realProfile, ...parts);
   const base = path
     .basename(source)
-    .replace(/\.scvideo$/i, '')
+    .replace(/\.(?:scvideo|scpkg)$/i, '')
     .replace(/[<>:"|?*]/g, '_');
   const name = (Array.from(base).slice(0, 32).join('') || 'Match') + '.stpkg';
   const destination = path.join(directory, name);
-  return {
-    revision,
-    readRevision,
-    timelineName,
-    identity,
-    realProfile,
-    parts,
-    directory,
-    name,
-    destination,
-  };
-};
+  return { realProfile, parts, directory, name, destination };
+}
 
+export async function inspectXmlBundle(profile: string, root: string) {
+  const { xml, movies } = await listSportscodeBundleFiles(root, true);
+  const source = await fs.realpath(root);
+  const videoPath = movies[0];
+  if (!isPathInside(source, videoPath) || !isPathInside(source, xml[0]) ||
+      (await fs.realpath(xml[0])) !== xml[0])
+    throw new Error('元のパッケージ内の XML と映像を確認できません。');
+  const timeline = await readSportscodeXmlSource(xml[0]);
+  const revision = hash(['xml-v1', source, timeline.path, timeline.sha256,
+    videoPath, await mediaIdentity(videoPath)]);
+  return { timeline, videoPath, revision, ...await destinationFor(profile, source, revision) };
+}
+
+export async function openXmlWorkingPackage(
+  profile: string,
+  root: string,
+  parsed: Omit<DirectXmlTimeline, 'document'> & { document: unknown },
+): Promise<string> {
+  const location = await inspectXmlBundle(profile, root);
+  if (parsed.revision !== location.revision)
+    throw new Error('読み込み中にパッケージが変更されました。');
+  const unchanged = async () =>
+    (await inspectXmlBundle(profile, root)).revision === location.revision;
+  const request = {
+      directory: location.directory,
+      packageName: location.name,
+      xmlPath: location.timeline.path,
+      xmlSha256: location.timeline.sha256,
+      videoPath: location.videoPath,
+      document: parsed.document,
+      sessionStart: parsed.sessionStart,
+      offsetSeconds: 0,
+      warnings: [],
+  };
+  if (!isSportscodeImportRequest(request))
+    throw new Error('作業用のタイムラインを確認できません。');
+  return prepareWorkingPackage(location, unchanged, async () => {
+    await importSportscodePackage(request, unchanged);
+  });
+}
 export const existingSportscodeWorkingSession = async (
   profile: string,
   source: string,
   openPaths?: string[],
 ): Promise<string | null> => {
-  if (!/\.scvideo$/i.test(source) || openPaths?.length === 0) return null;
+  if (!/\.(scvideo|scpkg)$/i.test(source) || openPaths?.length === 0) return null;
   const workingRoot = path.join(
     await fs.realpath(profile),
     'native-video-packages',
@@ -101,6 +143,11 @@ export const existingSportscodeWorkingSession = async (
   )
     return null;
   try {
+    if (/\.scpkg$/i.test(source)) {
+      const { destination } = await inspectXmlBundle(profile, source);
+      return openPaths?.includes(normalizePackagePath(destination)) &&
+        (await fs.realpath(destination)) === destination ? destination : null;
+    }
     // Resolve the current original again: its metadata or media may have
     // changed while a working package from an earlier revision is open.
     const { names } = await listNativeSportscodePackageTimelines(source);
@@ -148,6 +195,25 @@ export const openSportscodeWorkingPackage = async (
   const mediaIsUnchanged = async () =>
     (!revision || (await readRevision()) === revision) &&
     hash(await movieIdentities(preview.media)) === hash(identity);
+  return prepareWorkingPackage({ realProfile, parts, directory, name, destination }, mediaIsUnchanged, async () => {
+      await importNativeSportscodePackage(
+        {
+          source,
+          expectedFingerprint: preview.fingerprint,
+          ...(revision ? { timelineName, retainTimelines: names } : {}),
+          directory,
+          packageName: name,
+        },
+        mediaIsUnchanged,
+      );
+  });
+};
+
+async function prepareWorkingPackage(
+  { realProfile, parts, destination }: Awaited<ReturnType<typeof destinationFor>>,
+  mediaIsUnchanged: () => Promise<boolean>,
+  create: () => Promise<void>,
+): Promise<string> {
   const pending = preparing.get(destination);
   if (pending) return pending;
   const open = async (): Promise<string> => {
@@ -175,16 +241,7 @@ export const openSportscodeWorkingPackage = async (
       if (!existing.isDirectory() || existing.isSymbolicLink())
         throw new Error('ローカルの作業パッケージを開けません。');
     } else {
-      await importNativeSportscodePackage(
-        {
-          source,
-          expectedFingerprint: preview.fingerprint,
-          ...(revision ? { timelineName, retainTimelines: names } : {}),
-          directory,
-          packageName: name,
-        },
-        mediaIsUnchanged,
-      );
+      await create();
     }
     if (!(await mediaIsUnchanged()))
       throw new Error(
