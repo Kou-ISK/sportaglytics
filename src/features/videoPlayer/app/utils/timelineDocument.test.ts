@@ -80,6 +80,23 @@ describe('timelineDocument', () => {
   };
   const rows = [{ id: 'synthetic-row', name: 'Scrum', color: '#123456' }];
 
+  it('retains omitted and explicit empty labels when a different clip is tagged after reopening', () => {
+    const original = [
+      instance,
+      { ...instance, id: 'empty', labels: [] },
+      { ...instance, id: 'target' },
+    ];
+    const loaded = parseTimelineDocument(serializeTimelineDocument(original, rows));
+    const labels = [{ group: '', name: 'Loose' }];
+    const updated = loaded.timeline.map((item) =>
+      item.id === 'target' ? { ...item, labels } : item,
+    );
+    const saved = serializeTimelineDocument(updated, loaded.rows);
+    const expected = [instance, original[1], { ...original[2], labels }];
+    expect(JSON.parse(saved).instances).toStrictEqual(expected);
+    expect(parseTimelineDocument(saved).timeline).toStrictEqual(expected);
+  });
+
   it('keeps legacy v2 data unknown and preserves new provenance through edits/save/reopen', () => {
     const old = parseTimelineDocument(
       serializeTimelineDocument([instance], rows),

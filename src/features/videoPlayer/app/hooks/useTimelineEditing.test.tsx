@@ -66,7 +66,7 @@ describe('duplicateTimelineItemInList', () => {
 });
 
 describe('useTimelineEditing', () => {
-  it('saves an unlabeled event with the same empty labels as on reload', () => {
+  it('keeps the labels of a new unlabeled event unset', () => {
     const { result } = renderHook(() => {
       const [timeline, setTimeline] = useState<TimelineData[]>([]);
       return { timeline, ...useTimelineEditing(setTimeline) };
@@ -76,7 +76,8 @@ describe('useTimelineEditing', () => {
       result.current.addTimelineData('Live event', 3, 8, '');
     });
 
-    expect(result.current.timeline[0]?.labels).toEqual([]);
+    expect(result.current.timeline).toHaveLength(1);
+    expect(result.current.timeline[0].labels).toBeUndefined();
   });
 
   it('duplicates an existing item and returns the duplicate id', () => {

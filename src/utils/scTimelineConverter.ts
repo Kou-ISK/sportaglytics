@@ -248,7 +248,11 @@ export const normalizeTimelineData = (
         ? raw.endTime
         : 0,
     memo: typeof raw.memo === 'string' ? raw.memo : '',
-    labels: normalizedLabels,
+    // A versioned document can omit labels. Editing another instance after
+    // reopening must not materialize an empty array on untouched instances.
+    ...(labelMode === 'preserve' && raw.labels === undefined
+      ? {}
+      : { labels: normalizedLabels }),
     ...(typeof raw.color === 'string' ? { color: raw.color } : {}),
     ...(provenance ? { provenance } : {}),
   };
