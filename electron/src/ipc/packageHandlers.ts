@@ -1,3 +1,5 @@
+import { app } from 'electron';
+import { openXmlWorkingPackage } from './sportscodeWorkingPackage';
 import path from 'node:path';
 import { selectSportscodeBundle } from './sportscodeBundleDialog';
 import { registerPackageOpenHandlers } from './packageOpenHandlers';
@@ -32,7 +34,7 @@ export const registerPackageHandlers = (): void => {
   registerHandleWithAliases(
     'sportscode:select-bundle',
     [],
-    async (event, selected: unknown) => {
+    async (event, selected: unknown, direct?: unknown) => {
       const owner = getValidatedEventSenderWindow(event);
       if (!owner) throw new Error('Invalid Sportscode package sender');
       if (
@@ -44,6 +46,18 @@ export const registerPackageHandlers = (): void => {
           !/\.(?:scpkg|scvideo)$/i.test(selected))
       )
         throw new Error('Invalid Sportscode package selection');
+      if (direct !== undefined) {
+        if (!selected || !/\.scpkg$/i.test(selected) || !isPlainObject(direct) ||
+            typeof direct.revision !== 'string' || direct.sessionStart !== null)
+          throw new Error('Invalid XML working copy selection');
+        // The validated import service checks the document. All paths, offsets
+        // and the revision are derived again by the main process.
+        const workingPackagePath = await openXmlWorkingPackage(
+          app.getPath('userData'), selected, { revision: direct.revision, document: direct.document, sessionStart: null },
+        );
+        return { workingPackagePath, name: path.basename(selected), xml: null,
+          videoPath: '', videoDisplayName: '' };
+      }
       return selectSportscodeBundle(owner, selected);
     },
   );

@@ -256,3 +256,12 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - 対応済みの純正ラベルが他 ID に依存せず空でないグループだけを変更するとき、同じウィンドウの別ボタンから ID でそのラベルの元の値を参照できる。参照先自身も名前を変更する場合、依存順序が必要な場合、命令不明、重複 ID は対象外。
 - コード・ラベルモードのキャンバスは、解決した記録名とラベル値を表示する。タイトル非表示やキー表示の設定は個別に尊重し、編集モードの原文と原本は変更しない。純正の値やグループが自作テンプレートのチーム置換記号に似ていても、そのまま使用する。従来の自作ボタンは既存の置換を続ける。
 - 合成 `resolved-titles.synthetic.b64` をファイルから開き、非表示の参照元を B で操作、コードはクリック後にタイムラインから C で延長、ラベルはクリックと Shift+C。表示、区間、グループ違いの2ラベル、リンク抑止、原本バイトを照合する。録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --resolved-titles`、収録中の追いかけと再起動は `node scripts/e2e-live-capture.mjs --native-recording-fields --resolved-titles`。別原本の `--ungrouped-labels` とは別々に実施する。
+
+### 書き出し済み XML と連続映像だけを含む .scpkg
+
+[Hudl の XML 入出力](https://support.hudl.com/s/article/import-or-export-a-sportscode-xml-sportscode?language=en_US) はタイムラインの交換手順です。以下は Sportaglytics が直接開く限定構成で、任意の .scpkg 内部仕様を保証するものではありません。
+
+- フォルダ内に対応する Edit List XML 1件と連続映像 1本だけがあり、時刻は XML の秒数をそのまま使う場合に対応します。元映像との対応を名前で推定しません。別途時刻調整が必要な場合は「Sportscodeデータから作成」を使います。
+- SESSION_INFO の開始日時、未知項目、統合が必要なデータ、複数候補、映像欠落、追加のデータファイル、シンボリックリンク、尺を超える区間があれば自動作成しません。独自バイナリや分割データは未対応です。
+- 作業先は端末のプロファイル内で、映像のコピー分の空き容量が必要です。原本への書き戻しはありません。元の場所・XML の内容・映像の識別情報が変わると別作業になり、前の編集を自動継承しません。Finder 既定や登録に変更はありません。
+- Mac PR の `node scripts/e2e-sportscode-import.mjs --direct-xml` では合成原本でファイルメニュー、再生、ノート編集、重複オープン時の同一窓への復帰、再起動後のパッケージ選択とドロップ、ID・時刻・ラベル・原本バイトを照合します。続いて従来の明示的な取込を別に検査します。実ファイルや Hudl 実機との同等性は未確認です。

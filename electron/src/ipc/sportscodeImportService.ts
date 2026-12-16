@@ -197,6 +197,7 @@ const exists = async (file: string): Promise<boolean> => {
 /** Only a validated staging package becomes visible at the destination. Source files are read only. */
 export const importSportscodePackage = async (
   request: SportscodeImportRequest,
+  revisionMatches?: () => Promise<boolean>,
 ): Promise<PackageDatas> => {
   if (!isSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
@@ -261,7 +262,8 @@ export const importSportscodePackage = async (
         },
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256 &&
-      (!retained || (await readCollection())?.hash === retained.hash),
+      (!retained || (await readCollection())?.hash === retained.hash) &&
+      (!revisionMatches || await revisionMatches()),
   });
 };
 

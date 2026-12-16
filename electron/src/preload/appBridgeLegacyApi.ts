@@ -33,8 +33,10 @@ export const createAppBridgeLegacyApi = (
 ): Pick<IElectronAPI, AppBridgeLegacyKeys> => {
   return {
     selectPackagePath: () => ipcRenderer.invoke('package:select-path'),
-    selectSportscodeBundle: (selected) =>
-      ipcRenderer.invoke('sportscode:select-bundle', selected),
+    selectSportscodeBundle: (selected, direct) =>
+      direct === undefined
+        ? ipcRenderer.invoke('sportscode:select-bundle', selected)
+        : ipcRenderer.invoke('sportscode:select-bundle', selected, direct),
     readSportscodeXml: (file) =>
       ipcRenderer.invoke('sportscode:read-xml', file),
     importSportscodePackage: (request) =>

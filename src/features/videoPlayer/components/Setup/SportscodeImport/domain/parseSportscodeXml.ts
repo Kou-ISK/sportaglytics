@@ -201,3 +201,11 @@ export const parseSportscodeXml = (
     warnings: [...warnings],
   };
 };
+
+/** A direct open has no interactive offset, merge, or lossy-field confirmation. */
+export const parseDirectXmlTimeline = (text: string) => {
+  const { document, warnings, sessionStart } = parseSportscodeXml(text, 0);
+  if (warnings.length || sessionStart !== null)
+    throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+  return document;
+};

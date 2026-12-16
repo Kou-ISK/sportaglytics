@@ -126,6 +126,12 @@ const quitFixture = async () => {
   }
 };
 try {
+  if (process.argv.includes('--direct-xml')) {
+    const { verifyNativeWorkingPackage } = await import('./e2e-native-working-package.mjs');
+    const directXml = path.join(root, 'no-session.xml');
+    await fs.writeFile(directXml, baseXml.replace(/<SESSION_INFO>.*?<\/SESSION_INFO>/, ''));
+    await verifyNativeWorkingPackage({ root, movie: videoPath, xml: directXml });
+  }
   app = await electron.launch({
     ...getElectronLaunchOptions(path.join(root, 'profile')),
     timeout: 60000,
