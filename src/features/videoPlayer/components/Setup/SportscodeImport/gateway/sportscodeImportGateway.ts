@@ -18,7 +18,16 @@ export const pickSportscodeBundle = (
   api().selectSportscodeBundle(selected).then((bundle) => {
     if (!selected || !bundle?.xmlRevision) return bundle;
     if (!bundle.xml) throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
-    const document = parseDirectXmlTimeline(bundle.xml.text);
+    let document;
+    try {
+      document = parseDirectXmlTimeline(bundle.xml.text);
+    } catch (error) {
+      // Session alignment or a lossy-field warning needs the existing preview
+      // and explicit confirmation. Never auto-create a project on this path.
+      if (error instanceof Error && error.message === 'PACKAGE_XML_BUNDLE_UNSUPPORTED')
+        return bundle;
+      throw error;
+    }
     return api().selectSportscodeBundle(selected, {
       revision: bundle.xmlRevision,
       document,

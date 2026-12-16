@@ -144,7 +144,11 @@ export const selectSportscodeBundle = async (
       },
     };
   }
-  if (selected) {
+  const bundleRoot = root;
+  const { xml, movies } = await listSportscodeBundleFiles(bundleRoot);
+  // Preserve the existing explicit picker for multiple or missing candidates.
+  // Only a unique pair can enter the stricter direct-open inspection.
+  if (selected && xml.length === 1 && movies.length === 1) {
     const preview = await inspectXmlBundle(app.getPath('userData'), root)
       .catch(() => { throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED'); });
     return {
@@ -155,8 +159,6 @@ export const selectSportscodeBundle = async (
       videoDisplayName: path.basename(preview.videoPath),
     };
   }
-  const bundleRoot = root;
-  const { xml, movies } = await listSportscodeBundleFiles(bundleRoot);
   const selectFile = async (
     files: string[],
     title: string,
