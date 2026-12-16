@@ -10,6 +10,8 @@ export interface CodeWindowScriptInput {
   scriptIdentifier?: string;
   scriptSource?: string;
   skipEvaluation?: boolean;
+  /** A projected native label stores the value in its authored primary name. */
+  nativeLabelValueAnchor?: boolean;
 }
 
 export type ResolvedButtonScript =
@@ -42,13 +44,27 @@ export const resolveCodeWindowNames = (
       if (scriptIdentifier) {
         counts.set(scriptIdentifier, (counts.get(scriptIdentifier) ?? 0) + 1);
         const program = programs[i];
-        // SHOW writes an output, not the button name. Never classify raw text
-        // or an inert imported script as a safe dependency.
+        // A self-contained group change cannot alter a native label's
+        // primary value. Evaluate without other IDs to reject even indirect
+        // dependencies. No ordering between button programs is assumed.
+        const groupOnly =
+          buttons[i].nativeLabelValueAnchor &&
+          name.trim() &&
+          program?.ok &&
+          program.value.some((statement) => statement.kind === 'renameGroup')
+            ? evaluateCodeWindowTextProgram(program.value, [], name)
+            : undefined;
+        const stableGroup =
+          groupOnly?.ok &&
+          groupOnly.value.renameGroup?.trim() &&
+          groupOnly.value.rename === undefined;
+        // SHOW writes an output, not the button name.
         if (
           scriptSource?.trim() &&
           (!program?.ok ||
             program.value.some(
-              (s) => s.kind === 'rename' || s.kind === 'renameGroup',
+              (s) =>
+                s.kind === 'rename' || (s.kind === 'renameGroup' && !stableGroup),
             ))
         )
           unstableNames.add(scriptIdentifier);

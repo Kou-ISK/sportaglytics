@@ -9,7 +9,7 @@ import { planLinkedLabelOperation } from '../domain/linkedLabelOperation';
 
 interface LinkedActions {
   getActiveRecordingKeyById: (id: string) => string | undefined;
-  startLinkedAction: (id: string) => void;
+  startLinkedAction: (fromId: string, toId: string) => void;
 }
 
 interface UseLabelButtonInteractionsParams {
@@ -98,13 +98,13 @@ export const useLabelButtonInteractions = ({
         });
         for (const name of stopNames)
           completeRecording(name, { [labelButtonName]: labelValue });
-        for (const id of startIds) linkedActions.startLinkedAction(id);
+        for (const id of startIds) linkedActions.startLinkedAction(button.id, id);
         setWarning(null);
         return;
       }
 
       const relatedLinks = findRelatedLinks(
-        effectiveLinks,
+        button.nativeOrigin ? [] : effectiveLinks,
         labelButtonName,
         isSameActionName,
         button.id,
@@ -117,8 +117,10 @@ export const useLabelButtonInteractions = ({
       );
 
       const toDeactivate: string[] = [];
-      for (const { name: targetName } of effects.deactivateTargets) {
-        const targetKey = resolveRecordingKey(targetName);
+      for (const { name: targetName, buttonId } of effects.deactivateTargets) {
+        const targetKey = buttonId
+          ? linkedActions?.getActiveRecordingKeyById(buttonId)
+          : resolveRecordingKey(targetName);
         if (!targetKey) continue;
         toDeactivate.push(targetKey);
         break;
@@ -139,7 +141,12 @@ export const useLabelButtonInteractions = ({
         return;
       }
 
-      for (const targetActionName of effects.activateTargets) {
+      for (const { name: targetActionName, buttonId } of effects.activateTargets) {
+        if (buttonId) {
+          linkedActions?.startLinkedAction(button.id, buttonId);
+          break;
+        }
+        if (activeRecordingsRef.current[targetActionName]) break;
         const time = getCurrentTime();
         if (time === null) break;
         const targetColors: Record<string, string | undefined> = {};
@@ -168,6 +175,28 @@ export const useLabelButtonInteractions = ({
         ...alreadyRecording,
         ...toDeactivate,
       ]);
+      if (
+        button.nativeOrigin?.role === 'label' &&
+        button.nativeOrigin.secondaryName === '' &&
+        button.name === ''
+      ) {
+        // A separate collection avoids collisions with arbitrary user group
+        // names. Like grouped selections, it belongs only to this recording.
+        setActiveRecordings((prev) => {
+          const next = { ...prev };
+          for (const key of alreadyRecording) {
+            const session = prev[key];
+            if (!session || session.ungroupedLabels?.includes(labelValue)) continue;
+            next[key] = {
+              ...session,
+              ungroupedLabels: [...(session.ungroupedLabels ?? []), labelValue],
+            };
+          }
+          return next;
+        });
+        setWarning(null);
+        return;
+      }
       if (targetActions.size > 0) {
         updateLabelSelections((prev) => {
           const next = { ...prev };

@@ -1,3 +1,4 @@
+import { inspectNativeLinks } from '../../../../shared/codeWindowScript/nativeLinkEvidence';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -35,10 +36,9 @@ function sourceLinkPath(
 
 export function NativeDraftLinkPaths({ layout }: { layout: CodeWindowLayout }) {
   if (!layout.nativeDraft?.links.length) return null;
-  // A pasted duplicate has a new local ID and cannot replace the archived endpoint.
-  const buttons = new Map(layout.buttons.map((button) => [button.id, button]));
+  const { rows } = inspectNativeLinks(layout);
   return (
-    <g pointerEvents="none" aria-label="取り込んだリンクの向き">
+    <g pointerEvents="none" aria-label="原本に保存されたリンクの向き（動作未確認）">
       <defs>
         <marker
           id="native-source-arrow"
@@ -51,15 +51,8 @@ export function NativeDraftLinkPaths({ layout }: { layout: CodeWindowLayout }) {
           <path d="M0 0 L6 3 L0 6 Z" fill="currentColor" />
         </marker>
       </defs>
-      {layout.nativeDraft.links.map((link) => {
-        const from = buttons.get(`native-ref-${link.from}`);
-        const to = buttons.get(`native-ref-${link.to}`);
-        if (
-          link.unresolved ||
-          from?.nativeOrigin?.ref !== link.from ||
-          to?.nativeOrigin?.ref !== link.to
-        )
-          return null;
+      {rows.map(({ link, from, to, issues }) => {
+        if (issues.length || !from || !to) return null;
         return (
           <path
             key={link.ref}
@@ -72,7 +65,7 @@ export function NativeDraftLinkPaths({ layout }: { layout: CodeWindowLayout }) {
             strokeDasharray="3 3"
             markerEnd="url(#native-source-arrow)"
           >
-            <title>{`原本のリンク #${link.ref}: ${from.name} → ${to.name}（種別 ${link.kind}）`}</title>
+            <title>{`保存上の向き #${link.ref}: ${from.name} → ${to.name}（保存値 ${link.kind}・実行不可）`}</title>
           </path>
         );
       })}

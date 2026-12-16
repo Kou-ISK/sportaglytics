@@ -1,0 +1,213 @@
+import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { join } from 'node:path';
+import { workingDocument } from './e2e-native-working-path.mjs';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+
+export async function verifyNativeRecordingFields({
+  desktop,
+  root,
+  openFile,
+  timeline,
+  main,
+  record,
+  readTimeline,
+  until,
+}) {
+  const video = main.locator('#video_0_html5_api');
+  const seek = async (time) => {
+    assert.equal(await video.evaluate((v) => v.paused), true);
+    await timeline.evaluate(
+      (time) =>
+        window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }),
+      time,
+    );
+    await until(
+      async () =>
+        video.evaluate(
+          (v, t) => !v.seeking && Math.abs(v.currentTime - t) < 0.03,
+          time,
+        ),
+      'paused recording frame ' + time,
+    );
+  };
+  await checkPublicWindows(desktop, openFile);
+  const fields = await openArchivedFields({
+    desktop, root, openFile, name: 'script-fields',
+  });
+  await seek(1);
+  await record(
+    fields.page,
+    fields.button('c'),
+    fields.button('C'),
+    'Away input Lineout',
+    ['Set Piece', 'Away input Throw'],
+  );
+  await record(fields.page, 'c', 'Shift+C', 'Away input Lineout', [
+    'Set Piece',
+    'Away input Throw',
+  ]);
+  await fields.unchanged();
+
+  const clip = await verifyReactiveInterval({
+    desktop, root, openFile, timeline, readTimeline, until, seek,
+    isPaused: () => video.evaluate((v) => v.paused),
+    at: 4,
+  });
+  console.log(
+    'Native fields: script-supplied name and group, pointer + assigned key, single extended interval passed',
+  );
+  return clip;
+}
+
+export async function openArchivedFields({ desktop, root, openFile, name }) {
+  const source = join(root, name + '.CWcode2SC');
+  const bytes = Buffer.from(
+    await fs.readFile(
+      new URL(
+        '../electron/src/sportscodeWindow/' + name + '.synthetic.b64',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+    'base64',
+  );
+  try {
+    await fs.writeFile(source, bytes, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    // Reopening the same original must never reset it to the fixture.
+    assert.deepEqual(await fs.readFile(source), bytes);
+  }
+  const working = await workingDocument(desktop, source);
+  const page = await openFile(source, working);
+  const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
+  const button = (keys) => {
+    const entry = layout.buttons.find(
+      (b) => b.nativeOrigin?.shortcut?.keys === keys,
+    );
+    assert.equal(entry.type, 'native');
+    assert.equal(entry.hotkey, undefined);
+    return page.locator('[data-code-window-button="' + entry.id + '"]');
+  };
+  return {
+    page,
+    button,
+    unchanged: async () => assert.deepEqual(await fs.readFile(source), bytes),
+  };
+}
+
+// Use package time in both modes. A source video's currentTime restarts at
+// each live segment and cannot be used to compare captured intervals.
+export async function verifyReactiveInterval({
+  desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at,
+}) {
+  const ungrouped = process.argv.includes('--ungrouped-labels');
+  const titles = process.argv.includes('--resolved-titles');
+  assert.ok(!ungrouped || !titles, 'Run each native archive separately');
+  const fixture = titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
+  console.log('START native recording', fixture, 'package time', at);
+  const input = titles ? '${Team1}' : 'Away input';
+  const reactive = await openArchivedFields({
+    desktop, root, openFile, name: fixture,
+  });
+  const assertConditionalBlocked = async () => {
+    const conditional = reactive.button('d');
+    assert.equal(await conditional.locator('[data-code-window-title]').textContent(), '');
+    assert.equal(await conditional.locator('[data-code-window-shortcut="source"]').innerText(), 'D');
+    assert.match(await conditional.getAttribute('title'), /スクリプト 2行目：未対応の命令/);
+  };
+  if (titles) {
+    await assertConditionalBlocked();
+    const title = (key) => reactive.button(key).locator('[data-code-window-title]');
+    const badge = (key) => reactive.button(key).locator('[data-code-window-shortcut="source"]');
+    assert.equal(await title('c').innerText(), input + ' Lineout');
+    assert.equal(await title('C').innerText(), input + ' Throw');
+    assert.equal(await title('b').count(), 0);
+    assert.equal(await badge('c').count(), 0);
+    assert.equal(await badge('C').innerText(), 'Shift+C');
+    assert.equal(await badge('b').innerText(), 'B');
+  }
+  const before = (await readTimeline()).instances;
+  const evidence = await showStoredEdges(reactive.page, 1);
+  const detail = await evidence.rows.first().innerText();
+  assert.match(detail, /ID native-ref-3、停止前にラベルを適用 オン/);
+  assert.match(detail, /ID native-ref-4、停止前にラベルを適用 オフ/);
+  await evidence.close();
+  const blocked = reactive.button('j');
+  assert.match(await blocked.getAttribute('title'), /純正リンク/);
+  await seek(at - 2);
+  await blocked.click();
+  await seek(at - 1);
+  await focusShortcutWindow(desktop, reactive.page, until);
+  await reactive.page.keyboard.press('j');
+  await seek(at);
+  await focusShortcutWindow(desktop, reactive.page, until);
+  await reactive.button('c').click();
+  if (titles) {
+    await focusShortcutWindow(desktop, reactive.page, until);
+    // Exercise the negative control while the referenced row is active.
+    // The group is unique, so no valid label can overwrite a false positive.
+    await reactive.button('d').click();
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('d');
+    await assertConditionalBlocked();
+    await reactive.page.keyboard.press('b');
+  }
+  if (ungrouped) {
+    await reactive.button('d').click();
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('d'); // same value, no duplicate
+  }
+  await seek(at + 1);
+  await focusShortcutWindow(desktop, reactive.page, until);
+  const repeatOwner = titles ? timeline : reactive.page;
+  if (titles) await focusShortcutWindow(desktop, timeline, until);
+  await repeatOwner.keyboard.press('c');
+  // Two seconds after activation the fixed interval would already have ended. The label must be
+  // inside the single extended interval and the original start must survive.
+  await seek(at + 2);
+  await focusShortcutWindow(desktop, reactive.page, until);
+  if (titles) await reactive.button('C').click();
+  await reactive.page.keyboard.press('Shift+C');
+  if (ungrouped) {
+    await reactive.page.keyboard.press('v');
+    await reactive.button(' ').waitFor(); // saved Space loses to workspace playback
+    assert.equal(await isPaused(), true);
+  }
+  await focusShortcutWindow(desktop, timeline, until);
+  await timeline.keyboard.press('Space');
+  await until(
+    async () => (await readTimeline())?.instances.length === before.length + 1,
+    'reactivated interval saved',
+  );
+  await timeline.keyboard.press('Space');
+  await until(
+    isPaused,
+    'pause after reactivation',
+  );
+  const after = (await readTimeline()).instances;
+  const fresh = after.filter((c) => !before.some((old) => old.id === c.id));
+  assert.equal(fresh.length, 1);
+  const [clip] = fresh;
+  assert.equal(clip.actionName, input + ' Lineout');
+  assert.ok(Math.abs(clip.startTime - (at - 1.25)) < 0.04, String(clip.startTime));
+  assert.ok(Math.abs(clip.endTime - (at + 2.5)) < 0.04, String(clip.endTime));
+  assert.deepEqual(clip.labels, [
+    ...(titles ? [{ group: '${Team2} Source', name: input }] : []),
+    { group: titles ? 'Team2 Phase' : 'Set Piece', name: input + ' Throw' },
+    ...(ungrouped ? [
+      { group: '', name: 'Away input Throw' },
+      { group: '', name: 'Loose' },
+    ] : []),
+  ]);
+  assert.deepEqual(
+    after.filter((c) => c.id !== clip.id),
+    before,
+  );
+  if (titles) await assertConditionalBlocked();
+  await reactive.unchanged();
+  console.log('PASS native recording', fixture, clip.startTime, clip.endTime, clip.labels.length, 'labels');
+  return clip;
+}

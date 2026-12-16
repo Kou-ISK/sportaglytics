@@ -23,12 +23,16 @@ type BindingButton = Pick<
   CodeWindowButton,
   | 'id'
   | 'name'
+  | 'labelValue'
   | 'type'
   | 'hotkey'
   | 'nativeOrigin'
   | 'copiedShortcutEvent'
   | 'copiedRecordingKey'
 >;
+
+const bindingName = (button: BindingButton): string =>
+  button.name || button.labelValue || button.id;
 
 export function resolveCodeWindowKeys<B extends BindingButton>(
   buttons: B[] | undefined,
@@ -55,7 +59,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     if ((manualCounts.get(JSON.stringify(chord)) ?? 0) > 1)
       issues.push({
         id: button.id,
-        message: button.name + '：ボタン間で同じキーが重複しています。',
+        message: bindingName(button) + '：ボタン間で同じキーが重複しています。',
       });
     else if (
       reserved.some(
@@ -65,7 +69,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     )
       issues.push({
         id: button.id,
-        message: button.name + '：既存の割当を優先します。',
+        message: bindingName(button) + '：既存の割当を優先します。',
       });
   }
   for (const button of buttons ?? []) {
@@ -80,7 +84,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     if ('reason' in result) {
       issues.push({
         id: button.id,
-        message: button.name + '：' + result.reason,
+        message: bindingName(button) + '：' + result.reason,
       });
       continue;
     }
@@ -94,7 +98,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     if (reason) {
       issues.push({
         id: button.id,
-        message: button.name + '（' + result.label + '）：' + reason,
+        message: bindingName(button) + '（' + result.label + '）：' + reason,
       });
       continue;
     }
@@ -117,7 +121,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
       issues.push({
         id: button.id,
         message:
-          button.name +
+          bindingName(button) +
           (winner
             ? '：明示的に設定したローカルの割当を優先します。'
             : '：ボタン間で同じキーが重複しています。'),

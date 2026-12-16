@@ -105,7 +105,7 @@ export const useTimelineEditing = (
           startTime,
           endTime,
           memo,
-          labels: finalLabels.length > 0 ? finalLabels : undefined,
+          labels: finalLabels,
           color: finalColor,
         };
         return [...prev, newTimelineInstance];

@@ -65,3 +65,19 @@ it('updates only selected instances and compares both group and name', () => {
   );
   expect(timeline[0].labels).toHaveLength(4);
 });
+
+it('matches omitted and empty groups on stored timeline labels without deleting same-named grouped values', () => {
+  const existing = { name: 'Won' };
+  const grouped = { group: 'Result', name: 'Won' };
+  const label = { group: '', name: 'Won' };
+  const scene = { actionName: 'Scrum', startTime: 1, endTime: 2, memo: '' };
+  const timeline = [
+    { ...scene, id: 'a', labels: [existing, grouped] },
+    { ...scene, id: 'b', labels: [label] },
+  ];
+  expect(applyLabelsToTimelineSelection(timeline, ['a'], [label])).toBe(timeline);
+  const next = applyLabelsToTimelineSelection(timeline, ['a'], [label], 'remove');
+  expect(next[0].labels).toEqual([grouped]);
+  expect(next[1]).toBe(timeline[1]);
+  expect(timeline[0].labels).toEqual([existing, grouped]);
+});

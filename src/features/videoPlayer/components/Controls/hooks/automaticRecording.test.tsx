@@ -10,7 +10,8 @@ import { useAutomaticRecordingCompletion } from './useAutomaticRecordingCompleti
 import { useLabelSelections } from './useLabelSelections';
 import { useRecordingCompletion } from './useRecordingCompletion';
 
-const setup = (duration = 120) => {
+const setup = (initialDuration: number | null = 120) => {
+  let duration = initialDuration;
   const addTimelineData = vi.fn();
   let position: number | null = 20;
   const { result, rerender } = renderHook(
@@ -28,7 +29,7 @@ const setup = (duration = 120) => {
       });
       useAutomaticRecordingCompletion(
         clock,
-        duration,
+        duration ?? undefined,
         recording.activeRecordingsRef,
         complete,
         recording.activeRecordings,
@@ -80,6 +81,10 @@ const setup = (duration = 120) => {
   return {
     result,
     addTimelineData,
+    finalize: (end: number) => {
+      duration = end;
+      rerender({ position });
+    },
     move: (next: number | null) => {
       position = next;
       rerender({ position });
@@ -124,6 +129,31 @@ describe('Code Window one-click intervals', () => {
       'Red Scrum',
       17,
       29,
+    ]);
+  });
+
+  it('waits across a growing capture boundary and applies the final cap on stop', () => {
+    const { result, move, finalize, addTimelineData } = setup(null);
+    act(() => result.current.click('single-click', true));
+    move(23);
+    act(() => result.current.click('single-click', true));
+    move(25);
+    expect(addTimelineData).not.toHaveBeenCalled();
+    act(() => result.current.label());
+    // The final segment ends at the paused cursor before the new deadline.
+    finalize(25);
+    move(25);
+    expect(addTimelineData.mock.calls).toEqual([
+      [
+        'Red Scrum',
+        17,
+        25,
+        '',
+        undefined,
+        undefined,
+        [{ group: 'Result', name: 'Won' }],
+        undefined,
+      ],
     ]);
   });
 
