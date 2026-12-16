@@ -144,10 +144,26 @@ export async function verifyCaptureNativeWindow({
     assert.equal(await paused(), true);
     assert.equal(await position(), frozen);
     await controls.unchanged();
-    await toggle.click();
-    await until(async () => (await toggle.getAttribute('aria-pressed')) === 'false', 'Code clock restored');
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
     return { review: clip, realtime };
   }
   return clip;
+}
+
+
+// The fixture loses an input while rewound. Never silently interpret the
+// user's next key on another clock, even if remaining inputs keep recording.
+export async function verifyInterruptedClock(desktop, pkg) {
+  const page = desktop.windows().find(p => p.url().includes('#/coding-panel'));
+  const toggle = page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
+  await page.getByText(/収録時刻での記録を終了しました/).waitFor();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const file = join(pkg, 'timeline.json');
+  const before = await fs.readFile(file);
+  await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('c');
+  await toggle.click({ timeout: 3000 });
+  await until(async () => !(await toggle.count()) ||
+    (await toggle.getAttribute('aria-pressed')) === 'false', 'Capture explicitly released');
+  assert.deepEqual(await fs.readFile(file), before);
 }

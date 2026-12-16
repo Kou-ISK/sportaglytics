@@ -704,6 +704,11 @@ try {
     (state) => state?.inputs[1].phase === 'disconnected',
     25000,
   );
+  if (process.argv.includes('--capture-clock')) {
+    checkpoint('native-clock-interrupted');
+    const { verifyInterruptedClock } = await import('./e2e-capture-native-window.mjs');
+    await verifyInterruptedClock(app, pkg);
+  }
   await delay(1500);
   // Visibility may still describe an earlier show. Count the actual native
   // method call caused by this UI request before issuing a competing close.
