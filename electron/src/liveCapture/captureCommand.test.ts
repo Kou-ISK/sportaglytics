@@ -27,6 +27,43 @@ describe('live capture encoding', () => {
       );
     },
   );
+  it('bounds only Mac network decoder and simple filter workers', () => {
+    const input = {
+      id: 'one',
+      name: 'Angle',
+      kind: 'network',
+      url: 'http://camera.example/live',
+    } as const;
+    const mac = buildCaptureCommand(input, '720p', 'darwin');
+    const start = mac.indexOf('-threads:v');
+    expect(start).toBeGreaterThan(0);
+    expect(mac.slice(start, start + 4)).toEqual([
+      '-threads:v',
+      '2',
+      '-filter_threads',
+      '1',
+    ]);
+    expect(start + 3).toBeLessThan(mac.indexOf('-i'));
+    const output = mac.slice(mac.indexOf('-i') + 2);
+    expect(output).not.toContain('-threads:v');
+    expect(output[output.indexOf('-c:v') + 1]).toBe('h264_videotoolbox');
+    expect(output[output.indexOf('-b:v') + 1]).toBe('5M');
+    expect(output[output.indexOf('-vf') + 1]).toContain('fps=30');
+    for (const command of [
+      buildCaptureCommand(input, '720p', 'win32'),
+      buildCaptureCommand(input, '720p', 'linux'),
+      ...(['h264', 'vp8'] as const).map((videoCodec) =>
+        buildCaptureCommand(
+          { id: 'one', name: 'Camera', kind: 'device', videoCodec },
+          '720p',
+          'darwin',
+        ),
+      ),
+    ]) {
+      expect(command).not.toContain('-threads:v');
+      expect(command).not.toContain('-filter_threads');
+    }
+  });
   it('constrains nested playlists to network protocols and uses RTSP TCP', () => {
     const args = buildCaptureCommand(
       {

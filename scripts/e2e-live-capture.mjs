@@ -600,6 +600,15 @@ try {
     console.log('Local fragment timing (renderer ms, media s):',
       JSON.stringify(fragmentEvidence(fragments, wait)));
     console.log('Media buffering:', JSON.stringify(await finishMedia()));
+    const maxMs = values => values.length ? Math.round(Math.max(...values)) : null;
+    console.log('Live renderer timing (ms):', JSON.stringify({
+      maxPresentationCallbackDelay: maxMs(fragments.frames.map(f => f.callbackMs - f.at)),
+      maxPresentationInterval: maxMs(fragments.frames.slice(1).map((f, i) => f.at - fragments.frames[i].at)),
+      maxUpdateDispatchDelay: maxMs(fragments.mse.filter(e => e.phase === 'updateend')
+        .map(e => e.handledMs - e.at)),
+      maxHeaderDelay: maxMs(fragments.reads.filter(r => Number.isFinite(r.headers))
+        .map(r => r.headers - r.at)),
+    }));
     // Run ffprobe only after the live sample. Never replace the original
     // waiting assertion with a probe failure or log the synthetic paths.
     try {

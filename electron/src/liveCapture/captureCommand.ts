@@ -34,6 +34,11 @@ export const buildCaptureCommand = (
   ];
   if (input.kind === 'network') {
     if (!isCaptureUrl(input.url)) throw new Error('対応していない接続先です。');
+    // Each angle owns a separate FFmpeg process alongside the live player.
+    // Bound the input decoder and simple filters on Mac. Keep -threads:v
+    // before -i so the existing VideoToolbox output policy is untouched.
+    if (platform === 'darwin')
+      args.push('-threads:v', '2', '-filter_threads', '1');
     args.push(
       '-protocol_whitelist',
       'http,https,tcp,tls,udp,rtp,rtmp,rtmps,crypto',
