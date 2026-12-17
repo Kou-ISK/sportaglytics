@@ -30,6 +30,7 @@ vi.mock('../packageSessionRegistry', () => ({}));
 vi.mock('./captureWindow', () => ({
   getCaptureWindow: () => ({ webContents: sender, isDestroyed: () => false }),
   hideLiveCaptureWindow: vi.fn(),
+  isCapturePreviewVisible: () => true,
   setCaptureWindowLifecycle: mocks.lifecycle,
 }));
 vi.mock('./captureSession', () => ({
@@ -143,4 +144,20 @@ it('keeps the app alive on stop failure and permits a later stop retry', async (
   await settle();
   expect(mocks.sessions[0].stop).toHaveBeenCalledTimes(2);
   expect(mocks.app.quit).toHaveBeenCalledTimes(3);
+});
+
+it('restricts preview visibility queries to the control window main frame', () => {
+  const request = handlers.get(channels.requestPreviewVisibility)!;
+  expect(request({ sender, senderFrame: sender.mainFrame }, undefined)).toBe(
+    true,
+  );
+  expect(() => request({ sender, senderFrame: {} }, undefined)).toThrow(
+    'Invalid capture sender',
+  );
+  expect(() =>
+    request(
+      { sender: { ...sender }, senderFrame: sender.mainFrame },
+      undefined,
+    ),
+  ).toThrow('Invalid capture sender');
 });

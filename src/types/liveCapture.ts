@@ -64,5 +64,6 @@ export interface ILiveCaptureAPI {
   stop: (sessionId: string) => Promise<void>;
   getState: () => Promise<CaptureSnapshot | null>;
   onState: (callback: (state: CaptureSnapshot | null) => void) => () => void;
+  onPreviewVisibility: (callback: (visible: boolean) => void) => () => void;
   onStopRequest: (callback: () => void) => () => void;
 }

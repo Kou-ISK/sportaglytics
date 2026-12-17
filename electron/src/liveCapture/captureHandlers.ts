@@ -28,6 +28,7 @@ import {
   authorizeCaptureDevices,
   getCaptureWindow,
   hideLiveCaptureWindow,
+  isCapturePreviewVisible,
   openLiveCaptureWindow,
   setCaptureWindowLifecycle,
 } from './captureWindow';
@@ -157,6 +158,10 @@ export const registerLiveCaptureHandlers = (options: {
       const session = getPackageSessionForPackagePath(current.packagePath);
       if (session) focusPackageSession(session);
     }
+  });
+  ipcMain.handle(channels.requestPreviewVisibility, (event) => {
+    if (!isOwner(event)) throw new Error('Invalid capture sender');
+    return isCapturePreviewVisible();
   });
   ipcMain.handle(channels.authorize, (event) => {
     if (!isOwner(event)) throw new Error('Invalid capture sender');

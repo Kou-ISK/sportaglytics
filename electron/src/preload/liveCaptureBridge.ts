@@ -26,6 +26,31 @@ export const createLiveCaptureBridge = (ipc: IpcRenderer): ILiveCaptureAPI => ({
       ipc.removeListener(channels.state, listener);
     };
   },
+  onPreviewVisibility: (callback) => {
+    // Subscribe first. A late initial query must not undo a hide or restore.
+    let updated = false;
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      visible: unknown,
+    ): void => {
+      if (typeof visible !== 'boolean') return;
+      updated = true;
+      callback(visible);
+    };
+    ipc.on(channels.previewVisibility, listener);
+    void ipc
+      .invoke(channels.requestPreviewVisibility)
+      .then((visible: unknown) => {
+        if (!updated && typeof visible === 'boolean') callback(visible);
+      })
+      .catch(() => {
+        /* Keep the preview detached until a native notification. */
+      });
+    return () => {
+      updated = true;
+      ipc.removeListener(channels.previewVisibility, listener);
+    };
+  },
   onStopRequest: (callback) => {
     const listener = (): void => callback();
     ipc.on(channels.stopRequested, listener);

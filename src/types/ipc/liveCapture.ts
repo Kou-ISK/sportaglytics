@@ -10,5 +10,7 @@ export const LIVE_CAPTURE_CHANNELS = {
   stop: 'live-capture:stop',
   request: 'live-capture:request-state',
   state: 'live-capture:state',
+  previewVisibility: 'live-capture:preview-visibility',
+  requestPreviewVisibility: 'live-capture:request-preview-visibility',
   stopRequested: 'live-capture:stop-requested',
 } as const;

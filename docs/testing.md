@@ -444,3 +444,5 @@ macOS PR CIでも同じ行操作E2Eを実行します。選択失敗時は合成
 `pnpm run media:build` と `pnpm run e2e:prepare` の後、`node scripts/test-capture-copy-boundaries.mjs` で同じ合成 Matroska を、ビルド済み録画コマンドと映像の [setts](https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts) だけを除いた対照に渡します。端末の H.264 コピーでは、同一プロセスの次のパケットを一つ待ち、前後とも PTS と DTS が一致し、次までの間隔が正の既知 duration より長く 250ms 以下のときだけその間隔を duration に使います。再接続は別プロセスです。映像の再圧縮は行いません。対照で短い映像末尾を再現し、修正後の次区間との接続、全パケットのハッシュ・時刻、音声、長い空白と入力終端を照合します。
 
 `node scripts/e2e-live-capture.mjs --delay-local-fragment` では計測後に同じ録画の主映像を ffprobe で調べます。境界の正値は空白、負値は重複です。可変レートではパケットの公称 duration と保存ストリーム末尾が異なるため両方を表示します。CDP Media の発生元が確認できないイベントは主映像に帰属させません。診断だけで過去の待ちの原因を断定せず、非シーク時の waiting は引き続き 0 件が必須です。
+
+`scripts/e2e-live-capture.mjs` は録画操作画面が自動的に隠れたときと、利用者が録画中に閉じたときに、プレビューの video が外れ、カメラ・マイクが生きていることを確認します。非表示中の録画データの増加と、タイムラインの「録画の操作」から再表示したときに最初の MediaStream で映像フレームが表示されることを別々に検査します。ウィンドウの表示判定には録画所有者の BrowserWindow を使い、録画のためにバックグラウンド制限を解除した状態の document.visibilityState には依存しません。これは非表示中の余分な描画を取り除く検査です。再生中の待ちとの因果関係は未確定です。
