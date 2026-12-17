@@ -39,3 +39,35 @@ export function captureWaitTiming(wait, transitions, trace, operations = []) {
     )
   );
 }
+
+// Exact primary player only. A HAVE_ENOUGH near waiting does not prove an
+// earlier underflow. Keep its timing separate from explicit HAVE_NOTHING.
+export function capturePipelineTiming(wait, fragments, media) {
+  const at = wait.eventMs;
+  const bounded = value => Number.isFinite(value) && Math.abs(value) <= 60000
+    ? Math.round(value) : 'unknown';
+  const events = media.source === 'primary' ? media.events.filter(e =>
+    Number.isFinite(e.rendererMs) && Math.abs(e.rendererMs - at) <= 1000) : [];
+  const nearest = candidates => candidates.sort((a, b) =>
+    Math.abs(a.rendererMs - at) - Math.abs(b.rendererMs - at))[0];
+  const enough = track => bounded(nearest(events.filter(e =>
+    e.track === track && e.state === 'BUFFERING_HAVE_ENOUGH'))?.rendererMs - at);
+  const empty = nearest(events.filter(e => e.state === 'BUFFERING_HAVE_NOTHING'));
+  const track = ['audio', 'video', 'pipeline'].includes(empty?.track) ? empty.track : 'unknown';
+  const reason = ['DEMUXER_UNDERFLOW', 'DECODER_UNDERFLOW'].includes(empty?.reason)
+    ? empty.reason : 'unknown';
+  const previous = fragments.frames.findLast(f => f.at <= at);
+  const next = fragments.frames.find(f => f.at > at);
+  const append = fragments.mse.findLast(e => e.phase === 'updateend' && e.at <= at);
+  const task = fragments.tasks.find(t => t.at <= at && t.at + t.duration >= at);
+  return 'DETAIL capture-pipeline empty=' + track + ' reason=' + reason +
+    ' audio_ms=' + enough('audio') + ' video_ms=' + enough('video') +
+    ' pipeline_ms=' + enough('pipeline') + ' frame_gap_ms=' + bounded(next?.at - previous?.at) +
+    ' callback_ms=' + bounded(previous?.callbackMs - previous?.at) +
+    ' append_age_ms=' + bounded(at - append?.at) + ' long_task_ms=' + bounded(task?.duration);
+}
+
+export function isCapturePipelineDetail(line) {
+  return typeof line === 'string' && line.length < 320 &&
+    /^DETAIL capture-pipeline empty=(audio|video|pipeline|unknown) reason=(DEMUXER_UNDERFLOW|DECODER_UNDERFLOW|unknown) audio_ms=(unknown|-?\d{1,4}) video_ms=(unknown|-?\d{1,4}) pipeline_ms=(unknown|-?\d{1,4}) frame_gap_ms=(unknown|\d{1,5}) callback_ms=(unknown|-?\d{1,5}) append_age_ms=(unknown|\d{1,5}) long_task_ms=(unknown|\d{1,5})$/.test(line);
+}
