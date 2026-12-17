@@ -1,3 +1,4 @@
+import { delayAndTraceFragment, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
 import { captureWaitTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -164,6 +165,8 @@ try {
   await main.evaluate(() =>
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
+  const delayLocalFragment = process.argv.includes('--delay-local-fragment');
+  if (delayLocalFragment) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
@@ -482,6 +485,7 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
+  if (delayLocalFragment) await main.evaluate(delayAndTraceFragment);
   // Mark command boundaries on the same renderer clock as event.timeStamp.
   // The wait handler can run much later, including after the window reappears.
   const operation = (step) => main.evaluate((name) => {
@@ -512,25 +516,10 @@ try {
   const liveStart = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
-  const delayLocalFragment = process.argv.includes('--delay-local-fragment');
   if (delayLocalFragment) {
     // Isolated synthetic source run only. Hold delivery of one completed file,
     // leaving recording, code input, the decoder and all acceptance checks intact.
-    await main.evaluate(() => {
-      const original = window.fetch;
-      let selected;
-      globalThis.fragmentReads = 0;
-      window.fetch = async (...args) => {
-        const url = String(args[0]);
-        const primary = globalThis.captureSnapshot?.inputs[0]?.id;
-        if (!selected && primary && url.includes('/media/' + encodeURIComponent(primary) + '/') && /^file:.*\/segment-\d{6}\.mp4$/.test(url)) selected = url;
-        if (url !== selected) return original(...args);
-        const attempt = ++globalThis.fragmentReads;
-        const response = await original(...args);
-        if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 5600));
-        return response;
-      };
-    });
+    await main.evaluate(() => globalThis.armDelayedFragment());
   }
   checkpoint('playback');
   await delay(25000);
@@ -573,6 +562,12 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
+  if (delayLocalFragment) {
+    const fragments = await main.evaluate(() => globalThis.finishCaptureFragments());
+    const wait = playback.waits.find(event => !event.seeking);
+    console.log('Local fragment timing (renderer ms, media s):',
+      JSON.stringify(fragmentEvidence(fragments, wait)));
+  }
   const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
   if (process.env.RELEASE_CAPTURE_INPUTS && process.env.GITHUB_STEP_SUMMARY) {
