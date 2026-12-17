@@ -1234,3 +1234,28 @@ test('non-seek wait context uses event timestamps and omits private fields', asy
   assert.equal(captureWaitTiming(wait, [], []),
     ' operation=unknown since_ms=unknown seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=unknown sample_age_ms=unknown sample_ahead_ms=unknown');
 });
+
+test('fragment evidence brackets wait creation and keeps the delayed read without paths', async () => {
+  const { fragmentEvidence } = await import('../macos/capture-fragment-trace.mjs');
+  const frames = Array.from({ length: 120 }, (_, at) => ({
+    at, callbackMs: at + 30, media: at / 1000, count: at, url: 'private',
+  }));
+  const reads = [
+    { segment: 5, attempt: 1, at: 0, delivered: 72, failed: 73 },
+    { segment: 5, attempt: 2, at: 11, delivered: 12, eof: 13 },
+    ...frames.slice(20).map(f => ({ ...f, attempt: 0 })),
+  ];
+  const mse = frames.map(f => ({ ...f, phase: f.at % 2 ? 'updateend' : 'append' }));
+  const observed = { reads, mse, frames };
+  const wait = fragmentEvidence(observed, { eventMs: 80, handledMs: 100, path: 'private' });
+  assert.deepEqual(wait.frames.map(f => f.at), [79, 80, 81, 82]);
+  assert.equal(wait.mse.length, 6);
+  assert.equal(wait.reads.length, 6);
+  assert.equal(wait.reads[0].failed, 73);
+  assert.equal(wait.reads[1].eof, 13);
+  assert.ok(!JSON.stringify(wait).includes('private'));
+  const pass = fragmentEvidence(observed);
+  assert.deepEqual(pass.frames.map(f => f.at), [14, 15, 16, 17]);
+  assert.equal(pass.reads.length, 2);
+  assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
+});
