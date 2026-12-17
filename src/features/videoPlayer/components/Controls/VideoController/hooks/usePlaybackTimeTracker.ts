@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { VideoSyncData } from '../../../../../../types/video/sync';
 import type { GetExistingVideoJsPlayer } from './useExistingVideoJsPlayer';
 import { usePlaybackClockSync } from './usePlaybackClockSync';
@@ -25,19 +25,26 @@ export const usePlaybackTimeTracker = ({
   safeSetCurrentTime,
   timelineClockTime,
 }: Params) => {
-  const [videoTime, setVideoTime] = useState(0);
+  const [localTime, setVideoTime] = useState(0);
+  // Package playback already publishes every clock tick. Mirroring each one
+  // into React state caused a second commit of the controls even when hidden.
+  // Retain the last committed value only for the return to local playback.
+  const lastPackageTime = useRef(timelineClockTime);
+  const videoTime = timelineClockTime ?? lastPackageTime.current ?? localTime;
+  useLayoutEffect(() => {
+    if (
+      timelineClockTime === undefined &&
+      lastPackageTime.current !== undefined
+    )
+      setVideoTime(lastPackageTime.current);
+    lastPackageTime.current = timelineClockTime;
+  }, [timelineClockTime]);
 
   useEffect(() => {
     if (isNaN(videoTime)) {
       setVideoTime(0);
     }
   }, [videoTime]);
-
-  useEffect(() => {
-    if (timelineClockTime !== undefined) {
-      setVideoTime(timelineClockTime);
-    }
-  }, [timelineClockTime]);
 
   usePlaybackTimeWarnings({ videoTime, maxSec });
   usePlaybackClockSync({

@@ -1,6 +1,6 @@
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
-import { delayAndTraceFragment, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
-import { captureWaitTiming } from './macos/capture-wait-report.mjs';
+import { traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
+import { captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -167,7 +167,8 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   const delayLocalFragment = process.argv.includes('--delay-local-fragment');
-  if (delayLocalFragment) await main.addInitScript(trackCaptureSource);
+  const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields');
+  if (traceFragments) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
@@ -516,8 +517,8 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
-  const finishMedia = delayLocalFragment ? await observeMedia(main) : undefined;
-  if (delayLocalFragment) await main.evaluate(delayAndTraceFragment);
+  const finishMedia = traceFragments ? await observeMedia(main) : undefined;
+  if (traceFragments) await main.evaluate(traceCaptureFragments, delayLocalFragment);
   // Mark command boundaries on the same renderer clock as event.timeStamp.
   // The wait handler can run much later, including after the window reappears.
   const operation = (step) => main.evaluate((name) => {
@@ -548,11 +549,8 @@ try {
   const liveStart = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
-  if (delayLocalFragment) {
-    // Isolated synthetic source run only. Hold delivery of one completed file,
-    // leaving recording, code input, the decoder and all acceptance checks intact.
-    await main.evaluate(() => globalThis.armDelayedFragment());
-  }
+  // Only the explicit --delay-local-fragment scenario holds a response.
+  if (traceFragments) await main.evaluate(() => globalThis.armFragmentObservation());
   checkpoint('playback');
   await delay(25000);
   checkpoint('record-end');
@@ -594,12 +592,15 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
-  if (delayLocalFragment) {
+  let pipelineDetail;
+  if (traceFragments) {
     const fragments = await main.evaluate(() => globalThis.finishCaptureFragments());
     const wait = playback.waits.find(event => !event.seeking);
     console.log('Local fragment timing (renderer ms, media s):',
       JSON.stringify(fragmentEvidence(fragments, wait)));
-    console.log('Media buffering:', JSON.stringify(await finishMedia()));
+    const media = await finishMedia(wait?.eventMs);
+    console.log('Media buffering:', JSON.stringify(media));
+    if (wait) pipelineDetail = capturePipelineTiming(wait, fragments, media);
     const maxMs = values => values.length ? Math.round(Math.max(...values)) : null;
     console.log('Live renderer timing (ms):', JSON.stringify({
       maxPresentationCallbackDelay: maxMs(fragments.frames.map(f => f.callbackMs - f.at)),
@@ -663,6 +664,7 @@ try {
     const ahead = range ? range[1] - firstWait.time : NaN;
     const available = firstWait.producer.availableEnd - firstWait.time;
     const dispatch = firstWait.handledMs - firstWait.eventMs;
+    if (pipelineDetail) writeSync(3, pipelineDetail + '\n');
     writeSync(3, 'DETAIL capture-wait ready=' + firstWait.readyState +
       ' ahead_ms=' + ms(ahead) + ' available_ms=' + ms(available) +
       ' dispatch_ms=' + ms(dispatch / 1000) +
@@ -677,6 +679,9 @@ try {
     assert.equal(await main.evaluate(() => globalThis.fragmentReads), 2,
       'one delayed local segment is recovered with exactly one additional read');
     console.log('Recovered one delayed local recording fragment before starvation');
+  } else if (traceFragments) {
+    assert.equal(await main.evaluate(() => globalThis.fragmentReads), 0,
+      'ordinary capture must never arm the delayed file injection');
   }
   checkpoint('video-progress');
   assert.ok(

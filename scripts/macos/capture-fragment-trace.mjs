@@ -15,7 +15,7 @@ export function trackCaptureSource() {
   };
 }
 
-export function delayAndTraceFragment() {
+export function traceCaptureFragments(delayOne) {
   const video = globalThis.initialCaptureVideo;
   const source = globalThis.takeCaptureSource(video.currentSrc);
   if (source?.sourceBuffers.length !== 1)
@@ -24,6 +24,16 @@ export function delayAndTraceFragment() {
   const reads = [];
   const mse = [];
   const frames = [];
+  const tasks = [];
+  let observer;
+  if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+    observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (tasks.length < 512) tasks.push({ at: entry.startTime, duration: entry.duration });
+      }
+    });
+    observer.observe({ type: 'longtask' });
+  }
   const now = () => performance.now();
   // 25 seconds of synthetic 30 fps video with headroom. Do not infer
   // decoder stalls from missing callbacks when the window is hidden.
@@ -61,13 +71,13 @@ export function delayAndTraceFragment() {
   const original = window.fetch;
   let selected;
   globalThis.fragmentReads = 0;
-  const delayedFetch = async (...args) => {
+  const observedFetch = async (...args) => {
     const url = String(args[0]);
     const primary = globalThis.captureSnapshot?.inputs[0]?.id;
     const match = /^file:.*\/segment-(\d{6})\.mp4$/.exec(url);
     if (!primary || !match || !url.includes('/media/' + encodeURIComponent(primary) + '/'))
       return original(...args);
-    selected ??= url;
+    if (delayOne === true) selected ??= url;
     const attempt = url === selected ? ++globalThis.fragmentReads : 0;
     const record = { segment: Number(match[1]), attempt, at: now() };
     if (reads.length < 64) reads.push(record);
@@ -100,16 +110,17 @@ export function delayAndTraceFragment() {
       throw error;
     }
   };
-  globalThis.armDelayedFragment = () => {
-    window.fetch = delayedFetch;
-    delete globalThis.armDelayedFragment;
+  globalThis.armFragmentObservation = () => {
+    window.fetch = observedFetch;
+    delete globalThis.armFragmentObservation;
   };
   globalThis.finishCaptureFragments = () => {
     window.fetch = original;
     delete buffer.appendBuffer;
     video.cancelVideoFrameCallback(callback);
     delete globalThis.finishCaptureFragments;
-    return { reads, mse, frames };
+    observer?.disconnect();
+    return { reads, mse, frames, tasks };
   };
 }
 
@@ -120,7 +131,7 @@ export function fragmentEvidence({ reads, mse, frames }, wait) {
   const pick = (obj, fields) => Object.fromEntries(fields.map(k => [k, number(obj[k])]));
   const delayed = reads.filter(r => r.attempt > 0).slice(0, 3);
   const eof = delayed.map(r => r.eof).filter(Number.isFinite);
-  const firstEnd = Math.min(...eof);
+  const firstEnd = eof.length ? Math.min(...eof) : reads.find(r => Number.isFinite(r.eof))?.eof;
   const nextAppend = mse.find(e => e.phase === 'append' && e.at >= firstEnd);
   const update = mse.find(e => e.phase === 'updateend' && e.at >= nextAppend?.at);
   const at = wait?.eventMs ?? update?.at ?? delayed[0]?.at;
@@ -128,7 +139,7 @@ export function fragmentEvidence({ reads, mse, frames }, wait) {
     ...events.filter(e => e.at <= at).slice(-count),
     ...events.filter(e => e.at > at).slice(0, count),
   ];
-  const nearby = wait ? around(reads, 2) : [];
+  const nearby = wait || !delayed.length ? around(reads, 2) : [];
   return {
     wait: wait ? pick(wait, ['eventMs', 'handledMs', 'time', 'readyState']) : null,
     reads: [...new Set([...delayed, ...nearby])].map(r =>

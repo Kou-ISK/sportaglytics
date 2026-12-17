@@ -168,7 +168,7 @@ export async function observeMedia(page) {
         }
         if (src && value?.url === src) player.primary = true;
         for (const state of bufferingEvents(value)) {
-          if (player.events.length === 12) player.events.shift();
+          if (player.events.length === 128) player.events.shift();
           player.events.push({
             ...state,
             rendererMs: delta(event.timestamp, navigation),
@@ -178,15 +178,20 @@ export async function observeMedia(page) {
       }
     });
     await session.send('Media.enable');
-    return async () => {
+    return async (waitMs) => {
       await session.detach().catch(() => {});
       const active = [...players.values()].filter((p) => p.events.length);
       const primary = active.filter((p) => p.primary);
+      const nearby = ({ events }) => Number.isFinite(waitMs)
+        ? events.filter(e => Number.isFinite(e.rendererMs))
+          .sort((a, b) => Math.abs(a.rendererMs - waitMs) - Math.abs(b.rendererMs - waitMs))
+          .slice(0, 12).sort((a, b) => a.rendererMs - b.rendererMs)
+        : events.slice(-12);
       return primary.length === 1
-        ? { source: 'primary', events: primary[0].events }
+        ? { source: 'primary', events: nearby(primary[0]) }
         : {
             source: 'unattributed',
-            groups: active.slice(0, 3).map((p) => p.events),
+            groups: active.slice(0, 3).map(nearby),
           };
     };
   } catch {
