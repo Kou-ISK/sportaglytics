@@ -1234,3 +1234,108 @@ test('non-seek wait context uses event timestamps and omits private fields', asy
   assert.equal(captureWaitTiming(wait, [], []),
     ' operation=unknown since_ms=unknown seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=unknown sample_age_ms=unknown sample_ahead_ms=unknown');
 });
+
+test('fragment evidence brackets wait creation and keeps the delayed read without paths', async () => {
+  const { fragmentEvidence } = await import('../macos/capture-fragment-trace.mjs');
+  const frames = Array.from({ length: 120 }, (_, at) => ({
+    at, callbackMs: at + 30, media: at / 1000, count: at, url: 'private',
+  }));
+  const reads = [
+    { segment: 5, attempt: 1, at: 0, delivered: 72, failed: 73 },
+    { segment: 5, attempt: 2, at: 11, delivered: 12, eof: 13 },
+    ...frames.slice(20).map(f => ({ ...f, attempt: 0 })),
+  ];
+  const mse = frames.map(f => ({ ...f, phase: f.at % 2 ? 'updateend' : 'append' }));
+  const observed = { reads, mse, frames };
+  const wait = fragmentEvidence(observed, { eventMs: 80, handledMs: 100, path: 'private' });
+  assert.deepEqual(wait.frames.map(f => f.at), [79, 80, 81, 82]);
+  assert.equal(wait.mse.length, 6);
+  assert.equal(wait.reads.length, 6);
+  assert.equal(wait.reads[0].failed, 73);
+  assert.equal(wait.reads[1].eof, 13);
+  assert.ok(!JSON.stringify(wait).includes('private'));
+  const pass = fragmentEvidence(observed);
+  assert.deepEqual(pass.frames.map(f => f.at), [14, 15, 16, 17]);
+  assert.equal(pass.reads.length, 2);
+  assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
+});
+
+test('capture boundary diagnostics distinguish packet ends, stream ends and underflow', async () => {
+  const { trackBoundary, bufferingEvents } = await import('../macos/capture-boundary-evidence.mjs');
+  const sample = {
+    streams: [{ index: 0, codec_type: 'video', start_time: '0', duration: '2' }],
+    packets: [0, 1.667, 1.833].map(pts => ({
+      stream_index: 0, pts_time: String(pts), duration_time: '0.033', flags: pts ? '_' : 'K',
+    })),
+  };
+  const report = trackBoundary(sample, sample, 'video', 2);
+  assert.equal(report.packetGapMs, 134);
+  assert.equal(report.streamGapMs, 0);
+  assert.equal(report.previousStepMs, 166);
+  assert.equal(trackBoundary(sample, sample, 'audio', 2), null);
+  assert.deepEqual(bufferingEvents({
+    audio_buffering_state: { state: 'BUFFERING_HAVE_NOTHING', reason: 'DEMUXER_UNDERFLOW' },
+    video_buffering_state: { state: 'BUFFERING_HAVE_ENOUGH', reason: 'secret' },
+    url: 'secret',
+  }), [
+    { track: 'audio', state: 'BUFFERING_HAVE_NOTHING', reason: 'DEMUXER_UNDERFLOW' },
+    { track: 'video', state: 'BUFFERING_HAVE_ENOUGH', reason: 'unknown' },
+  ]);
+});
+
+test('reanalysis attributes each seek to one earlier correction even across playback startup', async () => {
+  const { normalCorrection, firstUnattributedSeek } = await import('../macos/audio-correction-report.mjs');
+  const write = { kind: 'setter', instance: 1, video: 'video_1_html5_api',
+    at: 100, before: 0, next: 0.2, paused: false, ready: 2 };
+  const seek = { kind: 'seeking', instance: 1, video: write.video, time: write.next,
+    at: 130, eventAt: 105 };
+  const running = { kind: 'running', at: 110 };
+  assert.equal(firstUnattributedSeek([write, running, seek]), -1);
+  assert.equal(firstUnattributedSeek([seek, write]), 0);
+  assert.equal(firstUnattributedSeek([write, seek, seek]), 2);
+  for (const mismatch of [{ instance: 2 }, { video: 'video_0_html5_api' },
+    { eventAt: 99 }, { time: 0.22 }]) {
+    assert.equal(firstUnattributedSeek([write, { ...seek, ...mismatch }]), 1);
+  }
+  for (const next of [0.149, 0.30]) assert.ok(normalCorrection({ ...write, next }));
+  for (const invalid of [{ next: 0.1489 }, { next: 0.3001 }, { paused: true },
+    { ready: 1 }, { video: 'video_0_html5_api' }]) {
+    assert.equal(normalCorrection({ ...write, ...invalid }), false);
+    assert.equal(firstUnattributedSeek([{ ...write, ...invalid }, running,
+      { ...seek, time: invalid.next ?? seek.time }]), 2);
+  }
+});
+
+test('only a delayed, paused and buffered secondary may follow the ready primary before play', async () => {
+  const { startupPlacements, normalCorrection, firstUnattributedSeek } =
+    await import('../macos/audio-correction-report.mjs');
+  const scenario = { delaySecondary: true, offset: 1.25 };
+  const video = 'video_1_html5_api';
+  const pending = { primaryTime: 4.053, primaryPlaying: true, primaryReady: 4,
+    samePair: true, secondaryStable: true, buffered: true };
+  const write = { kind: 'setter', video, instance: 2, at: 100, before: 5.25,
+    next: 5.303, ready: 4, paused: true, pending };
+  const play = { kind: 'play', video, instance: 2, eventAt: 110, at: 112 };
+  const running = { kind: 'running', at: 120 };
+  const late = { kind: 'seeking', video, instance: 2, time: write.next, eventAt: 101, at: 130 };
+  const trace = [write, play, running, late];
+  assert.equal(normalCorrection(write), false);
+  assert.ok(startupPlacements(trace, scenario).has(write));
+  assert.equal(firstUnattributedSeek(trace, scenario), -1);
+  assert.equal(firstUnattributedSeek([...trace, late], scenario), 4);
+  for (const other of [undefined, { ...scenario, delaySecondary: false }, { ...scenario, offset: 1.24 }])
+    assert.equal(firstUnattributedSeek(trace, other), 3);
+  for (const altered of [
+    [running, write, play], [play, write, running], [write, running],
+    [write, { ...play, eventAt: 99 }, running], [write, { ...play, instance: 3 }, running],
+  ]) assert.equal(startupPlacements(altered, scenario).size, 0);
+  for (const change of [
+    { pending: undefined }, { paused: false }, { ready: 2 }, { before: 5.26 },
+    { before: 5 }, { before: 5.4 }, { video: 'video_0_html5_api' },
+    ...[{ primaryTime: 4.049 }, { primaryPlaying: false }, { primaryReady: 2 },
+      { samePair: false }, { secondaryStable: false }, { buffered: false }].map(
+      edit => ({ pending: { ...pending, ...edit } })),
+  ]) {
+    assert.equal(firstUnattributedSeek([{ ...write, ...change }, play, running, late], scenario), 3);
+  }
+});

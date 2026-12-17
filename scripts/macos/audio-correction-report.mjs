@@ -42,3 +42,56 @@ export function rejectedCorrectionDetail(output) {
   if (!match || (match[4] !== 'out-of-range' && Math.abs(Number(match[4])) > 32000)) return null;
   return line;
 }
+
+// A display-clock correction may move only a running, ready secondary forward.
+// Apply the same bounds during startup and reanalysis.
+export function normalCorrection({ video, before, next, paused, ready }) {
+  return video.startsWith('video_1_') && paused === false && ready >= 2 &&
+    Number.isFinite(before) && Number.isFinite(next) &&
+    next - before >= 0.149 && next - before <= 0.30;
+}
+
+// The fixture has a measured 1.25 s offset. prepareLocalAngleStart advances a
+// paused angle only while its play request is pending. Classify by write time,
+// even when the browser delivers the corresponding event after playback starts.
+export function startupPlacements(trace, scenario) {
+  const accepted = new Set();
+  if (scenario?.delaySecondary !== true || scenario.offset !== 1.25) return accepted;
+  const running = trace.findIndex(e => e.kind === 'running');
+  const play = trace.findIndex(e => e.kind === 'play' && e.video.startsWith('video_1_'));
+  if (running < 0 || play < 0) return accepted;
+  for (const write of trace.slice(0, Math.min(running, play))) {
+    const p = write.pending;
+    if (write.kind !== 'setter' || !p || write.video !== trace[play].video ||
+        write.instance !== trace[play].instance || !(write.at <= trace[play].eventAt) ||
+        !(write.at <= trace[running].at)) continue;
+    const step = write.next - write.before;
+    if (write.paused === true && write.ready >= 3 && p.primaryReady >= 3 &&
+        p.primaryPlaying === true && p.secondaryStable === true && p.samePair === true &&
+        p.buffered === true && Number.isFinite(write.next) && Number.isFinite(write.before) &&
+        Number.isFinite(p.primaryTime) && step >= 0.05 && step <= 0.30 &&
+        Math.abs(write.next - (p.primaryTime + scenario.offset)) <= 0.002) {
+      accepted.add(write);
+    }
+  }
+  return accepted;
+}
+
+// Event dispatch can lag behind a new write. Require a preceding setter in
+// trace order AND by event creation time. Never match a remounted video by ID
+// or recycle an earlier write once the decoder has reported seeking.
+export function firstUnattributedSeek(trace, scenario) {
+  const placements = startupPlacements(trace, scenario);
+  const pending = new Map();
+  for (const [index, event] of trace.entries()) {
+    if (event.kind === 'setter') pending.set(event.instance, event);
+    if (event.kind !== 'seeking') continue;
+    const write = pending.get(event.instance);
+    if (!Number.isInteger(event.instance) || !write || write.video !== event.video ||
+        (!normalCorrection(write) && !placements.has(write)) ||
+        !(write.at <= event.eventAt && event.eventAt <= event.at) ||
+        !(Math.abs(write.next - event.time) < 0.01)) return index;
+    pending.delete(event.instance);
+  }
+  return -1;
+}

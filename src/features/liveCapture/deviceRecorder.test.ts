@@ -55,6 +55,7 @@ it('splits large chunks, preserves acknowledgement order, and flushes final data
     stop: vi.fn(),
     getState: vi.fn(),
     onState: vi.fn(),
+    onPreviewVisibility: vi.fn(),
     onStopRequest: vi.fn(),
   };
   const onError = vi.fn();

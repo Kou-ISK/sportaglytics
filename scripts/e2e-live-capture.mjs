@@ -1,3 +1,5 @@
+import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
+import { delayAndTraceFragment, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
 import { captureWaitTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -164,6 +166,8 @@ try {
   await main.evaluate(() =>
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
+  const delayLocalFragment = process.argv.includes('--delay-local-fragment');
+  if (delayLocalFragment) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
@@ -243,6 +247,7 @@ try {
     window.MediaRecorder = class extends Original {
       constructor(stream, options) {
         super(stream, options);
+        globalThis.firstCaptureStream ??= stream;
         const stats = {
           mime: this.mimeType,
           chunks: 0,
@@ -301,6 +306,35 @@ try {
   console.log(
     'USB fake camera and HTTP input record with audio; an unavailable input does not block coding',
   );
+  // The preview is only a consumer. Check the real recorder, mic and frames,
+  // without using document.visibilityState (throttling is disabled here).
+  const suspendedPreview = async () => {
+    await capture.waitForFunction(() =>
+      !document.querySelector('video') &&
+      !globalThis.previousPreview?.srcObject,
+    );
+    const [recorder] = await capture.evaluate(() => globalThis.readCaptureRecorderStats());
+    assert.equal(recorder.state, 'recording');
+    assert.equal(recorder.previewFrames, null);
+    for (const kind of ['video', 'audio']) {
+      assert.ok(recorder.tracks.some(track =>
+        track.kind === kind && track.ready === 'live' && track.enabled && !track.muted),
+        'hidden controls must keep the ' + kind + ' track live');
+    }
+    return recorder;
+  };
+  const restoredPreview = async () => {
+    await capture.waitForFunction(() => {
+      const video = document.querySelector('video');
+      return video && video.srcObject === globalThis.firstCaptureStream &&
+        !video.paused && video.getVideoPlaybackQuality().totalVideoFrames > 0;
+    });
+    return capture.evaluate(() => {
+      globalThis.previousPreview = document.querySelector('video');
+      return globalThis.previousPreview.getVideoPlaybackQuality().totalVideoFrames;
+    });
+  };
+  const hiddenStart = await suspendedPreview();
   checkpoint('timeline');
   await main.locator('#video_0 video').waitFor({ timeout: 20000 });
   timeline = await findWindow('#/timeline');
@@ -482,6 +516,8 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
+  const finishMedia = delayLocalFragment ? await observeMedia(main) : undefined;
+  if (delayLocalFragment) await main.evaluate(delayAndTraceFragment);
   // Mark command boundaries on the same renderer clock as event.timeStamp.
   // The wait handler can run much later, including after the window reappears.
   const operation = (step) => main.evaluate((name) => {
@@ -512,25 +548,10 @@ try {
   const liveStart = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
-  const delayLocalFragment = process.argv.includes('--delay-local-fragment');
   if (delayLocalFragment) {
     // Isolated synthetic source run only. Hold delivery of one completed file,
     // leaving recording, code input, the decoder and all acceptance checks intact.
-    await main.evaluate(() => {
-      const original = window.fetch;
-      let selected;
-      globalThis.fragmentReads = 0;
-      window.fetch = async (...args) => {
-        const url = String(args[0]);
-        const primary = globalThis.captureSnapshot?.inputs[0]?.id;
-        if (!selected && primary && url.includes('/media/' + encodeURIComponent(primary) + '/') && /^file:.*\/segment-\d{6}\.mp4$/.test(url)) selected = url;
-        if (url !== selected) return original(...args);
-        const attempt = ++globalThis.fragmentReads;
-        const response = await original(...args);
-        if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 5600));
-        return response;
-      };
-    });
+    await main.evaluate(() => globalThis.armDelayedFragment());
   }
   checkpoint('playback');
   await delay(25000);
@@ -573,6 +594,33 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
+  if (delayLocalFragment) {
+    const fragments = await main.evaluate(() => globalThis.finishCaptureFragments());
+    const wait = playback.waits.find(event => !event.seeking);
+    console.log('Local fragment timing (renderer ms, media s):',
+      JSON.stringify(fragmentEvidence(fragments, wait)));
+    console.log('Media buffering:', JSON.stringify(await finishMedia()));
+    const maxMs = values => values.length ? Math.round(Math.max(...values)) : null;
+    console.log('Live renderer timing (ms):', JSON.stringify({
+      maxPresentationCallbackDelay: maxMs(fragments.frames.map(f => f.callbackMs - f.at)),
+      maxPresentationInterval: maxMs(fragments.frames.slice(1).map((f, i) => f.at - fragments.frames[i].at)),
+      maxUpdateDispatchDelay: maxMs(fragments.mse.filter(e => e.phase === 'updateend')
+        .map(e => e.handledMs - e.at)),
+      maxHeaderDelay: maxMs(fragments.reads.filter(r => Number.isFinite(r.headers))
+        .map(r => r.headers - r.at)),
+    }));
+    // Run ffprobe only after the live sample. Never replace the original
+    // waiting assertion with a probe failure or log the synthetic paths.
+    try {
+      const clips = await main.evaluate(() => globalThis.captureSnapshot.mediaAngles[0].clips);
+      const target = wait?.time ?? fragments.mse.find(e => e.phase === 'append')?.offset;
+      assert.ok(Number.isFinite(target) && clips.length > 1);
+      console.log('Primary packet boundaries (ms):',
+        JSON.stringify(packetEvidence(ffprobePath, ownerCapture.packagePath, clips, target)));
+    } catch {
+      console.log('Primary packet boundaries unavailable');
+    }
+  }
   const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
   if (process.env.RELEASE_CAPTURE_INPUTS && process.env.GITHUB_STEP_SUMMARY) {
@@ -636,6 +684,9 @@ try {
     'the video advances while its window is hidden',
   );
   assert.equal(playback.error, undefined);
+  const hiddenEnd = await suspendedPreview();
+  assert.ok(hiddenEnd.chunks > hiddenStart.chunks && hiddenEnd.bytes > hiddenStart.bytes,
+    'camera and microphone recording must progress without a controls preview');
   checkpoint('paused-coding');
   // Keep the live regression instance, then verify exact paused review timestamps.
   await timeline.evaluate(() =>
@@ -745,6 +796,7 @@ try {
       ),
     )
     .toBe(true);
+  const restoredFrames = await restoredPreview();
   const countBeforeHide = (
     await capture.evaluate(() => window.electronAPI.liveCapture.getState())
   ).inputs[0].segmentCount;
@@ -753,6 +805,7 @@ try {
       .find((window) => window.webContents.getURL().includes('#/live-capture'))
       ?.close(),
   );
+  await suspendedPreview();
   await waitForCapture(
     (state) => state?.inputs[0].segmentCount > countBeforeHide,
   );
@@ -769,6 +822,10 @@ try {
   await timeline
     .getByRole('button', { name: '録画の操作', exact: true })
     .click();
+  const reopenedFrames = await restoredPreview();
+  console.log('Hidden capture preview detached; original stream resumed twice:', {
+    hiddenChunks: hiddenEnd.chunks - hiddenStart.chunks, restoredFrames, reopenedFrames,
+  });
   await capture
     .getByRole('button', { name: '再接続', exact: true })
     .first()
