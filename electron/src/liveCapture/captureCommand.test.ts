@@ -27,6 +27,43 @@ describe('live capture encoding', () => {
       );
     },
   );
+  it('bounds only Mac network decoder and simple filter workers', () => {
+    const input = {
+      id: 'one',
+      name: 'Angle',
+      kind: 'network',
+      url: 'http://camera.example/live',
+    } as const;
+    const mac = buildCaptureCommand(input, '720p', 'darwin');
+    const start = mac.indexOf('-threads:v');
+    expect(start).toBeGreaterThan(0);
+    expect(mac.slice(start, start + 4)).toEqual([
+      '-threads:v',
+      '2',
+      '-filter_threads',
+      '1',
+    ]);
+    expect(start + 3).toBeLessThan(mac.indexOf('-i'));
+    const output = mac.slice(mac.indexOf('-i') + 2);
+    expect(output).not.toContain('-threads:v');
+    expect(output[output.indexOf('-c:v') + 1]).toBe('h264_videotoolbox');
+    expect(output[output.indexOf('-b:v') + 1]).toBe('5M');
+    expect(output[output.indexOf('-vf') + 1]).toContain('fps=30');
+    for (const command of [
+      buildCaptureCommand(input, '720p', 'win32'),
+      buildCaptureCommand(input, '720p', 'linux'),
+      ...(['h264', 'vp8'] as const).map((videoCodec) =>
+        buildCaptureCommand(
+          { id: 'one', name: 'Camera', kind: 'device', videoCodec },
+          '720p',
+          'darwin',
+        ),
+      ),
+    ]) {
+      expect(command).not.toContain('-threads:v');
+      expect(command).not.toContain('-filter_threads');
+    }
+  });
   it('constrains nested playlists to network protocols and uses RTSP TCP', () => {
     const args = buildCaptureCommand(
       {
@@ -39,6 +76,7 @@ describe('live capture encoding', () => {
     );
     const protocols = args[args.indexOf('-protocol_whitelist') + 1].split(',');
     expect(protocols).not.toContain('file');
+    expect(args).not.toContain('-bsf:v');
     expect(protocols).not.toContain('pipe');
     expect(args[args.indexOf('-rtsp_transport') + 1]).toBe('tcp');
     expect(args[args.indexOf('-timeout') + 1]).toBe('15000000');
@@ -83,9 +121,15 @@ it('remuxes browser H.264 without a second video encode, retaining the VP8 compa
   );
   expect(copied[copied.indexOf('-c:v') + 1]).toBe('copy');
   expect(copied).not.toContain('-vf');
+  const filter = copied[copied.indexOf('-bsf:v') + 1];
+  expect(filter).toContain('setts=pts=PTS:dts=DTS:duration=');
+  expect(filter).toContain('eq(DTS,PTS)*eq(NEXT_DTS,NEXT_PTS)');
+  expect(filter).toContain('gt(DURATION,0)*gt(NEXT_DTS-DTS,DURATION)');
+  expect(filter).toContain('lte((NEXT_DTS-DTS)*TB,0.25)');
   const fallback = buildCaptureCommand(
     { id: 'one', name: 'Camera', kind: 'device', videoCodec: 'vp8' },
     '1080p',
   );
   expect(fallback).toContain('-vf');
+  expect(fallback).not.toContain('-bsf:v');
 });

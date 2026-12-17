@@ -1,3 +1,4 @@
+import { LIVE_CAPTURE_CHANNELS as channels } from '../../../src/types/ipc/liveCapture';
 import { BrowserWindow, session } from 'electron';
 import * as path from 'node:path';
 import { getRendererUrl } from '../rendererUrl';
@@ -19,6 +20,18 @@ export const setCaptureWindowLifecycle = (options: {
 
 export const getCaptureWindow = (): BrowserWindow | null =>
   window && !window.isDestroyed() ? window : null;
+
+// backgroundThrottling stays disabled for MediaRecorder. Document visibility
+// can therefore be visible even when the native controls are hidden.
+export const isCapturePreviewVisible = (): boolean => {
+  const current = getCaptureWindow();
+  return Boolean(
+    current &&
+    requestedVisibility.get(current) &&
+    current.isVisible() &&
+    !current.isMinimized(),
+  );
+};
 
 export const authorizeCaptureDevices = (): void => {
   authorized = true;
@@ -96,10 +109,22 @@ export const openLiveCaptureWindow = (): void => {
   });
   // macOS can deliver a queued native show after a later close/hide request.
   // The most recent user intent owns visibility; recording ownership is separate.
+  const publishPreview = (): void => {
+    if (created !== getCaptureWindow() || created.webContents.isDestroyed())
+      return;
+    created.webContents.send(
+      channels.previewVisibility,
+      isCapturePreviewVisible(),
+    );
+  };
   created.on('show', () => {
     if (!created.isDestroyed() && !requestedVisibility.get(created))
       created.hide();
+    publishPreview();
   });
+  created.on('hide', publishPreview);
+  created.on('minimize', publishPreview);
+  created.on('restore', publishPreview);
   created.on('close', (event) => {
     if (canClose()) return;
     event.preventDefault();

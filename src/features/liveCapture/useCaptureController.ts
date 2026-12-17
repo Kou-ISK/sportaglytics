@@ -61,6 +61,7 @@ export const useCaptureController = (): CaptureController => {
   const [snapshot, setSnapshot] = useState<CaptureSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [previewVisible, setPreviewVisible] = useState(false);
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const recordings = useRef(new Map<string, DeviceRecording>());
   const current = useRef(snapshot);
@@ -126,6 +127,7 @@ export const useCaptureController = (): CaptureController => {
       receivedState = true;
       receive(state);
     });
+    const unsubscribePreview = api.onPreviewVisibility(setPreviewVisible);
     const unsubscribeStop = api.onStopRequest(() => {
       void stop();
     });
@@ -150,6 +152,7 @@ export const useCaptureController = (): CaptureController => {
       mounted.current = false;
       unsubscribe();
       unsubscribeStop();
+      unsubscribePreview();
       for (const recording of ownedRecordings.values()) void recording.stop();
       ownedRecordings.clear();
     };
@@ -315,7 +318,9 @@ export const useCaptureController = (): CaptureController => {
     snapshot,
     busy,
     error,
-    streams,
+    // Unmount preview videos only. Their cleanup detaches srcObject without
+    // muting tracks, changing permissions or stopping the recording owner.
+    streams: previewVisible ? streams : undefined,
     start,
     stop,
     retry,

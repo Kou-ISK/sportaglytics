@@ -6,7 +6,8 @@ const fixture = vi.hoisted(() => {
     visible = false;
     minimized = false;
     listeners = new Map<string, (() => void)[]>();
-    webContents = { on: vi.fn() };
+    webContents = { on: vi.fn(), send: vi.fn(), isDestroyed: () => false };
+    isVisible = (): boolean => this.visible;
     constructor() {
       Window.instances.push(this);
     }
@@ -87,6 +88,29 @@ describe('capture controls visibility ownership', () => {
     module.openLiveCaptureWindow();
     window.emit('show');
     expect(window.visible).toBe(true);
+  });
+
+  it('reports only actual visible previews, including delayed show and restore', async () => {
+    const module = await import('./captureWindow');
+    module.openLiveCaptureWindow();
+    const window = fixture.Window.instances[0];
+    expect(module.isCapturePreviewVisible()).toBe(false);
+    window.show();
+    window.emit('show');
+    window.minimized = true;
+    window.emit('minimize');
+    window.restore();
+    window.emit('restore');
+    module.hideLiveCaptureWindow();
+    window.emit('hide');
+    window.visible = true;
+    window.emit('show');
+    expect(window.webContents.send.mock.calls).toEqual(
+      [true, false, true, false, false].map((visible) => [
+        'live-capture:preview-visibility',
+        visible,
+      ]),
+    );
   });
 
   it('restores only a minimized capture window', async () => {

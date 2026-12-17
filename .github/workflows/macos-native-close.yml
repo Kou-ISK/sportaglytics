@@ -40,6 +40,10 @@ jobs:
         run: |
           pnpm run e2e:prepare
           test ! -e build/electron/src/testing/nativeFixtureCompilation.js
+      - name: Compare sparse device H.264 copy against the original muxer
+        run: node scripts/test-capture-copy-boundaries.mjs
+      - name: Compare network capture workers on the same synthetic stream
+        run: node scripts/test-capture-network-workers.mjs
       - name: Check published 0.31.0 documents against the source replacement
         timeout-minutes: 8
         run: bash scripts/macos/verify-previous-documents.sh --public-baseline-source 3>&1 > "$RUNNER_TEMP/source-upgrade.log" 2>&1
