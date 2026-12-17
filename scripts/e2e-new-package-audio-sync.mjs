@@ -8,7 +8,7 @@ import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
-import { describeCorrection, firstUnattributedSeek, normalCorrection } from "./macos/audio-correction-report.mjs";
+import { describeCorrection, firstUnattributedSeek, normalCorrection, startupPlacements } from "./macos/audio-correction-report.mjs";
 import { ffmpegPath } from "./media-tool-paths.mjs";
 
 // Signed-upgrade logs stay runner-local. Only literal phase names from this
@@ -150,6 +150,28 @@ async function watchTransportEvents(page) {
     if (!originalTime?.configurable || !originalTime.set || !originalTime.get)
       throw new Error("Cannot observe media time writes");
     window.__syncMarkRunning = () => trace({ kind: "running" });
+    // Only the actual pending play injected below can qualify. Read both
+    // decoders synchronously before changing the secondary currentTime.
+    const placement = (video, next) => {
+      const pending = window.__syncPendingSecondary;
+      if (!pending || pending.video !== video) return undefined;
+      const { primary } = pending;
+      const primaryTime = originalTime.get.call(primary);
+      const ranges = video.buffered;
+      let buffered = false;
+      for (let i = 0; i < ranges.length; i++) {
+        if (ranges.start(i) <= next && ranges.end(i) > next) buffered = true;
+      }
+      return {
+        primaryTime, primaryReady: primary.readyState,
+        primaryPlaying: !primary.paused && !primary.ended && !primary.error && !primary.seeking,
+        secondaryStable: !video.ended && !video.error && !video.seeking,
+        samePair: primary === document.querySelector("#video_0 video") &&
+          video === document.querySelector("#video_1 video") &&
+          primary.currentSrc === pending.primarySource && video.currentSrc === pending.secondarySource,
+        buffered,
+      };
+    };
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
       ...originalTime,
       set(next) {
@@ -157,6 +179,7 @@ async function watchTransportEvents(page) {
           kind: "setter",
           video: this.id,
           instance: instance(this),
+          pending: placement(this, next),
           before: originalTime.get.call(this),
           next,
           paused: this.paused,
@@ -515,7 +538,12 @@ try {
         let starting;
         video.play = () => {
           if (!starting) {
+            if (secondaryOnly) window.__syncPendingSecondary = {
+              video, primary: videos[0],
+              primarySource: videos[0].currentSrc, secondarySource: video.currentSrc,
+            };
             starting = new Promise((resolve, reject) => setTimeout(() => {
+              if (secondaryOnly) delete window.__syncPendingSecondary;
               delete video.play;
               video.play().then(resolve, reject);
             }, 230));
@@ -555,23 +583,25 @@ try {
     assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),
       "unchanged alignment must not request a global seek");
     const seekWrites = trace.filter(({ kind }) => kind === "setter");
-    // Startup is observed separately, but receives no exemption.
+    // Validate prepareLocalAngleStart separately from running drift writes.
     const started = trace.findIndex(({ kind }) => kind === "running");
     assert.ok(started >= 0, "missing running marker");
-    const startupWrites = trace.slice(0, started).filter(({ kind }) => kind === "setter");
+    const scenario = { delaySecondary, offset: fresh };
+    const placements = startupPlacements(trace, scenario);
+    const validWrite = write => normalCorrection(write) || placements.has(write);
     markAudioPhase("correction-write");
     if (reportUpgradeAudio) {
-      const rejected = seekWrites.find(write => !normalCorrection(write));
+      const rejected = seekWrites.find(write => !validWrite(write));
       if (rejected) writeSync(3, describeCorrection(rejected));
     }
-    assert.ok(seekWrites.every(normalCorrection),
+    assert.ok(seekWrites.every(validWrite),
       "unchanged alignment must not reposition the master or force a secondary seek");
     markAudioPhase("seek-attribution");
-    assert.equal(firstUnattributedSeek(trace), -1,
+    assert.equal(firstUnattributedSeek(trace, scenario), -1,
       "all decoder seeks require a distinct preceding correction on the same element");
     console.log("Audio reanalysis: no transport interruption or global seek;",
-      seekWrites.length, "bounded secondary drift corrections,",
-      startupWrites.length, "before both angles confirmed playing");
+      seekWrites.length - placements.size, "bounded secondary drift corrections,",
+      placements.size, "verified pending secondary placements");
   } catch (error) {
     console.error("Reanalysis timeline trace:", JSON.stringify(
       await page.evaluate(() => window.__syncTimingTrace)
