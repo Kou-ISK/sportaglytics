@@ -8,6 +8,14 @@ import {
 } from '../../../src/shared/liveCapture/validation';
 import { resolveH264Encoder } from '../mediaTools';
 
+// MediaRecorder can emit sparse VFR H.264 with nominal packet durations.
+// The segment muxer cannot see the next keyframe when it finalizes a fragment.
+// Look ahead one packet in the same recorder process, preserving both clocks.
+// Only extend known short samples up to 250 ms in presentation/decode order.
+// A reconnect starts a new process; EOF has no next DTS and keeps its duration.
+const deviceVideoDuration =
+  "setts=pts=PTS:dts=DTS:duration='if(eq(DTS,PTS)*eq(NEXT_DTS,NEXT_PTS)*gt(DURATION,0)*gt(NEXT_DTS-DTS,DURATION)*lte((NEXT_DTS-DTS)*TB,0.25),NEXT_DTS-DTS,DURATION)'";
+
 /** Network inputs cannot open local files through a nested playlist or protocol. */
 export const buildCaptureCommand = (
   input: CaptureInput,
@@ -42,7 +50,7 @@ export const buildCaptureCommand = (
   const height = quality === '1080p' ? 1080 : 720;
   const videoArgs =
     input.kind === 'device' && input.videoCodec === 'h264'
-      ? ['-c:v', 'copy']
+      ? ['-c:v', 'copy', '-bsf:v', deviceVideoDuration]
       : [
           '-vf',
           `scale=w='min(iw,${(height * 16) / 9})':h='min(ih,${height})':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30`,

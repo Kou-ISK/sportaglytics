@@ -1259,3 +1259,26 @@ test('fragment evidence brackets wait creation and keeps the delayed read withou
   assert.equal(pass.reads.length, 2);
   assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
 });
+
+test('capture boundary diagnostics distinguish packet ends, stream ends and underflow', async () => {
+  const { trackBoundary, bufferingEvents } = await import('../macos/capture-boundary-evidence.mjs');
+  const sample = {
+    streams: [{ index: 0, codec_type: 'video', start_time: '0', duration: '2' }],
+    packets: [0, 1.667, 1.833].map(pts => ({
+      stream_index: 0, pts_time: String(pts), duration_time: '0.033', flags: pts ? '_' : 'K',
+    })),
+  };
+  const report = trackBoundary(sample, sample, 'video', 2);
+  assert.equal(report.packetGapMs, 134);
+  assert.equal(report.streamGapMs, 0);
+  assert.equal(report.previousStepMs, 166);
+  assert.equal(trackBoundary(sample, sample, 'audio', 2), null);
+  assert.deepEqual(bufferingEvents({
+    audio_buffering_state: { state: 'BUFFERING_HAVE_NOTHING', reason: 'DEMUXER_UNDERFLOW' },
+    video_buffering_state: { state: 'BUFFERING_HAVE_ENOUGH', reason: 'secret' },
+    url: 'secret',
+  }), [
+    { track: 'audio', state: 'BUFFERING_HAVE_NOTHING', reason: 'DEMUXER_UNDERFLOW' },
+    { track: 'video', state: 'BUFFERING_HAVE_ENOUGH', reason: 'unknown' },
+  ]);
+});

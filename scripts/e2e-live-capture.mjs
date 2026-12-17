@@ -1,3 +1,4 @@
+import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
 import { delayAndTraceFragment, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
 import { captureWaitTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
@@ -485,6 +486,7 @@ try {
       globalThis.initialCaptureVideo.addEventListener(type, record, { signal: observation.signal });
     document.addEventListener('visibilitychange', record, { signal: observation.signal });
   });
+  const finishMedia = delayLocalFragment ? await observeMedia(main) : undefined;
   if (delayLocalFragment) await main.evaluate(delayAndTraceFragment);
   // Mark command boundaries on the same renderer clock as event.timeStamp.
   // The wait handler can run much later, including after the window reappears.
@@ -567,6 +569,18 @@ try {
     const wait = playback.waits.find(event => !event.seeking);
     console.log('Local fragment timing (renderer ms, media s):',
       JSON.stringify(fragmentEvidence(fragments, wait)));
+    console.log('Media buffering:', JSON.stringify(await finishMedia()));
+    // Run ffprobe only after the live sample. Never replace the original
+    // waiting assertion with a probe failure or log the synthetic paths.
+    try {
+      const clips = await main.evaluate(() => globalThis.captureSnapshot.mediaAngles[0].clips);
+      const target = wait?.time ?? fragments.mse.find(e => e.phase === 'append')?.offset;
+      assert.ok(Number.isFinite(target) && clips.length > 1);
+      console.log('Primary packet boundaries (ms):',
+        JSON.stringify(packetEvidence(ffprobePath, ownerCapture.packagePath, clips, target)));
+    } catch {
+      console.log('Primary packet boundaries unavailable');
+    }
   }
   const { trace, transitions, ...playbackSummary } = playback;
   console.log('Continuous live playback:', JSON.stringify(playbackSummary));
