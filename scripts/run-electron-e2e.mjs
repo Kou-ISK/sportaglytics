@@ -1,3 +1,4 @@
+import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { scenarios } from './e2e-scenarios.mjs';
@@ -82,9 +83,13 @@ for (const scenario of scenarios) {
     if (capturePhase === 'nonseek-waiting') {
       const lines = String(result.output[3]).trimEnd().split(/\r?\n/);
       const detail = lines.at(-1);
-      if (lines.at(-2) === 'START capture-nonseek-waiting' &&
-          /^DETAIL capture-wait ready=[0-4] ahead_ms=(?:unknown|\d{1,5}) available_ms=(?:unknown|-?\d{1,5}) dispatch_ms=(?:unknown|-?\d{1,5}) operation=(?:arm|start|hidden|stop|show|unknown) since_ms=(?:unknown|\d{1,5}) seek_start_age_ms=(?:unknown|\d{1,5}) seek_end_age_ms=(?:unknown|\d{1,5}) playing_after_ms=(?:unknown|\d{1,5}) sample_age_ms=(?:unknown|\d{1,5}) sample_ahead_ms=(?:unknown|\d{1,5})$/.test(detail))
+      const pipeline = lines.at(-3) === 'START capture-nonseek-waiting' &&
+        isCapturePipelineDetail(lines.at(-2));
+      if ((pipeline || lines.at(-2) === 'START capture-nonseek-waiting') &&
+          /^DETAIL capture-wait ready=[0-4] ahead_ms=(?:unknown|\d{1,5}) available_ms=(?:unknown|-?\d{1,5}) dispatch_ms=(?:unknown|-?\d{1,5}) operation=(?:arm|start|hidden|stop|show|unknown) since_ms=(?:unknown|\d{1,5}) seek_start_age_ms=(?:unknown|\d{1,5}) seek_end_age_ms=(?:unknown|\d{1,5}) playing_after_ms=(?:unknown|\d{1,5}) sample_age_ms=(?:unknown|\d{1,5}) sample_ahead_ms=(?:unknown|\d{1,5})$/.test(detail)) {
         writeSync(3, detail + '\n');
+        if (pipeline) writeSync(3, lines.at(-2) + '\n');
+      }
     }
     mark('FAIL', scenario);
     failed.push(scenario);

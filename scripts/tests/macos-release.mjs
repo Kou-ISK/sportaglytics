@@ -850,7 +850,7 @@ test('source and signed suites publish only their own registered scenario result
       ] : []),
       ...(script === 'live-capture' ? [
         "if (!process.argv.includes('--report-capture-phases')) process.exit(2);",
-        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200\\n');",
+        "writeSync(3, '\\nSTART capture-clock\\nSTART capture-private-value\\nDETAIL capture-wait private\\nSTART capture-nonseek-waiting\\nDETAIL capture-pipeline empty=unknown reason=unknown audio_ms=12 video_ms=unknown pipeline_ms=92 frame_gap_ms=470 callback_ms=85 append_age_ms=2450 long_task_ms=51\\nDETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200\\n');",
       ] : []),
       ...(script === 'new-package-audio-sync' ? [
         "if (!process.argv.includes('--report-upgrade-audio-phases')) process.exit(2);",
@@ -873,7 +873,7 @@ test('source and signed suites publish only their own registered scenario result
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
-        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200'] : []),
+        ...(failure && name === 'live-capture' ? [`LAST ${label} capture-nonseek-waiting`, 'DETAIL capture-wait ready=2 ahead_ms=0 available_ms=1234 dispatch_ms=19 operation=hidden since_ms=432 seek_start_age_ms=unknown seek_end_age_ms=unknown playing_after_ms=76 sample_age_ms=200 sample_ahead_ms=1200', 'DETAIL capture-pipeline empty=unknown reason=unknown audio_ms=12 video_ms=unknown pipeline_ms=92 frame_gap_ms=470 callback_ms=85 append_age_ms=2450 long_task_ms=51'] : []),
         ...(failure && name === 'new-package-audio-sync' ? [`LAST ${label} audio-correction-write`,
           'DETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539'] : []),
         (failure && failingScenarios.has(name) ? 'FAIL' : 'PASS') + ` ${label} ${name}`,
@@ -1338,4 +1338,29 @@ test('only a delayed, paused and buffered secondary may follow the ready primary
   ]) {
     assert.equal(firstUnattributedSeek([{ ...write, ...change }, play, running, late], scenario), 3);
   }
+});
+
+test('capture wait report does not infer underflow from recovery or expose unrelated players', async () => {
+  const { capturePipelineTiming, isCapturePipelineDetail } = await import('../macos/capture-wait-report.mjs');
+  const wait = { eventMs: 3000 };
+  const fragments = {
+    frames: [{ at: 2900, callbackMs: 2985 }, { at: 3370, callbackMs: 3380 }],
+    mse: [{ phase: 'updateend', at: 550 }, { phase: 'updateend', at: 3400 }],
+    tasks: [{ at: 2980, duration: 51 }],
+  };
+  const events = [
+    { track: 'video', state: 'BUFFERING_HAVE_ENOUGH', rendererMs: 1000 },
+    { track: 'audio', state: 'BUFFERING_HAVE_ENOUGH', rendererMs: 3012 },
+    { track: 'pipeline', state: 'BUFFERING_HAVE_ENOUGH', rendererMs: 3092 },
+  ];
+  const detail = capturePipelineTiming(wait, fragments, { source: 'primary', events });
+  assert.equal(detail, 'DETAIL capture-pipeline empty=unknown reason=unknown audio_ms=12 video_ms=unknown pipeline_ms=92 frame_gap_ms=470 callback_ms=85 append_age_ms=2450 long_task_ms=51');
+  assert.ok(isCapturePipelineDetail(detail));
+  for (const bad of [detail + ' private', detail.replace('unknown', '/path'),
+    detail.replace('audio_ms=12', 'audio_ms=123456789')]) assert.ok(!isCapturePipelineDetail(bad));
+  events.push({ track: 'audio', state: 'BUFFERING_HAVE_NOTHING', rendererMs: 2995, reason: 'DECODER_UNDERFLOW' });
+  assert.match(capturePipelineTiming(wait, fragments, { source: 'primary', events }),
+    /empty=audio reason=DECODER_UNDERFLOW/);
+  assert.match(capturePipelineTiming(wait, fragments, { source: 'unattributed', events }),
+    /empty=unknown reason=unknown audio_ms=unknown/);
 });

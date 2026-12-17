@@ -64,8 +64,9 @@ export const useCaptureController = (): CaptureController => {
   const [previewVisible, setPreviewVisible] = useState(false);
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const recordings = useRef(new Map<string, DeviceRecording>());
-  const current = useRef(snapshot);
-  current.current = snapshot;
+  // Control actions always need the newest session, even when the hidden
+  // setup view deliberately has not rendered its latest progress.
+  const current = useRef<CaptureSnapshot | null>(null);
   const stopping = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
   const reportError = useCallback((message: string): void => {
@@ -106,6 +107,7 @@ export const useCaptureController = (): CaptureController => {
       reportError('ライブキャプチャはデスクトップアプリで利用できます。');
       return;
     }
+    let controlsVisible = false;
     const receive = (state: CaptureSnapshot | null): void => {
       if (
         !mounted.current ||
@@ -114,8 +116,12 @@ export const useCaptureController = (): CaptureController => {
           current.current.elapsedSeconds > state.elapsedSeconds)
       )
         return;
+      const sameRecording =
+        state?.phase === 'recording' &&
+        current.current?.id === state.id &&
+        current.current.phase === 'recording';
       current.current = state;
-      setSnapshot(state);
+      if (controlsVisible || !sameRecording) setSnapshot(state);
       if (state && ['completed', 'error'].includes(state.phase)) {
         for (const recording of recordings.current.values()) recording.abort();
         recordings.current.clear();
@@ -127,7 +133,11 @@ export const useCaptureController = (): CaptureController => {
       receivedState = true;
       receive(state);
     });
-    const unsubscribePreview = api.onPreviewVisibility(setPreviewVisible);
+    const unsubscribePreview = api.onPreviewVisibility((visible) => {
+      controlsVisible = visible;
+      setPreviewVisible(visible);
+      if (visible) setSnapshot(current.current);
+    });
     const unsubscribeStop = api.onStopRequest(() => {
       void stop();
     });
