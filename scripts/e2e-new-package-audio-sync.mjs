@@ -8,7 +8,7 @@ import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
 import { fixtureH264Encoder } from "./e2e-platform.mjs";
-import { describeCorrection } from "./macos/audio-correction-report.mjs";
+import { describeCorrection, firstUnattributedSeek, normalCorrection } from "./macos/audio-correction-report.mjs";
 import { ffmpegPath } from "./media-tool-paths.mjs";
 
 // Signed-upgrade logs stay runner-local. Only literal phase names from this
@@ -133,37 +133,48 @@ async function watchTransportEvents(page) {
   await page.evaluate(() => {
     window.__syncTransportEvents = [];
     window.__syncTimingTrace = [];
+    const instances = new WeakMap();
+    let nextInstance = 0;
+    const instance = (video) => {
+      if (!instances.has(video)) instances.set(video, ++nextInstance);
+      return instances.get(video);
+    };
     const trace = (event) => {
-      if (window.__syncTimingTrace.length < 50) {
+      if (window.__syncTimingTrace.length < 256) {
         window.__syncTimingTrace.push({ at: performance.now(), ...event });
+      } else if (window.__syncTimingTrace.length === 256) {
+        window.__syncTimingTrace.push({ kind: "overflow" });
       }
     };
     const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
-    if (originalTime?.configurable && originalTime.set && originalTime.get) {
-      Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
-        ...originalTime,
-        set(next) {
-          if (this instanceof HTMLVideoElement) trace({
-            kind: "setter",
-            video: this.id,
-            before: originalTime.get.call(this),
-            next,
-            paused: this.paused,
-            ready: this.readyState,
-            stack: new Error().stack?.split("\n").slice(2, 12),
-          });
-          return originalTime.set.call(this, next);
-        },
-      });
-    }
+    if (!originalTime?.configurable || !originalTime.set || !originalTime.get)
+      throw new Error("Cannot observe media time writes");
+    window.__syncMarkRunning = () => trace({ kind: "running" });
+    Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+      ...originalTime,
+      set(next) {
+        if (this instanceof HTMLVideoElement) trace({
+          kind: "setter",
+          video: this.id,
+          instance: instance(this),
+          before: originalTime.get.call(this),
+          next,
+          paused: this.paused,
+          ready: this.readyState,
+          stack: new Error().stack?.split("\n").slice(2, 12),
+        });
+        return originalTime.set.call(this, next);
+      },
+    });
     window.addEventListener("video-seek-start", ({ detail }) =>
       trace({ kind: "user-seek-event", time: detail?.time })
     );
     for (const event of ["play", "pause", "seeking"]) {
-      document.addEventListener(event, ({ target }) => {
+      document.addEventListener(event, ({ target, timeStamp }) => {
         if (target instanceof HTMLVideoElement) {
           window.__syncTransportEvents.push(event);
           trace({ kind: event, video: target.id, time: target.currentTime,
+            instance: instance(target), eventAt: timeStamp,
             paused: target.paused, ready: target.readyState });
         }
       }, true);
@@ -455,6 +466,10 @@ try {
       .instances,
     savedCodes,
   );
+  // The explicit cold-open seek has settled on both players (verifyPlayers).
+  // Arm once before Space and the delay injection. A correction can schedule
+  // seeking before we see both players running and dispatch it afterwards.
+  await watchTransportEvents(page);
   markAudioPhase("delay-setup");
   await timeline.bringToFront();
   // Delay only this synthetic renderer's first paints. Real decoders, clock,
@@ -517,8 +532,10 @@ try {
     const b = document.querySelector("#video_1 video");
     return a && b && !a.paused && !b.paused && a.currentTime > 4.15;
   }, undefined, { timeout: 15000 });
-  const playingAt = await page.locator("#video_0 video").evaluate(video => video.currentTime);
-  await watchTransportEvents(page);
+  const playingAt = await page.locator("#video_0 video").evaluate(video => {
+    window.__syncMarkRunning();
+    return video.currentTime;
+  });
   markAudioPhase("running-analysis");
   const reopened = await analyze(app, page);
   markAudioPhase("reanalysis-offset");
@@ -533,16 +550,15 @@ try {
     await assertTransport(page, true);
     const trace = await page.evaluate(() => window.__syncTimingTrace);
     markAudioPhase("global-seek");
+    assert.ok(!trace.some(({ kind }) => kind === "overflow"),
+      "transport trace must include every correction and seek");
     assert.ok(!trace.some(({ kind }) => kind === "user-seek-event"),
       "unchanged alignment must not request a global seek");
     const seekWrites = trace.filter(({ kind }) => kind === "setter");
-    // The display clock can correct a lagging secondary angle even during
-    // ordinary playback. On macOS that is a forward step of just over 150 ms
-    // without a transport change. It is not evidence of a global reseek.
-    const normalCorrection = ({ video, before, next, paused, ready }) =>
-      video.startsWith("video_1_") &&
-      !paused && ready >= 2 &&
-      next - before >= 0.149 && next - before <= 0.30;
+    // Startup is observed separately, but receives no exemption.
+    const started = trace.findIndex(({ kind }) => kind === "running");
+    assert.ok(started >= 0, "missing running marker");
+    const startupWrites = trace.slice(0, started).filter(({ kind }) => kind === "setter");
     markAudioPhase("correction-write");
     if (reportUpgradeAudio) {
       const rejected = seekWrites.find(write => !normalCorrection(write));
@@ -550,13 +566,12 @@ try {
     }
     assert.ok(seekWrites.every(normalCorrection),
       "unchanged alignment must not reposition the master or force a secondary seek");
-    const seekEvents = trace.filter(({ kind }) => kind === "seeking");
     markAudioPhase("seek-attribution");
-    assert.ok(seekEvents.every(({ video, time }) => seekWrites.some(
-      write => write.video === video && Math.abs(write.next - time) < 0.01,
-    )), "all decoder seeks must be attributable to observed drift correction");
+    assert.equal(firstUnattributedSeek(trace), -1,
+      "all decoder seeks require a distinct preceding correction on the same element");
     console.log("Audio reanalysis: no transport interruption or global seek;",
-      seekWrites.length, "bounded secondary drift corrections");
+      seekWrites.length, "bounded secondary drift corrections,",
+      startupWrites.length, "before both angles confirmed playing");
   } catch (error) {
     console.error("Reanalysis timeline trace:", JSON.stringify(
       await page.evaluate(() => window.__syncTimingTrace)

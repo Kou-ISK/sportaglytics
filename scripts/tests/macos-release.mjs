@@ -1282,3 +1282,26 @@ test('capture boundary diagnostics distinguish packet ends, stream ends and unde
     { track: 'video', state: 'BUFFERING_HAVE_ENOUGH', reason: 'unknown' },
   ]);
 });
+
+test('reanalysis attributes each seek to one earlier correction even across playback startup', async () => {
+  const { normalCorrection, firstUnattributedSeek } = await import('../macos/audio-correction-report.mjs');
+  const write = { kind: 'setter', instance: 1, video: 'video_1_html5_api',
+    at: 100, before: 0, next: 0.2, paused: false, ready: 2 };
+  const seek = { kind: 'seeking', instance: 1, video: write.video, time: write.next,
+    at: 130, eventAt: 105 };
+  const running = { kind: 'running', at: 110 };
+  assert.equal(firstUnattributedSeek([write, running, seek]), -1);
+  assert.equal(firstUnattributedSeek([seek, write]), 0);
+  assert.equal(firstUnattributedSeek([write, seek, seek]), 2);
+  for (const mismatch of [{ instance: 2 }, { video: 'video_0_html5_api' },
+    { eventAt: 99 }, { time: 0.22 }]) {
+    assert.equal(firstUnattributedSeek([write, { ...seek, ...mismatch }]), 1);
+  }
+  for (const next of [0.149, 0.30]) assert.ok(normalCorrection({ ...write, next }));
+  for (const invalid of [{ next: 0.1489 }, { next: 0.3001 }, { paused: true },
+    { ready: 1 }, { video: 'video_0_html5_api' }]) {
+    assert.equal(normalCorrection({ ...write, ...invalid }), false);
+    assert.equal(firstUnattributedSeek([{ ...write, ...invalid }, running,
+      { ...seek, time: invalid.next ?? seek.time }]), 2);
+  }
+});

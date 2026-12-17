@@ -42,3 +42,28 @@ export function rejectedCorrectionDetail(output) {
   if (!match || (match[4] !== 'out-of-range' && Math.abs(Number(match[4])) > 32000)) return null;
   return line;
 }
+
+// A display-clock correction may move only a running, ready secondary forward.
+// Apply the same bounds during startup and reanalysis.
+export function normalCorrection({ video, before, next, paused, ready }) {
+  return video.startsWith('video_1_') && paused === false && ready >= 2 &&
+    Number.isFinite(before) && Number.isFinite(next) &&
+    next - before >= 0.149 && next - before <= 0.30;
+}
+
+// Event dispatch can lag behind a new write. Require a preceding setter in
+// trace order AND by event creation time. Never match a remounted video by ID
+// or recycle an earlier write once the decoder has reported seeking.
+export function firstUnattributedSeek(trace) {
+  const pending = new Map();
+  for (const [index, event] of trace.entries()) {
+    if (event.kind === 'setter') pending.set(event.instance, event);
+    if (event.kind !== 'seeking') continue;
+    const write = pending.get(event.instance);
+    if (!Number.isInteger(event.instance) || !write || write.video !== event.video ||
+        !normalCorrection(write) || !(write.at <= event.eventAt && event.eventAt <= event.at) ||
+        !(Math.abs(write.next - event.time) < 0.01)) return index;
+    pending.delete(event.instance);
+  }
+  return -1;
+}
