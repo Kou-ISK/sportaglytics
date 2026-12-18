@@ -1,5 +1,5 @@
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
-import { traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
+import { captureReturnEvidence, showCaptureWindow, traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
 import { captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -523,6 +523,7 @@ try {
   // The wait handler can run much later, including after the window reappears.
   const operation = (step) => main.evaluate((name) => {
     globalThis.captureOperations.push({ step: name, at: performance.now() });
+    if (name === 'show') return performance.timeOrigin;
   }, step);
   checkpoint('record-start');
   await operation('start');
@@ -557,20 +558,19 @@ try {
   await operation('stop');
   await code.keyboard.press('q');
   await button.locator('svg').waitFor({ state: 'detached' });
-  await operation('show');
-  await app.evaluate(({ BrowserWindow }, url) => {
-    BrowserWindow.getAllWindows()
-      .find((window) => window.webContents.getURL() === url)
-      ?.showInactive();
-  }, main.url());
+  const rendererOrigin = await operation('show');
+  await app.evaluate(showCaptureWindow, {
+    url: main.url(), origin: traceFragments ? rendererOrigin : undefined,
+  });
   const liveEnd = await timeline.evaluate(
     () => globalThis.captureClock.currentTime,
   );
   checkpoint('read-playback');
-  const playback = await main.evaluate(() => {
+  const { observedUntil, visibilityAtEnd, ...playback } = await main.evaluate(() => {
     clearInterval(globalThis.captureTraceTimer);
     globalThis.stopCaptureTraceState?.();
     globalThis.stopCaptureEvents();
+    const observedUntil = performance.now();
     const video = document.querySelector('#video_0 video');
     return {
       sameElement:
@@ -580,6 +580,8 @@ try {
         .querySelector('#video_0 video')
         ?.currentSrc?.startsWith('blob:'),
       sameSource: video.currentSrc === globalThis.initialCaptureSource,
+      observedUntil,
+      visibilityAtEnd: document.visibilityState,
       operations: globalThis.captureOperations,
       transitions: globalThis.captureTransitions,
       emptied: globalThis.captureEmptied,
@@ -601,6 +603,11 @@ try {
     const media = await finishMedia(wait?.eventMs);
     console.log('Media buffering:', JSON.stringify(media));
     if (wait) pipelineDetail = capturePipelineTiming(wait, fragments, media);
+    // Read the passive listener after both the playback and media samples.
+    // A missing show notification is not a reason to wait or to retry.
+    const native = await app.evaluate(() => globalThis.takeCaptureReturn?.()).catch(() => null);
+    console.log('Live window return (ms relative to show request, visibility 1=visible):',
+      JSON.stringify(captureReturnEvidence({ ...playback, observedUntil, visibilityAtEnd }, fragments, native, wait)));
     const maxMs = values => values.length ? Math.round(Math.max(...values)) : null;
     console.log('Live renderer timing (ms):', JSON.stringify({
       maxPresentationCallbackDelay: maxMs(fragments.frames.map(f => f.callbackMs - f.at)),
