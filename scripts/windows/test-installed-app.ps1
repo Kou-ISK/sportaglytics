@@ -35,6 +35,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Installed Windows selected timeline export failed" }
     node scripts/e2e-sportscode-window-editable.mjs --expanded-keys
     if ($LASTEXITCODE -ne 0) { throw "Installed Windows expanded native shortcuts failed" }
+    node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text
+    if ($LASTEXITCODE -ne 0) { throw "Installed Windows state-dependent native labels failed" }
+    Write-Output 'Installed Windows state-dependent native labels passed'
   } finally {
     Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
   }
