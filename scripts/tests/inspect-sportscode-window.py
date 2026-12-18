@@ -1,3 +1,4 @@
+import base64
 import json
 import subprocess
 import sys
@@ -76,6 +77,24 @@ def timer_fixture(edge=None, *, shifted=False, change=None):
                                    zlib.compress(inner) if shifted else inner])
 
 
+TIMER_FIXTURES = Path(__file__).resolve().parents[2] / 'electron/src/testing/timer-controls.synthetic.json'
+TIMER_EDGES = {'baseline': None, 'codes': ('C1', 'C2', 400), 'first': ('T1', 'C2', 400),
+               'second': ('T2', 'C2', 81), 'reversed': ('C2', 'T2', 81)}
+
+
+def runtime_timer_controls():
+    """Shared with the renderer test. 571 is an opaque synthetic kind, not a Toggle mapping."""
+    def configure(objects, buttons, link, add):
+        title = add('Same row')
+        for name, key, position in [('C1', 'c', 8), ('C2', 'd', 2), ('T1', 'b', 11), ('T2', 'v', 9)]:
+            event = add({'NSKeys': add(key), 'NSUnmodKeys': add(key),
+                         'NSKeyCode': position, 'NSModifierFlags': 0})
+            buttons[name].update(m_primaryName=title, m_hotkey=add({'m_keyEvent': event}),
+                                 m_codeButtonType=0 if name.startswith('C') else 571)
+    return {name: timer_fixture(edge, shifted=bool(edge), change=configure)
+            for name, edge in TIMER_EDGES.items()}
+
+
 class TimerControlTest(unittest.TestCase):
     def probe(self, baseline, compared, version='12.95.0', extra=()):
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,6 +113,20 @@ class TimerControlTest(unittest.TestCase):
             if result.returncode:
                 self.assertEqual(result.stdout, '')
             return result
+
+    def test_shared_runtime_controls_match_the_zero_edge_archive(self):
+        stored = {k: base64.b64decode(v, validate=True)
+                  for k, v in json.loads(TIMER_FIXTURES.read_text()).items()}
+        self.assertEqual(set(stored), set(TIMER_EDGES))
+        for key, generated in runtime_timer_controls().items():
+            # Compressed bytes can differ between zlib implementations.
+            self.assertEqual(subject['open_window_archive'](stored[key]),
+                             subject['open_window_archive'](generated))
+            if key != 'baseline':
+                report = subject['inspect_timer_link'](stored['baseline'], stored[key], '0.0.0')
+                self.assertFalse(report['behaviorVerified'])
+                self.assertEqual(report['storedEdge'],
+                                 dict(zip(('from', 'to', 'linkCode'), TIMER_EDGES[key])))
 
     def test_cli_matches_ids_across_refs_and_preserves_raw_direction(self):
         baseline = timer_fixture()
