@@ -265,3 +265,11 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - SESSION_INFO の開始日時、未知項目、統合が必要なデータ、複数候補、映像欠落、追加のデータファイル、シンボリックリンク、尺を超える区間があれば自動作成しません。候補が複数なら XML・映像を選ぶ既存の手順を維持し、開始日時や項目の省略に関する警告がある場合も確認画面で止まります。独自バイナリや分割データは未対応です。
 - 作業先は端末のプロファイル内で、映像のコピー分の空き容量が必要です。原本への書き戻しはありません。元の場所・XML の内容・映像の識別情報が変わると別作業になり、前の編集を自動継承しません。Finder 既定や登録に変更はありません。
 - Mac PR の `node scripts/e2e-sportscode-import.mjs --direct-xml` では合成原本でファイルメニュー、再生、ノート編集、重複オープン時の同一窓への復帰、再起動後のパッケージ選択とドロップ、ID・時刻・ラベル・原本バイトを照合します。続いて従来の明示的な取込を別に検査します。実ファイルや Hudl 実機との同等性は未確認です。
+
+### 記録中のコード ID に応じたラベル名・グループ（統合検証待ち）
+
+[Dynamic Button Name](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting)、[State](https://support.hudl.com/s/article/state?language=en_US)、[Rename Label Group](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) の条件例を対象にする。[2016 年の Passing Matrix](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) は条件付き改名の旧用例。リンク種別や実行順の根拠には使わない。
+
+- 同じ文書にある一意のコード ID が記録中のときだけ、ラベルの `IF (BUTTON #"id" STATE = 1, …)` を評価する。単引用符と OR に対応。空文字で初期化した変数への代入と RENAME・SHOW、条件付き RENAME・RENAME GROUP が対象。グループだけを切り替える場合は保存済みの空でない値を使う。表示とクリック、割当キーは同じ投影を使い、原本や保存するスクリプトには結果を書き込まない。
+- 条件の不成立、同じ出力への複数の成立、参照の重複・欠落、リンク付きまたはスクリプト付きコード、不明な種別、純正と自作をまたぐ状態参照、別窓の状態は実行しない。停止直後も直前の記録に後付けしない。一般の IF、STATE = 0、Action Toggle、リンク連鎖、スクリプト間の順序は対象外。
+- 合成 `state-text.synthetic.b64` を通常のファイル選択で開く。記録中だけ SHOT が表示され、クリックで FROM / Loose head、V でグループなしの Loose、Shift+C で Set Piece / SHOT が付く。再押下で延長した 1 件の開始・終了時刻と全ラベル、他の場面、原本バイト、別名保存の原定義、再起動後の再操作を照合する。録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text`、収録中の追いかけ・収録時計と保存後のコールド再開は `node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --state-text`。個人の実ファイルと現行 Hudl アプリでの動作一致は未確認。

@@ -37,6 +37,8 @@ export const describeScriptBlock = (
   if (issue) return issue;
   const result = scripted.statuses.get(id);
   if (result?.status !== 'blocked') {
+    if (result?.status === 'resolved' && result.effects.stateDependent)
+      return '記録中の参照コードとラベル名を確認してください。';
     if (
       result?.status === 'resolved' &&
       result.effects.renameGroup !== undefined
@@ -57,6 +59,7 @@ export const describeScriptBlock = (
 export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
   enableNativeRecording = false,
+  activeButtonIds: readonly string[] = [],
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -75,14 +78,29 @@ export const resolveScriptedLayout = (
   const { blockedRefs: linked } = inspectNativeLinks(source);
   const direct = new Map<string, CodeWindowButton>();
   if (enableNativeRecording && source.nativeDraft) {
-    const hasUnreadableShortcut = source.nativeDraft.omittedButtonFields.includes('m_hotkey');
+    const hasUnreadableShortcut =
+      source.nativeDraft.omittedButtonFields.includes('m_hotkey');
     for (const button of source.buttons) {
       if (button.type !== 'native') continue;
-      const projected = projectNativeRecordingButton(button, linked, hasUnreadableShortcut);
+      const projected = projectNativeRecordingButton(
+        button,
+        linked,
+        hasUnreadableShortcut,
+      );
       if (typeof projected === 'string') nativeIssues.set(button.id, projected);
       else direct.set(button.id, projected);
     }
   }
+  const active = new Set(activeButtonIds);
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const { id } of source.buttons) {
+    if (seen.has(id)) ambiguous.add(id);
+    seen.add(id);
+  }
+  const connected = new Set(
+    source.buttonLinks?.flatMap((link) => [link.fromButtonId, link.toButtonId]),
+  );
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -91,6 +109,19 @@ export const resolveScriptedLayout = (
       scriptSource: button.scriptSource,
       skipEvaluation: button.type === 'native' && !direct.has(button.id),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
+      native: button.type === 'native',
+      stateLabel:
+        !ambiguous.has(button.id) &&
+        !connected.has(button.id) &&
+        (direct.get(button.id) ?? button).type === 'label',
+      recording:
+        !ambiguous.has(button.id) &&
+        !connected.has(button.id) &&
+        button.name.trim() &&
+        !button.scriptSource?.trim() &&
+        (direct.get(button.id) ?? button).type === 'action'
+          ? active.has(button.id)
+          : undefined,
     })),
   );
   const unavailable = new Set<string>();
@@ -101,20 +132,34 @@ export const resolveScriptedLayout = (
     // Validate what will actually be recorded after the WHOLE text program
     // succeeds. Never patch the archive or use a partial script result.
     if (candidate && status?.status !== 'blocked') {
-      const effects = status?.status === 'resolved' ? status.effects : undefined;
+      const effects =
+        status?.status === 'resolved' ? status.effects : undefined;
       const isLabel = candidate.type === 'label';
-      const name = effects?.rename ?? (isLabel ? candidate.labelValue : candidate.name);
-      if (!name?.trim()) nativeIssues.set(candidate.id, '記録する名前が空です。');
+      const name =
+        effects?.rename ?? (isLabel ? candidate.labelValue : candidate.name);
+      if (!name?.trim())
+        nativeIssues.set(
+          candidate.id,
+          effects?.stateDependent
+            ? '記録中の参照コードとラベル名を確認してください。'
+            : '記録する名前が空です。',
+        );
       else if (
         isLabel &&
         !(effects?.renameGroup ?? candidate.name).trim() &&
         // Only an explicitly archived empty secondary name means ungrouped.
         // Missing fields, whitespace and blank script writes remain blocked.
-        !(candidate.nativeOrigin?.secondaryName === '' && effects?.renameGroup === undefined)
+        !(
+          candidate.nativeOrigin?.secondaryName === '' &&
+          effects?.renameGroup === undefined
+        )
       )
         nativeIssues.set(candidate.id, 'ラベルグループを確認できません。');
     }
-    const button = candidate && !nativeIssues.has(sourceButton.id) ? candidate : sourceButton;
+    const button =
+      candidate && !nativeIssues.has(sourceButton.id)
+        ? candidate
+        : sourceButton;
     if (button.type === 'native') {
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
