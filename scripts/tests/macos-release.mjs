@@ -1,3 +1,4 @@
+import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -823,6 +824,27 @@ test('real signed DMG CLI opts in to public phases while rejecting an invalid ru
   }
 });
 
+test('Find handoff identifies a trusted click independently of the delayed receiver', () => {
+  for (const detail of [
+    'focus click=unknown load=unknown delay_ms=unknown',
+    'route click=no load=armed delay_ms=unknown',
+    'route click=unfocused load=delaying delay_ms=unknown',
+    'route click=yes load=loading delay_ms=1500',
+    'delivery click=yes load=committed delay_ms=1528',
+  ]) {
+    assert.equal(findPlaylistCheckpoint('FAIL find-playlist ' + detail), 'find-playlist ' + detail);
+  }
+  for (const detail of [
+    'private click=yes load=armed delay_ms=unknown',
+    'route click=private load=committed delay_ms=1500',
+    'route click=yes load=private delay_ms=1500',
+    'route click=yes load=failed delay_ms=123456',
+    'note click=yes load=committed delay_ms=1500 private',
+  ]) {
+    assert.equal(findPlaylistCheckpoint('FAIL find-playlist ' + detail), null);
+  }
+});
+
 test('Scrum diagnostics accept only a registered helper stage and bounded helper frame', () => {
   const file = new URL('../e2e-scrum-rate-report.mjs', import.meta.url);
   for (const location of [file.href, fileURLToPath(file)]) {
@@ -854,6 +876,8 @@ test('source and signed suites publish only their own registered scenario result
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
       ...(script === 'ux-review' ? [
+        "if (!process.argv.includes('--report-find-phases')) process.exit(2);",
+        "writeSync(3, '\\nFAIL find-playlist route click=yes load=loading delay_ms=1501\\nFAIL find-playlist route click=yes load=private delay_ms=1501\\n');",
         "if (!process.argv.includes('--report-scrum-phases')) process.exit(2);",
         "writeSync(3, '\\nFAIL scrum-saved-clips line=128\\nFAIL scrum-private line=43\\nFAIL scrum-save line=7-private\\nFAIL scrum-save line=12345\\n');",
       ] : []),
@@ -891,7 +915,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
-        ...(failure && name === 'ux-review' ? [`LAST ${label} scrum-saved-clips line=128`] : []),
+        ...(failure && name === 'ux-review' ? [`LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
