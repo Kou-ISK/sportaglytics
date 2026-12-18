@@ -1114,6 +1114,79 @@ test(
   },
 );
 
+test('synthetic audio pair reports the failed side without process diagnostics', async (t) => {
+  const { generateAudioPair } = await import('../macos/audio-fixtures.mjs');
+  const { fixtureH264Encoder } = await import('../e2e-platform.mjs');
+  for (const [error, reason] of [
+    [{ status: 9 }, 'exit-9'],
+    [{ code: 'ETIMEDOUT', signal: 'SIGTERM' }, 'timeout'],
+    [{ signal: 'SIGKILL' }, 'signal-SIGKILL'],
+    [{ signal: 'private' }, 'signal-other'],
+    [{ code: 'ENOSPC' }, 'no-space'],
+    [{ stderr: 'private: No space left on device' }, 'no-space'],
+    [{ code: 'private', status: 9000 }, 'other'],
+  ]) {
+    const dir = await fresh(t);
+    const messages = [];
+    const inputs = [];
+    await assert.rejects(generateAudioPair(dir, line => messages.push(line), async args => {
+      inputs.push(args);
+      if (inputs.length === 2)
+        throw Object.assign(Error('private'), { stderr: 'private', ...error });
+      await writeFile(args.at(-1), 'primary');
+    }), new RegExp('^Error: AUDIO secondary encode ' + reason + ' elapsed_ms=\\d{1,6}$'));
+    assert.equal(messages.length, 2);
+    assert.match(messages[0], /^AUDIO primary output pass elapsed_ms=\d{1,6}$/);
+    assert.equal(messages.join('').includes('private'), false);
+    assert.equal(inputs.length, 2);
+    for (const args of inputs) {
+      assert.equal(args[args.indexOf('-c:v') + 1], fixtureH264Encoder);
+      assert.equal(args[args.indexOf('-t') + 1], '32');
+    }
+    const pcm = await readFile(join(dir, 'primary.mp4.pcm'));
+    const delayed = await readFile(join(dir, 'secondary.mp4.pcm'));
+    assert.equal(pcm.length, 16000 * 32 * 2);
+    assert.deepEqual(delayed, Buffer.concat([Buffer.alloc(40000), pcm]));
+  }
+});
+
+test('only a hosted Mac pull request may reuse inputs without the installed app', async () => {
+  const { requireUpgradeRunner } = await import('../macos/audio-fixtures.mjs');
+  const pr = { RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_TEMP: 'temporary', GITHUB_EVENT_NAME: 'pull_request' };
+  const dispatch = { ...pr, GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  assert.doesNotThrow(() => requireUpgradeRunner(pr, 'darwin'));
+  assert.doesNotThrow(() => requireUpgradeRunner({ ...dispatch, E2E_APP_PATH: 'installed' }, 'darwin'));
+  assert.throws(() => requireUpgradeRunner(dispatch, 'darwin'));
+  assert.throws(() => requireUpgradeRunner(pr, 'linux'));
+  assert.throws(() => requireUpgradeRunner({ ...pr, RUNNER_ENVIRONMENT: 'self-hosted' }, 'darwin'));
+});
+
+test('upgrade copies must match both original hashes on every launch', async (t) => {
+  const { audioFiles, copyUpgradePair, pairPin, verifyUpgradePair } =
+    await import('../macos/audio-fixtures.mjs');
+  const source = await fresh(t);
+  const [primary, secondary] = audioFiles(source);
+  await writeFile(primary, 'one');
+  await writeFile(secondary, 'two');
+  const pin = await pairPin(source);
+  for (let i = 0; i < 3; i++) {
+    const root = await fresh(t);
+    await copyUpgradePair(root, source, pin);
+    assert.equal(await pairPin(root), pin);
+    await writeFile(audioFiles(root)[0], 'modified');
+    await assert.rejects(verifyUpgradePair(root, pin));
+    await assert.rejects(copyUpgradePair(root, source, pin));
+    await verifyUpgradePair(source, pin);
+  }
+  const target = await fresh(t);
+  await assert.rejects(copyUpgradePair(target, source, ''));
+  await assert.rejects(copyUpgradePair(target, source, pin.split(':').reverse().join(':')));
+  await writeFile(secondary, 'changed');
+  await assert.rejects(copyUpgradePair(target, source, pin));
+  await rm(secondary);
+  await assert.rejects(copyUpgradePair(target, source, pin));
+});
+
 test('isolated audio verification exposes only fixed phases and preserves a real child failure', {
   skip: process.platform === 'win32' && 'The macOS diagnostic uses descriptor 3',
 }, async (t) => {
@@ -1137,7 +1210,9 @@ test('isolated audio verification exposes only fixed phases and preserves a real
     'check first-paint node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint',
     'check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start',
     'check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start',
-  ]) assert.ok(upgrade.split(/\r?\n/).includes(line));
+  ]) assert.ok(upgrade.split(/\r?\n/).includes(line + ' --verified-upgrade-audio'));
+  assert.equal(upgrade.match(/node scripts\/macos\/audio-fixtures\.mjs --prepare-upgrade/g)?.length, 1);
+  assert.ok(upgrade.indexOf('export UPGRADE_AUDIO_SHA256') < upgrade.indexOf('check first-paint'));
   for (const flags of [[], ['--report-upgrade-audio-phases']]) {
     const result = spawnSync(process.execPath, [cli, ...flags], {
       cwd: root,
@@ -1148,8 +1223,11 @@ test('isolated audio verification exposes only fixed phases and preserves a real
     });
     assert.ifError(result.error);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /hide_banner/);
-    assert.equal(result.output[3], flags.length ? 'START audio-inputs\nFAIL audio-inputs\n' : '');
+    assert.doesNotMatch(result.stderr, /hide_banner/);
+    assert.match(result.stderr, /AUDIO primary encode exit-\d{1,3} elapsed_ms=\d{1,6}/);
+    if (flags.length) assert.match(result.output[3],
+      /^START audio-inputs\nAUDIO primary encode exit-\d{1,3} elapsed_ms=\d{1,6}\nFAIL audio-inputs\n$/);
+    else assert.equal(result.output[3], '');
   }
 });
 
