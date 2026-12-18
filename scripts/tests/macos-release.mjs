@@ -1282,6 +1282,79 @@ test('fragment evidence brackets wait creation and keeps the delayed read withou
   assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
 });
 
+test('passive capture return distinguishes a native show event from the method returning', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { showCaptureWindow } = await import('../macos/capture-fragment-trace.mjs');
+  const window = new EventEmitter();
+  let calls = 0;
+  window.webContents = { getURL: () => 'private' };
+  window.showInactive = () => { calls++; };
+  window.isVisible = () => false;
+  const app = { BrowserWindow: { getAllWindows: () => [window] } };
+  const request = { url: 'private', origin: performance.timeOrigin };
+  showCaptureWindow(app, request);
+  const absent = globalThis.takeCaptureReturn();
+  assert.equal(absent.visible, false);
+  assert.equal(absent.shown, undefined);
+  assert.equal(window.listenerCount('show'), 0);
+  showCaptureWindow(app, request);
+  window.emit('show');
+  const observed = globalThis.takeCaptureReturn();
+  assert.equal(calls, 2);
+  assert.ok(observed.call <= observed.returned && observed.returned <= observed.shown);
+  assert.equal(globalThis.takeCaptureReturn, undefined);
+  assert.equal(window.listenerCount('show'), 0);
+});
+
+test('show and wait evidence is bounded, relative to the request and contains no raw content', async () => {
+  const { captureReturnEvidence } = await import('../macos/capture-fragment-trace.mjs');
+  const playback = {
+    operations: [{ step: 'stop', at: 44843.1 }, { step: 'show', at: 45949.1 }],
+    observedUntil: 46120, visibilityAtEnd: 'visible',
+    transitions: [
+      { event: 'visibilitychange', eventMs: 21000, handledMs: 21003, visibility: 'hidden' },
+      { event: 'playing', eventMs: 23000 },
+      { event: 'playing', eventMs: 45981.4 },
+      { event: 'visibilitychange', eventMs: 45972, handledMs: 46110, visibility: 'visible' },
+    ],
+  };
+  const native = { call: 45956, returned: 45976, shown: 45968, visible: true, url: 'private' };
+  const fragments = {
+    taskObserver: true,
+    tasks: [{ at: 45000, duration: 980, attribution: 'private' }, { at: 2000, duration: 53 }],
+    mse: [{ phase: 'append', at: 45976.5, handledMs: 45977, url: 'private' },
+      { phase: 'updateend', at: 45982, handledMs: 46111 }],
+  };
+  const pass = captureReturnEvidence(playback, fragments, native);
+  assert.deepEqual(pass, {
+    stop: -1106, nativeCall: 6.9, nativeReturn: 26.9, nativeShow: 18.9, visibleOnReturn: 1,
+    visibility: [{ at: -24949.1, handled: -24946.1, visible: 0 }, { at: 22.9, handled: 160.9, visible: 1 }],
+    end: 170.9, visibleAtEnd: 1, wait: null, handled: null, playing: null,
+    taskObserver: 1,
+    nearShow: { tasks: [{ at: -949.1, duration: 980 }],
+      appends: [{ at: 27.4, handled: 27.9 }], updates: [{ at: 32.9, handled: 161.9 }] },
+    nearWait: null,
+  });
+  const incident = captureReturnEvidence(playback, fragments, native,
+    { eventMs: 45979, handledMs: 46112, error: 'private' });
+  assert.deepEqual(incident, { ...pass, wait: 29.9, handled: 162.9, playing: 32.3, nearWait: pass.nearShow });
+  const repeat = entry => Array(64).fill(entry);
+  const limited = captureReturnEvidence({
+    ...playback, visibilityAtEnd: 'private',
+    transitions: repeat({ event: 'visibilitychange', visibility: 'private', eventMs: 'private', handledMs: Infinity }),
+  }, { tasks: repeat({ at: 45979, duration: 50 }), mse: repeat(fragments.mse[0]) },
+  { visible: 'private', returned: 1e12, shown: '45972' }, { eventMs: 2000 });
+  assert.equal(limited.visibility.length, 4);
+  assert.equal(limited.nativeReturn, null);
+  assert.equal(limited.nativeShow, null);
+  assert.equal(limited.visibleOnReturn, null);
+  assert.equal(limited.nearShow.tasks.length, 4);
+  assert.equal(limited.nearShow.appends.length, 2);
+  assert.deepEqual(limited.nearWait.tasks, []);
+  assert.equal(JSON.stringify(limited).includes('private'), false);
+  assert.equal(captureReturnEvidence({ operations: [] }, fragments, native), null);
+});
+
 test('capture boundary diagnostics distinguish packet ends, stream ends and underflow', async () => {
   const { trackBoundary, bufferingEvents } = await import('../macos/capture-boundary-evidence.mjs');
   const sample = {
