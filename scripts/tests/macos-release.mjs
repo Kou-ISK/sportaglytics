@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { scrumCheckpoint, scrumFailure } from '../macos/scrum-report-checkpoint.mjs';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -822,13 +823,29 @@ test('real signed DMG CLI opts in to public phases while rejecting an invalid ru
   }
 });
 
+test('Scrum diagnostics accept only a registered helper stage and bounded helper frame', () => {
+  const file = new URL('../e2e-scrum-rate-report.mjs', import.meta.url);
+  for (const location of [file.href, fileURLToPath(file)]) {
+    const error = { stack: `private message\n    at choose (${location}:31:9)\n    at caller (private:78:2)` };
+    assert.equal(scrumFailure('row-one', error), 'FAIL scrum-row-one line=31');
+    assert.equal(scrumFailure('private', error), null);
+  }
+  for (const stack of ['private', '    at caller (private:78:2)', `    at choose (${file.href}:12345:2)`]) {
+    assert.equal(scrumFailure('save', { stack }), 'FAIL scrum-save line=unknown');
+  }
+  assert.equal(scrumCheckpoint('FAIL scrum-save line=unknown'), 'scrum-save line=unknown');
+  for (const detail of ['private line=9', 'save line=0', 'save line=12345', 'save line=8 private']) {
+    assert.equal(scrumCheckpoint('FAIL scrum-' + detail), null);
+  }
+});
+
 test('source and signed suites publish only their own registered scenario results and preserves child failures', {
   skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -836,6 +853,10 @@ test('source and signed suites publish only their own registered scenario result
       "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      ...(script === 'ux-review' ? [
+        "if (!process.argv.includes('--report-scrum-phases')) process.exit(2);",
+        "writeSync(3, '\\nFAIL scrum-saved-clips line=128\\nFAIL scrum-private line=43\\nFAIL scrum-save line=7-private\\nFAIL scrum-save line=12345\\n');",
+      ] : []),
       ...(script === 'capture-gaps' ? [
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART gap-natural open\\nSTART gap-short-audio bounds\\nSTART gap-drift private\\nSTART gap-private play\\n');",
@@ -870,6 +891,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(failure && name === 'ux-review' ? [`LAST ${label} scrum-saved-clips line=128`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
