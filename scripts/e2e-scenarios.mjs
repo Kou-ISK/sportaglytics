@@ -10,6 +10,7 @@ export const scenarios = [
   'sportscode-window-inspection',
   'sportscode-window-editable',
   'sportscode-window-editable --expanded-keys',
+  'sportscode-window-editable --expanded-keys --state-text',
   'legacy-external',
   'live-capture',
   'capture-reopen',

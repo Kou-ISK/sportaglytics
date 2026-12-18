@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
-import { openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
+import { applyStateLabels, openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
 
 async function until(check, description) {
   const end = Date.now() + 15000;
@@ -30,6 +30,7 @@ export async function verifyCaptureNativeWindow({
   };
   const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getState());
   const initial = await capture();
+  const stateText = process.argv.includes('--state-text');
   const exerciseClock = process.argv.includes('--capture-clock');
   const clockButton = (page) => page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
   if (previous) {
@@ -89,6 +90,7 @@ export async function verifyCaptureNativeWindow({
   };
   const clip = await verifyReactiveInterval({
     desktop, root, openFile, timeline, readTimeline, until,
+    reopenCopy: Boolean(previous),
     at: previous ? 16 : 10,
     isPaused: paused,
     seek: async (time) => {
@@ -116,7 +118,7 @@ export async function verifyCaptureNativeWindow({
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
     const controls = await openArchivedFields({
-      desktop, root, openFile, name: 'linked-reactive',
+      desktop, root, openFile, name: stateText ? 'state-text' : 'linked-reactive',
     });
     const { page, button } = controls;
     const toggle = clockButton(page);
@@ -150,6 +152,7 @@ export async function verifyCaptureNativeWindow({
     assert.ok(start > frozen + 5);
     await button('c').click();
     await until(() => toggle.isDisabled(), 'clock locked while tagging');
+    if (stateText) await applyStateLabels(controls, desktop, until);
     await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press('Shift+C');
     const confirmation = await capture();

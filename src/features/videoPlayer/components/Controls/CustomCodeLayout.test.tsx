@@ -370,7 +370,10 @@ it('clears a previously resolved title when the same label has an unsupported st
   const surface = () =>
     container.querySelector('[data-code-window-button="conditional"]')!;
   expect(surface().textContent).toBe('Previously resolved');
-  rerender(canvas('IF (BUTTON #"interval" STATE = 1, RENAME "Unexpected")'));
+  rerender(canvas('IF (BUTTON #"interval" STATE = 1, RENAME "Active title")'));
+  expect(surface().textContent).toBe('Active title');
+  rerender(canvas('IF (BUTTON #"interval" STATE = 0, RENAME "Unexpected")'));
+  expect(screen.queryByText('Active title')).toBeNull();
   expect(surface().querySelector('[data-code-window-title]')?.textContent).toBe('');
   expect(surface().getAttribute('title')).toContain('未対応の命令');
   expect(screen.queryByText('Previously resolved')).toBeNull();

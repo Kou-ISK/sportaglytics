@@ -155,7 +155,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
     [payload?.customLayout],
   );
-  const playable = useMemo(() => resolveScriptedLayout(payload?.customLayout ?? null, true), [payload?.customLayout]);
+  const playable = useMemo(
+    () => resolveScriptedLayout(payload?.customLayout ?? null, true, payload?.activeCanvasButtonIds),
+    [payload?.customLayout, payload?.activeCanvasButtonIds],
+  );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const assignedIssues = useMemo(() => (playable.layout?.buttons ?? []).filter(b =>
     b.nativeOrigin?.shortcut && playable.unavailable.has(b.id)).map(b =>
