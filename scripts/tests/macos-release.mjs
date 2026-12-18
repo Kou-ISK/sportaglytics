@@ -1282,6 +1282,18 @@ test('fragment evidence brackets wait creation and keeps the delayed read withou
   assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
 });
 
+test('explicit clock release needs no toggle or exactly one unpressed toggle', async () => {
+  const { captureClockReleased } = await import('../e2e-capture-native-window.mjs');
+  const toggle = value => ({ getAttribute: name => name === 'aria-pressed' ? value : null });
+  assert.equal(captureClockReleased([]), true);
+  assert.equal(captureClockReleased([toggle('false')]), true);
+  for (const value of ['true', null, '', 'mixed', 'False']) {
+    assert.equal(captureClockReleased([toggle(value)]), false);
+  }
+  assert.equal(captureClockReleased([toggle('false'), toggle('false')]), false);
+  assert.equal(captureClockReleased([toggle('false'), toggle('true')]), false);
+});
+
 test('passive capture return distinguishes a native show event from the method returning', async () => {
   const { EventEmitter } = await import('node:events');
   const { showCaptureWindow } = await import('../macos/capture-fragment-trace.mjs');
