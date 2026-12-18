@@ -227,6 +227,8 @@ python3 scripts/inspect-sportscode-window.py synthetic.CWcode2SC --probe-single-
 
 出力の版は申告値。ボタンとリンクの数値・保存方向だけを原本と突き合わせる。順序と効果は別途実測し、作成版・最終保存版・再読込版とビルドを記録する。リンク数違い、欠けた参照、スクリプト本文あり、ID 重複などは失敗とする。未検証の数値は実行用マッピングに使わない。手順の検査は `python3 scripts/tests/inspect-sportscode-window.py`。合成の番号は任意のテスト値であり、Hudl の値を示さない。
 
+タイマーのコード2個とアクション2個は、[接続なしと1接続の合成対照](sportscode-timer-controls.md)で比較する。操作元の状態、保存方向、再生時計をそれぞれ検査する。
+
 ### 交代時に直前の場面へ付けるラベル
 
 [Hudl の Passing Matrix 解説（2016 年）](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) にある、停止前に直前の保持者へラベルを付ける結果を比較する。現行の純正アプリとの往復は未検証。
