@@ -65,7 +65,7 @@ Toggle の合成対照では開始と停止に異なる操作元 ID を使う。
 | --- | --- | --- |
 | .SCVideo → 表示を選択 → 編集 → 再開 | 対応済み（合成2映像・2文書）。`e2e-sportscode-native-import.mjs --retain-timelines` でファイルメニューから2件目を選び、1件目へ切替。映像進行、同じ元IDの分離、ノート・ラベル・時刻保存、重複オープンの復帰、再起動後のフォルダ選択とドロップ、原本全バイトを照合。 | 部分対応。全件を端末内で保持。別端末・改名・原本更新で自動継承しない。分割・非ゼロ開始位置・元ミュート再現・純正書き戻しは未対応。 |
 | .CWcode2SC → 通常の開く／ドロップ → 編集 → 再開 | 部分対応。`e2e-native-working-path.mjs` と `e2e-sportscode-window-editable.mjs` で配置・記録・端末内の再開を検査。持ち運びには .stcw で別名保存。 | Finder 一覧と既定選択後のダブルクリックは検証不可。隔離 Mac で未割当と他社既定を各々維持し、起動前・起動後の受渡しを検査する。OS イベント注入だけでは合格にしない。 |
-| .SCpkg／.SCTimeline／.TLCodes → 映像と関連付け | 部分対応。下表の構成で変換。選択中の .SCTimeline の書出しは空行・ID・色・ラベル・区間を再読込して照合。 | 変換不要の再開は未対応。全世代での純正再読込は検証不可。 |
+| .SCpkg の手動選択／.SCTimeline／.TLCodes → 映像と関連付け | 部分対応。下表の構成で変換。選択中の .SCTimeline の書出しは空行・ID・色・ラベル・区間を再読込して照合。 | 書き出し済み XML と映像1本の直接再開は下記。それ以外の変換不要の再開は未対応。全世代での純正再読込は検証不可。 |
 | Code／Label → キー・クリック → 保存 | 部分対応。[割当表](native-recording-shortcuts.md)と `e2e-code-window-package-focus.mjs`、`e2e-code-window-recording-keys.mjs` でモード・重複・入力中・Space・別試合を分離。記録結果と再生状態を判定する。 | 実 JIS 配列切替、実 IME、OS が渡さないキー、全原本割当の比較は検証不可。 |
 | ボタン参照・時間指定・リンク | 部分対応。既知の参照と時間指定を `e2e-code-window-script-names.mjs`、`e2e-native-button-timing.mjs` で改名・開始終了時刻まで照合。 | 未解釈スクリプトとリンク依存動作は未対応。表示・保存と実行を区別し、警告を維持する。 |
 | Timeline → Matrix／Find → 再生・Playlist | 部分対応。`e2e-front-timeline-matrix.mjs`、`e2e-front-timeline-find.mjs` で表示中の対象と結果を検査。 | Quick Find 候補、Advanced Find 論理条件、Saved Searches の同等性は未確認。 |
@@ -249,7 +249,7 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - グループなしの異なる値を個別に保持し、同値の再入力を重複させない。グループ付きの同名ラベルと共存する。Label モードで選択場面を変更するとき、既存のタイムライン上でグループ省略と空文字は同じグループなしとして照合する。起動・読み込み時に既存項目を書き換えない。従来の自作ボタンのグループ選択は維持する。
 - 録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --ungrouped-labels`、収録中の追いかけと終了後の再起動は `node scripts/e2e-live-capture.mjs --native-recording-fields --ungrouped-labels`。同一合成原本の時刻指定・再押下、クリックと D、V、Shift+C を使い、区間と3ラベル、元ファイルのバイトを照合する。競合する Space は従来の再生停止が優先され、ラベルを追加しないことを確認する。通常の Space は追加オプションなしの従来試験で確認する。合成入力であり、現行 Hudl 実機や実利用ファイルでの同等性は未確認。
 
-### 純正ラベルのグループ変更とボタン名の参照（統合検証待ち）
+### 純正ラベルのグループ変更とボタン名の参照（0.42.0 からの範囲）
 
 [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) は名前の取得、[RENAME](https://support.hudl.com/s/article/rename-sportscode) は現在のボタンの改名、[RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) はグループの改名。両方を使う例は [2016年の Hudl 解説](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) にある。同記事の状態条件やリンク実行を再現するものではない。
 
@@ -266,7 +266,7 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - 作業先は端末のプロファイル内で、映像のコピー分の空き容量が必要です。原本への書き戻しはありません。元の場所・XML の内容・映像の識別情報が変わると別作業になり、前の編集を自動継承しません。Finder 既定や登録に変更はありません。
 - Mac PR の `node scripts/e2e-sportscode-import.mjs --direct-xml` では合成原本でファイルメニュー、再生、ノート編集、重複オープン時の同一窓への復帰、再起動後のパッケージ選択とドロップ、ID・時刻・ラベル・原本バイトを照合します。続いて従来の明示的な取込を別に検査します。実ファイルや Hudl 実機との同等性は未確認です。
 
-### 記録中のコード ID に応じたラベル名・グループ
+### 公開版 0.44.1 の記録中コード ID に応じたラベル名・グループ
 
 [#575 の Mac 統合検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/50213983133/job/154890233509) で、合成ファイルを使った録画済み映像、追いかけ再生、Capture、コールド再開の各操作に合格した。
 
@@ -275,3 +275,16 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - 同じ文書にある一意のコード ID が記録中のときだけ、ラベルの `IF (BUTTON #"id" STATE = 1, …)` を評価する。単引用符と OR に対応。空文字で初期化した変数への代入と RENAME・SHOW、条件付き RENAME・RENAME GROUP が対象。グループだけを切り替える場合は保存済みの空でない値を使う。表示とクリック、割当キーは同じ投影を使い、原本や保存するスクリプトには結果を書き込まない。
 - 条件の不成立、同じ出力への複数の成立、参照の重複・欠落、リンク付きまたはスクリプト付きコード、不明な種別、純正と自作をまたぐ状態参照、別窓の状態は実行しない。停止直後も直前の記録に後付けしない。一般の IF、STATE = 0、Action Toggle、リンク連鎖、スクリプト間の順序は対象外。
 - 合成 `state-text.synthetic.b64` を通常のファイル選択で開く。記録中だけ SHOT が表示され、クリックで FROM / Loose head、V でグループなしの Loose、Shift+C で Set Piece / SHOT が付く。再押下で延長した 1 件の開始・終了時刻と全ラベル、他の場面、原本バイト、別名保存の原定義、再起動後の再操作を照合する。録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text`、収録中の追いかけ・収録時計と保存後のコールド再開は `node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --state-text`。個人の実ファイルと現行 Hudl アプリでの動作一致は未確認。
+
+
+### 次の統合対象と未確認範囲
+
+0.44.1 の [署名済み公開実物](https://github.com/Kou-ISK/sportaglytics/actions/runs/50319505004/job/155229069512) の試験には下表の追加分を含まない。端末内に保存した原定義と、実行時に表示・記録する値を区別する。ファイル名、チーム名、例のキー文字は処理の判定に使わない。
+
+| 操作・根拠 | 対象にするファイルと合成試験 | 部分対応と次の確認 |
+| --- | --- | --- |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US) と [IF](https://support.hudl.com/s/article/if-sportscode) を使ったラベル | 純正由来の同一文書内で、一意かつ記録状態の分かるコード ID を参照。0 は停止中、1 は記録中。AND だけ、または OR だけで連結する。真偽の両枝がある場合は両方とも値を改名するか、両方ともグループを改名する。引用符内のカンマを保持する | 混在演算子、入れ子、NOT、Toggle、他のスクリプトの実行順は未対応。未選択の枝も検査し、不明な命令や参照があれば全体を実行しない。従来の自作ボタンで解釈する命令は増やさない |
+| 純正リンクと状態参照 | [起動リンク](https://support.hudl.com/s/article/create-an-activation-link-sportscode) の操作説明と上記の公開標本で確認できた保存方向を分離。リンクで状態を確定できないコードを合成ラベルから参照し、クリックと割当キーの両方でラベルが増えないこと、別名保存後もリンクを保持することを検査 | 対象不明を停止中と解釈しない。公開図と一致する緑17辺も世代識別ができず、実行未対応。正規の版が分かる記録で種類・向き・停止前の付与先を個別照合するまで、保存値だけで有効にしない |
+| [XML](https://support.hudl.com/s/article/import-or-export-a-sportscode-xml-sportscode) と [行の設定](https://support.hudl.com/s/article/rows-sportscode?language=en_US) | 書き出し済みの XML と連続映像1本のフォルダ形式 .scpkg で、宣言行があり場面一覧が空のときも行を保持して作業を開始。編集とコールド再開で ID・順序・色・場面数、原本不変を検査 | この直接オープンは Sportaglytics の補助機能。純正コンテナ全般の対応を意味しない。補正・未知項目の確認が必要な場合は従来の確認手順を使う |
+
+合成 `state-text.synthetic.b64` では、上記の3件に加え、片方だけ記録中のときに `Phase / One, active` が1件付くことを確認する。Code での録画済みと収録中の追いかけ、明示的な Capture、終了後の再開は同じ定義を使う。記録対象がない場合は偽側の表示が出ても直前の場面へ書き込まない。合成ファイルからの試験は現行 Hudl と同じ原本での比較を代替しない。
