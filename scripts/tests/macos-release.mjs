@@ -1,3 +1,4 @@
+import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
 import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -843,6 +844,65 @@ test('Find handoff identifies a trusted click independently of the delayed recei
   ]) {
     assert.equal(findPlaylistCheckpoint('FAIL find-playlist ' + detail), null);
   }
+});
+
+test('Scrum waits for the same open listbox and paper across frames, without awaiting stale animations', async () => {
+  function fixture(change = () => {}) {
+    let frame = 0;
+    const element = () => ({
+      isConnected: true,
+      getBoundingClientRect: () => ({ x: 1, y: 1, width: 200, height: 40 }),
+      getAnimations: () => [],
+    });
+    const owner = {
+      isConnected: true,
+      getAttribute: key => ({ 'aria-controls': 'menu', 'aria-labelledby': 'field' })[key],
+    };
+    const paper = element();
+    const list = {
+      ...element(),
+      id: 'menu',
+      parentElement: paper,
+      closest: () => null,
+      getAttribute: key => ({ role: 'listbox', 'aria-labelledby': 'field' })[key],
+      ownerDocument: {
+        getElementById: () => list,
+        querySelectorAll: () => [owner],
+        defaultView: {
+          getComputedStyle: () => ({ visibility: 'visible', opacity: '1', pointerEvents: 'auto' }),
+          requestAnimationFrame: callback => {
+            if (++frame === 2) change(list, paper, owner);
+            callback(frame);
+          },
+        },
+      },
+    };
+    return list;
+  }
+  const cancelled = { playState: 'idle', get finished() { throw Error('stale promise'); } };
+  const ready = fixture();
+  ready.parentElement.getAnimations = () => [cancelled];
+  assert.equal(await isStableScrumMenu([ready], 'field'), true);
+  assert.equal(await isStableScrumMenu([ready], 'other'), false);
+  assert.equal(await isStableScrumMenu([], 'field'), false);
+  assert.equal(await isStableScrumMenu([ready, fixture()], 'field'), false);
+  for (const change of [
+    list => { list.isConnected = false; },
+    (list, paper) => { paper.isConnected = false; },
+    (list, paper) => { list.parentElement = { ...paper }; },
+    list => { list.ownerDocument.getElementById = () => ({ ...list }); },
+    list => { list.ownerDocument.querySelectorAll = () => []; },
+    list => { list.closest = () => ({}); },
+    list => { list.getAnimations = () => [{ playState: 'paused' }]; },
+    (list, paper) => { paper.getAnimations = () => [{ pending: true, playState: 'finished' }]; },
+    (list, paper) => { paper.getAnimations = () => [cancelled, { playState: 'running' }]; },
+    (list, paper) => { paper.getBoundingClientRect = () => ({ x: 2, y: 1, width: 200, height: 40 }); },
+  ]) {
+    assert.equal(await isStableScrumMenu([fixture(change)], 'field'), false);
+  }
+  const failure = new Error('unexpected observation error');
+  const broken = fixture(list => { list.getAnimations = () => { throw failure; }; });
+  await assert.rejects(isStableScrumMenu([broken], 'field'), error => error === failure);
 });
 
 test('Scrum diagnostics accept only a registered helper stage and bounded helper frame', () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { writeSync } from 'node:fs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { isStableScrumMenu } from './scrum-menu-readiness.mjs';
 import { scrumFailure } from './macos/scrum-report-checkpoint.mjs';
 import path from 'node:path';
 import { expect } from 'playwright/test';
@@ -35,19 +36,17 @@ async function runScrumReport({
     focusShortcutWindow(app, page, (ready) => expect.poll(ready).toBe(true));
   const choose = async (field, values) => {
     const select = analysis.getByRole('combobox', { name: field, exact: true });
+    const ownerLabel = await select.getAttribute('aria-labelledby');
+    assert.ok(ownerLabel, 'Expected a named report selector');
     await select.click();
-    // The popup is a portal. Its options can be in the DOM before the
-    // opening transition ends and remain there while the previous menu exits.
     const menu = analysis.getByRole('listbox', { name: field, exact: true });
     await menu.waitFor();
-    await menu.evaluate(async (list) => {
-      const paper = list.parentElement;
-      await Promise.all(
-        paper.getAnimations().map((animation) => animation.finished),
-      );
-    });
-    for (const name of values)
+    for (const name of values) {
+      // A cancelled animation may have a successor on a replacement portal.
+      // Observe readiness only. Each option still receives one ordinary click.
+      await expect.poll(() => menu.evaluateAll(isStableScrumMenu, ownerLabel)).toBe(true);
       await menu.getByRole('option', { name, exact: true }).click();
+    }
     if (values.length > 1) await analysis.keyboard.press('Escape');
     await expect(select).toHaveAttribute('aria-expanded', 'false');
     await expect(analysis.locator('[role="listbox"]')).toHaveCount(0);
