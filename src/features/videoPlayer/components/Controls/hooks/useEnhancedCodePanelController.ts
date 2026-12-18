@@ -127,13 +127,34 @@ export const useEnhancedCodePanelController = ({
     settings.codingPanel?.activeCodeWindowId,
   ]);
   const rawLayout = sessionLayout ?? settingsLayout;
-  const scripted = useMemo(() => resolveScriptedLayout(rawLayout, true), [rawLayout]);
-  const customLayout = scripted.layout;
+  const {
+    activeRecordings,
+    setActiveRecordings,
+    activeRecordingsRef,
+    primaryAction,
+    setPrimaryAction,
+    isSameActionName,
+    resolveRecordingKey,
+    isRecording,
+  } = useActiveRecordings(teamNames);
+
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.
-  const canvasScope = customLayout
-    ? JSON.stringify([canvasGeneration, customLayout.id])
+  const canvasScope = rawLayout
+    ? JSON.stringify([canvasGeneration, rawLayout.id])
     : undefined;
+  const activeCanvasButtonIds = useMemo(
+    () =>
+      Object.values(activeRecordings).flatMap(({ source }) =>
+        source && source.scope === canvasScope ? [source.buttonId] : [],
+      ),
+    [activeRecordings, canvasScope],
+  );
+  const scripted = useMemo(
+    () => resolveScriptedLayout(rawLayout, true, activeCanvasButtonIds),
+    [rawLayout, activeCanvasButtonIds],
+  );
+  const customLayout = scripted.layout;
 
   useEffect(() => {
     onActiveLayoutChange?.(customLayout);
@@ -214,17 +235,6 @@ export const useEnhancedCodePanelController = ({
       void createRuntimeCodeWindow(template);
     });
   }, [createRuntimeCodeWindow]);
-
-  const {
-    activeRecordings,
-    setActiveRecordings,
-    activeRecordingsRef,
-    primaryAction,
-    setPrimaryAction,
-    isSameActionName,
-    resolveRecordingKey,
-    isRecording,
-  } = useActiveRecordings(teamNames);
 
   const { labelSelections, labelSelectionsRef, updateLabelSelections } =
     useLabelSelections();
@@ -368,6 +378,23 @@ export const useEnhancedCodePanelController = ({
         return;
       if (enabled && getCurrentTime() === null) return;
       if (button.type === 'native') return;
+      const status = scripted.statuses.get(button.id);
+      if (status?.status === 'resolved' && status.effects.stateDependent) {
+        // Input can arrive before React commits the previous Stop. Never let
+        // an old title fall through to the native last-recorded label path.
+        const live = Object.values(activeRecordingsRef.current);
+        if (
+          !live.length ||
+          live.length !== activeCanvasButtonIds.length ||
+          live.some(
+            ({ source }) =>
+              !source ||
+              source.scope !== canvasScope ||
+              !activeCanvasButtonIds.includes(source.buttonId),
+          )
+        )
+          return;
+      }
       if (scripted.unavailable.has(button.id)) {
         const activeKey =
           canvasScope &&
@@ -389,6 +416,7 @@ export const useEnhancedCodePanelController = ({
       activeMode,
       isRecording,
       scripted,
+      activeCanvasButtonIds,
       canvasScope,
       activeRecordingsRef,
       completeRecording,
@@ -400,13 +428,6 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  const activeCanvasButtonIds = useMemo(
-    () =>
-      Object.values(activeRecordings).flatMap(({ source }) =>
-        source && source.scope === canvasScope ? [source.buttonId] : [],
-      ),
-    [activeRecordings, canvasScope],
-  );
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,

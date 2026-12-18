@@ -137,3 +137,11 @@ jobs:
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 6
         run: node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --report-capture-phases 3>&1
+      - name: Verify native state-text on recorded footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text
+      - name: Verify native state-text on delayed-live, Capture and reopened footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3>&1

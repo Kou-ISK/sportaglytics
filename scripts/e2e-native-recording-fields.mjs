@@ -61,7 +61,7 @@ export async function verifyNativeRecordingFields({
   return clip;
 }
 
-export async function openArchivedFields({ desktop, root, openFile, name }) {
+export async function openArchivedFields({ desktop, root, openFile, name, reopenCopy = false }) {
   const source = join(root, name + '.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
@@ -81,7 +81,8 @@ export async function openArchivedFields({ desktop, root, openFile, name }) {
     assert.deepEqual(await fs.readFile(source), bytes);
   }
   const working = await workingDocument(desktop, source);
-  const page = await openFile(source, working);
+  const copy = join(root, 'State copy.stcw');
+  const page = reopenCopy ? await openFile(copy, copy) : await openFile(source, working);
   const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
   const button = (keys) => {
     const entry = layout.buttons.find(
@@ -94,24 +95,59 @@ export async function openArchivedFields({ desktop, root, openFile, name }) {
   return {
     page,
     button,
+    saveCopy: async (until) => {
+      await desktop.evaluate(({ dialog }, filePath) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+      }, copy);
+      await page.getByRole('button', { name: '編集', exact: true }).click();
+      await page.getByRole('button', { name: '別名保存' }).click();
+      await until(() => fs.access(copy).then(() => true, () => false), 'state script Save As');
+      const saved = JSON.parse(await fs.readFile(copy, 'utf8'));
+      // A projection is never an authored title, a changed script or a new key.
+      const fields = (layout) => layout.buttons.map(({ name, scriptIdentifier, scriptSource, nativeOrigin }) =>
+        ({ name, scriptIdentifier, scriptSource, nativeOrigin }));
+      assert.deepEqual(fields(saved.layout), fields(layout));
+    },
     unchanged: async () => assert.deepEqual(await fs.readFile(source), bytes),
   };
+}
+
+export async function applyStateLabels(controls, desktop, until) {
+  const { button, page } = controls;
+  await until(async () =>
+    (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
+    'state-dependent title after recording starts');
+  assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
+  assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
+  await button('d').click();
+  await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('v');
 }
 
 // Use package time in both modes. A source video's currentTime restarts at
 // each live segment and cannot be used to compare captured intervals.
 export async function verifyReactiveInterval({
-  desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at,
+  desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at, reopenCopy = false,
 }) {
   const ungrouped = process.argv.includes('--ungrouped-labels');
   const titles = process.argv.includes('--resolved-titles');
-  assert.ok(!ungrouped || !titles, 'Run each native archive separately');
-  const fixture = titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
+  const state = process.argv.includes('--state-text');
+  assert.ok([ungrouped, titles, state].filter(Boolean).length <= 1, 'Run each native archive separately');
+  const fixture = state ? 'state-text' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
   const reactive = await openArchivedFields({
-    desktop, root, openFile, name: fixture,
+    desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,
   });
+  const assertClosed = async () => {
+    await until(async () =>
+      (await reactive.button('C').locator('[data-code-window-title]').textContent()) === '',
+      'no stale title after recording closes');
+    await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.page.keyboard.press('Shift+C');
+    await reactive.button('d').click();
+  };
+  if (state) await assertClosed();
   const assertConditionalBlocked = async () => {
     const conditional = reactive.button('d');
     assert.equal(await conditional.locator('[data-code-window-title]').textContent(), '');
@@ -145,6 +181,7 @@ export async function verifyReactiveInterval({
   await seek(at);
   await focusShortcutWindow(desktop, reactive.page, until);
   await reactive.button('c').click();
+  if (state) await applyStateLabels(reactive, desktop, until);
   if (titles) {
     await focusShortcutWindow(desktop, reactive.page, until);
     // Exercise the negative control while the referenced row is active.
@@ -187,6 +224,10 @@ export async function verifyReactiveInterval({
     isPaused,
     'pause after reactivation',
   );
+  if (state) {
+    await assertClosed();
+    if (!reopenCopy) await reactive.saveCopy(until);
+  }
   const after = (await readTimeline()).instances;
   const fresh = after.filter((c) => !before.some((old) => old.id === c.id));
   assert.equal(fresh.length, 1);
@@ -194,7 +235,11 @@ export async function verifyReactiveInterval({
   assert.equal(clip.actionName, input + ' Lineout');
   assert.ok(Math.abs(clip.startTime - (at - 1.25)) < 0.04, String(clip.startTime));
   assert.ok(Math.abs(clip.endTime - (at + 2.5)) < 0.04, String(clip.endTime));
-  assert.deepEqual(clip.labels, [
+  assert.deepEqual(clip.labels, state ? [
+    { group: 'FROM', name: 'Loose head' },
+    { group: 'Set Piece', name: 'SHOT' },
+    { group: '', name: 'Loose' },
+  ] : [
     ...(titles ? [{ group: '${Team2} Source', name: input }] : []),
     { group: titles ? 'Team2 Phase' : 'Set Piece', name: input + ' Throw' },
     ...(ungrouped ? [

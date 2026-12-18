@@ -10,6 +10,9 @@ export interface CodeWindowScriptInput {
   scriptIdentifier?: string;
   scriptSource?: string;
   skipEvaluation?: boolean;
+  stateLabel?: boolean;
+  recording?: boolean;
+  native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
   nativeLabelValueAnchor?: boolean;
 }
@@ -34,10 +37,11 @@ export const resolveCodeWindowNames = (
 ): ReadonlyMap<string, ResolvedButtonScript> => {
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
-  const programs = buttons.map(({ scriptSource, skipEvaluation }) =>
-    !skipEvaluation && scriptSource?.trim()
-      ? compileCodeWindowTextProgram(scriptSource)
-      : undefined,
+  const programs = buttons.map(
+    ({ scriptSource, skipEvaluation, stateLabel }) =>
+      !skipEvaluation && scriptSource?.trim()
+        ? compileCodeWindowTextProgram(scriptSource, stateLabel)
+        : undefined,
   );
   const snapshot = buttons.map(
     ({ name, scriptIdentifier, scriptSource }, i) => {
@@ -64,12 +68,18 @@ export const resolveCodeWindowNames = (
           (!program?.ok ||
             program.value.some(
               (s) =>
-                s.kind === 'rename' || (s.kind === 'renameGroup' && !stableGroup),
+                s.kind === 'rename' ||
+                (s.kind === 'renameGroup' && !stableGroup),
             ))
         )
           unstableNames.add(scriptIdentifier);
       }
-      return { name, identifier: scriptIdentifier };
+      return {
+        name,
+        identifier: scriptIdentifier,
+        recording: buttons[i].recording,
+        native: buttons[i].native,
+      };
     },
   );
   return new Map(
@@ -82,6 +92,7 @@ export const resolveCodeWindowNames = (
         program.value,
         snapshot,
         button.name,
+        button.native,
       );
       if (!evaluation.ok)
         return [button.id, { status: 'blocked', issue: evaluation.issue }];

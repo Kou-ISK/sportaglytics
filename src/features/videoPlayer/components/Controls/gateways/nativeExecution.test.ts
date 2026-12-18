@@ -263,3 +263,43 @@ it('keeps an empty conditional native title inert even when the referenced code 
   expect(runtime.layout?.buttons.find((b) => b.id === conditional.id)?.labelValue).toBe('');
   expect(layout).toEqual(before);
 });
+
+it('projects the same native state script across explicit empty and named groups without persisting the result', () => {
+  const layout = documentFor('state-text');
+  const original = structuredClone(layout);
+  const find = (key: string) =>
+    layout.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === key)!;
+  const code = find('c');
+  expect(code.scriptIdentifier).toBe('interval');
+  const closed = resolveScriptedLayout(layout, true);
+  for (const key of ['C', 'd', 'v']) {
+    expect(closed.unavailable.has(find(key).id)).toBe(true);
+  }
+  const active = resolveScriptedLayout(layout, true, [code.id]);
+  const read = (key: string) =>
+    active.layout?.buttons.find((b) => b.id === find(key).id);
+  expect(read('C')).toMatchObject({
+    type: 'label',
+    name: 'Set Piece',
+    labelValue: 'SHOT',
+  });
+  expect(read('d')).toMatchObject({
+    type: 'label',
+    name: 'FROM',
+    labelValue: 'Loose head',
+  });
+  expect(read('v')).toMatchObject({
+    type: 'label',
+    name: '',
+    labelValue: 'Loose',
+  });
+  expect(active.output.get(find('C').id)).toBe('SHOT');
+  expect(active.unavailable.has(find('j').id)).toBe(true);
+  expect(layout).toEqual(original);
+  const linked = find('j');
+  linked.scriptIdentifier = 'interval';
+  code.scriptIdentifier = 'other';
+  const unresolved = resolveScriptedLayout(layout, true, [linked.id]);
+  for (const key of ['C', 'd', 'v'])
+    expect(unresolved.unavailable.has(find(key).id)).toBe(true);
+});

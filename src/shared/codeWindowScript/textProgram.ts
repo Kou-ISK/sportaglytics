@@ -7,6 +7,7 @@ type Atom =
   | { kind: 'button-name'; id: string };
 
 type Statement = {
+  when?: string[];
   line: number;
   value: Atom[];
 } & (
@@ -75,6 +76,7 @@ const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
 
 export const compileCodeWindowTextProgram = (
   source: string,
+  allowState = false,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
@@ -83,9 +85,31 @@ export const compileCodeWindowTextProgram = (
   for (const [index, text] of lines.entries()) {
     const line = index + 1;
     if (text.trimStart().startsWith('//')) continue;
-    const lexed = tokenize(text, line);
+    // A single, bounded condition prefix. The body still goes through the
+    // ordinary text grammar; no nesting, ELSE, arithmetic or host evaluation.
+    let body = text;
+    let when: string[] | undefined;
+    if (allowState && /^\s*if\s*\(/i.test(text)) {
+      when = [];
+      body = text.trim().replace(/^if\s*\(/i, '');
+      if (!body.endsWith(')')) return failure(line, 'unsupported');
+      body = body.slice(0, -1);
+      while (true) {
+        const term =
+          /^\s*button\s*#\s*(?:"([^"]+)"|'([^']+)')\s+state\s*=\s*1\s*(or\b|,)/i.exec(
+            body,
+          );
+        if (!term) return failure(line, 'unsupported');
+        if (when.length >= MAX_TERMS) return failure(line, 'limit');
+        when.push(term[1] ?? term[2]);
+        body = body.slice(term[0].length);
+        if (term[3] === ',') break;
+      }
+    }
+    const lexed = tokenize(body, line);
     if (!lexed.ok) return lexed;
     const [head, ...rest] = lexed.value;
+    if (!head && when) return failure(line, 'syntax');
     if (!head) continue;
     const { kind } = head;
     const name = 'text' in head ? head.text : undefined;
@@ -134,6 +158,7 @@ export const compileCodeWindowTextProgram = (
       if (cursor === rest.length) break;
       if (rest[cursor++]?.kind !== '+') return failure(line, 'unsupported');
     }
+    if (when && name === 'show') return failure(line, 'unsupported');
     if (assignment !== undefined)
       statements.push({ kind: 'assign', line, value, name: assignment });
     else if (name === 'rename' || name === 'show')
@@ -142,16 +167,20 @@ export const compileCodeWindowTextProgram = (
         line,
         value,
       });
+    if (when) statements[statements.length - 1].when = when;
   }
   return { ok: true, value: statements };
 };
 
 export interface ScriptButtonName {
+  recording?: boolean;
+  native?: boolean;
   identifier?: string;
   name: string;
 }
 
 export interface ScriptTextEffects {
+  stateDependent?: true;
   rename?: string;
   renameGroup?: string;
   show?: string;
@@ -161,10 +190,17 @@ export const evaluateCodeWindowTextProgram = (
   program: readonly Statement[],
   currentWindow: readonly ScriptButtonName[],
   thisButtonName?: string,
+  native = false,
 ): ScriptResult<ScriptTextEffects> => {
+  const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();
   for (const button of currentWindow) {
     if (!button.identifier) continue;
+    if (
+      Boolean(button.native) === native &&
+      typeof button.recording === 'boolean'
+    )
+      states.set(button.identifier, button.recording);
     names.set(
       button.identifier,
       names.has(button.identifier) ? null : button.name,
@@ -172,7 +208,23 @@ export const evaluateCodeWindowTextProgram = (
   }
   const variables = new Map<string, string>();
   const effects: ScriptTextEffects = {};
+  const initializedEmpty = new Set<string>();
+  const conditionalWrites = new Set<string>();
+  let stateProgram = false;
   for (const statement of program) {
+    let enabled = !statement.when;
+    if (statement.when) {
+      stateProgram = true;
+      for (const id of statement.when) {
+        if (!names.has(id)) return failure(statement.line, 'missing-id', id);
+        if (names.get(id) === null)
+          return failure(statement.line, 'ambiguous-id', id);
+        if (!states.has(id)) return failure(statement.line, 'unsupported', id);
+        if (states.get(id)) enabled = true;
+      }
+      if (statement.kind === 'assign' && !initializedEmpty.has(statement.name))
+        return failure(statement.line, 'unsupported');
+    }
     let value = '';
     for (const atom of statement.value) {
       if (atom.kind === 'literal') value += atom.value;
@@ -195,8 +247,36 @@ export const evaluateCodeWindowTextProgram = (
       }
       if (value.length > MAX_VALUE) return failure(statement.line, 'limit');
     }
-    if (statement.kind === 'assign') variables.set(statement.name, value);
-    else effects[statement.kind] = value;
+    if (!enabled) continue;
+    const destination =
+      statement.kind === 'assign' ? '$' + statement.name : statement.kind;
+    if (conditionalWrites.has(destination))
+      return failure(statement.line, 'unsupported');
+    if (statement.when) {
+      if (statement.kind !== 'assign' && effects[statement.kind] !== undefined)
+        return failure(statement.line, 'unsupported');
+      conditionalWrites.add(destination);
+    }
+    if (statement.kind === 'assign') {
+      if (!statement.when) {
+        if (value === '') initializedEmpty.add(statement.name);
+        else initializedEmpty.delete(statement.name);
+      }
+      variables.set(statement.name, value);
+    } else effects[statement.kind] = value;
+  }
+  if (stateProgram) {
+    effects.stateDependent = true;
+    const writesValue = program.some((s) => s.kind === 'rename');
+    const writesGroup = program.some((s) => s.kind === 'renameGroup');
+    if (!writesValue && !writesGroup) return failure(1, 'unsupported');
+    // Never use an authored fallback title/group when its guard is closed.
+    if (
+      !conditionalWrites.size ||
+      (writesValue && effects.rename === undefined) ||
+      (writesGroup && effects.renameGroup === undefined)
+    )
+      effects.rename = '';
   }
   return { ok: true, value: effects };
 };

@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -183,6 +183,31 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                )}))
             conditional["m_frame.cg"] = rect(140, 115, 140, 32)
             buttons["NS.objects"].append(add(conditional))
+        if state_text:
+            # The two state anchors are real codes, with no scripts or links.
+            away.pop("m_scriptData", None)
+            away.update(m_codeButtonType=0, m_hasCustomLeadTime=False,
+                        m_hasLagTime=False, m_lagTimeIsReactive=False)
+            away_code.pop("m_scriptData")
+            away_code.update(m_identifier=add("interval"), m_showTitle=True,
+                             m_primaryName=add("Away input Lineout"))
+            away_label.update(m_primaryName=add(""), m_secondaryName=add("Set Piece"),
+                              m_scriptData=add({**code, "script_code": add(
+                                  '$a = ""\n'
+                                  "If (button #'visitor' state = 1 or button #\"interval\" state = 1, $a = \"SHOT\")\n"
+                                  'RENAME $a\nSHOW $a'
+                              )}))
+            for x, key, position, value, group, command in (
+                (140, "d", 2, "Loose head", "Old", 'RENAME GROUP "FROM"'),
+                (300, "v", 9, "", "", 'RENAME "Loose"'),
+            ):
+                dependent = dict(away_label)
+                dependent.update(m_primaryName=add(value), m_secondaryName=add(group),
+                                 m_hotkey=assigned_key(key, 0, key, position),
+                                 m_scriptData=add({**code, "script_code": add(
+                                     'if (button #"interval" state = 1, ' + command + ')'
+                                 )}), **{"m_frame.cg": rect(x, 115, 140, 32)})
+                buttons["NS.objects"].append(add(dependent))
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),
@@ -236,3 +261,4 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "ungrouped-reactive.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, ungrouped=True) + "\n")
 
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
+(FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")

@@ -63,7 +63,7 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
-  const scripted = useMemo(() => resolveScriptedLayout(layout, true), [layout]);
+  const scripted = useMemo(() => resolveScriptedLayout(layout, true, activeButtonIds), [layout, activeButtonIds]);
   return (
     <Box
       ref={layoutContainerRef}
@@ -108,6 +108,7 @@ export const CustomCodeLayout = ({
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const preview = scripted.output.get(button.id);
+        const script = scripted.statuses.get(button.id);
         return (
           <CodeWindowButtonSurface
             key={button.id}
@@ -123,7 +124,10 @@ export const CustomCodeLayout = ({
                 : undefined
             }
             displayText={
-              original.type === 'native' && (native || blocked)
+              script?.status === 'resolved' && script.effects.stateDependent &&
+              scripted.unavailable.has(button.id)
+                ? ''
+                : original.type === 'native' && (native || blocked)
                 ? original.name ||
                   (original.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked

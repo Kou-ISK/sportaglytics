@@ -252,3 +252,111 @@ it('enables clicks for known unassigned native code and label buttons without as
     /未割当か確認できません/,
   );
 });
+
+describe('recording state text is scoped to an unambiguous Code Window', () => {
+  const x = button('left', { name: 'Same', scriptIdentifier: 'x' });
+  const y = button('right', { name: 'Same', scriptIdentifier: 'y' });
+  const label = (scriptSource: string, labelValue = 'Stored') =>
+    button('result', { type: 'label', name: 'Old', labelValue, scriptSource });
+  const guards = [
+    'if (button #"x" state = 1, $a = "A")',
+    "If (button #'y' state = 1, $a = 'B')",
+  ];
+  for (const lines of [guards, [...guards].reverse()]) {
+    it('uses one true assignment in either order: ' + lines[0], () => {
+      const raw = layout(
+        x,
+        y,
+        label(['$a = ""', ...lines, 'RENAME $a', 'SHOW $a'].join('\n')),
+      );
+      for (const [id, name] of [
+        ['left', 'A'],
+        ['right', 'B'],
+      ]) {
+        const projection = resolveScriptedLayout(raw, true, [id]);
+        expect(projection.output.get('result')).toBe(name);
+        expect(projection.layout?.buttons[2]).toMatchObject({
+          name: 'Old',
+          labelValue: name,
+        });
+      }
+      for (const ids of [[], ['left', 'right']]) {
+        const projection = resolveScriptedLayout(raw, true, ids);
+        expect(projection.unavailable.has('result')).toBe(true);
+        expect(projection.output.has('result')).toBe(false);
+      }
+      expect(raw.buttons[2].labelValue).toBe('Stored');
+    });
+  }
+
+  it('switches only the group when one condition matches a named label', () => {
+    const program =
+      'if (button #"x" state = 1, RENAME GROUP "FROM")\n' +
+      'if (button #"y" state = 1, RENAME GROUP "TO")';
+    const raw = layout(x, y, label(program));
+    for (const [id, group] of [
+      ['left', 'FROM'],
+      ['right', 'TO'],
+    ]) {
+      expect(
+        resolveScriptedLayout(raw, true, [id]).layout?.buttons[2],
+      ).toMatchObject({ name: group, labelValue: 'Stored' });
+    }
+    for (const ids of [[], ['left', 'right']]) {
+      expect(
+        resolveScriptedLayout(raw, true, ids).unavailable.has('result'),
+      ).toBe(true);
+    }
+    expect(
+      resolveScriptedLayout(layout(x, y, label(program, '')), true, [
+        'left',
+      ]).unavailable.has('result'),
+    ).toBe(true);
+  });
+
+  it('requires every OR reference even with a matching first term, and rejects uncertain roles', () => {
+    const script =
+      'If (button #\'x\' state = 1 or button #"y" state = 1, RENAME "SHOT")';
+    for (const references of [
+      [x],
+      [x, y, { ...y, id: 'third' }],
+      [x, { ...y, id: 'left' }],
+      [x, { ...y, scriptSource: 'SHOW "unknown dependency"' }],
+      [x, { ...label(''), id: 'wrong', scriptIdentifier: 'y' }],
+    ]) {
+      expect(
+        resolveScriptedLayout(layout(...references, label(script)), true, [
+          'left',
+        ]).unavailable.has('result'),
+      ).toBe(true);
+    }
+    for (const ids of [['left'], ['right'], ['left', 'right']]) {
+      expect(
+        resolveScriptedLayout(layout(x, y, label(script)), true, ids).layout
+          ?.buttons[2].labelValue,
+      ).toBe('SHOT');
+    }
+  });
+
+  it('uses a stable authored name with conditional rename and group, rejects host expressions', () => {
+    const base =
+      '$name1 = BUTTON NAME "y"\nif (button #"x" state = 1, RENAME $name1)\n' +
+      'if (button #"x" state = 1, RENAME GROUP "FROM")';
+    expect(
+      resolveScriptedLayout(layout(x, y, label(base)), true, ['left']).layout
+        ?.buttons[2],
+    ).toMatchObject({ name: 'FROM', labelValue: 'Same' });
+    for (const script of [
+      base + '\nRUN "other"',
+      base.replace('= 1', '= 0'),
+      base.replace('RENAME $name1', 'RENAME eval($name1)'),
+      guards[0] + '\nRENAME $a',
+    ]) {
+      expect(
+        resolveScriptedLayout(layout(x, y, label(script)), true, [
+          'left',
+        ]).unavailable.has('result'),
+      ).toBe(true);
+    }
+  });
+});

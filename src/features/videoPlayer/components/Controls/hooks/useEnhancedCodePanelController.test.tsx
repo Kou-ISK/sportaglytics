@@ -434,3 +434,100 @@ it('does not let an unknown native button stop an unrelated recording with the s
   expect(add).toHaveBeenCalledTimes(1);
   expect(add.mock.calls[0].slice(0, 3)).toEqual(['Phase', 4, 7]);
 });
+
+it('never applies state-dependent native labels after same-turn Stop or via local shadow codes', () => {
+  const apply = vi.fn().mockReturnValue(true);
+  const add = vi.fn().mockReturnValue('just-finished');
+  const hook = renderHook(
+    ({ time }) =>
+      useEnhancedCodePanelController({
+        codingTime: time,
+        documentEditable: true,
+        documentRevision: 1,
+        addTimelineData: add,
+        onApplyLabels: apply,
+        teamNames: [],
+      }),
+    { initialProps: { time: 10 } },
+  );
+  const frame = { x: 0, y: 0, width: 80, height: 30 };
+  act(() =>
+    state.command({
+      type: 'layout-updated',
+      layout: {
+        id: 'file',
+        name: 'file',
+        canvasWidth: 250,
+        canvasHeight: 100,
+        nativeDraft: {
+          format: 'sportscode-edit-only-v1',
+          offsetX: 0,
+          offsetY: 0,
+          fallbackRefs: [],
+          links: [],
+          omittedButtonFields: [],
+          omittedWindowFields: [],
+          omittedScriptFields: [],
+          omittedLinkFields: [],
+        },
+        buttons: [
+          {
+            ...frame,
+            id: 'source',
+            type: 'native',
+            name: 'Scrum',
+            scriptIdentifier: 'code',
+            nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+          },
+          {
+            ...frame,
+            id: 'local',
+            type: 'action',
+            name: 'Added',
+            scriptIdentifier: 'added',
+          },
+          ...['code', 'added'].map((id, index) => ({
+            ...frame,
+            id: 'label-' + id,
+            type: 'native' as const,
+            name: 'Original',
+            nativeOrigin: {
+              ref: 2 + index,
+              kind: 1,
+              role: 'label' as const,
+              secondaryName: 'Result',
+            },
+            scriptSource: 'if (button #"' + id + '" state = 1, RENAME "Won")',
+          })),
+        ],
+      },
+    }),
+  );
+  const click = (buttonId: string) =>
+    state.command({ type: 'custom-button-click', buttonId });
+  act(() => state.command({ type: 'set-mode', mode: 'code' }));
+  act(() => click('source'));
+  hook.rerender({ time: 12 });
+  act(() => {
+    click('source');
+    click('label-code');
+  });
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(apply).not.toHaveBeenCalled();
+  act(() => click('local'));
+  act(() => click('label-added'));
+  expect(
+    hook.result.current.viewProps.labelSelections.Added?.Result,
+  ).toBeUndefined();
+  hook.rerender({ time: 14 });
+  act(() => click('local'));
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[0][6]).toBeUndefined();
+  expect(add.mock.calls[1][6]).toBeUndefined();
+  act(() => click('source'));
+  act(() => click('label-code'));
+  hook.rerender({ time: 16 });
+  act(() => click('source'));
+  expect(add.mock.calls[2][6]).toEqual([{ group: 'Result', name: 'Won' }]);
+  expect(apply).not.toHaveBeenCalled();
+});
