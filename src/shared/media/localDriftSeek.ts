@@ -28,6 +28,36 @@ function bufferedAcross(video: HTMLVideoElement, from: number, to: number): bool
   return false;
 }
 
+/**
+ * A correction just beyond the marker limit can still land within the
+ * ordinary precise-seek tolerance. Leave 2ms for sampling/rounding and
+ * require the full path to the original target to be buffered. Never
+ * split a larger correction into repeated smaller seeks.
+ */
+export function boundedLocalForwardTarget(
+  video: HTMLVideoElement,
+  position: number,
+  committed: number,
+  projected: number,
+  runningTolerance: number,
+): number {
+  if (committed - position <= MAX_LOCAL_CORRECTION_SECONDS) return committed;
+  const current = video.currentTime;
+  const start = Math.min(current, position);
+  const target = start + MAX_LOCAL_CORRECTION_SECONDS - 0.002;
+  const aligned =
+    Math.abs(current - position) <= 0.015 &&
+    committed - target <= 0.015 &&
+    projected >= committed &&
+    projected - target < runningTolerance;
+  return aligned &&
+    video.playbackRate === 1 && !video.paused && !video.ended && !video.seeking &&
+    !video.error && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+    bufferedAcross(video, start, projected)
+    ? target
+    : committed;
+}
+
 export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
   corrections.delete(video);
 };
