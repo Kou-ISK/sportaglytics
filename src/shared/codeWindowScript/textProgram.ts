@@ -181,6 +181,8 @@ export interface ScriptButtonName {
 
 export interface ScriptTextEffects {
   stateDependent?: true;
+  /** No guard matched after validating the entire program. Never a name. */
+  inactiveState?: { writesValue: boolean; writesGroup: boolean };
   rename?: string;
   renameGroup?: string;
   show?: string;
@@ -270,6 +272,15 @@ export const evaluateCodeWindowTextProgram = (
     const writesValue = program.some((s) => s.kind === 'rename');
     const writesGroup = program.some((s) => s.kind === 'renameGroup');
     if (!writesValue && !writesGroup) return failure(1, 'unsupported');
+    // Distinguish a closed guard from an active write of an empty value.
+    // Keep the inert sentinel below for existing consumers of rename.
+    const blankLiteral = program.some(
+      (s) =>
+        (s.kind === 'rename' || s.kind === 'renameGroup') &&
+        s.value.every((atom) => atom.kind === 'literal' && !atom.value.trim()),
+    );
+    if (!conditionalWrites.size && !blankLiteral)
+      effects.inactiveState = { writesValue, writesGroup };
     // Never use an authored fallback title/group when its guard is closed.
     if (
       !conditionalWrites.size ||

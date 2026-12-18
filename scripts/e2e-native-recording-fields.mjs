@@ -117,6 +117,7 @@ export async function applyStateLabels(controls, desktop, until) {
   await until(async () =>
     (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
     'state-dependent title after recording starts');
+  assert.equal(await page.getByText(/記録条件待ちのキー割当/).count(), 0);
   assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
   assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
   await button('d').click();
@@ -143,6 +144,13 @@ export async function verifyReactiveInterval({
     await until(async () =>
       (await reactive.button('C').locator('[data-code-window-title]').textContent()) === '',
       'no stale title after recording closes');
+    const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
+    const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
+    assert.equal(await waiting.locator('li').count(), 3);
+    assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
+    assert.match(await issues.textContent(), /純正リンク/);
+    assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
+    assert.match(await reactive.button('C').getAttribute('title'), /条件待ち/);
     await focusShortcutWindow(desktop, reactive.page, until);
     await reactive.page.keyboard.press('Shift+C');
     await reactive.button('d').click();

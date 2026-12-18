@@ -11,6 +11,8 @@ type ScriptedLayout = {
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
+  /** Inert until a referenced code is recording. A subset of unavailable. */
+  waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
 };
@@ -33,6 +35,7 @@ export const describeScriptBlock = (
   scripted: ScriptedLayout,
   id: string,
 ): string => {
+  if (scripted.waiting.has(id)) return '条件待ち：参照先のコードを記録中に使えます。';
   const issue = scripted.nativeIssues.get(id);
   if (issue) return issue;
   const result = scripted.statuses.get(id);
@@ -70,6 +73,7 @@ export const resolveScriptedLayout = (
       layout: source,
       statuses: EMPTY_STATUS,
       unavailable: EMPTY_UNAVAILABLE,
+      waiting: EMPTY_UNAVAILABLE,
       output: EMPTY_OUTPUT,
       nativeIssues: EMPTY_OUTPUT,
     };
@@ -125,13 +129,26 @@ export const resolveScriptedLayout = (
     })),
   );
   const unavailable = new Set<string>();
+  const waiting = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const status = statuses.get(sourceButton.id);
     const candidate = direct.get(sourceButton.id);
+    const inactive = status?.status === 'resolved' && status.effects.inactiveState;
+    const label = candidate ?? sourceButton;
+    if (
+      inactive &&
+      label.type === 'label' &&
+      (inactive.writesValue || label.labelValue?.trim()) &&
+      (inactive.writesGroup || label.name.trim() || label.nativeOrigin?.secondaryName === '')
+    ) {
+      // Use the same inert projection as any unavailable control. Never
+      // register a shortcut or use a display fallback as a recording name.
+      waiting.add(label.id);
+    }
     // Validate what will actually be recorded after the WHOLE text program
     // succeeds. Never patch the archive or use a partial script result.
-    if (candidate && status?.status !== 'blocked') {
+    if (candidate && !waiting.has(candidate.id) && status?.status !== 'blocked') {
       const effects =
         status?.status === 'resolved' ? status.effects : undefined;
       const isLabel = candidate.type === 'label';
@@ -157,7 +174,7 @@ export const resolveScriptedLayout = (
         nativeIssues.set(candidate.id, 'ラベルグループを確認できません。');
     }
     const button =
-      candidate && !nativeIssues.has(sourceButton.id)
+      candidate && !waiting.has(sourceButton.id) && !nativeIssues.has(sourceButton.id)
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
@@ -206,6 +223,7 @@ export const resolveScriptedLayout = (
     statuses,
     nativeIssues,
     unavailable,
+    waiting,
     output,
   };
 };

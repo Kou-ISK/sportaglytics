@@ -11,7 +11,8 @@ import {
   resolveScriptedLayout,
   describeScriptBlock,
 } from '../domain/scriptedLayout';
-import { isCodeWindowFilePayload } from './codeWindowRuntimeFileGateway';
+import { nativeShortcutNotices, resolveCodeWindowKeys } from '../../../app/codeWindowKeyBindings';
+import { createCodeWindowFilePayload, isCodeWindowFilePayload } from './codeWindowRuntimeFileGateway';
 
 function documentFor(name: string) {
   const bytes = Buffer.from(
@@ -293,6 +294,7 @@ it('projects the same native state script across explicit empty and named groups
     name: '',
     labelValue: 'Loose',
   });
+  expect(active.waiting.size).toBe(0);
   expect(active.output.get(find('C').id)).toBe('SHOT');
   expect(active.unavailable.has(find('j').id)).toBe(true);
   expect(layout).toEqual(original);
@@ -300,6 +302,79 @@ it('projects the same native state script across explicit empty and named groups
   linked.scriptIdentifier = 'interval';
   code.scriptIdentifier = 'other';
   const unresolved = resolveScriptedLayout(layout, true, [linked.id]);
+  expect(unresolved.waiting.size).toBe(0);
   for (const key of ['C', 'd', 'v'])
     expect(unresolved.unavailable.has(find(key).id)).toBe(true);
+});
+
+it('separates dormant archived shortcuts from errors on open, Stop and .stcw reopen', () => {
+  const layout = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(layout));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw new Error('invalid .stcw');
+  for (const raw of [layout, copy.layout]) {
+    const find = (key: string) => raw.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key)!;
+    const code = find('c').id;
+    const label = find('C').id;
+    for (const ids of [[], [code], []]) {
+      const projection = resolveScriptedLayout(raw, true, ids);
+      const { waiting, issues } = nativeShortcutNotices(projection, []);
+      expect(issues.some(i => i.id === find('j').id && i.message.includes('純正リンク'))).toBe(true);
+      expect(issues.some(i => i.id === label)).toBe(false);
+      const buttons = projection.layout!.buttons;
+      const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), []);
+      const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
+      if (ids.length) {
+        expect(waiting).toEqual([]);
+        expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
+      } else {
+        expect(waiting).toHaveLength(3);
+        expect(waiting).toContainEqual({ id: label, message: label + '（Shift+C）' });
+        expect(labels).toEqual([]);
+        expect(buttons.find(b => b.id === label)).toMatchObject({ type: 'native', name: '' });
+        expect(projection.nativeIssues.has(label)).toBe(false);
+        expect(projection.output.has(label)).toBe(false);
+      }
+    }
+    expect(JSON.stringify(createCodeWindowFilePayload(raw))).toBe(saved);
+  }
+});
+
+it('does not hide invalid, reserved or conflicting assignments behind a closed condition', () => {
+  const layout = documentFor('state-text');
+  const find = (key: string) => layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key)!;
+  const code = find('c').id;
+  const label = find('C');
+  const expectIssue = (ids: string[] = []) => {
+    const runtime = resolveScriptedLayout(layout, true, ids);
+    const notices = nativeShortcutNotices(runtime, []);
+    expect(notices.waiting.some(i => i.id === label.id)).toBe(false);
+    expect(notices.issues.some(i => i.id === label.id)).toBe(true);
+  };
+  const origin = label.nativeOrigin!;
+  const shortcut = origin.shortcut;
+  origin.shortcut = find('d').nativeOrigin!.shortcut;
+  expectIssue();
+  origin.shortcut = { keys: '\t', unmodifiedKeys: '\t', keyCode: 48, modifierFlags: 0 };
+  expectIssue();
+  origin.shortcut = shortcut;
+  delete origin.secondaryName;
+  expectIssue();
+  origin.secondaryName = 'Group';
+  for (const script of [
+    'IF (BUTTON #"missing" STATE = 1, RENAME "X")',
+    'IF (BUTTON #"interval" STATE = 1, UNKNOWN "X")',
+    'IF (BUTTON #"interval" STATE = 1, RENAME "X"',
+  ]) {
+    label.scriptSource = script;
+    expectIssue();
+  }
+  label.scriptSource = 'IF (BUTTON #"interval" STATE = 1, RENAME "")';
+  expectIssue();
+  expectIssue([code]);
+  label.scriptSource = '$a = ""\nIF (BUTTON #"interval" STATE = 1, $a = "")\nRENAME $a';
+  expectIssue([code]);
+  label.scriptSource = 'IF (BUTTON #"interval" STATE = 1, RENAME "X")\n' +
+    'IF (BUTTON #"interval" STATE = 1, RENAME "Y")';
+  expectIssue([code]);
 });

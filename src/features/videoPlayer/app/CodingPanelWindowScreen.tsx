@@ -22,7 +22,8 @@ import {
   subscribeCodingPanelWindowSync,
 } from '../components/Controls/gateways/codingPanelWindowGateway';
 import type { TeamContext } from '../../../utils/teamPlaceholder';
-import { describeScriptBlock, resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
+import { nativeShortcutNotices } from './codeWindowKeyBindings';
+import { resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
 import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
 import { useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
@@ -160,9 +161,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     [payload?.customLayout, payload?.activeCanvasButtonIds],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
-  const assignedIssues = useMemo(() => (playable.layout?.buttons ?? []).filter(b =>
-    b.nativeOrigin?.shortcut && playable.unavailable.has(b.id)).map(b =>
-      ({ id: b.id, message: b.name + '：' + describeScriptBlock(playable, b.id) })), [playable]);
+  const { waiting, issues: assignedIssues } = useMemo(
+    () => nativeShortcutNotices(playable, workspaceKeys),
+    [playable, workspaceKeys],
+  );
   const keyIssues = useCodeWindowRecordingKeys(
     (windowMode === 'code' || windowMode === 'label') && payload?.documentEditable
       ? activeButtons : undefined,
@@ -289,6 +291,13 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         </Box>
       )}
       <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
+      {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
+        <details key="waiting" style={{ marginInline: 12 }}>
+          <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
+          参照先のコードを記録中に使えます。
+          <ul>{waiting.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
+        </details>
+      )}
       {shortcutIssues.length > 0 && (
         <details style={{ marginInline: 12 }}>
           <summary>使用できないキー割当（{shortcutIssues.length}件）</summary>

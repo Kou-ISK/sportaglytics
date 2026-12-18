@@ -318,7 +318,8 @@ it('renders the resolved native value and records it literally without applying 
 });
 
 it('clears a previously resolved title when the same label has an unsupported state condition', () => {
-  const canvas = (scriptSource: string) => (
+  const click = vi.fn();
+  const canvas = (scriptSource: string, recording = true) => (
     <CustomCodeLayout
       layout={{
         id: 'same-window',
@@ -358,20 +359,33 @@ it('clears a previously resolved title when the same label has an unsupported st
         ],
       }}
       teamContext={{ team1Name: 'Red', team2Name: 'Blue' }}
-      activeButtonIds={['code']}
+      activeButtonIds={recording ? ['code'] : []}
       activeLabelButtons={{}}
-      isRecording
+      isRecording={recording}
       selectedTimelineLabels={[]}
       layoutContainerRef={React.createRef<HTMLDivElement>()}
-      onButtonClick={vi.fn()}
+      onButtonClick={click}
     />
   );
   const { container, rerender } = render(canvas('RENAME "Previously resolved"'));
   const surface = () =>
     container.querySelector('[data-code-window-button="conditional"]')!;
   expect(surface().textContent).toBe('Previously resolved');
-  rerender(canvas('IF (BUTTON #"interval" STATE = 1, RENAME "Active title")'));
+  const conditional = 'IF (BUTTON #"interval" STATE = 1, RENAME "Active title")';
+  rerender(canvas(conditional, false));
+  expect(surface().getAttribute('title')).toContain('条件待ち');
+  expect(surface().textContent).toBe('');
+  fireEvent.click(surface());
+  expect(click).not.toHaveBeenCalled();
+  rerender(canvas(conditional));
   expect(surface().textContent).toBe('Active title');
+  fireEvent.click(surface());
+  expect(click.mock.calls[0][0].labelValue).toBe('Active title');
+  rerender(canvas(conditional, false));
+  expect(surface().textContent).toBe('');
+  fireEvent.click(surface());
+  expect(click).toHaveBeenCalledTimes(1);
+  rerender(canvas(conditional));
   rerender(canvas('IF (BUTTON #"interval" STATE = 0, RENAME "Unexpected")'));
   expect(screen.queryByText('Active title')).toBeNull();
   expect(surface().querySelector('[data-code-window-title]')?.textContent).toBe('');
