@@ -107,20 +107,28 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       const fields = (layout) => layout.buttons.map(({ name, scriptIdentifier, scriptSource, nativeOrigin }) =>
         ({ name, scriptIdentifier, scriptSource, nativeOrigin }));
       assert.deepEqual(fields(saved.layout), fields(layout));
+      assert.deepEqual(saved.layout.nativeDraft.links, layout.nativeDraft.links);
     },
     unchanged: async () => assert.deepEqual(await fs.readFile(source), bytes),
   };
 }
 
-export async function applyStateLabels(controls, desktop, until) {
+export async function applyStateLabels(controls, desktop, until, pointer = false) {
   const { button, page } = controls;
   await until(async () =>
     (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
     'state-dependent title after recording starts');
+  assert.equal(await page.getByText(/記録条件待ちのキー割当/).count(), 0);
   assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
   assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
+  assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
+  assert.match(await button('n').getAttribute('title'), /未対応の命令.*anchor/);
+  await button('n').click();
   await button('d').click();
+  if (pointer) await button('b').click();
   await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('n');
+  if (!pointer) await page.keyboard.press('b');
   await page.keyboard.press('v');
 }
 
@@ -143,8 +151,18 @@ export async function verifyReactiveInterval({
     await until(async () =>
       (await reactive.button('C').locator('[data-code-window-title]').textContent()) === '',
       'no stale title after recording closes');
+    assert.equal(await reactive.button('b').locator('[data-code-window-title]').textContent(), 'Other, state');
+    const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
+    const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
+    assert.equal(await waiting.locator('li').count(), 3);
+    assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
+    assert.match(await issues.textContent(), /純正リンク/);
+    assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
+    assert.match(await reactive.button('C').getAttribute('title'), /条件待ち/);
     await focusShortcutWindow(desktop, reactive.page, until);
     await reactive.page.keyboard.press('Shift+C');
+    // STATE = 0 is true, but there is no live target. Do not relabel a prior clip.
+    await reactive.page.keyboard.press('b');
     await reactive.button('d').click();
   };
   if (state) await assertClosed();
@@ -237,6 +255,7 @@ export async function verifyReactiveInterval({
   assert.ok(Math.abs(clip.endTime - (at + 2.5)) < 0.04, String(clip.endTime));
   assert.deepEqual(clip.labels, state ? [
     { group: 'FROM', name: 'Loose head' },
+    { group: 'Phase', name: 'One, active' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

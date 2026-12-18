@@ -50,9 +50,10 @@ const colorChannel = (parent: Element, name: string): string => {
 };
 
 /** Official XML edit-list subset; native packages and loose/malformed XML are not guessed. */
-export const parseSportscodeXml = (
+const parseEditList = (
   text: string,
   offsetSeconds: number,
+  mode: 'preview' | 'direct',
 ): ParsedSportscodeXml => {
   if (new TextEncoder().encode(text).byteLength > 16 * 1024 * 1024)
     throw new Error('XMLは16MiB以下にしてください。');
@@ -189,7 +190,23 @@ export const parseSportscodeXml = (
       labels,
     });
   }
-  if (!instances.length)
+  if (!instances.length && mode === 'direct') {
+    // Only a declared row list with an explicitly empty instance container
+    // can describe a timeline prepared for its first recording. No inferred
+    // rows, skipped fields, mixed content, CDATA or hidden instructions.
+    if (!rowsSection || !sortedRows.length || instanceSection.children.length)
+      throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+    const containers = [root, rowsSection, ...children(rowsSection, 'row'), instanceSection];
+    if (sortInfo) containers.push(sortInfo);
+    if (session) containers.push(session);
+    for (const element of containers) {
+      for (const node of Array.from(element.childNodes)) {
+        if (node.nodeType === 1) continue;
+        if (node.nodeType !== 3 || node.textContent?.trim())
+          throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+      }
+    }
+  } else if (!instances.length)
     warnings.add('XMLに場面がありません。空のタイムラインを作成します。');
   return {
     document: {
@@ -202,9 +219,12 @@ export const parseSportscodeXml = (
   };
 };
 
+export const parseSportscodeXml = (text: string, offsetSeconds: number) =>
+  parseEditList(text, offsetSeconds, 'preview');
+
 /** A direct open has no interactive offset, merge, or lossy-field confirmation. */
 export const parseDirectXmlTimeline = (text: string) => {
-  const { document, warnings, sessionStart } = parseSportscodeXml(text, 0);
+  const { document, warnings, sessionStart } = parseEditList(text, 0, 'direct');
   if (warnings.length || sessionStart !== null)
     throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
   return document;

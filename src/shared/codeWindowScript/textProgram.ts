@@ -6,8 +6,15 @@ type Atom =
   | { kind: 'this-button' }
   | { kind: 'button-name'; id: string };
 
+type Condition = {
+  terms: { id: string; recording: boolean }[];
+  operator?: 'and' | 'or';
+  /** Present only for a validated pair of mutually exclusive writes. */
+  branch?: boolean;
+};
+
 type Statement = {
-  when?: string[];
+  when?: Condition;
   line: number;
   value: Atom[];
 } & (
@@ -34,7 +41,7 @@ export type ScriptResult<T> =
 
 type Token =
   | { kind: 'string' | 'word' | 'variable'; text: string }
-  | { kind: '#' | '+' | '=' };
+  | { kind: '#' | '+' | '=' | ',' };
 
 const MAX_SOURCE = 16_384;
 const MAX_LINES = 128;
@@ -54,7 +61,7 @@ const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   const tokens: Token[] = [];
   // Unknown words remain tokens so trailing unsupported syntax cannot be ignored.
   const lexer =
-    /\s+|"([^"\r\n]*)"|'([^'\r\n]*)'|\$([A-Za-z0-9_]+)|([A-Za-z_]+)|([#=+])/gy;
+    /\s+|"([^"\r\n]*)"|'([^'\r\n]*)'|\$([A-Za-z0-9_]+)|([A-Za-z_]+)|([#=+,])/gy;
   let from = 0;
   while (from < text.length) {
     const match = lexer.exec(text);
@@ -67,16 +74,77 @@ const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
       tokens.push({ kind: 'variable', text: variable });
     else if (word !== undefined)
       tokens.push({ kind: 'word', text: word.toLowerCase() });
-    else if (punctuation === '#' || punctuation === '=' || punctuation === '+')
+    else if (punctuation === '#' || punctuation === '=' || punctuation === '+' || punctuation === ',')
       tokens.push({ kind: punctuation });
     if (tokens.length > MAX_TERMS * 4 + 2) return failure(line, 'limit');
   }
   return { ok: true, value: tokens };
 };
 
+const parseCommand = (
+  tokens: Token[],
+  line: number,
+  conditional: boolean,
+): ScriptResult<Statement> => {
+  const [head, ...rest] = tokens;
+  if (!head) return failure(line, 'syntax');
+  const { kind } = head;
+  const name = 'text' in head ? head.text : undefined;
+  const assignment = kind === 'variable' ? head.text : undefined;
+  if (
+    assignment === undefined &&
+    !(kind === 'word' && (name === 'rename' || name === 'show'))
+  )
+    return failure(line, 'unsupported');
+  let cursor = 0;
+  const command = rest[0];
+  const renameGroup =
+    name === 'rename' && command?.kind === 'word' && command.text === 'group';
+  if (renameGroup) cursor++;
+  if (assignment?.toUpperCase() === 'THIS_BUTTON')
+    return failure(line, 'unsupported');
+  if (assignment !== undefined && rest[cursor++]?.kind !== '=')
+    return failure(line, 'syntax');
+  const value: Atom[] = [];
+  while (true) {
+    if (value.length >= MAX_TERMS) return failure(line, 'limit');
+    const token = rest[cursor++];
+    if (!token) return failure(line, 'syntax');
+    if (token.kind === 'string')
+      value.push({ kind: 'literal', value: token.text });
+    else if (token.kind === 'variable')
+      value.push(
+        token.text.toUpperCase() === 'THIS_BUTTON'
+          ? { kind: 'this-button' }
+          : { kind: 'variable', name: token.text },
+      );
+    else {
+      const full = token.kind === 'word' && token.text === 'button';
+      if (token.kind !== '#' && !full) return failure(line, 'unsupported');
+      if (full) {
+        const nameToken = rest[cursor++];
+        if (nameToken?.kind !== 'word' || nameToken.text !== 'name')
+          return failure(line, 'unsupported');
+        // Archived code windows also use BUTTON NAME #"id".
+        if (rest[cursor]?.kind === '#') cursor++;
+      }
+      const id = rest[cursor++];
+      if (id?.kind !== 'string' || !id.text) return failure(line, 'syntax');
+      value.push({ kind: 'button-name', id: id.text });
+    }
+    if (cursor === rest.length) break;
+    if (rest[cursor++]?.kind !== '+') return failure(line, 'unsupported');
+  }
+  if (conditional && name === 'show') return failure(line, 'unsupported');
+  if (assignment !== undefined)
+    return { ok: true, value: { kind: 'assign', line, value, name: assignment } };
+  if (name !== 'rename' && name !== 'show') return failure(line, 'unsupported');
+  return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
+};
+
 export const compileCodeWindowTextProgram = (
   source: string,
-  allowState = false,
+  allowState: boolean | 'native' = false,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
@@ -86,88 +154,59 @@ export const compileCodeWindowTextProgram = (
     const line = index + 1;
     if (text.trimStart().startsWith('//')) continue;
     // A single, bounded condition prefix. The body still goes through the
-    // ordinary text grammar; no nesting, ELSE, arithmetic or host evaluation.
+    // ordinary text grammar; no nesting, arithmetic or host evaluation.
     let body = text;
-    let when: string[] | undefined;
+    let when: Condition | undefined;
     if (allowState && /^\s*if\s*\(/i.test(text)) {
-      when = [];
+      when = { terms: [] };
       body = text.trim().replace(/^if\s*\(/i, '');
       if (!body.endsWith(')')) return failure(line, 'unsupported');
       body = body.slice(0, -1);
       while (true) {
         const term =
-          /^\s*button\s*#\s*(?:"([^"]+)"|'([^']+)')\s+state\s*=\s*1\s*(or\b|,)/i.exec(
+          /^\s*button\s*#\s*(?:"([^"]+)"|'([^']+)')\s+state\s*=\s*([01])\s*(or\b|and\b|,)/i.exec(
             body,
           );
         if (!term) return failure(line, 'unsupported');
-        if (when.length >= MAX_TERMS) return failure(line, 'limit');
-        when.push(term[1] ?? term[2]);
+        if (when.terms.length >= MAX_TERMS) return failure(line, 'limit');
+        const id = term[1] ?? term[2];
+        const operator = term[4].toLowerCase();
+        if (!id.trim() || (allowState !== 'native' && (term[3] === '0' || operator === 'and')))
+          return failure(line, 'unsupported');
+        when.terms.push({ id, recording: term[3] === '1' });
         body = body.slice(term[0].length);
-        if (term[3] === ',') break;
+        if (operator === ',') break;
+        if (when.operator && operator !== when.operator) return failure(line, 'unsupported');
+        when.operator = operator === 'and' ? 'and' : 'or';
       }
     }
     const lexed = tokenize(body, line);
     if (!lexed.ok) return lexed;
-    const [head, ...rest] = lexed.value;
-    if (!head && when) return failure(line, 'syntax');
-    if (!head) continue;
-    const { kind } = head;
-    const name = 'text' in head ? head.text : undefined;
-    const assignment = kind === 'variable' ? head.text : undefined;
+    if (!when && !lexed.value.length) continue;
+    // Quoted commas are string content. Only a punctuation token can
+    // separate two statements, and both must write the same label field.
+    const split = lexed.value.findIndex((token) => token.kind === ',');
+    if (split < 0) {
+      const command = parseCommand(lexed.value, line, !!when);
+      if (!command.ok) return command;
+      if (when) command.value.when = when;
+      statements.push(command.value);
+      continue;
+    }
+    if (!when || allowState !== 'native') return failure(line, 'unsupported');
+    const yes = parseCommand(lexed.value.slice(0, split), line, true);
+    if (!yes.ok) return yes;
+    const no = parseCommand(lexed.value.slice(split + 1), line, true);
+    if (!no.ok) return no;
     if (
-      assignment === undefined &&
-      !(kind === 'word' && (name === 'rename' || name === 'show'))
+      (yes.value.kind !== 'rename' && yes.value.kind !== 'renameGroup') ||
+      yes.value.kind !== no.value.kind
     )
       return failure(line, 'unsupported');
-    let cursor = 0;
-    const command = rest[0];
-    const renameGroup =
-      name === 'rename' && command?.kind === 'word' && command.text === 'group';
-    if (renameGroup) cursor++;
-    if (assignment?.toUpperCase() === 'THIS_BUTTON')
-      return failure(line, 'unsupported');
-    if (assignment !== undefined && rest[cursor++]?.kind !== '=')
-      return failure(line, 'syntax');
-    const value: Atom[] = [];
-    while (true) {
-      if (value.length >= MAX_TERMS) return failure(line, 'limit');
-      const token = rest[cursor++];
-      if (!token) return failure(line, 'syntax');
-      if (token.kind === 'string')
-        value.push({ kind: 'literal', value: token.text });
-      else if (token.kind === 'variable')
-        value.push(
-          token.text.toUpperCase() === 'THIS_BUTTON'
-            ? { kind: 'this-button' }
-            : { kind: 'variable', name: token.text },
-        );
-      else {
-        const full = token.kind === 'word' && token.text === 'button';
-        if (token.kind !== '#' && !full) return failure(line, 'unsupported');
-        if (full) {
-          const nameToken = rest[cursor++];
-          if (nameToken?.kind !== 'word' || nameToken.text !== 'name')
-            return failure(line, 'unsupported');
-          // Archived code windows also use BUTTON NAME #"id".
-          if (rest[cursor]?.kind === '#') cursor++;
-        }
-        const id = rest[cursor++];
-        if (id?.kind !== 'string' || !id.text) return failure(line, 'syntax');
-        value.push({ kind: 'button-name', id: id.text });
-      }
-      if (cursor === rest.length) break;
-      if (rest[cursor++]?.kind !== '+') return failure(line, 'unsupported');
-    }
-    if (when && name === 'show') return failure(line, 'unsupported');
-    if (assignment !== undefined)
-      statements.push({ kind: 'assign', line, value, name: assignment });
-    else if (name === 'rename' || name === 'show')
-      statements.push({
-        kind: renameGroup ? 'renameGroup' : name,
-        line,
-        value,
-      });
-    if (when) statements[statements.length - 1].when = when;
+    statements.push(
+      { ...yes.value, when: { ...when, branch: true } },
+      { ...no.value, when: { ...when, branch: false } },
+    );
   }
   return { ok: true, value: statements };
 };
@@ -181,6 +220,8 @@ export interface ScriptButtonName {
 
 export interface ScriptTextEffects {
   stateDependent?: true;
+  /** No guard matched after validating the entire program. Never a name. */
+  inactiveState?: { writesValue: boolean; writesGroup: boolean };
   rename?: string;
   renameGroup?: string;
   show?: string;
@@ -215,13 +256,19 @@ export const evaluateCodeWindowTextProgram = (
     let enabled = !statement.when;
     if (statement.when) {
       stateProgram = true;
-      for (const id of statement.when) {
+      // Check every operand, including a logically short-circuited one.
+      // An unknown or ineligible code is never equivalent to STATE = 0.
+      const { terms, operator, branch } = statement.when;
+      let matches = 0;
+      for (const { id, recording } of terms) {
         if (!names.has(id)) return failure(statement.line, 'missing-id', id);
         if (names.get(id) === null)
           return failure(statement.line, 'ambiguous-id', id);
         if (!states.has(id)) return failure(statement.line, 'unsupported', id);
-        if (states.get(id)) enabled = true;
+        if (states.get(id) === recording) matches++;
       }
+      const match = operator === 'and' ? matches === terms.length : matches > 0;
+      enabled = match === (branch ?? true);
       if (statement.kind === 'assign' && !initializedEmpty.has(statement.name))
         return failure(statement.line, 'unsupported');
     }
@@ -247,6 +294,8 @@ export const evaluateCodeWindowTextProgram = (
       }
       if (value.length > MAX_VALUE) return failure(statement.line, 'limit');
     }
+    if (statement.when?.branch !== undefined && !value.trim())
+      return failure(statement.line, 'unsupported');
     if (!enabled) continue;
     const destination =
       statement.kind === 'assign' ? '$' + statement.name : statement.kind;
@@ -270,6 +319,15 @@ export const evaluateCodeWindowTextProgram = (
     const writesValue = program.some((s) => s.kind === 'rename');
     const writesGroup = program.some((s) => s.kind === 'renameGroup');
     if (!writesValue && !writesGroup) return failure(1, 'unsupported');
+    // Distinguish a closed guard from an active write of an empty value.
+    // Keep the inert sentinel below for existing consumers of rename.
+    const blankLiteral = program.some(
+      (s) =>
+        (s.kind === 'rename' || s.kind === 'renameGroup') &&
+        s.value.every((atom) => atom.kind === 'literal' && !atom.value.trim()),
+    );
+    if (!conditionalWrites.size && !blankLiteral)
+      effects.inactiveState = { writesValue, writesGroup };
     // Never use an authored fallback title/group when its guard is closed.
     if (
       !conditionalWrites.size ||

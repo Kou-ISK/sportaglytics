@@ -208,6 +208,22 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                      'if (button #"interval" state = 1, ' + command + ')'
                                  )}), **{"m_frame.cg": rect(x, 115, 140, 32)})
                 buttons["NS.objects"].append(add(dependent))
+            # Only interval active: true value and false group branch.
+            phase = dict(away_label)
+            phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),
+                         m_scriptData=add({**code, "script_code": add(
+                             'IF (BUTTON #"interval" STATE = 1 AND BUTTON #"visitor" STATE = 0, '
+                             'RENAME "One, active", RENAME "Other, state")\n'
+                             'IF (BUTTON #"interval" STATE = 0, RENAME GROUP "Closed", RENAME GROUP "Phase")'
+                         )}), **{"m_frame.cg": rect(460, 115, 140, 32)})
+            buttons["NS.objects"].append(add(phase))
+            # An unresolved link endpoint is neither on nor off.
+            blocked = dict(away_label)
+            blocked.update(m_secondaryName=add("Invalid"), m_hotkey=assigned_key("n", 0, "n", 45),
+                           m_scriptData=add({**code, "script_code": add(
+                               'IF (BUTTON #"anchor" STATE = 0, RENAME "Not off", RENAME "Not on")'
+                           )}), **{"m_frame.cg": rect(0, 156, 140, 32)})
+            buttons["NS.objects"].append(add(blocked))
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),
