@@ -30,11 +30,13 @@ jobs:
           version: 9.1.0
       - run: pnpm install --frozen-lockfile
       - name: Verify staged signed media comparison and release gates
-        run: node --test scripts/tests/macos-release.mjs
+        run: node --test scripts/tests/macos-release.mjs scripts/tests/previous-document-readiness.mjs
       - name: Verify held publication contract before media build
         run: pnpm exec vitest run electron/src/testing/nativeFixtureCompilation.test.ts electron/src/ipc/exportHeldPublish.test.ts
       - name: Build verified host media tools
         run: pnpm run media:build
+      - name: Reproduce three synthetic audio pairs without launching Electron
+        run: node scripts/macos/audio-fixtures.mjs
       - name: Build application and preload
         id: application
         run: |
@@ -47,6 +49,15 @@ jobs:
       - name: Check published 0.31.0 documents against the source replacement
         timeout-minutes: 8
         run: bash scripts/macos/verify-previous-documents.sh --public-baseline-source 3>&1 > "$RUNNER_TEMP/source-upgrade.log" 2>&1
+      - name: Verify audio reanalysis with delayed rendering and decoder startup
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        run: |
+          mkdir "$RUNNER_TEMP/release-upgrade"
+          UPGRADE_AUDIO_SHA256="$(node scripts/macos/audio-fixtures.mjs --prepare-upgrade 3>&2)"
+          export UPGRADE_AUDIO_SHA256
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --verified-upgrade-audio 3>&1
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start --verified-upgrade-audio 3>&1
+          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start --verified-upgrade-audio 3>&1
       - name: Verify measured export text with macOS fonts
         run: |
           node scripts/test-export-text-layout.mjs
@@ -104,11 +115,6 @@ jobs:
           node scripts/e2e-held-reverse.mjs --long-gop
       - name: Verify timeline row and selection interactions
         run: node scripts/e2e-timeline-rows.mjs
-      - name: Verify audio reanalysis with delayed rendering and decoder startup
-        run: |
-          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint 3>&1
-          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start 3>&1
-          node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start 3>&1
       - name: Verify cross-clip ruler presentation on macOS
         run: |
           pnpm run native:build

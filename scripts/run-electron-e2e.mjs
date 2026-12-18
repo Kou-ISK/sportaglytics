@@ -1,3 +1,4 @@
+import { findPlaylistCheckpoint } from './macos/find-playlist-checkpoint.mjs';
 import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
 import { scrumCheckpoint } from './macos/scrum-report-checkpoint.mjs';
 import { spawnSync } from 'node:child_process';
@@ -37,8 +38,8 @@ for (const scenario of scenarios) {
   mark('START', scenario);
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
-  const observeScrum = reportPhases && scenario === 'ux-review';
-  if (observeScrum) args.push('--report-scrum-phases');
+  const observeReview = reportPhases && scenario === 'ux-review';
+  if (observeReview) args.push('--report-scrum-phases', '--report-find-phases');
   const observeClose = reportPhases && scenario === 'timeline-close';
   if (observeClose) args.push('--report-close-phases');
   const observeGaps = reportPhases && scenario === 'capture-gaps';
@@ -55,7 +56,7 @@ for (const scenario of scenarios) {
     [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
     {
       stdio: reportPhases
-        ? ['inherit', 'inherit', 'inherit', observeScrum || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+        ? ['inherit', 'inherit', 'inherit', observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
         : 'inherit',
       env: process.env,
     },
@@ -64,7 +65,9 @@ for (const scenario of scenarios) {
     const line = String(result.output?.[4] ?? '');
     if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
       writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
-    const scrum = observeScrum && scrumCheckpoint(result.output?.[3]);
+    const handoff = observeReview && findPlaylistCheckpoint(result.output?.[3]);
+    if (handoff) writeSync(3, `LAST ${phaseLabel} ${handoff}\n`);
+    const scrum = observeReview && scrumCheckpoint(result.output?.[3]);
     if (scrum) writeSync(3, `LAST ${phaseLabel} ${scrum}\n`);
     if (observeClose) {
       const stages = String(result.output?.[3] ?? '').split(/\r?\n/).filter(line =>

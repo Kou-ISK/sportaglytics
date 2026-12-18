@@ -46,6 +46,11 @@ check verified-media node scripts/macos/verify-upgrade-media.mjs
 check isolated-document-upgrade node scripts/e2e-synthetic-first-run.mjs --release-upgrade --report-upgrade-phases
 # Check #435 on the installed signed replacement as well as in ordinary Mac CI.
 export E2E_APP_PATH="$D/installed/SporTagLytics.app/Contents/MacOS/SporTagLytics"
-check first-paint node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint
-check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start
-check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start
+# Pin the one fresh pair in this shell, never in a mutable sidecar beside the inputs.
+printf 'START upgrade-audio-pair\n' >&3
+UPGRADE_AUDIO_SHA256="$(node scripts/macos/audio-fixtures.mjs --prepare-upgrade)"
+export UPGRADE_AUDIO_SHA256
+printf 'PASS upgrade-audio-pair\n' >&3
+check first-paint node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --verified-upgrade-audio
+check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start --verified-upgrade-audio
+check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start --verified-upgrade-audio

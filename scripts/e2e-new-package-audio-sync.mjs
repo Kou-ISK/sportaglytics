@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import {
+  audioFiles, delay, generateAudioPair, copyUpgradePair, verifyUpgradePair,
+} from "./macos/audio-fixtures.mjs";
 import fs from "node:fs/promises";
 import { writeSync } from "node:fs";
 import os from "node:os";
@@ -7,9 +9,7 @@ import path from "node:path";
 import { _electron as electron } from "playwright";
 import { getTimelineWindow } from "./e2e-angle-sync-workspace.mjs";
 import { getElectronLaunchOptions } from "./e2e-electron-launch.mjs";
-import { fixtureH264Encoder } from "./e2e-platform.mjs";
 import { describeCorrection, firstUnattributedSeek, normalCorrection, startupPlacements } from "./macos/audio-correction-report.mjs";
-import { ffmpegPath } from "./media-tool-paths.mjs";
 
 // Signed-upgrade logs stay runner-local. Only literal phase names from this
 // sequence are written to descriptor 3. Keep the ordinary E2E output intact.
@@ -24,68 +24,8 @@ const root = await fs.mkdtemp(path.join(os.tmpdir(), "sportag-audio-pair-"));
 const folder = path.join(root, "Audio Pair.stpkg");
 const config = path.join(folder, ".metadata", "config.json");
 const profile = path.join(root, "profile");
-const delay = 1.25;
-const sampleRate = 16000;
-const seconds = 32;
-const sources = ["primary", "secondary"].map((name) =>
-  path.join(root, name + ".mp4"),
-);
-
-async function createMedia() {
-  // Aperiodic amplitude and waveform give the correlator a unique match.
-  const pcm = Buffer.alloc(sampleRate * seconds * 2);
-  let seed = 42;
-  let gain = 1;
-  for (let i = 0; i < pcm.length / 2; i++) {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    if (i % 3200 === 0) gain = 0.05 + (0.9 * seed) / 2 ** 32;
-    pcm.writeInt16LE(Math.round((seed / 2 ** 31 - 1) * gain * 20000), i * 2);
-  }
-  for (const [index, source] of sources.entries()) {
-    const audio =
-      index === 0
-        ? pcm
-        : Buffer.concat([Buffer.alloc(sampleRate * delay * 2), pcm]);
-    // The output is intentionally shorter than the delayed source. A file
-    // avoids EPIPE if FFmpeg reaches its output limit before draining input.
-    const input = source + ".pcm";
-    await fs.writeFile(input, audio);
-    execFileSync(
-      ffmpegPath,
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "s16le",
-        "-ar",
-        String(sampleRate),
-        "-ac",
-        "1",
-        "-i",
-        input,
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=blue:s=160x90:r=10",
-        "-map",
-        "1:v",
-        "-map",
-        "0:a",
-        "-c:v",
-        fixtureH264Encoder,
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-t",
-        String(seconds),
-        source,
-      ],
-      { timeout: 60000 },
-    );
-  }
-}
+const sources = audioFiles(root);
+const pinned = process.argv.includes("--verified-upgrade-audio");
 
 async function createFromWizard(app, page) {
   await app.evaluate(
@@ -448,7 +388,13 @@ async function mainPage(app) {
 let app;
 try {
   markAudioPhase("inputs");
-  await createMedia();
+  if (pinned) {
+    assert.ok(reportUpgradeAudio);
+    await copyUpgradePair(root);
+  } else {
+    await generateAudioPair(root, reportUpgradeAudio
+      ? line => writeSync(3, line + "\n") : undefined);
+  }
   markAudioPhase("fresh-launch");
   app = await electron.launch(getElectronLaunchOptions(profile));
   let page = await mainPage(app);
@@ -617,6 +563,10 @@ try {
     reopened,
   );
   markAudioPhase("cleanup");
+  if (pinned) {
+    await verifyUpgradePair(root);
+    await verifyUpgradePair();
+  }
 } catch (error) {
   if (reportUpgradeAudio && currentPhase) writeSync(3, "FAIL audio-" + currentPhase + "\n");
   throw error;

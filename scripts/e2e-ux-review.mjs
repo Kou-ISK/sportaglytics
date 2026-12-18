@@ -1,3 +1,4 @@
+import { focusFind, verifyFindPlaylist } from './e2e-find-playlist-handoff.mjs';
 import { verifyStatisticalDashboard } from './e2e-statistical-dashboard.mjs';
 import { verifySecondPackageMatrix } from './e2e-front-timeline-matrix.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
@@ -559,35 +560,7 @@ try {
     editedDocument,
   );
   console.log('Edited note saved');
-  await detail.getByText('確認済み・終盤', { exact: true }).waitFor();
-  // Force the first receiver to load after the former 500ms sender delay.
-  // This delays the real renderer; item delivery and all existing assertions stay real.
-  await app.evaluate(({ BrowserWindow }) => {
-    const loadURL = BrowserWindow.prototype.loadURL;
-    BrowserWindow.prototype.loadURL = function (url, ...options) {
-      if (url.includes('#/playlist')) {
-        BrowserWindow.prototype.loadURL = loadURL;
-        return new Promise((resolve) => setTimeout(resolve, 1500)).then(() =>
-          loadURL.call(this, url, ...options),
-        );
-      }
-      return loadURL.call(this, url, ...options);
-    };
-  });
-  await clickReviewAction(find, 'Playlistに追加');
-  const playlist = await route('#/playlist');
-  await playlist
-    .getByTestId(/^organizer-clip-/)
-    .first()
-    .click();
-  await playlist.getByRole('textbox', { name: 'クリップのノート' }).waitFor();
-  assert.equal(
-    await playlist
-      .getByRole('textbox', { name: 'クリップのノート' })
-      .inputValue(),
-    '確認済み・終盤',
-  );
-  console.log('Playlist handoff verified');
+  const playlist = await verifyFindPlaylist({ app, timeline, find, detail, route });
   await screenshot(playlist, 'ux-review-playlist');
   // The previous assertion uses a disposable unsaved document. Close it so
   // the saved-document load/reload probe has exactly one destination;
@@ -619,6 +592,7 @@ try {
   const matchesPlaylist = await route('#/playlist');
   await matchesPlaylist.getByTestId('playlist-organizer').waitFor();
   await matchesPlaylist.getByTitle('Find matches', { exact: true }).waitFor();
+  await focusFind(app, find);
   await search.fill('継続');
   await find.getByText('120 / 240 件').waitFor();
   await find.getByRole('button', { name: '次の40件' }).click();
