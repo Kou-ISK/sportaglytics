@@ -294,7 +294,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
         <details key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
-          参照先のコードを記録中に使えます。
+          参照先のコードが指定の記録条件を満たすと使えます。
           <ul>{waiting.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>
       )}

@@ -11,7 +11,7 @@ type ScriptedLayout = {
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
-  /** Inert until a referenced code is recording. A subset of unavailable. */
+  /** Inert until the referenced codes match the condition. A subset of unavailable. */
   waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
@@ -35,7 +35,7 @@ export const describeScriptBlock = (
   scripted: ScriptedLayout,
   id: string,
 ): string => {
-  if (scripted.waiting.has(id)) return '条件待ち：参照先のコードを記録中に使えます。';
+  if (scripted.waiting.has(id)) return '条件待ち：参照先のコードが指定の記録条件を満たすと使えます。';
   const issue = scripted.nativeIssues.get(id);
   if (issue) return issue;
   const result = scripted.statuses.get(id);

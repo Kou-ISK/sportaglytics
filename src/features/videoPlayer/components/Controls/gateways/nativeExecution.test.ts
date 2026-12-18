@@ -324,6 +324,13 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       const buttons = projection.layout!.buttons;
       const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), []);
       const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
+      const blocked = find('n');
+      expect(find('j').scriptIdentifier).toBe('anchor');
+      expect(projection.statuses.get(blocked.id)).toMatchObject({
+        status: 'blocked',
+        issue: { code: 'unsupported', identifier: 'anchor' },
+      });
+      expect([...bindings.groups.values()].flat().some(b => b.id === blocked.id)).toBe(false);
       if (ids.length) {
         expect(waiting).toEqual([]);
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
@@ -377,4 +384,51 @@ it('does not hide invalid, reserved or conflicting assignments behind a closed c
   label.scriptSource = 'IF (BUTTON #"interval" STATE = 1, RENAME "X")\n' +
     'IF (BUTTON #"interval" STATE = 1, RENAME "Y")';
   expectIssue([code]);
+});
+
+it('uses the same archived state truth table after Save As, including the false group branch', () => {
+  const source = documentFor('state-text');
+  const copy: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(source)));
+  if (!isCodeWindowFilePayload(copy)) throw new Error('invalid .stcw');
+  for (const layout of [source, copy.layout]) {
+    const interval = layout.buttons.find(b => b.scriptIdentifier === 'interval')!;
+    const visitor = layout.buttons.find(b => b.scriptIdentifier === 'visitor')!;
+    const label = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'b')!;
+    const read = (...active: string[]) => resolveScriptedLayout(layout, true, active)
+      .layout!.buttons.find(button => button.id === label.id);
+    expect(read()).toMatchObject({ name: 'Closed', labelValue: 'Other, state' });
+    expect(read(visitor.id)).toMatchObject({ name: 'Closed', labelValue: 'Other, state' });
+    expect(read(interval.id)).toMatchObject({ name: 'Phase', labelValue: 'One, active' });
+    expect(read(interval.id, visitor.id)).toMatchObject({ name: 'Phase', labelValue: 'Other, state' });
+    expect(read()).toMatchObject({ name: 'Closed', labelValue: 'Other, state' });
+    expect(label.name).toBe('');
+  }
+});
+
+it('does not infer an off code from an unresolved or unsafe native anchor', () => {
+  const layout = documentFor('state-text');
+  const visitor = layout.buttons.find(b => b.scriptIdentifier === 'visitor')!;
+  const interval = layout.buttons.find(b => b.scriptIdentifier === 'interval')!;
+  const label = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'b')!;
+  const assertBlocked = () => {
+    for (const ids of [[], [interval.id]]) {
+      const result = resolveScriptedLayout(layout, true, ids);
+      expect(result.waiting.has(label.id)).toBe(false);
+      expect(result.unavailable.has(label.id)).toBe(true);
+      expect(result.statuses.get(label.id)?.status).toBe('blocked');
+    }
+  };
+  visitor.scriptIdentifier = 'renamed';
+  assertBlocked();
+  const linked = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'j')!;
+  linked.scriptIdentifier = 'visitor';
+  assertBlocked();
+  visitor.scriptIdentifier = 'visitor';
+  assertBlocked(); // duplicate, including the ineligible linked button
+  delete linked.scriptIdentifier;
+  visitor.scriptSource = 'SHOW "other"';
+  assertBlocked();
+  delete visitor.scriptSource;
+  visitor.type = 'action';
+  assertBlocked(); // a local control is not a native recording anchor
 });

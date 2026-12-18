@@ -386,7 +386,12 @@ it('clears a previously resolved title when the same label has an unsupported st
   fireEvent.click(surface());
   expect(click).toHaveBeenCalledTimes(1);
   rerender(canvas(conditional));
-  rerender(canvas('IF (BUTTON #"interval" STATE = 0, RENAME "Unexpected")'));
+  const stopped = 'IF (BUTTON #"interval" STATE = 0, RENAME "Stopped")';
+  rerender(canvas(stopped, false));
+  expect(surface().textContent).toBe('Stopped');
+  rerender(canvas(stopped));
+  expect(surface().getAttribute('title')).toContain('条件待ち');
+  rerender(canvas('IF (BUTTON #"interval" STATE = 2, RENAME "Unexpected")'));
   expect(screen.queryByText('Active title')).toBeNull();
   expect(surface().querySelector('[data-code-window-title]')?.textContent).toBe('');
   expect(surface().getAttribute('title')).toContain('未対応の命令');
