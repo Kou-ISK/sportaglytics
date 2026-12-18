@@ -4,7 +4,12 @@ import { createContext } from 'react';
 export type ReadRunningPackageTime = (
   playerId: string,
   source: string,
-) => { committed: number; projected: number } | undefined;
+) => {
+  committed: number;
+  projected: number;
+  /** Complete local group, secondary at 1x, freshly sampled primary decoder. */
+  decodedLocalSecondary?: true;
+} | undefined;
 
 export const RunningPackageTime = createContext<ReadRunningPackageTime | null>(
   null,

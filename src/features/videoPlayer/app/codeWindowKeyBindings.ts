@@ -1,3 +1,5 @@
+import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
+import { describeScriptBlock, type resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
 import {
   findMatchingHotkey,
   matchesHotkeyEvent,
@@ -128,4 +130,40 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
       });
   }
   return { signatures, groups, positions, issues, manuals, reserved, platform };
+}
+
+// Diagnostic only. A waiting label never joins the live key listener. Check
+// pending assignments against reserved keys and other buttons without altering
+// which active bindings own the keyboard.
+export function nativeShortcutNotices(
+  projection: ReturnType<typeof resolveScriptedLayout>,
+  workspaceKeys: HotkeyConfig[] | undefined,
+) {
+  const buttons = projection.layout?.buttons ?? [];
+  const waiting: { id: string; message: string }[] = [];
+  const issues: typeof waiting = [];
+  const pending = buttons.filter(b =>
+    b.nativeOrigin?.shortcut && projection.waiting.has(b.id));
+  const conflicts = new Map<string, string>();
+  if (pending.length) {
+    const candidates = [
+      ...buttons.filter(b => !projection.unavailable.has(b.id)),
+      ...pending.map(b => ({ ...b, type: 'label' as const })),
+    ];
+    for (const issue of resolveCodeWindowKeys(candidates, workspaceKeys).issues)
+      conflicts.set(issue.id, issue.message);
+  }
+  for (const button of buttons) {
+    const { id, nativeOrigin } = button;
+    if (!nativeOrigin?.shortcut || !projection.unavailable.has(id)) continue;
+    const key = nativeShortcutLabel(nativeOrigin.shortcut);
+    const name = button.name.trim() || button.scriptIdentifier?.trim() || id;
+    const title = key ? name + '（' + key + '）' : name;
+    const conflict = conflicts.get(id);
+    if (projection.waiting.has(id) && !conflict)
+      waiting.push({ id, message: title });
+    else
+      issues.push({ id, message: conflict ?? title + '：' + describeScriptBlock(projection, id) });
+  }
+  return { waiting, issues };
 }

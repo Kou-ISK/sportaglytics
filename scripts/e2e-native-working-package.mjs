@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+import { expect } from 'playwright/test';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 
 export async function verifyNativeWorkingPackage({
@@ -13,17 +14,18 @@ export async function verifyNativeWorkingPackage({
   secondMovie,
   otherTimeline,
   xml,
+  rowsOnly = false,
 }) {
   const instance = xml ? 'sportscode-1' : otherTimeline
     ? 'st-multi:' + JSON.stringify(['Match.SCTimeline', 'instance'])
     : 'instance';
   const input = path.join(
     root,
-    xml ? 'Simple.scpkg' : secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
+    rowsOnly ? 'Rows.scpkg' : xml ? 'Simple.scpkg' : secondMovie ? 'Pair.SCVideo' : 'Single.SCVideo',
   );
   const profile = path.join(
     root,
-    xml ? 'xml-profile' : secondMovie ? 'pair-profile' : 'single-profile',
+    rowsOnly ? 'rows-profile' : xml ? 'xml-profile' : secondMovie ? 'pair-profile' : 'single-profile',
   );
   const copies = xml ? [[xml, 'Match.xml'], [movie, 'Video/original.mp4']] : [
     [timeline, 'Match.SCTimeline'],
@@ -63,6 +65,7 @@ export async function verifyNativeWorkingPackage({
     async function openForReview(entry = 'menu') {
       console.log('Opening synthetic', path.extname(input), 'through', entry);
       const main = await app.firstWindow();
+      await main.waitForURL(url => url.href !== 'about:blank', { waitUntil: 'domcontentloaded' });
       await main.evaluate(() =>
         localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
       );
@@ -188,6 +191,10 @@ export async function verifyNativeWorkingPackage({
         }
         await selector.filter({ hasText: 'Match.SCTimeline' }).waitFor();
       }
+      if (rowsOnly) {
+        await page.getByRole('button', { name: 'Falcon 守備 行', exact: true }).waitFor();
+        return page;
+      }
       const item = page.getByTestId('timeline-instance-' + instance);
       await item.waitFor();
       // The second synthetic instance overlaps the latter half of the first.
@@ -201,23 +208,76 @@ export async function verifyNativeWorkingPackage({
       await page.getByRole('dialog', { name: 'アクション編集' }).waitFor();
       return page;
     }
+    async function workingTimeline() {
+      const userData = await app.evaluate(({ app: desktop }) =>
+        desktop.getPath('userData'),
+      );
+      const store = path.join(userData, 'native-video-packages');
+      const files = await fs.readdir(store, { recursive: true });
+      const timelines = files.filter(
+        (file) => path.basename(file) === 'timeline.json',
+      );
+      assert.equal(timelines.length, 1);
+      return path.join(store, timelines[0]);
+    }
+
+    async function assertOriginals() {
+      if (xml) {
+        const contents = (await fs.readdir(input, { recursive: true })).sort();
+        assert.deepEqual(contents, ['Match.xml', 'Video', path.join('Video', 'original.mp4')].sort());
+      }
+      assert.deepEqual(
+        await Promise.all(
+          inputs.map((relative) => fs.readFile(path.join(input, relative))),
+        ),
+        original,
+      );
+    }
+
     let page = await openForReview();
+    if (rowsOnly) {
+      const saved = await workingTimeline();
+      const read = async () => JSON.parse(await fs.readFile(saved, 'utf8'));
+      const initial = await read();
+      assert.deepEqual(initial.instances, []);
+      assert.deepEqual(initial.rows.map(row => [row.name, row.color]), [
+        ['Falcon 守備', '#0000ff'], ['Coral 攻撃', '#ff8000'], ['空行', '#00ff00'],
+      ]);
+      const expected = structuredClone(initial.rows);
+      expected[1].name = 'New attack';
+      const headers = () => page.getByTestId(/^timeline-row-header-/);
+      const rowNames = () => headers().evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
+      const names = expected.map(row => row.name + ' 行');
+      await expect.poll(rowNames).toEqual(initial.rows.map(row => row.name + ' 行'));
+      await headers().nth(1).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '行を編集' }).click();
+      const editor = page.getByRole('dialog', { name: '行を編集' });
+      await editor.getByLabel('行の名前').fill(expected[1].name);
+      await editor.getByRole('button', { name: '保存', exact: true }).click();
+      await editor.waitFor({ state: 'hidden' });
+      await expect.poll(rowNames).toEqual(names);
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+      await expect.poll(async () => (await read()).rows).toEqual(expected);
+      assert.deepEqual((await read()).instances, []);
+      await assertOriginals();
+      await app.close();
+      app = await start();
+      page = await openForReview('menu');
+      await expect.poll(rowNames).toEqual(names);
+      assert.equal(await workingTimeline(), saved);
+      assert.deepEqual((await read()).rows, expected);
+      assert.deepEqual((await read()).instances, []);
+      await assertOriginals();
+      console.log('Rows-only scpkg: Open, rename, preserved order/color, cold Open, unchanged originals');
+      return;
+    }
     const memo = 'Working copy on a second launch';
     await page.getByLabel('ノート').fill(memo);
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.keyboard.press(
       process.platform === 'darwin' ? 'Meta+s' : 'Control+s',
     );
-    const userData = await app.evaluate(({ app: desktop }) =>
-      desktop.getPath('userData'),
-    );
-    const store = path.join(userData, 'native-video-packages');
-    const files = await fs.readdir(store, { recursive: true });
-    const timelines = files.filter(
-      (file) => path.basename(file) === 'timeline.json',
-    );
-    assert.equal(timelines.length, 1);
-    const saved = path.join(store, timelines[0]);
+    const saved = await workingTimeline();
     if (secondMovie) {
       const working = path.dirname(saved);
       const config = JSON.parse(
@@ -340,16 +400,7 @@ export async function verifyNativeWorkingPackage({
         .click();
       if (entry === 'folder') await app.close();
     }
-    if (xml) {
-      const contents = (await fs.readdir(input, { recursive: true })).sort();
-      assert.deepEqual(contents, ['Match.xml', 'Video', path.join('Video', 'original.mp4')].sort());
-    }
-    assert.deepEqual(
-      await Promise.all(
-        inputs.map((relative) => fs.readFile(path.join(input, relative))),
-      ),
-      original,
-    );
+    await assertOriginals();
     console.log(
       xml ? 'XML-backed scpkg: open, playback, edit, duplicate focus, cold folder and drop reopen and unchanged originals passed' : otherTimeline
         ? 'Native SCVideo timelines: selected second, switched, saved, cold folder and drop resumed both timelines with unchanged originals'

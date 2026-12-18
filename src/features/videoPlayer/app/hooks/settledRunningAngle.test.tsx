@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { PackageMediaAngle } from '../../../../types/package/media';
+import { useMediaTimeSync } from '../../components/Player/SingleVideo/hooks/useMediaTimeSync';
+import { RunningPackageTime } from '../../shared/runningPackageTime';
+import { getVideoJsPlayer } from '../../shared/videojs/videoJsAdapter';
+import { isPackageMediaBuffering } from './packagePlaybackReadiness';
+import { usePackagePlaybackClock } from './usePackagePlaybackClock';
+
+vi.mock('../../shared/videojs/videoJsAdapter', () => ({ getVideoJsPlayer: vi.fn() }));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const offset = 1.25;
+const committed = 6.319333;
+const before = 6.0117;
+const ranges = (end: number) => ({ length: 1, start: () => 0, end: () => end });
+
+function decoder(name: string, initial: number) {
+  const el = document.createElement('div');
+  const video = document.createElement('video');
+  el.append(video);
+  const state = { seeking: false, bufferedEnd: 32 };
+  const writes: number[] = [];
+  video.currentTime = initial;
+  Object.defineProperties(video, {
+    currentSrc: { value: 'file:///' + name + '.mp4' },
+    paused: { value: false },
+    seeking: { get: () => state.seeking },
+    readyState: { get: () => state.seeking ? 1 : 4 },
+    buffered: { get: () => ranges(state.bufferedEnd) },
+  });
+  const current = {
+    el: () => el,
+    currentSrc: () => video.currentSrc,
+    duration: () => 32,
+    seekable: () => ranges(32),
+    seeking: () => state.seeking,
+    on: vi.fn(),
+    off: vi.fn(),
+    currentTime(value?: number) {
+      if (value !== undefined) {
+        writes.push(value);
+        video.currentTime = value;
+        state.seeking = true;
+      }
+      return video.currentTime;
+    },
+  };
+  return { current, video, state, writes };
+}
+
+function runningPair() {
+  const primary = decoder('primary', 4.7);
+  const secondary = decoder('secondary', 5.95);
+  vi.mocked(getVideoJsPlayer).mockImplementation(id =>
+    id === 'video_0' ? primary.current : secondary.current);
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
+    frame = next;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const mediaAngles: PackageMediaAngle[] = ['primary', 'secondary'].map(id => ({
+    id, name: id, sourceKind: 'local',
+    clips: [{
+      id, sourceKind: 'local', source: '/' + id + '.mp4',
+      timelineStartSeconds: 0, durationSeconds: 32, gapBeforeSeconds: 0,
+    }],
+  }));
+  const syncData = { syncOffset: offset, isAnalyzed: true };
+  const params = {
+    mediaAngles, syncData, currentTime: 4.68, isVideoPlaying: true,
+    videoPlayBackRate: 1, syncMode: 'auto' as const,
+    setMaxSec: vi.fn(), setCurrentTime: vi.fn(), setIsVideoPlaying: vi.fn(),
+  };
+  const clock = renderHook(() => usePackagePlaybackClock(params));
+  const player = renderHook(({ target }) => {
+    useMediaTimeSync(primary, true, target - offset, true, 1, 'video_0');
+    useMediaTimeSync(secondary, true, target, true, 1, 'video_1');
+  }, {
+    initialProps: { target: 5.95 },
+    wrapper: ({ children }) => (
+      <RunningPackageTime.Provider value={clock.result.current.readRunningTime}>
+        {children}
+      </RunningPackageTime.Provider>
+    ),
+  });
+  function tick(ms: number) {
+    now.mockReturnValue(ms);
+    act(() => frame(ms));
+  }
+  tick(20);
+  primary.video.currentTime = committed - offset;
+  secondary.video.currentTime = before;
+  tick(390);
+  expect(params.setCurrentTime.mock.lastCall?.[0]).toBeCloseTo(committed - offset);
+  return {
+    primary, secondary, clock, player, tick,
+    buffering: () => isPackageMediaBuffering(mediaAngles, syncData, committed - offset),
+  };
+}
+
+it('closes a 307.633ms lag in one bounded seek and rejects only the settled hold', () => {
+  const { player, clock, primary, secondary, tick, buffering } = runningPair();
+  player.rerender({ target: committed });
+  expect(primary.writes).toEqual([]);
+  expect(secondary.writes).toHaveLength(1);
+  const [target] = secondary.writes;
+  expect(target - before).toBeLessThanOrEqual(0.30);
+  expect(target - before).toBeGreaterThanOrEqual(0.149);
+  expect(committed - target).toBeLessThan(0.015);
+  expect(buffering()).toBe(false);
+  tick(470); // Still seeking at 80ms: a real hold remains mandatory.
+  expect(clock.result.current.holdPlayback).toBe(true);
+  expect(clock.result.current.confirmPlaybackHold()).toBe(true);
+  vi.mocked(performance.now).mockReturnValue(504);
+  primary.video.currentTime = 5.159255;
+  secondary.video.currentTime = 6.346246;
+  secondary.state.seeking = false;
+  act(() => { expect(clock.result.current.confirmPlaybackHold()).toBe(false); });
+  expect(clock.result.current.holdPlayback).toBe(false);
+  tick(700);
+  player.rerender({ target: primary.video.currentTime + offset });
+  expect(secondary.writes).toHaveLength(1);
+  expect(primary.writes).toEqual([]);
+});
+
+it.each(['unbuffered', 'stale-primary', 'receding-primary', 'partial', 'large', 'explicit', 'rate'] as const)(
+  'keeps the full correction and never skips a genuine hold for %s',
+  reason => {
+    const { player, clock, primary, secondary, buffering } = runningPair();
+    if (reason === 'unbuffered') secondary.state.bufferedEnd = committed - 0.001;
+    if (reason === 'stale-primary') primary.video.currentTime += 0.25;
+    if (reason === 'receding-primary') primary.video.currentTime -= 0.02;
+    if (reason === 'partial') secondary.current.seekable = () => ranges(12);
+    if (reason === 'large') secondary.video.currentTime = 5.5;
+    if (reason === 'rate') secondary.video.playbackRate = 1.5;
+    if (reason === 'explicit') act(() => {
+      window.dispatchEvent(new CustomEvent('video-seek-start', { detail: { time: committed - offset } }));
+    });
+    player.rerender({ target: committed });
+    expect(secondary.writes).toEqual([committed]);
+    expect(buffering()).toBe(true);
+    expect(clock.result.current.confirmPlaybackHold()).toBe(true);
+  },
+);

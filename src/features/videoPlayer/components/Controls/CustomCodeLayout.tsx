@@ -136,7 +136,9 @@ export const CustomCodeLayout = ({
             }
             hint={
               native
-                ? scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
+                ? scripted.waiting.has(button.id)
+                  ? describeScriptBlock(scripted, button.id)
+                  : scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
                 : blocked
                   ? describeScriptBlock(scripted, button.id)
                   : preview !== undefined

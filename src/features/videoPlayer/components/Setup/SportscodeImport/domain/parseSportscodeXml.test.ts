@@ -136,3 +136,41 @@ it('opens only lossless unshifted edit lists without a session alignment decisio
   expect(() => parseDirectXmlTimeline(simple.replace('</file>', '<merge/></file>')))
     .toThrow('PACKAGE_XML_BUNDLE_UNSUPPORTED');
 });
+
+describe('direct XML packages prepared for the first recording', () => {
+  const empty = fixture
+    .replace(/<SESSION_INFO>.*?<\/SESSION_INFO>/, '')
+    .replace(/<ALL_INSTANCES>[\s\S]*?<\/ALL_INSTANCES>/, '<ALL_INSTANCES/>');
+
+  it('requires declared rows and retains order and color without changing the preview warning', () => {
+    const preview = parseSportscodeXml(empty, 0);
+    expect(preview.warnings).toEqual(['XMLに場面がありません。空のタイムラインを作成します。']);
+    expect(preview.document.instances).toEqual([]);
+    expect(preview.document.rows.map(row => [row.name, row.color])).toEqual([
+      ['Falcon 守備', '#0000ff'], ['Coral 攻撃', '#ff8000'], ['空行', '#00ff00'],
+    ]);
+    expect(parseDirectXmlTimeline(empty)).toStrictEqual(preview.document);
+    expect(parseDirectXmlTimeline(empty.replace('<ALL_INSTANCES/>', '<ALL_INSTANCES> \n </ALL_INSTANCES>')))
+      .toStrictEqual(preview.document);
+  });
+
+  it.each([
+    '', 'stray<ALL_INSTANCES/>', '<ALL_INSTANCES>stray</ALL_INSTANCES>',
+    '<ALL_INSTANCES><unknown/></ALL_INSTANCES>',
+    '<ALL_INSTANCES><![CDATA[<instance/>]]></ALL_INSTANCES>',
+    '<ALL_INSTANCES><!-- <instance/> --></ALL_INSTANCES>',
+    '<ALL_INSTANCES/><ALL_INSTANCES/>', '<ALL_INSTANCES/><merge/>',
+    '<ALL_INSTANCES/><SESSION_INFO><start_time/></SESSION_INFO>',
+  ])('rejects missing, hidden or unsupported fields %s', section => {
+    expect(() => parseDirectXmlTimeline(empty.replace('<ALL_INSTANCES/>', section))).toThrow();
+  });
+
+  it.each([
+    '', '<ROWS/>', '<ROWS><row><code> </code></row></ROWS>',
+    '<ROWS><row><code>A</code><R>1</R></row></ROWS>',
+    '<ROWS><row><code>A</code><unknown/></row></ROWS>',
+    '<ROWS><row><code>A</code></row><row><code>A</code></row></ROWS>',
+  ])('does not open an empty list with invalid row definitions %s', rows => {
+    expect(() => parseDirectXmlTimeline(empty.replace(/<ROWS>[\s\S]*?<\/ROWS>/, rows))).toThrow();
+  });
+});

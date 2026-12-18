@@ -126,11 +126,18 @@ const quitFixture = async () => {
   }
 };
 try {
-  if (process.argv.includes('--direct-xml')) {
+  // Both ordinary installed runs and the Mac --direct-xml invocation exercise
+  // this path once, before the separate explicit conversion workflow.
+  {
     const { verifyNativeWorkingPackage } = await import('./e2e-native-working-package.mjs');
     const directXml = path.join(root, 'no-session.xml');
     await fs.writeFile(directXml, baseXml.replace(/<SESSION_INFO>.*?<\/SESSION_INFO>/, ''));
     await verifyNativeWorkingPackage({ root, movie: videoPath, xml: directXml });
+    const rowXml = path.join(root, 'rows-only.xml');
+    await fs.writeFile(rowXml, (await fs.readFile(directXml, 'utf8')).replace(
+      /<ALL_INSTANCES>[\s\S]*?<\/ALL_INSTANCES>/, '<ALL_INSTANCES/>',
+    ));
+    await verifyNativeWorkingPackage({ root, movie: videoPath, xml: rowXml, rowsOnly: true });
   }
   app = await electron.launch({
     ...getElectronLaunchOptions(path.join(root, 'profile')),

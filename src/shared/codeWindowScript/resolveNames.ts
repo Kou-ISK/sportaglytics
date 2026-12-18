@@ -38,9 +38,12 @@ export const resolveCodeWindowNames = (
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
   const programs = buttons.map(
-    ({ scriptSource, skipEvaluation, stateLabel }) =>
+    ({ scriptSource, skipEvaluation, stateLabel, native }) =>
       !skipEvaluation && scriptSource?.trim()
-        ? compileCodeWindowTextProgram(scriptSource, stateLabel)
+        ? compileCodeWindowTextProgram(
+            scriptSource,
+            stateLabel && native ? 'native' : stateLabel,
+          )
         : undefined,
   );
   const snapshot = buttons.map(

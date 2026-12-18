@@ -152,7 +152,7 @@ export async function verifyCaptureNativeWindow({
     assert.ok(start > frozen + 5);
     await button('c').click();
     await until(() => toggle.isDisabled(), 'clock locked while tagging');
-    if (stateText) await applyStateLabels(controls, desktop, until);
+    if (stateText) await applyStateLabels(controls, desktop, until, true);
     await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press('Shift+C');
     const confirmation = await capture();

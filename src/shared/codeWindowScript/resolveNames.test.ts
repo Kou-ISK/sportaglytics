@@ -115,3 +115,45 @@ describe('editable Code Window name-only evaluation', () => {
     }
   });
 });
+
+describe('bounded native label IF', () => {
+  function resolve(scriptSource: string, native = true) {
+    return resolveCodeWindowNames([
+      { id: 'one', native, scriptIdentifier: 'A', recording: true, name: 'One' },
+      { id: 'two', native, scriptIdentifier: 'B', recording: false, name: 'Two' },
+      { id: 'unstable', native, scriptIdentifier: 'C', name: 'Anchor', scriptSource: 'RENAME "Other"' },
+      { id: 'label', native, name: 'Label', stateLabel: true, scriptSource },
+    ]).get('label');
+  }
+
+  it('combines explicit states and keeps quoted punctuation and empty initialization distinct', () => {
+    expect(resolve(`$v = ""
+IF (BUTTON #'A' state = 1 AND BUTTON #"B" state = 0, $v = "ON, OFF")
+RENAME $v
+IF (BUTTON #'B' STATE = 1 OR BUTTON #'A' STATE = 0, RENAME GROUP "Wrong", RENAME GROUP 'First, second')`))
+      .toEqual({ status: 'resolved', effects: { stateDependent: true, rename: 'ON, OFF', renameGroup: 'First, second' } });
+    expect(resolve(`IF (BUTTON #'B' STATE = 0, RENAME "Available")`, false))
+      .toMatchObject({ status: 'blocked' });
+    expect(resolve(`IF (BUTTON #'A' STATE = 1, RENAME "Legacy")`, false))
+      .toMatchObject({ status: 'resolved', effects: { rename: 'Legacy' } });
+  });
+
+  it.each([
+    'BUTTON #"A" STATE = 1 OR BUTTON #"missing" STATE = 0, RENAME "Yes"',
+    'BUTTON #"B" STATE = 1 AND BUTTON #"missing" STATE = 0, RENAME "Yes", RENAME "No"',
+    'BUTTON #"A" STATE = 1 AND BUTTON #"B" STATE = 0 OR BUTTON #"A" STATE = 1, RENAME "X"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME GROUP "No"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME #"C"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME #"missing"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME $missing',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME " "',
+    'BUTTON #"A" STATE = 0, RENAME "", RENAME "No"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", SHOW "No"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", UNKNOWN "No"',
+    'BUTTON #"A" STATE = 1, RENAME "Yes", RENAME "No", RENAME "Other"',
+    'BUTTON #"B" STATE = 2, RENAME "Yes"',
+    'NOT BUTTON #"B" STATE = 1, RENAME "Yes"',
+  ])('rejects the complete program even for unreachable unsupported input %s', body => {
+    expect(resolve('IF (' + body + ')')).toMatchObject({ status: 'blocked' });
+  });
+});
