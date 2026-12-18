@@ -266,7 +266,9 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - 作業先は端末のプロファイル内で、映像のコピー分の空き容量が必要です。原本への書き戻しはありません。元の場所・XML の内容・映像の識別情報が変わると別作業になり、前の編集を自動継承しません。Finder 既定や登録に変更はありません。
 - Mac PR の `node scripts/e2e-sportscode-import.mjs --direct-xml` では合成原本でファイルメニュー、再生、ノート編集、重複オープン時の同一窓への復帰、再起動後のパッケージ選択とドロップ、ID・時刻・ラベル・原本バイトを照合します。続いて従来の明示的な取込を別に検査します。実ファイルや Hudl 実機との同等性は未確認です。
 
-### 記録中のコード ID に応じたラベル名・グループ（統合検証待ち）
+### 記録中のコード ID に応じたラベル名・グループ
+
+[#575 の Mac 統合検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/50213983133/job/154890233509) で、合成ファイルを使った録画済み映像、追いかけ再生、Capture、コールド再開の各操作に合格した。
 
 [Dynamic Button Name](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting)、[State](https://support.hudl.com/s/article/state?language=en_US)、[Rename Label Group](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) の条件例を対象にする。[2016 年の Passing Matrix](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) は条件付き改名の旧用例。リンク種別や実行順の根拠には使わない。
 

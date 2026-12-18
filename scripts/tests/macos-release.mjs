@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { scrumCheckpoint, scrumFailure } from '../macos/scrum-report-checkpoint.mjs';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -822,13 +823,29 @@ test('real signed DMG CLI opts in to public phases while rejecting an invalid ru
   }
 });
 
+test('Scrum diagnostics accept only a registered helper stage and bounded helper frame', () => {
+  const file = new URL('../e2e-scrum-rate-report.mjs', import.meta.url);
+  for (const location of [file.href, fileURLToPath(file)]) {
+    const error = { stack: `private message\n    at choose (${location}:31:9)\n    at caller (private:78:2)` };
+    assert.equal(scrumFailure('row-one', error), 'FAIL scrum-row-one line=31');
+    assert.equal(scrumFailure('private', error), null);
+  }
+  for (const stack of ['private', '    at caller (private:78:2)', `    at choose (${file.href}:12345:2)`]) {
+    assert.equal(scrumFailure('save', { stack }), 'FAIL scrum-save line=unknown');
+  }
+  assert.equal(scrumCheckpoint('FAIL scrum-save line=unknown'), 'scrum-save line=unknown');
+  for (const detail of ['private line=9', 'save line=0', 'save line=12345', 'save line=8 private']) {
+    assert.equal(scrumCheckpoint('FAIL scrum-' + detail), null);
+  }
+});
+
 test('source and signed suites publish only their own registered scenario results and preserves child failures', {
   skip: process.platform === 'win32' && 'The signing workflow uses a macOS file descriptor',
 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -836,6 +853,10 @@ test('source and signed suites publish only their own registered scenario result
       "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      ...(script === 'ux-review' ? [
+        "if (!process.argv.includes('--report-scrum-phases')) process.exit(2);",
+        "writeSync(3, '\\nFAIL scrum-saved-clips line=128\\nFAIL scrum-private line=43\\nFAIL scrum-save line=7-private\\nFAIL scrum-save line=12345\\n');",
+      ] : []),
       ...(script === 'capture-gaps' ? [
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART gap-natural open\\nSTART gap-short-audio bounds\\nSTART gap-drift private\\nSTART gap-private play\\n');",
@@ -870,6 +891,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(failure && name === 'ux-review' ? [`LAST ${label} scrum-saved-clips line=128`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
@@ -1258,6 +1280,91 @@ test('fragment evidence brackets wait creation and keeps the delayed read withou
   assert.deepEqual(pass.frames.map(f => f.at), [14, 15, 16, 17]);
   assert.equal(pass.reads.length, 2);
   assert.deepEqual(fragmentEvidence({ ...observed, frames: [] }).frames, []);
+});
+
+test('explicit clock release needs no toggle or exactly one unpressed toggle', async () => {
+  const { captureClockReleased } = await import('../e2e-capture-native-window.mjs');
+  const toggle = value => ({ getAttribute: name => name === 'aria-pressed' ? value : null });
+  assert.equal(captureClockReleased([]), true);
+  assert.equal(captureClockReleased([toggle('false')]), true);
+  for (const value of ['true', null, '', 'mixed', 'False']) {
+    assert.equal(captureClockReleased([toggle(value)]), false);
+  }
+  assert.equal(captureClockReleased([toggle('false'), toggle('false')]), false);
+  assert.equal(captureClockReleased([toggle('false'), toggle('true')]), false);
+});
+
+test('passive capture return distinguishes a native show event from the method returning', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { showCaptureWindow } = await import('../macos/capture-fragment-trace.mjs');
+  const window = new EventEmitter();
+  let calls = 0;
+  window.webContents = { getURL: () => 'private' };
+  window.showInactive = () => { calls++; };
+  window.isVisible = () => false;
+  const app = { BrowserWindow: { getAllWindows: () => [window] } };
+  const request = { url: 'private', origin: performance.timeOrigin };
+  showCaptureWindow(app, request);
+  const absent = globalThis.takeCaptureReturn();
+  assert.equal(absent.visible, false);
+  assert.equal(absent.shown, undefined);
+  assert.equal(window.listenerCount('show'), 0);
+  showCaptureWindow(app, request);
+  window.emit('show');
+  const observed = globalThis.takeCaptureReturn();
+  assert.equal(calls, 2);
+  assert.ok(observed.call <= observed.returned && observed.returned <= observed.shown);
+  assert.equal(globalThis.takeCaptureReturn, undefined);
+  assert.equal(window.listenerCount('show'), 0);
+});
+
+test('show and wait evidence is bounded, relative to the request and contains no raw content', async () => {
+  const { captureReturnEvidence } = await import('../macos/capture-fragment-trace.mjs');
+  const playback = {
+    operations: [{ step: 'stop', at: 44843.1 }, { step: 'show', at: 45949.1 }],
+    observedUntil: 46120, visibilityAtEnd: 'visible',
+    transitions: [
+      { event: 'visibilitychange', eventMs: 21000, handledMs: 21003, visibility: 'hidden' },
+      { event: 'playing', eventMs: 23000 },
+      { event: 'playing', eventMs: 45981.4 },
+      { event: 'visibilitychange', eventMs: 45972, handledMs: 46110, visibility: 'visible' },
+    ],
+  };
+  const native = { call: 45956, returned: 45976, shown: 45968, visible: true, url: 'private' };
+  const fragments = {
+    taskObserver: true,
+    tasks: [{ at: 45000, duration: 980, attribution: 'private' }, { at: 2000, duration: 53 }],
+    mse: [{ phase: 'append', at: 45976.5, handledMs: 45977, url: 'private' },
+      { phase: 'updateend', at: 45982, handledMs: 46111 }],
+  };
+  const pass = captureReturnEvidence(playback, fragments, native);
+  assert.deepEqual(pass, {
+    stop: -1106, nativeCall: 6.9, nativeReturn: 26.9, nativeShow: 18.9, visibleOnReturn: 1,
+    visibility: [{ at: -24949.1, handled: -24946.1, visible: 0 }, { at: 22.9, handled: 160.9, visible: 1 }],
+    end: 170.9, visibleAtEnd: 1, wait: null, handled: null, playing: null,
+    taskObserver: 1,
+    nearShow: { tasks: [{ at: -949.1, duration: 980 }],
+      appends: [{ at: 27.4, handled: 27.9 }], updates: [{ at: 32.9, handled: 161.9 }] },
+    nearWait: null,
+  });
+  const incident = captureReturnEvidence(playback, fragments, native,
+    { eventMs: 45979, handledMs: 46112, error: 'private' });
+  assert.deepEqual(incident, { ...pass, wait: 29.9, handled: 162.9, playing: 32.3, nearWait: pass.nearShow });
+  const repeat = entry => Array(64).fill(entry);
+  const limited = captureReturnEvidence({
+    ...playback, visibilityAtEnd: 'private',
+    transitions: repeat({ event: 'visibilitychange', visibility: 'private', eventMs: 'private', handledMs: Infinity }),
+  }, { tasks: repeat({ at: 45979, duration: 50 }), mse: repeat(fragments.mse[0]) },
+  { visible: 'private', returned: 1e12, shown: '45972' }, { eventMs: 2000 });
+  assert.equal(limited.visibility.length, 4);
+  assert.equal(limited.nativeReturn, null);
+  assert.equal(limited.nativeShow, null);
+  assert.equal(limited.visibleOnReturn, null);
+  assert.equal(limited.nearShow.tasks.length, 4);
+  assert.equal(limited.nearShow.appends.length, 2);
+  assert.deepEqual(limited.nearWait.tasks, []);
+  assert.equal(JSON.stringify(limited).includes('private'), false);
+  assert.equal(captureReturnEvidence({ operations: [] }, fragments, native), null);
 });
 
 test('capture boundary diagnostics distinguish packet ends, stream ends and underflow', async () => {

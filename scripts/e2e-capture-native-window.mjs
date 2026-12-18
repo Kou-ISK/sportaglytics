@@ -180,6 +180,14 @@ export async function verifyCaptureNativeWindow({
 }
 
 
+// useCaptureCodingClock retains the interrupted session until explicit
+// release. Clearing the selection can remove the toggle with the session ID,
+// or leave a valid clock unpressed. Read one DOM snapshot for both outcomes.
+export function captureClockReleased(nodes) {
+  return nodes.length === 0 ||
+    (nodes.length === 1 && nodes[0].getAttribute('aria-pressed') === 'false');
+}
+
 // The fixture loses an input while rewound. Never silently interpret the
 // user's next key on another clock, even if remaining inputs keep recording.
 export async function verifyInterruptedClock(desktop, pkg) {
@@ -192,7 +200,6 @@ export async function verifyInterruptedClock(desktop, pkg) {
   await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('c');
   await toggle.click({ timeout: 3000 });
-  await until(async () => !(await toggle.count()) ||
-    (await toggle.getAttribute('aria-pressed')) === 'false', 'Capture explicitly released');
+  await until(() => toggle.evaluateAll(captureClockReleased), 'Capture explicitly released');
   assert.deepEqual(await fs.readFile(file), before);
 }

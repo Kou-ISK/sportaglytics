@@ -1,4 +1,5 @@
 import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
+import { scrumCheckpoint } from './macos/scrum-report-checkpoint.mjs';
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { scenarios } from './e2e-scenarios.mjs';
@@ -36,6 +37,8 @@ for (const scenario of scenarios) {
   mark('START', scenario);
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
+  const observeScrum = reportPhases && scenario === 'ux-review';
+  if (observeScrum) args.push('--report-scrum-phases');
   const observeClose = reportPhases && scenario === 'timeline-close';
   if (observeClose) args.push('--report-close-phases');
   const observeGaps = reportPhases && scenario === 'capture-gaps';
@@ -52,7 +55,7 @@ for (const scenario of scenarios) {
     [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
     {
       stdio: reportPhases
-        ? ['inherit', 'inherit', 'inherit', observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+        ? ['inherit', 'inherit', 'inherit', observeScrum || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
         : 'inherit',
       env: process.env,
     },
@@ -61,6 +64,8 @@ for (const scenario of scenarios) {
     const line = String(result.output?.[4] ?? '');
     if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
       writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
+    const scrum = observeScrum && scrumCheckpoint(result.output?.[3]);
+    if (scrum) writeSync(3, `LAST ${phaseLabel} ${scrum}\n`);
     if (observeClose) {
       const stages = String(result.output?.[3] ?? '').split(/\r?\n/).filter(line =>
         /^(START|TIMEOUT) close-(fixtures|launch|open|request|quit|reopen|queued|failure|multi|playlist|playlist-loaded|failure-cleanup)$/.test(line));

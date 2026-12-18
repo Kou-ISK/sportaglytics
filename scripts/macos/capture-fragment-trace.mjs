@@ -26,12 +26,13 @@ export function traceCaptureFragments(delayOne) {
   const frames = [];
   const tasks = [];
   let observer;
+  const rememberTasks = (entries) => {
+    for (const entry of entries) {
+      if (tasks.length < 512) tasks.push({ at: entry.startTime, duration: entry.duration });
+    }
+  };
   if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
-    observer = new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) {
-        if (tasks.length < 512) tasks.push({ at: entry.startTime, duration: entry.duration });
-      }
-    });
+    observer = new PerformanceObserver(list => rememberTasks(list.getEntries()));
     observer.observe({ type: 'longtask' });
   }
   const now = () => performance.now();
@@ -119,8 +120,10 @@ export function traceCaptureFragments(delayOne) {
     delete buffer.appendBuffer;
     video.cancelVideoFrameCallback(callback);
     delete globalThis.finishCaptureFragments;
+    // Include entries already queued when the normal observation ends.
+    if (observer) rememberTasks(observer.takeRecords());
     observer?.disconnect();
-    return { reads, mse, frames, tasks };
+    return { reads, mse, frames, tasks, taskObserver: Boolean(observer) };
   };
 }
 
@@ -150,5 +153,78 @@ export function fragmentEvidence({ reads, mse, frames }, wait) {
     })),
     framesObserved: frames.length,
     frames: around(frames, 2).map(f => pick(f, ['at', 'callbackMs', 'media', 'count'])),
+  };
+}
+
+// Serialized into Electron main. A native 'show' notification, showInactive()
+// returning and a renderer repaint are distinct. Convert timestamps via the
+// two time origins for approximate correlation, never for pass/fail decisions.
+export function showCaptureWindow({ BrowserWindow }, { url, origin }) {
+  const target = BrowserWindow.getAllWindows().find(w => w.webContents.getURL() === url);
+  if (!target) return;
+  if (!Number.isFinite(origin)) {
+    target.showInactive();
+    return;
+  }
+  const offset = performance.timeOrigin - origin;
+  const now = () => offset + performance.now();
+  const times = {};
+  const shown = () => { times.shown = now(); };
+  target.once('show', shown);
+  globalThis.takeCaptureReturn = () => {
+    delete globalThis.takeCaptureReturn;
+    target.removeListener('show', shown);
+    return times;
+  };
+  times.call = now();
+  target.showInactive();
+  times.returned = now();
+  times.visible = target.isVisible();
+}
+
+// All timestamps below are relative to the renderer request, including when
+// waiting predates it. Never forward URLs, long-task attribution or event text.
+export function captureReturnEvidence(playback, fragments, native, wait) {
+  const request = playback.operations.find(e => e.step === 'show')?.at;
+  if (!Number.isFinite(request)) return null;
+  const bounded = n => Number.isFinite(n) && Math.abs(n) <= 60000
+    ? Math.round(n * 10) / 10 : null;
+  const relative = time => Number.isFinite(time) ? bounded(time - request) : null;
+  const visible = state => state === 'visible' ? 1 : state === 'hidden' ? 0 : null;
+  const playing = wait && playback.transitions.find(e =>
+    e.event === 'playing' && Number.isFinite(e.eventMs) && e.eventMs >= wait.eventMs);
+  const near = at => {
+    // Keep tasks spanning the marker even if their start precedes the window.
+    const tasks = fragments.tasks.filter(t =>
+      Number.isFinite(t.at) && Number.isFinite(t.duration) && t.duration >= 0 &&
+      t.at <= at + 500 && t.at + t.duration >= at - 500);
+    const distance = t => Math.max(0, at - t.at - t.duration, t.at - at);
+    const mse = phase => fragments.mse.filter(e =>
+      e.phase === phase && Number.isFinite(e.at) && Math.abs(e.at - at) <= 500)
+      .sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at)).slice(0, 2)
+      .map(e => ({ at: relative(e.at), handled: relative(e.handledMs) }));
+    return {
+      tasks: tasks.sort((a, b) => distance(a) - distance(b)).slice(0, 4)
+        .map(t => ({ at: relative(t.at), duration: bounded(t.duration) })),
+      appends: mse('append'),
+      updates: mse('updateend'),
+    };
+  };
+  return {
+    stop: relative(playback.operations.find(e => e.step === 'stop')?.at),
+    nativeCall: relative(native?.call),
+    nativeReturn: relative(native?.returned),
+    nativeShow: relative(native?.shown),
+    visibleOnReturn: typeof native?.visible === 'boolean' ? Number(native.visible) : null,
+    visibility: playback.transitions.filter(e => e.event === 'visibilitychange').slice(-4)
+      .map(e => ({ at: relative(e.eventMs), handled: relative(e.handledMs), visible: visible(e.visibility) })),
+    end: relative(playback.observedUntil),
+    visibleAtEnd: visible(playback.visibilityAtEnd),
+    wait: relative(wait?.eventMs),
+    handled: relative(wait?.handledMs),
+    playing: relative(playing?.eventMs),
+    taskObserver: typeof fragments.taskObserver === 'boolean' ? Number(fragments.taskObserver) : null,
+    nearShow: near(request),
+    nearWait: Number.isFinite(wait?.eventMs) ? near(wait.eventMs) : null,
   };
 }
