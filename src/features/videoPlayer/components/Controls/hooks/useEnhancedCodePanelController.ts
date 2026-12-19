@@ -88,6 +88,7 @@ export const useEnhancedCodePanelController = ({
   onHotkeyKeyUp,
   onActiveLayoutChange,
   onRecordingLayoutChange,
+  labelNavigation, onLabelStep,
 }: EnhancedCodePanelProps): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
@@ -248,14 +249,16 @@ export const useEnhancedCodePanelController = ({
   const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
     settings.codingPanel,
   );
-  const [documentMode, setDocumentMode] = useState<{scope:string; mode:'code'|'label'|'edit'|'report'}>();
+  const [documentMode, setDocumentMode] = useState<{labelSession?: string; scope:string; mode:'code'|'label'|'edit'|'report'}>();
   const keyboardMode = documentMode && documentMode.scope === canvasScope ? documentMode.mode :
     customLayout?.report ? 'report' : customLayout?.nativeDraft ? 'edit' : activeMode;
+  const labelSession = documentEditable && !isRecording && keyboardMode === 'label' &&
+    documentMode?.scope === canvasScope ? documentMode?.labelSession : undefined;
   useLayoutEffect(() => {
     const buttons = documentEditable && (keyboardMode === 'code' || keyboardMode === 'label') ?
       (customLayout?.buttons ?? []).filter(b => !scripted.unavailable.has(b.id)) : [];
-    onRecordingLayoutChange?.({scope:canvasScope, buttons, labelMode: keyboardMode === 'label'});
-  }, [canvasScope, customLayout, documentEditable, keyboardMode, onRecordingLayoutChange, scripted]);
+    onRecordingLayoutChange?.({labelSession, scope:canvasScope, buttons, labelMode: keyboardMode === 'label'});
+  }, [canvasScope, customLayout, documentEditable, keyboardMode, labelSession, onRecordingLayoutChange, scripted]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const setWarning = useCallback((message: string | null): void => {
     setStatusMessage(message);
@@ -474,6 +477,7 @@ export const useEnhancedCodePanelController = ({
 
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
+      labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
@@ -498,6 +502,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowDocumentId: canvasScope,
     }),
     [
+      labelNavigation, labelSession,
       activeCodeBatch,
       sessionId,
       enabled,
@@ -558,6 +563,14 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (command.type === 'end-label-navigation') {
+        setDocumentMode(previous => previous && { ...previous, labelSession: undefined });
+        return;
+      }
+      if (command.type === 'label-step') {
+        if (labelSession) onLabelStep?.(command);
+        return;
+      }
       if (command.type === 'finish-active-codes') {
         if (!activeCodeBatch || command.batch !== activeCodeBatch ||
             command.documentId !== canvasScope ||
@@ -590,7 +603,8 @@ export const useEnhancedCodePanelController = ({
           Object.keys(activeRecordingsRef.current).length) return;
       if (command.type === 'document-mode') {
         if (command.documentId !== canvasScope) return;
-        setDocumentMode({scope:command.documentId, mode:command.mode});
+        setDocumentMode({ scope: command.documentId, mode: command.mode,
+          labelSession: command.mode === 'label' ? crypto.randomUUID() : undefined });
         if (command.mode === 'code' || command.mode === 'label') setActiveMode(command.mode);
         return;
       }
@@ -661,6 +675,7 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
+      labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,

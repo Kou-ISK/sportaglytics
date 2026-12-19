@@ -1,3 +1,4 @@
+import type { LabelRows } from '../../../../types/ipc/labelNavigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../../types/ipc/timelineWindow';
 import { createTimelineSyncAdmission } from '../../../../shared/timelineSyncAdmission';
@@ -15,7 +16,7 @@ interface PendingSelection {
 }
 interface TimelineWindowSnapshot {
   snapshot: TimelineWindowSyncPayload | null;
-  select: (ids: string[]) => void;
+  select: (ids: string[], labelRows?: LabelRows) => void;
   previewTime: (time: number) => void;
 }
 
@@ -64,7 +65,7 @@ export const useTimelineWindowSnapshot = (): TimelineWindowSnapshot => {
   }, [clearPending]);
   const documentId = snapshot?.documentId;
   const select = useCallback(
-    (ids: string[]): void => {
+    (ids: string[], labelRows?: LabelRows): void => {
       if (!documentId || canonical.current?.documentId !== documentId) return;
       clearPending();
       const intent = { documentId, requestId: crypto.randomUUID(), ids };
@@ -82,7 +83,7 @@ export const useTimelineWindowSnapshot = (): TimelineWindowSnapshot => {
         sendTimelineWindowCommand({ type: 'request-sync' });
       }, CONFIRMATION_TIMEOUT_MS);
       try {
-        sendTimelineWindowCommand({ type: 'selection-change', ...intent });
+        sendTimelineWindowCommand({ type: 'selection-change', ...intent, ...(labelRows && { labelRows }) });
       } catch (error) {
         clearPending();
         setSnapshot(canonical.current);
