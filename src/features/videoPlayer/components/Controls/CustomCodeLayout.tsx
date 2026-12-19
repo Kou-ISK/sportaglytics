@@ -109,16 +109,17 @@ export const CustomCodeLayout = ({
         const blocked = !native && scripted.unavailable.has(button.id);
         const preview = scripted.output.get(button.id);
         const script = scripted.statuses.get(button.id);
+        const visual =
+          script?.status === 'resolved' &&
+          ((!blocked && button.type === 'label') || scripted.waiting.has(button.id))
+            ? script.effects
+            : undefined;
         return (
           <CodeWindowButtonSurface
             key={button.id}
             button={original.type === 'native' ? original : button}
-            scriptOpacity={
-              script?.status === 'resolved' &&
-              ((!blocked && button.type === 'label') || scripted.waiting.has(button.id))
-                ? script.effects.opacity
-                : undefined
-            }
+            scriptOpacity={visual?.opacity}
+            scriptFill={visual?.color}
             scriptOutput={
               !native &&
               !blocked &&

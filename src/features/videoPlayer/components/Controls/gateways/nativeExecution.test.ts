@@ -326,7 +326,10 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
       expect(projection.statuses.get(label)).toMatchObject({
         status: 'resolved',
-        effects: { opacity: ids.length ? 1 : 0.15, rename: ids.length ? 'SHOT' : '' },
+        effects: {
+          opacity: ids.length ? 1 : 0.15, rename: ids.length ? 'SHOT' : '',
+          color: ids.length ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)',
+        },
       });
       const pass = find('g');
       expect(projection.statuses.get(pass.id)).toEqual({
@@ -455,7 +458,7 @@ it('projects both archived SHOT references and rejects invalid dependencies even
     const result = resolveScriptedLayout(layout, true, ids);
     expect(result.unavailable.has(shot.id)).toBe(false);
     expect(result.statuses.get(shot.id)).toMatchObject({
-      status: 'resolved', effects: { opacity: 1, rename: 'SHOT', show: 'SHOT' },
+      status: 'resolved', effects: { opacity: 1, color: 'rgb(255, 0, 0)', rename: 'SHOT', show: 'SHOT' },
     });
   }
   for (const patch of [

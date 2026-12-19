@@ -168,6 +168,45 @@ describe('one native opacity guard preceding label text', () => {
       : parsed;
   };
 
+  const color = 'if (button #"x" state = 0, BUTTON COLOR (0, 50, 100), button color(100,0,0))';
+
+  it('accepts percentage RGB literals only for native labels, without granting recording', () => {
+    const literal = 'BUTTON COLOR (100, 50, 1)';
+    expect(evaluate(literal, true, true)).toEqual({ ok: true, value: { color: 'rgb(255, 128, 3)' } });
+    for (const source of [literal, color]) {
+      expect(compileCodeWindowTextProgram(source).ok).toBe(false);
+      expect(compileCodeWindowTextProgram(source, true).ok).toBe(false);
+    }
+    expect(evaluate(color, false, true)).toEqual({ ok: true, value: { color: 'rgb(0, 128, 255)' } });
+    for (const script of [[color, opacity, text], [opacity, color, text]]) {
+      const program = script.join('\n');
+      expect(evaluate(program, true, false)).toMatchObject({
+        ok: true, value: { color: 'rgb(255, 0, 0)', opacity: 1, rename: 'A' },
+      });
+      expect(evaluate(program, false, false)).toMatchObject({
+        ok: true, value: { color: 'rgb(0, 128, 255)', opacity: 0.15, rename: '', inactiveState: { writesValue: true } },
+      });
+      expect(evaluate(program, true, true).ok).toBe(false);
+    }
+  });
+
+  it('rejects the entire program for missing IDs, malformed or ambiguous colors, even in the unused arm', () => {
+    for (const replacement of ['101', '-1', '1.5', '100%', '0,1', '"1"', 'url()', '$x', '']) {
+      expect(evaluate(color.replace('100,0,0', replacement + ',0,0') + '\n' + text, false, true).ok).toBe(false);
+    }
+    for (const script of [
+      color.replace('"x"', '"missing"'),
+      color.replace(', button color(100,0,0)', ''),
+      color.replace('button color(100,0,0)', 'RENAME "bad"'),
+      color.replace('state = 0', 'state = 0 OR button #"x" state = 1'),
+      color + ', BUTTON COLOR (1,1,1)',
+      color + '\n' + color,
+      'BUTTON COLOR (0,0,0)\n' + text,
+      text + '\n' + color,
+      color + '\nUNSUPPORTED',
+    ]) expect(evaluate(script, false, true).ok).toBe(false);
+  });
+
   it('keeps visual matches independent from naming and discards conflicting effects', () => {
     const mixed = opacity + '\n' + text;
     expect(evaluate(mixed, false, false)).toMatchObject({

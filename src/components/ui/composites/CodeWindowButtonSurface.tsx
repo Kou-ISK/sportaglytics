@@ -16,6 +16,7 @@ interface CodeWindowButtonSurfaceProps {
   hint?: string;
   scriptOutput?: string;
   scriptOpacity?: number;
+  scriptFill?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -35,6 +36,7 @@ export const CodeWindowButtonSurface = ({
   hint,
   scriptOutput,
   scriptOpacity,
+  scriptFill,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -55,7 +57,7 @@ export const CodeWindowButtonSurface = ({
   const marker =
     native?.showIdentifiers &&
     (role === 'code' ? 'diamond' : role === 'label' ? 'circle' : undefined);
-  const fill = nativeCodeWindowColor(native?.fill);
+  const fill = scriptFill ?? nativeCodeWindowColor(native?.fill);
   const nativeImage = native?.image;
   const image = React.useMemo(
     () =>
@@ -141,7 +143,7 @@ export const CodeWindowButtonSurface = ({
         border: `${native?.borderWidth ?? 1}px solid ${nativeCodeWindowColor(native?.border) ?? buttonColor}`,
         borderRadius: `${button.borderRadius ?? 4}px`,
         cursor,
-        transition: isDragging
+        transition: isDragging || scriptFill
           ? 'none'
           : 'background-color 0.15s, box-shadow 0.15s, transform 0.15s',
         ...(overflowingNativeTitle
@@ -160,7 +162,7 @@ export const CodeWindowButtonSurface = ({
         outline: isSelectedForEditing ? '1px solid #fff' : undefined,
         outlineOffset: -2,
         '&:hover': {
-          backgroundColor: native
+          backgroundColor: native || scriptFill
             ? fill
             : isActive
               ? buttonColor

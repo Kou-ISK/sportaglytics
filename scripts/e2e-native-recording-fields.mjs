@@ -84,6 +84,13 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
   const copy = join(root, 'State copy.stcw');
   const page = reopenCopy ? await openFile(copy, copy) : await openFile(source, working);
   const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
+  const fields = (layout) => layout.buttons.map(({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }) =>
+    ({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }));
+  if (reopenCopy) {
+    const saved = JSON.parse(await fs.readFile(copy, 'utf8'));
+    assert.deepEqual(fields(saved.layout), fields(layout));
+    assert.deepEqual(saved.layout.nativeDraft.links, layout.nativeDraft.links);
+  }
   const button = (keys) => {
     const entry = layout.buttons.find(
       (b) => b.nativeOrigin?.shortcut?.keys === keys,
@@ -104,8 +111,6 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       await until(() => fs.access(copy).then(() => true, () => false), 'state script Save As');
       const saved = JSON.parse(await fs.readFile(copy, 'utf8'));
       // A projection is never an authored title, a changed script or a new key.
-      const fields = (layout) => layout.buttons.map(({ name, scriptIdentifier, scriptSource, nativeOrigin }) =>
-        ({ name, scriptIdentifier, scriptSource, nativeOrigin }));
       assert.deepEqual(fields(saved.layout), fields(layout));
       assert.deepEqual(saved.layout.nativeDraft.links, layout.nativeDraft.links);
     },
@@ -117,9 +122,10 @@ export async function checkStateOpacity({ button }, until, active) {
   // One saved control combines visual state and its guarded label name.
   // Read both in one DOM snapshot, including the dormant inert projection.
   await until(() => button('C').evaluate((node, active) =>
+    getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)') &&
     getComputedStyle(node).opacity === (active ? '1' : '0.15') &&
     node.querySelector('[data-code-window-title]')?.textContent === (active ? 'SHOT' : ''),
-  active), 'native SHOT conditional opacity and title');
+  active), 'native SHOT conditional color, opacity and title');
   const label = button('g');
   const expected = active ? '1' : '0.4';
   await until(async () =>

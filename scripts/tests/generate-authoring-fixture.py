@@ -195,6 +195,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               m_scriptData=add({**code, "script_code": add(
                                   "IF (button #'visitor' state = 1 or button #\"interval\" state = 1, "
                                   "button opacity 100, button opacity 15)\n"
+                                  "IF (button #'visitor' state = 1 or button #\"interval\" state = 1, "
+                                  "BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))\n"
                                   '$a = ""\n'
                                   "If (button #'visitor' state = 1 or button #\"interval\" state = 1, $a = \"SHOT\")\n"
                                   'RENAME $a\nSHOW $a'
