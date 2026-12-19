@@ -156,6 +156,30 @@ export async function checkStateOpacity({ button }, until, active) {
   assert.equal(await label.locator('[data-code-window-title]').textContent(), 'Pass');
 }
 
+// The same archived chord labels two different rows from independent
+// STATE sources. A duplicate saved name must never count as a stopped Code.
+async function useStateReference(controls, desktop, until, expected, pointer) {
+  const { page, button } = controls;
+  const label = button('Z');
+  await until(() => label.evaluate((node, title) =>
+    node.querySelector('[data-code-window-title]')?.textContent === title &&
+    getComputedStyle(node).backgroundColor ===
+      (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'), expected),
+  'saved-name and ID state, title and color ' + expected);
+  assert.equal(await label.locator('[data-code-window-shortcut="source"]').innerText(), 'Shift+Z');
+  if (expected === 'Carry') {
+    const blocked = button('q');
+    assert.match(await blocked.getAttribute('title'), /参照先のボタン名が重複/);
+    await blocked.click();
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('q');
+  } else if (!pointer) {
+    await focusShortcutWindow(desktop, page, until);
+  }
+  if (pointer) await label.click();
+  else await page.keyboard.press('Shift+Z');
+}
+
 export async function applyStateLabels(controls, desktop, until, pointer = false) {
   const { button, page } = controls;
   await until(async () =>
@@ -182,6 +206,8 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await pairedPointer.click();
   // Reverse which of the two controls is clicked on the capture clock.
   // Both groups must survive and remain in the same order.
+  await useStateReference(controls, desktop, until, 'Jump', !pointer);
+  await focusShortcutWindow(desktop, page, until);
   if (pointer) await button('u').click();
   else await page.keyboard.press('u');
   if (pointer) await page.keyboard.press('y');
@@ -234,12 +260,15 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
   };
   const start = await act(-3, () => trigger.click());
   await check(false, true);
+  await useStateReference(controls, desktop, until, 'Carry', Boolean(capture));
   const opened = await act(-2.5, capture ? () => target.click() : key);
   await check(true, true);
   const stop = await act(-2, () => trigger.click());
   await until(async () => (await readTimeline())?.instances.length === before.length + 1,
     'only trigger saved, manual Code still active');
   await check(true, true);
+  // The manual Code is still running but neither referenced Code is on.
+  await useStateReference(controls, desktop, until, '', !capture);
   const closed = await act(-1, capture ? key : () => target.click());
   await check(false, false);
   await until(async () => (await readTimeline())?.instances.length === before.length + 2,
@@ -252,7 +281,7 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
     const clip = fresh.find(item => item.actionName === name);
     assert.ok(clip && clip.startTime >= lo && clip.startTime <= hi && clip.endTime >= endLo &&
       clip.endTime <= endHi && clip.startTime < clip.endTime, JSON.stringify({ name, lo, hi, endLo, endHi, clip }));
-    assert.deepEqual(clip.labels ?? [], []);
+    assert.deepEqual(clip.labels ?? [], name === row ? [] : [{ group: 'Entry', name: 'Carry' }]);
   }
   await controls.unchanged();
   console.log('PASS manual STATE Code', capture ? 'Capture' : 'playhead', fresh.map(c => [c.startTime, c.endTime]));
@@ -280,7 +309,7 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 7);
+    assert.equal(await waiting.locator('li').count(), 8);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
@@ -393,6 +422,7 @@ export async function verifyReactiveInterval({
     { group: 'Play', name: 'Pass' },
     { group: 'Result', name: 'From Away input Lineout!' },
     { group: 'Pointer', name: 'From Away input Lineout!' },
+    { group: 'Stage', name: 'Jump' },
     { group: 'Area', name: 'Via Away input Lineout.' },
     { group: 'Side', name: 'Via Away input Lineout.' },
     { group: 'Set Piece', name: 'SHOT' },

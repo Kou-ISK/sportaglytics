@@ -353,7 +353,7 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
         expect(waiting).toEqual([]);
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(7);
+        expect(waiting).toHaveLength(8);
         expect(waiting.map(item => item.id)).toEqual(
           expect.arrayContaining([find('u').id, find('y').id]),
         );
@@ -720,4 +720,55 @@ it('never starts a partial, timing-ambiguous or linked Code, even with a valid f
   check(b => { b.scriptSource = b.scriptSource!.replace('#"color12"', '#"missing"'); });
   check(b => { b.scriptSource = b.scriptSource!.split('\n').slice(0, -1).join('\n'); });
   check((_, l) => { l.buttons.find(b => b.scriptIdentifier === 'color11')!.scriptSource = 'SHOW "X"'; });
+});
+
+it('switches one imported label by exact Code name and ID across document saves', () => {
+  const source = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(source));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw Error('Invalid saved reference fixture');
+  for (const layout of [source, copy.layout]) {
+    const byKey = (key: string) => layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key)!;
+    const visitor = byKey('w');
+    const interval = byKey('c');
+    const label = byKey('Z');
+    const invalid = byKey('q');
+    const read = (...active: string[]) => {
+      const state = resolveScriptedLayout(layout, true, active);
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      const enabled = [...keys.groups.values()].flat();
+      expect(enabled.some(b => b.id === invalid.id)).toBe(false);
+      expect(describeScriptBlock(state, invalid.id)).toContain('ボタン名が重複');
+      return { bound: enabled.filter(b => b.id === label.id), waiting: state.waiting.has(label.id) };
+    };
+    expect(read()).toEqual({ bound: [], waiting: true });
+    expect(read(visitor.id)).toMatchObject({
+      bound: [{ type: 'label', name: 'Entry', labelValue: 'Carry' }], waiting: false,
+    });
+    expect(read(visitor.id, interval.id)).toEqual({ bound: [], waiting: true });
+    expect(read(interval.id)).toMatchObject({
+      bound: [{ type: 'label', name: 'Stage', labelValue: 'Jump' }], waiting: false,
+    });
+    expect(read()).toEqual({ bound: [], waiting: true });
+    expect(JSON.stringify(createCodeWindowFilePayload(layout))).toBe(saved);
+  }
+});
+
+it('blocks stale, linked and scripted named Codes before registration without losing the neighbor', () => {
+  const source = documentFor('state-text');
+  const check = (edit: (visitor: typeof source.buttons[number], layout: typeof source) => void) => {
+    const layout = structuredClone(source);
+    const byKey = (key: string) => layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key)!;
+    edit(byKey('w'), layout);
+    const result = resolveScriptedLayout(layout, true, [byKey('c').id]);
+    expect(result.unavailable.has(byKey('Z').id)).toBe(true);
+    expect(result.waiting.has(byKey('Z').id)).toBe(false);
+    expect(result.unavailable.has(byKey('c').id)).toBe(false);
+  };
+  check(b => { b.name = 'Changed'; });
+  check((b, l) => { l.nativeDraft!.links[0].to = b.nativeOrigin!.ref; });
+  check((b, l) => { l.buttons.find(c => c.nativeOrigin?.shortcut?.keys === 'q')!.name = b.name; });
+  check(b => { b.scriptSource = 'RENAME "Unknown state"'; });
+  check(b => { b.nativeOrigin!.role = 'unsupported'; b.nativeOrigin!.kind = 99; });
+  check(b => { b.type = 'action'; });
 });

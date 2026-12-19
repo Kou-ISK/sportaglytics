@@ -342,3 +342,70 @@ describe('native paired STATE rename and palette', () => {
     expect(compileCodeWindowTextProgram(source).ok).toBe(false);
   });
 });
+
+describe('native BUTTON STATE operands', () => {
+  const read = (source: string, buttons: ScriptButtonName[]) => {
+    const parsed = compileCodeWindowTextProgram(source, 'native');
+    return parsed.ok ? evaluateCodeWindowTextProgram(parsed.value, buttons, '', true) : parsed;
+  };
+  const byName = { name: 'Phase A', native: true, recording: true };
+  const byId = { identifier: 'Phase A', name: 'Other', native: true, recording: false };
+  const source = [
+    '$phase = button "Phase A" state',
+    "$opponent = BUTTON #'Phase A' STATE",
+    'IF ($phase = 1 AND $opponent = 0, RENAME "First", RENAME "Other")',
+    'IF (BUTTON "Phase A" STATE = 1, RENAME GROUP "On", RENAME GROUP "Off")',
+  ].join('\n');
+
+  it('distinguishes names from IDs without requiring an ID on the named Code', () => {
+    expect(read(source, [byId, byName])).toMatchObject({
+      ok: true, value: { stateDependent: true, rename: 'First', renameGroup: 'On' },
+    });
+    expect(read(source, [byName, { ...byId, recording: true }])).toMatchObject({
+      ok: true, value: { rename: 'Other', renameGroup: 'On' },
+    });
+    expect(read(source, [{ ...byName, recording: false }, byId])).toMatchObject({
+      ok: true, value: { rename: 'Other', renameGroup: 'Off' },
+    });
+    expect(read(source, [byId])).toMatchObject({ ok: false, issue: { code: 'missing-name' } });
+    expect(read(source, [byName])).toMatchObject({ ok: false, issue: { code: 'missing-id' } });
+    expect(read(source, [byName, byName, byId])).toMatchObject({
+      ok: false, issue: { code: 'ambiguous-name' },
+    });
+    expect(read(source, [byName, byId, byId])).toMatchObject({
+      ok: false, issue: { code: 'ambiguous-id' },
+    });
+  });
+
+  it('checks even short-circuited operands and never interprets unknown as stopped', () => {
+    const script = 'IF (button "Phase A" state=1 OR button "Other" state=0, RENAME "Yes")';
+    for (const other of [{ ...byId, native: false }, { ...byId, recording: undefined }]) {
+      expect(read(script, [byName, other])).toMatchObject({ ok: false, issue: { code: 'unavailable-name' } });
+    }
+    expect(read(script, [byName])).toMatchObject({ ok: false, issue: { code: 'missing-name' } });
+    expect(compileCodeWindowTextProgram(script, true).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(source, true).ok).toBe(false);
+  });
+
+  it('keeps numeric reads immutable, bounded and separate from text and host expressions', () => {
+    const declaration = '$x = button "Phase A" state\n';
+    const condition = 'IF ($x=1, RENAME "Yes")';
+    for (const script of [
+      condition, declaration + 'RENAME "Unused"',
+      declaration + declaration + condition, declaration + '$X = ""\n' + condition,
+      declaration + condition + '\nSHOW $x', declaration + condition + '\nRENAME $x',
+      declaration + 'IF ($x=2, RENAME "Bad")',
+      declaration + 'IF ($x = 1, RENAME "Hi")\nUNKNOWN "No"',
+      declaration + 'IF ($x+1=1, RENAME "Bad")',
+      declaration + 'IF ($x=1, $x="changed")\nRENAME $x',
+      '$THIS_BUTTON = BUTTON "Phase A" STATE\nIF ($THIS_BUTTON=1, RENAME "Bad")',
+      'IF (button " " state = 0, RENAME "Bad")',
+      declaration + 'IF ($x=1, RENAME "Hi")\n$late=button "Other" state',
+    ]) expect(read(script, [byName, byId]).ok, script).toBe(false);
+    const large = Array.from({ length: 33 }, (_, i) => declaration.replace('$x', '$x' + i)).join('');
+    expect(read(large, [byName])).toMatchObject({ ok: false, issue: { code: 'limit' } });
+    expect(read(declaration + condition + '\nSHOW "$x"', [byName])).toMatchObject({
+      ok: true, value: { show: '$x', rename: 'Yes' },
+    });
+  });
+});
