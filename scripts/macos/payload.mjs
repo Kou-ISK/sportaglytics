@@ -34,6 +34,7 @@ const inspectorWorkerFiles = [
   'build/electron/src/sportscodeWindow/nativeBitmap.js',
   'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
   'build/src/types/settings/nativeBitmap.js',

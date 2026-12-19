@@ -557,11 +557,45 @@ const expectedWorkerPaths = [
   'build/electron/src/sportscodeWindow/nativeBitmap.js',
   'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
   'build/src/types/settings/nativeBitmap.js',
 ];
 const workerNames = expectedWorkerPaths.map((path) => basename(path));
+
+// Matching two static lists cannot detect a new transitive require(). Launch
+// the real worker from only the configured unpacked files, outside the tree.
+test('unpacked Sportscode worker opens the shortcut archive without checkout dependencies', { timeout: 15000 }, async (t) => {
+  const { Worker } = await import('node:worker_threads');
+  const { default: ts } = await import('typescript');
+  const root = await fresh(t);
+  const { asarUnpack } = JSON.parse(await readFile('electron-builder.json', 'utf8'));
+  assert.deepEqual([...asarUnpack].sort(), expectedWorkerPaths);
+  for (const path of asarUnpack) {
+    const source = path.slice('build/'.length, -3) + '.ts';
+    const { outputText } = ts.transpileModule(await readFile(source, 'utf8'), {
+      fileName: source,
+      compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+    });
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), outputText);
+  }
+  const bytes = Buffer.from(await readFile('electron/src/testing/native-shortcuts.synthetic.b64', 'utf8'), 'base64');
+  const worker = new Worker(join(root, 'build/electron/src/sportscodeWindow/inspectionWorker.js'), {
+    workerData: { bytes, draftName: 'Bindings' },
+    resourceLimits: { maxOldGenerationSizeMb: 128 },
+  });
+  t.after(() => worker.terminate());
+  const answer = await new Promise((resolve, reject) => {
+    worker.once('error', reject);
+    worker.once('message', resolve);
+    worker.once('exit', () => reject(new Error('Native worker exited without a draft')));
+  });
+  assert.equal(answer.ok, true);
+  assert.equal(answer.result.layout.buttons.length, 3);
+  assert.equal(answer.result.layout.buttons[0].nativeOrigin.shortcut.modifierFlags, 131072);
+});
 
 async function writeWorkerModules(root) {
   for (const path of expectedWorkerPaths) {
