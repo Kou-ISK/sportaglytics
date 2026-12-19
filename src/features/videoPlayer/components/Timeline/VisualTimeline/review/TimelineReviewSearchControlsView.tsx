@@ -1,4 +1,5 @@
-import type { ReactElement } from 'react';
+import { MAX_FIND_QUERY } from '../../../../../../types/ipc/findDraft';
+import { useState, type ReactElement } from 'react';
 import {
   Box,
   Button,
@@ -42,6 +43,87 @@ type ControlsProps = Pick<
   | 'onEdit'
   | 'onAddToPlaylist'
 >;
+
+function FindInput({
+  inputRef,
+  query,
+  onQueryChange,
+  onActivate,
+  results,
+}: Pick<
+  ControlsProps,
+  'inputRef' | 'query' | 'onQueryChange' | 'onActivate' | 'results'
+>): ReactElement {
+  // Retain only committed text across Find windows. Composition can generate
+  // intermediate input events, including a Return to accept a candidate.
+  const [composition, setComposition] = useState<string | null>(null);
+  return (
+    <TextField
+      placeholder="行名・ラベル・ノート · Enterで移動"
+      size="small"
+      inputRef={inputRef}
+      value={composition ?? query}
+      onChange={(event) => {
+        if (composition !== null) setComposition(event.target.value);
+        else onQueryChange(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (
+          composition !== null ||
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229 ||
+          event.defaultPrevented
+        ) {
+          event.stopPropagation();
+          return;
+        }
+        if (event.key === 'Enter' && results[0]) {
+          event.preventDefault();
+          onActivate(results[0].id);
+        }
+      }}
+      slotProps={{
+        htmlInput: {
+          maxLength: MAX_FIND_QUERY,
+          'aria-label': '行名・ラベル・ノートを検索',
+          onCompositionStart: () => setComposition(query),
+          onCompositionEnd: (
+            event: React.CompositionEvent<HTMLInputElement>,
+          ) => {
+            setComposition(null);
+            onQueryChange(event.currentTarget.value);
+          },
+        },
+        input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <Search fontSize="small" />
+            </InputAdornment>
+          ),
+          endAdornment: query ? (
+            <InputAdornment position="end">
+              <IconButton
+                size="small"
+                aria-label="検索をクリア"
+                onClick={() => {
+                  onQueryChange('');
+                  inputRef.current?.focus();
+                }}
+              >
+                <Close fontSize="small" />
+              </IconButton>
+            </InputAdornment>
+          ) : null,
+        },
+      }}
+      sx={{
+        flex: 1,
+        minWidth: 120,
+        '@container (max-width: 480px)': { order: 5, flexBasis: '100%' },
+      }}
+    />
+  );
+}
 
 export const TimelineReviewSearchControlsView = ({
   query,
@@ -89,52 +171,15 @@ export const TimelineReviewSearchControlsView = ({
         '@container (max-width: 480px)': { flexWrap: 'wrap', gap: 0.5 },
       }}
     >
-      <Typography variant="subtitle2" title={frontTimelineName} noWrap sx={{ maxWidth: '35%' }}>
+      <Typography
+        variant="subtitle2"
+        title={frontTimelineName}
+        noWrap
+        sx={{ maxWidth: '35%' }}
+      >
         Front Timeline{frontTimelineName && ` · ${frontTimelineName}`}
       </Typography>
-      <TextField
-        placeholder="行名・ラベル・ノート · Enterで移動"
-        size="small"
-        inputRef={inputRef}
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-          if (event.key === 'Enter' && results[0]) {
-            event.preventDefault();
-            onActivate(results[0].id);
-          }
-        }}
-        slotProps={{
-          htmlInput: { 'aria-label': '行名・ラベル・ノートを検索' },
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search fontSize="small" />
-              </InputAdornment>
-            ),
-            endAdornment: query ? (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  aria-label="検索をクリア"
-                  onClick={() => {
-                    onQueryChange('');
-                    inputRef.current?.focus();
-                  }}
-                >
-                  <Close fontSize="small" />
-                </IconButton>
-              </InputAdornment>
-            ) : null,
-          },
-        }}
-        sx={{
-          flex: 1,
-          minWidth: 120,
-          '@container (max-width: 480px)': { order: 5, flexBasis: '100%' },
-        }}
-      />
+      <FindInput {...{ inputRef, query, onQueryChange, onActivate, results }} />
       <Typography
         variant="caption"
         role="status"
@@ -219,7 +264,14 @@ export const TimelineReviewSearchControlsView = ({
         </MenuItem>
       )}
       {selectedItem && onPlay && (
-        <MenuItem onClick={() => { onCloseActions(); onPlay(selectedItem.id); }}>場面を再生</MenuItem>
+        <MenuItem
+          onClick={() => {
+            onCloseActions();
+            onPlay(selectedItem.id);
+          }}
+        >
+          場面を再生
+        </MenuItem>
       )}
       {selectedItem && onAddToPlaylist && (
         <MenuItem

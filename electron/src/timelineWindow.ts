@@ -11,7 +11,7 @@ import {
   TIMELINE_WINDOW_CHANNELS,
   isTimelineWindowOpenOptions,
   isTimelineWindowCommand,
-  isTimelineFindAction,
+  isTimelineFindMessage,
   isTimelineWindowClockPayload,
   isTimelineWindowSyncPayload,
   type TimelineWindowCommand,
@@ -33,6 +33,10 @@ import {
 interface TimelineSessionState {
   timelineWindow: BrowserWindow | null;
   findWindow: BrowserWindow | null;
+  findDraft?: {
+    documentId: string;
+    draft: NonNullable<TimelineWindowSyncPayload['findDraft']>;
+  };
   reportSubscriber?: number;
   lastBounds: Electron.Rectangle | null;
   clipExportReady: boolean;
@@ -262,21 +266,25 @@ export const registerTimelineWindowHandlers = (
     const state = getState(session);
     if (
       isEventFromWindow(event, session.mainWindow) ||
-      isEventFromWindow(event, state.timelineWindow)
+      isEventFromWindow(event, state.timelineWindow) ||
+      isEventFromWindow(event, getSessionCodingPanelWindow(session))
     )
       await openTimelineFind(session.mainWindow);
   });
   ipcMain.on(TIMELINE_WINDOW_CHANNELS.findAction, (event, action: unknown) => {
     const session = getPackageSessionForSender(event.sender);
-    if (!session || !isTimelineFindAction(action)) return;
+    if (!session || !isTimelineFindMessage(action)) return;
     const state = getState(session);
     if (
       !isEventFromWindow(event, state.findWindow) ||
-      !state.syncAdmission.owns(action.documentId) ||
-      !state.timelineWindow ||
-      state.timelineWindow.isDestroyed()
+      !state.syncAdmission.owns(action.documentId)
     )
       return;
+    if (action.type === 'draft') {
+      state.findDraft = { documentId: action.documentId, draft: action.draft };
+      return;
+    }
+    if (!state.timelineWindow || state.timelineWindow.isDestroyed()) return;
     if (action.type !== 'select')
       presentDocumentWindow(state.timelineWindow, true);
     state.timelineWindow.webContents.send(
@@ -349,10 +357,12 @@ export const registerTimelineWindowHandlers = (
         return;
       }
       if (!state.syncAdmission.accept(payload)) return;
+      if (state.findDraft?.documentId !== payload.documentId)
+        delete state.findDraft;
       if (state.findWindow && !state.findWindow.isDestroyed())
         state.findWindow.webContents.send(
           TIMELINE_WINDOW_CHANNELS.sync,
-          payload,
+          { ...payload, findDraft: state.findDraft?.draft },
         );
       const timelineWindow = state.timelineWindow;
       if (timelineWindow && !timelineWindow.isDestroyed()) {

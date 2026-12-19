@@ -42,6 +42,16 @@ it.each(['MacIntel', 'Win32'])(
       document.body.append(input);
       press({}, input);
       input.remove();
+      const dialog = document.createElement('dialog');
+      dialog.open = true;
+      document.body.append(dialog);
+      press();
+      dialog.remove();
+      const editor = document.createElement('span');
+      editor.setAttribute('contenteditable', 'true');
+      document.body.append(editor);
+      press({}, editor);
+      editor.remove();
       for (const changes of [
         { isComposing: true },
         { keyCode: 229 },

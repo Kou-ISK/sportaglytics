@@ -448,3 +448,7 @@ macOS PR CIでも同じ行操作E2Eを実行します。選択失敗時は合成
 `node scripts/e2e-live-capture.mjs --delay-local-fragment` では計測後に同じ録画の主映像を ffprobe で調べます。境界の正値は空白、負値は重複です。可変レートではパケットの公称 duration と保存ストリーム末尾が異なるため両方を表示します。CDP Media の発生元が確認できないイベントは主映像に帰属させません。診断だけで過去の待ちの原因を断定せず、非シーク時の waiting は引き続き 0 件が必須です。
 
 `scripts/e2e-live-capture.mjs` は録画操作画面が自動的に隠れたときと、利用者が録画中に閉じたときに、プレビューの video が外れ、カメラ・マイクが生きていることを確認します。非表示中の録画データの増加と、タイムラインの「録画の操作」から再表示したときに最初の MediaStream で映像フレームが表示されることを別々に検査します。ウィンドウの表示判定には録画所有者の BrowserWindow を使い、録画のためにバックグラウンド制限を解除した状態の document.visibilityState には依存しません。これは非表示中の余分な描画を取り除く検査です。再生中の待ちとの因果関係は未確定です。
+
+### Find のラベル条件と未保存検索
+
+ビルド後の `node scripts/e2e-label-mode-removal.mjs` は合成した6場面を使い、コードウィンドウからの Cmd/Ctrl+F、別グループの同名値、AND・OR・NOT、メニューでの再表示、クリックとキーによる修正後の再計算、保存と再起動を検証します。同一 ID がある別試合での検索と元試合の再表示、検索のみでの両ファイル不変も確認します。通常の `node scripts/e2e-ux-review.mjs` では自由語・IME の模擬入力・結果の再生とプレイリストも確認します。単体は `pnpm exec vitest run timelineReviewSearch.test.ts useTimelineReview.test.tsx FindCorrection.test.tsx findDraft.test.ts useFrontTimelineFindShortcut.test.ts`、Storybook は Workspace/Timeline/Review の Grouped Labels を使います。

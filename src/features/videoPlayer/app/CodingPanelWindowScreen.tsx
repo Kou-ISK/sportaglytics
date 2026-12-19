@@ -1,3 +1,4 @@
+import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
 import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
@@ -50,6 +51,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     null,
   );
   const [windowMode, setWindowMode] = useState<CodingPanelWindowMode>('code');
+  useFrontTimelineFindShortcut(
+    Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
+  );
   const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
   const keyboardSurface = useRef<HTMLDivElement>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);

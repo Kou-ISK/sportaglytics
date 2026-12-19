@@ -18,7 +18,8 @@ export function useFrontTimelineFindShortcut(enabled: boolean): void {
         event.key.toLowerCase() !== 'f' ||
         event.altKey ||
         event.shiftKey ||
-        shouldYieldWorkspaceKey(event)
+        shouldYieldWorkspaceKey(event) ||
+        document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]')
       )
         return;
       event.preventDefault();
