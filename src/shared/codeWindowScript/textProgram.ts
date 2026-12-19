@@ -184,11 +184,13 @@ export const compileCodeWindowTextProgram = (
     // Native labels only. Keep percentages out of the text grammar and
     // reject zero until invisible-button hit testing is documented.
     if (!text.trim()) continue;
-    if (statements[0]?.kind === 'opacity') return failure(line, 'unsupported');
     if (allowState === 'native' && when && !statements.length) {
       const opacity =
         /^\s*button\s+opacity\s+([1-9]\d?|100)\s*,\s*button\s+opacity\s+([1-9]\d?|100)\s*$/i.exec(body);
-      if (opacity && when.terms.length === 1) {
+      if (opacity) {
+        const ids = new Set(when.terms.map(term => term.id));
+        if (when.operator === 'and' || ids.size !== when.terms.length)
+          return failure(line, 'unsupported');
         statements.push({
           kind: 'opacity', line, when, value: [],
           yes: Number(opacity[1]) / 100, no: Number(opacity[2]) / 100,
@@ -223,6 +225,14 @@ export const compileCodeWindowTextProgram = (
       { ...yes.value, when: { ...when, branch: true } },
       { ...no.value, when: { ...when, branch: false } },
     );
+  }
+  // The visual guard is not a text assignment. A mixed program must
+  // still have its own recording condition and a destination for the label.
+  if (statements[0]?.kind === 'opacity' && statements.length > 1) {
+    const text = statements.slice(1);
+    if (!text.some(s => s.when) ||
+        !text.some(s => s.kind === 'rename' || s.kind === 'renameGroup'))
+      return failure(text[0].line, 'unsupported');
   }
   return { ok: true, value: statements };
 };
@@ -273,7 +283,7 @@ export const evaluateCodeWindowTextProgram = (
   for (const statement of program) {
     let enabled = !statement.when;
     if (statement.when) {
-      stateProgram = true;
+      if (statement.kind !== 'opacity') stateProgram = true;
       // Check every operand, including a logically short-circuited one.
       // An unknown or ineligible code is never equivalent to STATE = 0.
       const { terms, operator, branch } = statement.when;
@@ -291,9 +301,12 @@ export const evaluateCodeWindowTextProgram = (
         return failure(statement.line, 'unsupported');
     }
     if (statement.kind === 'opacity') {
-      if (!native || program.length !== 1 || !statement.when)
+      if (!native || statement !== program[0] || !statement.when)
         return failure(statement.line, 'unsupported');
-      return { ok: true, value: { opacity: enabled ? statement.yes : statement.no } };
+      // Do not add a conditional write: opacity must never authorize a
+      // dormant label. A later failure discards the entire projection.
+      effects.opacity = enabled ? statement.yes : statement.no;
+      continue;
     }
     let value = '';
     for (const atom of statement.value) {

@@ -148,3 +148,60 @@ it('limits opacity to a standalone native label program with an eligible Code ID
       .toEqual({ ok: true, value: { opacity: recording ? 0.77 : 0.01 } });
   }
 });
+
+describe('one native opacity guard preceding label text', () => {
+  const opacity = 'IF (button #"x" STATE = 1 OR button #"y" STATE = 1, BUTTON OPACITY 100, BUTTON OPACITY 15)';
+  const text = [
+    '$a = ""',
+    'if (button #"x" state = 1, $a = "A")',
+    'if (button #"y" state = 1, $a = "B")',
+    'RENAME $a',
+    'SHOW $a',
+  ].join('\n');
+  const evaluate = (script: string, x: boolean, y: boolean) => {
+    const parsed = compileCodeWindowTextProgram(script, 'native');
+    return parsed.ok
+      ? evaluateCodeWindowTextProgram(parsed.value, [
+          { name: 'Same', identifier: 'x', recording: x, native: true },
+          { name: 'Same', identifier: 'y', recording: y, native: true },
+        ], 'Archived', true)
+      : parsed;
+  };
+
+  it('keeps visual matches independent from naming and discards conflicting effects', () => {
+    const mixed = opacity + '\n' + text;
+    expect(evaluate(mixed, false, false)).toMatchObject({
+      ok: true, value: { opacity: 0.15, rename: '', inactiveState: { writesValue: true } },
+    });
+    expect(evaluate(mixed, true, false)).toEqual({
+      ok: true, value: { opacity: 1, rename: 'A', show: 'A', stateDependent: true },
+    });
+    expect(evaluate(mixed, false, true)).toEqual({
+      ok: true, value: { opacity: 1, rename: 'B', show: 'B', stateDependent: true },
+    });
+    expect(evaluate(mixed, true, true).ok).toBe(false);
+    const group = opacity + '\nIF (button #"x" STATE = 1, RENAME GROUP "Active")';
+    expect(evaluate(group, false, true)).toMatchObject({
+      ok: true, value: { opacity: 1, rename: '', inactiveState: { writesGroup: true } },
+    });
+    expect(evaluate(group, true, false)).toMatchObject({
+      ok: true, value: { opacity: 1, renameGroup: 'Active' },
+    });
+  });
+
+  it('rejects unknown OR operands, invalid branches and repeated or misplaced opacity', () => {
+    for (const line of [
+      opacity.replace('"y"', '"missing"'),
+      opacity.replace('"y"', '"x"'),
+      opacity.replace(' OR ', ' AND '),
+      opacity.replace('15)', '0)'),
+      opacity + '\n' + opacity,
+      text + '\n' + opacity,
+      opacity + '\nUNSUPPORTED',
+    ]) {
+      expect(evaluate(line + '\n' + text, true, false).ok).toBe(false);
+    }
+    expect(evaluate(opacity + '\nRENAME "fallback"', false, false).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(opacity + '\n' + text, true).ok).toBe(false);
+  });
+});

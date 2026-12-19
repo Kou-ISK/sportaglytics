@@ -1,0 +1,102 @@
+// Run against the actual bundled offline CLI. Only synthetic data on stdin.
+import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const cli = process.argv[2];
+assert.ok(cli, 'Provide the bundled audit CLI');
+const marker = 'PRIVATE_FIXTURE_SENTINEL';
+const payload = buttons => ({
+  version: 4,
+  layout: {
+    id: marker, name: marker, canvasWidth: 400, canvasHeight: 300,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0,
+      fallbackRefs: [], links: [], omittedWindowFields: [], omittedButtonFields: [],
+      omittedScriptFields: [], omittedLinkFields: [],
+    },
+    buttons,
+  },
+});
+const base = ref => ({ id: marker + ref, name: marker, x: 1, y: 1, width: 50, height: 30 });
+const native = (ref, key, keyCode, kind = 0) => ({
+  ...base(ref), type: 'native',
+  nativeOrigin: {
+    ref, kind, role: kind === 0 ? 'code' : kind === 1 ? 'label' : 'unsupported',
+    secondaryName: marker,
+    shortcut: { keys: key, unmodifiedKeys: key, keyCode, modifierFlags: 0 },
+  },
+});
+const run = input => spawnSync(process.execPath, [cli], {
+  input, timeout: 5000, encoding: 'utf8',
+});
+function audit(data) {
+  const result = run(JSON.stringify(data));
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+  assert.ok(!result.stdout.includes(marker));
+  const report = JSON.parse(result.stdout);
+  const sum = values => Object.values(values).reduce((a,b) => a + b, 0);
+  assert.equal(report.appleDefaults, 1);
+  assert.equal(report.buttons, data.layout.buttons.length);
+  assert.equal(report.buttons, report.assignments + report.unassigned + report.unreadable + report.indeterminate);
+  assert.equal(report.assignments, report.native + report.manual + report.copied);
+  for (const mode of [report.code, report.label]) {
+    assert.equal(sum(mode), report.assignments);
+    assert.ok(Object.values(mode).every(Number.isSafeInteger));
+  }
+  return report;
+}
+
+test('counts archived, copied and manual assignments after product ownership rules', () => {
+  const report = audit(payload([
+    native(1, 'd', 2), native(2, 'd', 2, 1),
+    native(3, 'c', 8), { ...base(4), type: 'action', copiedRecordingKey: 'C' },
+    native(5, ' ', 49), native(6, 'g', 5, 1),
+    { ...base(7), type: 'label', hotkey: 'Q' },
+    { ...base(8), type: 'action', hotkey: 'q' },
+    { ...base(9), type: 'action' },
+  ]));
+  assert.equal(report.code.duplicate, 4);
+  assert.equal(report.code.localCopyPriority, 1);
+  assert.equal(report.code.reserved, 1);
+  assert.equal(report.code.archivedCandidate, 2);
+  assert.equal(report.label.archivedCandidate, 1);
+  assert.equal(report.label.otherMode, 1);
+  assert.equal(report.duplicateArchivedAssignments, 4);
+  assert.equal(report.uniqueArchivedChords, 4);
+  assert.equal(report.uniqueManualAccelerators, 1);
+});
+
+test('separates blocked effects, unknown types, timing and dormant labels', () => {
+  const unreadable = native(9, 'g', 5);
+  delete unreadable.nativeOrigin.shortcut;
+  unreadable.nativeOrigin.shortcutReadStatus = 'unreadable';
+  const timed = native(8, 'k', 40);
+  timed.nativeOrigin.sourceTiming = { lagEnabled: true, lagSeconds: 0 };
+  const data = payload([
+    { ...native(1, 'g', 5), scriptIdentifier: marker },
+    { ...native(2, 'd', 2, 1), name: '', scriptSource:
+      'IF (button #"' + marker + '" state = 1, RENAME "On")' },
+    native(3, 'i', 34, 123), native(4, 'x', 65535),
+    { ...native(5, 'q', 12), scriptSource: 'throw Error("' + marker + '")' },
+    native(6, 'h', 4), native(7, 'j', 38), timed, unreadable,
+  ]);
+  data.layout.nativeDraft.links.push({ ref: 13, kind: 123, from: 6, to: 7, unresolved: false });
+  const report = audit(data);
+  for (const key of ['unknownType', 'unsupportedKey', 'waiting', 'script', 'timing'])
+    assert.equal(report.code[key], 1);
+  assert.equal(report.code.nativeLink, 2);
+  assert.equal(report.unreadable, 1);
+  assert.equal(report.label.otherMode, 1);
+});
+
+test('invalid documents never disclose values or stack traces', () => {
+  for (const input of [marker, JSON.stringify({ version: 99, name: marker }),
+    JSON.stringify(payload([native(1, 'g', 5), native(1, 'd', 2)]))]) {
+    const result = run(input);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'STCW_AUDIT_REJECTED\n');
+  }
+});

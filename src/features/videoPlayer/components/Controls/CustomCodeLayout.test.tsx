@@ -398,3 +398,52 @@ it('clears a previously resolved title when the same label has an unsupported st
   expect(screen.queryByText('Previously resolved')).toBeNull();
   expect(screen.queryByText('Unexpected')).toBeNull();
 });
+
+it('renders opacity without making a closed label clickable or retaining its previous text', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'opacity', name: 'Synthetic', canvasWidth: 400, canvasHeight: 200,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0,
+      fallbackRefs: [], links: [], omittedButtonFields: [], omittedScriptFields: [],
+      omittedLinkFields: [], omittedWindowFields: [],
+    },
+    buttons: [
+      ...['x', 'y'].map((id, ref) => button(id, {
+        type: 'native', scriptIdentifier: id,
+        nativeOrigin: { ref: ref + 1, role: 'code', kind: 0 },
+      })),
+      button('dynamic', {
+        type: 'native', name: 'Old',
+        nativeOrigin: { ref: 3, role: 'label', kind: 1, secondaryName: 'Play' },
+        scriptSource: [
+          'IF (button #"x" state = 1 OR button #"y" state = 1, button opacity 100, button opacity 15)',
+          'IF (button #"x" state = 1, RENAME "Live")',
+        ].join('\n'),
+      }),
+    ],
+  };
+  const canvas = (active: string[]) => (
+    <CustomCodeLayout
+      layout={layout}
+      teamContext={{ team1Name: '', team2Name: '' }}
+      activeButtonIds={active}
+      activeLabelButtons={{}}
+      isRecording={!!active.length}
+      selectedTimelineLabels={[]}
+      layoutContainerRef={React.createRef()}
+      onButtonClick={onButtonClick}
+    />
+  );
+  const { container, rerender } = render(canvas([]));
+  for (const active of [[], ['x'], ['y'], []]) {
+    rerender(canvas(active));
+    const element = container.querySelector('[data-code-window-button="dynamic"]')!;
+    expect(getComputedStyle(element).opacity).toBe(active.length ? '1' : '0.15');
+    expect(element.querySelector('[data-code-window-title]')?.textContent)
+      .toBe(active.includes('x') ? 'Live' : '');
+    onButtonClick.mockClear();
+    fireEvent.click(element);
+    expect(onButtonClick).toHaveBeenCalledTimes(active.includes('x') ? 1 : 0);
+  }
+});
