@@ -54,7 +54,7 @@ function decoder(name: string, initial: number) {
   return { current, video, state, writes };
 }
 
-function runningPair() {
+function alignedPair() {
   const primary = decoder('primary', 4.7);
   const secondary = decoder('secondary', 5.95);
   vi.mocked(getVideoJsPlayer).mockImplementation(id =>
@@ -96,6 +96,11 @@ function runningPair() {
     act(() => frame(ms));
   }
   tick(20);
+  return {primary, secondary, clock, player, tick, params, mediaAngles, syncData};
+}
+
+function runningPair() {
+  const {primary, secondary, clock, player, tick, params, mediaAngles, syncData} = alignedPair();
   primary.video.currentTime = committed - offset;
   secondary.video.currentTime = before;
   tick(390);
@@ -172,3 +177,52 @@ it.each([
   tick(565);
   expect(clock.result.current.holdPlayback).toBe(false);
 });
+
+// Job 155905857518: advancing 775 ms and 613 ms from playing to the
+// third timeupdate. Repeat that measured progression, not a preset seek.
+// Coalescing commits and delaying an individual render are separate inputs.
+it.each([
+  ['equal clocks, coalesced', true, false, 0, 0],
+  ['slower secondary, regular', false, true, 0, 162],
+  ['slower secondary, delayed render', false, true, 100, 162],
+  ['one delayed render before coalescing', false, false, 100, 162],
+  ['slower secondary, coalesced', false, false, 0, 324],
+] as const)('%s: distinguish missed observations from accumulated lag', (_, equal, regular, delay, expected) => {
+  const {primary, secondary, clock, player, tick, params} = alignedPair();
+  for (const [master,other] of [[240,179],[516,406],[775,613],[1015,792],[1291,1019],[1550,1226]]) {
+    primary.video.currentTime = 4.7 + master / 1000;
+    secondary.video.currentTime = 5.95 + (equal ? master : other) / 1000;
+    tick(20 + master);
+    const committedTime = params.setCurrentTime.mock.lastCall?.[0];
+    expect(committedTime).toBeCloseTo(primary.video.currentTime, 5);
+    if (!regular && master !== 1550 && !(delay && master === 775)) continue;
+    const from = secondary.video.currentTime;
+    player.rerender({target: committedTime + offset - delay / 1000});
+    if (!secondary.writes.length) continue;
+    expect(Math.round(1000 * (secondary.writes[0] - from))).toBe(expected);
+    expect(secondary.writes[0]).toBeCloseTo(primary.video.currentTime + offset,5);
+    tick(20 + master + 16);
+    expect(clock.result.current.holdPlayback).toBe(expected > 300);
+    if (expected > 300) expect(clock.result.current.confirmPlaybackHold()).toBe(true);
+    break;
+  }
+  expect(secondary.writes).toHaveLength(expected ? 1 : 0);
+  expect(primary.writes).toEqual([]);
+});
+
+it.each(['partial', 'unbuffered', 'oversized', 'primary-moved', 'slower-rate'] as const)(
+  'does not add a stale-render seek for %s',
+  block => {
+    const { primary, secondary, player, tick } = alignedPair();
+    primary.video.currentTime += block === 'oversized' ? 0.6 : 0.4;
+    secondary.video.currentTime += 0.2;
+    tick(420);
+    if (block === 'partial') secondary.current.seekable = () => ranges(12);
+    if (block === 'unbuffered') secondary.state.bufferedEnd = 6.35;
+    if (block === 'primary-moved') primary.video.currentTime += 0.05;
+    if (block === 'slower-rate') secondary.video.playbackRate = 0.5;
+    player.rerender({target: 6.25});
+    expect(secondary.writes).toEqual([]);
+    expect(primary.writes).toEqual([]);
+  },
+);
