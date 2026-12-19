@@ -71,6 +71,7 @@ export const resolveCodeWindowNames = (
           (!program?.ok ||
             program.value.some(
               (s) =>
+                s.kind === 'opacity' ||
                 s.kind === 'rename' ||
                 (s.kind === 'renameGroup' && !stableGroup),
             ))

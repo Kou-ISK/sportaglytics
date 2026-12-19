@@ -113,6 +113,15 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
   };
 }
 
+export async function checkStateOpacity({ button }, until, active) {
+  const label = button('g');
+  const expected = active ? '1' : '0.4';
+  await until(async () =>
+    (await label.evaluate(node => getComputedStyle(node).opacity)) === expected,
+    'native Pass label opacity ' + expected);
+  assert.equal(await label.locator('[data-code-window-title]').textContent(), 'Pass');
+}
+
 export async function applyStateLabels(controls, desktop, until, pointer = false) {
   const { button, page } = controls;
   await until(async () =>
@@ -123,6 +132,7 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
   assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
   assert.match(await button('n').getAttribute('title'), /未対応の命令.*anchor/);
+  await checkStateOpacity(controls, until, true);
   await button('n').click();
   await button('d').click();
   if (pointer) await button('b').click();
@@ -130,6 +140,8 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await page.keyboard.press('n');
   if (!pointer) await page.keyboard.press('b');
   await page.keyboard.press('v');
+  if (pointer) await page.keyboard.press('g');
+  else await button('g').click();
 }
 
 // Use package time in both modes. A source video's currentTime restarts at
@@ -152,6 +164,7 @@ export async function verifyReactiveInterval({
       (await reactive.button('C').locator('[data-code-window-title]').textContent()) === '',
       'no stale title after recording closes');
     assert.equal(await reactive.button('b').locator('[data-code-window-title]').textContent(), 'Other, state');
+    await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
     assert.equal(await waiting.locator('li').count(), 3);
@@ -256,6 +269,7 @@ export async function verifyReactiveInterval({
   assert.deepEqual(clip.labels, state ? [
     { group: 'FROM', name: 'Loose head' },
     { group: 'Phase', name: 'One, active' },
+    { group: 'Play', name: 'Pass' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

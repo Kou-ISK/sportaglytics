@@ -305,17 +305,30 @@ export const previewNativeSportscodePackage = async (
   const snapshot = await inspectNativeSportscodePackage(source, timelineName);
   if (snapshot.streams.length > MAX_NATIVE_ANGLES)
     throw new Error('一度に読み込めるアングルは8つまでです。');
+  // Validate the whole layout before selecting a single movie. A saved offset
+  // is opaque here: only zero is invariant across time units.
+  const unsupported = snapshot.streams.flatMap((stream, index) => {
+    const reasons: string[] = [];
+    if (stream.declared.length === 0) reasons.push('区間の指定なし');
+    if (stream.declared.length > 1)
+      reasons.push(`分割映像${stream.declared.length}区間`);
+    if (stream.declared.some(({ offset }) => offset !== 0))
+      reasons.push('ゼロ以外のオフセット');
+    if (stream.files.length > stream.declared.length)
+      reasons.push('区間に指定されていない映像あり');
+    if (stream.files.length < stream.declared.length)
+      reasons.push('指定された映像が不足');
+    return reasons.length
+      ? [`アングル${index + 1}（${reasons.join('、')}）`]
+      : [];
+  });
+  if (unsupported.length)
+    throw new Error(
+      `${unsupported.join('、')}の配置を復元できません。全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。`,
+    );
   const root = path.dirname(snapshot.timelinePath);
   const media = await Promise.all(
     snapshot.streams.map(async (stream) => {
-      if (
-        stream.files.length !== 1 ||
-        stream.declared.length !== 1 ||
-        stream.declared[0].offset !== 0
-      )
-        throw new Error(
-          '全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。同期位置が不明な映像や分割映像は読み込めません。',
-        );
       const basename = stream.declared[0].basename;
       const file = path.join(root, 'Video', stream.folder, basename);
       if ((await fs.realpath(file)) !== file)

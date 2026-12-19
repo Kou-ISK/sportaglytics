@@ -48,3 +48,24 @@ export const ShortCustomButton: Story = {
   args: { button: { ...meta.args.button, height: 20 } },
   play: noOverlap,
 };
+
+export const NativeLabelOpacity: Story = {
+  args: {
+    button: {
+      id: 'label',
+      name: 'Pass',
+      type: 'native',
+      nativeOrigin: { ref: 8, role: 'label', kind: 1, secondaryName: 'Play' },
+      x: 0,
+      y: 0,
+      width: 80,
+      height: 32,
+    },
+    displayText: 'Pass',
+    scriptOpacity: 0.4,
+  },
+  play: async ({ canvasElement }) => {
+    const label = canvasElement.querySelector('[data-code-window-button]');
+    await expect(label).toHaveStyle({ opacity: '0.4' });
+  },
+};

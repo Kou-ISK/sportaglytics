@@ -526,6 +526,43 @@ it.each([{ offset: 0.5 }, { undeclared: true }])(
   },
 );
 
+it('identifies interrupted angles without collapsing segments or assuming offset units', async () => {
+  const { request, timeline, media, manifest } = await nativeFixture();
+  const side = await addSecondAngle(request.source);
+  const folder = path.dirname(side);
+  const sideManifest = path.join(folder, 'stream.json');
+  const restart = path.join(folder, 'restart.mp4');
+  await fs.writeFile(restart, 'synthetic-restart');
+  await expect(previewNativeSportscodePackage(request.source)).rejects.toThrow(
+    'アングル2（区間に指定されていない映像あり）',
+  );
+  await fs.writeFile(
+    sideManifest,
+    JSON.stringify({
+      id: 'sideline',
+      name: 'private angle',
+      segments: [
+        { fileName: 'side.mp4', offset: 123 },
+        { fileName: 'restart.mp4', offset: 567 },
+      ],
+    }),
+  );
+  const files = [timeline, media, manifest, side, restart, sideManifest];
+  const snapshot = () => Promise.all(files.map((file) => fs.readFile(file)));
+  const original = await snapshot();
+  const message =
+    'アングル2（分割映像2区間、ゼロ以外のオフセット）の配置を復元できません。全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。';
+  await expect(previewNativeSportscodePackage(request.source)).rejects.toThrow(
+    new Error(message),
+  );
+  await expect(importNativeSportscodePackage(request)).rejects.toThrow(
+    new Error(message),
+  );
+  expect(createPackage).not.toHaveBeenCalled();
+  expect(await snapshot()).toEqual(original);
+  expect(await fs.readdir(request.directory)).toEqual(['Original.SCVideo']);
+});
+
 it('requires audio consent even when only the second angle is muted', async () => {
   const { request } = await nativeFixture();
   await addSecondAngle(request.source, { muted: true });
