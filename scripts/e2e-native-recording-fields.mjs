@@ -102,6 +102,12 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
   return {
     page,
     button,
+    pairedPointer: () => {
+      const entry = layout.buttons.find(b => b.scriptIdentifier === 'pairedPointer');
+      assert.equal(entry.nativeOrigin.shortcut, undefined);
+      assert.equal(entry.hotkey, undefined);
+      return page.locator('[data-code-window-button="' + entry.id + '"]');
+    },
     saveCopy: async (until) => {
       await desktop.evaluate(({ dialog }, filePath) => {
         dialog.showSaveDialog = async () => ({ canceled: false, filePath });
@@ -162,8 +168,10 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await page.keyboard.press('v');
   if (pointer) await page.keyboard.press('g');
   else await button('g').click();
-  if (pointer) await button('h').click();
-  else await page.keyboard.press('h');
+  await page.keyboard.press('h');
+  const pairedPointer = controls.pairedPointer();
+  assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
+  await pairedPointer.click();
 }
 
 // Use package time in both modes. A source video's currentTime restarts at
@@ -296,6 +304,7 @@ export async function verifyReactiveInterval({
     { group: 'Phase', name: 'One, active' },
     { group: 'Play', name: 'Pass' },
     { group: 'Result', name: 'From Away input Lineout!' },
+    { group: 'Pointer', name: 'From Away input Lineout!' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

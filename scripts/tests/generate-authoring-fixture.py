@@ -231,7 +231,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 }))
             # A paired conditional name and palette uses the same Code ID.
             # Leave the saved value empty; no active branch means no label.
-            buttons["NS.objects"].append(add({
+            pair = {
                 "m_codeButtonType": 1, "m_primaryName": add(""),
                 "m_secondaryName": add("Result"), "m_showTitle": True,
                 "m_frame.cg": rect(0, 196, 290, 32),
@@ -245,7 +245,14 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     'IF (button #"visitor" state = 1, RENAME $b)\n'
                     "IF (button #'visitor' state = 1, BUTTON COLOR #'color12')"
                 )}),
-            }))
+            }
+            buttons["NS.objects"].append(add(pair))
+            # Distinct destinations prove both dispatch paths in every mode.
+            pointer = {k: v for k, v in pair.items() if k != "m_hotkey"}
+            pointer["m_identifier"] = add("pairedPointer")
+            pointer["m_secondaryName"] = add("Pointer")
+            pointer["m_frame.cg"] = rect(300, 196, 290, 32)
+            buttons["NS.objects"].append(add(pointer))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),
