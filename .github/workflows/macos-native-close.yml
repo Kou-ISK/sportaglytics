@@ -35,6 +35,10 @@ jobs:
         run: pnpm exec vitest run electron/src/testing/nativeFixtureCompilation.test.ts electron/src/ipc/exportHeldPublish.test.ts
       - name: Build verified host media tools
         run: pnpm run media:build
+
+      - name: Prepare and pin the dedicated upgrade audio pair
+        id: upgrade_audio
+        run: node scripts/macos/audio-fixtures.mjs --prepare-upgrade 3>&1
       - name: Reproduce three synthetic audio pairs without launching Electron
         run: node scripts/macos/audio-fixtures.mjs
       - name: Build application and preload
@@ -51,10 +55,9 @@ jobs:
         run: bash scripts/macos/verify-previous-documents.sh --public-baseline-source 3>&1 > "$RUNNER_TEMP/source-upgrade.log" 2>&1
       - name: Verify audio reanalysis with delayed rendering and decoder startup
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        env:
+          UPGRADE_AUDIO_SHA256: ${{ steps.upgrade_audio.outputs.sha256 }}
         run: |
-          mkdir "$RUNNER_TEMP/release-upgrade"
-          UPGRADE_AUDIO_SHA256="$(node scripts/macos/audio-fixtures.mjs --prepare-upgrade 3>&2)"
-          export UPGRADE_AUDIO_SHA256
           node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --verified-upgrade-audio 3>&1
           node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start --verified-upgrade-audio 3>&1
           node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start --verified-upgrade-audio 3>&1
