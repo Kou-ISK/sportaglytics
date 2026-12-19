@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { _electron as electron, expect } from 'playwright/test';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { verifyGroupedFind } from './e2e-grouped-find.mjs';
 import { openArchivedFields } from './e2e-native-recording-fields.mjs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
@@ -34,7 +35,7 @@ const source = {
 };
 for (const [id, startTime, actionName] of [
   ['middle', 5.5, 'Carry'], ['other', 6, 'Ignore'], ['last', 10, 'Carry'],
-]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: others });
+]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: [...others, { group: 'Check', name: 'Pass' }] });
 source.instances.sort((a, b) => a.startTime - b.startTime);
 
 const layout = JSON.stringify({
@@ -234,6 +235,12 @@ try {
   await selected('middle', 3);
   await timeline.keyboard.press('Escape');
   await expect(status).toHaveCount(0);
+  await timeline.getByTestId('timeline-row-header-carry').click();
+  await expect(status).toHaveText('0/2');
+  await verifyGroupedFind({
+    app: desktop, timeline, panel, match, root, until, at, add, label: native.button('g'), status,
+  });
+  await focusShortcutWindow(desktop, timeline, until);
   await timeline.getByTestId('timeline-row-header-carry').click();
   await expect(status).toHaveText('0/2');
   await panel.getByRole('button', { name: 'コード', exact: true }).click();

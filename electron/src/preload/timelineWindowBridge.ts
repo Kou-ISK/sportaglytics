@@ -2,6 +2,7 @@ import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import {
   TIMELINE_WINDOW_CHANNELS,
   isTimelineWindowCommand,
+  isTimelineFindMessage,
   isTimelineFindAction,
   isTimelineWindowClockPayload,
   isTimelineWindowSyncPayload,
@@ -37,7 +38,7 @@ export const createTimelineWindowBridge = (
   return {
     openFind: () => ipcRenderer.invoke(TIMELINE_WINDOW_CHANNELS.openFind),
     findAction: (action) => {
-      if (isTimelineFindAction(action))
+      if (isTimelineFindMessage(action))
         ipcRenderer.send(TIMELINE_WINDOW_CHANNELS.findAction, action);
     },
     onFindAction: (callback) =>

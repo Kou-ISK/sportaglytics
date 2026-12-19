@@ -1,5 +1,6 @@
 import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
+import { isFindDraft, type FindDraft } from './findDraft';
 import { MAX_ANALYSIS_REVIEW_IDS } from './analysisWindow';
 import type { VideoSeekMode } from '../video/seek';
 import { isClipExportAudioSelections } from '../../shared/clipExport/clipExportAudio';
@@ -51,6 +52,7 @@ export const parseTimelineDocumentId = (
 
 export interface TimelineWindowSyncPayload {
   labelNavigation?: LabelNavigation;
+  findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
@@ -176,9 +178,22 @@ export const isTimelineFindAction = (
   value.id.length <= 4096 &&
   parseTimelineDocumentId(value.documentId) !== null;
 
+export type TimelineFindMessage =
+  | TimelineFindAction
+  | { type: 'draft'; documentId: string; draft: FindDraft };
+
+export const isTimelineFindMessage = (
+  value: unknown,
+): value is TimelineFindMessage =>
+  isTimelineFindAction(value) ||
+  (isObject(value) &&
+    value.type === 'draft' &&
+    parseTimelineDocumentId(value.documentId) !== null &&
+    isFindDraft(value.draft));
+
 export interface ITimelineWindowAPI {
   openFind?: () => Promise<void>;
-  findAction?: (action: TimelineFindAction) => void;
+  findAction?: (action: TimelineFindMessage) => void;
   onFindAction?: (callback: (action: TimelineFindAction) => void) => () => void;
   openWindow: (options?: TimelineWindowOpenOptions) => Promise<void>;
   closeWindow: () => Promise<void>;
@@ -298,6 +313,7 @@ export const isTimelineWindowSyncPayload = (
     (isObject(value.reportSources) &&
       isStringArray(value.reportSources.names) &&
       typeof value.reportSources.switchable === 'boolean')) &&
+  (value.findDraft === undefined || isFindDraft(value.findDraft)) &&
   (value.frontTimelineName === undefined ||
     isString(value.frontTimelineName)) &&
   (value.angleSync === undefined || isAngleSyncSnapshot(value.angleSync)) &&

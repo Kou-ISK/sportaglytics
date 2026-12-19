@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | ファイルを開く | 通常の開く、ドロップ、OS の明示的なアプリ選択を別々に試す。開く前後のバイトを照合し、作業文書から再開する | 対応する構造は下表参照。編集済みの .stcw は実務フローの確認用。純正アーカイブの証拠には使わない |
 | 配置・キー・リンク | 重なり、色、表示名、割当と表示フラグを区別。同名の別 ID を含めクリックとキーで同じ区間・ラベルを得る | 生のリンク型と Toggle は世代別の照合待ち。未知の両端と未解釈の命令を実行しない。未対応を警告し、独立したボタンを確認する |
+| [Find の検索対象](https://support.hudl.com/s/article/use-the-find-window-sportscode?language=en_US) と [論理検索、未保存条件](https://www.hudl.com/blog/build-save-and-share-advanced-searches-in-the-new-and-improved-find-window) | Front Timeline 上のグループとラベル値を組で絞り、選択場面を Label モードで修正。[検索結果の更新](https://www.hudl.com/releases/sportscode) と再表示を確かめる。 | 合成ファイルでの検証。条件はラベルの AND・OR・除外に既存の自由語を組み合わせる。コードウィンドウからの入口と条件の画面配置は本アプリの設計。複数試合横断、保存共有、Quick Find や Advanced Find 全体は含まない。 |
 | [Label モードでの複数行移動](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US) | 再生位置を指定し複数行を選択。Tab／Shift+Tab で時刻順に選択・シークし、クリックと割当キーで選択場面だけに付与。 | `scripts/e2e-label-mode-removal.mjs` の合成 .CWcode2SC と .stcw で原本・別行・再起動後の全場面を比較。境界、同時刻順、実機 IME と純正アプリ比較は別。 |
 | 通常のタギングと録画 | 同じファイルで録画済み映像と追いかけの再生位置、明示した収録時計、シーク後と再開後を検査。入力中の Space は文字、Return 確定直後の Space は選択先だけを操作 | ファイル名から用途を決めない。映像・タイムライン・コードウィンドウ間の移動、別試合への誤送信、IME、ノートとラベルの各編集欄を別々に判定する |
 | 2アングル・複数タイムライン | 同時開始の連続映像と、下記の時差・途中停止を分ける。同名の記録がある2文書を切り替え、片方の編集が他方に漏れない | Sportaglytics の macOS・Windows 合成試験と、純正生成の .SCVideo で同一配置が復元できるかを別々に記録する |
