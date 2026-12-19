@@ -580,7 +580,7 @@ export const useEnhancedCodePanelController = ({
         if (labelSession) onLabelStep?.(command);
         return;
       }
-      if (command.type === 'finish-active-codes') {
+      if (command.type === 'set-live-note' || command.type === 'finish-active-codes') {
         if (!activeCodeBatch || command.batch !== activeCodeBatch ||
             command.documentId !== canvasScope ||
             activeRecordingsRef.current !== activeRecordings) return;
@@ -588,6 +588,19 @@ export const useEnhancedCodePanelController = ({
         if (time === null) return;
         const duration = getCodingDuration() ?? undefined;
         const entries = Object.entries(activeRecordings);
+        if (command.type === 'set-live-note') {
+          // A name, button or timestamp can all be reused after a restart.
+          const matches = entries.filter(([, session]) =>
+            session.liveNote?.id === command.note.id && session.source?.scope === canvasScope);
+          if (matches.length !== 1) return;
+          const [name, session] = matches[0];
+          if (getDueAutomaticRecordingEnd(session, time, duration) !== null) return;
+          setActiveRecordings({
+            ...activeRecordings,
+            [name]: { ...session, liveNote: { id: command.note.id, text: command.note.text } },
+          });
+          return;
+        }
         for (const [name, session] of entries) {
           // An elapsed timer has already earned its clip, even if its
           // completion effect is queued behind this keyboard event.
@@ -685,7 +698,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       labelSession, onLabelStep,
-      activeCodeBatch, activeRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

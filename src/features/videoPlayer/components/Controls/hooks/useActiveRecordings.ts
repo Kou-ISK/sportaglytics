@@ -1,3 +1,4 @@
+import type { PendingLiveNote } from '../../../../../types/ipc/codingPanelWindow';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 export type RecordingSource = { scope: string; buttonId: string; codeGuard?: string };
@@ -6,6 +7,7 @@ export type RecordedCodeInstance = { scope: string; id: string };
 
 export type ActiveRecordingSession = {
   source?: RecordingSource;
+  liveNote?: PendingLiveNote;
   /** Native labels without a group do not compete for a shared option slot. */
   ungroupedLabels?: readonly string[];
   teamName: string;

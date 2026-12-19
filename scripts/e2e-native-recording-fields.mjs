@@ -287,6 +287,15 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
   await check(true, true);
   // The manual Code is still running but neither referenced Code is on.
   await useStateReference(controls, desktop, until, '', !capture);
+  // The owner keeps the original resolved row after the trigger ends.
+  // Enter attaches text to the running Code, not to the last closed trigger.
+  await page.getByRole('button', { name: '記録中のメモ', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '記録中のメモ' });
+  const memo = editor.getByRole('textbox', { name: '場面のメモ' });
+  await memo.fill('Review sequence');
+  await memo.press('Enter');
+  await editor.waitFor({ state: 'detached' });
+  await check(true, true);
   const closed = await act(-1, capture ? key : () => target.click());
   await check(false, false);
   await until(async () => (await readTimeline())?.instances.length === before.length + 2,
@@ -299,6 +308,7 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
     const clip = fresh.find(item => item.actionName === name);
     assert.ok(clip && clip.startTime >= lo && clip.startTime <= hi && clip.endTime >= endLo &&
       clip.endTime <= endHi && clip.startTime < clip.endTime, JSON.stringify({ name, lo, hi, endLo, endHi, clip }));
+    assert.equal(clip.memo ?? '', name === row ? 'Review sequence' : '');
     assert.deepEqual(clip.labels ?? [], name === row ? [] : [{ group: 'Entry', name: 'Carry' }]);
   }
   await controls.unchanged();

@@ -163,3 +163,19 @@ it('accepts only unique nonnegative whole instance counts in owner snapshots', (
   expect(accepts([valid, valid])).toBe(false);
   expect(accepts([null])).toBe(false);
 });
+
+it('validates transient live note identity and single-line text at both IPC boundaries', () => {
+  const note = {id: crypto.randomUUID(), text:'a = 進む'};
+  const base = {type:'set-live-note',documentId:'doc',batch:crypto.randomUUID()};
+  const sync = (liveNote: unknown) => isCodingPanelWindowSyncPayload({
+    ...syncPayload, activeRecordings:{ A:{startTime:12, liveNote} },
+  });
+  expect(isCodingPanelWindowCommand({...base,note})).toBe(true);
+  expect(sync(note)).toBe(true);
+  for (const invalid of [null,{}, {id:'a',text:'b'}, ...[false,'\0','a\nb','\r', 'a'.repeat(4097)].map(text=>({...note,text}))]){
+    expect(isCodingPanelWindowCommand({...base,note:invalid})).toBe(false);
+    expect(sync(invalid)).toBe(false);
+  }
+  expect(isCodingPanelWindowCommand({...base,note,batch:''})).toBe(false);
+  expect(isCodingPanelWindowCommand({...base,note,documentId:''})).toBe(false);
+});

@@ -24,6 +24,10 @@ export const CODING_PANEL_WINDOW_CHANNELS = {
 /** Runtime only. Sent from the document owner, never accepted as a command. */
 export type ActiveCodeGuard = { buttonId: string; guard: string };
 
+/** Transient, bound to one activation. Never serialized into a Code Window. */
+export type PendingLiveNote = { id: string; text: string };
+export const MAX_LIVE_NOTE_LENGTH = 4096;
+
 export type ButtonCount = { buttonId: string; count: number };
 
 export interface CodingPanelWindowSyncPayload {
@@ -38,7 +42,7 @@ export interface CodingPanelWindowSyncPayload {
   teamNames: string[];
   firstTeamName?: string;
   activeActions: ActionDefinition[];
-  activeRecordings: Record<string, { startTime: number }>;
+  activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -63,6 +67,7 @@ export type CodingPanelWindowCommand =
   | LabelStep
   | { type: 'end-label-navigation' }
   | FinishActiveCodes
+  | { type: 'set-live-note'; documentId: string; batch: string; note: PendingLiveNote }
   | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
   | { type: 'open-label-report' }
@@ -201,12 +206,19 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
   );
 };
 
+function isPendingLiveNote(value: unknown): value is PendingLiveNote {
+  return isPlainObject(value) && isBatchId(value.id) &&
+    isString(value.text) && value.text.length <= MAX_LIVE_NOTE_LENGTH &&
+    !/[\r\n]/.test(value.text) && !value.text.includes(String.fromCharCode(0));
+}
+
 const isRecordingMap = (
   value: unknown,
-): value is Record<string, { startTime: number }> => {
+): value is Record<string, { startTime: number; liveNote?: PendingLiveNote }> => {
   if (!isPlainObject(value)) return false;
   return Object.values(value).every(
-    (entry) => isPlainObject(entry) && isFiniteNumber(entry.startTime),
+    (entry) => isPlainObject(entry) && isFiniteNumber(entry.startTime) &&
+      (entry.liveNote === undefined || isPendingLiveNote(entry.liveNote)),
   );
 };
 
@@ -300,6 +312,11 @@ export const isCodingPanelWindowCommand = (
 
   if (value.type === 'label-step') return isLabelStep(value);
   if (value.type === 'end-label-navigation') return true;
+
+  if (value.type === 'set-live-note') {
+    return isString(value.documentId) && value.documentId.length > 0 &&
+      isBatchId(value.batch) && isPendingLiveNote(value.note);
+  }
 
   if (value.type === 'finish-active-codes') {
     return isString(value.documentId) && value.documentId.length > 0 &&

@@ -121,7 +121,7 @@ export const useRecordingCompletion = ({
         actionName,
         range.startTime,
         range.endTime,
-        '',
+        session.liveNote?.text ?? '',
         undefined,
         undefined,
         labels.length > 0 ? labels : undefined,
