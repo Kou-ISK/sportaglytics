@@ -18,6 +18,7 @@ export const useVisualTimelineController = ({
   timeline,
   rows,
   labelNavigation,
+  onLabelRowTab,
   onLabelStep,
   maxSec,
   currentTime,
@@ -329,6 +330,7 @@ export const useVisualTimelineController = ({
 
   useTimelineGlobalShortcuts({
     labelCursor: cursor,
+    onLabelRowTab,
     onLabelStep,
     selectedIds,
     timeline,

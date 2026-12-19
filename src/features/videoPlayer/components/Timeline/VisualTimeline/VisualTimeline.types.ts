@@ -19,6 +19,7 @@ export interface VisualTimelineProps {
   onDelete: (ids: string[]) => void;
   selectedIds: string[];
   labelNavigation?: LabelNavigation;
+  onLabelRowTab?: (direction: 1 | -1) => boolean;
   onLabelStep?: (step: LabelStep) => void;
   onSelectionChange: (ids: string[], labelRows?: LabelRows) => void;
   onUpdateMemo?: (id: string, memo: string) => void;
