@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ActiveCodeActions } from './ActiveCodeActions';
+import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
 import type { CodingPanelWindowSyncPayload } from '../../../types/ipc/codingPanelWindow';
 
 const send = vi.hoisted(() => vi.fn());
@@ -76,4 +76,26 @@ it('keeps explicit and unresolvable Escape bindings from falling through to canc
   expect(send).toHaveBeenCalledWith({
     type: 'finish-active-codes', batch: 'active', documentId: 'doc', action: 'cancel',
   });
+});
+
+it('moves from the label surface only, leaving assigned shortcuts, text and IME alone', () => {
+  const surface = { current: document.createElement('div') };
+  const active: CodingPanelWindowSyncPayload = { ...payload, activeMode: 'label', isRecording: false,
+    labelNavigation: { session: crypto.randomUUID(), cursor: { token: crypto.randomUUID(), total: 4, position: 0 } } };
+  const view = render(<LabelNavigationActions surface={surface} payload={active} />);
+  view.container.append(surface.current);
+  const input = document.createElement('input');
+  view.container.append(input);
+  for (const init of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }, { repeat: true }])
+    expect(press('Tab', init)).toBe(true);
+  expect(press('Tab', {}, input)).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(press('Tab', {}, surface.current)).toBe(false);
+  expect(press('Tab', { shiftKey: true })).toBe(false);
+  view.rerender(<LabelNavigationActions surface={surface} payload={{
+    ...active, hotkeys: [{ id: 'reserved', key: 'Shift+Tab', label: 'Reserved' }],
+  }} />);
+  expect(press('Tab', { shiftKey: true })).toBe(true);
+  fireEvent.click(view.getByRole('button', { name: '次の場面' }));
+  expect(send.mock.calls.map(([c]) => c.direction)).toEqual([1, -1, 1]);
 });

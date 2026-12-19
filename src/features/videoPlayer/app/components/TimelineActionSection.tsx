@@ -1,3 +1,4 @@
+import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { VideoSeekMode } from '../../../../types/video/seek';
 import type { ClipExportAudioSelection } from '../../../../shared/clipExport/clipExportAudio';
 import React from 'react';
@@ -23,6 +24,8 @@ import { AngleSyncTransportView } from './AngleSyncTransportView';
 
 interface TimelineActionSectionProps {
   documentId?: string;
+  labelNavigation?: LabelNavigation;
+  onLabelStep?: (step: LabelStep) => void;
   liveCapture?: CaptureTimelineState;
   onGoLive?: () => void;
   onShowCapture?: () => void;
@@ -38,7 +41,7 @@ interface TimelineActionSectionProps {
   currentTime: number;
   onSeekRelative?: (seconds: number) => void;
   selectedTimelineIdList: string[];
-  setSelectedTimelineIdList: (ids: string[]) => void;
+  setSelectedTimelineIdList: (ids: string[], labelRows?: LabelRows) => void;
   teamNames: string[];
   deleteTimelineDatas: (ids: string[]) => void;
   updateMemo: (id: string, memo: string) => void;
@@ -91,7 +94,7 @@ interface TimelineActionSectionProps {
 }
 
 export const TimelineActionSection = ({
-  documentId,
+  documentId, labelNavigation, onLabelStep,
   liveCapture,
   onGoLive,
   onShowCapture,
@@ -207,6 +210,8 @@ export const TimelineActionSection = ({
         <Box sx={{ flex: 1, minHeight: 0 }}>
           <VisualTimeline
             documentId={documentId}
+            labelNavigation={labelNavigation}
+            onLabelStep={onLabelStep}
             angleSync={angleSync}
             timeline={timeline}
             rows={timelineRows}
@@ -219,9 +224,7 @@ export const TimelineActionSection = ({
             }}
             onDelete={deleteTimelineDatas}
             selectedIds={selectedTimelineIdList}
-            onSelectionChange={(ids: string[]) => {
-              setSelectedTimelineIdList(ids);
-            }}
+            onSelectionChange={setSelectedTimelineIdList}
             onUpdateMemo={updateMemo}
             onUpdateTimeRange={updateTimelineRange}
             onUpdateTimelineItem={updateTimelineItem}

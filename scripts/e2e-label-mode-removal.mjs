@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { _electron as electron, expect } from 'playwright/test';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { openArchivedFields } from './e2e-native-recording-fields.mjs';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 
 const root = await fs.mkdtemp(join(tmpdir(), 'stg-label-mode-'));
@@ -20,7 +22,7 @@ const others = [
 const row = { id: 'scrum', name: 'Scrum', color: '#5588aa' };
 const source = {
   version: 2,
-  rows: [row],
+  rows: [row, { ...row, id: 'carry', name: 'Carry' }, { ...row, id: 'ignore', name: 'Ignore' }],
   instances: ['first', 'second', 'unselected'].map((id, i) => ({
     id,
     actionName: row.name,
@@ -30,6 +32,11 @@ const source = {
     labels: i === 1 ? others : [...others, target],
   })),
 };
+for (const [id, startTime, actionName] of [
+  ['middle', 5.5, 'Carry'], ['other', 6, 'Ignore'], ['last', 10, 'Carry'],
+]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: others });
+source.instances.sort((a, b) => a.startTime - b.startTime);
+
 const layout = JSON.stringify({
   version: 3,
   layout: {
@@ -161,6 +168,78 @@ try {
   await expect.poll(disk).toEqual(finalDocument);
   await button.click(modified); // Removing an absent label or repeating an ordinary add.
   await code.close();
+
+  // Reopen a native archive via the real menu. Keep the same working package
+  // so the subsequent cold check also covers the earlier manual edits.
+  const until = (check, message) => expect.poll(check, { message, timeout: 10000 }).toBe(true);
+  const main = await desktop.firstWindow();
+  const openFile = async (source) => {
+    await focusShortcutWindow(desktop, main, until);
+    const opened = desktop.waitForEvent('window', { timeout: 15000 });
+    await desktop.evaluate(({ dialog, Menu }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      dialog.showSaveDialog = async () => ({ canceled: true });
+      Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click();
+    }, source);
+    const page = await opened;
+    await page.getByRole('button', { name: 'ラベル', exact: true }).click();
+    return page;
+  };
+  const native = await openArchivedFields({ desktop, root, openFile, name: 'state-text' });
+  const panel = native.page;
+  const status = panel.getByRole('status', { name: 'ラベル対象の場面' });
+  const video = main.locator('#video_0_html5_api');
+  const at = time => until(() => video.evaluate((v, t) =>
+    v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04, time), 'paused video at ' + time);
+  await expect(native.button('g')).toBeVisible();
+  await timeline.evaluate(() =>
+    window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time: 3.25 }));
+  await at(3.25);
+  await focusShortcutWindow(desktop, timeline, until);
+  await timeline.getByTestId('timeline-row-header-scrum').click();
+  await expect(status).toHaveText('0/3');
+  await timeline.getByTestId('timeline-row-header-carry').click({ modifiers: [primaryModifier] });
+  await expect(status).toHaveText('0/5');
+  const selected = async (id, position) => {
+    await expect(status).toHaveText(position + '/5');
+    await expect(timeline.locator('[data-timeline-item-id][aria-pressed="true"]'))
+      .toHaveAttribute('data-timeline-item-id', id);
+    await at(source.instances.find(entry => entry.id === id).startTime);
+  };
+  const add = async id => {
+    const entry = finalDocument.instances.find(item => item.id === id);
+    entry.labels = [...entry.labels, { group: 'Play', name: 'Pass' }];
+    await expect.poll(disk).toEqual(finalDocument);
+  };
+  await timeline.keyboard.press('Tab');
+  await selected('second', 2);
+  await expect(second).toBeFocused();
+  await native.button('g').click();
+  await add('second');
+  await focusShortcutWindow(desktop, panel, until);
+  await panel.keyboard.press('Tab');
+  await selected('middle', 3);
+  await panel.keyboard.press('g');
+  await add('middle');
+  await panel.keyboard.press('Shift+Tab');
+  await selected('second', 2);
+  await panel.getByRole('button', { name: '次の場面', exact: true }).click();
+  await selected('middle', 3);
+  await panel.keyboard.press('Tab');
+  await selected('unselected', 4);
+  await focusShortcutWindow(desktop, timeline, until);
+  await timeline.keyboard.press('g');
+  await add('unselected');
+  await timeline.keyboard.press('Shift+Tab');
+  await selected('middle', 3);
+  await timeline.keyboard.press('Escape');
+  await expect(status).toHaveCount(0);
+  await timeline.getByTestId('timeline-row-header-carry').click();
+  await expect(status).toHaveText('0/2');
+  await panel.getByRole('button', { name: 'コード', exact: true }).click();
+  await expect(status).toHaveCount(0);
+  await native.unchanged();
+  await panel.close();
   await desktop.close();
   desktop = undefined;
 
@@ -174,6 +253,8 @@ try {
     );
   }
   assert.deepEqual(await disk(), finalDocument);
+  await native.unchanged();
+  console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(
     process.platform === 'darwin'

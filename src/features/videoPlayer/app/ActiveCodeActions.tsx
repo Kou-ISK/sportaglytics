@@ -1,5 +1,5 @@
 import { Button, Stack } from '@mui/material';
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, type ReactElement, type RefObject } from 'react';
 import {
   findMatchingHotkey,
   matchesHotkeyEvent,
@@ -19,8 +19,8 @@ type Props = {
 
 // Check the saved document too. Even an ambiguous or currently dormant
 // assignment must never fall through to an unrelated destructive shortcut.
-function claimed(key: 'Escape' | 'Tab', payload: CodingPanelWindowSyncPayload) {
-  const event = { key, code: key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
+function claimed(key: 'Escape' | 'Tab', payload: CodingPanelWindowSyncPayload, shiftKey = false) {
+  const event = { key, code: key, ctrlKey: false, metaKey: false, altKey: false, shiftKey };
   if (findMatchingHotkey(event, payload.hotkeys.filter(h => !h.disabled))) return true;
   return payload.customLayout?.buttons.some(button => {
     if (button.hotkey && matchesHotkeyEvent(event, parseElectronKey(button.hotkey))) return true;
@@ -33,11 +33,55 @@ function claimed(key: 'Escape' | 'Tab', payload: CodingPanelWindowSyncPayload) {
         saved.keys === character || saved.unmodifiedKeys === character;
     }
     const chord = resolved.chord;
-    return chord.code === key && !chord.ctrlKey && !chord.altKey && !chord.metaKey && !chord.shiftKey;
+    return chord.code === key && !chord.ctrlKey && !chord.altKey && !chord.metaKey && chord.shiftKey === shiftKey;
   });
 }
 
-export function ActiveCodeActions({ payload, surface }: Props) {
+function ownsSurface(event: KeyboardEvent, surface: Props['surface']) {
+  return document.hasFocus() &&
+    (event.target === surface.current || event.target === document.body) &&
+    !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey &&
+    event.key === event.code && !shouldYieldWorkspaceKey(event) && !suppressRecordingInput(event) &&
+    !document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]');
+}
+
+export function LabelNavigationActions({ payload, surface }: Props): ReactElement | null {
+  const cursor = payload.documentEditable && payload.activeMode === 'label' &&
+    !payload.isRecording ? payload.labelNavigation?.cursor : undefined;
+  const forward = !claimed('Tab', payload);
+  const backward = !claimed('Tab', payload, true);
+  useLayoutEffect(() => {
+    if (!cursor) return;
+    const handle = (event: KeyboardEvent) => {
+      if ((event.shiftKey ? cursor.position === 1 : cursor.position === cursor.total) ||
+          event.key !== 'Tab' || !ownsSurface(event, surface) ||
+          !(event.shiftKey ? backward : forward)) return;
+      event.preventDefault();
+      sendCodingPanelWindowCommand({
+        type: 'label-step', token: cursor.token, direction: event.shiftKey ? -1 : 1,
+      });
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [cursor, surface, forward, backward]);
+
+  if (!cursor) return null;
+  const step = (direction: 1 | -1) => {
+    sendCodingPanelWindowCommand({ type: 'label-step', token: cursor.token, direction });
+    surface.current?.focus({ preventScroll: true });
+  };
+  return (
+    <Stack direction="row" alignItems="center" sx={{ flexShrink: 0 }}>
+      <Button size="small" aria-label="前の場面" title={backward ? '前の場面 (Shift+Tab)' : '前の場面'}
+        disabled={cursor.position === 1} onClick={() => step(-1)}>前へ</Button>
+      <span role="status" aria-label="ラベル対象の場面">{cursor.position}/{cursor.total}</span>
+      <Button size="small" aria-label="次の場面" title={forward ? '次の場面 (Tab)' : '次の場面'}
+        disabled={cursor.position === cursor.total} onClick={() => step(1)}>次へ</Button>
+    </Stack>
+  );
+}
+
+export function ActiveCodeActions({ payload, surface }: Props): ReactElement | null {
   const { activeCodeBatch: batch, codeWindowDocumentId: documentId } = payload;
   const tab = !claimed('Tab', payload);
   const escape = !claimed('Escape', payload);
@@ -47,11 +91,7 @@ export function ActiveCodeActions({ payload, surface }: Props) {
   useLayoutEffect(() => {
     if (!enabled || !batch || !documentId) return;
     const handle = (event: KeyboardEvent) => {
-      if (!document.hasFocus() ||
-          (event.target !== surface.current && event.target !== document.body)) return;
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
-          event.key !== event.code || shouldYieldWorkspaceKey(event) || suppressRecordingInput(event) ||
-          document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]')) return;
+      if (event.shiftKey || !ownsSurface(event, surface)) return;
       const action = tab && event.key === 'Tab' ? 'close'
         : escape && event.key === 'Escape' ? 'cancel' : undefined;
       if (!action) return;

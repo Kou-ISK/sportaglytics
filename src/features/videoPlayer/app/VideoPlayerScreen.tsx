@@ -1,3 +1,4 @@
+import { useLabelRowNavigation } from './hooks/useLabelRowNavigation';
 import { formatSource } from '../../../shared/media/videoSource';
 import { getAngleOffset } from '../../../shared/media/mediaTimeline';
 import { hasLocalPrimaryClock } from './hooks/packagePlaybackReadiness';
@@ -231,7 +232,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   const { activeActions } = useActionPreset();
   const [activeRuntimeCodeWindow, setActiveRuntimeCodeWindow] =
     useState<CodeWindowLayout | null>(null);
-  const [recordingLayout, setRecordingLayout] = useState<{scope?: string; labelMode:boolean; buttons: CodeWindowLayout['buttons']}>();
+  const [recordingLayout, setRecordingLayout] = useState<{labelSession?: string; scope?: string; labelMode:boolean; buttons: CodeWindowLayout['buttons']}>();
   const activeCodeWindow =
     (activeRuntimeCodeWindow ??
       settings.codingPanel?.codeWindows?.find(
@@ -418,7 +419,17 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     angleIndexForView(viewMode),
   );
 
+  const labelRows = useLabelRowNavigation({
+    session: isFileSelected && timelineEditable && !angleSync.snapshot && !review.active
+      ? recordingLayout?.labelSession : undefined,
+    getDocumentId, canEditTimeline, rows: timelineRows, timeline, currentTime,
+    selectedIds: selectedTimelineIdList, select: setSelectedTimelineIdList,
+    seek: time => handleCurrentTime(new Event('label-row-seek'), time),
+  });
   useTimelineWindowIntegration({
+    labelNavigation: labelRows.navigation,
+    onLabelRows: labelRows.pick,
+    onLabelStep: labelRows.step,
     frontTimelineName: collection?.active ?? packagePath?.split(/[\\/]/).pop(),
     reportCollection: collection,
     reportPlaybackBusy: Boolean(isVideoPlaying || review.active),
@@ -616,6 +627,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         onHotkeyKeyDown={handleCodingWindowHotkeyKeyDown}
         onHotkeyKeyUp={handleCodingWindowHotkeyKeyUp}
         onActiveLayoutChange={setActiveRuntimeCodeWindow}
+        labelNavigation={labelRows.navigation}
+        onLabelStep={labelRows.step}
         onRecordingLayoutChange={setRecordingLayout}
       />
       <AnalysisPanel

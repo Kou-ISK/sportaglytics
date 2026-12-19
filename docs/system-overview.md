@@ -396,6 +396,8 @@ UIの正本は `src/design-system/` のsemantic tokenとprops-only Viewです。
 
 `applicationWindowActivation.ts`はアプリ内のフォーカス変更時に表示中のウィンドウを`moveTop()`でまとめて前面へ移し、操作対象を最後に上げます。常時最前面や別ウィンドウへのfocusは使わず、非表示・最小化ウィンドウはその状態を保ちます。通知対象も表示状態を再確認し、閉じた後に遅れて届いたfocusで再表示しません。
 
+[ラベルモードの行指定](adr/0091-label-mode-row-navigation.md)では、試合の所有画面が対象行と場面を解決します。タイムラインとコードウィンドウは同じ移動位置を共有し、文書やモードの変更時は以前の要求を無効にします。
+
 TimelineのTabアクション巡回は選択と本体/タグのフォーカスを条件にし、ジャンプ先のDOMフォーカスも揃えます。入力・検索・通常コントロールとOSのTab組合せを守る範囲は[Timeline review](timeline-review.md)を正本とします。
 
 `MovieTransportView` は再生・送りのcallbackとラベルだけを受け取り、メイン映像・Playlist・Paintから合成します。メイン映像のウィンドウ比率は[ADR 0030](adr/0030-video-window-aspect.md)、Playlistは自由リサイズです。Timelineはrulerと行でスクロール座標を共有し、再生線を1本描画します。初期行色はアクションボタンから引き継ぎ、既存行の色は行モデルが所有します。

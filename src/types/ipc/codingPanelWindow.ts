@@ -1,3 +1,5 @@
+import { isLabelNavigation, isLabelStep } from './labelNavigation';
+import type { LabelNavigation, LabelStep } from './labelNavigation';
 import { isCodeWindowReport } from '../settings/codeWindowReport';
 import { validCopiedShortcut } from '../settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../settings/nativeBitmap';
@@ -23,6 +25,7 @@ export const CODING_PANEL_WINDOW_CHANNELS = {
 export type ActiveCodeGuard = { buttonId: string; guard: string };
 
 export interface CodingPanelWindowSyncPayload {
+  labelNavigation?: LabelNavigation;
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
   /** Ephemeral identity of pending Codes owned by this canvas. */
@@ -54,6 +57,8 @@ export type FinishActiveCodes = {
 };
 
 export type CodingPanelWindowCommand =
+  | LabelStep
+  | { type: 'end-label-navigation' }
   | FinishActiveCodes
   | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
@@ -232,6 +237,7 @@ export const isCodingPanelWindowSyncPayload = (
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
@@ -275,6 +281,9 @@ export const isCodingPanelWindowCommand = (
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
   }
+
+  if (value.type === 'label-step') return isLabelStep(value);
+  if (value.type === 'end-label-navigation') return true;
 
   if (value.type === 'finish-active-codes') {
     return isString(value.documentId) && value.documentId.length > 0 &&

@@ -1,3 +1,4 @@
+import type { LabelNavigation, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { SCLabel } from '../../../../types/timeline/sportscode';
 
 export interface EnhancedCodePanelProps {
@@ -30,7 +31,9 @@ export interface EnhancedCodePanelProps {
   windowHotkeys?: Array<{ id: string; label: string; key: string }>;
   onHotkeyKeyDown?: (hotkeyId: string) => void;
   onHotkeyKeyUp?: (hotkeyId: string) => void;
-  onRecordingLayoutChange?: (state: {scope?: string; labelMode:boolean; buttons: import('../../../../types/settings/coreTypes').CodeWindowButton[]}) => void;
+  labelNavigation?: LabelNavigation;
+  onLabelStep?: (command: LabelStep) => void;
+  onRecordingLayoutChange?: (state: {labelSession?: string; scope?: string; labelMode:boolean; buttons: import('../../../../types/settings/coreTypes').CodeWindowButton[]}) => void;
   onActiveLayoutChange?: (
     layout:
       | import('../../../../types/settings/coreTypes').CodeWindowLayout

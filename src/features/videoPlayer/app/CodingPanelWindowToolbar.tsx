@@ -129,7 +129,7 @@ export const CodingPanelWindowToolbar = ({
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }} />
-      {mode === 'code' && recordingActions}
+      {recordingActions}
       {(mode === 'edit' || mode === 'report') && (
         <>
           <Tooltip title="保存">

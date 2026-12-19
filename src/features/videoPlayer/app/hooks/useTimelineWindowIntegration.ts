@@ -1,3 +1,4 @@
+import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { normalizeTimelineData } from '../../../../utils/scTimelineConverter';
 import type { VideoSeekMode } from '../../../../types/video/seek';
@@ -34,6 +35,9 @@ import {
 } from '../gateways/timelineWindowGateway';
 
 interface UseTimelineWindowIntegrationParams {
+  labelNavigation?: LabelNavigation;
+  onLabelRows?: (request?: LabelRows) => void;
+  onLabelStep?: (step: LabelStep) => void;
   persistenceFeedback?: TimelinePersistenceFeedback | null;
   liveCapture?: CaptureTimelineState;
   onGoLive?: () => void;
@@ -152,6 +156,7 @@ export const useTimelineWindowIntegration = (
       angleSync: params.angleSync,
       frontTimelineName: params.frontTimelineName,
       documentId,
+      labelNavigation: editable ? params.labelNavigation : undefined,
       selectionRequestId: editable ? params.selectionRequestId : null,
       timeline: editable ? params.timeline : [],
       rows: editable ? params.rows : [],
@@ -169,6 +174,7 @@ export const useTimelineWindowIntegration = (
     [
       documentId,
       editable,
+      params.labelNavigation,
       params.selectionRequestId,
       audioSelections,
       params.persistenceFeedback,
@@ -279,6 +285,7 @@ export const useTimelineWindowIntegration = (
   useEffect(() => {
     return subscribeTimelineWindowVisibility((isOpen) => {
       if (isOpen) return;
+      paramsRef.current.onLabelRows?.();
       window.dispatchEvent(new Event('timeline-window-preview-end'));
       const owner = previewOwner.current;
       previewOwner.current = null;
@@ -316,6 +323,7 @@ export const useTimelineWindowIntegration = (
     params.playbackRate,
     params.rows,
     params.selectedIds,
+    params.labelNavigation,
     params.selectionRequestId,
     documentId,
     editable,
@@ -417,12 +425,14 @@ export const useTimelineWindowIntegration = (
           if (command.action === 'play') current.onReviewInstances?.(items);
           else if (command.action === 'playlist')
             current.onAddToPlaylist(items);
-          else if (source.name === current.frontTimelineName)
+          else if (source.name === current.frontTimelineName) {
+            current.onLabelRows?.();
             current.onSelectionRequest(
               command.documentId,
               crypto.randomUUID(),
               command.ids,
             );
+          }
           break;
         }
         case 'request-sync':
@@ -449,12 +459,16 @@ export const useTimelineWindowIntegration = (
           }
           seek(command);
           break;
+        case 'label-step':
+          current.onLabelStep?.(command);
+          break;
         case 'selection-change':
           if (
             !current.canEditTimeline() ||
             command.documentId !== current.getDocumentId()
           )
             break;
+          current.onLabelRows?.(command.labelRows);
           current.onSelectionRequest(
             command.documentId,
             command.requestId,
