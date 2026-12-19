@@ -8,6 +8,7 @@ export interface EnhancedCodePanelProps {
   /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;
   documentEditable?: boolean;
+  timeline?: readonly import('../../../../types/timeline/core').TimelineData[];
   documentRevision?: number;
   addTimelineData: (
     actionName: string,

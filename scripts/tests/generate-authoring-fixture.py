@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -309,6 +309,14 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                  f'IF (button #"pilot" state = 1, BUTTON COLOR #"{color}")'
                              )}), **{"m_frame.cg": rect(x, 316, 210, 32)})
                 buttons["NS.objects"].append(add(timed))
+            counter = dict(pilot)
+            counter.pop("m_hotkey")
+            counter.update(m_identifier=add("rowCount"), m_primaryName=add("Intervals"),
+                           m_hasCustomLeadTime=False, m_showHotkey=False,
+                           m_scriptData=add({**code, "script_code": add(
+                               'SHOW COUNT INSTANCES WHERE ROW = "Away input Lineout"'
+                           )}), **{"m_frame.cg": rect(0, 356, 185, 36)})
+            buttons["NS.objects"].append(add(counter))
             # A real archived shortcut with disjoint text and identifier lookup.
             # Both state reads use the same recording snapshot on each press.
             named = dict(away_label)
@@ -377,6 +385,21 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             del away_code["m_hotkey"]
             del away_label["m_hotkey"]
         buttons["NS.objects"].extend(add(item) for item in (label, away, away_code, away_label))
+        if instance_counts:
+            for index, (key, position, name, script) in enumerate((
+                ("c", 8, "Checks", "SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)"),
+                ("k", 40, "Total", "$n = count instances\nSHOW $n"),
+                ("u", 32, "Previous", '$r = COUNT INSTANCES WHERE ROW = "Scrum"\nshow $r'),
+                ("g", 5, "Blocked", 'SHOW COUNT INSTANCES\nSHOW INSTANCES'),
+            )):
+                target = away_code if not index else dict(away_code)
+                target.update(m_primaryName=add(name), m_identifier=add("counter" + str(index)),
+                              m_hotkey=assigned_key(key, 0, key, position),
+                              m_showHotkey=True, m_showTitle=True, m_hasCustomLeadTime=False,
+                              m_scriptData=add({**code, "script_code": add(script)}),
+                              **{"m_frame.cg": rect(210 * (index % 2), 116 + 52 * (index // 2), 195, 42)})
+                if index:
+                    buttons["NS.objects"].append(add(target))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -410,3 +433,4 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
+(FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")

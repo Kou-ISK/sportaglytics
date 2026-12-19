@@ -1,3 +1,4 @@
+import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -173,7 +174,7 @@ try {
   // Reopen a native archive via the real menu. Keep the same working package
   // so the subsequent cold check also covers the earlier manual edits.
   const until = (check, message) => expect.poll(check, { message, timeout: 10000 }).toBe(true);
-  const main = await desktop.firstWindow();
+  let main = await desktop.firstWindow();
   const openFile = async (source) => {
     await focusShortcutWindow(desktop, main, until);
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
@@ -247,6 +248,9 @@ try {
   await expect(status).toHaveCount(0);
   await native.unchanged();
   await panel.close();
+  const counted = await verifyInstanceCounts({
+    desktop, root, openFile, timeline, until, at, disk, previous: finalDocument,
+  });
   await desktop.close();
   desktop = undefined;
 
@@ -259,7 +263,11 @@ try {
       label,
     );
   }
-  assert.deepEqual(await disk(), finalDocument);
+  assert.deepEqual(await disk(), counted);
+  main = await desktop.firstWindow();
+  await verifyInstanceCounts({
+    desktop, root, openFile, timeline: cold, until, disk, previous: counted, cold: true,
+  });
   await native.unchanged();
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);

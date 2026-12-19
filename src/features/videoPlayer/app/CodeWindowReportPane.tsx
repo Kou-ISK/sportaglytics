@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
   Box,
@@ -15,6 +15,9 @@ import {
   sendTimelineWindowCommand,
   subscribeTimelineWindowSync,
 } from './gateways/timelineWindowGateway';
+import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
+import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
+import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
 
 export function CodeWindowReportPane({
@@ -36,6 +39,14 @@ export function CodeWindowReportPane({
       sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
     };
   }, []);
+  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+  const counts = useMemo(() =>
+    source && editable && source.persistence?.kind !== 'load-error'
+      ? collectInstanceCounts(scripted, source.timeline, {
+          team1Name: source.teamNames[0] ?? '',
+          team2Name: source.teamNames[1] ?? '',
+        })
+      : [], [scripted, source, editable]);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });
@@ -130,7 +141,10 @@ export function CodeWindowReportPane({
               remove={() => change(cards.filter((c) => c.id !== card.id))}
             />
           ))}
-          {!cards.length && (
+          {counts.map(result => (
+            <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
+          ))}
+          {!cards.length && !counts.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

@@ -152,3 +152,14 @@ it('binds aggregate Code operations to a document and pending recording generati
   for (const invalid of [{ documentId: '' }, { documentId: null }, { action: 'undo' }])
     expect(isCodingPanelWindowCommand({ ...command, ...invalid })).toBe(false);
 });
+
+it('accepts only unique nonnegative whole instance counts in owner snapshots', () => {
+  const valid = { buttonId: 'button-1', count: 0 };
+  const accepts = (instanceCounts: unknown) =>
+    isCodingPanelWindowSyncPayload({ ...syncPayload, instanceCounts });
+  expect(accepts([valid])).toBe(true);
+  for (const count of [-1, 1.25, Infinity, '0', null, Number.MAX_SAFE_INTEGER + 1])
+    expect(accepts([{ ...valid, count }])).toBe(false);
+  expect(accepts([valid, valid])).toBe(false);
+  expect(accepts([null])).toBe(false);
+});

@@ -103,6 +103,13 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
   };
   const manual = layout.buttons.find(b => b.scriptIdentifier === 'manual');
   return {
+    checkCount: async (until, items) => {
+      const { id } = layout.buttons.find(b => b.scriptIdentifier === 'rowCount');
+      const count = items.filter(item => item.actionName === 'Away input Lineout').length;
+      await until(() => page.locator('[data-code-window-button="' + id + '"] output')
+        .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), count),
+      'confirmed instances on the current recording timeline');
+    },
     manualFrame: manual && [manual.x, manual.y, manual.width, manual.height].map(Math.round),
     page,
     button,
@@ -414,6 +421,7 @@ export async function verifyReactiveInterval({
   );
   if (state) {
     await assertClosed();
+    await reactive.checkCount(until, (await readTimeline()).instances);
     if (!reopenCopy) await reactive.saveCopy(until);
   }
   const after = (await readTimeline()).instances;

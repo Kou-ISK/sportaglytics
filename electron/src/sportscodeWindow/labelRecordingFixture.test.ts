@@ -24,3 +24,15 @@ it('preserves the synthetic native label authored group and value before opt-in'
     nativeOrigin: { role: 'label', secondaryName: 'Original Group' },
   });
 });
+
+it('reads the exact count scripts and keys from the synthetic native archive', () => {
+  const bytes = Buffer.from(readFileSync(join(__dirname, 'instance-count.synthetic.b64'), 'utf8'), 'base64');
+  const { layout } = makeNativeDraft(bytes, 'Unrelated name');
+  const counters = layout.buttons.filter(button => button.scriptIdentifier?.startsWith('counter'));
+  expect(counters.map(b => [b.name, b.nativeOrigin?.role, b.nativeOrigin?.shortcut?.keys, b.scriptSource])).toEqual([
+    ['Checks', 'code', 'c', 'SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)'],
+    ['Total', 'code', 'k', '$n = count instances\nSHOW $n'],
+    ['Previous', 'code', 'u', '$r = COUNT INSTANCES WHERE ROW = "Scrum"\nshow $r'],
+    ['Blocked', 'code', 'g', 'SHOW COUNT INSTANCES\nSHOW INSTANCES'],
+  ]);
+});

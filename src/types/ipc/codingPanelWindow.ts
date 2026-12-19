@@ -24,7 +24,10 @@ export const CODING_PANEL_WINDOW_CHANNELS = {
 /** Runtime only. Sent from the document owner, never accepted as a command. */
 export type ActiveCodeGuard = { buttonId: string; guard: string };
 
+export type ButtonCount = { buttonId: string; count: number };
+
 export interface CodingPanelWindowSyncPayload {
+  instanceCounts?: ButtonCount[];
   labelNavigation?: LabelNavigation;
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
@@ -232,12 +235,25 @@ const isTimelineLabel = (value: unknown): value is SCLabel => {
 const isBatchId = (value: unknown): boolean =>
   isString(value) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 
+function isButtonCounts(value: unknown): value is ButtonCount[] {
+  if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
+        seen.has(item.buttonId) || typeof item.count !== 'number' ||
+        !Number.isSafeInteger(item.count) || item.count < 0) return false;
+    seen.add(item.buttonId);
+  }
+  return true;
+}
+
 export const isCodingPanelWindowSyncPayload = (
   value: unknown,
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
+    (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&

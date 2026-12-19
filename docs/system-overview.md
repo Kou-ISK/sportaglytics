@@ -493,3 +493,7 @@ The native v2 single-cut candidate can transfer its qualified descriptor directl
 行メニューでインスタンスを選択した場合は、メニューのfocus復元が終わったcommitでタイムラインへfocusを戻します。閉じただけの場合のMUI標準動作や、編集Dialogのfocus管理は変更しません。
 
 主画面の単一映像では、停止位置周辺の短区間をドラッグ表示に使用できる。音声・通常再生・保存の時計は原本が所有する。[ドラッグ用プレビュー](playback-cache.md#主画面のドラッグ用プレビュー)
+
+### コードウィンドウの場面数
+
+`shared/codeWindowScript/instanceCount` は対応するプログラム全体を読み取り専用の対象指定へ変換する。記録可否は既存のリンク、時間、役割の判定を通す。Controls の `collectInstanceCounts` は確定場面を行別に一度だけ集計し、録画中も同じ投影を使う。浮動ウィンドウへの通常同期ではボタン ID と件数のみ追加する。Report は明示的に選択したソースから再計算し、ユーザーの再生・追加操作を既存の文書 ID、タイムライン名、場面 ID の照合に渡す。数値を作業ファイルに書き戻さない。
