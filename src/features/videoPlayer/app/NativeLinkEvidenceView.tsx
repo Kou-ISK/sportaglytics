@@ -25,7 +25,7 @@ export function NativeLinkEvidenceView({
   const start = current * pageSize;
   return (
     <Box sx={{ mx: 1.5, maxHeight: '30vh', overflow: 'auto', flexShrink: 0 }}>
-      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <details data-code-diagnostic onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>実行できない純正リンク（{rows.length}件）</summary>
       {open && (
         <>

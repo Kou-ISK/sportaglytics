@@ -44,6 +44,16 @@ export function nativeRecordingTiming(
   };
 }
 
+// Describe the validated runtime projection, never stale local fields on
+// the archived button. A missing lead is not an assertion of zero seconds.
+export function nativeTimingHint(button: CodeWindowButton): string | undefined {
+  if (button.type !== 'action' || button.nativeOrigin?.role !== 'code') return;
+  const lead = button.leadTimeSeconds === undefined ? '' : `開始前 ${button.leadTimeSeconds} 秒、`;
+  if (button.recordingMode !== 'single-click') return lead + '再押下で終了';
+  const repeat = button.extendOnRepeat ? '再押下で延長' : '再押下で延長なし';
+  return `${lead}開始から ${button.lagTimeSeconds} 秒で自動終了（${repeat}）`;
+}
+
 export function nativeShortcutIssue(
   origin: NonNullable<CodeWindowButton['nativeOrigin']>,
   hasUnreadableShortcut: boolean,

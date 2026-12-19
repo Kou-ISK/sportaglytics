@@ -169,7 +169,7 @@ const colorOperand = (source: string): { fill: ColorOperand; rest: string } | un
 
 // One guarded block per Code. Each block writes the same set of fields,
 // with no implicit fallthrough between different recording conditions.
-const validatePairs = (program: Statement[], manual: boolean): ScriptResult<readonly Statement[]> => {
+const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<readonly Statement[]> => {
   const variables = new Map<string, string>();
   const codes = new Set<string>();
   let groupFor: string | undefined;
@@ -200,7 +200,7 @@ const validatePairs = (program: Statement[], manual: boolean): ScriptResult<read
     if (s.kind !== 'rename' || !s.pairedColor ||
         (groupFor !== undefined && groupFor !== code.key) ||
         first.kind !== 'variable' || !variables.has(first.name) ||
-        (!manual && variables.get(first.name) !== code.key))
+        (!forCode && variables.get(first.name) !== code.key))
       return failure(s.line, 'unsupported');
     grouped ??= groupFor !== undefined;
     palette ??= 'id' in s.pairedColor.fill;
@@ -217,7 +217,7 @@ const validatePairs = (program: Statement[], manual: boolean): ScriptResult<read
 export const compileCodeWindowTextProgram = (
   source: string,
   allowState: boolean | 'native' = false,
-  manual = false,
+  forCode = false,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
@@ -342,7 +342,7 @@ export const compileCodeWindowTextProgram = (
   }
   for (const line of unused.values()) return failure(line, 'unsupported');
   if (statements.some(s => s.kind === 'rename' && s.pairedColor))
-    return validatePairs(statements, manual);
+    return validatePairs(statements, forCode);
   // The visual guard is not a text assignment. A mixed program must
   // still have its own recording condition and a destination for the label.
   if (statements.length > 1 && statements.some(s => s.kind === 'color' && !s.when))
@@ -356,7 +356,7 @@ export const compileCodeWindowTextProgram = (
   return { ok: true, value: statements };
 };
 
-/** Manual native Codes may use only the already validated same-ID pairs.
+/** Native Codes may use only the validated same-ID condition pairs.
  * Never turn a label-only command or a lone IF into a recording action. */
 export function compileNativeCodeTitle(source: string) {
   const plain = compileCodeWindowTextProgram(source);
@@ -381,7 +381,7 @@ export interface ScriptTextEffects {
   opacity?: number;
   color?: string;
   stateDependent?: true;
-  /** Reference selected on manual Code activation. Not part of the document. */
+  /** Reference selected on Code activation. Not part of the document. */
   codeGuard?: string;
   /** No guard matched after validating the entire program. Never a name. */
   inactiveState?: { writesValue: boolean; writesGroup: boolean };
@@ -395,7 +395,7 @@ export const evaluateCodeWindowTextProgram = (
   currentWindow: readonly ScriptButtonName[],
   thisButtonName?: string,
   native = false,
-  manualCode?: { activeGuard?: string },
+  nativeCode?: { activeGuard?: string },
 ): ScriptResult<ScriptTextEffects> => {
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
@@ -411,10 +411,10 @@ export const evaluateCodeWindowTextProgram = (
       Boolean(button.native) === native &&
       typeof button.recording === 'boolean'
     )
-      // A manual Code keeps the activation branch for its second press.
+      // Keep the activation branch visible until a manual or timed Code ends.
       // This projection has no effect on the live state seen by labels.
-      states.set(button.identifier, manualCode?.activeGuard === undefined
-        ? button.recording : button.identifier === manualCode.activeGuard);
+      states.set(button.identifier, nativeCode?.activeGuard === undefined
+        ? button.recording : button.identifier === nativeCode.activeGuard);
     names.set(
       button.identifier,
       names.has(button.identifier) ? null : button.name,
@@ -437,7 +437,7 @@ export const evaluateCodeWindowTextProgram = (
   const effects: ScriptTextEffects = {};
   // An independent name operand must itself be a safe, static native
   // reference. Validate even the unselected branch, before emitting effects.
-  const guardedCode = manualCode && program.some(s => s.kind === 'rename' && s.pairedColor);
+  const guardedCode = nativeCode && program.some(s => s.kind === 'rename' && s.pairedColor);
   const initializedEmpty = new Set<string>();
   const conditionalWrites = new Set<string>();
   let stateProgram = false;
@@ -522,7 +522,7 @@ export const evaluateCodeWindowTextProgram = (
       if (!color.ok) return color;
       if (enabled) {
         effects.color = color.value;
-        if (manualCode) effects.codeGuard = statement.when?.terms[0].key;
+        if (nativeCode) effects.codeGuard = statement.when?.terms[0].key;
       }
     }
     if (!enabled) continue;

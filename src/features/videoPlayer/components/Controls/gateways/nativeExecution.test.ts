@@ -294,7 +294,7 @@ it('projects the same native state script across explicit empty and named groups
     name: '',
     labelValue: 'Loose',
   });
-  expect(active.waiting.size).toBe(0);
+  expect(active.waiting).toEqual(new Set([find('o').id, find('p').id]));
   expect(active.output.get(find('C').id)).toBe('SHOT');
   expect(active.unavailable.has(find('j').id)).toBe(true);
   expect(layout).toEqual(original);
@@ -302,7 +302,7 @@ it('projects the same native state script across explicit empty and named groups
   linked.scriptIdentifier = 'interval';
   code.scriptIdentifier = 'other';
   const unresolved = resolveScriptedLayout(layout, true, [linked.id]);
-  expect(unresolved.waiting.size).toBe(0);
+  expect(unresolved.waiting).toEqual(new Set([find('o').id, find('p').id]));
   for (const key of ['C', 'd', 'v'])
     expect(unresolved.unavailable.has(find(key).id)).toBe(true);
 });
@@ -350,10 +350,10 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       });
       expect([...bindings.groups.values()].flat().some(b => b.id === blocked.id)).toBe(false);
       if (ids.length) {
-        expect(waiting).toEqual([]);
+        expect(waiting.map(item => item.id).sort()).toEqual([find('o').id, find('p').id].sort());
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(8);
+        expect(waiting).toHaveLength(10);
         expect(waiting.map(item => item.id)).toEqual(
           expect.arrayContaining([find('u').id, find('y').id]),
         );
@@ -698,6 +698,36 @@ it('binds manual Codes by state ID, independent name and color IDs through Save 
   }
 });
 
+it('binds guarded timed Codes using archived durations through Save As, independently of local modes', () => {
+  const source = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(source));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw Error('Invalid saved timing fixture');
+  for (const layout of [source, copy.layout]) {
+    const find = (name: string) => layout.buttons.find(b => b.scriptIdentifier === name)!;
+    const pilot = find('pilot');
+    for (const [name, lead, extend] of [['Fixed', 0.625, false], ['Extend', 0, true]] as const) {
+      const target = find(name.toLowerCase());
+      Object.assign(target, { lagTimeSeconds: 99, leadTimeSeconds: 88, extendOnRepeat: !extend });
+      const project = (ids: string[], pin = false) => {
+        const runtime = resolveScriptedLayout(layout, true, ids, pin ? [{ buttonId: target.id, guard: 'pilot' }] : []);
+        const keys = resolveCodeWindowKeys(runtime.layout!.buttons.filter(b => !runtime.unavailable.has(b.id)), []);
+        return [...keys.groups.values()].flat().filter(b => b.id === target.id);
+      };
+      expect(project([])).toEqual([]);
+      const initial = project([pilot.id]);
+      expect(initial).toMatchObject([{
+        type: 'action', name: name + ' Pitch.', recordingMode: 'single-click',
+        leadTimeSeconds: lead, lagTimeSeconds: 3, extendOnRepeat: extend,
+      }]);
+      expect(project([target.id], true)).toEqual(initial);
+      expect(project([target.id])).toEqual([]);
+      target.nativeOrigin!.sourceTiming!.lagSeconds = 0;
+      expect(project([pilot.id])).toEqual([]);
+    }
+  }
+});
+
 it('never starts a partial, timing-ambiguous or linked Code, even with a valid first branch', () => {
   const source = documentFor('state-text');
   const check = (edit: (b: typeof source.buttons[number], layout: typeof source) => void) => {
@@ -712,7 +742,7 @@ it('never starts a partial, timing-ambiguous or linked Code, even with a valid f
   };
   check((b, l) => { l.nativeDraft!.links[0].to = b.nativeOrigin!.ref; });
   check((_, l) => { l.nativeDraft!.links[0].to = l.buttons.find(b => b.scriptIdentifier === 'visitor')!.nativeOrigin!.ref; });
-  check((b, l) => { b.nativeOrigin!.sourceTiming = l.buttons.find(c => c.scriptIdentifier === 'interval')!.nativeOrigin!.sourceTiming; });
+  check(b => { b.nativeOrigin!.sourceTiming = { customLeadEnabled: false, lagEnabled: true, lagSeconds: 3, lagReactive: true }; });
   check(b => { b.nativeOrigin!.sourceTiming = { lagReactive: true, lagEnabled: false }; });
   check(b => { b.scriptSource += '\nUNKNOWN "operation"'; });
   check(b => { b.scriptSource = b.scriptSource!.replace('RENAME $b', 'RENAME GROUP "X"'); });

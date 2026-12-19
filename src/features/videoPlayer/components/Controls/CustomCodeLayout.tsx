@@ -1,3 +1,4 @@
+import { nativeTimingHint } from './domain/nativeRecordingButton';
 import type { ActiveCodeGuard } from '../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
@@ -114,6 +115,7 @@ export const CustomCodeLayout = ({
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const preview = scripted.output.get(button.id);
+        const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
         const visual =
           script?.status === 'resolved' &&
@@ -154,9 +156,8 @@ export const CustomCodeLayout = ({
                   : scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
                 : blocked
                   ? describeScriptBlock(scripted, button.id)
-                  : preview !== undefined
-                    ? displayText + ' · SHOW: ' + preview
-                    : undefined
+                  : [displayText, timing, preview !== undefined ? 'SHOW: ' + preview : undefined]
+                      .filter(Boolean).join(' · ')
             }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
