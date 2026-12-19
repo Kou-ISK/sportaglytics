@@ -1,3 +1,4 @@
+import { ReportReturn } from './ReportReturn';
 import { useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
@@ -271,6 +272,7 @@ export function ReportRateCard({
               プレイリストに追加
             </Button>
           </Stack>
+          <ReportReturn key={subset} source={source} readScenes={()=>entries} count={entries.length}/>
         </>
       )}
     </Stack>

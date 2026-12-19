@@ -1,3 +1,4 @@
+import { collectReportSlices } from './reportSlices';
 import { expect, it } from 'vitest';
 import type {
   CodeWindowButton,
@@ -147,4 +148,65 @@ it('does not use linked, ambiguous, dynamic or partial programs', () => {
       collectReportMetrics(resolveRecordingLayout(raw), [scene('a', 1, 2)]),
     ).toEqual([]);
   }
+});
+
+it('filters before slicing, recalculates the ordinal from the start, and never reorders the source', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource =
+    '$clips = "Result" where row = #"x" limit 1, 1\nshow count $clips\nshow $clips';
+  raw.buttons.push(
+    button(3, 'Ordinal', '$t = LENGTH INSTANCE[-2]\nSHOW $t'),
+    button(4, 'Last', "$r = INSTANCES WHERE ROW = #'x' LIMIT -1,-1\nSHOW $r"),
+  );
+  const runtime = resolveRecordingLayout(raw);
+  expect(runtime.unavailable.has('button-2')).toBe(true);
+  const rows = [
+    scene('d', 11, 12),
+    scene('b', 3, 4, 'Other'),
+    scene('c', 8, 10),
+    scene('a', 1, 2),
+  ];
+  const result = collectReportSlices(runtime, rows);
+  expect(result.map((r) => r.items.map((x) => x.id))).toEqual([
+    ['c'],
+    ['c'],
+    ['d'],
+  ]);
+  expect(result[1].display).toBe('2 秒');
+  expect(rows.map((s) => s.id)).toEqual(['d', 'b', 'c', 'a']);
+  const changed = collectReportSlices(
+    runtime,
+    rows.filter((x) => x.id !== 'c'),
+  );
+  expect(changed.map((r) => r.items.map((x) => x.id))).toEqual([
+    ['d'],
+    ['b'],
+    ['d'],
+  ]);
+  expect(collectReportSlices(runtime, []).map((r) => r.display)).toEqual([
+    '0件',
+    '該当なし',
+    '0件',
+  ]);
+  for (const invalid of [
+    scene('z', 11, 12),
+    scene('d', 12, 13),
+    scene('z', NaN, 13),
+  ]) {
+    const last = collectReportSlices(runtime, [...rows, invalid])[2];
+    expect(last.items).toEqual([]);
+    expect(last.issue).toBeTruthy();
+  }
+  raw.nativeDraft?.links.push({
+    ref: 7,
+    from: 1,
+    to: 2,
+    kind: 1,
+    unresolved: false,
+  });
+  expect(
+    collectReportSlices(resolveRecordingLayout(raw), rows).map(
+      (r) => r.filter.name,
+    ),
+  ).toEqual(['Ordinal']);
 });

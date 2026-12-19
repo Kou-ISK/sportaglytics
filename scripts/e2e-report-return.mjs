@@ -1,0 +1,49 @@
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { review } from './e2e-observe-report.mjs';
+
+const card = (page, name) => page.getByRole('region', { name, exact: true });
+const action = (region, name) => region.getByRole('button', { name, exact: true });
+
+export async function checkReportRanges(page, corrected) {
+  for (const [name, value] of [
+    ['Earliest', '2件'], ['NextPair', '2件'], ['LastRow', '1件'],
+    ['Reviewed', corrected ? '1件' : '0件'], ['FromEnd', '2 秒'],
+  ]) await expect(card(page, name).locator('output')).toHaveText(value);
+  // The actual coded end time is allowed to fall between display frames.
+  await expect(card(page, 'SecondClip').locator('output')).toHaveText(/ 秒$/);
+}
+
+export async function correctFromReport({desktop, timeline, controls, until, disk, saved, at}) {
+  const {page,button}=controls;
+  await checkReportRanges(page, false);
+  const pair=card(page, 'NextPair');
+  await action(pair, '元の場面を確認').click();
+  await expect(pair).toContainText('1 / 2 · Ignore · 6.00〜7.00 秒');
+  await action(pair, '次へ').click();
+  await expect(pair).toContainText('2 / 2 · Scrum · 7.00〜9.00 秒');
+  await action(pair, 'タイムラインで選択').click();
+  await expect(timeline.locator('[data-timeline-item-id][aria-pressed="true"]'))
+    .toHaveAttribute('data-timeline-item-id', 'unselected');
+  await at(7);
+  await expect.poll(disk).toEqual(saved);
+  await action(page, 'ラベル').click();
+  await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('j');
+  const corrected=structuredClone(saved);
+  corrected.instances.find(item=>item.id==='unselected').labels.push({group:'Review state',name:'Reviewed'});
+  await expect.poll(disk).toEqual(corrected);
+  await button('j').click();
+  await action(page,'Report').click();
+  await checkReportRanges(page,true);
+  await expect.poll(disk).toEqual(corrected);
+  console.log('PASS report return: 5th and 6th by start, select 6th at 7, Label key and click, only one label added');
+  return corrected;
+}
+
+export async function replayCorrection(desktop,page) {
+  await checkReportRanges(page,true);
+  await review(await desktop.firstWindow(),action(card(page,'Reviewed'),'場面を再生'),1,[7,9]);
+  await review(await desktop.firstWindow(),action(card(page,'NextPair'),'場面を再生'),2,[6,7]);
+  console.log('PASS cold Report selection: reviewed singleton and bounded pair matched video');
+}

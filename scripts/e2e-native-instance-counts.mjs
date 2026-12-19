@@ -1,3 +1,4 @@
+import { correctFromReport, checkReportRanges } from './e2e-report-return.mjs';
 import { checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
 import { verifyFilteredReport } from './e2e-filtered-report.mjs';
 import assert from 'node:assert/strict';
@@ -65,7 +66,7 @@ export async function verifyInstanceCounts({
     }
     await expect.poll(async () => (await disk()).instances.length).toBe(8);
   }
-  const saved = await disk();
+  let saved = await disk();
   assert.deepEqual(saved.instances.filter(item => item.actionName !== 'Checks'),
     previous.instances.filter(item => item.actionName !== 'Checks'));
   const added = saved.instances.filter(item => item.actionName === 'Checks')
@@ -83,7 +84,10 @@ export async function verifyInstanceCounts({
   await expect(page.getByRole('region', { name: 'Total', exact: true }))
     .toContainText('すべての行 · 8件');
   await checkMetricValues(page);
-  if (!cold) await editWithReportOpen({desktop, timeline, page, disk, saved, until});
+  if (!cold) {
+    await editWithReportOpen({desktop, timeline, page, disk, saved, until});
+    saved = await correctFromReport({desktop, timeline, controls, until, disk, saved, at});
+  } else await checkReportRanges(page, true);
   await verifyFilteredReport({ desktop, page, cold, root, until });
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await check(2);

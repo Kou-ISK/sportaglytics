@@ -1,3 +1,7 @@
+import {
+  parseReportSlice,
+  type ReportSlice,
+} from '../../../../../shared/codeWindowScript/reportSlice';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -66,34 +70,40 @@ export function reportSelections(
   blocked: (button: CodeWindowButton) => boolean,
 ): {
   selections: ReadonlyMap<string, InstanceCount>;
+  slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
   const results = new Map<string, InstanceCount>();
+  const slices = new Map<string, ReportSlice>();
   const metrics = new Map<string, ReportMetric>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
-    if (button.type === 'action' && !origin) {
-      const metric = parseReportMetric(button.scriptSource, names);
-      if (metric) metrics.set(button.id, metric);
-      continue;
-    }
-    if (button.type !== 'native' || !layout.nativeDraft) continue;
+    const local = button.type === 'action' && !origin;
     if (
-      !origin ||
-      !isNativeButtonOrigin({
-        ref: origin.ref,
-        kind: origin.kind,
-        role: origin.role,
-      })
+      !local &&
+      (button.type !== 'native' ||
+        !layout.nativeDraft ||
+        !origin ||
+        !isNativeButtonOrigin({
+          ref: origin.ref,
+          kind: origin.kind,
+          role: origin.role,
+        }))
     )
       continue;
-    const selection = parseReportSelection(button.scriptSource, names);
+    const slice = parseReportSlice(button.scriptSource, names);
+    if (slice) {
+      slices.set(button.id, slice);
+      continue;
+    }
+    const selection =
+      !local && parseReportSelection(button.scriptSource, names);
     if (selection) results.set(button.id, selection);
     else {
       const metric = parseReportMetric(button.scriptSource, names);
       if (metric) metrics.set(button.id, metric);
     }
   }
-  return { selections: results, metrics };
+  return { selections: results, metrics, slices };
 }

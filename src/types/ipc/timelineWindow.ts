@@ -55,6 +55,7 @@ export interface TimelineWindowSyncPayload {
   findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
+  reportCanLocate?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
   documentId: string;
   /** Assigned at committed-state emission by the owner, never from wall time. */
@@ -87,6 +88,14 @@ export interface TimelineWindowClockPayload {
 
 export type TimelineWindowCommand =
   | LabelStep
+  | {
+      type: 'report-evidence';
+      documentId: string;
+      source: string;
+      action: 'locate';
+      ids: [string];
+      syncVersion: number;
+    }
   | {
       type: 'report-evidence';
       documentId: string;
@@ -308,6 +317,7 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
+  (value.reportCanLocate === undefined || typeof value.reportCanLocate === 'boolean') &&
   (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
   (value.reportSources === undefined ||
     (isObject(value.reportSources) &&
@@ -358,7 +368,10 @@ export const isTimelineWindowCommand = (
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
         isString(value.source) &&
-        (value.action === 'select' ||
+        ((value.action === 'locate' && isStringArray(value.ids) &&
+          value.ids.length === 1 && !!value.ids[0] &&
+          Number.isSafeInteger(value.syncVersion) && Number(value.syncVersion)>0) ||
+          value.action === 'select' ||
           value.action === 'play' ||
           value.action === 'playlist') &&
         isStringArray(value.ids) &&

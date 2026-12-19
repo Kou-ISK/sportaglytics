@@ -1,3 +1,4 @@
+import { replayCorrection } from './e2e-report-return.mjs';
 import { expect } from 'playwright/test';
 import { primaryModifier } from './e2e-platform.mjs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
@@ -49,6 +50,7 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   await section.locator('summary').click();
   await expect(section).toContainText('行「Scrum」 · 3件');
   await review(await desktop.firstWindow(), section.getByRole('button', {name:'場面を再生'}), 3, [1, 3]);
+  await replayCorrection(desktop,page);
   await controls.unchanged();
   await page.close();
   await expect.poll(disk).toEqual(saved);
