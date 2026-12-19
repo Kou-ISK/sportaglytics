@@ -304,9 +304,32 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | 操作・根拠 | 対象にするファイルと合成試験 | 部分対応と次の確認 |
 | --- | --- | --- |
 | [STATE](https://support.hudl.com/s/article/state?language=en_US) と [IF](https://support.hudl.com/s/article/if-sportscode) を使ったラベル | 純正由来の同一文書内で、一意かつ記録状態の分かるコード ID を参照。0 は停止中、1 は記録中。AND だけ、または OR だけで連結する。真偽の両枝がある場合は両方とも値を改名するか、両方ともグループを改名する。引用符内のカンマを保持する | 混在演算子、入れ子、NOT、Toggle、他のスクリプトの実行順は未対応。未選択の枝も検査し、不明な命令や参照があれば全体を実行しない。従来の自作ボタンで解釈する命令は増やさない |
+| [Dynamic Button Name](https://support.hudl.com/s/article/dynamic-button-name-change?topic=Common_Workflows_Scripting) と [名前・不透明度](https://support.hudl.com/s/article/dynamic-button-name-opacity-change-report) | 純正ラベルの先頭に1回だけ置く `IF` で、同一文書の一意なコードを単独または OR で参照。両枝の `BUTTON OPACITY` は整数 1〜100%。後続の条件付きテキスト処理とは記録可否を分離する。合成 SHOT は停止時15%・名前なし・条件待ち、どちらかの記録中は100%・名前あり、停止後に再び空欄 | 不透明度が100%でも名前の条件を満たさなければ記録しない。参照不明、同一IDの重複、競合する代入、未知命令で部分実行しない。0%のクリック可否と任意の命令順は未確認。録画済み・追いかけ・収録時計・別名保存後の再開を既存の `--state-text` に追加。実機検証は別途行う |
+| 編集用 .stcw のキー棚卸し | 下記の読み取り専用 CLI は、製品のファイル検査・記録用投影・キー優先順位で Code / Label の件数を返す。実名・キー・識別子・命令本文は出力しない | 既定設定で記録開始前の静的候補。実際の発火、独自設定、物理配列、フォーカス、OS からの配送は未判定 |
+| 分割 .SCVideo の安全側の拒否 | 2カメラ各2区間で、片方は逆行、もう片方は小幅に増える保存値を持つ合成資料を使う。プレビューと取り込みの両方で全対象を明示して止め、原本と出力先を照合 | 生の値を秒と決めつけると区間が重なり最終タグを収められない場合がある。既知の秒数を持つ自製パッケージの空白再生試験とは区別する |
 | 純正リンクと状態参照 | [起動リンク](https://support.hudl.com/s/article/create-an-activation-link-sportscode) の操作説明と上記の公開標本で確認できた保存方向を分離。リンクで状態を確定できないコードを合成ラベルから参照し、クリックと割当キーの両方でラベルが増えないこと、別名保存後もリンクを保持することを検査 | 対象不明を停止中と解釈しない。公開図と一致する緑17辺も世代識別ができず、実行未対応。正規の版が分かる記録で種類・向き・停止前の付与先を個別照合するまで、保存値だけで有効にしない |
 | [XML](https://support.hudl.com/s/article/import-or-export-a-sportscode-xml-sportscode) と [行の設定](https://support.hudl.com/s/article/rows-sportscode?language=en_US) | 書き出し済みの XML と連続映像1本のフォルダ形式 .scpkg で、宣言行があり場面一覧が空のときも行を保持して作業を開始。編集とコールド再開で ID・順序・色・場面数、原本不変を検査 | この直接オープンは Sportaglytics の補助機能。純正コンテナ全般の対応を意味しない。補正・未知項目の確認が必要な場合は従来の確認手順を使う |
 
 合成 `state-text.synthetic.b64` では、上記の3件に加え、片方だけ記録中のときに `Phase / One, active` が1件付くことを確認する。Code での録画済みと収録中の追いかけ、明示的な Capture、終了後の再開は同じ定義を使う。記録対象がない場合は偽側の表示が出ても直前の場面へ書き込まない。合成ファイルからの試験は現行 Hudl と同じ原本での比較を代替しない。
 
 追加の [STATE と不透明度](sportscode-timer-controls.md#state-と-button-opacity-の表示対照) の受入条件は、同じ `--state-text` で Pass の表示が記録前 40%、interval 記録中 100%、終了後 40% になること。画面の計算済みスタイルと表示名を確認し、録画済み・追いかけ・再開ではクリック、収録時計ではファイルの G 割当で、既存4件に加えて Play / Pass が1件だけ保存されることを検査する。原本・別名保存の定義と場面時刻の照合も継続する。この追加条件の実アプリ検証は別途実施する。
+
+### 編集コピーのオフライン監査
+
+承認済みの作業コピーがある Mac 上で、同じ版のソースと導入済みの esbuild を使用する。リポジトリ直下から実行する。追加の依存・アプリ起動・外部通信は不要。下の `STCW_COPY` は作業コピーを指すローカルのシェル変数で、監査プロセスにはパスを渡さない。
+
+```sh
+(
+  set -eu
+  audit_dir="$(mktemp -d)"
+  trap 'rm -f "$audit_dir/audit.cjs"; rmdir "$audit_dir"' EXIT
+  node_modules/.bin/esbuild scripts/audit-stcw.ts --bundle --platform=node --format=cjs \
+    '--define:navigator={"platform":"MacIntel"}' --outfile="$audit_dir/audit.cjs"
+  node scripts/tests/audit-stcw.mjs "$audit_dir/audit.cjs"
+  node "$audit_dir/audit.cjs" < "$STCW_COPY"
+)
+```
+
+標準入力の UTF-8 JSON をメモリ上だけで処理し、32 MiB 超、4096 ボタン超、不正な文書、重複する内部 ID は `STCW_AUDIT_REJECTED` で終了する。成功時は固定項目の整数 JSON 1行。Apple 用の既定設定は `appleDefaults=1` で確認する。`buttons` は `assignments`、`unassigned`、`unreadable`、`indeterminate` の合計。割当ごとに各モードで代表理由を1件だけ数え、`code` と `label` の各合計はそれぞれ `assignments` と一致する。Label でコード用の候補は `otherMode` となる。
+
+`archivedCandidate` と `manualCandidate` は候補であり、実際の記録結果を保証しない。特に手動キーの物理位置と OS 予約は、保存文字列だけでは判定できない。Cocoa 由来の物理位置込みの組み合わせ数と手動アクセラレータ数は別集計する。重複件数は該当するボタン数で、集計対象は解釈できた割当。未対応リンクなどで現在候補外の割当も含む。個別のアクションプリセットや利用者設定は読み込まない。待機状態と競合、不明な種類、リンク、録画時間、解釈できない命令は実行可能な件数に含めない。
