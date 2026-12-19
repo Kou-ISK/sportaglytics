@@ -36,3 +36,14 @@ it('reads the exact count scripts and keys from the synthetic native archive', (
     ['Blocked', 'code', 'g', 'SHOW COUNT INSTANCES\nSHOW INSTANCES'],
   ]);
 });
+
+it('keeps Report script data and static references separate from unknown archive kinds', () => {
+  const bytes = Buffer.from(readFileSync(join(__dirname, 'instance-count.synthetic.b64'), 'utf8'), 'base64');
+  const { layout } = makeNativeDraft(bytes, 'Unrelated name');
+  const byId = (id:string) => layout.buttons.find(b=>b.scriptIdentifier===id);
+  expect(byId('row_ref')).toMatchObject({ name:'Scrum',nativeOrigin:{ role:'code' } });
+  expect(byId('tag_ref')).toMatchObject({ name:'Pass',nativeOrigin:{ role:'label' } });
+  expect(byId('review')).toMatchObject({nativeOrigin:{ role:'unsupported', shortcut:{keys:'b'} }});
+  expect(byId('review')?.scriptSource).toContain('SHOW COUNT $chance\nSHOW $chance');
+  expect(byId('filtered')?.scriptSource).toContain('AND END TIME > 5');
+});

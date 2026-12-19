@@ -1,3 +1,4 @@
+import { bindCountNames, reportSelections } from './countBindings';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
@@ -16,6 +17,7 @@ type ScriptedLayout = {
   waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
+  reportOnly?: ReturnType<typeof reportSelections>;
 };
 
 const EMPTY_STATUS = new Map<string, ResolvedButtonScript>();
@@ -145,6 +147,13 @@ export const resolveScriptedLayout = (
         !validStateRole(button, 'code')) return;
     return { activeGuard: active.has(button.id) ? guards.get(button.id) : undefined };
   };
+  const blockedReference = (button: CodeWindowButton): boolean =>
+    ambiguous.has(button.id) || connected.has(button.id) ||
+    (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
+  const names = bindCountNames(source, blockedReference);
+  const reportOnly = enableNativeRecording
+    ? reportSelections(source, names, blockedReference)
+    : undefined;
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -177,12 +186,16 @@ export const resolveScriptedLayout = (
           ? active.has(button.id)
           : undefined,
     })),
+    names,
   );
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const status = statuses.get(sourceButton.id);
+    if (reportOnly?.has(sourceButton.id)) {
+      nativeIssues.set(sourceButton.id, 'Report で集計と該当場面を確認できます。純正ボタンの操作とキーは無効です。');
+    }
     const candidate = direct.get(sourceButton.id);
     const inactive = status?.status === 'resolved' && status.effects.inactiveState;
     if (inactive && candidate?.type === 'action' && inactive.writesValue)
@@ -273,6 +286,7 @@ export const resolveScriptedLayout = (
       ),
     },
     statuses,
+    reportOnly,
     nativeIssues,
     unavailable,
     waiting,

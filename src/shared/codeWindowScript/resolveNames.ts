@@ -1,3 +1,4 @@
+import type { CountNames } from './instanceSelection';
 import { parseInstanceCount } from './instanceCount';
 import {
   compileCodeWindowTextProgram,
@@ -39,12 +40,13 @@ export type ResolvedButtonScript =
  */
 export const resolveCodeWindowNames = (
   buttons: readonly CodeWindowScriptInput[],
+  names?: CountNames,
 ): ReadonlyMap<string, ResolvedButtonScript> => {
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
   const queries = buttons.map(button =>
     button.allowInstanceCount && !button.skipEvaluation && button.scriptSource
-      ? parseInstanceCount(button.scriptSource)
+      ? parseInstanceCount(button.scriptSource, names)
       : undefined,
   );
   const programs = buttons.map(

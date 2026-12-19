@@ -109,6 +109,13 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       await until(() => page.locator('[data-code-window-button="' + id + '"] output')
         .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), count),
       'confirmed instances on the current recording timeline');
+      const tagged = layout.buttons.find(b => b.scriptIdentifier === 'tagCount');
+      const expected = items.filter(item => item.actionName === 'Away input Lineout' &&
+        ['SHOT', 'Loose'].every(name => item.labels?.some(label => label.name === name))).length;
+      await until(() => page.locator('[data-code-window-button="' + tagged.id + '"] output')
+        .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), expected),
+      'filtered instances match both saved labels');
+      console.log('PASS native COUNT AND', expected, 'of', count);
     },
     manualFrame: manual && [manual.x, manual.y, manual.width, manual.height].map(Math.round),
     page,

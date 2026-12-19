@@ -1,3 +1,4 @@
+import { verifyFilteredReport } from './e2e-filtered-report.mjs';
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
@@ -14,6 +15,9 @@ export async function verifyInstanceCounts({
   const check = async n => {
     for (const [key, value] of [['c', n], ['k', n + 6], ['u', 3]])
       await expect(button(key).locator('output')).toHaveText(String(value));
+    await expect(button('y').locator('output')).toHaveText('2');
+    await expect(button('b').locator('output')).toHaveCount(0);
+    await expect(button('b')).toHaveAttribute('title', /Report/);
     await expect(button('g').locator('output')).toHaveCount(0);
     await expect(button('g')).toHaveAttribute('title', /スクリプト/);
   };
@@ -25,12 +29,21 @@ export async function verifyInstanceCounts({
   if (!cold) {
     await button('g').click();
     await press(page, 'g');
+    await button('b').click();
+    await press(page, 'b');
     const code = button('c');
     const seek = async time => {
       await timeline.evaluate(time =>
         window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }), time);
       await at(time);
     };
+    await seek(1);
+    await press(page, 'y');
+    await expect(button('y')).toHaveAttribute('data-code-window-recording', 'true');
+    await press(page, 'Escape');
+    await expect(button('y')).not.toHaveAttribute('data-code-window-recording', 'true');
+    await check(0);
+    assert.deepEqual(await disk(), previous);
     for (const [index, start] of [2, 8].entries()) {
       await seek(start);
       if (!index) await code.click();
@@ -61,6 +74,7 @@ export async function verifyInstanceCounts({
     .toContainText('行「Checks」 · 2件');
   await expect(page.getByRole('region', { name: 'Total', exact: true }))
     .toContainText('すべての行 · 8件');
+  await verifyFilteredReport({ desktop, page, cold, root, until });
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await check(2);
   await controls.unchanged();

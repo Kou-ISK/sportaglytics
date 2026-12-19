@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseInstanceCount } from './instanceCount';
+import { parseInstanceCount, parseReportSelection } from './instanceCount';
 
 it('reads the complete front-timeline count expressions without evaluating text', () => {
   expect(parseInstanceCount('$n = COUNT instances\r\n\r\nshow $n')).toEqual({
@@ -26,4 +26,77 @@ it.each([
   'SHOW COUNT INSTANCES WHERE ROW = "' + 'a'.repeat(4097) + '"',
 ])('rejects unsupported or excessive input %#', (source) => {
   expect(parseInstanceCount(source)).toBeUndefined();
+});
+
+const names = {
+  row: new Map([['row1', 'A " WHERE']]),
+  label: new Map([['tag_1', 'a OR b']]),
+};
+
+it('binds ID names as literal data and preserves comparison boundaries', () => {
+  expect(
+    parseInstanceCount(
+      '$n = count #"tag_1" and not "Penalty" where row != #"row1" and start time >= 61 and end time < 120.25\nshow $n',
+      names,
+    ),
+  ).toEqual({
+    kind: 'row',
+    row: 'A " WHERE',
+    exclude: true,
+    labels: { left: 'a OR b', operator: 'and not', right: 'Penalty' },
+    times: [
+      { field: 'startTime', comparison: '>=', seconds: 61 },
+      { field: 'endTime', comparison: '<', seconds: 120.25 },
+    ],
+  });
+});
+
+it('requires a full pair with the same set and a used alias for report evidence', () => {
+  const paired =
+    '$a = #"row1"\n$clips = #"tag_1" where row = $a and start time >= 61 and start time <= 120\nshow count $clips\nshow $clips';
+  expect(parseInstanceCount(paired, names)).toBeUndefined();
+  expect(parseReportSelection(paired, names)).toMatchObject({
+    row: 'A " WHERE',
+    labels: { left: 'a OR b' },
+  });
+  expect(
+    parseReportSelection(
+      '$q = "Goal" where row = "In Poss"\nSHOW COUNT $q\nSHOW $q',
+      names,
+    ),
+  ).toEqual({ kind: 'row', row: 'In Poss', labels: { left: 'Goal' } });
+  expect(
+    parseReportSelection(
+      'show count instances where row = "A"\nshow instances where row = "A"',
+      names,
+    ),
+  ).toEqual({ kind: 'row', row: 'A' });
+  for (const invalid of [
+    paired.replace('show $clips', 'show $other'),
+    paired.replace('$a and', '"unused" and'),
+    paired.replace('tag_1', 'row1'),
+    paired.replace('row1', 'unresolved'),
+    paired.replace('tag_1', 'unresolved'),
+    paired + '\nEXIT',
+    'show count instances where row = "A"\nshow instances where row = "B"',
+  ])
+    expect(parseReportSelection(invalid, names)).toBeUndefined();
+});
+
+it.each([
+  '"A" AND "B" OR "C"',
+  '"A" AND NOT',
+  '"A" OR NOT "B"',
+  'instances where start time <= 9 and',
+  'instances where row = "A" and row = "B"',
+  '"A" where row = #"tag_1"',
+  '#"row1" where row = "A"',
+  'instances where start time > 1e3',
+  'instances where start time = -3',
+  'instances where end time = NaN',
+  'instances where end time = 3 LIMIT 1',
+  'instances where row = $unknown',
+  'instances where row = "A"\nSHOW $extra',
+])('never accepts a partial selection %#', (text) => {
+  expect(parseInstanceCount('show count ' + text, names)).toBeUndefined();
 });

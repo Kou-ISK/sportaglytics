@@ -1,0 +1,195 @@
+import { expect, it } from 'vitest';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../../../types/settings/coreTypes';
+import { resolveRecordingLayout } from './nativeRecordingEdges';
+import { collectInstanceCounts, matchesCount } from './instanceCounts';
+import { describeScriptBlock } from './scriptedLayout';
+
+const context = { team1Name: '', team2Name: '' };
+const control = (
+  ref: number,
+  name: string,
+  scriptIdentifier: string,
+  kind: number,
+  scriptSource?: string,
+): CodeWindowButton => ({
+  id: 'id' + ref,
+  type: 'native',
+  x: 0,
+  y: 0,
+  width: 120,
+  height: 40,
+  name,
+  scriptIdentifier,
+  scriptSource,
+  nativeOrigin: {
+    ref,
+    kind,
+    role: kind === 0 ? 'code' : kind === 1 ? 'label' : 'unsupported',
+    secondaryName: '',
+  },
+});
+const all = [
+  {
+    id: '1',
+    actionName: 'First',
+    startTime: 0,
+    endTime: 2,
+    labels: [{ name: 'Pass' }],
+  },
+  {
+    id: '2',
+    actionName: 'First',
+    startTime: 3,
+    endTime: 4,
+    labels: [
+      { group: 'One', name: 'Pass' },
+      { group: 'Two', name: 'Pass' },
+      { name: 'Lost' },
+    ],
+  },
+  {
+    id: '3',
+    actionName: 'Second',
+    startTime: 4,
+    endTime: 6,
+    labels: [{ name: 'Pass' }],
+  },
+  {
+    id: '4',
+    actionName: 'First',
+    startTime: 5,
+    endTime: 6,
+    labels: [{ name: 'Pass' }, { name: 'Pass' }],
+  },
+  {
+    id: '5',
+    actionName: 'First',
+    startTime: 6,
+    endTime: 8,
+    labels: [{ name: 'Lost' }],
+  },
+  { id: '6', actionName: 'First', startTime: 7, endTime: 8 },
+];
+const paired =
+  '$a = #"row_1"\n$chance = #"tag" where row = $a and start time >= 3 and start time <= 5\nSHOW COUNT $chance\nSHOW $chance';
+function layout(): CodeWindowLayout {
+  return {
+    id: 'demo',
+    name: 'Example',
+    canvasHeight: 200,
+    canvasWidth: 500,
+    buttons: [
+      control(1, 'First', 'row_1', 0),
+      control(2, 'Pass', 'tag', 1),
+      control(3, 'Review', 'report', 777, paired),
+      control(
+        4,
+        'Live count',
+        'live',
+        0,
+        'SHOW COUNT #"tag" AND NOT "Lost" WHERE ROW = #"row_1" AND END TIME > 2',
+      ),
+    ],
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1',
+      offsetX: 0,
+      offsetY: 0,
+      fallbackRefs: [],
+      omittedWindowFields: [],
+      omittedButtonFields: [],
+      omittedScriptFields: [],
+      omittedLinkFields: [],
+      links: [],
+    },
+  };
+}
+it('extracts only Report data from a matched pair and never enables the unclassified button', () => {
+  const raw = layout();
+  const before = structuredClone(raw);
+  const projection = resolveRecordingLayout(raw);
+  expect(projection.unavailable.has('id3')).toBe(true);
+  expect(projection.layout?.buttons[2].type).toBe('native');
+  expect(describeScriptBlock(projection, 'id3')).toContain('Report');
+  expect(
+    collectInstanceCounts(projection, all, context).map((c) => c.name),
+  ).toEqual(['Live count']);
+  const counts = collectInstanceCounts(projection, all, context, true);
+  expect(
+    counts.map((result) => [
+      result.count,
+      all.filter((scene) => matchesCount(scene, result)).map((s) => s.id),
+    ]),
+  ).toEqual([
+    [2, ['2', '4']],
+    [1, ['4']],
+  ]);
+  expect(raw).toEqual(before);
+  const reopened = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  expect(collectInstanceCounts(reopened, all, context, true)).toEqual(counts);
+  raw.buttons[0].name = 'Second';
+  expect(
+    collectInstanceCounts(resolveRecordingLayout(raw), all, context, true).map(
+      (r) => r.count,
+    ),
+  ).toEqual([1, 1]);
+});
+
+it('rejects ambiguous IDs, dynamic or linked references and never falls back to a broader selection', () => {
+  for (const mutate of [
+    (raw: CodeWindowLayout) => raw.buttons.push(control(9, 'Other', 'tag', 1)),
+    (raw: CodeWindowLayout) => (raw.buttons[0].scriptSource = 'RENAME "First"'),
+    (raw: CodeWindowLayout) => (raw.buttons[1].scriptIdentifier = 'renamed'),
+    (raw: CodeWindowLayout) =>
+      raw.nativeDraft?.links.push({
+        ref: 7,
+        from: 1,
+        to: 2,
+        kind: 1,
+        unresolved: false,
+      }),
+    (raw: CodeWindowLayout) =>
+      raw.nativeDraft?.links.push({
+        ref: 7,
+        from: 3,
+        to: 4,
+        kind: 0,
+        unresolved: false,
+      }),
+    (raw: CodeWindowLayout) => (raw.buttons[0].name = ''),
+  ]) {
+    const raw = layout();
+    mutate(raw);
+    const projection = resolveRecordingLayout(raw);
+    expect(collectInstanceCounts(projection, all, context, true)).toEqual([]);
+    expect(projection.unavailable.has('id4')).toBe(true);
+  }
+});
+
+it.each([
+  ['"Pass"', ['1', '2', '3', '4']],
+  ['"Pass" OR "Lost" where row = "First"', ['1', '2', '4', '5']],
+  ['"Pass" AND "Lost"', ['2']],
+  ['"Pass" AND NOT "Lost" where row = "First"', ['1', '4']],
+  ['"Pass" where row != "First"', ['3']],
+  ['instances where start time >= 3 and end time <= 6', ['2', '3', '4']],
+  ['instances where end time = 6', ['3', '4']],
+  ['"Missing" where row = "First"', []],
+] as const)(
+  'counts exact matching instances for %s',
+  (expression, expected) => {
+    const raw = layout();
+    raw.buttons[3].scriptSource = 'SHOW COUNT ' + expression;
+    const [result] = collectInstanceCounts(
+      resolveRecordingLayout(raw),
+      all,
+      context,
+    );
+    expect(result.count).toBe(expected.length);
+    expect(
+      all.filter((item) => matchesCount(item, result)).map((item) => item.id),
+    ).toEqual(expected);
+  },
+);
