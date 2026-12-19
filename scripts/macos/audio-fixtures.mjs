@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { constants, writeSync } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fixtureH264Encoder } from '../e2e-platform.mjs';
 import { sha256 } from './capture-fixtures.mjs';
@@ -22,6 +22,17 @@ function failure(error) {
   if (error.code === 'EACCES') return 'permission';
   if (error.signal) return ['SIGTERM', 'SIGKILL', 'SIGABRT', 'SIGSEGV'].includes(error.signal)
     ? 'signal-' + error.signal : 'signal-other';
+  // 187 alone does not identify VideoToolbox. Only emit a fixed stage
+  // for an explicit h264_videotoolbox diagnostic (FFmpeg n8.1.2).
+  if (error.status === 187) {
+    const diagnostic = /^\[h264_videotoolbox @ 0x[0-9a-fA-F]+\] (Cannot create compression session|Cannot prepare encoder|Cannot encode frame|Error flushing frames): -?\d+\r?$/m.exec(String(error.stderr));
+    switch (diagnostic?.[1]) {
+      case 'Cannot create compression session': return 'exit-187-vt-session-create';
+      case 'Cannot prepare encoder': return 'exit-187-vt-prepare';
+      case 'Cannot encode frame': return 'exit-187-vt-frame';
+      case 'Error flushing frames': return 'exit-187-vt-flush';
+    }
+  }
   if (Number.isInteger(error.status) && error.status > 0 && error.status <= 255)
     return 'exit-' + error.status;
   return 'other';
@@ -117,11 +128,37 @@ export function requireUpgradeRunner(env, platform) {
 
 function upgradeDirectory() {
   requireUpgradeRunner(process.env, process.platform);
-  return join(process.env.RUNNER_TEMP, 'release-upgrade', 'audio-pair');
+  return join(process.env.RUNNER_TEMP, 'upgrade-audio-pair');
+}
+
+export function requireAudioPin(pin) {
+  if (typeof pin !== 'string' || !/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(pin))
+    throw Error('Invalid upgrade audio hashes');
+  return pin;
+}
+
+// Preparation precedes both the source suite and the creation of an installed
+// app. This separate guard never authorizes consuming fixtures during dispatch.
+export async function prepareUpgradeAudio(env, platform, arch, report, run) {
+  const pr = env.GITHUB_EVENT_NAME === 'pull_request';
+  const release = env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_REF === 'refs/heads/main';
+  if (platform !== 'darwin' || arch !== 'arm64' || env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+      (!pr && !release) || !isAbsolute(env.RUNNER_TEMP || '') || !isAbsolute(env.GITHUB_OUTPUT || '') ||
+      env.E2E_APP_PATH || env.UPGRADE_AUDIO_SHA256 ||
+      !(await lstat(env.GITHUB_OUTPUT)).isFile()) throw Error('Expected fresh Mac preparation step');
+  const directory = join(env.RUNNER_TEMP, 'upgrade-audio-pair');
+  await mkdir(directory, { mode: 0o700 });
+  // Do not fall back to PATH or an environment-selected encoder.
+  const verified = join('.cache', 'media-tools', 'darwin-arm64', 'ffmpeg');
+  await generateAudioPair(directory, report, run ?? (args =>
+    execFileSync(verified, args, { timeout: 60000, stdio: 'pipe' })));
+  const pin = requireAudioPin(await pairPin(directory));
+  await appendFile(env.GITHUB_OUTPUT, 'sha256=' + pin + '\n');
 }
 
 export async function verifyUpgradePair(directory = upgradeDirectory(), pin = process.env.UPGRADE_AUDIO_SHA256) {
-  if (!pin || (await pairPin(directory)) !== pin) throw Error('Upgrade audio identity mismatch');
+  requireAudioPin(pin);
+  if ((await pairPin(directory)) !== pin) throw Error('Upgrade audio identity mismatch');
 }
 
 export async function copyUpgradePair(root, directory = upgradeDirectory(), pin = process.env.UPGRADE_AUDIO_SHA256) {
@@ -137,10 +174,8 @@ export async function copyUpgradePair(root, directory = upgradeDirectory(), pin 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     if (process.argv.length === 3 && process.argv[2] === '--prepare-upgrade') {
-      const directory = upgradeDirectory();
-      await mkdir(directory);
-      await generateAudioPair(directory, line => writeSync(3, line + '\n'));
-      console.log(await pairPin(directory));
+      await prepareUpgradeAudio(process.env, process.platform, process.arch,
+        line => writeSync(3, line + '\n'));
     } else if (process.argv.length === 2) {
       for (let i = 1; i <= 3; i++) {
         const dir = await mkdtemp(join(tmpdir(), 'audio-probe-'));
