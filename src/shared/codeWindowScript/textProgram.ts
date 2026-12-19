@@ -16,6 +16,14 @@ type Condition = {
   branch?: boolean;
 };
 
+export function opaquePaletteColor(fill: unknown): string | undefined {
+  if (!isNativeRgba(fill) || fill.a !== 1) return;
+  const rgb = [fill.r, fill.g, fill.b].map((channel) =>
+    Math.round(channel * 255),
+  );
+  return 'rgb(' + rgb.join(', ') + ')';
+}
+
 type ColorOperand = { literal: string } | { id: string };
 
 type Statement = {
@@ -428,11 +436,8 @@ export const evaluateCodeWindowTextProgram = (
     const { id } = operand;
     if (!names.has(id)) return failure(line, 'missing-id', id);
     if (names.get(id) === null) return failure(line, 'ambiguous-id', id);
-    const fill = palette.get(id);
-    if (!isNativeRgba(fill) || fill.a !== 1)
-      return failure(line, 'unsupported', id);
-    const rgb = [fill.r, fill.g, fill.b].map(value => Math.round(value * 255));
-    return { ok: true, value: 'rgb(' + rgb.join(', ') + ')' };
+    const value = opaquePaletteColor(palette.get(id));
+    return value ? { ok: true, value } : failure(line, 'unsupported', id);
   };
   const variables = new Map<string, string>();
   const effects: ScriptTextEffects = {};
@@ -455,7 +460,7 @@ export const evaluateCodeWindowTextProgram = (
           const button = byName.get(id);
           if (button === undefined) return failure(statement.line, 'missing-name');
           if (button === null) return failure(statement.line, 'ambiguous-name');
-          // Only resolved, unlinked, unscripted native Code buttons supply
+          // Only validated, unlinked, fixed-name native Code buttons supply
           // this boolean. A missing state is not a stopped recording.
           if (!native || !button.native || typeof button.recording !== 'boolean')
             return failure(statement.line, 'unavailable-name');

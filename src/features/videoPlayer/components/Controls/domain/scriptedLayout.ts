@@ -147,7 +147,10 @@ export const resolveScriptedLayout = (
         candidate?.type !== 'action' ||
         ambiguous.has(button.id) || connected.has(button.id) ||
         !validStateRole(button, 'code')) return;
-    return { activeGuard: active.has(button.id) ? guards.get(button.id) : undefined };
+    return {
+      activeGuard: active.has(button.id) ? guards.get(button.id) : undefined,
+      recording: active.has(button.id),
+    };
   };
   const blockedReference = (button: CodeWindowButton): boolean =>
     ambiguous.has(button.id) || connected.has(button.id) ||
