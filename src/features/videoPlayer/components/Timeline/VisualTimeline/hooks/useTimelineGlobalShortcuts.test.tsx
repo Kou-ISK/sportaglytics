@@ -515,3 +515,33 @@ it.each(['metaKey', 'ctrlKey'])(
     expect(onMerge).toHaveBeenCalledOnce();
   },
 );
+
+it('uses only the selected label header or tag for row-set traversal, preserving ordinary UI Tab', () => {
+  const container = createTimelineContainer();
+  const header = document.createElement('button');
+  header.dataset.testid = 'timeline-row-header-r1';
+  const other = document.createElement('button');
+  other.dataset.testid = 'timeline-row-header-r2';
+  const input = document.createElement('input');
+  const tag = document.createElement('div');
+  tag.dataset.timelineItemId = 'first';
+  container.append(header, other, input, tag);
+  const step = vi.fn();
+  const select = vi.fn();
+  const token = crypto.randomUUID();
+  renderHook(() => useTimelineGlobalShortcuts({
+    scrollContainerRef: { current: container }, timeline: navigationTimeline,
+    selectedIds: ['first'], selectedRowIds: ['r1'], onSelectionChange: select, onSeek: vi.fn(),
+    labelCursor: { token, position: 0, total: 2 }, onLabelStep: step,
+  }));
+  dispatchKey(other, 'Tab');
+  dispatchKey(input, 'Tab');
+  for (const init of [{ ctrlKey: true }, { metaKey: true }, { isComposing: true }, { repeat: true }])
+    dispatchKey(tag, 'Tab', init);
+  expect(step).not.toHaveBeenCalled();
+  dispatchKey(header, 'Tab');
+  dispatchKey(tag, 'Tab', { shiftKey: true });
+  expect(step.mock.calls).toEqual([[{ type: 'label-step', token, direction: 1 }],
+    [{ type: 'label-step', token, direction: -1 }]]);
+  expect(select).not.toHaveBeenCalled();
+});

@@ -105,6 +105,8 @@ const useTimelineWindowControllerState = () => {
     maxSec: snapshot.maxSec,
     currentTime: snapshot.currentTime,
     selectedTimelineIdList: snapshot.selectedIds,
+    labelNavigation: snapshot.labelNavigation,
+    onLabelStep: send,
     teamNames: snapshot.teamNames,
     videoList: snapshot.videoSources,
     audioSelections: snapshot.audioSelections,

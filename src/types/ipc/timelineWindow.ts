@@ -1,3 +1,5 @@
+import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
+import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
 import { MAX_ANALYSIS_REVIEW_IDS } from './analysisWindow';
 import type { VideoSeekMode } from '../video/seek';
 import { isClipExportAudioSelections } from '../../shared/clipExport/clipExportAudio';
@@ -48,6 +50,7 @@ export const parseTimelineDocumentId = (
 };
 
 export interface TimelineWindowSyncPayload {
+  labelNavigation?: LabelNavigation;
   frontTimelineName?: string;
   reportOnly?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
@@ -81,6 +84,7 @@ export interface TimelineWindowClockPayload {
 }
 
 export type TimelineWindowCommand =
+  | LabelStep
   | {
       type: 'report-evidence';
       documentId: string;
@@ -101,6 +105,7 @@ export type TimelineWindowCommand =
   | { type: 'seek-relative'; seconds: number }
   | {
       type: 'selection-change';
+      labelRows?: LabelRows;
       documentId: string;
       requestId: string;
       ids: string[];
@@ -276,6 +281,7 @@ export const isTimelineWindowSyncPayload = (
   value: unknown,
 ): value is TimelineWindowSyncPayload =>
   isObject(value) &&
+  (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
   parseTimelineDocumentId(value.documentId) !== null &&
   Number.isSafeInteger(value.syncVersion) &&
   Number(value.syncVersion) > 0 &&
@@ -372,12 +378,15 @@ export const isTimelineWindowCommand = (
       return isNumber(value.seconds);
     case 'open-matrix':
       return parseTimelineDocumentId(value.documentId) !== null;
+    case 'label-step':
+      return isLabelStep(value);
     case 'selection-change':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
         isString(value.requestId) &&
         parseTimelineDocumentId(`${value.requestId}:0`) !== null &&
-        isStringArray(value.ids)
+        isStringArray(value.ids) &&
+        (value.labelRows === undefined || (!value.ids.length && isLabelRows(value.labelRows)))
       );
     case 'delete-items':
       return (

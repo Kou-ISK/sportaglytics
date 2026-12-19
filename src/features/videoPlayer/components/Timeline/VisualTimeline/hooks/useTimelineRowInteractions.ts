@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { LabelRows } from '../../../../../../types/ipc/labelNavigation';
 import type React from 'react';
 import type { TimelineRow } from '../../../../../../types/timeline/core';
 
@@ -10,7 +11,8 @@ interface RowContextMenuState {
 
 interface UseTimelineRowInteractionsParams {
   rows: TimelineRow[];
-  onInstanceSelectionChange: (ids: string[]) => void;
+  labelSession?: string;
+  onInstanceSelectionChange: (ids: string[], labelRows?: LabelRows) => void;
   onUpdateRow?: (
     id: string,
     updates: Pick<TimelineRow, 'name' | 'color'>,
@@ -49,6 +51,7 @@ const ROW_DRAG_MIME = 'text/timeline-row-id';
 
 export const useTimelineRowInteractions = ({
   rows,
+  labelSession,
   onInstanceSelectionChange,
   onUpdateRow,
   onMoveRow,
@@ -75,18 +78,18 @@ export const useTimelineRowInteractions = ({
   const handleRowClick = useCallback(
     (event: React.MouseEvent, rowId: string): void => {
       event.stopPropagation();
-      onInstanceSelectionChange([]);
-      if (event.metaKey || event.ctrlKey) {
-        setSelectedRowIds((current) =>
-          current.includes(rowId)
-            ? current.filter((id) => id !== rowId)
-            : [...current, rowId],
-        );
-        return;
-      }
-      setSelectedRowIds([rowId]);
+      const next = !event.metaKey && !event.ctrlKey ? [rowId]
+        : selectedRowIds.includes(rowId)
+          ? selectedRowIds.filter(id => id !== rowId)
+          : [...selectedRowIds, rowId];
+      setSelectedRowIds(next);
+      if (labelSession) {
+        if (event.currentTarget instanceof HTMLElement)
+          event.currentTarget.focus({ preventScroll: true });
+        onInstanceSelectionChange([], { session: labelSession, rowIds: next });
+      } else onInstanceSelectionChange([]);
     },
-    [onInstanceSelectionChange],
+    [labelSession, onInstanceSelectionChange, selectedRowIds],
   );
 
   const handleRowContextMenu = useCallback(

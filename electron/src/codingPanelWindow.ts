@@ -81,7 +81,10 @@ const focusOrCreate = (mainWindow?: BrowserWindow | null): BrowserWindow | null 
   codingPanelWindow.loadURL(CODING_PANEL_HASH_URL);
 
   codingPanelWindow.on('closed', () => {
-    state.codingPanelWindow = null;
+    if (state.codingPanelWindow === codingPanelWindow) {
+      state.codingPanelWindow = null;
+      sendCodingPanelCommand(session, { type: 'end-label-navigation' });
+    }
     unregisterAuxiliaryWindow(session, codingPanelWindow);
   });
 

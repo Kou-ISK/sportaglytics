@@ -1,8 +1,11 @@
 import { useEffect } from 'react';
 import { shouldIgnoreHotkeyTarget } from '../../../../../../hooks/globalHotkeyUtils';
+import type { LabelNavigation, LabelStep } from '../../../../../../types/ipc/labelNavigation';
 import type { TimelineData } from '../../../../../../types/timeline/core';
 
 interface UseTimelineGlobalShortcutsParams {
+  labelCursor?: LabelNavigation['cursor'];
+  onLabelStep?: (step: LabelStep) => void;
   selectedIds: string[];
   timeline: TimelineData[];
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -28,6 +31,8 @@ const isDialogTarget = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && Boolean(target.closest('[role="dialog"]'));
 
 export const useTimelineGlobalShortcuts = ({
+  labelCursor,
+  onLabelStep,
   selectedIds,
   timeline,
   scrollContainerRef,
@@ -162,6 +167,21 @@ export const useTimelineGlobalShortcuts = ({
       const isTabActionTarget =
         target === scrollContainerRef.current ||
         Boolean(target?.closest('[data-timeline-item-id]'));
+      if (labelCursor && onLabelStep && event.key === 'Tab' &&
+          !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const header = target?.closest('[data-testid^="timeline-row-header-"]');
+        const selectedHeader = selectedRowIds.some(id =>
+          header?.getAttribute('data-testid') === 'timeline-row-header-' + id);
+        if ((!isTabActionTarget && !selectedHeader) || event.isComposing ||
+            event.keyCode === 229 || document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]'))
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) onLabelStep({
+          type: 'label-step', token: labelCursor.token, direction: event.shiftKey ? -1 : 1,
+        });
+        return;
+      }
       const isTabJump =
         event.key === 'Tab' &&
         !event.metaKey &&
@@ -233,6 +253,8 @@ export const useTimelineGlobalShortcuts = ({
     return () =>
       window.removeEventListener('keydown', handleKeyDownGlobal, true);
   }, [
+    labelCursor,
+    onLabelStep,
     onAddToPlaylist,
     onCopyItems,
     onDeleteItems,
