@@ -2,7 +2,7 @@ import {
   compileCodeWindowTextProgram,
   evaluateCodeWindowTextProgram,
 } from './textProgram';
-import type { ScriptResult, ScriptTextEffects } from './textProgram';
+import type { ScriptButtonName, ScriptResult, ScriptTextEffects } from './textProgram';
 
 export interface CodeWindowScriptInput {
   id: string;
@@ -15,6 +15,7 @@ export interface CodeWindowScriptInput {
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
   nativeLabelValueAnchor?: boolean;
+  paletteFill?: ScriptButtonName['paletteFill'];
 }
 
 export type ResolvedButtonScript =
@@ -72,6 +73,7 @@ export const resolveCodeWindowNames = (
             program.value.some(
               (s) =>
                 s.kind === 'opacity' ||
+                s.kind === 'color' ||
                 s.kind === 'rename' ||
                 (s.kind === 'renameGroup' && !stableGroup),
             ))
@@ -82,6 +84,9 @@ export const resolveCodeWindowNames = (
         name,
         identifier: scriptIdentifier,
         recording: buttons[i].recording,
+        paletteFill: scriptSource === undefined && !buttons[i].skipEvaluation
+          ? buttons[i].paletteFill
+          : undefined,
         native: buttons[i].native,
       };
     },

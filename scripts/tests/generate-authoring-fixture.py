@@ -103,11 +103,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             })
             second["m_nameStringAttributes.cw"] = dictionary({"__CWFont": duplicate})
             second["m_frame.cg"] = rect(140, 68, 30, 24)
-        # Out-of-range optional paint is ignored without losing the button.
-        second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
-        second["m_backgroundCGImage"] = dictionary({
-            "width": 0, "height": 2, "data": add({"NS.data": b""}),
-        })
+        # The palette scenario requires all paint fields to be readable.
+        if not state_text:
+            # Out-of-range optional paint is ignored without losing the button.
+            second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
+            second["m_backgroundCGImage"] = dictionary({
+                "width": 0, "height": 2, "data": add({"NS.data": b""}),
+            })
     if variant == "label-recording":
         code = members[second["m_scriptData"].data]
         code["script_code"] = add('$s = BUTTON NAME "anchor"\nRENAME $s + " Scrum"\nSHOW $s')
@@ -195,6 +197,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               m_scriptData=add({**code, "script_code": add(
                                   "IF (button #'visitor' state = 1 or button #\"interval\" state = 1, "
                                   "button opacity 100, button opacity 15)\n"
+                                  "IF (button #'visitor' state = 1 or button #\"interval\" state = 1, "
+                                  "BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))\n"
                                   '$a = ""\n'
                                   "If (button #'visitor' state = 1 or button #\"interval\" state = 1, $a = \"SHOT\")\n"
                                   'RENAME $a\nSHOW $a'
@@ -210,10 +214,26 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                      'if (button #"interval" state = 1, ' + command + ')'
                                  )}), **{"m_frame.cg": rect(x, 115, 140, 32)})
                 buttons["NS.objects"].append(add(dependent))
+            # Same title, different IDs and opaque fills. Only known label
+            # roles here, never a guessed numeric type for inactive buttons.
+            for left, identifier, fill in (
+                (320, "color11", rgba(0, .8, .4, 1)),
+                (460, "color12", rgba(.4, .2, 0, 1)),
+            ):
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 1,
+                    "m_identifier": add(identifier),
+                    "m_primaryName": add("Same color title"),
+                    "m_secondaryName": add("Synthetic"),
+                    "m_backgroundColor.cw": fill,
+                    "m_buttonOpacity": 1,
+                    "m_frame.cg": rect(left, 156, 130, 32),
+                }))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),
                          m_scriptData=add({**code, "script_code": add(
+                             "IF (BUTTON #\"interval\" STATE = 1, BUTTON COLOR #'color11', BUTTON COLOR #\"color12\")\n"
                              'IF (BUTTON #"interval" STATE = 1 AND BUTTON #"visitor" STATE = 0, '
                              'RENAME "One, active", RENAME "Other, state")\n'
                              'IF (BUTTON #"interval" STATE = 0, RENAME GROUP "Closed", RENAME GROUP "Phase")'

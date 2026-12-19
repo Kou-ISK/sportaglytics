@@ -44,3 +44,23 @@ python3 scripts/inspect-sportscode-window.py baseline.CWcode2SC \
 [Hudl の STATE の例](https://support.hudl.com/s/article/state?language=en_US) に合わせ、純正ファイルで操作可能なラベルの単独の `IF (button #'C1' state = 1, button opacity 100, button opacity 40)` を扱います。条件は同じ文書の一意なコード ID 一つ、状態は 0 または 1、両分岐とも整数 1〜100% に限ります。表示だけを切り替え、名前・グループ・キー・保存済み外観には書き込みません。0% の操作可否、複合命令、Action Toggle、リンク付きやスクリプト付きの参照先、ID の重複や欠落は対象外です。解釈できない命令を取り除いてボタンを有効にすることもありません。
 
 上記の Python と Vitest には追加の合成アーカイブ `opacity` があります。C1 と同名の C2 の記録では 40% のまま、C1 の記録では 100%、停止後は 40% です。クリックと保存キーのどちらでも同じグループ Play の Pass を各1件記録することを、録画済み・追いかけ・収録時計で比較します。後二者は作業文書を JSON から読み戻します。検証範囲は製品デコーダー、キャンバス、コントローラー、保存要求までです。実ファイルの再起動試験や Hudl 実機との対照は含みません。
+
+## 純正ラベルの色と記録条件
+
+[Hudl の BUTTON COLOR](https://support.hudl.com/s/article/button-color-sportscode?topic=Glossary) と[色・名前の変更例](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting) を参照します。対象は同じ文書内の操作可能な純正ラベル自身の背景色です。単独の `BUTTON COLOR (100,0,0)`、または次のように両方の色を指定した条件式を読み取ります。
+
+```text
+IF (button #"C1" STATE = 1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))
+```
+
+- 各成分は整数 0〜100% です。表示時に 255 倍して 100 で割り、最も近い整数に丸めます。保存済みの色、画像、識別子、キー、記録内容は書き換えません。
+- 条件式は同一文書で一意に特定できるコードの STATE 0 / 1 と OR を扱います。先頭に色と不透明度の条件式を各1回まで置き、対応済みの条件付き名称・グループ設定を続けられます。色だけでは記録条件を満たしません。色の片側省略、重複指定、未知の命令、リンク依存、Action Toggle などを含む場合は部分実行しません。
+- 合成 `state-text.synthetic.b64` の SHOT は前後で青・15%・空欄、条件成立中は赤・100%・名称表示です。キャンバスと製品デコーダーの単体試験に加え、`--state-text` の録画済み、追いかけ、収録時計の各シナリオで表示・クリック・割当キー・記録区間を照合します。別名保存と再起動では ID と定義、原本バイトも比較します。実際の Hudl アプリとの画素一致や独自文書での同名命令は検証対象外です。
+
+### パレットの保存色を ID で参照する範囲
+
+Hudl の[色と名前の切替例](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting)と[パレットの作成手順](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US&topic=Common_Workflows_Scripting)には、インスペクタで色を設定した非アクティブなボタンを ID で参照する例があります。この役割に対応する保存形式上の数値は未確認です。未知の役割は操作にも色参照にも使いません。
+
+Sportaglytics では同じ文書内の既知の純正ラベルに保存された単色を読み取る範囲で、`BUTTON COLOR #'color11'` と二重引用符の表記を扱います。上記の色指定と同様に単独または IF の両枝で使えます。参照元のラベルとしての役割は維持します。英数字だけの一意な ID が必要で、大文字と小文字を区別します。コード、画像、半透明、スクリプト、リンク付きの参照先や、外観の関連項目に読取漏れがある文書では色を推測しません。使わない側の分岐で参照が解決できない場合も、対象の命令全体と割当を無効にします。
+
+合成 `state-text` の対照では、同じ表示名を持つ二つのラベルから別々の色を読みます。記録外では茶色（RGB 102, 51, 0）、記録中では緑（RGB 0, 204, 102）に切り替わります。製品デコーダーと作業コピーの読み戻しは `nativeExecution.test.ts`、実画面の背景色、名称、キー、クリック、記録区間、原本保持は既存の `--state-text` 操作で確認します。純正の非アクティブボタンの再現や変数による統計計算は含みません。

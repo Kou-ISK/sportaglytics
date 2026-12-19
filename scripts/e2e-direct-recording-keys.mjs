@@ -193,7 +193,7 @@ export async function verifyDirectRecordingKeys({
   for (const surface of [main, timeline]) {
     await record(surface, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
   }
-  await verifyOtherPackageFocus({desktop, root, main, page, action, label, until, readTimeline});
+  await verifyOtherPackageFocus({desktop, root, main, timeline, page, action, label, until, readTimeline});
   const savedInCodeMode = (await readTimeline()).instances;
   await page.getByRole('button', {name:'編集', exact:true}).click();
   for (const surface of [main, timeline]) {

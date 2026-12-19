@@ -1,3 +1,4 @@
+import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
@@ -105,11 +106,31 @@ export const resolveScriptedLayout = (
   const connected = new Set(
     source.buttonLinks?.flatMap((link) => [link.fromButtonId, link.toButtonId]),
   );
+  // A static palette is data only. Use the same native eligibility and link
+  // gates as recording, then narrow to plain labels with known appearance.
+  const incompleteAppearance = source.nativeDraft?.omittedButtonFields.some(
+    field => ['m_backgroundColor.cw', 'm_backgroundCGImage', 'm_buttonOpacity'].includes(field),
+  );
+  const paletteFill = (button: CodeWindowButton) => {
+    const origin = button.nativeOrigin;
+    if (
+      incompleteAppearance || button.type !== 'native' || direct.get(button.id)?.type !== 'label' ||
+      ambiguous.has(button.id) || connected.has(button.id) || button.scriptSource !== undefined ||
+      !button.scriptIdentifier || !/^[A-Za-z0-9]+$/.test(button.scriptIdentifier) ||
+      !isNativeButtonOrigin(origin) || origin.role !== 'label' ||
+      !button.name.trim() || (origin.secondaryName !== '' && !origin.secondaryName?.trim()) ||
+      active.has(button.id)
+    ) return;
+    const appearance = origin.appearance;
+    if (appearance?.image || (appearance?.opacity ?? 1) !== 1) return;
+    return appearance?.fill;
+  };
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
       name: button.name,
       scriptIdentifier: button.scriptIdentifier,
+      paletteFill: paletteFill(button),
       scriptSource: button.scriptSource,
       skipEvaluation: button.type === 'native' && !direct.has(button.id),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',

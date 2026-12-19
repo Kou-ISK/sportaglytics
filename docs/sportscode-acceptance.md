@@ -101,6 +101,7 @@ Toggle の合成対照では開始と停止に異なる操作元 ID を使う。
 | 根拠と操作 | 合成入力と確認する結果 | 検査の境界 |
 | --- | --- | --- |
 | [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)と製品比較表のラベル先限定 | 9〜10秒に Recorded、9.5〜11秒に Secondary を記録。両方が動く間に通常ラベルをクリックし、Secondary だけを指定したラベルを J で押す。両方が記録を続け、保存された Phase/Open は両方、Result/Won は後者だけ。8〜9秒の同名コードは無変更。 | 明示したローカルのリンク。コード同士の排他 A→B→A と一方向停止の検査も維持。自動起動の連鎖順や純正の番号との対応は未確認。 |
+| [通常ラベルの付与先](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)（記録中または最後に記録中だったコード） | リンク・スクリプトなしで A を2秒、B を3秒に開始し、B を4秒、A を5秒に終了。6秒に通常ラベルを押す。Code と Capture のそれぞれでクリックと割当キーを別々に試し、保存・再開後に付与先（最後に開始した B、最後に終了した A、またはなし）を記録する。ラベル操作による新規区間と別タイムラインの変更はともに0件。 | 選択済み場面に付与する Label Mode とは別。正規の参照環境で未検証のため、開始順と終了順が異なる場合の対象は未確定。推測で実装しない。 |
 | [ボタンへのキー割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US) | 合成 Code Window を開き、C でコードを記録、Shift+C でラベル付与。別名保存・再起動後に対応を照合。 | 修飾単独は割当対象外。文字と物理キーの配列差や OS が奪う組合せは別検査。 |
 | [Passing Matrix の例](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)（2016 年の資料） | team-a の表示名を編集し、BUTTON NAME 参照と RENAME が作る名前を保存・再開。存在しない参照は診断。 | ローカルで扱える構文だけ。旧記事の条件分岐・状態判定を含む全文や実行順の互換を主張しない。 |
 | [映像ファイルの取り込み](https://support.hudl.com/s/article/import-a-video-file-sportscode?language=en_US) | 同じタイムラインに2アングルがある合成 .SCVideo を通常の「開く」から開く。両方の再生、ノート保存、フォルダ選択とドロップで再開、原本不変を照合。 | 複数アングルを同じタイムラインで使えることを確認。Hudl の新規作成時の移動・変換・並べ替えとは別の操作。 |
@@ -333,3 +334,29 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 標準入力の UTF-8 JSON をメモリ上だけで処理し、32 MiB 超、4096 ボタン超、不正な文書、重複する内部 ID は `STCW_AUDIT_REJECTED` で終了する。成功時は固定項目の整数 JSON 1行。Apple 用の既定設定は `appleDefaults=1` で確認する。`buttons` は `assignments`、`unassigned`、`unreadable`、`indeterminate` の合計。割当ごとに各モードで代表理由を1件だけ数え、`code` と `label` の各合計はそれぞれ `assignments` と一致する。Label でコード用の候補は `otherMode` となる。
 
 `archivedCandidate` と `manualCandidate` は候補であり、実際の記録結果を保証しない。特に手動キーの物理位置と OS 予約は、保存文字列だけでは判定できない。Cocoa 由来の物理位置込みの組み合わせ数と手動アクセラレータ数は別集計する。重複件数は該当するボタン数で、集計対象は解釈できた割当。未対応リンクなどで現在候補外の割当も含む。個別のアクションプリセットや利用者設定は読み込まない。待機状態と競合、不明な種類、リンク、録画時間、解釈できない命令は実行可能な件数に含めない。
+
+### macOS 26 日本語入力での候補確定とノート保存（実機未確認）
+
+[Apple 日本語入力プログラムユーザガイド](https://support.apple.com/ja-jp/guide/japanese-input-method/jpim10265/6.3/mac/26) の候補表示と Return による候補確定を基準にする。以下は Sportaglytics の受入手順。実機で候補を出せない場合は未確認とし、入力ソース・ライブ変換・ショートカット設定は変更しない。
+
+1. 既に日本語入力を使える隔離環境で、映像の色と場面を区別できる合成パッケージ A・B を別々に開く。両方とも再生を停止し、異なる位置に再生ヘッドを置く。既存の合成 Code Window で通常なら記録できる文字キーを確認する。両試合の場面 ID、区間、ノート、ラベルと再生位置を記録する。
+2. A の Timeline の場面から編集ダイアログを開き「ノート」に日本語を入力する。Space で変換候補を表示し、候補が出た状態で Space、割当済み文字キー、Return をそれぞれ試す。候補が閉じたら次の操作の前に再度表示する。各入力は日本語入力欄だけが受け取り、確定途中でダイアログが閉じたり、ノートが保存されたり、どちらかの試合で再生・記録開始・場面作成・ラベル変更が起きたりしないこと。Return で候補を確定しても編集を続けられ、変換終了後の通常 Return は改行になることを確認する。
+3. Timeline では「保存」を明示的に押し、別のクリックや Tab、フォーカスの手直しを挟まず直ちに Space を1回押す。編集元へのフォーカス復帰と、A の通常再生が元の位置から1回だけ始まることを確認する。文字入力、二重切替、別試合 B の操作は失敗。次の Space で停止し、両窓の役割を交換して繰り返す。
+4. Playlist は別に、2つの合成リストで異なるクリップを選択し、同じ候補操作を「クリップのノート」で試す。候補確定後、さらに通常 Return でアプリの編集を確定し、直後の最初の Space で対象の選択クリップだけが1回再生されること。各リストを保存する。
+5. 正常終了して新しいプロセスで再度開き、確定したノートと意図した改行のみが対象に残り、対照のノート、場面 ID、件数、区間、ラベルは不変と確認する。OS・アプリ版、キーボード配列、入力方式と各操作の合否のみを記録する。
+
+`useTimelineWindowController.test.tsx` は合成イベントで、編集中は命令が出ず、「保存」直後に編集元へ戻り、更新1件と再生切替1件が順に送られるところまでを検査する。Playlist の `PlaylistNoteEditor.test.tsx`、`e2e-inspector-return.mjs` とは別の経路。合成イベントでは Apple の候補ウィンドウ、実際の改行入力、複数試合の配送先、映像の動き、再起動後の保存結果は証明できない。
+
+`e2e-sportscode-window-editable.mjs --expanded-keys --state-text` は合成アーカイブを開き、2試合を同時に表示する。Timeline のノートで Chromium の変換中に Space、割当の記号と複数修飾キー、Return を送り、変換確定とアプリの保存を分けて検査する。保存前の IPC と両試合の再生・記録、保存直後の最初の Space による編集元だけの再生開始回数と時刻進行、再停止後のノートと全場面の不変部分を照合する。対象試合は別プロセスでも再読込する。この自動試験では OS の変換候補や物理キーの操作は未確認。
+
+## 分割映像の端末内照合
+
+`python3 -B scripts/inspect-sportscode-segments.py "$SCVIDEO_COPY"` で、許可済みローカルフォルダの `Video/StreamNNNN/stream.json` の各要素と、直接参照された通常ファイルの [movie header](https://developer.apple.com/documentation/quicktime-file-format/movie_header_atom)・映像の [edit list](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom)・タイムコードトラックの有無を読む。映像本体をデコードせず、名前・生の時刻・パスを出力せず、件数だけを返す。複数映像トラックや断片化したコンテナは拒否する。編集リストの空白は単一ファイルの提示区間に関する証拠で、ファイル間の中断とは別に扱う。
+
+`boundaries` は同一アングル内での隣接境界数。作成時刻が両方にある場合だけ、その差を次の3仮説の所要時間と比較する。作成時刻は秒単位なので差が1秒以内の件数を数え、ゼロ件は省略する。
+
+- `contiguousConsistent` は直前の尺のみ。
+- `gapBeforeConsistent` は直前の尺に次の区間の非負の保存値を足す。
+- `stageDelayConsistent` は全アングルで分割数が等しい場合に限り、同じ番号の区間の最長終了（尺と保存値の和の最大）から自アングルの保存値を引き、次の保存値を加える。比較数は `parallelComparisons` で示す。
+
+後二者は保存値を仮に相対的な秒数と置いた比較。コンテナの作成時刻が収録時計である保証はなく、時刻が欠落・逆行する場合もある。仮説が一致してもインポートや配置を許可しない。[Hudl 12.95.0](https://community.hudl.com/releases/sportscode) の記録時刻と空白の説明だけでは、この型の保存単位・基準点・世代は特定できない。合成対照は `python3 scripts/tests/inspect-sportscode-segments.py`。実装の合格には、開始差・中断・再開を独立に確認できる標本と再生・シーク・角度切替・保存再開・書き出しの境界照合を要する。

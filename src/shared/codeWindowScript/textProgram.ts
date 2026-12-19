@@ -1,3 +1,5 @@
+import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
+
 /** A pure, deliberately limited text-language core. It has no UI, scheduler,
  * timeline, filesystem or JavaScript execution capability. */
 type Atom =
@@ -13,6 +15,8 @@ type Condition = {
   branch?: boolean;
 };
 
+type ColorOperand = { literal: string } | { id: string };
+
 type Statement = {
   when?: Condition;
   line: number;
@@ -20,6 +24,7 @@ type Statement = {
 } & (
   | { kind: 'assign'; name: string }
   | { kind: 'opacity'; yes: number; no: number }
+  | { kind: 'color'; yes: ColorOperand; no?: ColorOperand }
   | { kind: 'rename' | 'renameGroup' | 'show' }
 );
 
@@ -143,6 +148,20 @@ const parseCommand = (
   return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
 };
 
+// Read exactly one percentage tuple or ID, leaving any IF separator for
+// the caller. Never interpolate script tokens or accept a CSS expression.
+const colorOperand = (source: string): { fill: ColorOperand; rest: string } | undefined => {
+  const ref = /^\s*button\s+color\s+#(?:"([A-Za-z0-9]+)"|'([A-Za-z0-9]+)')\s*/i.exec(source);
+  if (ref) return { fill: { id: ref[1] ?? ref[2] }, rest: source.slice(ref[0].length) };
+  const match =
+    /^\s*button\s+color\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)\s*/i.exec(source);
+  if (!match) return;
+  const channels = match.slice(1).map(Number);
+  if (channels.some(value => value > 100)) return;
+  const rgb = channels.map(value => Math.round(value * 255 / 100));
+  return { fill: { literal: 'rgb(' + rgb.join(', ') + ')' }, rest: source.slice(match[0].length) };
+};
+
 export const compileCodeWindowTextProgram = (
   source: string,
   allowState: boolean | 'native' = false,
@@ -151,6 +170,7 @@ export const compileCodeWindowTextProgram = (
   const lines = source.split(/\r\n|\n|\r/);
   if (lines.length > MAX_LINES) return failure(MAX_LINES + 1, 'limit');
   const statements: Statement[] = [];
+  const visuals = new Set<'opacity' | 'color'>();
   for (const [index, text] of lines.entries()) {
     const line = index + 1;
     if (text.trimStart().startsWith('//')) continue;
@@ -182,19 +202,33 @@ export const compileCodeWindowTextProgram = (
       }
     }
     // Native labels only. Keep percentages out of the text grammar and
-    // reject zero until invisible-button hit testing is documented.
+    // reject zero opacity until invisible-button hit testing is documented.
     if (!text.trim()) continue;
-    if (allowState === 'native' && when && !statements.length) {
+    if (allowState === 'native' && statements.length === visuals.size && visuals.size < 2) {
       const opacity =
         /^\s*button\s+opacity\s+([1-9]\d?|100)\s*,\s*button\s+opacity\s+([1-9]\d?|100)\s*$/i.exec(body);
-      if (opacity) {
-        const ids = new Set(when.terms.map(term => term.id));
-        if (when.operator === 'and' || ids.size !== when.terms.length)
-          return failure(line, 'unsupported');
-        statements.push({
-          kind: 'opacity', line, when, value: [],
-          yes: Number(opacity[1]) / 100, no: Number(opacity[2]) / 100,
-        });
+      const color = colorOperand(body);
+      if (opacity || color) {
+        if (when) {
+          const ids = new Set(when.terms.map(term => term.id));
+          if (when.operator === 'and' || ids.size !== when.terms.length)
+            return failure(line, 'unsupported');
+        }
+        if (color) {
+          if (visuals.has('color')) return failure(line, 'unsupported');
+          const other = color.rest.startsWith(',') ? colorOperand(color.rest.slice(1)) : undefined;
+          if (when ? other?.rest !== '' : color.rest !== '')
+            return failure(line, 'unsupported');
+          statements.push({ kind: 'color', line, when, value: [], yes: color.fill, no: other?.fill });
+          visuals.add('color');
+        } else if (opacity) {
+          if (!when || visuals.has('opacity')) return failure(line, 'unsupported');
+          statements.push({
+            kind: 'opacity', line, when, value: [],
+            yes: Number(opacity[1]) / 100, no: Number(opacity[2]) / 100,
+          });
+          visuals.add('opacity');
+        }
         continue;
       }
     }
@@ -228,8 +262,10 @@ export const compileCodeWindowTextProgram = (
   }
   // The visual guard is not a text assignment. A mixed program must
   // still have its own recording condition and a destination for the label.
-  if (statements[0]?.kind === 'opacity' && statements.length > 1) {
-    const text = statements.slice(1);
+  if (statements.length > 1 && statements.some(s => s.kind === 'color' && !s.when))
+    return failure(1, 'unsupported');
+  if (visuals.size && statements.length > visuals.size) {
+    const text = statements.slice(visuals.size);
     if (!text.some(s => s.when) ||
         !text.some(s => s.kind === 'rename' || s.kind === 'renameGroup'))
       return failure(text[0].line, 'unsupported');
@@ -238,6 +274,7 @@ export const compileCodeWindowTextProgram = (
 };
 
 export interface ScriptButtonName {
+  paletteFill?: NativeRgba;
   recording?: boolean;
   native?: boolean;
   identifier?: string;
@@ -247,6 +284,7 @@ export interface ScriptButtonName {
 export interface ScriptTextEffects {
   /** Canvas only, never changes label targeting or the stored appearance. */
   opacity?: number;
+  color?: string;
   stateDependent?: true;
   /** No guard matched after validating the entire program. Never a name. */
   inactiveState?: { writesValue: boolean; writesGroup: boolean };
@@ -261,10 +299,13 @@ export const evaluateCodeWindowTextProgram = (
   thisButtonName?: string,
   native = false,
 ): ScriptResult<ScriptTextEffects> => {
+  const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();
   for (const button of currentWindow) {
     if (!button.identifier) continue;
+    if (native && button.native && button.paletteFill)
+      palette.set(button.identifier, button.paletteFill);
     if (
       Boolean(button.native) === native &&
       typeof button.recording === 'boolean'
@@ -283,7 +324,7 @@ export const evaluateCodeWindowTextProgram = (
   for (const statement of program) {
     let enabled = !statement.when;
     if (statement.when) {
-      if (statement.kind !== 'opacity') stateProgram = true;
+      if (statement.kind !== 'opacity' && statement.kind !== 'color') stateProgram = true;
       // Check every operand, including a logically short-circuited one.
       // An unknown or ineligible code is never equivalent to STATE = 0.
       const { terms, operator, branch } = statement.when;
@@ -300,8 +341,31 @@ export const evaluateCodeWindowTextProgram = (
       if (statement.kind === 'assign' && !initializedEmpty.has(statement.name))
         return failure(statement.line, 'unsupported');
     }
+    if (statement.kind === 'color') {
+      if (!native || effects.color !== undefined || (statement.when && !statement.no))
+        return failure(statement.line, 'unsupported');
+      // Both arms must be known at open, even when only one is displayed.
+      // No recursion or lookup by title, rendered style or local button ID.
+      const read = (operand: ColorOperand): ScriptResult<string> => {
+        if ('literal' in operand) return { ok: true, value: operand.literal };
+        const { id } = operand;
+        if (!names.has(id)) return failure(statement.line, 'missing-id', id);
+        if (names.get(id) === null) return failure(statement.line, 'ambiguous-id', id);
+        const fill = palette.get(id);
+        if (!isNativeRgba(fill) || fill.a !== 1)
+          return failure(statement.line, 'unsupported', id);
+        const rgb = [fill.r, fill.g, fill.b].map(value => Math.round(value * 255));
+        return { ok: true, value: 'rgb(' + rgb.join(', ') + ')' };
+      };
+      const yes = read(statement.yes);
+      if (!yes.ok) return yes;
+      const no = statement.no ? read(statement.no) : yes;
+      if (!no.ok) return no;
+      effects.color = enabled ? yes.value : no.value;
+      continue;
+    }
     if (statement.kind === 'opacity') {
-      if (!native || statement !== program[0] || !statement.when)
+      if (!native || effects.opacity !== undefined || !statement.when)
         return failure(statement.line, 'unsupported');
       // Do not add a conditional write: opacity must never authorize a
       // dormant label. A later failure discards the entire projection.

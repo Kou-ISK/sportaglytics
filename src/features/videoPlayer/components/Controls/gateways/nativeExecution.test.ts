@@ -326,7 +326,14 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
       expect(projection.statuses.get(label)).toMatchObject({
         status: 'resolved',
-        effects: { opacity: ids.length ? 1 : 0.15, rename: ids.length ? 'SHOT' : '' },
+        effects: {
+          opacity: ids.length ? 1 : 0.15, rename: ids.length ? 'SHOT' : '',
+          color: ids.length ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)',
+        },
+      });
+      expect(projection.statuses.get(find('b').id)).toMatchObject({
+        status: 'resolved',
+        effects: { color: ids.length ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)' },
       });
       const pass = find('g');
       expect(projection.statuses.get(pass.id)).toEqual({
@@ -455,7 +462,7 @@ it('projects both archived SHOT references and rejects invalid dependencies even
     const result = resolveScriptedLayout(layout, true, ids);
     expect(result.unavailable.has(shot.id)).toBe(false);
     expect(result.statuses.get(shot.id)).toMatchObject({
-      status: 'resolved', effects: { opacity: 1, rename: 'SHOT', show: 'SHOT' },
+      status: 'resolved', effects: { opacity: 1, color: 'rgb(255, 0, 0)', rename: 'SHOT', show: 'SHOT' },
     });
   }
   for (const patch of [
@@ -473,4 +480,70 @@ it('projects both archived SHOT references and rejects invalid dependencies even
     expect(result.statuses.get(shot.id)?.status).toBe('blocked');
     expect(result.output.has(shot.id)).toBe(false);
   }
+});
+
+it('reads only the exact native palette identifier and authored fill, not display or local color', () => {
+  const source = documentFor('state-text');
+  const palette = source.buttons.filter(b => b.scriptIdentifier?.startsWith('color'));
+  expect(palette).toHaveLength(2);
+  expect(palette[0].name).toBe(palette[1].name);
+  const target = source.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'g')!;
+  target.scriptSource = "BUTTON COLOR #'color11'";
+  palette[0].color = '#ff0000';
+  palette[0].name = 'Renamed palette';
+  source.buttons.reverse();
+  const result = resolveScriptedLayout(source, true);
+  expect(result.statuses.get(target.id)).toEqual({
+    status: 'resolved', effects: { color: 'rgb(0, 204, 102)' },
+  });
+  expect(result.layout!.buttons.find(b => b.id === target.id))
+    .toMatchObject({ type: 'label', name: 'Play', labelValue: 'Pass' });
+  expect(resolveScriptedLayout(source, false).unavailable.has(target.id)).toBe(true);
+});
+
+it('blocks both branches and the shortcut if even the unused palette is unsafe', () => {
+  const source = documentFor('state-text');
+  const raw = source.buttons.find(b => b.scriptIdentifier === 'color12')!;
+  const { id } = source.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'b')!;
+  const interval = source.buttons.find(b => b.scriptIdentifier === 'interval')!;
+  const check = (change: (b: typeof raw, layout: typeof source) => void) => {
+    const layout = structuredClone(source);
+    const button = layout.buttons.find(b => b.id === raw.id)!;
+    change(button, layout);
+    for (const active of [[], [interval.id]]) {
+      const state = resolveScriptedLayout(layout, true, active);
+      expect(state.statuses.get(id)?.status).toBe('blocked');
+      expect(state.unavailable.has(id)).toBe(true);
+      expect(state.waiting.has(id)).toBe(false);
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      const bound = [...keys.groups.values()].flat().map(b => b.id);
+      expect(bound).not.toContain(id);
+      expect(bound).toContain(interval.id);
+    }
+  };
+  check(b => { delete b.scriptIdentifier; });
+  check(b => { b.scriptIdentifier = 'Color12'; });
+  check(b => { b.scriptSource = 'BUTTON COLOR #"color12"'; });
+  check(b => { b.scriptSource = 'SHOW "unchanged"'; });
+  check(b => { b.type = 'label'; });
+  check(b => { b.nativeOrigin!.role = 'unsupported'; b.nativeOrigin!.kind = 99; });
+  check(b => { b.nativeOrigin!.kind = 0; });
+  check(b => { b.nativeOrigin!.kind = 0; b.nativeOrigin!.role = 'code'; });
+  check((b, l) => {
+    const target = l.buttons.find(item => item.id === id)!;
+    target.scriptIdentifier = b.scriptIdentifier;
+    delete b.scriptIdentifier;
+  });
+  check(b => { b.nativeOrigin!.ref += 5000; });
+  check(b => { delete b.nativeOrigin!.appearance!.fill; });
+  check(b => { b.nativeOrigin!.appearance!.fill!.a = 0.9; });
+  check(b => { b.nativeOrigin!.appearance!.opacity = 0.5; });
+  check((b, l) => {
+    b.nativeOrigin!.appearance!.image = l.buttons.find(item => item.nativeOrigin?.appearance?.image)!
+      .nativeOrigin!.appearance!.image;
+  });
+  check((b, l) => { l.buttons.find(item => item.scriptIdentifier === 'anchor')!.scriptIdentifier = b.scriptIdentifier; });
+  check((b, l) => { l.nativeDraft!.links[0].to = b.nativeOrigin!.ref; });
+  check((b, l) => { l.buttonLinks = [{ id: 'x', fromButtonId: b.id, toButtonId: 'other', type: 'activate' }]; });
+  check((_, l) => { l.nativeDraft!.omittedButtonFields.push('m_backgroundCGImage'); });
 });

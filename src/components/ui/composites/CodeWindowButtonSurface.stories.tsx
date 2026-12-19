@@ -63,9 +63,10 @@ export const NativeLabelOpacity: Story = {
     },
     displayText: 'Pass',
     scriptOpacity: 0.4,
+    scriptFill: 'rgb(255, 0, 0)',
   },
   play: async ({ canvasElement }) => {
     const label = canvasElement.querySelector('[data-code-window-button]');
-    await expect(label).toHaveStyle({ opacity: '0.4' });
+    await expect(label).toHaveStyle({ opacity: '0.4', backgroundColor: 'rgb(255, 0, 0)' });
   },
 };

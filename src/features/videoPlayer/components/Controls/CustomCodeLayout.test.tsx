@@ -417,6 +417,7 @@ it('renders opacity without making a closed label clickable or retaining its pre
         type: 'native', name: 'Old',
         nativeOrigin: { ref: 3, role: 'label', kind: 1, secondaryName: 'Play' },
         scriptSource: [
+          'IF (button #"x" state = 1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))',
           'IF (button #"x" state = 1 OR button #"y" state = 1, button opacity 100, button opacity 15)',
           'IF (button #"x" state = 1, RENAME "Live")',
         ].join('\n'),
@@ -439,6 +440,8 @@ it('renders opacity without making a closed label clickable or retaining its pre
   for (const active of [[], ['x'], ['y'], []]) {
     rerender(canvas(active));
     const element = container.querySelector('[data-code-window-button="dynamic"]')!;
+    expect(getComputedStyle(element).backgroundColor)
+      .toBe(active.includes('x') ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)');
     expect(getComputedStyle(element).opacity).toBe(active.length ? '1' : '0.15');
     expect(element.querySelector('[data-code-window-title]')?.textContent)
       .toBe(active.includes('x') ? 'Live' : '');
