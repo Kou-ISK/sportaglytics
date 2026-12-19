@@ -150,3 +150,25 @@ it.each(['unbuffered', 'stale-primary', 'receding-primary', 'partial', 'large', 
     expect(clock.result.current.confirmPlaybackHold()).toBe(true);
   },
 );
+
+// Recorded oversized corrections from two distinct macOS traces.
+// These exercise the consequence, not the upstream cause of decoder lag.
+it.each([
+  [6.342654, 5.973194],
+  [7.239249, 6.640717],
+  [11.859944, 11.210399],
+])('never disguises a large running correction at %s as a settled bounded step', (target, position) => {
+  const { player, clock, primary, secondary, tick } = runningPair();
+  primary.video.currentTime = target - offset;
+  secondary.video.currentTime = position;
+  tick(500);
+  player.rerender({ target });
+  expect(secondary.writes).toEqual([target]);
+  expect(primary.writes).toEqual([]);
+  tick(516);
+  expect(clock.result.current.holdPlayback).toBe(true);
+  expect(clock.result.current.confirmPlaybackHold()).toBe(true);
+  secondary.state.seeking = false;
+  tick(565);
+  expect(clock.result.current.holdPlayback).toBe(false);
+});
