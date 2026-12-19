@@ -1,3 +1,4 @@
+import { checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
 import { verifyFilteredReport } from './e2e-filtered-report.mjs';
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
@@ -27,6 +28,13 @@ export async function verifyInstanceCounts({
     await target.keyboard.press(key);
   };
   if (!cold) {
+    await button('n').click();
+    await press(page, 'n');
+    await expect(button('n')).not.toHaveAttribute('data-code-window-recording', 'true');
+    await page.getByRole('button', { name: 'Report', exact: true }).click();
+    await checkMetricValues(page, { empty: true });
+    await page.getByRole('button', { name: 'コード', exact: true }).click();
+    await check(0);
     await button('g').click();
     await press(page, 'g');
     await button('b').click();
@@ -74,11 +82,18 @@ export async function verifyInstanceCounts({
     .toContainText('行「Checks」 · 2件');
   await expect(page.getByRole('region', { name: 'Total', exact: true }))
     .toContainText('すべての行 · 8件');
+  await checkMetricValues(page);
+  if (!cold) await editWithReportOpen({desktop, timeline, page, disk, saved, until});
   await verifyFilteredReport({ desktop, page, cold, root, until });
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await check(2);
+  if (!cold) await controls.saveCopy(until);
   await controls.unchanged();
   await page.close();
+  if (cold) {
+    const copy = await openArchivedFields({ desktop, root, openFile, name: 'instance-count', reopenCopy: true });
+    await verifySavedMetrics({ desktop, controls: copy, disk, saved });
+  }
   assert.deepEqual(await disk(), saved);
   console.log('PASS native SHOW COUNT INSTANCES', cold ? 'cold' : 'click/key', added.map(c => c.startTime));
   return saved;

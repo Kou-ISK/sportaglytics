@@ -16,6 +16,32 @@ export function InstanceCountReport({
   result: CountResult;
   source: TimelineWindowSyncPayload;
 }): ReactElement {
+  return (
+    <Stack
+      component="section"
+      aria-label={result.name}
+      spacing={1}
+      sx={{
+        p: 1.5,
+        border: 1,
+        borderColor: 'divider',
+        minWidth: 0,
+        overflowWrap: 'anywhere',
+      }}
+    >
+      <Typography variant="subtitle2">{result.name}</Typography>
+      <ReportEvidence result={result} source={source} />
+    </Stack>
+  );
+}
+
+export function ReportEvidence({
+  result,
+  source,
+}: {
+  result: CountResult;
+  source: TimelineWindowSyncPayload;
+}): ReactElement {
   const send = (action: 'play' | 'playlist'): void => {
     const ids = source.timeline
       .filter((item) => matchesCount(item, result))
@@ -40,19 +66,7 @@ export function InstanceCountReport({
       ? 'すべての行'
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
   return (
-    <Stack
-      component="section"
-      aria-label={result.name}
-      spacing={1}
-      sx={{
-        p: 1.5,
-        border: 1,
-        borderColor: 'divider',
-        minWidth: 0,
-        overflowWrap: 'anywhere',
-      }}
-    >
-      <Typography variant="subtitle2">{result.name}</Typography>
+    <Stack spacing={0.5}>
       <Typography>
         {row} · {result.count}件
       </Typography>

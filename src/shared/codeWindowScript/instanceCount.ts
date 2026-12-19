@@ -16,7 +16,7 @@ export type InstanceCount = (
   | { kind: 'row'; row: string; exclude?: true }
 ) & { labels?: LabelCondition; times?: TimeCondition[] };
 
-function linesOf(source: string): string[] {
+export function linesOf(source: string): string[] {
   if (source.length > 16_384) return [];
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return [];
@@ -29,7 +29,7 @@ const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/;
 const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
 const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
 
-function binding(line: string): { name: string; value: string } | undefined {
+export function binding(line: string): { name: string; value: string } | undefined {
   const match = assignment.exec(line);
   if (match && match[1].toUpperCase() !== '$THIS_BUTTON')
     return { name: match[1], value: match[2] };
