@@ -101,6 +101,7 @@ Toggle の合成対照では開始と停止に異なる操作元 ID を使う。
 | 根拠と操作 | 合成入力と確認する結果 | 検査の境界 |
 | --- | --- | --- |
 | [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)と製品比較表のラベル先限定 | 9〜10秒に Recorded、9.5〜11秒に Secondary を記録。両方が動く間に通常ラベルをクリックし、Secondary だけを指定したラベルを J で押す。両方が記録を続け、保存された Phase/Open は両方、Result/Won は後者だけ。8〜9秒の同名コードは無変更。 | 明示したローカルのリンク。コード同士の排他 A→B→A と一方向停止の検査も維持。自動起動の連鎖順や純正の番号との対応は未確認。 |
+| [通常ラベルの付与先](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)（記録中または最後に記録中だったコード） | リンク・スクリプトなしで A を2秒、B を3秒に開始し、B を4秒、A を5秒に終了。6秒に通常ラベルを押す。Code と Capture のそれぞれでクリックと割当キーを別々に試し、保存・再開後に付与先（最後に開始した B、最後に終了した A、またはなし）を記録する。ラベル操作による新規区間と別タイムラインの変更はともに0件。 | 選択済み場面に付与する Label Mode とは別。正規の参照環境で未検証のため、開始順と終了順が異なる場合の対象は未確定。推測で実装しない。 |
 | [ボタンへのキー割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US) | 合成 Code Window を開き、C でコードを記録、Shift+C でラベル付与。別名保存・再起動後に対応を照合。 | 修飾単独は割当対象外。文字と物理キーの配列差や OS が奪う組合せは別検査。 |
 | [Passing Matrix の例](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)（2016 年の資料） | team-a の表示名を編集し、BUTTON NAME 参照と RENAME が作る名前を保存・再開。存在しない参照は診断。 | ローカルで扱える構文だけ。旧記事の条件分岐・状態判定を含む全文や実行順の互換を主張しない。 |
 | [映像ファイルの取り込み](https://support.hudl.com/s/article/import-a-video-file-sportscode?language=en_US) | 同じタイムラインに2アングルがある合成 .SCVideo を通常の「開く」から開く。両方の再生、ノート保存、フォルダ選択とドロップで再開、原本不変を照合。 | 複数アングルを同じタイムラインで使えることを確認。Hudl の新規作成時の移動・変換・並べ替えとは別の操作。 |
