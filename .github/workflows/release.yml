@@ -147,6 +147,10 @@ jobs:
       - name: Build verified media tools
         run: pnpm run media:build:all-mac
 
+      - name: Prepare and pin the dedicated upgrade audio pair
+        id: upgrade_audio
+        run: node scripts/macos/audio-fixtures.mjs --prepare-upgrade 3>&1
+
       - name: Build and verify Apple playback runtime
         run: |
           pnpm run native:build
@@ -220,6 +224,8 @@ jobs:
 
       - name: Upgrade from the pinned public 0.27.0 image on the same runner
         id: upgrade
+        env:
+          UPGRADE_AUDIO_SHA256: ${{ steps.upgrade_audio.outputs.sha256 }}
         timeout-minutes: 12
         run: |
           bash scripts/macos/isolated-upgrade.sh 3>&1 > "$RUNNER_TEMP/upgrade.log" 2>&1
