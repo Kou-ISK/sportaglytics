@@ -4,6 +4,12 @@ import {
   getTimelineWindow,
 } from './e2e-angle-sync-workspace.mjs';
 import { exerciseMultiClipCoding } from './e2e-multi-clip-coding.mjs';
+import {
+  checkGapMedia,
+  checkGapPixels,
+  exerciseGapSeeks,
+  observeRunningGap,
+} from './e2e-multi-clip-gaps.mjs';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -37,6 +43,7 @@ const sources = ['A', 'B', 'C', 'D'].map((name, i) => {
   ]);
   return dest;
 });
+const originals = await Promise.all(sources.map(source => fs.readFile(source)));
 let app;
 try {
   app = await electron.launch(
@@ -136,6 +143,7 @@ try {
   page.setDefaultTimeout(15000);
   console.log('Package window opened');
   await page.locator('#video_0 video').waitFor({ timeout: 30000 });
+  await checkGapMedia(data.metaDataConfigFilePath, sources, originals);
   // A real settings round trip: both ordinary playback and sync use these keys.
   assert.equal(
     await page.evaluate(async () => {
@@ -208,6 +216,7 @@ try {
     Math.abs(firstHalf[0].time - firstHalf[1].time - 1) < 0.2,
     'first-half source clocks must reflect the one-second placement difference',
   );
+  await observeRunningGap(page);
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll('video')].some(
@@ -226,6 +235,7 @@ try {
   await page
     .getByRole('button', { name: '一時停止', exact: true })
     .click({ force: true });
+  await exerciseGapSeeks(page, settingsTimeline);
   await exercisePlaybackInteractions(page, settingsTimeline);
   await exerciseMultiClipCoding(
     app,
@@ -314,7 +324,10 @@ try {
       'pipe:1',
     ]),
   ];
+  await checkGapMedia(data.metaDataConfigFilePath, sources, originals);
   const first = await exportPair('placements');
+  checkGapPixels(ffmpegPath, first);
+  console.log('PASS secondary gaps [0,1) [7,8), seek, switch, playback and export');
   assert.ok(pixel(first, 3, 40)[0] > 240 && pixel(first, 3, 200)[1] > 110);
   assert.ok(
     pixel(first, 9, 40)[2] > 240 &&
