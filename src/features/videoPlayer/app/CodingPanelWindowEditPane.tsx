@@ -68,11 +68,17 @@ export const CodingPanelWindowEditPane = ({
       !inspectedButtonId ||
       !layout ||
       !selectedButton ||
-      selectedButton.type === 'native' ||
       !selectedButton.scriptSource?.trim()
     )
       return undefined;
     const projected = resolveScriptedLayout(layout);
+    if (projected.metrics?.has(selectedButton.id))
+      return (
+        <Alert severity="info">
+          Report 専用の集計です。記録やキー操作は無効です。Report の「式を編集」で試算と映像確認ができます。
+        </Alert>
+      );
+    if (selectedButton.type === 'native') return undefined;
     const status = projected.statuses.get(selectedButton.id);
     if (projected.unavailable.has(selectedButton.id))
       return (

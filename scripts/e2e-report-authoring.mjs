@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from 'playwright/test';
+import { review } from './e2e-observe-report.mjs';
+
+// Hudl, Calculate Time & Length, first Action. No runtime special cases.
+const formula =
+  '$b = length instances where row = "Building"\nSHOW TIMER ($b,0)';
+const click = (page, name) =>
+  page.getByRole('button', { name, exact: true }).click();
+const metric = (page) =>
+  page.getByRole('region', { name: 'Elapsed', exact: true });
+const read = async (path) => JSON.parse(await readFile(path, 'utf8'));
+
+export async function authorTime({ desktop, page, root, disk, saved }) {
+  const before = await read(join(root, 'State copy.stcw'));
+  const file = join(root, 'Building.stcw');
+  await click(page, 'Report');
+  const card = metric(page);
+  await expect(card.locator('output')).toHaveText('0:00:06');
+  const dialog = page.getByRole('dialog', { name: '集計式を編集' });
+  const text = dialog.getByRole('textbox', { name: '集計スクリプト' });
+  await click(card, '式を編集');
+  await text.fill(formula);
+  await click(dialog, '試算する');
+  await expect(dialog.locator('output')).toHaveText('0:00:01');
+  await text.fill(formula + '\nUNKNOWN');
+  await expect(dialog.locator('output')).toHaveCount(0);
+  await click(dialog, '試算する');
+  await expect(dialog.getByRole('button', { name: '式を適用' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '場面を再生' })).toHaveCount(
+    0,
+  );
+  await click(dialog, 'キャンセル');
+  await expect(card.locator('output')).toHaveText('0:00:06');
+  await click(card, '式を編集');
+  await text.fill(formula);
+  await click(dialog, '試算する');
+  await expect(dialog).toContainText('行「Building」 · 1件');
+  await review(
+    await desktop.firstWindow(),
+    dialog.getByRole('button', { name: '場面を再生' }),
+    1,
+    [6, 7],
+  );
+  await click(dialog, '式を適用');
+  await expect(card.locator('output')).toHaveText('0:00:01');
+  await desktop.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, file);
+  await click(page, '別名保存');
+  const expected = structuredClone(before.layout);
+  expected.buttons.find((b) => b.name === 'Elapsed').scriptSource = formula;
+  await expect
+    .poll(async () => (await read(file).catch(() => null))?.layout?.buttons)
+    .toEqual(expected.buttons);
+  assert.deepEqual((await read(file)).layout.nativeDraft, expected.nativeDraft);
+  assert.deepEqual(await read(join(root, 'State copy.stcw')), before);
+  assert.deepEqual(await disk(), saved);
+  console.log(
+    'PASS formula trial: official Building timer, cancellation, invalidation, video 6..7 and Save As',
+  );
+}
+
+export async function reopenTime({ desktop, openFile, root, disk, saved }) {
+  const file = join(root, 'Building.stcw');
+  const original = await readFile(file);
+  const page = await openFile(file);
+  await click(page, 'Report');
+  const card = metric(page);
+  await expect(card.locator('output')).toHaveText('0:00:01');
+  await click(card, '式を編集');
+  const dialog = page.getByRole('dialog', { name: '集計式を編集' });
+  await expect(
+    dialog.getByRole('textbox', { name: '集計スクリプト' }),
+  ).toHaveValue(formula);
+  await click(dialog, 'キャンセル');
+  await card.locator('summary').click();
+  await review(
+    await desktop.firstWindow(),
+    card.getByRole('button', { name: '場面を再生' }),
+    1,
+    [6, 7],
+  );
+  await page.close();
+  assert.deepEqual(await readFile(file), original);
+  assert.deepEqual(await disk(), saved);
+  console.log(
+    'PASS cold formula: exact text, timer, video and unchanged match',
+  );
+}

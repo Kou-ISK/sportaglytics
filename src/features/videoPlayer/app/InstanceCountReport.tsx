@@ -37,12 +37,14 @@ export function InstanceCountReport({
 }
 
 export function ReportEvidence({
+  preview = false,
   limited,
   result,
   source,
 }: {
   result: CountResult;
   source: TimelineWindowSyncPayload;
+  preview?: boolean;
   limited?: TimelineWindowSyncPayload['timeline'];
 }): ReactElement {
   const readScenes = () =>
@@ -102,15 +104,19 @@ export function ReportEvidence({
         >
           場面を再生
         </Button>
-        <Button disabled={!result.count} onClick={() => send('playlist')}>
-          プレイリストに追加
-        </Button>
+        {!preview && (
+          <Button disabled={!result.count} onClick={() => send('playlist')}>
+            プレイリストに追加
+          </Button>
+        )}
       </Stack>
-      <ReportReturn
-        source={source}
-        readScenes={readScenes}
-        count={result.count}
-      />
+      {!preview && (
+        <ReportReturn
+          source={source}
+          readScenes={readScenes}
+          count={result.count}
+        />
+      )}
     </Stack>
   );
 }
