@@ -80,8 +80,9 @@ export function resolveRecordingLayout(
   layout: CodeWindowLayout | null,
   active: readonly string[] = [],
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
+  activeCodeGuards?: readonly { buttonId: string; guard: string }[],
 ): Projection {
-  const original = resolveScriptedLayout(layout, true, active);
+  const original = resolveScriptedLayout(layout, true, active, activeCodeGuards);
   const draft = layout?.nativeDraft;
   if (
     !layout ||

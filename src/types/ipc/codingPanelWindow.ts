@@ -19,6 +19,9 @@ export const CODING_PANEL_WINDOW_CHANNELS = {
   command: 'coding-panel:command',
 } as const;
 
+/** Runtime only. Sent from the document owner, never accepted as a command. */
+export type ActiveCodeGuard = { buttonId: string; guard: string };
+
 export interface CodingPanelWindowSyncPayload {
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
@@ -29,6 +32,7 @@ export interface CodingPanelWindowSyncPayload {
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number }>;
   activeCanvasButtonIds?: string[];
+  activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
@@ -230,6 +234,10 @@ export const isCodingPanelWindowSyncPayload = (
     isRecordingMap(value.activeRecordings) &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
+    (value.activeCodeGuards === undefined ||
+      (Array.isArray(value.activeCodeGuards) &&
+        value.activeCodeGuards.every(item => isPlainObject(item) &&
+          isString(item.buttonId) && isString(item.guard) && /^[A-Za-z0-9]+$/.test(item.guard)))) &&
     (value.primaryAction === null || isString(value.primaryAction)) &&
     isBooleanMap(value.activeLabelButtons) &&
     typeof value.isRecording === 'boolean' &&

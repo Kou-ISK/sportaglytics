@@ -150,9 +150,15 @@ export const useEnhancedCodePanelController = ({
       ),
     [activeRecordings, canvasScope],
   );
+  const activeCodeGuards = useMemo(
+    () => Object.values(activeRecordings).flatMap(({ source }) =>
+      source?.codeGuard && source.scope === canvasScope
+        ? [{ buttonId: source.buttonId, guard: source.codeGuard }] : []),
+    [activeRecordings, canvasScope],
+  );
   const scripted = useMemo(
-    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds),
-    [rawLayout, activeCanvasButtonIds],
+    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards),
+    [rawLayout, activeCanvasButtonIds, activeCodeGuards],
   );
   const customLayout = scripted.layout;
 
@@ -382,6 +388,8 @@ export const useEnhancedCodePanelController = ({
       // Reject stale activations while the canvas is in Edit or Report mode.
       if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin && button.type === 'action') return;
       const status = scripted.statuses.get(button.id);
+      const guard = status?.status === 'resolved' ? status.effects.codeGuard : undefined;
+      if (guard && keyboardMode !== 'code') return;
       if (status?.status === 'resolved' && status.effects.stateDependent) {
         // Input can arrive before React commits the previous Stop. Never let
         // an old title fall through to the native last-recorded label path.
@@ -413,7 +421,7 @@ export const useEnhancedCodePanelController = ({
         ({ id }) => id === button.id,
       );
       if (effectiveButton)
-        handleResolvedButtonClick(effectiveButton, operation);
+        handleResolvedButtonClick(effectiveButton, operation, guard);
     },
     [
       activeMode,
@@ -442,6 +450,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       activeRecordings,
       activeCanvasButtonIds,
+      activeCodeGuards,
       primaryAction,
       activeLabelButtons,
       isRecording,
@@ -461,6 +470,7 @@ export const useEnhancedCodePanelController = ({
       ready,
       activeActions,
       activeCanvasButtonIds,
+      activeCodeGuards,
       activeLabelButtons,
       activeMode,
       activeRecordings,
@@ -696,6 +706,7 @@ export const useEnhancedCodePanelController = ({
       teamContext,
       activeRecordings,
       activeCanvasButtonIds,
+      activeCodeGuards,
       primaryAction,
       activeLabelButtons,
       isRecording,

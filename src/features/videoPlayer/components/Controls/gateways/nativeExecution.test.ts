@@ -353,7 +353,7 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
         expect(waiting).toEqual([]);
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(6);
+        expect(waiting).toHaveLength(7);
         expect(waiting.map(item => item.id)).toEqual(
           expect.arrayContaining([find('u').id, find('y').id]),
         );
@@ -661,4 +661,63 @@ it('rejects a broken dormant group branch without losing its neighboring label',
   expect(state.layout!.buttons.find(b => b.id === find('y').id)).toMatchObject({
     type: 'label', name: 'Side', labelValue: 'Via Away input Lineout.',
   });
+});
+
+it('binds manual Codes by state ID, independent name and color IDs through Save As', () => {
+  const source = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(source));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw Error('Invalid saved Code fixture');
+  for (const layout of [source, copy.layout]) {
+    const id = (name: string) => layout.buttons.find(b => b.scriptIdentifier === name)!.id;
+    const target = id('manual');
+    const visitor = id('visitor');
+    const interval = id('interval');
+    const read = (active: string[], guard?: string) => {
+      const state = resolveScriptedLayout(layout, true, active, guard ? [{ buttonId: target, guard }] : []);
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      const bound = [...keys.groups.values()].flat().filter(b => b.id === target);
+      expect(bound).toHaveLength(state.unavailable.has(target) ? 0 : 1);
+      return { bound, script: state.statuses.get(target), waiting: state.waiting.has(target) };
+    };
+    expect(read([], 'visitor')).toMatchObject({ bound: [], waiting: true });
+    expect(read([visitor, interval])).toMatchObject({ bound: [], script: { status: 'blocked' } });
+    const open = read([visitor]);
+    expect(open).toMatchObject({
+      bound: [{ type: 'action', name: 'Phase Same color title.' }],
+      script: { status: 'resolved', effects: { codeGuard: 'visitor', color: 'rgb(102, 51, 0)' } },
+    });
+    expect(read([target], 'visitor')).toEqual(open);
+    expect(read([target, interval], 'visitor')).toEqual(open);
+    expect(read([interval], 'visitor')).toMatchObject({
+      bound: [{ type: 'action', name: 'Phase Away input Lineout.' }],
+      script: { status: 'resolved', effects: { codeGuard: 'interval', color: 'rgb(0, 204, 102)' } },
+    });
+    expect(read([])).toMatchObject({ bound: [], waiting: true });
+    expect(JSON.stringify(createCodeWindowFilePayload(layout))).toBe(saved);
+  }
+});
+
+it('never starts a partial, timing-ambiguous or linked Code, even with a valid first branch', () => {
+  const source = documentFor('state-text');
+  const check = (edit: (b: typeof source.buttons[number], layout: typeof source) => void) => {
+    const layout = structuredClone(source);
+    const target = layout.buttons.find(b => b.scriptIdentifier === 'manual')!;
+    const interval = layout.buttons.find(b => b.scriptIdentifier === 'interval')!;
+    edit(target, layout);
+    const state = resolveScriptedLayout(layout, true, [interval.id]);
+    expect(state.unavailable.has(target.id)).toBe(true);
+    expect(state.waiting.has(target.id)).toBe(false);
+    expect(state.unavailable.has(interval.id)).toBe(false);
+  };
+  check((b, l) => { l.nativeDraft!.links[0].to = b.nativeOrigin!.ref; });
+  check((_, l) => { l.nativeDraft!.links[0].to = l.buttons.find(b => b.scriptIdentifier === 'visitor')!.nativeOrigin!.ref; });
+  check((b, l) => { b.nativeOrigin!.sourceTiming = l.buttons.find(c => c.scriptIdentifier === 'interval')!.nativeOrigin!.sourceTiming; });
+  check(b => { b.nativeOrigin!.sourceTiming = { lagReactive: true, lagEnabled: false }; });
+  check(b => { b.scriptSource += '\nUNKNOWN "operation"'; });
+  check(b => { b.scriptSource = b.scriptSource!.replace('RENAME $b', 'RENAME GROUP "X"'); });
+  check(b => { b.scriptSource = b.scriptSource!.replace('#"color11"', '#"manual"'); });
+  check(b => { b.scriptSource = b.scriptSource!.replace('#"color12"', '#"missing"'); });
+  check(b => { b.scriptSource = b.scriptSource!.split('\n').slice(0, -1).join('\n'); });
+  check((_, l) => { l.buttons.find(b => b.scriptIdentifier === 'color11')!.scriptSource = 'SHOW "X"'; });
 });

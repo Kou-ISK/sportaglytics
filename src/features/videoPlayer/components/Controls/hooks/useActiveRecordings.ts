@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-export type RecordingSource = { scope: string; buttonId: string };
+export type RecordingSource = { scope: string; buttonId: string; codeGuard?: string };
 
 export type RecordedCodeInstance = { scope: string; id: string };
 

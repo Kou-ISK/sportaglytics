@@ -99,7 +99,9 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
     assert.equal(entry.hotkey, undefined);
     return page.locator('[data-code-window-button="' + entry.id + '"]');
   };
+  const manual = layout.buttons.find(b => b.scriptIdentifier === 'manual');
   return {
+    manualFrame: manual && [manual.x, manual.y, manual.width, manual.height].map(Math.round),
     page,
     button,
     pairedPointer: () => {
@@ -188,6 +190,75 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
 
 // Use package time in both modes. A source video's currentTime restarts at
 // each live segment and cannot be used to compare captured intervals.
+// Exercise the actual document, recording owner and on-disk timeline together.
+// The paused and live clocks must be distinguishable even on a rewound frame.
+export async function verifyStateCode({ controls, desktop, until, readTimeline, seek, at, capture }) {
+  const { page, button, manualFrame } = controls;
+  const trigger = button('w');
+  const target = button('m');
+  const row = 'Phase Same color title.';
+  const before = (await readTimeline()).instances;
+  const check = (active, visible) => until(() => target.evaluate((node, {active, visible, row}) =>
+    (node.dataset.codeWindowRecording === 'true') === active &&
+    node.querySelector('[data-code-window-title]')?.textContent === (visible ? row : '') &&
+    getComputedStyle(node).backgroundColor === (visible ? 'rgb(102, 51, 0)' : 'rgb(51, 51, 51)'),
+  { active, visible, row }), 'conditional Code recording, row name and palette ' + [active, visible]);
+  const key = async () => {
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('m');
+  };
+  await check(false, false);
+  assert.equal(await target.locator('[data-code-window-shortcut="source"]').innerText(), 'M');
+  await target.scrollIntoViewIfNeeded();
+  assert.deepEqual(await target.evaluate(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    if (!node.contains(document.elementFromPoint(left + width/2, top + height/2))) return null;
+    return [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight];
+  }), manualFrame);
+  await target.click();
+  await key();
+  await check(false, false);
+  let last;
+  const act = async (time, operation) => {
+    if (!capture) {
+      await seek(at + time);
+      await operation();
+      return [at + time - 0.04, at + time + 0.04];
+    }
+    if (last !== undefined)
+      await until(async () => (await capture()).elapsedSeconds > last + 0.55, 'Capture clock advancing');
+    const low = (await capture()).elapsedSeconds;
+    await operation();
+    last = (await capture()).elapsedSeconds;
+    return [low - 0.5, last + 0.1];
+  };
+  const start = await act(-3, () => trigger.click());
+  await check(false, true);
+  const opened = await act(-2.5, capture ? () => target.click() : key);
+  await check(true, true);
+  const stop = await act(-2, () => trigger.click());
+  await until(async () => (await readTimeline())?.instances.length === before.length + 1,
+    'only trigger saved, manual Code still active');
+  await check(true, true);
+  const closed = await act(-1, capture ? key : () => target.click());
+  await check(false, false);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 2,
+    'one manual Code and one source saved');
+  const after = (await readTimeline()).instances;
+  const fresh = after.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(after.filter(item => !fresh.includes(item)), before);
+  assert.equal(fresh.length, 2);
+  for (const [name, [lo, hi], [endLo, endHi]] of [['Away input', start, stop], [row, opened, closed]]) {
+    const clip = fresh.find(item => item.actionName === name);
+    assert.ok(clip && clip.startTime >= lo && clip.startTime <= hi && clip.endTime >= endLo &&
+      clip.endTime <= endHi && clip.startTime < clip.endTime, JSON.stringify({ name, lo, hi, endLo, endHi, clip }));
+    assert.deepEqual(clip.labels ?? [], []);
+  }
+  await controls.unchanged();
+  console.log('PASS manual STATE Code', capture ? 'Capture' : 'playhead', fresh.map(c => [c.startTime, c.endTime]));
+  return fresh;
+}
+
 export async function verifyReactiveInterval({
   desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at, reopenCopy = false,
 }) {
@@ -209,7 +280,7 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 6);
+    assert.equal(await waiting.locator('li').count(), 7);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
@@ -225,7 +296,10 @@ export async function verifyReactiveInterval({
     await reactive.page.keyboard.press('b');
     await reactive.button('d').click();
   };
-  if (state) await assertClosed();
+  if (state) {
+    await assertClosed();
+    await verifyStateCode({ controls: reactive, desktop, until, readTimeline, seek, at });
+  }
   const assertConditionalBlocked = async () => {
     const conditional = reactive.button('d');
     assert.equal(await conditional.locator('[data-code-window-title]').textContent(), '');

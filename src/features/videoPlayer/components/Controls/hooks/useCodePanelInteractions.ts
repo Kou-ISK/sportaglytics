@@ -336,7 +336,7 @@ export const useCodePanelInteractions = ({
   );
 
   const handleCustomButtonClick = useCallback(
-    (button: CodeWindowButton, operation?: 'remove') => {
+    (button: CodeWindowButton, operation?: 'remove', codeGuard?: string) => {
       if (operation === 'remove') {
         if (
           activeMode === 'label' &&
@@ -390,6 +390,8 @@ export const useCodePanelInteractions = ({
           button.lagTimeSeconds,
           button.recordingMode,
           button.extendOnRepeat,
+          undefined,
+          codeGuard,
         );
         return;
       }
