@@ -1,4 +1,4 @@
-import { Stack, Typography } from '@mui/material';
+import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
@@ -7,9 +7,11 @@ import { ReportEvidence } from './InstanceCountReport';
 export function ReportMetricCard({
   source,
   result,
+  onEdit,
 }: {
   source: TimelineWindowSyncPayload;
   result: ReportMetricResult;
+  onEdit?: () => void;
 }): ReactElement {
   return (
     <Stack
@@ -28,6 +30,7 @@ export function ReportMetricCard({
       <Typography component="output" variant="h6">
         {result.display}
       </Typography>
+      {onEdit && <Button onClick={onEdit}>式を編集</Button>}
       <details>
         <Typography
           component="summary"

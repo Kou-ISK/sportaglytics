@@ -24,7 +24,7 @@ const others = [
 const row = { id: 'scrum', name: 'Scrum', color: '#5588aa' };
 const source = {
   version: 2,
-  rows: [row, { ...row, id: 'carry', name: 'Carry' }, { ...row, id: 'ignore', name: 'Ignore' }],
+  rows: [row, { ...row, id: 'carry', name: 'Carry' }, { ...row, id: 'ignore', name: 'Building' }],
   instances: ['first', 'second', 'unselected'].map((id, i) => ({
     id,
     actionName: row.name,
@@ -35,7 +35,7 @@ const source = {
   })),
 };
 for (const [id, startTime, actionName] of [
-  ['middle', 5.5, 'Carry'], ['other', 6, 'Ignore'], ['last', 10, 'Carry'],
+  ['middle', 5.5, 'Carry'], ['other', 6, 'Building'], ['last', 10, 'Carry'],
 ]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: [...others, { group: 'Check', name: 'Pass' }] });
 source.instances.sort((a, b) => a.startTime - b.startTime);
 

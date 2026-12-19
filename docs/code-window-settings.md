@@ -831,3 +831,19 @@ SHOW $t
 - LENGTH INSTANCE[n] は開始時刻順です。1から順に、負数なら末尾から数えます。0は使えません。
 - LIMIT n は先頭 n 件、LIMIT m, n は m 件を除いた次の n 件です。単一行・単一ラベルの条件は絞り込んだ後に件数を制限します。並び順は開始時刻順で、同時刻が選択の境界をまたぐときは場面を推定しません。
 - 負の LIMIT は、行に対する INSTANCES WHERE ROW = "行名" LIMIT -1,-1 の最終1件だけが対象です。開始時刻と記録した順番が異なる場合の純正同等性は未確認です。
+
+### Report で式を試し、映像を確認してから保存する
+
+[Hudl の Calculate Time & Length](https://support.hudl.com/s/article/calculate-time-length?topic=Common_Workflows_Scripting) の最初の例を使います。Building は例の行名で、製品が特別扱いする名前ではありません。
+
+```text
+$b = length instances where row = "Building"
+SHOW TIMER ($b,0)
+```
+
+1. 試合を開き、コードウィンドウを開きます。新規に作る場合は「編集」でリンクのないコードボタンの Script に式を入力します。この式のボタンは記録やキー操作を行いません。
+2. Report で対象タイムラインを確認し、既存の時間・平均・割合などのカードから「式を編集」を開きます。対応する式全体を入力し「試算する」を押します。行名、件数、時間を確認し「場面を再生」で映像を確認します。合成例で Building が 6〜7 秒の1件なら 0:00:01 です。
+3. 原稿を変えると試算を破棄します。未対応命令、解決できない参照、記録を起動する式は試算から適用できません。「キャンセル」で元の式に戻ります。
+4. 「式を適用」で現在のコードウィンドウに反映し、「別名保存」で .stcw に保存します。再オープン時は開いている試合で再計算します。結果や映像は式に埋め込みません。
+
+[Hudl のモード説明](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US) に沿い、Report はタイムラインを変更しません。試算、適用と映像確認の画面は Sportaglytics の補助機能です。純正形式への書き戻しや未知のリンクの実行は含みません。

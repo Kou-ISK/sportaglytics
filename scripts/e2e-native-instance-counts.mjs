@@ -1,3 +1,4 @@
+import { authorTime, reopenTime } from './e2e-report-authoring.mjs';
 import { correctFromReport, checkReportRanges } from './e2e-report-return.mjs';
 import { checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
 import { verifyFilteredReport } from './e2e-filtered-report.mjs';
@@ -92,11 +93,13 @@ export async function verifyInstanceCounts({
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await check(2);
   if (!cold) await controls.saveCopy(until);
+  if (!cold) await authorTime({ desktop, page, root, disk, saved });
   await controls.unchanged();
   await page.close();
   if (cold) {
     const copy = await openArchivedFields({ desktop, root, openFile, name: 'instance-count', reopenCopy: true });
     await verifySavedMetrics({ desktop, controls: copy, disk, saved });
+    await reopenTime({ desktop, openFile, root, disk, saved });
   }
   assert.deepEqual(await disk(), saved);
   console.log('PASS native SHOW COUNT INSTANCES', cold ? 'cold' : 'click/key', added.map(c => c.startTime));

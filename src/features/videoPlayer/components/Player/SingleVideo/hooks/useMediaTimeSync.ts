@@ -1,5 +1,6 @@
 import {
   boundedLocalForwardTarget,
+  canCatchUpLocalSecondary,
   clearLocalDriftSeek,
   noteLocalDriftSeek,
 } from '../../../../../../shared/media/localDriftSeek';
@@ -136,15 +137,23 @@ export const useMediaTimeSync = (
       return;
     const position = player.currentTime() ?? 0;
     let targetTime = state.targetTime;
-    if (
-      !precise &&
-      playerId &&
-      readRunningTime &&
-      Math.abs(position - targetTime) > tolerance
-    ) {
+    // A delayed prop can still look aligned after the running package
+    // clock has crossed the drift threshold. Do not wait for another render
+    // if an independently measured local secondary is already behind.
+    const outside = Math.abs(position - targetTime) > tolerance;
+    const recheck = state.rate === 1 && playerId !== 'video_0' &&
+      targetTime > position && video instanceof HTMLVideoElement &&
+      video.currentSrc.startsWith('file:');
+    if (!precise && playerId && readRunningTime && (outside || recheck)) {
       const source = player.currentSrc?.() ?? '';
       const sample = readRunningTime(playerId, source);
       if (sample) {
+        if (!outside && !(
+          sample.decodedLocalSecondary && video instanceof HTMLVideoElement &&
+          video.currentSrc === source &&
+          canCatchUpLocalSecondary(video, position, sample.committed, sample.projected, tolerance) &&
+          canFinishPendingLocalSeek(player)
+        )) return;
         if (Math.abs(position - sample.projected) <= tolerance) return;
         // During a delayed frame the decoder may be between two package
         // readings. Wait for agreement instead of seeking away from the master.

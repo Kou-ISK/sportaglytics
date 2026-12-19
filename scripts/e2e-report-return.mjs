@@ -19,7 +19,7 @@ export async function correctFromReport({desktop, timeline, controls, until, dis
   await checkReportRanges(page, false);
   const pair=card(page, 'NextPair');
   await action(pair, '元の場面を確認').click();
-  await expect(pair).toContainText('1 / 2 · Ignore · 6.00〜7.00 秒');
+  await expect(pair).toContainText('1 / 2 · Building · 6.00〜7.00 秒');
   await action(pair, '次へ').click();
   await expect(pair).toContainText('2 / 2 · Scrum · 7.00〜9.00 秒');
   await action(pair, 'タイムラインで選択').click();

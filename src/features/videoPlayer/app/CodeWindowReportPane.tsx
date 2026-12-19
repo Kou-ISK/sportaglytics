@@ -20,6 +20,7 @@ import { collectInstanceCounts } from '../components/Controls/domain/instanceCou
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { ReportSliceCard } from './ReportSliceCard';
 import { collectReportSlices } from '../components/Controls/domain/reportSlices';
+import { ReportFormulaEditor } from './ReportFormulaEditor';
 import { ReportMetricCard } from './ReportMetricCard';
 import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
@@ -34,6 +35,7 @@ export function CodeWindowReportPane({
   editable: boolean;
 }): ReactElement {
   const [source, setSource] = useState<TimelineWindowSyncPayload>();
+  const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
     const stop = subscribeTimelineWindowSync(setSource);
@@ -157,8 +159,33 @@ export function CodeWindowReportPane({
             <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
           ))}
           {metrics.map(result => (
-            <ReportMetricCard key={'metric:' + result.buttonId} result={result} source={source} />
+            <ReportMetricCard
+              key={'metric:' + result.buttonId}
+              result={result}
+              source={source}
+              onEdit={() => {
+                const text = layout.buttons.find(b => b.id === result.buttonId)?.scriptSource;
+                if (text) setEditing({
+                  id: result.buttonId,
+                  documentId: source.documentId,
+                  timeline: source.frontTimelineName,
+                  source: text,
+                });
+              }}
+            />
           ))}
+          {editing && (
+            <ReportFormulaEditor
+              initial={editing}
+              layout={layout}
+              source={source}
+              onClose={() => setEditing(undefined)}
+              onApply={next => {
+                onChange(next);
+                setEditing(undefined);
+              }}
+            />
+          )}
           {slices.map(result => (
             <ReportSliceCard key={'slice:' + result.filter.buttonId} result={result} source={source} />
           ))}
