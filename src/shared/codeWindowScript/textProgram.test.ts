@@ -294,6 +294,34 @@ describe('native paired STATE rename and palette', () => {
       ok: false, issue: { code: 'missing-id', line: 6, identifier: 'missing' },
     });
   });
+  it('requires all guarded groups, names and colors to describe the same Code', () => {
+    const first = 'if (button #"X" state=1, RENAME GROUP "Lane, 1")';
+    const second = 'if (button #"Y" state=1, RENAME GROUP "Lane 2")';
+    const grouped = [...program.slice(0, 2), first, ...program.slice(2, 4), second,
+      ...program.slice(4)].join('\n');
+    const rgb = grouped.replace('#"c1"', '(0,20,80)').replace("#'c2'", '(100,40,0)');
+    expect(runNative(false, true, grouped)).toEqual({
+      ok: true, value: { rename: 'From Two!', renameGroup: 'Lane 2', color: 'rgb(0, 0, 255)', stateDependent: true },
+    });
+    expect(runNative(true, false, rgb)).toEqual({
+      ok: true, value: { rename: 'From One!', renameGroup: 'Lane, 1', color: 'rgb(0, 51, 204)', stateDependent: true },
+    });
+    expect(runNative(false, false, rgb)).toMatchObject({
+      ok: true, value: { inactiveState: { writesGroup: true, writesValue: true } },
+    });
+    expect(runNative(true, true, rgb).ok).toBe(false);
+    for (const bad of [
+      rgb.replace(first, ''), rgb.replace(second, ''), rgb + '\n' + second,
+      rgb.replace(first, first + '\n' + first),
+      rgb.replace(first, first.replace('"X"', '"Y"')),
+      rgb.replace(second, second.replace('state=1', 'state=0')),
+      rgb.replace('"Lane 2"', '" "'), rgb.replace('"Lane 2"', '$a'),
+      rgb.replace('(100,40,0)', '(101,40,0)'), rgb.replace('(100,40,0)', '(100,40,0) extra'),
+      rgb.replace('RENAME $b', 'RENAME $a'), rgb + '\nUNKNOWN',
+    ]) expect(runNative(true, false, bad).ok, bad).toBe(false);
+    expect(compileCodeWindowTextProgram(rgb, true).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(rgb).ok).toBe(false);
+  });
   it('requires complete and unambiguous same-code pairs and rejects local and mixed programs', () => {
     for (const s of [
       source.replace('RENAME $a', 'RENAME $b'),

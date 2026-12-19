@@ -353,7 +353,10 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
         expect(waiting).toEqual([]);
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(4);
+        expect(waiting).toHaveLength(6);
+        expect(waiting.map(item => item.id)).toEqual(
+          expect.arrayContaining([find('u').id, find('y').id]),
+        );
         expect(waiting.map(item => item.id)).toContain(find('h').id);
         expect(waiting).toContainEqual({ id: label, message: label + '（Shift+C）' });
         expect(labels).toEqual([]);
@@ -609,4 +612,53 @@ it('rejects a paired label when the unused Code or palette is unsafe, without bl
   check((_, anchor) => { delete anchor.scriptIdentifier; });
   check(layout => { layout.buttons.find(b => b.scriptIdentifier === 'color12')!.scriptIdentifier = 'visitor'; });
   check(layout => { layout.buttons.find(b => b.scriptIdentifier === 'color12')!.scriptSource = 'SHOW "x"'; });
+});
+
+it('keeps the archived group out of conditionally recolored labels before and after Save As', () => {
+  const original = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(original));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw Error('invalid .stcw');
+  for (const layout of [original, copy.layout]) {
+    const id = (name: string) => layout.buttons.find(b => b.scriptIdentifier === name)!.id;
+    const label = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'u')!;
+    expect(label.nativeOrigin?.secondaryName).toBe('Archived');
+    const project = (active: string[]) => {
+      const state = resolveScriptedLayout(layout, true, active);
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      return {
+        bound: [...keys.groups.values()].flat().filter(b => b.id === label.id),
+        script: state.statuses.get(label.id),
+        waiting: state.waiting.has(label.id),
+      };
+    };
+    expect(project([])).toMatchObject({ bound: [], waiting: true });
+    expect(project([id('interval')])).toMatchObject({
+      bound: [{ type: 'label', name: 'Area', labelValue: 'Via Away input Lineout.' }],
+      script: { status: 'resolved', effects: { color: 'rgb(255, 102, 0)' } },
+    });
+    expect(project([id('interval'), id('visitor')])).toMatchObject({
+      bound: [], waiting: false, script: { status: 'blocked' },
+    });
+    expect(project([id('visitor')])).toMatchObject({
+      bound: [{ type: 'label', name: 'Area 2', labelValue: 'Via Away input.' }],
+      script: { status: 'resolved', effects: { color: 'rgb(0, 51, 255)' } },
+    });
+    expect(project([])).toMatchObject({ bound: [], waiting: true });
+    expect(JSON.stringify(createCodeWindowFilePayload(layout))).toBe(saved);
+  }
+});
+
+it('rejects a broken dormant group branch without losing its neighboring label', () => {
+  const layout = documentFor('state-text');
+  const find = (key: string) => layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key)!;
+  const label = find('u');
+  label.scriptSource = label.scriptSource!.replace('RENAME GROUP "Area 2"', 'RENAME GROUP ""');
+  const state = resolveScriptedLayout(layout, true, [find('c').id]);
+  expect(state.statuses.get(label.id)).toMatchObject({ status: 'blocked' });
+  expect(state.unavailable.has(label.id)).toBe(true);
+  expect(state.unavailable.has(find('y').id)).toBe(false);
+  expect(state.layout!.buttons.find(b => b.id === find('y').id)).toMatchObject({
+    type: 'label', name: 'Side', labelValue: 'Via Away input Lineout.',
+  });
 });

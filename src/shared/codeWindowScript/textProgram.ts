@@ -25,7 +25,7 @@ type Statement = {
   | { kind: 'assign'; name: string }
   | { kind: 'opacity'; yes: number; no: number }
   | { kind: 'color'; yes: ColorOperand; no?: ColorOperand }
-  | { kind: 'rename'; pairedColor?: { id: string; line: number } }
+  | { kind: 'rename'; pairedColor?: { fill: ColorOperand; line: number } }
   | { kind: 'renameGroup' | 'show' }
 );
 
@@ -163,15 +163,17 @@ const colorOperand = (source: string): { fill: ColorOperand; rest: string } | un
   return { fill: { literal: 'rgb(' + rgb.join(', ') + ')' }, rest: source.slice(match[0].length) };
 };
 
-// A series of single-arm writes is safe only as complete name/color pairs.
-// Bind each variable to the same unambiguous Code whose STATE guards it.
-// There is no retained state, fallback branch or inferred precedence.
+// One guarded block per Code. Each block writes the same set of fields,
+// with no implicit fallthrough between different recording conditions.
 const validatePairs = (program: Statement[]): ScriptResult<readonly Statement[]> => {
   const variables = new Map<string, string>();
   const codes = new Set<string>();
+  let groupFor: string | undefined;
+  let grouped: boolean | undefined;
+  let palette: boolean | undefined;
   for (const s of program) {
     const [first, ref, last] = s.value;
-    if (s.kind === 'assign' && !s.when && !codes.size &&
+    if (s.kind === 'assign' && !s.when && !codes.size && !groupFor &&
         s.value.length === 3 && first.kind === 'literal' &&
         ref.kind === 'button-name' && last.kind === 'literal' &&
         !variables.has(s.name)) {
@@ -179,15 +181,30 @@ const validatePairs = (program: Statement[]): ScriptResult<readonly Statement[]>
       continue;
     }
     const code = s.when?.terms[0];
-    if (s.kind !== 'rename' || !s.pairedColor || !code?.recording ||
-        !/^[A-Za-z0-9]+$/.test(code.id) ||
+    if (!code?.recording || !/^[A-Za-z0-9]+$/.test(code.id) ||
         s.when?.terms.length !== 1 || s.when.branch !== undefined ||
-        s.value.length !== 1 || first.kind !== 'variable' ||
-        variables.get(first.name) !== code.id || codes.has(code.id))
+        s.value.length !== 1 || codes.has(code.id))
       return failure(s.line, 'unsupported');
+    // RENAME GROUP is a separate write to the same native label. Never
+    // combine a group from one Code with a name or fill from another.
+    if (s.kind === 'renameGroup') {
+      if (groupFor || first.kind !== 'literal' || !first.value.trim())
+        return failure(s.line, 'unsupported');
+      groupFor = code.id;
+      continue;
+    }
+    if (s.kind !== 'rename' || !s.pairedColor ||
+        (groupFor !== undefined && groupFor !== code.id) ||
+        first.kind !== 'variable' || variables.get(first.name) !== code.id)
+      return failure(s.line, 'unsupported');
+    grouped ??= groupFor !== undefined;
+    palette ??= 'id' in s.pairedColor.fill;
+    if (grouped !== (groupFor !== undefined) || palette !== ('id' in s.pairedColor.fill))
+      return failure(s.line, 'unsupported');
+    groupFor = undefined;
     codes.add(code.id);
   }
-  if (variables.size !== codes.size) return failure(1, 'unsupported');
+  if (groupFor || variables.size !== codes.size) return failure(1, 'unsupported');
   return { ok: true, value: program };
 };
 
@@ -264,10 +281,10 @@ export const compileCodeWindowTextProgram = (
     if (allowState === 'native' && when && !when.operator) {
       const previous = statements[statements.length - 1];
       const color = colorOperand(body);
-      if (color && !color.rest && 'id' in color.fill &&
+      if (color && !color.rest &&
           previous?.kind === 'rename' && !previous.pairedColor &&
           previous.when?.terms[0]?.id === when.terms[0].id && when.terms[0].recording) {
-        previous.pairedColor = { id: color.fill.id, line };
+        previous.pairedColor = { fill: color.fill, line };
         continue;
       }
     }
@@ -439,7 +456,7 @@ export const evaluateCodeWindowTextProgram = (
       return failure(statement.line, 'unsupported');
     if (statement.kind === 'rename' && statement.pairedColor) {
       if (!native || !value.trim()) return failure(statement.line, 'unsupported');
-      const color = readColor(statement.pairedColor, statement.pairedColor.line);
+      const color = readColor(statement.pairedColor.fill, statement.pairedColor.line);
       if (!color.ok) return color;
       if (enabled) effects.color = color.value;
     }

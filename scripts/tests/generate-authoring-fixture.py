@@ -253,6 +253,23 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             pointer["m_secondaryName"] = add("Pointer")
             pointer["m_frame.cg"] = rect(300, 196, 290, 32)
             buttons["NS.objects"].append(add(pointer))
+            # Two destinations distinguish stored-key and pointer delivery.
+            # The archived group must never leak into the resulting label.
+            for key, position, x, group in (("u", 32, 0, "Area"), ("y", 16, 300, "Side")):
+                grouped = dict(pair)
+                grouped.update(m_secondaryName=add("Archived"),
+                               m_hotkey=assigned_key(key, 0, key, position),
+                               m_scriptData=add({**code, "script_code": add(
+                                   '$a = "Via " + #"interval" + "."\n'
+                                   '$b = "Via " + #"visitor" + "."\n'
+                                   f'IF (button #"interval" state = 1, RENAME GROUP "{group}")\n'
+                                   'IF (button #"interval" state = 1, RENAME $a)\n'
+                                   'IF (button #"interval" state = 1, BUTTON COLOR (100,40,0))\n'
+                                   f'IF (button #"visitor" state = 1, RENAME GROUP "{group} 2")\n'
+                                   'IF (button #"visitor" state = 1, RENAME $b)\n'
+                                   'IF (button #"visitor" state = 1, BUTTON COLOR (0,20,100))'
+                               )}), **{"m_frame.cg": rect(x, 236, 290, 32)})
+                buttons["NS.objects"].append(add(grouped))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),
