@@ -113,6 +113,11 @@ export const CustomCodeLayout = ({
           <CodeWindowButtonSurface
             key={button.id}
             button={original.type === 'native' ? original : button}
+            scriptOpacity={
+              !blocked && button.type === 'label' && script?.status === 'resolved'
+                ? script.effects.opacity
+                : undefined
+            }
             scriptOutput={
               !native &&
               !blocked &&

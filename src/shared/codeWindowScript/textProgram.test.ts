@@ -135,3 +135,16 @@ it('keeps authored label values and group names as distinct effects', () => {
     issue: { line: 2, code: 'unsupported' },
   });
 });
+
+it('limits opacity to a standalone native label program with an eligible Code ID', () => {
+  const script = 'IF (BUTTON #"code" STATE = 0, BUTTON OPACITY 1, BUTTON OPACITY 77)';
+  for (const mode of [false, true])
+    expect(compileCodeWindowTextProgram(script, mode).ok).toBe(false);
+  const compiled = compileCodeWindowTextProgram(script, 'native');
+  if (!compiled.ok) throw Error('Expected a supported opacity program');
+  for (const recording of [true, false]) {
+    const button = { identifier: 'code', name: 'Run', native: true, recording };
+    expect(evaluateCodeWindowTextProgram(compiled.value, [button], '', true))
+      .toEqual({ ok: true, value: { opacity: recording ? 0.77 : 0.01 } });
+  }
+});

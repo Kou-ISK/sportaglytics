@@ -91,8 +91,19 @@ def runtime_timer_controls():
                          'NSKeyCode': position, 'NSModifierFlags': 0})
             buttons[name].update(m_primaryName=title, m_hotkey=add({'m_keyEvent': event}),
                                  m_codeButtonType=0 if name.startswith('C') else 571)
-    return {name: timer_fixture(edge, shifted=bool(edge), change=configure)
-            for name, edge in TIMER_EDGES.items()}
+    def with_label(objects, buttons, link, add):
+        configure(objects, buttons, link, add)
+        event = add({'NSKeys': add('g'), 'NSUnmodKeys': add('g'),
+                     'NSKeyCode': 5, 'NSModifierFlags': 0})
+        script = "if (button #'C1' state = 1, button opacity 100, button opacity 40)"
+        label = {'m_primaryName': add('Pass'), 'm_secondaryName': add('Play'),
+                 'm_identifier': add('L'), 'm_codeButtonType': 1,
+                 'm_hotkey': add({'m_keyEvent': event}),
+                 'm_scriptData': add({'script_code': add(script)})}
+        objects[1]['NS.objects'].append(add(label))
+    return {'opacity': timer_fixture(change=with_label),
+            **{name: timer_fixture(edge, shifted=bool(edge), change=configure)
+            for name, edge in TIMER_EDGES.items()}}
 
 
 class TimerControlTest(unittest.TestCase):
@@ -117,12 +128,12 @@ class TimerControlTest(unittest.TestCase):
     def test_shared_runtime_controls_match_the_zero_edge_archive(self):
         stored = {k: base64.b64decode(v, validate=True)
                   for k, v in json.loads(TIMER_FIXTURES.read_text()).items()}
-        self.assertEqual(set(stored), set(TIMER_EDGES))
+        self.assertEqual(set(stored), set(TIMER_EDGES) | {'opacity'})
         for key, generated in runtime_timer_controls().items():
             # Compressed bytes can differ between zlib implementations.
             self.assertEqual(subject['open_window_archive'](stored[key]),
                              subject['open_window_archive'](generated))
-            if key != 'baseline':
+            if key not in ('baseline', 'opacity'):
                 report = subject['inspect_timer_link'](stored['baseline'], stored[key], '0.0.0')
                 self.assertFalse(report['behaviorVerified'])
                 self.assertEqual(report['storedEdge'],

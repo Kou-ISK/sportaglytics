@@ -19,6 +19,7 @@ type Statement = {
   value: Atom[];
 } & (
   | { kind: 'assign'; name: string }
+  | { kind: 'opacity'; yes: number; no: number }
   | { kind: 'rename' | 'renameGroup' | 'show' }
 );
 
@@ -180,6 +181,21 @@ export const compileCodeWindowTextProgram = (
         when.operator = operator === 'and' ? 'and' : 'or';
       }
     }
+    // Native labels only. Keep percentages out of the text grammar and
+    // reject zero until invisible-button hit testing is documented.
+    if (!text.trim()) continue;
+    if (statements[0]?.kind === 'opacity') return failure(line, 'unsupported');
+    if (allowState === 'native' && when && !statements.length) {
+      const opacity =
+        /^\s*button\s+opacity\s+([1-9]\d?|100)\s*,\s*button\s+opacity\s+([1-9]\d?|100)\s*$/i.exec(body);
+      if (opacity && when.terms.length === 1) {
+        statements.push({
+          kind: 'opacity', line, when, value: [],
+          yes: Number(opacity[1]) / 100, no: Number(opacity[2]) / 100,
+        });
+        continue;
+      }
+    }
     const lexed = tokenize(body, line);
     if (!lexed.ok) return lexed;
     if (!when && !lexed.value.length) continue;
@@ -219,6 +235,8 @@ export interface ScriptButtonName {
 }
 
 export interface ScriptTextEffects {
+  /** Canvas only, never changes label targeting or the stored appearance. */
+  opacity?: number;
   stateDependent?: true;
   /** No guard matched after validating the entire program. Never a name. */
   inactiveState?: { writesValue: boolean; writesGroup: boolean };
@@ -271,6 +289,11 @@ export const evaluateCodeWindowTextProgram = (
       enabled = match === (branch ?? true);
       if (statement.kind === 'assign' && !initializedEmpty.has(statement.name))
         return failure(statement.line, 'unsupported');
+    }
+    if (statement.kind === 'opacity') {
+      if (!native || program.length !== 1 || !statement.when)
+        return failure(statement.line, 'unsupported');
+      return { ok: true, value: { opacity: enabled ? statement.yes : statement.no } };
     }
     let value = '';
     for (const atom of statement.value) {

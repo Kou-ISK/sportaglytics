@@ -15,6 +15,7 @@ import type { CaptureSnapshot } from '../../../../../types/liveCapture';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import { useCodeWindowRecordingKeys } from '../../../app/useCodeWindowRecordingKeys';
 import { CustomCodeLayout } from '../CustomCodeLayout';
+import { resolveScriptedLayout } from '../domain/scriptedLayout';
 import { isCodeWindowFilePayload } from '../gateways/codeWindowRuntimeFileGateway';
 import { useEnhancedCodePanelController } from './useEnhancedCodePanelController';
 
@@ -40,6 +41,7 @@ afterEach(() => {
 });
 
 const cases = [
+  ['opacity', [], ['C1', 'C2']],
   ['baseline', [], ['C1', 'C2']],
   ['codes', ['C1', 'C2', 400], []],
   ['first', ['T1', 'C2', 400], ['C1']],
@@ -61,17 +63,19 @@ for (const [variant, edge, usable] of cases) {
       if (!isCodeWindowFilePayload(reopened))
         throw Error('Invalid working copy');
       const layout = mode === 'recorded' ? draft.layout : reopened.layout;
+      const opacity = variant === 'opacity';
       const ids = ['C1', 'C2', 'T1', 'T2'];
       const byId = (id: string) =>
         layout.buttons.find((b) => b.scriptIdentifier === id)!;
       expect(layout.buttons.map((b) => b.name)).toEqual(
-        ids.map(() => 'Same row'),
+        [...ids.map(() => 'Same row'), ...(opacity ? ['Pass'] : [])],
       );
       expect(layout.buttons.map((b) => b.nativeOrigin?.role)).toEqual([
         'code',
         'code',
         'unsupported',
         'unsupported',
+        ...(opacity ? ['label'] : []),
       ]);
       const fromRef = (ref: number) =>
         layout.buttons.find((b) => b.nativeOrigin?.ref === ref)
@@ -137,7 +141,9 @@ for (const [variant, edge, usable] of cases) {
         );
       }
       const buttons: CodeWindowButton[] = changed.mock.lastCall?.[0].buttons;
-      expect(buttons.map((b) => b.scriptIdentifier)).toEqual(usable);
+      expect(buttons.map((b) => b.scriptIdentifier)).toEqual(
+        opacity ? [...usable, 'L'] : usable,
+      );
       const send = (button: CodeWindowButton) =>
         transport.send({
           type: 'custom-button-click',
@@ -194,6 +200,14 @@ for (const [variant, edge, usable] of cases) {
         controller.rerender(mode === 'capture' ? 1 : time);
         await act(async () => vi.advanceTimersByTimeAsync(200));
       };
+      const checkOpacity = (expected: string) => {
+        rerender(canvas());
+        const label = container.querySelector(
+          '[data-code-window-button="' + byId('L').id + '"]',
+        )!;
+        expect(getComputedStyle(label).opacity).toBe(expected);
+      };
+      if (opacity) checkOpacity('0.4');
       checkBlocked();
       expect(write).not.toHaveBeenCalled();
       const shift = mode === 'capture' ? 40 : 0;
@@ -204,11 +218,21 @@ for (const [variant, edge, usable] of cases) {
         click(id);
         expect(active()).toEqual([byId(id).id]);
         await advance(start + 1);
+        if (opacity) {
+          // C2 shares C1's exact display name. A dim label remains usable.
+          checkOpacity(id === 'C1' ? '1' : '0.4');
+          if (id === 'C1') click('L');
+          else expect(press('L')).toBe(false);
+        }
         checkBlocked();
         expect(write).toHaveBeenCalledTimes(index);
         await advance(start + 3);
         expect(press(id)).toBe(false);
         expect(active()).toEqual([]);
+        if (opacity) {
+          checkOpacity('0.4');
+          expect(write.mock.calls[index][6]).toEqual([{ group: 'Play', name: 'Pass' }]);
+        }
         expect(write.mock.calls[index].slice(0, 3)).toEqual([
           'Same row',
           start + shift,
@@ -223,3 +247,42 @@ for (const [variant, edge, usable] of cases) {
     },
   );
 }
+
+it('keeps unresolved opacity programs out of the available labels', () => {
+  const { layout } = makeNativeDraft(Buffer.from(archives.opacity, 'base64'), 'Synthetic');
+  const [code, other, unknown, , label] = layout.buttons;
+  const script = label.scriptSource!;
+  const edge = (target: CodeWindowButton) => ({
+    ref: 800,
+    from: target.nativeOrigin!.ref,
+    to: other.nativeOrigin!.ref,
+    kind: 400,
+    unresolved: false,
+  });
+  for (const [operand, source, links] of [
+    [code, script.replace('C1', 'missing'), []],
+    [code, script.replace('C1', unknown.scriptIdentifier!), []],
+    [{ ...code, scriptSource: 'SHOW "x"' }, script, []],
+    [{ ...code, scriptIdentifier: 'C2' }, script.replace('C1', 'C2'), []],
+    [{ ...code, type: 'action' as const }, script, []],
+    [code, script, [edge(code)]],
+    [code, script, [edge(label)]],
+    [code, script.replace('40', '0'), []],
+    [code, script.replace('100', '101'), []],
+    [code, script.replace('40', '2.5'), []],
+    [code, script.replace('button opacity 40', 'RENAME "bad"'), []],
+    [code, script + '\nSHOW "bad"', []],
+    [code, 'SHOW "bad"\n' + script, []],
+  ] as const) {
+    const candidate = {
+      ...layout,
+      buttons: [operand, other, unknown, { ...label, scriptSource: source }],
+      nativeDraft: { ...layout.nativeDraft!, links: [...links] },
+    };
+    for (const active of [[], [code.id]]) {
+      const result = resolveScriptedLayout(candidate, true, active);
+      expect(result.unavailable.has(label.id)).toBe(true);
+      expect(result.statuses.get(label.id)?.status).not.toBe('resolved');
+    }
+  }
+});

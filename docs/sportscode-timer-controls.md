@@ -38,3 +38,9 @@ python3 scripts/inspect-sportscode-window.py baseline.CWcode2SC \
 2. `pnpm exec vitest run src/features/videoPlayer/components/Controls/hooks/nativeTimerControls.test.tsx` で同じバイト列を製品のデコーダーに渡します。全4ボタンを同名にし、無接続では C1・C2、T1→C2・T2→C2・C2→T2 では C1 だけが操作可能で、C1→C2 では全ボタンを止めたままにします。未対応ボタンのクリック・割当キー・遅れて届く操作命令で同名の記録が変わらないことを検査します。C1 はクリックで開始して割当キーで終了し、再生位置では4〜7秒、収録時計では44〜47秒になります。
 
 この検査は合成のウィンドウ間通信と時計を使い、保存要求の引数までを確認します。実録画、ディスクへの保存、OS での起動、純正アプリでのリンク効果は上記の別の試験で確認します。
+
+## STATE と BUTTON OPACITY の表示対照
+
+[Hudl の STATE の例](https://support.hudl.com/s/article/state?language=en_US) に合わせ、純正ファイルで操作可能なラベルの単独の `IF (button #'C1' state = 1, button opacity 100, button opacity 40)` を扱います。条件は同じ文書の一意なコード ID 一つ、状態は 0 または 1、両分岐とも整数 1〜100% に限ります。表示だけを切り替え、名前・グループ・キー・保存済み外観には書き込みません。0% の操作可否、複合命令、Action Toggle、リンク付きやスクリプト付きの参照先、ID の重複や欠落は対象外です。解釈できない命令を取り除いてボタンを有効にすることもありません。
+
+上記の Python と Vitest には追加の合成アーカイブ `opacity` があります。C1 と同名の C2 の記録では 40% のまま、C1 の記録では 100%、停止後は 40% です。クリックと保存キーのどちらでも同じグループ Play の Pass を各1件記録することを、録画済み・追いかけ・収録時計で比較します。後二者は作業文書を JSON から読み戻します。検証範囲は製品デコーダー、キャンバス、コントローラー、保存要求までです。実ファイルの再起動試験や Hudl 実機との対照は含みません。

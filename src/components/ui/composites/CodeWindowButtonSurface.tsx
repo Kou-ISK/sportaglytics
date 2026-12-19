@@ -15,6 +15,7 @@ interface CodeWindowButtonSurfaceProps {
   displayText: string;
   hint?: string;
   scriptOutput?: string;
+  scriptOpacity?: number;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -33,6 +34,7 @@ export const CodeWindowButtonSurface = ({
   displayText,
   hint,
   scriptOutput,
+  scriptOpacity,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -150,7 +152,7 @@ export const CodeWindowButtonSurface = ({
           ? 0.8
           : isSelectedForEditing
             ? 1
-            : (native?.opacity ?? 1),
+            : (scriptOpacity ?? native?.opacity ?? 1),
         zIndex: isSelectedForEditing ? 10 : 1,
         boxShadow: isSelectedForEditing
           ? '0 0 0 2px var(--mui-palette-primary-main, #1976d2)'
