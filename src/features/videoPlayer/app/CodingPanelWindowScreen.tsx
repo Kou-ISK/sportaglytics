@@ -1,3 +1,4 @@
+import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
 import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
 import { CodeWindowReportPane } from './CodeWindowReportPane';
@@ -23,7 +24,6 @@ import {
 } from '../components/Controls/gateways/codingPanelWindowGateway';
 import type { TeamContext } from '../../../utils/teamPlaceholder';
 import { nativeShortcutNotices } from './codeWindowKeyBindings';
-import { resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
 import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
 import { useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
@@ -157,7 +157,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     [payload?.customLayout],
   );
   const playable = useMemo(
-    () => resolveScriptedLayout(payload?.customLayout ?? null, true, payload?.activeCanvasButtonIds),
+    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds),
     [payload?.customLayout, payload?.activeCanvasButtonIds],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
