@@ -1,3 +1,4 @@
+import type { RecordingRoute } from '../domain/nativeRecordingEdges';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCallback } from 'react';
 import type {
@@ -23,6 +24,7 @@ import type { CompleteRecording } from './useRecordingCompletion';
 import { useLabelButtonInteractions } from './useLabelButtonInteractions';
 
 type UseCodePanelInteractionsParams = {
+  recordingRoutes?: ReadonlyMap<string, RecordingRoute>;
   activeMode: 'code' | 'label';
   activeActions: ActionDefinition[];
   teamNames: string[];
@@ -62,6 +64,7 @@ type UseCodePanelInteractionsParams = {
 };
 
 export const useCodePanelInteractions = ({
+  recordingRoutes,
   activeMode,
   activeActions,
   teamNames,
@@ -293,6 +296,45 @@ export const useCodePanelInteractions = ({
     [],
   );
 
+  // A single classified edge has its own source and destination sessions.
+  // Read the clock once, before either transition. Never run a second link
+  // through the target or mix in name-based editor settings.
+  const applyRecordingRoute = useCallback(
+    (id: string, route: RecordingRoute) => {
+      if (activeMode !== 'code' || !canvasScope ||
+          unavailable?.has(id) || unavailable?.has(route.targetId)) return;
+      const from = getActionButtonById(id);
+      const target = getActionButtonById(route.targetId);
+      if (!from || !target || !from.button.nativeOrigin || !target.button.nativeOrigin) return;
+      const time = getCurrentTime();
+      if (time === null || !Number.isFinite(time)) return;
+      const sourceKey = getActiveRecordingKeyById(id);
+      if (sourceKey !== undefined) {
+        if (route.source === 'code') completeRecording(sourceKey, undefined, time);
+        return;
+      }
+      const targetKey = getActiveRecordingKeyById(route.targetId);
+      if ((route.source === 'code' && activeRecordingsRef.current[from.name]) ||
+          (route.effect === 'activate' && targetKey === undefined &&
+            activeRecordingsRef.current[target.name])) {
+        setWarning('この名前のコードはすでに記録中です');
+        return;
+      }
+      const start = ({ name, button }: typeof target) => handleActionClick(
+        '', { action: name, types: [], results: [] }, name, button.color,
+        button.id, button.leadTimeSeconds, button.lagTimeSeconds,
+        undefined, undefined, { time, isolated: true },
+      );
+      if (route.effect !== 'activate' && targetKey !== undefined)
+        completeRecording(targetKey, undefined, time);
+      if (route.source === 'code') start(from);
+      if (route.effect === 'activate' && targetKey === undefined) start(target);
+    },
+    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime,
+      getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
+      handleActionClick],
+  );
+
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove') => {
       if (operation === 'remove') {
@@ -307,6 +349,11 @@ export const useCodePanelInteractions = ({
             operation,
           );
         }
+        return;
+      }
+      const route = recordingRoutes?.get(button.id);
+      if (route) {
+        applyRecordingRoute(button.id, route);
         return;
       }
       if (button.type === 'action') {
@@ -353,6 +400,8 @@ export const useCodePanelInteractions = ({
       }
     },
     [
+      recordingRoutes,
+      applyRecordingRoute,
       activeActions,
       activeMode,
       handleApplyLabel,

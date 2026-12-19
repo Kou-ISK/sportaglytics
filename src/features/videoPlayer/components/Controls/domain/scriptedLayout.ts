@@ -125,6 +125,13 @@ export const resolveScriptedLayout = (
     if (appearance?.image || (appearance?.opacity ?? 1) !== 1) return;
     return appearance?.fill;
   };
+  // Validate just the saved identity against the shared role mapping. Do
+  // not re-decode button bitmaps every time the set of active IDs changes.
+  const validStateRole = (button: CodeWindowButton, role: 'label' | 'code') => {
+    if (button.type !== 'native') return true;
+    const origin = button.nativeOrigin;
+    return origin?.role === role && isNativeButtonOrigin({ ref: origin.ref, kind: origin.kind, role });
+  };
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -138,10 +145,12 @@ export const resolveScriptedLayout = (
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
+        validStateRole(button, 'label') &&
         (direct.get(button.id) ?? button).type === 'label',
       recording:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
+        validStateRole(button, 'code') &&
         button.name.trim() &&
         !button.scriptSource?.trim() &&
         (direct.get(button.id) ?? button).type === 'action'

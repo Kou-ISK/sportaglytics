@@ -1,3 +1,4 @@
+import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
 import {
@@ -8,7 +9,6 @@ import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
   describeScriptBlock,
-  resolveScriptedLayout,
 } from './domain/scriptedLayout';
 import type {
   CodeWindowLayout,
@@ -63,7 +63,7 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
-  const scripted = useMemo(() => resolveScriptedLayout(layout, true, activeButtonIds), [layout, activeButtonIds]);
+  const scripted = useMemo(() => resolveRecordingLayout(layout, activeButtonIds), [layout, activeButtonIds]);
   return (
     <Box
       ref={layoutContainerRef}

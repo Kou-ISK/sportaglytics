@@ -44,14 +44,10 @@ export function nativeRecordingTiming(
   };
 }
 
-/** Validate archived behaviour before allowing the normal code/label action. */
-export function projectNativeRecordingButton(
-  button: CodeWindowButton,
-  linked: ReadonlySet<number>,
+export function nativeShortcutIssue(
+  origin: NonNullable<CodeWindowButton['nativeOrigin']>,
   hasUnreadableShortcut: boolean,
-): CodeWindowButton | string {
-  const origin = button.nativeOrigin;
-  if (!origin) return '純正ボタンの種別を確認できません。';
+): string | undefined {
   if (origin.shortcut) {
     const key = resolveArchivedShortcut(origin.shortcut);
     if ('reason' in key) return key.reason;
@@ -63,6 +59,19 @@ export function projectNativeRecordingButton(
   ) {
     return '元の文書に読み取れないキーがあり、このボタンが未割当か確認できません。';
   }
+  return undefined;
+}
+
+/** Validate archived behaviour before allowing the normal code/label action. */
+export function projectNativeRecordingButton(
+  button: CodeWindowButton,
+  linked: ReadonlySet<number>,
+  hasUnreadableShortcut: boolean,
+): CodeWindowButton | string {
+  const origin = button.nativeOrigin;
+  if (!origin) return '純正ボタンの種別を確認できません。';
+  const issue = nativeShortcutIssue(origin, hasUnreadableShortcut);
+  if (issue) return issue;
   if (origin.role === 'unsupported')
     return 'この純正ボタンの動作を特定できません。';
   if (linked.has(origin.ref)) return 'このボタンの純正リンク動作は未対応です。';

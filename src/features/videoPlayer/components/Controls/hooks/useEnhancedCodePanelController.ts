@@ -1,3 +1,4 @@
+import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import lineoutTemplate from '../../../../../shared/codeWindowReport/templates/lineout.stcw?raw';
@@ -34,7 +35,6 @@ import {
 } from './useActiveRecordings';
 import {
   describeScriptBlock,
-  resolveScriptedLayout,
 } from '../domain/scriptedLayout';
 import { useRecordingCompletion } from './useRecordingCompletion';
 import { useCodePanelSettings } from './useCodePanelSettings';
@@ -151,7 +151,7 @@ export const useEnhancedCodePanelController = ({
     [activeRecordings, canvasScope],
   );
   const scripted = useMemo(
-    () => resolveScriptedLayout(rawLayout, true, activeCanvasButtonIds),
+    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds),
     [rawLayout, activeCanvasButtonIds],
   );
   const customLayout = scripted.layout;
@@ -342,6 +342,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    recordingRoutes: scripted.recordingRoutes,
     unavailable: scripted.unavailable,
     activeMode,
     activeActions,
@@ -378,6 +379,8 @@ export const useEnhancedCodePanelController = ({
         return;
       if (enabled && getCurrentTime() === null) return;
       if (button.type === 'native') return;
+      // Reject stale activations while the canvas is in Edit or Report mode.
+      if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin && button.type === 'action') return;
       const status = scripted.statuses.get(button.id);
       if (status?.status === 'resolved' && status.effects.stateDependent) {
         // Input can arrive before React commits the previous Stop. Never let
@@ -414,6 +417,7 @@ export const useEnhancedCodePanelController = ({
     },
     [
       activeMode,
+      keyboardMode,
       isRecording,
       scripted,
       activeCanvasButtonIds,
