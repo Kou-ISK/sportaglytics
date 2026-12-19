@@ -193,6 +193,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                              m_primaryName=add("Away input Lineout"))
             away_label.update(m_primaryName=add(""), m_secondaryName=add("Set Piece"),
                               m_scriptData=add({**code, "script_code": add(
+                                  "IF (button #'visitor' state = 1 or button #\"interval\" state = 1, "
+                                  "button opacity 100, button opacity 15)\n"
                                   '$a = ""\n'
                                   "If (button #'visitor' state = 1 or button #\"interval\" state = 1, $a = \"SHOT\")\n"
                                   'RENAME $a\nSHOW $a'

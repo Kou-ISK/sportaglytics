@@ -114,6 +114,12 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
 }
 
 export async function checkStateOpacity({ button }, until, active) {
+  // One saved control combines visual state and its guarded label name.
+  // Read both in one DOM snapshot, including the dormant inert projection.
+  await until(() => button('C').evaluate((node, active) =>
+    getComputedStyle(node).opacity === (active ? '1' : '0.15') &&
+    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'SHOT' : ''),
+  active), 'native SHOT conditional opacity and title');
   const label = button('g');
   const expected = active ? '1' : '0.4';
   await until(async () =>
@@ -173,6 +179,7 @@ export async function verifyReactiveInterval({
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
     assert.match(await reactive.button('C').getAttribute('title'), /条件待ち/);
     await focusShortcutWindow(desktop, reactive.page, until);
+    await reactive.button('C').click();
     await reactive.page.keyboard.press('Shift+C');
     // STATE = 0 is true, but there is no live target. Do not relabel a prior clip.
     await reactive.page.keyboard.press('b');
@@ -237,7 +244,7 @@ export async function verifyReactiveInterval({
   // inside the single extended interval and the original start must survive.
   await seek(at + 2);
   await focusShortcutWindow(desktop, reactive.page, until);
-  if (titles) await reactive.button('C').click();
+  if (titles || state) await reactive.button('C').click();
   await reactive.page.keyboard.press('Shift+C');
   if (ungrouped) {
     await reactive.page.keyboard.press('v');

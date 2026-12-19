@@ -324,6 +324,10 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       const buttons = projection.layout!.buttons;
       const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), []);
       const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
+      expect(projection.statuses.get(label)).toMatchObject({
+        status: 'resolved',
+        effects: { opacity: ids.length ? 1 : 0.15, rename: ids.length ? 'SHOT' : '' },
+      });
       const pass = find('g');
       expect(projection.statuses.get(pass.id)).toEqual({
         status: 'resolved',
@@ -438,4 +442,35 @@ it('does not infer an off code from an unresolved or unsafe native anchor', () =
   delete visitor.scriptSource;
   visitor.type = 'action';
   assertBlocked(); // a local control is not a native recording anchor
+});
+
+
+it('projects both archived SHOT references and rejects invalid dependencies even if the first matches', () => {
+  const layout = documentFor('state-text');
+  const byId = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+  const visitor = byId('visitor');
+  const interval = byId('interval');
+  const shot = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'C')!;
+  for (const ids of [[visitor.id], [interval.id], [visitor.id, interval.id]]) {
+    const result = resolveScriptedLayout(layout, true, ids);
+    expect(result.unavailable.has(shot.id)).toBe(false);
+    expect(result.statuses.get(shot.id)).toMatchObject({
+      status: 'resolved', effects: { opacity: 1, rename: 'SHOT', show: 'SHOT' },
+    });
+  }
+  for (const patch of [
+    { scriptSource: 'SHOW "other"' },
+    { scriptIdentifier: 'visitor' },
+    { scriptIdentifier: undefined },
+  ]) {
+    const changed = {
+      ...layout,
+      buttons: layout.buttons.map(b => b === interval ? { ...b, ...patch } : b),
+    };
+    const result = resolveScriptedLayout(changed, true, [visitor.id]);
+    expect(result.unavailable.has(shot.id)).toBe(true);
+    expect(result.waiting.has(shot.id)).toBe(false);
+    expect(result.statuses.get(shot.id)?.status).toBe('blocked');
+    expect(result.output.has(shot.id)).toBe(false);
+  }
 });

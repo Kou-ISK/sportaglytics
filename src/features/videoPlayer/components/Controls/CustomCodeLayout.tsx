@@ -114,7 +114,8 @@ export const CustomCodeLayout = ({
             key={button.id}
             button={original.type === 'native' ? original : button}
             scriptOpacity={
-              !blocked && button.type === 'label' && script?.status === 'resolved'
+              script?.status === 'resolved' &&
+              ((!blocked && button.type === 'label') || scripted.waiting.has(button.id))
                 ? script.effects.opacity
                 : undefined
             }
