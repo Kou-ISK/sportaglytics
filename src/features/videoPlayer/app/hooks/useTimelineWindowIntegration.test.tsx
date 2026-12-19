@@ -373,3 +373,39 @@ it('sends only matching instances from the active Find document in the requested
   expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one]);
   f.unmount();
 });
+
+it('resolves a Report return at the current playback owner and rejects stale, foreign or busy sources',()=>{
+ const f=make();
+ const item={id:'one',actionName:'A',startTime:1.25,endTime:4,memo:'keep'};
+ const params={...f.params,frontTimelineName:'First',timeline:[item]};
+ f.rerender(params);
+ const locate=():Extract<TimelineWindowCommand,{action:'locate'}>=>{
+   const latest=vi.mocked(syncTimelineWindow).mock.calls.at(-1)![0];
+   return {type:'report-evidence',action:'locate',documentId:params.getDocumentId(),source:'First',ids:['one'],syncVersion:latest.syncVersion};
+ };
+ act(()=>bus.receive({type:'report-subscribe',active:true}));
+ const cmd=locate();
+ expect(vi.mocked(syncTimelineWindow).mock.calls.at(-1)![0].reportCanLocate).toBe(true);
+ act(()=>{
+  bus.receive({...cmd,source:'Other'});
+  bus.receive({...cmd,documentId:'foreign'});
+  bus.receive({...cmd,ids:['missing']});
+ });
+ f.rerender({...params,timeline:[{...item,startTime:2}]});
+ act(()=>bus.receive(cmd));
+ for(const blocked of [{isPlaying:true},{reportPlaybackBusy:true},{timeline:[item,item]},{canEditTimeline:()=>false}]){
+   f.rerender({...params,...blocked});
+   act(()=>bus.receive(locate()));
+ }
+ expect(params.onSeek).not.toHaveBeenCalled();
+ expect(params.onSelectionRequest).not.toHaveBeenCalled();
+ f.rerender(params);
+ act(()=>bus.receive(locate()));
+ expect(params.onSeek).toHaveBeenCalledWith(1.25);
+ expect(params.onSelectionRequest).toHaveBeenCalledWith(cmd.documentId,expect.any(String),['one']);
+ act(()=>bus.receive({type:'report-subscribe',active:false}));
+ act(()=>bus.receive(locate()));
+ expect(params.onSeek).toHaveBeenCalledTimes(1);
+ expect(params.onUpdateItem).not.toHaveBeenCalled();
+ f.unmount();
+});

@@ -18,6 +18,8 @@ import {
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
+import { ReportSliceCard } from './ReportSliceCard';
+import { collectReportSlices } from '../components/Controls/domain/reportSlices';
 import { ReportMetricCard } from './ReportMetricCard';
 import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
@@ -52,6 +54,10 @@ export function CodeWindowReportPane({
   const metrics = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
       ? collectReportMetrics(scripted, source.timeline)
+      : [], [scripted, source, editable]);
+  const slices = useMemo(() =>
+    source && editable && source.persistence?.kind !== 'load-error'
+      ? collectReportSlices(scripted, source.timeline)
       : [], [scripted, source, editable]);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
@@ -153,7 +159,10 @@ export function CodeWindowReportPane({
           {metrics.map(result => (
             <ReportMetricCard key={'metric:' + result.buttonId} result={result} source={source} />
           ))}
-          {!cards.length && !counts.length && !metrics.length && (
+          {slices.map(result => (
+            <ReportSliceCard key={'slice:' + result.filter.buttonId} result={result} source={source} />
+          ))}
+          {!cards.length && !counts.length && !metrics.length && !slices.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

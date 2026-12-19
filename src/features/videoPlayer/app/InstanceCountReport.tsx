@@ -1,3 +1,4 @@
+import { ReportReturn } from './ReportReturn';
 import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
@@ -36,16 +37,18 @@ export function InstanceCountReport({
 }
 
 export function ReportEvidence({
+  limited,
   result,
   source,
 }: {
   result: CountResult;
   source: TimelineWindowSyncPayload;
+  limited?: TimelineWindowSyncPayload['timeline'];
 }): ReactElement {
+  const readScenes = () =>
+    limited ?? source.timeline.filter((item) => matchesCount(item, result));
   const send = (action: 'play' | 'playlist'): void => {
-    const ids = source.timeline
-      .filter((item) => matchesCount(item, result))
-      .map((item) => item.id);
+    const ids = readScenes().map((item) => item.id);
     if (
       !ids.length ||
       ids.length !== result.count ||
@@ -103,6 +106,11 @@ export function ReportEvidence({
           プレイリストに追加
         </Button>
       </Stack>
+      <ReportReturn
+        source={source}
+        readScenes={readScenes}
+        count={result.count}
+      />
     </Stack>
   );
 }

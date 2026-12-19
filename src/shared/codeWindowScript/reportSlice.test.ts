@@ -1,0 +1,49 @@
+import { it, expect } from 'vitest';
+import { parseReportSlice } from './reportSlice';
+import { parseInstanceCount } from './instanceCount';
+const names = {
+  row: new Map([['code', 'Variable']]),
+  label: new Map([['tag', 'Shot']]),
+};
+const read = (s: string) => parseReportSlice(s, names);
+
+it('recognizes the bounded Hudl row, label and index forms only for Report', () => {
+  for (const text of [
+    '$t = LENGTH INSTANCE[2]\nSHOW $t',
+    '$x = LENGTH INSTANCES[-3]\nSHOW $x',
+    '$var = instances limit 4, 2\nshow count $var',
+    "$lastinstance = instances where row = #'code' limit -1,-1\nshow $lastinstance",
+    '$var1 = #"tag" where row = #"code" limit 4\r\nshow count $var1\nshow $var1',
+  ]) {
+    expect(read(text)).toBeDefined();
+    expect(parseInstanceCount(text, names)).toBeUndefined();
+  }
+  expect(
+    read('$q = "LIMIT 2" where row = "A" limit 2\nshow $q')?.query.labels?.left,
+  ).toBe('LIMIT 2');
+});
+
+it.each(['0', '1.0', '-0', '1+1', '99999999999999999999', '2] + INSTANCE[3'])(
+  'rejects unsafe or unsupported index %s',
+  (item) => {
+    expect(read('$t = LENGTH INSTANCE[' + item + ']\nSHOW $t')).toBeUndefined();
+  },
+);
+it.each([
+  'instances limit -2,-2',
+  'instances limit -1,-1',
+  'instances limit 1,-1',
+  'instances limit 0',
+  'instances limit 0,0',
+  'instances limit 2 extra',
+  'instances limit 2.3',
+  'instances limit 1,2,3',
+  'instances limit 9999999999999999999',
+  'instances where row = #"missing" limit 2',
+  'instances where row = "A" limit 2\nRENAME "X"',
+  'instances limit 2\nSHOW $wrong',
+  'instances where row = "A LIMIT 5"',
+  '"Shot" where row = "A" limit 2\nSHOW COUNT $wrong',
+])('rejects unknown or partial program %#', (input) => {
+  expect(read('$v = ' + input + '\nSHOW $v')).toBeUndefined();
+});

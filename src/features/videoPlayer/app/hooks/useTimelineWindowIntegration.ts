@@ -1,3 +1,4 @@
+import { canLocate, locateReportScene } from './locateReportScene';
 import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { normalizeTimelineData } from '../../../../utils/scTimelineConverter';
@@ -243,6 +244,7 @@ export const useTimelineWindowIntegration = (
       ...payload,
       syncVersion: syncVersion.current,
       reportOnly: true,
+      reportCanLocate: canLocate(paramsRef.current, source.name),
       frontTimelineName: source.name,
       timeline: source.timeline,
       rows: source.rows,
@@ -419,6 +421,10 @@ export const useTimelineWindowIntegration = (
             break;
           const source = resolveReportSource();
           if (source.name !== command.source) break;
+          if (command.action === 'locate') {
+            locateReportScene(current,command,syncVersion.current);
+            break;
+          }
           const byId = new Map(source.timeline.map((item) => [item.id, item]));
           const items = command.ids.flatMap((id) => byId.get(id) ?? []);
           if (!items.length || items.length !== command.ids.length) break;

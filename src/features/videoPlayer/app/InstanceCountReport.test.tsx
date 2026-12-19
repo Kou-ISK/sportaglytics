@@ -118,3 +118,39 @@ it('routes the two operands separately and never issues a command on refresh', (
     ids: ['1'],
   });
 });
+
+it('inspects individual source scenes without navigating to a replacement or sending edits', () => {
+  vi.clearAllMocks();
+  const result = { buttonId: 'a', name: 'Some', row: 'A', count: 2 };
+  const current = { ...source, reportCanLocate: true };
+  const { rerender } = render(
+    <InstanceCountReport result={result} source={current} />,
+  );
+  fireEvent.click(screen.getByText('元の場面を確認'));
+  fireEvent.click(screen.getByText('次へ'));
+  expect(sendTimelineWindowCommand).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('タイムラインで選択'));
+  expect(sendTimelineWindowCommand).toHaveBeenCalledWith({
+    type: 'report-evidence',
+    action: 'locate',
+    documentId: 'match-1',
+    ids: ['2'],
+    source: 'First',
+    syncVersion: 1,
+  });
+  rerender(<InstanceCountReport result={result} source={source} />);
+  fireEvent.click(screen.getByText('タイムラインで選択'));
+  rerender(
+    <InstanceCountReport
+      result={result}
+      source={{
+        ...current,
+        timeline: source.timeline.map((scene) =>
+          scene.id === '2' ? { ...scene, id: 'other' } : scene,
+        ),
+      }}
+    />,
+  );
+  expect(screen.queryByText('タイムラインで選択')).toBeNull();
+  expect(sendTimelineWindowCommand).toHaveBeenCalledTimes(1);
+});

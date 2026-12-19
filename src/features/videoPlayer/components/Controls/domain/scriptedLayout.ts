@@ -18,6 +18,7 @@ type ScriptedLayout = {
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
   reportOnly?: ReturnType<typeof reportSelections>['selections'];
+  slices?: ReturnType<typeof reportSelections>['slices'];
   metrics?: ReturnType<typeof reportSelections>['metrics'];
 };
 
@@ -152,7 +153,7 @@ export const resolveScriptedLayout = (
     ambiguous.has(button.id) || connected.has(button.id) ||
     (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
   const names = bindCountNames(source, blockedReference);
-  const { selections: reportOnly, metrics } = reportSelections(source, names, blockedReference);
+  const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference);
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -192,7 +193,7 @@ export const resolveScriptedLayout = (
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const status = statuses.get(sourceButton.id);
-    if (metrics.has(sourceButton.id)) {
+    if (metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
       nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
       unavailable.add(sourceButton.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
@@ -292,6 +293,7 @@ export const resolveScriptedLayout = (
     },
     statuses,
     reportOnly,
+    slices,
     metrics,
     nativeIssues,
     unavailable,

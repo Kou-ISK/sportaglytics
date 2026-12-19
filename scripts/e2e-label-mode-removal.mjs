@@ -255,7 +255,7 @@ try {
   desktop = undefined;
 
   const cold = await openMatch();
-  for (const scene of finalDocument.instances) {
+  for (const scene of counted.instances.filter(item => finalDocument.instances.some(scene => scene.id === item.id))) {
     const bar = cold.getByTestId('timeline-instance-' + scene.id);
     const label = await bar.getAttribute('aria-label');
     assert.ok(

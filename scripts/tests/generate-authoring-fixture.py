@@ -420,6 +420,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_codeButtonType": 0, "m_primaryName": add("Carry"),
                 "m_identifier": add("carry_ref"), "m_frame.cg": rect(420, 220, 150, 36),
             }))
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add("Reviewed"), "m_showTitle": True,
+                "m_secondaryName": add("Review state"), "m_identifier": add("review_mark"),
+                "m_hotkey": assigned_key("j", 0, "j", 38), "m_showHotkey": True,
+                "m_frame.cg": rect(420, 266, 160, 36),
+            }))
             # Read-only arithmetic. The arbitrary unsupported type has no
             # execution privileges, including when the archive stores a key.
             for idx, (title, script) in enumerate((
@@ -435,6 +441,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Scrum"'),
                 ("Cross row", '$a = COUNT "Pass" WHERE ROW = "Scrum"\n'
                  '$b = COUNT "Pass" WHERE ROW = "Carry"\n$t = $a + $b\nSHOW $t'),
+                ("Earliest", "$clips = INSTANCES LIMIT 2\nSHOW COUNT $clips"),
+                ("NextPair", "$clips = INSTANCES LIMIT 4, 2\nSHOW COUNT $clips\nSHOW $clips"),
+                ("LastRow", "$clips = INSTANCES WHERE ROW = #'row_ref' LIMIT -1,-1\nSHOW $clips"),
+                ("Reviewed", '$clips = "Reviewed" WHERE ROW = "Scrum" LIMIT 4\nSHOW COUNT $clips\nSHOW $clips'),
+                ("FromEnd", "$s = LENGTH INSTANCE[-3]\nSHOW $s"),
+                ("SecondClip", "$s = LENGTH INSTANCE[2]\nSHOW $s"),
                 ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
             )):
