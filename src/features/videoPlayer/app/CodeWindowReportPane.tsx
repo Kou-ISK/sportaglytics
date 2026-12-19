@@ -45,7 +45,7 @@ export function CodeWindowReportPane({
       ? collectInstanceCounts(scripted, source.timeline, {
           team1Name: source.teamNames[0] ?? '',
           team2Name: source.teamNames[1] ?? '',
-        })
+        }, true)
       : [], [scripted, source, editable]);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>

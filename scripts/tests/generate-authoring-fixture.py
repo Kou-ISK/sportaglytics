@@ -317,6 +317,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                'SHOW COUNT INSTANCES WHERE ROW = "Away input Lineout"'
                            )}), **{"m_frame.cg": rect(0, 356, 185, 36)})
             buttons["NS.objects"].append(add(counter))
+            subset = dict(counter)
+            subset.update(m_identifier=add("tagCount"), m_primaryName=add("Tagged"),
+                          m_scriptData=add({**code, "script_code": add(
+                              '$m = COUNT "SHOT" AND "Loose" WHERE ROW = "Away input Lineout"\nSHOW $m'
+                          )}), **{"m_frame.cg": rect(210, 356, 185, 36)})
+            buttons["NS.objects"].append(add(subset))
             # A real archived shortcut with disjoint text and identifier lookup.
             # Both state reads use the same recording snapshot on each press.
             named = dict(away_label)
@@ -400,6 +406,29 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               **{"m_frame.cg": rect(210 * (index % 2), 116 + 52 * (index // 2), 195, 42)})
                 if index:
                     buttons["NS.objects"].append(add(target))
+            # Separate stable labels and rows. The report source has a deliberately
+            # unknown role. A paired query must never arm that role or its key.
+            for x, kind, identifier, name in (
+                (0, 0, "row_ref", "Scrum"), (210, 1, "tag_ref", "Pass"),
+            ):
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": kind, "m_primaryName": add(name),
+                    "m_secondaryName": add(""), "m_identifier": add(identifier),
+                    "m_frame.cg": rect(x, 220, 190, 36),
+                }))
+            for x, kind, key, pos, title, script in (
+                (0, 0, "y", 16, "Filtered",
+                 '$m = COUNT #"tag_ref" AND "Other" WHERE ROW = #"row_ref" AND END TIME > 5 AND END TIME < 10\nSHOW $m'),
+                (210, 777, "b", 11, "Review",
+                 '$a = #"row_ref"\n$chance = #"tag_ref" WHERE ROW = $a AND START TIME >= 4 AND START TIME <= 7\nSHOW COUNT $chance\nSHOW $chance'),
+            ):
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": kind, "m_primaryName": add(title),
+                    "m_identifier": add(title.lower()), "m_showTitle": True,
+                    "m_hotkey": assigned_key(key, 0, key, pos), "m_showHotkey": True,
+                    "m_scriptData": add({**code, "script_code": add(script)}),
+                    "m_frame.cg": rect(x, 266, 190, 36),
+                }))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)

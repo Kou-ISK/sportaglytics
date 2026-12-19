@@ -1,0 +1,83 @@
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../../../types/settings/coreTypes';
+import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import type { CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
+import {
+  parseReportSelection,
+  type InstanceCount,
+} from '../../../../../shared/codeWindowScript/instanceCount';
+
+/** Only a unique, static, unlinked Code or label can supply the literal
+ * name. Never substitute an ID into the script or evaluate another script. */
+export function bindCountNames(
+  layout: CodeWindowLayout,
+  blocked: (button: CodeWindowButton) => boolean,
+): CountNames {
+  const seen = new Set<string>();
+  const row = new Map<string, string>();
+  const label = new Map<string, string>();
+  for (const button of layout.buttons) {
+    const id = button.scriptIdentifier;
+    if (!id) continue;
+    if (seen.has(id)) {
+      row.delete(id);
+      label.delete(id);
+      continue;
+    }
+    seen.add(id);
+    if (blocked(button) || button.scriptSource?.trim()) continue;
+    const origin = button.nativeOrigin;
+    if (button.type === 'native') {
+      if (
+        !origin ||
+        !isNativeButtonOrigin({
+          ref: origin.ref,
+          kind: origin.kind,
+          role: origin.role,
+        }) ||
+        !button.name.trim() ||
+        button.name.length > 4096
+      )
+        continue;
+      if (origin.role === 'code') row.set(id, button.name);
+      if (origin.role === 'label') label.set(id, button.name);
+    } else if (!origin) {
+      const value = button.type === 'action' ? button.name : button.labelValue;
+      if (!value?.trim() || value.length > 4096 || value.includes('$'))
+        continue;
+      if (button.type === 'action') row.set(id, value);
+      if (button.type === 'label') label.set(id, value);
+    }
+  }
+  return { row, label };
+}
+
+/** Extract an explicitly paired selection from an isolated archived script.
+ * This is Report data only. Even a matching script never grants a role. */
+export function reportSelections(
+  layout: CodeWindowLayout,
+  names: CountNames,
+  blocked: (button: CodeWindowButton) => boolean,
+): ReadonlyMap<string, InstanceCount> {
+  const results = new Map<string, InstanceCount>();
+  if (!layout.nativeDraft) return results;
+  for (const button of layout.buttons) {
+    if (button.type !== 'native' || !button.scriptSource || blocked(button))
+      continue;
+    const origin = button.nativeOrigin;
+    if (
+      !origin ||
+      !isNativeButtonOrigin({
+        ref: origin.ref,
+        kind: origin.kind,
+        role: origin.role,
+      })
+    )
+      continue;
+    const selection = parseReportSelection(button.scriptSource, names);
+    if (selection) results.set(button.id, selection);
+  }
+  return results;
+}

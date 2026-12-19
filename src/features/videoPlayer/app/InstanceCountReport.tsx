@@ -2,7 +2,10 @@ import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
-import type { CountResult } from '../components/Controls/domain/instanceCounts';
+import {
+  matchesCount,
+  type CountResult,
+} from '../components/Controls/domain/instanceCounts';
 import { sendTimelineWindowCommand } from './gateways/timelineWindowGateway';
 
 /** Evidence is a user action in Report, never an instruction from the file. */
@@ -15,9 +18,7 @@ export function InstanceCountReport({
 }): ReactElement {
   const send = (action: 'play' | 'playlist'): void => {
     const ids = source.timeline
-      .filter(
-        (item) => result.row === undefined || item.actionName === result.row,
-      )
+      .filter((item) => matchesCount(item, result))
       .map((item) => item.id);
     if (
       !ids.length ||
@@ -33,6 +34,11 @@ export function InstanceCountReport({
       action,
     });
   };
+  const labels = result.labels;
+  const row =
+    result.row === undefined
+      ? 'すべての行'
+      : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
   return (
     <Stack
       component="section"
@@ -48,9 +54,30 @@ export function InstanceCountReport({
     >
       <Typography variant="subtitle2">{result.name}</Typography>
       <Typography>
-        {result.row === undefined ? 'すべての行' : '行「' + result.row + '」'} ·{' '}
-        {result.count}件
+        {row} · {result.count}件
       </Typography>
+      {result.reportOnly && (
+        <Typography variant="caption">
+          Report 専用 · 純正ボタンの操作は無効
+        </Typography>
+      )}
+      {labels && (
+        <Typography variant="body2">
+          ラベル「{labels.left}」
+          {labels.operator &&
+            (labels.operator === 'and'
+              ? ' かつ '
+              : labels.operator === 'or'
+                ? ' または '
+                : ' から除外 ')}
+          {labels.operator && '「' + labels.right + '」'}
+        </Typography>
+      )}
+      {result.times?.map(({ field, comparison, seconds }, index) => (
+        <Typography variant="body2" key={index}>
+          {field === 'startTime' ? '開始' : '終了'} {comparison} {seconds} 秒
+        </Typography>
+      ))}
       <Stack direction="row" flexWrap="wrap">
         <Button
           disabled={!result.count || result.count > MAX_ANALYSIS_REVIEW_IDS}
