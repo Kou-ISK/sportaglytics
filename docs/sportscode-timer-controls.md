@@ -125,3 +125,22 @@ IF (BUTTON #"A" STATE = 1, BUTTON COLOR #"P1")
 | 合成アーカイブと作業用コピー | `state-text` で未成立、成立、同時成立、参照元の先行終了、位置と寸法、重なりの中心でのヒット、色、キー表示を確認。再生位置と追いかけではキーで開始しクリックで終了。Capture では逆順。書き出したタイムラインで区間、既存 ID 保持と余分なラベルなしを比較。再起動で Capture 区間とコピーを再確認。 |
 | 実文書の旧版と候補 | まず同じ文書のボタンの安定 ID と参照先を読み取りで照合。警告の件数や表示名だけで録画時間とスクリプトの対象を同一視しない。録画時間の診断、命令の診断、各時計での開始・終了区間は別に判定。未照合。 |
 | 物理入力 | 合成入力でのクリックとキー、実機の入力配列・IME、純正アプリの発火順序を別に扱う。 |
+
+## 保存名または ID を指定する BUTTON STATE
+
+[Hudl BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary)
+では、ボタン名による状態の読み取りと、ID で読んだ状態を変数に入れる例があります。
+[STATE](https://support.hudl.com/s/article/state?topic=Glossary) と
+[IF](https://support.hudl.com/s/article/if-sportscode) の条件を使い、
+次のように純正ラベルの値とグループを同じ記録条件で切り替えられます。
+
+```text
+$active = BUTTON #"phase1" STATE
+IF ($active = 1 AND BUTTON "Break" STATE = 0, RENAME "Entry")
+IF ($active = 1 AND BUTTON "Break" STATE = 0, RENAME GROUP "Transition")
+```
+
+- `#` 付きはスクリプト ID、なしは同じ文書の保存名を完全一致で参照します。互いに補完しません。名前参照は ID を持たない通常の Code でも使えます。重複、欠落、未対応リンク、スクリプトで決まる状態は診断を表示し、条件の一部だけで記録しません。
+- 状態変数は先頭に最大32個まで宣言でき、IF 内の 0 または 1 との比較に限ります。変数の再代入、文字列への変換、任意式、未確認の Action Toggle は対象外です。手動 Code の開始から終了まで保持する分岐には、引き続き確定できる ID を要求します。
+- 合成 `state-text` は同じ割当のラベルに対し、一方の Code で Entry / Carry、他方で Stage / Jump を期待します。両方停止中は第三の Code が記録中でも付与しません。保存名が重複する別ボタンはクリックとキーを両方試し、ラベルが増えないことを調べます。
+- 通常の開く操作から録画済み、追いかけ、収録時刻、再起動後の保存コピーでグループと値、記録先 ID、区間、原本を比較します。純正生成の実ファイルでの保存版差、物理キー・日本語 IME と純正アプリ内での発火順は別試験です。

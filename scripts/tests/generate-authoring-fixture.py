@@ -286,6 +286,29 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                           )}), **{"m_frame.cg": rect(0, 276, 290, 32)})
             manual["m_backgroundColor.cw"] = rgba(.2, .2, .2, 1)
             buttons["NS.objects"].append(add(manual))
+            # A real archived shortcut with disjoint text and identifier lookup.
+            # Both state reads use the same recording snapshot on each press.
+            named = dict(away_label)
+            named.update(m_primaryName=add(""), m_secondaryName=add(""),
+                         m_hotkey=assigned_key("Z", 1 << 17, "z", 6),
+                         m_showHotkey=True,
+                         m_scriptData=add({**code, "script_code": add(
+                             '$line = BUTTON #"interval" STATE\n'
+                             '$other = BUTTON "Away input" STATE\n'
+                             'IF ($line = 1, BUTTON COLOR #"color11", BUTTON COLOR #"color12")\n'
+                             'IF ($line = 1 AND BUTTON "Away input" STATE = 0, RENAME "Jump")\n'
+                             'IF ($line = 1 AND $other = 0, RENAME GROUP "Stage")\n'
+                             'IF ($other = 1 AND $line = 0, RENAME "Carry")\n'
+                             'IF ($other = 1 AND $line = 0, RENAME GROUP "Entry")'
+                         )}), **{"m_frame.cg": rect(305, 276, 155, 32)})
+            buttons["NS.objects"].append(add(named))
+            ambiguous = dict(away_label)
+            ambiguous.update(m_primaryName=add("Never"), m_secondaryName=add("Invalid"),
+                             m_hotkey=assigned_key("q", 0, "q", 12),
+                             m_scriptData=add({**code, "script_code": add(
+                                 'IF (BUTTON "Same color title" STATE = 0, RENAME "Off")'
+                             )}), **{"m_frame.cg": rect(468, 276, 128, 32)})
+            buttons["NS.objects"].append(add(ambiguous))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),

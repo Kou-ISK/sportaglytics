@@ -1,3 +1,4 @@
+import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
 
 /** A pure, deliberately limited text-language core. It has no UI, scheduler,
@@ -9,7 +10,7 @@ type Atom =
   | { kind: 'button-name'; id: string };
 
 type Condition = {
-  terms: { id: string; recording: boolean }[];
+  terms: (StateReference & { recording: boolean })[];
   operator?: 'and' | 'or';
   /** Present only for a validated pair of mutually exclusive writes. */
   branch?: boolean;
@@ -40,6 +41,9 @@ export type ScriptResult<T> =
           | 'limit'
           | 'syntax'
           | 'unsupported'
+          | 'missing-name'
+          | 'ambiguous-name'
+          | 'unavailable-name'
           | 'missing-id'
           | 'ambiguous-id'
           | 'undefined-variable';
@@ -181,22 +185,22 @@ const validatePairs = (program: Statement[], manual: boolean): ScriptResult<read
       continue;
     }
     const code = s.when?.terms[0];
-    if (!code?.recording || !/^[A-Za-z0-9]+$/.test(code.id) ||
+    if (code?.by !== 'id' || !code.recording || !/^[A-Za-z0-9]+$/.test(code.key) ||
         s.when?.terms.length !== 1 || s.when.branch !== undefined ||
-        s.value.length !== 1 || codes.has(code.id))
+        s.value.length !== 1 || codes.has(code.key))
       return failure(s.line, 'unsupported');
     // RENAME GROUP is a separate write to the same native label. Never
     // combine a group from one Code with a name or fill from another.
     if (s.kind === 'renameGroup') {
       if (groupFor || first.kind !== 'literal' || !first.value.trim())
         return failure(s.line, 'unsupported');
-      groupFor = code.id;
+      groupFor = code.key;
       continue;
     }
     if (s.kind !== 'rename' || !s.pairedColor ||
-        (groupFor !== undefined && groupFor !== code.id) ||
+        (groupFor !== undefined && groupFor !== code.key) ||
         first.kind !== 'variable' || !variables.has(first.name) ||
-        (!manual && variables.get(first.name) !== code.id))
+        (!manual && variables.get(first.name) !== code.key))
       return failure(s.line, 'unsupported');
     grouped ??= groupFor !== undefined;
     palette ??= 'id' in s.pairedColor.fill;
@@ -204,7 +208,7 @@ const validatePairs = (program: Statement[], manual: boolean): ScriptResult<read
       return failure(s.line, 'unsupported');
     groupFor = undefined;
     variables.delete(first.name);
-    codes.add(code.id);
+    codes.add(code.key);
   }
   if (groupFor || variables.size) return failure(1, 'unsupported');
   return { ok: true, value: program };
@@ -219,10 +223,27 @@ export const compileCodeWindowTextProgram = (
   const lines = source.split(/\r\n|\n|\r/);
   if (lines.length > MAX_LINES) return failure(MAX_LINES + 1, 'limit');
   const statements: Statement[] = [];
+  const aliases = new Map<string, StateReference>();
+  const declared = new Set<string>();
+  const unused = new Map<string, number>();
   const visuals = new Set<'opacity' | 'color'>();
   for (const [index, text] of lines.entries()) {
     const line = index + 1;
     if (text.trimStart().startsWith('//')) continue;
+    // Only a leading block of immutable native STATE reads is supported.
+    // Do not enable a script on the strength of an unused declaration.
+    const binding = allowState === 'native' && readStateDeclaration(text);
+    if (binding) {
+      const { variable, reference } = binding;
+      const canonical = variable.toUpperCase();
+      if (statements.length || declared.has(canonical) || canonical === 'THIS_BUTTON')
+        return failure(line, 'unsupported');
+      if (aliases.size >= MAX_TERMS) return failure(line, 'limit');
+      aliases.set(variable, reference);
+      declared.add(canonical);
+      unused.set(variable, line);
+      continue;
+    }
     // A single, bounded condition prefix. The body still goes through the
     // ordinary text grammar; no nesting, arithmetic or host evaluation.
     let body = text;
@@ -233,18 +254,15 @@ export const compileCodeWindowTextProgram = (
       if (!body.endsWith(')')) return failure(line, 'unsupported');
       body = body.slice(0, -1);
       while (true) {
-        const term =
-          /^\s*button\s*#\s*(?:"([^"]+)"|'([^']+)')\s+state\s*=\s*([01])\s*(or\b|and\b|,)/i.exec(
-            body,
-          );
-        if (!term) return failure(line, 'unsupported');
+        const parsed = readStateTerm(body, aliases);
+        if (!parsed) return failure(line, 'unsupported');
         if (when.terms.length >= MAX_TERMS) return failure(line, 'limit');
-        const id = term[1] ?? term[2];
-        const operator = term[4].toLowerCase();
-        if (!id.trim() || (allowState !== 'native' && (term[3] === '0' || operator === 'and')))
+        const { term, operator, variable } = parsed;
+        if (allowState !== 'native' && (term.by !== 'id' || !term.recording || operator === 'and'))
           return failure(line, 'unsupported');
-        when.terms.push({ id, recording: term[3] === '1' });
-        body = body.slice(term[0].length);
+        if (variable) unused.delete(variable);
+        when.terms.push(term);
+        body = parsed.rest;
         if (operator === ',') break;
         if (when.operator && operator !== when.operator) return failure(line, 'unsupported');
         when.operator = operator === 'and' ? 'and' : 'or';
@@ -259,7 +277,7 @@ export const compileCodeWindowTextProgram = (
       const color = colorOperand(body);
       if (opacity || color) {
         if (when) {
-          const ids = new Set(when.terms.map(term => term.id));
+          const ids = new Set(when.terms.map(term => term.by + ':' + term.key));
           if (when.operator === 'and' || ids.size !== when.terms.length)
             return failure(line, 'unsupported');
         }
@@ -286,7 +304,8 @@ export const compileCodeWindowTextProgram = (
       const color = colorOperand(body);
       if (color && !color.rest &&
           previous?.kind === 'rename' && !previous.pairedColor &&
-          previous.when?.terms[0]?.id === when.terms[0].id && when.terms[0].recording) {
+          previous.when?.terms[0]?.by === 'id' && when.terms[0].by === 'id' &&
+          previous.when.terms[0].key === when.terms[0].key && when.terms[0].recording) {
         previous.pairedColor = { fill: color.fill, line };
         continue;
       }
@@ -294,6 +313,8 @@ export const compileCodeWindowTextProgram = (
     const lexed = tokenize(body, line);
     if (!lexed.ok) return lexed;
     if (!when && !lexed.value.length) continue;
+    if (lexed.value.some(t => t.kind === 'variable' && declared.has(t.text.toUpperCase())))
+      return failure(line, 'unsupported');
     // Quoted commas are string content. Only a punctuation token can
     // separate two statements, and both must write the same label field.
     const split = lexed.value.findIndex((token) => token.kind === ',');
@@ -319,6 +340,7 @@ export const compileCodeWindowTextProgram = (
       { ...no.value, when: { ...when, branch: false } },
     );
   }
+  for (const line of unused.values()) return failure(line, 'unsupported');
   if (statements.some(s => s.kind === 'rename' && s.pairedColor))
     return validatePairs(statements, manual);
   // The visual guard is not a text assignment. A mixed program must
@@ -378,7 +400,10 @@ export const evaluateCodeWindowTextProgram = (
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();
+  const byName = new Map<string, ScriptButtonName | null>();
+  const readsNames = program.some(s => s.when?.terms.some(term => term.by === 'name'));
   for (const button of currentWindow) {
+    if (readsNames) byName.set(button.name, byName.has(button.name) ? null : button);
     if (!button.identifier) continue;
     if (native && button.native && button.paletteFill)
       palette.set(button.identifier, button.paletteFill);
@@ -424,7 +449,18 @@ export const evaluateCodeWindowTextProgram = (
       // An unknown or ineligible code is never equivalent to STATE = 0.
       const { terms, operator, branch } = statement.when;
       let matches = 0;
-      for (const { id, recording } of terms) {
+      for (const { key: id, by, recording } of terms) {
+        if (by === 'name') {
+          const button = byName.get(id);
+          if (button === undefined) return failure(statement.line, 'missing-name');
+          if (button === null) return failure(statement.line, 'ambiguous-name');
+          // Only resolved, unlinked, unscripted native Code buttons supply
+          // this boolean. A missing state is not a stopped recording.
+          if (!native || !button.native || typeof button.recording !== 'boolean')
+            return failure(statement.line, 'unavailable-name');
+          if (button.recording === recording) matches++;
+          continue;
+        }
         if (!names.has(id)) return failure(statement.line, 'missing-id', id);
         if (names.get(id) === null)
           return failure(statement.line, 'ambiguous-id', id);
@@ -486,7 +522,7 @@ export const evaluateCodeWindowTextProgram = (
       if (!color.ok) return color;
       if (enabled) {
         effects.color = color.value;
-        if (manualCode) effects.codeGuard = statement.when?.terms[0].id;
+        if (manualCode) effects.codeGuard = statement.when?.terms[0].key;
       }
     }
     if (!enabled) continue;
