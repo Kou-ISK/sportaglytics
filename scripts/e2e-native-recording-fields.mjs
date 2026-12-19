@@ -140,6 +140,12 @@ export async function checkStateOpacity({ button }, until, active) {
     getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)') &&
     node.querySelector('[data-code-window-title]')?.textContent === (active ? 'From Away input Lineout!' : ''),
   active), 'native paired name and palette, no sticky color');
+  for (const key of ['u', 'y']) {
+    await until(() => button(key).evaluate((node, active) =>
+      getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)') &&
+      node.querySelector('[data-code-window-title]')?.textContent === (active ? 'Via Away input Lineout.' : ''),
+    active), 'conditional group and value with percentage color ' + key);
+  }
   const label = button('g');
   const expected = active ? '1' : '0.4';
   await until(async () =>
@@ -172,6 +178,12 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   const pairedPointer = controls.pairedPointer();
   assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
   await pairedPointer.click();
+  // Reverse which of the two controls is clicked on the capture clock.
+  // Both groups must survive and remain in the same order.
+  if (pointer) await button('u').click();
+  else await page.keyboard.press('u');
+  if (pointer) await page.keyboard.press('y');
+  else await button('y').click();
 }
 
 // Use package time in both modes. A source video's currentTime restarts at
@@ -197,7 +209,7 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 4);
+    assert.equal(await waiting.locator('li').count(), 6);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
@@ -207,6 +219,8 @@ export async function verifyReactiveInterval({
     await reactive.page.keyboard.press('Shift+C');
     await reactive.button('h').click();
     await reactive.page.keyboard.press('h');
+    await reactive.page.keyboard.press('u');
+    await reactive.button('y').click();
     // STATE = 0 is true, but there is no live target. Do not relabel a prior clip.
     await reactive.page.keyboard.press('b');
     await reactive.button('d').click();
@@ -305,6 +319,8 @@ export async function verifyReactiveInterval({
     { group: 'Play', name: 'Pass' },
     { group: 'Result', name: 'From Away input Lineout!' },
     { group: 'Pointer', name: 'From Away input Lineout!' },
+    { group: 'Area', name: 'Via Away input Lineout.' },
+    { group: 'Side', name: 'Via Away input Lineout.' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

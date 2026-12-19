@@ -83,3 +83,22 @@ IF (button #"Y" state = 1, BUTTON COLOR #"p2")
 Sportaglytics では、1件だけが記録中ならその名前と色を同時に表示し、クリックまたは割当キーで元のグループにその値を記録します。全件停止中は条件待ちで、合成例では空欄と保存済みの背景色に戻ります。同時に複数が該当したときは優先順を決めず、記録できない状態にします。これらは安全のための扱いであり、Hudl 実機での停止時の表示や同時成立時の評価順は未確認です。記録中のコード自体の改名は対象外です。
 
 `state-text` の合成試験では二つの記録コードを切り替え、片方だけ、両方、どちらも記録していない状態と作業コピーの再読込を比較します。実画面の試験では、既存の5ラベルに加え、録画済み・追いかけ・収録時計のいずれでも、同じ式を持つ2つのボタンを割当キーとクリックで別々に操作します。Result と Pointer に同じ値が1件ずつ残ることと、元の区間、停止後の待機、原本のバイトが保たれることを検査します。
+
+### 記録条件ごとにグループと値と背景色を切り替える
+
+[Hudl の STATE](https://support.hudl.com/s/article/state?language=en_US) は記録中のコード ID に応じた RENAME GROUP を説明し、[BUTTON COLOR](https://support.hudl.com/s/article/button-color-sportscode?topic=Glossary) は背景色を百分率で指定する例を示しています。下記はこれと [動的な色と名前](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting) を組み合わせた Sportaglytics の合成例です。公開標本からの転記や純正アプリでの実測ではありません。
+
+```text
+$a = "Via " + #"A" + "."
+$b = "Via " + #"B" + "."
+IF (button #"A" state = 1, RENAME GROUP "Area")
+IF (button #"A" state = 1, RENAME $a)
+IF (button #"A" state = 1, BUTTON COLOR (100,40,0))
+IF (button #"B" state = 1, RENAME GROUP "Area 2")
+IF (button #"B" state = 1, RENAME $b)
+IF (button #"B" state = 1, BUTTON COLOR (0,20,100))
+```
+
+- 対応済みの純正ラベルが対象です。上記の名前と色の組の直前に、同じ ID の STATE = 1 に対するグループ指定を追加できます。値は空白だけでない文字列リテラルに限ります。全組でグループを指定するか、全組で保存済みのグループを維持します。色は全組で静的パレット ID、または全組で整数 0〜100 の RGB 百分率を使います。
+- どれかが不完全、記録中のコードが複数該当、ID が不一致、未対応命令ありの場合、命令の一部だけを採用しません。他の独立したボタンは使えます。複数成立時の優先順、記録コード自体の改名、未分類の接続や Action の状態は未確認です。
+- 合成の `state-text` に同じ値を別グループに記録する2ボタンを追加しました。ファイルの通常オープン、保存キーとクリック、再読込で、従来の7ラベルに加えて2グループが区別されること、非該当時には元の表示に戻り記録しないことを確認します。収録時刻を選んだ試験ではクリックとキーの担当を逆にします。元のグループ、式、色は保存データに残します。

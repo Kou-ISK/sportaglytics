@@ -191,6 +191,12 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 
 緑17辺は保存方向と図の矢印が一致。紫3辺は端点だけ一致し、操作方向や排他効果の実測ではない。4標本とも内外の NSKeyedArchiver の `$version` は 100000、外側のクラスは共通で、不透明な16バイト値の意味は未確認。作成・最終保存した製品版を一意に判別できず、記事年、標本名、ハッシュ、配置、数値で製品のリンク実行を有効にしない。
 
+### 公開標本の適用範囲
+
+- [プレー種別と出力の公式記事](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) の入力例はラベル間の接続です。上表の9件は Code 同士や Toggle からの起動・停止を切り分ける対照を含みません。出力例 Basic-Pick-and-Roll は対象映像の再生・件数表示の説明で、既存の検査でリンク0件、スクリプトを持つボタンは1件でした。説明上の3方向をそのまま3本の保存スクリプトと数えません。Synergy もリンク0件です。これらの出力例は Action Toggle の識別根拠には使えません。
+- [公式のヒートマップ記事](https://www.hudl.com/blog/sportscode-building-blocks-scripting-heat-maps-in-output-windows)にも[出力用の標本](https://static.hudl.com/craft/example_heatmap_scripts.CWcode2SC?mtime=20161128155447)があります。今回の環境では取得できず、構造・リンク有無・対応命令は未確認です。上表の4標本の既存記録と区別します。
+- 編集した .stcw を別世代の純正保存形式の証拠にしません。保存元の世代識別と単一辺の対照がそろうまで、同じ番号を理由に既存の接続を有効にしません。[記録条件に応じたグループ・値・色の変更](sportscode-timer-controls.md#記録条件ごとにグループと値と背景色を切り替える)は接続を必要としない独立の組み込み命令に限定しています。
+
 ## 純正プレイリストの世代と素材の所在
 
 Hudl は 12.57.0 で Sorter／Organizer の保存モデルを更新しました。12.57.0 以降で新規作成したプレイリストは、それ以前の Sportscode では開けません。また、参照型は元のタイムラインの映像にリンクし、独立型はパッケージに映像を含められます。参照型から独立型にする場合は別名で保存できます。[Hudl の 12.57.0／12.58.0 変更履歴](https://www.hudl.com/releases/sportscode)・[参照型から独立型への変換](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?language=en_US)
