@@ -244,3 +244,15 @@ describe('one native opacity guard preceding label text', () => {
     expect(compileCodeWindowTextProgram(opacity + '\n' + text, true).ok).toBe(false);
   });
 });
+
+it('accepts only quoted ASCII alphanumeric palette IDs for native labels', () => {
+  for (const source of ["BUTTON COLOR #'A12'", 'button color #"b7"']) {
+    expect(compileCodeWindowTextProgram(source, 'native').ok).toBe(true);
+    expect(compileCodeWindowTextProgram(source, true).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(source).ok).toBe(false);
+  }
+  for (const operand of [
+    '#""', '#"x y"', '#"x_y"', '#"漢字"', '#"A-2"', '#"A1\'', 'A2', '#A2', '$id',
+    '#"A" + "1"', '#"A" #1', '#"A"\nSHOW "bad"',
+  ]) expect(compileCodeWindowTextProgram('BUTTON COLOR ' + operand, 'native').ok).toBe(false);
+});

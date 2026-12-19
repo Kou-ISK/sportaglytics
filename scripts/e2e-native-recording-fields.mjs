@@ -126,6 +126,10 @@ export async function checkStateOpacity({ button }, until, active) {
     getComputedStyle(node).opacity === (active ? '1' : '0.15') &&
     node.querySelector('[data-code-window-title]')?.textContent === (active ? 'SHOT' : ''),
   active), 'native SHOT conditional color, opacity and title');
+  await until(() => button('b').evaluate((node, active) =>
+    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
+    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'One, active' : 'Other, state'),
+  active), 'native palette by archived ID and corresponding title');
   const label = button('g');
   const expected = active ? '1' : '0.4';
   await until(async () =>

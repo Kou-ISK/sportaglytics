@@ -1,3 +1,5 @@
+import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
+
 /** A pure, deliberately limited text-language core. It has no UI, scheduler,
  * timeline, filesystem or JavaScript execution capability. */
 type Atom =
@@ -13,6 +15,8 @@ type Condition = {
   branch?: boolean;
 };
 
+type ColorOperand = { literal: string } | { id: string };
+
 type Statement = {
   when?: Condition;
   line: number;
@@ -20,7 +24,7 @@ type Statement = {
 } & (
   | { kind: 'assign'; name: string }
   | { kind: 'opacity'; yes: number; no: number }
-  | { kind: 'color'; yes: string; no?: string }
+  | { kind: 'color'; yes: ColorOperand; no?: ColorOperand }
   | { kind: 'rename' | 'renameGroup' | 'show' }
 );
 
@@ -144,16 +148,18 @@ const parseCommand = (
   return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
 };
 
-// Read exactly one RGB percentage tuple, leaving any IF separator for
+// Read exactly one percentage tuple or ID, leaving any IF separator for
 // the caller. Never interpolate script tokens or accept a CSS expression.
-const colorLiteral = (source: string) => {
+const colorOperand = (source: string): { fill: ColorOperand; rest: string } | undefined => {
+  const ref = /^\s*button\s+color\s+#(?:"([A-Za-z0-9]+)"|'([A-Za-z0-9]+)')\s*/i.exec(source);
+  if (ref) return { fill: { id: ref[1] ?? ref[2] }, rest: source.slice(ref[0].length) };
   const match =
     /^\s*button\s+color\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)\s*/i.exec(source);
   if (!match) return;
   const channels = match.slice(1).map(Number);
   if (channels.some(value => value > 100)) return;
   const rgb = channels.map(value => Math.round(value * 255 / 100));
-  return { fill: 'rgb(' + rgb.join(', ') + ')', rest: source.slice(match[0].length) };
+  return { fill: { literal: 'rgb(' + rgb.join(', ') + ')' }, rest: source.slice(match[0].length) };
 };
 
 export const compileCodeWindowTextProgram = (
@@ -201,7 +207,7 @@ export const compileCodeWindowTextProgram = (
     if (allowState === 'native' && statements.length === visuals.size && visuals.size < 2) {
       const opacity =
         /^\s*button\s+opacity\s+([1-9]\d?|100)\s*,\s*button\s+opacity\s+([1-9]\d?|100)\s*$/i.exec(body);
-      const color = colorLiteral(body);
+      const color = colorOperand(body);
       if (opacity || color) {
         if (when) {
           const ids = new Set(when.terms.map(term => term.id));
@@ -210,7 +216,7 @@ export const compileCodeWindowTextProgram = (
         }
         if (color) {
           if (visuals.has('color')) return failure(line, 'unsupported');
-          const other = color.rest.startsWith(',') ? colorLiteral(color.rest.slice(1)) : undefined;
+          const other = color.rest.startsWith(',') ? colorOperand(color.rest.slice(1)) : undefined;
           if (when ? other?.rest !== '' : color.rest !== '')
             return failure(line, 'unsupported');
           statements.push({ kind: 'color', line, when, value: [], yes: color.fill, no: other?.fill });
@@ -268,6 +274,7 @@ export const compileCodeWindowTextProgram = (
 };
 
 export interface ScriptButtonName {
+  paletteFill?: NativeRgba;
   recording?: boolean;
   native?: boolean;
   identifier?: string;
@@ -292,10 +299,13 @@ export const evaluateCodeWindowTextProgram = (
   thisButtonName?: string,
   native = false,
 ): ScriptResult<ScriptTextEffects> => {
+  const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();
   for (const button of currentWindow) {
     if (!button.identifier) continue;
+    if (native && button.native && button.paletteFill)
+      palette.set(button.identifier, button.paletteFill);
     if (
       Boolean(button.native) === native &&
       typeof button.recording === 'boolean'
@@ -334,7 +344,24 @@ export const evaluateCodeWindowTextProgram = (
     if (statement.kind === 'color') {
       if (!native || effects.color !== undefined || (statement.when && !statement.no))
         return failure(statement.line, 'unsupported');
-      effects.color = enabled ? statement.yes : statement.no;
+      // Both arms must be known at open, even when only one is displayed.
+      // No recursion or lookup by title, rendered style or local button ID.
+      const read = (operand: ColorOperand): ScriptResult<string> => {
+        if ('literal' in operand) return { ok: true, value: operand.literal };
+        const { id } = operand;
+        if (!names.has(id)) return failure(statement.line, 'missing-id', id);
+        if (names.get(id) === null) return failure(statement.line, 'ambiguous-id', id);
+        const fill = palette.get(id);
+        if (!isNativeRgba(fill) || fill.a !== 1)
+          return failure(statement.line, 'unsupported', id);
+        const rgb = [fill.r, fill.g, fill.b].map(value => Math.round(value * 255));
+        return { ok: true, value: 'rgb(' + rgb.join(', ') + ')' };
+      };
+      const yes = read(statement.yes);
+      if (!yes.ok) return yes;
+      const no = statement.no ? read(statement.no) : yes;
+      if (!no.ok) return no;
+      effects.color = enabled ? yes.value : no.value;
       continue;
     }
     if (statement.kind === 'opacity') {
