@@ -197,6 +197,7 @@ export async function verifyCaptureNativeWindow({
     assert.deepEqual(saved.filter(item => item.id !== realtime.id), before);
     assert.equal(await paused(), true);
     assert.equal(await position(), frozen);
+    if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
     return { review: clip, realtime, stateCode, timed, batch };

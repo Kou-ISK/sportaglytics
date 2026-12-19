@@ -9,6 +9,7 @@
 | 操作 | 受入条件 | 証拠と残り |
 | --- | --- | --- |
 | ファイルを開く | 通常の開く、ドロップ、OS の明示的なアプリ選択を別々に試す。開く前後のバイトを照合し、作業文書から再開する | 対応する構造は下表参照。編集済みの .stcw は実務フローの確認用。純正アーカイブの証拠には使わない |
+| Code の件数表示 | [COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) の全件・行名と [コード自身の行](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode) の表示を区別する。記録名に数字を混ぜない。 | 合成 CWcode2SC で複数ラベル付き6場面のうち指定行3、自分の行0。クリックとキーで2場面を追加し8・3・2。再起動と元バイト、追いかけ・Capture の確定区間も照合。Report の場面操作は独自補助。純正実機の更新タイミングや表示位置、集計と他命令の混在は未確認。 |
 | 配置・キー・リンク | 重なり、色、表示名、割当と表示フラグを区別。同名の別 ID を含めクリックとキーで同じ区間・ラベルを得る | 生のリンク型と Toggle は世代別の照合待ち。未知の両端と未解釈の命令を実行しない。未対応を警告し、独立したボタンを確認する |
 | [Find の検索対象](https://support.hudl.com/s/article/use-the-find-window-sportscode?language=en_US) と [論理検索、未保存条件](https://www.hudl.com/blog/build-save-and-share-advanced-searches-in-the-new-and-improved-find-window) | Front Timeline 上のグループとラベル値を組で絞り、選択場面を Label モードで修正。[検索結果の更新](https://www.hudl.com/releases/sportscode) と再表示を確かめる。 | 合成ファイルでの検証。条件はラベルの AND・OR・除外に既存の自由語を組み合わせる。コードウィンドウからの入口と条件の画面配置は本アプリの設計。複数試合横断、保存共有、Quick Find や Advanced Find 全体は含まない。 |
 | [Label モードでの複数行移動](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US) | 再生位置を指定し複数行を選択。Tab／Shift+Tab で時刻順に選択・シークし、クリックと割当キーで選択場面だけに付与。 | `scripts/e2e-label-mode-removal.mjs` の合成 .CWcode2SC と .stcw で原本・別行・再起動後の全場面を比較。境界、同時刻順、実機 IME と純正アプリ比較は別。 |

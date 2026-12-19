@@ -377,6 +377,7 @@ export interface ScriptButtonName {
 }
 
 export interface ScriptTextEffects {
+  instanceCount?: import('./instanceCount').InstanceCount;
   /** Canvas only, never changes label targeting or the stored appearance. */
   opacity?: number;
   color?: string;

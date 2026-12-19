@@ -614,6 +614,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             ? currentTime
             : null
         }
+        timeline={isFileSelected && timelineEditable ? timeline : undefined}
         documentEditable={timelineEditable}
         documentRevision={loadRevision}
         codingDuration={liveCapture.timelineState ? undefined : maxSec}

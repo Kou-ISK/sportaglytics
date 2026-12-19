@@ -1,5 +1,5 @@
 import { nativeTimingHint } from './domain/nativeRecordingButton';
-import type { ActiveCodeGuard } from '../../../../types/ipc/codingPanelWindow';
+import type { ActiveCodeGuard, ButtonCount } from '../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
@@ -25,6 +25,7 @@ type CustomCodeLayoutProps = {
   labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
+  instanceCounts?: ButtonCount[];
   activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
@@ -60,6 +61,7 @@ export const CustomCodeLayout = ({
   labelMode,
   teamContext,
   activeButtonIds,
+  instanceCounts,
   activeCodeGuards,
   activeLabelButtons,
   isRecording,
@@ -67,6 +69,10 @@ export const CustomCodeLayout = ({
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
+  const counts = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, count }) => [buttonId, count])),
+    [instanceCounts],
+  );
   const scripted = useMemo(
     () => resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
     [layout, activeButtonIds, activeCodeGuards],
@@ -114,9 +120,12 @@ export const CustomCodeLayout = ({
             : resolvedButtonName;
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
-        const preview = scripted.output.get(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
+        const counting = script?.status === 'resolved' && script.effects.instanceCount;
+        const preview = counting
+          ? counts.get(button.id)?.toString() ?? '未接続'
+          : scripted.output.get(button.id);
         const visual =
           script?.status === 'resolved' &&
           ((!blocked && (button.type === 'label' || script.effects.codeGuard)) || scripted.waiting.has(button.id))
@@ -131,7 +140,7 @@ export const CustomCodeLayout = ({
             scriptOutput={
               !native &&
               !blocked &&
-              button.showScriptOutput &&
+              (button.showScriptOutput || (counting && original.type === 'native')) &&
               preview !== undefined
                 ? preview.trim()
                   ? preview

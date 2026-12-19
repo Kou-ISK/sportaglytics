@@ -1,3 +1,4 @@
+import { parseInstanceCount } from './instanceCount';
 import {
   compileCodeWindowTextProgram,
   compileNativeCodeTitle,
@@ -11,6 +12,7 @@ export interface CodeWindowScriptInput {
   scriptIdentifier?: string;
   scriptSource?: string;
   skipEvaluation?: boolean;
+  allowInstanceCount?: boolean;
   stateLabel?: boolean;
   nativeCode?: { activeGuard?: string };
   recording?: boolean;
@@ -40,6 +42,11 @@ export const resolveCodeWindowNames = (
 ): ReadonlyMap<string, ResolvedButtonScript> => {
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
+  const queries = buttons.map(button =>
+    button.allowInstanceCount && !button.skipEvaluation && button.scriptSource
+      ? parseInstanceCount(button.scriptSource)
+      : undefined,
+  );
   const programs = buttons.map(
     ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }) => {
       if (skipEvaluation || !scriptSource?.trim()) return undefined;
@@ -71,7 +78,7 @@ export const resolveCodeWindowNames = (
           groupOnly.value.rename === undefined;
         // SHOW writes an output, not the button name.
         if (
-          scriptSource?.trim() &&
+          !queries[i] && scriptSource?.trim() &&
           (!program?.ok ||
             program.value.some(
               (s) =>
@@ -97,6 +104,8 @@ export const resolveCodeWindowNames = (
   return new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
+      const instanceCount = queries[i];
+      if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
       if (!program) return [button.id, { status: 'original' }];
       if (!program.ok)
         return [button.id, { status: 'blocked', issue: program.issue }];

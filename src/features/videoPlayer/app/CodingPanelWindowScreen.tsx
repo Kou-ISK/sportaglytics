@@ -335,6 +335,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
             keyboardSurface.current?.focus({preventScroll:true});
         }} sx={{ minHeight: 0, flex: 1, p: 1.5, boxSizing: 'border-box' }}>
           <EnhancedCodePanelView
+            instanceCounts={payload.instanceCounts}
             documentEditable={payload.documentEditable}
             activeMode={windowMode}
             customLayout={payload.customLayout}

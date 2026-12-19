@@ -1,4 +1,4 @@
-import type { ActiveCodeGuard } from '../../../../types/ipc/codingPanelWindow';
+import type { ActiveCodeGuard, ButtonCount } from '../../../../types/ipc/codingPanelWindow';
 import React from 'react';
 import { Alert, Box, IconButton, Tooltip } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -22,6 +22,7 @@ export interface EnhancedCodePanelViewProps {
   activeRecordings: Record<string, { startTime: number }>;
   activeCanvasButtonIds?: string[];
   primaryAction: string | null;
+  instanceCounts?: ButtonCount[];
   activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
@@ -60,6 +61,7 @@ export const EnhancedCodePanelView = ({
   teamContext,
   activeRecordings,
   activeCanvasButtonIds,
+  instanceCounts,
   activeCodeGuards,
   primaryAction,
   activeLabelButtons,
@@ -149,6 +151,7 @@ export const EnhancedCodePanelView = ({
             layout={customLayout}
             teamContext={teamContext}
             activeButtonIds={activeCanvasButtonIds ?? []}
+            instanceCounts={instanceCounts}
             activeCodeGuards={activeCodeGuards}
             activeLabelButtons={activeLabelButtons}
             isRecording={isRecording}

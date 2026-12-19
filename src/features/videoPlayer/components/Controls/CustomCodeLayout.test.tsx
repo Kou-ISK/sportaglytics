@@ -450,3 +450,31 @@ it('renders opacity without making a closed label clickable or retaining its pre
     expect(onButtonClick).toHaveBeenCalledTimes(active.includes('x') ? 1 : 0);
   }
 });
+
+it('shows committed counts separately from native titles and clears them on disconnect', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'example', name: 'Example', canvasWidth: 250, canvasHeight: 120,
+    buttons: [button('code', {
+      name: 'Pass', type: 'native', nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+      scriptSource: 'SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)',
+    })],
+    nativeDraft: { format:'sportscode-edit-only-v1', offsetX:0,offsetY:0,fallbackRefs:[],
+      omittedWindowFields:[],omittedButtonFields:[],omittedScriptFields:[],omittedLinkFields:[],links:[] },
+  };
+  const view = (count?: number) => <CustomCodeLayout
+    layout={layout} teamContext={{team1Name:'', team2Name:''}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+    layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}
+    instanceCounts={count === undefined ? undefined : [{ buttonId: 'code', count }]} />;
+  const { rerender } = render(view(0));
+  const output = () => screen.getByLabelText('SHOW 出力');
+  expect(output().textContent).toBe('0');
+  fireEvent.click(output());
+  expect(onButtonClick.mock.calls[0][0]).toMatchObject({ id: 'code', type: 'action', name: 'Pass' });
+  rerender(view(3));
+  expect(output().textContent).toBe('3');
+  rerender(view());
+  expect(output().textContent).toBe('未接続');
+  expect(onButtonClick).toHaveBeenCalledTimes(1);
+});

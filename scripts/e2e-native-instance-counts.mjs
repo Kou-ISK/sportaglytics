@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { openArchivedFields } from './e2e-native-recording-fields.mjs';
+
+// The package already contains six multi-label scenes. The new Code has
+// a different name from both its identifier and the literal-row counter.
+export async function verifyInstanceCounts({
+  desktop, root, openFile, timeline, until, at, disk, previous, cold = false,
+}) {
+  const controls = await openArchivedFields({ desktop, root, openFile, name: 'instance-count' });
+  const { button, page } = controls;
+  await page.getByRole('button', { name: 'コード', exact: true }).click();
+  const check = async n => {
+    for (const [key, value] of [['c', n], ['k', n + 6], ['u', 3]])
+      await expect(button(key).locator('output')).toHaveText(String(value));
+    await expect(button('g').locator('output')).toHaveCount(0);
+    await expect(button('g')).toHaveAttribute('title', /スクリプト/);
+  };
+  await check(cold ? 2 : 0);
+  const press = async (target, key) => {
+    await focusShortcutWindow(desktop, target, until);
+    await target.keyboard.press(key);
+  };
+  if (!cold) {
+    await button('g').click();
+    await press(page, 'g');
+    const code = button('c');
+    const seek = async time => {
+      await timeline.evaluate(time =>
+        window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }), time);
+      await at(time);
+    };
+    for (const [index, start] of [2, 8].entries()) {
+      await seek(start);
+      if (!index) await code.click();
+      else await press(timeline, 'c');
+      await expect(code).toHaveAttribute('data-code-window-recording', 'true');
+      await check(index);
+      await seek(start + 1);
+      if (!index) await press(page, 'c');
+      else await code.click();
+      await check(index + 1);
+    }
+    await expect.poll(async () => (await disk()).instances.length).toBe(8);
+  }
+  const saved = await disk();
+  assert.deepEqual(saved.instances.filter(item => item.actionName !== 'Checks'),
+    previous.instances.filter(item => item.actionName !== 'Checks'));
+  const added = saved.instances.filter(item => item.actionName === 'Checks')
+    .sort((a, b) => a.startTime - b.startTime);
+  assert.equal(added.length, 2);
+  for (const [i, start] of [2, 8].entries()) {
+    assert.ok(Math.abs(added[i].startTime - start) < .05);
+    assert.ok(Math.abs(added[i].endTime - start - 1) < .05);
+    await timeline.getByTestId('timeline-instance-' + added[i].id).waitFor();
+  }
+  if (cold) assert.deepEqual(saved, previous);
+  await page.getByRole('button', { name: 'Report', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Checks', exact: true }))
+    .toContainText('行「Checks」 · 2件');
+  await expect(page.getByRole('region', { name: 'Total', exact: true }))
+    .toContainText('すべての行 · 8件');
+  await page.getByRole('button', { name: 'コード', exact: true }).click();
+  await check(2);
+  await controls.unchanged();
+  await page.close();
+  assert.deepEqual(await disk(), saved);
+  console.log('PASS native SHOW COUNT INSTANCES', cold ? 'cold' : 'click/key', added.map(c => c.startTime));
+  return saved;
+}

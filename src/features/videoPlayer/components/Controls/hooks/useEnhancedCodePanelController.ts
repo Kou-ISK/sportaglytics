@@ -1,3 +1,4 @@
+import { collectInstanceCounts } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
@@ -75,6 +76,7 @@ export const useEnhancedCodePanelController = ({
   codingTime,
   captureSource,
   codingDuration,
+  timeline,
   documentEditable = true,
   documentRevision = 0,
   addTimelineData,
@@ -163,6 +165,11 @@ export const useEnhancedCodePanelController = ({
     [rawLayout, activeCanvasButtonIds, activeCodeGuards],
   );
   const customLayout = scripted.layout;
+  const instanceCounts = useMemo(() => {
+    if (!timeline || !documentEditable) return;
+    const results = collectInstanceCounts(scripted, timeline, teamContext);
+    if (results.length) return results.map(({ buttonId, count }) => ({ buttonId, count }));
+  }, [documentEditable, scripted, teamContext, timeline]);
 
   useEffect(() => {
     onActiveLayoutChange?.(customLayout);
@@ -479,6 +486,7 @@ export const useEnhancedCodePanelController = ({
     (): CodingPanelWindowSyncPayload => ({
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
+      instanceCounts,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
       customLayout: rawLayout,
@@ -504,6 +512,7 @@ export const useEnhancedCodePanelController = ({
     [
       labelNavigation, labelSession,
       activeCodeBatch,
+      instanceCounts,
       sessionId,
       enabled,
       ready,
@@ -771,6 +780,7 @@ export const useEnhancedCodePanelController = ({
   return {
     triggerAction,
     viewProps: {
+      instanceCounts,
       documentEditable,
       activeMode,
       customLayout: rawLayout,

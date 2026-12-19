@@ -81,7 +81,7 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') return undefined;
-    const { rename, renameGroup, show } = status.effects;
+    const { rename, renameGroup, show, instanceCount } = status.effects;
     return (
       <Box
         aria-label="スクリプトのプレビュー"
@@ -100,7 +100,14 @@ export const CodingPanelWindowEditPane = ({
         {show !== undefined && (
           <Typography variant="body2">SHOW：{show}</Typography>
         )}
-        {rename === undefined && renameGroup === undefined && show === undefined && (
+        {instanceCount && (
+          <Typography variant="body2">
+            確定した場面数を表示します（{instanceCount.kind === 'all'
+              ? 'すべての行'
+              : instanceCount.kind === 'self' ? 'このコードの行' : '行「' + instanceCount.row + '」'}）。
+          </Typography>
+        )}
+        {!instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
           <Typography variant="body2">
             このスクリプトは変数への代入のみです。
           </Typography>

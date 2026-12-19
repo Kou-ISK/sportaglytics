@@ -156,6 +156,12 @@ export const resolveScriptedLayout = (
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
       nativeCode: nativeCode(button),
+      allowInstanceCount:
+        !!button.name.trim() &&
+        !ambiguous.has(button.id) && !connected.has(button.id) &&
+        (button.type === 'native'
+          ? !!nativeCode(button)
+          : button.type === 'action' && !button.nativeOrigin),
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&

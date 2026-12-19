@@ -108,12 +108,14 @@ export const ButtonScriptTab: React.FC<Props> = ({
       sx={{ overflowWrap: 'anywhere' }}
     >
       {nativeDraft ? (
-        'Sportscodeから取り込んだスクリプトは保存・編集のみ可能です。このボタンのスクリプトは実行されません。'
+        'コード・ラベルモードで対応する命令だけを扱います。未対応の命令が含まれる場合、このボタンのスクリプトは実行されません。'
       ) : (
         <>
           名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
           <br />
-          対応範囲は名前の参照・組み立てと表示です。Sportscode
+          コードの件数表示例：<code>SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)</code>
+          <br />
+          Sportscode
           の全命令には対応していません。
         </>
       )}
