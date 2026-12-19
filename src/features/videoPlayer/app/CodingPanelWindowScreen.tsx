@@ -157,8 +157,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     [payload?.customLayout],
   );
   const playable = useMemo(
-    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds),
-    [payload?.customLayout, payload?.activeCanvasButtonIds],
+    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -323,6 +323,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
             teamContext={teamContext}
             activeRecordings={payload.activeRecordings}
             activeCanvasButtonIds={payload.activeCanvasButtonIds}
+            activeCodeGuards={payload.activeCodeGuards}
             primaryAction={payload.primaryAction}
             activeLabelButtons={payload.activeLabelButtons}
             isRecording={payload.isRecording}

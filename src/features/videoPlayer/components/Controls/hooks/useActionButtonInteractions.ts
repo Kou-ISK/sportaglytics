@@ -68,6 +68,7 @@ export const useActionButtonInteractions = ({
     recordingMode?: 'single-click',
     extendOnRepeat?: boolean,
     explicitActivation?: { time: number; isolated: boolean },
+    codeGuard?: string,
   ) => void;
 } => {
   const handleActionClick = useCallback(
@@ -82,6 +83,7 @@ export const useActionButtonInteractions = ({
       recordingMode?: 'single-click',
       extendOnRepeat?: boolean,
       explicitActivation?: { time: number; isolated: boolean },
+      codeGuard?: string,
     ) => {
       if (activeMode === 'label') {
         return;
@@ -95,7 +97,9 @@ export const useActionButtonInteractions = ({
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
       const source =
-        canvasScope && buttonId ? { scope: canvasScope, buttonId } : undefined;
+        canvasScope && buttonId
+          ? { scope: canvasScope, buttonId, ...(codeGuard ? { codeGuard } : {}) }
+          : undefined;
       const activeKey = source
         ? findSourceRecordingKey(activeRecordingsRef.current, source)
         : resolveRecordingKey(clickedButtonName);

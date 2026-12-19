@@ -1,3 +1,4 @@
+import type { ActiveCodeGuard } from '../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
@@ -23,6 +24,7 @@ type CustomCodeLayoutProps = {
   labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
+  activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
   selectedTimelineLabels: SCLabel[];
@@ -57,13 +59,17 @@ export const CustomCodeLayout = ({
   labelMode,
   teamContext,
   activeButtonIds,
+  activeCodeGuards,
   activeLabelButtons,
   isRecording,
   selectedTimelineLabels,
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
-  const scripted = useMemo(() => resolveRecordingLayout(layout, activeButtonIds), [layout, activeButtonIds]);
+  const scripted = useMemo(
+    () => resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
+    [layout, activeButtonIds, activeCodeGuards],
+  );
   return (
     <Box
       ref={layoutContainerRef}
@@ -111,7 +117,7 @@ export const CustomCodeLayout = ({
         const script = scripted.statuses.get(button.id);
         const visual =
           script?.status === 'resolved' &&
-          ((!blocked && button.type === 'label') || scripted.waiting.has(button.id))
+          ((!blocked && (button.type === 'label' || script.effects.codeGuard)) || scripted.waiting.has(button.id))
             ? script.effects
             : undefined;
         return (

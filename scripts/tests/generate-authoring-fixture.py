@@ -270,6 +270,22 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                    'IF (button #"visitor" state = 1, BUTTON COLOR (0,20,100))'
                                )}), **{"m_frame.cg": rect(x, 236, 290, 32)})
                 buttons["NS.objects"].append(add(grouped))
+            # Independent manual Code. A second press closes the row opened
+            # under the first condition, even if its source is no longer on.
+            away.update(m_hotkey=assigned_key("w", 0, "w", 13), m_showTitle=True)
+            manual = dict(away)
+            manual.update(m_primaryName=add(""), m_identifier=add("manual"),
+                          m_showHotkey=True, m_hotkey=assigned_key("m", 0, "m", 46),
+                          m_scriptData=add({**code, "script_code": add(
+                              '$a = "Phase " + #"interval" + "."\n'
+                              '$b = "Phase " + #"color11" + "."\n'
+                              'IF (button #"interval" state = 1, RENAME $a)\n'
+                              'IF (button #"interval" state = 1, BUTTON COLOR #"color11")\n'
+                              'IF (button #"visitor" state = 1, RENAME $b)\n'
+                              'IF (button #"visitor" state = 1, BUTTON COLOR #"color12")'
+                          )}), **{"m_frame.cg": rect(0, 276, 290, 32)})
+            manual["m_backgroundColor.cw"] = rgba(.2, .2, .2, 1)
+            buttons["NS.objects"].append(add(manual))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),

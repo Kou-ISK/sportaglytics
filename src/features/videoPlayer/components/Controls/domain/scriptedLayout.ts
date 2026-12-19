@@ -64,6 +64,7 @@ export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
   enableNativeRecording = false,
   activeButtonIds: readonly string[] = [],
+  activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -132,6 +133,15 @@ export const resolveScriptedLayout = (
     const origin = button.nativeOrigin;
     return origin?.role === role && isNativeButtonOrigin({ ref: origin.ref, kind: origin.kind, role });
   };
+  const guards = new Map(activeCodeGuards.map(({ buttonId, guard }) => [buttonId, guard]));
+  const manualCode = (button: CodeWindowButton) => {
+    const candidate = direct.get(button.id);
+    if (!button.scriptSource || button.type !== 'native' ||
+        candidate?.type !== 'action' || candidate.recordingMode ||
+        ambiguous.has(button.id) || connected.has(button.id) ||
+        !validStateRole(button, 'code')) return;
+    return { activeGuard: active.has(button.id) ? guards.get(button.id) : undefined };
+  };
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -142,6 +152,7 @@ export const resolveScriptedLayout = (
       skipEvaluation: button.type === 'native' && !direct.has(button.id),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
+      manualCode: manualCode(button),
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
@@ -165,6 +176,8 @@ export const resolveScriptedLayout = (
     const status = statuses.get(sourceButton.id);
     const candidate = direct.get(sourceButton.id);
     const inactive = status?.status === 'resolved' && status.effects.inactiveState;
+    if (inactive && candidate?.type === 'action' && inactive.writesValue)
+      waiting.add(candidate.id);
     const label = candidate ?? sourceButton;
     if (
       inactive &&

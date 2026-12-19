@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
-import { applyStateLabels, checkStateOpacity, openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
+import { applyStateLabels, checkStateOpacity, openArchivedFields, verifyStateCode, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
 
 async function until(check, description) {
   const end = Date.now() + 15000;
@@ -38,6 +38,11 @@ export async function verifyCaptureNativeWindow({
     if (exerciseClock) {
       const saved = (await readTimeline()).instances;
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
+      if (stateText) {
+        assert.equal(previous.stateCode.length, 2);
+        for (const item of previous.stateCode)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+      }
       previous = previous.review;
     }
     await timeline.getByTestId('timeline-instance-' + previous.id).waitFor();
@@ -145,6 +150,10 @@ export async function verifyCaptureNativeWindow({
     const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
     if (stateText) await checkStateOpacity(controls, until, false);
     const frozen = await position();
+    const stateCode = stateText
+      ? await verifyStateCode({ controls, desktop, until, readTimeline, capture })
+      : undefined;
+    if (stateText) await expect(toggle).toBeEnabled();
     const before = (await readTimeline()).instances;
     const sample = await capture();
     assert.equal(sample.id, initial.id);
@@ -176,7 +185,7 @@ export async function verifyCaptureNativeWindow({
     assert.equal(await position(), frozen);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime };
+    return { review: clip, realtime, stateCode };
   }
   return clip;
 }

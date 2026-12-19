@@ -95,6 +95,7 @@ export const CodeWindowButtonSurface = ({
   return (
     <Box
       data-code-window-button={button.id}
+      data-code-window-recording={isRecording && isActive ? true : undefined}
       title={
         showBadge
           ? `${hint ?? displayText} (${badgeLabel})`
