@@ -1,3 +1,4 @@
+import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming, verifyDiagnosticFocus } from './e2e-native-conditional-timing.mjs';
 import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
@@ -52,6 +53,11 @@ export async function verifyNativeRecordingFields({
   ]);
   await fields.unchanged();
 
+  let batch;
+  if (process.argv.includes('--state-text')) {
+    await seek(6);
+    batch = await verifyNativeBatchNames({ desktop, root, openFile, record, readTimeline, until });
+  }
   const clip = await verifyReactiveInterval({
     desktop, root, openFile, timeline, readTimeline, until, seek,
     isPaused: () => video.evaluate((v) => v.paused),
@@ -60,7 +66,7 @@ export async function verifyNativeRecordingFields({
   console.log(
     'Native fields: script-supplied name and group, pointer + assigned key, single extended interval passed',
   );
-  return clip;
+  return { reactiveClip: clip, batch };
 }
 
 export async function openArchivedFields({ desktop, root, openFile, name, reopenCopy = false }) {

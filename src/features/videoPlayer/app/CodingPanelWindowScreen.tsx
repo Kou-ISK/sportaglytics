@@ -330,6 +330,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         <CodeWindowReportPane key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
+          key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath}
+          recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}
           onLayoutChange={handleDraftLayoutChange}

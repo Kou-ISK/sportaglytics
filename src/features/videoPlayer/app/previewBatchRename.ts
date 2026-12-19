@@ -1,0 +1,151 @@
+import {
+  planBatchRename,
+  type BatchRenameChange,
+  type BatchRenameTable,
+} from '../../../shared/codeWindowScript/batchRename';
+import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
+import {
+  compileCodeWindowTextProgram,
+  compileNativeCodeTitle,
+} from '../../../shared/codeWindowScript/textProgram';
+import {
+  isNativeButtonOrigin,
+  isNativeDraft,
+} from '../../../types/settings/nativeDraft';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../types/settings/coreTypes';
+import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
+
+type Preview =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      next: CodeWindowLayout;
+      changes: readonly BatchRenameChange[];
+      recordings: { id: string; before: string; after: string }[];
+    };
+
+/** A draft is writable, its archived fields are not. CSV keys are always
+ * authored identifiers, never object refs, displayed names or row names. */
+export function nativeRenameTargets(layout: CodeWindowLayout): Set<string> {
+  const ids = new Set<string>();
+  if (!isNativeDraft(layout.nativeDraft)) return ids;
+  const { blockedRefs } = inspectNativeLinks(layout);
+  const linked = new Set(
+    layout.buttonLinks?.flatMap((l) => [l.fromButtonId, l.toButtonId]),
+  );
+  for (const button of layout.buttons) {
+    const origin = button.nativeOrigin;
+    if (
+      button.type === 'native' &&
+      button.scriptIdentifier?.trim() &&
+      !button.scriptSource?.trim() &&
+      !linked.has(button.id) &&
+      isNativeButtonOrigin(origin) &&
+      origin.role !== 'unsupported' &&
+      !blockedRefs.has(origin.ref)
+    )
+      ids.add(button.id);
+  }
+  return ids;
+}
+
+// A literal STATE operand can silently start reading a different button
+// when two names are swapped, even if both projections are valid.
+function readsChangedName(
+  button: CodeWindowButton,
+  names: Set<string>,
+): boolean {
+  if (!button.scriptSource) return false;
+  const program =
+    button.nativeOrigin?.role === 'code'
+      ? compileNativeCodeTitle(button.scriptSource)
+      : compileCodeWindowTextProgram(
+          button.scriptSource,
+          button.type === 'native' ? 'native' : button.type === 'label',
+        );
+  return (
+    program.ok &&
+    program.value.some((statement) =>
+      statement.when?.terms.some(
+        (term) => term.by === 'name' && names.has(term.key),
+      ),
+    )
+  );
+}
+
+function recordingTitle(b: CodeWindowButton): string {
+  if (b.type === 'label')
+    return 'ラベル「' + (b.name ? b.name + ' / ' : '') + b.labelValue + '」';
+  return 'コード「' + b.name + '」';
+}
+
+export function previewBatchRename(
+  layout: CodeWindowLayout,
+  table: BatchRenameTable,
+  preset: number,
+): Preview {
+  const plan = planBatchRename(
+    table,
+    preset,
+    layout.buttons,
+    nativeRenameTargets(layout),
+  );
+  if (!plan.ok) return plan;
+  const edits = new Map(plan.value.map((c) => [c.id, c.after]));
+  const next = {
+    ...layout,
+    buttons: layout.buttons.map((b) =>
+      edits.has(b.id) ? { ...b, name: edits.get(b.id)! } : b,
+    ),
+  };
+  const result: Extract<Preview, { ok: true }> = {
+    ok: true,
+    next,
+    changes: plan.value,
+    recordings: [],
+  };
+  if (!layout.nativeDraft || !edits.size) return result;
+  const names = new Set(plan.value.flatMap((c) => [c.before, c.after]));
+  if (layout.buttons.some((b) => readsChangedName(b, names)))
+    return {
+      ok: false,
+      error:
+        'STATE が変更対象の名前を直接参照しています。参照先を確認してください。',
+    };
+  const before = resolveRecordingLayout(layout);
+  const after = resolveRecordingLayout(next);
+  for (const [i, b] of layout.buttons.entries()) {
+    if (
+      before.unavailable.has(b.id) !== after.unavailable.has(b.id) ||
+      before.waiting.has(b.id) !== after.waiting.has(b.id)
+    )
+      return {
+        ok: false,
+        error: `${i + 1} 番のボタンの使用可否が変わります。参照と記録条件を確認してください。`,
+      };
+    if (after.unavailable.has(b.id)) {
+      if (edits.has(b.id) && b.type === 'native')
+        return {
+          ok: false,
+          error: `「${b.scriptIdentifier}」は記録設定を確認できないため変更できません。`,
+        };
+      continue;
+    }
+    const original = before.layout?.buttons[i];
+    const updated = after.layout?.buttons[i];
+    if (!original || !updated || updated.type === 'native') continue;
+    if (
+      original.name !== updated.name ||
+      original.labelValue !== updated.labelValue
+    )
+      result.recordings.push({
+        id: b.id,
+        before: recordingTitle(original),
+        after: recordingTitle(updated),
+      });
+  }
+  return result;
+}
