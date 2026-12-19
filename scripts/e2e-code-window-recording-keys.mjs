@@ -17,14 +17,15 @@ export async function assignRecordingKeys(code, inspector, { letter = 'c', curre
     await inspector.getByRole('button', { name: '閉じる' }).click();
   };
   await assignKey(localButtons.nth(0), actionKey);
-  if (current !== '未設定') {
-    await assignKey(localButtons.nth(1), labelKey);
-    return;
-  }
+  await assignKey(localButtons.nth(1), labelKey);
+}
 
+// Only the current app exposes the review list. The upgrade baseline also
+// uses assignRecordingKeys and must still author documents in the old app.
+export async function verifyRecordingKeyRepair(code, inspector) {
   // A conflict must be discoverable before switching to recording, even for
   // buttons with names resolved from scripts. Navigate back by stable id.
-  await assignKey(localButtons.nth(1), actionKey);
+  await assignRecordingKeys(code, inspector, { labelKey: 'c' });
   const review = code.locator('details').filter({ hasText: '記録前に確認するキー割当' });
   await review.locator('summary').click();
   const duplicates = review.getByRole('button', { name: /ボタン間で同じキーが重複/ });
@@ -45,7 +46,7 @@ export async function assignRecordingKeys(code, inspector, { letter = 'c', curre
   await code.keyboard.press('Space');
   await inspector.getByRole('alert').filter({ hasText: '既存の割当' }).waitFor();
   await capture.click();
-  await code.keyboard.press(labelKey);
+  await code.keyboard.press('Shift+C');
   await inspector.getByRole('alert').filter({ hasText: '既存の割当' }).waitFor({ state: 'detached' });
   await inspector.getByRole('button', { name: '閉じる' }).click();
   await duplicates.first().waitFor({ state: 'detached' });
