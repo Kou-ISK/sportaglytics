@@ -1,3 +1,4 @@
+import { verifyConditionalTiming, verifyDiagnosticFocus } from './e2e-native-conditional-timing.mjs';
 import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -185,7 +186,9 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await until(async () =>
     (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
     'state-dependent title after recording starts');
-  assert.equal(await page.getByText(/記録条件待ちのキー割当/).count(), 0);
+  const waiting = page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
+  assert.equal(await waiting.locator('li').count(), 2);
+  for (const key of ['O', 'P']) assert.ok((await waiting.textContent()).includes('（' + key + '）'));
   assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
   assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
   assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
@@ -309,7 +312,7 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 8);
+    assert.equal(await waiting.locator('li').count(), 10);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
@@ -327,6 +330,7 @@ export async function verifyReactiveInterval({
   };
   if (state) {
     await assertClosed();
+    await verifyConditionalTiming({ controls: reactive, desktop, until, readTimeline, seek, isPaused, at });
     await verifyStateCode({ controls: reactive, desktop, until, readTimeline, seek, at });
   }
   const assertConditionalBlocked = async () => {
@@ -352,6 +356,7 @@ export async function verifyReactiveInterval({
   assert.match(detail, /ID native-ref-3、停止前にラベルを適用 オン/);
   assert.match(detail, /ID native-ref-4、停止前にラベルを適用 オフ/);
   await evidence.close();
+  if (state && at === 4) await verifyDiagnosticFocus(reactive.page, desktop, until, isPaused);
   const blocked = reactive.button('j');
   assert.match(await blocked.getAttribute('title'), /純正リンク/);
   await seek(at - 2);

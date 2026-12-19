@@ -12,7 +12,7 @@ export interface CodeWindowScriptInput {
   scriptSource?: string;
   skipEvaluation?: boolean;
   stateLabel?: boolean;
-  manualCode?: { activeGuard?: string };
+  nativeCode?: { activeGuard?: string };
   recording?: boolean;
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
@@ -41,9 +41,9 @@ export const resolveCodeWindowNames = (
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
   const programs = buttons.map(
-    ({ scriptSource, skipEvaluation, stateLabel, native, manualCode }) => {
+    ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }) => {
       if (skipEvaluation || !scriptSource?.trim()) return undefined;
-      if (manualCode && native) return compileNativeCodeTitle(scriptSource);
+      if (nativeCode && native) return compileNativeCodeTitle(scriptSource);
       return compileCodeWindowTextProgram(
         scriptSource,
         stateLabel && native ? 'native' : stateLabel,
@@ -105,7 +105,7 @@ export const resolveCodeWindowNames = (
         snapshot,
         button.name,
         button.native,
-        button.native ? button.manualCode : undefined,
+        button.native ? button.nativeCode : undefined,
       );
       if (!evaluation.ok)
         return [button.id, { status: 'blocked', issue: evaluation.issue }];

@@ -241,6 +241,14 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   return (
     <Box
       ref={keyboardSurface} tabIndex={-1}
+      onClick={(event) => {
+        // After a pointer dismisses a diagnostic, Space belongs to playback
+        // again. Leave keyboard navigation, editors and open details alone.
+        if (event.detail === 0 || (windowMode !== 'code' && windowMode !== 'label')) return;
+        if (event.target instanceof Element &&
+            event.target.closest('details[data-code-diagnostic][open] > summary'))
+          keyboardSurface.current?.focus({ preventScroll: true });
+      }}
       sx={{
         height: '100vh',
         display: 'flex',
@@ -292,14 +300,14 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       )}
       <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
-        <details key="waiting" style={{ marginInline: 12 }}>
+        <details data-code-diagnostic key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
           参照先のコードが指定の記録条件を満たすと使えます。
           <ul>{waiting.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>
       )}
       {shortcutIssues.length > 0 && (
-        <details style={{ marginInline: 12 }}>
+        <details data-code-diagnostic style={{ marginInline: 12 }}>
           <summary>使用できないキー割当（{shortcutIssues.length}件）</summary>
           <ul>{shortcutIssues.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>

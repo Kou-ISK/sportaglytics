@@ -137,10 +137,10 @@ export const resolveScriptedLayout = (
     return origin?.role === role && isNativeButtonOrigin({ ref: origin.ref, kind: origin.kind, role });
   };
   const guards = new Map(activeCodeGuards.map(({ buttonId, guard }) => [buttonId, guard]));
-  const manualCode = (button: CodeWindowButton) => {
+  const nativeCode = (button: CodeWindowButton) => {
     const candidate = direct.get(button.id);
     if (!button.scriptSource || button.type !== 'native' ||
-        candidate?.type !== 'action' || candidate.recordingMode ||
+        candidate?.type !== 'action' ||
         ambiguous.has(button.id) || connected.has(button.id) ||
         !validStateRole(button, 'code')) return;
     return { activeGuard: active.has(button.id) ? guards.get(button.id) : undefined };
@@ -155,7 +155,7 @@ export const resolveScriptedLayout = (
       skipEvaluation: button.type === 'native' && !direct.has(button.id),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
-      manualCode: manualCode(button),
+      nativeCode: nativeCode(button),
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&

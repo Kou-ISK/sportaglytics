@@ -286,6 +286,29 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                           )}), **{"m_frame.cg": rect(0, 276, 290, 32)})
             manual["m_backgroundColor.cw"] = rgba(.2, .2, .2, 1)
             buttons["NS.objects"].append(add(manual))
+            # One independent manual trigger, two separately timed Code rows.
+            pilot = dict(manual)
+            pilot.pop("m_scriptData")
+            pilot.update(m_primaryName=add("Pitch"), m_identifier=add("pilot"),
+                         m_hotkey=assigned_key("i", 0, "i", 34),
+                         m_hasCustomLeadTime=True, m_customLeadTime=.375,
+                         **{"m_frame.cg": rect(0, 316, 148, 32)})
+            buttons["NS.objects"].append(add(pilot))
+            for key, pos, x, title, color, lead, extend in (
+                ("o", 31, 160, "Fixed", "color11", .625, False),
+                ("p", 35, 380, "Extend", "color12", 0., True),
+            ):
+                timed = dict(manual)
+                timed.update(m_identifier=add(title.lower()),
+                             m_hotkey=assigned_key(key, 0, key, pos),
+                             m_hasCustomLeadTime=True, m_customLeadTime=lead,
+                             m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=extend,
+                             m_scriptData=add({**code, "script_code": add(
+                                 f'$a = "{title} " + #"pilot" + "."\n'
+                                 'IF (button #"pilot" state = 1, RENAME $a)\n'
+                                 f'IF (button #"pilot" state = 1, BUTTON COLOR #"{color}")'
+                             )}), **{"m_frame.cg": rect(x, 316, 210, 32)})
+                buttons["NS.objects"].append(add(timed))
             # A real archived shortcut with disjoint text and identifier lookup.
             # Both state reads use the same recording snapshot on each press.
             named = dict(away_label)

@@ -1,3 +1,4 @@
+import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
@@ -405,6 +406,25 @@ export const useEnhancedCodePanelController = ({
           )
         )
           return;
+        if (guard && button.recordingMode === 'single-click') {
+          // The canvas holds the row chosen at activation so a running clip
+          // does not change identity. A new press must independently satisfy
+          // that same condition *now*, including before a pending timer tick.
+          const position = getCurrentTime();
+          if (position === null) return;
+          const duration = getCodingDuration() ?? undefined;
+          const currentIds = live.flatMap(session =>
+            session.source && getDueAutomaticRecordingEnd(session, position, duration) === null
+              ? [session.source.buttonId] : [],
+          );
+          const fresh = resolveRecordingLayout(rawLayout, currentIds);
+          const currentStatus = fresh.statuses.get(button.id);
+          if (fresh.unavailable.has(button.id) || currentStatus?.status !== 'resolved' ||
+              currentStatus.effects.codeGuard !== guard) {
+            setWarning('開始時の条件が変わったため、記録の延長・再開始は行いません。');
+            return;
+          }
+        }
       }
       if (scripted.unavailable.has(button.id)) {
         const activeKey =
@@ -435,6 +455,8 @@ export const useEnhancedCodePanelController = ({
       setWarning,
       customLayout,
       handleResolvedButtonClick,
+      rawLayout,
+      getCodingDuration,
       enabled,
       getCurrentTime,
     ],
