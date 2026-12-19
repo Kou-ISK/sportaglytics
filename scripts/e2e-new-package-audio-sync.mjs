@@ -112,6 +112,35 @@ async function watchTransportEvents(page) {
         buffered,
       };
     };
+    // Observe a running correction independently of pending-play placement.
+    // Keep decoder observations out of the event list used by the assertions.
+    const lastSettled = new WeakMap();
+    document.addEventListener("seeked", ({ target, timeStamp }) => {
+      if (target instanceof HTMLVideoElement) lastSettled.set(target, timeStamp);
+    }, true);
+    const correction = (video, next) => {
+      if (video !== document.querySelector("#video_1 video")) return;
+      const primary = document.querySelector("#video_0 video");
+      if (!(primary instanceof HTMLVideoElement)) return;
+      const before = originalTime.get.call(video);
+      const ranges = video.buffered;
+      let end;
+      for (let i = 0; i < ranges.length; i++) {
+        if (ranges.start(i) <= Math.min(before, next) && ranges.end(i) >= Math.max(before, next))
+          end = ranges.end(i);
+      }
+      const settled = lastSettled.get(video);
+      return {
+        primaryTime: originalTime.get.call(primary),
+        primaryReady: primary.readyState,
+        primaryPlaying: !primary.paused && !primary.ended && !primary.error && !primary.seeking,
+        deltaMs: Math.round((next - before) * 1000),
+        bufferedPastTargetMs: end === undefined ? null : Math.round((end - next) * 1000),
+        sinceSeekedMs: settled === undefined ? null : Math.round(performance.now() - settled),
+        seeking: video.seeking,
+        rate: video.playbackRate,
+      };
+    };
     Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
       ...originalTime,
       set(next) {
@@ -120,6 +149,7 @@ async function watchTransportEvents(page) {
           video: this.id,
           instance: instance(this),
           pending: placement(this, next),
+          correction: correction(this, next),
           before: originalTime.get.call(this),
           next,
           paused: this.paused,
@@ -545,6 +575,9 @@ try {
     markAudioPhase("seek-attribution");
     assert.equal(firstUnattributedSeek(trace, scenario), -1,
       "all decoder seeks require a distinct preceding correction on the same element");
+    console.log("Secondary correction observations:", JSON.stringify(
+      seekWrites.filter(write => write.correction).map(write => write.correction)
+    ));
     console.log("Audio reanalysis: no transport interruption or global seek;",
       seekWrites.length - placements.size, "bounded secondary drift corrections,",
       placements.size, "verified pending secondary placements");
