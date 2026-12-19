@@ -63,16 +63,17 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
         id: button.id,
         message: bindingName(button) + '：ボタン間で同じキーが重複しています。',
       });
-    else if (
-      reserved.some(
+    else {
+      const conflict = reserved.find(
         (key) =>
-          JSON.stringify(parseElectronKey(key.key)) === JSON.stringify(chord),
-      )
-    )
-      issues.push({
-        id: button.id,
-        message: bindingName(button) + '：既存の割当を優先します。',
-      });
+          JSON.stringify(parseElectronKey(key.key, platform)) === JSON.stringify(chord),
+      );
+      if (conflict)
+        issues.push({
+          id: button.id,
+          message: bindingName(button) + '：既存の割当「' + conflict.label + '」を優先します。',
+        });
+    }
   }
   for (const button of buttons ?? []) {
     if (button.type === 'native' || button.hotkey) continue;

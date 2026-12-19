@@ -34,6 +34,17 @@
 
 原本のバイト不変、端末内作業文書の再開、記録した Timeline の再読込を別々に検査する。拡張子の変更、純正バイナリへの書き戻し、他製品への逆変換は受入条件外。既存 .stcw は従来の形式で読み、開いただけで記録・書き換え・リンク再分類をしない。実ファイルは最終受入用とし、製品はファイル名や固有のボタン名を識別に使わない。
 
+### Code Window の操作別受入記録
+
+比較の基点は #604 統合後の develop `0cd3bdb7`（tree `0fa0c846`）。[Mac PR](https://github.com/Kou-ISK/sportaglytics/actions/runs/50537807913/job/155938566602) と [Windows PR](https://github.com/Kou-ISK/sportaglytics/actions/runs/50537807852/job/155938566241) は合成素材による Sportaglytics の実アプリ試験。現行 Hudl 実機との一致、作成版・最終保存版を特定した純正検体、署名配布版の試験は別欄で管理する。
+
+| 利用者の操作 | 通った範囲とログの手掛かり | 残る判定条件 |
+| --- | --- | --- |
+| 開く | ファイル選択から合成 .CWcode2SC を直接開き、配置を持つボタンを編集。両 OS の `e2e-sportscode-window-editable.mjs` で作業文書と原本を区別 | Finder の既定・実ダブルクリック、全フォントの見え方、保存世代別の実物照合は別試験 |
+| 入力する | 手動キー、引き継いだキー、クリック。録画済みは両 OS。Mac は追いかけの再生位置 10 秒、Capture、再開後 16 秒で `PASS live notes`。入力中の Space、取消、場面別メモとラベルを照合 | 物理 IME の候補選択とアプリ側の確定、その後最初の Space は別操作。編集済み実ファイルのリンク 5 件とスクリプト 1 件は、旧録画時間警告と安定 ID で突合するまで同じ対象としない |
+| 連動・スクリプトを実行 | `PASS manual STATE Code` と `PASS native COUNT AND`。Mac で追いかけ、Capture、再開後に 1、2、3 件。[#603 Mac](https://github.com/Kou-ISK/sportaglytics/actions/runs/50532484547/job/155921905153) の `e2e-report-authoring.mjs` は式を編集して該当映像を確認 | STATE・組み込み集計とリンクの発火は別判定。世代と方向を裏付けられない純正数値リンク、未知条件は実行しない。下表の型別の根拠が必要 |
+| 保存して再開 | 原本不変、別名保存した .stcw の再利用、試合の再読込を独立に確認。Mac の `PASS cold Capture notes` は ID・メモ・ラベル・区間を照合。[#603 Windows](https://github.com/Kou-ISK/sportaglytics/actions/runs/50532484588/job/155921905318) でも式の再開を検査 | 端末内の作業状態は原本パスと内容に依存。移動・原本更新・別端末への自動引継ぎを保証しない。持ち運びには別名保存を使う |
+
 ### 保存値から操作結果への照合
 
 対象は Apple keyed archive を読める .CWcode2SC と、その読取情報を保持する .stcw。内部の snapshot v1 と nativeDraft の v1 は Hudl 製品版を示さない。既存 .stcw は形式版1〜5を識別し、純正由来の情報は別途検証する。作成版・最終保存版の不明な公開4標本の構造とハッシュは下表に記録した。12.3.0 の保存境界を全世代での読取保証に使わない。

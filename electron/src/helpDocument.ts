@@ -148,6 +148,7 @@ const sections: HelpSection[] = [
       'Space: 再生/停止。Right / Left: 0.5倍速の順再生 / 逆再生。Shift、Command/Ctrl、Option/Altとの組み合わせで速度を切り替えます。',
       '既定では Cmd/Ctrl+Shift+S: 自動同期、Cmd/Ctrl+Shift+R: 同期リセット、Cmd/Ctrl+Shift+M: 今の位置で同期、Cmd/Ctrl+Shift+T: 手動同期モードです。',
       'Cmd/Ctrl+Shift+A: 分析、Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z: Undo / Redo。実際の割り当ては 設定 > ホットキー が正本です。',
+      '編集モードの「記録前に確認するキー割当」から競合するボタンを確認できます。Inspector の「基本」でホットキー欄を選択し、キーを押して変更、Delete を2回押して解除、Esc で取消します。複数選択中も割当の変更は開いたボタンだけに適用されます。',
       'コードウィンドウのボタン用ホットキーはレイアウトごとに設定できます。チームやアクションごとの割り当てもコードウィンドウ設定に従います。',
     ],
   },

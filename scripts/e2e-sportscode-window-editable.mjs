@@ -11,7 +11,7 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
-import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
+import { assignRecordingKeys, verifyRecordingKeyRepair, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
 
 const expanded = process.argv.includes('--expanded-keys');
 const fixture = expanded ? 'expanded-recording' : 'label-recording';
@@ -320,7 +320,7 @@ try {
   await inspector.getByRole('button', { name: 'ラベルボタンを追加', exact: true }).click();
   await inspector.waitFor({ state: 'hidden' });
   await until(async () => (await allButtons.count()) === 10, 'both teams have local code and label buttons');
-  await assignRecordingKeys(code, inspector);
+  await verifyRecordingKeyRepair(code, inspector);
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>

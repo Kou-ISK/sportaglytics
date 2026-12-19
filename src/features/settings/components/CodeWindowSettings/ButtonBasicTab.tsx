@@ -24,10 +24,7 @@ export const ButtonBasicTab = ({
   availableLabelGroups,
   currentLabelGroup,
   nameInputRef,
-  capturedHotkey,
-  isCapturingHotkey,
-  setIsCapturingHotkey,
-  setCapturedHotkey,
+  shortcutIssue,
   onChange,
   onInsertPlaceholder,
   onNumberChange,
@@ -357,18 +354,10 @@ export const ButtonBasicTab = ({
       <Divider sx={{ my: 2 }} />
 
       <ButtonHotkeyField
-        capturedHotkey={capturedHotkey}
-        isCapturingHotkey={isCapturingHotkey}
-        setIsCapturingHotkey={setIsCapturingHotkey}
-        onAssignEscape={() => {
-          setIsCapturingHotkey(false);
-          setCapturedHotkey('Escape');
-          onChange('hotkey', 'Escape');
-        }}
-        onClear={() => {
-          setCapturedHotkey('');
-          onChange('hotkey', undefined);
-        }}
+        key={button.id}
+        button={button}
+        issue={shortcutIssue}
+        onAssign={(value) => onChange('hotkey', value)}
       />
 
       <FormControlLabel

@@ -35,10 +35,6 @@ function inspect(
       availableActions={[]}
       availableLabelGroups={[]}
       nameInputRef={React.createRef<HTMLInputElement>()}
-      capturedHotkey=""
-      isCapturingHotkey={false}
-      setIsCapturingHotkey={vi.fn()}
-      setCapturedHotkey={vi.fn()}
       onChange={onChange}
       onInsertPlaceholder={vi.fn()}
       onNumberChange={vi.fn()}

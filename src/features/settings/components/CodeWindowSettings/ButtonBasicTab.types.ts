@@ -8,11 +8,8 @@ export interface ButtonBasicTabProps {
   availableActions: string[];
   availableLabelGroups: LabelGroup[];
   currentLabelGroup?: LabelGroup;
+  shortcutIssue?: string;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
-  capturedHotkey: string;
-  isCapturingHotkey: boolean;
-  setIsCapturingHotkey: (value: boolean) => void;
-  setCapturedHotkey: (value: string) => void;
   onChange: (field: keyof CodeWindowButton, value: unknown) => void;
   onInsertPlaceholder: (placeholder: string) => void;
   onNumberChange: (
