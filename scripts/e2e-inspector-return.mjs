@@ -224,6 +224,41 @@ try {
   );
   assert.deepEqual(await read(other), control);
   log('PASS');
+
+  // The file can be visible before Main receives the saved renderer state.
+  // Bind both paths to their actual windows, not just any clean playlist.
+  stage('save-ack');
+  const targetWindow = await app.browserWindow(page);
+  const controlWindow = await app.browserWindow(idle);
+  const expected = [
+    { id: await targetWindow.evaluate(win => win.id), file: folder },
+    { id: await controlWindow.evaluate(win => win.id), file: other },
+  ];
+  assert.notEqual(expected[0].id, expected[1].id);
+  await expect.poll(() => app.evaluate(({ app: application }, documents) => {
+    const require = process.getBuiltinModule('module').createRequire(
+      application.getAppPath() + '/package.json',
+    );
+    const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
+    const windows = [...getPlaylistWindows().values()];
+    return documents.map(({ id, file }) => windows.some(entry =>
+      !entry.window.isDestroyed() && entry.window.id === id &&
+      entry.filePath === file && entry.isDirty === false));
+  }, expected), { timeout: 10000 }).toEqual([true, true]);
+  log('PASS');
+
+  const closePlaylist = async (view, nativeWindow) => {
+    await Promise.all([
+      view.waitForEvent('close', { timeout: 15000 }),
+      nativeWindow.evaluate(win => win.close()),
+    ]);
+    await nativeWindow.dispose();
+    log('PASS');
+  };
+  stage('close-target');
+  await closePlaylist(page, targetWindow);
+  stage('close-control');
+  await closePlaylist(idle, controlWindow);
 } catch (error) {
   fail(error);
 } finally {
