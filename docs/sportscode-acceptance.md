@@ -345,3 +345,17 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 5. 正常終了して新しいプロセスで再度開き、確定したノートと意図した改行のみが対象に残り、対照のノート、場面 ID、件数、区間、ラベルは不変と確認する。OS・アプリ版、キーボード配列、入力方式と各操作の合否のみを記録する。
 
 `useTimelineWindowController.test.tsx` は合成イベントで、編集中は命令が出ず、「保存」直後に編集元へ戻り、更新1件と再生切替1件が順に送られるところまでを検査する。Playlist の `PlaylistNoteEditor.test.tsx`、`e2e-inspector-return.mjs` とは別の経路。合成イベントでは Apple の候補ウィンドウ、実際の改行入力、複数試合の配送先、映像の動き、再起動後の保存結果は証明できない。
+
+`e2e-sportscode-window-editable.mjs --expanded-keys --state-text` は合成アーカイブを開き、2試合を同時に表示する。Timeline のノートで Chromium の変換中に Space、割当の記号と複数修飾キー、Return を送り、変換確定とアプリの保存を分けて検査する。保存前の IPC と両試合の再生・記録、保存直後の最初の Space による編集元だけの再生開始回数と時刻進行、再停止後のノートと全場面の不変部分を照合する。対象試合は別プロセスでも再読込する。この自動試験では OS の変換候補や物理キーの操作は未確認。
+
+## 分割映像の端末内照合
+
+`python3 -B scripts/inspect-sportscode-segments.py "$SCVIDEO_COPY"` で、許可済みローカルフォルダの `Video/StreamNNNN/stream.json` の各要素と、直接参照された通常ファイルの [movie header](https://developer.apple.com/documentation/quicktime-file-format/movie_header_atom)・映像の [edit list](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom)・タイムコードトラックの有無を読む。映像本体をデコードせず、名前・生の時刻・パスを出力せず、件数だけを返す。複数映像トラックや断片化したコンテナは拒否する。編集リストの空白は単一ファイルの提示区間に関する証拠で、ファイル間の中断とは別に扱う。
+
+`boundaries` は同一アングル内での隣接境界数。作成時刻が両方にある場合だけ、その差を次の3仮説の所要時間と比較する。作成時刻は秒単位なので差が1秒以内の件数を数え、ゼロ件は省略する。
+
+- `contiguousConsistent` は直前の尺のみ。
+- `gapBeforeConsistent` は直前の尺に次の区間の非負の保存値を足す。
+- `stageDelayConsistent` は全アングルで分割数が等しい場合に限り、同じ番号の区間の最長終了（尺と保存値の和の最大）から自アングルの保存値を引き、次の保存値を加える。比較数は `parallelComparisons` で示す。
+
+後二者は保存値を仮に相対的な秒数と置いた比較。コンテナの作成時刻が収録時計である保証はなく、時刻が欠落・逆行する場合もある。仮説が一致してもインポートや配置を許可しない。[Hudl 12.95.0](https://community.hudl.com/releases/sportscode) の記録時刻と空白の説明だけでは、この型の保存単位・基準点・世代は特定できない。合成対照は `python3 scripts/tests/inspect-sportscode-segments.py`。実装の合格には、開始差・中断・再開を独立に確認できる標本と再生・シーク・角度切替・保存再開・書き出しの境界照合を要する。

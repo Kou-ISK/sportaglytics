@@ -1,3 +1,4 @@
+import { verifyTimelineComposition } from './e2e-timeline-composition.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ export async function verifyOtherPackageFocus({
   desktop,
   root,
   main,
+  timeline,
   page,
   action,
   label,
@@ -93,6 +95,16 @@ export async function verifyOtherPackageFocus({
     JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
     expectedOther,
   );
+  if (process.argv.includes('--state-text')) {
+    await focusShortcutWindow(desktop, timeline, until);
+    await verifyTimelineComposition({
+      desktop, main, otherMain, timeline, original, readTimeline, until,
+    });
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
+      expectedOther,
+    );
+  }
   // Closing the player starts closing its auxiliary windows. Win32 may still
   // activate the departing timeline until its native window has been destroyed.
   const otherPlayer = await desktop.browserWindow(otherMain);
