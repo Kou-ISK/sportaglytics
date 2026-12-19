@@ -25,6 +25,8 @@ export type ActiveCodeGuard = { buttonId: string; guard: string };
 export interface CodingPanelWindowSyncPayload {
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
+  /** Ephemeral identity of pending Codes owned by this canvas. */
+  activeCodeBatch?: string;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
   teamNames: string[];
@@ -44,7 +46,15 @@ export interface CodingPanelWindowSyncPayload {
   codeWindowDocumentId?: string;
 }
 
+export type FinishActiveCodes = {
+  type: 'finish-active-codes';
+  action: 'close' | 'cancel';
+  documentId: string;
+  batch: string;
+};
+
 export type CodingPanelWindowCommand =
+  | FinishActiveCodes
   | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
   | { type: 'open-label-report' }
@@ -214,11 +224,15 @@ const isTimelineLabel = (value: unknown): value is SCLabel => {
   );
 };
 
+const isBatchId = (value: unknown): boolean =>
+  isString(value) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+
 export const isCodingPanelWindowSyncPayload = (
   value: unknown,
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
         typeof value.captureClock.enabled === 'boolean' &&
@@ -260,6 +274,11 @@ export const isCodingPanelWindowCommand = (
 
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
+  }
+
+  if (value.type === 'finish-active-codes') {
+    return isString(value.documentId) && value.documentId.length > 0 &&
+      isBatchId(value.batch) && (value.action === 'close' || value.action === 'cancel');
   }
 
   if (value.type === 'capture-clock') {

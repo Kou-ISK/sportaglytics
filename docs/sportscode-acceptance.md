@@ -85,6 +85,7 @@ Toggle の合成対照では開始と停止に異なる操作元 ID を使う。
 | .CWcode2SC → 通常の開く／ドロップ → 編集 → 再開 | 部分対応。`e2e-native-working-path.mjs` と `e2e-sportscode-window-editable.mjs` で配置・記録・端末内の再開を検査。持ち運びには .stcw で別名保存。 | Finder 一覧と既定選択後のダブルクリックは検証不可。隔離 Mac で未割当と他社既定を各々維持し、起動前・起動後の受渡しを検査する。OS イベント注入だけでは合格にしない。 |
 | .SCpkg の手動選択／.SCTimeline／.TLCodes → 映像と関連付け | 部分対応。下表の構成で変換。選択中の .SCTimeline の書出しは空行・ID・色・ラベル・区間を再読込して照合。 | 書き出し済み XML と映像1本の直接再開は下記。それ以外の変換不要の再開は未対応。全世代での純正再読込は検証不可。 |
 | Code／Label → キー・クリック → 保存 | 部分対応。[割当表](native-recording-shortcuts.md)と `e2e-code-window-package-focus.mjs`、`e2e-code-window-recording-keys.mjs` でモード・重複・入力中・Space・別試合を分離。記録結果と再生状態を判定する。 | 実 JIS 配列切替、実 IME、OS が渡さないキー、全原本割当の比較は検証不可。 |
+| [Code Window での全確定と全取消](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 合成 state-text の手動・固定・延長の3行を同時に開始。Esc で全取消、再操作後 Tab で全確定。クリック・割当キー、付与したラベル、既存区間不変、収録後の再起動と保存コピーのツールバー操作を照合。 | キーは浮動 Code Window 本体でのみ有効。終了予定と同時なら期限を優先し、複数同時終了後は最後の1行を推定しない。純正アプリの同時処理順、実機配列・IME は未照合。 |
 | ボタン参照・時間指定・リンク | 部分対応。既知の参照と時間指定を `e2e-code-window-script-names.mjs`、`e2e-native-button-timing.mjs` で改名・開始終了時刻まで照合。 | 未解釈スクリプトとリンク依存動作は未対応。表示・保存と実行を区別し、警告を維持する。 |
 | Timeline → Matrix／Find → 再生・Playlist | 部分対応。`e2e-front-timeline-matrix.mjs`、`e2e-front-timeline-find.mjs` で表示中の対象と結果を検査。 | Quick Find 候補、Advanced Find 論理条件、Saved Searches の同等性は未確認。 |
 | Report → 条件・集計 → 根拠場面 | 部分対応。`e2e-code-window-report.mjs` で .stcw テンプレートの 2/4、0/4、0/0、別試合への再割当と ID・時刻を照合。 | 独自テンプレート。純正 Chart 全構文や Statistical Window との互換は未確認。.stad と PDF／PNG は独立して維持。 |

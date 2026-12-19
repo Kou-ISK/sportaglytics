@@ -1,3 +1,4 @@
+import { ActiveCodeActions } from './ActiveCodeActions';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
 import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
@@ -260,6 +261,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
         canSave={Boolean(draftLayout)}
+        recordingActions={payload.activeCodeBatch && (
+          <ActiveCodeActions payload={payload} surface={keyboardSurface} />
+        )}
         onModeChange={handleModeChange}
         onOpenReport={() =>
           sendCodingPanelWindowCommand({ type: 'open-label-report' })

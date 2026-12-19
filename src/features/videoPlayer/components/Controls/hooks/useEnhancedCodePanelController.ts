@@ -462,8 +462,19 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
+  // A delayed click or IPC from a previous recording must not cancel a
+  // restarted Code, even at the same position with identical document IDs.
+  const activeCodeBatch = useMemo(() => {
+    if (!canvasScope || keyboardMode !== 'code' || !documentEditable || !ready ||
+        !isRecording || Object.values(activeRecordings).some(
+          session => session.source?.scope !== canvasScope,
+        )) return;
+    return crypto.randomUUID();
+  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready]);
+
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
+      activeCodeBatch,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
       customLayout: rawLayout,
@@ -487,6 +498,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowDocumentId: canvasScope,
     }),
     [
+      activeCodeBatch,
       sessionId,
       enabled,
       ready,
@@ -543,6 +555,27 @@ export const useEnhancedCodePanelController = ({
     (command: CodingPanelWindowCommand): void => {
       if (command.type === 'request-sync') {
         syncCodingPanelWindow(codingPanelWindowPayload);
+        return;
+      }
+
+      if (command.type === 'finish-active-codes') {
+        if (!activeCodeBatch || command.batch !== activeCodeBatch ||
+            command.documentId !== canvasScope ||
+            activeRecordingsRef.current !== activeRecordings) return;
+        const time = getCurrentTime();
+        if (time === null) return;
+        const duration = getCodingDuration() ?? undefined;
+        const entries = Object.entries(activeRecordings);
+        for (const [name, session] of entries) {
+          // An elapsed timer has already earned its clip, even if its
+          // completion effect is queued behind this keyboard event.
+          const due = getDueAutomaticRecordingEnd(session, time, duration);
+          completeRecording(name, undefined, due ?? time, due === null ? command.action : 'close');
+        }
+        // There is no uniquely last Code when several close together.
+        if (entries.length > 1) lastRecorded.current = null;
+        setActiveLabelButtons({});
+        setWarning(null);
         return;
       }
 
@@ -628,6 +661,7 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
+      activeCodeBatch, activeRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

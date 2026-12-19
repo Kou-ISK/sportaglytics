@@ -1,3 +1,4 @@
+import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming, verifyDiagnosticFocus } from './e2e-native-conditional-timing.mjs';
 import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
 import assert from 'node:assert/strict';
@@ -330,6 +331,7 @@ export async function verifyReactiveInterval({
   };
   if (state) {
     await assertClosed();
+    await verifyActiveCodeActions({ controls: reactive, desktop, until, readTimeline, seek, at });
     await verifyConditionalTiming({ controls: reactive, desktop, until, readTimeline, seek, isPaused, at });
     await verifyStateCode({ controls: reactive, desktop, until, readTimeline, seek, at });
   }

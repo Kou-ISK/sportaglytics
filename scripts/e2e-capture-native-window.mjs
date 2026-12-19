@@ -1,3 +1,4 @@
+import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming } from './e2e-native-conditional-timing.mjs';
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
@@ -40,6 +41,9 @@ export async function verifyCaptureNativeWindow({
       const saved = (await readTimeline()).instances;
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
       if (stateText) {
+        assert.equal(previous.batch.length, 3);
+        for (const item of previous.batch)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
         assert.equal(previous.timed.length, 3);
         for (const item of previous.timed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -154,6 +158,9 @@ export async function verifyCaptureNativeWindow({
     const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
     if (stateText) await checkStateOpacity(controls, until, false);
     const frozen = await position();
+    const batch = stateText
+      ? await verifyActiveCodeActions({ controls, desktop, until, readTimeline, capture })
+      : undefined;
     const timed = stateText
       ? await verifyConditionalTiming({ controls, desktop, until, readTimeline, capture })
       : undefined;
@@ -192,7 +199,7 @@ export async function verifyCaptureNativeWindow({
     assert.equal(await position(), frozen);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed };
+    return { review: clip, realtime, stateCode, timed, batch };
   }
   return clip;
 }
