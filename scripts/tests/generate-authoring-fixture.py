@@ -229,6 +229,23 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "m_buttonOpacity": 1,
                     "m_frame.cg": rect(left, 156, 130, 32),
                 }))
+            # A paired conditional name and palette uses the same Code ID.
+            # Leave the saved value empty; no active branch means no label.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add(""),
+                "m_secondaryName": add("Result"), "m_showTitle": True,
+                "m_frame.cg": rect(0, 196, 290, 32),
+                "m_hotkey": assigned_key("h", 0, "h", 4),
+                "m_backgroundColor.cw": rgba(.2, .2, .2, 1),
+                "m_scriptData": add({**code, "script_code": add(
+                    '$a = "From " + #"interval" + "!"\n'
+                    '$b = "From " + #"visitor" + "!"\n'
+                    'IF (button #"interval" state = 1, RENAME $a)\n'
+                    'IF (button #"interval" state = 1, BUTTON COLOR #"color11")\n'
+                    'IF (button #"visitor" state = 1, RENAME $b)\n'
+                    "IF (button #'visitor' state = 1, BUTTON COLOR #'color12')"
+                )}),
+            }))
             # Only interval active: true value and false group branch.
             phase = dict(away_label)
             phase.update(m_secondaryName=add("Archived"), m_hotkey=assigned_key("b", 0, "b", 11),

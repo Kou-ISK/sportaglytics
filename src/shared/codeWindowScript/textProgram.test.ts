@@ -256,3 +256,61 @@ it('accepts only quoted ASCII alphanumeric palette IDs for native labels', () =>
     '#"A" + "1"', '#"A" #1', '#"A"\nSHOW "bad"',
   ]) expect(compileCodeWindowTextProgram('BUTTON COLOR ' + operand, 'native').ok).toBe(false);
 });
+
+describe('native paired STATE rename and palette', () => {
+  const program = [
+    '$a = "From " + #"X" + "!"',
+    '$b = "From " + #"Y" + "!"',
+    'if (button #"X" state=1, RENAME $a)',
+    'if (button #"X" state=1, BUTTON COLOR #"c1")',
+    "if (button #'Y' state=1, RENAME $b)",
+    "if (button #'Y' state=1, BUTTON COLOR #'c2')",
+  ];
+  const source = program.join('\n');
+  const runNative = (x: boolean, y: boolean, script = source) => {
+    const compiled = compileCodeWindowTextProgram(script, 'native');
+    if (!compiled.ok) return compiled;
+    return evaluateCodeWindowTextProgram(compiled.value, [
+      { identifier: 'X', name: 'One', recording: x, native: true },
+      { identifier: 'Y', name: 'Two', recording: y, native: true },
+      { identifier: 'c1', name: 'Palette', native: true, paletteFill: { r: 1, g: 0, b: 0, a: 1 } },
+      { identifier: 'c2', name: 'Palette', native: true, paletteFill: { r: 0, g: 0, b: 1, a: 1 } },
+    ], 'Archived', true);
+  };
+  it('resolves a single pair in either order, never retains a prior color or picks a winner', () => {
+    for (const s of [source, [...program.slice(0, 2), ...program.slice(4), ...program.slice(2, 4)].join('\n')]) {
+      expect(runNative(true, false, s)).toEqual({
+        ok: true, value: { rename: 'From One!', color: 'rgb(255, 0, 0)', stateDependent: true },
+      });
+      expect(runNative(false, true, s)).toEqual({
+        ok: true, value: { rename: 'From Two!', color: 'rgb(0, 0, 255)', stateDependent: true },
+      });
+      expect(runNative(true, true, s).ok).toBe(false);
+      expect(runNative(false, false, s)).toEqual({
+        ok: true, value: { rename: '', stateDependent: true, inactiveState: { writesValue: true, writesGroup: false } },
+      });
+    }
+    expect(runNative(true, false, source.replace("'c2'", "'missing'"))).toMatchObject({
+      ok: false, issue: { code: 'missing-id', line: 6, identifier: 'missing' },
+    });
+  });
+  it('requires complete and unambiguous same-code pairs and rejects local and mixed programs', () => {
+    for (const s of [
+      source.replace('RENAME $a', 'RENAME $b'),
+      source.replace('state=1', 'state=0'),
+      source.replace('"X" state=1, BUTTON', '"Y" state=1, BUTTON'),
+      source.replace('"X" state=1, BUTTON', '"X" state=1 OR button #"Y" state=1, BUTTON'),
+      source.replace('"X" +', '"Y" +'),
+      source.replace("'Y' state=1, BUTTON", "'Y' state=0, BUTTON"),
+      source.replace('BUTTON COLOR #"c1"', 'BUTTON COLOR (100,0,0)'),
+      source.replace('RENAME $a', 'RENAME GROUP $a'),
+      source.replace('$b =', '$a ='),
+      program.slice(0, -1).join('\n'),
+      source + '\nSHOW $b',
+      source + '\n' + program[5],
+      source + '\nUNKNOWN',
+    ]) expect(compileCodeWindowTextProgram(s, 'native').ok, s).toBe(false);
+    expect(compileCodeWindowTextProgram(source, true).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(source).ok).toBe(false);
+  });
+});

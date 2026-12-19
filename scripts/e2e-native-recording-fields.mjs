@@ -130,6 +130,10 @@ export async function checkStateOpacity({ button }, until, active) {
     getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
     node.querySelector('[data-code-window-title]')?.textContent === (active ? 'One, active' : 'Other, state'),
   active), 'native palette by archived ID and corresponding title');
+  await until(() => button('h').evaluate((node, active) =>
+    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)') &&
+    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'From Away input Lineout!' : ''),
+  active), 'native paired name and palette, no sticky color');
   const label = button('g');
   const expected = active ? '1' : '0.4';
   await until(async () =>
@@ -158,6 +162,8 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await page.keyboard.press('v');
   if (pointer) await page.keyboard.press('g');
   else await button('g').click();
+  if (pointer) await button('h').click();
+  else await page.keyboard.press('h');
 }
 
 // Use package time in both modes. A source video's currentTime restarts at
@@ -183,7 +189,7 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 3);
+    assert.equal(await waiting.locator('li').count(), 4);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
@@ -191,6 +197,8 @@ export async function verifyReactiveInterval({
     await focusShortcutWindow(desktop, reactive.page, until);
     await reactive.button('C').click();
     await reactive.page.keyboard.press('Shift+C');
+    await reactive.button('h').click();
+    await reactive.page.keyboard.press('h');
     // STATE = 0 is true, but there is no live target. Do not relabel a prior clip.
     await reactive.page.keyboard.press('b');
     await reactive.button('d').click();
@@ -287,6 +295,7 @@ export async function verifyReactiveInterval({
     { group: 'FROM', name: 'Loose head' },
     { group: 'Phase', name: 'One, active' },
     { group: 'Play', name: 'Pass' },
+    { group: 'Result', name: 'From Away input Lineout!' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

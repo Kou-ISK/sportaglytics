@@ -25,7 +25,8 @@ type Statement = {
   | { kind: 'assign'; name: string }
   | { kind: 'opacity'; yes: number; no: number }
   | { kind: 'color'; yes: ColorOperand; no?: ColorOperand }
-  | { kind: 'rename' | 'renameGroup' | 'show' }
+  | { kind: 'rename'; pairedColor?: { id: string; line: number } }
+  | { kind: 'renameGroup' | 'show' }
 );
 
 export type ScriptResult<T> =
@@ -162,6 +163,34 @@ const colorOperand = (source: string): { fill: ColorOperand; rest: string } | un
   return { fill: { literal: 'rgb(' + rgb.join(', ') + ')' }, rest: source.slice(match[0].length) };
 };
 
+// A series of single-arm writes is safe only as complete name/color pairs.
+// Bind each variable to the same unambiguous Code whose STATE guards it.
+// There is no retained state, fallback branch or inferred precedence.
+const validatePairs = (program: Statement[]): ScriptResult<readonly Statement[]> => {
+  const variables = new Map<string, string>();
+  const codes = new Set<string>();
+  for (const s of program) {
+    const [first, ref, last] = s.value;
+    if (s.kind === 'assign' && !s.when && !codes.size &&
+        s.value.length === 3 && first.kind === 'literal' &&
+        ref.kind === 'button-name' && last.kind === 'literal' &&
+        !variables.has(s.name)) {
+      variables.set(s.name, ref.id);
+      continue;
+    }
+    const code = s.when?.terms[0];
+    if (s.kind !== 'rename' || !s.pairedColor || !code?.recording ||
+        !/^[A-Za-z0-9]+$/.test(code.id) ||
+        s.when?.terms.length !== 1 || s.when.branch !== undefined ||
+        s.value.length !== 1 || first.kind !== 'variable' ||
+        variables.get(first.name) !== code.id || codes.has(code.id))
+      return failure(s.line, 'unsupported');
+    codes.add(code.id);
+  }
+  if (variables.size !== codes.size) return failure(1, 'unsupported');
+  return { ok: true, value: program };
+};
+
 export const compileCodeWindowTextProgram = (
   source: string,
   allowState: boolean | 'native' = false,
@@ -232,6 +261,16 @@ export const compileCodeWindowTextProgram = (
         continue;
       }
     }
+    if (allowState === 'native' && when && !when.operator) {
+      const previous = statements[statements.length - 1];
+      const color = colorOperand(body);
+      if (color && !color.rest && 'id' in color.fill &&
+          previous?.kind === 'rename' && !previous.pairedColor &&
+          previous.when?.terms[0]?.id === when.terms[0].id && when.terms[0].recording) {
+        previous.pairedColor = { id: color.fill.id, line };
+        continue;
+      }
+    }
     const lexed = tokenize(body, line);
     if (!lexed.ok) return lexed;
     if (!when && !lexed.value.length) continue;
@@ -260,6 +299,8 @@ export const compileCodeWindowTextProgram = (
       { ...no.value, when: { ...when, branch: false } },
     );
   }
+  if (statements.some(s => s.kind === 'rename' && s.pairedColor))
+    return validatePairs(statements);
   // The visual guard is not a text assignment. A mixed program must
   // still have its own recording condition and a destination for the label.
   if (statements.length > 1 && statements.some(s => s.kind === 'color' && !s.when))
@@ -316,6 +357,19 @@ export const evaluateCodeWindowTextProgram = (
       names.has(button.identifier) ? null : button.name,
     );
   }
+  // Both arms must be known at open, even when only one is displayed.
+  // No recursion or lookup by title, rendered style or local button ID.
+  const readColor = (operand: ColorOperand, line: number): ScriptResult<string> => {
+    if ('literal' in operand) return { ok: true, value: operand.literal };
+    const { id } = operand;
+    if (!names.has(id)) return failure(line, 'missing-id', id);
+    if (names.get(id) === null) return failure(line, 'ambiguous-id', id);
+    const fill = palette.get(id);
+    if (!isNativeRgba(fill) || fill.a !== 1)
+      return failure(line, 'unsupported', id);
+    const rgb = [fill.r, fill.g, fill.b].map(value => Math.round(value * 255));
+    return { ok: true, value: 'rgb(' + rgb.join(', ') + ')' };
+  };
   const variables = new Map<string, string>();
   const effects: ScriptTextEffects = {};
   const initializedEmpty = new Set<string>();
@@ -344,22 +398,9 @@ export const evaluateCodeWindowTextProgram = (
     if (statement.kind === 'color') {
       if (!native || effects.color !== undefined || (statement.when && !statement.no))
         return failure(statement.line, 'unsupported');
-      // Both arms must be known at open, even when only one is displayed.
-      // No recursion or lookup by title, rendered style or local button ID.
-      const read = (operand: ColorOperand): ScriptResult<string> => {
-        if ('literal' in operand) return { ok: true, value: operand.literal };
-        const { id } = operand;
-        if (!names.has(id)) return failure(statement.line, 'missing-id', id);
-        if (names.get(id) === null) return failure(statement.line, 'ambiguous-id', id);
-        const fill = palette.get(id);
-        if (!isNativeRgba(fill) || fill.a !== 1)
-          return failure(statement.line, 'unsupported', id);
-        const rgb = [fill.r, fill.g, fill.b].map(value => Math.round(value * 255));
-        return { ok: true, value: 'rgb(' + rgb.join(', ') + ')' };
-      };
-      const yes = read(statement.yes);
+      const yes = readColor(statement.yes, statement.line);
       if (!yes.ok) return yes;
-      const no = statement.no ? read(statement.no) : yes;
+      const no = statement.no ? readColor(statement.no, statement.line) : yes;
       if (!no.ok) return no;
       effects.color = enabled ? yes.value : no.value;
       continue;
@@ -396,6 +437,12 @@ export const evaluateCodeWindowTextProgram = (
     }
     if (statement.when?.branch !== undefined && !value.trim())
       return failure(statement.line, 'unsupported');
+    if (statement.kind === 'rename' && statement.pairedColor) {
+      if (!native || !value.trim()) return failure(statement.line, 'unsupported');
+      const color = readColor(statement.pairedColor, statement.pairedColor.line);
+      if (!color.ok) return color;
+      if (enabled) effects.color = color.value;
+    }
     if (!enabled) continue;
     const destination =
       statement.kind === 'assign' ? '$' + statement.name : statement.kind;

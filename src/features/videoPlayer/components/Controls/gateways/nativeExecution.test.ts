@@ -353,7 +353,8 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
         expect(waiting).toEqual([]);
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(3);
+        expect(waiting).toHaveLength(4);
+        expect(waiting.map(item => item.id)).toContain(find('h').id);
         expect(waiting).toContainEqual({ id: label, message: label + '（Shift+C）' });
         expect(labels).toEqual([]);
         expect(buttons.find(b => b.id === label)).toMatchObject({ type: 'native', name: '' });
@@ -546,4 +547,66 @@ it('blocks both branches and the shortcut if even the unused palette is unsafe',
   check((b, l) => { l.nativeDraft!.links[0].to = b.nativeOrigin!.ref; });
   check((b, l) => { l.buttonLinks = [{ id: 'x', fromButtonId: b.id, toButtonId: 'other', type: 'activate' }]; });
   check((_, l) => { l.nativeDraft!.omittedButtonFields.push('m_backgroundCGImage'); });
+});
+
+it('projects paired names and fills on one live Code ID only, through archived and reopened shortcuts', () => {
+  const source = documentFor('state-text');
+  const saved = JSON.stringify(createCodeWindowFilePayload(source));
+  const copy: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(copy)) throw Error('Invalid saved state fixture');
+  for (const layout of [source, copy.layout]) {
+    const interval = layout.buttons.find(b => b.scriptIdentifier === 'interval')!;
+    const visitor = layout.buttons.find(b => b.scriptIdentifier === 'visitor')!;
+    const target = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'h')!;
+    const read = (active: string[], enabled: boolean) => {
+      const state = resolveScriptedLayout(layout, true, active);
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      const bound = [...keys.groups.values()].flat().filter(b => b.id === target.id);
+      expect(bound).toHaveLength(enabled ? 1 : 0);
+      expect(state.unavailable.has(target.id)).toBe(!enabled);
+      return { bound, script: state.statuses.get(target.id), waiting: state.waiting.has(target.id) };
+    };
+    expect(read([], false).waiting).toBe(true);
+    expect(read([interval.id], true)).toMatchObject({
+      bound: [{ type: 'label', name: 'Result', labelValue: 'From Away input Lineout!' }],
+      script: { status: 'resolved', effects: { color: 'rgb(0, 204, 102)' } },
+    });
+    expect(read([interval.id, visitor.id], false)).toMatchObject({
+      script: { status: 'blocked' }, waiting: false,
+    });
+    expect(read([visitor.id], true)).toMatchObject({
+      bound: [{ type: 'label', name: 'Result', labelValue: 'From Away input!' }],
+      script: { status: 'resolved', effects: { color: 'rgb(102, 51, 0)' } },
+    });
+    expect(read([], false).waiting).toBe(true);
+    expect(JSON.stringify(createCodeWindowFilePayload(layout))).toBe(saved);
+  }
+});
+
+it('rejects a paired label when the unused Code or palette is unsafe, without blocking other controls', () => {
+  const source = documentFor('state-text');
+  const check = (edit: (layout: typeof source, anchor: typeof source.buttons[number]) => void) => {
+    const layout = structuredClone(source);
+    const interval = layout.buttons.find(b => b.scriptIdentifier === 'interval')!;
+    const visitor = layout.buttons.find(b => b.scriptIdentifier === 'visitor')!;
+    const target = layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'h')!;
+    edit(layout, visitor);
+    const state = resolveScriptedLayout(layout, true, [interval.id]);
+    expect(state.statuses.get(target.id)?.status).toBe('blocked');
+    expect(state.unavailable.has(target.id)).toBe(true);
+    expect(state.waiting.has(target.id)).toBe(false);
+    expect(state.unavailable.has(interval.id)).toBe(false);
+  };
+  check((layout, anchor) => { layout.nativeDraft!.links[0].from = anchor.nativeOrigin!.ref; });
+  check((layout, anchor) => {
+    layout.buttonLinks = [{ id: 'l', type: 'activate', fromButtonId: anchor.id, toButtonId: 'other' }];
+  });
+  check((_, anchor) => { anchor.scriptSource = 'SHOW "other"'; });
+  check((_, anchor) => { anchor.nativeOrigin!.role = 'unsupported'; anchor.nativeOrigin!.kind = 99; });
+  check((_, anchor) => { anchor.type = 'action'; });
+  check((_, anchor) => { anchor.nativeOrigin!.kind = 99; });
+  check(layout => { layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'h')!.nativeOrigin!.kind = 99; });
+  check((_, anchor) => { delete anchor.scriptIdentifier; });
+  check(layout => { layout.buttons.find(b => b.scriptIdentifier === 'color12')!.scriptIdentifier = 'visitor'; });
+  check(layout => { layout.buttons.find(b => b.scriptIdentifier === 'color12')!.scriptSource = 'SHOW "x"'; });
 });
