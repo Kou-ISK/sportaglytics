@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -18,17 +18,19 @@ import { createPortal } from 'react-dom';
 import {
   BATCH_RENAME_MAX_BYTES,
   parseBatchRenameCsv,
-  planBatchRename,
   type BatchRenameTable,
 } from '../../../shared/codeWindowScript/batchRename';
+import { previewBatchRename } from './previewBatchRename';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
 export function CodeWindowBatchRename({
   layout,
+  recording,
   onApply,
 }: {
   layout: CodeWindowLayout;
+  recording?: boolean;
   onApply: (layout: CodeWindowLayout) => boolean;
 }): React.ReactElement | null {
   const [open, setOpen] = useState(false);
@@ -44,8 +46,12 @@ export function CodeWindowBatchRename({
       readId.current++;
     };
   }, []);
-  const plan = table ? planBatchRename(table, preset, layout.buttons) : null;
-  const changes = plan?.ok ? plan.value : [];
+  const plan = useMemo(
+    () => (table ? previewBatchRename(layout, table, preset) : null),
+    [layout, table, preset],
+  );
+  const busy = Boolean(recording && layout.nativeDraft);
+  const changes = plan?.ok ? plan.changes : [];
   function close() {
     readId.current++;
     setOpen(false);
@@ -78,18 +84,8 @@ export function CodeWindowBatchRename({
     }
   }
   function apply() {
-    if (!changes.length) return;
-    const names = new Map(changes.map((change) => [change.id, change.after]));
-    if (
-      onApply({
-        ...layout,
-        buttons: layout.buttons.map((button) => {
-          const name = names.get(button.id);
-          return name === undefined ? button : { ...button, name };
-        }),
-      })
-    )
-      close();
+    if (busy || !plan?.ok || !plan.changes.length) return;
+    if (onApply(plan.next)) close();
     else
       setReadError(
         '変更を適用できませんでした。編集モードでやり直してください。',
@@ -124,6 +120,12 @@ export function CodeWindowBatchRename({
             1列目はボタンID、2列目以降は名前のセットです。1行目にセット名を指定します。
             空欄は変更しません。記録済みの行は変わりません。
           </Typography>
+          {layout.nativeDraft && (
+            <Alert severity="info">
+              変更は作業文書に保存します。純正原本、スクリプト、キー割当、ラベルのグループ設定は書き換えません。各ボタンの
+              ID は Inspector の「スクリプト」で確認できます。
+            </Alert>
+          )}
           <Button
             component="label"
             variant="outlined"
@@ -143,6 +145,11 @@ export function CodeWindowBatchRename({
               }}
             />
           </Button>
+          {busy && (
+            <Alert severity="warning">
+              コードの記録を終了してから変更してください。
+            </Alert>
+          )}
           {readError && <Alert severity="error">{readError}</Alert>}
           {table && (
             <TextField
@@ -181,6 +188,35 @@ export function CodeWindowBatchRename({
                   </li>
                 ))}
               </Box>
+              {plan.recordings.length > 0 && (
+                <Box component="section" aria-label="記録名の変更">
+                  <Typography variant="subtitle2" sx={{ mt: 1 }}>
+                    記録開始前のコード・ラベル
+                  </Typography>
+                  <Typography variant="caption">
+                    ID
+                    を参照する式の結果を含みます。記録中の条件で名前が変わる場合があります。
+                  </Typography>
+                  <Box
+                    component="ul"
+                    sx={{
+                      m: 0,
+                      pl: 2,
+                      maxHeight: 185,
+                      overflow: 'auto',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {plan.recordings.map(({ id, before, after }) => (
+                      <li key={id}>
+                        <Typography variant="body2">
+                          {before} → {after}
+                        </Typography>
+                      </li>
+                    ))}
+                  </Box>
+                </Box>
+              )}
             </Box>
           )}
         </DialogContent>
@@ -188,7 +224,7 @@ export function CodeWindowBatchRename({
           <Button onClick={close}>キャンセル</Button>
           <Button
             onClick={apply}
-            disabled={!changes.length}
+            disabled={busy || !changes.length}
             variant="contained"
           >
             名前を変更

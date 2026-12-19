@@ -640,6 +640,24 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 2. ドラッグ&ドロップで位置調整
 3. 右パネルでプロパティ（色/サイズ/ホットキー）を設定
 
+### ID で複数のボタン名を試合ごとに切り替える
+
+[Hudl の Batch Rename](https://support.hudl.com/s/article/batch-rename-sportscode) はボタン ID と名前のセットを使います。作業文書の変更と記録名のプレビューは Sportaglytics の操作です。
+
+1. 純正 .CWcode2SC または .stcw を開き、編集モードで各ボタンの Inspector → スクリプトにある ID を確認します。表示名や内部番号では照合しません。
+2. 以下のように UTF-8 CSV の1列目に ID、2列目以降に名前、先頭行にセット名を入れます。空欄は元の名前のままです。
+3. 「ボタン名を一括変更」から CSV とセットを選びます。純正の固定名を持つコードとラベルが対象です。ラベルの変更は値に適用し、元のグループを保持します。未解明のリンクの端点や式が名前を決めるボタンは直接指定できません。
+4. 保存する名前と、記録開始前に式から決まるコード名・ラベルを確認します。設定した ID を参照する式は新しい名前を使います。名前を直接参照する STATE が別のボタンを指すおそれがある場合、ID 不明や重複、記録の可否が変わる場合は一部だけ適用せずに止めます。
+5. 「名前を変更」でまとめて適用し、必要なら一度の Undo で取り消します。「保存」で作業文書に保存すると、同じ場所の同じ純正原本から再開できます。原本、式、録画済みの行、以前のラベルは変わりません。別端末に持ち出すときは「別名保存」を使います。
+
+```csv
+,Match 1,Match 2
+visitor,North,South
+phase,Set Piece,Outcome
+```
+
+CSV の読み込みは都度選択します。固定フォルダやキャッシュの再現、純正形式への書き戻しは対象外です。
+
 ### キーを編集して記録前に確認する
 
 [Hudl の割当手順](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US)に沿い、編集モードでボタンをダブルクリックし、Inspector の「基本」でホットキー欄を選びます。修飾キーは他のキーと組み合わせます。複数選択時も割当は開いたボタンだけが対象です。割当済みの欄で Delete を2回押すと解除します。Backspace でも操作できます。同じキーの長押しでは解除されません。Delete 自体を使う場合は1回押して「Delete を割り当てる」を選びます。Esc、欄を離れる操作、タブ移動で入力待ちを取り消せます。
@@ -699,7 +717,6 @@ Sportaglytics では編集画面の「記録前に確認するキー割当」か
 
 - **Code Notes on Activation/Deactivation** の自動入力要求は未対応。記録中に手動で入力する [Live Notes](#記録中のメモ) に対応。
 - **全画面コードモード**: 動画を全画面表示したままコードウィンドウを重ねて操作する。Sportscode 公式機能比較では Full Screen Code Mode として示されている。
-- **Batch Rename**: [Hudl公式のCSVレイアウト](https://support.hudl.com/s/article/batch-rename-sportscode?language=en_US)と同様に、1列目をボタンID、2列目以降を名前のセット、1行目をセット名とします。SporTagLyticsでは編集ツールバーの「ボタン名を一括変更」からUTF-8のCSVを選び、セットを切り替えて確認してから1操作で適用・取り消しできます。空欄は変更せず、該当するIDがない／重複／取り込み原本の場合はセット全体を適用しません。固定フォルダやキャッシュは使いません。スクリプトとID、過去のタイムライン記録は書き換えません。Hudl実機の動作比較は未実施です。 取り込みボタンから作ったローカルコピーには元のボタンIDが自動では付かないため、CSVで指定するIDを先に設定してください。
 - **Alternate Names**: ボタン表示名と記録名、または相手チーム別の別名セットを切り替える。Sportscode 公式機能比較では Alternate Names が Coding 機能として示されている。
 - **リンク機能の拡張**: 既存の exclusive / activate / deactivate に加え、ラベルとコードのリンク条件、リンクの inspector、リンク一覧管理を追加候補にする。Sportscode 公式機能比較では Exclusive Link がラベルとコードの紐づけにも触れている。
 - **ボタンレイヤー操作**: 重なったボタンの前面/背面移動、1段階ずつのレイヤー上下移動を追加候補にする。公開されている旧 SportsCode マニュアル系資料では Button Layers 操作が説明されている。

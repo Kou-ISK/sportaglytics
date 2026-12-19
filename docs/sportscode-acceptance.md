@@ -45,6 +45,15 @@
 | 連動・スクリプトを実行 | `PASS manual STATE Code` と `PASS native COUNT AND`。Mac で追いかけ、Capture、再開後に 1、2、3 件。[#603 Mac](https://github.com/Kou-ISK/sportaglytics/actions/runs/50532484547/job/155921905153) の `e2e-report-authoring.mjs` は式を編集して該当映像を確認 | STATE・組み込み集計とリンクの発火は別判定。世代と方向を裏付けられない純正数値リンク、未知条件は実行しない。下表の型別の根拠が必要 |
 | 保存して再開 | 原本不変、別名保存した .stcw の再利用、試合の再読込を独立に確認。Mac の `PASS cold Capture notes` は ID・メモ・ラベル・区間を照合。[#603 Windows](https://github.com/Kou-ISK/sportaglytics/actions/runs/50532484588/job/155921905318) でも式の再開を検査 | 端末内の作業状態は原本パスと内容に依存。移動・原本更新・別端末への自動引継ぎを保証しない。持ち運びには別名保存を使う |
 
+### 純正の ID から試合別の名前を反映する
+
+[公式 Batch Rename](https://support.hudl.com/s/article/batch-rename-sportscode) と [機能比較](https://www.hudl.com/products/sportscode/tiers) を操作の根拠にする。認識するのはファイル内の識別子と型で、表示名、チーム名、キー値で対象を選ばない。
+
+| 操作 | 受入試験 | 未確認・対象外 |
+| --- | --- | --- |
+| 開く・編集 | 合成 `batch-names.synthetic.b64` を .CWcode2SC として直接開く。リンク対象を含むセットの適用拒否、別セットのコード名・ラベル値変更、派生する記録名とグループの確認、Undo を検査 | 現行純正アプリで作った同一標本との比較。リンクの分類は行わない |
+| 記録・再開 | `e2e-sportscode-window-editable.mjs --expanded-keys --state-text` で録画済み映像へクリックと割当キーから記録。原本を再選択し、プロセス再起動後も作業文書、場面 ID、行名、区間、ラベル、原本のバイトを照合 | この改名操作と Capture 中の再利用の組合せ、実キーボード、物理 IME は別試験 |
+
 ### 保存値から操作結果への照合
 
 対象は Apple keyed archive を読める .CWcode2SC と、その読取情報を保持する .stcw。内部の snapshot v1 と nativeDraft の v1 は Hudl 製品版を示さない。既存 .stcw は形式版1〜5を識別し、純正由来の情報は別途検証する。作成版・最終保存版の不明な公開4標本の構造とハッシュは下表に記録した。12.3.0 の保存境界を全世代での読取保証に使わない。

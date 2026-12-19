@@ -37,6 +37,7 @@ import { ShortcutIssueList } from './ShortcutIssueList';
 
 interface CodingPanelWindowEditPaneProps {
   workspaceKeys?: HotkeyConfig[];
+  recording?: boolean;
   layout: CodeWindowLayout | null;
   onLayoutChange: (layout: CodeWindowLayout) => void;
 }
@@ -44,6 +45,7 @@ interface CodingPanelWindowEditPaneProps {
 export const CodingPanelWindowEditPane = ({
   layout,
   workspaceKeys,
+  recording,
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const issues = useMemo(
@@ -233,6 +235,7 @@ export const CodingPanelWindowEditPane = ({
     <>
       {layout && (
         <CodeWindowBatchRename
+          recording={recording}
           layout={layout}
           onApply={(next) => {
             if (!historyCommit.current) return false;

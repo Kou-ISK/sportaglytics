@@ -205,6 +205,8 @@ TimelineDocument
 
 ## Code Window / Coding runtime
 
+一括改名は `planBatchRename` で CSV の ID を解決し、`previewBatchRename` が純正由来の作業文書について保存前後の `resolveRecordingLayout` を照合します。元の保存名と実行時の記録名を区別し、履歴には選択した固定名だけをまとめて渡します。未解明なリンクやスクリプトの実行条件は変えません。
+
 編集時の `editShortcutIssues` は記録開始前のドラフトを `resolveRecordingLayout` に渡し、記録時と同じ `resolveCodeWindowKeys` と `nativeShortcutNotices` で使用できない割当を示します。キーのリスナーは追加しません。Inspector はフォーカスされた欄でのみキーを受け取り、対象 ID の割当、コピー元のキー情報、解除時の表示変更を一緒に履歴に残します。既存の純正キー情報には書き込みません。
 
 `.stcw` は独立ドキュメントとして扱います。コード／ラベル／編集モードは対象Code Window内で切り替え、アプリ全体のmodeにはしません。

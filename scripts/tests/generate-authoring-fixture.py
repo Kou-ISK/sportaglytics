@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -149,6 +149,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
         away_code.update(m_codeButtonType=0, m_hotkey=assigned_key("c", 0), m_showHotkey=False)
         away_label.update(m_hotkey=assigned_key("C", 1 << 17), m_showHotkey=True)
+        if batch_names:
+            # Two fixed ID anchors and a linked negative control. Both
+            # derived buttons inherit the visitor name, one also the group.
+            away.update(m_hasCustomLeadTime=False, m_hasLagTime=False, m_showTitle=True)
+            label.pop("m_scriptData")
+            label.update(m_primaryName=add("Set Piece"), m_identifier=add("phase"))
+            away_label["m_scriptData"] = add({**code, "script_code": add(
+                '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP #"phase"'
+            )})
         if scripted_fields:
             away_code["m_primaryName"] = add("")
             away_label["m_secondaryName"] = add("")
@@ -504,3 +513,4 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
+(FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")

@@ -1,3 +1,4 @@
+import { verifyColdBatchNames } from './e2e-native-batch-names.mjs';
 import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
@@ -607,6 +608,7 @@ try {
     await desktop.close();
     desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [match]));
     await verifyColdUnassignedClicks(desktop, clicks, until, readTimeline);
+    if (clicks.batch) await verifyColdBatchNames(desktop, clicks.batch, readTimeline);
   }
   assert.deepEqual(await fs.readFile(originalPath), original);
   console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');

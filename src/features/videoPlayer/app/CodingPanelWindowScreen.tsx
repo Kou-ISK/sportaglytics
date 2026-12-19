@@ -239,6 +239,9 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
     );
   }
 
+  // Sibling subtrees must not share a React key. A document change drops
+  // pending edits and diagnostics, even when the files share layout IDs.
+  const documentKey = payload.codeWindowDocumentId ?? payload.codeWindowFilePath ?? '';
   const teamContext: TeamContext = {
     team1Name: payload.teamNames[0] || '',
     team2Name: payload.teamNames[1] || '',
@@ -312,7 +315,7 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           </span>
         </Box>
       )}
-      <NativeLinkEvidenceView key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} rows={edges} />
+      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} />
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
         <details data-code-diagnostic key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
@@ -327,9 +330,11 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         </details>
       )}
       {windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane key={payload.codeWindowDocumentId ?? payload.codeWindowFilePath} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
+          key={'edit-' + documentKey}
+          recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}
           onLayoutChange={handleDraftLayoutChange}
