@@ -1,4 +1,5 @@
 import {
+  boundedLocalForwardTarget,
   clearLocalDriftSeek,
   noteLocalDriftSeek,
 } from '../../../../../../shared/media/localDriftSeek';
@@ -141,7 +142,8 @@ export const useMediaTimeSync = (
       readRunningTime &&
       Math.abs(position - targetTime) > tolerance
     ) {
-      const sample = readRunningTime(playerId, player.currentSrc?.() ?? '');
+      const source = player.currentSrc?.() ?? '';
+      const sample = readRunningTime(playerId, source);
       if (sample) {
         if (Math.abs(position - sample.projected) <= tolerance) return;
         // During a delayed frame the decoder may be between two package
@@ -149,6 +151,16 @@ export const useMediaTimeSync = (
         if ((sample.committed - position) * (sample.projected - position) < 0) return;
         // Only a position already reached by the package clock can drive a seek.
         targetTime = sample.committed;
+        if (
+          sample.decodedLocalSecondary && state.rate === 1 &&
+          video instanceof HTMLVideoElement && video.currentSrc === source
+        ) {
+          const bounded = boundedLocalForwardTarget(
+            video, position, sample.committed, sample.projected, tolerance,
+          );
+          if (bounded !== targetTime && canFinishPendingLocalSeek(player))
+            targetTime = bounded;
+        }
       }
     }
     if (Math.abs(position - targetTime) <= tolerance) {

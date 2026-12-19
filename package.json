@@ -1,6 +1,6 @@
 {
   "name": "sportaglytics",
-  "version": "0.44.1",
+  "version": "0.45.0",
   "description": "Sports video tagging and analytics application",
   "private": true,
   "packageManager": "pnpm@9.1.0",

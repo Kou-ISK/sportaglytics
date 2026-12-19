@@ -211,6 +211,9 @@ export const usePackagePlaybackClock = ({
       ? {
           committed: active.sourceTime,
           projected: projected + active.sourceTimeOffset,
+          ...(index > 0 && frame.rate === 1 && primaryTime !== undefined
+            ? { decodedLocalSecondary: true as const }
+            : {}),
         }
       : undefined;
   }, []);

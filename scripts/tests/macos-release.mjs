@@ -1,3 +1,4 @@
+import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
 import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -845,6 +846,65 @@ test('Find handoff identifies a trusted click independently of the delayed recei
   }
 });
 
+test('Scrum waits for the same open listbox and paper across frames, without awaiting stale animations', async () => {
+  function fixture(change = () => {}) {
+    let frame = 0;
+    const element = () => ({
+      isConnected: true,
+      getBoundingClientRect: () => ({ x: 1, y: 1, width: 200, height: 40 }),
+      getAnimations: () => [],
+    });
+    const owner = {
+      isConnected: true,
+      getAttribute: key => ({ 'aria-controls': 'menu', 'aria-labelledby': 'field' })[key],
+    };
+    const paper = element();
+    const list = {
+      ...element(),
+      id: 'menu',
+      parentElement: paper,
+      closest: () => null,
+      getAttribute: key => ({ role: 'listbox', 'aria-labelledby': 'field' })[key],
+      ownerDocument: {
+        getElementById: () => list,
+        querySelectorAll: () => [owner],
+        defaultView: {
+          getComputedStyle: () => ({ visibility: 'visible', opacity: '1', pointerEvents: 'auto' }),
+          requestAnimationFrame: callback => {
+            if (++frame === 2) change(list, paper, owner);
+            callback(frame);
+          },
+        },
+      },
+    };
+    return list;
+  }
+  const cancelled = { playState: 'idle', get finished() { throw Error('stale promise'); } };
+  const ready = fixture();
+  ready.parentElement.getAnimations = () => [cancelled];
+  assert.equal(await isStableScrumMenu([ready], 'field'), true);
+  assert.equal(await isStableScrumMenu([ready], 'other'), false);
+  assert.equal(await isStableScrumMenu([], 'field'), false);
+  assert.equal(await isStableScrumMenu([ready, fixture()], 'field'), false);
+  for (const change of [
+    list => { list.isConnected = false; },
+    (list, paper) => { paper.isConnected = false; },
+    (list, paper) => { list.parentElement = { ...paper }; },
+    list => { list.ownerDocument.getElementById = () => ({ ...list }); },
+    list => { list.ownerDocument.querySelectorAll = () => []; },
+    list => { list.closest = () => ({}); },
+    list => { list.getAnimations = () => [{ playState: 'paused' }]; },
+    (list, paper) => { paper.getAnimations = () => [{ pending: true, playState: 'finished' }]; },
+    (list, paper) => { paper.getAnimations = () => [cancelled, { playState: 'running' }]; },
+    (list, paper) => { paper.getBoundingClientRect = () => ({ x: 2, y: 1, width: 200, height: 40 }); },
+  ]) {
+    assert.equal(await isStableScrumMenu([fixture(change)], 'field'), false);
+  }
+  const failure = new Error('unexpected observation error');
+  const broken = fixture(list => { list.getAnimations = () => { throw failure; }; });
+  await assert.rejects(isStableScrumMenu([broken], 'field'), error => error === failure);
+});
+
 test('Scrum diagnostics accept only a registered helper stage and bounded helper frame', () => {
   const file = new URL('../e2e-scrum-rate-report.mjs', import.meta.url);
   for (const location of [file.href, fileURLToPath(file)]) {
@@ -1143,6 +1203,15 @@ test('synthetic audio pair reports the failed side without process diagnostics',
   const { fixtureH264Encoder } = await import('../e2e-platform.mjs');
   for (const [error, reason] of [
     [{ status: 9 }, 'exit-9'],
+    [{ status: 187 }, 'exit-187'],
+    [{ status: 187, stderr: '[h264_videotoolbox @ 0xa] Cannot prepare encoder: -1' }, 'exit-187-vt-prepare'],
+    [{ status: 187, stderr: '[h264_videotoolbox @ 0xa] Cannot encode frame: -1' }, 'exit-187-vt-frame'],
+    [{ status: 187, stderr: '[h264_videotoolbox @ 0xa] Error flushing frames: -1' }, 'exit-187-vt-flush'],
+    [{ status: 187, stderr: '[other @ 0xa] Cannot encode frame: -1' }, 'exit-187'],
+    [{ status: 187, stderr: '[h264_videotoolbox @ 0xa] Cannot encode frame: -1 private' }, 'exit-187'],
+    [{ status: 9, stderr: '[h264_videotoolbox @ 0xa] Cannot encode frame: -1' }, 'exit-9'],
+    [{ status: 187, stderr: '[h264_videotoolbox @ 0xa] private' }, 'exit-187'],
+    [{ status: 187, stderr: 'private: cannot create compression session: -12915' }, 'exit-187'],
     [{ code: 'ETIMEDOUT', signal: 'SIGTERM' }, 'timeout'],
     [{ signal: 'SIGKILL' }, 'signal-SIGKILL'],
     [{ signal: 'private' }, 'signal-other'],
@@ -1185,6 +1254,88 @@ test('only a hosted Mac pull request may reuse inputs without the installed app'
   assert.throws(() => requireUpgradeRunner({ ...pr, RUNNER_ENVIRONMENT: 'self-hosted' }, 'darwin'));
 });
 
+test('prepare the upgrade pair once, outside the later app profile, and pin both bytes', async (t) => {
+  const { prepareUpgradeAudio, requireAudioPin, pairPin, verifyUpgradePair } =
+    await import('../macos/audio-fixtures.mjs');
+  for (const event of ['workflow_dispatch', 'pull_request']) {
+    const root = await fresh(t);
+    const output = join(root, 'output');
+    const directory = join(root, 'upgrade-audio-pair');
+    await writeFile(output, '');
+    const env = { GITHUB_OUTPUT: output, RUNNER_TEMP: root, RUNNER_ENVIRONMENT: 'github-hosted',
+      GITHUB_EVENT_NAME: event, GITHUB_REF: event === 'pull_request' ? 'refs/pull/1/merge' : 'refs/heads/main' };
+    const generated = [];
+    const prepare = (extra = {}, platform = 'darwin', arch = 'arm64') =>
+      prepareUpgradeAudio({ ...env, ...extra }, platform, arch, () => {}, async args => {
+        generated.push(basename(args.at(-1)));
+        await writeFile(args.at(-1), basename(args.at(-1)));
+      });
+    for (const override of [
+      { GITHUB_OUTPUT: '' }, { RUNNER_TEMP: '' }, { UPGRADE_AUDIO_SHA256: 'old' },
+      { RUNNER_ENVIRONMENT: 'self-hosted' }, { GITHUB_EVENT_NAME: 'push' },
+      { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/topic' },
+      { E2E_APP_PATH: 'unexpected' },
+    ]) await assert.rejects(prepare(override));
+    await assert.rejects(prepare({}, 'linux'));
+    await assert.rejects(prepare({}, 'darwin', 'x64'));
+    assert.deepEqual(generated, []);
+    await prepare();
+    const pin = await pairPin(directory);
+    const record = await readFile(output, 'utf8');
+    assert.equal(record, 'sha256=' + pin + '\n');
+    assert.match(record, /^sha256=[a-f0-9]{64}:[a-f0-9]{64}\n$/);
+    await assert.rejects(prepare());
+    assert.deepEqual(generated, ['primary.mp4', 'secondary.mp4']);
+    assert.equal(await readFile(output, 'utf8'), record);
+    await mkdir(join(root, 'release-upgrade'));
+    await verifyUpgradePair(directory, pin);
+    for (const bad of [null, undefined, '', pin.toUpperCase(), pin.slice(1), pin + '\n', pin + '\nother=yes'])
+      assert.throws(() => requireAudioPin(bad), /Invalid upgrade audio hashes/);
+  }
+});
+
+test('failed initial VideoToolbox encode yields no hash or retry and no private stderr', async (t) => {
+  const { prepareUpgradeAudio } = await import('../macos/audio-fixtures.mjs');
+  const root = await fresh(t);
+  const output = join(root, 'output');
+  await writeFile(output, '');
+  const messages = [];
+  const env = { GITHUB_OUTPUT: output, RUNNER_TEMP: root, RUNNER_ENVIRONMENT: 'github-hosted',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' };
+  await assert.rejects(prepareUpgradeAudio(env, 'darwin', 'arm64', line => messages.push(line), () => {
+    throw Object.assign(Error('private path'), { status: 187, stderr: Buffer.from(
+      'private path\n[h264_videotoolbox @ 0x123abc] Cannot create compression session: -12915\nprivate text') });
+  }), /^Error: AUDIO primary encode exit-187-vt-session-create elapsed_ms=\d{1,6}$/);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /^AUDIO primary encode exit-187-vt-session-create elapsed_ms=\d{1,6}$/);
+  assert.equal(await readFile(output, 'utf8'), '');
+});
+
+test('verified media precedes the one upgrade pin and only the isolated delay step consumes it', async () => {
+  for (const file of ['release', 'macos-native-close']) {
+    const workflow = (await readFile(new URL('../../.github/workflows/' + file + '.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+    const steps = workflow.split(/^      - name: /m);
+    const media = steps.findIndex(step => step.includes('run: pnpm run media:build'));
+    const prep = steps.findIndex(step => step.includes('id: upgrade_audio\n'));
+    const app = steps.findIndex(step => step.startsWith(file === 'release' ? 'Run Electron E2E' : 'Build application and preload'));
+    assert.ok(media > 0 && prep === media + 1 && app > prep);
+    assert.equal(workflow.match(/--prepare-upgrade/g)?.length, 1);
+    assert.match(steps[prep], /run: node scripts\/macos\/audio-fixtures.mjs --prepare-upgrade 3>&1/);
+    assert.doesNotMatch(steps[prep], /continue-on-error|if:|GITHUB_ENV/);
+    const recipients = steps.filter(step => /UPGRADE_AUDIO_SHA256|steps\.upgrade_audio/.test(step));
+    assert.equal(recipients.length, 1);
+    const [consumer] = recipients;
+    assert.ok(steps.indexOf(consumer) > app);
+    assert.ok(consumer.includes('UPGRADE_AUDIO_SHA256: ${{ steps.upgrade_audio.outputs.sha256 }}'));
+    if (file === 'release') {
+      assert.match(consumer, /bash scripts\/macos\/isolated-upgrade.sh/);
+      assert.ok(steps.indexOf(consumer) > steps.findIndex(step => step.startsWith('Exercise the signed arm64 DMG')));
+    } else {
+      assert.equal(consumer.match(/--verified-upgrade-audio/g)?.length, 3);
+    }
+  }
+});
+
 test('upgrade copies must match both original hashes on every launch', async (t) => {
   const { audioFiles, copyUpgradePair, pairPin, verifyUpgradePair } =
     await import('../macos/audio-fixtures.mjs');
@@ -1203,7 +1354,7 @@ test('upgrade copies must match both original hashes on every launch', async (t)
     await verifyUpgradePair(source, pin);
   }
   const target = await fresh(t);
-  await assert.rejects(copyUpgradePair(target, source, ''));
+  await assert.rejects(copyUpgradePair(target, source, ''), /Invalid upgrade audio hashes/);
   await assert.rejects(copyUpgradePair(target, source, pin.split(':').reverse().join(':')));
   await writeFile(secondary, 'changed');
   await assert.rejects(copyUpgradePair(target, source, pin));
@@ -1235,8 +1386,11 @@ test('isolated audio verification exposes only fixed phases and preserves a real
     'check decoder-start node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-decoder-start',
     'check combined-delay node scripts/e2e-new-package-audio-sync.mjs --report-upgrade-audio-phases --delay-first-paint --delay-secondary-start',
   ]) assert.ok(upgrade.split(/\r?\n/).includes(line + ' --verified-upgrade-audio'));
-  assert.equal(upgrade.match(/node scripts\/macos\/audio-fixtures\.mjs --prepare-upgrade/g)?.length, 1);
-  assert.ok(upgrade.indexOf('export UPGRADE_AUDIO_SHA256') < upgrade.indexOf('check first-paint'));
+  assert.doesNotMatch(upgrade, /--prepare-upgrade|UPGRADE_AUDIO_SHA256=/);
+  assert.ok(upgrade.includes('${UPGRADE_AUDIO_SHA256:?}'));
+  const verify = upgrade.indexOf('check upgrade-audio-pair node');
+  assert.ok(verify > upgrade.indexOf('export E2E_APP_PATH=') && verify < upgrade.indexOf('check first-paint'));
+  assert.match(upgrade, /await verifyUpgradePair\(\)/);
   for (const flags of [[], ['--report-upgrade-audio-phases']]) {
     const result = spawnSync(process.execPath, [cli, ...flags], {
       cwd: root,
