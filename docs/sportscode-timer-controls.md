@@ -32,10 +32,10 @@ python3 scripts/inspect-sportscode-window.py baseline.CWcode2SC \
 
 ## 未解明の接続が記録に混入しないことを確認する
 
-`electron/src/testing/timer-controls.synthetic.json` は本リポジトリの試験用に Python 標準ライブラリだけで生成した5件の合成アーカイブです。外部の文書・映像は含みません。生成元は `scripts/tests/inspect-sportscode-window.py` の `runtime_timer_controls`、JSON の SHA-256 は `5562736c11e986ec51be290efe25c7a0abe5b57f445723a47c8598975689d445` です。T1・T2 は不明な種別の対照で、571 を Action Toggle の番号とはみなしません。
+`electron/src/testing/timer-controls.synthetic.json` は本リポジトリの試験用に Python 標準ライブラリだけで生成した6件の合成アーカイブです。外部の文書・映像は含みません。生成元は `scripts/tests/inspect-sportscode-window.py` の `runtime_timer_controls`、JSON の SHA-256 は `ef3cf158fd52d1260b1700f34e9c22cdb8fc72ad61310a763534532921a15ac8` です。T1・T2 は不明な種別の対照で、571 を Action Toggle の番号とはみなしません。
 
 1. `python3 scripts/tests/inspect-sportscode-window.py` で全件の保存構造を生成元と比較し、無接続との比較で4ボタンの値が同じことを確認します。
-2. `pnpm exec vitest run src/features/videoPlayer/components/Controls/hooks/nativeTimerControls.test.tsx` で同じバイト列を製品のデコーダーに渡します。全4ボタンを同名にし、無接続では C1・C2、T1→C2・T2→C2・C2→T2 では C1 だけが操作可能で、C1→C2 では全ボタンを止めたままにします。未対応ボタンのクリック・割当キー・遅れて届く操作命令で同名の記録が変わらないことを検査します。C1 はクリックで開始して割当キーで終了し、再生位置では4〜7秒、収録時計では44〜47秒になります。
+2. `pnpm exec vitest run src/features/videoPlayer/components/Controls/hooks/nativeTimerControls.test.tsx` で同じバイト列を製品のデコーダーに渡します。タイマー用の5件では全4ボタンを同名にし、無接続では C1・C2、T1→C2・T2→C2・C2→T2 では C1 だけが操作可能で、C1→C2 では全ボタンを止めたままにします。未対応ボタンのクリック・割当キー・遅れて届く操作命令で同名の記録が変わらないことを検査します。C1 はクリックで開始して割当キーで終了し、再生位置では4〜7秒、収録時計では44〜47秒になります。
 
 この検査は合成のウィンドウ間通信と時計を使い、保存要求の引数までを確認します。実録画、ディスクへの保存、OS での起動、純正アプリでのリンク効果は上記の別の試験で確認します。
 

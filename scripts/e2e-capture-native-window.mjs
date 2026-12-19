@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
-import { applyStateLabels, openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
+import { applyStateLabels, checkStateOpacity, openArchivedFields, verifyReactiveInterval } from './e2e-native-recording-fields.mjs';
 
 async function until(check, description) {
   const end = Date.now() + 15000;
@@ -143,6 +143,7 @@ export async function verifyCaptureNativeWindow({
       throw error;
     }
     const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
+    if (stateText) await checkStateOpacity(controls, until, false);
     const frozen = await position();
     const before = (await readTimeline()).instances;
     const sample = await capture();
@@ -167,6 +168,7 @@ export async function verifyCaptureNativeWindow({
     const realtime = saved.find((item) => !before.some((old) => old.id === item.id));
     assert.equal(realtime.actionName, clip.actionName);
     assert.deepEqual(realtime.labels, clip.labels);
+    if (stateText) await checkStateOpacity(controls, until, false);
     assert.ok(realtime.startTime + 1.25 >= start - 0.5 && realtime.startTime + 1.25 <= stop);
     assert.ok(Math.abs(realtime.endTime - realtime.startTime - 2.75) < 0.001);
     assert.deepEqual(saved.filter(item => item.id !== realtime.id), before);

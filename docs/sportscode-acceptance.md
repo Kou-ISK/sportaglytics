@@ -290,3 +290,5 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | [XML](https://support.hudl.com/s/article/import-or-export-a-sportscode-xml-sportscode) と [行の設定](https://support.hudl.com/s/article/rows-sportscode?language=en_US) | 書き出し済みの XML と連続映像1本のフォルダ形式 .scpkg で、宣言行があり場面一覧が空のときも行を保持して作業を開始。編集とコールド再開で ID・順序・色・場面数、原本不変を検査 | この直接オープンは Sportaglytics の補助機能。純正コンテナ全般の対応を意味しない。補正・未知項目の確認が必要な場合は従来の確認手順を使う |
 
 合成 `state-text.synthetic.b64` では、上記の3件に加え、片方だけ記録中のときに `Phase / One, active` が1件付くことを確認する。Code での録画済みと収録中の追いかけ、明示的な Capture、終了後の再開は同じ定義を使う。記録対象がない場合は偽側の表示が出ても直前の場面へ書き込まない。合成ファイルからの試験は現行 Hudl と同じ原本での比較を代替しない。
+
+追加の [STATE と不透明度](sportscode-timer-controls.md#state-と-button-opacity-の表示対照) の受入条件は、同じ `--state-text` で Pass の表示が記録前 40%、interval 記録中 100%、終了後 40% になること。画面の計算済みスタイルと表示名を確認し、録画済み・追いかけ・再開ではクリック、収録時計ではファイルの G 割当で、既存4件に加えて Play / Pass が1件だけ保存されることを検査する。原本・別名保存の定義と場面時刻の照合も継続する。この追加条件の実アプリ検証は別途実施する。

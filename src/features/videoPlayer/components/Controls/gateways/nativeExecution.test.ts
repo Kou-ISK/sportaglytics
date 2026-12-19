@@ -324,6 +324,13 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       const buttons = projection.layout!.buttons;
       const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), []);
       const labels = [...bindings.groups.values()].flat().filter(b => b.id === label);
+      const pass = find('g');
+      expect(projection.statuses.get(pass.id)).toEqual({
+        status: 'resolved',
+        effects: { opacity: ids.length ? 1 : 0.4 },
+      });
+      expect([...bindings.groups.values()].flat().find(b => b.id === pass.id))
+        .toMatchObject({ type: 'label', name: 'Play', labelValue: 'Pass' });
       const blocked = find('n');
       expect(find('j').scriptIdentifier).toBe('anchor');
       expect(projection.statuses.get(blocked.id)).toMatchObject({

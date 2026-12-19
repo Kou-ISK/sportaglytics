@@ -224,6 +224,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                'IF (BUTTON #"anchor" STATE = 0, RENAME "Not off", RENAME "Not on")'
                            )}), **{"m_frame.cg": rect(0, 156, 140, 32)})
             buttons["NS.objects"].append(add(blocked))
+            opacity = dict(away_label)
+            opacity.update(m_primaryName=add("Pass"), m_secondaryName=add("Play"),
+                           m_hotkey=assigned_key("g", 0, "g", 5),
+                           m_scriptData=add({**code, "script_code": add(
+                               "IF (button #'interval' state = 1, button opacity 100, button opacity 40)"
+                           )}), **{"m_frame.cg": rect(160, 156, 140, 32)})
+            buttons["NS.objects"].append(add(opacity))
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),
