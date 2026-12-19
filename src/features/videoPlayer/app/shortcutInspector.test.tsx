@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import React from 'react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../types/settings/coreTypes';
+import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
+import { editShortcutIssues } from './editShortcutIssues';
+
+afterEach(cleanup);
+const first: CodeWindowButton = {
+  id: 'a',
+  name: 'Same',
+  type: 'action',
+  x: 10,
+  y: 10,
+  width: 80,
+  height: 30,
+  hotkey: 'F5',
+};
+const second: CodeWindowButton = {
+  ...first,
+  id: 'b',
+  y: 70,
+  hotkey: undefined,
+  copiedRecordingKey: 'C',
+  showHotkey: true,
+};
+const layout: CodeWindowLayout = {
+  id: 'local',
+  name: 'local',
+  canvasWidth: 400,
+  canvasHeight: 300,
+  buttons: [first, second],
+};
+const workspace = [{ id: 'play-pause', label: 'Play', key: 'Space' }];
+function inspect() {
+  const change = vi.fn();
+  function Example(): React.ReactElement {
+    const [value, set] = React.useState(layout);
+    return (
+      <CodingPanelWindowEditPane
+        workspaceKeys={workspace}
+        layout={value}
+        onLayoutChange={(next) => {
+          change(next);
+          set(next);
+        }}
+      />
+    );
+  }
+  const { container } = render(<Example />);
+  const a = container.querySelector('[data-code-window-button="a"]')!;
+  const b = container.querySelector('[data-code-window-button="b"]')!;
+  fireEvent.mouseDown(a, { button: 0 });
+  fireEvent.mouseUp(document);
+  fireEvent.mouseDown(b, { button: 0, shiftKey: true });
+  fireEvent.mouseUp(document);
+  fireEvent.contextMenu(b);
+  const capture = screen.getByRole('button', { name: 'ホットキーを設定' });
+  return { capture, change };
+}
+
+it('edits one inspected binding, including inherited metadata, and can undo the whole change', () => {
+  const { capture, change } = inspect();
+  expect(capture.textContent).toBe('C');
+  fireEvent.click(capture);
+  fireEvent.keyDown(capture, { key: 'F5', code: 'F5' });
+  const [a, b] = change.mock.lastCall![0].buttons;
+  expect(a).toEqual(first);
+  expect(b).toEqual({ ...second, hotkey: 'F5', copiedRecordingKey: undefined });
+  expect(screen.getByRole('alert').textContent).toContain('重複');
+  fireEvent.click(capture);
+  fireEvent.keyDown(capture, { key: ' ', code: 'Space' });
+  expect(screen.getByRole('alert').textContent).toContain('Play');
+  fireEvent.click(capture);
+  fireEvent.keyDown(capture, {
+    key: 'F7',
+    code: 'F7',
+    altKey: true,
+    shiftKey: true,
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Alt+Shift+F7');
+  fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Space');
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(change.mock.lastCall![0]).toEqual(layout);
+});
+
+it.each(['Delete', 'Backspace'])(
+  'requires two separate %s presses and never removes another selected button',
+  (key) => {
+    const { capture, change } = inspect();
+    fireEvent.click(capture);
+    fireEvent.keyDown(capture, { key });
+    fireEvent.keyDown(capture, { key, repeat: true });
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.keyDown(capture, { key: 'Escape' });
+    expect(capture.textContent).toBe('C');
+    fireEvent.click(capture);
+    fireEvent.keyDown(capture, { key });
+    fireEvent.keyDown(capture, { key });
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.lastCall![0].buttons).toEqual([
+      first,
+      { ...second, copiedRecordingKey: undefined, showHotkey: false },
+    ]);
+    expect(capture.textContent).toBe('未設定');
+  },
+);
+
+it('leaves text input and IME alone and does not capture after switching tabs', () => {
+  const { capture, change } = inspect();
+  fireEvent.click(capture);
+  for (const key of ['Shift', 'Alt', 'Meta', 'Control', 'Process', 'Dead'])
+    fireEvent.keyDown(capture, { key });
+  fireEvent.keyDown(capture, { key: ' ', isComposing: true });
+  fireEvent.keyDown(capture, { key: 'Enter', keyCode: 229 });
+  fireEvent.blur(capture);
+  fireEvent.keyDown(
+    screen.getByRole('textbox', { name: 'ボタン名（自由入力）' }),
+    { key: 'u' },
+  );
+  fireEvent.click(capture);
+  fireEvent.click(screen.getByRole('tab', { name: /スクリプト/ }));
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'スクリプト' }), {
+    key: 'k',
+  });
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('warns about an inert script without taking a valid key out of circulation', () => {
+  const invalid = {
+    ...second,
+    hotkey: 'F5',
+    copiedRecordingKey: undefined,
+    scriptSource: 'UNKNOWN',
+  };
+  const issues = editShortcutIssues(
+    { ...layout, buttons: [first, invalid] },
+    workspace,
+  );
+  expect([...issues.keys()]).toEqual(['b']);
+  expect(issues.get('b')).not.toContain('重複');
+  expect(editShortcutIssues(layout, workspace).size).toBe(0);
+});
+
+it('preserves explicit assignment of deletion keys and modified keys', () => {
+  const { capture, change } = inspect();
+  fireEvent.click(capture);
+  fireEvent.keyDown(capture, { key: 'Delete' });
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Delete を割り当てる' }));
+  expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Delete');
+  fireEvent.click(capture);
+  fireEvent.keyDown(capture, { key: 'Backspace', shiftKey: true });
+  expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Shift+Backspace');
+});

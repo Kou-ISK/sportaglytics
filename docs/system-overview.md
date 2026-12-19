@@ -205,6 +205,8 @@ TimelineDocument
 
 ## Code Window / Coding runtime
 
+編集時の `editShortcutIssues` は記録開始前のドラフトを `resolveRecordingLayout` に渡し、記録時と同じ `resolveCodeWindowKeys` と `nativeShortcutNotices` で使用できない割当を示します。キーのリスナーは追加しません。Inspector はフォーカスされた欄でのみキーを受け取り、対象 ID の割当、コピー元のキー情報、解除時の表示変更を一緒に履歴に残します。既存の純正キー情報には書き込みません。
+
 `.stcw` は独立ドキュメントとして扱います。コード／ラベル／編集モードは対象Code Window内で切り替え、アプリ全体のmodeにはしません。
 
 Report の順序指定は reportSlice が式全体を読み、reportSlices がタイムラインを並べ替えずに開始時刻順の対象集合を作ります。選択要求では所属文書・参照元・同期番号・単一 ID を所有元で照合します。元場面の時刻を所有元で再取得し、選択とシークだけを行います。ラベル変更は既存のラベルモードに限定します。

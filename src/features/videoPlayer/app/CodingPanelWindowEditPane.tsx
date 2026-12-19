@@ -15,6 +15,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
+  HotkeyConfig,
 } from '../../../types/settings/coreTypes';
 import {
   ButtonPropertiesEditor,
@@ -31,15 +32,24 @@ import { CodeWindowBatchRename } from './CodeWindowBatchRename';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
+import { editShortcutIssues } from './editShortcutIssues';
+import { ShortcutIssueList } from './ShortcutIssueList';
+
 interface CodingPanelWindowEditPaneProps {
+  workspaceKeys?: HotkeyConfig[];
   layout: CodeWindowLayout | null;
   onLayoutChange: (layout: CodeWindowLayout) => void;
 }
 
 export const CodingPanelWindowEditPane = ({
   layout,
+  workspaceKeys,
   onLayoutChange,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
+  const issues = useMemo(
+    () => editShortcutIssues(layout, workspaceKeys),
+    [layout, workspaceKeys],
+  );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
   const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(
@@ -145,6 +155,18 @@ export const CodingPanelWindowEditPane = ({
     (updatedButton: CodeWindowButton): void => {
       if (!layout || !selectedButton) return;
 
+      // Binding ownership and its archived provenance must change atomically.
+      const bindingEdited =
+        selectedButton.hotkey !== updatedButton.hotkey ||
+        selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
+        selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
+      if (bindingEdited) {
+        const buttons = layout.buttons.map((button) =>
+          button.id === selectedButton.id ? updatedButton : button,
+        );
+        (historyCommit.current ?? onLayoutChange)({ ...layout, buttons });
+        return;
+      }
       // IDs and program text belong to the one inspected button.
       const scriptEdited =
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
@@ -218,6 +240,9 @@ export const CodingPanelWindowEditPane = ({
             return true;
           }}
         />
+      )}
+      {layout && (
+        <ShortcutIssueList buttons={layout.buttons} issues={issues} inspect={handleInspectButton} />
       )}
       {nativeButtons.length > 0 && (
         <Box sx={{ px: 1.5, pt: 1 }}>
@@ -306,7 +331,7 @@ export const CodingPanelWindowEditPane = ({
             </Typography>
             {editedButtonIds.length > 1 && (
               <Typography variant="caption" color="text.secondary">
-                {editedButtonIds.length} 個の選択ボタンへ適用
+                {editedButtonIds.length} 個の選択ボタンへ適用（キーとスクリプトは個別）
               </Typography>
             )}
           </Stack>
@@ -392,6 +417,7 @@ export const CodingPanelWindowEditPane = ({
           )}
           <ButtonPropertiesEditor
             button={selectedButton}
+            shortcutIssue={selectedButton ? issues.get(selectedButton.id) : undefined}
             onUpdate={handleSelectedButtonUpdate}
             onDelete={handleDeleteSelectedButtons}
             availableActions={availableActions}

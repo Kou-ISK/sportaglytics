@@ -1,9 +1,3 @@
-import { copiedShortcutLabel } from '../../../../../types/settings/archivedRecordingShortcut';
-import {
-  capturePortableShortcut,
-  getKeyboardPlatform,
-  formatShortcutLabel,
-} from '../../../../../utils/platformShortcut';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import type { ButtonPropertiesEditorProps } from '../ButtonPropertiesEditor.types';
@@ -16,57 +10,16 @@ export const useButtonPropertiesEditorController = ({
   availableActions,
   availableLabelGroups,
   scriptPreview,
+  shortcutIssue,
   canvasWidth = 800,
   canvasHeight = 600,
 }: ButtonPropertiesEditorProps): ButtonPropertiesEditorViewProps => {
   const [localColor, setLocalColor] = useState(button?.color || '');
   const [tabIndex, setTabIndex] = useState(0);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const [isCapturingHotkey, setIsCapturingHotkey] = useState(false);
-  const [capturedHotkey, setCapturedHotkey] = useState('');
-
-  const inheritedLabel = button ? copiedShortcutLabel(button) : '';
   useEffect(() => {
     setLocalColor(button?.color || '');
-    setCapturedHotkey(button?.hotkey || inheritedLabel);
-    setIsCapturingHotkey(false);
-  }, [button?.id, button?.color, button?.hotkey, inheritedLabel]);
-
-  useEffect(() => {
-    if (!isCapturingHotkey) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.isComposing || event.keyCode === 229 || event.repeat ||
-          event.getModifierState('AltGraph') || ['Dead', 'Process', 'Unidentified'].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
-        setIsCapturingHotkey(false);
-        setCapturedHotkey(button?.hotkey || inheritedLabel);
-        return;
-      }
-
-      if (['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) {
-        return;
-      }
-
-      const keyCombo = capturePortableShortcut(event, getKeyboardPlatform());
-      setCapturedHotkey(keyCombo);
-      setIsCapturingHotkey(false);
-
-      if (button) {
-        onUpdate({ ...button, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, hotkey: keyCombo });
-      }
-    };
-
-    globalThis.addEventListener('keydown', handleKeyDown);
-    return () => {
-      globalThis.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [button, inheritedLabel, isCapturingHotkey, onUpdate]);
+  }, [button?.id, button?.color]);
 
   const currentLabelGroup = useMemo(
     () =>
@@ -81,7 +34,13 @@ export const useButtonPropertiesEditorController = ({
       }
 
       if (field === 'hotkey') {
-        onUpdate({ ...button, hotkey: typeof value === 'string' ? value : undefined, copiedRecordingKey: undefined, copiedShortcutEvent: undefined, ...(!value ? {showHotkey:false} : {}) });
+        onUpdate({
+          ...button,
+          hotkey: typeof value === 'string' ? value : undefined,
+          copiedRecordingKey: undefined,
+          copiedShortcutEvent: undefined,
+          ...(!value ? { showHotkey: false } : {}),
+        });
         return;
       }
       onUpdate({ ...button, [field]: value });
@@ -157,18 +116,15 @@ export const useButtonPropertiesEditorController = ({
     availableActions,
     availableLabelGroups,
     scriptPreview,
+    shortcutIssue,
     canvasWidth,
     canvasHeight,
     localColor,
     tabIndex,
     currentLabelGroup,
     nameInputRef,
-    capturedHotkey: inheritedLabel && !button?.hotkey ? inheritedLabel : formatShortcutLabel(capturedHotkey, getKeyboardPlatform()),
-    isCapturingHotkey,
     onTabChange: setTabIndex,
     setLocalColor,
-    setIsCapturingHotkey,
-    setCapturedHotkey,
     onChange: handleChange,
     onInsertPlaceholder: handleInsertPlaceholder,
     onColorChange: handleColorChange,
