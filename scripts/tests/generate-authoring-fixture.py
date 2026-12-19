@@ -416,6 +416,35 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "m_secondaryName": add(""), "m_identifier": add(identifier),
                     "m_frame.cg": rect(x, 220, 190, 36),
                 }))
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 0, "m_primaryName": add("Carry"),
+                "m_identifier": add("carry_ref"), "m_frame.cg": rect(420, 220, 150, 36),
+            }))
+            # Read-only arithmetic. The arbitrary unsupported type has no
+            # execution privileges, including when the archive stores a key.
+            for idx, (title, script) in enumerate((
+                ("Share", "$red = LENGTH INSTANCES WHERE ROW = #'row_ref'\n"
+                 "$blue = LENGTH INSTANCES WHERE ROW = #'carry_ref'\n"
+                 "$total = $red + $blue\n$part = $red / $total\n"
+                 "$value = ROUND ($part * 100, 0)\nSHOW $value"),
+                ("Elapsed", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\nSHOW TIMER ($s,0)'),
+                ("Mean", '$duration = LENGTH INSTANCES WHERE ROW = "Checks"\n'
+                 '$n = COUNT INSTANCES WHERE ROW = "Checks"\n'
+                 '$mean = ROUND (($duration / $n), 1)\nSHOW TIMER2 ($mean,0)'),
+                ("Seconds", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
+                 'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Scrum"'),
+                ("Cross row", '$a = COUNT "Pass" WHERE ROW = "Scrum"\n'
+                 '$b = COUNT "Pass" WHERE ROW = "Carry"\n$t = $a + $b\nSHOW $t'),
+                ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
+                 'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
+            )):
+                metric = {"m_codeButtonType": 777, "m_primaryName": add(title),
+                          "m_identifier": add("metric" + str(idx)), "m_showTitle": True,
+                          "m_scriptData": add({**code, "script_code": add(script)}),
+                          "m_frame.cg": rect((idx % 3)*195, 314+(idx//3)*45, 175, 36)}
+                if idx == 0:
+                    metric.update(m_hotkey=assigned_key("n", 0, "n", 45), m_showHotkey=True)
+                buttons["NS.objects"].append(add(metric))
             for x, kind, key, pos, title, script in (
                 (0, 0, "y", 16, "Filtered",
                  '$m = COUNT #"tag_ref" AND "Other" WHERE ROW = #"row_ref" AND END TIME > 5 AND END TIME < 10\nSHOW $m'),

@@ -25,6 +25,7 @@ import { AngleSyncTransportView } from './AngleSyncTransportView';
 interface TimelineActionSectionProps {
   documentId?: string;
   labelNavigation?: LabelNavigation;
+  onLabelRowTab?: (direction: 1 | -1) => boolean;
   onLabelStep?: (step: LabelStep) => void;
   liveCapture?: CaptureTimelineState;
   onGoLive?: () => void;
@@ -94,7 +95,7 @@ interface TimelineActionSectionProps {
 }
 
 export const TimelineActionSection = ({
-  documentId, labelNavigation, onLabelStep,
+  documentId, labelNavigation, onLabelStep, onLabelRowTab,
   liveCapture,
   onGoLive,
   onShowCapture,
@@ -212,6 +213,7 @@ export const TimelineActionSection = ({
             documentId={documentId}
             labelNavigation={labelNavigation}
             onLabelStep={onLabelStep}
+            onLabelRowTab={onLabelRowTab}
             angleSync={angleSync}
             timeline={timeline}
             rows={timelineRows}

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
+import { ReportMetricCard } from './ReportMetricCard';
 import { InstanceCountReport } from './InstanceCountReport';
 import { sendTimelineWindowCommand } from './gateways/timelineWindowGateway';
 
@@ -9,30 +10,30 @@ vi.mock('./gateways/timelineWindowGateway', () => ({
   sendTimelineWindowCommand: vi.fn(),
 }));
 afterEach(cleanup);
+const source: TimelineWindowSyncPayload = {
+  documentId: 'match-1',
+  frontTimelineName: 'First',
+  syncVersion: 1,
+  selectionRequestId: null,
+  timeline: ['A', 'a', 'A'].map((actionName, i) => ({
+    id: String(i),
+    actionName,
+    startTime: i,
+    endTime: i + 1,
+    memo: '',
+  })),
+  rows: [],
+  maxSec: 12,
+  currentTime: 0,
+  isPlaying: false,
+  playbackRate: 1,
+  selectedIds: [],
+  teamNames: [],
+  videoSources: [],
+  hotkeys: [],
+  updatedAt: 0,
+};
 it('keeps Report actions bound to the counted instances and current document, even for reused IDs', () => {
-  const source: TimelineWindowSyncPayload = {
-    documentId: 'match-1',
-    frontTimelineName: 'First',
-    syncVersion: 1,
-    selectionRequestId: null,
-    timeline: ['A', 'a', 'A'].map((actionName, i) => ({
-      id: String(i),
-      actionName,
-      startTime: i,
-      endTime: i + 1,
-      memo: '',
-    })),
-    rows: [],
-    maxSec: 12,
-    currentTime: 0,
-    isPlaying: false,
-    playbackRate: 1,
-    selectedIds: [],
-    teamNames: [],
-    videoSources: [],
-    hotkeys: [],
-    updatedAt: 0,
-  };
   const result = { buttonId: 'b', name: 'Count', row: 'A', count: 2 };
   const { rerender } = render(
     <InstanceCountReport result={result} source={source} />,
@@ -74,4 +75,46 @@ it('keeps Report actions bound to the counted instances and current document, ev
   fireEvent.click(screen.getByText('場面を再生'));
   fireEvent.click(screen.getByText('プレイリストに追加'));
   expect(sendTimelineWindowCommand).toHaveBeenCalledTimes(2);
+});
+
+it('routes the two operands separately and never issues a command on refresh', () => {
+  vi.clearAllMocks();
+  const term = { buttonId: 'p', name: 'Share' };
+  const result = {
+    ...term,
+    value: 67,
+    display: '67%',
+    inputs: [
+      { ...term, row: 'A', count: 2, seconds: 2 },
+      { ...term, row: 'a', count: 1, seconds: 1 },
+    ],
+  };
+  const { rerender } = render(
+    <ReportMetricCard source={source} result={result} />,
+  );
+  fireEvent.click(screen.getByText('計算に使った場面'));
+  expect(sendTimelineWindowCommand).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByText('場面を再生')[0]);
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
+    type: 'report-evidence',
+    documentId: 'match-1',
+    source: 'First',
+    action: 'play',
+    ids: ['0', '2'],
+  });
+  rerender(
+    <ReportMetricCard
+      source={{ ...source, documentId: 'other' }}
+      result={result}
+    />,
+  );
+  expect(sendTimelineWindowCommand).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getAllByText('プレイリストに追加')[1]);
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
+    type: 'report-evidence',
+    documentId: 'other',
+    source: 'First',
+    action: 'playlist',
+    ids: ['1'],
+  });
 });

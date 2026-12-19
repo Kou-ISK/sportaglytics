@@ -17,6 +17,8 @@ import {
 } from './gateways/timelineWindowGateway';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
+import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
+import { ReportMetricCard } from './ReportMetricCard';
 import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
 
@@ -46,6 +48,10 @@ export function CodeWindowReportPane({
           team1Name: source.teamNames[0] ?? '',
           team2Name: source.teamNames[1] ?? '',
         }, true)
+      : [], [scripted, source, editable]);
+  const metrics = useMemo(() =>
+    source && editable && source.persistence?.kind !== 'load-error'
+      ? collectReportMetrics(scripted, source.timeline)
       : [], [scripted, source, editable]);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
@@ -144,7 +150,10 @@ export function CodeWindowReportPane({
           {counts.map(result => (
             <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
           ))}
-          {!cards.length && !counts.length && (
+          {metrics.map(result => (
+            <ReportMetricCard key={'metric:' + result.buttonId} result={result} source={source} />
+          ))}
+          {!cards.length && !counts.length && !metrics.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

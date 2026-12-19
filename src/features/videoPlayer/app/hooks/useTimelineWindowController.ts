@@ -15,6 +15,7 @@ const useTimelineWindowControllerState = () => {
   const {
     snapshot,
     select: onSelectionChange,
+    onLabelRowTab,
     previewTime,
   } = useTimelineWindowSnapshot();
 
@@ -107,6 +108,7 @@ const useTimelineWindowControllerState = () => {
     selectedTimelineIdList: snapshot.selectedIds,
     labelNavigation: snapshot.labelNavigation,
     onLabelStep: send,
+    onLabelRowTab: snapshot.labelNavigation ? onLabelRowTab : undefined,
     teamNames: snapshot.teamNames,
     videoList: snapshot.videoSources,
     audioSelections: snapshot.audioSelections,

@@ -1,0 +1,80 @@
+import type { TimelineData } from '../../../../../types/timeline/core';
+import {
+  evaluateMetric,
+  type MetricValue,
+} from '../../../../../shared/codeWindowScript/metricValue';
+import type { Measurement } from '../../../../../shared/codeWindowScript/reportMetric';
+import { matchesCount, type CountResult } from './instanceCounts';
+import type { resolveRecordingLayout } from './nativeRecordingEdges';
+
+type Input = CountResult & { seconds?: number };
+export type ReportMetricResult = MetricValue & {
+  buttonId: string;
+  name: string;
+  inputs: Input[];
+};
+
+/** Measurements only use the selected timeline snapshot. Each operand
+ * keeps its own evidence even where two sets of instances overlap. */
+export function collectReportMetrics(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+): ReportMetricResult[] {
+  if (!scripted.metrics?.size) return [];
+  const rows = new Map<string, TimelineData[]>();
+  for (const item of timeline) {
+    const group = rows.get(item.actionName);
+    if (group) group.push(item);
+    else rows.set(item.actionName, [item]);
+  }
+  const cache = new Map<string, { count: number; seconds: number }>();
+  const totals = ({
+    query,
+  }: Measurement): { count: number; seconds: number } => {
+    const key = JSON.stringify(query);
+    const previous = cache.get(key);
+    if (previous) return previous;
+    const items = query.exclude ? timeline : (rows.get(query.row) ?? []);
+    let count = 0;
+    let seconds = 0;
+    for (const item of items) {
+      if (!matchesCount(item, query)) continue;
+      count++;
+      const span = item.endTime - item.startTime;
+      seconds += span >= 0 ? span : NaN;
+    }
+    const result = { count, seconds };
+    cache.set(key, result);
+    return result;
+  };
+  const results: ReportMetricResult[] = [];
+  for (const button of scripted.layout?.buttons ?? []) {
+    const program = scripted.metrics.get(button.id);
+    if (!program) continue;
+    const name =
+      button.name.trim() || button.scriptIdentifier || '集計 ' + button.id;
+    const inputs: Input[] = [];
+    const seen = new Set<string>();
+    for (const op of program.operations) {
+      if (op.kind !== 'measure') continue;
+      const key = JSON.stringify(op.query);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const { count, seconds } = totals(op);
+      const { row, exclude, times, labels } = op.query;
+      inputs.push({
+        buttonId: button.id,
+        name,
+        count,
+        row,
+        exclude,
+        times,
+        labels,
+        seconds: Number.isFinite(seconds) ? seconds : undefined,
+      });
+    }
+    const result = evaluateMetric(program, (term) => totals(term)[term.unit]);
+    results.push({ buttonId: button.id, name, inputs, ...result });
+  }
+  return results;
+}

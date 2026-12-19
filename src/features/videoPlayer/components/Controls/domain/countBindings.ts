@@ -3,6 +3,10 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import {
+  parseReportMetric,
+  type ReportMetric,
+} from '../../../../../shared/codeWindowScript/reportMetric';
 import type { CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
   parseReportSelection,
@@ -60,13 +64,21 @@ export function reportSelections(
   layout: CodeWindowLayout,
   names: CountNames,
   blocked: (button: CodeWindowButton) => boolean,
-): ReadonlyMap<string, InstanceCount> {
+): {
+  selections: ReadonlyMap<string, InstanceCount>;
+  metrics: ReadonlyMap<string, ReportMetric>;
+} {
   const results = new Map<string, InstanceCount>();
-  if (!layout.nativeDraft) return results;
+  const metrics = new Map<string, ReportMetric>();
   for (const button of layout.buttons) {
-    if (button.type !== 'native' || !button.scriptSource || blocked(button))
-      continue;
+    if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
+    if (button.type === 'action' && !origin) {
+      const metric = parseReportMetric(button.scriptSource, names);
+      if (metric) metrics.set(button.id, metric);
+      continue;
+    }
+    if (button.type !== 'native' || !layout.nativeDraft) continue;
     if (
       !origin ||
       !isNativeButtonOrigin({
@@ -78,6 +90,10 @@ export function reportSelections(
       continue;
     const selection = parseReportSelection(button.scriptSource, names);
     if (selection) results.set(button.id, selection);
+    else {
+      const metric = parseReportMetric(button.scriptSource, names);
+      if (metric) metrics.set(button.id, metric);
+    }
   }
-  return results;
+  return { selections: results, metrics };
 }
