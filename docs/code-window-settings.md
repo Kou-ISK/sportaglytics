@@ -691,7 +691,7 @@ const handleDuplicateLayout = useCallback((layout: CodeWindowLayout) => {
 
 ## 今後の拡張案
 
-- **Live Notes / Code Notes**: コードボタンの開始時または終了時にメモ入力を促し、インスタンスへ紐づける。Sportscode 公式機能比較では Live Notes と Code Notes on Activation/Deactivation が Coding 機能として示されている。
+- **Code Notes on Activation/Deactivation** の自動入力要求は未対応。記録中に手動で入力する [Live Notes](#記録中のメモ) に対応。
 - **全画面コードモード**: 動画を全画面表示したままコードウィンドウを重ねて操作する。Sportscode 公式機能比較では Full Screen Code Mode として示されている。
 - **Batch Rename**: [Hudl公式のCSVレイアウト](https://support.hudl.com/s/article/batch-rename-sportscode?language=en_US)と同様に、1列目をボタンID、2列目以降を名前のセット、1行目をセット名とします。SporTagLyticsでは編集ツールバーの「ボタン名を一括変更」からUTF-8のCSVを選び、セットを切り替えて確認してから1操作で適用・取り消しできます。空欄は変更せず、該当するIDがない／重複／取り込み原本の場合はセット全体を適用しません。固定フォルダやキャッシュは使いません。スクリプトとID、過去のタイムライン記録は書き換えません。Hudl実機の動作比較は未実施です。 取り込みボタンから作ったローカルコピーには元のボタンIDが自動では付かないため、CSVで指定するIDを先に設定してください。
 - **Alternate Names**: ボタン表示名と記録名、または相手チーム別の別名セットを切り替える。Sportscode 公式機能比較では Alternate Names が Coding 機能として示されている。
@@ -847,3 +847,14 @@ SHOW TIMER ($b,0)
 4. 「式を適用」で現在のコードウィンドウに反映し、「別名保存」で .stcw に保存します。再オープン時は開いている試合で再計算します。結果や映像は式に埋め込みません。
 
 [Hudl のモード説明](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US) に沿い、Report はタイムラインを変更しません。試算、適用と映像確認の画面は Sportaglytics の補助機能です。純正形式への書き戻しや未知のリンクの実行は含みません。
+
+### 記録中のメモ
+
+[Live Instance Notes While Coding](https://support.hudl.com/s/article/live-notes-while-coding-sportscode) と [Hudl のショートカット一覧](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) を参照。
+
+1. 映像とコードウィンドウを開き、コードモードでコードを開始します。収録中は開始前に再生位置と Capture のどちらを基準にするか選びます。
+2. コードウィンドウの操作面で Control と = を押すか、ツールバーの「記録中のメモ」をクリックします。割当が競合する場合や、配列の都合で Control と = が届かない場合はボタンから開いてください。
+3. 同時に複数のコードが開いている場合は対象を一つ選びます。メモを入力し、変換確定後の Enter または「メモを反映」で記録中のコードに付けます。入力欄では再生やタグ付けを行いません。
+4. 同じコードの再操作などで場面を確定すると、メモ・時間・ラベルが一緒にタイムラインへ保存されます。記録の全取消ではメモも破棄します。入力中に自動終了した場面のメモはタイムラインで編集してください。
+
+対象の明示選択、同じ記録に再度開いた場合の編集、単一行4096文字枠はこのアプリの扱いです。入力途中や記録途中でアプリを終了した場合の復元は対象外です。純正形式の設定・スクリプトの実行権限や数値リンクの解釈は変えません。

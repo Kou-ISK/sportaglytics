@@ -32,6 +32,26 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     return [low - .5, await now() + .1];
   };
   const pointer = at === 16;
+  const note = page.getByRole('button', { name: '記録中のメモ', exact: true });
+  const dialog = page.getByRole('dialog', { name: '記録中のメモ' });
+  const field = dialog.getByRole('textbox', { name: '場面のメモ' });
+  const confirmed = '前進 i g';
+  const enterNote = async (cancelLap) => {
+    if (cancelLap || pointer) await note.click();
+    else await key('Control+Equal');
+    await field.waitFor();
+    await until(() => field.evaluate(el => document.activeElement === el), 'note has focus');
+    assert.equal(await field.inputValue(), '', 'a new activation starts clean');
+    await page.keyboard.insertText(cancelLap ? 'discard' : '前進');
+    for (const k of ['Space','i','Space','g']) await page.keyboard.press(k);
+    assert.equal(await field.inputValue(), cancelLap ? 'discard i g' : confirmed);
+    await check('i',true);
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({state:'detached'});
+    await check('i',true);
+    await until(() => note.evaluate(el => el.getAttribute('data-pending-note')==='true'), 'owner accepted live note');
+    assert.deepEqual((await readTimeline()).instances,before);
+  };
   const begin = async (cancelLap) => {
     const first = await clock(0, async () => {
       if (capture) await key('i');
@@ -40,6 +60,7 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
       assert.match(await close.innerText(), /Tab/i);
       assert.match(await cancel.innerText(), /Esc/i);
     });
+    await enterNote(cancelLap);
     const others = await clock(.5, async () => {
       await key('o');
       await check('o', true);
@@ -48,6 +69,20 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
       await check('p', true);
       if (cancelLap) await key('g');
     });
+    if (!capture && !cancelLap) {
+      await note.click();
+      await dialog.getByRole('button', { name: 'Fixed Pitch.', exact: true }).click();
+      await field.fill('別の場面');
+      await dialog.getByRole('button', {name:'メモを反映'}).click();
+      await dialog.waitFor({state:'detached'});
+      await note.click();
+      await dialog.getByRole('button', { name: 'Pitch', exact: true }).click();
+      assert.equal(await field.inputValue(), confirmed);
+      await field.fill('do not save');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'detached'});
+      await check('iop', true);
+    }
     return { first, others };
   };
   await begin(true);
@@ -95,9 +130,13 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     const row = fresh.find(c => c.actionName === name);
     assert.ok(row && row.startTime + lead >= start[0] && row.startTime + lead <= start[1] &&
       row.endTime >= end[0] && row.endTime <= end[1], JSON.stringify({ name, row, start, end }));
+    const expected = name === 'Pitch' ? confirmed :
+      !capture && name === 'Fixed Pitch.' ? '別の場面' : '';
+    assert.equal(row.memo ?? '', expected, 'only the chosen active instance receives the note');
     assert.deepEqual(row.labels ?? [], name === 'Extend Pitch.' ? [] : [{ group: 'Play', name: 'Pass' }]);
   }
   await controls.unchanged();
+  console.log('PASS live notes: edit, input isolation, cancel, targeted memo and labels', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS Code Window cancel + close', capture ? 'Capture' : 'playhead ' + at,
     pointer ? 'toolbar' : 'keys', fresh.map(c => [c.startTime, c.endTime]));
   return fresh;

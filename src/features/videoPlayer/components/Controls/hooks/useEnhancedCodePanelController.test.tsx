@@ -600,3 +600,67 @@ it('rejects stale all-Code commands even across same-position restart, mode chan
     vi.unstubAllGlobals();
   }
 });
+
+it('binds live notes to individual active instances across cancellation, fixed deadlines, rename and repeat', () => {
+  const add = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [], addTimelineData: add,
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    const layout = (left: string) => act(()=>state.command({type:'layout-updated',layout:{
+      id:'match', name:'Match',canvasWidth:300,canvasHeight:60, buttons:[
+        {id:'L', name:left, type:'action', x:0,y:0,width:80,height:32},
+        {id:'R', name:'Right', type:'action', x:90,y:0,width:80,height:32,
+          recordingMode:'single-click',lagTimeSeconds:3,extendOnRepeat:true},
+      ],
+    }}));
+    layout('Left');
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (buttonId:string) => act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    const batch = ():string => snapshot().activeCodeBatch;
+    const write = (id:string,text:string,owner=documentId,generation=batch())=>act(()=>state.command({
+      type:'set-live-note',documentId:owner,batch:generation,note:{id,text},
+    }));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    click('L');
+    const first = snapshot().activeRecordings.Left.liveNote.id;
+    write(first,'discard');
+    act(()=>state.command({type:'finish-active-codes',documentId,batch:batch(),action:'cancel'}));
+    click('L');
+    const second = snapshot().activeRecordings.Left.liveNote.id;
+    expect(second).not.toBe(first);
+    write(first,'late');
+    write(second,'other','wrong');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('');
+    click('R');
+    const right = snapshot().activeRecordings.Right.liveNote.id;
+    const old = batch();
+    write(second,'訂正');
+    write(second,'stale',documentId,old);
+    write(right,'keep');
+    layout('Renamed');
+    hook.rerender({time:4,revision:1});
+    click('R');
+    expect(snapshot().activeRecordings.Right.liveNote).toEqual({id:right,text:'keep'});
+    expect(add).not.toHaveBeenCalled();
+    click('L');
+    expect(add.mock.calls[0].slice(0,4)).toEqual(['Left',3,4,'訂正']);
+    hook.rerender({time:8,revision:1});
+    expect(add.mock.calls[1].slice(0,4)).toEqual(['Right',3,7,'keep']);
+    click('R');
+    write(right,'after deadline');
+    expect(snapshot().activeRecordings.Right.liveNote.text).toBe('');
+    const later = snapshot().activeRecordings.Right.liveNote.id;
+    hook.rerender({time:8,revision:2});
+    click('R');
+    write(later,'old match');
+    expect(snapshot().activeRecordings.Right.liveNote.text).toBe('');
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});

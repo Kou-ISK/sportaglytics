@@ -56,6 +56,8 @@ export const CodingPanelWindowToolbar = ({
       alignItems="center"
       sx={{
         minHeight: 38,
+        flexShrink: 0,
+        overflowX: 'auto',
         bgcolor: (theme) => theme.custom.tokens.surface.work,
         px: 1,
         py: 0.25,

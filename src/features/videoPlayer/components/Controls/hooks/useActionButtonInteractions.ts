@@ -177,6 +177,7 @@ export const useActionButtonInteractions = ({
         ...prev,
         [clickedButtonName]: {
           source,
+          ...(source ? { liveNote: { id: crypto.randomUUID(), text: '' } } : {}),
           teamName,
           startTime: time,
           leadTimeSeconds: normalizePaddingSeconds(leadTimeSeconds),

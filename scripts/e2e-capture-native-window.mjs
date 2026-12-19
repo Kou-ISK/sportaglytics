@@ -50,6 +50,8 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.stateCode.length, 2);
         for (const item of previous.stateCode)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
+        assert.equal(previous.stateCode.filter(c=>c.memo === 'Review sequence').length, 1);
+        console.log('PASS cold Capture notes: IDs, notes, labels and times');
       }
       previous = previous.review;
     }

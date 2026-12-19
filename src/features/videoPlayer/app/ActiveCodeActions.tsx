@@ -19,8 +19,9 @@ type Props = {
 
 // Check the saved document too. Even an ambiguous or currently dormant
 // assignment must never fall through to an unrelated destructive shortcut.
-function claimed(key: 'Escape' | 'Tab', payload: CodingPanelWindowSyncPayload, shiftKey = false) {
-  const event = { key, code: key, ctrlKey: false, metaKey: false, altKey: false, shiftKey };
+export function claimed(key: 'Escape' | 'Tab' | '=', payload: CodingPanelWindowSyncPayload, shiftKey = false) {
+  const code = key === '=' ? 'Equal' : key;
+  const event = { key, code, ctrlKey: key === '=', metaKey: false, altKey: false, shiftKey };
   if (findMatchingHotkey(event, payload.hotkeys.filter(h => !h.disabled))) return true;
   return payload.customLayout?.buttons.some(button => {
     if (button.hotkey && matchesHotkeyEvent(event, parseElectronKey(button.hotkey))) return true;
@@ -28,12 +29,12 @@ function claimed(key: 'Escape' | 'Tab', payload: CodingPanelWindowSyncPayload, s
     if (!saved) return button.nativeOrigin?.shortcutReadStatus === 'unreadable';
     const resolved = resolveArchivedShortcut(saved);
     if ('reason' in resolved) {
-      const character = key === 'Escape' ? '\u001b' : '\t';
-      return macKeyboardCodes[saved.keyCode] === key ||
+      const character = key === 'Escape' ? '\u001b' : key === 'Tab' ? '\t' : '=';
+      return macKeyboardCodes[saved.keyCode] === code ||
         saved.keys === character || saved.unmodifiedKeys === character;
     }
     const chord = resolved.chord;
-    return chord.code === key && !chord.ctrlKey && !chord.altKey && !chord.metaKey && chord.shiftKey === shiftKey;
+    return chord.code === code && chord.ctrlKey === event.ctrlKey && !chord.altKey && !chord.metaKey && chord.shiftKey === shiftKey;
   });
 }
 

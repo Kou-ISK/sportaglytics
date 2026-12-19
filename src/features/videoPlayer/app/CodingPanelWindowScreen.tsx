@@ -1,3 +1,4 @@
+import { LiveNoteAction } from './LiveNoteAction';
 import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
 import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
@@ -267,8 +268,11 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
         canSave={Boolean(draftLayout)}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
-        ) : windowMode === 'code' && payload.activeCodeBatch && (
-          <ActiveCodeActions payload={payload} surface={keyboardSurface} />
+        ) : windowMode === 'code' && (
+          <>
+            <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
+            {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
+          </>
         )}
         onModeChange={handleModeChange}
         onOpenReport={() =>
