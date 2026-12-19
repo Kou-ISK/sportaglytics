@@ -531,3 +531,72 @@ it('never applies state-dependent native labels after same-turn Stop or via loca
   expect(add.mock.calls[2][6]).toEqual([{ group: 'Result', name: 'Won' }]);
   expect(apply).not.toHaveBeenCalled();
 });
+
+it('rejects stale all-Code commands even across same-position restart, mode changes and document reload', () => {
+  const add = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [], addTimelineData: add,
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    act(() => state.command({ type: 'layout-updated', layout: {
+      id: 'match', name: 'Match', canvasWidth: 300, canvasHeight: 60,
+      buttons: ['Left', 'Right'].map((name, index) => ({
+        id: name, type: 'action', name, x: index * 120, y: 0, width: 100, height: 32,
+      })),
+    } }));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const start = (buttonId: string) => act(() =>
+      state.command({ type: 'custom-button-click', documentId, buttonId }));
+    const mode = (mode: 'code' | 'label' | 'edit' | 'report') => act(() =>
+      state.command({ type: 'document-mode', documentId, mode }));
+    const finish = (batch: string, action: 'close' | 'cancel', id = documentId) =>
+      act(() => state.command({ type: 'finish-active-codes', batch, action, documentId: id }));
+    mode('code');
+    start('Left');
+    const original = snapshot().activeCodeBatch;
+    expect(original).toBeTruthy();
+    finish(original, 'cancel', 'other fixture');
+    expect(snapshot().isRecording).toBe(true);
+    finish(original, 'cancel');
+    expect(snapshot().isRecording).toBe(false);
+    start('Left');
+    expect(snapshot().activeCodeBatch).not.toBe(original);
+    finish(original, 'cancel');
+    const first = snapshot().activeCodeBatch;
+    start('Right');
+    finish(first, 'close');
+    expect(Object.keys(snapshot().activeRecordings)).toEqual(['Left', 'Right']);
+    const pair = snapshot().activeCodeBatch;
+    for (const next of ['edit', 'report', 'label'] as const) {
+      mode(next);
+      expect(snapshot().activeCodeBatch).toBeUndefined();
+      finish(pair, 'cancel');
+      expect(snapshot().isRecording).toBe(true);
+    }
+    mode('code');
+    hook.rerender({ time: 6, revision: 1 });
+    finish(pair, 'close');
+    expect(add).not.toHaveBeenCalled();
+    const current = snapshot().activeCodeBatch;
+    finish(current, 'close');
+    finish(current, 'close');
+    expect(add.mock.calls.map(call => call.slice(0, 3))).toEqual([['Left', 3, 6], ['Right', 3, 6]]);
+    start('Right');
+    const previous = snapshot().activeCodeBatch;
+    hook.rerender({ time: 6, revision: 2 });
+    start('Right');
+    finish(previous, 'cancel');
+    expect(snapshot().isRecording).toBe(true);
+    finish(snapshot().activeCodeBatch, 'cancel');
+    expect(snapshot().isRecording).toBe(false);
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

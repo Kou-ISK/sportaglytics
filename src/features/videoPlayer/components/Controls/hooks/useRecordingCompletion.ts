@@ -18,6 +18,7 @@ export type CompleteRecording = (
   actionName: string,
   labelsPatch?: Record<string, string>,
   endOverride?: number,
+  disposition?: 'close' | 'cancel',
 ) => void;
 
 interface UseRecordingCompletionParams {
@@ -56,6 +57,7 @@ export const useRecordingCompletion = ({
       actionName: string,
       labelsPatch?: Record<string, string>,
       endOverride?: number,
+      disposition: 'close' | 'cancel' = 'close',
     ) => {
       const prev = activeRecordingsRef.current;
       const session = prev[actionName];
@@ -68,6 +70,23 @@ export const useRecordingCompletion = ({
       const next = { ...prev };
       delete next[actionName];
       setActiveRecordings(next);
+
+      const pendingLabels = labelSelectionsRef.current[actionName];
+      updateLabelSelections((prevLabels) => {
+        const nextLabels = { ...prevLabels };
+        delete nextLabels[actionName];
+        return nextLabels;
+      });
+      setPrimaryAction((prevPrimary) =>
+        prevPrimary === actionName ? null : prevPrimary,
+      );
+      recentActionsRef.current = recentActionsRef.current.filter(
+        (name) => name !== actionName,
+      );
+      if (disposition === 'cancel') {
+        if (lastRecorded) lastRecorded.current = null;
+        return;
+      }
 
       const range = resolveRecordingRange({
         startTime: session.startTime,
@@ -85,7 +104,7 @@ export const useRecordingCompletion = ({
       });
 
       const labelsMap = {
-        ...(labelSelectionsRef.current[actionName] ?? {}),
+        ...(pendingLabels ?? {}),
         ...(labelsPatch ?? {}),
       };
       const labels = Object.entries(labelsMap).map(([group, name]) => ({
@@ -131,18 +150,6 @@ export const useRecordingCompletion = ({
           session.activateTargetColors[targetName],
         );
       });
-
-      updateLabelSelections((prevLabels) => {
-        const nextLabels = { ...prevLabels };
-        delete nextLabels[actionName];
-        return nextLabels;
-      });
-      setPrimaryAction((prevPrimary) =>
-        prevPrimary === actionName ? null : prevPrimary,
-      );
-      recentActionsRef.current = recentActionsRef.current.filter(
-        (name) => name !== actionName,
-      );
     },
     [
       activeRecordingsRef,

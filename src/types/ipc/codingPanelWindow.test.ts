@@ -137,3 +137,18 @@ describe('codingPanelWindow IPC guards', () => {
     ).toBe(false);
   });
 });
+
+it('binds aggregate Code operations to a document and pending recording generation', () => {
+  const batch = '3f0d4569-06c1-4376-8c94-bb3dad0488e9';
+  const command = { type: 'finish-active-codes', action: 'close', documentId: 'doc', batch };
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, activeCodeBatch: batch })).toBe(true);
+  expect(isCodingPanelWindowCommand(command)).toBe(true);
+  expect(isCodingPanelWindowCommand({ ...command, action: 'cancel' })).toBe(true);
+  for (const invalid of ['', undefined, false, 'not-a-batch', 123]) {
+    expect(isCodingPanelWindowCommand({ ...command, batch: invalid })).toBe(false);
+    if (invalid !== undefined)
+      expect(isCodingPanelWindowSyncPayload({ ...syncPayload, activeCodeBatch: invalid })).toBe(false);
+  }
+  for (const invalid of [{ documentId: '' }, { documentId: null }, { action: 'undo' }])
+    expect(isCodingPanelWindowCommand({ ...command, ...invalid })).toBe(false);
+});

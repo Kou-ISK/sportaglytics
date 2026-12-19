@@ -23,6 +23,7 @@ interface CodingPanelWindowToolbarProps {
   mode: CodingPanelWindowMode;
   title: string;
   canSave: boolean;
+  recordingActions?: React.ReactNode;
   onOpenReport?: () => void;
   onModeChange: (
     event: React.MouseEvent<HTMLElement>,
@@ -42,6 +43,7 @@ export const CodingPanelWindowToolbar = ({
   mode,
   title,
   canSave,
+  recordingActions,
   onModeChange,
   onOpenReport,
   onSave,
@@ -127,6 +129,7 @@ export const CodingPanelWindowToolbar = ({
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }} />
+      {mode === 'code' && recordingActions}
       {(mode === 'edit' || mode === 'report') && (
         <>
           <Tooltip title="保存">

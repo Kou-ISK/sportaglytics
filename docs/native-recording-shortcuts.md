@@ -24,4 +24,6 @@ Mac 上の許可済み19原本で観測した割当項目は `m_hotkey → m_key
 
 Mac の位置は搭載 Electron の Chromium 表と照合し、DOM の `code` と配列依存の `key` を両方使う。これは配列間の誤発火を防ぐ Sportaglytics の規則。[Chromium の変換表](https://github.com/chromium/chromium/blob/150.0.7871.250/ui/events/keycodes/dom/dom_code_data.inc)・[AppKit の修飾なし文字](https://developer.apple.com/documentation/appkit/nsevent/charactersignoringmodifiers)・[修飾マスク](https://developer.apple.com/documentation/appkit/nsevent/modifierflags-swift.struct/deviceindependentflagsmask)・[AppKit 特殊キー](https://developer.apple.com/documentation/appkit/function-key-unicode-values)・[W3C の文字](https://www.w3.org/TR/uievents-key/)・[物理位置](https://www.w3.org/TR/uievents-code/)
 
+[Hudl のキー表](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) に従い、浮動 Code Window 本体では記録中の Code に限り Tab で全確定、Esc で全取消を行います。キーを割り当てたボタンが一時的に使えない場合も、同じキーを一括操作へ転用しません。Shift+Tab と入力欄の Tab 移動、タイムラインの場面移動は従来どおりです。操作の対象は同一文書の未確定コードで、ライブ録画自体は継続します。
+
 OS の既定とパッケージ内メニューの既知の予約を優先する。OSの個別カスタマイズ、一部キーボードのメディア段、OSが消費したイベントの結果は利用環境に依存する。[macOS のショートカット](https://support.apple.com/en-us/102650)・[Windows のショートカット](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows)
