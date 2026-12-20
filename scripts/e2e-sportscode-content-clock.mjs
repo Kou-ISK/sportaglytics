@@ -1,0 +1,276 @@
+// A synthetic native-shaped directory, not an assertion about Hudl's offset units.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { _electron as electron } from 'playwright';
+import { expect } from 'playwright/test';
+import {
+  getElectronLaunchOptions,
+  observeElectronErrors,
+} from './e2e-electron-launch.mjs';
+import { getTimelineWindow } from './e2e-angle-sync-workspace.mjs';
+import {
+  checkGapPixels,
+  exerciseGapSeeks,
+  observeRunningGap,
+} from './e2e-multi-clip-gaps.mjs';
+import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
+
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sc-clock-'));
+const source = path.join(root, 'Study.SCVideo');
+const profile = path.join(root, 'profile');
+let app;
+async function fixture() {
+  const put = (file, value) =>
+    fs.writeFile(path.join(source, file), JSON.stringify(value));
+  for (const [i, names] of [
+    ['A', 'B'],
+    ['C', 'D'],
+  ].entries()) {
+    const stream = 'Video/Stream000' + i;
+    await fs.mkdir(path.join(source, stream), { recursive: true });
+    await put(stream + '/stream.json', {
+      id: String(i),
+      name: 'Camera ' + i,
+      segments: names.map((n, j) => ({
+        fileName: n + '.mp4',
+        offset: j ? 2 : 999,
+      })),
+    });
+    for (const [j, name] of names.entries()) {
+      const k = i * 2 + j;
+      const clock = [
+        '00:00:00+0900',
+        '00:00:06+0900',
+        '00:00:01+09:00',
+        '00:00:08+09:00',
+      ][k];
+      execFileSync(ffmpegPath, [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=' +
+          ['red', 'blue', 'green', 'yellow'][k] +
+          ':s=160x90:r=' +
+          (i ? 50 : 25) +
+          ':d=6',
+        '-c:v',
+        fixtureH264Encoder,
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        'use_metadata_tags',
+        '-metadata',
+        'com.apple.quicktime.creationdate=2026-02-01T' + clock,
+        path.join(source, stream, name + '.mp4'),
+      ]);
+    }
+  }
+  await put('Video/video.json', { id: 'clock' });
+  await put('Match.SCTimeline', {
+    timeline: {
+      uniqueId: 'match',
+      rows: [
+        {
+          rowNum: 0,
+          uniqueId: 'row',
+          name: 'Review',
+          color: '#123456',
+          instances: [
+            {
+              uniqueId: 'cross',
+              startTime: 4.5,
+              endTime: 9.25,
+              notes: 'initial',
+              labels: [{ group: 'Area', name: 'Near' }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+}
+async function original() {
+  const files = await fs.readdir(source, { recursive: true });
+  return Promise.all(
+    files.sort().map(async (name) => {
+      const file = path.join(source, name);
+      return [
+        name,
+        (await fs.stat(file)).isFile() ? await fs.readFile(file) : null,
+      ];
+    }),
+  );
+}
+async function launch(first) {
+  app = await electron.launch(getElectronLaunchOptions(profile));
+  observeElectronErrors(app);
+  const page = await app.firstWindow();
+  await page.waitForURL((url) => url.href !== 'about:blank', {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.evaluate(() =>
+    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
+  );
+  await page.reload();
+  await page.getByText('新しいパッケージを作成', { exact: true }).waitFor();
+  await app.evaluate(async ({ Menu, BrowserWindow, dialog }, input) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [input],
+    });
+    const prior = dialog.showMessageBox;
+    globalThis.clockPrompts = [];
+    dialog.showMessageBox = async (...args) => {
+      const opts = args.at(-1);
+      if (opts.message !== '分割映像を撮影日時で配置しますか？')
+        return prior(...args);
+      globalThis.clockPrompts.push(opts.detail);
+      return { response: opts.buttons.indexOf('日時で配置して開く') };
+    };
+    const menu = Menu.getApplicationMenu().getMenuItemById('open-document');
+    await menu.click(
+      menu,
+      BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0],
+    );
+  }, source);
+  await page.waitForFunction(
+    () => document.querySelector('#video_0 video')?.readyState >= 2,
+  );
+  const prompts = await app.evaluate(() => globalThis.clockPrompts);
+  assert.equal(prompts.length, first ? 1 : 0);
+  if (first)
+    assert.match(
+      prompts[0],
+      /2026-01-31T15:00:00.000Z[\s\S]*0〜6秒、6〜12秒[\s\S]*1〜7秒、8〜14秒/,
+    );
+  const timeline = await getTimelineWindow(app);
+  const item = timeline.getByTestId('timeline-instance-cross');
+  await item.waitFor();
+  return { page, timeline, item };
+}
+try {
+  await fixture();
+  const before = await original();
+  const first = await launch(true);
+  console.log('SCVideo confirmed dates and File Open passed');
+  await first.page.getByRole('button', { name: '再生', exact: true }).click();
+  await first.page.waitForFunction(() =>
+    document.querySelector('#video_1 video')?.currentSrc.endsWith('C.mp4'),
+  );
+  await observeRunningGap(first.page);
+  await first.page.waitForFunction(() => {
+    const v = document.querySelector('#video_1 video');
+    return v?.currentSrc.endsWith('D.mp4') && v.currentTime > 0.3 && !v.paused;
+  });
+  await first.page
+    .getByRole('button', { name: '一時停止', exact: true })
+    .click();
+  await exerciseGapSeeks(first.page, first.timeline, 'Shift+2');
+  console.log('SCVideo playback, gap seeks and switch passed');
+  await first.item.click();
+  await first.timeline.keyboard.press('Enter');
+  await first.timeline.getByLabel('ノート').fill('checked');
+  await first.timeline
+    .getByRole('button', { name: '保存', exact: true })
+    .click();
+  await first.timeline.keyboard.press(primaryModifier + '+s');
+  const store = path.join(
+    await app.evaluate(({ app }) => app.getPath('userData')),
+    'native-video-packages',
+  );
+  const working = async () => {
+    const files = (await fs.readdir(store, { recursive: true })).filter(
+      (f) => path.basename(f) === 'timeline.json',
+    );
+    assert.equal(files.length, 1);
+    return path.join(store, files[0]);
+  };
+  const file = await working();
+  const read = async () =>
+    JSON.parse(await fs.readFile(file, 'utf8')).instances[0];
+  await expect.poll(async () => (await read()).memo).toBe('checked');
+  await app.close();
+  const second = await launch(false);
+  console.log('SCVideo memo save and cold Open passed');
+  assert.equal(await working(), file);
+  const item = await read();
+  assert.deepEqual(
+    [item.id, item.startTime, item.endTime, item.memo],
+    ['cross', 4.5, 9.25, 'checked'],
+  );
+  assert.ok(item.labels.some((l) => l.name === 'Near' && l.group === 'Area'));
+  await second.item.dblclick();
+  await observeRunningGap(second.page);
+  await second.page.waitForFunction(() => {
+    const v = document.querySelector('#video_1 video');
+    return (
+      v?.currentSrc.endsWith('D.mp4') && v.readyState >= 2 && v.currentTime > 0
+    );
+  });
+  await second.page
+    .getByRole('button', { name: '再生', exact: true })
+    .waitFor();
+  const dir = path.dirname(file);
+  const { angles } = JSON.parse(
+    await fs.readFile(path.join(dir, '.metadata/config.json'), 'utf8'),
+  );
+  assert.deepEqual(
+    angles.map((a) =>
+      a.clips.map((c) => [c.timelineStartSeconds, c.gapBeforeSeconds]),
+    ),
+    [
+      [
+        [0, 0],
+        [6, 0],
+      ],
+      [
+        [1, 1],
+        [8, 1],
+      ],
+    ],
+  );
+  const out = path.join(root, 'output');
+  await fs.mkdir(out);
+  const result = await second.page.evaluate(
+    ({ paths, out }) =>
+      window.electronAPI.exportClipsWithOverlay({
+        sourcePath: paths[0],
+        sourcePath2: paths[1],
+        mode: 'dual',
+        angleOption: 'multi',
+        exportMode: 'perInstance',
+        outputDir: out,
+        outputFileName: 'segments',
+        clips: [
+          { id: 'segments', actionName: 'segments', startTime: 0, endTime: 12 },
+        ],
+        overlay: {
+          enabled: false,
+          showActionName: false,
+          showActionIndex: false,
+          showLabels: false,
+          showMemo: false,
+        },
+      }),
+    { paths: angles.map((a) => path.join(dir, a.clips[0].relativePath)), out },
+  );
+  assert.equal(result?.success, true, result?.error);
+  const files = (await fs.readdir(out)).filter((f) => f.endsWith('.mp4'));
+  assert.equal(files.length, 1);
+  checkGapPixels(ffmpegPath, path.join(out, files[0]));
+  await app.close();
+  app = undefined;
+  assert.deepEqual(await original(), before);
+  console.log(
+    'PASS split SCVideo Open, confirmed content dates, secondary gap/switch, edit, cold review, dual MP4 pixels, original bytes',
+  );
+} finally {
+  await app?.close().catch(() => {});
+  await fs.rm(root, { recursive: true, force: true });
+}

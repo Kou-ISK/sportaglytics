@@ -3,6 +3,7 @@ import {
   existingSportscodeWorkingSession,
   inspectXmlBundle,
   openSportscodeWorkingPackage,
+  savedClockPackage,
 } from './sportscodeWorkingPackage';
 import type { BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
@@ -77,6 +78,7 @@ export const selectSportscodeBundle = async (
       preview = await previewNativeSportscodePackage(
         packageRoot,
         selectedTimeline,
+        Boolean(selected),
       );
     } catch (error) {
       if (!(error instanceof NativeSportscodeMediaMissing)) throw error;
@@ -111,6 +113,36 @@ export const selectSportscodeBundle = async (
       fingerprint,
     } = preview;
     const direct = selected && media.length > 0 && !sourceAudioMuted;
+    if (preview.clock) {
+      const saved = await savedClockPackage(
+        app.getPath('userData'),
+        packageRoot,
+        preview,
+        names,
+      );
+      if (saved)
+        return {
+          workingPackagePath: saved,
+          name: path.basename(root).replace(/\.scvideo$/i, ''),
+          xml: null,
+          videoPath: '',
+          videoDisplayName: '',
+        };
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message: '分割映像を撮影日時で配置しますか？',
+        detail: [
+          '元のオフセットは解釈できません。各映像の QuickTime コンテンツ作成日時を撮影開始とみなし、空白を残して作業コピーを作ります。元ファイルと場面の時刻は変更しません。',
+          '各カメラの時計が合っていて、先頭映像の開始がタイムラインの0秒である場合だけ続けてください。',
+          '0秒 = ' + preview.clock.zeroUTC + '（UTC）',
+          ...preview.clock.intervals,
+        ].join('\n'),
+        buttons: ['キャンセル', '日時で配置して開く'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return null;
+    }
     const workingPackagePath = direct
       ? await openSportscodeWorkingPackage(
           app.getPath('userData'),
@@ -149,8 +181,11 @@ export const selectSportscodeBundle = async (
   // Preserve the existing explicit picker for multiple or missing candidates.
   // Only a unique pair can enter the stricter direct-open inspection.
   if (selected && xml.length === 1 && movies.length === 1) {
-    const preview = await inspectXmlBundle(app.getPath('userData'), root)
-      .catch(() => { throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED'); });
+    const preview = await inspectXmlBundle(app.getPath('userData'), root).catch(
+      () => {
+        throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+      },
+    );
     return {
       xmlRevision: preview.revision,
       name: path.basename(root).replace(/\.scpkg$/i, ''),
