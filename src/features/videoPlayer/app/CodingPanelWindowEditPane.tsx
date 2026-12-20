@@ -28,6 +28,7 @@ import {
   describeScriptBlock,
   resolveScriptedLayout,
 } from '../components/Controls/domain/scriptedLayout';
+import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
@@ -231,18 +232,27 @@ export const CodingPanelWindowEditPane = ({
     setInspectedButtonId(null);
   }, []);
 
+  function commitNames(next: CodeWindowLayout) {
+    if (!historyCommit.current) return false;
+    historyCommit.current(next);
+    return true;
+  }
+
   return (
     <>
       {layout && (
-        <CodeWindowBatchRename
-          recording={recording}
-          layout={layout}
-          onApply={(next) => {
-            if (!historyCommit.current) return false;
-            historyCommit.current(next);
-            return true;
-          }}
-        />
+        <>
+          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitNames} />
+          <CodeWindowFindReplace
+            layout={layout}
+            recording={recording}
+            onApply={commitNames}
+            inspect={(button) => {
+              setSelectedButtonIds([button.id]);
+              setInspectedButtonId(button.id);
+            }}
+          />
+        </>
       )}
       {layout && (
         <ShortcutIssueList buttons={layout.buttons} issues={issues} inspect={handleInspectButton} />

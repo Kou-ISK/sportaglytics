@@ -24,6 +24,7 @@
 
 | 操作 | 自動検証の入口と期待結果 | 未確認・保留 |
 | --- | --- | --- |
+| [Code Window の検索と置換（12.2.38 と 12.2.39）](https://www.hudl.com/releases/sportscode) | 編集で固定コード名、ラベル値とグループを検索・置換。合成 batch-names を直接開く → 保存リンクの相手を Inspector で確認 → Undo → 作業保存 → クリックと割当キーで記録 → 再起動後、区間・グループ・原本バイトを比較。state-text は停止中の STATE 参照元・参照先を単体確認 | 置換は固定文字の一致のみ。ID、スクリプト、リンク先、条件で決まる表示名は一括変更しない。リンクの保存順、状態参照行と実行方向を分離。現行世代を識別できる標本がないため、旧式の公開2標本の緑の17辺を現在の数値型の根拠にしない。本人の編集文書の5割当・4参照、物理キー・IME、純正アプリの結果比較は別途必要 |
 | [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別ウィンドウ・動的な出力の連鎖は未対応 |
 | [STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の変数と [グループ付きラベル](https://support.hudl.com/s/article/add-label-group-sportscode) | 合成 state-text の録画済み・追いかけ・収録・再起動で固定名、出力、開始順、条件ラベル、追加入力の対象と記録時刻を比較。未分類のリンクを読む条件は変数経由でも無効 | 純正の再評価順は未確定。5割当と依存する4参照、物理入力や IME の合格根拠にはしない |
 

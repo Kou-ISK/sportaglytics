@@ -94,6 +94,45 @@ export async function verifyNativeBatchNames({
   await page.keyboard.press('ControlOrMeta+z');
   // The second preview asserts the first edit was undone as a single unit.
   await rename();
+  const search = async (scope, text) => {
+    await page.getByRole('button', { name: 'ボタンを検索・置換' }).click();
+    const dialog = page.getByRole('dialog', { name: 'ボタンを検索・置換' });
+    await dialog.getByRole('combobox', { name: '検索対象' }).click();
+    await page.getByRole('option', { name: scope, exact: true }).click();
+    await dialog.getByLabel('検索する文字').fill(text);
+    return dialog;
+  };
+  const links = await search('純正リンクと状態参照', 'anchor');
+  await links
+    .getByText(/動作未確認/)
+    .first()
+    .waitFor();
+  await links
+    .getByRole('button', { name: '参照を開く', exact: false })
+    .first()
+    .click();
+  const inspector = page.getByRole('dialog', { name: 'ボタン Inspector' });
+  await inspector.waitFor();
+  await page.keyboard.press('Escape');
+  await inspector.waitFor({ state: 'detached' });
+  const change = async (scope, text, after, group = false) => {
+    const dialog = await search(scope, text);
+    await dialog.getByLabel('置換後の文字').fill(after);
+    await dialog.getByRole('button', { name: 'この置換を確認' }).click();
+    const apply = dialog.getByRole('button', { name: '置換を適用' });
+    if (group) {
+      assert.ok(await apply.isDisabled());
+      await dialog.getByRole('checkbox', { name: /RENAME GROUP/ }).check();
+    }
+    await apply.click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  await change('コード名', 'Drill', 'Test');
+  await edit.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await change('コード名', 'Drill', 'Test');
+  await change('ラベル値', 'Inside', 'Outside');
+  await change('ラベルグループ', 'Trial', 'Direction', true);
   assert.deepEqual(await readTimeline(), before);
   assert.deepEqual(JSON.parse(await fs.readFile(working, 'utf8')), original);
   await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -108,6 +147,13 @@ export async function verifyNativeBatchNames({
   const saved = await read();
   const expected = original.layout.buttons.map((b) => {
     if (b.scriptIdentifier === 'visitor') return { ...b, name: 'South' };
+    if (b.id === key('u')) return { ...b, name: 'Test' };
+    if (b.id === key('U'))
+      return {
+        ...b,
+        name: 'Outside',
+        scriptSource: 'RENAME GROUP "Direction"',
+      };
     if (b.scriptIdentifier === 'phase') return { ...b, name: 'Outcome' };
     return b;
   });
@@ -138,18 +184,43 @@ export async function verifyNativeBatchNames({
     'South Lineout',
     ['Outcome', 'South Throw'],
   );
+  const fixedPointer = await record(
+    page,
+    control(page, key('u')),
+    control(page, key('U')),
+    'Test',
+    ['Direction', 'Outside'],
+  );
   const reopened = await openFile(source, working);
   await checkNames(reopened, ids);
   const shortcut = await record(reopened, 'c', 'Shift+C', 'South Lineout', [
     'Outcome',
     'South Throw',
   ]);
+  const fixedKey = await record(reopened, 'u', 'Shift+U', 'Test', [
+    'Direction',
+    'Outside',
+  ]);
+  assert.notEqual(fixedKey.id, fixedPointer.id);
+  console.log(
+    'PASS native search: edge inspector, Undo, working title/value/group, click and assigned keys',
+  );
   assert.notEqual(shortcut.id, pointer.id);
   assert.deepEqual(await fs.readFile(source), bytes);
   console.log(
     'PASS native batch: linked set refused, preview, Undo, ID names, saved pointer and shortcut clips',
   );
-  return { source, working, bytes, saved, pointer, shortcut, ...ids };
+  return {
+    source,
+    working,
+    bytes,
+    saved,
+    pointer,
+    shortcut,
+    fixedPointer,
+    fixedKey,
+    ...ids,
+  };
 }
 
 export async function verifyColdBatchNames(app, state, readTimeline) {
@@ -167,7 +238,12 @@ export async function verifyColdBatchNames(app, state, readTimeline) {
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await checkNames(page, state);
   const { instances } = await readTimeline();
-  for (const clip of [state.pointer, state.shortcut])
+  for (const clip of [
+    state.pointer,
+    state.shortcut,
+    state.fixedPointer,
+    state.fixedKey,
+  ])
     assert.deepEqual(
       instances.find((scene) => scene.id === clip.id),
       clip,
