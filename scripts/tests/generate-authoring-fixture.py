@@ -273,14 +273,14 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 grouped.update(m_secondaryName=add("Archived"),
                                m_hotkey=assigned_key(key, 0, key, position),
                                m_scriptData=add({**code, "script_code": add(
-                                   '$a = "Via " + #"interval" + "."\n'
-                                   '$b = "Via " + #"visitor" + "."\n'
-                                   f'IF (button #"interval" state = 1, RENAME GROUP "{group}")\n'
-                                   'IF (button #"interval" state = 1, RENAME $a)\n'
-                                   'IF (button #"interval" state = 1, BUTTON COLOR (100,40,0))\n'
-                                   f'IF (button #"visitor" state = 1, RENAME GROUP "{group} 2")\n'
-                                   'IF (button #"visitor" state = 1, RENAME $b)\n'
-                                   'IF (button #"visitor" state = 1, BUTTON COLOR (0,20,100))'
+                                   '$a = "Via " + #"interval"\n'
+                                   '$b = #"visitor" + " via"\n'
+                                   f'IF (button #"interval" state = 1 AND button #"visitor" state = 0, RENAME GROUP "{group}")\n'
+                                   'IF (button #"interval" state = 1 AND button #"visitor" state = 0, RENAME $a)\n'
+                                   'IF (button #"interval" state = 1 AND button #"visitor" state = 0, BUTTON COLOR (100,40,0))\n'
+                                   f'IF (button #"interval" state = 0 AND button #"visitor" state = 1, RENAME GROUP "{group} 2")\n'
+                                   'IF (button #"interval" state = 0 AND button #"visitor" state = 1, RENAME $b)\n'
+                                   'IF (button #"interval" state = 0 AND button #"visitor" state = 1, BUTTON COLOR (0,20,100))'
                                )}), **{"m_frame.cg": rect(x, 236, 290, 32)})
                 buttons["NS.objects"].append(add(grouped))
             # Independent manual Code. A second press closes the row opened
@@ -351,7 +351,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                          m_scriptData=add({**code, "script_code": add(
                              '$line = BUTTON #"interval" STATE\n'
                              '$other = BUTTON "Away input" STATE\n'
-                             'IF ($line = 1, BUTTON COLOR #"color11", BUTTON COLOR #"color12")\n'
+                             'IF ($other = 1 AND $line = 0, BUTTON OPACITY 100, BUTTON OPACITY 65)\n'
+                             'IF ($line = 1 AND $other = 0, BUTTON COLOR #"color11", BUTTON COLOR #"color12")\n'
                              'IF ($line = 1 AND BUTTON "Away input" STATE = 0, RENAME "Jump")\n'
                              'IF ($line = 1 AND $other = 0, RENAME GROUP "Stage")\n'
                              'IF ($other = 1 AND $line = 0, RENAME "Carry")\n'

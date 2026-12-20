@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   compileCodeWindowTextProgram,
+  compileNativeCodeTitle,
   evaluateCodeWindowTextProgram,
   type ScriptButtonName,
 } from './textProgram';
@@ -228,11 +229,32 @@ describe('one native opacity guard preceding label text', () => {
     });
   });
 
+  it('applies AND to both visuals independently of label recording and checks dormant operands', () => {
+    const when = 'button #"x" STATE=1 AND button #"y" STATE=0';
+    const paint = 'IF (' + when + ', BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))';
+    const fade = 'IF (' + when + ', BUTTON OPACITY 100, BUTTON OPACITY 40)';
+    const label = 'IF (' + when + ', RENAME "In")';
+    const script = [paint, fade, label].join('\n');
+    expect(evaluate(script, true, false)).toEqual({
+      ok: true, value: { color: 'rgb(255, 0, 0)', opacity: 1, rename: 'In', stateDependent: true },
+    });
+    for (const [x, y] of [[true, true], [false, false], [false, true]]) {
+      expect(evaluate(script, x, y)).toEqual({
+        ok: true, value: { color: 'rgb(0, 0, 255)', opacity: 0.4, rename: '',
+          stateDependent: true, inactiveState: { writesValue: true, writesGroup: false } },
+      });
+    }
+    expect(evaluate(script.replace('"y"', '"absent"'), false, false)).toMatchObject({
+      ok: false, issue: { line: 1, code: 'missing-id' },
+    });
+    expect(evaluate(script.replace('RENAME "In"', 'RUN "unknown"'), true, false).ok).toBe(false);
+  });
+
   it('rejects unknown OR operands, invalid branches and repeated or misplaced opacity', () => {
     for (const line of [
       opacity.replace('"y"', '"missing"'),
       opacity.replace('"y"', '"x"'),
-      opacity.replace(' OR ', ' AND '),
+      opacity.replace(' OR ', ' AND ').replace('"y"', '"x"'),
       opacity.replace('15)', '0)'),
       opacity + '\n' + opacity,
       text + '\n' + opacity,
@@ -322,6 +344,49 @@ describe('native paired STATE rename and palette', () => {
     expect(compileCodeWindowTextProgram(rgb, true).ok).toBe(false);
     expect(compileCodeWindowTextProgram(rgb).ok).toBe(false);
   });
+  it('binds group, name and color to the same positive ID and every exclusion', () => {
+    const when = 'button #"Y" state=0 AND button #"X" state=1';
+    const other = 'button #"Y" state=1 AND button #"X" state=0';
+    const labels = [
+      '$a = "For " + #"X"',
+      '$b = #"Y" + " out"',
+      'IF (' + when + ', RENAME GROUP "Home")',
+      'IF (' + when + ', RENAME $a)',
+      'IF (' + when + ', BUTTON COLOR #"c1")',
+      'IF (' + other + ', RENAME GROUP "Away")',
+      'IF (' + other + ', RENAME $b)',
+      'IF (' + other + ', BUTTON COLOR #"c2")',
+    ];
+    const script = labels.join('\n');
+    expect(runNative(true, false, script)).toEqual({
+      ok: true, value: { rename: 'For One', renameGroup: 'Home', color: 'rgb(255, 0, 0)', stateDependent: true },
+    });
+    expect(runNative(false, true, script)).toEqual({
+      ok: true, value: { rename: 'Two out', renameGroup: 'Away', color: 'rgb(0, 0, 255)', stateDependent: true },
+    });
+    for (const both of [true, false]) {
+      expect(runNative(both, both, script)).toEqual({
+        ok: true, value: { rename: '', stateDependent: true, inactiveState: { writesGroup: true, writesValue: true } },
+      });
+    }
+    for (const bad of [
+      script.replace(when, 'button #"X" state=1'),
+      script.replace(labels[4], labels[4].replace('"Y"', '"X"')),
+      script.replaceAll(when, when.replace('AND', 'OR')),
+      script.replaceAll(when, when.replace('state=0', 'state=1')),
+      script.replaceAll(when, when.replace('state=1', 'state=0')),
+      script.replaceAll(when, when.replace('"Y"', '"X"')),
+      script.replaceAll(other, other.replace('"X"', '"missing"')),
+      script.replaceAll(other, other.replace('#"X"', '"One"')),
+      script.replace('$a = "For " + #"X"', '$a = "For " + #"Y"'),
+      script.replace('$b = #"Y" + " out"', '$b = #"Y" + #"X"'),
+      script + '\nADD LABEL "extra"',
+    ]) expect(runNative(true, false, bad).ok, bad).toBe(false);
+    const withoutGroup = labels.filter(line => !line.includes('GROUP')).join('\n');
+    expect(compileNativeCodeTitle(withoutGroup).ok).toBe(false);
+    expect(compileCodeWindowTextProgram(withoutGroup, true).ok).toBe(false);
+  });
+
   it('requires complete and unambiguous same-code pairs and rejects local and mixed programs', () => {
     for (const s of [
       source.replace('RENAME $a', 'RENAME $b'),
