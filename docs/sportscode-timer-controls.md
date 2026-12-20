@@ -252,4 +252,12 @@ Hudl の [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-
 - 「コードウィンドウを開く」から開き、コードモードで操作元をクリックするか文書の割当キーを押します。動作は操作元を開始した時だけです。停止・再描画・ファイルを開き直す操作では再発火しません。開始前秒数は各コードの値を使います。受け手の記録状態は別のラベルから STATE で参照できます。
 - スクリプト ID は同じ文書内の一意な英数字を完全一致で照合します。表示名が異なる手動 Code の独立した対、操作元はスクリプトなし、受け手は空行と行全体のコメントを除いて上記の命令1個のみです。ボタン、画面、スクリプト、リンクに未読のフィールドがある文書は対象外です。複数の受け手、連鎖、自己参照、未分類リンクの端点、既存のローカル接続、タイマー、遅延指定、別文書、Toggle、条件分岐の混在には適用しません。部分実行や名前による代用はしません。
 - `m_scriptData.script_code` と `m_identifier` を読み、`.stcw` 再開時も保存された式と ID から関係を検査し直します。操作に用いる接続を作業ファイルに足しません。統計ウィンドウ用の [PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は対象外です。
-- 再現は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3`。合成 push-pair を開き、取消、開始、操作元だけの停止、受け手へのラベル記録、停止連動、保存した4区間、原本バイトを照合します。追いかけで別名保存した文書を録画終了後の新プロセスで開き直します。純正製品で保存した同じ構成の標本や物理入力は別に確認が必要です。
+- 再現は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3`。合成 push-pair を開き、取消、開始、操作元だけの停止、受け手へのラベル記録、停止連動、保存した5区間、原本バイトを照合します。追いかけで別名保存した文書を録画終了後の新プロセスで開き直します。純正製品で保存した同じ構成の標本や物理入力は別に確認が必要です。
+
+## コード開始時にラベルを連動させる
+
+[PUSH BUTTON DOWN の例2](https://support.hudl.com/s/article/push-button-down-sportscode)、[ラベルの付与先](https://support.hudl.com/s/article/button-types-sportscode)、[停止前適用の違い](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)に基づく限定対応です。
+
+- 上記と同じ独立した1組で、受け手が静的な Label、停止前適用は明示的にオフ、時間設定なし、値とグループが確定する場合に限ります。空グループの明示保存も扱います。停止命令、停止前適用オン、設定欠落は実行しません。
+- 合成例では受け手に `IF (BUTTON #"phase2" STATE=1, PUSH BUTTON DOWN)` を保存しています。開始時に同じ文書で記録中の純正コードと今開いたコードに「Play / Started」を付けます。別のラベルで同じグループを選び直すと、通常の手動入力と同じく最後に選んだ値を保存します。停止や再開で再適用しません。
+- [旧図の9辺](sportscode-acceptance.md#図から検証した動作と形式識別の限界)は分類を渡した試験だけで起動します。通常のファイルオープンでは、有向辺の見た目や数値をこの条件式に変換しません。

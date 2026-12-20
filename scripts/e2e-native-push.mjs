@@ -52,14 +52,17 @@ export async function verifyNativePush({ controls, desktop, readTimeline, until,
   const boundary = await fire(5, 'g', true, false);
   await wait('i', false);
   const finished = await fire(6, 'g', false, true);
-  await until(async () => (await readTimeline())?.instances.length === before.length + 4,
+  const series = await fire(1, 'b', true, !capture);
+  const seriesEnd = await fire(3, 'b', false, !!capture);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 5,
     'push intervals on disk');
   const saved = (await readTimeline()).instances;
   const fresh = saved.filter(item => !before.some(old => old.id === item.id));
   assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
-  assert.equal(new Set(fresh.map(item => item.id)).size, 4);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 5);
   const get = name => fresh.find(c => c.actionName === name);
   for (const [name, from, to, lead] of [
+    ['Series', series, seriesEnd, 0],
     ['Trigger', start, end, 0], ['Companion', start, companionEnd, 0.25],
     ['Observation', observed, boundary, 0], ['Boundary', boundary, finished, 0],
   ]) {
@@ -67,11 +70,13 @@ export async function verifyNativePush({ controls, desktop, readTimeline, until,
     assert.ok(clip && clip.startTime < clip.endTime &&
       clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
       clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({ name, clip, from, to }));
-    assert.deepEqual(clip.labels ?? [], name === 'Companion' ? [{ group: 'Review', name: 'Noted' }] : []);
+    assert.deepEqual(clip.labels ?? [], name === 'Series' ? [{ group: 'Play', name: 'Started' }] :
+      name === 'Companion' ? [{ group: 'Review', name: 'Noted' }] : []);
   }
   assert.ok(Math.abs(get('Companion').startTime + 0.25 - get('Trigger').startTime) < 0.001);
   assert.equal(get('Observation').endTime, get('Boundary').startTime);
   await controls.unchanged();
+  console.log('PASS native label receiver on activation', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS native PUSH DOWN and UP, independent stop, guarded label, cancel and source bytes',
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;

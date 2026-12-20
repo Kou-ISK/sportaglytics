@@ -673,6 +673,47 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             if instance_counts:
                 panel["m_hotkey"] = assigned_key("r", 0, "r", 15)
             buttons["NS.objects"].append(add(panel))
+    if variant == "label-fans":
+        # Only the 9 UID triples, role/kind and application order are observations
+        # (docs/sportscode-acceptance.md). All other fields are synthetic.
+        members[:] = ["$null"] + [0] * 405
+        objects[1]["$class"] = plistlib.UID(len(objects))
+        objects.append({"$classname": "FixtureFamilyA", "$classes": ["FixtureFamilyA"]})
+        items, edges = [], []
+        keys = iter(zip("vbkjhgfdsawer", (9, 11, 40, 38, 4, 5, 3, 2, 1, 0, 13, 14, 15)))
+
+        def control(uid, name, group):
+            letter, keycode = next(keys)
+            n = len(items)
+            fields = {
+                "m_codeButtonType": int(group is not None), "m_primaryName": add(name),
+                "m_identifier": add(name), "m_showTitle": True, "m_showHotkey": True,
+                "m_applyLabelBeforeDeactivations": False,
+                "m_frame.cg": rect(8 + 120 * (n % 4), 5 + 40 * (n // 4), 112, 32),
+                "m_hotkey": add({"m_keyEvent": add({
+                    "NSKeys": add(letter), "NSUnmodKeys": add(letter),
+                    "NSKeyCode": keycode, "NSModifierFlags": 0,
+                })}),
+            }
+            if group is not None:
+                fields["m_secondaryName"] = add(group)
+            members[uid] = fields
+            items.append(plistlib.UID(uid))
+
+        control(1, "Open", None)
+        for target, sources in [
+            (2, [(395, 186), (398, 209), (399, 232)]),
+            (78, [(400, 255), (401, 278), (402, 301)]),
+            (53, [(403, 324), (404, 347), (405, 370)]),
+        ]:
+            control(target, f"P{target}", "Category")
+            for ref, src in sources:
+                control(src, f"D{src}", "Direction")
+                members[ref] = {"m_type": add(1), "m_fromButton": plistlib.UID(src),
+                                "m_toButton": plistlib.UID(target)}
+                edges.append(plistlib.UID(ref))
+        inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
+                         "m_codeButtonLinks": add({"NS.objects": edges})}
     if variant == "push-pair":
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
@@ -683,10 +724,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             ("observe", "Observation", "i", 34, "IF (BUTTON #'release7' STATE=1, PUSH BUTTON UP)"),
             ("release7", "Boundary", "g", 5, None),
             ("marker", "", "v", 9, 'IF (BUTTON #"shadow" STATE=1, RENAME "Noted")'),
+            ("play3", "Started", "d", 2, 'IF (BUTTON #"phase2" STATE=1, PUSH BUTTON DOWN)'),
+            ("phase2", "Series", "b", 11, None),
+            ("override", "Ended", "x", 7, None),
             ("invalid", "Ignored", "q", 12, 'IF (BUTTON #"A" STATE=1, PUSH BUTTON DOWN)\nUNKNOWN'),
         )):
             item = {
-                "m_codeButtonType": int(i == 4), "m_primaryName": add(title),
+                "m_codeButtonType": int(i in (4, 5, 7)), "m_primaryName": add(title),
                 "m_identifier": add(identifier), "m_showTitle": True,
                 "m_frame.cg": rect(10 + 175 * (i % 3), 12 + 58 * (i // 3), 160, 45),
                 "m_showHotkey": True,
@@ -697,6 +741,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             }
             if i == 4:
                 item["m_secondaryName"] = add("Review")
+            elif i in (5, 7):
+                item["m_secondaryName"] = add("Play")
+                item["m_applyLabelBeforeDeactivations"] = False
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=.25 if i == 0 else 0.,
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
@@ -744,3 +791,5 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
+
+(FOLDER / "label-fans.synthetic.b64").write_text(fixture("label-fans") + "\n")

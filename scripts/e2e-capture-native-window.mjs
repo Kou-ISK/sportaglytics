@@ -45,7 +45,7 @@ export async function verifyCaptureNativeWindow({
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
       if (stateText) {
         assert.deepEqual(saved.find(c => c.id === previous.resumed.id), previous.resumed);
-        assert.equal(previous.pushed.length, 4);
+        assert.equal(previous.pushed.length, 5);
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold native PUSH: IDs, times and labels');
