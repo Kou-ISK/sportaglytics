@@ -1,3 +1,4 @@
+import { verifyWorkspaceFocus } from './e2e-workspace-key-focus.mjs';
 import { verifyNativeRecordingFields } from './e2e-native-recording-fields.mjs';
 import { focusShortcutWindow, verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
@@ -20,7 +21,7 @@ export async function verifyDirectRecordingKeys({
 }) {
   const codingPage = () =>
     desktop.windows().find((p) => p.url().includes('coding-panel'));
-  const openFile = async (source, destination) => {
+  const openFile = async (source, destination, inspect) => {
     const previous = codingPage();
     if (previous) await previous.close();
     await desktop.evaluate(
@@ -40,6 +41,7 @@ export async function verifyDirectRecordingKeys({
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
     await open();
     const page = await opened;
+    if (inspect) await inspect(page);
     await page.getByRole('button', { name: 'コード', exact: true }).click();
     return page;
   };
@@ -129,7 +131,11 @@ export async function verifyDirectRecordingKeys({
     ['Set Piece', 'Edited anchor Feed'],
   );
   const native = await workingDocument(desktop, originalPath);
-  const page = await openFile(originalPath, native);
+  const action = 'Control+Shift+F8',
+    label = 'Shift+>';
+  const page = await openFile(originalPath, native, process.argv.includes('--state-text')
+    ? page => verifyWorkspaceFocus({desktop,main,timeline,page,until,readTimeline,action,label})
+    : undefined);
   const imported = await read(native);
   assert.equal(imported.layout.buttons.length, 6);
   assert.ok(
@@ -139,8 +145,6 @@ export async function verifyDirectRecordingKeys({
     imported.layout.buttons.filter((b) => b.nativeOrigin.shortcut).length,
     2,
   );
-  const action = 'Control+Shift+F8',
-    label = 'Shift+>';
   const attributes = imported.layout.buttons.map(
     (b) => b.nativeOrigin.shortcut,
   );

@@ -13,6 +13,7 @@ import {
 import NoteAddOutlined from '@mui/icons-material/NoteAddOutlined';
 import {
   useCallback,
+  useRef,
   useMemo,
   useLayoutEffect,
   useState,
@@ -39,6 +40,7 @@ export function LiveNoteAction({
   surface: RefObject<HTMLDivElement | null>;
 }): ReactElement | null {
   const { codeWindowDocumentId: documentId, activeCodeBatch: batch } = payload;
+  const composing = useRef(false);
   const [draft, setDraft] = useState<{
     target?: Target;
     text: string;
@@ -67,7 +69,10 @@ export function LiveNoteAction({
   const target = draft?.target;
   const current = target && targets.find((item) => item.id === target.id);
   const saved = draft?.sent && current && current.text === draft.text;
-  const close = () => setDraft(undefined);
+  const close = () => {
+    composing.current = false;
+    setDraft(undefined);
+  };
   useLayoutEffect(() => {
     if (saved) close();
   }, [saved]);
@@ -141,6 +146,7 @@ export function LiveNoteAction({
           // Keep app shortcuts out of the entire dialog, including the code picker.
           if (
             event.key !== 'Escape' ||
+            composing.current ||
             event.nativeEvent.isComposing ||
             event.keyCode === 229
           )
@@ -183,11 +189,14 @@ export function LiveNoteAction({
                     readOnly: !!expired || pending,
                   },
                 }}
+                onCompositionStart={() => { composing.current = true; }}
+                onCompositionEnd={() => { composing.current = false; }}
+                onBlur={() => { composing.current = false; }}
                 onChange={(event) =>
                   setDraft({ target, text: event.target.value })
                 }
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
                     event.stopPropagation();
                     return;
                   }

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 浮動コードウィンドウの初回表示やモードの再クリック後に Space が効かなくなる問題、修飾キーを先に離すと速度操作が終わる問題、変換中の Enter でメモを確定する問題を修正しました。
+
 - Code Window の Report で CHART の件数と2行の時間比率を系列ごとに表示し、元の場面を確認して式を保存できるようになりました。
 - コードウィンドウの編集で、記録区間を作らずにラベル条件を切り替える Action Toggle を選べるようになりました。使用した文書の保存形式は STCW v6 です。
 

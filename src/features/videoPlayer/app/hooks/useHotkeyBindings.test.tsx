@@ -4,6 +4,10 @@ import { createRef } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { EnhancedCodePanelHandle } from '../../components/Controls/EnhancedCodePanel';
+import {
+  findMatchingHotkey,
+  sortHotkeysBySpecificity,
+} from '../../../../hooks/globalHotkeyUtils';
 import { useHotkeyBindings } from './useHotkeyBindings';
 
 describe('useHotkeyBindings reverse playback', () => {
@@ -69,3 +73,79 @@ describe('useHotkeyBindings reverse playback', () => {
     expect(finishReversePlayback).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([
+  { labelOnly: true, duplicate: false },
+  { labelOnly: false, duplicate: true },
+  { labelOnly: true, duplicate: true },
+])(
+  'retains collision-only chords in the movie and Timeline, labelOnly=$labelOnly duplicate=$duplicate',
+  ({ labelOnly, duplicate }) => {
+    const { result, unmount } = renderHook(() =>
+      useHotkeyBindings({
+        isVideoPlaying: false,
+        videoPlayBackRate: 1,
+        teamNames: [],
+        settingsHotkeys: [],
+        activeActions: [],
+        codeWindowLabelsOnly: labelOnly,
+        codeWindowButtons: [
+          { type: 'action', id: 'row', name: 'Row', hotkey: 'Shift+9' },
+          ...(duplicate
+            ? [
+                {
+                  type: 'action' as const,
+                  id: 'second',
+                  name: 'Second',
+                  hotkey: 'Shift+9',
+                },
+              ]
+            : []),
+          { type: 'label', id: 'mark', name: 'Mark', hotkey: 'Shift+(' },
+          { type: 'label', id: 'free', name: 'Free', hotkey: 'P' },
+        ],
+        timelineActionRef: createRef<EnhancedCodePanelHandle | null>(),
+        setVideoPlayBackRate: vi.fn(),
+        setIsVideoPlaying: vi.fn(),
+        setViewMode: vi.fn(),
+        startReversePlayback: vi.fn(),
+        stopReversePlayback: vi.fn(),
+        finishReversePlayback: vi.fn(),
+        performUndo: vi.fn(),
+        performRedo: vi.fn(),
+        resyncAudio: vi.fn(),
+        resetSync: vi.fn(),
+        manualSyncFromPlayers: vi.fn(),
+        setSyncMode: vi.fn(),
+        onAnalyze: vi.fn(),
+      }),
+    );
+    const { combinedHotkeys, combinedHandlers } = result.current;
+    expect(combinedHandlers['codewindow-row']).toBeUndefined();
+    for (const list of [combinedHotkeys, structuredClone(combinedHotkeys)]) {
+      const sorted = sortHotkeysBySpecificity(list);
+      for (const key of ['(', '9']) {
+        expect(
+          findMatchingHotkey(
+            new KeyboardEvent('keydown', {
+              key,
+              code: 'Digit9',
+              shiftKey: true,
+            }),
+            sorted,
+          ),
+        ).toBeUndefined();
+      }
+      expect(
+        findMatchingHotkey(
+          new KeyboardEvent('keydown', {
+            key: 'p',
+            code: 'KeyP',
+          }),
+          sorted,
+        )?.id,
+      ).toBe('codewindow-free');
+    }
+    unmount();
+  },
+);

@@ -139,6 +139,7 @@ const isHotkeyConfig = (value: unknown): value is HotkeyConfig => {
     isString(value.id) &&
     isString(value.label) &&
     isString(value.key) &&
+    (value.recordingConflictOnly === undefined || typeof value.recordingConflictOnly === 'boolean') &&
     (value.recordingKeyId === undefined || typeof value.recordingKeyId === 'string') &&
     (value.disabled === undefined || typeof value.disabled === 'boolean')
   );

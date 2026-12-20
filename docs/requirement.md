@@ -80,6 +80,8 @@ Timeline所有元を通常Close/Quitするときは、直前の編集を含む�
 
 ## 2.2 Code Window / Manual Coding
 
+映像・タイムライン・浮動 Code Window は、一押しで一つの操作だけを行う。浮動窓の編集・Report は入力欄外で設定済みの Space と左右矢印による再生を許し、記録キーを実行しない。変換中、Tab によるボタン選択時、手動割当が一つの入力に複数一致する場合の優先順位は[キーの対応表](native-recording-shortcuts.md)に従う。
+
 ### Action / Label button
 
 Code Window buttonは少なくとも次を持つ。

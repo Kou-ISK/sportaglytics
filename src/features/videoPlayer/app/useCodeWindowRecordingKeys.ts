@@ -42,7 +42,13 @@ export function useCodeWindowRecordingKeys(
       const manual = bindings.manuals.filter((m) =>
         matchesHotkeyEvent(event, m.chord),
       );
-      if (manual.length > 1) return;
+      if (manual.length > 1) {
+        if (new Set(manual.map(({ chord }) => chord.key)).size > 1)
+          setLayoutMismatch(
+            '現在の配列で複数の手動キー割当が一致したため、実行しませんでした。',
+          );
+        return;
+      }
       const button =
         manual[0]?.button ?? bindings.groups.get(chordId(event))?.[0];
       if (!button) {

@@ -139,6 +139,10 @@ it('keeps composition confirmation separate from applying a note and waits for t
   expect(invoke()).toBe(false);
   const input = screen.getByRole('textbox');
   fireEvent.change(input, { target: { value: '変換 中' } });
+  fireEvent.compositionStart(input);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(input);
   for (const change of [
     { isComposing: true },
     { keyCode: 229 },

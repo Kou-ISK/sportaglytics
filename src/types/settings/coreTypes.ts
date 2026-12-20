@@ -21,6 +21,8 @@ export interface HotkeyConfig {
   disabled?: boolean;
   /** Runtime-only identity for an archived character and physical position. */
   recordingKeyId?: string;
+  /** Runtime-only. In Label mode a manual Code chord can still collide. */
+  recordingConflictOnly?: boolean;
 }
 
 export interface CodeWindowButton {

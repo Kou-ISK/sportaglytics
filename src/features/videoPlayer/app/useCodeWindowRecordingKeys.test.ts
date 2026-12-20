@@ -149,3 +149,27 @@ it('uses the produced character and position together across layouts and reports
   expect(activate).toHaveBeenCalledWith(button);
   expect(result.current).toEqual([]);
 });
+
+it('shows dynamic manual key collisions and accepts the next unambiguous shortcut', () => {
+  const activate = vi.fn();
+  const buttons = [
+    { ...code, copiedRecordingKey: undefined, hotkey: 'Shift+1' },
+    { ...label, copiedRecordingKey: undefined, hotkey: 'Shift+!' },
+  ];
+  const reserved: [] = [];
+  const { result, unmount } = renderHook(() =>
+    useCodeWindowRecordingKeys(buttons, reserved, activate, false),
+  );
+  const press = (key: string) => act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key, code: 'Digit1', shiftKey: true, cancelable: true,
+    }));
+  });
+  press('!');
+  expect(activate).not.toHaveBeenCalled();
+  expect(result.current[0]?.message).toContain('複数の手動キー');
+  press('1');
+  expect(activate).toHaveBeenCalledExactlyOnceWith(buttons[0]);
+  expect(result.current).toEqual([]);
+  unmount();
+});

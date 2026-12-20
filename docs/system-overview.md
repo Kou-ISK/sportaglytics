@@ -210,6 +210,8 @@ TimelineDocument
 
 ## Code Window / Coding runtime
 
+映像・Timeline・浮動窓は `useGlobalHotkeys` の workspace 設定を使い、押下時のキー位置と終了処理を窓ごとに保持する。該当キーの解放、押下時に使った Command の解放、または窓の blur で一度だけ終了する。変換中のイベントは `workspaceComposition` で捕捉し、浮動窓の記録キーと再生キーに共通の判定を適用する。既存の IPC と文書 ID の照合、Playlist の独立した操作は維持する。
+
 `scriptedLayout` は純正の由来とローカルの由来を区別し、未分類リンク・不完全な読み取り・重複 ID を除外してから `buttonText` に同一文書の読み取り範囲を渡す。静的な保存名から独立した文字列 SHOW を先に計算し、ID で参照する出力は値としてのみ渡す。表示・記録名・手動コード開始時の自動ラベルと、一括改名時のプレビューは同じ解決結果を使う。別文書への参照、出力の再帰評価、命令の文字列置換は行わず、解決結果を保存フィールドに戻さない。[操作と対象範囲](sportscode-timer-controls.md#保存名と文字列出力の使い分け)
 
 一括改名は `planBatchRename` で CSV の ID を解決し、`previewBatchRename` が純正由来の作業文書について保存前後の `resolveRecordingLayout` を照合します。元の保存名と実行時の記録名を区別し、履歴には選択した固定名だけをまとめて渡します。未解明なリンクやスクリプトの実行条件は変えません。
