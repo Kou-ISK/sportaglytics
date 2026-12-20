@@ -1,3 +1,4 @@
+import { stageMovieEdits } from './sportscodeStageEdits';
 import {
   PlacementError,
   previewContentClock,
@@ -424,6 +425,7 @@ export const importNativeSportscodePackage = async (
     document: snapshot.document,
     collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
+    inspectEdits: !!workingMediaIsUnchanged && !clock,
     media,
     provenance: {
       format: 'native-scvideo',
@@ -475,6 +477,7 @@ interface SportscodeCopyInput {
   sourcePath: string;
   legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
+  inspectEdits?: boolean;
   provenance: Record<string, unknown>;
   collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
@@ -546,10 +549,13 @@ const commitSportscodeCopy = async (
         ...source.placement,
       });
     }
-    const timed = Boolean(sources[0].placement);
+    const embedded = request.inspectEdits && await stageMovieEdits(staging, angles);
+    const timed = Boolean(sources[0].placement) || embedded;
     const result = await createPackage(staging, packageName, angles, {
       actionList: request.document.rows.map((row) => row.name),
-      sportscodeImport: request.provenance,
+      sportscodeImport: embedded
+        ? { ...request.provenance, alignment: { basis: 'quicktime-empty-edits' } }
+        : request.provenance,
       ...(timed
         ? {
             syncData: {
@@ -574,10 +580,17 @@ const commitSportscodeCopy = async (
     if (timed) {
       // Validate the materialized copies too, before exposing the staging folder.
       let end = 0;
+      const primaryEnd = result.angles[0]?.clips[0]?.durationSeconds ?? 0;
       if (
         result.angles.length !== angles.length ||
         result.angles.some((angle, i) => {
           const expected = angles[i];
+          if (embedded) {
+            const last = angle.clips[angle.clips.length - 1];
+            const through = (last?.timelineStartSeconds ?? 0) + (last?.durationSeconds ?? 0);
+            if (!Number.isFinite(through) || through <= 0 || through < lastEventEnd || through > primaryEnd)
+              return true;
+          }
           return (
             angle.id !== expected.id ||
             angle.clips.length !== expected.clips.length ||
@@ -585,8 +598,8 @@ const commitSportscodeCopy = async (
               const plan = expected.clips[j];
               if (
                 clip.id !== plan.id ||
-                clip.durationSeconds !== plan.durationSeconds ||
-                clip.timelineStartSeconds !== plan.timelineStartSeconds
+                (plan.durationSeconds !== undefined && clip.durationSeconds !== plan.durationSeconds) ||
+                clip.timelineStartSeconds !== (plan.timelineStartSeconds ?? 0)
               )
                 return true;
               end = Math.max(
