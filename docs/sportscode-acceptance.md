@@ -28,6 +28,7 @@
 | [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別ウィンドウ・出力の多段参照は未対応 |
 | [動的な改名と SHOW](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) と [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) の出力を同じ文書で受け取る | 合成 state-text を通常オープン。1コード記録と2コード同時記録で受け手のラベル値とグループが切り替わる。クリック・保存キー、逆順、取消、停止後の無効化、再開後の記録を `PASS dynamic SHOW` と `PASS cold tracked labels` で照合。受け手を先に保存した場合も同じ | 同一文書の独立した純正由来 Label 間で1段だけ。公式例の Action Toggle の役割や排他接続を推定しない。公式の各命令を組み合わせた合成対照。純正製品での同時実行順と本人の編集文書は未確認 |
 | [STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の変数と [グループ付きラベル](https://support.hudl.com/s/article/add-label-group-sportscode) | 合成 state-text の録画済み・追いかけ・収録・再起動で固定名、出力、開始順、条件ラベル、追加入力の対象と記録時刻を比較。未分類のリンクを読む条件は変数経由でも無効 | 純正の再評価順は未確定。5割当と依存する4参照、物理入力や IME の合格根拠にはしない |
+| [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) と [UP](https://support.hudl.com/s/article/push-button-up-sportscode) の例2 | [手動 Code からの開始・停止](sportscode-timer-controls.md#スクリプトで別コードの開始と停止を連動させる)。合成 push-pair を直接開く。クリックと割当キーで同時開始、操作元だけの停止、受け手の STATE でラベル付け、別対の同時終了を検査。録画済み・追いかけ・Capture・再起動後に時刻と原本を照合 | 数値リンクを一切含まない合成入力。純正生成のファイルや実機との比較、複数段、Toggle と遅延は未確認 |
 
 ### 次の判定に必要な最小の一次資料
 
@@ -337,6 +338,19 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 | 状態とスクリプト | m_identifier と m_scriptData の script_code。表示名と UID は別物 | scriptIdentifier、scriptSource と nativeOrigin.role。STATE の参照とリンクの接続を別に検査 | 許可済み編集文書で既報のリンク関連5割当と状態参照4件は別の単位。状態を確定できない場合は停止中の 0 として扱わない |
 
 この比較は上記ハッシュの既存検査記録、現行デコーダーと作業文書の型、編集コピーの既報に基づく。私物の生データを再取得していない。公式手順や動画で操作が分かっても、同じ版のファイルと結び付かない場合は保存値の根拠に使わない。必要な対照は[最小の一次資料](#次の判定に必要な最小の一次資料)に記載。
+
+### ファイルから実行までの判定
+
+外側は `bplist00` の NSKeyedArchiver で、`$top.root` の `a8p73;'mfv;` が false、`973rbp[ag` が内側のバイト列である形式を読む。内側は直接または zlib 展開後の binary plist。これらは読み取り位置を決める印で、保存した Hudl 製品の版やリンク命令を示す印ではない。
+
+| 入力 | 確定した範囲 | 実行境界 |
+| --- | --- | --- |
+| basicplaytype | 1→1 のラベル同士の緑9辺と方向を図で照合。命令なし | 接続を保持して端点を診断。上記の手動 Code 同士の命令はない |
+| Passing Matrix | 0→1 の緑8辺、前後適用の差、0→0 の紫3辺とスクリプト5件 | 順序・対象を一括して再現できないため接続は停止。TO と FROM の自動付与は未達 |
+| Basic-Pick-and-Roll、Synergy-Pick-and-Rolls | それぞれ接続0、スクリプト1件と40件 | リンク実行の対照にはならない。各レポートの全命令・結果は未検証 |
+| 直接開いた文書の明示的な条件命令 | 操作元は STATE の参照 ID。受け手は PUSH の記述先。手動 Code 同士の条件を検証 | 保存された種類番号に依存せず、意味を確定できた場合だけ記録開始・停止処理を共有。編集 JSON の未分類5割当や4参照を解除しない |
+
+Hudl の[現行の起動リンク設定](https://support.hudl.com/s/article/create-an-activation-link-sportscode)、[タイマー例](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US)、[公式入門動画集](https://www.youtube.com/playlist?list=PLJILUg20z1uRgfPUNDt2BqdOe07w7TvSf)の公開情報から、操作の説明と同じ保存版・同じ設定の未変換ファイルを一組として確認できなかった。公開図の緑17辺のうち手動 Code 同士の例は0件。作業コピーの JSON、ローカルの buttonLinks、未分類の m_type をこの条件命令に変換しない。
 
 ### 公開標本の適用範囲
 

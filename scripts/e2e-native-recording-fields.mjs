@@ -1,3 +1,4 @@
+import { verifyNativePush } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -71,7 +72,7 @@ export async function verifyNativeRecordingFields({
   return { reactiveClip: clip, batch };
 }
 
-export async function openArchivedFields({ desktop, root, openFile, name, reopenCopy = false }) {
+export async function openArchivedFields({ desktop, root, openFile, name, reopenCopy = false, copyName = 'State copy.stcw' }) {
   const source = join(root, name + '.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
@@ -91,7 +92,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
     assert.deepEqual(await fs.readFile(source), bytes);
   }
   const working = await workingDocument(desktop, source);
-  const copy = join(root, 'State copy.stcw');
+  const copy = join(root, copyName);
   const page = reopenCopy ? await openFile(copy, copy) : await openFile(source, working);
   const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
   const fields = (layout) => layout.buttons.map(({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }) =>
@@ -375,6 +376,14 @@ export async function verifyReactiveInterval({
   const fixture = state ? 'state-text' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
+  if (state) {
+    const controls = await openArchivedFields({
+      desktop, root, openFile, name: 'push-pair', reopenCopy, copyName: 'Pair copy.stcw',
+    });
+    await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await controls.saveCopy(until);
+    await controls.unchanged();
+  }
   let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,
   });

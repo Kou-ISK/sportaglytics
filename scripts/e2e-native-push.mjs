@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+
+// Actual Code Window commands only. Both bindings live on the receiver.
+// A single clock sample must account for both sides of each transition.
+export async function verifyNativePush({ controls, desktop, readTimeline, until, capture, seek, at }) {
+  const { page, button } = controls;
+  const before = (await readTimeline()).instances;
+  const wait = (key, on) => until(() => button(key).evaluate((node, expected) =>
+    (node.dataset.codeWindowRecording === 'true') === expected, on), 'push ' + key + ' ' + on);
+  const key = async (letter) => {
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press(letter);
+  };
+  const now = async () => (await capture()).elapsedSeconds;
+  let last = capture ? await now() : 0;
+  const fire = async (n, id, on, keyboard) => {
+    const time = at - 3 + n * 0.5;
+    if (capture) await until(async () => (await now()) >= last + 0.3, 'push clock');
+    else await seek(time);
+    const low = capture ? await now() - 0.5 : time - 0.04;
+    if (keyboard) await key(id);
+    else await button(id).click();
+    await wait(id, on);
+    last = capture ? await now() : time;
+    return [low, last + (capture ? 0.1 : 0.04)];
+  };
+  await expect(button('v')).toHaveAttribute('title', /条件待ち/);
+  await expect(button('q')).toHaveAttribute('title', /スクリプト/);
+  await key('q'); // Mixed program with an unknown command must stay inert.
+  await fire(0, 'u', true, false);
+  await wait('k', true);
+  await wait('q', false);
+  await page.getByRole('button', { name: '記録中のコードをすべて取り消す' }).click();
+  await wait('k', false);
+  await wait('u', false);
+  await expect(button('v')).toHaveAttribute('title', /条件待ち/);
+  assert.deepEqual((await readTimeline()).instances, before);
+
+  const start = await fire(1, 'u', true, true);
+  await wait('k', true);
+  await wait('q', false);
+  const end = await fire(2, 'u', false, false);
+  await wait('k', true);
+  await expect(button('v')).toHaveAttribute('title', /Noted/);
+  await key('v');
+  const companionEnd = await fire(3, 'k', false, true);
+  await expect(button('v')).toHaveAttribute('title', /条件待ち/);
+  await key('v');
+  const observed = await fire(4, 'i', true, false);
+  const boundary = await fire(5, 'g', true, false);
+  await wait('i', false);
+  const finished = await fire(6, 'g', false, true);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 4,
+    'push intervals on disk');
+  const saved = (await readTimeline()).instances;
+  const fresh = saved.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 4);
+  const get = name => fresh.find(c => c.actionName === name);
+  for (const [name, from, to, lead] of [
+    ['Trigger', start, end, 0], ['Companion', start, companionEnd, 0.25],
+    ['Observation', observed, boundary, 0], ['Boundary', boundary, finished, 0],
+  ]) {
+    const clip = get(name);
+    assert.ok(clip && clip.startTime < clip.endTime &&
+      clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
+      clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({ name, clip, from, to }));
+    assert.deepEqual(clip.labels ?? [], name === 'Companion' ? [{ group: 'Review', name: 'Noted' }] : []);
+  }
+  assert.ok(Math.abs(get('Companion').startTime + 0.25 - get('Trigger').startTime) < 0.001);
+  assert.equal(get('Observation').endTime, get('Boundary').startTime);
+  await controls.unchanged();
+  console.log('PASS native PUSH DOWN and UP, independent stop, guarded label, cancel and source bytes',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}

@@ -1,3 +1,4 @@
+import { bindNativePush, type PushRoute } from './nativePush';
 import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
 import { bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
@@ -19,6 +20,7 @@ type ScriptedLayout = {
   waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
+  pushRoutes?: ReadonlyMap<string, PushRoute>;
   linkedStates?: ReadonlyMap<string, string>;
   reportOnly?: ReturnType<typeof reportSelections>['selections'];
   slices?: ReturnType<typeof reportSelections>['slices'];
@@ -179,6 +181,7 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.secondaryName !== '') return;
     return 'native';
   };
+  const push = bindNativePush(source, direct, blockedReference);
   const selfCounts = selfCountingCodes(source, blockedReference, direct);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
@@ -191,7 +194,8 @@ export const resolveScriptedLayout = (
       paletteFill: paletteFill(button),
       textScope: textScope(button),
       scriptSource: button.scriptSource,
-      skipEvaluation: button.type === 'native' && !direct.has(button.id),
+      // PUSH is fully compiled to a press route. It has no text effects.
+      skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
       nativeCode: nativeCode(button),
@@ -211,7 +215,7 @@ export const resolveScriptedLayout = (
         !connected.has(button.id) &&
         validStateRole(button, 'code') &&
         button.name.trim() &&
-        (!button.scriptSource?.trim() || selfCounts.has(button.id)) &&
+        (!button.scriptSource?.trim() || selfCounts.has(button.id) || push.targets.has(button.id)) &&
         (direct.get(button.id) ?? button).type === 'action'
           ? active.has(button.id)
           : undefined,
@@ -326,6 +330,7 @@ export const resolveScriptedLayout = (
     slices,
     metrics,
     nativeIssues,
+    pushRoutes: push.routes.size ? push.routes : undefined,
     linkedStates: linkedStateNotices(source, statuses),
     unavailable,
     waiting,

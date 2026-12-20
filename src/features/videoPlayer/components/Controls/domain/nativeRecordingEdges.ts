@@ -202,12 +202,17 @@ export function resolveRecordingLayout(
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
 ): Projection {
-  const original = resolveScriptedLayout(
+  const { pushRoutes, ...projection } = resolveScriptedLayout(
     layout,
     true,
     active,
     activeCodeGuards,
   );
+  // Scripted PUSH and independently classified edges share one runtime.
+  // The script binder excludes every native and local link endpoint.
+  const original: Projection = pushRoutes
+    ? { ...projection, recordingRoutes: pushRoutes }
+    : projection;
   const draft = layout?.nativeDraft;
   if (
     !layout ||
@@ -231,7 +236,7 @@ export function resolveRecordingLayout(
     ambiguous.add(link.fromButtonId);
     ambiguous.add(link.toButtonId);
   }
-  const recordingRoutes = new Map<string, RecordingRoute>();
+  const recordingRoutes = new Map<string, RecordingRoute>(pushRoutes);
   const replacements = new Map<string, CodeWindowButton>();
   for (const rowsInGroup of components(rows)) {
     const group = resolveComponent(rowsInGroup, classified, ambiguous);

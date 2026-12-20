@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import React, { createRef } from 'react';
 import {
   act,
@@ -59,13 +60,14 @@ function scenario(variant: 'codes' | 'first' | 'second') {
 type Sample = ReturnType<typeof scenario>;
 function mount(
   layout: Sample['layout'],
-  proof: Map<Sample['link'], ClassifiedEdge>,
+  proof: Map<Sample['link'], ClassifiedEdge> | undefined,
   mode: string,
 ) {
   const resolve = recording.resolveRecordingLayout;
-  vi.spyOn(recording, 'resolveRecordingLayout').mockImplementation(
-    (document, active) => resolve(document, active, proof),
-  );
+  if (proof)
+    vi.spyOn(recording, 'resolveRecordingLayout').mockImplementation(
+      (document, active) => resolve(document, active, proof),
+    );
   const byId = (id: string) =>
     layout.buttons.find((b) => b.scriptIdentifier === id)!;
   const session: CaptureSnapshot = {
@@ -637,4 +639,184 @@ it('never completes a group by inference or trusts a partially classified compon
     for (const id of ['one', 'two', 'three'])
       expect(projected.unavailable.has('ref-' + id)).toBe(true);
   }
+});
+
+function readPair() {
+  const bytes = Buffer.from(
+    readFileSync(
+      'electron/src/sportscodeWindow/push-pair.synthetic.b64',
+      'utf8',
+    ),
+    'base64',
+  );
+  return makeNativeDraft(bytes, 'Synthetic').layout;
+}
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'uses the saved PUSH instructions without injecting a link classification on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const original = readPair();
+    const saved = JSON.stringify({ version: 4, layout: original });
+    const reopened: unknown = JSON.parse(saved);
+    if (!isCodeWindowFilePayload(reopened)) throw Error('invalid pair');
+    const { layout } = reopened;
+    const { write, active, capture, fire, send, documentId } = mount(
+      layout,
+      undefined,
+      mode,
+    );
+    const byId = (id: string) =>
+      layout.buttons.find((b) => b.scriptIdentifier === id)!;
+    for (const next of ['edit', 'report', 'label', 'code'] as const) {
+      act(() =>
+        transport.send({ type: 'document-mode', documentId, mode: next }),
+      );
+      if (next !== 'code') {
+        act(() => send(byId('A')));
+        act(() => send(byId('shadow')));
+        expect(active()).toEqual([]);
+      }
+    }
+    await capture();
+    const rows: [string, number, number][] = [];
+    for (const keyboard of [false, true]) {
+      const offset = keyboard ? 20 : 0;
+      const t = offset + (mode === 'capture' ? 40 : 0);
+      const press = (id: string, n: number) => fire(id, n + offset, keyboard);
+      await press('A', 2);
+      expect(active().sort()).toEqual([byId('A').id, byId('shadow').id].sort());
+      await press('A', 3);
+      expect(active()).toEqual([byId('shadow').id]);
+      // A second DOWN cannot toggle or retime an already open destination.
+      await press('A', 4);
+      await press('A', 5);
+      await press('shadow', 6);
+      await press('observe', 7);
+      await press('release7', 8);
+      expect(active()).toEqual([byId('release7').id]);
+      await press('release7', 9);
+      // UP on an inactive destination creates no phantom row.
+      await press('release7', 10);
+      await press('release7', 11);
+      rows.push(
+        ['Trigger', t + 2, t + 3],
+        ['Trigger', t + 4, t + 5],
+        ['Companion', t + 1.75, t + 6],
+        ['Observation', t + 7, t + 8],
+        ['Boundary', t + 8, t + 9],
+        ['Boundary', t + 10, t + 11],
+      );
+      expect(active()).toEqual([]);
+      expect(write.mock.calls.map((c) => c.slice(0, 3))).toEqual(rows);
+    }
+    expect(JSON.stringify(reopened)).toBe(saved);
+  },
+);
+
+it('binds an isolated ID pair with a readable STATE without trusting numeric edges or a saved route', () => {
+  const doc = readPair();
+  const trigger = doc.buttons.find((b) => b.scriptIdentifier === 'A')!;
+  const receiver = doc.buttons.find((b) => b.scriptIdentifier === 'shadow')!;
+  const label = doc.buttons.find((b) => b.scriptIdentifier === 'marker')!;
+  trigger.name = 'Changed';
+  doc.buttons.reverse();
+  const view = recording.resolveRecordingLayout(doc, [receiver.id]);
+  expect(view.recordingRoutes?.get(trigger.id)).toEqual({
+    source: 'code',
+    effect: 'activate',
+    targetId: receiver.id,
+  });
+  expect(view.layout?.buttons.find((b) => b.id === label.id)?.labelValue).toBe(
+    'Noted',
+  );
+  expect(view.unavailable.has(label.id)).toBe(false);
+  expect(recording.resolveRecordingLayout(doc).waiting.has(label.id)).toBe(
+    true,
+  );
+  expect(
+    view.unavailable.has(
+      doc.buttons.find((b) => b.scriptIdentifier === 'invalid')!.id,
+    ),
+  ).toBe(true);
+
+  const denied = (
+    edit: (
+      source: CodeWindowButton,
+      target: CodeWindowButton,
+      copy: typeof doc,
+    ) => void,
+  ) => {
+    const copy = structuredClone(doc);
+    const source = copy.buttons.find((b) => b.id === trigger.id)!;
+    const target = copy.buttons.find((b) => b.id === receiver.id)!;
+    edit(source, target, copy);
+    const projection = recording.resolveRecordingLayout(copy);
+    expect(projection.recordingRoutes?.has(source.id)).not.toBe(true);
+    expect(projection.unavailable.has(target.id)).toBe(true);
+    expect(projection.unavailable.has(label.id)).toBe(true);
+    expect(projection.waiting.has(label.id)).toBe(false);
+  };
+  for (const script of [
+    'if (button #"A" state=0, PUSH BUTTON UP)',
+    'if (button "Changed" state=1, PUSH BUTTON UP)',
+    'if (button #"A" state=1, PUSH BUTTON DOWN WITH DELAY 1)',
+    'if (button #"A" state=1, PUSH BUTTON DOWN)\nEXIT',
+    'if (button #"shadow" state=1, PUSH BUTTON UP)',
+    'if (button #"a" state=1, PUSH BUTTON DOWN)',
+    'if (button #"A" state=1, PUSH BUTTON DOWN, PUSH BUTTON UP)',
+    'PUSH BUTTON "Changed" DOWN IN WINDOW "Away"',
+    'if (button #"A" state=1, PUSH BUTTON DOWN)\nUNKNOWN',
+  ])
+    denied((_, b) => {
+      b.scriptSource = script;
+    });
+  denied((a, b) => {
+    a.name = b.name;
+  });
+  denied((a) => {
+    a.scriptSource = 'SHOW "unknown"';
+  });
+  denied((a, b) => {
+    a.scriptSource = 'if (button #"shadow" state=1, PUSH BUTTON DOWN)';
+    b.name = 'other';
+  });
+  denied((a, _, copy) => {
+    copy.buttons[0].scriptIdentifier = a.scriptIdentifier;
+  });
+  denied((_, b, copy) => {
+    copy.buttons[0].scriptSource = b.scriptSource;
+  });
+  denied((_, b, copy) => {
+    copy.buttons[0].scriptSource =
+      'if (button #"shadow" state=1, PUSH BUTTON UP)';
+    b.name = 'other';
+  });
+  denied((_, b) => {
+    b.nativeOrigin!.sourceTiming = {
+      customLeadEnabled: true,
+      customLeadSeconds: 1,
+      lagEnabled: true,
+      lagReactive: false,
+      lagSeconds: 4,
+    };
+  });
+  denied((a, b, copy) => {
+    copy.nativeDraft!.links.push({
+      ref: 124,
+      from: a.nativeOrigin!.ref,
+      to: b.nativeOrigin!.ref,
+      kind: 1,
+      unresolved: false,
+    });
+  });
+  for (const field of [
+    'omittedScriptFields',
+    'omittedLinkFields',
+    'omittedWindowFields',
+    'omittedButtonFields',
+  ] as const)
+    denied((_, _target, copy) => {
+      copy.nativeDraft![field].push('unread');
+    });
 });
