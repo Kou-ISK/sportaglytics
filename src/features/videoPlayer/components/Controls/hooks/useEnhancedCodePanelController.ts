@@ -58,6 +58,7 @@ interface UseEnhancedCodePanelControllerResult {
 
 export const useEnhancedCodePanelController = ({
   codingTime,
+  codingDiscontinuity,
   captureSource,
   codingDuration,
   timeline,
@@ -258,6 +259,17 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    pushClock: {
+      current,
+      revision: documentRevision,
+      layout: rawLayout,
+      clock: enabled ? identity : 'playhead',
+      capture: enabled,
+      usable: documentEditable && keyboardMode === 'code' &&
+        (enabled ? matches : !codingDiscontinuity),
+      captureId: captureSource?.id,
+      phase: captureSource?.phase,
+    },
     recordingRoutes: scripted.recordingRoutes,
     unavailable: scripted.unavailable,
     activeMode,

@@ -10,7 +10,13 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 
-export type PushRoute = {
+export type PushSequence = {
+  source: 'code';
+  effect: 'sequence';
+  steps: readonly { targetId: string; down: boolean; seconds: number }[];
+};
+export type PushRoute = PushSequence | ImmediateRoute;
+type ImmediateRoute = {
   source: 'code';
   effect: 'activate' | 'deactivate' | 'activate-label';
   targetId: string;
@@ -19,8 +25,8 @@ export type PushRoute = {
 
 // Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the button
 // carrying the script. The ID inside the condition identifies the trigger.
-// Only accept the complete immediate command. No statistical window form,
-// delay, other branches, selection by name, or evaluation of arbitrary text.
+// Only accept the complete literal command. No statistical window form,
+// computed delay, other branches, selection by name, or evaluation of arbitrary text.
 function readPush(script: string) {
   if (script.length > 16_384) return;
   const lines = script.split(/\r\n?|\n/);
@@ -53,9 +59,18 @@ function readPush(script: string) {
     !/^[a-zA-Z0-9]+$/.test(guard.term.key)
   )
     return;
-  const action = /^\s*push\s+button\s+(down|up)\s*\)$/i.exec(guard.rest);
-  if (action)
-    return { id: guard.term.key, down: action[1].toLowerCase() === 'down' };
+  const action =
+    /^\s*push\s+button\s+(down|up)(?:\s+with\s+delay\s+([1-9][0-9]{0,4}))?\s*\)$/i.exec(
+      guard.rest,
+    );
+  if (!action) return;
+  const seconds = Number(action[2] ?? 0);
+  if (seconds <= 86400)
+    return {
+      id: guard.term.key,
+      down: action[1].toLowerCase() === 'down',
+      seconds,
+    };
 }
 
 /** Bind from authored fields each time. No persisted classification, numeric
@@ -80,7 +95,7 @@ export function bindNativePush(
     return { routes, targets };
 
   const byId = new Map<string, CodeWindowButton | undefined>();
-  type Member = { button: CodeWindowButton; down: boolean };
+  type Member = { button: CodeWindowButton; down: boolean; seconds: number };
   const plans = new Map<string, Member[]>();
   for (const button of layout.buttons) {
     const id = button.scriptIdentifier;
@@ -89,7 +104,7 @@ export function bindNativePush(
     const push = readPush(button.scriptSource);
     if (!push) continue;
     const group = plans.get(push.id) ?? [];
-    group.push({ button, down: push.down });
+    group.push({ button, down: push.down, seconds: push.seconds });
     plans.set(push.id, group);
   }
   function eligible(button: CodeWindowButton) {
@@ -129,8 +144,9 @@ export function bindNativePush(
     const names = new Set([source.name]);
     const groups = new Set<string>();
     const ids: string[] = [];
-    let effect: PushRoute['effect'] | undefined;
-    for (const { button, down } of members) {
+    let effect: ImmediateRoute['effect'] | undefined;
+    for (const { button, down, seconds } of members) {
+      if (seconds) return;
       const id = button.scriptIdentifier;
       if (id && (byId.get(id) !== button || plans.has(id))) return;
       const label =
@@ -155,9 +171,62 @@ export function bindNativePush(
       ...(ids.length > 1 ? { additionalTargetIds: ids.slice(1) } : {}),
     };
   }
+  // Only start at an independent root. Each receiver has exactly one
+  // incoming clause. Orphans and cycles cannot produce a runnable suffix.
+  // A chain propagates only DOWN transitions, never presumed UP ordering.
+  function sequence(root: CodeWindowButton, first: Member) {
+    if (
+      !manual(root) ||
+      (root.scriptSource !== undefined && !selfCounts.has(root.id))
+    )
+      return;
+    const names = new Set([root.name]);
+    const path: Member[] = [];
+    let member = first;
+    for (;;) {
+      const { button, down } = member;
+      const id = button.scriptIdentifier;
+      if (
+        path.length >= 32 ||
+        !manual(button) ||
+        names.has(button.name) ||
+        (id && byId.get(id) !== button)
+      )
+        return;
+      names.add(button.name);
+      path.push(member);
+      const children = id ? plans.get(id) : undefined;
+      if (!children) break;
+      if (!down || children.length !== 1 || !children[0].down) return;
+      member = children[0];
+    }
+    const steps = path.map(({ button, down, seconds }) => ({
+      targetId: button.id,
+      down,
+      seconds,
+    }));
+    // Manually pressing a middle button starts only its own suffix.
+    for (const [i, step] of steps.entries()) {
+      const source = i === 0 ? root.id : steps[i - 1].targetId;
+      routes.set(source, {
+        source: 'code',
+        effect: 'sequence',
+        steps: steps.slice(i),
+      });
+      targets.add(step.targetId);
+    }
+  }
   for (const [identifier, members] of plans) {
     const source = byId.get(identifier);
     if (!source) continue;
+    const receiverId = members[0].button.scriptIdentifier;
+    if (
+      members.length === 1 &&
+      (members[0].seconds || (receiverId && plans.has(receiverId)))
+    ) {
+      sequence(source, members[0]);
+      continue;
+    }
     const route = bindGroup(source, members);
     if (!route) continue;
     routes.set(source.id, route);

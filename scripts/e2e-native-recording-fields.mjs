@@ -1,3 +1,4 @@
+import { verifyPushClock } from './e2e-native-push-clock.mjs';
 import { verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
@@ -82,6 +83,7 @@ export async function verifyNativeRecordingFields({
   }
   const clip = await verifyReactiveInterval({
     desktop, root, openFile, timeline, readTimeline, until, seek,
+    recordedVideo: video,
     isPaused: () => video.evaluate((v) => v.paused),
     at: 4,
   });
@@ -387,7 +389,7 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
 }
 
 export async function verifyReactiveInterval({
-  desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at, reopenCopy = false,
+  desktop, root, openFile, timeline, readTimeline, until, seek, isPaused, at, reopenCopy = false, recordedVideo,
 }) {
   const ungrouped = process.argv.includes('--ungrouped-labels');
   const titles = process.argv.includes('--resolved-titles');
@@ -409,6 +411,12 @@ export async function verifyReactiveInterval({
     await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await group.saveCopy(until);
     await group.unchanged();
+    const delayed = await openArchivedFields({
+      desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
+    });
+    await verifyPushClock({ controls: delayed, desktop, readTimeline, until, seek, timeline, at, isPaused, recordedVideo });
+    if (!reopenCopy) await delayed.saveCopy(until);
+    await delayed.unchanged();
   }
   let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,

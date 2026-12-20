@@ -561,3 +561,7 @@ Code Window の記録用投影で、独立して検証できたラベルの条�
 原本読み取りワーカーの `openNativeEnvelope` は内外の辞書を分け、`inspectArchiveProfile` が型とクラスの観測結果を作る。Main の `reconcileNativeDraft` が直接再開のときだけ原本と作業文書を照合する。Renderer の記録処理に保存された分類や実行許可を渡さない。[ADR 0092](adr/0092-native-code-window-archive-provenance.md)
 
 nativePush が保存された ID と即時の条件式から同じ操作元の受け手を束ねる。useCodePanelInteractions は記録の所有者を確認し、1回の時刻取得で同種の対象に適用する。作業文書への実行経路の書き込みは行わない。
+
+### Code Window の遅延実行
+
+`bindNativePush` は保存された STATE 条件と PUSH 命令から一意な手動コード列を復元する。`usePushSequence` は記録を所有する画面だけで、同じ記録時計の期限と区間 ID を照合する。描画の遅れは期限で補い、時計の不連続や所有者の変更時は残りを破棄する。実行状態と生成経路は文書に書き込まない。[対応範囲](sportscode-timer-controls.md#遅延と連鎖)

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Code Window で手動コードの開始を条件に、別のコードを指定秒後に開始・終了したり、開始を順に連動させたりできるようになりました。
+
 - Code Window で同じ手動コードの開始に連動して、複数の行の記録開始・終了や別グループのラベル付与ができるようになりました。
 
 - Sportscode Code Window の原本から作業文書を開き直すときに、リンクと未読設定を照合します。原本の構造情報を保存しても、未確認のリンクは実行しません。

@@ -1,3 +1,4 @@
+import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
@@ -27,6 +28,7 @@ import type { CompleteRecording } from './useRecordingCompletion';
 import { useLabelButtonInteractions } from './useLabelButtonInteractions';
 
 type UseCodePanelInteractionsParams = {
+  pushClock?: PushClock;
   recordingRoutes?: ReadonlyMap<string, RecordingRoute>;
   activeMode: 'code' | 'label';
   activeActions: ActionDefinition[];
@@ -67,6 +69,7 @@ type UseCodePanelInteractionsParams = {
 };
 
 export const useCodePanelInteractions = ({
+  pushClock,
   recordingRoutes,
   activeMode,
   activeActions,
@@ -299,12 +302,20 @@ export const useCodePanelInteractions = ({
     [],
   );
 
+  const { interrupt, press } = usePushSequence({
+    clock: pushClock, scope: canvasScope, sessions: activeRecordingsRef,
+    keyOf: getActiveRecordingKeyById, resolve: getActionButtonById,
+    unavailable, currentTime: getCurrentTime, start: handleActionClick,
+    complete: completeRecording, warn: setWarning,
+  });
+
   // One classification and a single clock sample per operation. A label
   // restriction can neither start/stop a Code nor fall back to a last row.
   const applyRecordingRoute = useCallback(
     (button: CodeWindowButton, route: RecordingRoute) => {
       const id = button.id;
       if (activeMode !== 'code' || !canvasScope || unavailable?.has(id)) return;
+      if (route.effect === 'sequence') return press(id, route);
       const extra = 'additionalTargetIds' in route ? route.additionalTargetIds ?? [] : [];
       if (route.effect === 'activate-label') {
         const labels = [];
@@ -403,13 +414,14 @@ export const useCodePanelInteractions = ({
       if (route.effect === 'activate')
         for (const target of pending) start(target);
     },
-    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime,
+    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, press,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
       handleActionClick, updateLabelSelections, customLayout, isImportedButton, setActiveRecordings],
   );
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationRules?: ActivationRules) => {
+      if (!operation) interrupt(button.id);
       const route = recordingRoutes?.get(button.id);
       if (route) {
         if (operation !== 'remove') applyRecordingRoute(button, route);
@@ -476,7 +488,7 @@ export const useCodePanelInteractions = ({
       }
     },
     [
-      recordingRoutes,
+      recordingRoutes, interrupt,
       applyRecordingRoute,
       activeActions,
       activeMode,
