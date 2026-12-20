@@ -414,6 +414,7 @@ export interface ScriptButtonName {
 }
 
 export interface ScriptTextEffects {
+  activationLabel?: import('./activationLabel').ActivationLabel;
   instanceCount?: import('./instanceCount').InstanceCount;
   /** Canvas only, never changes label targeting or the stored appearance. */
   opacity?: number;

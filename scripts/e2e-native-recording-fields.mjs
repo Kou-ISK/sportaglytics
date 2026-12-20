@@ -1,3 +1,4 @@
+import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
@@ -408,6 +409,7 @@ export async function verifyReactiveInterval({
       reopen: openFile => openArchivedFields({ desktop, root, openFile, name: fixture, reopenCopy }),
     });
     reactive = resumed.controls;
+    await verifyActivationLabel({ controls: reactive, desktop, until, readTimeline, seek, at });
     await verifyActiveCodeActions({ controls: reactive, desktop, until, readTimeline, seek, at });
     await verifyConditionalTiming({ controls: reactive, desktop, until, readTimeline, seek, isPaused, at });
     await verifyStateCode({ controls: reactive, desktop, until, readTimeline, seek, at });

@@ -123,6 +123,7 @@ export const CustomCodeLayout = ({
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
+        const activationLabel = script?.status === 'resolved' ? script.effects.activationLabel : undefined;
         const counting = script?.status === 'resolved' && script.effects.instanceCount;
         const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
         const preview = counting
@@ -167,7 +168,9 @@ export const CustomCodeLayout = ({
                   : scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
                 : blocked
                   ? describeScriptBlock(scripted, button.id)
-                  : [displayText, timing, preview !== undefined ? 'SHOW: ' + preview : undefined]
+                  : [displayText, timing,
+                      activationLabel && '開始時に記録中のコードに追加：' + activationLabel.group + ' / ' + activationLabel.name,
+                      preview !== undefined ? 'SHOW: ' + preview : undefined]
                       .filter(Boolean).join(' · ')
             }
             buttonColor={buttonColor}

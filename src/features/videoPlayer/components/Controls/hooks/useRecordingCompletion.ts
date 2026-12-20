@@ -116,6 +116,11 @@ export const useRecordingCompletion = ({
         labels.push({ group: '', name });
       }
 
+      for (const { group, name } of session.trackedLabels ?? []) {
+        if (!labels.some(label => label.group === group && label.name === name))
+          labels.push({ group, name });
+      }
+
       // メインアクションをタイムラインに追加（色付き）
       const id = addTimelineData(
         actionName,

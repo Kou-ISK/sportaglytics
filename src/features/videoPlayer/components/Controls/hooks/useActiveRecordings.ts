@@ -1,3 +1,4 @@
+import type { ActivationLabel } from '../../../../../shared/codeWindowScript/activationLabel';
 import type { PendingLiveNote } from '../../../../../types/ipc/codingPanelWindow';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
@@ -8,6 +9,8 @@ export type RecordedCodeInstance = { scope: string; id: string };
 export type ActiveRecordingSession = {
   source?: RecordingSource;
   liveNote?: PendingLiveNote;
+  /** Scoped to this interval, never persisted as a script or a tracking ID. */
+  trackedLabels?: readonly ActivationLabel[];
   /** Native labels without a group do not compete for a shared option slot. */
   ungroupedLabels?: readonly string[];
   teamName: string;

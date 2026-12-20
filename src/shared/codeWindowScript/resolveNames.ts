@@ -1,3 +1,4 @@
+import { readActivationLabel } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
 import { parseInstanceCount } from './instanceCount';
@@ -16,7 +17,7 @@ export interface CodeWindowScriptInput {
   skipEvaluation?: boolean;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
-  nativeCode?: { activeGuard?: string; recording?: boolean };
+  nativeCode?: { allowActivationLabel?: boolean; activeGuard?: string; recording?: boolean };
   recording?: boolean;
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
@@ -116,6 +117,12 @@ export const resolveCodeWindowNames = (
         if (!highlight.ok)
           return [button.id, { status: 'blocked', issue: highlight.issue }];
         return [button.id, { status: 'resolved', effects: { color: highlight.value } }];
+      }
+      if (button.native && button.nativeCode?.allowActivationLabel && !button.skipEvaluation &&
+          button.scriptIdentifier && button.scriptSource && counts.get(button.scriptIdentifier) === 1) {
+        const activationLabel = readActivationLabel(button.scriptSource, button.scriptIdentifier);
+        if (activationLabel)
+          return [button.id, { status: 'resolved', effects: { activationLabel } }];
       }
       const instanceCount = queries[i];
       if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
