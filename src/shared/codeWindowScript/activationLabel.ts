@@ -1,26 +1,97 @@
-/** The complete two-statement, self-referencing Code form of ADD LABEL.
- * This describes a write on activation. Merely reading it has no effect. */
+import { readStateTerm } from './stateReferences';
+import type { ScriptResult } from './textProgram';
+
 export interface ActivationLabel {
   readonly group: string;
   readonly name: string;
   readonly trackingId: string;
 }
 
-export function readActivationLabel(source: string, identifier: string): ActivationLabel | undefined {
-  if (source.length > 16384 || !/^[A-Za-z0-9]+$/.test(identifier)) return;
+export type ActivationRule = {
+  label: ActivationLabel;
+  /** An independently validated manual Code in the same document. */
+  requires?: { buttonId: string; identifier: string };
+};
+export type ActivationRules = readonly ActivationRule[];
+
+const validText = (s: string): boolean =>
+  !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
+
+const noAliases = new Map<string, never>();
+
+// Only the press of this Code can trigger writes. An AND term reads
+// one other Code and cannot trigger a write itself, even on re-render.
+function readGuard(text: string, identifier: string) {
+  const start = /^if\s*\(\s*/i.exec(text);
+  if (!start) return;
+  const first = readStateTerm(text.slice(start[0].length), noAliases);
+  if (!first || first.term.by !== 'id' || !first.term.recording) return;
+  if (first.operator === ',')
+    return first.term.key === identifier ? { rest: first.rest } : undefined;
+  if (first.operator !== 'and') return;
+  const last = readStateTerm(first.rest, noAliases);
+  if (!last || last.operator !== ',' || last.term.by !== 'id' || !last.term.recording) return;
+  const a = first.term.key;
+  const b = last.term.key;
+  if (a === b || (a !== identifier && b !== identifier)) return;
+  const other = a === identifier ? b : a;
+  if (!/^[A-Za-z0-9]+$/.test(other)) return;
+  return { other, rest: last.rest };
+}
+
+/** Compile a whole, bounded set of immutable label declarations and
+ * guarded writes. No expression substitution or evaluation of other scripts. */
+export function bindActivationLabels(
+  source: string,
+  identifier: string,
+  controls: ReadonlyMap<string, string>,
+  counts: ReadonlyMap<string, number>,
+): ScriptResult<ActivationRules> | undefined {
+  if (source.length > 16_384 || !/^[A-Za-z0-9]+$/.test(identifier) ||
+      !/\badd\s+label\b/i.test(source)) return;
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
-  const statements = lines.map(line => line.trim()).filter(line => line && !line.startsWith('//'));
-  if (statements.length !== 2) return;
-  const binding = /^\$([a-z_][a-z0-9_]*)\s*=\s*(?:"([^"]+)"|'([^']+)')$/i.exec(statements[0]);
-  if (!binding || binding[1].toUpperCase() === 'THIS_BUTTON') return;
-  const guard = /^if\s*\(\s*button\s*#\s*(["'])([a-z0-9]+)\1\s+state\s*=\s*1\s*,\s*/i.exec(statements[1]);
-  if (!guard || guard[2] !== identifier) return;
-  const write = /^add\s+label\s+(?:"([^"]+)"|'([^']+)')\s*:\s*\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+)\4\s*\)$/i
-    .exec(statements[1].slice(guard[0].length));
-  if (!write || write[3] !== binding[1]) return;
-  const group = write[1] ?? write[2];
-  const name = binding[2] ?? binding[3];
-  if ([group, name].some(s => !s || s !== s.trim() || s.length > 4096 || s.includes('\\'))) return;
-  return { group, name, trackingId: write[5] };
+  const constants = new Map<string, string>();
+  const used = new Set<string>();
+  const rules: ActivationRule[] = [];
+  for (const [index, raw] of lines.entries()) {
+    const text = raw.trim();
+    if (!text || text.startsWith('//')) continue;
+    const binding = /^\$([a-z_][a-z0-9_]*)\s*=\s*(?:"([^"]+)"|'([^']+)')$/i.exec(text);
+    if (binding) {
+      const value = binding[2] ?? binding[3];
+      if (rules.length || constants.size >= 32 || binding[1].toUpperCase() === 'THIS_BUTTON' ||
+          constants.has(binding[1]) || !validText(value)) return;
+      constants.set(binding[1], value);
+      continue;
+    }
+    const guard = readGuard(text, identifier);
+    if (!guard || rules.length >= 32) return;
+    const write = /^add\s+label\s+(?:(?:"([^"]+)"|'([^']+)')\s*:\s*)?\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+)\4\s*\)$/i
+      .exec(guard.rest.trimStart());
+    if (!write) return;
+    const name = constants.get(write[3]);
+    const group = write[1] ?? write[2];
+    if (!name || (group !== undefined && !validText(group))) return;
+    used.add(write[3]);
+    const label = { group: group ?? '', name, trackingId: write[5] };
+    // Competing writes in one activation need an order we cannot infer.
+    if (rules.some(rule => rule.label.trackingId === label.trackingId)) return;
+    if (!guard.other) {
+      rules.push({ label });
+      continue;
+    }
+    const other = guard.other;
+    const buttonId = controls.get(other);
+    const count = counts.get(other);
+    if (!buttonId || count !== 1) {
+      return { ok: false, issue: {
+        line: index + 1, identifier: other,
+        code: !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported',
+      } };
+    }
+    rules.push({ label, requires: { buttonId, identifier: other } });
+  }
+  if (!rules.length || used.size !== constants.size) return;
+  return { ok: true, value: rules };
 }

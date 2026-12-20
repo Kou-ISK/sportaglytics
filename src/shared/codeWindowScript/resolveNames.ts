@@ -1,4 +1,4 @@
-import { readActivationLabel } from './activationLabel';
+import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
 import { parseInstanceCount } from './instanceCount';
@@ -109,6 +109,25 @@ export const resolveCodeWindowNames = (
       };
     },
   );
+  // A condition may read an independent manual Code, including one
+  // whose only script is a verified highlight. Never resolve a chain.
+  const controls = new Map<string, string>();
+  buttons.forEach((button, i) => {
+    if (button.native && !button.skipEvaluation && button.nativeCode?.allowActivationLabel &&
+        button.scriptIdentifier && (button.scriptSource === undefined || highlights.get(i)?.ok))
+      controls.set(button.scriptIdentifier, button.id);
+  });
+  const activations = buttons.map(button =>
+    button.native && button.nativeCode?.allowActivationLabel && !button.skipEvaluation &&
+      button.scriptIdentifier && button.scriptSource && counts.get(button.scriptIdentifier) === 1
+      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier, controls, counts)
+      : undefined,
+  );
+  // A label can observe a writing Code's on/off state. Reading this
+  // snapshot never performs the writes or enables another Code program.
+  const labelSnapshot = snapshot.map((item, i) => activations[i]?.ok
+    ? { ...item, recording: buttons[i].nativeCode?.recording }
+    : item);
   return new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
@@ -118,11 +137,10 @@ export const resolveCodeWindowNames = (
           return [button.id, { status: 'blocked', issue: highlight.issue }];
         return [button.id, { status: 'resolved', effects: { color: highlight.value } }];
       }
-      if (button.native && button.nativeCode?.allowActivationLabel && !button.skipEvaluation &&
-          button.scriptIdentifier && button.scriptSource && counts.get(button.scriptIdentifier) === 1) {
-        const activationLabel = readActivationLabel(button.scriptSource, button.scriptIdentifier);
-        if (activationLabel)
-          return [button.id, { status: 'resolved', effects: { activationLabel } }];
+      const writes = activations[i];
+      if (writes) {
+        if (!writes.ok) return [button.id, { status: 'blocked', issue: writes.issue }];
+        return [button.id, { status: 'resolved', effects: { activationRules: writes.value } }];
       }
       const instanceCount = queries[i];
       if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
@@ -131,7 +149,7 @@ export const resolveCodeWindowNames = (
         return [button.id, { status: 'blocked', issue: program.issue }];
       const evaluation = evaluateCodeWindowTextProgram(
         program.value,
-        snapshot,
+        button.native && button.stateLabel ? labelSnapshot : snapshot,
         button.name,
         button.native,
         button.native ? button.nativeCode : undefined,

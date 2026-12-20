@@ -238,8 +238,8 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
     (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
     'state-dependent title after recording starts');
   const waiting = page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
-  assert.equal(await waiting.locator('li').count(), 2);
-  for (const key of ['O', 'P']) assert.ok((await waiting.textContent()).includes('（' + key + '）'));
+  assert.equal(await waiting.locator('li').count(), 3);
+  for (const key of ['O', 'P', 'Shift+D']) assert.ok((await waiting.textContent()).includes('（' + key + '）'));
   assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
   assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
   assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
@@ -386,8 +386,9 @@ export async function verifyReactiveInterval({
     await checkStateOpacity(reactive, until, false);
     const waiting = reactive.page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
     const issues = reactive.page.locator('details').filter({ hasText: '使用できないキー割当' });
-    assert.equal(await waiting.locator('li').count(), 10);
+    assert.equal(await waiting.locator('li').count(), 11);
     assert.match(await waiting.textContent(), /native-ref-\d+（Shift\+C）/);
+    assert.ok((await waiting.textContent()).includes('（Shift+D）'));
     assert.match(await issues.textContent(), /純正リンク/);
     assert.doesNotMatch(await issues.textContent(), /Shift\+C|記録中の参照コード/);
     assert.match(await reactive.button('C').getAttribute('title'), /条件待ち/);

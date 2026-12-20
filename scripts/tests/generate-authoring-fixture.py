@@ -390,7 +390,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                "IF (button #'interval' state = 1, button opacity 100, button opacity 40)"
                            )}), **{"m_frame.cg": rect(160, 156, 140, 32)})
             buttons["NS.objects"].append(add(opacity))
-            # Self STATE only. No imported link, inferred action type, or timer.
+            # A manual Code with a constant label and two additional guarded writes.
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 0, "m_primaryName": add("Marker"),
                 "m_identifier": add("marker7"), "m_showTitle": True,
@@ -399,9 +399,25 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hasLagTime": False, "m_lagTimeIsReactive": False,
                 "m_scriptData": add({**code, "script_code": add(
                     '$entry = "North"\n'
-                    'IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")'
+                    '$phaseName = "Open"\n'
+                    '$flag = "Review"\n'
+                    'IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")\n'
+                    'IF (BUTTON #"pilot" STATE=1 AND BUTTON #"marker7" STATE=1, ADD LABEL "Phase":$phaseName WITH ID "A1")\n'
+                    'IF (BUTTON #"marker7" STATE=1 AND BUTTON #"pilot" STATE=1, ADD LABEL $flag WITH ID "C1")'
                 )}),
                 "m_frame.cg": rect(190, 454, 205, 26),
+            }))
+            # Manual follow-up: only valid while the scripted Code is open.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add(""),
+                "m_secondaryName": add(""), "m_showTitle": True,
+                "m_hotkey": assigned_key("D", 1 << 17, "d", 2), "m_showHotkey": True,
+                "m_scriptData": add({**code, "script_code": add(
+                    'IF (BUTTON #"marker7" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 45)\n'
+                    'IF (BUTTON #"marker7" STATE=1, RENAME "Seen")\n'
+                    'IF (BUTTON #"marker7" STATE=1, RENAME GROUP "Check")'
+                )}),
+                "m_frame.cg": rect(410, 454, 170, 26),
             }))
             # Two independent native self highlights. One restores the
             # authored fill. The other explicitly sets the idle palette.
