@@ -14,6 +14,10 @@ export async function checkMetricValues(page, { empty = false, removed = false }
     ['Mean', empty ? '分母なし' : '00:01'],
     ['Cross row', removed ? '3件' : '4件'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
+  const rate = card(page,'Conversion');
+  await expect(rate.locator('output')).toHaveText(empty ? '0%' : removed ? '100%' : '67%');
+  await expect(rate.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color',
+    empty ? 'rgb(204, 0, 0)' : removed ? 'rgb(0, 153, 0)' : 'rgb(255, 204, 0)');
   await expect(card(page, 'Mismatched')).toHaveCount(0);
 }
 
@@ -50,6 +54,12 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   await section.locator('summary').click();
   await expect(section).toContainText('行「Scrum」 · 3件');
   await review(await desktop.firstWindow(), section.getByRole('button', {name:'場面を再生'}), 3, [1, 3]);
+  const rate = card(page,'Conversion');
+  await rate.locator('summary').click();
+  await expect(rate).toContainText('行「Scrum」 · 3件');
+  await expect(rate).toContainText('行「Checks」 · 2件');
+  await review(await desktop.firstWindow(), rate.getByRole('button', { name: '場面を再生' }).nth(1), 2, [2,3]);
+  console.log('PASS cold count palette and video: 2/3, 67%, first numerator 2..3');
   await replayCorrection(desktop,page);
   await controls.unchanged();
   await page.close();

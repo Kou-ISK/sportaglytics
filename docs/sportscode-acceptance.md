@@ -22,6 +22,17 @@
 | 2アングル・複数タイムライン | 同時開始の連続映像と、下記の時差・途中停止を分ける。同名の記録がある2文書を切り替え、片方の編集が他方に漏れない | Sportaglytics の macOS・Windows 合成試験と、純正生成の .SCVideo で同一配置が復元できるかを別々に記録する |
 | オンライン連携 | ローカルの動画、文書、スクリプト、書き出しをネットワーク操作に依存させない | Hudl アカウント、共有、クラウドへの同期・投稿はこのローカル互換の判定に含めない |
 
+### Code Window の読み取り・実行・操作の対応表
+
+参照点は macOS の Hudl 公式資料と #607 統合時の実装。検査用の合成アーカイブは Hudl の実保存標本ではありません。下表の「確認」は Sportaglytics の検査範囲です。
+
+| 根拠 | 読み取る設定 | 共通の実行処理 | 操作・証拠 | 保留 |
+| --- | --- | --- | --- | --- |
+| [開始前](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[終了と延長](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) | 個別開始前、終了秒、再押下の有効フラグと値を別々に保持 | 手動終了、固定長、再押下延長。確定後だけ集計 | [#607 Mac](https://github.com/Kou-ISK/sportaglytics/actions/runs/50556468344/job/155996881953) の録画済み・追いかけ・Capture。今回の `state-text` は固定長と手動の行から割合も照合 | 既定時間の継承、終了0の解釈、純正時計と物理機器の差 |
+| [停止リンク](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[タイマー](https://support.hudl.com/s/article/run-timer-count-instances) | 原本の端点、方向、数値型を保持 | 未分類の両端を起動しない。集計でもリンク付きの行・色・出力を除外 | `nativeCountColor.test.ts` で各端点と独立コードの対照 | 同一保存世代で方向・型を分離した純正資料、Toggle とラベル付与順 |
+| [2行の割合と色](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US&topic=Common_Workflows_Scripting) | `script_code`、`m_identifier`、`m_backgroundColor.cw`。未知種別の参照は静的データのみ | 自己行2件の件数式と9行の集計式を別々に検証。未丸め値で判定。曖昧な ID、混在命令、不透明度不明は不採用 | `instance-count` でクリックとキー、0/3 → 2/3、削除で2/2、Undo、分子映像、境界変更・別名保存と再開。色の無指定域と分母ゼロは単体試験 | 純正アプリでの表示フラグ・分母ゼロ表示。出力ボタンの操作権限や未知の型は推定しない |
+| [入力と操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。配列差を推測変換しない | 編集中は文字入力を優先。記録中の取消と終了を区別 | [#607 Windows](https://github.com/Kou-ISK/sportaglytics/actions/runs/50556468322/job/155996881950) と今回の E2E でタイムラインと浮動窓を交替。試算欄の Space と割当文字を対照 | 許可済み編集コピーの残る6割当と旧警告の安定 ID 照合、物理キー、日本語 IME の候補確定とメモ保存後の最初の Space |
+
 ### 時差と途中停止の独立した対照
 
 `scripts/e2e-multi-clip-playback.mjs` の合成 .stpkg を使う。主映像は A が 0〜6 秒、B が 6〜12 秒。副映像は C が 1〜7 秒、D が 8〜14 秒。開始を含み終了を含まない。副映像の 0〜1 秒と 7〜8 秒は空白とし、主映像はその間も進む。D を 7 秒から詰めて再生せず、C の最終画面も残さない。境界前後で連続再生、往復シーク、アングルの切替、別プロセスでの再開、2画面書き出しの画素を照合する。保存した ID と位置、素材のバイトも比較する。

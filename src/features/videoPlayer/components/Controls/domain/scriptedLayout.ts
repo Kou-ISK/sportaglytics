@@ -1,3 +1,4 @@
+import { bindCountColorSources } from './countColorBindings';
 import { bindCountNames, reportSelections } from './countBindings';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
@@ -156,7 +157,8 @@ export const resolveScriptedLayout = (
     ambiguous.has(button.id) || connected.has(button.id) ||
     (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
   const names = bindCountNames(source, blockedReference);
-  const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference);
+  const countColors = bindCountColorSources(source, blockedReference, direct);
+  const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors);
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,

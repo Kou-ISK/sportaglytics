@@ -21,6 +21,24 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect(card.locator('output')).toHaveText('0:00:06');
   const dialog = page.getByRole('dialog', { name: '集計式を編集' });
   const text = dialog.getByRole('textbox', { name: '集計スクリプト' });
+  const rate = page.getByRole('region', { name: 'Conversion', exact: true });
+  const palette = before.layout.buttons.find(b => b.scriptIdentifier === 'rate').scriptSource;
+  const changed = palette.replace('>= 80', '>= 65').replace('< 79','< 65');
+  assert.notEqual(changed, palette);
+  await click(rate, '式を編集');
+  await expect(text).toHaveValue(palette);
+  await text.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('c');
+  await expect(text).toHaveValue(/ c/);
+  await text.fill(changed);
+  await click(dialog,'試算する');
+  await expect(dialog.locator('output')).toHaveText('67%');
+  await expect(dialog.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color','rgb(0, 153, 0)');
+  await click(dialog,'式を適用');
+  await expect(rate.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color','rgb(0, 153, 0)');
+  await expect.poll(disk).toEqual(saved);
   await click(card, '式を編集');
   await text.fill(formula);
   await click(dialog, '試算する');
@@ -52,6 +70,7 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await click(page, '別名保存');
   const expected = structuredClone(before.layout);
   expected.buttons.find((b) => b.name === 'Elapsed').scriptSource = formula;
+  expected.buttons.find(b => b.scriptIdentifier === 'rate').scriptSource = changed;
   await expect
     .poll(async () => (await read(file).catch(() => null))?.layout?.buttons)
     .toEqual(expected.buttons);
@@ -67,6 +86,11 @@ export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   const file = join(root, 'Building.stcw');
   const original = await readFile(file);
   const page = await openFile(file);
+  await click(page, 'コード');
+  const rate = page.locator('[data-code-window-button="' + JSON.parse(original.toString('utf8')).layout.buttons.find(b=>b.scriptIdentifier==='rate').id + '"]');
+  await expect(rate.locator('output')).toHaveText('67%');
+  await expect(rate).toHaveCSS('background-color','rgb(0, 153, 0)');
+  console.log('PASS edited count color after cold reopen: 67% using saved 65 threshold');
   await click(page, 'Report');
   const card = metric(page);
   await expect(card.locator('output')).toHaveText('0:00:01');

@@ -1,3 +1,4 @@
+import { liveCountColor } from './domain/countColorBindings';
 import { nativeTimingHint } from './domain/nativeRecordingButton';
 import type { ActiveCodeGuard, ButtonCount } from '../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
@@ -123,6 +124,7 @@ export const CustomCodeLayout = ({
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
         const counting = script?.status === 'resolved' && script.effects.instanceCount;
+        const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
         const preview = counting
           ? counts.get(button.id)?.toString() ?? '未接続'
           : scripted.output.get(button.id);
@@ -136,8 +138,8 @@ export const CustomCodeLayout = ({
             key={button.id}
             button={original.type === 'native' ? original : button}
             scriptOpacity={visual?.opacity}
-            scriptFill={visual?.color}
-            scriptOutput={
+            scriptFill={rate?.fill ?? visual?.color}
+            scriptOutput={rate ? rate.display :
               !native &&
               !blocked &&
               (button.showScriptOutput || (counting && original.type === 'native')) &&

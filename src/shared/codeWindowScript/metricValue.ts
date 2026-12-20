@@ -1,6 +1,7 @@
+import { countBand } from './countColor';
 import type { ReportMetric, Measurement } from './reportMetric';
 
-export type MetricValue = { display: string; value: number | null };
+export type MetricValue = { display: string; value: number | null; fill?: string };
 
 function clock(
   seconds: number,
@@ -38,7 +39,12 @@ export function evaluateMetric(
         value = values[op.left] + values[op.right];
         break;
       case 'divide':
-        if (values[op.right] === 0) return { display: '分母なし', value: null };
+        if (values[op.right] === 0) {
+          const zero = { display: '分母なし', value: null };
+          return program.countColor && values[op.left] === 0
+            ? { ...zero, fill: program.countColor.neutral }
+            : zero;
+        }
         value = values[op.left] / values[op.right];
         break;
       case 'percent':
@@ -61,6 +67,13 @@ export function evaluateMetric(
   }
   const value = values[values.length - 1];
   if (value === undefined) return invalid;
+  if (program.countColor) {
+    return {
+      value,
+      display: value + '%',
+      fill: countBand(program.countColor, values[0], values[1]),
+    };
+  }
   if (program.format) {
     if (!Number.isSafeInteger(Math.round(value * 10 ** program.format.digits)))
       return invalid;

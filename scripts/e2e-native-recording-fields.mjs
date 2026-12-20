@@ -121,6 +121,19 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       await until(() => page.locator('[data-code-window-button="' + tagged.id + '"] output')
         .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), expected),
       'filtered instances match both saved labels');
+      const fixed = items.filter(c => c.actionName === 'Fixed Pitch.').length;
+      const manual = items.filter(c => c.actionName === 'Phase Same color title.').length;
+      assert.ok(fixed > 0 && manual > 0);
+      const rate = layout.buttons.find(b => b.scriptIdentifier === 'rate');
+      const percent = 100 * manual / fixed;
+      const fill = percent >= 80 ? 'rgb(0, 153, 0)' : percent < 60 ? 'rgb(204, 0, 0)' :
+        percent < 79 ? 'rgb(255, 204, 0)' : 'rgba(0, 0, 0, 0)';
+      await until(() => page.locator('[data-code-window-button="' + rate.id + '"]')
+        .evaluate((node, { fill, value }) => getComputedStyle(node).backgroundColor === fill &&
+          node.querySelector('output')?.textContent === value &&
+          !node.dataset.codeWindowRecording, {fill, value: Math.round(percent) + '%'}),
+      'confirmed manual/timed ratio uses archived palette and disk rows');
+      console.log('PASS committed Code ratio', manual, 'of', fixed);
       console.log('PASS native COUNT AND', expected, 'of', count);
     },
     manualFrame: manual && [manual.x, manual.y, manual.width, manual.height].map(Math.round),
