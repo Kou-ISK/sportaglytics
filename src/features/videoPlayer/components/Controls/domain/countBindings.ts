@@ -14,15 +14,42 @@ import {
 } from '../../../../../shared/codeWindowScript/reportMetric';
 import type { CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
+  parseInstanceCount,
   parseReportSelection,
   type InstanceCount,
 } from '../../../../../shared/codeWindowScript/instanceCount';
+
+/** The result of SHOW COUNT is not the title or the recording state.
+ * A complete self-count cannot rename a Code or read another program.
+ * Resolve this leaf set once, before resolving any dependent scripts. */
+export function selfCountingCodes(
+  layout: CodeWindowLayout,
+  blocked: (button: CodeWindowButton) => boolean,
+  direct: ReadonlyMap<string, CodeWindowButton>,
+): ReadonlySet<string> {
+  const result = new Set<string>();
+  if (!layout.nativeDraft) return result;
+  for (const button of layout.buttons) {
+    const origin = button.nativeOrigin;
+    if (
+      button.type !== 'native' || !origin || origin.role !== 'code' ||
+      !isNativeButtonOrigin({ ref: origin.ref, role: origin.role, kind: origin.kind }) ||
+      !button.name.trim() || !button.scriptSource || blocked(button) ||
+      direct.get(button.id)?.type !== 'action'
+    ) continue;
+    const query = parseInstanceCount(button.scriptSource);
+    if (query?.kind === 'self' && !query.labels && !query.times)
+      result.add(button.id);
+  }
+  return result;
+}
 
 /** Only a unique, static, unlinked Code or label can supply the literal
  * name. Never substitute an ID into the script or evaluate another script. */
 export function bindCountNames(
   layout: CodeWindowLayout,
   blocked: (button: CodeWindowButton) => boolean,
+  selfCounts: ReadonlySet<string>,
 ): CountNames {
   const seen = new Set<string>();
   const row = new Map<string, string>();
@@ -36,7 +63,7 @@ export function bindCountNames(
       continue;
     }
     seen.add(id);
-    if (blocked(button) || button.scriptSource?.trim()) continue;
+    if (blocked(button) || (button.scriptSource?.trim() && !selfCounts.has(button.id))) continue;
     const origin = button.nativeOrigin;
     if (button.type === 'native') {
       if (

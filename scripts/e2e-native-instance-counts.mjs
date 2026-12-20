@@ -65,6 +65,8 @@ export async function verifyInstanceCounts({
       else await press(timeline, 'c');
       await expect(code).toHaveAttribute('data-code-window-recording', 'true');
       await check(index);
+      if (index === 0) await button('d').click();
+      else await press(page, 'd');
       await seek(start + 1);
       if (!index) await press(page, 'c');
       else await code.click();
@@ -79,6 +81,7 @@ export async function verifyInstanceCounts({
     .sort((a, b) => a.startTime - b.startTime);
   assert.equal(added.length, 2);
   for (const [i, start] of [2, 8].entries()) {
+    assert.deepEqual(added[i].labels, [{group: 'Source', name: 'Direct'}]);
     assert.ok(Math.abs(added[i].startTime - start) < .05);
     assert.ok(Math.abs(added[i].endTime - start - 1) < .05);
     await timeline.getByTestId('timeline-instance-' + added[i].id).waitFor();

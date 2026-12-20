@@ -184,10 +184,16 @@ const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<rea
   let grouped: boolean | undefined;
   let palette: boolean | undefined;
   for (const s of program) {
-    const [first, ref, last] = s.value;
+    const [first, middle, last] = s.value;
+    // A Code title can concatenate one saved name with a prefix, suffix,
+    // or both. Do not admit a second reference or a computed operand.
+    const ref = s.value.length === 3 && first.kind === 'literal' && last.kind === 'literal'
+      ? middle
+      : forCode && s.value.length === 2
+        ? first.kind === 'literal' ? middle : middle.kind === 'literal' ? first : undefined
+        : undefined;
     if (s.kind === 'assign' && !s.when && !codes.size && !groupFor &&
-        s.value.length === 3 && first.kind === 'literal' &&
-        ref.kind === 'button-name' && last.kind === 'literal' &&
+        ref?.kind === 'button-name' &&
         !variables.has(s.name)) {
       variables.set(s.name, ref.id);
       continue;

@@ -1,5 +1,6 @@
+import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
-import { bindCountNames, reportSelections } from './countBindings';
+import { bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
@@ -18,6 +19,7 @@ type ScriptedLayout = {
   waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
+  linkedStates?: ReadonlyMap<string, string>;
   reportOnly?: ReturnType<typeof reportSelections>['selections'];
   slices?: ReturnType<typeof reportSelections>['slices'];
   metrics?: ReturnType<typeof reportSelections>['metrics'];
@@ -64,7 +66,8 @@ export const describeScriptBlock = (
   const reference = characters.length
     ? `（ID:「${characters.slice(0, 80).join('')}${characters.length > 80 ? '…' : ''}」）`
     : '';
-  return `スクリプト ${line}行目：${issueLabels[code]}${reference}。`;
+  const dependency = scripted.linkedStates?.get(id) ?? '';
+  return `スクリプト ${line}行目：${issueLabels[code]}${reference}。${dependency}`;
 };
 
 /** A projection for coding. Never write it back to the layout or timeline. */
@@ -156,8 +159,9 @@ export const resolveScriptedLayout = (
   const blockedReference = (button: CodeWindowButton): boolean =>
     ambiguous.has(button.id) || connected.has(button.id) ||
     (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
-  const names = bindCountNames(source, blockedReference);
-  const countColors = bindCountColorSources(source, blockedReference, direct);
+  const selfCounts = selfCountingCodes(source, blockedReference, direct);
+  const names = bindCountNames(source, blockedReference, selfCounts);
+  const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors);
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -186,7 +190,7 @@ export const resolveScriptedLayout = (
         !connected.has(button.id) &&
         validStateRole(button, 'code') &&
         button.name.trim() &&
-        !button.scriptSource?.trim() &&
+        (!button.scriptSource?.trim() || selfCounts.has(button.id)) &&
         (direct.get(button.id) ?? button).type === 'action'
           ? active.has(button.id)
           : undefined,
@@ -301,6 +305,7 @@ export const resolveScriptedLayout = (
     slices,
     metrics,
     nativeIssues,
+    linkedStates: linkedStateNotices(source, statuses),
     unavailable,
     waiting,
     output,

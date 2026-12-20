@@ -514,6 +514,8 @@ The native v2 single-cut candidate can transfer its qualified descriptor directl
 
 ### 件数に応じた表示色の共有
 
+`selfCountingCodes` が、リンク・同一 ID の重複・記録時間の検査を通過し、自己行だけを数える純正コードを先に確定します。STATE の記録状態、行参照と割合の表示では同じ集合を使用します。名前を動的に上書きする式や任意の COUNT の連鎖は許可しません。`linkedStateNotices` は実行判定後に未対応の参照を説明するだけで、リンクやスクリプトを実行する経路を持ちません。
+
 `bindCountColorSources` は保存 ID を文書内で解決し、記録可能で自己行だけを数える純正コードと、操作を伴わない背景色データを分けます。`parseCountColor` は式全体から集計と色の条件を生成します。コード画面は既存 IPC の確定件数、Report は対象タイムラインの場面集合を使い、両方が `evaluateMetric` で同じ条件を適用します。式を書き換えた場合も既存の試算と文書保存を通し、色や集計結果は永続化しません。
 
 ### コードウィンドウの場面数

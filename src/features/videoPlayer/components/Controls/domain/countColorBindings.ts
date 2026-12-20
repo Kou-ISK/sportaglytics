@@ -4,7 +4,6 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { isNativeRgba } from '../../../../../types/settings/nativeAppearance';
-import { parseInstanceCount } from '../../../../../shared/codeWindowScript/instanceCount';
 import { opaquePaletteColor } from '../../../../../shared/codeWindowScript/textProgram';
 import type { CountSources } from '../../../../../shared/codeWindowScript/countColor';
 import type { ReportMetric } from '../../../../../shared/codeWindowScript/reportMetric';
@@ -18,7 +17,7 @@ import {
 export function bindCountColorSources(
   layout: CodeWindowLayout,
   blocked: (b: CodeWindowButton) => boolean,
-  direct: ReadonlyMap<string, CodeWindowButton>,
+  selfCounts: ReadonlySet<string>,
 ): CountSources | undefined {
   if (
     !layout.nativeDraft ||
@@ -50,16 +49,8 @@ export function bindCountColorSources(
       })
     )
       continue;
-    if (
-      origin.role === 'code' &&
-      direct.get(b.id)?.type === 'action' &&
-      b.name.trim() &&
-      b.scriptSource
-    ) {
-      const term = parseInstanceCount(b.scriptSource);
-      if (term?.kind === 'self' && !term.labels && !term.times)
-        rows.set(id, { name: b.name, buttonId: b.id });
-    }
+    if (selfCounts.has(b.id))
+      rows.set(id, { name: b.name, buttonId: b.id });
     const appearance = origin.appearance;
     if (
       b.scriptSource !== undefined ||
