@@ -549,3 +549,6 @@ The native v2 single-cut candidate can transfer its qualified descriptor directl
 
 ### Code Window 編集の検索と置換
 編集画面の CodeWindowFindReplace が現在の作業文書から検索索引を作り、Inspector に一意のボタンを渡す。リンクは inspectNativeLinks、停止中の状態参照は linkedStateReads の診断結果を使い、実行用の型分類には渡さない。置換は CSV 改名と共通の previewNameChanges で参照整合性と記録時の名前を確認し、編集履歴に1回だけ適用する。[手順と制限](sportscode-timer-controls.md#ボタンを探して記録名を修正する)
+
+### 同じ文書での状態連動出力
+Code Window の記録用投影で、独立して検証できたラベルの条件付き SHOW を一時的に ID 別に保持し、同じ記録状態を使う別のラベルに1段だけ渡す。読めない出力と条件待ちを区別する。出力文字列をコマンドに戻さず、アーカイブやボタンの保存値には書かない。[受入例と制限](sportscode-timer-controls.md#記録中の状態によって別のラベルの値とグループを切り替える)

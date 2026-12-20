@@ -25,7 +25,8 @@
 | 操作 | 自動検証の入口と期待結果 | 未確認・保留 |
 | --- | --- | --- |
 | [Code Window の検索と置換（12.2.38 と 12.2.39）](https://www.hudl.com/releases/sportscode) | 編集で固定コード名、ラベル値とグループを検索・置換。合成 batch-names を直接開く → 保存リンクの相手を Inspector で確認 → Undo → 作業保存 → クリックと割当キーで記録 → 再起動後、区間・グループ・原本バイトを比較。state-text は停止中の STATE 参照元・参照先を単体確認 | 置換は固定文字の一致のみ。ID、スクリプト、リンク先、条件で決まる表示名は一括変更しない。リンクの保存順、状態参照行と実行方向を分離。現行世代を識別できる標本がないため、旧式の公開2標本の緑の17辺を現在の数値型の根拠にしない。本人の編集文書の5割当・4参照、物理キー・IME、純正アプリの結果比較は別途必要 |
-| [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別ウィンドウ・動的な出力の連鎖は未対応 |
+| [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別ウィンドウ・出力の多段参照は未対応 |
+| [動的な改名と SHOW](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) と [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) の出力を同じ文書で受け取る | 合成 state-text を通常オープン。1コード記録と2コード同時記録で受け手のラベル値とグループが切り替わる。クリック・保存キー、逆順、取消、停止後の無効化、再開後の記録を `PASS dynamic SHOW` と `PASS cold tracked labels` で照合。受け手を先に保存した場合も同じ | 同一文書の独立した純正由来 Label 間で1段だけ。公式例の Action Toggle の役割や排他接続を推定しない。公式の各命令を組み合わせた合成対照。純正製品での同時実行順と本人の編集文書は未確認 |
 | [STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の変数と [グループ付きラベル](https://support.hudl.com/s/article/add-label-group-sportscode) | 合成 state-text の録画済み・追いかけ・収録・再起動で固定名、出力、開始順、条件ラベル、追加入力の対象と記録時刻を比較。未分類のリンクを読む条件は変数経由でも無効 | 純正の再評価順は未確定。5割当と依存する4参照、物理入力や IME の合格根拠にはしない |
 
 ### 次の判定に必要な最小の一次資料
@@ -325,6 +326,17 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 [プレー種別の記事](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) は方向ラベルから種別ラベルへの起動を説明する。9辺ともスクリプトなし。[パスの記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の上段4個は対応する中段の識別子を各1件参照する。下段中央の緑は保存名が PLAYER 3 でも y=124 の UID 138 で、[Inspector 図](https://static.hudl.com/craft/Inspector.png) と同様に4件の参照、状態による改名と START の件数条件を持つ。図の START と同名の灰色コード（y=164、UID 110）は接続されない。中段4個は個別リード10秒・ラグ5秒、再押下延長なし。TO と FROM の順序差をリンク数値だけで説明できない。
 
 緑17辺は保存方向と図の矢印が一致。紫3辺は端点だけ一致し、操作方向や排他効果の実測ではない。4標本とも内外の NSKeyedArchiver の `$version` は 100000、外側のクラスは共通で、不透明な16バイト値の意味は未確認。作成・最終保存した製品版を一意に判別できず、記事年、標本名、ハッシュ、配置、数値で製品のリンク実行を有効にしない。
+
+### 旧アーカイブと編集済み JSON の照合境界
+
+| 判定材料 | 旧公開 .CWcode2SC の構造検査 | 取り込み後の .stcw の保持範囲 | 判定 |
+| --- | --- | --- | --- |
+| 保存世代 | 上記4点は外側と内側が binary plist の NSKeyedArchiver。共通のアーカイバ版と不透明な値 | JSON の version と nativeDraft.format は Sportaglytics の文書構造を示す。Hudl の作成・最終保存ビルドを証明しない | 年代や対応する表示名だけではアダプターを選べない |
+| 端点・動作 | m_codeButtonLinks のオブジェクト UID、m_fromButton / m_toButton の参照、m_type の保存値 | nativeDraft.links の ref / from / to / kind / unresolved と nativeOrigin.ref。実行用の明示リンク buttonLinks と分離 | 旧図で起動を確認した17辺を、同じ数値の未知の辺に置き換えない。紫線3本は起動・停止・排他のどれかを確定できない |
+| 適用順 | m_applyLabelBeforeDeactivations はボタン属性。旧 Passing Matrix の緑の終点で真と偽が混在 | 読めたときだけ nativeOrigin.applyLabelBeforeDeactivations を保持。未保存を偽とみなさない | この属性単独では対象コードや排他の順序を確定できない |
+| 状態とスクリプト | m_identifier と m_scriptData の script_code。表示名と UID は別物 | scriptIdentifier、scriptSource と nativeOrigin.role。STATE の参照とリンクの接続を別に検査 | 許可済み編集文書で既報のリンク関連5割当と状態参照4件は別の単位。状態を確定できない場合は停止中の 0 として扱わない |
+
+この比較は上記ハッシュの既存検査記録、現行デコーダーと作業文書の型、編集コピーの既報に基づく。私物の生データを再取得していない。公式手順や動画で操作が分かっても、同じ版のファイルと結び付かない場合は保存値の根拠に使わない。必要な対照は[最小の一次資料](#次の判定に必要な最小の一次資料)に記載。
 
 ### 公開標本の適用範囲
 
