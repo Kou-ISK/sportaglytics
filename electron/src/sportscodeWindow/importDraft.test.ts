@@ -94,3 +94,79 @@ it('rejects a stale save from the other package window and retains the newer edi
   expect(await saveCodeWindowRevision(second, file, '{"stale":2}')).toBe(false);
   expect(await fs.readFile(file, 'utf8')).toBe('{"edit":1}');
 });
+
+it('rebuilds the profile in memory without replacing a legacy edit and stops if the raw edges have changed', async () => {
+  const { makeNativeDraft } = await import('./nativeDraft');
+  const raw = Buffer.from(
+    await fs.readFile(join(__dirname, 'archive-profile.synthetic.b64'), 'utf8'),
+    'base64',
+  );
+  await fs.writeFile(source, raw);
+  const parsed = makeNativeDraft(raw, 'Original');
+  mocks.read.mockResolvedValue({
+    result: parsed,
+    digest: createHash('sha256').update(raw).digest('hex'),
+  });
+  const first = await importSportscodeDraft(parent, source);
+  const file = first!.filePath;
+  const saved = structuredClone(parsed);
+  saved.layout.buttons[1].name = 'Kept edit';
+  saved.layout.buttons.reverse();
+  const stored = saved.layout.nativeDraft!;
+  delete stored.archiveProfile;
+  const reopen = async () => {
+    const content = JSON.stringify(saved);
+    await fs.writeFile(file, content);
+    const current = await importSportscodeDraft(parent, source);
+    expect(await fs.readFile(file, 'utf8')).toBe(content);
+    expect(await fs.readFile(source)).toEqual(raw);
+    return current?.codeWindow;
+  };
+  expect(await reopen()).toMatchObject({
+    layout: {
+      buttons: expect.arrayContaining([
+        expect.objectContaining({ name: 'Kept edit' }),
+      ]),
+      nativeDraft: {
+        archiveProfile: parsed.layout.nativeDraft!.archiveProfile,
+      },
+    },
+  });
+  stored.archiveProfile = {
+    ...parsed.layout.nativeDraft!.archiveProfile!,
+    outerVersion: 42,
+  };
+  expect(await reopen()).toMatchObject({
+    layout: { nativeDraft: { archiveProfile: { outerVersion: 100000 } } },
+  });
+  const edge = stored.links[0];
+  for (const change of [
+    { kind: 0 },
+    { from: edge.to, to: edge.from },
+    { unresolved: true },
+    { ref: 777 },
+  ]) {
+    stored.links[0] = { ...edge, ...change };
+    expect(await reopen()).toBeUndefined();
+  }
+  stored.links[0] = edge;
+  const endpoint = saved.layout.buttons.find(
+    (b) => b.nativeOrigin?.ref === edge.from,
+  )!;
+  endpoint.id = 'legacy-key';
+  expect(await reopen()).toBeDefined();
+  endpoint.nativeOrigin!.kind = 0;
+  endpoint.nativeOrigin!.role = 'code';
+  expect(await reopen()).toBeUndefined();
+  endpoint.nativeOrigin!.kind = 1;
+  endpoint.nativeOrigin!.role = 'label';
+  endpoint.nativeOrigin!.applyLabelBeforeDeactivations = true;
+  expect(await reopen()).toBeUndefined();
+  endpoint.nativeOrigin!.applyLabelBeforeDeactivations = false;
+  stored.links.shift();
+  expect(await reopen()).toBeUndefined();
+  expect(mocks.message).toHaveBeenCalledTimes(7);
+  expect(mocks.message.mock.lastCall?.[1].detail).toContain(
+    'リンク情報が一致しません',
+  );
+});

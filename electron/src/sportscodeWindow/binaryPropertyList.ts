@@ -61,6 +61,11 @@ export class BinaryPropertyList {
     );
     return this.offsets[index];
   }
+  // Primitive family only. Never instantiate an archived object or read
+  // its text/data when recording the shape of a field.
+  markerFamily(index: number): number {
+    return this.data[this.at(index)] >> 4;
+  }
   private span(index: number, type: number, stride: number): [number, number] {
     let pos = this.at(index);
     const marker = this.data[pos++];

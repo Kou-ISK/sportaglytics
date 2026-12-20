@@ -6,13 +6,14 @@ export function field(record: Fields, name: string): number {
   demand(value !== undefined, '必要なフィールドがありません。');
   return value;
 }
-class Archive {
+export class Archive {
+  readonly header: Fields;
   readonly top: Fields;
   readonly plist: BinaryPropertyList;
   private readonly objects: number[];
   constructor(data: Buffer) {
     const p = (this.plist = new BinaryPropertyList(data));
-    const root = p.dict(p.root);
+    const root = (this.header = p.dict(p.root));
     demand(
       p.text(field(root, '$archiver'), 32) === 'NSKeyedArchiver',
       '未対応のアーカイブです。',
@@ -39,7 +40,7 @@ class Archive {
 const MAX_FILE = 8 * 1024 * 1024,
   MAX_INNER = 32 * 1024 * 1024;
 export const MAX_CODE_WINDOW_BYTES = MAX_FILE;
-export function openNativeArchive(data: Buffer): Archive {
+export function openNativeEnvelope(data: Buffer) {
   demand(data.length <= MAX_FILE, '8 MiBを超える原本は検査できません。');
   const outer = new Archive(data),
     o = outer.plist;
@@ -66,5 +67,14 @@ export function openNativeArchive(data: Buffer): Archive {
     );
     content = decoded.buffer;
   }
-  return new Archive(content);
+  return {
+    outer,
+    wrap,
+    inner: new Archive(content),
+    compressed: content !== raw,
+  };
+}
+
+export function openNativeArchive(data: Buffer): Archive {
+  return openNativeEnvelope(data).inner;
 }

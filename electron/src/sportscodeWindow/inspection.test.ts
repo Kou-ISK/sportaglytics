@@ -16,7 +16,9 @@ const read = (name: string) =>
 describe('read-only native Code Window inspection', () => {
   it('preserves separate identities, links, exact-ID references and no-script-ID targets', () => {
     const r = read('raw');
-    expect(read('zlib')).toEqual(r);
+    expect(r.archiveProfile?.payload).toBe('raw');
+    expect(read('zlib')).toEqual({...r, archiveProfile:{...r.archiveProfile,payload:'zlib'}});
+
     expect(r.buttons.map((b) => b.name)).toEqual(['Same name', 'Same name']);
     expect(r.buttons.map((b) => b.identifier)).toEqual(['anchor', undefined]);
     expect(r.links).toEqual([{ from: 3, to: 4, kind: 2, unresolved: false }]);

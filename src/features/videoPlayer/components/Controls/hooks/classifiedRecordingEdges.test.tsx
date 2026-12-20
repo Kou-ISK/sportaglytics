@@ -868,7 +868,7 @@ function readFans() {
   return { proof, layout, bytes, saved, reopened };
 }
 
-it('different outer class records collapse to the same inert label graph on import', () => {
+it('retains different outer classes without classifying an otherwise identical label graph', () => {
   const { layout, bytes, proof } = readFans();
   const other = Buffer.from(bytes);
   const marker = other.indexOf('FixtureFamilyA');
@@ -876,7 +876,15 @@ it('different outer class records collapse to the same inert label graph on impo
   other.write('FixtureFamilyB', marker);
   const alternate = makeNativeDraft(other, 'Anonymous').layout;
   expect(alternate.id).not.toBe(layout.id);
-  expect(alternate.nativeDraft).toEqual(layout.nativeDraft);
+  const wrapper = (draft: typeof layout) =>
+    draft.nativeDraft?.archiveProfile?.shapes.find((s) => s.role === 'wrapper')
+      ?.classes;
+  expect(wrapper(layout)).toEqual(['FixtureFamilyA']);
+  expect(wrapper(alternate)).toEqual(['FixtureFamilyB']);
+  expect({ ...alternate.nativeDraft, archiveProfile: undefined }).toEqual({
+    ...layout.nativeDraft,
+    archiveProfile: undefined,
+  });
   expect(alternate.buttons).toEqual(layout.buttons);
   for (const doc of [layout, alternate]) {
     const result = recording.resolveRecordingLayout(doc);

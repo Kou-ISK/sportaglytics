@@ -1,3 +1,7 @@
+import {
+  reconcileNativeDraft,
+  NativeLinkConflict,
+} from './reconcileNativeDraft';
 import { rememberWorkingRevision } from './workingRevision';
 import { app, dialog, type BrowserWindow } from 'electron';
 import { createHash } from 'node:crypto';
@@ -39,18 +43,23 @@ export async function importSportscodeDraft(
     }
     // Always read the published document, including edits made since the first open.
     const contents = await readFile(filePath, 'utf8');
-    const codeWindow: unknown = JSON.parse(contents);
+    const codeWindow = reconcileNativeDraft(
+      result.layout,
+      JSON.parse(contents),
+    );
     if (parent.isDestroyed()) return null;
     if (filePath !== activeWorkingPath)
       rememberWorkingRevision(parent, filePath, contents);
     return { codeWindow, filePath };
-  } catch {
+  } catch (error) {
     if (!parent.isDestroyed())
       await dialog.showMessageBox(parent, {
         type: 'warning',
         message: 'コードウィンドウを開けませんでした。',
         detail:
-          '原本または保存済みの作業文書を読み込めません。原本と以前の作業は保持されています。',
+          error instanceof NativeLinkConflict
+            ? '原本と作業文書のリンク情報が一致しません。誤記録を防ぐため開きませんでした。どちらも変更していません。'
+            : '原本または保存済みの作業文書を読み込めません。原本と以前の作業は保持されています。',
       });
     return null;
   }

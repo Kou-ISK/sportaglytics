@@ -92,6 +92,7 @@ export function makeNativeDraft(
       buttons,
       nativeDraft: {
         format: 'sportscode-edit-only-v1',
+        archiveProfile: s.archiveProfile,
         ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,
         omittedWindowFields,
