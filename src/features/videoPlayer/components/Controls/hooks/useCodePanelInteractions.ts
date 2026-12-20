@@ -1,4 +1,4 @@
-import type { ActivationLabel } from '../../../../../shared/codeWindowScript/activationLabel';
+import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import type { RecordingRoute } from '../domain/nativeRecordingEdges';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCallback } from 'react';
@@ -337,7 +337,7 @@ export const useCodePanelInteractions = ({
   );
 
   const handleCustomButtonClick = useCallback(
-    (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationLabel?: ActivationLabel) => {
+    (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationRules?: ActivationRules) => {
       if (operation === 'remove') {
         if (
           activeMode === 'label' &&
@@ -393,7 +393,7 @@ export const useCodePanelInteractions = ({
           button.extendOnRepeat,
           undefined,
           codeGuard,
-          activationLabel,
+          activationRules,
         );
         return;
       }

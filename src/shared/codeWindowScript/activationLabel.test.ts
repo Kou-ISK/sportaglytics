@@ -1,18 +1,23 @@
 import { expect, it } from 'vitest';
-import { readActivationLabel } from './activationLabel';
+import { bindActivationLabels } from './activationLabel';
+
+function single(script: string, id: string) {
+  const result = bindActivationLabels(script, id, new Map(), new Map());
+  if (result?.ok && result.value.length === 1) return result.value[0].label;
+}
 
 // Hudl Change Dynamic Button Name, Code button #1. This checks only its
 // script, not the exclusive links in the complete workflow.
 const sample = '$var100 = "Carlos"\nif (button #"who1" state = 1, ADD LABEL "WHO":$var100 with ID "C1")';
 
 it('reads the documented self-state example, including the tracking ID', () => {
-  expect(readActivationLabel(sample, 'who1')).toEqual({ group: 'WHO', name: 'Carlos', trackingId: 'C1' });
-  expect(readActivationLabel("// example\r\n$value='左, 外'\r\nIF(BUTTON #'x' STATE=1,add label '位置' : $value WITH ID 't')", 'x'))
+  expect(single(sample, 'who1')).toEqual({ group: 'WHO', name: 'Carlos', trackingId: 'C1' });
+  expect(single("// example\r\n$value='左, 外'\r\nIF(BUTTON #'x' STATE=1,add label '位置' : $value WITH ID 't')", 'x'))
     .toEqual({ group: '位置', name: '左, 外', trackingId: 't' });
 });
 
 it('never extracts a partial operation or substitutes another code, value or tracking ID', () => {
-  expect(readActivationLabel(sample, 'WHO1')).toBeUndefined();
+  expect(single(sample, 'WHO1')).toBeUndefined();
   for (const script of [
     sample.replace('who1', 'other'), sample.replace('#', ''), sample.replace('= 1', '= 0'),
     sample.replace(':$var100', ':$var10'), sample.replace(':$var100', ':"Carlos"'),
@@ -21,5 +26,38 @@ it('never extracts a partial operation or substitutes another code, value or tra
     sample.replace('Carlos', 'a'.repeat(4097)), sample + '\nUNKNOWN', sample + ' trailing',
     sample.replace('ADD LABEL', 'OTHER'), sample.replace('= 1', '= 1 OR button #"b" state=1'),
     sample + '\n' + sample, '\n'.repeat(128) + sample,
-  ]) expect(readActivationLabel(script, 'who1')).toBeUndefined();
+  ]) expect(single(script, 'who1')).toBeUndefined();
+});
+
+const fixture = [
+  '$v = "Shot+Goal"', '$other = "Finish"',
+  'IF (BUTTON #"event" STATE = 1 AND BUTTON #"result" STATE = 1, ADD LABEL "HOW":$v WITH ID "g1")',
+  'IF (BUTTON #"result" STATE = 1, ADD LABEL $other WITH ID "g2")',
+].join('\n');
+
+const bind = (text: string, count = 1) =>
+  bindActivationLabels(text, 'result', new Map([['event', 'stable4']]), new Map([['event', count]]));
+
+it('keeps guards, independent tracking IDs and an ungrouped write in a single plan', () => {
+  expect(bind(fixture)).toEqual({ ok: true, value: [
+    { label: { group: 'HOW', name: 'Shot+Goal', trackingId: 'g1' },
+      requires: { identifier: 'event', buttonId: 'stable4' } },
+    { label: { group: '', name: 'Finish', trackingId: 'g2' } },
+  ] });
+  expect(bind(fixture, 0)).toMatchObject({ ok: false, issue: { line: 3, code: 'missing-id' } });
+  expect(bind(fixture, 2)).toMatchObject({ ok: false, issue: { line: 3, code: 'ambiguous-id' } });
+});
+
+it('rejects all writes together if even one condition or assignment is uncertain', () => {
+  for (const source of [
+    fixture.replace('g2', 'g1'), fixture.replace('AND', 'OR'),
+    fixture.replace('event', 'result'), fixture.replaceAll('result', 'elsewhere'),
+    fixture.replace('STATE = 1', 'STATE = 0'), fixture.replace('#"event"', '"event"'),
+    fixture.replace('HOW', ''), fixture.replace('$other =', '$v ='),
+    fixture.replace('"Finish"', 'BUTTON #"event"'), fixture.replace('$v WITH', '$other WITH'),
+    fixture.replace('$v WITH', '$other + $v WITH'), fixture + '\nUNSUPPORTED',
+    '$unused = "extra"\n' + fixture, fixture.replace('g2', ''), fixture.replace('$other WITH', '$v WITH'),
+    fixture + '\n' + Array.from({ length: 31 }, (_, i) =>
+      'if (button #"result" state=1, ADD LABEL $v with id "m' + i + '")').join('\n'),
+  ]) expect(bind(source)?.ok, source).not.toBe(true);
 });

@@ -2,13 +2,24 @@ import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
+export const concurrentLabels = [
+  { group: 'Zone', name: 'North' },
+  { group: 'Phase', name: 'Open' },
+  { group: '', name: 'Review' },
+];
+export const soloLabels = [{ group: 'Check', name: 'Seen' }, concurrentLabels[0]];
+
 // The same native Code is opened twice while a second Code stays open.
-// The latter receives one label. Both new instances must each have their own.
+// The latter receives one copy per tracking ID. A solo run checks both false guards.
 export async function verifyActivationLabel({ controls, desktop, until, readTimeline, seek, at, capture }) {
   const { button, page } = controls;
   const before = (await readTimeline()).instances;
   const marker = button('U');
   const parent = button('i');
+  const follow = button('D');
+  const waiting = () => expect(follow).toHaveAttribute('title', /条件待ち/);
+  await waiting();
+  await expect(marker).toHaveAttribute('title', /#pilot の記録開始待ち/);
   await expect(marker).toHaveAttribute('title', /開始時に記録中のコードに追加：Zone \/ North/);
   const press = async (key) => {
     await focusShortcutWindow(desktop, page, until);
@@ -18,8 +29,10 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
     (node.dataset.codeWindowRecording === 'true') === expected, on), 'tracked recording ' + on);
   await marker.click();
   await waitFor(marker, true);
+  await expect(follow).toHaveAttribute('title', /Seen/);
   await page.getByRole('button', { name: '記録中のコードをすべて取り消す' }).click();
   await waitFor(marker, false);
+  await waiting();
   assert.deepEqual((await readTimeline()).instances, before);
 
   const now = async () => (await capture()).elapsedSeconds;
@@ -37,28 +50,42 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
     return [lo, capture ? previous + 0.1 : time + 0.04];
   };
   const opened = await act(0, parent, null, true);
+  await expect(marker).toHaveAttribute('title', /Phase \/ Open（#pilot 記録中）/);
+  await expect(marker).toHaveAttribute('title', /グループなし \/ Review/);
+  await waiting();
+  await press('Shift+D'); // A different Code is open. This must not label it.
   const first = await act(1, marker, 'Shift+U', true);
   const firstEnd = await act(2, marker, null, false);
   const second = await act(3, marker, null, true);
   const secondEnd = await act(4, marker, 'Shift+U', false);
   const end = await act(5, parent, 'i', false);
-  await until(async () => (await readTimeline()).instances.length === before.length + 3,
-    'three completed intervals with tracked labels');
+  await expect(marker).toHaveAttribute('title', /#pilot の記録開始待ち/);
+  const alone = await act(6, marker, 'Shift+U', true);
+  await expect(follow).toHaveAttribute('title', /Seen/);
+  await press('Shift+D');
+  const aloneEnd = await act(7, marker, null, false);
+  await waiting();
+  await press('Shift+D');
+  await until(async () => (await readTimeline()).instances.length === before.length + 4,
+    'four completed intervals with conditional labels');
   const saved = (await readTimeline()).instances;
   const fresh = saved.filter(item => !before.some(old => old.id === item.id));
   assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
-  assert.equal(new Set(fresh.map(item => item.id)).size, 3);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 4);
   const marks = fresh.filter(c => c.actionName === 'Marker').sort((a, b) => a.startTime - b.startTime);
+  assert.equal(marks.length, 3);
   for (const [clip, lead, from, to] of [
     [marks[0], 0, first, firstEnd], [marks[1], 0, second, secondEnd],
+    [marks[2], 0, alone, aloneEnd],
     [fresh.find(c => c.actionName === 'Pitch'), 0.375, opened, end],
   ]) {
     assert.ok(clip && clip.startTime < clip.endTime &&
       clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
       clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({ clip, from, to }));
-    assert.deepEqual(clip.labels, [{ group: 'Zone', name: 'North' }]);
+    assert.deepEqual(clip.labels, clip === marks[2] ? soloLabels : concurrentLabels);
   }
   await controls.unchanged();
   console.log('PASS tracked ADD LABEL, cancel, key and click', capture ? 'Capture' : 'playhead ' + at);
+  console.log('PASS grouped + ungrouped AND, dependent label on solo Code, false guards after Stop');
   return fresh;
 }

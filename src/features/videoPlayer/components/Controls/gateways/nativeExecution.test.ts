@@ -294,7 +294,7 @@ it('projects the same native state script across explicit empty and named groups
     name: '',
     labelValue: 'Loose',
   });
-  expect(active.waiting).toEqual(new Set([find('o').id, find('p').id]));
+  expect(active.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id]));
   expect(active.output.get(find('C').id)).toBe('SHOT');
   expect(active.unavailable.has(find('j').id)).toBe(true);
   expect(layout).toEqual(original);
@@ -302,7 +302,7 @@ it('projects the same native state script across explicit empty and named groups
   linked.scriptIdentifier = 'interval';
   code.scriptIdentifier = 'other';
   const unresolved = resolveScriptedLayout(layout, true, [linked.id]);
-  expect(unresolved.waiting).toEqual(new Set([find('o').id, find('p').id]));
+  expect(unresolved.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id]));
   for (const key of ['C', 'd', 'v'])
     expect(unresolved.unavailable.has(find(key).id)).toBe(true);
 });
@@ -350,10 +350,11 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       });
       expect([...bindings.groups.values()].flat().some(b => b.id === blocked.id)).toBe(false);
       if (ids.length) {
-        expect(waiting.map(item => item.id).sort()).toEqual([find('o').id, find('p').id].sort());
+        expect(waiting.map(item => item.id).sort()).toEqual([find('o').id, find('p').id, find('D').id].sort());
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(10);
+        expect(waiting).toHaveLength(11);
+        expect(waiting).toContainEqual({ id: find('D').id, message: find('D').id + '（Shift+D）' });
         expect(waiting.map(item => item.id)).toEqual(
           expect.arrayContaining([find('u').id, find('y').id]),
         );
@@ -803,7 +804,7 @@ it('blocks stale, linked and scripted named Codes before registration without lo
   check(b => { b.type = 'action'; });
 });
 
-it('binds only an entire self STATE / ADD LABEL program on a validated native Code', () => {
+it('binds a whole conditional label set on a manual Code and exposes only its STATE to a native label', () => {
   const layout = documentFor('state-text');
   const original = JSON.stringify(createCodeWindowFilePayload(layout));
   const copy: unknown = JSON.parse(original);
@@ -814,7 +815,20 @@ it('binds only an entire self STATE / ADD LABEL program on a validated native Co
       const state = resolveScriptedLayout(document, true, active);
       expect(state.unavailable.has(target.id)).toBe(false);
       expect(state.statuses.get(target.id)).toEqual({
-        status: 'resolved', effects: { activationLabel: { group: 'Zone', name: 'North', trackingId: 'Z9' } },
+        status: 'resolved', effects: { activationRules: [
+          { label: { group: 'Zone', name: 'North', trackingId: 'Z9' } },
+          { label: { group: 'Phase', name: 'Open', trackingId: 'A1' },
+            requires: { identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id } },
+          { label: { group: '', name: 'Review', trackingId: 'C1' },
+            requires: { identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id } },
+        ] },
+      });
+      const extra = document.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'D')!;
+      expect(state.waiting.has(extra.id)).toBe(!active.length);
+      expect(state.statuses.get(extra.id)).toMatchObject({
+        status: 'resolved', effects: active.length
+          ? { rename: 'Seen', renameGroup: 'Check', opacity: 1 }
+          : { inactiveState: { writesValue: true }, opacity: 0.45 },
       });
       const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
       expect([...keys.groups.values()].flat().filter(b => b.id === target.id)).toHaveLength(1);
@@ -827,7 +841,9 @@ it('binds only an entire self STATE / ADD LABEL program on a validated native Co
     const state = resolveScriptedLayout(doc, true);
     expect(state.unavailable.has(target.id)).toBe(true);
     expect(state.statuses.get(target.id)).not.toMatchObject({ status: 'resolved' });
-    expect(state.unavailable.has(doc.buttons.find(b => b.scriptIdentifier === 'pilot')!.id)).toBe(false);
+    const follow = doc.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'D')!;
+    expect(state.unavailable.has(follow.id)).toBe(true);
+    expect(state.waiting.has(follow.id)).toBe(false);
   };
   blocked((button, doc) => { doc.nativeDraft!.links[0].to = button.nativeOrigin!.ref; });
   blocked((_, doc) => { doc.nativeDraft!.omittedScriptFields.push('unknown'); });
@@ -838,4 +854,13 @@ it('binds only an entire self STATE / ADD LABEL program on a validated native Co
   }; });
   blocked(button => { button.nativeOrigin!.kind = 1; button.nativeOrigin!.role = 'label'; });
   blocked(button => { button.scriptSource += '\nUNKNOWN'; });
+  const pilot = (doc: typeof layout) => doc.buttons.find(b => b.scriptIdentifier === 'pilot')!;
+  blocked((_, doc) => { doc.nativeDraft!.links[0].to = pilot(doc).nativeOrigin!.ref; });
+  blocked((_, doc) => { pilot(doc).scriptSource = 'UNKNOWN'; });
+  blocked((_, doc) => { pilot(doc).type = 'action'; });
+  blocked((_, doc) => { pilot(doc).scriptIdentifier = 'renamed'; });
+  blocked((_, doc) => { doc.buttons[0].scriptIdentifier = 'pilot'; });
+  blocked((_, doc) => { pilot(doc).nativeOrigin!.sourceTiming = {
+    customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 3, lagReactive: false,
+  }; });
 });

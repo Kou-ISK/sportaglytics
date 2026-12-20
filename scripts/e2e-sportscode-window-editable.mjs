@@ -1,3 +1,4 @@
+import { concurrentLabels, soloLabels } from './e2e-activation-label.mjs';
 import { verifyColdBatchNames } from './e2e-native-batch-names.mjs';
 import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
@@ -614,9 +615,9 @@ try {
       const bytes = await fs.readFile(copy);
       const rows = (await readTimeline()).instances;
       const markers = rows.filter(c => c.actionName === 'Marker');
-      assert.equal(markers.length, 2);
-      for (const marker of markers)
-        assert.deepEqual(marker.labels, [{ group: 'Zone', name: 'North' }]);
+      assert.equal(markers.length, 3);
+      markers.sort((a, b) => a.startTime - b.startTime);
+      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, concurrentLabels, soloLabels]);
       const resumed = rows.filter(c => c.memo === 'i g');
       assert.equal(resumed.length, 1);
       assert.equal(resumed[0].actionName, 'Pitch');

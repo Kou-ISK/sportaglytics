@@ -173,6 +173,19 @@ IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")
 
 - 元の Code Window を開き、コードモードでこの手動コードをクリックするか、保存されたキーを押します。開始時に、同じ文書で記録中の純正コードと今開始したコードに Zone / North が付きます。ボタンにポインタを合わせると付与する内容を確認できます。
 - 同じ場面に同じ追跡 ID が来たら最初の値を維持します。別の場面では再び使えます。通常ラベルと同じグループ・値は重ねず、別の値は消しません。取り消した区間の追跡状態は残りません。文書を開くだけ、編集、描画、停止、再開だけでは付与しません。
-- 対応範囲は文字列定数1個と上記の条件文1個です。条件には同じボタン自身の一意な英数字 ID、付与には明示したグループ、変数、英数字の追跡 ID が必要です。未分類のリンク、別の ID、追加命令、時間指定による自動終了、Action Toggle はこの機能では扱いません。未対応の場合はボタンに診断を残します。
-- 手動コードが開始した時点の処理だけを対象とします。後から開いた別コードへの再評価、複数スクリプトの同時実行順、排他リンクを含む公式例全体、純正アプリでの実測は未確認です。
-- `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC のボタンを取り消してから、別の手動コードを開いたままキーとクリックで2区間を作ります。保存された3場面の時刻と各1ラベル、既存場面と原本の不変を比較します。収録時刻で作った3件は新しいプロセスで ID を含めて読み返します。実ファイル・物理入力とは区別します。
+- [Hudl の条件付きラベル例](https://support.hudl.com/s/article/dynamic-button-name-opacity-change-report) で使う2つの STATE の AND、[グループなしの ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary)、[BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) を組み合わせられます。次の合成例では、pilot が記録中に marker7 を開始したときだけ、Phase / Open とグループなしの Review も付きます。
+
+```text
+$entry = "North"
+$phaseName = "Open"
+$flag = "Review"
+IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")
+IF (BUTTON #"pilot" STATE = 1 AND BUTTON #"marker7" STATE = 1, ADD LABEL "Phase":$phaseName WITH ID "A1")
+IF (BUTTON #"marker7" STATE = 1 AND BUTTON #"pilot" STATE = 1, ADD LABEL $flag WITH ID "C1")
+```
+
+- ボタンのヒントには、各ラベルのグループと値、参照する ID と記録状況が表示されます。判定には、キーまたはクリックで開始する瞬間の同じ文書の記録を使います。先に pilot を終了しても、付いたラベルは残ります。あとから別のコードを開始しても、その操作で marker7 のスクリプトを再実行しません。
+- 別の純正ラベルから marker7 の記録状態を読むと、通常の条件付き名称・グループ・不透明度を使えます。ラベルの操作と自動付与は別です。未成立の名称を使って直前の場面を変更しません。
+- 文字列定数と IF は各32個まで。各条件は自分自身の一意な英数字 ID による STATE = 1 を含みます。もう一つの ID は、リンクがなく手動終了する独立した純正 Code に限ります。参照先に許すスクリプトは対応済みの自己強調色のみです。不明な参照先や命令、同じプログラム内の追跡 ID の重複が一つでもあればボタン全体を保留します。
+- [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode) と [連動操作](https://support.hudl.com/s/article/links-code-action-buttons) にある Action Toggle、連鎖・排他、非アクティブボタンは別の判定です。純正の保存世代と数値の対応、複数スクリプトの実行順、公式例全体の再現は未確認です。
+- `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC の取消後、先行1区間と重なる2区間でそれぞれ3ラベルを検査。続く単独区間では Zone / North と、割当キーで手動付与する Check / Seen のみを期待します。収録の4区間は新しいプロセスでも ID・時刻・値を比較します。純正生成物・物理入力とは区別します。

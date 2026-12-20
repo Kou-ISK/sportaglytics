@@ -1,4 +1,5 @@
-import type { ActivationLabel } from '../../../../../shared/codeWindowScript/activationLabel';
+import { applyActivationLabels } from '../domain/activationLabels';
+import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import { useCallback } from 'react';
 import type { ActionDefinition } from '../../../../../types/settings/coreTypes';
 import {
@@ -70,7 +71,7 @@ export const useActionButtonInteractions = ({
     extendOnRepeat?: boolean,
     explicitActivation?: { time: number; isolated: boolean },
     codeGuard?: string,
-    activationLabel?: ActivationLabel,
+    activationRules?: ActivationRules,
   ) => void;
 } => {
   const handleActionClick = useCallback(
@@ -86,13 +87,13 @@ export const useActionButtonInteractions = ({
       extendOnRepeat?: boolean,
       explicitActivation?: { time: number; isolated: boolean },
       codeGuard?: string,
-      activationLabel?: ActivationLabel,
+      activationRules?: ActivationRules,
     ) => {
       if (activeMode === 'label') {
         return;
       }
 
-      if (activationLabel && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
+      if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
           explicitActivation || recordingMode || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
@@ -201,16 +202,9 @@ export const useActionButtonInteractions = ({
         const next = { ...prev, [clickedButtonName]: opened };
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
-        if (activationLabel && source) {
-          for (const [key, session] of Object.entries(next)) {
-            const owner = session.source;
-            if (!owner || owner.scope !== source.scope || !isImportedButton?.(owner.buttonId) ||
-                (session.automatic && session.automatic.deadline <= time) ||
-                session.trackedLabels?.some(tag => tag.trackingId === activationLabel.trackingId)) continue;
-            next[key] = { ...session, trackedLabels: [...(session.trackedLabels ?? []), activationLabel] };
-          }
-        }
-        return next;
+        return activationRules && source && isImportedButton
+          ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton)
+          : next;
       });
       updateLabelSelections((prev) => ({
         ...prev,
