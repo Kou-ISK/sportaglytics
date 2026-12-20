@@ -52,6 +52,8 @@ pnpm run electron:package:windows
 
 CIは開発版のElectron E2Eに加え、NSISで日本語・空白・URL予約文字を含む場所へインストールしたアプリでも同じシナリオを実行します。FFmpegとllama.cppのPE import tableを検査し、開発環境にだけ存在するDLLへの依存を検出します。GUIを操作できるrunnerが必要です。CI結果はネイティブなWindowsビルド・操作の証拠であり、あらゆるGPU、音声機器、ネットワーク共有、管理ポリシーでの動作保証ではありません。
 
+インストール後の [分割 .SCVideo の受入検査](sportscode-acceptance.md#分割映像の検体と未確認の範囲) は `--require-installed` で撮影日時を確認する経路と `--movie-edits` の自動配置を個別に実行する。どちらかが失敗した場合は検査を停止する。
+
 インストール直後に `scripts/windows/test-installed-app.ps1` が同じrunのcheckout・build出力と実ファイルを照合し、`output/distribution/windows-installed.json` を作成します。root LICENSE/NOTICE、ResourcesとASAR内のrenderer/preload inventory、台帳の全source資産とASARに入るpublic資産、Paintモデルの固定hash・告知・WASM、media-toolsのbuild manifest・告知・compiler runtime本文を検査します。既定のモデルなし配布候補にGGUFやevent packが混入した場合は失敗します。この検査はpack同梱版の配布レビューを代替しません。
 
 installer・installed app・FFmpeg・FFprobeには `Get-AuthenticodeSignature` を実行し、実ファイルのSHA-256と `Valid` / `NotSigned` を記録します。その他の署名状態は失敗にし、未署名native binaryは署名前build hashとも照合します。署名済みnative binaryのhashは署名前manifestと別に記録します。証明書のsubjectやローカル絶対pathはreportへ出しません。未署名候補をこの検査で署名済みとして扱うことはありません。

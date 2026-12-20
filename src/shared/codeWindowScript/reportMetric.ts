@@ -19,6 +19,31 @@ export type ReportMetric = {
   format?: { kind: 'timer' | 'timer2'; digits: number };
 };
 
+// Hudl LENGTH examples 1 and 2. The binding can hold a row selection
+// or a measured label duration. Neither is a general-purpose variable.
+function boundLength(
+  lines: string[],
+  names: CountNames,
+): ReportMetric | undefined {
+  if (lines.length !== 2) return;
+  const entry = binding(lines[0]);
+  if (!entry) return;
+  const show = /^SHOW[ \t]+(?:(LENGTH)[ \t]+)?(\$\w+)$/i.exec(lines[1]);
+  if (!show || show[2] !== entry.name) return;
+  const label = /^LENGTH[ \t]+(.+)$/i.exec(entry.value);
+  if (Boolean(show[1]) === Boolean(label)) return;
+  const query = parseSelection(label ? label[1] : entry.value, names);
+  if (
+    query?.kind !== 'row' ||
+    query.exclude ||
+    query.times ||
+    query.labels?.operator ||
+    Boolean(query.labels) !== Boolean(label)
+  )
+    return;
+  return { operations: [{ kind: 'measure', unit: 'seconds', query }] };
+}
+
 /** Compile just the documented straight-line calculation forms. Operands
  * are indexes of earlier numeric results. No dynamic lookup or recursion. */
 export function parseReportMetric(
@@ -27,6 +52,8 @@ export function parseReportMetric(
 ): ReportMetric | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 32) return;
+  const length = boundLength(lines, names);
+  if (length) return length;
   // Some duration displays end with a second SHOW for the same clips.
   // Never route a mismatched row, or silently drop an extra command.
   const movie = /^SHOW[ \t]+(INSTANCES[ \t]+WHERE[ \t]+.+)$/i.exec(

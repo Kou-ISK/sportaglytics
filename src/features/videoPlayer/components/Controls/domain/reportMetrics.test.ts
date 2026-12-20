@@ -150,6 +150,31 @@ it('does not use linked, ambiguous, dynamic or partial programs', () => {
   }
 });
 
+it('recomputes LENGTH and its playable set after a label edit without enabling keys', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource =
+    '$v = LENGTH "Result" WHERE ROW = #"x"\nSHOW $v';
+  const runtime = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  expect(runtime.unavailable.has('button-2')).toBe(true);
+  const clips = [
+    scene('a', 1, 2.5),
+    scene('b', 7, 9),
+    scene('c', 3, 5, 'Other'),
+  ];
+  const read = () => collectReportMetrics(runtime, clips)[0];
+  expect(read().display).toBe('3.5 秒');
+  clips[0].labels = [];
+  const current = read();
+  expect(current.display).toBe('2 秒');
+  expect(
+    clips.filter((s) => matchesCount(s, current.inputs[0])).map((s) => s.id),
+  ).toEqual(['b']);
+  clips[1].labels.push({ name: 'Result' });
+  expect(read().display).toBe('算出不可');
+  clips[1].labels = [];
+  expect(read().display).toBe('0 秒');
+});
+
 it('filters before slicing, recalculates the ordinal from the start, and never reorders the source', () => {
   const raw = layout();
   raw.buttons[1].scriptSource =

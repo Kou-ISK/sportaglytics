@@ -482,6 +482,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("Reviewed", '$clips = "Reviewed" WHERE ROW = "Scrum" LIMIT 4\nSHOW COUNT $clips\nSHOW $clips'),
                 ("FromEnd", "$s = LENGTH INSTANCE[-3]\nSHOW $s"),
                 ("SecondClip", "$s = LENGTH INSTANCE[2]\nSHOW $s"),
+                ("Row duration", '$items = INSTANCES WHERE ROW = "Scrum"\nSHOW LENGTH $items'),
+                ("Reviewed duration", '$s = LENGTH "Reviewed" WHERE ROW = "Scrum"\nSHOW $s'),
                 ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
             )):
@@ -508,7 +510,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         if state_text or instance_counts:
             # Real parser and persisted ID lookups. The arbitrary kinds
             # below must never acquire recording roles or runnable keys.
-            top = 410 if state_text else 510
+            top = 410 if state_text else 555
             base = "Fixed Pitch." if state_text else "Scrum"
             hit = "Phase Same color title." if state_text else "Checks"
             for x, ref, name in [(0, 'baseRow', base), (204, 'hitRow', hit)]:
