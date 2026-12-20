@@ -15,6 +15,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Native runtime has missing dependencies' }
   node scripts/windows/verify-h264.mjs "$target/resources/media-tools"
   if ($LASTEXITCODE -ne 0) { throw 'Installed CPU H.264 encoder failed' }
+  node scripts/e2e-sportscode-content-clock.mjs --require-installed
+  if ($LASTEXITCODE -ne 0) { throw 'Installed split SCVideo content-date workflow failed' }
+  node scripts/e2e-sportscode-content-clock.mjs --require-installed --movie-edits
+  if ($LASTEXITCODE -ne 0) { throw 'Installed SCVideo movie-edit workflow failed' }
   foreach ($scenario in @('synthetic-first-run', 'ux-review', 'ux-density', 'package-safety', 'timeline-close', 'sportscode-import', 'legacy-external', 'live-capture', 'capture-reopen', 'capture-gaps', 'unified-open', 'clip-sync', 'new-package-audio-sync', 'multi-clip-playback', 'held-reverse', 'playback-buffering', 'code-window-menu', 'code-window-report', 'window-security', 'export-progress', 'export-menu', 'export-text-geometry', 'export-fast', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps', 'native-shortcut-display', 'timeline-rows', 'paint', 'tactical-board', 'package-reopen', 'playlist-open-menu', 'playlist-references-angles', 'event-detection')) {
     node "scripts/e2e-$scenario.mjs"
     if ($LASTEXITCODE -ne 0) { throw "Installed application failed: $scenario" }

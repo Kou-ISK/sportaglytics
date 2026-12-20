@@ -19,7 +19,10 @@ export async function editFixture(root, ffmpeg, encoder) {
       '-v', 'error', '-f', 'lavfi', '-i', color(i ? 'green' : 'red', 6),
       '-f', 'lavfi', '-i', color(i ? 'yellow' : 'blue', i ? 6 : 8),
       '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]',
-      '-c:v', encoder, '-bf', '0', '-g', '1', '-pix_fmt', 'yuv420p',
+      '-c:v', encoder, '-bf', '0', '-g', '1',
+      ...(encoder === 'h264_mf'
+        ? ['-hw_encoding', '0', '-profile:v', '66', '-r', '25', '-force_key_frames', '0,6', '-pix_fmt', 'nv12']
+        : ['-pix_fmt', 'yuv420p']),
       '-movie_timescale', '1000', '-video_track_timescale', '25000',
       '-use_editlist', '1', file,
     ]);
@@ -53,6 +56,28 @@ export async function editFixture(root, ffmpeg, encoder) {
     }
     await fs.writeFile(file, Buffer.concat([bytes.subarray(0, old), table, bytes.subarray(old + prior)]));
   }
+}
+
+// Decode the complete media behind the empty edits. The two staged
+// videos must preserve every original frame across the clock discontinuity.
+export function checkMovieFrames(ffmpeg, original, parts) {
+  const frames = (input, ignoreEdits) => {
+    const result = execFileSync(ffmpeg, [
+      '-nostdin', '-v', 'error', '-xerror',
+      ...(ignoreEdits ? ['-ignore_editlist', '1'] : []),
+      '-i', input, '-map', '0:v:0', '-fps_mode', 'passthrough',
+      '-f', 'framehash', '-hash', 'sha256', 'pipe:1',
+    ], { encoding: 'utf8', windowsHide: true });
+    const hashes = result.split(/\r?\n/).filter(line => line && !line.startsWith('#'))
+      .map(line => line.split(',').at(-1).trim());
+    assert.equal(hashes.length, ignoreEdits ? 300 : 150);
+    for (const hash of hashes) assert.match(hash, /^[a-f0-9]{64}$/);
+    return hashes;
+  };
+  const reference = frames(original, true);
+  assert.equal(parts.length, 2);
+  const restored = parts.flatMap(part => frames(part, false));
+  reference.forEach((hash, i) => assert.equal(restored[i], hash, 'source frame ' + i));
 }
 
 export async function runningMovieGap(page) {

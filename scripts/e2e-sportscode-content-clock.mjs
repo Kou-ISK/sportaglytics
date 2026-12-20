@@ -1,4 +1,4 @@
-import { editFixture, runningMovieGap, seekMovieEdits } from './e2e-scvideo-movie-edits.mjs';
+import { checkMovieFrames, editFixture, runningMovieGap, seekMovieEdits } from './e2e-scvideo-movie-edits.mjs';
 // A synthetic native-shaped directory, not an assertion about Hudl's offset units.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -18,7 +18,16 @@ import {
   observeRunningGap,
 } from './e2e-multi-clip-gaps.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
-import { ffmpegPath } from './media-tool-paths.mjs';
+import { ffmpegPath as hostFFmpeg } from './media-tool-paths.mjs';
+
+const installed = process.argv.includes('--require-installed');
+if (installed) {
+  assert.equal(process.platform, 'win32');
+  assert.ok(process.env.E2E_APP_PATH, 'Installed Windows executable required');
+}
+const ffmpegPath = installed
+  ? path.join(path.dirname(process.env.E2E_APP_PATH), 'resources', 'media-tools', 'ffmpeg.exe')
+  : hostFFmpeg;
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sc-clock-'));
 const source = path.join(root, 'Study.SCVideo');
@@ -114,6 +123,14 @@ async function original() {
 async function launch(first) {
   app = await electron.launch(getElectronLaunchOptions(profile));
   observeElectronErrors(app);
+  if (installed) {
+    const actual = await app.evaluate(({ app }) => ({
+      packaged: app.isPackaged, exe: process.execPath,
+    }));
+    assert.equal(actual.packaged, true);
+    assert.equal(await fs.realpath(actual.exe), await fs.realpath(process.env.E2E_APP_PATH));
+    console.log('Verified installed Windows SCVideo executable', first ? 'first' : 'cold');
+  }
   const page = await app.firstWindow();
   await page.waitForURL((url) => url.href !== 'about:blank', {
     waitUntil: 'domcontentloaded',
@@ -226,7 +243,8 @@ try {
   const { angles, sportscodeImport } = JSON.parse(
     await fs.readFile(path.join(dir, '.metadata/config.json'), 'utf8'),
   );
-  if (embedded) assert.equal(sportscodeImport.alignment.basis, 'quicktime-empty-edits');
+  assert.equal(sportscodeImport.alignment.basis,
+    embedded ? 'quicktime-empty-edits' : 'confirmed-quicktime-content-date');
   assert.deepEqual(
     angles.map((a) =>
       a.clips.map((c) => [c.timelineStartSeconds, c.gapBeforeSeconds]),
@@ -242,6 +260,11 @@ try {
       ],
     ],
   );
+  if (embedded) {
+    const parts = angles[1].clips.map(c => path.join(dir, c.relativePath));
+    checkMovieFrames(ffmpegPath, path.join(source, 'Video', 'Stream0001', 'secondary.mp4'), parts);
+    console.log('PASS SCVideo 300 source frames match both working clips in order');
+  }
   const out = path.join(root, 'output');
   await fs.mkdir(out);
   const result = await second.page.evaluate(
