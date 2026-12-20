@@ -1,6 +1,7 @@
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type {
+  GroupCondition,
   LabelCondition,
   TimeCondition,
 } from '../../../../../shared/codeWindowScript/instanceCount';
@@ -13,6 +14,7 @@ type Filter = {
   row?: string;
   exclude?: boolean;
   labels?: LabelCondition;
+  group?: GroupCondition;
   times?: TimeCondition[];
 };
 export type CountResult = Filter & {
@@ -52,6 +54,12 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
     return false;
   if (filter.times && !filter.times.every((test) => timeMatches(scene, test)))
     return false;
+  const group = filter.group;
+  if (group) {
+    const present =
+      scene.labels?.some((label) => label.group === group.name) ?? false;
+    if (present === group.absent) return false;
+  }
   const condition = filter.labels;
   if (!condition) return true;
   const has = (value: string): boolean =>
@@ -95,7 +103,13 @@ export function collectInstanceCounts(
           ? query.row
           : undefined;
     const exclude = query.kind === 'row' && query.exclude;
-    const filter = { row, exclude, labels: query.labels, times: query.times };
+    const filter = {
+      row,
+      exclude,
+      labels: query.labels,
+      times: query.times,
+      group: query.group,
+    };
     const key = JSON.stringify(filter);
     let count = cache.get(key);
     if (count === undefined) {
@@ -112,7 +126,7 @@ export function collectInstanceCounts(
         items = rows.get(row) ?? [];
       }
       count =
-        !query.labels && !query.times && !exclude
+        !query.labels && !query.times && !query.group && !exclude
           ? items.length
           : items.reduce(
               (n, item) => n + Number(matchesCount(item, filter)),

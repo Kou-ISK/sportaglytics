@@ -336,6 +336,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               '$m = COUNT "SHOT" AND "Loose" WHERE ROW = #"interval"\nSHOW $m'
                           )}), **{"m_frame.cg": rect(210, 356, 185, 36)})
             buttons["NS.objects"].append(add(subset))
+            reviewed = dict(counter)
+            reviewed.update(m_identifier=add("groupCount"), m_primaryName=add("Staged"),
+                            m_scriptData=add({**code, "script_code": add(
+                                'SHOW COUNT "SHOT" WHERE GROUP = "Stage" AND ROW = "Away input Lineout"'
+                            )}), **{"m_frame.cg": rect(410, 356, 185, 36)})
+            buttons["NS.objects"].append(add(reviewed))
             # A real archived shortcut with disjoint text and identifier lookup.
             # Both state reads use the same recording snapshot on each press.
             named = dict(away_label)
@@ -461,6 +467,19 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hotkey": assigned_key("j", 0, "j", 38), "m_showHotkey": True,
                 "m_frame.cg": rect(420, 266, 160, 36),
             }))
+            # A separate label owns the group. The counted value stays in Play.
+            for idx, (title, expression) in enumerate((
+                ("Seen passes", '"Pass" WHERE GROUP = "Review state" AND ROW = "Scrum"'),
+                ("Pending passes", '"Pass" WHERE GROUP != "Review state" AND ROW = "Scrum"'),
+                ("By phase", 'INSTANCES WHERE GROUP = "Play" AND ROW = "Scrum"'),
+            )):
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 0, "m_primaryName": add(title),
+                    "m_identifier": add("grouped" + str(idx)), "m_showTitle": True,
+                    "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                    "m_scriptData": add({**code, "script_code": add("SHOW COUNT " + expression)}),
+                    "m_frame.cg": rect(idx*195, 620, 175, 36),
+                }))
             # Read-only arithmetic. The arbitrary unsupported type has no
             # execution privileges, including when the archive stores a key.
             for idx, (title, script) in enumerate((

@@ -193,3 +193,65 @@ it.each([
     ).toEqual(expected);
   },
 );
+
+it('matches a label and group on different tags of the same scene once, even after switching documents', () => {
+  const raw = layout();
+  raw.buttons = [
+    control(1, 'Grouped', 'a', 0, 'SHOW COUNT INSTANCES WHERE GROUP = "One"'),
+    control(2, 'Included', 'b', 0, 'SHOW COUNT "Lost" WHERE GROUP = "One"'),
+    control(3, 'Excluded', 'c', 0, 'SHOW COUNT "Lost" WHERE GROUP != "One"'),
+    control(
+      4,
+      'Other row',
+      'd',
+      0,
+      'SHOW COUNT INSTANCES WHERE GROUP = "One" AND ROW = "Second"',
+    ),
+    control(
+      5,
+      'Unknown kind',
+      'e',
+      777,
+      'SHOW COUNT INSTANCES WHERE GROUP = "One"',
+    ),
+  ];
+  const runtime = resolveRecordingLayout(raw);
+  const count = (items: typeof all) =>
+    collectInstanceCounts(runtime, items, context, true).map((result) => [
+      result.count,
+      items
+        .filter((scene) => matchesCount(scene, result))
+        .map((scene) => scene.id),
+    ]);
+  expect(count(all)).toEqual([
+    [1, ['2']],
+    [1, ['2']],
+    [1, ['5']],
+    [0, []],
+  ]);
+  const changed = structuredClone(all);
+  changed[1].labels = [{ name: 'Lost' }];
+  changed[2].labels = [
+    { name: 'Pass', group: 'One' },
+    { name: 'Other', group: 'One' },
+  ];
+  expect(count(changed)).toEqual([
+    [1, ['3']],
+    [0, []],
+    [2, ['2', '5']],
+    [1, ['3']],
+  ]);
+  expect(runtime.unavailable.has('id5')).toBe(true);
+  raw.nativeDraft?.links.push({
+    ref: 9,
+    from: 1,
+    to: 2,
+    kind: 1,
+    unresolved: false,
+  });
+  expect(
+    collectInstanceCounts(resolveRecordingLayout(raw), all, context, true).map(
+      (r) => r.name,
+    ),
+  ).toEqual(['Excluded', 'Other row']);
+});

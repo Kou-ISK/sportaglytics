@@ -2,6 +2,35 @@
 
 対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
 
+## 一括公開に向けた操作別の受入状況
+
+読取対象はローカルの試合と Code Window。基点は [#612](https://github.com/Kou-ISK/sportaglytics/pull/612) 統合後の `defd7b52`、tree `2a0bdf6b`。下記の M は [macOS の開発ビルド](https://github.com/Kou-ISK/sportaglytics/actions/runs/50579214970/job/156068379257)、W は [Windows の実アプリ](https://github.com/Kou-ISK/sportaglytics/actions/runs/50579215010/job/156068379175)。W の「導入後」はインストール版でも通した手順。素材・キー入力は特記のない限り合成。選択ダイアログへの自動応答は手動 Finder 操作の証拠にしない。実アプリ試験の有無と Hudl での実測は別判定。
+
+| 利用者の入口と結果 | 公式資料から分かること | 入口の自動試験・合成での確認範囲 | 純正実物・未確定事項 |
+| --- | --- | --- | --- |
+| ファイルを開く → 配置・キー表示 → 名前変更 → 再開 | [ボタン種別](https://support.hudl.com/s/article/button-types-sportscode) と [一括改名](https://support.hudl.com/s/article/batch-rename-sportscode) | あり。M・W導入後 `e2e-sportscode-window-editable.mjs`。元の ID と表示名を分離し原本を再選択 | 旧4標本は構造照合のみ。現行の保存版別フォント、重なり、Finder の手動既定選択は未確認 |
+| Code でクリック・割当キー → 記録 → ラベル → 終了 | [記録中のラベル](https://support.hudl.com/s/article/labeling-instances-in-code-mode-sportscode)。最後の対象の順序は不明 | あり。M・W導入後の `--state-text`。グループなしは M の `--ungrouped-labels`。区間とラベルを保存後に照合 | 実編集 .stcw は別の運用標本。開始順と終了順が逆の2場面の後に付ける通常ラベルは未判定 |
+| Label で行を選択 → Tab → 修正 → 再開 | [選択場面の付与・削除](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US) | あり。M・W導入後 `e2e-label-mode-removal.mjs`。複数行移動、付与、再開。Shift+Option クリック削除は M | 物理配列差と純正アプリ同時比較は未確認。Code の直前対象とは別 |
+| 手動終了・リード・固定長・再押下・全確定と取消 | [リード](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)、[ラグ](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode)、[キー表](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | あり。M・W導入後の `PASS guarded timers` と `PASS Code Window cancel + close`。有効な正のラグと延長を分離 | 純正の有効ラグ0秒、既定時間の継承、旧警告の同一IDでの実測は未確認 |
+| 同じファイルで収録中の過去位置・実時間・終了後に記録 | [追いかけ Code](https://support.hudl.com/s/article/code-mode-while-capturing-sportscode) と [Capture](https://support.hudl.com/s/article/capture-mode-sportscode?topic=Coding_Modes) | あり。M `e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock`。10秒の再生位置、収録時計、再開後16秒を区別 | 現行純正のキャプチャ機器の時計・遅延補正は未実測。ファイル名には依存しない |
+| 連動起動・停止・排他・Toggle・STATE | [タイマーの起動・停止](https://support.hudl.com/s/article/run-timer-count-instances) の意味と、保存型の復号は別 | ローカル明示リンクの入口試験あり。分類済みの合成辺は `classifiedRecordingEdges.test.tsx`。未分類の純正辺を開いて実行する合格試験はなし | 純正の5割当と、それに依存する4つの状態参照は保留。型・方向・連鎖順が不明 |
+| Timeline・Code Window の Space、テキスト入力と復帰 | [ボタンの割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)。OS競合時の優先順はアプリの保護規則 | あり。M・W の `PASS diagnostic keyboard and pointer Space ownership`、`PASS Timeline composition`。物理入力の試験なし | 純正19原本は割当フィールドの観測。本人の編集文書の模擬入力結果を物理キー合格にしない |
+| Report → 元の場面へ移動 → 修正 → 再生・Playlist | [集計条件](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [長さ](https://support.hudl.com/s/article/length-sportscode?language=en_US&topic=Glossary) | あり。M・W導入後 `PASS bound LENGTH`、`PASS filtered Report`。表示、対象 ID、区間、原本不変。GROUP の追加分は下記 | 純正の全スクリプト命令、出力と現行版の実測は未確認 |
+| .SCVideo／.scpkg を開く → タイムライン・アングル切替 → 保存再開 → 出力 | [12.95.0 の整列](https://www.hudl.com/releases/sportscode)。格納値の単位は未記載 | あり。M・W導入後 `e2e-sportscode-native-import.mjs` と `e2e-sportscode-content-clock.mjs`。連続、複数タイムライン、分割の各試験は別。2画面出力は IPC | 複数タイムラインと中断を併せ持つ純正生成物は未検証。.scpkg の確認は XML と連続映像に限定 |
+
+### 次の判定に必要な最小の一次資料
+
+- **未分類リンク**　作成・最終保存版が判明し、編集コピーの由来と同じ保存世代であることを示せる未変換 .CWcode2SC の対照一組。無リンクと単一辺以外を同じにし、純正のリンク設定画面と端点 ID、方向、型、クリック・キーでの開始終了を対応させる。1組で確定するのは同一世代のその型・組合せだけ。別の型や4つの STATE の順序へ外挿しない。
+- **実務ファイルと物理入力**　既存の許可済み編集 .stcw コピー1件を、既に日本語入力が使える通常ログイン中の Mac で検査する。版、配列、ボタンの安定 ID、旧録画時間警告と現診断を端末内で照合。下記の2試合で変換確定とアプリの保存を分け、最初の Space が対象だけを一度動かすことを実測する。原本・識別子・キー一覧は共有しない。
+- **時刻基準**　純正生成の2アングル1試合で、片方が遅れて始まり停止・再開したパッケージ1件。生成・最終保存・再生の各版、純正の0秒、両角度の同一イベントと空白前後のフレーム、境界をまたぐラベル付き区間の参照結果が必要。数値 offset の解釈を1例で一般化しない。
+
+### GROUP による同一場面の絞り込み
+
+[Hudl GROUP](https://support.hudl.com/s/article/group-sportscode?topic=Glossary) の例1・3・4・5に対応する。指定値と指定グループは同じ場面内の別々のラベルに存在してよい。ラベル値を指定した否定ではグループが場面全体にないことが条件。例2の値なし否定は複数グループ混在・ラベルなしの判定が明瞭でないため実行しない。Find のグループ＋値の対とは別の条件。
+
+- `e2e-label-mode-removal.mjs` では合成アーカイブを直接開き、対象行の2件から1件だけをラベルで訂正。未確認2→1、確認済み0→1、再開後に各4〜6秒と7〜9秒を確認し、行とグループで選んだ2件を Playlist の保存 ID・区間で照合する。
+- `--state-text` は別グループの値と状態連動で追加されたグループを同一場面で数える。録画済み、追いかけ、収録時刻、再開後の実保存とボタン表示を照合。未知の型・リンクや他の式に GROUP の解釈を許可しない。
+
 ## 12.95.0 を基準にするローカル互換の確認
 
 参照する製品は macOS 版 [Hudl Sportscode 12.95.0](https://community.hudl.com/releases/sportscode)。この版の Import Video では自動整列を選ぶと撮影時刻を維持し、間を空白映像で埋める。Align Angles は録画の停止と再開を含む複数クリップを同期する。この説明だけから保存フィールドの単位、起点、ファイルの並び順は判定できない。作成版と最終保存版が分からない文書には、この版で生成したという印を付けない。
@@ -355,7 +384,7 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 
 許可済みのファイルがある端末で `python3 scripts/inspect-sportscode-window.py example.CWcode2SC --link-structure` を使う。両端の種類、両端それぞれの `m_applyLabelBeforeDeactivations`、保存方向、リンク数値、自己参照の有無ごとに集計する。未保存は null、明示的な無効は false。有効な順序フラグだけで起動や停止を推定しない。未解決の参照や不正な値があれば集計を返さない。氏名、キー、スクリプト、パス、ハッシュは集計に含めない。結果は構造上の観測に限定し、操作結果の確認とは分けて記録する。
 
-### グループなしのラベル（実装済み、統合試験待ち）
+### グループなしのラベル（合成アーカイブで確認）
 
 [旧版 Hudl マニュアルの Label Column](https://static.hudl.com/craft/SportsCodeManual-2.pdf) はグループを指定しないラベルボタンを説明し、[公式リリースノート](https://www.hudl.com/releases/sportscode) にも ungrouped label と同名グループの区別がある。公開資料から現行アーカイブの全表現や押下順の意味は確定できない。
 
@@ -391,7 +420,7 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 - 合成 `state-text.synthetic.b64` を通常のファイル選択で開く。記録中だけ SHOT が表示され、クリックで FROM / Loose head、V でグループなしの Loose、Shift+C で Set Piece / SHOT が付く。再押下で延長した 1 件の開始・終了時刻と全ラベル、他の場面、原本バイト、別名保存の原定義、再起動後の再操作を照合する。録画済みは `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text`、収録中の追いかけ・収録時計と保存後のコールド再開は `node scripts/e2e-live-capture.mjs --native-recording-fields --capture-clock --state-text`。個人の実ファイルと現行 Hudl アプリでの動作一致は未確認。
 
 
-### 次の統合対象と未確認範囲
+### 個別の合成試験と未確認範囲
 
 0.44.1 の [署名済み公開実物](https://github.com/Kou-ISK/sportaglytics/actions/runs/50319505004/job/155229069512) の試験には下表の追加分を含まない。端末内に保存した原定義と、実行時に表示・記録する値を区別する。ファイル名、チーム名、例のキー文字は処理の判定に使わない。
 

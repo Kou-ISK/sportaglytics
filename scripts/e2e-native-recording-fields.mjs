@@ -125,6 +125,16 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       await until(() => page.locator('[data-code-window-button="' + tagged.id + '"] output')
         .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), expected),
       'filtered instances match both saved labels');
+      const staged = layout.buttons.find(b => b.scriptIdentifier === 'groupCount');
+      // SHOT is in Set Piece, not Stage. The Stage label on this scene is Jump.
+      const grouped = items.filter(item => item.actionName === 'Away input Lineout' &&
+        item.labels?.some(label => label.group === 'Stage' && label.name === 'Jump') &&
+        item.labels.some(label => label.group === 'Set Piece' && label.name === 'SHOT')).length;
+      assert.ok(grouped > 0);
+      await until(() => page.locator('[data-code-window-button="' + staged.id + '"] output')
+        .evaluateAll((nodes, n) => nodes.length === 1 && nodes[0].textContent === String(n), grouped),
+      'the label and the required group are on separate tags of one completed instance');
+      console.log('PASS native GROUP across distinct tags', grouped);
       const fixed = items.filter(c => c.actionName === 'Fixed Pitch.').length;
       const manual = items.filter(c => c.actionName === 'Phase Same color title.').length;
       assert.ok(fixed > 0 && manual > 0);
