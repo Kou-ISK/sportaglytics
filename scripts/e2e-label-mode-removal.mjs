@@ -49,6 +49,14 @@ const layout = JSON.stringify({
     canvasHeight: 250,
     buttons: [
       {
+        id: 'shift-row', type: 'action', name: 'Ambiguous row',
+        hotkey: 'Shift+9', x: 20, y: 90, width: 140, height: 45,
+      },
+      {
+        id: 'shift-label', type: 'label', name: 'Outcome', labelValue: 'Unwanted',
+        hotkey: 'Shift+(', x: 20, y: 160, width: 140, height: 45,
+      },
+      {
         id: 'outcome-won',
         name: target.group,
         type: 'label',
@@ -156,11 +164,27 @@ try {
   await second.click({ modifiers: [primaryModifier] });
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await expect(second).toHaveAttribute('aria-pressed', 'true');
+  const until = (check, message) => expect.poll(check, { message, timeout: 10000 }).toBe(true);
+  let main = await desktop.firstWindow();
+  // A Code shortcut is not executable in Label mode, but cannot be
+  // silently reassigned to the Label when moving to another window.
+  for (const surface of [code, main, timeline]) {
+    await focusShortcutWindow(desktop, surface, until);
+    await surface.evaluate(() => {
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Digit9') document.body.dataset.observedDigit = e.key;
+      }, { capture: true });
+    });
+    await surface.keyboard.press('Shift+Digit9');
+    assert.equal(await surface.evaluate(() => document.body.dataset.observedDigit), '(');
+  }
+  await focusShortcutWindow(desktop, code, until);
   const added = structuredClone(source);
   added.instances[1].labels = [...others, target];
   await button.click();
   await button.click();
   await expect.poll(disk).toEqual(added);
+  console.log('PASS Label mode: shifted digit conflict in three focused windows left only the clicked label');
 
   const finalDocument = structuredClone(added);
   if (process.platform === 'darwin') {
@@ -174,8 +198,6 @@ try {
 
   // Reopen a native archive via the real menu. Keep the same working package
   // so the subsequent cold check also covers the earlier manual edits.
-  const until = (check, message) => expect.poll(check, { message, timeout: 10000 }).toBe(true);
-  let main = await desktop.firstWindow();
   const openFile = async (source) => {
     await focusShortcutWindow(desktop, main, until);
     const opened = desktop.waitForEvent('window', { timeout: 15000 });

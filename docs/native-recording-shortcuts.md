@@ -27,3 +27,14 @@ Mac の位置は搭載 Electron の Chromium 表と照合し、DOM の `code` �
 [Hudl のキー表](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) に従い、浮動 Code Window 本体では記録中の Code に限り Tab で全確定、Esc で全取消を行います。キーを割り当てたボタンが一時的に使えない場合も、同じキーを一括操作へ転用しません。Shift+Tab と入力欄の Tab 移動、タイムラインの場面移動は従来どおりです。操作の対象は同一文書の未確定コードで、ライブ録画自体は継続します。
 
 OS の既定とパッケージ内メニューの既知の予約を優先する。OSの個別カスタマイズ、一部キーボードのメディア段、OSが消費したイベントの結果は利用環境に依存する。[macOS のショートカット](https://support.apple.com/en-us/102650)・[Windows のショートカット](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows)
+
+## フォーカスと重複の判定
+
+[Hudl のキー表](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) と[ボタン割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US)を参照。下表は Sportaglytics の窓間の優先規則。Hudl の上下矢印やすべての速度別名、OS が消費する入力の再現は含まない。
+
+| 入力先 | 動作 |
+| --- | --- |
+| 浮動窓でモードをマウスで選ぶ | 再クリックを含めてキャンバスへ戻す。編集・Report では Space と左右矢印のうち再生・速度変更として設定したものだけを通す |
+| Tab で選択したボタン、入力欄、変換中 | Space は再生させず操作先に渡す。変換開始から終了までは各キーに変換フラグがなくても記録せず、メモの Enter は変換と反映を分ける |
+| 映像・Timeline・浮動窓 | 長押し中に Shift を先に離しても左右矢印の速度を維持する。別の窓に移ると終了する。移動先の解放だけで停止を重ねない |
+| 手動割当と配列 | 例として Shift＋数字と Shift＋記号が同じ入力に一致すれば記録しない。浮動窓で理由を表示する。ラベルモードでもコードの割当を競合判定に残す。既存の本体割当が一致するときはそちらを優先する |

@@ -46,6 +46,20 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     for (const k of ['Space','i','Space','g']) await page.keyboard.press(k);
     assert.equal(await field.inputValue(), cancelLap ? 'discard i g' : confirmed);
     await check('i',true);
+    if (!capture && !cancelLap) {
+      // A composition confirmation can arrive without keyCode 229. Only
+      // the following user Enter applies the note to the live interval.
+      await field.evaluate(el => {
+        el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles:true }));
+        el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+        el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+      });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      assert.equal(await page.locator('[data-pending-note]').getAttribute('data-pending-note'), 'false');
+      assert.equal(await field.inputValue(), confirmed);
+      await check('i',true);
+      console.log('PASS live note composition: conversion Enter left the note uncommitted');
+    }
     await page.keyboard.press('Enter');
     await dialog.waitFor({state:'detached'});
     await check('i',true);

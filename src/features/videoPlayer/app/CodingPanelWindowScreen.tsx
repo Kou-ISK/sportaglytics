@@ -28,7 +28,7 @@ import {
 import type { TeamContext } from '../../../utils/teamPlaceholder';
 import { nativeShortcutNotices } from './codeWindowKeyBindings';
 import { useCodeWindowRecordingKeys } from './useCodeWindowRecordingKeys';
-import { useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
+import { isCanvasTransport, useGlobalHotkeys } from '../../../hooks/useGlobalHotkeys';
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
 import {
   CodingPanelWindowToolbar,
@@ -153,11 +153,12 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   }, [payload?.hotkeys]);
 
   const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
-  useGlobalHotkeys(
-    windowMode === 'code' || windowMode === 'label' ? workspaceKeys : [],
-    hotkeyHandlers,
-    hotkeyKeyUpHandlers,
+  const availableKeys = useMemo(
+    () => windowMode === 'code' || windowMode === 'label'
+      ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
+    [windowMode, workspaceKeys],
   );
+  useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace');
 
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
@@ -187,6 +188,10 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       event: React.MouseEvent<HTMLElement>,
       nextMode: CodingPanelWindowMode | null,
     ): void => {
+      // MUI reports null when the already-selected mode is clicked. A
+      // pointer still needs to return Space to the canvas. Keep keyboard
+      // activation on the button for users navigating with Tab.
+      if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
       if (!nextMode || (payload?.captureClock?.enabled && payload.isRecording)) return;
       if (nextMode === 'edit' || nextMode === 'report') {
         setDraftLayout(
@@ -199,8 +204,6 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       } else if (nextMode === 'code' || nextMode === 'label') {
         sendCodingPanelWindowCommand({ type: 'set-mode', mode: nextMode });
       }
-      if (event.detail > 0 && (nextMode === 'code' || nextMode === 'label'))
-        keyboardSurface.current?.focus({preventScroll:true});
       setWindowMode(nextMode);
     },
     [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording],

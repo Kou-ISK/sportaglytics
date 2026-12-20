@@ -16,6 +16,6 @@ export const useWorkspaceHotkeys = (
     ? combinedHotkeys.filter((hotkey) => ['manual-sync', 'toggle-manual-mode'].includes(hotkey.id) || angleIndexForHotkey(hotkey.id) !== null)
     : combinedHotkeys, [combinedHotkeys, syncMode]);
   useNativeCommandLeft(hotkeys, onControls, onFailure);
-  useGlobalHotkeys(hotkeys, handlers, keyUpHandlers);
+  useGlobalHotkeys(hotkeys, handlers, keyUpHandlers, 'workspace');
   return hotkeys;
 };

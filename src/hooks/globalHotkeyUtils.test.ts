@@ -135,3 +135,15 @@ it('matches stored text and position together for workspace recording without re
   const manual = {id:'codewindow-manual',key:'Option+É',label:'Manual'};
   expect(findMatchingHotkey(event('e\u0301','KeyE'),[manual])).toBe(manual);
 });
+
+it('rejects an ambiguous recording key even for two different textual accelerators', () => {
+  const shifted = {key:'!',code:'Digit1',ctrlKey:false,altKey:false,metaKey:false,shiftKey:true} as KeyboardEvent;
+  const first = {id:'codewindow-a',key:'Shift+1',label:'Row A'};
+  const other = {id:'codewindow-b',key:'Shift+!',label:'Row B'};
+  expect(findMatchingHotkey(shifted,[first,other])).toBeUndefined();
+  expect(findMatchingHotkey(shifted,[other,first])).toBeUndefined();
+  expect(findMatchingHotkey(shifted,[first])).toBe(first);
+  const angle = {id:'toggle-angle1',key:'Shift+1',label:'Camera'};
+  expect(findMatchingHotkey(shifted,[angle,other])).toBe(angle);
+  expect(findMatchingHotkey(shifted,[other,first,angle])).toBe(angle);
+});

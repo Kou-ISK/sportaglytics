@@ -1,3 +1,4 @@
+import { isComposingKey } from './workspaceComposition';
 import { reservedRecordingKey } from '../types/settings/reservedRecordingKey';
 import { chordId, suppressRecordingInput } from '../types/settings/recordingKeyIdentity';
 import {
@@ -137,8 +138,7 @@ export const shouldIgnoreHotkeyTarget = (
  * from a toolbar button, e.g. ArrowRight to shuttle after a mouse click. */
 export const shouldYieldWorkspaceKey = (event: KeyboardEvent): boolean =>
   event.defaultPrevented ||
-  event.isComposing ||
-  event.keyCode === 229 ||
+  isComposingKey(event) ||
   shouldIgnoreHotkeyTarget(event.target) ||
   ((event.key === ' ' || event.key === 'Enter') &&
     event.target instanceof Element &&
@@ -151,13 +151,24 @@ export const shouldYieldWorkspaceKey = (event: KeyboardEvent): boolean =>
 export const findMatchingHotkey = (
   event: HotkeyKeyboardEvent,
   hotkeys: HotkeyConfig[],
-): HotkeyConfig | undefined =>
-  hotkeys.find((hotkey) => {
-    if (hotkey.id.startsWith('codewindow-') && (suppressRecordingInput(event) || reservedRecordingKey(event, getKeyboardPlatform()))) return false;
-    return hotkey.recordingKeyId !== undefined
+): HotkeyConfig | undefined => {
+  // Shift+digit may match both a physical digit and the actual printed
+  // symbol. Never choose a recording button by incidental array order.
+  let recording: HotkeyConfig | undefined;
+  let ambiguous = false;
+  for (const hotkey of hotkeys) {
+    const coding = hotkey.id.startsWith('codewindow-');
+    if (coding && (suppressRecordingInput(event) || reservedRecordingKey(event, getKeyboardPlatform()))) continue;
+    const matches = hotkey.recordingKeyId !== undefined
       ? chordId(event) === hotkey.recordingKeyId
       : matchesHotkeyEvent(event, parseElectronKey(hotkey.key));
-  });
+    if (!matches) continue;
+    if (!coding) return hotkey;
+    if (recording) ambiguous = true;
+    recording = hotkey;
+  }
+  return ambiguous || recording?.recordingConflictOnly ? undefined : recording;
+};
 
 export const findFallbackKeyUpHotkey = (
   event: Pick<KeyboardEvent, 'key'>,

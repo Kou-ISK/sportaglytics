@@ -45,7 +45,7 @@ const useTimelineWindowControllerState = () => {
       ]),
     );
   }, [snapshot]);
-  useGlobalHotkeys(snapshot?.hotkeys ?? [], hotkeyHandlers, keyUpHandlers);
+  useGlobalHotkeys(snapshot?.hotkeys ?? [], hotkeyHandlers, keyUpHandlers, 'workspace');
 
   const onAngleSyncCommand = useCallback((command: AngleSyncCommand): void => {
     sendTimelineWindowCommand({ type: 'angle-sync', command });
