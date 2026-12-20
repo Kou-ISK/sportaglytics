@@ -97,6 +97,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   const type =
     value.type === 'action' ||
     value.type === 'label' ||
+    value.type === 'toggle' ||
     (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
       ? value.type
       : undefined;

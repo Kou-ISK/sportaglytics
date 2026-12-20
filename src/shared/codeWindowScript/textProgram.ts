@@ -166,7 +166,7 @@ const parseCommand = (
 
 // Read exactly one percentage tuple or ID, leaving any IF separator for
 // the caller. Never interpolate script tokens or accept a CSS expression.
-const colorOperand = (source: string): { fill: ColorOperand; rest: string } | undefined => {
+export const colorOperand = (source: string): { fill: ColorOperand; rest: string } | undefined => {
   const ref = /^\s*button\s+color\s+#(?:"([A-Za-z0-9]+)"|'([A-Za-z0-9]+)')\s*/i.exec(source);
   if (ref) return { fill: { id: ref[1] ?? ref[2] }, rest: source.slice(ref[0].length) };
   const match =
@@ -259,6 +259,7 @@ export const compileCodeWindowTextProgram = (
   source: string,
   allowState: boolean | 'native' = false,
   forCode = false,
+  localSwitches?: ReadonlySet<string>,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
@@ -365,7 +366,9 @@ export const compileCodeWindowTextProgram = (
       statements.push(command.value);
       continue;
     }
-    if (!when || allowState !== 'native') return failure(line, 'unsupported');
+    const switchBranch = when?.terms.length === 1 && when.terms[0].by === 'id' &&
+      localSwitches?.has(when.terms[0].key);
+    if (!when || (allowState !== 'native' && !switchBranch)) return failure(line, 'unsupported');
     const yes = parseCommand(lexed.value.slice(0, split), line, true);
     if (!yes.ok) return yes;
     const no = parseCommand(lexed.value.slice(split + 1), line, true);

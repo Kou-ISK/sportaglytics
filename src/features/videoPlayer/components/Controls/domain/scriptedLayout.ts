@@ -81,7 +81,7 @@ export const resolveScriptedLayout = (
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
-      ({ scriptSource, type }) => type === 'native' || scriptSource?.trim(),
+      ({ scriptSource, type }) => type === 'native' || type === 'toggle' || scriptSource?.trim(),
     )
   )
     return {
@@ -181,6 +181,9 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.secondaryName !== '') return;
     return 'native';
   };
+  const toggleReady = (button: CodeWindowButton) =>
+    button.type === 'toggle' && !button.nativeOrigin && !button.scriptSource?.trim() &&
+    !button.copiedRecordingKey && !button.copiedShortcutEvent && !blockedReference(button);
   const selfCounts = selfCountingCodes(source, blockedReference, direct);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
@@ -205,12 +208,13 @@ export const resolveScriptedLayout = (
         (button.type === 'native'
           ? !!nativeCode(button)
           : button.type === 'action' && !button.nativeOrigin),
+      localSwitch: toggleReady(button),
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
         validStateRole(button, 'label') &&
         (direct.get(button.id) ?? button).type === 'label',
-      recording:
+      recording: toggleReady(button) ? active.has(button.id) :
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
         validStateRole(button, 'code') &&
@@ -226,6 +230,11 @@ export const resolveScriptedLayout = (
   const waiting = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
+      nativeIssues.set(sourceButton.id, '状態切替には独立したボタンが必要です。リンクと自身の命令は使用できません。');
+      unavailable.add(sourceButton.id);
+      return { ...sourceButton, hotkey: undefined };
+    }
     const status = statuses.get(sourceButton.id);
     if (metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
       nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');

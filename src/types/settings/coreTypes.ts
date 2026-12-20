@@ -28,7 +28,7 @@ export interface CodeWindowButton {
   copiedRecordingKey?: CopiedRecordingKey;
   copiedShortcutEvent?: NativeShortcut;
   id: string;
-  type: 'action' | 'label' | 'native';
+  type: 'action' | 'label' | 'native' | 'toggle';
   nativeOrigin?: NativeButtonOrigin;
   name: string;
   /** Optional script lookup ID, distinct from this button's stable runtime ID. */

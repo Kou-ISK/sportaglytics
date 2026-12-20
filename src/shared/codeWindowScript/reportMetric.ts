@@ -5,6 +5,7 @@ import { parseSelection, type CountNames } from './instanceSelection';
 type Unit = 'count' | 'seconds' | 'ratio' | 'percent';
 export type Measurement = {
   kind: 'measure';
+  instanceDuration?: true;
   unit: 'seconds' | 'count';
   query: Extract<InstanceCount, { kind: 'row' }>;
 };
@@ -13,9 +14,11 @@ type Operation =
   | { kind: 'sum' | 'divide'; unit: Unit; left: number; right: number }
   | { kind: 'percent'; unit: 'percent'; input: number }
   | { kind: 'round'; unit: Unit; input: number; digits: number };
+export type ChartPoint = { name: string; fill: string; index: number };
 export type ReportMetric = {
   operations: readonly Operation[];
   countColor?: CountColor;
+  chart?: readonly ChartPoint[];
   format?: { kind: 'timer' | 'timer2'; digits: number };
 };
 

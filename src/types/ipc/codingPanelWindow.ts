@@ -162,7 +162,8 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
-      ((value.type === 'action' || value.type === 'label') &&
+      ((value.type === 'action' || value.type === 'label' ||
+        (value.type === 'toggle' && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
         value.nativeOrigin === undefined)) &&
     isString(value.name) &&
     isFiniteNumber(value.x) &&

@@ -1,3 +1,4 @@
+import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
 import { parseCountColor, type CountSources } from '../../../../../shared/codeWindowScript/countColor';
 import {
   parseReportSlice,
@@ -125,6 +126,15 @@ export function reportSelections(
       const rate = parseCountColor(button.scriptSource, countColors);
       if (rate) {
         metrics.set(button.id, rate);
+        continue;
+      }
+    }
+    if ((local || (origin?.role === 'unsupported' && !layout.nativeDraft?.omittedScriptFields.length &&
+        !layout.nativeDraft?.omittedLinkFields.length && countColors &&
+        !layout.nativeDraft?.omittedWindowFields.length))) {
+      const chart = parseReportChart(button.scriptSource, local ? undefined : countColors);
+      if (chart) {
+        metrics.set(button.id, chart);
         continue;
       }
     }

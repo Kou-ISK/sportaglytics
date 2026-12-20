@@ -15,6 +15,8 @@ export async function checkMetricValues(page, { empty = false, removed = false }
     ['Mean', empty ? '分母なし' : '00:01'],
     ['Cross row', removed ? '3件' : '4件'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
+  await expect(card(page,'Pass graph').locator('output')).toHaveText([removed ? '1件' : '2件','2件']);
+  await expect(card(page,'Segment share').locator('output')).toHaveText(removed ? ['67%','33%'] : ['75%','25%']);
   const rate = card(page,'Conversion');
   await expect(rate.locator('output')).toHaveText(empty ? '0%' : removed ? '100%' : '67%');
   await expect(rate.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color',
@@ -61,6 +63,10 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   await expect(rate).toContainText('行「Checks」 · 2件');
   await review(await desktop.firstWindow(), rate.getByRole('button', { name: '場面を再生' }).nth(1), 2, [2,3]);
   console.log('PASS cold count palette and video: 2/3, 67%, first numerator 2..3');
+  const chart = card(page, 'Pass graph');
+  await chart.locator('summary').click();
+  await review(await desktop.firstWindow(),chart.getByRole('button',{name:'場面を再生'}).nth(1),2,[5.5,6.5]);
+  console.log('PASS cold CHART: rows, counts, shares, linked playback');
   await replayCorrection(desktop,page);
   await controls.unchanged();
   await page.close();

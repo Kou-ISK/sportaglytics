@@ -602,6 +602,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("SecondClip", "$s = LENGTH INSTANCE[2]\nSHOW $s"),
                 ("Row duration", '$items = INSTANCES WHERE ROW = "Scrum"\nSHOW LENGTH $items'),
                 ("Reviewed duration", '$s = LENGTH "Reviewed" WHERE ROW = "Scrum"\nSHOW $s'),
+                ("Pass graph", '$one = "Pass" WHERE ROW = "Scrum"\n'
+                 'CHART (COUNT $one, "From set", COLOR (100,0,0), $one)\n'
+                 '$two = "Pass" WHERE ROW = "Carry"\n'
+                 'CHART (COUNT $two, "From phase", COLOR (0,40,80), $two)'),
+                ("Segment share", '$a = LENGTH INSTANCES AND "Other" WHERE ROW = "Scrum"\n'
+                 '$b = LENGTH INSTANCES AND "Other" WHERE ROW = "Carry"\n'
+                 '$den = $a + $b\n$pa = $a / $den *100\n$ra = ROUND ($pa,0)\n'
+                 '$pb = $b / $den *100\n$rb = ROUND ($pb,0)\n'
+                 'CHART ($ra, "Set", COLOR #"above")\nCHART ($rb, "Phase", COLOR #"below")'),
                 ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
             )):

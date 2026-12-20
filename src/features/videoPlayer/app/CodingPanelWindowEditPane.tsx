@@ -175,7 +175,8 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited ? [selectedButton.id] : editedButtonIds;
+      const targets = scriptEdited || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+        ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
           ? buildSelectionButtonUpdates(selectedButton, updatedButton)

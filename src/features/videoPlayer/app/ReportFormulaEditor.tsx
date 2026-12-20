@@ -98,7 +98,7 @@ export function ReportFormulaEditor({
               setText(applyTextareaEdit(text, event.target.value));
               setTested(undefined);
             }}
-            helperText="合計時間、平均、割合などを試算できます。適用後にコードウィンドウを保存してください。"
+            helperText="合計時間、平均、割合、CHART の系列を試算できます。適用後にコードウィンドウを保存してください。"
           />
           {!current ? (
             <Alert severity="warning">

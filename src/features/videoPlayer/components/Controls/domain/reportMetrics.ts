@@ -31,8 +31,9 @@ export function collectReportMetrics(
   const totals = ({
     query,
     unit,
+    instanceDuration,
   }: Measurement): { count: number; seconds: number } => {
-    const durationLabel = unit === 'seconds' ? query.labels?.left : undefined;
+    const durationLabel = unit === 'seconds' && !instanceDuration ? query.labels?.left : undefined;
     const key =
       (durationLabel ? 'label-duration:' : '') + JSON.stringify(query);
     const previous = cache.get(key);
@@ -71,7 +72,7 @@ export function collectReportMetrics(
     for (const op of program.operations) {
       if (op.kind !== 'measure') continue;
       const key = JSON.stringify(op.query);
-      if (seen.has(key)) continue;
+      if (!program.chart && seen.has(key)) continue;
       seen.add(key);
       const { count, seconds } = totals(op);
       const { row, exclude, times, labels } = op.query;

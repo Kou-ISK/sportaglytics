@@ -29,7 +29,7 @@ const getButtonNameById = (
   const matches = layout.buttons.filter((b) => b.id === buttonId);
   if (matches.length !== 1) return null;
   const [button] = matches;
-  return button.type === 'native' || button.nativeOrigin ? null : button.name || null;
+  return button.type === 'toggle' || button.type === 'native' || button.nativeOrigin ? null : button.name || null;
 };
 
 export const buildEffectiveLinks = (
