@@ -363,6 +363,8 @@ SporTagLytics public repositoryには以下を置きません。
 
 ## Playlist / Clip export
 
+Timeline・Find・Report・Matrix の追加時に、送信元が選択集合とそのタイムライン全体を shared/playlist/buildPlaylistItemsFromTimeline へ渡します。shared/timeline/sourceInstance は Timeline 書き出しと共通で、同じ行の開始時刻順（同時刻は元の配列順）を求めます。ID が重複するか行・区間が一致しない場合は番号を記録しません。文書の actionName と任意の sourceInstanceNumber は追加時の出典です。別タイムラインや古い文書の順序から後付けしません。再生の場面テキストは MP4 と同じ buildPlaylistTextClips / formatOverlayLines で現在の行と番号を組み立てます。表示切替はウィンドウ内で完結し、保存内容や出力設定を変えません。
+
 Playlistは独立BrowserWindowで扱い、`.stpl` documentを正本とします。Timelineからの追加とAI Analysisからの追加は共通playlist APIを利用します。
 
 パッケージ参照の`usePlaylistMediaTimeline`は有効なアングルの実時計を共通時刻へ変換してから他アングルを同期します。RAFは観測の契機であり、映像のある区間を独立に進める時計ではありません。`TimelineVideoAdapter`は確認済みの時計と画像のreadinessを分け、bufferingを逆シークに変えません。初期位置・アイテム切替・明示シーク・注釈の静止位置は画像の到達まで保留します。同じmetadataのfocus再検証は再生を止めません。

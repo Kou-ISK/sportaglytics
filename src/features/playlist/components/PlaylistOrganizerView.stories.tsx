@@ -25,7 +25,8 @@ const meta = {
     items: Array.from({ length: 16 }, (_, index) => ({
       id: String(index),
       rowId: 'review',
-      timelineItemId: null,
+      timelineItemId: String(index),
+      sourceInstanceNumber: index + 4,
       addedAt: 0,
       actionName: '相手ディフェンスラインへの対応とサポートの位置関係',
       startTime: 5,

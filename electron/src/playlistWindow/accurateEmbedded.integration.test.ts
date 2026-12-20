@@ -92,7 +92,10 @@ it.skipIf(!ffmpeg || !ffprobe)(
         items: [
           {
             id: 'item',
-            timelineItemId: null,
+            timelineItemId: 'source-7',
+            sourceInstanceNumber: 7,
+            labels: [{ group: 'Result', name: 'Win' }],
+            note: 'Review',
             actionName: 'Synthetic',
             startTime: 0.314723,
             endTime: 5.266263,
@@ -122,6 +125,11 @@ it.skipIf(!ffmpeg || !ffprobe)(
       const packagePath = path.join(root, 'saved.stpl');
       await savePlaylistToPath(packagePath, playlist, event, ffmpeg);
       const saved = await loadPlaylistFromPath(packagePath);
+      const reference = {
+        timelineItemId: 'source-7', actionName: 'Synthetic', sourceInstanceNumber: 7,
+        note: 'Review', labels: [{ group: 'Result', name: 'Win' }],
+      };
+      expect(saved.items[0]).toMatchObject(reference);
       const video = saved.items[0].videoSource;
       if (!video) throw Error('Missing saved video');
       expect(saved.items[0].startTime).toBe(0);
@@ -246,6 +254,7 @@ it.skipIf(!ffmpeg || !ffprobe)(
         reusable,
       );
       const copy = await loadPlaylistFromPath(copyPath);
+      expect(copy.items[0]).toMatchObject(reference);
       expect(hash(await readFile(copy.items[0].videoSource ?? ''))).toBe(
         storedHash,
       );

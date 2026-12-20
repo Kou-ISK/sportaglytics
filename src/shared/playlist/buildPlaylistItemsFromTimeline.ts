@@ -1,5 +1,7 @@
-import type { PlaylistItem } from '../../../types/playlist/core';
-import type { TimelineData } from '../../../types/timeline/core';
+import type { PlaylistItem } from '../../types/playlist/core';
+import type { TimelineData } from '../../types/timeline/core';
+
+import { sourceInstanceLookup } from '../timeline/sourceInstance';
 
 interface VideoSourcePair {
   primary?: string | null;
@@ -8,7 +10,8 @@ interface VideoSourcePair {
 
 interface BuildPlaylistItemsOptions {
   now?: () => number;
-  createId?: () => string;
+  createId?: (index: number) => string;
+  sourceTimeline?: readonly TimelineData[];
   videoSources?: VideoSourcePair;
 }
 
@@ -20,8 +23,10 @@ export const buildPlaylistItemsFromTimeline = (
   const createId = options.createId ?? (() => crypto.randomUUID());
   const addedAt = now();
 
-  return items.map((item) => ({
-    id: createId(),
+  const numberOf = sourceInstanceLookup(options.sourceTimeline ?? []);
+  return items.map((item, index) => ({
+    id: createId(index),
+    sourceInstanceNumber: numberOf(item),
     timelineItemId: item.id,
     actionName: item.actionName,
     startTime: item.startTime,

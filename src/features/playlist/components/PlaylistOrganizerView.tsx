@@ -1,3 +1,4 @@
+import { playlistSourceTitle } from '../domain/playlistSourceTitle';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import React, { useMemo, useRef, useState } from 'react';
 import { Box, Button, Paper, Stack, Typography } from '@mui/material';
@@ -278,11 +279,11 @@ export const PlaylistOrganizerView = ({
                         {itemIndex + 1} · {formatDuration(item)}
                       </Typography>
                       <Typography
-                        variant="body2" title={item.actionName}
+                        variant="body2" title={playlistSourceTitle(item)}
                         noWrap
                         sx={{ fontWeight: selected || playing ? 600 : 400 }}
                       >
-                        {item.actionName || '名称なし'}
+                        {playlistSourceTitle(item)}
                       </Typography>
                       {item.annotation ? (
                         <Typography variant="caption" color="info.main" noWrap sx={{ flexShrink: 0 }}>

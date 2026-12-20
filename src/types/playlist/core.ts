@@ -119,6 +119,8 @@ export interface PlaylistItem {
   slide?: PlaylistSlide;
   id: string;
   timelineItemId: string | null;
+  /** Original 1-based row position when added. Independent of Playlist order. */
+  sourceInstanceNumber?: number;
   actionName: string;
   startTime: number;
   endTime: number;

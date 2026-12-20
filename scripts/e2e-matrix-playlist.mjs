@@ -155,13 +155,14 @@ async function verifyDestination({
         item.timelineItemId,
         item.startTime,
         item.endTime,
+        item.note,
       ]),
     );
   };
   await expect
     .poll(savedClips)
     .toEqual(
-      sorted(expected.map((item) => [item.id, item.startTime, item.endTime])),
+      sorted(expected.map((item) => [item.id, item.startTime, item.endTime, item.memo])),
     );
   await Promise.all([
     playlist.waitForEvent('close'),

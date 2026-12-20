@@ -4,21 +4,7 @@ import type {
   ClipExportScope,
 } from '../../../../../../shared/clipExport/clipExportTypes';
 
-const buildActionIndexLookup = (
-  timeline: TimelineData[],
-): Map<string, number> => {
-  const ordered = [...timeline].sort((a, b) => a.startTime - b.startTime);
-  const actionIndexLookup = new Map<string, number>();
-  const counters: Record<string, number> = {};
-
-  ordered.forEach((item) => {
-    const count = (counters[item.actionName] || 0) + 1;
-    counters[item.actionName] = count;
-    actionIndexLookup.set(item.id, count);
-  });
-
-  return actionIndexLookup;
-};
+import { sourceInstanceLookup } from '../../../../../../shared/timeline/sourceInstance';
 
 export const resolveExportSourceItems = ({
   timeline,
@@ -43,12 +29,12 @@ export const buildExportClips = ({
   timeline: TimelineData[];
   sourceItems: TimelineData[];
 }): ClipExportItem[] => {
-  const actionIndexLookup = buildActionIndexLookup(timeline);
+  const actionIndexLookup = sourceInstanceLookup(timeline);
 
   return [...sourceItems]
     .sort((a, b) => a.startTime - b.startTime)
     .map((item) => {
-      const count = actionIndexLookup.get(item.id) ?? 1;
+      const count = actionIndexLookup(item) ?? 1;
 
       return {
         id: item.id,

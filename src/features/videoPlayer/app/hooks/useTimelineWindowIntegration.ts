@@ -103,7 +103,7 @@ interface UseTimelineWindowIntegrationParams {
   onUndo: () => void;
   onRedo: () => void;
   onReviewInstances?: (items: TimelineData[]) => void;
-  onAddToPlaylist: (items: TimelineData[]) => void;
+  onAddToPlaylist: (items: TimelineData[], sourceTimeline: readonly TimelineData[]) => void;
 }
 
 export const useTimelineWindowIntegration = (
@@ -430,7 +430,7 @@ export const useTimelineWindowIntegration = (
           if (!items.length || items.length !== command.ids.length) break;
           if (command.action === 'play') current.onReviewInstances?.(items);
           else if (command.action === 'playlist')
-            current.onAddToPlaylist(items);
+            current.onAddToPlaylist(items, source.timeline);
           else if (source.name === current.frontTimelineName) {
             current.onLabelRows?.();
             current.onSelectionRequest(
@@ -563,7 +563,7 @@ export const useTimelineWindowIntegration = (
             .filter((item): item is TimelineData => item !== undefined);
           if (command.type === 'review-instances')
             current.onReviewInstances?.(items);
-          else if (items.length) current.onAddToPlaylist(items);
+          else if (items.length) current.onAddToPlaylist(items, current.timeline);
           break;
         }
         case 'hotkey-key-down':

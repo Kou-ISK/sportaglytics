@@ -493,7 +493,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onReviewInstances: (items) => {
       if (!angleSync.snapshot) review.start(items);
     },
-    onAddToPlaylist: (items) => void handleAddToPlaylist(items),
+    onAddToPlaylist: (items, source) => void handleAddToPlaylist(items, source),
   });
 
   const firstTeamName = React.useMemo(

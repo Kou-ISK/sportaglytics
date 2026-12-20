@@ -79,6 +79,15 @@ export const PlaylistWindowView = ({ controller }: PlaylistWindowViewProps) => {
           media={
             <PlaylistVideoArea
               {...controller.videoArea}
+              instanceSource={
+                controller.inspector.item && !controller.mediaStatus.loading && !controller.mediaStatus.error
+                  ? {
+                      item: controller.inspector.item,
+                      items: controller.organizer.items,
+                      rows: controller.organizer.rows,
+                    }
+                  : undefined
+              }
               studioOverlay={
                 controller.studio.active ? (
                   <>

@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import {
   Brush,
+  Subtitles,
   Fullscreen,
   FullscreenExit,
   Loop,
@@ -26,6 +27,8 @@ type SliderMark = { value: number; label: string };
 
 type PlaylistVideoControlsOverlayProps = {
   visible: boolean;
+  textVisible?: boolean;
+  onToggleText?: () => void;
   currentTime: number;
   sliderMin: number;
   sliderMax: number;
@@ -176,6 +179,10 @@ export const PlaylistVideoControlsOverlay = (
           justifyContent="flex-end"
           sx={{ flex: 1 }}
         >
+          {props.onToggleText && action(
+            '場面テキストを表示', <Subtitles fontSize="small" />,
+            props.onToggleText, props.textVisible,
+          )}
           {action(
             props.loopPlaylist
               ? PLAYLIST_CONTROL_LABELS.loop.on
