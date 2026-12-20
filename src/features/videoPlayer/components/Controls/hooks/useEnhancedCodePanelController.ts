@@ -1,11 +1,9 @@
+import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { collectInstanceCounts } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
-import lineoutTemplate from '../../../../../shared/codeWindowReport/templates/lineout.stcw?raw';
-import scrumTemplate from '../../../../../shared/codeWindowReport/templates/scrum.stcw?raw';
-import {isCodeWindowFilePayload} from '../gateways/codeWindowRuntimeFileGateway';
 import { useCodingPanelCommands } from './useCodingPanelCommands';
 import {
   useCallback,
@@ -49,20 +47,6 @@ import {
   openCodingPanelWindow,
   syncCodingPanelWindow,
 } from '../gateways/codingPanelWindowGateway';
-import {
-  consumeRuntimeCodeWindowExternalOpen,
-  chooseRuntimeCodeWindowFile,
-  loadRuntimeCodeWindowFile,
-  saveRuntimeCodeWindowFile,
-  subscribeRuntimeCodeWindowExternalOpen,
-  subscribeRuntimeCodeWindowMenuCreate,
-  subscribeRuntimeCodeWindowMenuOpen,
-} from '../gateways/codeWindowRuntimeFileGateway';
-import {
-  createEmptyCodeWindowLayout,
-  getCodeWindowNameFromFilePath,
-} from '../utils/createEmptyCodeWindowLayout';
-
 interface UseEnhancedCodePanelControllerResult {
   triggerAction: (
     teamName: string,
@@ -94,18 +78,6 @@ export const useEnhancedCodePanelController = ({
 }: EnhancedCodePanelProps): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
-  const [sessionLayout, setSessionLayout] = useState<CodeWindowLayout | null>(
-    null,
-  );
-  const [sessionFilePath, setSessionFilePathState] = useState<string | null>(null);
-  const activeFile = useRef<string | null>(null);
-  const setSessionFilePath = useCallback((path:string) => {
-    activeFile.current = path;
-    setSessionFilePathState(path);
-  }, []);
-  const [canvasGeneration, setCanvasGeneration] = useState(0);
-  const saveLayoutInFlightRef = useRef(false);
-
   const teamContext: TeamContext = useMemo(
     () => ({
       team1Name: teamNames[0] || '',
@@ -130,7 +102,6 @@ export const useEnhancedCodePanelController = ({
     settings.codingPanel?.codeWindows,
     settings.codingPanel?.activeCodeWindowId,
   ]);
-  const rawLayout = sessionLayout ?? settingsLayout;
   const {
     activeRecordings,
     setActiveRecordings,
@@ -141,6 +112,14 @@ export const useEnhancedCodePanelController = ({
     resolveRecordingKey,
     isRecording,
   } = useActiveRecordings(teamNames);
+
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const setWarning = useCallback((message: string | null): void => {
+    setStatusMessage(message);
+  }, []);
+  const { sessionLayout, setSessionLayout, sessionFilePath, canvasGeneration, saveLayout } =
+    useRuntimeCodeWindowDocument(activeRecordingsRef, setWarning);
+  const rawLayout = sessionLayout ?? settingsLayout;
 
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.
@@ -175,82 +154,6 @@ export const useEnhancedCodePanelController = ({
     onActiveLayoutChange?.(customLayout);
   }, [customLayout, onActiveLayoutChange]);
 
-  const openRuntimeCodeWindowFile = useCallback(async (filePath: string) => {
-    const file = await loadRuntimeCodeWindowFile(filePath, activeFile.current ?? undefined);
-    if (!file) return;
-    if (/\.cwcode2sc$/i.test(filePath) && activeFile.current === file.filePath) {
-      await consumeRuntimeCodeWindowExternalOpen(filePath);
-      await openCodingPanelWindow();
-      return;
-    }
-    setCanvasGeneration((previous) => previous + 1);
-    setSessionLayout(file.layout);
-    setSessionFilePath(file.filePath);
-    await consumeRuntimeCodeWindowExternalOpen(filePath);
-    await openCodingPanelWindow();
-  }, [setSessionFilePath]);
-
-  const chooseRuntimeCodeWindow = useCallback(async () => {
-    const file = await chooseRuntimeCodeWindowFile(activeFile.current ?? undefined);
-    if (!file) return;
-    if (file.nativeSource && file.filePath === activeFile.current) {
-      await openCodingPanelWindow();
-      return;
-    }
-    setCanvasGeneration((previous) => previous + 1);
-    setSessionLayout(file.layout);
-    setSessionFilePath(file.filePath);
-    await openCodingPanelWindow();
-  }, [setSessionFilePath]);
-
-  useEffect(() => {
-    const unsubscribe = subscribeRuntimeCodeWindowExternalOpen((filePath) => {
-      void openRuntimeCodeWindowFile(filePath);
-    });
-
-    const consumePending = async (): Promise<void> => {
-      const pendingPath = await consumeRuntimeCodeWindowExternalOpen();
-      if (pendingPath) {
-        await openRuntimeCodeWindowFile(pendingPath);
-      }
-    };
-    void consumePending();
-
-    return unsubscribe;
-  }, [openRuntimeCodeWindowFile]);
-
-  useEffect(() => {
-    return subscribeRuntimeCodeWindowMenuOpen(() => {
-      void chooseRuntimeCodeWindow();
-    });
-  }, [chooseRuntimeCodeWindow]);
-
-  const createRuntimeCodeWindow = useCallback(async (template?: 'lineout' | 'scrum') => {
-    let layout = createEmptyCodeWindowLayout();
-    if (template) {
-      const sample: unknown = JSON.parse(template === 'lineout' ? lineoutTemplate : scrumTemplate);
-      if (!isCodeWindowFilePayload(sample)) throw new Error('同梱 Report テンプレートを読み込めません。');
-      layout = { ...sample.layout, id: layout.id };
-    }
-    const savedPath = await saveRuntimeCodeWindowFile(layout);
-    if (!savedPath) return;
-    const namedLayout = {
-      ...layout,
-      name: getCodeWindowNameFromFilePath(savedPath),
-    };
-    await saveRuntimeCodeWindowFile(namedLayout, savedPath);
-    setCanvasGeneration((previous) => previous + 1);
-    setSessionLayout(namedLayout);
-    setSessionFilePath(savedPath);
-    await openCodingPanelWindow();
-  }, [setSessionFilePath]);
-
-  useEffect(() => {
-    return subscribeRuntimeCodeWindowMenuCreate((template) => {
-      void createRuntimeCodeWindow(template);
-    });
-  }, [createRuntimeCodeWindow]);
-
   const { labelSelections, labelSelectionsRef, updateLabelSelections } =
     useLabelSelections();
   const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
@@ -266,10 +169,6 @@ export const useEnhancedCodePanelController = ({
       (customLayout?.buttons ?? []).filter(b => !scripted.unavailable.has(b.id)) : [];
     onRecordingLayoutChange?.({labelSession, scope:canvasScope, buttons, labelMode: keyboardMode === 'label'});
   }, [canvasScope, customLayout, documentEditable, keyboardMode, labelSession, onRecordingLayoutChange, scripted]);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const setWarning = useCallback((message: string | null): void => {
-    setStatusMessage(message);
-  }, []);
   const recentActionsRef = useRef<string[]>([]);
   const lastRecorded = useRef<RecordedCodeInstance | null>(null);
   useLayoutEffect(() => {
@@ -508,6 +407,7 @@ export const useEnhancedCodePanelController = ({
       hotkeys: windowHotkeys,
       codeWindowFilePath: sessionFilePath ?? undefined,
       codeWindowDocumentId: canvasScope,
+      codeWindowResumeMode: documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
       labelNavigation, labelSession,
@@ -530,6 +430,7 @@ export const useEnhancedCodePanelController = ({
       primaryAction,
       selectedTimelineLabels,
       canvasScope,
+      documentMode,
       sessionFilePath,
       statusMessage,
       teamNames,
@@ -540,30 +441,6 @@ export const useEnhancedCodePanelController = ({
   useEffect(() => {
     syncCodingPanelWindow(codingPanelWindowPayload);
   }, [codingPanelWindowPayload]);
-
-  const saveLayout = useCallback(
-    async (
-      command: Extract<CodingPanelWindowCommand, { type: 'save-layout' }>,
-    ) => {
-      if (saveLayoutInFlightRef.current) return;
-      saveLayoutInFlightRef.current = true;
-      setSessionLayout(command.layout);
-      try {
-        const savedPath = await saveRuntimeCodeWindowFile(
-          command.layout,
-          command.saveAs
-            ? undefined
-            : (command.filePath ?? sessionFilePath ?? undefined),
-        );
-        if (savedPath) {
-          setSessionFilePath(savedPath);
-        }
-      } finally {
-        saveLayoutInFlightRef.current = false;
-      }
-    },
-    [sessionFilePath, setSessionFilePath],
-  );
 
   const handleCodingPanelWindowCommand = useCallback(
     (command: CodingPanelWindowCommand): void => {

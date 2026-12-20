@@ -102,6 +102,7 @@ Window runtime:
 
 - `electron/src/analysisWindow.ts`
 - `electron/src/codingPanelWindow.ts`
+  - ファイルを開く要求は各試合側の `useRuntimeCodeWindowDocument` が受け取る。起動時の保留とイベントのうち同じ通知を消費した経路からのみ読み込み、検証後に浮動画面を開く。再開モードは作業文書の世代に対応させて同期する。ウィンドウの所有者と送信元の検査は維持する。
 - `electron/src/playlistWindow.ts`
 - `electron/src/timelineWindow.ts`
 - `electron/src/settingsWindow.ts`

@@ -65,6 +65,7 @@ describe('codingPanelWindow IPC guards', () => {
         ...syncPayload,
         codeWindowFilePath: '/tmp/window.stcw',
         codeWindowDocumentId: '1/window',
+        codeWindowResumeMode: 'code',
       }),
     ).toBe(true);
     expect(
@@ -178,4 +179,11 @@ it('validates transient live note identity and single-line text at both IPC boun
   }
   expect(isCodingPanelWindowCommand({...base,note,batch:''})).toBe(false);
   expect(isCodingPanelWindowCommand({...base,note,documentId:''})).toBe(false);
+});
+
+it('accepts only document-scoped resume modes', () => {
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, codeWindowResumeMode: 'code' })).toBe(false);
+  expect(isCodingPanelWindowSyncPayload({
+    ...syncPayload, codeWindowDocumentId: 'doc', codeWindowResumeMode: 'unknown',
+  })).toBe(false);
 });

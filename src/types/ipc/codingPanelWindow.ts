@@ -54,6 +54,7 @@ export interface CodingPanelWindowSyncPayload {
   hotkeys: HotkeyConfig[];
   codeWindowFilePath?: string;
   codeWindowDocumentId?: string;
+  codeWindowResumeMode?: 'code' | 'label' | 'edit' | 'report';
 }
 
 export type FinishActiveCodes = {
@@ -295,6 +296,10 @@ export const isCodingPanelWindowSyncPayload = (
     (value.statusMessage === null || isString(value.statusMessage)) &&
     Array.isArray(value.hotkeys) &&
     value.hotkeys.every(isHotkeyConfig) &&
+    (value.codeWindowResumeMode === undefined ||
+      (isString(value.codeWindowDocumentId) && value.codeWindowDocumentId.length > 0 &&
+        (value.codeWindowResumeMode === 'code' || value.codeWindowResumeMode === 'label' ||
+          value.codeWindowResumeMode === 'edit' || value.codeWindowResumeMode === 'report'))) &&
     (value.codeWindowDocumentId === undefined || isString(value.codeWindowDocumentId)) &&
     (value.codeWindowFilePath === undefined ||
       isString(value.codeWindowFilePath))

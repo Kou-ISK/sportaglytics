@@ -609,6 +609,24 @@ try {
     desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [match]));
     await verifyColdUnassignedClicks(desktop, clicks, until, readTimeline);
     if (clicks.batch) await verifyColdBatchNames(desktop, clicks.batch, readTimeline);
+    if (process.argv.includes('--state-text')) {
+      const copy = join(root, 'State copy.stcw');
+      const bytes = await fs.readFile(copy);
+      const resumed = (await readTimeline()).instances.filter(c => c.memo === 'i g');
+      assert.equal(resumed.length, 1);
+      assert.equal(resumed[0].actionName, 'Pitch');
+      assert.deepEqual(resumed[0].labels, [{ group: 'Play', name: 'Pass' }]);
+      await desktop.close();
+      desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [copy]));
+      const panels = () => desktop.windows().filter(p => p.url().includes('#/coding-panel'));
+      await until(() => panels().length === 1, 'one panel for a cold STCW launch');
+      const panel = panels()[0];
+      await panel.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).waitFor();
+      assert.equal(await panel.getByRole('button', { name: '編集', exact: true })
+        .getAttribute('aria-pressed'), 'true');
+      assert.deepEqual(await fs.readFile(copy), bytes);
+      console.log('PASS cold STCW in Edit after committed resume');
+    }
   }
   assert.deepEqual(await fs.readFile(originalPath), original);
   console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');
