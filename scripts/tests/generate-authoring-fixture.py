@@ -181,6 +181,18 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     'IF (BUTTON #"event1" STATE=1, ADD LABEL "Side":$side WITH ID "side1")'
                 )}),
             }))
+            # Fixed names without script identifiers. Exercise working-copy edits.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 0, "m_primaryName": add("Drill"), "m_showTitle": True,
+                "m_frame.cg": rect(10, 150, 140, 28), "m_hotkey": assigned_key("u", 0, "u", 32),
+                "m_hasCustomLeadTime": True, "m_customLeadTime": 0.0,
+                "m_hasLagTime": False, "m_lagTimeIsReactive": False,
+            }))
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add("Inside"), "m_showTitle": True,
+                "m_secondaryName": add("Trial"), "m_frame.cg": rect(160, 150, 140, 28),
+                "m_hotkey": assigned_key("U", 1 << 17, "u", 32),
+            }))
         if scripted_fields:
             away_code["m_primaryName"] = add("")
             away_label["m_secondaryName"] = add("")

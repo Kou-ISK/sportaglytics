@@ -546,3 +546,6 @@ The native v2 single-cut candidate can transfer its qualified descriptor directl
 ### SCVideo の作業用音声
 
 通常のオープンで明示されたミュートを反映するときは、メイン側の確認と再検査したマニフェストからアングル ID を決める。`sportscodeMutedAngles` が初回の一時領域で該当する音声を除外し、再検査後に既存の作業パッケージ作成・原本照合を通す。再生と書き出しは同じローカル素材を使う。従来の音声付き取込要求と保存済みの試合は変更しない。
+
+### Code Window 編集の検索と置換
+編集画面の CodeWindowFindReplace が現在の作業文書から検索索引を作り、Inspector に一意のボタンを渡す。リンクは inspectNativeLinks、停止中の状態参照は linkedStateReads の診断結果を使い、実行用の型分類には渡さない。置換は CSV 改名と共通の previewNameChanges で参照整合性と記録時の名前を確認し、編集履歴に1回だけ適用する。[手順と制限](sportscode-timer-controls.md#ボタンを探して記録名を修正する)

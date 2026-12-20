@@ -8,16 +8,21 @@ import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScrip
 
 // Explanation only. Neither a STATE read nor the position of an endpoint
 // tells us a link's effect. Never feed these matches back into evaluation.
-export function linkedStateNotices(
+interface StateRead {
+  line: number;
+  targetId: string;
+}
+
+export function linkedStateReads(
   source: CodeWindowLayout,
   statuses: ReadonlyMap<string, ResolvedButtonScript>,
-): ReadonlyMap<string, string> {
-  const notices = new Map<string, string>();
+): ReadonlyMap<string, readonly StateRead[]> {
+  const notices = new Map<string, StateRead[]>();
   if (!source.nativeDraft?.links.length) return notices;
   const endpoints = new Set(
     source.nativeDraft.links.flatMap((l) => [l.from, l.to]),
   );
-  const unique = new Map<string, boolean>();
+  const unique = new Map<string, string | undefined>();
   for (const button of source.buttons) {
     const id = button.scriptIdentifier;
     if (!id) continue;
@@ -26,7 +31,9 @@ export function linkedStateNotices(
       !unique.has(id) &&
         button.type === 'native' &&
         button.nativeOrigin?.role === 'code' &&
-        endpoints.has(button.nativeOrigin.ref),
+        endpoints.has(button.nativeOrigin.ref)
+        ? button.id
+        : undefined,
     );
   }
   for (const button of source.buttons) {
@@ -40,7 +47,7 @@ export function linkedStateNotices(
       continue;
     const lines = script.split(/\r\n|\n|\r/);
     if (lines.length > 128) continue;
-    const indices: number[] = [];
+    const reads: StateRead[] = [];
     const aliases = new Map<string, StateReference>();
     const assigned = new Set<string>();
     lines.forEach((line, i) => {
@@ -57,23 +64,36 @@ export function linkedStateNotices(
       const condition = /^\s*if\s*\((.*)\)\s*$/i.exec(line);
       if (!condition) return;
       let rest = condition[1];
-      let linked = false;
+      const targets = new Set<string>();
       for (let n = 0; n < 32; n++) {
         const term = readStateTerm(rest, aliases);
         if (!term) return;
-        if (term.term.by === 'id' && unique.get(term.term.key)) linked = true;
+        const target = term.term.by === 'id' && unique.get(term.term.key);
+        if (target) targets.add(target);
         if (term.operator === ',') {
-          if (linked) indices.push(i + 1);
+          for (const targetId of targets) reads.push({ line: i + 1, targetId });
           return;
         }
         rest = term.rest;
       }
     });
+    if (reads.length) notices.set(button.id, reads);
+  }
+  return notices;
+}
+
+export function linkedStateNotices(
+  source: CodeWindowLayout,
+  statuses: ReadonlyMap<string, ResolvedButtonScript>,
+): ReadonlyMap<string, string> {
+  const notices = new Map<string, string>();
+  for (const [buttonId, reads] of linkedStateReads(source, statuses)) {
+    const indices = [...new Set(reads.map((r) => r.line))];
     if (indices.length) {
       const shown =
         indices.slice(0, 6).join('、') + (indices.length > 6 ? '…' : '');
       notices.set(
-        button.id,
+        buttonId,
         shown +
           '行目の STATE は純正リンク付きのコードを参照しています。リンク動作が未確認のため、記録状態を判定できません。',
       );

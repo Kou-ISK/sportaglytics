@@ -29,7 +29,10 @@ type Preview =
 
 /** A draft is writable, its archived fields are not. CSV keys are always
  * authored identifiers, never object refs, displayed names or row names. */
-export function nativeRenameTargets(layout: CodeWindowLayout): Set<string> {
+export function nativeRenameTargets(
+  layout: CodeWindowLayout,
+  requireIdentifier = true,
+): Set<string> {
   const ids = new Set<string>();
   if (!isNativeDraft(layout.nativeDraft)) return ids;
   const { blockedRefs } = inspectNativeLinks(layout);
@@ -40,7 +43,7 @@ export function nativeRenameTargets(layout: CodeWindowLayout): Set<string> {
     const origin = button.nativeOrigin;
     if (
       button.type === 'native' &&
-      button.scriptIdentifier?.trim() &&
+      (!requireIdentifier || button.scriptIdentifier?.trim()) &&
       !button.scriptSource?.trim() &&
       !linked.has(button.id) &&
       isNativeButtonOrigin(origin) &&
@@ -82,11 +85,13 @@ function automaticTitles(
 ): string | undefined {
   const state = projection.statuses.get(button.id);
   if (state?.status !== 'resolved') return;
-  return state.effects.activationRules?.map(({ label, requires }) => {
-    const value = label.group ? label.group + ' / ' + label.name : label.name;
-    const guard = requires ? '（#' + requires.identifier + ' 記録中）' : '';
-    return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
-  }).join('、');
+  return state.effects.activationRules
+    ?.map(({ label, requires }) => {
+      const value = label.group ? label.group + ' / ' + label.name : label.name;
+      const guard = requires ? '（#' + requires.identifier + ' 記録中）' : '';
+      return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
+    })
+    .join('、');
 }
 
 function recordingTitle(b: CodeWindowButton): string {
@@ -114,14 +119,27 @@ export function previewBatchRename(
       edits.has(b.id) ? { ...b, name: edits.get(b.id)! } : b,
     ),
   };
+  return previewNameChanges(layout, next, plan.value);
+}
+
+export const hasLocalAlias = (text: string): boolean =>
+  /^Team[12]\s+/.test(text) || text.includes('${');
+
+export function previewNameChanges(
+  layout: CodeWindowLayout,
+  next: CodeWindowLayout,
+  changes: readonly BatchRenameChange[],
+  checkLocal = false,
+): Preview {
+  const edits = new Set(changes.map((c) => c.id));
   const result: Extract<Preview, { ok: true }> = {
     ok: true,
     next,
-    changes: plan.value,
+    changes,
     recordings: [],
   };
-  if (!layout.nativeDraft || !edits.size) return result;
-  const names = new Set(plan.value.flatMap((c) => [c.before, c.after]));
+  if ((!layout.nativeDraft && !checkLocal) || !edits.size) return result;
+  const names = new Set(changes.flatMap((c) => [c.before, c.after]));
   if (layout.buttons.some((b) => readsChangedName(b, names)))
     return {
       ok: false,
@@ -131,6 +149,19 @@ export function previewBatchRename(
   const before = resolveRecordingLayout(layout);
   const after = resolveRecordingLayout(next);
   for (const [i, b] of layout.buttons.entries()) {
+    // Reporting-only button IDs are unavailable for recording even when
+    // their query is valid. Protect those consumers independently.
+    if (
+      (['reportOnly', 'metrics', 'slices'] as const).some((key) => {
+        return (
+          Boolean(before[key]?.has(b.id)) !== Boolean(after[key]?.has(b.id))
+        );
+      })
+    )
+      return {
+        ok: false,
+        error: `${i + 1} 番の Report の参照が変わります。固定名を確認してください。`,
+      };
     if (
       before.unavailable.has(b.id) !== after.unavailable.has(b.id) ||
       before.waiting.has(b.id) !== after.waiting.has(b.id)
@@ -140,20 +171,36 @@ export function previewBatchRename(
         error: `${i + 1} 番のボタンの使用可否が変わります。参照と記録条件を確認してください。`,
       };
     if (after.unavailable.has(b.id)) {
-      if (edits.has(b.id) && b.type === 'native')
+      if (edits.has(b.id) && (checkLocal || b.type === 'native'))
         return {
           ok: false,
-          error: `「${b.scriptIdentifier}」は記録設定を確認できないため変更できません。`,
+          error: `「${b.scriptIdentifier || b.name}」は記録設定を確認できないため変更できません。`,
         };
       continue;
     }
     const original = before.layout?.buttons[i];
     const updated = after.layout?.buttons[i];
     if (!original || !updated || updated.type === 'native') continue;
+    // A literal anchor can create a template prefix only after another
+    // button concatenates its ID value with a suffix.
+    if (
+      checkLocal &&
+      !b.nativeOrigin &&
+      original.name !== updated.name &&
+      [original.name, updated.name].some(hasLocalAlias)
+    )
+      return {
+        ok: false,
+        error: '参照結果にチーム名の置換を含むため個別に確認してください。',
+      };
     const previousLabels = automaticTitles(before, original);
     const nextLabels = automaticTitles(after, updated);
     if (previousLabels && nextLabels && previousLabels !== nextLabels)
-      result.recordings.push({ id: b.id, before: previousLabels, after: nextLabels });
+      result.recordings.push({
+        id: b.id,
+        before: previousLabels,
+        after: nextLabels,
+      });
     else if (
       original.name !== updated.name ||
       original.labelValue !== updated.labelValue

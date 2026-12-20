@@ -59,7 +59,7 @@ export const ButtonBasicTab = ({
           </Typography>
         )}
         <Typography variant="caption" color="text.secondary">
-          名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
+          名前・配置・スクリプトを編集できます。対応するコードとラベルは割当キーでも操作できます。未確認の純正リンクは実行しません。
         </Typography>
         {(button.nativeOrigin?.shortcut ||
           button.nativeOrigin?.appearance?.showHotkey !== undefined) && (
