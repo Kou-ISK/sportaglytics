@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Code Window の Report で CHART の件数と2行の時間比率を系列ごとに表示し、元の場面を確認して式を保存できるようになりました。
+- コードウィンドウの編集で、記録区間を作らずにラベル条件を切り替える Action Toggle を選べるようになりました。使用した文書の保存形式は STCW v6 です。
+
 - Code Window で手動コードの開始を条件に、別のコードを指定秒後に開始・終了したり、開始を順に連動させたりできるようになりました。
 
 - Code Window で同じ手動コードの開始に連動して、複数の行の記録開始・終了や別グループのラベル付与ができるようになりました。

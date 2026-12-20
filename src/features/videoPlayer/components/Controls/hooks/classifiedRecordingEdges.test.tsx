@@ -19,7 +19,7 @@ import { useCodeWindowRecordingKeys } from '../../../app/useCodeWindowRecordingK
 import { CustomCodeLayout } from '../CustomCodeLayout';
 import * as recording from '../domain/nativeRecordingEdges';
 import type { ClassifiedEdge } from '../domain/nativeRecordingEdges';
-import { isCodeWindowFilePayload } from '../gateways/codeWindowRuntimeFileGateway';
+import { createCodeWindowFilePayload, isCodeWindowFilePayload } from '../gateways/codeWindowRuntimeFileGateway';
 import { useEnhancedCodePanelController } from './useEnhancedCodePanelController';
 
 const transport = vi.hoisted(() => ({
@@ -147,7 +147,7 @@ function mount(
       )!,
     );
   const press = (id: string) => {
-    const key = byId(id).nativeOrigin!.shortcut!.keys;
+    const key = byId(id).nativeOrigin?.shortcut?.keys ?? byId(id).hotkey!.toLowerCase();
     return fireEvent.keyDown(window, {
       key,
       code: 'Key' + key.toUpperCase(),
@@ -1225,4 +1225,57 @@ it.each(['recorded', 'capture'])('isolates unconfirmed native seeks from the %s 
     expect(active()).toHaveLength(1);
   }
   expect(write).not.toHaveBeenCalled();
+});
+
+function switchDocument(){
+  const template=readPair('push-clock');
+  const base={x:10,y:10,width:100,height:30};
+  template.buttons=[
+    {...base,id:'gate',scriptIdentifier:'Gate',type:'toggle',hotkey:'u',name:'Period'},
+    {...base,id:'row',scriptIdentifier:'Row',type:'action',hotkey:'k',name:'Session'},
+    {...base,id:'tag',scriptIdentifier:'Tag',type:'label',hotkey:'g',name:'Phase',labelValue:'Stale',
+      scriptSource:'IF (BUTTON #"Gate" STATE = 1, RENAME "First period", RENAME "Second period")'},
+  ];
+  delete template.nativeDraft;
+  const payload=createCodeWindowFilePayload(template);
+  expect(payload.version).toBe(6);
+  expect(isCodeWindowFilePayload({...payload,version:3})).toBe(false);
+  const decoded:unknown=JSON.parse(JSON.stringify(payload));
+  if(!isCodeWindowFilePayload(decoded))throw Error('Invalid switch document');
+  return decoded.layout;
+}
+it.each(['recorded','delayed','capture'])('uses a local switch as STATE without creating a row on %s',async mode=>{
+  vi.useFakeTimers();
+  const doc=switchDocument();
+  const original=JSON.stringify(doc);
+  const {fire,capture,active,write,documentId}=mount(doc,undefined,mode);
+  await capture();
+  for (const key of [true,false]) {
+    const t=key?2:7;
+    await fire('Gate',t-1,key);
+    expect(active()).toEqual(['gate']);
+    await fire('Row',t,key);
+    await fire('Tag',t+.5,key);
+    await fire('Gate',t+1,!key);
+    expect(active()).toEqual(['row']);
+    await fire('Row',t+2,!key);
+    const start=t+(mode==='capture'?40:0);
+    expect(write.mock.lastCall?.slice(0,3)).toEqual(['Session',start,start+2]);
+    expect(write.mock.lastCall?.[6]).toEqual([{group:'Phase',name:'First period'}]);
+  }
+  await fire('Gate',11,false);
+  act(()=>transport.send({type:'document-mode',documentId,mode:'label'}));
+  expect(active()).toEqual([]);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(doc)).toBe(original);
+});
+it('rejects a switch carrying a foreign script or recording link, including dependent labels',()=>{
+  for(const linked of [true,false]){
+    const doc=switchDocument();
+    if(linked)doc.buttonLinks=[{id:'foreign',fromButtonId:'gate',toButtonId:'row',type:'activate'}];
+    else doc.buttons[0].scriptSource='UNKNOWN';
+    const projected=recording.resolveRecordingLayout(doc,['gate']);
+    expect(projected.unavailable.has('gate')).toBe(true);
+    expect(projected.unavailable.has('tag')).toBe(true);
+  }
 });

@@ -39,6 +39,11 @@ export function ReportMetricCard({
         </Typography>
         {result.inputs.map((input, index) => (
           <Stack key={index} spacing={0.5} sx={{ pt: 1 }}>
+            {result.points && (
+              <Typography variant="subtitle2">
+                {result.points[index].name}
+              </Typography>
+            )}
             {input.seconds !== undefined && (
               <Typography variant="caption">
                 合計 {Number(input.seconds.toFixed(3))} 秒
@@ -55,8 +60,47 @@ export function ReportMetricCard({
 export function MetricDisplay({
   result,
 }: {
-  result: Pick<ReportMetricResult, 'display' | 'fill'>;
+  result: Pick<ReportMetricResult, 'display' | 'fill' | 'points'>;
 }): ReactElement {
+  if (result.points) {
+    const percent = result.points[0].display.endsWith('%');
+    const max = percent
+      ? 100
+      : Math.max(1, ...result.points.map((point) => point.value));
+    return (
+      <Stack spacing={1} role="group" aria-label="CHART の系列">
+        {result.points.map((point, index) => (
+          <Stack key={index}>
+            <Stack direction="row" justifyContent="space-between" gap={1}>
+              <Typography variant="body2">{point.name}</Typography>
+              <Typography component="output" variant="subtitle2">
+                {point.display}
+              </Typography>
+            </Stack>
+            <Stack
+              sx={{
+                height: 10,
+                bgcolor: 'action.hover',
+                borderRadius: 1,
+                overflow: 'hidden',
+              }}
+            >
+              <Stack
+                sx={{
+                  height: '100%',
+                  width: (100 * point.value) / max + '%',
+                  backgroundColor: point.fill,
+                }}
+              />
+            </Stack>
+          </Stack>
+        ))}
+        <Typography variant="caption">
+          Report の棒表示 · 元のグラフ形式は未確認
+        </Typography>
+      </Stack>
+    );
+  }
   return (
     <Stack direction="row" alignItems="center" spacing={1}>
       {result.fill && (

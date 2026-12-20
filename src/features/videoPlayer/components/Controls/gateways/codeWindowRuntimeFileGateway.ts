@@ -9,7 +9,7 @@ import {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   layout: CodeWindowLayout;
 };
 
@@ -37,7 +37,7 @@ const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
     allowNative &&
     isNativeButtonOrigin(button.nativeOrigin) &&
     button.hotkey === undefined) ||
-    ((button.type === 'action' || button.type === 'label') &&
+    ((button.type === 'action' || button.type === 'label' || button.type === 'toggle') &&
       button.nativeOrigin === undefined)) &&
   validCopiedShortcut(button) &&
   (allowNative || (button.copiedRecordingKey === undefined && button.copiedShortcutEvent === undefined)) &&
@@ -99,15 +99,21 @@ export const isCodeWindowFilePayload = (
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4 || value.version === 5) &&
+      value.version === 4 || value.version === 5 || value.version === 6) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' &&
     Array.isArray(value.layout.buttons) &&
-    (value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
-    (value.version === 4 || (value.version === 5 && value.layout.nativeDraft !== undefined)
+    // A local Toggle is explicit. Never reinterpret an unknown legacy type,
+    // a numeric native role or a copy with a stored native shortcut.
+    (value.version === 6) === value.layout.buttons.some((b: unknown) => isRecord(b) && b.type === 'toggle') &&
+    value.layout.buttons.every((b: unknown) => !isRecord(b) || b.type !== 'toggle' ||
+      (!b.copiedRecordingKey && !b.copiedShortcutEvent && !b.nativeOrigin)) &&
+    (value.version === 6 ? value.layout.report === undefined || isCodeWindowReport(value.layout.report) :
+      value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
+    (value.version === 4 || ((value.version === 5 || value.version === 6) && value.layout.nativeDraft !== undefined)
       ? isNativeDraft(value.layout.nativeDraft)
       : value.layout.nativeDraft === undefined) &&
     (value.version >= 3
@@ -189,7 +195,7 @@ export const createCodeWindowFilePayload = (
     Boolean(button.scriptIdentifier || button.scriptSource),
   );
   return {
-    version: layout.report ? 5 :
+    version: layout.buttons.some(b => b.type === 'toggle') ? 6 : layout.report ? 5 :
       layout.nativeDraft ||
       layout.buttons.some(
         (b) => b.type === 'native' || b.nativeOrigin !== undefined,

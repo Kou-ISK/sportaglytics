@@ -55,3 +55,10 @@ it('never promotes native edges, unrelated buttons or an existing legacy graph',
   };
   expect(link('B', 'L', legacy)!.buttons).toBe(legacy.buttons);
 });
+
+it('keeps local state switches outside the recording link graph', () => {
+  const copy = structuredClone(layout);
+  copy.buttons[0].type = 'toggle';
+  expect(link('A', 'B', copy)).toBeNull();
+  expect(link('L', 'A', copy)).toBeNull();
+});

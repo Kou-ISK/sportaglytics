@@ -99,7 +99,7 @@ export const CustomCodeLayout = ({
         const original = layout.buttons[index];
         const resolvedButtonName = runtimeButtonName(button, teamContext);
         const isActive =
-          button.type === 'action' && activeButtonIds.includes(button.id);
+          (button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
         const isLabelSelected =
           button.type === 'label' &&
           (activeLabelButtons[button.id] ||
@@ -160,7 +160,7 @@ export const CustomCodeLayout = ({
                   (original.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked
                   ? '⚠ ' + displayText
-                  : displayText
+                  : button.type === 'toggle' ? (isActive ? '● ' : '○ ') + displayText : displayText
             }
             hint={
               native
@@ -176,7 +176,7 @@ export const CustomCodeLayout = ({
             }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
-            isRecording={isRecording && isActive}
+            isRecording={button.type !== 'toggle' && isRecording && isActive}
             cursor={native ? 'default' : undefined}
             onClick={
               native

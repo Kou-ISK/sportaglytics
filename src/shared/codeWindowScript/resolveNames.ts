@@ -20,6 +20,7 @@ export interface CodeWindowScriptInput {
   textScope?: TextScope;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
+  localSwitch?: boolean;
   nativeCode?: { allowActivationLabel?: boolean; activeGuard?: string; recording?: boolean };
   recording?: boolean;
   native?: boolean;
@@ -55,6 +56,7 @@ export const resolveCodeWindowNames = (
       ? parseInstanceCount(button.scriptSource, names)
       : undefined,
   );
+  const switches = new Set(buttons.flatMap(b => b.localSwitch && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
   const programs = buttons.map(
     ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }, i) => {
       if (highlights.has(i)) return undefined;
@@ -63,6 +65,7 @@ export const resolveCodeWindowNames = (
       return compileCodeWindowTextProgram(
         scriptSource,
         stateLabel && native ? 'native' : stateLabel,
+        false, stateLabel && !native ? switches : undefined,
       );
     },
   );

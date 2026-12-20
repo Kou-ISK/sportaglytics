@@ -85,7 +85,7 @@ export const useFreeCanvasInteractions = ({
 
   const handleButtonRightMouseDown = useCallback(
     (event: React.MouseEvent, button: CodeWindowButton) => {
-      if (event.button !== 2 || button.type === 'native') return;
+      if (event.button !== 2 || button.type === 'native' || button.type === 'toggle') return;
       event.preventDefault();
       event.stopPropagation();
 

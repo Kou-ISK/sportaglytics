@@ -1,3 +1,4 @@
+import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { collectInstanceCounts } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
@@ -127,12 +128,34 @@ export const useEnhancedCodePanelController = ({
   const canvasScope = rawLayout
     ? JSON.stringify([canvasGeneration, rawLayout.id])
     : undefined;
-  const activeCanvasButtonIds = useMemo(
+  const recordingIds = useMemo(
     () =>
       Object.values(activeRecordings).flatMap(({ source }) =>
         source && source.scope === canvasScope ? [source.buttonId] : [],
       ),
     [activeRecordings, canvasScope],
+  );
+  const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
+    settings.codingPanel,
+  );
+  const [documentMode, setDocumentMode] = useState<{labelSession?: string; scope:string; mode:'code'|'label'|'edit'|'report'}>();
+  const keyboardMode = documentMode && documentMode.scope === canvasScope ? documentMode.mode :
+    rawLayout?.report ? 'report' : rawLayout?.nativeDraft ? 'edit' : activeMode;
+  const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
+    useCaptureCodingClock(
+      captureSource,
+      keyboardMode === 'code' && (rawLayout?.nativeDraft || rawLayout?.buttons.some(b => b.type === 'toggle'))
+        ? canvasScope : undefined,
+      documentRevision,
+      documentEditable ? codingTime : null,
+    );
+  const ready = current !== null;
+  const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
+    rawLayout, canvasScope, documentRevision, keyboardMode === 'code' && documentEditable, sessionId, enabled,
+  );
+  const activeCanvasButtonIds = useMemo(
+    () => switches.length ? [...recordingIds, ...switches] : recordingIds,
+    [recordingIds, switches],
   );
   const activeCodeGuards = useMemo(
     () => Object.values(activeRecordings).flatMap(({ source }) =>
@@ -157,12 +180,6 @@ export const useEnhancedCodePanelController = ({
 
   const { labelSelections, labelSelectionsRef, updateLabelSelections } =
     useLabelSelections();
-  const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
-    settings.codingPanel,
-  );
-  const [documentMode, setDocumentMode] = useState<{labelSession?: string; scope:string; mode:'code'|'label'|'edit'|'report'}>();
-  const keyboardMode = documentMode && documentMode.scope === canvasScope ? documentMode.mode :
-    customLayout?.report ? 'report' : customLayout?.nativeDraft ? 'edit' : activeMode;
   const labelSession = documentEditable && !isRecording && keyboardMode === 'label' &&
     documentMode?.scope === canvasScope ? documentMode?.labelSession : undefined;
   useLayoutEffect(() => {
@@ -180,14 +197,6 @@ export const useEnhancedCodePanelController = ({
   >({});
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
-    useCaptureCodingClock(
-      captureSource,
-      keyboardMode === 'code' && rawLayout?.nativeDraft ? canvasScope : undefined,
-      documentRevision,
-      documentEditable ? codingTime : null,
-    );
-  const ready = current !== null;
   useLayoutEffect(() => {
     lastRecorded.current = null;
   }, [enabled]);
@@ -307,6 +316,12 @@ export const useEnhancedCodePanelController = ({
         return;
       if (enabled && getCurrentTime() === null) return;
       if (button.type === 'native') return;
+      if (button.type === 'toggle') {
+        if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
+            scripted.unavailable.has(button.id)) return;
+        flip(button.id);
+        return;
+      }
       // Reject stale activations while the canvas is in Edit or Report mode.
       if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin &&
           (button.type === 'action' || scripted.recordingRoutes.has(button.id))) return;
@@ -320,12 +335,13 @@ export const useEnhancedCodePanelController = ({
         const live = Object.values(activeRecordingsRef.current);
         if (
           !live.length ||
-          live.length !== activeCanvasButtonIds.length ||
+          !switchesCurrent() ||
+          live.length !== recordingIds.length ||
           live.some(
             ({ source }) =>
               !source ||
               source.scope !== canvasScope ||
-              !activeCanvasButtonIds.includes(source.buttonId),
+              !recordingIds.includes(source.buttonId),
           )
         )
           return;
@@ -371,7 +387,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      activeCanvasButtonIds,
+      flip, switchesCurrent, recordingIds, documentEditable,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

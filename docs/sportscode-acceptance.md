@@ -32,13 +32,19 @@
 | [STATE](https://support.hudl.com/s/article/state?language=en_US) と [PUSH](sportscode-timer-controls.md#同じ開始操作から複数の記録を扱う) | `push-group` 合成原本の直接オープン、クリック・保存キー、開始・停止・複数グループ、件数、再開。既存の1対1も維持 | 一つのボタンへの複数命令、異種の連鎖、順序依存の書き込み。純正保存の同一例との比較は未実施 |
 | [遅延 UP の例2](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?topic=Glossary)・[遅延 DOWN](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode?topic=Glossary) | [手動 Code の連鎖](sportscode-timer-controls.md#遅延と連鎖)。合成 push-clock のクリック・キー、停止中、追いかけ、Capture、保存再開と原本を照合 | 秒単位は公式仕様。時計の選択、連鎖順、取消時の扱いは安全側の製品動作。純正の同一設定での計測、分岐や遅延ラベルは未確認 |
 | [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・再開 | 合成キー、入力中の抑止、保存した ID と区間、作業コピーと原本バイトを照合 | 物理 JIS 配列、IME の二段階確定、OS 予約、本人の実ファイルの全操作 |
-| [グラフと出力](https://www.hudl.com/sportscode-toolkit/scripts-and-graphs) | 以下の COUNT・INSTANCE・LIMIT・時間・動的表示の確認範囲を維持 | Toolkit グラフの Chart 固有データと実行、複数文書・全命令への拡張は未確認。公式配布物の実行は今回の試験に含めない |
+| [グラフと出力](https://www.hudl.com/sportscode-toolkit/scripts-and-graphs) | 以下の COUNT・INSTANCE・LIMIT・時間・動的表示の確認範囲を維持 | Toolkit グラフの Chart 固有設定、複数文書・全命令への拡張は未確認。公式配布物の実行は今回の試験に含めない |
 
 ### Chart の確認範囲
 
-Hudl の [Pie / Donut](https://support.hudl.com/s/article/create-a-pie-donut-chart-sportscode)、[Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting)、[Horizontal](https://support.hudl.com/s/article/output-report-horizontal-chart) は、ボタン ID、グラフ種別、データ点の名前と値、割合や軸の表示を設定する手順を示す。現状の Code Window の集計値・文字色・割合表示には、純正 Chart の保存種別、系列と表示設定の読み取りと描画がない。既存の分析画面や独自 Report を Chart の合格証拠に含めない。
+| 資料・条件 | 実行する操作と合成試験 | 境界 |
+| --- | --- | --- |
+| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行の全場面または単一ラベルの選択を変数に束縛し、直後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
+| [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | Report の横棒で表示。純正 Chart の保存型、積み上げ、円、軸、配置、色の動的参照は未確認。生の型には操作やキーの権限を追加しない |
+| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した独立スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
 
-次の比較には、保存版が分かる Chart と、そのボタン ID、系列の式、設定、入力行、表示の組が必要。同一入力で空行、複数系列、分母ゼロ、タグ訂正、作業保存後の再計算を照合する。数値の種別だけで通常 Code に置き換えない。
+公式記事は式と操作の根拠。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
+
+`e2e-label-mode-removal.mjs` から集計、根拠映像、編集の試算・適用・別名保存、原本バイト、別プロセスでの再計算を確認する。別の合成 STCW は編集で Toggle に変更して保存し、再起動時のオフ、浮動窓とタイムラインのキー、クリック、ラベルを確認。`classifiedRecordingEdges.test.tsx` は再生位置、追いかけ、収録時計の合成入力で区間とラベルを照合。変換中イベントは合成であり、本人の物理キーと日本語変換・実際の確定後の Space は別途確認する。
 
 ### 同一 Code Window の保存名・出力・状態
 

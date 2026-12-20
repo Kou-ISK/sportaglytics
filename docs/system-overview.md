@@ -565,3 +565,7 @@ nativePush が保存された ID と即時の条件式から同じ操作元の�
 ### Code Window の遅延実行
 
 `bindNativePush` は保存された STATE 条件と PUSH 命令から一意な手動コード列を復元する。`usePushSequence` は記録を所有する画面だけで、同じ記録時計の期限と区間 ID を照合する。描画の遅れは期限で補い、時計の不連続や所有者の変更時は残りを破棄する。実行状態と生成経路は文書に書き込まない。[対応範囲](sportscode-timer-controls.md#遅延と連鎖)
+
+### Code Window の系列と状態
+
+`reportChart` は静的な系列を既存の計算手順と場面選択に変換し、Report と式の試算が同じ結果を使う。未知の純正ボタンに記録権限を付与しない。明示的な Toggle は [ADR 0093](adr/0093-code-window-local-switch.md) に従い、実行中の状態を文書とタイムラインから分離する。

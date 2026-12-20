@@ -104,7 +104,7 @@ export const findTargetButton = ({
 }) => {
   return layout.buttons.find((button) => {
     return (
-      button.type !== 'native' &&
+      button.type !== 'native' && button.type !== 'toggle' &&
       button.id !== sourceButtonId &&
       pointer.x >= button.x &&
       pointer.x <= button.x + button.width &&
@@ -128,7 +128,7 @@ export const addLayoutLink = ({
   if (
     layout.buttons.some(
       (button) =>
-        button.type === 'native' &&
+        (button.type === 'native' || button.type === 'toggle') &&
         (button.id === fromButtonId || button.id === toButtonId),
     )
   )

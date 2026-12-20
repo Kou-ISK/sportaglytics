@@ -25,6 +25,28 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   const palette = before.layout.buttons.find(b => b.scriptIdentifier === 'rate').scriptSource;
   const changed = palette.replace('>= 80', '>= 65').replace('< 79','< 65');
   assert.notEqual(changed, palette);
+  const graph = page.getByRole('region', {name:'Pass graph',exact:true});
+  const savedGraph = before.layout.buttons.find(b=>b.name==='Pass graph').scriptSource;
+  const editedGraph = savedGraph.replace('From set','From scrum').replace('"Pass"', '"Reviewed"');
+  await click(graph, '式を編集');
+  await expect(text).toHaveValue(savedGraph);
+  await text.focus();
+  await text.evaluate(field => {
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    for (const key of [' ', 'c', 'Enter'])
+      field.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true }));
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  });
+  await expect(text).toHaveValue(savedGraph);
+  await expect(dialog.getByRole('button', {name:'式を適用'})).toBeDisabled();
+  await text.fill(editedGraph + '\nUNKNOWN');
+  await click(dialog,'試算する');
+  await expect(dialog.getByRole('button',{name:'式を適用'})).toBeDisabled();
+  await text.fill(editedGraph);
+  await click(dialog,'試算する');
+  await expect(dialog.locator('output')).toHaveText(['1件','2件']);
+  await click(dialog,'式を適用');
+  await expect(graph).toContainText('From scrum');
   await click(rate, '式を編集');
   await expect(text).toHaveValue(palette);
   await text.click();
@@ -69,6 +91,7 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   }, file);
   await click(page, '別名保存');
   const expected = structuredClone(before.layout);
+  expected.buttons.find(b=>b.name==='Pass graph').scriptSource = editedGraph;
   expected.buttons.find((b) => b.name === 'Elapsed').scriptSource = formula;
   expected.buttons.find(b => b.scriptIdentifier === 'rate').scriptSource = changed;
   await expect
@@ -92,6 +115,10 @@ export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   await expect(rate).toHaveCSS('background-color','rgb(0, 153, 0)');
   console.log('PASS edited count color after cold reopen: 67% using saved 65 threshold');
   await click(page, 'Report');
+  const graph = page.getByRole('region',{name:'Pass graph',exact:true});
+  await expect(graph).toContainText('From scrum');
+  await expect(graph.locator('output')).toHaveText(['1件','2件']);
+  console.log('PASS edited CHART cold reload');
   const card = metric(page);
   await expect(card.locator('output')).toHaveText('0:00:01');
   await click(card, '式を編集');

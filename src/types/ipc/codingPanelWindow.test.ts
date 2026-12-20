@@ -187,3 +187,14 @@ it('accepts only document-scoped resume modes', () => {
     ...syncPayload, codeWindowDocumentId: 'doc', codeWindowResumeMode: 'unknown',
   })).toBe(false);
 });
+
+it('allows explicit switches through editor and sync but never attaches an imported role', () => {
+  const layout = structuredClone(syncPayload.customLayout!);
+  const button = layout.buttons[0];
+  button.type = 'toggle';
+  const command = { type: 'save-layout', layout, saveAs: true };
+  expect(isCodingPanelWindowCommand(command)).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, customLayout: layout })).toBe(true);
+  button.nativeOrigin = { kind: 0, ref: 2, role: 'code' };
+  expect(isCodingPanelWindowCommand(command)).toBe(false);
+});

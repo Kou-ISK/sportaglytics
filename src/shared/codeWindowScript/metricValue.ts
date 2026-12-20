@@ -1,7 +1,12 @@
 import { countBand } from './countColor';
 import type { ReportMetric, Measurement } from './reportMetric';
 
-export type MetricValue = { display: string; value: number | null; fill?: string };
+export type MetricValue = {
+  display: string;
+  value: number | null;
+  fill?: string;
+  points?: { name: string; fill: string; value: number; display: string }[];
+};
 
 function clock(
   seconds: number,
@@ -67,6 +72,24 @@ export function evaluateMetric(
   }
   const value = values[values.length - 1];
   if (value === undefined) return invalid;
+  if (program.chart) {
+    const points = program.chart.map(({ name, fill, index }) => {
+      const value = values[index];
+      return {
+        name,
+        fill,
+        value,
+        display:
+          String(value) +
+          (program.operations[index].unit === 'percent' ? '%' : '件'),
+      };
+    });
+    return {
+      value: null,
+      display: points.map((p) => p.name + ' ' + p.display).join(' / '),
+      points,
+    };
+  }
   if (program.countColor) {
     return {
       value,
