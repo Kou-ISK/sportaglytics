@@ -1,3 +1,4 @@
+import { editFixture, runningMovieGap, seekMovieEdits } from './e2e-scvideo-movie-edits.mjs';
 // A synthetic native-shaped directory, not an assertion about Hudl's offset units.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -22,11 +23,14 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sc-clock-'));
 const source = path.join(root, 'Study.SCVideo');
 const profile = path.join(root, 'profile');
+const embedded = process.argv.includes('--movie-edits');
+const observeGap = embedded ? runningMovieGap : observeRunningGap;
 let app;
 async function fixture() {
   const put = (file, value) =>
     fs.writeFile(path.join(source, file), JSON.stringify(value));
-  for (const [i, names] of [
+  if (embedded) await editFixture(source, ffmpegPath, fixtureH264Encoder);
+  else for (const [i, names] of [
     ['A', 'B'],
     ['C', 'D'],
   ].entries()) {
@@ -143,8 +147,8 @@ async function launch(first) {
     () => document.querySelector('#video_0 video')?.readyState >= 2,
   );
   const prompts = await app.evaluate(() => globalThis.clockPrompts);
-  assert.equal(prompts.length, first ? 1 : 0);
-  if (first)
+  assert.equal(prompts.length, first && !embedded ? 1 : 0);
+  if (first && !embedded)
     assert.match(
       prompts[0],
       /2026-01-31T15:00:00.000Z[\s\S]*0〜6秒、6〜12秒[\s\S]*1〜7秒、8〜14秒/,
@@ -158,20 +162,22 @@ try {
   await fixture();
   const before = await original();
   const first = await launch(true);
-  console.log('SCVideo confirmed dates and File Open passed');
+  console.log(embedded ? 'SCVideo automatic edit-list Open passed' : 'SCVideo confirmed dates and File Open passed');
   await first.page.getByRole('button', { name: '再生', exact: true }).click();
-  await first.page.waitForFunction(() =>
-    document.querySelector('#video_1 video')?.currentSrc.endsWith('C.mp4'),
+  await first.page.waitForFunction((name) =>
+    document.querySelector('#video_1 video')?.currentSrc.endsWith(name),
+    embedded ? 'part-1.mp4' : 'C.mp4',
   );
-  await observeRunningGap(first.page);
-  await first.page.waitForFunction(() => {
+  await observeGap(first.page);
+  await first.page.waitForFunction((name) => {
     const v = document.querySelector('#video_1 video');
-    return v?.currentSrc.endsWith('D.mp4') && v.currentTime > 0.3 && !v.paused;
-  });
+    return v?.currentSrc.endsWith(name) && v.currentTime > 0.3 && !v.paused;
+  }, embedded ? 'part-2.mp4' : 'D.mp4');
   await first.page
     .getByRole('button', { name: '一時停止', exact: true })
     .click();
-  await exerciseGapSeeks(first.page, first.timeline, 'Shift+2');
+  if (embedded) await seekMovieEdits(first.page, first.timeline);
+  else await exerciseGapSeeks(first.page, first.timeline, 'Shift+2');
   console.log('SCVideo playback, gap seeks and switch passed');
   await first.item.click();
   await first.timeline.keyboard.press('Enter');
@@ -206,26 +212,27 @@ try {
   );
   assert.ok(item.labels.some((l) => l.name === 'Near' && l.group === 'Area'));
   await second.item.dblclick();
-  await observeRunningGap(second.page);
-  await second.page.waitForFunction(() => {
+  await observeGap(second.page);
+  await second.page.waitForFunction((name) => {
     const v = document.querySelector('#video_1 video');
     return (
-      v?.currentSrc.endsWith('D.mp4') && v.readyState >= 2 && v.currentTime > 0
+      v?.currentSrc.endsWith(name) && v.readyState >= 2 && v.currentTime > 0
     );
-  });
+  }, embedded ? 'part-2.mp4' : 'D.mp4');
   await second.page
     .getByRole('button', { name: '再生', exact: true })
     .waitFor();
   const dir = path.dirname(file);
-  const { angles } = JSON.parse(
+  const { angles, sportscodeImport } = JSON.parse(
     await fs.readFile(path.join(dir, '.metadata/config.json'), 'utf8'),
   );
+  if (embedded) assert.equal(sportscodeImport.alignment.basis, 'quicktime-empty-edits');
   assert.deepEqual(
     angles.map((a) =>
       a.clips.map((c) => [c.timelineStartSeconds, c.gapBeforeSeconds]),
     ),
     [
-      [
+      embedded ? [[0,0]] : [
         [0, 0],
         [6, 0],
       ],
@@ -268,7 +275,7 @@ try {
   app = undefined;
   assert.deepEqual(await original(), before);
   console.log(
-    'PASS split SCVideo Open, confirmed content dates, secondary gap/switch, edit, cold review, dual MP4 pixels, original bytes',
+    embedded ? 'PASS automatic SCVideo, empty edits, angle switch, note, cold review, labels, dual pixels, original bytes' : 'PASS split SCVideo Open, confirmed content dates, secondary gap/switch, edit, cold review, dual MP4 pixels, original bytes',
   );
 } finally {
   await app?.close().catch(() => {});

@@ -47,6 +47,16 @@
 
 この対照は秒が明示された作業文書を使う。純正の自動整列や音声による同期推定の合格には数えない。純正 offset から分割区間を一意に配置できない場合、元ファイルを変更せずに止める。以下の確認付き経路を分けて扱う。将来、生成版と撮影時刻が分かる許諾済み標本で、同じ境界が直接開いた時点から復元されることを別途確認する。
 
+### 映像内の明示的な空白による直接オープン
+
+[Hudl 12.95.0](https://www.hudl.com/releases/sportscode) の停止と再開を含む整列を操作の基準とする。ファイル内の時刻は [QuickTime 編集リスト](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom) と[エントリの定義](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom/edit_list_table) に従う。各アングルの宣言は映像1本、offset 0。副映像の v0 elst の media time が −1 の区間だけを空白とし、movie と media の時間単位を分ける。日時やファイル名は使わない。
+
+| 操作 | 受入条件 | 検証範囲 |
+| --- | --- | --- |
+| 通常の「開く」から再生 | 連続した主映像14秒、副映像は1ファイルで0〜1秒と7〜8秒が空白。日時の確認なしで再生し、往復シーク、角度切替、再開直後のローカル時刻を確認 | `node scripts/e2e-sportscode-content-clock.mjs --movie-edits`。合成 MP4 と .SCVideo、macOS Electron、ファイル選択を自動化 |
+| タイムラインで編集して再起動 | 4.5〜9.25秒の場面をメモ変更後に同じ原本から再開。場面 ID、時刻、グループ付きラベル、メモと場面再生、2画面書き出しの境界画素、元の全バイトを比較 | 同じ試験。出力はアプリの書き出し IPC。実試合・純正生成ファイルでの採用状況と同等性は未確認 |
+| 誤配置を防ぐ | 区間の再使用、開始サンプルのずれ、再生速度変更、音声トラックの消失を伴う分割を拒否 | `sportscodeMovieEdits.test.ts`。この試験はファイル間の中断やゼロ以外の純正 offset の根拠には使わない |
+
 ### 分割 .SCVideo の確認付きオープン
 
 [Hudl Sportscode 12.95.0](https://www.hudl.com/releases/sportscode) の収録時差と空白を維持する操作を参照する。[Apple のコンテンツ作成日時](https://developer.apple.com/documentation/avfoundation/avmetadataidentifier/quicktimemetadatacreationdate) に基づく配置は本アプリの選択肢。日時が撮影開始を表すこととタイムライン原点は操作者の確認を要する。Hudl が同じ属性を使うか、各世代の stream.json の offset をどう解釈するかは未確認。
