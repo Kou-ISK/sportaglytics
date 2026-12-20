@@ -9,9 +9,22 @@ describe('playlistFileState', () => {
   it('saves the current history annotation while the derived cache catches up after undo', () => {
     const annotation = { objects: [], freezeAt: 2, freezeDuration: 3 };
     const payload = buildPlaylistPayload({
-      items: [{ id: 'clip', timelineItemId: 'one', actionName: 'Pass', startTime: 0, endTime: 5, addedAt: 1, annotation }],
+      items: [
+        {
+          id: 'clip',
+          timelineItemId: 'one',
+          actionName: 'Pass',
+          startTime: 0,
+          endTime: 5,
+          addedAt: 1,
+          annotation,
+        },
+      ],
       itemAnnotations: { clip: { ...annotation, freezeAt: 0 } },
-      videoSources: [], packagePath: null, name: 'Undo', type: 'reference',
+      videoSources: [],
+      packagePath: null,
+      name: 'Undo',
+      type: 'reference',
     });
     expect(payload.items[0].annotation).toEqual(annotation);
   });
@@ -118,4 +131,38 @@ describe('playlistFileState', () => {
       currentIndex: 0,
     });
   });
+});
+
+it('keeps single-angle items independent of the preceding match when embedding', () => {
+  const item = {
+    id: 'single',
+    timelineItemId: 'source',
+    actionName: 'A',
+    startTime: 1,
+    endTime: 3,
+    addedAt: 0,
+  };
+  const payload = buildPlaylistPayload({
+    items: [
+      { ...item, videoSource: 'b.stpkg/v.mp4' },
+      {
+        ...item,
+        id: 'missing',
+        mediaReference: {
+          packageId: 'c',
+          packagePath: 'c.stpkg',
+          mediaPath: 'v.mp4',
+        },
+      },
+    ],
+    videoSources: ['a.stpkg/one.mp4', 'a.stpkg/two.mp4'],
+    itemAnnotations: {},
+    name: 'Test',
+    packagePath: null,
+    type: 'embedded',
+  });
+  expect(payload.items.map((i) => [i.videoSource, i.videoSource2])).toEqual([
+    ['b.stpkg/v.mp4', undefined],
+    [undefined, undefined],
+  ]);
 });

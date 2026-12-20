@@ -1,3 +1,4 @@
+import { itemVideoSources } from './itemVideoSources';
 import type {
   ItemAnnotation,
   Playlist,
@@ -80,15 +81,16 @@ export const buildPlaylistPayload = ({
     id: createId(),
     name,
     type,
-    items: items.map((item) => item.slide ? item : ({
-      ...item,
-      videoSource:
-        item.videoSource ?? (item.mediaReference ? undefined : videoSources[0]),
-      videoSource2:
-        item.videoSource2 ??
-        (item.mediaReference2 ? undefined : videoSources[1]),
-      annotation: item.annotation ?? itemAnnotations[item.id],
-    })),
+    items: items.map((item) => {
+      if (item.slide) return item;
+      const [videoSource, videoSource2] = itemVideoSources(item, videoSources);
+      return {
+        ...item,
+        videoSource,
+        videoSource2,
+        annotation: item.annotation ?? itemAnnotations[item.id],
+      };
+    }),
     sourcePackagePath: packagePath ?? undefined,
     createdAt: timestamp,
     updatedAt: timestamp,

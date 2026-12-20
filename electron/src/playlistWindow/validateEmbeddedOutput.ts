@@ -113,13 +113,23 @@ export const validateEmbeddedOutput = async (
     sourceStart,
     duration,
   );
+  await validateEmbeddedTracks(
+    output,
+    duration,
+    selectedAudio ? 1 : overlappingAudio.length,
+  );
+};
+
+export const validateEmbeddedTracks = async (
+  output: string,
+  duration: number,
+  audioCount: number,
+  fullAudio = false,
+): Promise<void> => {
   const after = await probe(output);
   const videos = after.streams.filter((s) => s.codec_type === 'video');
   const audio = after.streams.filter((s) => s.codec_type === 'audio');
-  if (
-    videos.length !== 1 ||
-    audio.length !== (selectedAudio ? 1 : overlappingAudio.length)
-  )
+  if (videos.length !== 1 || audio.length !== audioCount)
     throw Error('PLAYLIST_CLIP_TRACK_MISMATCH');
   const rate =
     typeof videos[0].avg_frame_rate === 'string'
@@ -152,6 +162,9 @@ export const validateEmbeddedOutput = async (
       !Number.isFinite(length) ||
       start < -tolerance ||
       length <= 0 ||
+      (fullAudio &&
+        (Math.abs(start) > tolerance ||
+          Math.abs(length - duration) > tolerance)) ||
       start + length > duration + tolerance
     )
       throw Error('PLAYLIST_CLIP_AUDIO_TIME_INVALID');

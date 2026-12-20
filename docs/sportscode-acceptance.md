@@ -335,6 +335,18 @@ Hudl は 12.57.0 で Sorter／Organizer の保存モデルを更新しました�
 
 [Hudl の参照型から独立型への変換手順](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?topic=Troubleshooting_Sportscode) と [独立型の素材確認手順](https://support.hudl.com/s/article/fix-standalone-playlist-red-lines-video-not-working?topic=Troubleshooting_Sportscode) は、素材を参照するか内部に持つかの根拠です。両形式の同一場面に対する保存レコードと再生結果の対応は未確認です。拡張子や素材の並びを場面の順序とみなす読み込みは行いません。
 
+### 参照から映像付き文書へ渡す操作
+
+[Hudl の別名保存手順](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?topic=Troubleshooting_Sportscode)で確認できるのは、参照型から映像を含む独立型を作る操作。Sportaglytics では既存の `.stpl` を使用する。純正 `.SCPlaylist` の読込、書き戻し、同じ再圧縮方式の証明には用いない。
+
+| 実行入口 | 照合する結果 | 検体と限界 |
+| --- | --- | --- |
+| ファイルを開く → 2タイムラインから選択 → ノート確定 → 再起動 → 場面を右クリックして追加 | 4.5〜9.25秒の場面が両アングルを参照し、対象 ID と編集したノートが一致 | `e2e-sportscode-content-clock.mjs --muted-pair` の合成 .SCVideo。ファイル選択・確認だけを自動応答 |
+| Playlist → 名前を付けて保存 → スタンドアロン → 新規プロファイルのファイルメニュー | 0〜4.75秒。両カット前後の色、途中の黒画面、主音声と副音声の除外、タグ・メモ・順序、参照版と元フォルダの不変。作業パッケージ移動後、内蔵映像で分割境界の先へ再生 | `e2e-scvideo-standalone.mjs`。実機の Finder や物理入力は対象外 |
+| 保存層の独立対照 | 後続素材のみ、空白のみ、2音声の間の無音、時差補正、配置・後続素材の変更時に保存拒否 | `splitEmbedded.integration.test.ts`、`embeddedTimeline.test.ts`、合成素材 |
+
+公開4標本で構造を確認した Code Window と本人の編集コピーは別に扱う。今回、既存割当を持つ純正生成文書で録画済み・追いかけ・保存再開を通した新規証拠はない。ボタン間リンク・物理キー・IME・純正分割時刻の未確定条件は引き続き上表のとおり。
+
 ## オーバーレイの行名を判定する手順
 
 | 入口 | Sportaglytics の合成回帰 | 純正との照合範囲 |

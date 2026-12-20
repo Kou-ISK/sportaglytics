@@ -1,3 +1,4 @@
+import {saveStandalone,openStandalone} from './e2e-scvideo-standalone.mjs';
 import { switchReviewTimeline, reviewClip, verifyAudioCopies, verifyExportTones } from './e2e-scvideo-muted-angles.mjs';
 import { checkMovieFrames, editFixture, runningMovieGap, seekMovieEdits } from './e2e-scvideo-movie-edits.mjs';
 // A synthetic native-shaped directory, not an assertion about Hudl's offset units.
@@ -328,8 +329,13 @@ try {
   assert.equal(files.length, 1);
   checkGapPixels(ffmpegPath, path.join(out, files[0]));
   if (muted) verifyExportTones(ffmpegPath, path.join(out, files[0]));
+  const standalone = muted ? await saveStandalone({
+    app,root,second,ffmpeg:ffmpegPath,
+    ffprobe:installed ? path.join(path.dirname(ffmpegPath),'ffprobe.exe') : hostFFprobe,
+  }) : null;
   await app.close();
   app = undefined;
+  if (standalone) await openStandalone(root,standalone,dir);
   assert.deepEqual(await original(), before);
   console.log(
     embedded ? 'PASS automatic SCVideo, empty edits, angle switch, note, cold review, labels, dual pixels, original bytes' : 'PASS split SCVideo Open, confirmed content dates, secondary gap/switch, edit, cold review, dual MP4 pixels, original bytes',
