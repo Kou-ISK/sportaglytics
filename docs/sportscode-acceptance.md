@@ -324,7 +324,15 @@ Hudl は 12.57.0 で Sorter／Organizer の保存モデルを更新しました�
 
 各欄は純正実物による検査待ちです。手元にある版で、色と時刻を見分けられる合成動画、2行・2クリップ・1スライドを使い、アプリの版、元の所在、内蔵素材の有無、順序、開始／終了、ノートを控えます。参照元の移動は使い捨ての合成コピーに限定します。Sportaglytics の `.stpl` 回帰や Hudl の公開手順だけからは、純正 `.SCPlaylist` 内部の配置・キー名・時間単位を決定できません。
 
+[Hudl の参照型から独立型への変換手順](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?topic=Troubleshooting_Sportscode) と [独立型の素材確認手順](https://support.hudl.com/s/article/fix-standalone-playlist-red-lines-video-not-working?topic=Troubleshooting_Sportscode) は、素材を参照するか内部に持つかの根拠です。両形式の同一場面に対する保存レコードと再生結果の対応は未確認です。拡張子や素材の並びを場面の順序とみなす読み込みは行いません。
+
 ## オーバーレイの行名を判定する手順
+
+| 入口 | Sportaglytics の合成回帰 | 純正との照合範囲 |
+| --- | --- | --- |
+| Report から一部の場面を転送し .stpl で再開 | e2e-filtered-report で元行の2・3番、ID、区間、切替後のラベル・ノートを検査。e2e-matrix-playlist は行・列・交点のノートも検査 | 元行と場面番号の表示は公式変更履歴に記載。タイムラインを後から編集した場合の追従は未確認 |
+| 別のテーマ行で映像と出典を見比べて MP4 に出力 | e2e-export-menu で出典と再生表示を区別し、実際の出力画素を確認。移動・改名・ノート変更・スライドへの切替は PlaylistInstanceText.test で検査 | [公式 Organizer 実演の映像表示](https://www.youtube.com/watch?v=uXgvNkYJJ7M&t=146s) に合わせて現在の行を表示。番号の再採番規則や純正 MP4 との一致は未確認 |
+
 
 Hudl の手順では Organizer でインスタンステキストを表示し、対象を選んで映像を書き出す。公式変更履歴には Organizer が元のタイムラインの行名と番号を表示するという記録がある。行名を変更・移動した後に書き出す MP4 の表示元までは、これらの記述から特定できない。[Hudl の書き出し手順](https://support.hudl.com/s/article/export-video-from-a-playlist-with-effects-slides-and-instance-text-sportscode)・[Hudl の変更履歴](https://www.hudl.com/releases/sportscode)
 

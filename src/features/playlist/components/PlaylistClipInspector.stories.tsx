@@ -26,7 +26,8 @@ export const Clip: Story = {
   args: {
     item: {
       id: 'clip-1',
-      timelineItemId: null,
+      timelineItemId: 'scene-3',
+      sourceInstanceNumber: 3,
       actionName: 'ターンオーバー',
       startTime: 1458,
       endTime: 1472.5,

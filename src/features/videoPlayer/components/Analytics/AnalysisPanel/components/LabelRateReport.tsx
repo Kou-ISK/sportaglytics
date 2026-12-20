@@ -141,7 +141,7 @@ export function LabelRateReport({
             ? wins.map((key) => allOptions.get(key))
             : conditions.map((key) => options.get(key))),
         ].join(' · '),
-        items: buildAnalysisPlaylistItems(matches),
+        items: buildAnalysisPlaylistItems(matches, timeline),
       });
       setStatus('該当クリップをプレイリストに送信しました。');
     } catch {

@@ -13,7 +13,10 @@ import { PlaylistVideoPlaceholder } from './PlaylistVideoPlaceholder';
 import { PlaylistVideoControlsOverlay } from './PlaylistVideoControlsOverlay';
 import { PlaylistDrawingExitButton } from './PlaylistDrawingExitButton';
 
+import { PlaylistInstanceText, type PlaylistInstanceSource } from './PlaylistInstanceText';
+
 type PlaylistVideoAreaProps = {
+  instanceSource?: PlaylistInstanceSource;
   slide?: PlaylistSlide;
   currentVideoSource: string | null;
   currentVideoSource2: string | null;
@@ -79,6 +82,7 @@ type PlaylistVideoAreaProps = {
 };
 
 export const PlaylistVideoArea = ({
+  instanceSource,
   slide,
   currentVideoSource,
   currentVideoSource2,
@@ -129,6 +133,9 @@ export const PlaylistVideoArea = ({
   height = '100%',
   studioOverlay,
 }: PlaylistVideoAreaProps) => {
+  const [showText, setShowText] = React.useState(false);
+  const textSource = currentVideoSource && !slide && !isDrawingMode && !studioOverlay
+    ? instanceSource : undefined;
   return (
     <Box
       onMouseEnter={() => onVideoAreaHoverChange(true)}
@@ -168,12 +175,15 @@ export const PlaylistVideoArea = ({
         <PlaylistVideoPlaceholder isEmpty={!hasItems} />
       )}
 
+      {showText && textSource && <PlaylistInstanceText {...textSource} />}
       {studioOverlay}
 
       {showControls && !isDrawingMode && !studioOverlay && (
         <PlaylistVideoControlsOverlay
           key={scrubOwnerKey}
           visible={controlsVisible}
+          textVisible={showText}
+          onToggleText={textSource ? () => setShowText((value) => !value) : undefined}
           currentTime={currentTime}
           sliderMin={sliderMin}
           sliderMax={sliderMax}

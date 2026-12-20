@@ -370,7 +370,7 @@ it('sends only matching instances from the active Find document in the requested
       ids: ['two', 'removed', 'one'],
     }),
   );
-  expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one]);
+  expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one], [one, two]);
   f.unmount();
 });
 

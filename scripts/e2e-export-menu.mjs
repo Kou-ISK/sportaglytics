@@ -290,6 +290,16 @@ try {
   );
   const review = await reviewPromise;
   await review.getByTestId('organizer-clip-review-one').waitFor();
+  const toggle = review.getByRole('button', { name: '場面テキストを表示' });
+  const overlay = review.getByRole('group', { name: '映像の場面テキスト' });
+  await review.getByTestId('playlist-review-area').hover({ position: { x: 30, y: 30 } });
+  await toggle.click();
+  await overlay.getByText('#1 ORG REVIEW', { exact: true }).waitFor();
+  assert.equal(await overlay.getByText(/SOURCE ALPHA/).count(), 0);
+  await review.getByTestId('organizer-clip-review-one').getByText('SOURCE ALPHA', { exact: true }).waitFor();
+  await toggle.click();
+  await overlay.waitFor({ state: 'detached' });
+  console.log('PASS Organizer: preview uses the current row, original title remains visible');
   await clickExportMenu(review);
   const playlistDialog = review.getByRole('dialog', {
     name: 'プレイリストのMP4書き出し',

@@ -1,3 +1,4 @@
+import { buildPlaylistItemsFromTimeline } from '../../../shared/playlist/buildPlaylistItemsFromTimeline';
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import type {
@@ -84,18 +85,11 @@ export const usePlaylistStateActions = ({
       videoPath2?: string | null,
     ) => {
       const now = Date.now();
-      const newItems: PlaylistItem[] = items.map((item) => ({
-        id: uuidv4(),
-        timelineItemId: item.id,
-        actionName: item.actionName,
-        startTime: item.startTime,
-        endTime: item.endTime,
-        labels: item.labels,
-        note: item.memo,
-        addedAt: now,
-        videoSource: videoPath || undefined,
-        videoSource2: videoPath2 || undefined,
-      }));
+      const newItems = buildPlaylistItemsFromTimeline(items, {
+        now: () => now,
+        createId: () => uuidv4(),
+        videoSources: { primary: videoPath || null, secondary: videoPath2 || null },
+      });
 
       setState((prev) => ({
         ...prev,

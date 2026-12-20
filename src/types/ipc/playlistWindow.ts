@@ -180,6 +180,10 @@ export const isPlaylistItem = (value: unknown): value is PlaylistItem => {
   return (
     isString(value.id) &&
     isStringOrNull(value.timelineItemId) &&
+    (value.sourceInstanceNumber === undefined ||
+      (isFiniteNumber(value.sourceInstanceNumber) &&
+        Number.isSafeInteger(value.sourceInstanceNumber) &&
+        value.sourceInstanceNumber > 0)) &&
     isString(value.actionName) &&
     isFiniteNumber(value.startTime) &&
     isFiniteNumber(value.endTime) &&

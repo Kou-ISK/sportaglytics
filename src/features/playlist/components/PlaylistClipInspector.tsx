@@ -1,3 +1,4 @@
+import { playlistSourceTitle } from '../domain/playlistSourceTitle';
 import { PlaylistNoteEditor } from './PlaylistNoteEditor';
 import { PlaylistAnglePickerView } from './PlaylistAnglePickerView';
 import React from 'react';
@@ -116,8 +117,8 @@ export const PlaylistClipInspector = ({
       ) : (
         <Stack spacing={1.25}>
           <Box>
-            <Typography variant="subtitle2" noWrap title={item.actionName}>
-              {item.actionName || '名称なし'}
+            <Typography variant="subtitle2" noWrap title={playlistSourceTitle(item)}>
+              {playlistSourceTitle(item)}
             </Typography>
             <Typography
               variant="technical"
