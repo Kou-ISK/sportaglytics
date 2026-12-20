@@ -1,4 +1,7 @@
-import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
+import {
+  inspectNativeLinks,
+  type NativeLinkEvidence,
+} from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -26,22 +29,26 @@ export type ClassifiedEdge = {
   toKind: number;
   from: number;
   to: number;
-  source: 'code' | 'action-toggle';
+  source: 'code' | 'action-toggle' | 'label';
   effect: Effect;
 };
 
-export type RecordingRoute = {
-  source: ClassifiedEdge['source'];
-  targetId: string;
-  effect: Effect;
-};
+export type RecordingRoute =
+  | {
+      source: 'code' | 'action-toggle';
+      effect: 'activate' | 'deactivate';
+      targetId: string;
+    }
+  | { source: 'code'; effect: 'exclusive'; peers: readonly string[] }
+  | { source: 'label'; effect: 'exclusive'; targetId: string };
 type Projection = ReturnType<typeof resolveScriptedLayout> & {
   recordingRoutes?: ReadonlyMap<string, RecordingRoute>;
 };
 
 // A Toggle is a control, never a row. Validate the key separately from
 // recording timing. No timer, script, fallback key or raw kind is inherited.
-function endpoint(button: CodeWindowButton, toggle: boolean) {
+function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source']) {
+  const toggle = source === 'action-toggle';
   const origin = button.nativeOrigin;
   if (
     !isNativeButtonOrigin(origin) ||
@@ -52,7 +59,9 @@ function endpoint(button: CodeWindowButton, toggle: boolean) {
     button.scriptSource !== undefined ||
     !button.id.trim() ||
     !button.name.trim() ||
-    origin.role !== (toggle ? 'unsupported' : 'code') ||
+    origin.role !== (toggle ? 'unsupported' : source) ||
+    (source === 'label' &&
+      (!origin.secondaryName?.trim() || origin.sourceTiming !== undefined)) ||
     (toggle && origin.sourceTiming !== undefined)
   )
     return;
@@ -73,8 +82,119 @@ function endpoint(button: CodeWindowButton, toggle: boolean) {
   return { ...projected, nativeOrigin: origin };
 }
 
+/** Group before validating. An unreadable, unclassified or mixed edge
+ * disqualifies the entire component, including apparently isolated pairs. */
+function components(rows: NativeLinkEvidence[]): NativeLinkEvidence[][] {
+  const touching = new Map<number, NativeLinkEvidence[]>();
+  for (const row of rows) {
+    for (const ref of [row.link.from, row.link.to]) {
+      const list = touching.get(ref) ?? [];
+      list.push(row);
+      touching.set(ref, list);
+    }
+  }
+  const groups: NativeLinkEvidence[][] = [];
+  const seen = new Set<NativeLinkEvidence>();
+  for (const row of rows) {
+    if (seen.has(row)) continue;
+    const group: NativeLinkEvidence[] = [];
+    const pending = [row.link.from];
+    while (pending.length) {
+      const ref = pending.pop()!;
+      const adjacent = touching.get(ref);
+      if (!adjacent) continue;
+      touching.delete(ref);
+      for (const next of adjacent) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        group.push(next);
+        pending.push(next.link.from, next.link.to);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function resolveComponent(
+  rows: NativeLinkEvidence[],
+  meanings: ReadonlyMap<Link, ClassifiedEdge>,
+  ambiguous: ReadonlySet<string>,
+) {
+  const buttons = new Map<string, CodeWindowButton>();
+  const routes = new Map<string, RecordingRoute>();
+  const pairs = new Set<string>();
+  for (const { link, from, to, issues } of rows) {
+    const op = meanings.get(link);
+    if (
+      !op ||
+      issues.length ||
+      !from ||
+      !to ||
+      ambiguous.has(from.id) ||
+      ambiguous.has(to.id) ||
+      op.edgeRef !== link.ref ||
+      op.edgeKind !== link.kind ||
+      op.fromKind !== from.nativeOrigin?.kind ||
+      op.toKind !== to.nativeOrigin?.kind ||
+      op.from !== link.from ||
+      op.to !== link.to ||
+      !['code', 'action-toggle', 'label'].includes(op.source) ||
+      !['activate', 'deactivate', 'exclusive'].includes(op.effect)
+    )
+      return;
+    const a = buttons.get(from.id) ?? endpoint(from, op.source);
+    const b = buttons.get(to.id) ?? endpoint(to, 'code');
+    if (!a || !b) return;
+    buttons.set(a.id, a);
+    buttons.set(b.id, b);
+    if (op.effect !== 'exclusive') {
+      if (
+        rows.length !== 1 ||
+        op.source === 'label' ||
+        (op.source === 'code' && a.name === b.name)
+      )
+        return;
+      routes.set(a.id, {
+        source: op.source,
+        effect: op.effect,
+        targetId: b.id,
+      });
+      return { buttons, routes };
+    }
+    if (op.source === 'label') {
+      if (rows.length !== 1) return;
+      routes.set(a.id, {
+        source: 'label',
+        effect: 'exclusive',
+        targetId: b.id,
+      });
+      return { buttons, routes };
+    }
+    if (op.source !== 'code') return;
+    const key =
+      Math.min(link.from, link.to) + ':' + Math.max(link.from, link.to);
+    if (pairs.has(key)) return;
+    pairs.add(key);
+  }
+  // No transitive inference: A-B plus B-C is not proof of A-C.
+  const ids = [...buttons.keys()];
+  if (
+    pairs.size !== (ids.length * (ids.length - 1)) / 2 ||
+    new Set([...buttons.values()].map((b) => b.name)).size !== ids.length
+  )
+    return;
+  for (const id of ids)
+    routes.set(id, {
+      source: 'code',
+      effect: 'exclusive',
+      peers: ids.filter((other) => other !== id),
+    });
+  return { buttons, routes };
+}
+
 /** Resolve scripts with all linked operands still blocked. Only then expose
- * isolated, independently classified recording edges to click/key routing.
+ * independently classified recording components to click/key routing.
  * No published archive generation has a verified discriminator yet. */
 export function resolveRecordingLayout(
   layout: CodeWindowLayout | null,
@@ -82,7 +202,12 @@ export function resolveRecordingLayout(
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
 ): Projection {
-  const original = resolveScriptedLayout(layout, true, active, activeCodeGuards);
+  const original = resolveScriptedLayout(
+    layout,
+    true,
+    active,
+    activeCodeGuards,
+  );
   const draft = layout?.nativeDraft;
   if (
     !layout ||
@@ -96,7 +221,6 @@ export function resolveRecordingLayout(
   )
     return original;
   const rows = inspectNativeLinks(layout).rows;
-  const degree = new Map<number, number>();
   const ambiguous = new Set<string>();
   const seen = new Set<string>();
   for (const button of layout.buttons) {
@@ -107,57 +231,13 @@ export function resolveRecordingLayout(
     ambiguous.add(link.fromButtonId);
     ambiguous.add(link.toButtonId);
   }
-  for (const { link } of rows) {
-    for (const ref of [link.from, link.to])
-      degree.set(ref, (degree.get(ref) ?? 0) + 1);
-  }
   const recordingRoutes = new Map<string, RecordingRoute>();
   const replacements = new Map<string, CodeWindowButton>();
-  for (const { link, from, to, issues } of rows) {
-    const operation = classified.get(link);
-    if (
-      !operation ||
-      issues.length ||
-      !from ||
-      !to ||
-      degree.get(link.from) !== 1 ||
-      degree.get(link.to) !== 1 ||
-      ambiguous.has(from.id) ||
-      ambiguous.has(to.id) ||
-      operation.edgeRef !== link.ref ||
-      operation.edgeKind !== link.kind ||
-      operation.fromKind !== from.nativeOrigin?.kind ||
-      operation.toKind !== to.nativeOrigin?.kind ||
-      operation.from !== link.from ||
-      operation.to !== link.to ||
-      (operation.source !== 'code' && operation.source !== 'action-toggle') ||
-      (operation.effect !== 'activate' &&
-        operation.effect !== 'deactivate' &&
-        operation.effect !== 'exclusive')
-    )
-      continue;
-    const control = operation.source === 'action-toggle';
-    if (
-      (control && operation.effect === 'exclusive') ||
-      (!control && from.name === to.name)
-    )
-      continue;
-    const a = endpoint(from, control);
-    const b = endpoint(to, false);
-    if (!a || !b) continue;
-    replacements.set(a.id, a);
-    replacements.set(b.id, b);
-    recordingRoutes.set(a.id, {
-      source: operation.source,
-      effect: operation.effect,
-      targetId: b.id,
-    });
-    if (operation.effect === 'exclusive')
-      recordingRoutes.set(b.id, {
-        source: 'code',
-        effect: 'exclusive',
-        targetId: a.id,
-      });
+  for (const rowsInGroup of components(rows)) {
+    const group = resolveComponent(rowsInGroup, classified, ambiguous);
+    if (!group) continue;
+    for (const [id, button] of group.buttons) replacements.set(id, button);
+    for (const [id, route] of group.routes) recordingRoutes.set(id, route);
   }
   if (!recordingRoutes.size) return original;
   const unavailable = new Set(original.unavailable);

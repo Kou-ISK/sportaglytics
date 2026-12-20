@@ -615,9 +615,9 @@ try {
       const bytes = await fs.readFile(copy);
       const rows = (await readTimeline()).instances;
       const markers = rows.filter(c => c.actionName === 'Marker');
-      assert.equal(markers.length, 3);
+      assert.equal(markers.length, 4);
       markers.sort((a, b) => a.startTime - b.startTime);
-      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, concurrentLabels, soloLabels]);
+      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, concurrentLabels, soloLabels, [concurrentLabels[0]]]);
       const resumed = rows.filter(c => c.memo === 'i g');
       assert.equal(resumed.length, 1);
       assert.equal(resumed[0].actionName, 'Pitch');

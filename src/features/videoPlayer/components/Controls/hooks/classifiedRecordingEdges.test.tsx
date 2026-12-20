@@ -56,6 +56,136 @@ function scenario(variant: 'codes' | 'first' | 'second') {
   return { link, layout, saved, reopened, bytes };
 }
 
+type Sample = ReturnType<typeof scenario>;
+function mount(
+  layout: Sample['layout'],
+  proof: Map<Sample['link'], ClassifiedEdge>,
+  mode: string,
+) {
+  const resolve = recording.resolveRecordingLayout;
+  vi.spyOn(recording, 'resolveRecordingLayout').mockImplementation(
+    (document, active) => resolve(document, active, proof),
+  );
+  const byId = (id: string) =>
+    layout.buttons.find((b) => b.scriptIdentifier === id)!;
+  const session: CaptureSnapshot = {
+    id: 'take',
+    name: 'Synthetic',
+    packagePath: '/synthetic.stpkg',
+    phase: 'recording',
+    elapsedSeconds: 41,
+    availableEndSeconds: 40,
+    mediaAngles: [],
+    inputs: [
+      {
+        id: 'one',
+        name: 'Input',
+        kind: 'device',
+        phase: 'recording',
+        recordedSeconds: 40,
+        segmentCount: 20,
+      },
+    ],
+  };
+  const getState = vi.fn(async () => ({ ...session }));
+  vi.stubGlobal('electronAPI', { liveCapture: { getState } });
+  let sequence = 0;
+  const write = vi.fn((..._args: unknown[]): string => 'clip-' + ++sequence);
+  const apply = vi.fn(() => true);
+  const changed = vi.fn();
+  const controller = renderHook(
+    (time: number) =>
+      useEnhancedCodePanelController({
+        codingTime: time,
+        captureSource: mode === 'recorded' ? undefined : session,
+        documentEditable: true,
+        documentRevision: 1,
+        teamNames: [],
+        addTimelineData: write,
+        onApplyLabels: apply,
+        onRecordingLayoutChange: changed,
+      }),
+    { initialProps: 1 },
+  );
+  act(() => transport.send({ type: 'layout-updated', layout }));
+  const documentId = changed.mock.lastCall?.[0].scope;
+  expect(documentId).toBeTruthy();
+  act(() =>
+    transport.send({ type: 'document-mode', documentId, mode: 'code' }),
+  );
+  const buttons: CodeWindowButton[] = changed.mock.lastCall?.[0].buttons;
+
+  const send = (button: CodeWindowButton) =>
+    transport.send({
+      type: 'custom-button-click',
+      documentId,
+      buttonId: button.id,
+    });
+  renderHook(() => useCodeWindowRecordingKeys(buttons, [], send, false));
+  const active = () =>
+    controller.result.current.viewProps.activeCanvasButtonIds ?? [];
+  const canvas = () => (
+    <CustomCodeLayout
+      layout={layout}
+      activeButtonIds={active()}
+      activeLabelButtons={{}}
+      selectedTimelineLabels={[]}
+      isRecording={active().length > 0}
+      teamContext={{ team1Name: '', team2Name: '' }}
+      layoutContainerRef={createRef()}
+      onButtonClick={send}
+    />
+  );
+  const { container, rerender } = render(canvas());
+  const click = (id: string) =>
+    fireEvent.click(
+      container.querySelector(
+        '[data-code-window-button="' + byId(id).id + '"]',
+      )!,
+    );
+  const press = (id: string) => {
+    const key = byId(id).nativeOrigin!.shortcut!.keys;
+    return fireEvent.keyDown(window, {
+      key,
+      code: 'Key' + key.toUpperCase(),
+    });
+  };
+  const advance = async (time: number) => {
+    session.elapsedSeconds = time + 40;
+    controller.rerender(mode === 'capture' ? 1 : time);
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+  };
+  const capture = async () => {
+    if (mode === 'capture') {
+      await act(async () =>
+        transport.send({
+          type: 'capture-clock',
+          documentId,
+          sessionId: session.id,
+          enabled: true,
+        }),
+      );
+    }
+  };
+  const fire = async (id: string, time: number, keyboard: boolean) => {
+    await advance(time);
+    rerender(canvas());
+    if (!keyboard) click(id);
+    else expect(press(id)).toBe(false);
+  };
+  return {
+    write,
+    apply,
+    send,
+    buttons,
+    active,
+    documentId,
+    getState,
+    capture,
+    fire,
+  };
+}
+
 const variants = [
   ['codes', 'code', 'activate'],
   ['codes', 'code', 'deactivate'],
@@ -73,8 +203,6 @@ for (const [variant, source, effect] of variants) {
     async (mode) => {
       vi.useFakeTimers();
       const { layout, link, saved, reopened, bytes } = scenario(variant);
-      const byId = (id: string) =>
-        layout.buttons.find((b) => b.scriptIdentifier === id)!;
       const from = layout.buttons.find(
         (b) => b.nativeOrigin?.ref === link.from,
       )!;
@@ -92,93 +220,16 @@ for (const [variant, source, effect] of variants) {
       const resolve = recording.resolveRecordingLayout;
       expect(resolve(layout).unavailable.has(from.id)).toBe(true);
       const proof = new Map([[link, meaning]]);
-      vi.spyOn(recording, 'resolveRecordingLayout').mockImplementation(
-        (document, active) => resolve(document, active, proof),
-      );
-      const session: CaptureSnapshot = {
-        id: 'take',
-        name: 'Synthetic',
-        packagePath: '/synthetic.stpkg',
-        phase: 'recording',
-        elapsedSeconds: 41,
-        availableEndSeconds: 40,
-        mediaAngles: [],
-        inputs: [
-          {
-            id: 'one',
-            name: 'Input',
-            kind: 'device',
-            phase: 'recording',
-            recordedSeconds: 40,
-            segmentCount: 20,
-          },
-        ],
-      };
-      const getState = vi.fn(async () => ({ ...session }));
-      vi.stubGlobal('electronAPI', { liveCapture: { getState } });
-      const write = vi.fn();
-      const changed = vi.fn();
-      const controller = renderHook(
-        (time: number) =>
-          useEnhancedCodePanelController({
-            codingTime: time,
-            captureSource: mode === 'recorded' ? undefined : session,
-            documentEditable: true,
-            documentRevision: 1,
-            teamNames: [],
-            addTimelineData: write,
-            onRecordingLayoutChange: changed,
-          }),
-        { initialProps: 1 },
-      );
-      act(() => transport.send({ type: 'layout-updated', layout }));
-      const documentId = changed.mock.lastCall?.[0].scope;
-      expect(documentId).toBeTruthy();
-      act(() =>
-        transport.send({ type: 'document-mode', documentId, mode: 'code' }),
-      );
-      const buttons: CodeWindowButton[] = changed.mock.lastCall?.[0].buttons;
-
-      const send = (button: CodeWindowButton) =>
-        transport.send({
-          type: 'custom-button-click',
-          documentId,
-          buttonId: button.id,
-        });
-      renderHook(() => useCodeWindowRecordingKeys(buttons, [], send, false));
-      const active = () =>
-        controller.result.current.viewProps.activeCanvasButtonIds ?? [];
-      const canvas = () => (
-        <CustomCodeLayout
-          layout={layout}
-          activeButtonIds={active()}
-          activeLabelButtons={{}}
-          selectedTimelineLabels={[]}
-          isRecording={active().length > 0}
-          teamContext={{ team1Name: '', team2Name: '' }}
-          layoutContainerRef={createRef()}
-          onButtonClick={send}
-        />
-      );
-      const { container, rerender } = render(canvas());
-      const click = (id: string) =>
-        fireEvent.click(
-          container.querySelector(
-            '[data-code-window-button="' + byId(id).id + '"]',
-          )!,
-        );
-      const press = (id: string) => {
-        const key = byId(id).nativeOrigin!.shortcut!.keys;
-        return fireEvent.keyDown(window, {
-          key,
-          code: 'Key' + key.toUpperCase(),
-        });
-      };
-      const advance = async (time: number) => {
-        session.elapsedSeconds = time + 40;
-        controller.rerender(mode === 'capture' ? 1 : time);
-        await act(async () => vi.advanceTimersByTimeAsync(200));
-      };
+      const {
+        write,
+        send,
+        buttons,
+        active,
+        documentId,
+        getState,
+        capture,
+        fire,
+      } = mount(layout, proof, mode);
       const a = from.scriptIdentifier!;
       const b = to.scriptIdentifier!;
       expect(buttons.map((button) => button.id)).toEqual(
@@ -204,53 +255,40 @@ for (const [variant, source, effect] of variants) {
       }
       // Leaving Code disarms the explicit recording clock. Opt in only
       // after returning to Code, as an operator must after changing modes.
-      if (mode === 'capture') {
-        await act(async () =>
-          transport.send({
-            type: 'capture-clock',
-            documentId,
-            sessionId: session.id,
-            enabled: true,
-          }),
-        );
-      }
+      await capture();
       const expected: [string, number, number][] = [];
       for (const input of ['pointer', 'keyboard']) {
-        const fire = async (id: string, time: number) => {
-          await advance(time);
-          rerender(canvas());
-          if (input === 'pointer') click(id);
-          else expect(press(id)).toBe(false);
-        };
+        const inputAt = (id: string, time: number) =>
+          fire(id, time, input === 'keyboard');
         const offset = input === 'pointer' ? 0 : 10;
         const t = offset + (mode === 'capture' ? 40 : 0);
         if (effect === 'activate') {
-          await fire(a, offset + 2);
+          await inputAt(a, offset + 2);
           expect(active()).toContain(to.id);
           if (source === 'code') {
-            await fire(a, offset + 3);
+            await inputAt(a, offset + 3);
             expected.push([from.name, t + 2, t + 3]);
           } else {
             // A duplicate activation must not toggle or reset the target.
-            await fire(a, offset + 3);
+            await inputAt(a, offset + 3);
           }
           expect(active()).toEqual([to.id]);
-          await fire(b, offset + 6);
+          await inputAt(b, offset + 6);
           expected.push([to.name, t + 2, t + 6]);
         } else {
-          await fire(b, offset + 2);
+          await inputAt(b, offset + 2);
           expect(active()).toEqual([to.id]);
-          await fire(a, offset + 4);
+          await inputAt(a, offset + 4);
           expected.push([to.name, t + 2, t + 4]);
           if (source === 'code') {
             expect(active()).toEqual([from.id]);
             if (effect === 'exclusive') {
-              await fire(b, offset + 5);
+              await inputAt(b, offset + 5);
               expect(active()).toEqual([to.id]);
-              await fire(b, offset + 8);
+              await inputAt(b, offset + 8);
               expected.push([from.name, t + 4, t + 5], [to.name, t + 5, t + 8]);
             } else {
-              await fire(a, offset + 7);
+              await inputAt(a, offset + 7);
               expected.push([from.name, t + 4, t + 7]);
             }
           }
@@ -364,5 +402,239 @@ it('rejects ambiguous chains, scripts, timing and mutable overrides before eithe
     expect(result.recordingRoutes).toBeUndefined();
     for (const b of layout.buttons.slice(0, 2))
       expect(result.unavailable.has(b.id)).toBe(true);
+  }
+});
+
+// These records are synthetic. Only the explicit test-side proof distinguishes
+// a closed group of Codes from a Label restricted to a single active Code.
+function comparison(group: 'triangle' | 'restriction' | 'conditional') {
+  const { reopened } = scenario('codes');
+  const { layout } = reopened;
+  const code = (
+    ref: number,
+    id: string,
+    key: string,
+    keyCode: number,
+  ): CodeWindowButton => ({
+    id: 'ref-' + id,
+    scriptIdentifier: id,
+    type: 'native',
+    name: id,
+    x: 50 * (ref - 1),
+    y: 1,
+    width: 45,
+    height: 28,
+    nativeOrigin: {
+      ref,
+      kind: 0,
+      role: 'code',
+      shortcut: { keys: key, unmodifiedKeys: key, keyCode, modifierFlags: 0 },
+    },
+  });
+  const label = (
+    ref: number,
+    id: string,
+    key: string,
+    keyCode: number,
+  ): CodeWindowButton => {
+    const b = code(ref, id, key, keyCode);
+    return {
+      ...b,
+      nativeOrigin: {
+        ...b.nativeOrigin!,
+        kind: 1,
+        role: 'label',
+        secondaryName: id + ' group',
+      },
+    };
+  };
+  const a = code(1, 'one', 'v', 9);
+  const b = code(2, 'two', 'b', 11);
+  if (group === 'conditional')
+    b.scriptSource =
+      '$tag = "Present"\nIF (button #"one" STATE=1 AND button #"two" STATE=1, ADD LABEL "Context":$tag WITH ID "x")';
+  layout.buttons = [
+    a,
+    b,
+    code(3, 'three', 'c', 8),
+    label(4, 'normal', 'j', 38),
+    label(5, 'limited', 'k', 40),
+  ];
+  const edges =
+    group === 'triangle'
+      ? [
+          [1, 2],
+          [3, 2],
+          [1, 3],
+        ]
+      : group === 'restriction'
+        ? [[5, 1]]
+        : [];
+  layout.nativeDraft!.links = edges.map(([from, to], i) => ({
+    ref: i + 10,
+    from,
+    to,
+    kind: 77,
+    unresolved: false,
+  }));
+  const saved = JSON.stringify(reopened);
+  const read: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(read))
+    throw Error('Invalid synthetic working copy');
+  const proof = new Map<Sample['link'], ClassifiedEdge>();
+  for (const link of read.layout.nativeDraft!.links) {
+    const restriction = group === 'restriction';
+    proof.set(link, {
+      edgeRef: link.ref,
+      edgeKind: link.kind,
+      from: link.from,
+      to: link.to,
+      fromKind: restriction ? 1 : 0,
+      toKind: 0,
+      source: restriction ? 'label' : 'code',
+      effect: 'exclusive',
+    });
+  }
+  return { layout: read.layout, proof, saved, read };
+}
+
+for (const mode of ['recorded', 'delayed', 'capture']) {
+  it(
+    'switches each classified exclusive pair on the same clock in ' + mode,
+    async () => {
+      vi.useFakeTimers();
+      const { layout, proof, saved, read } = comparison('triangle');
+      expect(
+        recording.resolveRecordingLayout(layout).recordingRoutes,
+      ).toBeUndefined();
+      const { fire, active, write, capture } = mount(layout, proof, mode);
+      await capture();
+      const t = mode === 'capture' ? 40 : 0;
+      const names = ['one', 'three', 'one', 'two', 'three', 'two', 'one'];
+      for (const [i, id] of names.entries()) {
+        await fire(id, i + 2, i % 2 === 1);
+        expect(active()).toEqual(['ref-' + id]);
+      }
+      await fire('one', 9, true);
+      expect(active()).toEqual([]);
+      expect(write.mock.calls.map((c) => c.slice(0, 3))).toEqual(
+        names.map((name, i) => [name, t + i + 2, t + i + 3]),
+      );
+      expect(JSON.stringify(read)).toBe(saved);
+    },
+  );
+
+  it(
+    'separates restricted, ordinary and last-recorded label targets in ' + mode,
+    async () => {
+      vi.useFakeTimers();
+      const { layout, proof, saved, read } = comparison('restriction');
+      expect(
+        recording.resolveRecordingLayout(layout).recordingRoutes,
+      ).toBeUndefined();
+      const { fire, active, write, apply, capture } = mount(
+        layout,
+        proof,
+        mode,
+      );
+      await capture();
+      const normal = { group: 'normal group', name: 'normal' };
+      const limited = { group: 'limited group', name: 'limited' };
+      for (const reverse of [false, true]) {
+        const t = reverse ? 11 : 0;
+        await fire('one', t + 2, reverse);
+        await fire('two', t + 3, !reverse);
+        await fire('normal', t + 4, reverse);
+        await fire('limited', t + 5, !reverse);
+        expect(active().sort()).toEqual(['ref-one', 'ref-two']);
+        await fire('one', t + 6, !reverse);
+        await fire('limited', t + 7, reverse);
+        expect(active()).toEqual(['ref-two']);
+        await fire('two', t + 8, reverse);
+        expect(active()).toEqual([]);
+        expect(write.mock.calls.slice(-2).map((c) => [c[0], c[6]])).toEqual([
+          ['one', [normal, limited]],
+          ['two', [normal]],
+        ]);
+        apply.mockClear();
+        await fire('limited', t + 9, !reverse);
+        expect(apply).not.toHaveBeenCalled();
+        await fire('normal', t + 10, reverse);
+        expect(apply.mock.calls).toEqual([
+          [[reverse ? 'clip-4' : 'clip-2'], [normal]],
+        ]);
+        expect(write).toHaveBeenCalledTimes(reverse ? 4 : 2);
+      }
+      expect(JSON.stringify(read)).toBe(saved);
+    },
+  );
+
+  it(
+    'samples conditional labels at the script owner activation in both orders in ' +
+      mode,
+    async () => {
+      vi.useFakeTimers();
+      const { layout, proof } = comparison('conditional');
+      const { fire, write, capture } = mount(layout, proof, mode);
+      await capture();
+      for (const [i, id] of [
+        'one',
+        'two',
+        'one',
+        'two',
+        'two',
+        'one',
+        'two',
+        'one',
+      ].entries())
+        await fire(id, i + 2, i % 2 === 1);
+      const labels = [{ group: 'Context', name: 'Present' }];
+      expect(write.mock.calls.map((c) => [c[0], c[6]])).toEqual([
+        ['one', labels],
+        ['two', labels],
+        ['two', undefined],
+        ['one', undefined],
+      ]);
+    },
+  );
+}
+
+it('never completes a group by inference or trusts a partially classified component', () => {
+  for (const change of [
+    ({ proof }: ReturnType<typeof comparison>) =>
+      proof.delete([...proof.keys()][0]),
+    ({ layout }: ReturnType<typeof comparison>) =>
+      layout.nativeDraft!.links.pop(),
+    ({ proof }: ReturnType<typeof comparison>) => {
+      [...proof.values()][2].effect = 'activate';
+    },
+    ({ layout }: ReturnType<typeof comparison>) => {
+      layout.buttons[1].scriptSource = 'UNKNOWN';
+    },
+    ({ layout }: ReturnType<typeof comparison>) => {
+      layout.buttons[2].name = layout.buttons[1].name;
+    },
+    ({ layout, proof }: ReturnType<typeof comparison>) => {
+      const [edge, meaning] = [...proof][0];
+      const extra = { ...edge, ref: 24, from: edge.to, to: edge.from };
+      layout.nativeDraft!.links.push(extra);
+      proof.set(extra, {
+        ...meaning,
+        edgeRef: extra.ref,
+        from: extra.from,
+        to: extra.to,
+      });
+    },
+  ]) {
+    const item = comparison('triangle');
+    change(item);
+    const projected = recording.resolveRecordingLayout(
+      item.layout,
+      [],
+      item.proof,
+    );
+    expect(projected.recordingRoutes).toBeUndefined();
+    for (const id of ['one', 'two', 'three'])
+      expect(projected.unavailable.has('ref-' + id)).toBe(true);
   }
 });

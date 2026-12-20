@@ -296,7 +296,8 @@ export const useEnhancedCodePanelController = ({
       if (enabled && getCurrentTime() === null) return;
       if (button.type === 'native') return;
       // Reject stale activations while the canvas is in Edit or Report mode.
-      if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin && button.type === 'action') return;
+      if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin &&
+          (button.type === 'action' || scripted.recordingRoutes.has(button.id))) return;
       const status = scripted.statuses.get(button.id);
       const guard = status?.status === 'resolved' ? status.effects.codeGuard : undefined;
       const activationRules = status?.status === 'resolved' ? status.effects.activationRules : undefined;
