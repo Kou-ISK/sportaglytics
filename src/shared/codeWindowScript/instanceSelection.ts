@@ -16,6 +16,24 @@ export function parseSelection(
   names?: CountNames,
   alias?: { name: string; row: string },
 ): InstanceCount | undefined {
+  return readSelection(source, names, alias, false);
+}
+
+// COUNT supports the GROUP examples. Do not broaden the grammars of
+// duration, LIMIT or paired movie commands that also call parseSelection.
+export function parseCountSelection(
+  source: string,
+  names?: CountNames,
+): InstanceCount | undefined {
+  return readSelection(source, names, undefined, true);
+}
+
+function readSelection(
+  source: string,
+  names: CountNames | undefined,
+  alias: { name: string; row: string } | undefined,
+  allowGroup: boolean,
+): InstanceCount | undefined {
   const tokens: string[] = [];
   const lexer =
     /[ \t]+|#?"[^"\\\x00-\x1f]*"|#?'[^'\\\x00-\x1f]*'|\$[A-Za-z][A-Za-z0-9_]*|[A-Za-z]+|\d+(?:\.\d+)?|>=|<=|!=|[=><()]/y;
@@ -30,10 +48,11 @@ export function parseSelection(
     i++;
     return true;
   };
-  const name = (role: keyof CountNames): string | undefined => {
+  const name = (role: keyof CountNames | 'literal'): string | undefined => {
     const token = tokens[i++];
     if (!token) return;
     if (token[0] === '#') {
+      if (role === 'literal') return;
       const id = token.slice(2, -1);
       if (/^[A-Za-z0-9_]+$/.test(id)) return names?.[role].get(id);
       return;
@@ -62,6 +81,23 @@ export function parseSelection(
   const times: TimeCondition[] = [];
   let usedAlias = false;
   if (eat('WHERE')) {
+    if (allowGroup && eat('GROUP')) {
+      if (labels?.operator || tokens[0].startsWith('#')) return;
+      const absent = eat('!=');
+      // Only the label-specific negative example unambiguously says
+      // the group must be absent from the whole instance.
+      if (absent ? !labels : !eat('=')) return;
+      const group = name('literal');
+      if (!group) return;
+      if (eat('AND')) {
+        if (!eat('ROW') || !eat('=')) return;
+        const row = name('literal');
+        if (!row) return;
+        result = { kind: 'row', row };
+      }
+      if (i !== tokens.length) return;
+      return { ...result, labels, group: { name: group, absent } };
+    }
     do {
       if (eat('ROW')) {
         if (result.kind !== 'all') return;

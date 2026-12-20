@@ -100,3 +100,45 @@ it.each([
 ])('never accepts a partial selection %#', (text) => {
   expect(parseInstanceCount('show count ' + text, names)).toBeUndefined();
 });
+
+it('preserves GROUP as an independent scene constraint, including a literal row', () => {
+  const group = { name: 'team1', absent: false };
+  expect(
+    parseInstanceCount('show count instances where group = "team1"'),
+  ).toEqual({ kind: 'all', group });
+  expect(parseInstanceCount('show count "goal" where group = "team1"')).toEqual(
+    { kind: 'all', group, labels: { left: 'goal' } },
+  );
+  expect(
+    parseInstanceCount('show count "goal" where group != "team1"'),
+  ).toEqual({
+    kind: 'all',
+    group: { ...group, absent: true },
+    labels: { left: 'goal' },
+  });
+  expect(
+    parseInstanceCount(
+      'show count instances where group = "team1" and row = "Attack"',
+    ),
+  ).toEqual({ kind: 'row', row: 'Attack', group });
+  expect(
+    parseInstanceCount(
+      '$n = COUNT "A AND B" WHERE GROUP = "組 = X" AND ROW = "One"\nSHOW $n',
+    ),
+  ).toEqual({
+    kind: 'row',
+    row: 'One',
+    group: { name: '組 = X', absent: false },
+    labels: { left: 'A AND B' },
+  });
+  for (const bad of [
+    'instances where group != "team1"',
+    '"goal" where group = " "',
+    'instances where group = #"tag_1"',
+    '"goal" where group = "team1" and group = "team2"',
+    '"goal" where group = "team1" and row = ($this_button)',
+    '"goal" where group = "team1" or row = "Attack"',
+    '"goal" where group = "team1"\nRENAME "unused"',
+  ])
+    expect(parseInstanceCount('SHOW COUNT ' + bad, names)).toBeUndefined();
+});

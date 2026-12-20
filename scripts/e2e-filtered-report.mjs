@@ -19,11 +19,19 @@ export async function verifyFilteredReport({ desktop, page, cold, root, until })
   if (!cold) return;
   const main = await desktop.firstWindow();
   await review(main, result.getByRole('button', { name: '場面を再生' }), 2, [4, 6]);
-  const destination = join(root, 'Filtered.stpl');
+  await verifyPlaylist({ desktop, main, page, root, until, result, name: 'Filtered' });
+  const phase = card('By phase');
+  await expect(phase).toContainText('同じ場面にグループ「Play」あり');
+  await review(main, phase.getByRole('button', { name: '場面を再生' }), 2, [4, 6]);
+  await verifyPlaylist({ desktop, main, page, root, until, result: phase, name: 'Grouped' });
+}
+
+async function verifyPlaylist({ desktop, main, page, root, until, result, name }) {
+  const destination = join(root, name + '.stpl');
   await fs.mkdir(destination);
   const file = join(destination, 'playlist.json');
   await fs.writeFile(file, JSON.stringify({
-    id: 'filtered', name: 'Filtered', type: 'reference',
+    id: name.toLowerCase(), name, type: 'reference',
     createdAt: 1, updatedAt: 1, schemaVersion: 2, rows: [], items: [],
   }));
   await main.evaluate(dir => window.electronAPI.playlist.loadPlaylistFile(dir), destination);
@@ -40,7 +48,7 @@ export async function verifyFilteredReport({ desktop, page, cold, root, until })
   await expect.poll(async () => JSON.parse(await fs.readFile(file, 'utf8')).items
     .map(item => [item.timelineItemId, item.startTime, item.endTime]))
     .toEqual([['second', 4, 6], ['unselected', 7, 9]]);
-  await playlist.close();
+  await Promise.all([playlist.waitForEvent('close'), playlist.close()]);
   await focusShortcutWindow(desktop, page, until);
-  console.log('PASS filtered Report: confirmed video and exact saved playlist IDs and intervals');
+  console.log('PASS ' + name.toLowerCase() + ' Report: confirmed video and exact saved playlist IDs and intervals');
 }

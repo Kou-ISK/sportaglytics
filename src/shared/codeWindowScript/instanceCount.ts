@@ -1,4 +1,8 @@
-import { parseSelection, type CountNames } from './instanceSelection';
+import {
+  parseCountSelection,
+  parseSelection,
+  type CountNames,
+} from './instanceSelection';
 
 export type TimeCondition = {
   field: 'startTime' | 'endTime';
@@ -10,11 +14,17 @@ export type LabelCondition =
   | { left: string; operator?: undefined }
   | { left: string; operator: 'and' | 'or' | 'and not'; right: string };
 
+export type GroupCondition = { name: string; absent: boolean };
+
 export type InstanceCount = (
   | { kind: 'all' }
   | { kind: 'self' }
   | { kind: 'row'; row: string; exclude?: true }
-) & { labels?: LabelCondition; times?: TimeCondition[] };
+) & {
+  labels?: LabelCondition;
+  times?: TimeCondition[];
+  group?: GroupCondition;
+};
 
 export function linesOf(source: string): string[] {
   if (source.length > 16_384) return [];
@@ -29,7 +39,9 @@ const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/;
 const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
 const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
 
-export function binding(line: string): { name: string; value: string } | undefined {
+export function binding(
+  line: string,
+): { name: string; value: string } | undefined {
   const match = assignment.exec(line);
   if (match && match[1].toUpperCase() !== '$THIS_BUTTON')
     return { name: match[1], value: match[2] };
@@ -43,13 +55,13 @@ export function parseInstanceCount(
   const lines = linesOf(source);
   if (lines.length === 1) {
     const expression = showCount.exec(lines[0])?.[1];
-    if (expression) return parseSelection(expression, names);
+    if (expression) return parseCountSelection(expression, names);
   }
   if (lines.length !== 2) return;
   const variable = binding(lines[0]);
   if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
   const expression = /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1];
-  if (expression) return parseSelection(expression, names);
+  if (expression) return parseCountSelection(expression, names);
 }
 
 /** A matched count + clip selection for the read-only Report. Do not

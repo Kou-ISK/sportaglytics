@@ -219,6 +219,8 @@ Report の順序指定は reportSlice が式全体を読み、reportSlices が�
 
 ReportFormulaEditor は対象文書・タイムライン・ボタンIDと編集開始時の原文を照合し、試算時だけ仮レイアウトを通常の記録可否判定と集計処理に渡します。入力変更で結果を破棄し、元データの変更では再計算します。試算中は操作者の再生要求だけを既存の report-evidence に送ります。適用時にその1ボタンの scriptSource を変え、保存は既存の文書操作に任せます。
 
+Code の COUNT で指定された GROUP は、同じ場面にあるグループをラベル名と独立に検査します。件数、Report の移動、再生、プレイリストは同じ matchesCount を使用します。Find のラベル対の照合には影響しません。
+
 Report の LENGTH は行の場面集合を束縛する形式と、行内の単一ラベルの時間を束縛する形式を読み取ります。対象名が同じ場面に複数あれば秒数を確定せず、通常の場面数の計算は維持します。
 
 Report の時間・割合は shared/codeWindowScript/reportMetric が式全体を検査し、先に求めた数値だけを参照する演算列に変換します。Controls の reportMetrics が選択中の文書のタイムラインから毎回算出し、同じ条件を ReportEvidence の再生・プレイリスト選択に渡します。値や参照先の試合は保存しません。スクリプトから IPC や外部処理を呼び出せません。

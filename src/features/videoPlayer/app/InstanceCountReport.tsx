@@ -92,6 +92,12 @@ export function ReportEvidence({
           {labels.operator && '「' + labels.right + '」'}
         </Typography>
       )}
+      {result.group && (
+        <Typography variant="body2">
+          同じ場面にグループ「{result.group.name}」
+          {result.group.absent ? 'なし' : 'あり'}
+        </Typography>
+      )}
       {result.times?.map(({ field, comparison, seconds }, index) => (
         <Typography variant="body2" key={index}>
           {field === 'startTime' ? '開始' : '終了'} {comparison} {seconds} 秒

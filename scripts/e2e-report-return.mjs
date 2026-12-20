@@ -11,6 +11,13 @@ export async function checkReportRanges(page, corrected) {
     ['Reviewed duration', corrected ? '2 秒' : '0 秒'],
     ['Reviewed', corrected ? '1件' : '0件'], ['FromEnd', '2 秒'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
+  const seen = card(page, 'Seen passes');
+  const pending = card(page, 'Pending passes');
+  await expect(seen).toContainText('行「Scrum」 · ' + (corrected ? 1 : 0) + '件');
+  await expect(seen).toContainText('同じ場面にグループ「Review state」あり');
+  await expect(pending).toContainText('行「Scrum」 · ' + (corrected ? 1 : 2) + '件');
+  await expect(pending).toContainText('同じ場面にグループ「Review state」なし');
+  await expect(card(page, 'By phase')).toContainText('行「Scrum」 · 2件');
   // The actual coded end time is allowed to fall between display frames.
   await expect(card(page, 'SecondClip').locator('output')).toHaveText(/ 秒$/);
 }
@@ -46,6 +53,9 @@ export async function replayCorrection(desktop,page) {
   await checkReportRanges(page,true);
   await review(await desktop.firstWindow(),action(card(page,'Reviewed'),'場面を再生'),1,[7,9]);
   await review(await desktop.firstWindow(),action(card(page,'NextPair'),'場面を再生'),2,[6,7]);
+  await review(await desktop.firstWindow(), action(card(page,'Pending passes'),'場面を再生'), 1, [4,6]);
+  await review(await desktop.firstWindow(), action(card(page,'Seen passes'),'場面を再生'), 1, [7,9]);
+  console.log('PASS GROUP correction and cold reopen: pending 2 to 1, seen 0 to 1, separate 4..6 and 7..9 video');
   const duration = card(page, 'Reviewed duration');
   await duration.locator('summary').click();
   await review(await desktop.firstWindow(), action(duration, '場面を再生'), 1, [7, 9]);
