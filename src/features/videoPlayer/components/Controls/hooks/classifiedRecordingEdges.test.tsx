@@ -9,6 +9,7 @@ import {
   renderHook,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import * as playback from '../../../shared/nativePlayback/nativePlaybackRegistry';
 import archives from '../../../../../../electron/src/testing/timer-controls.synthetic.json';
 import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import type { CodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
@@ -184,6 +185,8 @@ function mount(
     documentId,
     getState,
     capture,
+    advance,
+    session,
     fire,
   };
 }
@@ -760,7 +763,7 @@ it('binds an isolated ID pair with a readable STATE without trusting numeric edg
   for (const script of [
     'if (button #"A" state=0, PUSH BUTTON UP)',
     'if (button "Changed" state=1, PUSH BUTTON UP)',
-    'if (button #"A" state=1, PUSH BUTTON DOWN WITH DELAY 1)',
+    'if (button #"A" state=1, PUSH BUTTON DOWN WITH DELAY -1)',
     'if (button #"A" state=1, PUSH BUTTON DOWN)\nEXIT',
     'if (button #"shadow" state=1, PUSH BUTTON UP)',
     'if (button #"a" state=1, PUSH BUTTON DOWN)',
@@ -1080,4 +1083,146 @@ it('preflights the last occupied row before starting any sibling or the trigger'
   expect(active()).toEqual([other.id]);
   await fire('def1', 3, false);
   expect(write.mock.calls.map(c => c.slice(0,3))).toEqual([['Zone',1,3]]);
+});
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'advances literal delays on %s samples, with independent clocks and cold idle state',
+  async (mode) => {
+    vi.useFakeTimers();
+    const layout = readPair('push-clock');
+    const original = JSON.stringify(layout);
+    const { capture, active, fire, advance, write } = mount(layout, undefined, mode);
+    const id = (name: string) => layout.buttons.find(b => b.scriptIdentifier === name)!.id;
+    expect(active()).toEqual([]);
+    await capture();
+    for (const keyboard of [false, true]) {
+      const t = keyboard ? 12 : 2;
+      const start = t + (mode === 'capture' ? 40 : 0);
+      await fire('stopMe', t, keyboard);
+      await fire('begin', t, keyboard);
+      await fire('A', t, keyboard);
+      if (mode === 'capture') {
+        // The playhead can seek while recording time continues.
+        act(() => { window.dispatchEvent(new CustomEvent('video-seek-start')); });
+      }
+      await act(async () => vi.advanceTimersByTimeAsync(4000));
+      expect(active()).toHaveLength(3);
+      await advance(t + .99);
+      expect(active()).not.toContain(id('step1'));
+      await advance(t + 1);
+      expect(active()).toContain(id('step1'));
+      expect(active()).not.toContain(id('step2'));
+      // Cross two downstream deadlines in one update, including the UP.
+      await advance(t + 3.25);
+      expect(active()).toHaveLength(5);
+      expect(active()).not.toContain(id('stopMe'));
+      for (const name of ['last','step2','step1','begin','A'])
+        await fire(name,t+4,keyboard);
+      expect(write.mock.calls.slice(-6).map(c=>c.slice(0,3))).toEqual([
+        ['Timed interval', start, start+3],
+        ['Trail', start+2, start+4],
+        ['Lane two', start+2, start+4],
+        ['Lane one', start+.75, start+4],
+        ['Start sequence', start, start+4],
+        ['Signal', start, start+4],
+      ]);
+      expect(active()).toEqual([]);
+    }
+    expect(JSON.stringify(layout)).toBe(original);
+    expect(write).toHaveBeenCalledTimes(12);
+  },
+);
+
+it.each(['seek', 'reverse', 'mode', 'close', 'revision', 'target', 'restart'])(
+  'discards pending DOWN after %s even when the old deadline is crossed',
+  async (reason) => {
+    vi.useFakeTimers();
+    const layout = readPair('push-clock');
+    const { active, advance, fire, documentId, write } = mount(layout, undefined, 'recorded');
+    await fire('begin', 2, true);
+    if (reason === 'seek') act(() => { window.dispatchEvent(new CustomEvent('video-seek-start')); });
+    if (reason === 'reverse') await advance(1);
+    if (reason === 'mode') {
+      for (const mode of ['edit','code'] as const)
+        act(() => transport.send({type:'document-mode', documentId, mode}));
+    }
+    if (reason === 'revision')
+      act(() => transport.send({type:'layout-updated',layout:structuredClone(layout)}));
+    if (reason === 'close' || reason === 'restart') await fire('begin',2.25,false);
+    if (reason === 'restart') await fire('begin',2.5,true);
+    if (reason === 'target') {
+      await fire('step1',2.2,false);
+      await fire('step1',2.3,true);
+    }
+    await advance(3.1);
+    expect(active()).toHaveLength(reason === 'close' ? 0 : 1);
+    if (reason === 'restart') {
+      await advance(3.5);
+      expect(active()).toHaveLength(2);
+      await fire('begin',3.75,true);
+    }
+    await advance(12);
+    expect(active()).toHaveLength(reason === 'close' ? 0 : 1);
+    expect(write.mock.calls.every(c=>['Start sequence','Lane one'].includes(String(c[0])))).toBe(true);
+  },
+);
+
+it('binds delayed UP to the current interval and never closes a later interval', async () => {
+  vi.useFakeTimers();
+  const { active, advance, fire, write } = mount(readPair('push-clock'), undefined, 'delayed');
+  await fire('A',1,true);
+  await fire('stopMe',2,true);
+  await advance(5);
+  expect(write).not.toHaveBeenCalled();
+  await fire('A',5,false);
+  await fire('A',6,false);
+  await fire('stopMe',7,true);
+  await fire('stopMe',8,false);
+  await advance(10);
+  expect(active()).toHaveLength(2);
+  expect(write.mock.calls.map(c=>c.slice(0,3))).toEqual([['Signal',1,5],['Timed interval',2,7]]);
+});
+
+it('never executes a pending step after Capture stops', async () => {
+  vi.useFakeTimers();
+  const { capture, advance, fire, active, session, write } = mount(readPair('push-clock'),undefined,'capture');
+  await capture();
+  await fire('begin',2,false);
+  await advance(2.5);
+  session.phase = 'stopping';
+  await advance(7);
+  expect(active()).toEqual([]);
+  expect(write.mock.calls.map(c=>c.slice(0,3))).toEqual([['Start sequence',42,42.5]]);
+});
+
+it.each([1, 7])('leaves the target open when UP from %s would save a reverse or empty interval', async (at) => {
+  vi.useFakeTimers();
+  const { active, fire, advance, write } = mount(readPair('push-clock'), undefined, 'recorded');
+  await fire('stopMe', 10, false);
+  await fire('A', at, true);
+  await advance(at + 3.25);
+  expect(active()).toHaveLength(2);
+  expect(write).not.toHaveBeenCalled();
+  await fire('stopMe', 11, false);
+  expect(write.mock.calls[0].slice(0,3)).toEqual(['Timed interval',10,11]);
+});
+
+it.each(['recorded', 'capture'])('isolates unconfirmed native seeks from the %s clock', async mode => {
+  vi.useFakeTimers();
+  const owner = { seekRevision: 1, hasConfirmedSeek: false };
+  vi.mocked(vi.spyOn(playback, 'getNativePlayback'), { partial: true }).mockReturnValue(owner);
+  const { active, fire, advance, capture, write } = mount(readPair('push-clock'), undefined, mode);
+  await capture();
+  await fire('begin', 2, true);
+  expect(active()).toHaveLength(mode === 'capture' ? 1 : 0);
+  owner.hasConfirmedSeek = true;
+  await advance(20);
+  expect(active()).toHaveLength(mode === 'capture' ? 4 : 0);
+  if (mode === 'recorded') {
+    await fire('begin', 20, false);
+    owner.seekRevision++;
+    await advance(24);
+    expect(active()).toHaveLength(1);
+  }
+  expect(write).not.toHaveBeenCalled();
 });

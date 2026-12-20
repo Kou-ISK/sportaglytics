@@ -4,6 +4,8 @@ import type { SCLabel } from '../../../../types/timeline/sportscode';
 export interface EnhancedCodePanelProps {
   /** Common package time, never a source file's currentTime; null when unavailable. */
   codingTime: number | null;
+  /** A scrub or reverse gesture breaks continuous playback for queued PUSH commands. */
+  codingDiscontinuity?: boolean;
   captureSource?: import("../../../../types/liveCapture").CaptureSnapshot;
   /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;

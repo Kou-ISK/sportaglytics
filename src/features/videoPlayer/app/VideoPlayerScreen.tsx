@@ -609,6 +609,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
         captureSource={liveCapture.captureSource}
+        codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
         codingTime={
           isFileSelected && timelineEditable && !angleSync.snapshot
             ? currentTime

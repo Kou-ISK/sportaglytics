@@ -714,7 +714,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group"):
+    if variant in ("push-pair", "push-group", "push-clock"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -745,6 +745,18 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {6: "Place", 8: "Side"}
             leads = {0: .25, 2: .5}
+        if variant == "push-clock":
+            # Receivers precede triggers. The last step is immediate.
+            controls = (
+                ("last", "Trail", "i", 34, 'IF (BUTTON #"step2" STATE = 1, PUSH BUTTON DOWN)'),
+                ("step2", "Lane two", "l", 37, "$on = button #'step1' state\nIF ($on = 1, PUSH BUTTON DOWN WITH DELAY 1)"),
+                ("step1", "Lane one", "k", 40, 'if (button #"begin" state = 1, PUSH BUTTON DOWN WITH DELAY 1)'),
+                ("begin", "Start sequence", "u", 32, None),
+                ("stopMe", "Timed interval", "o", 31, 'if (button #"A" state = 1, PUSH BUTTON UP WITH DELAY 3)'),
+                ("A", "Signal", "g", 5, None),
+            )
+            groups = {}
+            leads = {2: .25}
         for i, (identifier, title, key, position, script) in enumerate(controls):
             item = {
                 "m_codeButtonType": int(i in groups), "m_primaryName": add(title),
@@ -806,6 +818,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+(FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
 
