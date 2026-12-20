@@ -63,7 +63,13 @@ export function useRuntimeCodeWindowDocument(
           ? await chooseRuntimeCodeWindowFile(active)
           : await loadRuntimeCodeWindowFile(path, active);
       if (!file || request !== latestRequest.current) return;
-      if (file.filePath !== activeFile.current) {
+      // Explicit Open on a saved STCW report returns to Report, even
+      // from its Code tab. Never replace a live interval or native draft.
+      const explicitReport =
+        file.layout.report &&
+        (path === undefined ? !file.nativeSource : /\.stcw$/i.test(path)) &&
+        !Object.keys(recordings.current).length;
+      if (file.filePath !== activeFile.current || explicitReport) {
         if (!canReplace()) return;
         setCanvasGeneration((previous) => previous + 1);
         setSessionLayout(file.layout);
@@ -71,7 +77,7 @@ export function useRuntimeCodeWindowDocument(
       }
       await openCodingPanelWindow();
     },
-    [canReplace, setSessionFilePath],
+    [canReplace, recordings, setSessionFilePath],
   );
 
   useEffect(() => {

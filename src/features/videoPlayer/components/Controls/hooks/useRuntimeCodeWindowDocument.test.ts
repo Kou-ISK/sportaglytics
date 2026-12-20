@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import scrum from '../../../../../shared/codeWindowReport/templates/scrum.stcw?raw';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
@@ -128,4 +129,19 @@ it('does not replace the latest selection when a slower read completes', async (
   await act(async () => finish());
   expect(result.current.sessionFilePath).toBe('/fast.stcw');
   expect(result.current.canvasGeneration).toBe(2);
+});
+
+it('explicitly reopens a saved report in Report unless a code is still being recorded', async () => {
+  const { first, loadFile, result, recordings, choose, deliver } = setup();
+  await act(async () => {});
+  loadFile.mockResolvedValue({ filePath: first, codeWindow: JSON.parse(scrum) });
+  await choose();
+  expect(result.current.sessionLayout?.report?.cards).toHaveLength(1);
+  const generation = result.current.canvasGeneration;
+  recordings.current = { active: {} };
+  await deliver(first);
+  expect(result.current.canvasGeneration).toBe(generation);
+  recordings.current = {};
+  await choose();
+  expect(result.current.canvasGeneration).toBe(generation + 1);
 });

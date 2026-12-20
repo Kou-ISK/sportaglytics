@@ -16,6 +16,7 @@ type CodeWindowFilePayload = {
 export interface RuntimeCodeWindowFile {
   layout: CodeWindowLayout;
   filePath: string;
+  nativeSource?: boolean;
 }
 
 const getCodeWindowApi = () => globalThis.window.electronAPI?.codeWindow;
@@ -156,7 +157,7 @@ export const loadRuntimeCodeWindowFile = async (
 };
 
 export const chooseRuntimeCodeWindowFile =
-  async (activeWorkingPath?: string): Promise<(RuntimeCodeWindowFile & { nativeSource?: boolean }) | null> => {
+  async (activeWorkingPath?: string): Promise<RuntimeCodeWindowFile | null> => {
     const api = getCodeWindowApi();
     if (!api?.loadFile) {
       return null;
