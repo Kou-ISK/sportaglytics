@@ -14,7 +14,7 @@
 | Label で行を選択 → Tab → 修正 → 再開 | [選択場面の付与・削除](https://support.hudl.com/s/article/label-mode-sportscode?language=en_US) | あり。M・W導入後 `e2e-label-mode-removal.mjs`。複数行移動、付与、再開。Shift+Option クリック削除は M | 物理配列差と純正アプリ同時比較は未確認。Code の直前対象とは別 |
 | 手動終了・リード・固定長・再押下・全確定と取消 | [リード](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)、[ラグ](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode)、[キー表](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | あり。M・W導入後の `PASS guarded timers` と `PASS Code Window cancel + close`。有効な正のラグと延長を分離 | 純正の有効ラグ0秒、既定時間の継承、旧警告の同一IDでの実測は未確認 |
 | 同じファイルで収録中の過去位置・実時間・終了後に記録 | [追いかけ Code](https://support.hudl.com/s/article/code-mode-while-capturing-sportscode) と [Capture](https://support.hudl.com/s/article/capture-mode-sportscode?topic=Coding_Modes) | あり。M `e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock`。10秒の再生位置、収録時計、再開後16秒を区別 | 現行純正のキャプチャ機器の時計・遅延補正は未実測。ファイル名には依存しない |
-| 連動起動・停止・排他・Toggle・STATE | [タイマーの起動・停止](https://support.hudl.com/s/article/run-timer-count-instances) の意味と、保存型の復号は別 | ローカル明示リンクの入口試験あり。分類済みの合成辺は `classifiedRecordingEdges.test.tsx`。未分類の純正辺を開いて実行する合格試験はなし | 純正の5割当と、それに依存する4つの状態参照は保留。型・方向・連鎖順が不明 |
+| 連動起動・停止・排他・Toggle・STATE | [タイマーの起動・停止](https://support.hudl.com/s/article/run-timer-count-instances) の意味と、保存型の復号は別 | ローカル明示リンクの入口試験あり。[合成の排他グループとラベル制限](#排他グループとラベルの記録先)は `classifiedRecordingEdges.test.tsx`。未分類の純正辺を開いて実行する合格試験はなし | 純正の5割当と、それに依存する4つの状態参照は保留。型・方向・連鎖順が不明 |
 | Timeline・Code Window の Space、テキスト入力と復帰 | [ボタンの割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)。OS競合時の優先順はアプリの保護規則 | あり。M・W の `PASS diagnostic keyboard and pointer Space ownership`、`PASS Timeline composition`。物理入力の試験なし | 純正19原本は割当フィールドの観測。本人の編集文書の模擬入力結果を物理キー合格にしない |
 | 記録中に浮動画面を閉じて再開 | Sportaglytics 内の文書・フォーカス保持。Hudl の終了時の挙動は未確認 | `e2e-resume-code-window.mjs` を録画済み・追いかけ・Capture の合成入力で実行。キー開始、入力欄、反映済みメモ、再表示、ラベル、クリック終了、開始前秒数、保存区間を照合。アプリ再起動後は確定分を検査 | 実 Finder の明示選択、物理入力、本人文書は別判定。録画停止後の別セッションの追記も別操作 |
 | Report → 元の場面へ移動 → 修正 → 再生・Playlist | [集計条件](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [長さ](https://support.hudl.com/s/article/length-sportscode?language=en_US&topic=Glossary) | あり。M・W導入後 `PASS bound LENGTH`、`PASS filtered Report`。表示、対象 ID、区間、原本不変。GROUP の追加分は下記 | 純正の全スクリプト命令、出力と現行版の実測は未確認 |
@@ -532,3 +532,15 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 `resolveRecordingLayout` の分類は内部の引数で、保存データから指定できない。製品では実証済みの分類器がないため渡さない。アーカイブの同じ数値で異なる3種類の操作を試す。JSON への自己申告、再読込前の分類、役割・ID・方向の不一致、接続の重複や連鎖、同名コード、スクリプト付きの端点は対象外。操作元の押下・解除状態そのものや再押下時にいつ通知が発生するかは未確認。既存の自作 .stcw の起動による複製と、未確認の純正リンクの停止を維持する。合成の時計・キー・通信と保存要求までの試験であり、物理入力や純正アプリでの動作比較には数えない。
 
 保存型を識別する最小対照は、同一作成版・保存版で作った、スクリプトなしの無接続 C1/C2/T1/T2 と、同じ配置・属性・キーで1辺だけ増やした C1→C2 起動、C1→C2 停止、C1↔C2 排他、T1→C2 起動、T2→C2 停止の計6文書。各有向接続について逆向き操作が発火しないことも区間で照合する。Toggle と他の Action を区別するには、無接続で T1 の動作種別だけ変えた対照を加える。世代をまたぐ場合は保存版ごとに独立に照合する。比較方法は [純正リンクの対照手順](sportscode-timer-controls.md) を参照。既存の編集済み文書の形状や矢印だけでこの対照を代用しない。
+
+### 排他グループとラベルの記録先
+
+参照した操作は Hudl の [ポゼッション切替](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting)、[3コードの排他](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting)、[排他リンク](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode)、[通常のラベル](https://support.hudl.com/s/article/button-types-sportscode)。ボタン記号は比較用で、名前やキーから機能を決めない。
+
+| 比較操作 | Sportaglytics の判定と期待結果 | 証拠の範囲 |
+| --- | --- | --- |
+| 3コード間の各ペアを排他にして A→C→A→B→C→B→A | 切替のたびに前の1区間だけを閉じ、同じ時刻から次の1区間を開始。最後は同じボタンで終了。辺が1つでも欠けた鎖、重複、混在、未分類ならグループ全体を実行しない | 意味を別途与える合成試験。別に実アプリで既存のローカル明示 ID リンクを使い A→B→A、A→C→A の計6区間を保存 |
+| A と B を記録中に通常と A 限定を操作 → A 終了 → B のみ → B 終了直後 | 通常は両方、限定は A のみ。B のみのとき限定は何もしない。全停止直後、限定は B の末尾へ流さず、通常だけが直近の B の ID を対象にする。限定の入力で区間を増減させない | 合成の分類済み単独辺で比較。A が最後だったときの限定ラベルの扱いは純正未確認のため、限定は開いた対象にだけ許可。選択場面用 Label モードを含まない |
+| B 自身の開始と A の記録中を条件とする書き込み | A→B では両区間に付与。B→A では付与しない。A の後発開始で B の命令を再実行しない | このアプリでの開始時評価を固定した比較。純正の再評価時点や複数命令の発火順は未確認 |
+
+`classifiedRecordingEdges.test.tsx` は合成作業文書の再読込後に分類を試験側だけで与え、録画済み・追いかけ・収録時計で画面のボタン、合成キー、保存要求を比較する。`e2e-multi-clip-coding.mjs` の実アプリ操作はローカル設定に限定する。純正の保存形式、現行世代の数値、実機キーの証明には使わない。

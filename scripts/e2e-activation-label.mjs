@@ -66,26 +66,40 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   const aloneEnd = await act(7, marker, null, false);
   await waiting();
   await press('Shift+D');
-  await until(async () => (await readTimeline()).instances.length === before.length + 4,
-    'four completed intervals with conditional labels');
+  // Reverse the order. The script owner is already on when the
+  // independent code starts. Rendering an active guard is not a write.
+  const early = await act(8, marker, null, true);
+  const late = await act(9, parent, 'i', true);
+  await expect(marker).toHaveAttribute('title', /#pilot 記録中/);
+  const earlyEnd = await act(10, marker, 'Shift+U', false);
+  const lateEnd = await act(11, parent, null, false);
+  await until(async () => (await readTimeline()).instances.length === before.length + 6,
+    'six completed intervals with conditional labels');
   const saved = (await readTimeline()).instances;
   const fresh = saved.filter(item => !before.some(old => old.id === item.id));
   assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
-  assert.equal(new Set(fresh.map(item => item.id)).size, 4);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 6);
   const marks = fresh.filter(c => c.actionName === 'Marker').sort((a, b) => a.startTime - b.startTime);
-  assert.equal(marks.length, 3);
+  const parents = fresh.filter(c => c.actionName === 'Pitch').sort((a, b) => a.startTime - b.startTime);
+  assert.equal(marks.length, 4);
+  assert.equal(parents.length, 2);
   for (const [clip, lead, from, to] of [
     [marks[0], 0, first, firstEnd], [marks[1], 0, second, secondEnd],
     [marks[2], 0, alone, aloneEnd],
-    [fresh.find(c => c.actionName === 'Pitch'), 0.375, opened, end],
+    [parents[0], 0.375, opened, end],
+    [marks[3], 0, early, earlyEnd],
+    [parents[1], 0.375, late, lateEnd],
   ]) {
     assert.ok(clip && clip.startTime < clip.endTime &&
       clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
       clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({ clip, from, to }));
-    assert.deepEqual(clip.labels, clip === marks[2] ? soloLabels : concurrentLabels);
+    if (clip === marks[3]) assert.deepEqual(clip.labels, [concurrentLabels[0]]);
+    else if (clip === parents[1]) assert.deepEqual(clip.labels ?? [], []);
+    else assert.deepEqual(clip.labels, clip === marks[2] ? soloLabels : concurrentLabels);
   }
   await controls.unchanged();
   console.log('PASS tracked ADD LABEL, cancel, key and click', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS grouped + ungrouped AND, dependent label on solo Code, false guards after Stop');
+  console.log('PASS conditional labels: parent first vs script first, no retroactive writes');
   return fresh;
 }

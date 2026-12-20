@@ -188,4 +188,4 @@ IF (BUTTON #"marker7" STATE = 1 AND BUTTON #"pilot" STATE = 1, ADD LABEL $flag W
 - 別の純正ラベルから marker7 の記録状態を読むと、通常の条件付き名称・グループ・不透明度を使えます。ラベルの操作と自動付与は別です。未成立の名称を使って直前の場面を変更しません。
 - 文字列定数と IF は各32個まで。各条件は自分自身の一意な英数字 ID による STATE = 1 を含みます。もう一つの ID は、リンクがなく手動終了する独立した純正 Code に限ります。参照先に許すスクリプトは対応済みの自己強調色のみです。不明な参照先や命令、同じプログラム内の追跡 ID の重複が一つでもあればボタン全体を保留します。
 - [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode) と [連動操作](https://support.hudl.com/s/article/links-code-action-buttons) にある Action Toggle、連鎖・排他、非アクティブボタンは別の判定です。純正の保存世代と数値の対応、複数スクリプトの実行順、公式例全体の再現は未確認です。
-- `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC の取消後、先行1区間と重なる2区間でそれぞれ3ラベルを検査。続く単独区間では Zone / North と、割当キーで手動付与する Check / Seen のみを期待します。収録の4区間は新しいプロセスでも ID・時刻・値を比較します。純正生成物・物理入力とは区別します。
+- `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC の取消後、先行1区間と重なる2区間でそれぞれ3ラベルを検査。続く単独区間では Zone / North と、割当キーで手動付与する Check / Seen のみを期待します。開始順を反転した2区間では、先に開始した marker7 には Zone / North のみ、後から開始した pilot にはラベルなしを期待します。収録の6区間は新しいプロセスでも ID・時刻・値を比較します。純正生成物・物理入力とは区別します。

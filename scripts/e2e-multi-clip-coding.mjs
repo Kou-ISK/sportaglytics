@@ -24,7 +24,7 @@ export const exerciseMultiClipCoding = async (
         id: 'coding-clock',
         name: 'Coding clock',
         canvasWidth: 400,
-        canvasHeight: 280,
+        canvasHeight: 340,
         buttons: [
           {
             id: 'shared',
@@ -87,6 +87,16 @@ export const exerciseMultiClipCoding = async (
             height: 60,
             hotkey: 'B',
           },
+          {
+            id: 'side-c',
+            type: 'action',
+            name: 'Possession C',
+            x: 20,
+            y: 270,
+            width: 140,
+            height: 50,
+            hotkey: 'X',
+          },
         ],
         buttonLinks: [
           {
@@ -99,6 +109,18 @@ export const exerciseMultiClipCoding = async (
             id: 'switch-side',
             fromButtonId: 'side-a',
             toButtonId: 'side-b',
+            type: 'exclusive',
+          },
+          {
+            id: 'switch-side-ac',
+            fromButtonId: 'side-c',
+            toButtonId: 'side-a',
+            type: 'exclusive',
+          },
+          {
+            id: 'switch-side-bc',
+            fromButtonId: 'side-b',
+            toButtonId: 'side-c',
             type: 'exclusive',
           },
           {
@@ -171,8 +193,15 @@ export const exerciseMultiClipCoding = async (
       await seek(start);
       console.log(`Coding interval ${start}-${end}: start`);
       await toggle(keyboard, true);
+      if (start === 1) {
+        // Only the non-target row is open.
+        await panel.locator('[data-code-window-button="shared"]').click();
+        await panel.keyboard.press('j');
+      }
       await seek(end);
       await toggle(keyboard, false);
+      if (start === 1)
+        await panel.locator('[data-code-window-button="restricted"]').click();
       let document;
       for (let attempt = 0; attempt < 100; attempt++) {
         try {
@@ -289,6 +318,7 @@ export const exerciseMultiClipCoding = async (
         .map(({ group, name }) => [group, name])
         .sort();
     };
+    assert.deepEqual(labelsAt('Recorded', 1, 2), [['Phase', 'Open']]);
     assert.deepEqual(labelsAt('Recorded', 9, 10), [['Phase', 'Open']]);
     assert.deepEqual(labelsAt('Secondary', 8, 9), []);
     assert.deepEqual(labelsAt('Secondary', 9.5, 11), [
@@ -302,11 +332,16 @@ export const exerciseMultiClipCoding = async (
     // An explicit local .stcw rule, never an inferred Hudl link type.
     const sideA = panel.locator('[data-code-window-button="side-a"]');
     const sideB = panel.locator('[data-code-window-button="side-b"]');
+    const sideC = panel.locator('[data-code-window-button="side-c"]');
     for (const [time, key, active] of [
       [1.25, null, 'A'],
       [3.5, 'b', 'B'],
       [6.25, 'v', 'A'],
       [8.5, null, 'none'],
+      [8.75, 'v', 'A'],
+      [9.25, 'x', 'C'],
+      [10.25, null, 'A'],
+      [11.25, 'v', 'none'],
     ]) {
       await seek(time);
       await panel.bringToFront();
@@ -315,6 +350,7 @@ export const exerciseMultiClipCoding = async (
       for (const [side, control] of [
         ['A', sideA],
         ['B', sideB],
+        ['C', sideC],
       ])
         await control.locator('svg').waitFor({
           state: active === side ? 'visible' : 'detached',
@@ -326,10 +362,12 @@ export const exerciseMultiClipCoding = async (
       const saved = JSON.parse(await fs.readFile(timelinePath, 'utf8'));
       possession = saved.instances
         .filter((item) =>
-          ['Possession A', 'Possession B'].includes(item.actionName),
+          ['Possession A', 'Possession B', 'Possession C'].includes(
+            item.actionName,
+          ),
         )
         .sort((a, b) => a.startTime - b.startTime);
-      if (possession.length >= 3) break;
+      if (possession.length >= 6) break;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.deepEqual(
@@ -342,11 +380,14 @@ export const exerciseMultiClipCoding = async (
         ['Possession A', 1.25, 3.5],
         ['Possession B', 3.5, 6.25],
         ['Possession A', 6.25, 8.5],
+        ['Possession A', 8.75, 9.25],
+        ['Possession C', 9.25, 10.25],
+        ['Possession A', 10.25, 11.25],
       ],
     );
-    assert.equal(new Set(possession.map((item) => item.id)).size, 3);
+    assert.equal(new Set(possession.map((item) => item.id)).size, 6);
     console.log(
-      'Local exclusive possession: pointer, B, V, pointer saved three contiguous intervals',
+      'Local exclusive possession: A-B-A and A-C-A saved with exact boundaries and no restricted-label spill',
     );
   } finally {
     // Invoke from the owner so the closing panel cannot destroy the reply context.

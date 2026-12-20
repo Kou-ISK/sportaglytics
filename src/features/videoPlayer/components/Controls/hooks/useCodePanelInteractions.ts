@@ -297,47 +297,71 @@ export const useCodePanelInteractions = ({
     [],
   );
 
-  // A single classified edge has its own source and destination sessions.
-  // Read the clock once, before either transition. Never run a second link
-  // through the target or mix in name-based editor settings.
+  // One classification and a single clock sample per operation. A label
+  // restriction can neither start/stop a Code nor fall back to a last row.
   const applyRecordingRoute = useCallback(
-    (id: string, route: RecordingRoute) => {
-      if (activeMode !== 'code' || !canvasScope ||
-          unavailable?.has(id) || unavailable?.has(route.targetId)) return;
-      const from = getActionButtonById(id);
-      const target = getActionButtonById(route.targetId);
-      if (!from || !target || !from.button.nativeOrigin || !target.button.nativeOrigin) return;
+    (button: CodeWindowButton, route: RecordingRoute) => {
+      const id = button.id;
+      if (activeMode !== 'code' || !canvasScope || unavailable?.has(id)) return;
+      const ids = route.source === 'code' && route.effect === 'exclusive'
+        ? route.peers : [route.targetId];
+      const targets = ids.map(getActionButtonById);
+      if (!targets.length || targets.some((target, index) =>
+        !target?.button.nativeOrigin || unavailable?.has(ids[index]))) return;
       const time = getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
+      const active = ids.map(getActiveRecordingKeyById).filter(key => key !== undefined);
+      if (route.source === 'label') {
+        if (button.type !== 'label' || button.nativeOrigin?.role !== 'label' ||
+            !button.name || !button.labelValue) return;
+        if (!active.length) {
+          setWarning('このラベルのリンク先で記録中のコードがありません');
+          return;
+        }
+        const key = active[0];
+        const value = button.labelValue;
+        updateLabelSelections(prev => ({
+          ...prev, [key]: { ...prev[key], [button.name]: value },
+        }));
+        setWarning(null);
+        return;
+      }
+      const from = getActionButtonById(id);
+      if (!from?.button.nativeOrigin) return;
       const sourceKey = getActiveRecordingKeyById(id);
       if (sourceKey !== undefined) {
         if (route.source === 'code') completeRecording(sourceKey, undefined, time);
         return;
       }
-      const targetKey = getActiveRecordingKeyById(route.targetId);
+      const target = targets[0]!;
       if ((route.source === 'code' && activeRecordingsRef.current[from.name]) ||
-          (route.effect === 'activate' && targetKey === undefined &&
+          (route.effect === 'activate' && !active.length &&
             activeRecordingsRef.current[target.name])) {
         setWarning('この名前のコードはすでに記録中です');
         return;
       }
-      const start = ({ name, button }: typeof target) => handleActionClick(
+      const start = ({ name, button }: typeof from) => handleActionClick(
         '', { action: name, types: [], results: [] }, name, button.color,
         button.id, button.leadTimeSeconds, button.lagTimeSeconds,
         undefined, undefined, { time, isolated: true },
       );
-      if (route.effect !== 'activate' && targetKey !== undefined)
-        completeRecording(targetKey, undefined, time);
+      if (route.effect !== 'activate')
+        for (const key of active) completeRecording(key, undefined, time);
       if (route.source === 'code') start(from);
-      if (route.effect === 'activate' && targetKey === undefined) start(target);
+      if (route.effect === 'activate' && !active.length) start(target);
     },
     [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
-      handleActionClick],
+      handleActionClick, updateLabelSelections],
   );
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationRules?: ActivationRules) => {
+      const route = recordingRoutes?.get(button.id);
+      if (route) {
+        if (operation !== 'remove') applyRecordingRoute(button, route);
+        return;
+      }
       if (operation === 'remove') {
         if (
           activeMode === 'label' &&
@@ -350,11 +374,6 @@ export const useCodePanelInteractions = ({
             operation,
           );
         }
-        return;
-      }
-      const route = recordingRoutes?.get(button.id);
-      if (route) {
-        applyRecordingRoute(button.id, route);
         return;
       }
       if (button.type === 'action') {
