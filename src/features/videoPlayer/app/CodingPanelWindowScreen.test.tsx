@@ -89,4 +89,8 @@ it('keeps one link diagnostic and discards the pending batch when another docume
       String(message).includes('same key'),
     ),
   ).toHaveLength(0);
+  act(() => bridge.sync({ ...payload, codeWindowDocumentId: 'three', codeWindowResumeMode: 'code' }));
+  expect(screen.getByRole('button', { name: 'コード' }).getAttribute('aria-pressed')).toBe('true');
+  act(() => bridge.sync({ ...payload, codeWindowDocumentId: 'four' }));
+  expect(screen.getByRole('button', { name: '編集' }).getAttribute('aria-pressed')).toBe('true');
 });

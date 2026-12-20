@@ -56,6 +56,8 @@ const focusOrCreate = (mainWindow?: BrowserWindow | null): BrowserWindow | null 
   if (!session) return null;
   const state = getState(session);
   if (state.codingPanelWindow && !state.codingPanelWindow.isDestroyed()) {
+    if (state.codingPanelWindow.isMinimized()) state.codingPanelWindow.restore();
+    if (!state.codingPanelWindow.isVisible()) state.codingPanelWindow.show();
     state.codingPanelWindow.focus();
     return state.codingPanelWindow;
   }

@@ -1,3 +1,4 @@
+import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming } from './e2e-native-conditional-timing.mjs';
 import assert from 'node:assert/strict';
@@ -41,6 +42,7 @@ export async function verifyCaptureNativeWindow({
       const saved = (await readTimeline()).instances;
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
       if (stateText) {
+        assert.deepEqual(saved.find(c => c.id === previous.resumed.id), previous.resumed);
         assert.equal(previous.batch.length, 3);
         for (const item of previous.batch)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -132,11 +134,11 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    const controls = await openArchivedFields({
+    let controls = await openArchivedFields({
       desktop, root, openFile, name: stateText ? 'state-text' : 'linked-reactive',
     });
-    const { page, button } = controls;
-    const toggle = clockButton(page);
+    let { page, button } = controls;
+    let toggle = clockButton(page);
     const status = page.getByRole('status', { name: '記録の基準時刻' });
     try {
       await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -160,6 +162,18 @@ export async function verifyCaptureNativeWindow({
     const position = () => timeline.evaluate(() => globalThis.nativeClock.currentTime);
     if (stateText) await checkStateOpacity(controls, until, false);
     const frozen = await position();
+    let resumed;
+    if (stateText) {
+      const result = await resumeCodeWindow({
+        desktop, timeline, controls, readTimeline, until, capture,
+        reopen: openFile => openArchivedFields({ desktop, root, openFile, name: 'state-text' }),
+      });
+      controls = result.controls;
+      resumed = result.clip;
+      ({ page, button } = controls);
+      toggle = clockButton(page);
+      assert.equal(await position(), frozen);
+    }
     const batch = stateText
       ? await verifyActiveCodeActions({ controls, desktop, until, readTimeline, capture })
       : undefined;
@@ -202,7 +216,7 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed, batch };
+    return { review: clip, realtime, stateCode, timed, batch, resumed };
   }
   return clip;
 }

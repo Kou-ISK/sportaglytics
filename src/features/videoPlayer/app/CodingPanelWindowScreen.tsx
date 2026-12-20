@@ -75,7 +75,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       setDraftLayout(payload.customLayout);
     }
     if (documentChanged) {
-      const mode = payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode;
+      const mode = payload.codeWindowResumeMode ??
+        (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
       setWindowMode(mode);
       if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
     } else if (windowMode !== 'edit' && windowMode !== 'report' && syncedPayloadModeRef.current !== payload.activeMode) {

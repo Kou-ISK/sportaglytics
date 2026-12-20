@@ -30,6 +30,8 @@ Timeline reviewを変更する場合は`Workspace/Timeline/Review` storiesと`no
 
 ライブキャプチャの開発ではネットワーク有効の同梱FFmpegが必要です。`pnpm run media:build`後に`pnpm run e2e:prepare`、`node scripts/e2e-live-capture.mjs`で模擬カメラと合成IP映像を検証します。実カメラを自動テストで起動しません。[入力・保存契約](live-coding.md)。
 
+Code Window 再開は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases` で確認する。合成文書の直接起動、メニュー、起動中の open-file 配送を区別し、再表示後にモードを手で選び直さず記録を完了する。OS 上の Finder の関連付け、物理キー、日本語変換は別の実機試験とする。
+
 ライブ回帰では録画ウィンドウの非表示中・Code Windowのフォーカス中にコードを開始/終了し、タグ保存と映像要素の継続を確認します。連続再生用の録画は`playbackFormat: fragmented-mp4`付きで、既存MP4との互換性は通常再生・書き出し・再オープンでも検証します。
 
 パッケージ時計の進行を、遅れてcommitされた描画時刻で巻き戻さないでください。再生中の明示的な移動は既存の`video-seek-start`イベントの時刻を使い、一時停止中は表示時刻を反映します。遅延renderと明示seekの回帰は`usePackagePlaybackClock.test.tsx`にあります。停止中のシークが一度到達した後、ソースの読み込み復元で0秒へ戻る場合は同じ目標へ再補正します。未到達のクランプ要求を繰り返さない検査と、到達後のリセットを復元する検査を`useMediaTimeSync.test.tsx`で維持してください。

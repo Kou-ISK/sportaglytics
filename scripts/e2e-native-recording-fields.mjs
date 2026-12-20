@@ -1,3 +1,4 @@
+import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming, verifyDiagnosticFocus } from './e2e-native-conditional-timing.mjs';
@@ -371,7 +372,7 @@ export async function verifyReactiveInterval({
   const fixture = state ? 'state-text' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
-  const reactive = await openArchivedFields({
+  let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,
   });
   const assertClosed = async () => {
@@ -400,6 +401,11 @@ export async function verifyReactiveInterval({
   };
   if (state) {
     await assertClosed();
+    const resumed = await resumeCodeWindow({
+      desktop, timeline, controls: reactive, readTimeline, until, seek, isPaused, at,
+      reopen: openFile => openArchivedFields({ desktop, root, openFile, name: fixture, reopenCopy }),
+    });
+    reactive = resumed.controls;
     await verifyActiveCodeActions({ controls: reactive, desktop, until, readTimeline, seek, at });
     await verifyConditionalTiming({ controls: reactive, desktop, until, readTimeline, seek, isPaused, at });
     await verifyStateCode({ controls: reactive, desktop, until, readTimeline, seek, at });

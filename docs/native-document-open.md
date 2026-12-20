@@ -9,6 +9,8 @@
 | .SCPlaylist | 参照型／映像同梱型および Sorter / Organizer の構造に依存する。純正参照型・独立型コンテナの読込は未対応。 | 純正への書き戻しは未確認。 |
 | Sportscode XML | 既存のインポートとエクスポート。 | 明示的に指定した出力先。 |
 
+試合を開いたまま浮動コードウィンドウだけを閉じた場合、同じ .stcw または同じ場所・内容の .CWcode2SC を再度開くと、その試合の作業中の文書に戻る。選択モード、記録中のコード、反映したメモ、同じ録画セッションの Capture 選択を維持する。同じ .stcw パスを開き直しても外部編集を再読込しない。別文書へ移るときは先にコードを確定または取り消す。アプリ終了前には必要な記録を確定して文書を保存する。再起動時に未確定の操作は復元されない。
+
 コードウィンドウの作業保存は元のファイルの場所と内容に対応する。改名・移動した .CWcode2SC や別の Mac で開く .CWcode2SC は新しい作業になる。以前の編集を引き継ぐ場合は、移動前に作業文書を .stcw として別名保存し、それを開く。内容が変更された原本は別の版として開き、以前の作業文書を保持する。ユーザーデータを削除する前や別の端末へ移るときは、必要な作業文書を別名保存する。通常の保存で純正ファイルに書き戻す機能は提供していない。
 
 Hudl の公式資料では複数の Timeline と、映像への参照を持つ Playlist・映像同梱の Playlist が区別されている。[Hudl Sportscode リリースノート](https://www.hudl.com/releases/sportscode)・[Reference と Standalone の違い](https://support.hudl.com/s/article/Convert-a-Reference-Playlist-as-a-Standalone?language=en_US)
