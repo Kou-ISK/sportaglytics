@@ -175,21 +175,47 @@ const colorOperand = (source: string): { fill: ColorOperand; rest: string } | un
   return { fill: { literal: 'rgb(' + rgb.join(', ') + ')' }, rest: source.slice(match[0].length) };
 };
 
+// Expressions are already reduced to immutable STATE reads. Require the
+// exact same guard for every write, including the negative conditions.
+const sameGuard = (a: Condition, b: Condition) =>
+  a.branch === undefined && b.branch === undefined &&
+  a.operator === b.operator && a.terms.length === b.terms.length &&
+  a.terms.every(({ by, key, recording }, i) =>
+    by === b.terms[i].by && key === b.terms[i].key && recording === b.terms[i].recording);
+
+// Paired label writes may exclude other Codes, but must name exactly one
+// active source. Code activation itself retains the one-ID latch contract.
+function pairedSource(when: Condition, forCode: boolean) {
+  if (when.branch !== undefined || when.operator === 'or' ||
+      (forCode && when.terms.length !== 1)) return;
+  const seen = new Set<string>();
+  let source: string | undefined;
+  for (const { by, key, recording } of when.terms) {
+    if (by !== 'id' || !/^[A-Za-z0-9]+$/.test(key) || seen.has(key)) return;
+    seen.add(key);
+    if (recording) {
+      if (source !== undefined) return;
+      source = key;
+    }
+  }
+  return source;
+}
+
 // One guarded block per Code. Each block writes the same set of fields,
 // with no implicit fallthrough between different recording conditions.
 const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<readonly Statement[]> => {
   const variables = new Map<string, string>();
   const codes = new Set<string>();
-  let groupFor: string | undefined;
+  let groupFor: Condition | undefined;
   let grouped: boolean | undefined;
   let palette: boolean | undefined;
   for (const s of program) {
     const [first, middle, last] = s.value;
-    // A Code title can concatenate one saved name with a prefix, suffix,
+    // A title can concatenate one saved name with a prefix, suffix,
     // or both. Do not admit a second reference or a computed operand.
     const ref = s.value.length === 3 && first.kind === 'literal' && last.kind === 'literal'
       ? middle
-      : forCode && s.value.length === 2
+      : s.value.length === 2
         ? first.kind === 'literal' ? middle : middle.kind === 'literal' ? first : undefined
         : undefined;
     if (s.kind === 'assign' && !s.when && !codes.size && !groupFor &&
@@ -198,23 +224,21 @@ const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<rea
       variables.set(s.name, ref.id);
       continue;
     }
-    const code = s.when?.terms[0];
-    if (code?.by !== 'id' || !code.recording || !/^[A-Za-z0-9]+$/.test(code.key) ||
-        s.when?.terms.length !== 1 || s.when.branch !== undefined ||
-        s.value.length !== 1 || codes.has(code.key))
-      return failure(s.line, 'unsupported');
+    if (!s.when || s.value.length !== 1) return failure(s.line, 'unsupported');
+    const source = pairedSource(s.when, forCode);
+    if (!source || codes.has(source)) return failure(s.line, 'unsupported');
     // RENAME GROUP is a separate write to the same native label. Never
     // combine a group from one Code with a name or fill from another.
     if (s.kind === 'renameGroup') {
       if (groupFor || first.kind !== 'literal' || !first.value.trim())
         return failure(s.line, 'unsupported');
-      groupFor = code.key;
+      groupFor = s.when;
       continue;
     }
     if (s.kind !== 'rename' || !s.pairedColor ||
-        (groupFor !== undefined && groupFor !== code.key) ||
+        (groupFor && !sameGuard(groupFor, s.when)) ||
         first.kind !== 'variable' || !variables.has(first.name) ||
-        (!forCode && variables.get(first.name) !== code.key))
+        (!forCode && variables.get(first.name) !== source))
       return failure(s.line, 'unsupported');
     grouped ??= groupFor !== undefined;
     palette ??= 'id' in s.pairedColor.fill;
@@ -222,7 +246,7 @@ const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<rea
       return failure(s.line, 'unsupported');
     groupFor = undefined;
     variables.delete(first.name);
-    codes.add(code.key);
+    codes.add(source);
   }
   if (groupFor || variables.size) return failure(1, 'unsupported');
   return { ok: true, value: program };
@@ -292,7 +316,7 @@ export const compileCodeWindowTextProgram = (
       if (opacity || color) {
         if (when) {
           const ids = new Set(when.terms.map(term => term.by + ':' + term.key));
-          if (when.operator === 'and' || ids.size !== when.terms.length)
+          if (ids.size !== when.terms.length)
             return failure(line, 'unsupported');
         }
         if (color) {
@@ -313,13 +337,12 @@ export const compileCodeWindowTextProgram = (
         continue;
       }
     }
-    if (allowState === 'native' && when && !when.operator) {
+    if (allowState === 'native' && when) {
       const previous = statements[statements.length - 1];
       const color = colorOperand(body);
       if (color && !color.rest &&
           previous?.kind === 'rename' && !previous.pairedColor &&
-          previous.when?.terms[0]?.by === 'id' && when.terms[0].by === 'id' &&
-          previous.when.terms[0].key === when.terms[0].key && when.terms[0].recording) {
+          previous.when && sameGuard(previous.when, when)) {
         previous.pairedColor = { fill: color.fill, line };
         continue;
       }

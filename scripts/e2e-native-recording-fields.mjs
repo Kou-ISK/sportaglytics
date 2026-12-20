@@ -195,7 +195,7 @@ export async function checkStateOpacity({ button }, until, active) {
   for (const key of ['u', 'y']) {
     await until(() => button(key).evaluate((node, active) =>
       getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)') &&
-      node.querySelector('[data-code-window-title]')?.textContent === (active ? 'Via Away input Lineout.' : ''),
+      node.querySelector('[data-code-window-title]')?.textContent === (active ? 'Via Away input Lineout' : ''),
     active), 'conditional group and value with percentage color ' + key);
   }
   const label = button('g');
@@ -213,6 +213,7 @@ async function useStateReference(controls, desktop, until, expected, pointer) {
   const label = button('Z');
   await until(() => label.evaluate((node, title) =>
     node.querySelector('[data-code-window-title]')?.textContent === title &&
+    getComputedStyle(node).opacity === (title === 'Carry' ? '1' : '0.65') &&
     getComputedStyle(node).backgroundColor ===
       (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'), expected),
   'saved-name and ID state, title and color ' + expected);
@@ -357,6 +358,7 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
     assert.deepEqual(clip.labels ?? [], name === row ? [] : [{ group: 'Entry', name: 'Carry' }]);
   }
   await controls.unchanged();
+  console.log('PASS native complementary STATE labels, color and opacity', capture ? 'Capture' : 'playhead');
   console.log('PASS native self highlight + label + memo', capture ? 'Capture' : 'playhead');
   console.log('PASS manual STATE Code', capture ? 'Capture' : 'playhead', fresh.map(c => [c.startTime, c.endTime]));
   return fresh;
@@ -506,8 +508,8 @@ export async function verifyReactiveInterval({
     { group: 'Result', name: 'From Away input Lineout!' },
     { group: 'Pointer', name: 'From Away input Lineout!' },
     { group: 'Stage', name: 'Jump' },
-    { group: 'Area', name: 'Via Away input Lineout.' },
-    { group: 'Side', name: 'Via Away input Lineout.' },
+    { group: 'Area', name: 'Via Away input Lineout' },
+    { group: 'Side', name: 'Via Away input Lineout' },
     { group: 'Set Piece', name: 'SHOT' },
     { group: '', name: 'Loose' },
   ] : [

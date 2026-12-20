@@ -634,14 +634,14 @@ it('keeps the archived group out of conditionally recolored labels before and af
     };
     expect(project([])).toMatchObject({ bound: [], waiting: true });
     expect(project([id('interval')])).toMatchObject({
-      bound: [{ type: 'label', name: 'Area', labelValue: 'Via Away input Lineout.' }],
+      bound: [{ type: 'label', name: 'Area', labelValue: 'Via Away input Lineout' }],
       script: { status: 'resolved', effects: { color: 'rgb(255, 102, 0)' } },
     });
     expect(project([id('interval'), id('visitor')])).toMatchObject({
-      bound: [], waiting: false, script: { status: 'blocked' },
+      bound: [], waiting: true, script: { status: 'resolved', effects: { rename: '' } },
     });
     expect(project([id('visitor')])).toMatchObject({
-      bound: [{ type: 'label', name: 'Area 2', labelValue: 'Via Away input.' }],
+      bound: [{ type: 'label', name: 'Area 2', labelValue: 'Away input via' }],
       script: { status: 'resolved', effects: { color: 'rgb(0, 51, 255)' } },
     });
     expect(project([])).toMatchObject({ bound: [], waiting: true });
@@ -659,7 +659,7 @@ it('rejects a broken dormant group branch without losing its neighboring label',
   expect(state.unavailable.has(label.id)).toBe(true);
   expect(state.unavailable.has(find('y').id)).toBe(false);
   expect(state.layout!.buttons.find(b => b.id === find('y').id)).toMatchObject({
-    type: 'label', name: 'Side', labelValue: 'Via Away input Lineout.',
+    type: 'label', name: 'Side', labelValue: 'Via Away input Lineout',
   });
 });
 
