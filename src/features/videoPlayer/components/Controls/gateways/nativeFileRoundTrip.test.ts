@@ -146,3 +146,51 @@ it("never invents a native geometry or nonblank name for an unplaceable rectangl
     makeNativeDraft(Buffer.from(negative, "base64"), "Synthetic"),
   ).toThrow("負の寸法");
 });
+
+it('keeps archive records advisory through disk, IPC and settings without changing legacy v4 support', async () => {
+  const { resolveRecordingLayout } = await import('../domain/nativeRecordingEdges');
+  const { layout } = makeNativeDraft(Buffer.from(readFileSync(resolve(
+    'electron/src/sportscodeWindow/archive-profile.synthetic.b64'),'utf8'),'base64'),'X');
+  const profile = layout.nativeDraft!.archiveProfile!;
+  const claims = structuredClone(profile);
+  claims.shapes.find(s=>s.role==='edge')!.classes=['ActivationLink'];
+  for (const value of [undefined, profile, claims]) {
+    layout.nativeDraft!.archiveProfile=value;
+    const saved = wire(createCodeWindowFilePayload(layout));
+    expect(isCodeWindowFilePayload(saved)).toBe(true);
+    expect(saved.layout.nativeDraft.archiveProfile).toEqual(value);
+    expect(isCodingPanelWindowCommand({type:'save-layout',layout:saved.layout,saveAs:true})).toBe(true);
+    const view=resolveRecordingLayout(saved.layout);
+    expect(view.recordingRoutes).toBeUndefined();
+    expect(view.unavailable.size).toBe(12);
+  }
+  const forged=wire(createCodeWindowFilePayload(layout));
+  forged.layout.nativeDraft.archiveProfile.execution='activate';
+  expect(isCodeWindowFilePayload(forged)).toBe(false);
+  expect(isCodingPanelWindowCommand({type:'save-layout',layout:forged.layout,saveAs:true})).toBe(false);
+});
+
+it('keeps raw and legacy omissions on reopen, including script-only windows with zero edges', async () => {
+  const { resolveRecordingLayout } = await import('../domain/nativeRecordingEdges');
+  const { reconcileNativeDraft } = await import('../../../../../../electron/src/sportscodeWindow/reconcileNativeDraft');
+  const { layout } = makeNativeDraft(Buffer.from(readFileSync(resolve(
+    'electron/src/sportscodeWindow/push-pair.synthetic.b64'),'utf8'),'base64'),'X');
+  expect(resolveRecordingLayout(layout).recordingRoutes?.size).toBe(3);
+  expect(layout.nativeDraft!.links).toEqual([]);
+  for (const key of ['omittedWindowFields','omittedButtonFields','omittedLinkFields','omittedScriptFields'] as const) {
+    const raw = structuredClone(layout);
+    const saved = createCodeWindowFilePayload(structuredClone(layout));
+    delete saved.layout.nativeDraft!.archiveProfile;
+    saved.layout.buttons[0].name='Work in progress';
+    raw.nativeDraft![key]=['unread'];
+    const before = JSON.stringify(saved);
+    const reopened = reconcileNativeDraft(raw,saved);
+    if(!isCodeWindowFilePayload(reopened)) throw Error('cannot reopen');
+    expect(reopened.layout.buttons[0].name).toBe('Work in progress');
+    expect(reopened.layout.nativeDraft![key]).toEqual(['unread']);
+    expect(resolveRecordingLayout(reopened.layout).recordingRoutes).toBeUndefined();
+    expect(JSON.stringify(saved)).toBe(before);
+    saved.layout.nativeDraft![key]=['old-only','unread'];
+    expect(reconcileNativeDraft(raw,saved)).toMatchObject({layout:{nativeDraft:{[key]:['unread','old-only']}}});
+  }
+});

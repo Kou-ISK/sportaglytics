@@ -1,0 +1,122 @@
+import type { CodeWindowLayout } from '../../../src/types/settings/coreTypes';
+
+export class NativeLinkConflict extends Error {}
+const object = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// Either reader can know about a field the other one could not handle.
+// Never remove a block merely because a more recent reader did not emit it.
+function omissions(source: string[], saved: unknown) {
+  if (
+    !Array.isArray(saved) ||
+    saved.length > 120000 ||
+    !saved.every((value: unknown) => typeof value === 'string')
+  )
+    throw new NativeLinkConflict();
+  const merged = [...new Set([...source, ...saved])];
+  if (merged.length > 120000) throw new NativeLinkConflict();
+  return merged;
+}
+
+// Called ONLY on direct open after reading the original in the worker.
+// A working document can edit titles, keys, scripts, geometry, local controls,
+// even delete buttons. Its raw edge list is immutable. Dropping a blocked
+// edge on cold reopen could otherwise make an unrelated key start recording.
+export function reconcileNativeDraft(
+  source: CodeWindowLayout,
+  saved: unknown,
+): unknown {
+  const draft = source.nativeDraft;
+  if (!draft?.archiveProfile) return saved;
+  if (
+    !object(saved) ||
+    !object(saved.layout) ||
+    !object(saved.layout.nativeDraft)
+  )
+    throw new NativeLinkConflict();
+  const layout = saved.layout;
+  const stored = saved.layout.nativeDraft;
+  const links = stored.links;
+  if (
+    !Array.isArray(links) ||
+    links.length !== draft.links.length ||
+    draft.links.some(({ ref, from, to, kind, unresolved }, i) => {
+      const entry: unknown = links[i];
+      return (
+        !object(entry) ||
+        entry.ref !== ref ||
+        entry.from !== from ||
+        entry.to !== to ||
+        entry.kind !== kind ||
+        entry.unresolved !== unresolved
+      );
+    })
+  )
+    throw new NativeLinkConflict();
+
+  if (draft.links.length) {
+    const linked = new Set(draft.links.flatMap((l) => [l.from, l.to]));
+    const byId = new Map(source.buttons.map((b) => [b.id, b.nativeOrigin]));
+    const byRef = new Map(
+      source.buttons.map((b) => [b.nativeOrigin?.ref, b.nativeOrigin]),
+    );
+    if (!Array.isArray(layout.buttons)) throw new NativeLinkConflict();
+    for (const button of layout.buttons) {
+      if (!object(button) || typeof button.id !== 'string')
+        throw new NativeLinkConflict();
+      const canonical = byId.get(button.id);
+      const origin = button.nativeOrigin;
+      const ref =
+        object(origin) && typeof origin.ref === 'number'
+          ? origin.ref
+          : undefined;
+      if (
+        !(canonical && linked.has(canonical.ref)) &&
+        !(ref !== undefined && linked.has(ref))
+      )
+        continue;
+      const original = canonical ?? byRef.get(ref);
+      if (
+        !original ||
+        button.type !== 'native' ||
+        !object(origin) ||
+        origin.ref !== original.ref ||
+        origin.kind !== original.kind ||
+        origin.role !== original.role ||
+        (origin.applyLabelBeforeDeactivations !== undefined &&
+          origin.applyLabelBeforeDeactivations !==
+            original.applyLabelBeforeDeactivations)
+      )
+        throw new NativeLinkConflict();
+    }
+  }
+  // Reconstruct the raw observations from the actual bytes on every open,
+  // including older drafts without a profile. Do not write until explicit save.
+  return {
+    ...saved,
+    layout: {
+      ...layout,
+      nativeDraft: {
+        ...stored,
+        omittedWindowFields: omissions(
+          draft.omittedWindowFields,
+          stored.omittedWindowFields,
+        ),
+        omittedScriptFields: omissions(
+          draft.omittedScriptFields,
+          stored.omittedScriptFields,
+        ),
+        omittedButtonFields: omissions(
+          draft.omittedButtonFields,
+          stored.omittedButtonFields,
+        ),
+        omittedLinkFields: omissions(
+          draft.omittedLinkFields,
+          stored.omittedLinkFields,
+        ),
+        links: draft.links,
+        archiveProfile: draft.archiveProfile,
+      },
+    },
+  };
+}

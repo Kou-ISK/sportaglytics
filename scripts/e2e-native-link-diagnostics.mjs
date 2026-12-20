@@ -89,6 +89,11 @@ export async function checkPublicWindows(desktop, openFile) {
     const { layout } = JSON.parse(await readFile(working, 'utf8'));
     assert.equal(layout.buttons.length, buttons);
     verifyEndpoints(layout, count === 11);
+    const { archiveProfile } = layout.nativeDraft;
+    assert.equal(archiveProfile.outerVersion, 100000);
+    assert.equal(archiveProfile.innerVersion, 100000);
+    const observed = archiveProfile.shapes.filter(s => s.role === 'edge').flatMap(s => s.refs);
+    assert.deepEqual(new Set(observed), new Set(layout.nativeDraft.links.map(l => l.ref)));
     assert.equal(layout.nativeDraft.links.length, count);
     const { rows, close } = await showStoredEdges(page, count);
     let before = 0;

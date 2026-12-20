@@ -42,6 +42,21 @@ export async function verifyNativeRecordingFields({
   if (process.argv.includes('--state-text')) {
     const controls = await openArchivedFields({ desktop, root, openFile, name: 'label-fans' });
     await verifyInertLabelFans({ controls, readTimeline, desktop, until, focus: focusShortcutWindow, seek });
+    const options = { desktop, root, openFile, name: 'archive-profile', copyName: 'Archive copy.stcw' };
+    const profiled = await openArchivedFields(options);
+    const profile = profiled.layout.nativeDraft.archiveProfile;
+    assert.deepEqual(profile.issues, []);
+    assert.equal(profile.envelope, 'nested-keyed-100000');
+    assert.equal(profile.payload, 'zlib');
+    assert.equal(profile.outerVersion, 100000);
+    assert.equal(profile.innerVersion, 100000);
+    assert.deepEqual(profile.shapes.find(s => s.role === 'edge').classes, ['SyntheticLink', 'NSObject']);
+    assert.equal(profile.shapes.find(s => s.role === 'edge').refs.length, 9);
+    await profiled.saveCopy(until);
+    await profiled.unchanged();
+    const reopened = await openArchivedFields({ ...options, reopenCopy: true });
+    await verifyInertLabelFans({ controls: reopened, readTimeline, desktop, until, focus: focusShortcutWindow, seek });
+    console.log('PASS archive metadata: keyed wrapper and edge classes, compressed source, Save As, inert reopen');
   }
   const fields = await openArchivedFields({
     desktop, root, openFile, name: 'script-fields',
@@ -104,7 +119,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
   if (reopenCopy) {
     const saved = JSON.parse(await fs.readFile(copy, 'utf8'));
     assert.deepEqual(fields(saved.layout), fields(layout));
-    assert.deepEqual(saved.layout.nativeDraft.links, layout.nativeDraft.links);
+    assert.deepEqual(saved.layout.nativeDraft, layout.nativeDraft);
   }
   const button = (keys) => {
     const entry = layout.buttons.find(
@@ -177,7 +192,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       const saved = JSON.parse(await fs.readFile(copy, 'utf8'));
       // A projection is never an authored title, a changed script or a new key.
       assert.deepEqual(fields(saved.layout), fields(layout));
-      assert.deepEqual(saved.layout.nativeDraft.links, layout.nativeDraft.links);
+      assert.deepEqual(saved.layout.nativeDraft, layout.nativeDraft);
     },
     unchanged: async () => assert.deepEqual(await fs.readFile(source), bytes),
   };

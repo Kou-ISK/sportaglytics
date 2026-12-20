@@ -548,6 +548,7 @@ test('private candidate and publication require matching RC and exact reviewed m
 });
 
 const expectedWorkerPaths = [
+  'build/electron/src/sportscodeWindow/archiveProfile.js',
   'build/electron/src/sportscodeWindow/authoringSnapshot.js',
   'build/electron/src/sportscodeWindow/binaryPropertyList.js',
   'build/electron/src/sportscodeWindow/inspection.js',
@@ -560,6 +561,7 @@ const expectedWorkerPaths = [
   'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeArchiveProfile.js',
   'build/src/types/settings/nativeBitmap.js',
 ];
 const workerNames = expectedWorkerPaths.map((path) => basename(path));
@@ -594,6 +596,10 @@ test('unpacked Sportscode worker opens the shortcut archive without checkout dep
   });
   assert.equal(answer.ok, true);
   assert.equal(answer.result.layout.buttons.length, 3);
+  const profile = answer.result.layout.nativeDraft.archiveProfile;
+  assert.equal(profile.outerVersion, 100000);
+  assert.equal(profile.innerVersion, 100000);
+  assert.ok(profile.shapes.some((shape) => shape.role === 'code'));
   assert.equal(answer.result.layout.buttons[0].nativeOrigin.shortcut.modifierFlags, 131072);
 });
 

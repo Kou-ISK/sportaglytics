@@ -793,3 +793,28 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
 
 (FOLDER / "label-fans.synthetic.b64").write_text(fixture("label-fans") + "\n")
+
+# Nested archive metadata only. These class names and versions do not
+# identify a commercial product. The same public diagram UIDs are replayed.
+def profiled():
+    outer = plistlib.loads(base64.b64decode(fixture("label-fans")))
+    outer_objects = outer["$objects"]
+    inner = plistlib.loads(outer_objects[2])
+    objects = inner["$objects"]
+
+    def descriptor(name):
+        objects.append({"$classname": name, "$classes": [name, "NSObject"]})
+        return plistlib.UID(len(objects) - 1)
+
+    collection = descriptor("SyntheticList")
+    for key, name in [("m_codeButtons", "SyntheticButton"), ("m_codeButtonLinks", "SyntheticLink")]:
+        record = objects[inner["$top"][key].data]
+        record["$class"] = collection
+        cls = descriptor(name)
+        for ref in record["NS.objects"]:
+            objects[ref.data]["$class"] = cls
+    outer_objects[2] = zlib.compress(plistlib.dumps(inner, fmt=plistlib.FMT_BINARY))
+    return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
+
+
+(FOLDER / "archive-profile.synthetic.b64").write_text(profiled() + "\n")

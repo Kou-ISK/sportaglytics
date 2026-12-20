@@ -1,3 +1,4 @@
+import { inspectArchiveProfile } from './archiveProfile';
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
 import type { NativeButtonTiming } from '../../../src/types/settings/nativeDraft';
@@ -7,10 +8,11 @@ import {
   BUTTON_APPEARANCE_FIELDS,
   createNativeAppearanceReader,
 } from './nativeAppearance';
-import { field, openNativeArchive } from './nativeArchive';
+import { field, openNativeEnvelope } from './nativeArchive';
 
 export function decodeAuthoringSnapshot(bytes: Buffer) {
-  const a = openNativeArchive(bytes);
+  const envelope = openNativeEnvelope(bytes);
+  const a = envelope.inner;
   const p = a.plist;
   const appearance = createNativeAppearanceReader(a);
   const keys = new Set<number>();
@@ -169,7 +171,12 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     ),
   );
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
+  const archiveProfile = inspectArchiveProfile(envelope);
+  if ((omittedWindowFields.size || omittedButtonFields.size ||
+       omittedLinkFields.size || omittedScriptFields.size) &&
+      !archiveProfile.issues.includes('field')) archiveProfile.issues.push('field');
   return {
+    archiveProfile,
     canvasAppearance,
     format: 'native-authoring-snapshot-v1' as const,
     runnable: false as const,

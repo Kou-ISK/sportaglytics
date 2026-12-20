@@ -12,6 +12,7 @@
     "!build/llama/**/*"
   ],
   "asarUnpack": [
+    "build/electron/src/sportscodeWindow/archiveProfile.js",
     "build/electron/src/sportscodeWindow/authoringSnapshot.js",
     "build/electron/src/sportscodeWindow/binaryPropertyList.js",
     "build/electron/src/sportscodeWindow/inspection.js",
@@ -24,6 +25,7 @@
     "build/src/shared/codeWindowScript/stateReferences.js",
     "build/src/shared/codeWindowScript/textProgram.js",
     "build/src/types/settings/nativeAppearance.js",
+    "build/src/types/settings/nativeArchiveProfile.js",
     "build/src/types/settings/nativeBitmap.js"
   ],
   "extraResources": [

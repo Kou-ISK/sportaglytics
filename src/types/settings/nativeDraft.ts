@@ -1,3 +1,4 @@
+import { isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
 import { isNativeShortcut, type NativeShortcut } from './nativeShortcut';
 import {
   isNativeButtonAppearance,
@@ -39,6 +40,7 @@ export interface NativeButtonOrigin {
 }
 export interface NativeDraft {
   format: 'sportscode-edit-only-v1';
+  archiveProfile?: NativeArchiveProfile;
   appearance?: NativeCanvasAppearance;
   links: {
     ref: number;
@@ -99,6 +101,7 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
   return (
     object(v) &&
     v.format === 'sportscode-edit-only-v1' &&
+    (v.archiveProfile === undefined || isNativeArchiveProfile(v.archiveProfile)) &&
     (v.appearance === undefined || isNativeCanvasAppearance(v.appearance)) &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&

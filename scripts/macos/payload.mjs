@@ -25,6 +25,7 @@ import {
 
 // Exact compiled runtime closure for the file-backed Sportscode worker.
 const inspectorWorkerFiles = [
+  'build/electron/src/sportscodeWindow/archiveProfile.js',
   'build/electron/src/sportscodeWindow/authoringSnapshot.js',
   'build/electron/src/sportscodeWindow/binaryPropertyList.js',
   'build/electron/src/sportscodeWindow/inspection.js',
@@ -37,6 +38,7 @@ const inspectorWorkerFiles = [
   'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeArchiveProfile.js',
   'build/src/types/settings/nativeBitmap.js',
 ];
 const unpackedPrefix = 'app.asar.unpacked/';
