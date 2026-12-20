@@ -1,3 +1,4 @@
+import { stageMutedAngles } from './sportscodeMutedAngles';
 import { stageMovieEdits } from './sportscodeStageEdits';
 import {
   PlacementError,
@@ -341,7 +342,7 @@ export const previewNativeSportscodePackage = async (
           clock,
           basename: media[0].basename,
           videoPath: media[0].file,
-          sourceAudioMuted: false,
+          sourceAudioMuted: media.some((angle) => angle.sourceAudioMuted),
           fingerprint,
         };
       } catch (e) {
@@ -391,6 +392,7 @@ export const importNativeSportscodePackage = async (
   request: NativeSportscodeImportRequest,
   workingMediaIsUnchanged?: () => Promise<boolean>,
   confirmedClockKey?: string,
+  audioChoice?: 'omit-muted-tracks',
 ): Promise<PackageDatas> => {
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
@@ -405,7 +407,12 @@ export const importNativeSportscodePackage = async (
     clock?.key !== confirmedClockKey
   )
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
-  if (sourceAudioMuted && request.acceptOriginalAudio !== true)
+  // Only main's direct-open dialog can supply the separate audio choice.
+  // The renderer import request can still explicitly keep all original audio.
+  const silence = audioChoice === 'omit-muted-tracks';
+  if (silence && (!workingMediaIsUnchanged || !sourceAudioMuted || request.acceptOriginalAudio))
+    throw new Error('ミュート対象の作業コピー指定を確認できません。');
+  if (sourceAudioMuted && !silence && request.acceptOriginalAudio !== true)
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
     );
@@ -426,6 +433,9 @@ export const importNativeSportscodePackage = async (
     collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
     inspectEdits: !!workingMediaIsUnchanged && !clock,
+    silentAngleIds: silence
+      ? new Set(angles.filter(a => a.sourceAudioMuted).map(a => a.id))
+      : undefined,
     media,
     provenance: {
       format: 'native-scvideo',
@@ -441,6 +451,7 @@ export const importNativeSportscodePackage = async (
             },
           }
         : {}),
+      ...(silence ? { workingAudio: audioChoice } : {}),
       audioSettings: angles.map(({ id, name, sourceAudioMuted }) => ({
         angleId: id,
         name,
@@ -478,6 +489,7 @@ interface SportscodeCopyInput {
   legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
   inspectEdits?: boolean;
+  silentAngleIds?: Set<string>;
   provenance: Record<string, unknown>;
   collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
@@ -550,6 +562,8 @@ const commitSportscodeCopy = async (
       });
     }
     const embedded = request.inspectEdits && await stageMovieEdits(staging, angles);
+    if (request.silentAngleIds)
+      await stageMutedAngles(staging, angles, request.silentAngleIds);
     const timed = Boolean(sources[0].placement) || embedded;
     const result = await createPackage(staging, packageName, angles, {
       actionList: request.document.rows.map((row) => row.name),

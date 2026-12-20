@@ -63,7 +63,8 @@ const workingLocation = async (
         preview.snapshot.streams,
       ])
     : preview.fingerprint;
-  const metadata = preview.clock ? hash([original, preview.clock.key]) : original;
+  const clockMetadata = preview.clock ? hash([original, preview.clock.key]) : original;
+  const metadata = preview.sourceAudioMuted ? hash([clockMetadata, 'omit-muted-tracks']) : clockMetadata;
   const identity = await movieIdentities(preview.media);
   return {
     revision, readRevision, timelineName, identity,
@@ -128,7 +129,7 @@ export async function openXmlWorkingPackage(
     await importSportscodePackage(request, unchanged);
   });
 }
-export async function savedClockPackage(
+export async function savedNativeWorkingPackage(
   profile: string,
   source: string,
   preview: Preview,
@@ -212,7 +213,10 @@ export const openSportscodeWorkingPackage = async (
   source: string,
   preview: Preview,
   names: string[] = [],
+  audioChoice?: 'omit-muted-tracks',
 ): Promise<string> => {
+  if (preview.sourceAudioMuted && !audioChoice)
+    throw new Error('ミュート対象の作業コピーを確認してください。');
   const {
     revision,
     readRevision,
@@ -237,7 +241,8 @@ export const openSportscodeWorkingPackage = async (
           packageName: name,
         },
         mediaIsUnchanged,
-        ...(preview.clock ? [preview.clock.key] : []),
+        ...(audioChoice ? [preview.clock?.key, audioChoice] as const :
+          preview.clock ? [preview.clock.key] as const : [] as const),
       );
   });
 };

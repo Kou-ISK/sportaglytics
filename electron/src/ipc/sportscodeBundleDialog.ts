@@ -3,7 +3,7 @@ import {
   existingSportscodeWorkingSession,
   inspectXmlBundle,
   openSportscodeWorkingPackage,
-  savedClockPackage,
+  savedNativeWorkingPackage,
 } from './sportscodeWorkingPackage';
 import type { BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
@@ -112,9 +112,9 @@ export const selectSportscodeBundle = async (
       sourceAudioMuted,
       fingerprint,
     } = preview;
-    const direct = selected && media.length > 0 && !sourceAudioMuted;
-    if (preview.clock) {
-      const saved = await savedClockPackage(
+    let direct = Boolean(selected && media.length);
+    if (direct && (preview.clock || sourceAudioMuted)) {
+      const saved = await savedNativeWorkingPackage(
         app.getPath('userData'),
         packageRoot,
         preview,
@@ -128,6 +128,24 @@ export const selectSportscodeBundle = async (
           videoPath: '',
           videoDisplayName: '',
         };
+    }
+    if (direct && sourceAudioMuted) {
+      const muted = snapshot.streams.filter(s => s.sourceAudioMuted);
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message: 'ミュート指定のある映像をどう開きますか？',
+        detail: [
+          '無音の作業コピーでは、次のアングルの音声トラックを除外します。再生・書き出し時もこの音声は使えません。原本と他のアングルの音声は変更しません。',
+          ...muted.map(s => s.folder + '  ' + s.name),
+        ].join('\n'),
+        buttons: ['キャンセル', '対象を無音にして開く', ...(preview.clock ? [] : ['元の音声で取り込む…'])],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response === 2 && !preview.clock) direct = false;
+      else if (response !== 1) return null;
+    }
+    if (preview.clock) {
       const { response } = await dialog.showMessageBox(window, {
         type: 'question',
         message: '分割映像を撮影日時で配置しますか？',
@@ -149,6 +167,7 @@ export const selectSportscodeBundle = async (
           packageRoot,
           preview,
           names,
+          sourceAudioMuted ? 'omit-muted-tracks' : undefined,
         )
       : undefined;
     return {

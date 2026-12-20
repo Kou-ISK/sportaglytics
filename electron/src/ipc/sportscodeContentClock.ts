@@ -81,13 +81,12 @@ export async function previewContentClock(snapshot: Snapshot) {
     streams.some(
       (s) =>
         !s.declared.length ||
-        s.declared.length !== s.files.length ||
-        s.sourceAudioMuted,
+        s.declared.length !== s.files.length,
     ) ||
     streams.reduce((count, s) => count + s.declared.length, 0) > 16
   )
     throw new PlacementError(
-      '日時で配置できるのは宣言と一致したミュートなしの映像、合計16本までです。',
+      '日時で配置できるのは宣言と一致した映像、合計16本までです。',
     );
   const media = [];
   let origin: number | undefined;
