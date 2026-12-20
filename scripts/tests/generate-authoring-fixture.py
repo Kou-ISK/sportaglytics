@@ -149,15 +149,38 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
         away_code.update(m_codeButtonType=0, m_hotkey=assigned_key("c", 0), m_showHotkey=False)
         away_label.update(m_hotkey=assigned_key("C", 1 << 17), m_showHotkey=True)
+        def text_source(identifier, title, expr, x, y):
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add(title),
+                "m_secondaryName": add("Setup"), "m_showTitle": True,
+                "m_identifier": add(identifier),
+                "m_frame.cg": rect(x, y, 140, 28),
+                **({"m_scriptData": add({**code, "script_code": add(expr)})} if expr else {}),
+            }))
+
         if batch_names:
             # Two fixed ID anchors and a linked negative control. Both
             # derived buttons inherit the visitor name, one also the group.
             away.update(m_hasCustomLeadTime=False, m_hasLagTime=False, m_showTitle=True)
             label.pop("m_scriptData")
             label.update(m_primaryName=add("Set Piece"), m_identifier=add("phase"))
-            away_label["m_scriptData"] = add({**code, "script_code": add(
-                '$s = BUTTON NAME "visitor"\nRENAME $s + " Throw"\nRENAME GROUP #"phase"'
+            text_source("sideText", "Side output", '$side = #"visitor"\nSHOW $side', 10, 110)
+            text_source("groupText", "Group output", 'SHOW BUTTON NAME "phase"', 160, 110)
+            away_code["m_scriptData"] = add({**code, "script_code": add(
+                '$s = BUTTON "sideText"\nRENAME $s + " Lineout"'
             )})
+            away_label["m_scriptData"] = add({**code, "script_code": add(
+                '$s = @"sideText"\nRENAME $s + " Throw"\nRENAME GROUP BUTTON "groupText"'
+            )})
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 0, "m_primaryName": add("Mark"),
+                "m_identifier": add("event1"), "m_showTitle": True,
+                "m_frame.cg": rect(310, 110, 140, 28),
+                "m_scriptData": add({**code, "script_code": add(
+                    '$side = @"sideText"\n'
+                    'IF (BUTTON #"event1" STATE=1, ADD LABEL "Side":$side WITH ID "side1")'
+                )}),
+            }))
         if scripted_fields:
             away_code["m_primaryName"] = add("")
             away_label["m_secondaryName"] = add("")
@@ -390,7 +413,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                "IF (button #'interval' state = 1, button opacity 100, button opacity 40)"
                            )}), **{"m_frame.cg": rect(160, 156, 140, 32)})
             buttons["NS.objects"].append(add(opacity))
-            # A manual Code with a constant label and two additional guarded writes.
+            # Same document, deliberately distinct source titles, outputs and IDs.
+            text_source("zone1", "North", None, 0, 488)
+            text_source("phrase2", "Phase title", 'SHOW "Open"', 149, 488)
+            text_source("note3", "Note title", 'SHOW "Review"', 298, 488)
+            text_source("check4", "Check title", 'SHOW "Seen"', 447, 488)
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 0, "m_primaryName": add("Marker"),
                 "m_identifier": add("marker7"), "m_showTitle": True,
@@ -398,12 +425,14 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hasCustomLeadTime": True, "m_customLeadTime": 0.0,
                 "m_hasLagTime": False, "m_lagTimeIsReactive": False,
                 "m_scriptData": add({**code, "script_code": add(
-                    '$entry = "North"\n'
-                    '$phaseName = "Open"\n'
-                    '$flag = "Review"\n'
-                    'IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")\n'
-                    'IF (BUTTON #"pilot" STATE=1 AND BUTTON #"marker7" STATE=1, ADD LABEL "Phase":$phaseName WITH ID "A1")\n'
-                    'IF (BUTTON #"marker7" STATE=1 AND BUTTON #"pilot" STATE=1, ADD LABEL $flag WITH ID "C1")'
+                    '$entry = BUTTON NAME "zone1"\n'
+                    '$phaseName = BUTTON "phrase2"\n'
+                    '$flag = @"note3"\n'
+                    '$mark = BUTTON #"marker7" STATE\n'
+                    '$playing = BUTTON #"pilot" STATE\n'
+                    'IF ($mark = 1, ADD LABEL "Zone":$entry WITH ID "Z9")\n'
+                    'IF ($playing=1 AND $mark=1, ADD LABEL "Phase":$phaseName WITH ID "A1")\n'
+                    'IF ($mark=1 AND BUTTON #"pilot" STATE=1, ADD LABEL $flag WITH ID "C1")'
                 )}),
                 "m_frame.cg": rect(190, 454, 205, 26),
             }))
@@ -414,7 +443,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hotkey": assigned_key("D", 1 << 17, "d", 2), "m_showHotkey": True,
                 "m_scriptData": add({**code, "script_code": add(
                     'IF (BUTTON #"marker7" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 45)\n'
-                    'IF (BUTTON #"marker7" STATE=1, RENAME "Seen")\n'
+                    'IF (BUTTON #"marker7" STATE=1, RENAME @"check4")\n'
                     'IF (BUTTON #"marker7" STATE=1, RENAME GROUP "Check")'
                 )}),
                 "m_frame.cg": rect(410, 454, 170, 26),

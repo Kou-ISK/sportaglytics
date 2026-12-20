@@ -76,6 +76,19 @@ function readsChangedName(
   );
 }
 
+function automaticTitles(
+  projection: ReturnType<typeof resolveRecordingLayout>,
+  button: CodeWindowButton,
+): string | undefined {
+  const state = projection.statuses.get(button.id);
+  if (state?.status !== 'resolved') return;
+  return state.effects.activationRules?.map(({ label, requires }) => {
+    const value = label.group ? label.group + ' / ' + label.name : label.name;
+    const guard = requires ? '（#' + requires.identifier + ' 記録中）' : '';
+    return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
+  }).join('、');
+}
+
 function recordingTitle(b: CodeWindowButton): string {
   if (b.type === 'label')
     return 'ラベル「' + (b.name ? b.name + ' / ' : '') + b.labelValue + '」';
@@ -137,7 +150,11 @@ export function previewBatchRename(
     const original = before.layout?.buttons[i];
     const updated = after.layout?.buttons[i];
     if (!original || !updated || updated.type === 'native') continue;
-    if (
+    const previousLabels = automaticTitles(before, original);
+    const nextLabels = automaticTitles(after, updated);
+    if (previousLabels && nextLabels && previousLabels !== nextLabels)
+      result.recordings.push({ id: b.id, before: previousLabels, after: nextLabels });
+    else if (
       original.name !== updated.name ||
       original.labelValue !== updated.labelValue
     )

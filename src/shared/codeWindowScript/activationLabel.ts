@@ -1,4 +1,5 @@
-import { readStateTerm } from './stateReferences';
+import type { TextReader } from './buttonText';
+import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import type { ScriptResult } from './textProgram';
 
 export interface ActivationLabel {
@@ -17,20 +18,23 @@ export type ActivationRules = readonly ActivationRule[];
 const validText = (s: string): boolean =>
   !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
 
-const noAliases = new Map<string, never>();
-
 // Only the press of this Code can trigger writes. An AND term reads
 // one other Code and cannot trigger a write itself, even on re-render.
-function readGuard(text: string, identifier: string) {
+function readGuard(
+  text: string, identifier: string,
+  aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
+) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
-  const first = readStateTerm(text.slice(start[0].length), noAliases);
+  const first = readStateTerm(text.slice(start[0].length), aliases);
   if (!first || first.term.by !== 'id' || !first.term.recording) return;
+  if (first.variable) used.add(first.variable);
   if (first.operator === ',')
     return first.term.key === identifier ? { rest: first.rest } : undefined;
   if (first.operator !== 'and') return;
-  const last = readStateTerm(first.rest, noAliases);
+  const last = readStateTerm(first.rest, aliases);
   if (!last || last.operator !== ',' || last.term.by !== 'id' || !last.term.recording) return;
+  if (last.variable) used.add(last.variable);
   const a = first.term.key;
   const b = last.term.key;
   if (a === b || (a !== identifier && b !== identifier)) return;
@@ -46,26 +50,47 @@ export function bindActivationLabels(
   identifier: string,
   controls: ReadonlyMap<string, string>,
   counts: ReadonlyMap<string, number>,
+  readText?: TextReader,
 ): ScriptResult<ActivationRules> | undefined {
   if (source.length > 16_384 || !/^[A-Za-z0-9]+$/.test(identifier) ||
       !/\badd\s+label\b/i.test(source)) return;
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
   const constants = new Map<string, string>();
+  const aliases = new Map<string, StateReference>();
+  const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
   for (const [index, raw] of lines.entries()) {
     const text = raw.trim();
     if (!text || text.startsWith('//')) continue;
-    const binding = /^\$([a-z_][a-z0-9_]*)\s*=\s*(?:"([^"]+)"|'([^']+)')$/i.exec(text);
+    const binding = /^\$([a-z_][a-z0-9_]*)\s*=\s*(.+)$/i.exec(text);
     if (binding) {
-      const value = binding[2] ?? binding[3];
-      if (rules.length || constants.size >= 32 || binding[1].toUpperCase() === 'THIS_BUTTON' ||
-          constants.has(binding[1]) || !validText(value)) return;
-      constants.set(binding[1], value);
+      const [, variable, expr] = binding;
+      const canonical = variable.toUpperCase();
+      if (rules.length || declared.size >= 32 || canonical === 'THIS_BUTTON' ||
+          declared.has(canonical)) return;
+      declared.add(canonical);
+      const state = readStateDeclaration(text);
+      if (state) {
+        if (state.reference.by !== 'id') return;
+        aliases.set(variable, state.reference);
+        continue;
+      }
+      const literal = /^(?:"([^"]+)"|'([^']+)')$/.exec(expr);
+      let value = literal?.[1] ?? literal?.[2];
+      if (value === undefined && readText) {
+        const ref = /^(?:(button\s+name\s+(?:#\s*)?|#\s*)|(button\s+|@\s*))(?:"([^"]+)"|'([^']+)')$/i.exec(expr);
+        if (!ref) return;
+        const result = readText(ref[1] ? 'button-name' : 'button-output', ref[3] ?? ref[4], index + 1);
+        if (!result.ok) return result;
+        value = result.value;
+      }
+      if (!value || !validText(value)) return;
+      constants.set(variable, value);
       continue;
     }
-    const guard = readGuard(text, identifier);
+    const guard = readGuard(text, identifier, aliases, used);
     if (!guard || rules.length >= 32) return;
     const write = /^add\s+label\s+(?:(?:"([^"]+)"|'([^']+)')\s*:\s*)?\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+)\4\s*\)$/i
       .exec(guard.rest.trimStart());
@@ -92,6 +117,6 @@ export function bindActivationLabels(
     }
     rules.push({ label, requires: { buttonId, identifier: other } });
   }
-  if (!rules.length || used.size !== constants.size) return;
+  if (!rules.length || used.size !== declared.size) return;
   return { ok: true, value: rules };
 }

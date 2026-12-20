@@ -20,6 +20,13 @@
 | Report → 元の場面へ移動 → 修正 → 再生・Playlist | [集計条件](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [長さ](https://support.hudl.com/s/article/length-sportscode?language=en_US&topic=Glossary) | あり。M・W導入後 `PASS bound LENGTH`、`PASS filtered Report`。表示、対象 ID、区間、原本不変。GROUP の追加分は下記 | 純正の全スクリプト命令、出力と現行版の実測は未確認 |
 | .SCVideo／.scpkg を開く → タイムライン・アングル切替 → 保存再開 → 出力 | [12.95.0 の整列](https://www.hudl.com/releases/sportscode)。格納値の単位は未記載 | あり。M・W導入後 `e2e-sportscode-native-import.mjs` と `e2e-sportscode-content-clock.mjs`。連続、複数タイムライン、分割の各試験は別。2画面出力は IPC | 複数タイムラインと中断を併せ持つ純正生成物は未検証。.scpkg の確認は XML と連続映像に限定 |
 
+### 同一 Code Window の保存名・出力・状態
+
+| 操作 | 自動検証の入口と期待結果 | 未確認・保留 |
+| --- | --- | --- |
+| [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別ウィンドウ・動的な出力の連鎖は未対応 |
+| [STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の変数と [グループ付きラベル](https://support.hudl.com/s/article/add-label-group-sportscode) | 合成 state-text の録画済み・追いかけ・収録・再起動で固定名、出力、開始順、条件ラベル、追加入力の対象と記録時刻を比較。未分類のリンクを読む条件は変数経由でも無効 | 純正の再評価順は未確定。5割当と依存する4参照、物理入力や IME の合格根拠にはしない |
+
 ### 次の判定に必要な最小の一次資料
 
 - **未分類リンク**　作成・最終保存版が判明し、編集コピーの由来と同じ保存世代であることを示せる未変換 .CWcode2SC の対照一組。無リンクと単一辺以外を同じにし、純正のリンク設定画面と端点 ID、方向、型、クリック・キーでの開始終了を対応させる。1組で確定するのは同一世代のその型・組合せだけ。別の型や4つの STATE の順序へ外挿しない。

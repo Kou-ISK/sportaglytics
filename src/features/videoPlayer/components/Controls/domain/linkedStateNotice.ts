@@ -1,4 +1,8 @@
-import { readStateTerm } from '../../../../../shared/codeWindowScript/stateReferences';
+import {
+  readStateDeclaration,
+  readStateTerm,
+  type StateReference,
+} from '../../../../../shared/codeWindowScript/stateReferences';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import type { ResolvedButtonScript } from '../../../../../shared/codeWindowScript/resolveNames';
 
@@ -25,7 +29,6 @@ export function linkedStateNotices(
         endpoints.has(button.nativeOrigin.ref),
     );
   }
-  const aliases = new Map<string, never>();
   for (const button of source.buttons) {
     const script = button.scriptSource;
     if (
@@ -38,16 +41,33 @@ export function linkedStateNotices(
     const lines = script.split(/\r\n|\n|\r/);
     if (lines.length > 128) continue;
     const indices: number[] = [];
+    const aliases = new Map<string, StateReference>();
+    const assigned = new Set<string>();
     lines.forEach((line, i) => {
+      const assignment = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
+      if (assignment) {
+        const variable = assignment[1];
+        const state = readStateDeclaration(line);
+        if (state && !assigned.has(variable))
+          aliases.set(variable, state.reference);
+        else aliases.delete(variable);
+        assigned.add(variable);
+        return;
+      }
       const condition = /^\s*if\s*\((.*)\)\s*$/i.exec(line);
       if (!condition) return;
-      const parsed = readStateTerm(condition[1], aliases);
-      if (
-        parsed?.operator === ',' &&
-        parsed.term.by === 'id' &&
-        unique.get(parsed.term.key)
-      )
-        indices.push(i + 1);
+      let rest = condition[1];
+      let linked = false;
+      for (let n = 0; n < 32; n++) {
+        const term = readStateTerm(rest, aliases);
+        if (!term) return;
+        if (term.term.by === 'id' && unique.get(term.term.key)) linked = true;
+        if (term.operator === ',') {
+          if (linked) indices.push(i + 1);
+          return;
+        }
+        rest = term.rest;
+      }
     });
     if (indices.length) {
       const shown =

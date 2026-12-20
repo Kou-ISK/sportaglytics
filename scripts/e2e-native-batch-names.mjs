@@ -80,6 +80,12 @@ export async function verifyNativeBatchNames({
         { exact: true },
       )
       .waitFor();
+    await changes
+      .getByText(
+        '自動ラベル「Mark → Side / Away input」 → 自動ラベル「Mark → Side / South」',
+        { exact: true },
+      )
+      .waitFor();
     await confirm.click();
     await dialog.waitFor({ state: 'detached' });
   };
@@ -109,6 +115,22 @@ export async function verifyNativeBatchNames({
   assert.deepEqual(saved.layout.nativeDraft, original.layout.nativeDraft);
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   await checkNames(page, ids);
+  for (const [name, value] of [
+    ['sideText', 'South'],
+    ['groupText', 'Outcome'],
+  ]) {
+    const source = saved.layout.buttons.find(
+      (b) => b.scriptIdentifier === name,
+    );
+    assert.ok(
+      (await control(page, source.id).getAttribute('title')).includes(
+        'SHOW: ' + value,
+      ),
+    );
+  }
+  console.log(
+    'PASS native output binding: edited names through SHOW, BUTTON and @; automatic label preview',
+  );
   const pointer = await record(
     page,
     control(page, ids.codeId),

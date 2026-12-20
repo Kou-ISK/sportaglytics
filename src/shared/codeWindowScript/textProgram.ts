@@ -1,3 +1,4 @@
+import type { TextReader } from './buttonText';
 import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
 
@@ -7,7 +8,7 @@ type Atom =
   | { kind: 'literal'; value: string }
   | { kind: 'variable'; name: string }
   | { kind: 'this-button' }
-  | { kind: 'button-name'; id: string };
+  | { kind: 'button-name' | 'button-output'; id: string };
 
 type Condition = {
   terms: (StateReference & { recording: boolean })[];
@@ -60,7 +61,7 @@ export type ScriptResult<T> =
 
 type Token =
   | { kind: 'string' | 'word' | 'variable'; text: string }
-  | { kind: '#' | '+' | '=' | ',' };
+  | { kind: '#' | '@' | '+' | '=' | ',' };
 
 const MAX_SOURCE = 16_384;
 const MAX_LINES = 128;
@@ -80,7 +81,7 @@ const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   const tokens: Token[] = [];
   // Unknown words remain tokens so trailing unsupported syntax cannot be ignored.
   const lexer =
-    /\s+|"([^"\r\n]*)"|'([^'\r\n]*)'|\$([A-Za-z0-9_]+)|([A-Za-z_]+)|([#=+,])/gy;
+    /\s+|"([^"\r\n]*)"|'([^'\r\n]*)'|\$([A-Za-z0-9_]+)|([A-Za-z_]+)|([#@=+,])/gy;
   let from = 0;
   while (from < text.length) {
     const match = lexer.exec(text);
@@ -93,7 +94,7 @@ const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
       tokens.push({ kind: 'variable', text: variable });
     else if (word !== undefined)
       tokens.push({ kind: 'word', text: word.toLowerCase() });
-    else if (punctuation === '#' || punctuation === '=' || punctuation === '+' || punctuation === ',')
+    else if (punctuation === '#' || punctuation === '@' || punctuation === '=' || punctuation === '+' || punctuation === ',')
       tokens.push({ kind: punctuation });
     if (tokens.length > MAX_TERMS * 4 + 2) return failure(line, 'limit');
   }
@@ -139,8 +140,10 @@ const parseCommand = (
       );
     else {
       const full = token.kind === 'word' && token.text === 'button';
-      if (token.kind !== '#' && !full) return failure(line, 'unsupported');
-      if (full) {
+      if (token.kind !== '#' && token.kind !== '@' && !full)
+        return failure(line, 'unsupported');
+      const output = token.kind === '@' || (full && rest[cursor]?.kind === 'string');
+      if (full && !output) {
         const nameToken = rest[cursor++];
         if (nameToken?.kind !== 'word' || nameToken.text !== 'name')
           return failure(line, 'unsupported');
@@ -149,7 +152,7 @@ const parseCommand = (
       }
       const id = rest[cursor++];
       if (id?.kind !== 'string' || !id.text) return failure(line, 'syntax');
-      value.push({ kind: 'button-name', id: id.text });
+      value.push({ kind: output ? 'button-output' : 'button-name', id: id.text });
     }
     if (cursor === rest.length) break;
     if (rest[cursor++]?.kind !== '+') return failure(line, 'unsupported');
@@ -435,7 +438,9 @@ export const evaluateCodeWindowTextProgram = (
   thisButtonName?: string,
   native = false,
   nativeCode?: { activeGuard?: string },
+  readText?: TextReader,
 ): ScriptResult<ScriptTextEffects> => {
+  const readsOutput = program.some(s => s.value.some(atom => atom.kind === 'button-output'));
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();
@@ -538,6 +543,13 @@ export const evaluateCodeWindowTextProgram = (
         if (variable === undefined)
           return failure(statement.line, 'undefined-variable');
         value += variable;
+      } else if (readsOutput) {
+        // An output has a different namespace from a stored name. Do not
+        // weaken the conditional Code title latch or mix snapshots.
+        if (!readText || guardedCode) return failure(statement.line, 'unsupported');
+        const result = readText(atom.kind, atom.id, statement.line);
+        if (!result.ok) return result;
+        value += result.value;
       } else {
         const name = names.get(atom.id);
         if (name === undefined)

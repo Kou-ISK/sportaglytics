@@ -101,5 +101,6 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   console.log('PASS tracked ADD LABEL, cancel, key and click', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS grouped + ungrouped AND, dependent label on solo Code, false guards after Stop');
   console.log('PASS conditional labels: parent first vs script first, no retroactive writes');
+  console.log('PASS button output values: named and SHOW sources, state aliases and tracked groups', capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
