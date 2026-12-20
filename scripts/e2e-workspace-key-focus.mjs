@@ -81,9 +81,23 @@ export async function verifyWorkspaceFocus({
   await mode('コード').click();
   await cycle();
   await seek(4);
-  await focus(page);
-  await page.keyboard.down('Shift');
+  // Playwright 1.61 emulates focus on every renderer. BrowserWindow.focus()
+  // alone can leave the previous DOM focused and suppress its blur event.
+  // Establish the control, then use real focus for the outgoing window.
+  const session = await page.context().newCDPSession(page);
   try {
+    await focus(page);
+    await focus(timeline);
+    const emulated = await page.evaluate(() => document.hasFocus());
+    await session.send('Emulation.setFocusEmulationEnabled', {
+      enabled: false,
+    });
+    await until(
+      () => page.evaluate(() => !document.hasFocus()),
+      'outgoing DOM really unfocused',
+    );
+    await focus(page);
+    await page.keyboard.down('Shift');
     await page.keyboard.down('ArrowRight');
     await atRate(false, 2);
     await page.keyboard.up('Shift');
@@ -97,11 +111,35 @@ export async function verifyWorkspaceFocus({
         ),
       'arrow owns shuttle after Shift release',
     );
+    await page.evaluate(() => {
+      window.addEventListener(
+        'blur',
+        (event) => {
+          if (event.isTrusted) document.body.dataset.workspaceBlur = 'trusted';
+        },
+        { once: true },
+      );
+    });
     await focus(timeline);
+    await until(
+      () =>
+        page.evaluate(
+          () =>
+            !document.hasFocus() &&
+            document.body.dataset.workspaceBlur === 'trusted',
+        ),
+      'Code Window delivered a trusted blur to the renderer',
+    );
     await atRate(true, 1);
+    console.log(
+      'PASS shuttle blur: background DOM focused by default=' +
+        emulated +
+        ', native blur delivered and restored paused 1x',
+    );
   } finally {
     await page.keyboard.up('ArrowRight');
     await page.keyboard.up('Shift');
+    await session.detach();
   }
   await focus(page);
   // A composition interval without per-key isComposing must not start a
