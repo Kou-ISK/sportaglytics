@@ -673,6 +673,40 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             if instance_counts:
                 panel["m_hotkey"] = assigned_key("r", 0, "r", 15)
             buttons["NS.objects"].append(add(panel))
+    if variant == "push-pair":
+        # The effect lives on the destination. Deliberately save it before
+        # its trigger, with no numerical link and no title matching the ID.
+        items = []
+        for i, (identifier, title, key, position, script) in enumerate((
+            ("shadow", "Companion", "k", 40, 'if (button #"A" state = 1, PUSH BUTTON DOWN )'),
+            ("A", "Trigger", "u", 32, None),
+            ("observe", "Observation", "i", 34, "IF (BUTTON #'release7' STATE=1, PUSH BUTTON UP)"),
+            ("release7", "Boundary", "g", 5, None),
+            ("marker", "", "v", 9, 'IF (BUTTON #"shadow" STATE=1, RENAME "Noted")'),
+            ("invalid", "Ignored", "q", 12, 'IF (BUTTON #"A" STATE=1, PUSH BUTTON DOWN)\nUNKNOWN'),
+        )):
+            item = {
+                "m_codeButtonType": int(i == 4), "m_primaryName": add(title),
+                "m_identifier": add(identifier), "m_showTitle": True,
+                "m_frame.cg": rect(10 + 175 * (i % 3), 12 + 58 * (i // 3), 160, 45),
+                "m_showHotkey": True,
+                "m_hotkey": add({"m_keyEvent": add({
+                    "NSKeys": add(key), "NSUnmodKeys": add(key),
+                    "NSKeyCode": position, "NSModifierFlags": 0,
+                })}),
+            }
+            if i == 4:
+                item["m_secondaryName"] = add("Review")
+            else:
+                item.update(m_hasCustomLeadTime=True, m_customLeadTime=.25 if i == 0 else 0.,
+                            m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if script:
+                item["m_scriptData"] = add({"script_code": add(script)})
+            items.append(add(item))
+        inner["$top"] = {
+            "m_codeButtons": add({"NS.objects": items}),
+            "m_codeButtonLinks": add({"NS.objects": []}),
+        }
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -708,3 +742,5 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
+
+(FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")

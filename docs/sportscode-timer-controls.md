@@ -239,3 +239,17 @@ RENAME GROUP BUTTON "flow" + " phase"
 A だけのときに受け手を押すと Solo phase / Review Solo が付きます。A と B の両方が記録中なら Pair phase / Review Pair が付きます。状態の変更だけでは以前のラベルは変わりません。A の停止後は文字列の固定部分や以前の結果を付けずに条件待ちとなります。保存するのは式と記録結果です。再開時には同じ文書内の記録状態から出力を再計算します。
 
 出力側は空文字で初期化した変数に、ID ごとの状態条件で固定文字を代入し、同じ変数を RENAME と SHOW に渡す形です。受け手は同一出力と固定文字による改名・グループ指定に限ります。参照の重複、未確認リンク、未知命令、出力の多段参照、別文書、出力からの記録開始は対象外です。純正 Action Toggle をラベルに読み替えることはありません。
+
+## スクリプトで別コードの開始と停止を連動させる
+
+Hudl の [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) と [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) の各例2は、条件に書かれたボタンから、命令を持つボタンへの起動・停止リンクと同じ効果を説明しています。コードウィンドウの保存済み条件式を読みます。例えば2つの独立した手動 Code の組を用意します。
+
+| 操作元のスクリプト ID | 受け手の Code に保存する式 | 期待する結果 |
+| --- | --- | --- |
+| A | `if (button #"A" state = 1, PUSH BUTTON DOWN )` | A の開始時に受け手も開始する。先に開いていれば開始をやり直さない。A を閉じても受け手は続く |
+| release7 | `IF (BUTTON #'release7' STATE=1, PUSH BUTTON UP)` | 操作元の開始と同じ時刻に受け手だけを閉じる。停止中なら空の場面を作らない |
+
+- 「コードウィンドウを開く」から開き、コードモードで操作元をクリックするか文書の割当キーを押します。動作は操作元を開始した時だけです。停止・再描画・ファイルを開き直す操作では再発火しません。開始前秒数は各コードの値を使います。受け手の記録状態は別のラベルから STATE で参照できます。
+- スクリプト ID は同じ文書内の一意な英数字を完全一致で照合します。表示名が異なる手動 Code の独立した対、操作元はスクリプトなし、受け手は空行と行全体のコメントを除いて上記の命令1個のみです。ボタン、画面、スクリプト、リンクに未読のフィールドがある文書は対象外です。複数の受け手、連鎖、自己参照、未分類リンクの端点、既存のローカル接続、タイマー、遅延指定、別文書、Toggle、条件分岐の混在には適用しません。部分実行や名前による代用はしません。
+- `m_scriptData.script_code` と `m_identifier` を読み、`.stcw` 再開時も保存された式と ID から関係を検査し直します。操作に用いる接続を作業ファイルに足しません。統計ウィンドウ用の [PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は対象外です。
+- 再現は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3`。合成 push-pair を開き、取消、開始、操作元だけの停止、受け手へのラベル記録、停止連動、保存した4区間、原本バイトを照合します。追いかけで別名保存した文書を録画終了後の新プロセスで開き直します。純正製品で保存した同じ構成の標本や物理入力は別に確認が必要です。

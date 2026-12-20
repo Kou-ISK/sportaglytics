@@ -552,3 +552,6 @@ The native v2 single-cut candidate can transfer its qualified descriptor directl
 
 ### 同じ文書での状態連動出力
 Code Window の記録用投影で、独立して検証できたラベルの条件付き SHOW を一時的に ID 別に保持し、同じ記録状態を使う別のラベルに1段だけ渡す。読めない出力と条件待ちを区別する。出力文字列をコマンドに戻さず、アーカイブやボタンの保存値には書かない。[受入例と制限](sportscode-timer-controls.md#記録中の状態によって別のラベルの値とグループを切り替える)
+
+### Code Window の条件付き起動と停止
+`scriptedLayout` の `bindNativePush` は読み取り済みの手動 Code と単一の条件式を照合する。受け手のスクリプトから操作元 ID を引き、`resolveRecordingLayout` が起動または停止の `RecordingRoute` を記録操作に渡す。操作時点の文書と記録 ID で対象を再確認し、同じ時計で記録する。復元時の自動記録やアーカイブの数値型の分類はしない。[操作と対応条件](sportscode-timer-controls.md#スクリプトで別コードの開始と停止を連動させる)
