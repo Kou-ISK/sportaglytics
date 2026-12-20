@@ -802,3 +802,40 @@ it('blocks stale, linked and scripted named Codes before registration without lo
   check(b => { b.nativeOrigin!.role = 'unsupported'; b.nativeOrigin!.kind = 99; });
   check(b => { b.type = 'action'; });
 });
+
+it('binds only an entire self STATE / ADD LABEL program on a validated native Code', () => {
+  const layout = documentFor('state-text');
+  const original = JSON.stringify(createCodeWindowFilePayload(layout));
+  const copy: unknown = JSON.parse(original);
+  if (!isCodeWindowFilePayload(copy)) throw Error('Invalid activation fixture');
+  const target = layout.buttons.find(b => b.scriptIdentifier === 'marker7')!;
+  for (const document of [layout, copy.layout]) {
+    for (const active of [[], [target.id]]) {
+      const state = resolveScriptedLayout(document, true, active);
+      expect(state.unavailable.has(target.id)).toBe(false);
+      expect(state.statuses.get(target.id)).toEqual({
+        status: 'resolved', effects: { activationLabel: { group: 'Zone', name: 'North', trackingId: 'Z9' } },
+      });
+      const keys = resolveCodeWindowKeys(state.layout!.buttons.filter(b => !state.unavailable.has(b.id)), []);
+      expect([...keys.groups.values()].flat().filter(b => b.id === target.id)).toHaveLength(1);
+    }
+    expect(JSON.stringify(createCodeWindowFilePayload(document))).toBe(original);
+  }
+  const blocked = (change: (button: typeof target, doc: typeof layout) => void) => {
+    const doc = structuredClone(layout);
+    change(doc.buttons.find(b => b.id === target.id)!, doc);
+    const state = resolveScriptedLayout(doc, true);
+    expect(state.unavailable.has(target.id)).toBe(true);
+    expect(state.statuses.get(target.id)).not.toMatchObject({ status: 'resolved' });
+    expect(state.unavailable.has(doc.buttons.find(b => b.scriptIdentifier === 'pilot')!.id)).toBe(false);
+  };
+  blocked((button, doc) => { doc.nativeDraft!.links[0].to = button.nativeOrigin!.ref; });
+  blocked((_, doc) => { doc.nativeDraft!.omittedScriptFields.push('unknown'); });
+  blocked((_, doc) => { doc.nativeDraft!.omittedLinkFields.push('unknown'); });
+  blocked((_, doc) => { doc.buttons[0].scriptIdentifier = 'marker7'; });
+  blocked(button => { button.nativeOrigin!.sourceTiming = {
+    customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 3, lagReactive: false,
+  }; });
+  blocked(button => { button.nativeOrigin!.kind = 1; button.nativeOrigin!.role = 'label'; });
+  blocked(button => { button.scriptSource += '\nUNKNOWN'; });
+});

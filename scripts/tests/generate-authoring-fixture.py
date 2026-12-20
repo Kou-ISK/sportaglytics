@@ -390,6 +390,19 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                "IF (button #'interval' state = 1, button opacity 100, button opacity 40)"
                            )}), **{"m_frame.cg": rect(160, 156, 140, 32)})
             buttons["NS.objects"].append(add(opacity))
+            # Self STATE only. No imported link, inferred action type, or timer.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 0, "m_primaryName": add("Marker"),
+                "m_identifier": add("marker7"), "m_showTitle": True,
+                "m_hotkey": assigned_key("U", 1 << 17, "u", 32), "m_showHotkey": True,
+                "m_hasCustomLeadTime": True, "m_customLeadTime": 0.0,
+                "m_hasLagTime": False, "m_lagTimeIsReactive": False,
+                "m_scriptData": add({**code, "script_code": add(
+                    '$entry = "North"\n'
+                    'IF (BUTTON #"marker7" STATE = 1, ADD LABEL "Zone":$entry WITH ID "Z9")'
+                )}),
+                "m_frame.cg": rect(190, 454, 205, 26),
+            }))
             # Two independent native self highlights. One restores the
             # authored fill. The other explicitly sets the idle palette.
             for control in (away, pilot):

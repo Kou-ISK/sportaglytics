@@ -664,3 +664,51 @@ it('binds live notes to individual active instances across cancellation, fixed d
     expect(add).toHaveBeenCalledTimes(2);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('applies a tracking ID once per open native interval, never to a local Code or a finished row', () => {
+  const add = vi.fn();
+  const onRecordingLayoutChange = vi.fn();
+  const hook = renderHook(({ time }) => useEnhancedCodePanelController({
+    onRecordingLayoutChange, codingTime: time, documentEditable: true, documentRevision: 1, addTimelineData: add, teamNames: [],
+  }), { initialProps: { time: 1 } });
+  const frame = { x: 0, y: 0, width: 80, height: 30 };
+  const code = (ref: number, id: string, value?: string) => ({
+    ...frame, type: 'native' as const, id, name: id, scriptIdentifier: id,
+    nativeOrigin: { ref, kind: 0, role: 'code' as const },
+    scriptSource: value && '$v = "' + value + '"\nIF (button #"' + id + '" STATE=1, ADD LABEL "Group":$v WITH ID "first")',
+  });
+  act(() => state.command({ type: 'layout-updated', layout: {
+    id: 'file', name: 'file', canvasWidth: 360, canvasHeight: 100,
+    nativeDraft: { format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0, fallbackRefs: [],
+      links: [], omittedButtonFields: [], omittedWindowFields: [], omittedScriptFields: [], omittedLinkFields: [] },
+    buttons: [code(1, 'Row'), code(2, 'A', 'One'), code(3, 'B', 'Two'),
+      { ...frame, type: 'action', id: 'local', name: 'Other' }],
+  } }));
+  const documentId: string = onRecordingLayoutChange.mock.lastCall![0].scope;
+  const click = (buttonId: string) => act(() => state.command({ type: 'custom-button-click', documentId, buttonId }));
+  const key = (id: string) => act(() => hook.result.current.triggerAction('', 'ignored', id));
+  click('A');
+  key('B');
+  expect(hook.result.current.viewProps.isRecording).toBe(false);
+  act(() => state.command({ type: 'document-mode', documentId, mode: 'code' }));
+  click('local');
+  key('Row');
+  hook.rerender({ time: 2 });
+  click('A');
+  hook.rerender({ time: 3 });
+  key('A');
+  key('B');
+  hook.rerender({ time: 4 });
+  click('B');
+  click('Row');
+  key('local');
+  key('Row');
+  hook.rerender({ time: 5 });
+  key('Row');
+  const one = [{ group: 'Group', name: 'One' }];
+  const two = [{ group: 'Group', name: 'Two' }];
+  expect(add.mock.calls.map(c => [c[0], c[1], c[2], c[6]])).toEqual([
+    ['A', 2, 3, one], ['B', 3, 4, two], ['Row', 1, 4, one],
+    ['Other', 1, 4, undefined], ['Row', 4, 5, undefined],
+  ]);
+});

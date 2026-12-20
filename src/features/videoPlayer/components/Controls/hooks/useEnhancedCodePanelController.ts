@@ -299,7 +299,8 @@ export const useEnhancedCodePanelController = ({
       if (scripted.recordingRoutes && keyboardMode !== 'code' && button.nativeOrigin && button.type === 'action') return;
       const status = scripted.statuses.get(button.id);
       const guard = status?.status === 'resolved' ? status.effects.codeGuard : undefined;
-      if (guard && keyboardMode !== 'code') return;
+      const activationLabel = status?.status === 'resolved' ? status.effects.activationLabel : undefined;
+      if ((guard || activationLabel) && keyboardMode !== 'code') return;
       if (status?.status === 'resolved' && status.effects.stateDependent) {
         // Input can arrive before React commits the previous Stop. Never let
         // an old title fall through to the native last-recorded label path.
@@ -350,7 +351,7 @@ export const useEnhancedCodePanelController = ({
         ({ id }) => id === button.id,
       );
       if (effectiveButton)
-        handleResolvedButtonClick(effectiveButton, operation, guard);
+        handleResolvedButtonClick(effectiveButton, operation, guard, activationLabel);
     },
     [
       activeMode,

@@ -1,3 +1,4 @@
+import type { ActivationLabel } from '../../../../../shared/codeWindowScript/activationLabel';
 import { useCallback } from 'react';
 import type { ActionDefinition } from '../../../../../types/settings/coreTypes';
 import {
@@ -69,6 +70,7 @@ export const useActionButtonInteractions = ({
     extendOnRepeat?: boolean,
     explicitActivation?: { time: number; isolated: boolean },
     codeGuard?: string,
+    activationLabel?: ActivationLabel,
   ) => void;
 } => {
   const handleActionClick = useCallback(
@@ -84,11 +86,14 @@ export const useActionButtonInteractions = ({
       extendOnRepeat?: boolean,
       explicitActivation?: { time: number; isolated: boolean },
       codeGuard?: string,
+      activationLabel?: ActivationLabel,
     ) => {
       if (activeMode === 'label') {
         return;
       }
 
+      if (activationLabel && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
+          explicitActivation || recordingMode || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
@@ -173,9 +178,8 @@ export const useActionButtonInteractions = ({
       });
 
       const lag = normalizePaddingSeconds(lagTimeSeconds);
-      setActiveRecordings((prev) => ({
-        ...prev,
-        [clickedButtonName]: {
+      setActiveRecordings((prev) => {
+        const opened: ActiveRecordingSession = {
           source,
           ...(source ? { liveNote: { id: crypto.randomUUID(), text: '' } } : {}),
           teamName,
@@ -193,8 +197,21 @@ export const useActionButtonInteractions = ({
           color: buttonColor,
           activateTargets,
           activateTargetColors: targetColors,
-        },
-      }));
+        };
+        const next = { ...prev, [clickedButtonName]: opened };
+        // Only a successful off -> on transition can write. No render,
+        // focus, restore or stop event replays the script.
+        if (activationLabel && source) {
+          for (const [key, session] of Object.entries(next)) {
+            const owner = session.source;
+            if (!owner || owner.scope !== source.scope || !isImportedButton?.(owner.buttonId) ||
+                (session.automatic && session.automatic.deadline <= time) ||
+                session.trackedLabels?.some(tag => tag.trackingId === activationLabel.trackingId)) continue;
+            next[key] = { ...session, trackedLabels: [...(session.trackedLabels ?? []), activationLabel] };
+          }
+        }
+        return next;
+      });
       updateLabelSelections((prev) => ({
         ...prev,
         [clickedButtonName]: prev[clickedButtonName] ?? {},

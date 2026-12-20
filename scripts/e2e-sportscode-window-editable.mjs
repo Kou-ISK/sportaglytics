@@ -612,7 +612,12 @@ try {
     if (process.argv.includes('--state-text')) {
       const copy = join(root, 'State copy.stcw');
       const bytes = await fs.readFile(copy);
-      const resumed = (await readTimeline()).instances.filter(c => c.memo === 'i g');
+      const rows = (await readTimeline()).instances;
+      const markers = rows.filter(c => c.actionName === 'Marker');
+      assert.equal(markers.length, 2);
+      for (const marker of markers)
+        assert.deepEqual(marker.labels, [{ group: 'Zone', name: 'North' }]);
+      const resumed = rows.filter(c => c.memo === 'i g');
       assert.equal(resumed.length, 1);
       assert.equal(resumed[0].actionName, 'Pitch');
       assert.deepEqual(resumed[0].labels, [{ group: 'Play', name: 'Pass' }]);

@@ -1,3 +1,4 @@
+import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming } from './e2e-native-conditional-timing.mjs';
@@ -43,6 +44,10 @@ export async function verifyCaptureNativeWindow({
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
       if (stateText) {
         assert.deepEqual(saved.find(c => c.id === previous.resumed.id), previous.resumed);
+        assert.equal(previous.tracked.length, 3);
+        for (const item of previous.tracked)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold tracked labels: IDs, times and groups');
         assert.equal(previous.batch.length, 3);
         for (const item of previous.batch)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -174,6 +179,9 @@ export async function verifyCaptureNativeWindow({
       toggle = clockButton(page);
       assert.equal(await position(), frozen);
     }
+    const tracked = stateText
+      ? await verifyActivationLabel({ controls, desktop, until, readTimeline, capture })
+      : undefined;
     const batch = stateText
       ? await verifyActiveCodeActions({ controls, desktop, until, readTimeline, capture })
       : undefined;
@@ -216,7 +224,7 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed, batch, resumed };
+    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked };
   }
   return clip;
 }

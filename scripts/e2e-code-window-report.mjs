@@ -197,11 +197,34 @@ try {
   let page = await newFromStock('ラインアウト成功率', lineCopy);
   await button(page, '100%（10 / 10場面）').waitFor();
   await button(page, '割当を編集').click();
-  await page.getByRole('combobox', { name: '成功条件（すべて）' }).click();
-  await page.getByRole('option', { name: '位置 / 前方', exact: true }).click();
+  const conditions = page.getByRole('combobox', { name: '成功条件（すべて）' });
+  await expect(conditions).toHaveText('結果 / 成功');
+  await conditions.click();
+  const list = page.getByRole('listbox');
+  const front = list.getByRole('option', { name: '位置 / 前方', exact: true });
+  await expect(front).toHaveAttribute('aria-selected', 'false');
+  // The list lives in an animated portal. Wait for its actual presentation,
+  // then require the selection to stick before dismissing the list. Never
+  // retry a toggle or infer a successful edit from the closed menu.
+  await expect.poll(() => front.evaluate(node => {
+    for (let el = node; el; el = el.parentElement) {
+      if (el.getAnimations().some(a => a.playState === 'running' || a.pending)) return false;
+    }
+    return true;
+  })).toBe(true);
+  await front.click();
+  await expect(front).toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option', { name: '結果 / 成功', exact: true }))
+    .toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option', { selected: true })).toHaveCount(2);
   await page.keyboard.press('Escape');
-  await page.getByRole('listbox').waitFor({ state: 'detached' });
-  await review(main, button(page, '50%（5 / 10場面）'), 5, [2, 2.5]);
+  await list.waitFor({ state: 'detached' });
+  await expect(conditions).toHaveText('結果 / 成功、位置 / 前方');
+  await expect(page.getByText(/分子 結果 \/ 成功 かつ 位置 \/ 前方/)).toBeVisible();
+  const lineout = button(page, '50%（5 / 10場面）');
+  await expect(lineout).toBeEnabled();
+  console.log('PASS Report two selected labels, closed picker, exact 5/10');
+  await review(main, lineout, 5, [2, 2.5]);
   await button(page, '保存').click();
   await expect
     .poll(
