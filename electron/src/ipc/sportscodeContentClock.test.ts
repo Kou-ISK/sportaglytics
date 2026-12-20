@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => profile },
   dialog: { showMessageBox: prompt },
 }));
-vi.mock('../mediaTools', () => ({ getFfprobePath: () => 'ffprobe' }));
+vi.mock('../mediaTools', () => ({ getFfprobePath: () => 'ffprobe', getFfmpegPath: () => 'ffmpeg' }));
 vi.mock('./mediaProcessRunner', () => ({ runMediaProcess: vi.fn() }));
 
 let root: string, source: string, profile: string;
@@ -206,9 +206,15 @@ it.each([
     expect(await fs.readdir(profile)).toEqual([]);
   },
 );
-it('rejects a common blackout and a muted stream', async () => {
+it('rejects a common blackout independently of a mute setting', async () => {
   dates.B = '2026-01-31T15:00:08.005Z';
   await expect(open()).rejects.toThrow('全アングル');
+  await mutePrimary();
+  await expect(open()).rejects.toThrow('全アングル');
+  expect(prompt).not.toHaveBeenCalled();
+});
+
+async function mutePrimary() {
   const file = path.join(source, 'Video/Stream0000/stream.json');
   await fs.writeFile(
     file,
@@ -217,7 +223,36 @@ it('rejects a common blackout and a muted stream', async () => {
       isAudioMuted: true,
     }),
   );
+}
+
+it('requires separate explicit mute and time confirmation before any split working copy', async () => {
+  await mutePrimary();
+  const plan = await preview();
+  expect(plan.sourceAudioMuted).toBe(true);
+  await expect(openSportscodeWorkingPackage(profile, source, plan)).rejects.toThrow('ミュート');
+  prompt.mockResolvedValueOnce({response:0});
+  expect(await open()).toBeNull();
+  expect(prompt).toHaveBeenCalledWith(selected,expect.objectContaining({
+    buttons:['キャンセル','対象を無音にして開く'], defaultId:0,cancelId:0,
+    detail:expect.stringMatching(/Stream0000.*same/),
+  }));
+  expect(prompt.mock.calls[0][1].detail).not.toContain('Stream0001');
+  prompt.mockResolvedValueOnce({response:1}).mockResolvedValueOnce({response:0});
+  expect(await open()).toBeNull();
+  expect(prompt.mock.calls[2][1].detail).toContain('UTC');
+  expect(await fs.readdir(profile)).toEqual([]);
+});
+
+it('aborts after consent if media cannot be verified, with no audible fallback or partial package', async () => {
+  await mutePrimary();
+  const original = path.join(source, 'Video/Stream0000/A.mp4');
+  const before = await fs.readFile(original);
+  prompt.mockResolvedValueOnce({response:1}).mockResolvedValueOnce({response:1});
   await expect(open()).rejects.toThrow('ミュート');
+  expect(await existingSportscodeWorkingSession(profile,source)).toBeNull();
+  const entries = await fs.readdir(profile,{recursive:true});
+  expect(entries.find(p => /stpkg|sportaglytics-import/.test(p))).toBeUndefined();
+  expect(await fs.readFile(original)).toEqual(before);
 });
 
 it('checks even inactive timeline events against the end of the last angle', async () => {

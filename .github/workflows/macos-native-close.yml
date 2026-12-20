@@ -124,6 +124,8 @@ jobs:
           node scripts/e2e-multi-clip-playback.mjs
       - name: Verify split SCVideo direct open, content-clock gaps and export
         run: node scripts/e2e-sportscode-content-clock.mjs
+      - name: Verify SCVideo mute consent, timeline switch and exported audio
+        run: node scripts/e2e-sportscode-content-clock.mjs --muted-pair
       - name: Verify automatic SCVideo movie edits without creation dates
         run: node scripts/e2e-sportscode-content-clock.mjs --movie-edits
       - name: Verify Organizer presentation and MP4 contents on macOS

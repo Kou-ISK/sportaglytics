@@ -266,6 +266,13 @@ try {
       { source, destination, timeline, useInstalledWindowsHandoff },
     ) => {
       globalThis.__sctimelineChoice = null;
+      const prior = dialog.showMessageBox;
+      dialog.showMessageBox = async (...args) => {
+        const opts = args.at(-1);
+        if (opts.message !== 'ミュート指定のある映像をどう開きますか？') return prior(...args);
+        globalThis.__audioChoice = opts.detail;
+        return { response: opts.buttons.indexOf('元の音声で取り込む…') };
+      };
       dialog.showOpenDialog = async (...args) => {
         const options = args.at(-1);
         const chooseTimeline = options.filters?.some((filter) =>
@@ -301,6 +308,7 @@ try {
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
   await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
+  assert.match(await app.evaluate(() => globalThis.__audioChoice), /Stream0001.*サイド映像/);
   const selectedVia = await app.evaluate(() => globalThis.__sctimelineChoice);
   assert.equal(selectedVia?.title, '読み込むSportscodeタイムラインを選択');
   assert.ok(selectedVia.properties.includes('openFile'));

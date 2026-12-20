@@ -1,3 +1,4 @@
+import { switchReviewTimeline, reviewClip, verifyAudioCopies, verifyExportTones } from './e2e-scvideo-muted-angles.mjs';
 import { checkMovieFrames, editFixture, runningMovieGap, seekMovieEdits } from './e2e-scvideo-movie-edits.mjs';
 // A synthetic native-shaped directory, not an assertion about Hudl's offset units.
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ import {
   observeRunningGap,
 } from './e2e-multi-clip-gaps.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
-import { ffmpegPath as hostFFmpeg } from './media-tool-paths.mjs';
+import { ffmpegPath as hostFFmpeg, ffprobePath as hostFFprobe } from './media-tool-paths.mjs';
 
 const installed = process.argv.includes('--require-installed');
 if (installed) {
@@ -33,6 +34,8 @@ const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sc-clock-'));
 const source = path.join(root, 'Study.SCVideo');
 const profile = path.join(root, 'profile');
 const embedded = process.argv.includes('--movie-edits');
+const muted = process.argv.includes('--muted-pair');
+assert.ok(!muted || !embedded);
 const observeGap = embedded ? runningMovieGap : observeRunningGap;
 let app;
 async function fixture() {
@@ -48,6 +51,7 @@ async function fixture() {
     await put(stream + '/stream.json', {
       id: String(i),
       name: 'Camera ' + i,
+      ...(muted ? { isAudioMuted: i === 1 } : {}),
       segments: names.map((n, j) => ({
         fileName: n + '.mp4',
         offset: j ? 2 : 999,
@@ -72,6 +76,7 @@ async function fixture() {
           ':s=160x90:r=' +
           (i ? 50 : 25) +
           ':d=6',
+        ...(muted ? ['-f', 'lavfi', '-i', 'sine=frequency=' + (i ? 880 : 440) + ':sample_rate=48000:duration=6', '-c:a', 'aac'] : []),
         '-c:v',
         fixtureH264Encoder,
         '-pix_fmt',
@@ -107,6 +112,12 @@ async function fixture() {
       ],
     },
   });
+  if (muted) await put('Other.SCTimeline', {
+    timeline: { uniqueId:'alternate', rows: [{
+      rowNum:0, uniqueId:'other-row', name:'Other', color:'#332211',
+      instances:[{uniqueId:'other', startTime:2, endTime:3, notes:'unchanged', labels:[]}],
+    }] },
+  });
 }
 async function original() {
   const files = await fs.readdir(source, { recursive: true });
@@ -140,15 +151,23 @@ async function launch(first) {
   );
   await page.reload();
   await page.getByText('新しいパッケージを作成', { exact: true }).waitFor();
-  await app.evaluate(async ({ Menu, BrowserWindow, dialog }, input) => {
-    dialog.showOpenDialog = async () => ({
-      canceled: false,
-      filePaths: [input],
-    });
+  await app.evaluate(async ({ Menu, BrowserWindow, dialog }, { input, other }) => {
+    globalThis.choices = [];
+    dialog.showOpenDialog = async (...args) => {
+      if (args.at(-1).title === '読み込むSportscodeタイムラインを選択') {
+        globalThis.choices.push('timeline');
+        return { canceled: false, filePaths: [other] };
+      }
+      return { canceled: false, filePaths: [input] };
+    };
     const prior = dialog.showMessageBox;
     globalThis.clockPrompts = [];
     dialog.showMessageBox = async (...args) => {
       const opts = args.at(-1);
+      if (opts.message === 'ミュート指定のある映像をどう開きますか？') {
+        globalThis.choices.push(opts.detail);
+        return { response: opts.buttons.indexOf('対象を無音にして開く') };
+      }
       if (opts.message !== '分割映像を撮影日時で配置しますか？')
         return prior(...args);
       globalThis.clockPrompts.push(opts.detail);
@@ -159,7 +178,7 @@ async function launch(first) {
       menu,
       BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0],
     );
-  }, source);
+  }, {input:source, other:path.join(source,'Other.SCTimeline')});
   await page.waitForFunction(
     () => document.querySelector('#video_0 video')?.readyState >= 2,
   );
@@ -171,6 +190,14 @@ async function launch(first) {
       /2026-01-31T15:00:00.000Z[\s\S]*0〜6秒、6〜12秒[\s\S]*1〜7秒、8〜14秒/,
     );
   const timeline = await getTimelineWindow(app);
+  const choices = await app.evaluate(() => globalThis.choices);
+  if (first && muted) {
+    assert.equal(choices.length,2);
+    assert.equal(choices[0],'timeline');
+    assert.match(choices[1], /Stream0001.*Camera 1/);
+    assert.doesNotMatch(choices[1], /Stream0000/);
+  } else assert.deepEqual(choices, []);
+  if (muted) await switchReviewTimeline(page,timeline,first);
   const item = timeline.getByTestId('timeline-instance-cross');
   await item.waitFor();
   return { page, timeline, item };
@@ -215,8 +242,10 @@ try {
     return path.join(store, files[0]);
   };
   const file = await working();
-  const read = async () =>
-    JSON.parse(await fs.readFile(file, 'utf8')).instances[0];
+  const read = async () => {
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    return muted ? reviewClip(saved) : saved.instances[0];
+  };
   await expect.poll(async () => (await read()).memo).toBe('checked');
   await app.close();
   const second = await launch(false);
@@ -265,6 +294,10 @@ try {
     checkMovieFrames(ffmpegPath, path.join(source, 'Video', 'Stream0001', 'secondary.mp4'), parts);
     console.log('PASS SCVideo 300 source frames match both working clips in order');
   }
+  if (muted) await verifyAudioCopies({
+    ffmpeg:ffmpegPath, ffprobe:installed ? path.join(path.dirname(ffmpegPath),'ffprobe.exe') : hostFFprobe,
+    dir,source,angles,provenance:sportscodeImport,
+  });
   const out = path.join(root, 'output');
   await fs.mkdir(out);
   const result = await second.page.evaluate(
@@ -294,6 +327,7 @@ try {
   const files = (await fs.readdir(out)).filter((f) => f.endsWith('.mp4'));
   assert.equal(files.length, 1);
   checkGapPixels(ffmpegPath, path.join(out, files[0]));
+  if (muted) verifyExportTones(ffmpegPath, path.join(out, files[0]));
   await app.close();
   app = undefined;
   assert.deepEqual(await original(), before);
