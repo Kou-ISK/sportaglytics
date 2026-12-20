@@ -282,12 +282,23 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
     last = (await capture()).elapsedSeconds;
     return [low - 0.5, last + 0.1];
   };
-  const start = await act(-3, () => trigger.click());
+  const checkTrigger = (active) => until(() => trigger.evaluate((node, on) =>
+    (node.dataset.codeWindowRecording === 'true') === on &&
+    getComputedStyle(node).backgroundColor === (on ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)'),
+  active), 'self highlight restores original fill ' + active);
+  const triggerKey = async () => {
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('w');
+  };
+  await checkTrigger(false);
+  const start = await act(-3, capture ? triggerKey : () => trigger.click());
+  await checkTrigger(true);
   await check(false, true);
   await useStateReference(controls, desktop, until, 'Carry', Boolean(capture));
   const opened = await act(-2.5, capture ? () => target.click() : key);
   await check(true, true);
-  const stop = await act(-2, () => trigger.click());
+  const stop = await act(-2, capture ? () => trigger.click() : triggerKey);
+  await checkTrigger(false);
   await until(async () => (await readTimeline())?.instances.length === before.length + 1,
     'only trigger saved, manual Code still active');
   await check(true, true);
@@ -318,6 +329,7 @@ export async function verifyStateCode({ controls, desktop, until, readTimeline, 
     assert.deepEqual(clip.labels ?? [], name === row ? [] : [{ group: 'Entry', name: 'Carry' }]);
   }
   await controls.unchanged();
+  console.log('PASS native self highlight + label + memo', capture ? 'Capture' : 'playhead');
   console.log('PASS manual STATE Code', capture ? 'Capture' : 'playhead', fresh.map(c => [c.startTime, c.endTime]));
   return fresh;
 }

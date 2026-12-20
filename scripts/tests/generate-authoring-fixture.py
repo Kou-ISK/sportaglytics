@@ -195,7 +195,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             conditional["m_frame.cg"] = rect(140, 115, 140, 32)
             buttons["NS.objects"].append(add(conditional))
         if state_text:
-            # The two state anchors are real codes, with no scripts or links.
+            # The state anchors are Codes with stable names and no links.
             away.pop("m_scriptData", None)
             away.update(m_codeButtonType=0, m_hasCustomLeadTime=False,
                         m_hasLagTime=False, m_lagTimeIsReactive=False)
@@ -379,6 +379,19 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                "IF (button #'interval' state = 1, button opacity 100, button opacity 40)"
                            )}), **{"m_frame.cg": rect(160, 156, 140, 32)})
             buttons["NS.objects"].append(add(opacity))
+            # Two independent native self highlights. One restores the
+            # authored fill. The other explicitly sets the idle palette.
+            for control in (away, pilot):
+                control.pop("m_backgroundCGImage", None)
+                control["m_backgroundColor.cw"] = rgba(.2, .2, .2, 1)
+                control["m_buttonOpacity"] = 1
+            away["m_scriptData"] = add({**code, "script_code": add(
+                "$var = ($this_button)\nif (button $var state = 1, button color #'color11')"
+            )})
+            pilot["m_scriptData"] = add({**code, "script_code": add(
+                "button color #'color12'\n"
+                '$phase = ($THIS_BUTTON)\nIF (BUTTON $phase STATE = 1, BUTTON COLOR #"color11")'
+            )})
         if ungrouped:
             for x, key, position, value in (
                 (140, "d", 2, "Away input Throw"),

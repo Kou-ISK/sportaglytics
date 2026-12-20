@@ -1,3 +1,4 @@
+import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
 import { parseInstanceCount } from './instanceCount';
 import {
@@ -15,7 +16,7 @@ export interface CodeWindowScriptInput {
   skipEvaluation?: boolean;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
-  nativeCode?: { activeGuard?: string };
+  nativeCode?: { activeGuard?: string; recording?: boolean };
   recording?: boolean;
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
@@ -42,6 +43,7 @@ export const resolveCodeWindowNames = (
   buttons: readonly CodeWindowScriptInput[],
   names?: CountNames,
 ): ReadonlyMap<string, ResolvedButtonScript> => {
+  const highlights = bindActiveCodeColors(buttons);
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
   const queries = buttons.map(button =>
@@ -50,7 +52,8 @@ export const resolveCodeWindowNames = (
       : undefined,
   );
   const programs = buttons.map(
-    ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }) => {
+    ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }, i) => {
+      if (highlights.has(i)) return undefined;
       if (skipEvaluation || !scriptSource?.trim()) return undefined;
       if (nativeCode && native) return compileNativeCodeTitle(scriptSource);
       return compileCodeWindowTextProgram(
@@ -80,7 +83,7 @@ export const resolveCodeWindowNames = (
           groupOnly.value.rename === undefined;
         // SHOW writes an output, not the button name.
         if (
-          !queries[i] && scriptSource?.trim() &&
+          !queries[i] && !highlights.get(i)?.ok && scriptSource?.trim() &&
           (!program?.ok ||
             program.value.some(
               (s) =>
@@ -95,7 +98,9 @@ export const resolveCodeWindowNames = (
       return {
         name,
         identifier: scriptIdentifier,
-        recording: buttons[i].recording,
+        recording: highlights.get(i)?.ok
+          ? buttons[i].nativeCode?.recording
+          : buttons[i].recording,
         paletteFill: scriptSource === undefined && !buttons[i].skipEvaluation
           ? buttons[i].paletteFill
           : undefined,
@@ -106,6 +111,12 @@ export const resolveCodeWindowNames = (
   return new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
+      const highlight = highlights.get(i);
+      if (highlight) {
+        if (!highlight.ok)
+          return [button.id, { status: 'blocked', issue: highlight.issue }];
+        return [button.id, { status: 'resolved', effects: { color: highlight.value } }];
+      }
       const instanceCount = queries[i];
       if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
       if (!program) return [button.id, { status: 'original' }];

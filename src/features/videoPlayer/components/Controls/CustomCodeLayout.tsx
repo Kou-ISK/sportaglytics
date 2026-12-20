@@ -128,7 +128,7 @@ export const CustomCodeLayout = ({
           : scripted.output.get(button.id);
         const visual =
           script?.status === 'resolved' &&
-          ((!blocked && (button.type === 'label' || script.effects.codeGuard)) || scripted.waiting.has(button.id))
+          ((!blocked && (button.type === 'label' || script.effects.color)) || scripted.waiting.has(button.id))
             ? script.effects
             : undefined;
         return (

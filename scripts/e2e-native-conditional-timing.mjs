@@ -53,6 +53,9 @@ export async function verifyConditionalTiming({ controls, desktop, until, readTi
   const active = (key, expected) => until(() => button(key).evaluate((node, expected) =>
     (node.dataset.codeWindowRecording === 'true') === expected, expected),
   'recording status ' + key + ' ' + expected);
+  const highlight = (on) => until(() => button('i').evaluate((node, active) =>
+    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'),
+  on), 'timing source explicit idle and active palette ' + on);
   const titles = async (visible) => {
     for (const [key, name, color] of [['o', 'Fixed Pitch.', 'rgb(0, 204, 102)'], ['p', 'Extend Pitch.', 'rgb(102, 51, 0)']]) {
       await until(() => button(key).evaluate((node, { name, color }) =>
@@ -77,9 +80,11 @@ export async function verifyConditionalTiming({ controls, desktop, until, readTi
     if (capture) await until(async () => (await now()) >= from[1] + seconds, 'advancing Capture timer');
   };
   await titles(false);
+  await highlight(false);
   assert.match(await button('i').getAttribute('title'), /開始前 0\.375 秒、再押下で終了/);
   const start = await time(0, () => press('i', !capture));
   await active('i', true);
+  await highlight(true);
   await titles(true);
   assert.match(await button('o').getAttribute('title'), /開始前 0\.625 秒、開始から 3 秒で自動終了（再押下で延長なし）/);
   assert.match(await button('p').getAttribute('title'), /開始前 0 秒、開始から 3 秒で自動終了（再押下で延長）/);
@@ -97,6 +102,7 @@ export async function verifyConditionalTiming({ controls, desktop, until, readTi
   });
   const stop = await time(1.875, () => press('i', Boolean(capture)));
   await active('i', false);
+  await highlight(false);
   await titles(true);
   await advance(repeated, .7);
   await time(2.5, () => press('p', !capture)); // stale condition must not extend the deadline
