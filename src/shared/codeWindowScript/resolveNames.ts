@@ -1,3 +1,4 @@
+import { bindStateOutputs } from './stateOutput';
 import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
@@ -132,7 +133,7 @@ export const resolveCodeWindowNames = (
   const labelSnapshot = snapshot.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
     : item);
-  return new Map(
+  const statuses = new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
       const highlight = highlights.get(i);
@@ -184,4 +185,6 @@ export const resolveCodeWindowNames = (
       return [button.id, { status: 'resolved', effects: evaluation.value }];
     }),
   );
+  bindStateOutputs(buttons, programs, counts, statuses);
+  return statuses;
 };

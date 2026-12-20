@@ -7,6 +7,8 @@ export const concurrentLabels = [
   { group: 'Phase', name: 'Open' },
   { group: '', name: 'Review' },
 ];
+export const pairedReview = [{ group: 'Pair phase', name: 'Review Pair' }, ...concurrentLabels];
+export const soloReview = [{ group: 'Solo phase', name: 'Review Solo' }, concurrentLabels[0]];
 export const soloLabels = [{ group: 'Check', name: 'Seen' }, concurrentLabels[0]];
 
 // The same native Code is opened twice while a second Code stays open.
@@ -17,6 +19,9 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   const marker = button('U');
   const parent = button('i');
   const follow = button('D');
+  const review = button('K');
+  const reviewTitle = (pattern) => expect(review).toHaveAttribute('title', pattern);
+  await reviewTitle(/条件待ち/);
   const waiting = () => expect(follow).toHaveAttribute('title', /条件待ち/);
   await waiting();
   await expect(marker).toHaveAttribute('title', /#pilot の記録開始待ち/);
@@ -30,6 +35,8 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   await marker.click();
   await waitFor(marker, true);
   await expect(follow).toHaveAttribute('title', /Seen/);
+  await reviewTitle(/Review Solo/);
+  await press('Shift+K');
   await page.getByRole('button', { name: '記録中のコードをすべて取り消す' }).click();
   await waitFor(marker, false);
   await waiting();
@@ -54,9 +61,16 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   await expect(marker).toHaveAttribute('title', /グループなし \/ Review/);
   await waiting();
   await press('Shift+D'); // A different Code is open. This must not label it.
+  await reviewTitle(/条件待ち/);
+  await press('Shift+K');
   const first = await act(1, marker, 'Shift+U', true);
+  await reviewTitle(/Review Pair/);
   const firstEnd = await act(2, marker, null, false);
+  await reviewTitle(/条件待ち/);
+  await press('Shift+K');
   const second = await act(3, marker, null, true);
+  await reviewTitle(/Review Pair/);
+  await review.click();
   const secondEnd = await act(4, marker, 'Shift+U', false);
   const end = await act(5, parent, 'i', false);
   await expect(marker).toHaveAttribute('title', /#pilot の記録開始待ち/);
@@ -69,10 +83,17 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   // Reverse the order. The script owner is already on when the
   // independent code starts. Rendering an active guard is not a write.
   const early = await act(8, marker, null, true);
+  await reviewTitle(/Review Solo/);
+  await press('Shift+K');
   const late = await act(9, parent, 'i', true);
   await expect(marker).toHaveAttribute('title', /#pilot 記録中/);
+  await reviewTitle(/Review Pair/);
   const earlyEnd = await act(10, marker, 'Shift+U', false);
+  await reviewTitle(/条件待ち/);
+  await press('Shift+K');
   const lateEnd = await act(11, parent, null, false);
+  await reviewTitle(/条件待ち/);
+  await press('Shift+K');
   await until(async () => (await readTimeline()).instances.length === before.length + 6,
     'six completed intervals with conditional labels');
   const saved = (await readTimeline()).instances;
@@ -93,11 +114,13 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
     assert.ok(clip && clip.startTime < clip.endTime &&
       clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
       clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({ clip, from, to }));
-    if (clip === marks[3]) assert.deepEqual(clip.labels, [concurrentLabels[0]]);
+    if (clip === marks[3]) assert.deepEqual(clip.labels, soloReview);
+    else if (clip === parents[0] || clip === marks[1]) assert.deepEqual(clip.labels, pairedReview);
     else if (clip === parents[1]) assert.deepEqual(clip.labels ?? [], []);
     else assert.deepEqual(clip.labels, clip === marks[2] ? soloLabels : concurrentLabels);
   }
   await controls.unchanged();
+  console.log('PASS dynamic SHOW: ID value and group, key and pointer, cancellation and no stale label', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS tracked ADD LABEL, cancel, key and click', capture ? 'Capture' : 'playhead ' + at);
   console.log('PASS grouped + ungrouped AND, dependent label on solo Code, false guards after Stop');
   console.log('PASS conditional labels: parent first vs script first, no retroactive writes');

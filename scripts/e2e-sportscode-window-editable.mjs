@@ -1,4 +1,4 @@
-import { concurrentLabels, soloLabels } from './e2e-activation-label.mjs';
+import { concurrentLabels, pairedReview, soloLabels, soloReview } from './e2e-activation-label.mjs';
 import { verifyColdBatchNames } from './e2e-native-batch-names.mjs';
 import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
@@ -617,7 +617,7 @@ try {
       const markers = rows.filter(c => c.actionName === 'Marker');
       assert.equal(markers.length, 4);
       markers.sort((a, b) => a.startTime - b.startTime);
-      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, concurrentLabels, soloLabels, [concurrentLabels[0]]]);
+      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, pairedReview, soloLabels, soloReview]);
       const resumed = rows.filter(c => c.memo === 'i g');
       assert.equal(resumed.length, 1);
       assert.equal(resumed[0].actionName, 'Pitch');

@@ -294,7 +294,7 @@ it('projects the same native state script across explicit empty and named groups
     name: '',
     labelValue: 'Loose',
   });
-  expect(active.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id]));
+  expect(active.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id, find('K').id, layout.buttons.find(b=>b.scriptIdentifier==='flow7')!.id]));
   expect(active.output.get(find('C').id)).toBe('SHOT');
   expect(active.unavailable.has(find('j').id)).toBe(true);
   expect(layout).toEqual(original);
@@ -302,7 +302,7 @@ it('projects the same native state script across explicit empty and named groups
   linked.scriptIdentifier = 'interval';
   code.scriptIdentifier = 'other';
   const unresolved = resolveScriptedLayout(layout, true, [linked.id]);
-  expect(unresolved.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id]));
+  expect(unresolved.waiting).toEqual(new Set([find('o').id, find('p').id, find('D').id, find('K').id, layout.buttons.find(b=>b.scriptIdentifier==='flow7')!.id]));
   for (const key of ['C', 'd', 'v'])
     expect(unresolved.unavailable.has(find(key).id)).toBe(true);
 });
@@ -350,10 +350,11 @@ it('separates dormant archived shortcuts from errors on open, Stop and .stcw reo
       });
       expect([...bindings.groups.values()].flat().some(b => b.id === blocked.id)).toBe(false);
       if (ids.length) {
-        expect(waiting.map(item => item.id).sort()).toEqual([find('o').id, find('p').id, find('D').id].sort());
+        expect(waiting.map(item => item.id).sort()).toEqual([find('o').id, find('p').id, find('D').id, find('K').id].sort());
         expect(labels.map(b => b.labelValue)).toEqual(['SHOT']);
       } else {
-        expect(waiting).toHaveLength(11);
+        expect(waiting).toHaveLength(12);
+        expect(waiting).toContainEqual({ id: find('K').id, message: 'Never use saved（Shift+K）' });
         expect(waiting).toContainEqual({ id: find('D').id, message: find('D').id + '（Shift+D）' });
         expect(waiting.map(item => item.id)).toEqual(
           expect.arrayContaining([find('u').id, find('y').id]),

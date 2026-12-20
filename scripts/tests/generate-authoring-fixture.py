@@ -460,6 +460,34 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 )}),
                 "m_frame.cg": rect(410, 454, 170, 26),
             }))
+            # A conditional SHOW value is data, independent of the stored name.
+            # Its consumer appears first so resolving in archive order cannot work.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add("Never use saved"),
+                "m_secondaryName": add("Unused"), "m_showTitle": True,
+                "m_identifier": add("confirm7"), "m_showHotkey": True,
+                "m_hotkey": assigned_key("K", 1 << 17, "k", 40),
+                "m_frame.cg": rect(300, 525, 288, 28),
+                "m_scriptData": add({**code, "script_code": add(
+                    'RENAME "Review " + @"flow7"\n'
+                    'RENAME GROUP BUTTON "flow7" + " phase"'
+                )}),
+            }))
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add(""),
+                "m_secondaryName": add("Stage"), "m_showTitle": True,
+                "m_identifier": add("flow7"),
+                "m_frame.cg": rect(0, 525, 285, 28),
+                "m_scriptData": add({**code, "script_code": add(
+                    '$owner = BUTTON #"marker7" STATE\n'
+                    '$peer = BUTTON #"pilot" STATE\n'
+                    'IF ($owner=1, BUTTON OPACITY 100, BUTTON OPACITY 15)\n'
+                    '$title = ""\n'
+                    'IF ($owner=1 AND $peer=0, $title="Solo")\n'
+                    'IF ($peer=1 AND $owner=1, $title="Pair")\n'
+                    'RENAME $title\nSHOW $title'
+                )}),
+            }))
             # Two independent native self highlights. One restores the
             # authored fill. The other explicitly sets the idle palette.
             for control in (away, pilot):

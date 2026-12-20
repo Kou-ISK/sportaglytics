@@ -216,3 +216,26 @@ IF ($active = 1, ADD LABEL "Phase":$value WITH ID "p1")
 - コード名、ラベル値、ラベルグループのどれかを選び、対象を1件ずつ、または全件まとめて確認します。部分一致を文字通りに置換します。スクリプトやリンクのある対象を含む場合はまとめて変更できません。ほかのボタンの記録名に影響する場合は、記録開始前の結果も確認します。
 - 純正ラベルの元のグループは保持します。確認欄で同意したときだけ、作業文書に固定文字の [RENAME GROUP](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) を追加します。以降の変更は Inspector で行います。これは Sportaglytics の作業保存方法です。
 - 「置換を適用」後は一度の Undo で戻せます。保存して同じ原本を開き直すと、作業コピーを再開します。元のファイル、過去の記録は変わりません。
+
+## 記録中の状態によって別のラベルの値とグループを切り替える
+
+[Hudl の条件付き改名](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting)と [BUTTON の出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary)を組み合わせた合成例です。両方とも同一文書に置いたラベルで、出力側のボタン ID を flow とします。A と B は状態を読み取れる一意なコード ID です。
+
+```text
+$title = ""
+IF (BUTTON #"A" STATE=1 AND BUTTON #"B" STATE=0, $title="Solo")
+IF (BUTTON #"A" STATE=1 AND BUTTON #"B" STATE=1, $title="Pair")
+RENAME $title
+SHOW $title
+```
+
+受け手の設定例です。
+
+```text
+RENAME "Review " + @"flow"
+RENAME GROUP BUTTON "flow" + " phase"
+```
+
+A だけのときに受け手を押すと Solo phase / Review Solo が付きます。A と B の両方が記録中なら Pair phase / Review Pair が付きます。状態の変更だけでは以前のラベルは変わりません。A の停止後は文字列の固定部分や以前の結果を付けずに条件待ちとなります。保存するのは式と記録結果です。再開時には同じ文書内の記録状態から出力を再計算します。
+
+出力側は空文字で初期化した変数に、ID ごとの状態条件で固定文字を代入し、同じ変数を RENAME と SHOW に渡す形です。受け手は同一出力と固定文字による改名・グループ指定に限ります。参照の重複、未確認リンク、未知命令、出力の多段参照、別文書、出力からの記録開始は対象外です。純正 Action Toggle をラベルに読み替えることはありません。
