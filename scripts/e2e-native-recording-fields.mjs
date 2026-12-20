@@ -1,4 +1,4 @@
-import { verifyNativePush } from './e2e-native-push.mjs';
+import { verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -403,6 +403,12 @@ export async function verifyReactiveInterval({
     await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await controls.saveCopy(until);
     await controls.unchanged();
+    const group = await openArchivedFields({
+      desktop, root, openFile, name: 'push-group', reopenCopy, copyName: 'Group copy.stcw',
+    });
+    await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await group.saveCopy(until);
+    await group.unchanged();
   }
   let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,

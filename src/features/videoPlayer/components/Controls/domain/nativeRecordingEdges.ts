@@ -1,3 +1,4 @@
+import type { PushRoute } from './nativePush';
 import { linkedLabel } from './linkedLabel';
 import {
   inspectNativeLinks,
@@ -35,6 +36,7 @@ export type ClassifiedEdge = {
 };
 
 export type RecordingRoute =
+  | PushRoute
   | {
       source: 'code' | 'action-toggle';
       effect: 'activate' | 'deactivate';

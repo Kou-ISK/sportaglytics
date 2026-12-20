@@ -305,12 +305,16 @@ export const useCodePanelInteractions = ({
     (button: CodeWindowButton, route: RecordingRoute) => {
       const id = button.id;
       if (activeMode !== 'code' || !canvasScope || unavailable?.has(id)) return;
+      const extra = 'additionalTargetIds' in route ? route.additionalTargetIds ?? [] : [];
       if (route.effect === 'activate-label') {
-        if (unavailable?.has(route.targetId)) return;
-        const target = linkedLabel(customLayout?.buttons.find(b => b.id === route.targetId));
+        const labels = [];
+        for (const targetId of [route.targetId, ...extra]) {
+          const target = linkedLabel(customLayout?.buttons.find(b => b.id === targetId));
+          if (!target || unavailable?.has(targetId)) return;
+          labels.push(target);
+        }
         const at = getCurrentTime();
-        if (!target || at === null || !Number.isFinite(at)) return;
-        const labels = [target];
+        if (at === null || !Number.isFinite(at)) return;
         if (route.source === 'code') {
           const from = getActionButtonById(id);
           if (!from?.button.nativeOrigin) return;
@@ -349,7 +353,7 @@ export const useCodePanelInteractions = ({
         return;
       }
       const ids = route.source === 'code' && route.effect === 'exclusive'
-        ? route.peers : [route.targetId];
+        ? route.peers : [route.targetId, ...extra];
       const targets = ids.map(getActionButtonById);
       if (!targets.length || targets.some((target, index) =>
         !target?.button.nativeOrigin || unavailable?.has(ids[index]))) return;
@@ -378,10 +382,13 @@ export const useCodePanelInteractions = ({
         if (route.source === 'code') completeRecording(sourceKey, undefined, time);
         return;
       }
-      const target = targets[0]!;
+      // Preflight all rows before starting even the trigger. An already
+      // active receiver keeps its original interval, including its lead.
+      const pending = targets.flatMap((target, index) =>
+        target && getActiveRecordingKeyById(ids[index]) === undefined ? [target] : []);
       if ((route.source === 'code' && activeRecordingsRef.current[from.name]) ||
-          (route.effect === 'activate' && !active.length &&
-            activeRecordingsRef.current[target.name])) {
+          (route.effect === 'activate' &&
+            pending.some(target => activeRecordingsRef.current[target.name]))) {
         setWarning('この名前のコードはすでに記録中です');
         return;
       }
@@ -393,7 +400,8 @@ export const useCodePanelInteractions = ({
       if (route.effect !== 'activate')
         for (const key of active) completeRecording(key, undefined, time);
       if (route.source === 'code') start(from);
-      if (route.effect === 'activate' && !active.length) start(target);
+      if (route.effect === 'activate')
+        for (const target of pending) start(target);
     },
     [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
