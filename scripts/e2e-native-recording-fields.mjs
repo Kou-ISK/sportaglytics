@@ -4,7 +4,7 @@ import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
 import { verifyConditionalTiming, verifyDiagnosticFocus } from './e2e-native-conditional-timing.mjs';
-import { checkPublicWindows, showStoredEdges } from './e2e-native-link-diagnostics.mjs';
+import { checkPublicWindows, showStoredEdges, verifyInertLabelFans } from './e2e-native-link-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,6 +39,10 @@ export async function verifyNativeRecordingFields({
     );
   };
   await checkPublicWindows(desktop, openFile);
+  if (process.argv.includes('--state-text')) {
+    const controls = await openArchivedFields({ desktop, root, openFile, name: 'label-fans' });
+    await verifyInertLabelFans({ controls, readTimeline, desktop, until, focus: focusShortcutWindow, seek });
+  }
   const fields = await openArchivedFields({
     desktop, root, openFile, name: 'script-fields',
   });
@@ -153,6 +157,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, reopen
       console.log('PASS committed Code ratio', manual, 'of', fixed);
       console.log('PASS native COUNT AND', expected, 'of', count);
     },
+    layout,
     manualFrame: manual && [manual.x, manual.y, manual.width, manual.height].map(Math.round),
     page,
     button,

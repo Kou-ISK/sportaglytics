@@ -1,3 +1,4 @@
+import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { classifyActionName } from '../../../../../utils/labelExtractors';
 import { useCallback } from 'react';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
@@ -180,35 +181,12 @@ export const useLabelButtonInteractions = ({
         button.nativeOrigin.secondaryName === '' &&
         button.name === ''
       ) {
-        // A separate collection avoids collisions with arbitrary user group
-        // names. Like grouped selections, it belongs only to this recording.
-        setActiveRecordings((prev) => {
-          const next = { ...prev };
-          for (const key of alreadyRecording) {
-            const session = prev[key];
-            if (!session || session.ungroupedLabels?.includes(labelValue)) continue;
-            next[key] = {
-              ...session,
-              ungroupedLabels: [...(session.ungroupedLabels ?? []), labelValue],
-            };
-          }
-          return next;
-        });
+        selectRecordingLabel(alreadyRecording, undefined, labelValue, updateLabelSelections, setActiveRecordings);
         setWarning(null);
         return;
       }
       if (targetActions.size > 0) {
-        updateLabelSelections((prev) => {
-          const next = { ...prev };
-          targetActions.forEach((actionName) => {
-            const current = next[actionName] ?? {};
-            next[actionName] = {
-              ...current,
-              [labelButtonName]: labelValue,
-            };
-          });
-          return next;
-        });
+        selectRecordingLabel(targetActions, labelButtonName, labelValue, updateLabelSelections, setActiveRecordings);
       }
 
       toDeactivate.forEach((actionName) =>

@@ -1,3 +1,4 @@
+import { linkedLabel } from './linkedLabel';
 import {
   inspectNativeLinks,
   type NativeLinkEvidence,
@@ -40,7 +41,8 @@ export type RecordingRoute =
       targetId: string;
     }
   | { source: 'code'; effect: 'exclusive'; peers: readonly string[] }
-  | { source: 'label'; effect: 'exclusive'; targetId: string };
+  | { source: 'label'; effect: 'exclusive'; targetId: string }
+  | { source: 'code' | 'label'; effect: 'activate-label'; targetId: string };
 type Projection = ReturnType<typeof resolveScriptedLayout> & {
   recordingRoutes?: ReadonlyMap<string, RecordingRoute>;
 };
@@ -61,7 +63,8 @@ function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source']) {
     !button.name.trim() ||
     origin.role !== (toggle ? 'unsupported' : source) ||
     (source === 'label' &&
-      (!origin.secondaryName?.trim() || origin.sourceTiming !== undefined)) ||
+      ((origin.secondaryName !== '' && !origin.secondaryName?.trim()) ||
+        origin.sourceTiming !== undefined)) ||
     (toggle && origin.sourceTiming !== undefined)
   )
     return;
@@ -124,6 +127,16 @@ function resolveComponent(
   const buttons = new Map<string, CodeWindowButton>();
   const routes = new Map<string, RecordingRoute>();
   const pairs = new Set<string>();
+  // Only independently classified Label fans. No inferred reverse edge,
+  // numeric lookup, chains, fan-out or mixed effect ordering.
+  const labelFan = rows.every(({ link }) => {
+    const op = meanings.get(link);
+    return (
+      op?.source === 'label' &&
+      op.effect === 'activate' &&
+      link.to === rows[0].link.to
+    );
+  });
   for (const { link, from, to, issues } of rows) {
     const op = meanings.get(link);
     if (
@@ -144,10 +157,25 @@ function resolveComponent(
     )
       return;
     const a = buttons.get(from.id) ?? endpoint(from, op.source);
-    const b = buttons.get(to.id) ?? endpoint(to, 'code');
+    const b = buttons.get(to.id) ?? endpoint(to, labelFan ? 'label' : 'code');
     if (!a || !b) return;
     buttons.set(a.id, a);
     buttons.set(b.id, b);
+    if (labelFan) {
+      if (
+        !linkedLabel(a) ||
+        !linkedLabel(b) ||
+        routes.has(a.id) ||
+        (a.name === b.name && (a.name !== '' || a.labelValue === b.labelValue))
+      )
+        return;
+      routes.set(a.id, {
+        source: 'label',
+        effect: 'activate-label',
+        targetId: b.id,
+      });
+      continue;
+    }
     if (op.effect !== 'exclusive') {
       if (
         rows.length !== 1 ||
@@ -163,7 +191,7 @@ function resolveComponent(
       return { buttons, routes };
     }
     if (op.source === 'label') {
-      if (rows.length !== 1) return;
+      if (rows.length !== 1 || !a.name.trim()) return;
       routes.set(a.id, {
         source: 'label',
         effect: 'exclusive',
@@ -177,6 +205,7 @@ function resolveComponent(
     if (pairs.has(key)) return;
     pairs.add(key);
   }
+  if (labelFan) return { buttons, routes };
   // No transitive inference: A-B plus B-C is not proof of A-C.
   const ids = [...buttons.keys()];
   if (

@@ -1,3 +1,4 @@
+import { linkedLabel } from './linkedLabel';
 import { readStateTerm } from '../../../../../shared/codeWindowScript/stateReferences';
 import type {
   CodeWindowButton,
@@ -5,13 +6,11 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 
-export type PushRoute = {
-  source: 'code';
-  effect: 'activate' | 'deactivate';
-  targetId: string;
-};
+export type PushRoute =
+  | { source: 'code'; effect: 'activate' | 'deactivate'; targetId: string }
+  | { source: 'code'; effect: 'activate-label'; targetId: string };
 
-// Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the Code
+// Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the button
 // carrying the script. The ID inside the condition identifies the trigger.
 // Only accept the complete immediate command. No statistical window form,
 // delay, other branches, selection by name, or evaluation of arbitrary text.
@@ -72,8 +71,7 @@ export function bindNativePush(
     if (referenced.has(push.id)) collisions.add(push.id);
     referenced.add(push.id);
   }
-  function manual(button: CodeWindowButton) {
-    const candidate = direct.get(button.id);
+  function eligible(button: CodeWindowButton) {
     return (
       button.type === 'native' &&
       !blocked(button) &&
@@ -82,21 +80,28 @@ export function bindNativePush(
       !button.hotkey &&
       !button.copiedRecordingKey &&
       !button.copiedShortcutEvent &&
-      isNativeButtonOrigin(button.nativeOrigin) &&
-      button.nativeOrigin.role === 'code' &&
+      isNativeButtonOrigin(button.nativeOrigin)
+    );
+  }
+  function manual(button: CodeWindowButton) {
+    const candidate = direct.get(button.id);
+    return (
+      eligible(button) &&
+      button.nativeOrigin?.role === 'code' &&
       candidate?.type === 'action' &&
       candidate.recordingMode === undefined
     );
   }
   for (const { button, push } of plans) {
     const source = byId.get(push.id);
+    const label =
+      push.down && eligible(button) && linkedLabel(direct.get(button.id));
     if (
       !source ||
       source.scriptSource !== undefined ||
       collisions.has(push.id) ||
-      source.name === button.name ||
       !manual(source) ||
-      !manual(button)
+      (!label && (source.name === button.name || !manual(button)))
     )
       continue;
     const target = button.scriptIdentifier;
@@ -104,7 +109,7 @@ export function bindNativePush(
       continue;
     routes.set(source.id, {
       source: 'code',
-      effect: push.down ? 'activate' : 'deactivate',
+      effect: label ? 'activate-label' : push.down ? 'activate' : 'deactivate',
       targetId: button.id,
     });
     targets.add(button.id);

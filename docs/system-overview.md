@@ -555,3 +555,5 @@ Code Window の記録用投影で、独立して検証できたラベルの条�
 
 ### Code Window の条件付き起動と停止
 `scriptedLayout` の `bindNativePush` は読み取り済みの手動 Code と単一の条件式を照合する。受け手のスクリプトから操作元 ID を引き、`resolveRecordingLayout` が起動または停止の `RecordingRoute` を記録操作に渡す。操作時点の文書と記録 ID で対象を再確認し、同じ時計で記録する。復元時の自動記録やアーカイブの数値型の分類はしない。[操作と対応条件](sportscode-timer-controls.md#スクリプトで別コードの開始と停止を連動させる)
+
+条件式からの Label 起動と、独立に意味を確認したラベル間の起動は `linkedLabel` で受け手と停止前適用を検査する。記録に使う値は `selectRecordingLabel` で直接操作と共通化し、グループごとの選択とグループなしの集合を分ける。追跡 ID を持つ ADD LABEL の蓄積とは別に扱う。数値リンクの分類を保存しない。[対象と制限](sportscode-timer-controls.md#コード開始時にラベルを連動させる)

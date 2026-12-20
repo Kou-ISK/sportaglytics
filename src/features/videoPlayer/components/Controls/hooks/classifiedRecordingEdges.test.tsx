@@ -820,3 +820,201 @@ it('binds an isolated ID pair with a readable STATE without trusting numeric edg
       copy.nativeDraft![field].push('unread');
     });
 });
+
+// Test oracle transcribed by column from Hudl's direction -> play type
+// figure and the previously audited archive, independently of the decoder.
+// This is not a classifier. The wrapper and all text/keys are synthetic.
+const columns = [
+  [2, [186, 209, 232], [395, 398, 399]],
+  [78, [255, 278, 301], [400, 401, 402]],
+  [53, [324, 347, 370], [403, 404, 405]],
+] as const;
+function readFans() {
+  const bytes = Buffer.from(
+    readFileSync(
+      'electron/src/sportscodeWindow/label-fans.synthetic.b64',
+      'utf8',
+    ),
+    'base64',
+  );
+  const saved = JSON.stringify(makeNativeDraft(bytes, 'Anonymous'));
+  const reopened: unknown = JSON.parse(saved);
+  if (!isCodeWindowFilePayload(reopened)) throw Error('Invalid fan fixture');
+  const { layout } = reopened;
+  const proof = new Map<Sample['link'], ClassifiedEdge>();
+  for (const [to, sources, refs] of columns) {
+    sources.forEach((from, i) => {
+      const edge = layout.nativeDraft!.links.find((l) => l.ref === refs[i])!;
+      expect(edge).toEqual({
+        ref: refs[i],
+        from,
+        to,
+        kind: 1,
+        unresolved: false,
+      });
+      proof.set(edge, {
+        edgeRef: refs[i],
+        edgeKind: 1,
+        fromKind: 1,
+        toKind: 1,
+        from,
+        to,
+        source: 'label',
+        effect: 'activate',
+      });
+    });
+  }
+  expect(proof.size).toBe(layout.nativeDraft!.links.length);
+  return { proof, layout, bytes, saved, reopened };
+}
+
+it('different outer class records collapse to the same inert label graph on import', () => {
+  const { layout, bytes, proof } = readFans();
+  const other = Buffer.from(bytes);
+  const marker = other.indexOf('FixtureFamilyA');
+  expect(marker).toBeGreaterThan(0);
+  other.write('FixtureFamilyB', marker);
+  const alternate = makeNativeDraft(other, 'Anonymous').layout;
+  expect(alternate.id).not.toBe(layout.id);
+  expect(alternate.nativeDraft).toEqual(layout.nativeDraft);
+  expect(alternate.buttons).toEqual(layout.buttons);
+  for (const doc of [layout, alternate]) {
+    const result = recording.resolveRecordingLayout(doc);
+    expect(result.recordingRoutes).toBeUndefined();
+    expect(result.unavailable.size).toBe(12);
+  }
+  expect(
+    recording.resolveRecordingLayout(alternate, [], proof).recordingRoutes,
+  ).toBeUndefined();
+});
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'replays all nine diagram directions only with independent edge evidence on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const { layout, proof, saved, reopened } = readFans();
+    const { fire, capture, write, apply } = mount(layout, proof, mode);
+    await capture();
+    let t = 2;
+    for (const key of [false, true]) {
+      for (const [to, sources] of columns) {
+        for (const from of sources) {
+          await fire('Open', t, key);
+          await fire('D' + from, t + 1, key);
+          await fire('D' + from, t + 1.25, key);
+          await fire('Open', t + 2, key);
+          const start = t + (mode === 'capture' ? 40 : 0);
+          expect(write.mock.lastCall?.slice(0, 3)).toEqual([
+            'Open',
+            start,
+            start + 2,
+          ]);
+          expect(write.mock.lastCall?.[6]).toEqual([
+            { group: 'Direction', name: 'D' + from },
+            { group: 'Category', name: 'P' + to },
+          ]);
+          t += 3;
+        }
+        // The receiver is a normal label, not a reverse link.
+        await fire('Open', t, key);
+        await fire('P' + to, t + 1, key);
+        await fire('Open', t + 2, key);
+        expect(write.mock.lastCall?.[6]).toEqual([
+          { group: 'Category', name: 'P' + to },
+        ]);
+        await fire('D' + sources[0], t + 3, key);
+        expect(apply).not.toHaveBeenCalled();
+        t += 4;
+      }
+    }
+    expect(write).toHaveBeenCalledTimes(24);
+    expect(JSON.stringify(reopened)).toBe(saved);
+  },
+);
+
+it('disqualifies a whole fan on an unproved, reversed or differently ordered arm', () => {
+  for (const fault of ['missing', 'reverse', 'before', 'mixed', 'duplicate']) {
+    const { layout, proof } = readFans();
+    const edge = [...proof.keys()][0];
+    if (fault === 'missing') proof.delete(edge);
+    if (fault === 'reverse') [edge.to, edge.from] = [edge.from, edge.to];
+    if (fault === 'before')
+      layout.buttons.find(
+        (b) => b.nativeOrigin?.ref === edge.to,
+      )!.nativeOrigin!.applyLabelBeforeDeactivations = true;
+    if (fault === 'mixed') proof.get(edge)!.effect = 'exclusive';
+    if (fault === 'duplicate') {
+      const other = { ...edge, ref: 800 };
+      layout.nativeDraft!.links.push(other);
+      proof.set(other, { ...proof.get(edge)!, edgeRef: 800 });
+    }
+    const result = recording.resolveRecordingLayout(layout, [], proof);
+    expect(result.unavailable.size).toBe(4);
+    expect(result.recordingRoutes?.size).toBe(6);
+  }
+});
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'applies an archived PUSH label once to the new and already active Codes on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const layout = readPair();
+    const { fire, capture, write } = mount(layout, undefined, mode);
+    await capture();
+    for (const key of [true, false]) {
+      const t = key ? 2 : 10;
+      await fire('observe', t, key);
+      await fire('phase2', t + 1, key);
+      await fire('phase2', t + 2, key);
+      await fire('observe', t + 3, key);
+      await fire('observe', t + 4, key);
+      await fire('observe', t + 5, key);
+      expect(write.mock.calls.slice(-3).map((c) => [c[0], c[6]])).toEqual([
+        ['Series', [{ group: 'Play', name: 'Started' }]],
+        ['Observation', [{ group: 'Play', name: 'Started' }]],
+        ['Observation', undefined],
+      ]);
+    }
+  },
+);
+
+it('refuses a label PUSH with shutdown, unknown order, before order, missing group or timing', () => {
+  for (const fault of ['up', 'unknown', 'before', 'group', 'timing']) {
+    const layout = readPair();
+    const target = layout.buttons.find((b) => b.scriptIdentifier === 'play3')!;
+    if (fault === 'up')
+      target.scriptSource = target.scriptSource!.replace('DOWN', 'UP');
+    if (fault === 'unknown')
+      delete target.nativeOrigin!.applyLabelBeforeDeactivations;
+    if (fault === 'before')
+      target.nativeOrigin!.applyLabelBeforeDeactivations = true;
+    if (fault === 'group') delete target.nativeOrigin!.secondaryName;
+    if (fault === 'timing')
+      target.nativeOrigin!.sourceTiming = {
+        customLeadEnabled: true,
+        customLeadSeconds: 1,
+      };
+    const result = recording.resolveRecordingLayout(layout);
+    expect(result.unavailable.has(target.id)).toBe(true);
+    expect(result.recordingRoutes?.size).toBe(2);
+  }
+});
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'keeps the last group choice across manual and linked presses on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const { fire, capture, write } = mount(readPair(), undefined, mode);
+    await capture();
+    await fire('observe', 2, false);
+    await fire('override', 3, true);
+    await fire('phase2', 4, true);
+    await fire('observe', 5, true);
+    await fire('override', 6, false);
+    await fire('phase2', 7, false);
+    expect(write.mock.calls.map((c) => [c[0], c[6]])).toEqual([
+      ['Observation', [{ group: 'Play', name: 'Started' }]],
+      ['Series', [{ group: 'Play', name: 'Ended' }]],
+    ]);
+  },
+);
