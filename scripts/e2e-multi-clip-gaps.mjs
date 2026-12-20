@@ -37,7 +37,7 @@ export async function observeRunningGap(page) {
   });
 }
 
-export async function exerciseGapSeeks(page, timeline) {
+export async function exerciseGapSeeks(page, timeline, switchKey = 'Control+Shift+L') {
   await page.waitForFunction(() => {
     const video = document.querySelector('#video_0 video');
     return video?.paused && !video.seeking && /B\.mp4$/.test(video.currentSrc);
@@ -66,7 +66,7 @@ export async function exerciseGapSeeks(page, timeline) {
   await seek(7.5);
   await seek(8.5, 'D', 0.5);
   await page.bringToFront();
-  await page.keyboard.press('Control+Shift+L');
+  await page.keyboard.press(switchKey);
   await page.waitForFunction(() =>
     document.querySelector('#video_1')?.getBoundingClientRect().width > innerWidth * 0.85);
   // Seek backwards while viewing only the secondary, then restore both panes.
@@ -74,7 +74,7 @@ export async function exerciseGapSeeks(page, timeline) {
   await seek(6.5, 'C', 5.5);
   await page.waitForFunction(() =>
     document.querySelector('#video_1')?.getBoundingClientRect().width > innerWidth * 0.85);
-  await page.keyboard.press('Control+Shift+L');
+  await page.keyboard.press(switchKey);
   await page.waitForFunction(() => ['#video_0', '#video_1'].every(id => {
     const width = document.querySelector(id)?.getBoundingClientRect().width;
     return width > innerWidth * 0.35 && width < innerWidth * 0.6;
