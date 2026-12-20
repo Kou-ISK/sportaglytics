@@ -8,6 +8,7 @@ const action = (region, name) => region.getByRole('button', { name, exact: true 
 export async function checkReportRanges(page, corrected) {
   for (const [name, value] of [
     ['Earliest', '2件'], ['NextPair', '2件'], ['LastRow', '1件'],
+    ['Reviewed duration', corrected ? '2 秒' : '0 秒'],
     ['Reviewed', corrected ? '1件' : '0件'], ['FromEnd', '2 秒'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
   // The actual coded end time is allowed to fall between display frames.
@@ -45,5 +46,9 @@ export async function replayCorrection(desktop,page) {
   await checkReportRanges(page,true);
   await review(await desktop.firstWindow(),action(card(page,'Reviewed'),'場面を再生'),1,[7,9]);
   await review(await desktop.firstWindow(),action(card(page,'NextPair'),'場面を再生'),2,[6,7]);
+  const duration = card(page, 'Reviewed duration');
+  await duration.locator('summary').click();
+  await review(await desktop.firstWindow(), action(duration, '場面を再生'), 1, [7, 9]);
+  console.log('PASS bound LENGTH: row 6/4/6, label 0/2, saved 7..9 video');
   console.log('PASS cold Report selection: reviewed singleton and bounded pair matched video');
 }

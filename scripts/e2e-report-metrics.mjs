@@ -11,6 +11,7 @@ export async function checkMetricValues(page, { empty = false, removed = false }
     ['Share', removed ? '67%' : '75%'],
     ['Elapsed', removed ? '0:00:04' : '0:00:06'],
     ['Seconds', removed ? '4 秒' : '6 秒'],
+    ['Row duration', removed ? '4 秒' : '6 秒'],
     ['Mean', empty ? '分母なし' : '00:01'],
     ['Cross row', removed ? '3件' : '4件'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);

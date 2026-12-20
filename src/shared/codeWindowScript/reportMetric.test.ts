@@ -67,6 +67,38 @@ it('uses the raw quotient for means and combines several independent counts exac
   expect(run(combined, [3, 5, 1]).display).toBe('9件');
 });
 
+it('binds the two Hudl LENGTH examples as read-only measurements', () => {
+  const row = '$var = instances where row = "Test Row 1"\nshow length $var';
+  const label = '$var = length "label 1" where row = "Test Row 2"\nshow $var';
+  expect(parseReportMetric(row, names)?.operations).toEqual([
+    {
+      kind: 'measure',
+      unit: 'seconds',
+      query: { kind: 'row', row: 'Test Row 1' },
+    },
+  ]);
+  expect(parseReportMetric(label, names)?.operations).toEqual([
+    {
+      kind: 'measure',
+      unit: 'seconds',
+      query: { kind: 'row', row: 'Test Row 2', labels: { left: 'label 1' } },
+    },
+  ]);
+  for (const bad of [
+    row + '\nEXIT',
+    row.replace('length $var', 'length $other'),
+    row.replace('instances', 'length instances'),
+    row.replace('instances', '"name"'),
+    label.replace('show', 'show length'),
+    label.replace(' = "Test', ' != "Test'),
+    label.replace('"label 1"', '"a" OR "b"'),
+    label.replace('"label 1"', '#"unknown"'),
+    label.replace('length ', ''),
+    label.replaceAll('$var', '$THIS_BUTTON'),
+  ])
+    expect(parseReportMetric(bad, names)).toBeUndefined();
+});
+
 it.each([
   share + '\nSHOW $home',
   share.replace('$p * 100', '$p * 10'),

@@ -30,8 +30,11 @@ export function collectReportMetrics(
   const cache = new Map<string, { count: number; seconds: number }>();
   const totals = ({
     query,
+    unit,
   }: Measurement): { count: number; seconds: number } => {
-    const key = JSON.stringify(query);
+    const durationLabel = unit === 'seconds' ? query.labels?.left : undefined;
+    const key =
+      (durationLabel ? 'label-duration:' : '') + JSON.stringify(query);
     const previous = cache.get(key);
     if (previous) return previous;
     const items = query.exclude ? timeline : (rows.get(query.row) ?? []);
@@ -40,6 +43,16 @@ export function collectReportMetrics(
     for (const item of items) {
       if (!matchesCount(item, query)) continue;
       count++;
+      // A label value can occur twice (including across groups). We
+      // cannot infer per-occurrence durations from this timeline format.
+      if (
+        durationLabel &&
+        item.labels?.filter((label) => label.name === durationLabel).length !==
+          1
+      ) {
+        seconds = NaN;
+        continue;
+      }
       const span = item.endTime - item.startTime;
       seconds += span >= 0 ? span : NaN;
     }
