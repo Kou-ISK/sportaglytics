@@ -641,10 +641,10 @@ it('never completes a group by inference or trusts a partially classified compon
   }
 });
 
-function readPair() {
+function readPair(name = 'push-pair') {
   const bytes = Buffer.from(
     readFileSync(
-      'electron/src/sportscodeWindow/push-pair.synthetic.b64',
+      'electron/src/sportscodeWindow/' + name + '.synthetic.b64',
       'utf8',
     ),
     'base64',
@@ -785,7 +785,9 @@ it('binds an isolated ID pair with a readable STATE without trusting numeric edg
     copy.buttons[0].scriptIdentifier = a.scriptIdentifier;
   });
   denied((_, b, copy) => {
+    // Two receivers can share a trigger but must not occupy one row.
     copy.buttons[0].scriptSource = b.scriptSource;
+    copy.buttons[0].name = b.name;
   });
   denied((_, b, copy) => {
     copy.buttons[0].scriptSource =
@@ -1026,3 +1028,56 @@ it.each(['recorded', 'delayed', 'capture'])(
     ]);
   },
 );
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'starts and stops independent PUSH receivers and applies separate label groups on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const layout = readPair('push-group');
+    const original = JSON.stringify(layout);
+    const { fire, active, write, capture } = mount(layout, undefined, mode);
+    await capture();
+    for (const keyboard of [false, true]) {
+      const offset = keyboard ? 20 : 0;
+      const t = offset + (mode === 'capture' ? 40 : 0);
+      const press = (id: string, n: number) => fire(id, offset + n, keyboard);
+      await press('angle1', 1);
+      await press('begin7', 2);
+      expect(active()).toHaveLength(3);
+      await press('begin7', 3);
+      await press('angle1', 4);
+      await press('angle2', 5);
+      await press('def1', 6);
+      await press('def2', 7);
+      await press('close4', 8);
+      expect(active()).toHaveLength(1);
+      await press('close4', 9);
+      await press('tag8', 10);
+      await press('tag8', 11);
+      expect(active()).toEqual([]);
+      const rows = write.mock.calls.slice(-7);
+      expect(rows.map(c => c.slice(0,3))).toEqual([
+        ['Entry', t + 2, t + 3], ['Lane', t + .75, t + 4],
+        ['Zone', t + 1.5, t + 5], ['First', t + 6, t + 8],
+        ['Second', t + 7, t + 8], ['Exit', t + 8, t + 9],
+        ['Decision', t + 10, t + 11],
+      ]);
+      expect(rows[6][6]).toEqual([{group:'Place',name:'Inside'},{group:'Side',name:'Left'}]);
+    }
+    expect(write).toHaveBeenCalledTimes(14);
+    expect(JSON.stringify(layout)).toBe(original);
+  },
+);
+
+it('preflights the last occupied row before starting any sibling or the trigger', async () => {
+  vi.useFakeTimers();
+  const layout = readPair('push-group');
+  const other = layout.buttons.find(b => b.scriptIdentifier === 'def1')!;
+  other.name = 'Zone';
+  const { fire, active, write } = mount(layout, undefined, 'recorded');
+  await fire('def1', 1, false);
+  await fire('begin7', 2, true);
+  expect(active()).toEqual([other.id]);
+  await fire('def1', 3, false);
+  expect(write.mock.calls.map(c => c.slice(0,3))).toEqual([['Zone',1,3]]);
+});

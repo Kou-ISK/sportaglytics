@@ -1,4 +1,4 @@
-import { verifyNativePush } from './e2e-native-push.mjs';
+import { verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyActiveCodeActions } from './e2e-active-code-actions.mjs';
@@ -49,6 +49,10 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold native PUSH: IDs, times and labels');
+        assert.equal(previous.group.length, 7);
+        for (const item of previous.group)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold PUSH groups: IDs, times and labels');
         assert.equal(previous.tracked.length, 6);
         for (const item of previous.tracked)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -144,7 +148,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let pushed;
+    let pushed, group;
     if (stateText) {
       const pair = await openArchivedFields({ desktop, root, openFile, name: 'push-pair' });
       const clock = clockButton(pair.page);
@@ -156,6 +160,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await clock.click();
       await expect(clock).toHaveAttribute('aria-pressed', 'false');
+      const batchControls = await openArchivedFields({ desktop, root, openFile, name: 'push-group' });
+      const groupClock = clockButton(batchControls.page);
+      await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
+      await groupClock.click();
+      await expect(groupClock).toHaveAttribute('aria-pressed', 'true');
+      group = await verifyPushGroup({ controls: batchControls, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await groupClock.click();
+      await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
     }
     let controls = await openArchivedFields({
       desktop, root, openFile, name: stateText ? 'state-text' : 'linked-reactive',
@@ -242,7 +255,7 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed };
+    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group };
   }
   return clip;
 }

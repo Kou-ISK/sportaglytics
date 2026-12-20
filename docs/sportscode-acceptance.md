@@ -20,6 +20,19 @@
 | Report → 元の場面へ移動 → 修正 → 再生・Playlist | [集計条件](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [長さ](https://support.hudl.com/s/article/length-sportscode?language=en_US&topic=Glossary) | あり。M・W導入後 `PASS bound LENGTH`、`PASS filtered Report`。表示、対象 ID、区間、原本不変。GROUP の追加分は下記 | 純正の全スクリプト命令、出力と現行版の実測は未確認 |
 | .SCVideo／.scpkg を開く → タイムライン・アングル切替 → 保存再開 → 出力 | [12.95.0 の整列](https://www.hudl.com/releases/sportscode)。格納値の単位は未記載 | あり。M・W導入後 `e2e-sportscode-native-import.mjs` と `e2e-sportscode-content-clock.mjs`。連続、複数タイムライン、分割の各試験は別。2画面出力は IPC | 複数タイムラインと中断を併せ持つ純正生成物は未検証。.scpkg の確認は XML と連続映像に限定 |
 
+### Code Window の仕様と残りの受入条件
+
+対象はローカルの Code Window。実装の確認には通常のオープンから記録・作業保存・再開までを使う。公開例の各命令を独立に組み合わせた試験と、純正アプリが保存した実物での一致は別に判定する。
+
+| 公式の操作 | 開発版の入口と試験 | 残る証拠・未対応 |
+| --- | --- | --- |
+| [ボタンの種別](https://support.hudl.com/s/article/button-types-sportscode)・[モード](https://support.hudl.com/s/article/code-window-modes-sportscode) | Code で区間、Label で選択場面を変更。未確定の役割は記録させない | Action Toggle、Make Movie、Chart の保存値と役割の対応。Inactive の表示と参照の識別 |
+| [開始前秒数](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[終了時間](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) | 明示値の手動・固定長と再押下。手動コードの複数開始で個別リードを確認 | 文書既定を継承する条件、遅延命令を一時停止・シーク・取消時に扱う時計、複数停止直後のラベル対象 |
+| [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 個別に意味を確定した辺の試験と、文書にある明示命令の実行を区別。旧マニュアルの色と公開17辺は下記の照合記録に限定 | 未確定の5リンクと依存する4参照。原本の内外のクラス・型、端点、設定、発火結果を同じ保存形式で対応付ける必要あり |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US) と [PUSH](sportscode-timer-controls.md#同じ開始操作から複数の記録を扱う) | `push-group` 合成原本の直接オープン、クリック・保存キー、開始・停止・複数グループ、件数、再開。既存の1対1も維持 | 一つのボタンへの複数命令、異種の連鎖、順序依存の書き込み、[遅延 UP](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode)。純正保存の同一例との比較は未実施 |
+| [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・再開 | 合成キー、入力中の抑止、保存した ID と区間、作業コピーと原本バイトを照合 | 物理 JIS 配列、IME の二段階確定、OS 予約、本人の実ファイルの全操作 |
+| [グラフと出力](https://www.hudl.com/sportscode-toolkit/scripts-and-graphs) | 以下の COUNT・INSTANCE・LIMIT・時間・動的表示の確認範囲を維持 | Toolkit グラフの Chart 固有データと実行、複数文書・全命令への拡張は未確認。公式配布物の実行は今回の試験に含めない |
+
 ### 同一 Code Window の保存名・出力・状態
 
 | 操作 | 自動検証の入口と期待結果 | 未確認・保留 |

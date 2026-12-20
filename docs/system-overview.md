@@ -559,3 +559,5 @@ Code Window の記録用投影で、独立して検証できたラベルの条�
 条件式からの Label 起動と、独立に意味を確認したラベル間の起動は `linkedLabel` で受け手と停止前適用を検査する。記録に使う値は `selectRecordingLabel` で直接操作と共通化し、グループごとの選択とグループなしの集合を分ける。追跡 ID を持つ ADD LABEL の蓄積とは別に扱う。数値リンクの分類を保存しない。[対象と制限](sportscode-timer-controls.md#コード開始時にラベルを連動させる)
 
 原本読み取りワーカーの `openNativeEnvelope` は内外の辞書を分け、`inspectArchiveProfile` が型とクラスの観測結果を作る。Main の `reconcileNativeDraft` が直接再開のときだけ原本と作業文書を照合する。Renderer の記録処理に保存された分類や実行許可を渡さない。[ADR 0092](adr/0092-native-code-window-archive-provenance.md)
+
+nativePush が保存された ID と即時の条件式から同じ操作元の受け手を束ねる。useCodePanelInteractions は記録の所有者を確認し、1回の時刻取得で同種の対象に適用する。作業文書への実行経路の書き込みは行わない。

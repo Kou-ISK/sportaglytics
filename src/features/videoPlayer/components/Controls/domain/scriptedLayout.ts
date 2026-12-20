@@ -181,8 +181,8 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.secondaryName !== '') return;
     return 'native';
   };
-  const push = bindNativePush(source, direct, blockedReference);
   const selfCounts = selfCountingCodes(source, blockedReference, direct);
+  const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors);

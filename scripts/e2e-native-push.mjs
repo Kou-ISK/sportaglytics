@@ -81,3 +81,79 @@ export async function verifyNativePush({ controls, desktop, readTimeline, until,
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
+
+// The document spells each receiver's command out. No native edge codes,
+// mapped names or dispatch calls are injected by this scenario.
+export async function verifyPushGroup({ controls, desktop, readTimeline, until, capture, seek, at }) {
+  const { page, button, layout } = controls;
+  const before = (await readTimeline()).instances;
+  assert.deepEqual(layout.nativeDraft.links, []);
+  assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
+  const wait = (id, on) => until(() => button(id).evaluate((node, expected) =>
+    (node.dataset.codeWindowRecording === 'true') === expected, on), 'group ' + id + ' ' + on);
+  let last = capture ? (await capture()).elapsedSeconds : 0;
+  const press = async (step, id, on, keyboard) => {
+    const position = at - 3 + step * .375;
+    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + .35, 'group Capture clock');
+    else await seek(position);
+    const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
+    if (keyboard) {
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press(id);
+    } else await button(id).click();
+    await wait(id, on);
+    last = capture ? (await capture()).elapsedSeconds : position;
+    return [low, last + (capture ? .1 : .04)];
+  };
+  const keyboard = !!capture || at > 4;
+  await press(0, 'u', true, !keyboard);
+  await wait('k', true);
+  await wait('l', true);
+  await page.getByRole('button', { name: '記録中のコードをすべて取り消す' }).click();
+  for (const id of ['u', 'k', 'l']) await wait(id, false);
+  assert.deepEqual((await readTimeline()).instances, before);
+
+  const begin = await press(1, 'u', true, keyboard);
+  await wait('k', true);
+  await wait('l', true);
+  const entry = await press(2, 'u', false, !keyboard);
+  const lane = await press(3, 'k', false, true);
+  const zone = await press(4, 'l', false, false);
+  const first = await press(5, 'i', true, true);
+  const second = await press(6, 'o', true, false);
+  const close = await press(7, 'g', true, !keyboard);
+  await wait('i', false);
+  await wait('o', false);
+  const exit = await press(8, 'g', false, keyboard);
+  const tag = await press(9, 'b', true, keyboard);
+  const end = await press(10, 'b', false, !keyboard);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 7,
+    'all seven group intervals on disk');
+  const saved = (await readTimeline()).instances;
+  const fresh = saved.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 7);
+  const get = name => fresh.find(c => c.actionName === name);
+  for (const [name, from, to, lead] of [
+    ['Entry', begin, entry, 0], ['Lane', begin, lane, .25], ['Zone', begin, zone, .5],
+    ['First', first, close, 0], ['Second', second, close, 0], ['Exit', close, exit, 0],
+    ['Decision', tag, end, 0],
+  ]) {
+    const clip = get(name);
+    assert.ok(clip && clip.startTime < clip.endTime &&
+      clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
+      clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({name, clip, from, to}));
+    assert.deepEqual(clip.labels ?? [], name === 'Decision' ?
+      [{group:'Place', name:'Inside'}, {group:'Side', name:'Left'}] : []);
+  }
+  assert.ok(Math.abs(get('Lane').startTime + .25 - get('Entry').startTime) < .001);
+  assert.ok(Math.abs(get('Zone').startTime + .5 - get('Entry').startTime) < .001);
+  for (const name of ['First', 'Second']) assert.equal(get(name).endTime, get('Exit').startTime);
+  const total = saved.filter(c => c.actionName === 'Entry').length;
+  await until(() => button('u').locator('output').evaluateAll((nodes, n) =>
+    nodes.length === 1 && nodes[0].textContent === String(n), total), 'PUSH trigger self count');
+  await controls.unchanged();
+  console.log('PASS PUSH groups: two starts, two stops, two label groups, counter, seven saved intervals',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}

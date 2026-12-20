@@ -1,14 +1,21 @@
 import { linkedLabel } from './linkedLabel';
-import { readStateTerm } from '../../../../../shared/codeWindowScript/stateReferences';
+import {
+  readStateDeclaration,
+  readStateTerm,
+  type StateReference,
+} from '../../../../../shared/codeWindowScript/stateReferences';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 
-export type PushRoute =
-  | { source: 'code'; effect: 'activate' | 'deactivate'; targetId: string }
-  | { source: 'code'; effect: 'activate-label'; targetId: string };
+export type PushRoute = {
+  source: 'code';
+  effect: 'activate' | 'deactivate' | 'activate-label';
+  targetId: string;
+  additionalTargetIds?: readonly string[];
+};
 
 // Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the button
 // carrying the script. The ID inside the condition identifies the trigger.
@@ -21,12 +28,26 @@ function readPush(script: string) {
   const statements = lines
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('//'));
+  // An immutable alias may stand for exactly the same ID read. Reject
+  // unused declarations and never treat a script as a string template.
+  const aliases = new Map<string, StateReference>();
+  if (statements.length === 2) {
+    const state = readStateDeclaration(statements.shift()!);
+    if (
+      !state ||
+      state.reference.by !== 'id' ||
+      state.variable.toUpperCase() === 'THIS_BUTTON'
+    )
+      return;
+    aliases.set(state.variable, state.reference);
+  }
   if (statements.length !== 1) return;
   const start = /^if\s*\(/i.exec(statements[0]);
   if (!start) return;
-  const guard = readStateTerm(statements[0].slice(start[0].length), new Map());
+  const guard = readStateTerm(statements[0].slice(start[0].length), aliases);
   if (
     guard?.term.by !== 'id' ||
+    (aliases.size > 0 && !guard.variable) ||
     !guard.term.recording ||
     guard.operator !== ',' ||
     !/^[a-zA-Z0-9]+$/.test(guard.term.key)
@@ -43,6 +64,7 @@ export function bindNativePush(
   layout: CodeWindowLayout,
   direct: ReadonlyMap<string, CodeWindowButton>,
   blocked: (button: CodeWindowButton) => boolean,
+  selfCounts: ReadonlySet<string>,
 ): { routes: Map<string, PushRoute>; targets: Set<string> } {
   const routes = new Map<string, PushRoute>();
   const targets = new Set<string>();
@@ -58,18 +80,17 @@ export function bindNativePush(
     return { routes, targets };
 
   const byId = new Map<string, CodeWindowButton | undefined>();
-  const referenced = new Set<string>();
-  const collisions = new Set<string>();
-  const plans = [];
+  type Member = { button: CodeWindowButton; down: boolean };
+  const plans = new Map<string, Member[]>();
   for (const button of layout.buttons) {
     const id = button.scriptIdentifier;
     if (id) byId.set(id, byId.has(id) ? undefined : button);
     if (button.type !== 'native' || !button.scriptSource) continue;
     const push = readPush(button.scriptSource);
     if (!push) continue;
-    plans.push({ button, push });
-    if (referenced.has(push.id)) collisions.add(push.id);
-    referenced.add(push.id);
+    const group = plans.get(push.id) ?? [];
+    group.push({ button, down: push.down });
+    plans.set(push.id, group);
   }
   function eligible(button: CodeWindowButton) {
     return (
@@ -92,27 +113,55 @@ export function bindNativePush(
       candidate.recordingMode === undefined
     );
   }
-  for (const { button, push } of plans) {
-    const source = byId.get(push.id);
-    const label =
-      push.down && eligible(button) && linkedLabel(direct.get(button.id));
+  // Every receiver must independently describe the same operation.
+  // No ordering is needed if the rows (or label groups) are disjoint.
+  // Resolve the entire set before making any member executable.
+  function bindGroup(
+    source: CodeWindowButton,
+    members: Member[],
+  ): PushRoute | undefined {
     if (
-      !source ||
-      source.scriptSource !== undefined ||
-      collisions.has(push.id) ||
       !manual(source) ||
-      (!label && (source.name === button.name || !manual(button)))
+      (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
+      members.length > 32
     )
-      continue;
-    const target = button.scriptIdentifier;
-    if (target && (byId.get(target) !== button || referenced.has(target)))
-      continue;
-    routes.set(source.id, {
+      return;
+    const names = new Set([source.name]);
+    const groups = new Set<string>();
+    const ids: string[] = [];
+    let effect: PushRoute['effect'] | undefined;
+    for (const { button, down } of members) {
+      const id = button.scriptIdentifier;
+      if (id && (byId.get(id) !== button || plans.has(id))) return;
+      const label =
+        down && eligible(button) && linkedLabel(direct.get(button.id));
+      const next = label ? 'activate-label' : down ? 'activate' : 'deactivate';
+      if (effect && effect !== next) return;
+      if (label) {
+        if (groups.has(label.group)) return;
+        groups.add(label.group);
+      } else {
+        if (!manual(button) || names.has(button.name)) return;
+        names.add(button.name);
+      }
+      effect = next;
+      ids.push(button.id);
+    }
+    if (!effect) return;
+    return {
       source: 'code',
-      effect: label ? 'activate-label' : push.down ? 'activate' : 'deactivate',
-      targetId: button.id,
-    });
-    targets.add(button.id);
+      effect,
+      targetId: ids[0],
+      ...(ids.length > 1 ? { additionalTargetIds: ids.slice(1) } : {}),
+    };
+  }
+  for (const [identifier, members] of plans) {
+    const source = byId.get(identifier);
+    if (!source) continue;
+    const route = bindGroup(source, members);
+    if (!route) continue;
+    routes.set(source.id, route);
+    for (const { button } of members) targets.add(button.id);
   }
   return { routes, targets };
 }

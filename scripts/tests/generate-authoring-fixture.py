@@ -714,11 +714,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant == "push-pair":
+    if variant in ("push-pair", "push-group"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
-        for i, (identifier, title, key, position, script) in enumerate((
+        controls = (
             ("shadow", "Companion", "k", 40, 'if (button #"A" state = 1, PUSH BUTTON DOWN )'),
             ("A", "Trigger", "u", 32, None),
             ("observe", "Observation", "i", 34, "IF (BUTTON #'release7' STATE=1, PUSH BUTTON UP)"),
@@ -728,9 +728,26 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             ("phase2", "Series", "b", 11, None),
             ("override", "Ended", "x", 7, None),
             ("invalid", "Ignored", "q", 12, 'IF (BUTTON #"A" STATE=1, PUSH BUTTON DOWN)\nUNKNOWN'),
-        )):
+        )
+        groups = {4: "Review", 5: "Play", 7: "Play"}
+        leads = {0: .25}
+        if variant == "push-group":
+            controls = (
+                ("angle1", "Lane", "k", 40, 'if (button #"begin7" state = 1, PUSH BUTTON DOWN)'),
+                ("begin7", "Entry", "u", 32, 'SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)'),
+                ("angle2", "Zone", "l", 37, '$gate = BUTTON #"begin7" STATE\nIF ($gate = 1, PUSH BUTTON DOWN)'),
+                ("def1", "First", "i", 34, 'IF (BUTTON #"close4" STATE=1, PUSH BUTTON UP)'),
+                ("def2", "Second", "o", 31, "$end = button #'close4' state\nIF ($end = 1, PUSH BUTTON UP)"),
+                ("close4", "Exit", "g", 5, None),
+                ("who", "Inside", "d", 2, 'IF (BUTTON #"tag8" STATE=1, PUSH BUTTON DOWN)'),
+                ("tag8", "Decision", "b", 11, None),
+                ("how", "Left", "x", 7, '$tag = button #"tag8" state\nIF ($tag=1, PUSH BUTTON DOWN)'),
+            )
+            groups = {6: "Place", 8: "Side"}
+            leads = {0: .25, 2: .5}
+        for i, (identifier, title, key, position, script) in enumerate(controls):
             item = {
-                "m_codeButtonType": int(i in (4, 5, 7)), "m_primaryName": add(title),
+                "m_codeButtonType": int(i in groups), "m_primaryName": add(title),
                 "m_identifier": add(identifier), "m_showTitle": True,
                 "m_frame.cg": rect(10 + 175 * (i % 3), 12 + 58 * (i // 3), 160, 45),
                 "m_showHotkey": True,
@@ -739,13 +756,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
-            if i == 4:
-                item["m_secondaryName"] = add("Review")
-            elif i in (5, 7):
-                item["m_secondaryName"] = add("Play")
-                item["m_applyLabelBeforeDeactivations"] = False
+            if i in groups:
+                item["m_secondaryName"] = add(groups[i])
+                if groups[i] != "Review":
+                    item["m_applyLabelBeforeDeactivations"] = False
             else:
-                item.update(m_hasCustomLeadTime=True, m_customLeadTime=.25 if i == 0 else 0.,
+                item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
             if script:
                 item["m_scriptData"] = add({"script_code": add(script)})
@@ -790,6 +806,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+(FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
 
 (FOLDER / "label-fans.synthetic.b64").write_text(fixture("label-fans") + "\n")
