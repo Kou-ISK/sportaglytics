@@ -33,6 +33,14 @@
 | [2行の割合と色](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US&topic=Common_Workflows_Scripting) | `script_code`、`m_identifier`、`m_backgroundColor.cw`。未知種別の参照は静的データのみ | 自己行2件の件数式と9行の集計式を別々に検証。未丸め値で判定。曖昧な ID、混在命令、不透明度不明は不採用 | `instance-count` でクリックとキー、0/3 → 2/3、削除で2/2、Undo、分子映像、境界変更・別名保存と再開。色の無指定域と分母ゼロは単体試験 | 純正アプリでの表示フラグ・分母ゼロ表示。出力ボタンの操作権限や未知の型は推定しない |
 | [入力と操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。配列差を推測変換しない | 編集中は文字入力を優先。記録中の取消と終了を区別 | [#607 Windows](https://github.com/Kou-ISK/sportaglytics/actions/runs/50556468322/job/155996881950) と今回の E2E でタイムラインと浮動窓を交替。試算欄の Space と割当文字を対照 | 許可済み編集コピーの残る6割当と旧警告の安定 ID 照合、物理キー、日本語 IME の候補確定とメモ保存後の最初の Space |
 
+### 件数表示付きのコードを参照する連動操作
+
+| 根拠 | 保存定義 | 共通処理と操作 | 検証範囲 |
+| --- | --- | --- | --- |
+| [Hudl の自己行の件数](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US&topic=Common_Workflows_Scripting) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 自己行の全件だけを表示する単独の式。個別の時間設定と ID を検証 | 確定件数が 0 でも起動中は STATE が 1。閉じると件数を保持したまま 0。連動ラベルをクリックと保存キーで付け、グループと区間をコールド再開後にも確認 | 合成 instance-count と state-text。時刻・ラベル・件数を通常、追いかけ、Capture で比較。公式の各命令を組み合わせた自社試験で、純正実機での組合せは未確認 |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode)・[RENAME](https://support.hudl.com/s/article/rename-sportscode)・[BUTTON COLOR](https://support.hudl.com/s/article/button-color-sportscode) | 一意な保存名の前・後・両側に定数文字列を付け、同じ状態条件で改名と色を指定したコード | 全組を検証し、条件が一つ成立した場合だけ開始可能。開始時の行で終了。名前や色の参照が不明、競合、命令混在なら実行しない | nativeCounterState.test.ts で ID・順序変更、保存再開、両方起動、途中切替を検査 |
+| [起動と停止の例](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US) | 参照 ID から端点まで一意に追えてもリンクの型や発火順は不明 | 実行不能の式で直接の IF 条件がリンク付きコードの STATE を読む場合は該当行も案内。画面表示だけに使い、未判明の状態を 0 としない | 必要な証拠は同じ保存世代のリンクなし、起動のみ、停止のみ、排他のみの対照と保存版を識別する属性。各端点を片側ずつ入れ替え、実際の開始・停止、ラベルの対象、発火順を照合する。旧公開標本の値は流用しない |
+
 ### 時差と途中停止の独立した対照
 
 `scripts/e2e-multi-clip-playback.mjs` の合成 .stpkg を使う。主映像は A が 0〜6 秒、B が 6〜12 秒。副映像は C が 1〜7 秒、D が 8〜14 秒。開始を含み終了を含まない。副映像の 0〜1 秒と 7〜8 秒は空白とし、主映像はその間も進む。D を 7 秒から詰めて再生せず、C の最終画面も残さない。境界前後で連続再生、往復シーク、アングルの切替、別プロセスでの再開、2画面書き出しの画素を照合する。保存した ID と位置、素材のバイトも比較する。

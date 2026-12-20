@@ -199,7 +199,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             away.pop("m_scriptData", None)
             away.update(m_codeButtonType=0, m_hasCustomLeadTime=False,
                         m_hasLagTime=False, m_lagTimeIsReactive=False)
-            away_code.pop("m_scriptData")
+            # SHOW COUNT is output only. The live STATE still drives the
+            # paired Code, label group, title, opacity and palette below.
+            away_code["m_scriptData"] = add({**code, "script_code": add(
+                "SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)"
+            )})
             away_code.update(m_identifier=add("interval"), m_showTitle=True,
                              m_primaryName=add("Away input Lineout"))
             away_label.update(m_primaryName=add(""), m_secondaryName=add("Set Piece"),
@@ -329,7 +333,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             subset = dict(counter)
             subset.update(m_identifier=add("tagCount"), m_primaryName=add("Tagged"),
                           m_scriptData=add({**code, "script_code": add(
-                              '$m = COUNT "SHOT" AND "Loose" WHERE ROW = "Away input Lineout"\nSHOW $m'
+                              '$m = COUNT "SHOT" AND "Loose" WHERE ROW = #"interval"\nSHOW $m'
                           )}), **{"m_frame.cg": rect(210, 356, 185, 36)})
             buttons["NS.objects"].append(add(subset))
             # A real archived shortcut with disjoint text and identifier lookup.
@@ -428,6 +432,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               **{"m_frame.cg": rect(210 * (index % 2), 116 + 52 * (index // 2), 195, 42)})
                 if index:
                     buttons["NS.objects"].append(add(target))
+            # This label has a guard on the active Code, never its display count.
+            buttons["NS.objects"].append(add({
+                "m_codeButtonType": 1, "m_primaryName": add("Direct"),
+                "m_secondaryName": add("Unused"), "m_identifier": add("fromCounter"),
+                "m_hotkey": assigned_key("d", 0, "d", 2), "m_showTitle": True,
+                "m_scriptData": add({**code, "script_code": add(
+                    'IF (BUTTON #"counter0" STATE = 1, RENAME GROUP "Source")'
+                )}), "m_frame.cg": rect(420, 116, 170, 42),
+            }))
             # Separate stable labels and rows. The report source has a deliberately
             # unknown role. A paired query must never arm that role or its key.
             for x, kind, identifier, name in (
