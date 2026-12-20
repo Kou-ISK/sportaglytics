@@ -61,3 +61,24 @@ it('rejects all writes together if even one condition or assignment is uncertain
       'if (button #"result" state=1, ADD LABEL $v with id "m' + i + '")').join('\n'),
   ]) expect(bind(source)?.ok, source).not.toBe(true);
 });
+
+it('uses exact immutable STATE aliases and rejects shadowing, wrong operand types and unused declarations', () => {
+  const aliases = '$self = BUTTON #"result" STATE\n$peer = BUTTON #"event" STATE\n' +
+    fixture.replaceAll('BUTTON #"result" STATE', '$self').replaceAll('BUTTON #"event" STATE', '$peer');
+  expect(bind(aliases)).toEqual(bind(fixture));
+  for (const script of [
+    aliases.replace('$peer = 1', '$v = 1'),
+    aliases.replace(':$v WITH', ':$peer WITH'),
+    '$self = "x"\n' + aliases,
+    '$unused = BUTTON #"event" STATE\n' + aliases,
+    aliases.replace('AND', 'OR'),
+    aliases.replace('BUTTON #"event"', 'BUTTON "event"'),
+    aliases.replace('STATE', 'STATE + 1'),
+  ]) expect(bind(script)?.ok, script).not.toBe(true);
+});
+
+it('does not alias a state and its payload by case alone', () => {
+  const mixed = '$s = BUTTON #"result" STATE\n$S = "Win"\nIF ($s = 1, ADD LABEL $S WITH ID "x")';
+  expect(bind(mixed)?.ok).not.toBe(true);
+  expect(bind(mixed.replaceAll('$S', '$score'))?.ok).toBe(true);
+});

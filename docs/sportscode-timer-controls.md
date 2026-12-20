@@ -189,3 +189,21 @@ IF (BUTTON #"marker7" STATE = 1 AND BUTTON #"pilot" STATE = 1, ADD LABEL $flag W
 - 文字列定数と IF は各32個まで。各条件は自分自身の一意な英数字 ID による STATE = 1 を含みます。もう一つの ID は、リンクがなく手動終了する独立した純正 Code に限ります。参照先に許すスクリプトは対応済みの自己強調色のみです。不明な参照先や命令、同じプログラム内の追跡 ID の重複が一つでもあればボタン全体を保留します。
 - [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode) と [連動操作](https://support.hudl.com/s/article/links-code-action-buttons) にある Action Toggle、連鎖・排他、非アクティブボタンは別の判定です。純正の保存世代と数値の対応、複数スクリプトの実行順、公式例全体の再現は未確認です。
 - `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC の取消後、先行1区間と重なる2区間でそれぞれ3ラベルを検査。続く単独区間では Zone / North と、割当キーで手動付与する Check / Seen のみを期待します。開始順を反転した2区間では、先に開始した marker7 には Zone / North のみ、後から開始した pilot にはラベルなしを期待します。収録の6区間は新しいプロセスでも ID・時刻・値を比較します。純正生成物・物理入力とは区別します。
+
+## 保存名と文字列出力の使い分け
+
+同じウィンドウ内の一意な ID から [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) または `#` で保存名を、[BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) または [@](https://support.hudl.com/s/article/button-id?topic=Glossary) で別ボタンの SHOW が返す文字列を読みます。たとえば ID が `side` のボタンに「North」を保存し、ID が `caption` のボタンに次の式を設定します。
+
+```text
+SHOW #"side" + " attack"
+```
+
+ID が `play` の純正手動コードが次の設定なら、開始時に記録中のコードに「Phase / North attack」を付けます。これは命令を組み合わせた合成例です。
+
+```text
+$active = BUTTON #"play" STATE
+$value = @"caption"
+IF ($active = 1, ADD LABEL "Phase":$value WITH ID "p1")
+```
+
+一括改名の確認画面で自動ラベルの変更を確認できます。変更は作業文書に保存します。出力を参照する前に、同じ由来の独立した固定名・文字列・変数を使う単一の SHOW だけを計算します。出力先の保存名で代用したり、表示結果を命令として読み直したりしません。別ウィンドウ、重複 ID、出力から別の出力を読む連鎖、計算途中に未知の命令や未分類のリンクがある場合は、その値を必要とする操作を保留します。

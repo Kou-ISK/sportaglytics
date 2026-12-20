@@ -1,3 +1,4 @@
+import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
@@ -15,6 +16,7 @@ export interface CodeWindowScriptInput {
   scriptIdentifier?: string;
   scriptSource?: string;
   skipEvaluation?: boolean;
+  textScope?: TextScope;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
   nativeCode?: { allowActivationLabel?: boolean; activeGuard?: string; recording?: boolean };
@@ -88,6 +90,7 @@ export const resolveCodeWindowNames = (
           (!program?.ok ||
             program.value.some(
               (s) =>
+                s.value.some(operand => operand.kind === 'button-output') ||
                 s.kind === 'opacity' ||
                 s.kind === 'color' ||
                 s.kind === 'rename' ||
@@ -117,10 +120,11 @@ export const resolveCodeWindowNames = (
         button.scriptIdentifier && (button.scriptSource === undefined || highlights.get(i)?.ok))
       controls.set(button.scriptIdentifier, button.id);
   });
+  const textFor = bindButtonText(buttons, programs, counts);
   const activations = buttons.map(button =>
     button.native && button.nativeCode?.allowActivationLabel && !button.skipEvaluation &&
       button.scriptIdentifier && button.scriptSource && counts.get(button.scriptIdentifier) === 1
-      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier, controls, counts)
+      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier, controls, counts, textFor(button))
       : undefined,
   );
   // A label can observe a writing Code's on/off state. Reading this
@@ -153,6 +157,7 @@ export const resolveCodeWindowNames = (
         button.name,
         button.native,
         button.native ? button.nativeCode : undefined,
+        textFor(button),
       );
       if (!evaluation.ok)
         return [button.id, { status: 'blocked', issue: evaluation.issue }];

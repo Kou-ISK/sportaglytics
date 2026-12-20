@@ -163,6 +163,22 @@ export const resolveScriptedLayout = (
   const blockedReference = (button: CodeWindowButton): boolean =>
     ambiguous.has(button.id) || connected.has(button.id) ||
     (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
+  // Keep imported and locally authored programs in their own namespace.
+  // Even a read-only SHOW must not make an unknown endpoint executable.
+  const textScope = (button: CodeWindowButton): 'native' | 'local' | undefined => {
+    if (blockedReference(button)) return;
+    if (button.type !== 'native')
+      return !button.nativeOrigin && (button.type === 'label' || button.type === 'action')
+        ? 'local' : undefined;
+    const draft = source.nativeDraft;
+    const projected = direct.get(button.id);
+    if (!draft || draft.omittedScriptFields.length || draft.omittedLinkFields.length ||
+        !projected || !isNativeButtonOrigin(button.nativeOrigin) ||
+        !validStateRole(button, projected.type === 'action' ? 'code' : 'label')) return;
+    if (projected.type === 'label' && !projected.name.trim() &&
+        button.nativeOrigin.secondaryName !== '') return;
+    return 'native';
+  };
   const selfCounts = selfCountingCodes(source, blockedReference, direct);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
@@ -173,6 +189,7 @@ export const resolveScriptedLayout = (
       name: button.name,
       scriptIdentifier: button.scriptIdentifier,
       paletteFill: paletteFill(button),
+      textScope: textScope(button),
       scriptSource: button.scriptSource,
       skipEvaluation: button.type === 'native' && !direct.has(button.id),
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
