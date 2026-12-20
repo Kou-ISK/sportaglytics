@@ -112,3 +112,41 @@ it('preserves a saved Playlist document when committing its replacement fails', 
     (await fs.readdir(directory)).some((entry) => entry.endsWith('.writing')),
   ).toBe(false);
 });
+
+it('does not publish a portable document if a reference is disconnected', async () => {
+  const directory = await createTemporaryDirectory();
+  const manifest = path.join(directory, 'playlist.json');
+  await fs.writeFile(manifest, 'previous');
+  await expect(
+    savePlaylistToPath(
+      directory,
+      {
+        id: 'portable',
+        name: 'Portable',
+        type: 'embedded',
+        createdAt: 1,
+        updatedAt: 1,
+        items: [
+          {
+            id: 'clip',
+            timelineItemId: 'source',
+            actionName: 'Cut',
+            startTime: 2,
+            endTime: 4,
+            addedAt: 1,
+            mediaReference2: {
+              packageId: 'missing',
+              packagePath: 'gone.stpkg',
+              mediaPath: 'angle2.mp4',
+            },
+          },
+        ],
+      },
+      {
+        sender: { isDestroyed: () => true },
+      } as unknown as Electron.IpcMainInvokeEvent,
+      'ffmpeg',
+    ),
+  ).rejects.toThrow('再接続');
+  expect(await fs.readFile(manifest, 'utf8')).toBe('previous');
+});

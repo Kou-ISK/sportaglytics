@@ -114,8 +114,8 @@ export async function verifyAudioCopies({
 
 // The dual clip follows the existing primary-audio policy. Check actual signal
 // both sides of the cut and during the secondary gap, not just the track count.
-export function verifyExportTones(ffmpeg, movie) {
-  for (const position of [2, 7.3, 9]) {
+export function verifyExportTones(ffmpeg, movie, positions = [2, 7.3, 9]) {
+  for (const position of positions) {
     const pcm = execFileSync(ffmpeg, [
       '-v',
       'error',

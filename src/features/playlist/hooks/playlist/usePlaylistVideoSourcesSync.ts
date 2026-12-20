@@ -1,3 +1,4 @@
+import { itemVideoSources } from '../../utils/itemVideoSources';
 import { useEffect } from 'react';
 import type { PlaylistItem } from '../../../../types/playlist/core';
 import { arrayShallowEqual } from '../../utils/arrayEqual';
@@ -15,27 +16,9 @@ export const usePlaylistVideoSourcesSync = ({
 }: UsePlaylistVideoSourcesSyncParams) => {
   useEffect(() => {
     if (!currentItem) return;
-    const merged: string[] = [];
-    if (currentItem.videoSource) merged.push(currentItem.videoSource);
-    if (currentItem.videoSource2) merged.push(currentItem.videoSource2);
-    if (
-      !currentItem.videoSource &&
-      !currentItem.mediaReference &&
-      videoSources[0]
-    ) {
-      merged.unshift(videoSources[0]);
-    }
-    if (
-      !currentItem.videoSource2 &&
-      !currentItem.mediaReference2 &&
-      videoSources[1]
-    ) {
-      if (merged.length === 0) merged.push('');
-      merged[1] = videoSources[1];
-    }
-    const cleaned = merged.filter(Boolean);
-    if (cleaned.length && !arrayShallowEqual(cleaned, videoSources)) {
-      setVideoSources(cleaned);
-    }
+    const [primary, secondary] = itemVideoSources(currentItem, videoSources);
+    if (!primary) return;
+    const pair = secondary ? [primary, secondary] : [primary];
+    if (!arrayShallowEqual(pair, videoSources)) setVideoSources(pair);
   }, [currentItem, setVideoSources, videoSources]);
 };

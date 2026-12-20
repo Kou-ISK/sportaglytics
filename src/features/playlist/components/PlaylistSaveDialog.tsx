@@ -105,7 +105,7 @@ export const PlaylistSaveDialog = ({
           </Box>
           <Typography variant="caption" color="text.secondary">
             {saveType === 'embedded'
-              ? 'スタンドアロン: 動画パスと描画データを含めて保存'
+              ? 'スタンドアロン: 各場面の映像と描画を同梱。分割映像の空白は黒画面・無音で保存'
               : '参照: 元のタイムラインへのリンクを維持'}
           </Typography>
         </Stack>
