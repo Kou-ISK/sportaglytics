@@ -27,9 +27,7 @@ export function ReportMetricCard({
       }}
     >
       <Typography variant="subtitle2">{result.name}</Typography>
-      <Typography component="output" variant="h6">
-        {result.display}
-      </Typography>
+      <MetricDisplay result={result} />
       {onEdit && <Button onClick={onEdit}>式を編集</Button>}
       <details>
         <Typography
@@ -50,6 +48,33 @@ export function ReportMetricCard({
           </Stack>
         ))}
       </details>
+    </Stack>
+  );
+}
+
+export function MetricDisplay({
+  result,
+}: {
+  result: Pick<ReportMetricResult, 'display' | 'fill'>;
+}): ReactElement {
+  return (
+    <Stack direction="row" alignItems="center" spacing={1}>
+      {result.fill && (
+        <Stack
+          aria-label="集計の指定色"
+          role="img"
+          sx={{
+            width: 20,
+            height: 20,
+            border: 1,
+            borderColor: 'divider',
+            backgroundColor: result.fill,
+          }}
+        />
+      )}
+      <Typography component="output" variant="h6">
+        {result.display}
+      </Typography>
     </Stack>
   );
 }

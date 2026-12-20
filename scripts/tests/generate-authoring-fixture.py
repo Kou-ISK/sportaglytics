@@ -104,7 +104,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             second["m_nameStringAttributes.cw"] = dictionary({"__CWFont": duplicate})
             second["m_frame.cg"] = rect(140, 68, 30, 24)
         # The palette scenario requires all paint fields to be readable.
-        if not state_text:
+        if not state_text and not instance_counts:
             # Out-of-range optional paint is ignored without losing the button.
             second["m_backgroundColor.cw"] = rgba(4, .1, .2, 1)
             second["m_backgroundCGImage"] = dictionary({
@@ -492,6 +492,54 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "m_scriptData": add({**code, "script_code": add(script)}),
                     "m_frame.cg": rect(x, 266, 190, 36),
                 }))
+        if state_text or instance_counts:
+            # Real parser and persisted ID lookups. The arbitrary kinds
+            # below must never acquire recording roles or runnable keys.
+            top = 410 if state_text else 510
+            base = "Fixed Pitch." if state_text else "Scrum"
+            hit = "Phase Same color title." if state_text else "Checks"
+            for x, ref, name in [(0, 'baseRow', base), (204, 'hitRow', hit)]:
+                if not state_text and ref == 'hitRow':
+                    continue  # Reuse the clicked counter, ID counter0.
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 0, "m_primaryName": add(name),
+                    "m_identifier": add(ref), "m_showTitle": True,
+                    "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                    "m_scriptData": add({**code, "script_code": add(
+                        'SHOW COUNT INSTANCES WHERE ROW = ($this_button)'
+                    )}),
+                    "m_frame.cg": rect(x, top, 195, 40),
+                }))
+            for idx, (ref, fill) in enumerate((
+                ('initial', rgba(0, 0, 0, 0)), ('above', rgba(0, .6, 0, 1)),
+                ('middle', rgba(1, .8, 0, 1)), ('below', rgba(.8, 0, 0, 1)),
+            )):
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 778, "m_identifier": add(ref),
+                    "m_primaryName": add("Swatch"), "m_backgroundColor.cw": fill,
+                    "m_buttonOpacity": 1, "m_frame.cg": rect(idx*45, top+44, 40, 24),
+                }))
+            score_id = 'hitRow' if state_text else 'counter0'
+            script = (
+                "button color #'initial'\n"
+                "$a = COUNT INSTANCES WHERE ROW = #'baseRow'\n"
+                f'$b = count instances where row = #"{score_id}"\n'
+                "$r = $b / $a * 100\n"
+                'SHOW ROUND ($r,0) + "%"\n'
+                "if ($r >= 80, button color #'above')\n"
+                "if ($r >= 60 and $r < 79, button color #'middle')\n"
+                "if ($r < 60, button color #'below')\n"
+                "if ($a = 0 and $b = 0, button color #'initial')"
+            )
+            panel = {
+                "m_codeButtonType": 777, "m_primaryName": add("Conversion"),
+                "m_identifier": add("rate"), "m_showTitle": True,
+                "m_scriptData": add({**code, "script_code": add(script)}),
+                "m_frame.cg": rect(410, top, 180, 40),
+            }
+            if instance_counts:
+                panel["m_hotkey"] = assigned_key("r", 0, "r", 15)
+            buttons["NS.objects"].append(add(panel))
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)

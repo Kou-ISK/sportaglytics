@@ -1,3 +1,4 @@
+import { parseCountColor, type CountSources } from '../../../../../shared/codeWindowScript/countColor';
 import {
   parseReportSlice,
   type ReportSlice,
@@ -68,6 +69,7 @@ export function reportSelections(
   layout: CodeWindowLayout,
   names: CountNames,
   blocked: (button: CodeWindowButton) => boolean,
+  countColors?: CountSources,
 ): {
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, ReportSlice>;
@@ -92,6 +94,13 @@ export function reportSelections(
         }))
     )
       continue;
+    if (!local && countColors && origin?.role === 'unsupported') {
+      const rate = parseCountColor(button.scriptSource, countColors);
+      if (rate) {
+        metrics.set(button.id, rate);
+        continue;
+      }
+    }
     const slice = parseReportSlice(button.scriptSource, names);
     if (slice) {
       slices.set(button.id, slice);

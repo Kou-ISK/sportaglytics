@@ -1,3 +1,4 @@
+import type { CountColor } from './countColor';
 import { binding, linesOf, type InstanceCount } from './instanceCount';
 import { parseSelection, type CountNames } from './instanceSelection';
 
@@ -14,6 +15,7 @@ type Operation =
   | { kind: 'round'; unit: Unit; input: number; digits: number };
 export type ReportMetric = {
   operations: readonly Operation[];
+  countColor?: CountColor;
   format?: { kind: 'timer' | 'timer2'; digits: number };
 };
 

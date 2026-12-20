@@ -15,6 +15,7 @@ import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindo
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
+import { MetricDisplay } from './ReportMetricCard';
 import { ReportEvidence } from './InstanceCountReport';
 
 interface Edit {
@@ -115,9 +116,7 @@ export function ReportFormulaEditor({
           )}
           {trial && (
             <Stack spacing={1}>
-              <Typography component="output" variant="h6">
-                {trial.result.display}
-              </Typography>
+              <MetricDisplay result={trial.result} />
               {trial.result.inputs.map((input, i) => (
                 <Stack key={i} spacing={0.5}>
                   {input.row &&

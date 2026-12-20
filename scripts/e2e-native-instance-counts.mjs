@@ -18,6 +18,8 @@ export async function verifyInstanceCounts({
   const check = async n => {
     for (const [key, value] of [['c', n], ['k', n + 6], ['u', 3]])
       await expect(button(key).locator('output')).toHaveText(String(value));
+    await expect(button('r').locator('output')).toHaveText(['0%', '33%', '67%'][n]);
+    await expect(button('r')).toHaveCSS('background-color', n===2 ? 'rgb(255, 204, 0)' : 'rgb(204, 0, 0)');
     await expect(button('y').locator('output')).toHaveText('2');
     await expect(button('b').locator('output')).toHaveCount(0);
     await expect(button('b')).toHaveAttribute('title', /Report/);
@@ -30,6 +32,9 @@ export async function verifyInstanceCounts({
     await target.keyboard.press(key);
   };
   if (!cold) {
+    await button('r').click();
+    await press(page, 'r');
+    await expect(button('r')).not.toHaveAttribute('data-code-window-recording', 'true');
     await button('n').click();
     await press(page, 'n');
     await expect(button('n')).not.toHaveAttribute('data-code-window-recording', 'true');
