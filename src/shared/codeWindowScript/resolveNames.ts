@@ -1,3 +1,4 @@
+import { readButtonPresentation } from './buttonPresentation';
 import { resolveTitleStates } from './titleStates';
 import { readStateDisplay, stateIndex } from './stateReferences';
 import { bindStateOutputs } from './stateOutput';
@@ -22,6 +23,9 @@ export interface CodeWindowScriptInput {
   /** Only a fully bound PUSH receiver may provide its state while skipping text evaluation. */
   pushStateSource?: boolean;
   textScope?: TextScope;
+  /** Unclassified, unlinked image with no input route. Never grants a role. */
+  decorative?: boolean;
+  presentationTitle?: string;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
   localSwitch?: boolean;
@@ -251,5 +255,12 @@ export const resolveCodeWindowNames = (
     }),
   );
   bindStateOutputs(buttons, programs, counts, statuses, staticOutputs, context);
+  // The last pass can render a complete visual program, but its output
+  // cannot become an input to a recording, rename or cross-window script.
+  for (const button of buttons) {
+    if (!button.scriptSource || (!button.decorative && statuses.get(button.id)?.status !== 'blocked')) continue;
+    const presentation = readButtonPresentation(button, index);
+    if (presentation) statuses.set(button.id, { status: 'resolved', effects: { presentation } });
+  }
   return statuses;
 };

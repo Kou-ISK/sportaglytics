@@ -16,6 +16,8 @@ interface CodeWindowButtonSurfaceProps {
   hint?: string;
   scriptOutput?: string;
   scriptOutputColor?: string;
+  scriptLayer?: 'front' | 'back';
+  scriptTitleColor?: string;
   scriptOpacity?: number;
   scriptFill?: string;
   buttonColor: string;
@@ -37,6 +39,8 @@ export const CodeWindowButtonSurface = ({
   hint,
   scriptOutput,
   scriptOutputColor,
+  scriptLayer,
+  scriptTitleColor,
   scriptOpacity,
   scriptFill,
   buttonColor,
@@ -158,7 +162,8 @@ export const CodeWindowButtonSurface = ({
           : isSelectedForEditing
             ? 1
             : (scriptOpacity ?? native?.opacity ?? 1),
-        zIndex: isSelectedForEditing ? 10 : 1,
+        zIndex: isSelectedForEditing ? 10 : scriptLayer === 'front' ? 2 : scriptLayer === 'back' ? 0 : 1,
+        ...(scriptOpacity === 0 && !isSelectedForEditing && { visibility: 'hidden' }),
         boxShadow: isSelectedForEditing
           ? '0 0 0 2px var(--mui-palette-primary-main, #1976d2)'
           : undefined,
@@ -215,6 +220,7 @@ export const CodeWindowButtonSurface = ({
           component="span"
           data-code-window-title
           sx={{
+            color: scriptTitleColor,
             ...(overflowingNativeTitle
               ? { flex: '0 0 auto', pointerEvents: 'none' }
               : { overflow: 'hidden', textOverflow: 'ellipsis' }),

@@ -43,10 +43,34 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   });
   const focus = (page) => focusShortcutWindow(desktop, page, until);
   const meter = () => reader.button('x').locator('output');
+  const byId = id => {
+    const b = controls.layout.buttons.find(item => item.scriptIdentifier === id);
+    return controls.page.locator('[data-code-window-button="' + b.id + '"]');
+  };
+  const signal = controls.button('s');
+  const visualState = async (window, running) => {
+    const target = window.button('s');
+    await expect(target).toHaveCSS('z-index', running ? '2' : '0');
+    await expect(target).toHaveCSS('opacity', running ? '1' : '0.4');
+    if (!running) {
+      await expect(target.locator('output')).toHaveCount(0);
+      return;
+    }
+    await expect(target).toHaveCSS('background-color', 'rgba(0, 255, 0, 0.5)');
+    await expect(target.locator('[data-code-window-title]')).toHaveCSS('color', 'rgb(255, 0, 0)');
+    await expect(target.locator('output')).toHaveCSS('color', 'rgb(0, 0, 255)');
+    await expect(target.locator('output')).toHaveText('OK signal');
+  };
+  await expect(byId('art0')).toHaveCSS('background-image', /data:image\/png/);
+  await expect(byId('art0')).toHaveCSS('z-index', '2');
+  await expect(byId('art0')).toBeVisible();
+  await expect(byId('art1')).toHaveCSS('visibility', 'hidden');
+  await expect(byId('underlay')).toHaveCSS('z-index', '1');
+  await visualState(controls, false);
   const priorLabels = before.filter(row => row.actionName === 'Drive')
     .flatMap(row => row.labels ?? []).length;
   const checkTotals = async (expected) => {
-    const total = priorLabels + 6 * (expected - baseline);
+    const total = priorLabels + 7 * (expected - baseline);
     for (const entry of [controls.button('f'), reader.button('a')])
       await expect(entry.locator('output')).toHaveText(String(total));
     await expect(controls.button('h').locator('output')).toHaveText(String(expected));
@@ -112,6 +136,10 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await focus(controls.page);
   await controls.page.keyboard.press('u');
   await expect(meter()).toHaveText('1');
+  await visualState(controls, true);
+  await visualState(assist, false);
+  if (capture || at === 10) await controls.page.keyboard.press('s');
+  else await signal.click(); // Playwright checks that the overlapping label cannot receive this click.
   await title(controls.button('g'), 'Local Fast phase');
   await title(reader.button('u'), 'Review Fast phase');
   await title(reader.button('d'), 'Checked');
@@ -170,6 +198,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await controls.button('u').click();
   await expect(meter()).toHaveText('0');
   const endLimit = capture ? (await capture()).elapsedSeconds : end;
+  await visualState(controls, false);
   await checkTotals(baseline + 1);
   await title(reader.button('b'), '');
   await focus(reader.page);
@@ -198,6 +227,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     ['Context', 'Drive Fast phase'],
     ['Drive', 'Noted'],
     ['Remote', 'Review Fast phase'],
+    ['Review', 'Confirm'],
     ['Same', 'Local Fast phase'],
     ['State', 'Checked'],
     ['Timeout', 'Both Fast phase'],
@@ -208,6 +238,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'to',
     baseline + 1,
   );
+  console.log('PASS picture layers, state and EXIT, stacked click or key and saved label', capture ? 'Capture' : at);
   console.log('PASS label tally, pair and comparison color through writer and reader', capture ? 'Capture' : at);
   await reader.page.close();
   if (!capture && (at === 4 || at === 16)) {
@@ -216,7 +247,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
       .getByRole('button', { name: 'Report', exact: true })
       .click();
     const total = controls.page.getByRole('region', {name:'Label total', exact:true});
-    await expect(total).toContainText('延べ' + (priorLabels + 6) + '件');
+    await expect(total).toContainText('延べ' + (priorLabels + 7) + '件');
     await expect(total).toContainText('行「Drive」 · ' + (baseline + 1) + '件');
     for (const name of ['Score', 'Evidence']) {
       const section = controls.page.getByRole('region', { name, exact: true });

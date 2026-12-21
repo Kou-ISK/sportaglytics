@@ -1,0 +1,145 @@
+import { expect, it } from 'vitest';
+import { readButtonPresentation } from './buttonPresentation';
+import { stateIndex } from './stateReferences';
+import type { CodeWindowScriptInput as Input } from './resolveNames';
+
+const saved: Input = {
+  id: 'a',
+  scriptIdentifier: 'origin',
+  name: 'Spain',
+  native: true,
+  textScope: 'native',
+  recording: false,
+};
+const art: Input = {
+  id: 'b',
+  name: 'Spain',
+  native: true,
+  decorative: true,
+  skipEvaluation: true,
+};
+const label: Input = {
+  id: 'c',
+  name: 'Mark',
+  native: true,
+  textScope: 'native',
+  stateLabel: true,
+};
+function read(scriptSource: string, target = label, anchors = [saved]) {
+  const self = { ...target, scriptSource };
+  return readButtonPresentation(self, stateIndex([self, ...anchors]));
+}
+
+it('resolves the archived name by ID or its own title with quoted text and complementary layers', () => {
+  const paired = [
+    '$choice = BUTTON NAME "origin"',
+    '$player_button = $this_button',
+    'IF ($choice = $player_button, BUTTON OPACITY 100, BUTTON OPACITY 0)',
+    'IF ($choice = $player_button, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+  ].join('\n');
+  expect(read(paired, art)).toEqual({ opacity: 1, layer: 'front' });
+  expect(read(paired, { ...art, name: 'Other' })).toEqual({
+    opacity: 0,
+    layer: 'back',
+  });
+  expect(read(paired, label)).toBeUndefined();
+  expect(
+    read('$team = #"origin"\nIF ( $team = "Spain", MOVE BUTTON FRONT)'),
+  ).toEqual({ layer: 'front' });
+  expect(
+    read('$team = #"origin"\nIF ( $team != "Germany", MOVE BUTTON BACK)'),
+  ).toEqual({ layer: 'back' });
+  expect(
+    read(
+      '$t=BUTTON NAME "origin"\nIF($t = "A,B (1)", MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+      label,
+      [{ ...saved, name: 'A,B (1)' }],
+    ),
+  ).toEqual({ layer: 'front' });
+});
+
+it('evaluates only a finite set of visual writes with numeric state, separate fill/title/output and early exit', () => {
+  const script = [
+    '$flag=button #"origin" state',
+    'IF ($flag < 1, EXIT)',
+    'SHOW "A, B"',
+    'BUTTON COLOR (100,0,0,20)',
+    'TEXT COLOR (100,0,0,40)',
+    'OUTPUT COLOR (0,25,75)',
+  ].join('\n');
+  expect(read(script)).toEqual({});
+  expect(read(script, label, [{ ...saved, recording: true }])).toEqual({
+    output: 'A, B',
+    color: 'rgba(255, 0, 0, 0.2)',
+    titleColor: 'rgba(255, 0, 0, 0.4)',
+    outputColor: 'rgb(0, 64, 191)',
+  });
+  const conditional =
+    'IF (button #"origin" state = 1, MOVE BUTTON FRONT, MOVE BUTTON BACK)';
+  expect(read(conditional)).toEqual({ layer: 'back' });
+  expect(read(conditional, label, [{ ...saved, recording: true }])).toEqual({
+    layer: 'front',
+  });
+  const named =
+    'IF (button "Spain" state = 1, MOVE BUTTON FRONT, MOVE BUTTON BACK)';
+  expect(read(named)).toEqual({ layer: 'back' });
+  expect(
+    read(named, label, [
+      saved,
+      { ...saved, id: 'other', scriptIdentifier: 'extra' },
+    ]),
+  ).toBeUndefined();
+});
+
+it('refuses ambiguous or ineligible sources even in a false arm', () => {
+  const script = '$pick=#"origin"\nIF ($pick = "Other", MOVE BUTTON FRONT)';
+  expect(read(script)).toEqual({});
+  for (const refs of [
+    [],
+    [saved, { ...saved, id: 'other' }],
+    [{ ...saved, textScope: undefined }],
+    [{ ...saved, scriptSource: 'RENAME "new"' }],
+    [{ ...saved, skipEvaluation: true }],
+    [{ ...saved, textScope: 'local' as const }],
+  ]) {
+    expect(read(script, label, refs)).toBeUndefined();
+  }
+});
+it.each([
+  'MOVE BUTTON FRONT\nMOVE BUTTON BACK',
+  'MOVE BUTTON FRONT\nRENAME "unrelated"',
+  'TEXT COLOR (100,0,101)',
+  'TEXT COLOR (1,2,3)',
+  'TEXT COLOR (1,1,1,101)',
+  'OUTPUT COLOR (100,0,0)',
+  'BUTTON OPACITY 0',
+  'IF (button #"origin" state = 0, EXIT)\nTEXT COLOR (0,0,0)\nOPEN "external"',
+  'IF (button #"origin" state = 1, MOVE BUTTON FRONT, TEXT COLOR (100,0,0))',
+  'IF (button #"origin" state = 1, MOVE BUTTON FRONT, )',
+  '$a=#"origin"\n$A="new"\nIF ($a = $A, MOVE BUTTON FRONT)',
+  '$a=#"missing"\nMOVE BUTTON FRONT',
+  'MOVE BUTTON BACK\nSHOW $bad',
+  'EXIT\nMOVE BUTTON BACK',
+  'MOVE BUTTON FRONT\nIF (button #"origin" state = 1, EXIT)',
+  'TEXT COLOR (100,0,0)\n' + ' '.repeat(16400),
+])(
+  'rejects a partial presentation or unsafe recording projection %s',
+  (source) => {
+    expect(read(source)).toBeUndefined();
+  },
+);
+
+it('reads the authored identifier only, never a generated object ID or rendered caption', () => {
+  const self = { ...label, scriptIdentifier: 'case42' };
+  const command = 'show "my button id is " + $BUTTON_ID';
+  expect(read(command, self)).toEqual({ output: 'my button id is case42' });
+  expect(read('$x=$BUTTON_ID\nSHOW $x', self)).toEqual({ output: 'case42' });
+  expect(read(command, label)).toBeUndefined();
+  expect(
+    read(command, self, [{ ...saved, scriptIdentifier: 'case42' }]),
+  ).toBeUndefined();
+  expect(
+    read('$button_id="override"\nSHOW $button_id\nMOVE BUTTON FRONT', self),
+  ).toBeUndefined();
+  expect(read('SHOW "literal" + $unknown', self)).toBeUndefined();
+});
