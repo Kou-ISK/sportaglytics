@@ -34,7 +34,12 @@ export async function verifyStats(open, options) {
   const groupHits = labels(saved).filter(
     (item) => item.group === 'State' && item.name === 'Checked',
   ).length;
+  const flags = rows('Flag');
+  assert.ok(flags.length);
+  const hits = labels(flags).filter((l) => l.name === 'Inside').length;
+  const share = Math.round((hits * 100) / flags.length) + '%';
   const expected = [
+    ['w', share],
     ['u', rows('Entry').length],
     [
       'g',
@@ -65,6 +70,12 @@ export async function verifyStats(open, options) {
   await expect(state).toHaveText('0');
   await page.keyboard.press('u');
   await expect(state).toHaveText('1');
+  await page.keyboard.press('w');
+  await expect(button('w')).toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
+  await expect(button('w').locator('output')).toHaveText(share);
   await page.keyboard.press('t');
   await expect(button('t')).toHaveAttribute(
     'data-code-window-recording',
@@ -79,7 +90,7 @@ export async function verifyStats(open, options) {
   await expect(button('k').locator('output')).toHaveText(percent(left));
   await mode('記録中のコードをすべて取り消す').click();
   await expect(state).toHaveText('0');
-  for (const key of ['u', 't', 'k'])
+  for (const key of ['u', 't', 'k', 'w'])
     await expect(button(key)).not.toHaveAttribute(
       'data-code-window-recording',
       'true',
@@ -90,6 +101,10 @@ export async function verifyStats(open, options) {
   } else {
     await mode('Report').click();
     const region = (name) => page.getByRole('region', { name, exact: true });
+    await expect(region('Flag').locator('output').first()).toHaveText(share);
+    await expect(region('Flag')).toContainText(
+      '分母 · この行の全' + flags.length + '場面',
+    );
     await expect(region('Pursuit').locator('output')).toHaveText(time);
     await expect(region('Open phase').locator('output')).toHaveText(
       percent(left),

@@ -23,8 +23,8 @@ export function writerSignals(
 ): OutputWindow | undefined {
   if (!writer.nativeDraft) return localSignals(writer, active);
   const counts = new Map<string, number>();
-  for (const { buttonId, count, durationOutput } of totals ?? [])
-    counts.set(buttonId, durationOutput !== undefined || counts.has(buttonId) ? NaN : count);
+  for (const { buttonId, count, durationOutput, labelRateBase } of totals ?? [])
+    counts.set(buttonId, durationOutput !== undefined || labelRateBase !== undefined || counts.has(buttonId) ? NaN : count);
   const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
   resolveScriptedLayout(writer, true, active, guards, owner);
   return owner.snapshot;

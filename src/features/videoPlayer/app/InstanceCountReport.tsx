@@ -1,4 +1,4 @@
-import { measureLabels } from '../components/Controls/domain/measureLabels';
+import { labelPercent, measureLabels } from '../components/Controls/domain/measureLabels';
 import { ReportReturn } from './ReportReturn';
 import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
@@ -32,6 +32,25 @@ export function InstanceCountReport({
       }}
     >
       <Typography variant="subtitle2">{result.name}</Typography>
+      {result.labelRateBase !== undefined && result.occurrences !== undefined && (
+        <>
+          <Typography component="output">
+            {labelPercent(result.occurrences, result.labelRateBase)}
+          </Typography>
+          <details>
+            <summary>分母 · この行の全{result.labelRateBase}場面</summary>
+            <ReportEvidence
+              source={source}
+              result={{
+                buttonId: result.buttonId,
+                name: result.name,
+                row: result.row,
+                count: result.labelRateBase,
+              }}
+            />
+          </details>
+        </>
+      )}
       {result.outputColor && result.comparison && (
         <>
           <Typography component="output" sx={{ color: result.outputColor }}>

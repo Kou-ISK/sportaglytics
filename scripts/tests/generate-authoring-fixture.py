@@ -847,8 +847,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("allEvents", "All phase labels", "o", 31, 'SHOW COUNT "Phase":""'),
                 ("scenes", "Phase scenes", "p", 35, 'SHOW COUNT "Phase".""'),
                 ("on", "Monitor", "x", 7, 'SHOW BUTTON #"entryCount" STATE'),
+                ("flagRate", "Flag", "w", 13,
+                 '$n=count instances where row = #"flagRate"\n'
+                 '$m=count label #"inside" where row = #"flagRate"\n'
+                 'show round ($m/$n*100,0) + "%"'),
+                ("inside", "Inside", "v", 9, None),
             )
-            groups = {2: "State", 9: "Status"}
+            groups = {2: "State", 9: "Status", 11: "Place"}
             leads = {}
         if variant == "Play":
             # This document is opened first. Its second label relays the

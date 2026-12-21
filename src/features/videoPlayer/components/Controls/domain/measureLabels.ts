@@ -93,3 +93,15 @@ export function measureLabels<T extends Scene>(
     ...(tally.kind === 'occurrences' && { occurrences }),
   };
 }
+
+// Each matching label contributes, including duplicates in one clip. The
+// numerator can exceed the number of clips; do not clip the result to 100%.
+export function labelPercent(hits: number, base: number): string {
+  if (!Number.isSafeInteger(hits) || hits < 0 || !Number.isSafeInteger(base) || base < 0)
+    return '算出不可';
+  if (base === 0) return '分母なし';
+  // Round the exact fraction once (e.g. 29/200 is exactly 14.5%).
+  const divisor = BigInt(base);
+  const result = (BigInt(hits) * BigInt(100) + divisor / BigInt(2)) / divisor;
+  return String(result) + '%';
+}

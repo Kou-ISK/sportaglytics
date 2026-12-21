@@ -34,6 +34,7 @@ export type InstanceCount = (
   times?: TimeCondition[];
   group?: GroupCondition;
   tally?: LabelMeasure;
+  labelRate?: true;
   outputRule?: CountOutputRule;
 };
 

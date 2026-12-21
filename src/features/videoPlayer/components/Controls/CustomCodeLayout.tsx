@@ -1,3 +1,4 @@
+import { labelPercent } from './domain/measureLabels';
 import { activationHint } from './domain/activationLabels';
 import { liveCountColor } from './domain/countColorBindings';
 import { nativeTimingHint } from './domain/nativeRecordingButton';
@@ -74,7 +75,12 @@ export const CustomCodeLayout = ({
   onButtonClick,
 }: CustomCodeLayoutProps) => {
   const counts = useMemo(
-    () => new Map(instanceCounts?.map(({ buttonId, count }) => [buttonId, count])),
+    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    [instanceCounts],
+  );
+  const labelRates = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, count, labelRateBase }) =>
+      [buttonId, labelRateBase === undefined ? undefined : labelPercent(count, labelRateBase)])),
     [instanceCounts],
   );
   const durations = useMemo(
@@ -145,6 +151,8 @@ export const CustomCodeLayout = ({
         const duration = script?.status === 'resolved' && script.effects.durationMetric;
         const preview = duration
           ? durations.get(button.id) ?? '未接続'
+          : counting && counting.labelRate
+          ? labelRates.get(button.id) ?? '未接続'
           : counting
           ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
           : scripted.output.get(button.id);

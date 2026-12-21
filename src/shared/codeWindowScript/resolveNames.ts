@@ -6,7 +6,7 @@ import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
-import { nativeTally, recordingDurations } from './recordingStats';
+import { nativeTally, recordingDurations, selfLabelRate } from './recordingStats';
 import { parseInstanceCount } from './instanceCount';
 import {
   compileCodeWindowTextProgram,
@@ -62,6 +62,7 @@ export const resolveCodeWindowNames = (
   const highlights = bindActiveCodeColors(buttons);
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
+  const index = stateIndex(buttons);
   const durations = recordingDurations(buttons);
   const queries = buttons.map(button => {
     if (!button.allowInstanceCount || button.skipEvaluation || !button.scriptSource) return;
@@ -69,7 +70,7 @@ export const resolveCodeWindowNames = (
     // native text programs. Keep older count forms available as before.
     const trusted = !button.native || button.textScope === 'native';
     if (button.native && button.nativeCode && button.textScope === 'native') {
-      const tally = nativeTally(button.scriptSource, names);
+      const tally = nativeTally(button.scriptSource, names) ?? selfLabelRate(button, index.id, names);
       if (tally) return tally;
     }
     const query = parseInstanceCount(button.scriptSource, names, button.textScope === 'native');
@@ -136,7 +137,6 @@ export const resolveCodeWindowNames = (
       };
     },
   );
-  const index = stateIndex(buttons);
   const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index);
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
