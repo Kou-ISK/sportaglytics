@@ -19,7 +19,9 @@ export type TimeCondition = {
 
 export type LabelCondition =
   | { left: string; operator?: undefined }
-  | { left: string; operator: 'and' | 'or' | 'and not'; right: string };
+  | { left: string; operator: 'not' }
+  | { left: string; operator: 'and not'; right: string }
+  | { left: string; operator: 'and' | 'or'; right: string; more?: string[] };
 
 export type GroupCondition = { name: string; absent: boolean };
 
@@ -85,6 +87,7 @@ function bindNames(
 export function parseInstanceCount(
   source: string,
   names?: CountNames,
+  sets = true,
 ): InstanceCount | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 5) return;
@@ -100,6 +103,12 @@ export function parseInstanceCount(
     ) {
       return parseLabelMeasure(set.value);
     }
+    // The OR glossary gives a selection variable followed by SHOW COUNT.
+    // Don't interpret a bare string, scalar or unrelated identifier as a set.
+    if (sets && set && showCount.exec(show)?.[1] === set.name) {
+      const query = parseCountSelection(set.value);
+      if (query?.labels?.operator) return query;
+    }
   }
   const result = showVariable.exec(show)?.[1];
   let expression = showCount.exec(show)?.[1];
@@ -114,7 +123,7 @@ export function parseInstanceCount(
     if (measure) return measure;
   }
   const aliases = bindNames(lines, result);
-  if (aliases) return parseCountSelection(expression, names, aliases);
+  if (aliases) return parseCountSelection(expression, names, aliases, sets);
 }
 
 /** A matched count + clip selection for the read-only Report. Do not
@@ -122,6 +131,7 @@ export function parseInstanceCount(
 export function parseReportSelection(
   source: string,
   names: CountNames,
+  sets = true,
 ): InstanceCount | undefined {
   const lines = linesOf(source);
   if (lines.length < 2 || lines.length > 6) return;
@@ -147,7 +157,10 @@ export function parseReportSelection(
     return;
   const aliases = bindNames(lines.slice(0, -3), selection.name);
   if (!aliases) return;
-  const result = parseSelection(selection.value, names, aliases);
+  const result =
+    parseSelection(selection.value, names, aliases) ??
+    (sets && !aliases.size ? parseCountSelection(selection.value) : undefined);
+  if (result?.group) return;
   // An action's name is not a Code name. Require an explicit scope.
   if (result?.kind === 'row') return result;
 }

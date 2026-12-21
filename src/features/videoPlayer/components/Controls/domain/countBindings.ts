@@ -148,7 +148,8 @@ export function reportSelections(
       continue;
     }
     const selection =
-      !local && parseReportSelection(button.scriptSource, names);
+      !local && parseReportSelection(button.scriptSource, names,
+        !layout.nativeDraft?.omittedScriptFields.length && !layout.nativeDraft?.omittedLinkFields.length);
     if (selection) results.set(button.id, selection);
     else {
       const metric = parseReportMetric(button.scriptSource, names);

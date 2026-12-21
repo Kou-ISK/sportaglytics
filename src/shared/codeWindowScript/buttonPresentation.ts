@@ -4,6 +4,7 @@ import type { WindowRead } from './outputPath';
 import type { CodeWindowScriptInput as Input } from './resolveNames';
 import { binding, linesOf } from './instanceCount';
 import {
+  exclusiveWrites,
   readStateDeclaration,
   readStateTerm,
   type stateIndex,
@@ -330,7 +331,7 @@ export function readButtonEffects(
   }
   // AND/OR may group a flat list. Reject mixed operators rather than
   // invent precedence. Resolve every operand, including false branches.
-  function guard(s: string) {
+  function guard(s: string, requirements?: Map<Input, boolean>) {
     let rest = s + ',';
     let operator: string | undefined;
     const seen = new Set<Input>();
@@ -343,10 +344,12 @@ export function readButtonEffects(
       const value = state(term.by, term.key);
       if (!ref || seen.has(ref) || value === undefined) return;
       seen.add(ref);
+      requirements?.set(ref, term.recording);
       if (variable) used.add('$' + variable);
       matches.push(value === Number(term.recording));
       if (parsed.operator === ',') {
         if (parsed.rest) return;
+        if (operator === 'or') requirements?.clear();
         return operator === 'or'
           ? matches.some(Boolean)
           : matches.every(Boolean);
@@ -373,7 +376,7 @@ export function readButtonEffects(
   type Branch = {
     key: Command['key'];
     action?: Command;
-    single?: { ref: Input; active: boolean };
+    required?: ReadonlyMap<Input, boolean>;
   };
   let hidden = false;
   function branch(
@@ -403,7 +406,8 @@ export function readButtonEffects(
     if (depth >= 4) return;
     const args = fields(test[1]);
     if (!args) return;
-    const guarded = guard(args[0]);
+    const required = new Map<Input, boolean>();
+    const guarded = guard(args[0], required);
     const enabled = guarded ?? comparison(args[0]);
     if (enabled === undefined) return;
     const statePath = stateOnly && guarded !== undefined;
@@ -415,17 +419,23 @@ export function readButtonEffects(
       key: yes.key,
       action: enabled ? yes.action : no?.action,
     };
-    const term =
-      !no && guarded !== undefined && readStateTerm(args[0] + ',', aliases);
-    if (term && term.operator === ',' && !term.rest) {
-      const ref = index[term.term.by].get(term.term.key);
-      if (ref) result.single = { ref, active: term.term.recording };
-    }
+    // A false arm writes the same field, so the outer guard is no
+    // longer required. Only use unconditional facts of the outer IF.
+    // Ordinary STCW used to allow only a complementary pair on one
+    // input. Never use a complex local guard to admit another program.
+    if (
+      !no &&
+      guarded !== undefined &&
+      (scope === 'native' || required.size === 1)
+    )
+      result.required = required;
     return result;
   }
 
-  const single = new Map<Command['key'], NonNullable<Branch['single']>>();
+  const reserve = exclusiveWrites<Command['key'], Input>();
   let pairedOutput = false;
+  const simpleOutputs = new Set<Command['key']>();
+  let partitioned = false;
   let stopped = false;
   let pending = false;
   for (const line of lines) {
@@ -482,20 +492,21 @@ export function readButtonEffects(
     if (!parsed) return;
     const { key, action } = parsed;
     if (targets.has(key)) {
-      const prior = single.get(key);
-      // Two independent SHOWs (or colors) are defined only if they
-      // provably partition the same state. No last-line-wins assumption.
       if (
-        (key !== 'output' && key !== 'outputColor') ||
-        !prior ||
-        !parsed.single ||
-        prior.ref !== parsed.single.ref ||
-        prior.active === parsed.single.active
+        key === 'exit' ||
+        (scope !== 'native' && key !== 'output' && key !== 'outputColor')
       )
         return;
-      single.delete(key);
-      pairedOutput = true;
-    } else if (parsed.single) single.set(key, parsed.single);
+      const output = key === 'output' || key === 'outputColor';
+      if (output) pairedOutput = true;
+      if (!output || !simpleOutputs.has(key) || parsed.required?.size !== 1)
+        partitioned = true;
+    } else if (parsed.required?.size === 1) simpleOutputs.add(key);
+    if (!reserve(key, parsed.required)) return;
+    // A leading EXIT can suppress a label. Never rely on ordering
+    // relative to an earlier write of the name or its group.
+    if (key === 'exit' && (targets.has('rename') || targets.has('renameGroup')))
+      return;
     if (key === 'exit' && line === lines[lines.length - 1]) return;
     targets.add(key);
     // Validate unreachable rows too. EXIT cannot conceal an unsupported
@@ -526,10 +537,16 @@ export function readButtonEffects(
   if (!writesValue && !writesGroup)
     return liveRef || pending ? undefined : { presentation: result };
   // An absent branch must not silently record an old caption/group.
-  // Keep EXIT and self-referential titles out of recording programs.
-  if (readsSelf || readsArtwork || targets.has('exit')) return;
+  // No self-referential titles or new legacy recording programs.
+  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native'))
+    return;
   if (
     pending ||
+    // For a newly supported partition, require the displayed value
+    // as well as both label fields. Preserve the old single-pair path.
+    ((partitioned || targets.has('exit')) &&
+      targets.has('output') &&
+      result.output === undefined) ||
     (writesValue && !writes.rename) ||
     (writesGroup && !writes.renameGroup)
   )

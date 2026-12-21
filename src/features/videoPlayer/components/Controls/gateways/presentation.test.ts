@@ -324,3 +324,64 @@ it('rejects an invalid swatch, unreachable unknown output, conflicting temporary
     }
   }
 });
+
+it('selects only disjoint changes of the same label, group and style, independent of line order', () => {
+  const source = open();
+  const a = button(source, 'start').id,
+    b = button(source, 'break').id;
+  const label = button(source, 'contextual');
+  const rows = [
+    'IF ($a=0, EXIT)',
+    'IF ($b=0, RENAME "Left")',
+    'IF (BUTTON "Timeout" STATE=1, RENAME "Right")',
+    'IF ($b=0, RENAME GROUP "Side")',
+    'IF ($b=1, RENAME GROUP "Restart")',
+    'IF ($a=1 AND $b=0, BUTTON OPACITY 80)',
+    'IF ($b=1, BUTTON OPACITY 60)',
+    'IF ($b=0, SHOW "L")',
+    'IF ($b=1, SHOW "R")',
+  ];
+  const program = (body: string[]) =>
+    ['$a=BUTTON #"start" STATE', '$b=BUTTON #"break" STATE', ...body].join(
+      '\n',
+    );
+  for (const order of [rows, [rows[0], ...rows.slice(1).reverse()]]) {
+    label.scriptSource = program(order);
+    const copy = restore(source);
+    for (const ids of [[a], [a, b], [b, a], [b], [], [a]]) {
+      const view = resolveRecordingLayout(copy, ids);
+      const on = ids.includes(a),
+        other = ids.includes(b);
+      expect(view.waiting.has(label.id)).toBe(!on);
+      if (!on) {
+        expect(view.unavailable.has(label.id)).toBe(true);
+        expect(show(view, 'contextual')?.output).toBeUndefined();
+        continue;
+      }
+      expect(button(view.layout!, 'contextual')).toMatchObject({
+        labelValue: other ? 'Right' : 'Left',
+        name: other ? 'Restart' : 'Side',
+      });
+      expect(show(view, 'contextual')).toMatchObject({
+        output: other ? 'R' : 'L',
+        opacity: other ? 0.6 : 0.8,
+      });
+    }
+  }
+  for (const bad of [
+    program(rows).replace('"Timeout" STATE=1', '"Timeout" STATE=0'),
+    program(rows).replace('$a=1 AND', '$a=1 OR'),
+    program(rows).replace('"Right"', '@"missing"'),
+    program(rows) + '\nUNKNOWN',
+    program(rows) + '\nIF ($a=1, SHOW "third")',
+    program([...rows.slice(1, 3), rows[0], ...rows.slice(3)]),
+  ]) {
+    label.scriptSource = bad;
+    for (const ids of [[a], [a, b], []])
+      expect(
+        resolveRecordingLayout(restore(source), ids).statuses.get(label.id)
+          ?.status,
+        bad,
+      ).toBe('blocked');
+  }
+});

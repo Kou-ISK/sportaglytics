@@ -127,13 +127,12 @@ export function ReportEvidence({
       {labels && (
         <Typography variant="body2">
           ラベル「{labels.left}」
-          {labels.operator &&
-            (labels.operator === 'and'
-              ? ' かつ '
-              : labels.operator === 'or'
-                ? ' または '
-                : ' から除外 ')}
-          {labels.operator && '「' + labels.right + '」'}
+          {labels.operator === 'not' && ' なし'}
+          {labels.operator === 'and not' && ' から除外 「' + labels.right + '」'}
+          {(labels.operator === 'and' || labels.operator === 'or') &&
+            [labels.right, ...(labels.more ?? [])]
+              .map(value => (labels.operator === 'and' ? ' かつ ' : ' または ') + '「' + value + '」')
+              .join('')}
         </Typography>
       )}
       {result.group && (

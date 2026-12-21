@@ -874,12 +874,18 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  '$source = BUTTON NAME "section"\n$note = @"text"\n'
                  '$value = $source + " " + $note\n'
                  'IF ($a = 1 OR $b = 1, BUTTON OPACITY 100, BUTTON OPACITY 25)\n'
-                 'IF ($a = 1 AND $b = 0, MOVE BUTTON FRONT, MOVE BUTTON BACK)\n'
-                 'IF ($a = 1, IF ($b = 0, RENAME GROUP "Decision"))\n'
-                 'IF ($a = 1 AND $b = 0, RENAME $value)\n'
+                 'IF ($a = 0, MOVE BUTTON BACK)\n'
+                 'IF ($a = 1 AND $b = 1, MOVE BUTTON BACK)\n'
+                 'IF ($a = 1 AND $b = 0, MOVE BUTTON FRONT)\n'
+                 'IF ($a = 0, EXIT)\n'
+                 'IF ($b = 0, RENAME GROUP "Decision")\n'
+                 'IF ($b = 0, RENAME $value)\n'
                  'IF ($a = 1 AND $b = 0, SHOW $value)\n'
                  'IF ($a=0, OUTPUT COLOR (0,0,0))\n'
                  'IF ($a=1, OUTPUT COLOR (0,0,100))'),
+                ("missing", "Without review", "n", 45, 'SHOW COUNT NOT "Checked" WHERE ROW = "Drive"'),
+                ("union", "Review set", "m", 46,
+                 '$clips = "Checked" OR "Review Fast phase" OR "Local Fast phase" WHERE ROW = "Drive"\nSHOW COUNT $clips'),
             )
             groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area", 14: "Review", 15: "Original"}
             leads = {}
@@ -907,7 +913,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             if variant == "Joint":
                 # Same drive name in two writer archives. Resolve each
                 # explicitly and apply only to the reader's opener.
-                controls += (
+                controls = controls[:-1] + (
+                    ("group", "Noted", "p", 35,
+                     '$on = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                     'IF ($on=1, RENAME GROUP BUTTON NAME "start" IN WINDOW "Play")\n'
+                     'IF ($on=0, RENAME GROUP BUTTON NAME "break" IN WINDOW "Play")\n'
+                     'IF ($on=1, RENAME "Noted")'),
                     ("dual", "Locked", "j", 38,
                      '$held = BUTTON "Drive" STATE IN WINDOW "Play"\n'
                      'IF ($held=1 AND BUTTON "Drive" STATE IN WINDOW "Assist"=1, RENAME "Both " + BUTTON "relay" IN WINDOW "Assist")\n'
@@ -980,8 +991,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  '$near = #"near"\n$far = #"far"\n$idle = "Idle"\n'
                  '$clock = BUTTON #"timer" STATE\n'
                  'IF ($clock=1 AND BUTTON #"one" STATE=1 AND BUTTON #"sample" STATE=1 AND BUTTON #"two" STATE=0, ADD LABEL "Route":$near WITH ID "r1")\n'
-                 'IF ($clock=1 AND BUTTON #"one" STATE=0 AND BUTTON #"sample" STATE=1 AND BUTTON #"two" STATE=1, ADD LABEL "Route":$far WITH ID "r2")\n'
-                 'IF (BUTTON #"sample" STATE=1 AND $clock=0, ADD LABEL $idle WITH ID "r3")'),
+                 'IF ($clock=1 AND BUTTON #"one" STATE=0 AND BUTTON #"sample" STATE=1 AND BUTTON #"two" STATE=1, ADD LABEL "Route":$far WITH ID "r1")\n'
+                 'IF (BUTTON #"sample" STATE=1 AND $clock=0, ADD LABEL $idle WITH ID "r1")'),
             )
             groups = {0: "Monitor", 1: "Review"}
             leads = {2: .25}
@@ -996,6 +1007,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "Play" and identifier in ("missing", "union"):
+                item["m_frame.cg"] = rect(10 if identifier == "missing" else 185, 360, 160, 45)
             if variant == "Play" and identifier == "section":
                 item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (0, .8, .4, 1)]})
             if variant == "Play" and identifier == "contextual":

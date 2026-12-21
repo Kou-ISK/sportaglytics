@@ -137,3 +137,22 @@ it('checks interleaved grouped writes and their self feedback before granting an
     source+'\nif (button #"self" state = 1, SHOW $other)',
   ]) expect(read(invalid)?.ok).not.toBe(true);
 });
+
+it('shares a tracker only between disjoint resolved activation conditions', () => {
+  const source = [
+    '$a="Left"', '$b="Right"', '$c="Neither"',
+    'IF (BUTTON #"self" STATE=1 AND BUTTON #"A" STATE=1, ADD LABEL "Side":$a WITH ID "slot")',
+    'IF (BUTTON #"self" STATE=1 AND BUTTON "Alpha" STATE=0 AND BUTTON #"B" STATE=1, ADD LABEL "Side":$b WITH ID "slot")',
+    'IF (BUTTON #"self" STATE=1 AND BUTTON #"A" STATE=0 AND BUTTON #"B" STATE=0, ADD LABEL $c WITH ID "slot")',
+  ];
+  const read = (rows:string[]) => bindActivationLabels(rows.join('\n'), 'self',
+    new Map([['A','one'],['B','two']]), new Map([['A',1],['B',1]]), undefined,
+    {controls:new Map([['Alpha','one']]),index:new Map([['Alpha',{}]])});
+  for (const rows of [source, [...source.slice(0,3), ...source.slice(3).reverse()]]) {
+    const plan = read(rows);
+    expect(plan?.ok && plan.value.map(r => r.label.trackingId)).toEqual(['slot','slot','slot']);
+  }
+  for (const bad of ['"Alpha" STATE=1', '#"missing" STATE=0', '#"B" STATE=0'])
+    expect(read(source.map(row => row.replace('"Alpha" STATE=0',bad)))?.ok).not.toBe(true);
+  expect(read(source.map(row => row.replace('AND BUTTON #"A" STATE=0 ','')))?.ok).not.toBe(true);
+});

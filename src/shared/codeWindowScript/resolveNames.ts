@@ -63,10 +63,11 @@ export const resolveCodeWindowNames = (
   const unstableNames = new Set<string>();
   const queries = buttons.map(button => {
     if (!button.allowInstanceCount || button.skipEvaluation || !button.scriptSource) return;
-    const query = parseInstanceCount(button.scriptSource, names);
-    // Imported label outputs require the same complete script and link
-    // metadata as other native text programs. Keep legacy counts unchanged.
-    if ((query?.tally || query?.outputRule) && button.native && button.textScope !== 'native') return;
+    // New set operations require the same complete metadata as other
+    // native text programs. Keep older count forms available as before.
+    const trusted = !button.native || button.textScope === 'native';
+    const query = parseInstanceCount(button.scriptSource, names, button.textScope === 'native');
+    if ((query?.tally || query?.outputRule) && !trusted) return;
     return query;
   });
   const switches = new Set(buttons.flatMap(b => b.localSwitch && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));

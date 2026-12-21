@@ -70,12 +70,12 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
   const has = (value: string): boolean =>
     !!scene.labels?.some((label) => label.name === value);
   if (!condition.operator) return has(condition.left);
+  if (condition.operator === 'not') return !has(condition.left);
+  if (condition.operator === 'and not')
+    return has(condition.left) && !has(condition.right);
   if (condition.operator === 'or')
-    return has(condition.left) || has(condition.right);
-  return (
-    has(condition.left) &&
-    has(condition.right) === (condition.operator === 'and')
-  );
+    return has(condition.left) || has(condition.right) || !!condition.more?.some(has);
+  return has(condition.left) && has(condition.right) && (condition.more?.every(has) ?? true);
 }
 
 /** Retain the fast path for unfiltered counts. Index rows lazily for

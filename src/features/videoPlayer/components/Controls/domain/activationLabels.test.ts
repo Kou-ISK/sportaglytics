@@ -73,3 +73,14 @@ it('clips both the guard and destination at movie end, without using the review 
   expect(apply(10).ref.trackedLabels).toEqual([gated]);
   expect(apply(10).marker.trackedLabels).toEqual([gated]);
 });
+
+it('keeps the first branch per open interval when the same tracker changes at a deadline', () => {
+  const idle = { ...gated, name: 'Idle' };
+  const plan = [{ label:gated, requires }, { label:idle, requires:[{...requires[0],recording:false}] }];
+  const clock = { ...session('ref'), automatic:{ duration:2, deadline:3, extendOnRepeat:false } };
+  const initial = applyActivationLabels({clock, ongoing:session('code')},'current',2,plan,()=>true);
+  const after = applyActivationLabels({...initial,next:session('new')},'current',3,plan,()=>true);
+  expect(after.ongoing.trackedLabels).toEqual([gated]);
+  expect(after.clock.trackedLabels).toEqual([gated]);
+  expect(after.next.trackedLabels).toEqual([idle]);
+});

@@ -578,3 +578,78 @@ it('does not record a shadowed built-in ID from a linked terminal, its state ali
     ).toBe(true);
   }
 });
+
+it('resolves mutually exclusive window rows with exact scope and validates unselected dependencies', () => {
+  const first = open('Play'),
+    second = { ...open('Play'), name: 'Assist' },
+    reader = open('Joint');
+  const item = button(reader, 'group');
+  const script = [
+    '$a=BUTTON "Drive" STATE IN WINDOW "Play"',
+    '$b=BUTTON "Drive" STATE IN WINDOW "Assist"',
+    'IF ($a=1 AND $b=1, RENAME "Both")',
+    'IF ($a=1 AND $b=0, RENAME "First")',
+    'IF ($b=1, RENAME GROUP BUTTON NAME "start" IN WINDOW "Assist")',
+    'IF ($b=0, RENAME GROUP BUTTON NAME "break" IN WINDOW "Play")',
+    'IF ($a=1 AND $b=0, SHOW "Solo")',
+    'IF ($a=1 AND $b=1, SHOW "Joint")',
+  ].join('\n');
+  item.scriptSource = script;
+  const view = (a: boolean, b: boolean, connected = true) =>
+    projectLinkedLabels(
+      reopen(first),
+      reopen(reader),
+      a ? [button(first, 'start').id] : [],
+      [],
+      [],
+      connected
+        ? requestedValues(
+            reader.buttons,
+            writerSignals(second, b ? [button(second, 'start').id] : [])!,
+          )
+        : undefined,
+    )!;
+  for (const active of [false, true, false]) {
+    const v = view(true, active);
+    expect(button(v.layout!, 'group')).toMatchObject({
+      name: active ? 'Drive' : 'Timeout',
+      labelValue: active ? 'Both' : 'First',
+    });
+    expect(v.output.get(item.id)).toBe(active ? 'Joint' : 'Solo');
+    expect(view(false, active).unavailable.has(item.id)).toBe(true);
+    expect(view(true, active, false).unavailable.has(item.id)).toBe(true);
+  }
+  for (const bad of [
+    script.replace('$b=0, RENAME GROUP', '$a=0, RENAME GROUP'),
+    script.replace('$b=0, RENAME "First"', '$b=1, RENAME "First"'),
+    script.replace('$a=1 AND $b=0, SHOW', '$a=1 OR $b=0, SHOW'),
+    script.replace('NAME "break"', 'NAME "missing"'),
+    script + '\nSHOW "again"',
+  ]) {
+    item.scriptSource = bad;
+    expect(view(true, true).unavailable.has(item.id), bad).toBe(true);
+  }
+});
+
+it('keeps repeated window writes blocked for older local STCW documents', () => {
+  const writer = open('Play'),
+    reader = open('Review');
+  const start = button(writer, 'start'),
+    mark = button(reader, 'group');
+  delete writer.nativeDraft;
+  delete reader.nativeDraft;
+  writer.buttons = [{ ...start, type: 'action', nativeOrigin: undefined }];
+  const label = {
+    ...mark,
+    type: 'label' as const,
+    nativeOrigin: undefined,
+    labelValue: 'Test',
+    scriptSource: 'IF (BUTTON "Drive" STATE IN WINDOW "Play"=1, RENAME "On")',
+  };
+  reader.buttons = [label];
+  const view = () => projectLinkedLabels(writer, reader, [start.id])!;
+  expect(view().unavailable.has(mark.id)).toBe(false);
+  label.scriptSource +=
+    '\nIF (BUTTON "Drive" STATE IN WINDOW "Play"=0, RENAME "Off")';
+  expect(view().unavailable.has(mark.id)).toBe(true);
+});

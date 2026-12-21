@@ -223,3 +223,71 @@ it('binds complementary SHOW and OUTPUT COLOR by resolved identity without order
   ])
     expect(read(invalid)).toBeUndefined();
 });
+
+it('preserves legacy single-source output pairs without opening partial multi-source writes', () => {
+  const local: Input = { ...label, native: false, textScope: 'local' };
+  const a: Input = {
+    ...saved,
+    native: false,
+    textScope: 'local',
+    recording: true,
+  };
+  const b: Input = {
+    ...a,
+    id: 'b',
+    name: 'Away',
+    scriptIdentifier: 'peer',
+    recording: false,
+  };
+  const program = [
+    'IF (BUTTON #"origin" STATE=1 AND BUTTON #"peer" STATE=1, SHOW "both")',
+    'IF (BUTTON #"origin" STATE=0, SHOW "off")',
+    'IF (BUTTON #"origin" STATE=1, RENAME "new")',
+  ];
+  for (const order of [program, [program[1], program[0], program[2]]]) {
+    const script = order.join('\n');
+    expect(read(script, local, [a, b])).toBeUndefined();
+    expect(
+      read(script.replace(' AND BUTTON #"peer" STATE=1', ''), local, [a, b]),
+    ).toEqual({ output: 'both' });
+    const self = {
+      ...label,
+      nativeLabelValueAnchor: true,
+      scriptSource: script,
+    };
+    const refs = [
+      self,
+      { ...saved, recording: true },
+      { ...saved, id: 'b', name: 'Away', scriptIdentifier: 'peer' },
+    ];
+    expect(
+      readButtonEffects(self, stateIndex(refs))?.inactiveState?.writesValue,
+    ).toBe(true);
+  }
+});
+
+it.each(['RENAME', 'RENAME GROUP'])(
+  'waits for the only SHOW before writing a partitioned %s',
+  (write) => {
+    const self = {
+      ...label,
+      nativeLabelValueAnchor: true,
+      scriptSource: [
+        'IF (BUTTON #"origin" STATE=1, ' + write + ' "On")',
+        'IF (BUTTON #"origin" STATE=0, ' + write + ' "Off")',
+        'IF (BUTTON #"origin" STATE=1, SHOW "On")',
+        'MOVE BUTTON FRONT',
+      ].join('\n'),
+    };
+    const apply = (recording: boolean) =>
+      readButtonEffects(self, stateIndex([self, { ...saved, recording }]));
+    expect(apply(false)?.inactiveState).toEqual({
+      writesValue: write === 'RENAME',
+      writesGroup: write !== 'RENAME',
+    });
+    expect(apply(true)).toMatchObject({
+      [write === 'RENAME' ? 'rename' : 'renameGroup']: 'On',
+      presentation: { output: 'On' },
+    });
+  },
+);
