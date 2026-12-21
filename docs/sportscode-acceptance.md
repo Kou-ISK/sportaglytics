@@ -14,8 +14,18 @@
 | [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 明示リンクと分類済みの合成辺で方向、複数コードの切替、ラベル限定を検査。旧公開図の17辺と現在の数値分類は別 | 5割当と依存4参照。現在の編集用 JSON に正規化前の保存クラスと意味の識別子がない。同じ構造の原本における設定・向き・発火結果の対応が必要。押下と停止前付与の順番も確認する |
 | [モード](https://support.hudl.com/s/article/code-window-modes-sportscode)・[録画設定](sportscode-timer-controls.md) | Edit、Code、Label、Report と Capture の各入口。手動、リード、固定長、再押下、遅延、取消、確定、追いかけと収録時計は個別の区間で検証 | 純正の既定時間継承、0秒、開始順と停止順が逆の最終ラベル先、時計とキャンセル境界。本人の旧警告は同一 ID で照合する |
 | [キー設定](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・[キー操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。窓別のクリック・キー、コード停止、重複、リピート、テキスト入力、模擬 IME、Space と矢印を検査 | 物理 JIS・配列差・テンキー・実 IME、本人の全割当。候補の Space / Return、アプリでの保存、その直後の Space を分ける |
-| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | #638 の1状態・文字列出力に、同一窓の複数条件、グループだけの変更、確定件数を追加。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 公開例の開いている参照先を、同一試合で明示選択した記録窓1枚に限定。自動探索、複数の記録窓・逆方向の操作、任意の数式、純正での再評価順は未対応 |
+| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | #638 の1状態・文字列出力に、同一窓の複数条件、グループだけの変更、確定件数を追加。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 公開例の開いている参照先を、同一試合で明示選択した記録窓1枚に限定。自動探索、複数の記録窓の状態参照・逆方向の操作、任意の数式、純正での再評価順は未対応 |
 | 保存と再開 | 合成ネイティブ文書と既存 STCW を開き、作業保存、別名保存後に別プロセスで両窓を開き直す。式と原本バイトを維持し、確定済みラベルだけを保存。実行中状態を復元しない | 本人の編集文書と正規に保存された各世代の照合、フォント・重なり、手動 Finder 入口。既定を変更しない |
+
+### 二つの記録窓から確定する
+
+[Code と Capture](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US)、[ボタンのキー](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)、[表示タイムラインの選択](https://support.hudl.com/s/article/change-timelines-within-a-package-sportscode) を個別の基準とする。以下の並行記録、競合の解決方法、閉じた窓の扱いは Sportaglytics で明示して選ぶ機能。Hudl の窓間優先順、同時書き込み、純正数値リンクの意味は未確認。
+
+| 入口 | 合成データでの判定条件 | 対象外・必要な実測 |
+| --- | --- | --- |
+| コード → 記録窓を追加 → 別の STCW または対応する CWcode2SC | 主窓・追加窓に同じ ID、行名、キーを設定。入力した窓だけで開始。Timeline と映像からは主窓。排他切替、ラベル、取消は窓内だけ。追加窓は Code 専用 | 窓をまたぐリンク、追加窓での編集・Report、3枚目の記録窓。5割当と4状態参照は保存世代・方向・意味が一致する純正対照が必要 |
+| 同じ表示タイムライン、別試合の別タイムライン | 1〜6秒と2〜4秒を重ね、4〜8秒へ排他切替。別試合の3〜5秒を隔離。確定順で Undo/Redo、同じ ID・時刻・ラベルで再起動。合成 keyed archive は保存キーで開始し改名後の行とラベルを保存、原本バイト一致 | 同一パッケージの非表示タイムラインへの並列記録なし。純正生成ファイル・物理キー・日本語 IME は別途実機確認 |
+| 追加窓を閉じる → 記録窓に戻る | 未確定の間は同一プロセスで記録を続ける。再表示後は古い窓の入力を拒否。保存中の閉じる取消で両時計を維持。録画元が変われば元の最終有効サンプルで終了 | 追いかけ2〜8秒と Capture 41〜44秒の同時記録は制御した時計の試験。実映像の同時入力、未確定状態のコールド復元は合格に含めない |
 
 ### 公式用語集と実行範囲
 
@@ -46,7 +56,7 @@
 | 入口 | 受入操作と検査 | 未達の境界 |
 | --- | --- | --- |
 | STCW の編集 → Code | 保存した Action Toggle から別の Toggle へ右ドラッグ。3つを相互に接続し、クリックとタイムラインのキーで切り替える。直接の排他相手だけがオフになる。同じスイッチの再押下は解除。区間は作らず、既に記録中の Code を停止しない。モード変更と再起動で状態はオフ。録画済み・追いかけ・Capture は classifiedRecordingEdges.test.tsx | 独自形式 v6 の明示設定。生の種類番号を使わない。起動・停止・未知の辺が混じった連結部分は停止 |
-| STCW のコード画面 → 連動ラベルを開く | 同一試合の記録窓で Toggle を切り替え、リンクのないラベル専用 STCW で [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) による改名を読む。記録窓で条件を再検査する。e2e-action-toggle.mjs では別プロセスでオフから始め、別窓で同じキーを押し、5〜7秒の区間に1件だけ付与。2原本はバイト一致 | 記録する窓は1つ。純正由来とローカルの混在、窓間でのコード開始・停止、別試合への転送、同時に書き込む複数記録窓は対象外 |
+| STCW のコード画面 → 連動ラベルを開く | 同一試合の記録窓で Toggle を切り替え、リンクのないラベル専用 STCW で [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) による改名を読む。記録窓で条件を再検査する。e2e-action-toggle.mjs では別プロセスでオフから始め、別窓で同じキーを押し、5〜7秒の区間に1件だけ付与。2原本はバイト一致 | 連動ラベルの参照元は主窓だけ。純正由来とローカルの混在、窓間でのコード開始・停止、別試合への転送、追加記録窓への連動ラベルは対象外 |
 | 開く → Report → ラベル絞り込み | 空文字の初期値、2〜32個の自己 ID 参照条件、同じ変数の RENAME、SHOW、行指定の SHOW COUNT を全行解析する。STCW は明示した全対の排他を要求。合成アーカイブでは未分類で未接続の静的な保存名を一時的な絞り込みの選択肢にだけ使う。選択は記録状態と独立。[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) の出現回数と再生可能な場面数を分ける。行を絞った2場面と全行の5場面、該当なしと未選択を e2e-report-metrics.mjs で区別 | 未分類のリンク端点は対象外。純正の Action / Make Movie の役割・押下・キーは有効化しない。行を指定しない SHOW の再生集合は全行として明示し、純正での動画の一致は未比較 |
 | Report → [グラフの系列を押す](https://support.hudl.com/s/article/create-a-column-chart-sportscode) | 先に宣言した場面集合を表示順で参照する。第4引数が集計と同じ場面変数の場合だけ棒から直接再生。再起動後に系列ごとの場面数と先頭再生区間を検査 | 第4引数なしの棒から自動で映像を選ばない。通常の根拠表示は維持。純正 Chart の軸・外観・別変数の映像は未照合 |
 

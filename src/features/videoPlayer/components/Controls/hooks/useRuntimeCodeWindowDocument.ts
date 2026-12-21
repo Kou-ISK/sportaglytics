@@ -24,6 +24,7 @@ import {
 export function useRuntimeCodeWindowDocument(
   recordings: { readonly current: object },
   warn: (message: string | null) => void,
+  listen = true,
 ) {
   const [sessionLayout, setSessionLayout] = useState<CodeWindowLayout | null>(
     null,
@@ -31,6 +32,7 @@ export function useRuntimeCodeWindowDocument(
   const [sessionFilePath, setSessionFilePathState] = useState<string | null>(
     null,
   );
+  const additionalFile = useRef<string | null>(null);
   const activeFile = useRef<string | null>(null);
   const setSessionFilePath = useCallback((path: string) => {
     activeFile.current = path;
@@ -63,6 +65,11 @@ export function useRuntimeCodeWindowDocument(
           ? await chooseRuntimeCodeWindowFile(active)
           : await loadRuntimeCodeWindowFile(path, active);
       if (!file || request !== latestRequest.current) return;
+      if (file.filePath === additionalFile.current) {
+        warn('すでに追加の記録窓で開いています。コードモードの「記録窓に戻る」を使ってください。');
+        await openCodingPanelWindow();
+        return;
+      }
       // Explicit Open on a saved STCW report returns to Report, even
       // from its Code tab. Never replace a live interval or native draft.
       const explicitReport =
@@ -81,6 +88,7 @@ export function useRuntimeCodeWindowDocument(
   );
 
   useEffect(() => {
+    if (!listen) return;
     // At launch the pending delivery and its notification can overlap.
     // Only the consumer that claimed this package's announcement may load.
     const consume = async (expected?: string): Promise<void> => {
@@ -92,11 +100,11 @@ export function useRuntimeCodeWindowDocument(
     );
     void consume();
     return unsubscribe;
-  }, [open]);
+  }, [open, listen]);
 
   useEffect(
-    () => subscribeRuntimeCodeWindowMenuOpen(() => void open()),
-    [open],
+    () => listen ? subscribeRuntimeCodeWindowMenuOpen(() => void open()) : undefined,
+    [open, listen],
   );
 
   const createRuntimeCodeWindow = useCallback(
@@ -129,10 +137,11 @@ export function useRuntimeCodeWindowDocument(
   );
 
   useEffect(() => {
+    if (!listen) return;
     return subscribeRuntimeCodeWindowMenuCreate((template) => {
       void createRuntimeCodeWindow(template);
     });
-  }, [createRuntimeCodeWindow]);
+  }, [createRuntimeCodeWindow, listen]);
 
   const saveLayout = useCallback(
     async (
@@ -160,6 +169,7 @@ export function useRuntimeCodeWindowDocument(
   );
 
   return {
+    activeFile, additionalFile,
     sessionLayout,
     setSessionLayout,
     sessionFilePath,

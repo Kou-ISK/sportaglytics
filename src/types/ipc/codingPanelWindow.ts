@@ -37,6 +37,9 @@ export interface LinkedLabelDocument {
 }
 
 export interface CodingPanelWindowSyncPayload {
+  /** Second controller in the same package. Its view changes on each reopen. */
+  writerView?: string;
+  otherWriter?: { view: string; title: string; pending: boolean; hidden: boolean };
   linkedLabels?: LinkedLabelDocument;
   linkedView?: true;
   instanceCounts?: ButtonCount[];
@@ -72,7 +75,17 @@ export type FinishActiveCodes = {
   batch: string;
 };
 
+export type WriterInput = Extract<PanelCommand,{type:
+  'custom-button-click' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock'
+}>;
+
 export type CodingPanelWindowCommand =
+  | PanelCommand
+  | { type: 'open-writer'; documentId: string }
+  | { type: 'writer-closed'; view: string }
+  | { type: 'writer-input'; view: string; input: WriterInput };
+
+type PanelCommand =
   | LabelStep
   | { type: 'open-linked-labels'; documentId: string }
   | { type: 'close-linked-labels'; token: string }
@@ -278,6 +291,11 @@ export const isCodingPanelWindowSyncPayload = (
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.writerView === undefined || (isBatchId(value.writerView) &&
+      value.otherWriter === undefined && value.linkedLabels === undefined && value.activeMode === 'code' &&
+      value.codeWindowResumeMode === 'code' && isString(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
+    (value.otherWriter === undefined || (isPlainObject(value.otherWriter) && isBatchId(value.otherWriter.view) &&
+      isString(value.otherWriter.title) && typeof value.otherWriter.pending === 'boolean' && typeof value.otherWriter.hidden === 'boolean')) &&
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
       isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
@@ -324,11 +342,22 @@ export const isCodingPanelWindowSyncPayload = (
   );
 };
 
+export function isWriterInput(value: unknown): value is WriterInput {
+  return isPlainObject(value) &&
+    (value.type === 'request-sync' || value.type === 'capture-clock' ||
+     value.type === 'finish-active-codes' || value.type === 'set-live-note' ||
+     (value.type === 'custom-button-click' && !!value.documentId)) &&
+    isCodingPanelWindowCommand(value);
+}
+
 export const isCodingPanelWindowCommand = (
   value: unknown,
 ): value is CodingPanelWindowCommand => {
   if (!isPlainObject(value) || !isString(value.type)) return false;
 
+  if (value.type === 'writer-input') return isBatchId(value.view) && isWriterInput(value.input);
+  if (value.type === 'writer-closed') return isBatchId(value.view);
+  if (value.type === 'open-writer') return isString(value.documentId) && !!value.documentId;
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
   }

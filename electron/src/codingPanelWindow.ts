@@ -8,6 +8,7 @@ import type {
 } from '../../src/types/ipc/codingPanelWindow';
 import {
   CODING_PANEL_WINDOW_CHANNELS,
+  isWriterInput,
   isCodingPanelWindowCommand,
   isCodingPanelWindowSyncPayload,
 } from '../../src/types/ipc/codingPanelWindow';
@@ -29,6 +30,10 @@ interface CodingSessionState {
   codingPanelWindow: BrowserWindow | null;
   reader?: { window: BrowserWindow; token: string; batch?: string; transport: ReturnType<typeof readerTransport> };
   dismissed?: string;
+  writer?: {window: BrowserWindow; view: string; transport: ReturnType<typeof readerTransport>};
+  writerView?: string;
+  dismissedWriter?: string;
+  waitingWriter?: CodingPanelWindowSyncPayload;
 }
 const states = new Map<string, CodingSessionState>();
 let defaultMainWindow: BrowserWindow | null = null;
@@ -101,6 +106,51 @@ function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPaylo
     window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, { ...payload, linkedView: true });
 }
 
+// The package owns both state machines and the only timeline writer.
+// Never promote auxiliary windows to the primary panel's IPC authority.
+function deliverWriter(session: PackageSession, state: CodingSessionState, payload: CodingPanelWindowSyncPayload): void {
+  const view = payload.writerView;
+  if (!view || state.dismissedWriter === view) return;
+  // The child can publish its initial view before its parent's effect.
+  if (state.writerView !== view) {
+    state.waitingWriter = payload;
+    return;
+  }
+  if (!state.writer) {
+    const window = createPanel(session, '追加の記録窓');
+    const transport = readerTransport(command => sendCodingPanelCommand(session, command));
+    state.writer = {window, view, transport};
+    window.on('blur', transport.release);
+    window.on('closed', () => {
+      transport.release();
+      if (state.writer?.window === window) {
+        state.dismissedWriter = view;
+        state.writer = undefined;
+        sendCodingPanelCommand(session, {type:'writer-closed', view});
+      }
+      unregisterAuxiliaryWindow(session, window);
+    });
+  }
+  if (state.writer.view === view && !state.writer.window.isDestroyed())
+    state.writer.window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, payload);
+}
+
+function syncWriters(session: PackageSession, payload: CodingPanelWindowSyncPayload): void {
+  const state = getState(session);
+  if (payload.writerView) return deliverWriter(session, state, payload);
+  const view = payload.otherWriter?.hidden ? undefined : payload.otherWriter?.view;
+  state.writerView = view;
+  if (state.writer && state.writer.view !== view) {
+    const previous = state.writer;
+    state.writer = undefined;
+    previous.transport.release();
+    if (!previous.window.isDestroyed()) previous.window.close();
+  }
+  const waiting = state.waitingWriter;
+  state.waitingWriter = undefined;
+  if (waiting && view && waiting.writerView === view) deliverWriter(session, state, waiting);
+}
+
 const focusOrCreate = (mainWindow?: BrowserWindow | null): BrowserWindow | null => {
   const session = resolveSession(mainWindow);
   if (!session) return null;
@@ -168,6 +218,8 @@ export const sendCodingPanelSync = (
   mainWindow?: BrowserWindow | null,
 ): void => {
   const session = resolveSession(mainWindow);
+  if (session) syncWriters(session, payload);
+  if (payload.writerView) return;
   const codingPanelWindow = session ? getState(session).codingPanelWindow : null;
   if (session && codingPanelWindow && !codingPanelWindow.isDestroyed()) {
     syncReader(session, payload);
@@ -248,7 +300,14 @@ export const registerCodingPanelWindowHandlers = (): void => {
     (event, command: unknown) => {
       const session = resolveSenderSession(event.sender);
       if (!session || !isCodingPanelWindowCommand(command)) return;
-      const { reader, codingPanelWindow } = getState(session);
+      const { reader, codingPanelWindow, writer } = getState(session);
+      if (command.type === 'writer-input' || command.type === 'writer-closed') return;
+      if (writer && isEventFromWindow(event, writer.window)) {
+        if (isWriterInput(command))
+          sendCodingPanelCommand(session, {type:'writer-input', view:writer.view, input:command});
+        else writer.transport.forward(command);
+        return;
+      }
       if (reader && isEventFromWindow(event, reader.window)) {
         const label = command.type === 'linked-label' && reader.token === command.token &&
           reader.batch === command.batch;
@@ -259,6 +318,12 @@ export const registerCodingPanelWindowHandlers = (): void => {
       }
       if (!isEventFromWindow(event, codingPanelWindow) || command.type === 'linked-label' ||
           command.type === 'close-linked-labels') return;
+      if (command.type === 'open-writer' && writer && !writer.window.isDestroyed()) {
+        if (writer.window.isMinimized()) writer.window.restore();
+        writer.window.show();
+        writer.window.focus();
+        return;
+      }
       sendCodingPanelCommand(session, command);
     },
   );

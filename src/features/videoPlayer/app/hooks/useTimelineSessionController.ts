@@ -220,11 +220,23 @@ export const useTimelineSessionController =
     );
 
     const performUndo = useCallback(
-      () => (canEditTimeline() ? undoHistory() : null),
+      () => {
+        if (!canEditTimeline()) return null;
+        const next = undoHistory();
+        // A second panel can finish an interval before React commits history.
+        if (next) timelineRef.current = next;
+        return next;
+      },
       [canEditTimeline, undoHistory],
     );
     const performRedo = useCallback(
-      () => (canEditTimeline() ? redoHistory() : null),
+      () => {
+        if (!canEditTimeline()) return null;
+        const next = redoHistory();
+        // A second panel can finish an interval before React commits history.
+        if (next) timelineRef.current = next;
+        return next;
+      },
       [canEditTimeline, redoHistory],
     );
     const editing = useTimelineEditing(setTimeline);

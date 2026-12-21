@@ -962,33 +962,46 @@ try {
   console.log(
     'Capture stop, source reconnection gap, playable H.264 segments and portable metadata passed',
   );
+  // Separate a stalled screenshot/teardown from a failed reopen. Only
+  // fixed phase names are emitted. No changes to waits or assertions.
+  const afterSave = stage => console.log('Capture after export:', stage);
+  afterSave('image');
   await capture.screenshot({
     path: path.join(artifacts, 'capture-completed.png'),
   });
+  afterSave('resize');
   await (
     await app.browserWindow(capture)
   ).evaluate((window) => window.setSize(680, 520));
+  afterSave('narrow-image');
   await capture.screenshot({
     path: path.join(artifacts, 'capture-narrow.png'),
   });
+  afterSave('destroy');
   await app.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) window.destroy();
   });
   checkpoint('reopen');
+  afterSave('close');
   await app.close();
   capture = undefined;
   timeline = undefined;
+  afterSave('restart');
   app = await electron.launch(
     getElectronLaunchOptions(path.join(root, 'profile'), [pkg]),
   );
   observeElectronErrors(app);
   app.context().setDefaultTimeout(15000);
+  afterSave('first-window');
   main = await app.firstWindow();
+  afterSave('video');
   await main.locator('#video_0 video').waitFor({ timeout: 30000 });
+  afterSave('timeline');
   timeline = await findWindow('#/timeline');
   await timeline
     .getByTestId(`timeline-instance-${document.instances[0].id}`)
     .waitFor();
+  afterSave('snapshot');
   assert.equal(
     await main.evaluate(() => window.electronAPI.liveCapture.getState()),
     null,

@@ -23,11 +23,14 @@ export function useCaptureCodingClock(
   scope: string | undefined,
   revision: number,
   playhead: number | null,
+  frozen = false,
 ) {
-  const sessionId = owner && captureSeconds(owner, owner) !== null && scope && playhead !== null
+  // During the close/save barrier the playhead is intentionally absent.
+  // Keep sampling only an already selected capture with identical ownership.
+  const [selection, select] = useState<string>();
+  const sessionId = owner && captureSeconds(owner, owner) !== null && scope && (playhead !== null || (frozen && selection))
     ? owner.id : undefined;
   const identity = sessionId && JSON.stringify([sessionId, scope, revision, owner?.packagePath]);
-  const [selection, select] = useState<string>();
   const [halted, halt] = useState(false);
   const reset = useCallback((next?: string) => {
     select(next);
@@ -75,7 +78,7 @@ export function useCaptureCodingClock(
     return () => { closed = true; clearTimeout(timer); };
   }, [matches, selection]);
 
-  const current = matches ? seconds : enabled ? null : playhead;
+  const current = frozen ? null : matches ? seconds : enabled ? null : playhead;
   const read = useCodingTime(current);
   const getCurrentTime = useCallback(
     () => enabled && performance.now() >= validUntil.current ? null : read(),
