@@ -84,14 +84,17 @@ export const CodingPanelWindowEditPane = ({
       !selectedButton.scriptSource?.trim()
     )
       return undefined;
-    const projected = resolveScriptedLayout(layout);
+    // Preview the same complete program as Code, with no live state or
+    // event dispatch. Never carry the last recording into Edit.
+    const projected = resolveScriptedLayout(layout, true);
     if (projected.metrics?.has(selectedButton.id))
       return (
         <Alert severity="info">
           Report 専用の集計です。記録やキー操作は無効です。Report の「式を編集」で試算と映像確認ができます。
         </Alert>
       );
-    if (selectedButton.type === 'native') return undefined;
+    if (projected.waiting.has(selectedButton.id))
+      return <Alert severity="info">{describeScriptBlock(projected, selectedButton.id)}</Alert>;
     const status = projected.statuses.get(selectedButton.id);
     if (projected.unavailable.has(selectedButton.id))
       return (
@@ -100,7 +103,10 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') return undefined;
-    const { rename, renameGroup, show, instanceCount } = status.effects;
+    const { rename, renameGroup, instanceCount, presentation, activationRules, color, opacity } = status.effects;
+    const show = presentation?.output ?? status.effects.show;
+    const label = projected.layout?.buttons.find(b => b.id === selectedButton.id)?.type === 'label';
+    const styled = presentation || color !== undefined || opacity !== undefined;
     return (
       <Box
         aria-label="スクリプトのプレビュー"
@@ -109,7 +115,7 @@ export const CodingPanelWindowEditPane = ({
       >
         {rename !== undefined && (
           <Typography variant="body2">
-            {selectedButton.type === 'label' ? 'ラベル値' : 'ボタン名'}：
+            {label ? 'ラベル値' : 'ボタン名'}：
             {rename}
           </Typography>
         )}
@@ -119,14 +125,27 @@ export const CodingPanelWindowEditPane = ({
         {show !== undefined && (
           <Typography variant="body2">SHOW：{show}</Typography>
         )}
+        {activationRules && (
+          <Typography variant="body2">開始時のラベル条件 {activationRules.length} 件</Typography>
+        )}
+        {styled && (
+          <Typography variant="body2">
+            未記録時の表示
+            {presentation?.layer && (presentation.layer === 'front' ? '・前面' : '・背面')}
+            {(presentation?.opacity ?? opacity) !== undefined &&
+              '・不透明度 ' + Math.round((presentation?.opacity ?? opacity ?? 1) * 100) + '%'}
+            {(presentation?.color || presentation?.titleColor || presentation?.outputColor || color) && '・色指定あり'}
+          </Typography>
+        )}
         {instanceCount && (
           <Typography variant="body2">
-            確定した場面数を表示します（{instanceCount.kind === 'all'
+            {instanceCount.tally?.kind === 'occurrences'
+              ? '確定した場面のラベル延べ数' : '確定した場面数'}を表示します（{instanceCount.kind === 'all'
               ? 'すべての行'
               : instanceCount.kind === 'self' ? 'このコードの行' : '行「' + instanceCount.row + '」'}）。
           </Typography>
         )}
-        {!instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
+        {!styled && !activationRules && !instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
           <Typography variant="body2">
             このスクリプトは変数への代入のみです。
           </Typography>

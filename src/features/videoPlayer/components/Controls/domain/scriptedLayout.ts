@@ -310,7 +310,7 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
-      if (status?.status === 'resolved' && status.effects.presentation)
+      if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
         nativeIssues.set(button.id, '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;

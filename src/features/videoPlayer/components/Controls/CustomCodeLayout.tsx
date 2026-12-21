@@ -132,7 +132,7 @@ export const CustomCodeLayout = ({
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
         const presentation = script?.status === 'resolved' &&
-          (!blocked || linkedProjection) ? script.effects.presentation : undefined;
+          (!blocked || linkedProjection || scripted.waiting.has(button.id)) ? script.effects.presentation : undefined;
         const displayOutput = original.type === 'native' || original.showScriptOutput
           ? presentation?.output : undefined;
         const activationRules = script?.status === 'resolved' ? script.effects.activationRules : undefined;

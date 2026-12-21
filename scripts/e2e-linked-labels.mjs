@@ -70,7 +70,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   const priorLabels = before.filter(row => row.actionName === 'Drive')
     .flatMap(row => row.labels ?? []).length;
   const checkTotals = async (expected) => {
-    const total = priorLabels + 7 * (expected - baseline);
+    const total = priorLabels + 8 * (expected - baseline);
     for (const entry of [controls.button('f'), reader.button('a')])
       await expect(entry.locator('output')).toHaveText(String(total));
     await expect(controls.button('h').locator('output')).toHaveText(String(expected));
@@ -119,6 +119,19 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   }
   const title = (entry, value) =>
     expect(entry.locator('[data-code-window-title]')).toHaveText(value);
+  const checkChoice = async (writer, ready) => {
+    const label = writer.button('j');
+    await title(label, ready ? 'Context Entry' : '');
+    await expect(label).toHaveCSS('z-index', ready ? '2' : '0');
+    await expect(label).toHaveCSS('opacity', ready ? '1' : '0.25');
+    if (ready) {
+      await expect(label.locator('output')).toHaveText('Context Entry');
+      await expect(label.locator('output')).toHaveCSS('color', 'rgb(0, 0, 255)');
+    } else {
+      await expect(label.locator('output')).toHaveCount(0);
+    }
+  };
+  await checkChoice(controls, false);
   await expect(meter()).toHaveText('0');
   await expect(reader.button('g').locator('output')).toHaveText('Entry');
   await expect(reader.button('o').locator('output')).toHaveText('Drive');
@@ -138,6 +151,10 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await expect(meter()).toHaveText('1');
   await visualState(controls, true);
   await visualState(assist, false);
+  await checkChoice(controls, true);
+  await checkChoice(assist, false);
+  if (capture || at === 4) await controls.page.keyboard.press('j');
+  else await controls.button('j').click();
   if (capture || at === 10) await controls.page.keyboard.press('s');
   else await signal.click(); // Playwright checks that the overlapping label cannot receive this click.
   await title(controls.button('g'), 'Local Fast phase');
@@ -199,6 +216,9 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await expect(meter()).toHaveText('0');
   const endLimit = capture ? (await capture()).elapsedSeconds : end;
   await visualState(controls, false);
+  await checkChoice(controls, false);
+  // A closed guard must not forward to the most recent instance.
+  await controls.button('j').click();
   await checkTotals(baseline + 1);
   await title(reader.button('b'), '');
   await focus(reader.page);
@@ -225,6 +245,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   );
   assert.deepEqual(row.labels.map((l) => [l.group, l.name]).sort(), [
     ['Context', 'Drive Fast phase'],
+    ['Decision', 'Context Entry'],
     ['Drive', 'Noted'],
     ['Remote', 'Review Fast phase'],
     ['Review', 'Confirm'],
@@ -238,6 +259,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'to',
     baseline + 1,
   );
+  console.log('PASS conditional layer, group and value, independent writers and saved label', capture ? 'Capture' : at);
   console.log('PASS picture layers, state and EXIT, stacked click or key and saved label', capture ? 'Capture' : at);
   console.log('PASS label tally, pair and comparison color through writer and reader', capture ? 'Capture' : at);
   await reader.page.close();
@@ -247,7 +269,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
       .getByRole('button', { name: 'Report', exact: true })
       .click();
     const total = controls.page.getByRole('region', {name:'Label total', exact:true});
-    await expect(total).toContainText('延べ' + (priorLabels + 7) + '件');
+    await expect(total).toContainText('延べ' + (priorLabels + 8) + '件');
     await expect(total).toContainText('行「Drive」 · ' + (baseline + 1) + '件');
     for (const name of ['Score', 'Evidence']) {
       const section = controls.page.getByRole('region', { name, exact: true });

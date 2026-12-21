@@ -861,8 +861,18 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  'IF ($on < 1, EXIT)\n'
                  'TEXT COLOR (100,0,0)\nBUTTON COLOR (0,100,0,50)\n'
                  'SHOW "OK " + $BUTTON_ID\nOUTPUT COLOR (0,0,100)'),
+                ("contextual", "", "j", 38,
+                 '$a = BUTTON #"start" STATE\n$b = BUTTON "Timeout" STATE\n'
+                 '$source = BUTTON NAME "section"\n$note = @"text"\n'
+                 '$value = $source + " " + $note\n'
+                 'IF ($a = 1 OR $b = 1, BUTTON OPACITY 100, BUTTON OPACITY 25)\n'
+                 'IF ($a = 1 AND $b = 0, MOVE BUTTON FRONT, MOVE BUTTON BACK)\n'
+                 'IF ($a = 1 AND $b = 0, RENAME GROUP "Decision")\n'
+                 'IF ($a = 1 AND $b = 0, RENAME $value)\n'
+                 'IF ($a = 1 AND $b = 0, SHOW $value)\n'
+                 'OUTPUT COLOR (0,0,100)'),
             )
-            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area", 14: "Review"}
+            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area", 14: "Review", 15: "Original"}
             leads = {}
         if variant in ("Review", "Joint"):
             controls = (
@@ -976,6 +986,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "Play" and identifier == "contextual":
+                item["m_frame.cg"] = rect(185, 302, 220, 45)
             if not identifier:
                 del item["m_identifier"]
             if i in groups:

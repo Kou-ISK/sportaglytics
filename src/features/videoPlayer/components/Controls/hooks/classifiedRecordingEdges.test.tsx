@@ -17,6 +17,7 @@ import type { CaptureSnapshot } from '../../../../../types/liveCapture';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import { useCodeWindowRecordingKeys } from '../../../app/useCodeWindowRecordingKeys';
 import { CustomCodeLayout } from '../CustomCodeLayout';
+import * as completion from './useAutomaticRecordingCompletion';
 import * as recording from '../domain/nativeRecordingEdges';
 import type { ClassifiedEdge } from '../domain/nativeRecordingEdges';
 import { createCodeWindowFilePayload, isCodeWindowFilePayload } from '../gateways/codeWindowRuntimeFileGateway';
@@ -124,7 +125,8 @@ function mount(
       documentId,
       buttonId: button.id,
     });
-  renderHook(() => useCodeWindowRecordingKeys(buttons, [], send, false));
+  const keys = renderHook((current: CodeWindowButton[]) =>
+    useCodeWindowRecordingKeys(current, [], send, false), { initialProps: buttons });
   const active = () =>
     controller.result.current.viewProps.activeCanvasButtonIds ?? [];
   const canvas = () => (
@@ -172,6 +174,8 @@ function mount(
   };
   const fire = async (id: string, time: number, keyboard: boolean) => {
     await advance(time);
+    // The host receives a new assignment list when a condition opens or closes.
+    keys.rerender(changed.mock.lastCall?.[0].buttons);
     rerender(canvas());
     if (!keyboard) click(id);
     else expect(press(id)).toBe(false);
@@ -1318,4 +1322,67 @@ it.each(['recorded','delayed','capture'])('switches explicit exclusive Toggles w
   expect(write.mock.lastCall?.slice(0,3)).toEqual(['Session',start,start+3]);
   expect(write.mock.lastCall?.[6]).toEqual([{group:'Phase',name:'First period'}]);
   expect(JSON.stringify(copy)).toBe(saved);
+});
+
+it.each(['recorded','delayed','capture'])('binds conditional STCW label text to the live exclusive switch, not its saved fallback on %s',async mode=>{
+  vi.useFakeTimers();
+  const doc=switchDocument();
+  doc.buttons.push({...doc.buttons[0],id:'alt',name:'Alternative',scriptIdentifier:'Next',hotkey:'n'});
+  doc.buttonLinks=[{id:'pair',fromButtonId:'gate',toButtonId:'alt',type:'exclusive'}];
+  doc.buttons[2].scriptSource=[
+    '$first=BUTTON #"Gate" STATE',
+    '$second=BUTTON #"Next" STATE',
+    'IF ($first=1 OR $second=1, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+    'IF ($first=1 OR $second=1, RENAME GROUP "Result")',
+    'IF ($second=1, RENAME "After", RENAME "Before")',
+    'IF ($second=1, TEXT COLOR (100,0,0), TEXT COLOR (0,0,0))',
+  ].join('\n');
+  const text=JSON.stringify(createCodeWindowFilePayload(doc));
+  const decoded:unknown=JSON.parse(text);
+  if(!isCodeWindowFilePayload(decoded))throw Error('invalid document');
+  const {fire,capture,write,active}=mount(decoded.layout,undefined,mode);
+  await capture();
+  for (const key of [true,false]) {
+    const t=key?2:7;
+    await fire('Row',t,key);
+    await fire('Gate',t+.25,!key);
+    if(!key)await fire('Next',t+.5,key);
+    expect(active()).toContain(key?'gate':'alt');
+    await fire('Tag',t+1,key);
+    await fire(key?'Gate':'Next',t+1.25,!key);
+    await fire('Tag',t+1.5,false);
+    await fire('Row',t+2,!key);
+    expect(write.mock.lastCall?.[6]).toEqual([{group:'Result',name:key?'Before':'After'}]);
+    expect(active()).toEqual([]);
+  }
+  expect(JSON.stringify(decoded)).toBe(text);
+});
+
+it.each([true, false])('does not label an expired automatic interval before the next completion effect (key=%s)', async key=>{
+  vi.useFakeTimers();
+  const doc=readPair('Play');
+  const source=doc.buttons.find(b=>b.scriptIdentifier==='start')!;
+  source.nativeOrigin!.sourceTiming={
+    customLeadEnabled:true,customLeadSeconds:0,
+    lagEnabled:true,lagReactive:false,lagSeconds:2,
+  };
+  // Delay the cleanup effect only. The real committed clock, key routes,
+  // button controller and completion logic still own the recording.
+  const complete=completion.useAutomaticRecordingCompletion;
+  let defer=true;
+  vi.spyOn(completion,'useAutomaticRecordingCompletion').mockImplementation(
+    (position,...args)=>complete(defer ? null : position,...args),
+  );
+  const {fire,advance,active,write}=mount(doc,undefined,'recorded');
+  await fire('start',1,!key);
+  await fire('contextual',3,key);
+  expect(active()).toEqual([source.id]);
+  defer=false;
+  await advance(3.25);
+  expect(write.mock.lastCall?.slice(0,3)).toEqual(['Drive',1,3]);
+  expect(write.mock.lastCall?.[6] ?? []).toEqual([]);
+  await fire('start',4,key);
+  await fire('contextual',5,!key);
+  await advance(6);
+  expect(write.mock.lastCall?.[6]).toEqual([{group:'Decision',name:'Context Entry'}]);
 });

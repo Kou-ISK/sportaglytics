@@ -363,6 +363,14 @@ export const useEnhancedCodePanelController = ({
           )
         )
           return;
+        if (button.type === 'label' && live.some(s => s.automatic)) {
+          // An automatic interval may already be due before the render that
+          // removes it. Never apply a stale conditional label to this set.
+          const position = getCurrentTime();
+          const duration = getCodingDuration() ?? undefined;
+          if (position === null || live.some(session =>
+            getDueAutomaticRecordingEnd(session, position, duration) !== null)) return;
+        }
         if (guard && button.recordingMode === 'single-click') {
           // The canvas holds the row chosen at activation so a running clip
           // does not change identity. A new press must independently satisfy

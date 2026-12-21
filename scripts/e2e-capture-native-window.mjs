@@ -72,7 +72,7 @@ export async function verifyCaptureNativeWindow({
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold shared PUSH: IDs, times and labels');
         assert.deepEqual(saved.find(c => c.id === previous.linkedRow.id), previous.linkedRow);
-        console.log('PASS cold linked windows: ID, time and seven labels');
+        console.log('PASS cold linked windows: ID, time and eight labels');
         assert.equal(previous.outputRows.length, 2);
         for (const item of previous.outputRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
