@@ -2,6 +2,8 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 # 開発ガイド
 
+[純正コード上の自己行集計と時間割合](sportscode-acceptance.md#コード自身の行と2行の確定時間) は下記の録画済み・収録試験に含む。合成 Stats の記録済み区間を検算し、表示と Report、記録取消、作業コピーの再開を確認する。生成元は `scripts/tests/generate-authoring-fixture.py`。
+
 [2窓を参照するラベル](sportscode-acceptance.md#二つの窓を参照するラベル) は合成アーカイブを linkedLabels.test.ts で再読込し、CodingPanelRuntime.test.tsx で窓を閉じた直後の押下を検査する。ビルド後に `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と次の収録試験で同一の設定を使用する。
 
 [別のタイムラインへの記録](sportscode-acceptance.md#別のタイムラインへ記録する) は下記の2窓試験に加え、収録では `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock` を使用する。合成データ限定。表示中の履歴と非表示の履歴、同一ターンで確定して閉じる場合と新しい試合を読み込む場合を useTimelineSessionController.test.tsx で区別する。

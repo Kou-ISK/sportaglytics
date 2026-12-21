@@ -5,6 +5,7 @@ type RangeTest = { comparison: '<' | '<=' | '>' | '>='; value: number };
 export type LabelMeasure =
   | {
       kind: 'occurrences';
+      group?: string;
       name?: string;
       limit?: { offset: number; take: number };
     }

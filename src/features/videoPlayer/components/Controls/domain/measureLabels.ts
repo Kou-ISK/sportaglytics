@@ -74,9 +74,13 @@ export function measureLabels<T extends Scene>(
       )
         continue;
     } else {
-      const hits = tally.name
-        ? labels.reduce((n, l) => n + Number(l.name === tally.name), 0)
-        : labels.length;
+      const hits = labels.reduce(
+        (n, label) => n + Number(
+          (!tally.group || label.group === tally.group) &&
+          (!tally.name || label.name === tally.name),
+        ),
+        0,
+      );
       if (!hits) continue;
       occurrences += hits;
     }

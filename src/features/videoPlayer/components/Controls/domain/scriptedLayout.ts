@@ -186,7 +186,9 @@ export const resolveScriptedLayout = (
   };
   const switches = toggleEdges(source);
   const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
-  const selfCounts = selfCountingCodes(source, blockedReference, direct);
+  const selfCounts = selfCountingCodes(
+    source, blockedReference, direct, button => textScope(button) === 'native',
+  );
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);

@@ -1,3 +1,4 @@
+import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
@@ -432,6 +433,7 @@ export async function verifyReactiveInterval({
     await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,seek,at,isPaused},openArchivedFields);
     if (!reopenCopy) await writer.saveCopy(until);
     await writer.unchanged();
+    await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, seek, at, reopenCopy });
     const outputs = await openArchivedFields({
       desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
     });

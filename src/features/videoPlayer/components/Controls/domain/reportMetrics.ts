@@ -1,3 +1,4 @@
+import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import {
   evaluateMetric,
@@ -20,8 +21,18 @@ export type ReportMetricResult = MetricValue & {
 export function collectReportMetrics(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly TimelineData[],
+  liveOnly = false,
 ): ReportMetricResult[] {
-  if (!scripted.metrics?.size) return [];
+  const programs = new Map(liveOnly ? undefined : scripted.metrics);
+  for (const [id, status] of scripted.statuses) {
+    if (
+      status.status === 'resolved' &&
+      status.effects.durationMetric &&
+      !scripted.unavailable.has(id)
+    )
+      programs.set(id, status.effects.durationMetric);
+  }
+  if (!programs.size) return [];
   const rows = new Map<string, TimelineData[]>();
   for (const item of timeline) {
     const group = rows.get(item.actionName);
@@ -65,7 +76,7 @@ export function collectReportMetrics(
   };
   const results: ReportMetricResult[] = [];
   for (const button of scripted.layout?.buttons ?? []) {
-    const program = scripted.metrics.get(button.id);
+    const program = programs.get(button.id);
     if (!program) continue;
     const name =
       button.name.trim() || button.scriptIdentifier || '集計 ' + button.id;
@@ -101,4 +112,24 @@ export function collectReportMetrics(
     });
   }
   return results;
+}
+
+/** These displays belong to the recording Code. For the mirrored pair,
+ * its own row can be either input. Never route the other row's clip count. */
+export function liveDurationOutputs(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+): ButtonCount[] {
+  return collectReportMetrics(scripted, timeline, true).flatMap((metric) => {
+    const own = metric.inputs.find((input) => input.row === metric.name);
+    return own
+      ? [
+          {
+            buttonId: metric.buttonId,
+            count: own.count,
+            durationOutput: metric.display,
+          },
+        ]
+      : [];
+  });
 }

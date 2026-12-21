@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output", "Play", "Review", "Joint"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -832,6 +832,24 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {8: "Review"}
             leads = {1: .25, 3: .5}
+        if variant == "Stats":
+            # Independent synthetic archive. These rows are committed by
+            # push-group, push-name and Play on the same front timeline.
+            common = '$left=length instances where row = #"phase1"\n$right=length instances where row = #"phase2"\n'
+            controls = (
+                ("entryCount", "Entry", "u", 32, 'show count instances where row = $this_button'),
+                ("tagCount", "Drive", "g", 5, 'show count label #"result" where row = $this_button'),
+                ("result", "Checked", "e", 14, None),
+                ("elapsed", "Pursuit", "t", 17, '$a = length instances where row = $this_button\nshow timer ($a,0)'),
+                ("phase1", "Open phase", "k", 40, common + 'show round ($left/($left+$right)*100,0) + "%"'),
+                ("phase2", "Mark point", "l", 37, common + 'show round ($right/($left+$right)*100,0) + "%"'),
+                ("events", "Occurrences", "i", 34, 'SHOW COUNT "State":"Checked"'),
+                ("allEvents", "All phase labels", "o", 31, 'SHOW COUNT "Phase":""'),
+                ("scenes", "Phase scenes", "p", 35, 'SHOW COUNT "Phase".""'),
+                ("on", "Monitor", "x", 7, 'SHOW BUTTON #"entryCount" STATE'),
+            )
+            groups = {2: "State", 9: "Status"}
+            leads = {}
         if variant == "Play":
             # This document is opened first. Its second label relays the
             # active title through a variable and one immutable SHOW.
@@ -1097,7 +1115,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
-for window in ("Play", "Review", "Joint"):
+for window in ("Play", "Review", "Joint", "Stats"):
     (FOLDER / (window + ".synthetic.b64")).write_text(fixture(window) + "\n")
 (FOLDER / "document-output.synthetic.b64").write_text(fixture("document-output") + "\n")
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")

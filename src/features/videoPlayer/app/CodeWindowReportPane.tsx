@@ -167,7 +167,7 @@ export function CodeWindowReportPane({
               key={'metric:' + result.buttonId}
               result={result}
               source={source}
-              onEdit={() => {
+              onEdit={!scripted.metrics?.has(result.buttonId) ? undefined : () => {
                 const text = layout.buttons.find(b => b.id === result.buttonId)?.scriptSource;
                 if (text) setEditing({
                   id: result.buttonId,

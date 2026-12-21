@@ -77,6 +77,10 @@ export const CustomCodeLayout = ({
     () => new Map(instanceCounts?.map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
+  const durations = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, durationOutput }) => [buttonId, durationOutput])),
+    [instanceCounts],
+  );
   const colors = useMemo(
     () => new Map(instanceCounts?.map(({ buttonId, outputColor }) => [buttonId, outputColor])),
     [instanceCounts],
@@ -138,7 +142,10 @@ export const CustomCodeLayout = ({
         const activationRules = script?.status === 'resolved' ? script.effects.activationRules : undefined;
         const counting = script?.status === 'resolved' && script.effects.instanceCount;
         const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
-        const preview = counting
+        const duration = script?.status === 'resolved' && script.effects.durationMetric;
+        const preview = duration
+          ? durations.get(button.id) ?? '未接続'
+          : counting
           ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
           : scripted.output.get(button.id);
         const visual =
@@ -158,7 +165,7 @@ export const CustomCodeLayout = ({
             scriptOutput={displayOutput ?? (rate ? rate.display :
               !native &&
               (!blocked || linkedProjection) &&
-              (button.showScriptOutput || (counting && original.type === 'native')) &&
+              (button.showScriptOutput || (original.type === 'native' && (counting || duration))) &&
               preview !== undefined
                 ? preview.trim()
                   ? preview

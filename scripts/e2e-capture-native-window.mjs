@@ -1,3 +1,4 @@
+import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
@@ -236,6 +237,7 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await writerClock.click();
       await expect(writerClock).toHaveAttribute('aria-pressed','false');
+      await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, capture });
       const output = await openArchivedFields({ desktop, root, openFile, name: 'document-output' });
       const outputClock = clockButton(output.page);
       await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
