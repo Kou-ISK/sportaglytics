@@ -71,15 +71,15 @@ export function readStateDisplay(source: string): StateReference | undefined {
   if (read && !read.rest.trim()) return read.reference;
 }
 
-export function readsStateName(source: string, names: ReadonlySet<string>) {
+export function readsAuthoredName(source: string, names: ReadonlySet<string>) {
   if (source.length > 16384) return false;
   for (const line of source.split(/\r\n?|\n/)) {
     if (line.trimStart().startsWith('//')) continue;
     // Consume strings first when they start before a potential reference.
     // SHOW 'BUTTON "A" STATE' is literal prose, not a read of A.
-    const tokens = /"[^"]*"|'[^']*'|\bbutton\s+(?:"([^"]+)"|'([^']+)')\s+state\b/gi;
+    const tokens = /"[^"]*"|'[^']*'|\bbutton\s+(?:"([^"]+)"|'([^']+)')\s+state\b|\bcode\s*(?:id\b\s*)?(?:"([^"]+)"|'([^']+)')/gi;
     for (const match of line.matchAll(tokens)) {
-      const key = match[1] ?? match[2];
+      const key = match[1] ?? match[2] ?? match[3] ?? match[4];
       if (key && names.has(key)) return true;
     }
   }

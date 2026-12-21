@@ -94,9 +94,10 @@ export function bindActivationLabels(
       const literal = /^(?:"([^"]+)"|'([^']+)')$/.exec(expr);
       let value = literal?.[1] ?? literal?.[2];
       if (value === undefined && readText) {
-        const ref = /^(?:(button\s+name\s+(?:#\s*)?|#\s*)|(button\s+|@\s*))(?:"([^"]+)"|'([^']+)')$/i.exec(expr);
+        const ref = /^(?:(button\s+name\s+(?:#\s*)?|#\s*)|(button\s+|@\s*)|code\s+(?:(id)\s+)?)(?:"([^"]+)"|'([^']+)')$/i.exec(expr);
         if (!ref) return;
-        const result = readText(ref[1] ? 'button-name' : 'button-output', ref[3] ?? ref[4], index + 1);
+        const kind = ref[1] ? 'button-name' : ref[2] ? 'button-output' : ref[3] ? 'code-id' : 'code-output';
+        const result = readText(kind, ref[4] ?? ref[5], index + 1);
         if (!result.ok) return result;
         value = result.value;
       }

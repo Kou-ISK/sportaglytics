@@ -270,3 +270,39 @@ export async function verifySharedPush(options) {
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
+
+// Use the same package clock and actual floating window as the other
+// button transitions. Read the resulting groups and values back from disk.
+export async function verifyDocumentOutput(options) {
+  const { controls, readTimeline, until, capture, at } = options;
+  const { button, before, press } = await pushSession(options);
+  const keyboard = !!capture || at > 4;
+  await expect(button('v').locator('[data-code-window-title]')).toHaveText('East attack play check');
+  await expect(button('q')).toHaveAttribute('title', /スクリプト/);
+  const track = await press(0, 'u', true, keyboard);
+  await press(1, 'v', false, !keyboard);
+  await press(2, 'q', false, true);
+  const tracked = await press(3, 'u', false, !keyboard);
+  const mark = await press(4, 'o', true, !keyboard);
+  const marked = await press(5, 'o', false, keyboard);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 2,
+    'document output intervals on disk');
+  const saved = (await readTimeline()).instances;
+  const fresh = saved.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 2);
+  for (const [row, from, to, group, name] of [
+    ['Track', track, tracked, 'channel', 'East attack play check'],
+    ['Mark', mark, marked, 'Phase', 'East attack play'],
+  ]) {
+    const clip = fresh.find(item => item.actionName === row);
+    assert.ok(clip && clip.startTime < clip.endTime &&
+      clip.startTime >= from[0] && clip.startTime <= from[1] &&
+      clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({row, clip, from, to}));
+    assert.deepEqual(clip.labels, [{group, name}]);
+  }
+  await controls.unchanged();
+  console.log('PASS document outputs: CODE, CODE ID, BUTTON, manual and automatic labels',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}

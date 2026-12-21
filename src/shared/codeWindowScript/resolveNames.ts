@@ -98,7 +98,7 @@ export const resolveCodeWindowNames = (
           (!program?.ok ||
             program.value.some(
               (s) =>
-                s.value.some(operand => operand.kind === 'button-output') ||
+                s.value.some(operand => 'id' in operand && operand.kind !== 'button-name') ||
                 s.kind === 'opacity' ||
                 s.kind === 'color' ||
                 s.kind === 'rename' ||
@@ -121,7 +121,7 @@ export const resolveCodeWindowNames = (
     },
   );
   const index = stateIndex(buttons);
-  const textFor = bindButtonText(buttons, programs, counts);
+  const textFor = bindButtonText(buttons, programs, index);
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
   // ID, and a label can observe both. No recursion or computed name lookup.
@@ -131,13 +131,14 @@ export const resolveCodeWindowNames = (
     const program = programs[i];
     if (!program?.ok)
       return [button.id, { status: 'blocked', issue: { code: 'unsupported', line: 1 } }];
+    const read = textFor(button);
     const evaluation = evaluateCodeWindowTextProgram(
       program.value,
       inputs,
       button.name,
       button.native,
       button.native ? button.nativeCode : undefined,
-      textFor(button),
+      read,
     );
     if (!evaluation.ok)
       return [button.id, { status: 'blocked', issue: evaluation.issue }];
@@ -146,7 +147,10 @@ export const resolveCodeWindowNames = (
         if (
           operand.kind === 'button-name' &&
           counts.get(operand.id) === 1 &&
-          unstableNames.has(operand.id)
+          unstableNames.has(operand.id) &&
+          // The static pass can certify an immutable title even when
+          // its separate SHOW output depends on another static button.
+          !read?.('button-name', operand.id, statement.line).ok
         )
           return [
             button.id,

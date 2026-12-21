@@ -1,7 +1,7 @@
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
-import { verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
+import { verifyDocumentOutput, verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -425,6 +425,12 @@ export async function verifyReactiveInterval({
     await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await shared.saveCopy(until);
     await shared.unchanged();
+    const outputs = await openArchivedFields({
+      desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
+    });
+    await verifyDocumentOutput({ controls: outputs, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await outputs.saveCopy(until);
+    await outputs.unchanged();
     const flow = await openArchivedFields({
       desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
     });
