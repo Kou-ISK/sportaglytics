@@ -1,6 +1,6 @@
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
-import { verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
+import { verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -418,6 +418,12 @@ export async function verifyReactiveInterval({
     await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await named.saveCopy(until);
     await named.unchanged();
+    const shared = await openArchivedFields({
+      desktop, root, openFile, name: 'push-switch', reopenCopy, copyName: 'Shared controls.stcw',
+    });
+    await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await shared.saveCopy(until);
+    await shared.unchanged();
     const flow = await openArchivedFields({
       desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
     });

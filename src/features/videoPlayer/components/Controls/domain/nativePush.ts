@@ -1,10 +1,6 @@
 import { linkedLabel } from './linkedLabel';
-import {
-  readStateDeclaration,
-  readStateTerm,
-  stateIndex,
-  type StateReference,
-} from '../../../../../shared/codeWindowScript/stateReferences';
+import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
+import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -22,56 +18,9 @@ type ImmediateRoute = {
   effect: 'activate' | 'deactivate' | 'activate-label';
   targetId: string;
   additionalTargetIds?: readonly string[];
+  /** Conflicting DOWN/UP conditions may not be simultaneously true. */
+  opposingIds?: readonly string[];
 };
-
-// Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the button
-// carrying the script. The STATE reference inside the condition identifies the trigger.
-// Only accept the complete literal command. No statistical window form,
-// computed delay, other branches, or evaluation of arbitrary text.
-function readPush(script: string) {
-  if (script.length > 16_384) return;
-  const lines = script.split(/\r\n?|\n/);
-  if (lines.length > 128) return;
-  const statements = lines
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('//'));
-  // An immutable alias may stand for exactly the same STATE read. Reject
-  // unused declarations and never treat a script as a string template.
-  const aliases = new Map<string, StateReference>();
-  if (statements.length === 2) {
-    const state = readStateDeclaration(statements.shift()!);
-    if (
-      !state ||
-      state.variable.toUpperCase() === 'THIS_BUTTON'
-    )
-      return;
-    aliases.set(state.variable, state.reference);
-  }
-  if (statements.length !== 1) return;
-  const start = /^if\s*\(/i.exec(statements[0]);
-  if (!start) return;
-  const guard = readStateTerm(statements[0].slice(start[0].length), aliases);
-  if (
-    !guard ||
-    (aliases.size > 0 && !guard.variable) ||
-    !guard.term.recording ||
-    guard.operator !== ',' ||
-    (guard.term.by === 'id' && !/^[a-zA-Z0-9]+$/.test(guard.term.key))
-  )
-    return;
-  const action =
-    /^\s*push\s+button\s+(down|up)(?:\s+with\s+delay\s+([1-9][0-9]{0,4}))?\s*\)$/i.exec(
-      guard.rest,
-    );
-  if (!action) return;
-  const seconds = Number(action[2] ?? 0);
-  if (seconds <= 86400)
-    return {
-      reference: guard.term,
-      down: action[1].toLowerCase() === 'down',
-      seconds,
-    };
-}
 
 /** Bind from authored fields each time. No persisted classification, numeric
  * link mapping, or effect on opening, re-rendering or restoring a document. */
@@ -98,17 +47,28 @@ export function bindNativePush(
   const byId = index.id;
   type Member = { button: CodeWindowButton; down: boolean; seconds: number };
   const plans = new Map<CodeWindowButton, Member[]>();
+  const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
     if (button.type !== 'native' || !button.scriptSource) continue;
-    const push = readPush(button.scriptSource);
-    if (!push) continue;
-    const trigger = index[push.reference.by].get(push.reference.key);
-    if (!trigger || (trigger.scriptIdentifier && byId.get(trigger.scriptIdentifier) !== trigger))
-      continue;
-    // A name and an ID pointing at the same button form one atomic group.
-    const group = plans.get(trigger) ?? [];
-    group.push({ button, down: push.down, seconds: push.seconds });
-    plans.set(trigger, group);
+    const program = readPushProgram(button.scriptSource);
+    if (!program) continue;
+    const triggers = new Map<CodeWindowButton, boolean>();
+    for (const {reference, down} of program) {
+      const trigger = index[reference.by].get(reference.key);
+      if (!trigger || triggers.has(trigger) ||
+          (trigger.scriptIdentifier && byId.get(trigger.scriptIdentifier) !== trigger))
+        break;
+      triggers.set(trigger, down);
+    }
+    // Missing or aliased controls block the entire receiver. Do not
+    // accidentally reduce a two-way control to a start-only button.
+    if (triggers.size !== program.length) continue;
+    sources.set(button, triggers);
+    for (const [trigger, down] of triggers) {
+      const group = plans.get(trigger) ?? [];
+      group.push({ button, down, seconds: program[0].seconds });
+      plans.set(trigger, group);
+    }
   }
   function eligible(button: CodeWindowButton) {
     return (
@@ -137,7 +97,7 @@ export function bindNativePush(
   function bindGroup(
     source: CodeWindowButton,
     members: Member[],
-  ): PushRoute | undefined {
+  ): ImmediateRoute | undefined {
     if (
       !manual(source) ||
       (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
@@ -191,6 +151,7 @@ export function bindNativePush(
       const id = button.scriptIdentifier;
       if (
         path.length >= 32 ||
+        sources.get(button)?.size !== 1 ||
         !manual(button) ||
         names.has(button.name) ||
         (id && byId.get(id) !== button)
@@ -219,7 +180,46 @@ export function bindNativePush(
       targets.add(step.targetId);
     }
   }
+  // Resolve connected groups of independent manual controls as one
+  // transaction. A receiver may be shared, but may not itself be a trigger.
+  // Single-source chains continue through the established sequence path.
+  const shared = new Set<CodeWindowButton>();
+  for (const triggers of sources.values()) {
+    if (triggers.size < 2) continue;
+    const first = triggers.keys().next().value;
+    if (!first || shared.has(first)) continue;
+    const group = new Set([first]);
+    const receivers = new Set<CodeWindowButton>();
+    for (const source of group) {
+      shared.add(source);
+      for (const { button } of plans.get(source) ?? []) {
+        if (receivers.has(button)) continue;
+        receivers.add(button);
+        for (const peer of sources.get(button)?.keys() ?? []) group.add(peer);
+      }
+    }
+    if (group.size > 32 || receivers.size > 32 ||
+        new Set([...group, ...receivers].map(b => b.name)).size !== group.size + receivers.size)
+      continue;
+    const ready = new Map<string, ImmediateRoute>();
+    for (const source of group) {
+      const members = plans.get(source);
+      const route = members && bindGroup(source, members);
+      if (!members || !route || route.effect === 'activate-label') break;
+      const opposingIds = new Set<string>();
+      for (const { button, down } of members) {
+        for (const [peer, starts] of sources.get(button) ?? []) {
+          if (starts !== down) opposingIds.add(peer.id);
+        }
+      }
+      ready.set(source.id, { ...route, opposingIds: [...opposingIds] });
+    }
+    if (ready.size !== group.size) continue;
+    for (const [id, route] of ready) routes.set(id, route);
+    for (const button of receivers) targets.add(button.id);
+  }
   for (const [source, members] of plans) {
+    if (shared.has(source)) continue;
     if (
       members.length === 1 &&
       (members[0].seconds || plans.has(members[0].button))

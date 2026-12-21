@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "guarded-flow"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-switch", "guarded-flow"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -753,6 +753,23 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("how", "Left", "x", 7, '$tag = button #"tag8" state\nIF ($tag=1, PUSH BUTTON DOWN)'),
             )
             groups = {6: "Place", 8: "Side"}
+            leads = {0: .25, 2: .5}
+        if variant == "push-switch":
+            controls = (
+                ("lane", "Lane alpha", "k", 40,
+                 '$a = BUTTON #"entry" STATE\n$b = BUTTON "Finish" STATE\n'
+                 'IF ($a=1,PUSH BUTTON DOWN)\nIF ($b=1,PUSH BUTTON UP)\n'
+                 'IF (BUTTON #"aux" STATE=1,PUSH BUTTON DOWN)'),
+                ("entry", "Begin", "u", 32, None),
+                ("side", "Lane beta", "l", 37,
+                 'IF (BUTTON #"finish" STATE=1,PUSH BUTTON UP)\nIF (BUTTON "Begin" STATE=1,PUSH BUTTON DOWN)'),
+                ("finish", "Finish", "g", 5, None),
+                ("aux", "Repeat", "i", 34, None),
+                ("observe", "Observe", "o", 31,
+                 '$v="Together"\nIF (BUTTON #"observe" STATE=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Check":$v WITH ID "j1")'),
+                ("meter", "State", "x", 7, 'SHOW BUTTON #"lane" STATE'),
+            )
+            groups = {6: "Read"}
             leads = {0: .25, 2: .5}
         if variant == "push-clock":
             # Receivers precede triggers. The last step is immediate.
@@ -872,6 +889,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
+(FOLDER / "push-switch.synthetic.b64").write_text(fixture("push-switch") + "\n")
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")

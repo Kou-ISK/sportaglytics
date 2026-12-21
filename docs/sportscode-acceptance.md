@@ -31,7 +31,8 @@
 | [ボタンの種別](https://support.hudl.com/s/article/button-types-sportscode)・[モード](https://support.hudl.com/s/article/code-window-modes-sportscode) | Code で区間、Label で選択場面を変更。未確定の役割は記録させない | Action Toggle、Make Movie、Chart の保存値と役割の対応。Inactive の表示と参照の識別 |
 | [開始前秒数](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[終了時間](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) | 明示値の手動・固定長と再押下。手動コードの複数開始で個別リードを確認 | 文書既定を継承する条件、遅延命令を一時停止・シーク・取消時に扱う時計、複数停止直後のラベル対象 |
 | [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 個別に意味を確定した辺の試験と、文書にある明示命令の実行を区別。旧マニュアルの色と公開17辺は下記の照合記録に限定 | 未確定の5リンクと依存する4参照。原本の内外のクラス・型、端点、設定、発火結果を同じ保存形式で対応付ける必要あり |
-| [STATE](https://support.hudl.com/s/article/state?language=en_US) と [PUSH](sportscode-timer-controls.md#同じ開始操作から複数の記録を扱う) | `push-group` 合成原本の直接オープン、クリック・保存キー、開始・停止・複数グループ、件数、再開。既存の1対1も維持 | 一つのボタンへの複数命令、異種の連鎖、順序依存の書き込み。純正保存の同一例との比較は未実施 |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US) と [PUSH](sportscode-timer-controls.md#同じ開始操作から複数の記録を扱う) | `push-group` 合成原本の直接オープン、クリック・保存キー、開始・停止・複数グループ、件数、再開。既存の1対1も維持 | 異種の連鎖、順序依存の書き込み。純正保存の同一例との比較は未実施 |
+| [開始・終了を別のコードで操作](sportscode-timer-controls.md#開始と終了を別のコードで操作する) | 合成 push-switch の直接オープン → 操作元3件、受け手2件をクリック・割当キーで操作 → 競合拒否・状態表示・条件ラベル → 6区間・原本・別名保存・再開。録画済み、追いかけ、Capture の経路を Mac と Windows の試験に含める | 明示された即時命令を組み合わせる。両条件成立時の拒否は誤記録防止策。純正保存例との比較、実物のキーと IME は別途必要 |
 | [保存名による状態表示と連動](sportscode-timer-controls.md#保存名で状態を読む) | 合成 push-name を直接開く。クリック・保存キー、0/1、開始・停止・ラベル、追いかけと Capture、作業保存・再開、元バイトの検査 | 公式の名前参照と ID 指定の命令例を組み合わせた試験。純正同条件の保存例、未分類の5リンクと依存する4参照、個別スクリプトの動作は未確認 |
 | [自動ラベルと複数の状態](sportscode-timer-controls.md#複数の状態と時間指定を組み合わせる) | 合成 guarded-flow の直接オープン、改名したコードの ID・固定時間と停止条件を使った同時付与、追いかけ・収録、終了後のグループなしラベル、作業保存・再開。映像終端と期限は単体で照合 | 純正アプリでの再評価の順序と同条件の保存標本は未確認。未分類リンクを使う条件と数値の自動解釈は保留 |
 | [改名コードから時間指定・ラベル](sportscode-timer-controls.md#改名したコードと時間指定の連動) | 合成 guarded-flow の直接オープン、クリックと保存キー、両方オンの抑止、固定区間中の切替とラベル、保存・再開 | 純正での同時評価順、未分類リンクに依存する状態、複数の条件付きコードを経由する参照、実物の物理入力は未確認 |
@@ -391,6 +392,8 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 | 端点・動作 | m_codeButtonLinks のオブジェクト UID、m_fromButton / m_toButton の参照、m_type の保存値 | nativeDraft.links の ref / from / to / kind / unresolved と nativeOrigin.ref。実行用の明示リンク buttonLinks と分離 | 旧図で起動を確認した17辺を、同じ数値の未知の辺に置き換えない。紫線3本は起動・停止・排他のどれかを確定できない |
 | 適用順 | m_applyLabelBeforeDeactivations はボタン属性。旧 Passing Matrix の緑の終点で真と偽が混在 | 読めたときだけ nativeOrigin.applyLabelBeforeDeactivations を保持。未保存を偽とみなさない | この属性単独では対象コードや排他の順序を確定できない |
 | 状態とスクリプト | m_identifier と m_scriptData の script_code。表示名と UID は別物 | scriptIdentifier、scriptSource と nativeOrigin.role。STATE の参照とリンクの接続を別に検査 | 許可済み編集文書で既報のリンク関連5割当と状態参照4件は別の単位。状態を確定できない場合は停止中の 0 として扱わない |
+
+既存の編集用 STCW v4 の照合記録では archiveProfile がなく、リンクには参照番号・両端・種類の数値・未解決フラグだけが残る。リンクに触れる5割当について、各辺がどの操作を発火するか、どの世代のクラス定義かは復元できない。4つの状態読み取りは、このうち2つのコードを改名と色で各1回参照する。参照が解決しても実際の起動状態を確定できない。接続のない1件のスクリプトと録画時間の診断は別に扱う。旧警告との安定 ID 照合、実際に作った区間、物理入力は件数から判定しない。明示 PUSH の経路をこれらの数値リンクの代用には使わない。
 
 この比較は上記ハッシュの既存検査記録、現行デコーダーと作業文書の型、編集コピーの既報に基づく。私物の生データを再取得していない。公式手順や動画で操作が分かっても、同じ版のファイルと結び付かない場合は保存値の根拠に使わない。必要な対照は[最小の一次資料](#次の判定に必要な最小の一次資料)に記載。
 

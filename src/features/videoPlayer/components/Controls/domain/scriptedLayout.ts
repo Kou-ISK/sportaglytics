@@ -198,6 +198,7 @@ export const resolveScriptedLayout = (
       scriptSource: button.scriptSource,
       // PUSH is fully compiled to a press route. It has no text effects.
       skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
+      pushStateSource: push.targets.has(button.id) && direct.get(button.id)?.type === 'action',
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
       nativeCode: nativeCode(button),

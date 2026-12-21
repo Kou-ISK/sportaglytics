@@ -19,6 +19,8 @@ export interface CodeWindowScriptInput {
   scriptIdentifier?: string;
   scriptSource?: string;
   skipEvaluation?: boolean;
+  /** Only a fully bound PUSH receiver may provide its state while skipping text evaluation. */
+  pushStateSource?: boolean;
   textScope?: TextScope;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
@@ -177,7 +179,10 @@ export const resolveCodeWindowNames = (
       controls.set(button.scriptIdentifier, button.id);
       return;
     }
-    if (!eligible(button) || (button.scriptSource !== undefined && !highlights.get(i)?.ok)) return;
+    const receiver = button.pushStateSource && button.native && button.nativeCode?.allowActivationLabel &&
+      button.textScope === 'native' && button.skipEvaluation && typeof button.recording === 'boolean';
+    if (!receiver && (!eligible(button) ||
+        (button.scriptSource !== undefined && !highlights.get(i)?.ok))) return;
     if (button.scriptIdentifier) controls.set(button.scriptIdentifier, button.id);
     if (button.textScope === 'native' && index.name.get(button.name) === button)
       named.set(button.name, button.id);

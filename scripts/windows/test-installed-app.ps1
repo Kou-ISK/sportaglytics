@@ -47,6 +47,9 @@ try {
   } finally {
     Remove-Item Env:E2E_WINDOWS_REAL_HANDOFF -ErrorAction SilentlyContinue
   }
+  node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock
+  if ($LASTEXITCODE -ne 0) { throw 'Installed Windows native delayed review and Capture clock failed' }
+  Write-Output 'Installed Windows native delayed review and Capture clock passed'
   $association = Get-ItemPropertyValue 'HKCU:\Software\Classes\Directory\shell\SporTagLytics\command' '(default)'
   if (-not $association.Contains($target)) { throw 'Explorer package opening is not registered' }
 } finally {
