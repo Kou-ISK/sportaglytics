@@ -90,7 +90,7 @@ export function requestedValues(
   }
   for (const button of reader) {
     if (!button.scriptSource) continue;
-    for (const line of parseOutputPath(button.scriptSource) ?? []) {
+    for (const line of parseOutputPath(button.scriptSource, true) ?? []) {
       for (const term of line.condition?.terms ?? [])
         include(term.window, 'state', term.key);
       for (const atom of line.atoms) {

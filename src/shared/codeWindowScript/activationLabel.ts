@@ -1,5 +1,5 @@
 import type { TextReader } from './buttonText';
-import { isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
+import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import type { ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
@@ -78,6 +78,7 @@ export function bindActivationLabels(
   const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
+  const reserve = exclusiveWrites<string, string>();
   const feedback: ButtonPresentation = {};
   for (const [index, raw] of lines.entries()) {
     const text = raw.trim();
@@ -138,8 +139,6 @@ export function bindActivationLabels(
     if (!name || (group !== undefined && !validText(group))) return;
     used.add(write[3]);
     const label = { group: group ?? '', name, trackingId: write[5] };
-    // Competing writes in one activation need an order we cannot infer.
-    if (rules.some(rule => rule.label.trackingId === label.trackingId)) return;
     const requires: Requirement[] = [];
     const seen = new Set<string>();
     for (const { by, key, recording } of guard.peers) {
@@ -158,6 +157,9 @@ export function bindActivationLabels(
       seen.add(buttonId);
       requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
     }
+    // Mutually exclusive variants may share a per-instance tracking ID.
+    // Two simultaneously eligible writes still invalidate the program.
+    if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
     rules.push(requires.length ? { label, requires } : { label });
   }
   if (!rules.length || used.size !== declared.size) return;

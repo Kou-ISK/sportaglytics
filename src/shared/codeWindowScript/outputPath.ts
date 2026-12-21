@@ -1,4 +1,4 @@
-import { isReservedVariable } from './stateReferences';
+import { exclusiveWrites, isReservedVariable } from './stateReferences';
 import { windowGuard, type WindowCondition } from './windowCondition';
 import type { ScriptTextEffects } from './textProgram';
 import { tokenize } from './textProgram';
@@ -127,13 +127,17 @@ function parseLine(
   if (atoms) return { type, variable, condition, atoms };
 }
 
-export function parseOutputPath(source: string): Line[] | undefined {
+export function parseOutputPath(
+  source: string,
+  allowPartitions = false,
+): Line[] | undefined {
   if (source.length > 16384) return;
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
   const result: Line[] = [];
   const declarations = new Map<string, { key: string; window: string }>();
   const writes = new Set<string>();
+  const reserve = exclusiveWrites<string, string>();
   const defined = new Set<string>();
   const used = new Set<string>();
   for (const raw of lines) {
@@ -168,7 +172,20 @@ export function parseOutputPath(source: string): Line[] | undefined {
       )
         declarations.set(line.variable, { key: atom.key, window: atom.window });
     } else {
-      if (writes.has(line.type)) return;
+      // A button name alone cannot prove exclusivity across windows.
+      const facts = new Map<string, boolean>();
+      if (line.condition && line.condition.operator !== 'or') {
+        for (const term of line.condition.terms)
+          facts.set(
+            JSON.stringify([term.window, term.key]),
+            term.expected === '1',
+          );
+      }
+      if (
+        (!allowPartitions && writes.has(line.type)) ||
+        !reserve(line.type, facts)
+      )
+        return;
       writes.add(line.type);
     }
     result.push(line);
@@ -233,8 +250,9 @@ export function evaluatePath(
     (l) => l.type === 'rename' || l.type === 'renameGroup',
   );
   let waiting = false;
-  let show = false;
+  const targets = new Set<Line['type']>();
   for (const line of lines) {
+    let enabled = true;
     if (line.condition) {
       // Resolve every input even for OR. Missing or ambiguous is
       // unknown, never a stopped Code and never a partial predicate.
@@ -247,9 +265,10 @@ export function evaluatePath(
         if (state !== '0' && state !== '1') return;
         active.push(state === term.expected);
       }
-      waiting ||= !(line.condition.operator === 'or'
-        ? active.some(Boolean)
-        : active.every(Boolean));
+      enabled =
+        line.condition.operator === 'or'
+          ? active.some(Boolean)
+          : active.every(Boolean);
       referenced = true;
     }
     let text = '';
@@ -280,23 +299,28 @@ export function evaluatePath(
     if (line.type === 'assign' && line.variable)
       variables.set(line.variable, pending ? null : text);
     else if (line.type !== 'assign') {
+      targets.add(line.type);
+      if (!enabled) continue;
+      if (effects[line.type] !== undefined) return;
       effects[line.type] = text;
       waiting ||= pending;
-      show ||= line.type === 'show';
     }
   }
   if (!referenced) return;
   // An absent SHOW branch or an idle source must never make a label
   // writable. A mixed terminal is not a relay, even when it displays text.
+  const show = targets.has('show');
   if (terminal && show && !source) return;
+  for (const key of targets)
+    if (key !== 'assign' && effects[key] === undefined) waiting = true;
   if (waiting)
     return {
       effects: {
         stateDependent: true,
         rename: '',
         inactiveState: {
-          writesValue: show || effects.rename !== undefined,
-          writesGroup: effects.renameGroup !== undefined,
+          writesValue: show || targets.has('rename'),
+          writesGroup: targets.has('renameGroup'),
         },
       },
       value: show && !terminal ? null : undefined,

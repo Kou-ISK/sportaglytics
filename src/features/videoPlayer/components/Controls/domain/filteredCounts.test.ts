@@ -170,6 +170,10 @@ it('rejects ambiguous IDs, dynamic or linked references and never falls back to 
 
 it.each([
   ['"Pass"', ['1', '2', '3', '4']],
+  ['not "Pass"', ['5','6']],
+  ['not "Lost" where row = "First"', ['1','4','6']],
+  ['"Pass" OR "Missing" OR "Lost" where row = "First"', ['1','2','4','5']],
+  ['"Pass" AND "Lost" AND "Missing"', []],
   ['"Pass" OR "Lost" where row = "First"', ['1', '2', '4', '5']],
   ['"Pass" AND "Lost"', ['2']],
   ['"Pass" AND NOT "Lost" where row = "First"', ['1', '4']],

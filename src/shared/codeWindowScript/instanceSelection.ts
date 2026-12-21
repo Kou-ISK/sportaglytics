@@ -26,8 +26,9 @@ export function parseCountSelection(
   source: string,
   names?: CountNames,
   aliases?: ReadonlyMap<string, string>,
+  sets = true,
 ): InstanceCount | undefined {
-  return readSelection(source, names, true, aliases);
+  return readSelection(source, names, true, aliases, sets);
 }
 
 function readSelection(
@@ -35,6 +36,7 @@ function readSelection(
   names: CountNames | undefined,
   allowGroup: boolean,
   aliases?: ReadonlyMap<string, string>,
+  sets = false,
 ): InstanceCount | undefined {
   const tokens: string[] = [];
   const lexer =
@@ -72,7 +74,13 @@ function readSelection(
     if (value.trim() && value.length <= 4096) return value;
   };
   let labels: LabelCondition | undefined;
-  if (!eat('INSTANCES')) {
+  if (sets && eat('NOT')) {
+    // Hudl NOT, example 1: complement of one quoted label over instances.
+    // It isn't a boolean operator on a Code's live recording state.
+    const left = name('literal');
+    if (!left) return;
+    labels = { left, operator: 'not' };
+  } else if (!eat('INSTANCES')) {
     const left = name('label');
     if (!left) return;
     if (eat('AND') || eat('OR')) {
@@ -84,7 +92,24 @@ function readSelection(
             : 'and';
       const right = name('label');
       if (!right) return;
-      labels = { left, operator, right };
+      const more: string[] = [];
+      if (sets && operator !== 'and not') {
+        // No assumed precedence or grouping. New chains use literals only.
+        while (eat(operator.toUpperCase())) {
+          const next = name('literal');
+          if (
+            !next ||
+            more.length >= 14 ||
+            tokens.some((t) => t.startsWith('#') || t.startsWith('$'))
+          )
+            return;
+          more.push(next);
+        }
+      }
+      labels =
+        operator === 'and not'
+          ? { left, operator, right }
+          : { left, operator, right, ...(more.length ? { more } : {}) };
     } else labels = { left };
   }
   let result: InstanceCount = { kind: 'all' };

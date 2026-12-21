@@ -69,7 +69,13 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await visualState(controls, false);
   const priorLabels = before.filter(row => row.actionName === 'Drive')
     .flatMap(row => row.labels ?? []).length;
+  const withoutReview = before.filter(row => row.actionName === 'Drive' &&
+    !row.labels?.some(tag => tag.name === 'Checked')).length;
+  const union = before.filter(row => row.actionName === 'Drive' &&
+    row.labels?.some(tag => ['Checked', 'Review Fast phase', 'Local Fast phase'].includes(tag.name))).length;
   const checkTotals = async (expected) => {
+    await expect(controls.button('n').locator('output')).toHaveText(String(withoutReview));
+    await expect(controls.button('m').locator('output')).toHaveText(String(union + expected - baseline));
     const total = priorLabels + 8 * (expected - baseline);
     for (const entry of [controls.button('f'), reader.button('a')])
       await expect(entry.locator('output')).toHaveText(String(total));
@@ -162,6 +168,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await expect(controls.button('g')).toHaveCSS('background-color', 'rgb(0, 204, 102)');
   await title(reader.button('u'), 'Review Fast phase');
   await title(reader.button('d'), 'Checked');
+  await title(reader.button('p'), 'Noted');
   await title(reader.button('b'), 'Drive Fast phase');
   await checkTotals(baseline);
   const startLimit = capture ? (await capture()).elapsedSeconds : begin;
@@ -240,7 +247,9 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await controls.button('j').click();
   await checkTotals(baseline + 1);
   await title(reader.button('b'), '');
+  await title(reader.button('p'), '');
   await focus(reader.page);
+  await reader.page.keyboard.press('p');
   await reader.page.keyboard.press('u');
   await until(
     async () => (await readTimeline()).instances.length === before.length + 1,
@@ -278,6 +287,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'to',
     baseline + 1,
   );
+  console.log('PASS exclusive local layers, EXIT before rename, window groups, NOT and OR sets', capture ? 'Capture' : at);
   console.log('PASS local dynamic relay, palette and joint conditional display', capture ? 'Capture' : at);
   console.log('PASS conditional layer, group and value, independent writers and saved label', capture ? 'Capture' : at);
   console.log('PASS picture layers, state and EXIT, stacked click or key and saved label', capture ? 'Capture' : at);
@@ -291,6 +301,13 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     const total = controls.page.getByRole('region', {name:'Label total', exact:true});
     await expect(total).toContainText('延べ' + (priorLabels + 8) + '件');
     await expect(total).toContainText('行「Drive」 · ' + (baseline + 1) + '件');
+    const missing = controls.page.getByRole('region', {name:'Without review', exact:true});
+    await expect(missing).toContainText('ラベル「Checked」 なし');
+    await expect(missing).toContainText('行「Drive」 · ' + withoutReview + '件');
+    const set = controls.page.getByRole('region', {name:'Review set', exact:true});
+    await expect(set).toContainText('または 「Local Fast phase」');
+    await expect(set).toContainText('行「Drive」 · ' + (union + 1) + '件');
+    await expect(set.getByRole('button', {name:'場面を再生',exact:true})).toBeEnabled();
     for (const name of ['Score', 'Evidence']) {
       const section = controls.page.getByRole('region', { name, exact: true });
       await expect(section).toContainText(

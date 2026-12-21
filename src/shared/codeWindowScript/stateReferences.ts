@@ -91,3 +91,27 @@ export function readsAuthoredName(source: string, names: ReadonlySet<string>) {
   }
   return false;
 }
+
+/** A write may occupy a slot more than once only if every pair disagrees
+ * about at least one and the same resolved input. Each map contains the
+ * facts that must hold, never facts that merely can hold (OR / ELSE).
+ * Evaluate all arms afterwards even when their guards are false. */
+export function exclusiveWrites<Slot, Input>() {
+  const rows = new Map<Slot, Array<ReadonlyMap<Input, boolean>>>();
+  return (slot: Slot, required: ReadonlyMap<Input, boolean> = new Map()) => {
+    const previous = rows.get(slot) ?? [];
+    for (const prior of previous) {
+      let disjoint = false;
+      for (const [ref, value] of required) {
+        if (prior.get(ref) === !value) {
+          disjoint = true;
+          break;
+        }
+      }
+      if (!disjoint) return false;
+    }
+    previous.push(required);
+    rows.set(slot, previous);
+    return true;
+  };
+}

@@ -196,3 +196,40 @@ describe('saved button names in COUNT and paired selections', () => {
     ).toBeUndefined();
   });
 });
+
+it('reads Hudl NOT and OR label set examples with no fallback to a state or scalar expression', () => {
+  expect(parseInstanceCount('show count not "Block"')).toEqual({
+    kind: 'all',
+    labels: { operator: 'not', left: 'Block' },
+  });
+  expect(parseInstanceCount('$a = "Block" OR "Spike"\nshow count $a')).toEqual({
+    kind: 'all',
+    labels: { operator: 'or', left: 'Block', right: 'Spike' },
+  });
+  const query = '$a = "a" OR "b" OR "c" where row = "Test"\nshow count $a';
+  const expected = {
+    kind: 'row',
+    row: 'Test',
+    labels: { operator: 'or', left: 'a', right: 'b', more: ['c'] },
+  };
+  expect(parseInstanceCount(query)).toEqual(expected);
+  expect(parseReportSelection(query + '\nSHOW $a', names)).toEqual(expected);
+  expect(parseInstanceCount(query, names, false)).toBeUndefined();
+  expect(
+    parseReportSelection(query + '\nSHOW $a', names, false),
+  ).toBeUndefined();
+  for (const bad of [
+    'SHOW COUNT NOT BUTTON "x" STATE',
+    'SHOW COUNT NOT "a" OR "b"',
+    'SHOW COUNT NOT "a" WHERE GROUP="X"',
+    'SHOW COUNT NOT #"tag_1"',
+    'SHOW COUNT "a" OR "b" AND "c"',
+    'SHOW COUNT ' + Array(17).fill('"A"').join(' OR '),
+    '$x="a"\nSHOW COUNT $x',
+    query.replace('OR "c"', 'OR $a'),
+    query.replace('count $a', 'count $z'),
+    query.replaceAll('$a', '$button_id'),
+    query + '\nUNKNOWN',
+  ])
+    expect(parseInstanceCount(bad, names), bad).toBeUndefined();
+});
