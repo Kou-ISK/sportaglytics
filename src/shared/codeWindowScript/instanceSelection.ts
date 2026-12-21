@@ -7,6 +7,7 @@ import type {
 export type CountNames = {
   row: ReadonlyMap<string, string>;
   label: ReadonlyMap<string, string>;
+  aliasIds?: ReadonlySet<string>;
 };
 
 /** One nonrecursive selection. Quoted text is a single opaque token, even
@@ -14,9 +15,9 @@ export type CountNames = {
 export function parseSelection(
   source: string,
   names?: CountNames,
-  alias?: { name: string; row: string },
+  aliases?: ReadonlyMap<string, string>,
 ): InstanceCount | undefined {
-  return readSelection(source, names, alias, false);
+  return readSelection(source, names, false, aliases);
 }
 
 // COUNT supports the GROUP examples. Do not broaden the grammars of
@@ -24,15 +25,16 @@ export function parseSelection(
 export function parseCountSelection(
   source: string,
   names?: CountNames,
+  aliases?: ReadonlyMap<string, string>,
 ): InstanceCount | undefined {
-  return readSelection(source, names, undefined, true);
+  return readSelection(source, names, true, aliases);
 }
 
 function readSelection(
   source: string,
   names: CountNames | undefined,
-  alias: { name: string; row: string } | undefined,
   allowGroup: boolean,
+  aliases?: ReadonlyMap<string, string>,
 ): InstanceCount | undefined {
   const tokens: string[] = [];
   const lexer =
@@ -42,18 +44,26 @@ function readSelection(
     if (!token || tokens.length > 48) return;
     if (token.trim()) tokens.push(token);
   }
+  const used = new Set<string>();
   let i = 0;
   const eat = (word: string): boolean => {
     if (tokens[i]?.toUpperCase() !== word) return false;
     i++;
     return true;
   };
-  const name = (role: keyof CountNames | 'literal'): string | undefined => {
+  const name = (role: 'row' | 'label' | 'literal'): string | undefined => {
     const token = tokens[i++];
     if (!token) return;
+    if (token[0] === '$' && role !== 'literal') {
+      const id = aliases?.get(token);
+      if (!id || (names?.aliasIds && !names.aliasIds.has(id))) return;
+      used.add(token);
+      return names?.[role].get(id);
+    }
     if (token[0] === '#') {
       if (role === 'literal') return;
       const id = token.slice(2, -1);
+      if (aliases?.size && names?.aliasIds && !names.aliasIds.has(id)) return;
       if (/^[A-Za-z0-9_]+$/.test(id)) return names?.[role].get(id);
       return;
     }
@@ -79,10 +89,10 @@ function readSelection(
   }
   let result: InstanceCount = { kind: 'all' };
   const times: TimeCondition[] = [];
-  let usedAlias = false;
   if (eat('WHERE')) {
     if (allowGroup && eat('GROUP')) {
-      if (labels?.operator || tokens[0].startsWith('#')) return;
+      if (aliases?.size || labels?.operator || tokens[0].startsWith('#'))
+        return;
       const absent = eat('!=');
       // Only the label-specific negative example unambiguously says
       // the group must be absent from the whole instance.
@@ -107,12 +117,7 @@ function readSelection(
           if (exclude || !eat('$THIS_BUTTON') || !eat(')')) return;
           result = { kind: 'self' };
         } else {
-          let row;
-          if (alias && tokens[i] === alias.name) {
-            row = alias.row;
-            usedAlias = true;
-            i++;
-          } else row = name('row');
+          const row = name('row');
           if (!row) return;
           result = { kind: 'row', row, ...(exclude ? { exclude: true } : {}) };
         }
@@ -139,7 +144,7 @@ function readSelection(
       }
     } while (eat('AND'));
   }
-  if (i !== tokens.length || (alias && !usedAlias)) return;
+  if (i !== tokens.length || used.size !== (aliases?.size ?? 0)) return;
   if (times.length) result.times = times;
   if (labels) result.labels = labels;
   return result;

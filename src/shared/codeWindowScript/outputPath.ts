@@ -1,3 +1,4 @@
+import { windowGuard, type WindowCondition } from './windowCondition';
 import type { ScriptTextEffects } from './textProgram';
 import { tokenize } from './textProgram';
 
@@ -8,11 +9,15 @@ export type WindowRead = (field: ReadField, key: string) => Signal | undefined;
 export interface OutputWindow {
   name: string;
   read: WindowRead;
+  // A number is only valid as the complete display. Never coerce a count
+  // into text, interpolate it, or use it to select a label.
+  count?: (field: 'output' | 'named-output', key: string) => number | undefined;
 }
 export interface OutputContext {
   name: string;
   source?: OutputWindow;
   snapshot?: OutputWindow;
+  counts?: ReadonlyMap<string, number>;
   linked: Set<string>;
 }
 
@@ -22,7 +27,7 @@ type Atom =
 interface Line {
   type: 'assign' | 'show' | 'rename' | 'renameGroup';
   variable?: string;
-  condition?: { key: string; window: string; expected: string };
+  condition?: WindowCondition;
   atoms: Atom[];
 }
 
@@ -83,21 +88,13 @@ function expression(tokens: Token[]): Atom[] | undefined {
   }
 }
 
-function parseLine(text: string): Line | undefined {
-  // The STATE IN WINDOW guard reads a saved Code name. Unknown is not off.
-  const match =
-    /^if\s*\(\s*button\s+(?:"([^"]+)"|'([^']+)')\s+state\s+in\s+window\s+(?:"([^"]+)"|'([^']+)')\s*=\s*([01])\s*,\s*(.+)\)$/i.exec(
-      text,
-    );
-  const condition = match
-    ? {
-        key: match[1] ?? match[2],
-        window: match[3] ?? match[4],
-        expected: match[5],
-      }
-    : undefined;
-  if (condition && (!valid(condition.key) || !valid(condition.window))) return;
-  const tokens = tokenize(match ? match[6] : text, 1);
+function parseLine(
+  text: string,
+  declarations: ReadonlyMap<string, { key: string; window: string }>,
+): Line | undefined {
+  const guard = windowGuard(text, declarations);
+  const condition = guard?.condition;
+  const tokens = tokenize(guard?.body ?? text, 1);
   if (!tokens.ok) return;
   const [head, ...tail] = tokens.value;
   if (!head) return;
@@ -122,14 +119,17 @@ export function parseOutputPath(source: string): Line[] | undefined {
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
   const result: Line[] = [];
+  const declarations = new Map<string, { key: string; window: string }>();
   const writes = new Set<string>();
   const defined = new Set<string>();
   const used = new Set<string>();
   for (const raw of lines) {
     const text = raw.trim();
     if (!text || text.startsWith('//')) continue;
-    const line = parseLine(text);
+    const line = parseLine(text, declarations);
     if (!line) return;
+    for (const term of line.condition?.terms ?? [])
+      if (term.variable) used.add(term.variable);
     for (const atom of line.atoms) {
       if (atom.type === 'variable') {
         if (!defined.has(atom.value)) return;
@@ -146,6 +146,14 @@ export function parseOutputPath(source: string): Line[] | undefined {
       )
         return;
       defined.add(line.variable);
+      const [atom] = line.atoms;
+      if (
+        line.atoms.length === 1 &&
+        atom.type === 'reference' &&
+        atom.field === 'state' &&
+        atom.window
+      )
+        declarations.set(line.variable, { key: atom.key, window: atom.window });
     } else {
       if (writes.has(line.type)) return;
       writes.add(line.type);
@@ -161,6 +169,37 @@ export function parseOutputPath(source: string): Line[] | undefined {
   return result;
 }
 
+export function linkedCountDisplay(
+  lines: Line[],
+  source?: OutputWindow,
+): string | undefined {
+  if (
+    !source?.count ||
+    lines.length > 2 ||
+    lines.some((l) => l.atoms.length !== 1)
+  )
+    return;
+  const last = lines[lines.length - 1];
+  if (last?.type !== 'show') return;
+  if (
+    lines.length === 2 &&
+    (lines[0].type !== 'assign' ||
+      last.atoms[0].type !== 'variable' ||
+      last.atoms[0].value !== lines[0].variable)
+  )
+    return;
+  const ref = lines[0].atoms[0];
+  if (
+    ref.type !== 'reference' ||
+    ref.window !== source.name ||
+    (ref.field !== 'output' && ref.field !== 'named-output')
+  )
+    return;
+  const count = source.count(ref.field, ref.key);
+  if (count !== undefined && Number.isSafeInteger(count) && count >= 0)
+    return String(count);
+}
+
 export function evaluatePath(
   lines: Line[],
   local: WindowRead,
@@ -173,10 +212,18 @@ export function evaluatePath(
   let show = false;
   for (const line of lines) {
     if (line.condition) {
-      if (!source || source.name !== line.condition.window) return;
-      const state = source.read('state', line.condition.key);
-      if (state === undefined || state === null) return;
-      if (state !== line.condition.expected) waiting = true;
+      // Resolve every input even for OR. Missing or ambiguous is
+      // unknown, never a stopped Code and never a partial predicate.
+      const active: boolean[] = [];
+      for (const term of line.condition.terms) {
+        if (!source || source.name !== term.window) return;
+        const state = source.read('state', term.key);
+        if (state !== '0' && state !== '1') return;
+        active.push(state === term.expected);
+      }
+      waiting ||= !(line.condition.operator === 'or'
+        ? active.some(Boolean)
+        : active.every(Boolean));
       origin ??= 'guard';
     }
     let text = '';
@@ -187,10 +234,15 @@ export function evaluatePath(
       else if (atom.type === 'variable') value = variables.get(atom.value);
       else if (atom.type === 'reference') {
         if (atom.window && (!source || source.name !== atom.window)) return;
-        // Two independent outputs need a proven combination policy.
-        const identity = JSON.stringify([atom.window, atom.field, atom.key]);
-        if (origin && origin !== 'guard' && origin !== identity) return;
-        origin = identity;
+        // Saved names and condition aliases come from the same immutable
+        // writer. Keep a single dynamic output, including across relays.
+        if (atom.window && (atom.field === 'name' || atom.field === 'state')) {
+          origin ??= 'guard';
+        } else {
+          const identity = JSON.stringify([atom.window, atom.field, atom.key]);
+          if (origin && origin !== 'guard' && origin !== identity) return;
+          origin = identity;
+        }
         value = atom.window
           ? source?.read(atom.field, atom.key)
           : local(atom.field, atom.key);

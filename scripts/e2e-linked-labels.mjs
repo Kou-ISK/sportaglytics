@@ -15,6 +15,13 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     isPaused,
   } = options;
   const before = (await readTimeline()).instances;
+  const baseline = before.filter(
+    (row) =>
+      row.actionName === 'Drive' &&
+      row.labels?.some((label) =>
+        ['Checked', 'Review Fast phase'].includes(label.name),
+      ),
+  ).length;
   const openFile = async (filePath) => {
     await desktop.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
@@ -36,6 +43,15 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   });
   const focus = (page) => focusShortcutWindow(desktop, page, until);
   const meter = () => reader.button('x').locator('output');
+  const checkTotals = async (expected) => {
+    for (const entry of [
+      controls.button('i'),
+      reader.button('i'),
+      reader.button('y'),
+    ])
+      await expect(entry.locator('output')).toHaveText(String(expected));
+  };
+  await checkTotals(baseline);
   const title = (entry, value) =>
     expect(entry.locator('[data-code-window-title]')).toHaveText(value);
   await expect(meter()).toHaveText('0');
@@ -58,6 +74,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await title(controls.button('g'), 'Local Fast phase');
   await title(reader.button('u'), 'Review Fast phase');
   await title(reader.button('d'), 'Checked');
+  await title(reader.button('b'), 'Drive Fast phase');
+  await checkTotals(baseline);
   const startLimit = capture ? (await capture()).elapsedSeconds : begin;
   await controls.button('g').click();
   await focus(reader.page);
@@ -65,6 +83,15 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   if (capture || at === 4) await reader.page.keyboard.press('u');
   else await reader.button('u').click();
   await reader.button('d').click();
+  if (capture || at === 4) {
+    await reader.page.keyboard.press('b');
+    await reader.button('p').click();
+  } else {
+    await reader.button('b').click();
+    await reader.page.keyboard.press('p');
+  }
+  // Pure totals stay read-only even if the source Code uses the same key.
+  await reader.page.keyboard.press('i');
   await reader.page.keyboard.press('q');
   await expect(meter()).toHaveText('1');
   if (!capture) await seek(at - 1);
@@ -78,6 +105,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await controls.button('u').click();
   await expect(meter()).toHaveText('0');
   const endLimit = capture ? (await capture()).elapsedSeconds : end;
+  await checkTotals(baseline + 1);
+  await title(reader.button('b'), '');
   await focus(reader.page);
   await reader.page.keyboard.press('u');
   await until(
@@ -101,11 +130,42 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     JSON.stringify({ row, begin, startLimit, end, endLimit }),
   );
   assert.deepEqual(row.labels.map((l) => [l.group, l.name]).sort(), [
+    ['Context', 'Drive Fast phase'],
+    ['Drive', 'Noted'],
     ['Remote', 'Review Fast phase'],
     ['Same', 'Local Fast phase'],
     ['State', 'Checked'],
   ]);
+  console.log(
+    'PASS state filter, label group and linked OR count',
+    baseline,
+    'to',
+    baseline + 1,
+  );
   await reader.page.close();
+  if (!capture && (at === 4 || at === 16)) {
+    await focus(controls.page);
+    await controls.page
+      .getByRole('button', { name: 'Report', exact: true })
+      .click();
+    for (const name of ['Score', 'Evidence']) {
+      const section = controls.page.getByRole('region', { name, exact: true });
+      await expect(section).toContainText(
+        '行「Drive」 · ' + (baseline + 1) + '件',
+      );
+      await expect(section).toContainText(
+        '「Checked」 または 「Review Fast phase」',
+      );
+      await expect(
+        section.getByRole('button', { name: '場面を再生', exact: true }),
+      ).toBeEnabled();
+    }
+    await controls.page
+      .getByRole('button', { name: 'コード', exact: true })
+      .click();
+    assert.deepEqual((await readTimeline()).instances, saved);
+    console.log('PASS Report pair and live counts agree', at);
+  }
   await reader.unchanged();
   await controls.unchanged();
   console.log(

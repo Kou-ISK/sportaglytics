@@ -796,8 +796,18 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("flow", "", "v", 9, '$title=""\nIF (BUTTON #"start" STATE=1, $title="Fast")\nRENAME $title\nSHOW $title'),
                 ("mark", "Old", "g", 5, 'RENAME "Local " + CODE "Result"'),
                 ("text", "Total", "o", 31, 'SHOW "Entry"'),
+                ("break", "Timeout", "t", 17, None),
+                ("player1", "Checked", "e", 14, None),
+                ("player2", "Review Fast phase", "y", 16, None),
+                ("section", "Context", "p", 35, None),
+                ("score", "Score", "i", 34,
+                 '$a = #"player1"\n$b = BUTTON NAME "player2"\n$row = #"start"\n'
+                 '$total = COUNT $a OR $b WHERE ROW = $row\nSHOW $total'),
+                ("selection", "Evidence", "w", 13,
+                 '$a = #"player1"\n$b = #"player2"\n$row = #"start"\n'
+                 '$clips = $a OR $b WHERE ROW = $row\nSHOW COUNT $clips\nSHOW $clips'),
             )
-            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value"}
+            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area"}
             leads = {}
         if variant == "Review":
             controls = (
@@ -808,8 +818,17 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("caption", "Heading", "o", 31, 'SHOW BUTTON NAME "start" IN WINDOW "Play"'),
                 ("meter", "Meter", "x", 7, 'SHOW BUTTON "Drive" STATE IN WINDOW "Play"'),
                 ("static", "Text", "g", 5, '$stat = code "Total" IN WINDOW "Play"\nshow $stat'),
+                ("phase", "Unbound", "b", 11,
+                 '$on = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                 '$name = BUTTON NAME "start" IN WINDOW "Play"\n'
+                 'IF ($on = 1 AND BUTTON "Timeout" STATE IN WINDOW "Play" = 0, RENAME $name + " " + BUTTON "relay" IN WINDOW "Play")\n'
+                 'RENAME GROUP BUTTON NAME "section" IN WINDOW "Play"'),
+                ("total", "Scores", "i", 34, '$n = CODE "Score" IN WINDOW "Play"\nSHOW $n'),
+                ("viaId", "By ID", "y", 16, 'SHOW BUTTON "score" IN WINDOW "Play"'),
+                ("group", "Noted", "p", 35, 'RENAME GROUP BUTTON NAME "start" IN WINDOW "Play"'),
             )
-            groups = {0: "Remote", 1: "Text", 2: "State", 3: "Other", 4: "Title", 5: "Monitor", 6: "Detail"}
+            groups = {0: "Remote", 1: "Text", 2: "State", 3: "Other", 4: "Title", 5: "Monitor", 6: "Detail",
+                      7: "Old group", 8: "Counter", 9: "Counter by ID", 10: "Saved group"}
             leads = {}
         if variant == "document-output":
             # Authored names, script IDs, visible text and keys differ.

@@ -1,5 +1,6 @@
 import {
   evaluatePath,
+  linkedCountDisplay,
   parseOutputPath,
   type OutputContext,
   type WindowRead,
@@ -116,7 +117,15 @@ export function bindStateOutputs(
     )
       return;
     const path = parseOutputPath(b.scriptSource);
-    if (path) pending.set(b, path);
+    if (!path) return;
+    const count = linkedCountDisplay(path, context?.source);
+    if (count !== undefined) {
+      // Display-only terminal. Exclude from the text relay and input sets.
+      statuses.set(b.id, {
+        status: 'resolved',
+        effects: { show: count, displayState: true },
+      });
+    } else pending.set(b, path);
   });
   const lookup = (byName: boolean, key: string) => {
     const button = (byName ? index.name : index.id).get(key);
@@ -167,6 +176,13 @@ export function bindStateOutputs(
   if (!context || context.source) return;
   context.snapshot = {
     name: context.name,
+    count(field, key) {
+      const b = lookup(field === 'named-output', key);
+      if (!b || !b.nativeCode || !b.allowInstanceCount) return;
+      const status = statuses.get(b.id);
+      if (status?.status === 'resolved' && status.effects.instanceCount)
+        return context.counts?.get(b.id);
+    },
     read(field, key) {
       const b = lookup(field === 'state' || field === 'named-output', key);
       if (!b) return;
