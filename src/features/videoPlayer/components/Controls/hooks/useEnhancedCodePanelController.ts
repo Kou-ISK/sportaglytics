@@ -268,6 +268,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    getCodingDuration,
     pushClock: {
       current,
       revision: documentRevision,

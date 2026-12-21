@@ -1,5 +1,7 @@
 Timeline検索は下部dockで時間軸の全幅を保ちます。共通desktop compact密度と新候補の検証限界は[評価記録](reports/2026-10-compact-density.md)を参照してください。
 
+自動ラベルの条件は resolveTitleStates で確定した ID と独立した固定名を検証してから束縛する。記録開始の更新内で、対象文書の現セッションから getDueAutomaticRecordingEnd による終了済みの区間を除き、同じ集合で条件と付与先を決める。収録時計に再生映像の上限を渡さない。
+
 Code Window の resolveTitleStates は、検証した無条件の改名、状態を使う改名、ラベルの評価で読み取るスナップショットを分ける。各段階では直前の結果から一意な ID の記録中フラグだけを渡す。表示名からの再参照、再帰、複数段の条件付きコード連鎖は許可しない。負の条件が先にあっても開始時の記録元 ID を保持する。
 
 Code Window の状態参照は stateReferences の文書内索引から保存名と ID を別に解決する。nativePush は同じ操作元への参照をまとめて検証し、activationLabel は操作時点の記録をボタン ID で照合する。SHOW の結果や計算した接続は保存せず、再開時に式から再構成する。

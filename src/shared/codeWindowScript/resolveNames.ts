@@ -118,30 +118,8 @@ export const resolveCodeWindowNames = (
       };
     },
   );
-  // A condition may read an independent manual Code, including one
-  // whose only script is a verified highlight. Never resolve a chain.
-  const controls = new Map<string, string>();
-  const named = new Map<string, string>();
   const index = stateIndex(buttons);
-  const eligible = (b: CodeWindowScriptInput) =>
-    b.native && !b.skipEvaluation && b.nativeCode?.allowActivationLabel &&
-    (!b.scriptIdentifier || index.id.get(b.scriptIdentifier) === b);
-  buttons.forEach((button, i) => {
-    if (!eligible(button) || (button.scriptSource !== undefined && !highlights.get(i)?.ok)) return;
-    if (button.scriptIdentifier) controls.set(button.scriptIdentifier, button.id);
-    if (button.textScope === 'native' && index.name.get(button.name) === button)
-      named.set(button.name, button.id);
-  });
   const textFor = bindButtonText(buttons, programs, counts);
-  const activations = buttons.map(button =>
-    eligible(button) && button.scriptSource
-      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
-          textFor(button), button.textScope === 'native' ? {
-            self: index.name.get(button.name) === button ? button.name : undefined,
-            controls: named, index: index.name,
-          } : undefined)
-      : undefined,
-  );
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
   // ID, and a label can observe both. No recursion or computed name lookup.
@@ -185,6 +163,33 @@ export const resolveCodeWindowNames = (
   };
   const { titles, codes, observed } = resolveTitleStates(
     buttons, snapshot, programs, index.id, evaluate,
+  );
+  // A verified projected title can supply recording state by stable ID
+  // only. Never resolve a computed name, depend on another label writer,
+  // or turn an unavailable source into a match for STATE = 0.
+  const controls = new Map<string, string>();
+  const named = new Map<string, string>();
+  const eligible = (b: CodeWindowScriptInput) =>
+    b.native && !b.skipEvaluation && b.nativeCode?.allowActivationLabel &&
+    (!b.scriptIdentifier || index.id.get(b.scriptIdentifier) === b);
+  buttons.forEach((button, i) => {
+    if (observed[i].idRecording !== undefined && button.scriptIdentifier) {
+      controls.set(button.scriptIdentifier, button.id);
+      return;
+    }
+    if (!eligible(button) || (button.scriptSource !== undefined && !highlights.get(i)?.ok)) return;
+    if (button.scriptIdentifier) controls.set(button.scriptIdentifier, button.id);
+    if (button.textScope === 'native' && index.name.get(button.name) === button)
+      named.set(button.name, button.id);
+  });
+  const activations = buttons.map(button =>
+    eligible(button) && button.scriptSource
+      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
+          textFor(button), button.textScope === 'native' ? {
+            self: index.name.get(button.name) === button ? button.name : undefined,
+            controls: named, index: index.name,
+          } : undefined)
+      : undefined,
   );
   const labelSnapshot = observed.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }

@@ -38,7 +38,7 @@ it('uses the authored name without an ID, binding routes and guards to stable bu
   expect(off.statuses.get(key('o').id)).toEqual({
     status: 'resolved', effects: { activationRules: [{
       label: { group: 'Phase', name: 'In play', trackingId: 't1' },
-      requires: { byName: true, buttonId: key('u').id, identifier: 'Open phase' },
+      requires: [{ byName: true, buttonId: key('u').id, identifier: 'Open phase', recording: true }],
     }] },
   });
   const on = resolveRecordingLayout(layout, [key('k').id, key('o').id]);

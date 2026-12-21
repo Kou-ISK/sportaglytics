@@ -59,10 +59,10 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.named)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold named PUSH: IDs, times and labels');
-        assert.equal(previous.flowRows.length, 4);
+        assert.equal(previous.flowRows.length, 8);
         for (const item of previous.flowRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold guarded flow: four IDs, times and labels');
+        console.log('PASS cold guarded flow and timed labels: eight IDs, times and labels');
         assert.equal(previous.clockRows.length, 6);
         for (const item of previous.clockRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);

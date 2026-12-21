@@ -88,5 +88,51 @@ export async function verifyGuardedFlow({ controls, desktop, readTimeline, until
   }
   await controls.unchanged();
   console.log('PASS guarded flow: renamed sources, pin, state, label and timers', capture ? 'Capture' : at);
-  return fresh;
+  // A second pass uses the same controls with a timed ADD LABEL writer.
+  // Seek back only after all previous intervals have closed. The capture
+  // version leaves the playhead frozen and uses the running capture clock.
+  const armed = await press(.1, first, !keys);
+  await state(first, true);
+  await title('o', name);
+  const second = await press(.55, 'o', keys);
+  await state('o', true);
+  await output('1');
+  const sampled = await press(.9, 'g', !keys);
+  await state('g', true);
+  const closed = await press(1.4, first, keys);
+  await state(first, false);
+  if (!capture) await seek(at + .75);
+  await state('g', false);
+  await state('o', false);
+  await output('0');
+  const idle = await press(3.85, 'g', keys);
+  await state('g', true);
+  if (!capture) await seek(at + 2.1);
+  await state('g', false);
+  await until(async () => (await readTimeline()).instances.length === saved.length + 4,
+    'timed marker, two open rows and an independent idle marker');
+  const after = (await readTimeline()).instances;
+  const extra = after.filter(c => !saved.some(b => b.id === c.id));
+  assert.deepEqual(after.filter(c => !extra.includes(c)), saved);
+  assert.equal(new Set(extra.map(c => c.id)).size, 4);
+  const markers = extra.filter(c => c.actionName === 'Sample').sort((a,b) => a.startTime - b.startTime);
+  assert.equal(markers.length, 2);
+  const tagged = [{ group: 'Route', name: near ? 'Near' : 'Far' }];
+  for (const [row, from, to, lead, lag, labels] of [
+    [extra.find(c => c.actionName === track), armed, closed, 0, 0, tagged],
+    [extra.find(c => c.actionName === name), second, second, .25, 3, tagged],
+    [markers[0], sampled, sampled, 0, 1, tagged],
+    [markers[1], idle, idle, 0, 1, [{ group: '', name: 'Idle' }]],
+  ]) {
+    assert.ok(row && row.startTime < row.endTime);
+    const start = row.startTime + lead;
+    const finish = row.endTime - lag;
+    assert.ok(start >= from[0] && start <= from[1] && finish >= to[0] && finish <= to[1],
+      JSON.stringify({ row, from, to }));
+    if (lag) assert.ok(Math.abs(start - finish) < .001);
+    assert.deepEqual(row.labels, labels);
+  }
+  await controls.unchanged();
+  console.log('PASS timed ADD LABEL: renamed + guarded + off, expiry and idle', capture ? 'Capture' : at);
+  return [...fresh, ...extra];
 }
