@@ -94,6 +94,15 @@ export async function verifyGuardedFlow({ controls, desktop, readTimeline, until
   const armed = await press(.1, first, !keys);
   await state(first, true);
   await title('o', name);
+  // Playhead mode seeks between inputs. Capture reads the last confirmed
+  // sample (valid for at most 500 ms), so UI acknowledgements alone cannot
+  // establish a positive interval. Advance before firing the timed commands
+  // to preserve their overlap. Keep the original bounds on all four rows.
+  if (capture) {
+    await until(async () => (await now()) >= armed[1] + .5, 'advance Capture between manual start and stop');
+    await state(first, true);
+    await title('o', name);
+  }
   const second = await press(.55, 'o', keys);
   await state('o', true);
   await output('1');
@@ -118,13 +127,16 @@ export async function verifyGuardedFlow({ controls, desktop, readTimeline, until
   const markers = extra.filter(c => c.actionName === 'Sample').sort((a,b) => a.startTime - b.startTime);
   assert.equal(markers.length, 2);
   const tagged = [{ group: 'Route', name: near ? 'Near' : 'Far' }];
+  if (capture) assert.ok(closed[0] > armed[1], JSON.stringify({ armed, closed }));
   for (const [row, from, to, lead, lag, labels] of [
     [extra.find(c => c.actionName === track), armed, closed, 0, 0, tagged],
     [extra.find(c => c.actionName === name), second, second, .25, 3, tagged],
     [markers[0], sampled, sampled, 0, 1, tagged],
     [markers[1], idle, idle, 0, 1, [{ group: '', name: 'Idle' }]],
   ]) {
-    assert.ok(row && row.startTime < row.endTime);
+    assert.ok(row && row.startTime < row.endTime, JSON.stringify({
+      from, to, lead, lag, intervals: extra.map(c => [c.actionName, c.startTime, c.endTime]),
+    }));
     const start = row.startTime + lead;
     const finish = row.endTime - lag;
     assert.ok(start >= from[0] && start <= from[1] && finish >= to[0] && finish <= to[1],
