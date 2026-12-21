@@ -197,3 +197,29 @@ it('does not grant label writes to a Code, image, or unconfirmed label role', ()
   ])
     expect(read(compound, candidate)).toBeUndefined();
 });
+
+it('binds complementary SHOW and OUTPUT COLOR by resolved identity without ordering concurrent writes', () => {
+  const program = [
+    '$a=BUTTON #"origin" STATE',
+    'IF ($a=1, SHOW "DOWN")',
+    'IF (BUTTON "Spain" STATE=0, SHOW "UP")',
+    'IF ($a=0, OUTPUT COLOR (100,0,0))',
+    'IF ($a=1, OUTPUT COLOR (0,0,100))',
+  ].join('\n');
+  expect(read(program)).toEqual({
+    output: 'UP',
+    outputColor: 'rgb(255, 0, 0)',
+  });
+  expect(read(program, label, [{ ...saved, recording: true }])).toEqual({
+    output: 'DOWN',
+    outputColor: 'rgb(0, 0, 255)',
+  });
+  for (const invalid of [
+    program.replace('STATE=0', 'STATE=1'),
+    program.replace('"UP"', '@"missing"'),
+    program + '\nIF ($a=0, SHOW "again")',
+    program.replace('SHOW "UP"', 'SHOW "UP", SHOW "other"'),
+    program.replace('OUTPUT COLOR (0,0,100)', 'OUTPUT COLOR (0,0,101)'),
+  ])
+    expect(read(invalid)).toBeUndefined();
+});

@@ -1,3 +1,9 @@
+// Parsers that receive tokenized variables omit the leading dollar sign.
+// Neither spelling can shadow an authored button's identity.
+export function isReservedVariable(name: string): boolean {
+  return /^\$?(?:this_button|button_id)$/i.test(name);
+}
+
 /** A name is never an ID fallback. Keep the namespace even after resolving a
  * read-only STATE variable. Aliases describe reads from this evaluation's
  * document snapshot; no numeric/string conversion or mutable script state. */
@@ -14,7 +20,7 @@ function readReference(source: string) {
 
 export function readStateDeclaration(source: string) {
   const prefix = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(source);
-  if (!prefix) return;
+  if (!prefix || isReservedVariable(prefix[1])) return;
   const state = readReference(source.slice(prefix[0].length));
   if (!state || state.rest.trim()) return;
   return { variable: prefix[1], reference: state.reference };
@@ -63,7 +69,7 @@ export function readStateDisplay(source: string): StateReference | undefined {
   if (statements.length === 2) {
     const state = readStateDeclaration(statements[0]);
     const show = /^show\s+\$([a-z_][a-z0-9_]*)$/i.exec(statements[1]);
-    if (state && state.variable.toUpperCase() !== 'THIS_BUTTON' && show?.[1] === state.variable)
+    if (state && show?.[1] === state.variable)
       return state.reference;
   }
   if (statements.length !== 1 || !/^show\s/i.test(statements[0])) return;

@@ -1,3 +1,4 @@
+import { isReservedVariable } from './stateReferences';
 import { opaquePaletteColor } from './textProgram';
 import type { CodeWindowScriptInput } from './resolveNames';
 import type { ScriptResult } from './textProgram';
@@ -28,7 +29,7 @@ function readHighlight(source: string): Highlight | undefined {
     /^\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\(\s*\$this_button\s*\)$/i.exec(
       binding.text,
     );
-  if (!declaration || declaration[1].toUpperCase() === 'THIS_BUTTON') return;
+  if (!declaration || isReservedVariable(declaration[1])) return;
   const match =
     /^if\s*\(\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\s*=\s*1\s*,\s*button\s+color\s+#(["'])([A-Za-z0-9]+)\2\s*\)$/i.exec(
       condition.text,

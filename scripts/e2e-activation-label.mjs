@@ -34,11 +34,13 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
     (node.dataset.codeWindowRecording === 'true') === expected, on), 'tracked recording ' + on);
   await marker.click();
   await waitFor(marker, true);
+  await expect(marker.locator('output')).toHaveText('North');
   await expect(follow).toHaveAttribute('title', /Seen/);
   await reviewTitle(/Review Solo/);
   await press('Shift+K');
   await page.getByRole('button', { name: '記録中のコードをすべて取り消す' }).click();
   await waitFor(marker, false);
+  await expect(marker.locator('output')).toHaveCount(0);
   await waiting();
   assert.deepEqual((await readTimeline()).instances, before);
 
@@ -64,6 +66,7 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   await reviewTitle(/条件待ち/);
   await press('Shift+K');
   const first = await act(1, marker, 'Shift+U', true);
+  await expect(marker.locator('output')).toHaveText('North');
   await reviewTitle(/Review Pair/);
   const firstEnd = await act(2, marker, null, false);
   await reviewTitle(/条件待ち/);

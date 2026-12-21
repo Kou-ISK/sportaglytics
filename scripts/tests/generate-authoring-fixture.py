@@ -445,7 +445,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     '$playing = BUTTON #"pilot" STATE\n'
                     'IF ($mark = 1, ADD LABEL "Zone":$entry WITH ID "Z9")\n'
                     'IF ($playing=1 AND $mark=1, ADD LABEL "Phase":$phaseName WITH ID "A1")\n'
-                    'IF ($mark=1 AND BUTTON #"pilot" STATE=1, ADD LABEL $flag WITH ID "C1")'
+                    'IF ($mark=1 AND BUTTON #"pilot" STATE=1, ADD LABEL $flag WITH ID "C1")\n'
+                    'IF ($mark=1, BUTTON COLOR #"color11")\n'
+                    'IF ($mark=1, SHOW $entry)'
                 )}),
                 "m_frame.cg": rect(190, 454, 205, 26),
             }))
@@ -837,7 +839,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("start", "Drive", "u", 32, None),
                 ("relay", "Result", "x", 7, '$v=BUTTON "flow"\nSHOW $v + " phase"'),
                 ("flow", "", "v", 9, '$title=""\nIF (BUTTON #"start" STATE=1, $title="Fast")\nRENAME $title\nSHOW $title'),
-                ("mark", "Old", "g", 5, 'RENAME "Local " + CODE "Result"'),
+                ("mark", "Old", "g", 5,
+                 '$on = BUTTON #"start" STATE\n'
+                 '$note = ""\nIF ($on=1, $note=CODE "Result")\n'
+                 'IF ($on=1, MOVE BUTTON FRONT, MOVE BUTTON BACK)\n'
+                 'IF ($on=1, RENAME "Local " + $note)\n'
+                 'IF ($on=1, SHOW $note)\n'
+                 'IF ($on=1, BUTTON COLOR #"section")'),
                 ("text", "Total", "o", 31, 'SHOW "Entry"'),
                 ("break", "Timeout", "t", 17, None),
                 ("player1", "Checked", "e", 14, None),
@@ -867,10 +875,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  '$value = $source + " " + $note\n'
                  'IF ($a = 1 OR $b = 1, BUTTON OPACITY 100, BUTTON OPACITY 25)\n'
                  'IF ($a = 1 AND $b = 0, MOVE BUTTON FRONT, MOVE BUTTON BACK)\n'
-                 'IF ($a = 1 AND $b = 0, RENAME GROUP "Decision")\n'
+                 'IF ($a = 1, IF ($b = 0, RENAME GROUP "Decision"))\n'
                  'IF ($a = 1 AND $b = 0, RENAME $value)\n'
                  'IF ($a = 1 AND $b = 0, SHOW $value)\n'
-                 'OUTPUT COLOR (0,0,100)'),
+                 'IF ($a=0, OUTPUT COLOR (0,0,0))\n'
+                 'IF ($a=1, OUTPUT COLOR (0,0,100))'),
             )
             groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area", 14: "Review", 15: "Original"}
             leads = {}
@@ -902,7 +911,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     ("dual", "Locked", "j", 38,
                      '$held = BUTTON "Drive" STATE IN WINDOW "Play"\n'
                      'IF ($held=1 AND BUTTON "Drive" STATE IN WINDOW "Assist"=1, RENAME "Both " + BUTTON "relay" IN WINDOW "Assist")\n'
-                     'RENAME GROUP BUTTON NAME "break" IN WINDOW "Assist"'),
+                     'IF ($held=1 OR BUTTON "Drive" STATE IN WINDOW "Assist"=1, RENAME GROUP BUTTON NAME "break" IN WINDOW "Assist")\n'
+                     'IF ($held=1, SHOW CODE "Result" IN WINDOW "Play" + " / " + BUTTON "relay" IN WINDOW "Assist")'),
                     ("reference", "Identifier", "k", 40,
                      '$id = CODE ID "Drive" IN WINDOW "Assist"\nSHOW $id'),
                     ("monitor", "Partner score", "m", 46, 'SHOW CODE "Score" IN WINDOW "Assist"'),
@@ -986,6 +996,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "Play" and identifier == "section":
+                item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (0, .8, .4, 1)]})
             if variant == "Play" and identifier == "contextual":
                 item["m_frame.cg"] = rect(185, 302, 220, 45)
             if not identifier:

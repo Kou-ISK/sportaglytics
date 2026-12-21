@@ -236,3 +236,91 @@ it('keeps unclassified pictures out of the record even as the unselected operand
   label.scriptSource = '$ref=#"art0"\nIF ($ref="Art 0", MOVE BUTTON FRONT)';
   expect(show(resolveRecordingLayout(doc), 'contextual')?.layer).toBe('front');
 });
+
+it('uses current relay output for composed writes across edit, reorder, restart, stop and invalidation', () => {
+  const source = open();
+  const original = JSON.stringify(source);
+  for (const ref of ['CODE "Result"', 'BUTTON "relay"', '@"relay"']) {
+    const doc = restore(source);
+    const label = button(doc, 'mark');
+    const row = button(doc, 'start');
+    const flow = button(doc, 'flow');
+    label.scriptSource = label.scriptSource!.replace('CODE "Result"', ref);
+    flow.scriptSource = flow.scriptSource!.replace('"Fast"', '"A + B"');
+    doc.buttons.reverse();
+    const read = (on: boolean) =>
+      resolveRecordingLayout(restore(doc), on ? [row.id] : []);
+    for (const on of [false, true, false, true]) {
+      const view = read(on);
+      expect(view.waiting.has(label.id)).toBe(!on);
+      expect(view.unavailable.has(label.id)).toBe(!on);
+      if (on) {
+        expect(show(view, 'mark')).toMatchObject({
+          output: 'A + B phase',
+          color: 'rgb(0, 204, 102)',
+        });
+        expect(button(view.layout!, 'mark').labelValue).toBe(
+          'Local A + B phase',
+        );
+      }
+    }
+    flow.scriptSource = flow.scriptSource!.replace('"A + B"', '"New"');
+    expect(button(read(true).layout!, 'mark').labelValue).toBe(
+      'Local New phase',
+    );
+    const relay = button(doc, 'relay');
+    relay.scriptSource = 'SHOW @"mark"';
+    expect(read(true).unavailable.has(label.id)).toBe(true);
+    expect(read(false).waiting.has(label.id)).toBe(false);
+  }
+  expect(JSON.stringify(source)).toBe(original);
+});
+
+it('rejects an invalid swatch, unreachable unknown output, conflicting temporary or stale read as a unit', () => {
+  for (const change of [
+    'palette',
+    'unknown',
+    'reassign',
+    'self',
+    'stale',
+    'nested',
+    'duplicate',
+    'write',
+    'cycle',
+  ]) {
+    const doc = open(),
+      tag = button(doc, 'mark');
+    const program = tag.scriptSource!;
+    const drive = button(doc, 'start');
+    if (change === 'palette')
+      button(doc, 'section').scriptSource = 'SHOW "untrusted"';
+    if (change === 'unknown')
+      tag.scriptSource = program.replace(
+        'SHOW $note)',
+        'SHOW $note, SHOW @"missing")',
+      );
+    if (change === 'reassign')
+      tag.scriptSource = program.replace(
+        'IF ($on=1, MOVE',
+        'IF ($on=0,$note="again")\nIF ($on=1, MOVE',
+      );
+    if (change === 'self')
+      tag.scriptSource = program.replace('CODE "Result"', '$note + "bad"');
+    if (change === 'stale')
+      tag.scriptSource = program.replace('$note = ""', '$note = "prior"');
+    if (change === 'nested')
+      tag.scriptSource = program.replace(
+        'SHOW $note)',
+        'IF ($on=1,SHOW $note,RENAME $note))',
+      );
+    if (change === 'duplicate') tag.scriptSource += '\nIF ($on=1,SHOW $note)';
+    if (change === 'write') tag.scriptSource += '\nIF ($on=1,PUSH BUTTON UP)';
+    if (change === 'cycle')
+      tag.scriptSource = program.replace('CODE "Result"', '@"mark"');
+    for (const active of [[], [drive.id]]) {
+      const model = resolveRecordingLayout(doc, active);
+      expect(model.statuses.get(tag.id)?.status, change).toBe('blocked');
+      expect(model.unavailable.has(tag.id), change).toBe(true);
+    }
+  }
+});

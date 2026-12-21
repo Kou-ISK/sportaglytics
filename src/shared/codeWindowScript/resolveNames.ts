@@ -10,6 +10,7 @@ import { parseInstanceCount } from './instanceCount';
 import {
   compileCodeWindowTextProgram,
   compileNativeCodeTitle,
+  opaquePaletteColor,
   evaluateCodeWindowTextProgram,
 } from './textProgram';
 import type { ScriptButtonName, ScriptResult, ScriptTextEffects } from './textProgram';
@@ -205,6 +206,11 @@ export const resolveCodeWindowNames = (
           textFor(button), button.textScope === 'native' ? {
             self: index.name.get(button.name) === button ? button.name : undefined,
             controls: named, index: index.name,
+            palette(id) {
+              const ref = index.id.get(id);
+              if (ref?.native && ref.textScope === 'native' && !ref.skipEvaluation &&
+                  ref.scriptSource === undefined) return opaquePaletteColor(ref.paletteFill);
+            },
           } : undefined)
       : undefined,
   );
@@ -224,7 +230,10 @@ export const resolveCodeWindowNames = (
       const writes = activations[i];
       if (writes) {
         if (!writes.ok) return [button.id, { status: 'blocked', issue: writes.issue }];
-        return [button.id, { status: 'resolved', effects: { activationRules: writes.value } }];
+        const presentation = button.nativeCode?.recording && writes.feedback;
+        return [button.id, { status: 'resolved', effects: {
+          activationRules: writes.value, ...(presentation ? { presentation } : {}),
+        } }];
       }
       const display = button.native && button.stateLabel && button.nativeLabelValueAnchor &&
         button.textScope === 'native' && !button.skipEvaluation && button.scriptSource
@@ -254,7 +263,7 @@ export const resolveCodeWindowNames = (
       return evaluate(button, i, button.native && button.stateLabel ? labelSnapshot : button.nativeCode ? codes : snapshot);
     }),
   );
-  bindStateOutputs(buttons, programs, counts, statuses, staticOutputs, context);
+  const liveOutput = bindStateOutputs(buttons, programs, counts, statuses, staticOutputs, context);
   // Bind combined display/label programs only after all authored references
   // have been sealed. Their results cannot feed any other program.
   for (const button of buttons) {
@@ -262,7 +271,7 @@ export const resolveCodeWindowNames = (
     const effects = readButtonEffects(button, index, textFor(button), (ref, by) => {
       const verified = states.get(ref);
       return verified?.recording ?? (by === 'id' ? verified?.idRecording : undefined);
-    });
+    }, context?.source ? undefined : liveOutput);
     if (effects) statuses.set(button.id, { status: 'resolved', effects });
   }
   return statuses;

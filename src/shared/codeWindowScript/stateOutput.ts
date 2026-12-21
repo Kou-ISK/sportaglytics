@@ -92,7 +92,7 @@ export function bindStateOutputs(
   statuses: Map<string, ResolvedButtonScript>,
   staticOutputs: ReadonlyMap<CodeWindowScriptInput, string>,
   context?: OutputContext,
-): void {
+): WindowRead {
   const index = stateIndex(buttons);
   const outputs = new Map<CodeWindowScriptInput, Output>();
   const relays = new Set<CodeWindowScriptInput>();
@@ -159,7 +159,33 @@ export function bindStateOutputs(
       NonNullable<ReturnType<typeof evaluatePath>>
     >();
     for (const [b, path] of pending) {
-      const result = evaluatePath(path, local, context?.source);
+      // Include a static operand alongside an active external reference.
+      // Never let a static-only chain grant linked input authority.
+      const remote =
+        context?.source &&
+        path.some(
+          (l) =>
+            l.condition ||
+            l.atoms.some((a) => a.type === 'reference' && a.window),
+        );
+      const result = evaluatePath(
+        path,
+        remote
+          ? (field, key) => {
+              const value = local(field, key);
+              if (value !== undefined) return value;
+              if (field !== 'output' && field !== 'named-output') return;
+              const provider = lookup(field === 'named-output', key);
+              return provider &&
+                provider !== b &&
+                nativeLabel(provider) &&
+                statuses.get(provider.id)?.status === 'resolved'
+                ? staticOutputs.get(provider)
+                : undefined;
+            }
+          : local,
+        context?.source,
+      );
       if (result) ready.set(b, result);
     }
     if (!ready.size) break;
@@ -173,7 +199,7 @@ export function bindStateOutputs(
       if (context?.source) context.linked.add(b.id);
     }
   }
-  if (!context || context.source) return;
+  if (!context || context.source) return local;
   context.snapshot = {
     name: context.name,
     count(field, key) {
@@ -184,11 +210,17 @@ export function bindStateOutputs(
         return context.counts?.get(b.id);
     },
     read(field, key) {
-      const b = lookup(field === 'state' || field === 'named-output' || field === 'identifier', key);
+      const b = lookup(
+        field === 'state' || field === 'named-output' || field === 'identifier',
+        key,
+      );
       if (!b) return;
       if (field === 'identifier')
-        return !b.scriptSource?.trim() && b.scriptIdentifier && literal(b.scriptIdentifier)
-          ? b.scriptIdentifier : undefined;
+        return !b.scriptSource?.trim() &&
+          b.scriptIdentifier &&
+          literal(b.scriptIdentifier)
+          ? b.scriptIdentifier
+          : undefined;
       if (field === 'state')
         return !b.scriptSource?.trim() &&
           b.nativeCode &&
@@ -206,4 +238,5 @@ export function bindStateOutputs(
         return staticOutputs.get(b);
     },
   };
+  return local;
 }

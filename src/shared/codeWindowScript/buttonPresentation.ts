@@ -1,5 +1,6 @@
 import type { TextReader } from './buttonText';
-import type { ScriptTextEffects } from './textProgram';
+import { opaquePaletteColor, type ScriptTextEffects } from './textProgram';
+import type { WindowRead } from './outputPath';
 import type { CodeWindowScriptInput as Input } from './resolveNames';
 import { binding, linesOf } from './instanceCount';
 import {
@@ -28,8 +29,11 @@ type Command =
       };
     }[keyof ButtonPresentation]
   | { key: 'rename' | 'renameGroup'; value: string }
-  | { key: 'exit'; value: true };
-type Value = string | number;
+  | { key: 'exit'; value: true }
+  | { key: 'rename' | 'renameGroup' | 'output'; value: null };
+// null = a known writer is idle. Missing, ambiguous and cyclic reads
+// are undefined and invalidate even an unselected branch.
+type Value = string | number | null;
 type Index = ReturnType<typeof stateIndex<Input>>;
 const valid = (s: string) =>
   !!s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
@@ -46,7 +50,7 @@ function fields(text: string) {
     if (quote) {
       if (quote === c) quote = '';
     } else if (c === '"' || c === "'") quote = c;
-    else if (c === '(' && ++depth > 1) return;
+    else if (c === '(' && ++depth > 5) return;
     else if (c === ')' && --depth < 0) return;
     else if (c === ',' && !depth) {
       if (result.length >= 2) return;
@@ -62,6 +66,7 @@ function fields(text: string) {
 function command(
   text: string,
   read: (s: string) => Value | undefined,
+  palette: (key: string) => string | undefined,
 ): Command | undefined {
   const move = /^MOVE[ \t]+BUTTON[ \t]+(FRONT|BACK)$/i.exec(text);
   if (move)
@@ -73,6 +78,8 @@ function command(
   const label = /^RENAME[ \t]+(GROUP[ \t]+)?(.+)$/i.exec(text);
   if (label) {
     const value = read(label[2]);
+    if (value === null)
+      return { key: label[1] ? 'renameGroup' : 'rename', value };
     if (typeof value !== 'string' || !valid(value) || value !== value.trim())
       return;
     return { key: label[1] ? 'renameGroup' : 'rename', value };
@@ -91,12 +98,18 @@ function command(
       return;
     }
     const value = read(show[1]);
+    if (value === null) return { key: 'output', value };
     if (value !== undefined) return { key: 'output', value: String(value) };
     return;
   }
   const opacity = /^BUTTON[ \t]+OPACITY[ \t]+(\d{1,3})$/i.exec(text);
   if (opacity && Number(opacity[1]) <= 100)
     return { key: 'opacity', value: Number(opacity[1]) / 100 };
+  const swatch = /^BUTTON\s+COLOR\s+#(["'])([A-Za-z0-9]+)\1$/i.exec(text);
+  if (swatch) {
+    const fill = palette(swatch[2]);
+    return fill ? { key: 'color', value: fill } : undefined;
+  }
   const color = /^(BUTTON|TEXT|OUTPUT)[ \t]+COLOR[ \t]*\(([\d, \t]+)\)$/i.exec(
     text,
   );
@@ -134,6 +147,7 @@ export function readButtonEffects(
     target: Input,
     by: StateReference['by'],
   ) => boolean | undefined,
+  liveOutput?: WindowRead,
 ): ScriptTextEffects | undefined {
   const scope = self.decorative ? 'native' : self.textScope;
   if (
@@ -155,8 +169,25 @@ export function readButtonEffects(
   const result: ButtonPresentation = {};
   const writes: Pick<ScriptTextEffects, 'rename' | 'renameGroup'> = {};
   const aliases = new Map<string, StateReference>();
+  const empty = new Set<string>();
   let readsSelf = false;
   let readsArtwork = false;
+  let liveRef: string | undefined;
+
+  function palette(key: string) {
+    const ref = index.id.get(key);
+    if (
+      !ref?.native ||
+      scope !== 'native' ||
+      ref === self ||
+      ref.skipEvaluation ||
+      ref.scriptSource !== undefined ||
+      ref.textScope !== 'native'
+    )
+      return;
+
+    return opaquePaletteColor(ref.paletteFill);
+  }
   const stable = (b?: Input | null) =>
     b &&
     b !== self &&
@@ -222,7 +253,9 @@ export function readButtonEffects(
     const literal = /^(?:"([^"]+)"|'([^']+)')$/.exec(s);
     if (literal) {
       const value = literal[1] ?? literal[2];
-      return valid(value) || (segment && /^ +$/.test(value)) ? value : undefined;
+      return valid(value) || (segment && /^ +$/.test(value))
+        ? value
+        : undefined;
     }
     const reference =
       /^(?:(BUTTON[ \t]+|@[ \t]*)|CODE[ \t]+(?:(ID)[ \t]+)?)(?:"([^"]+)"|'([^']+)')$/i.exec(
@@ -239,7 +272,23 @@ export function readButtonEffects(
         key,
         1,
       );
-      return result?.ok ? result.value : undefined;
+      if (result?.ok) return result.value;
+      if (
+        !liveOutput ||
+        reference[2] ||
+        !self.native ||
+        scope !== 'native' ||
+        !self.stateLabel ||
+        !self.nativeLabelValueAnchor ||
+        self.decorative
+      )
+        return;
+      const value = liveOutput(reference[1] ? 'output' : 'named-output', key);
+      if (value === undefined || (value !== null && !valid(value))) return;
+      const identifier = JSON.stringify([!!reference[1], key]);
+      if (liveRef && liveRef !== identifier) return;
+      liveRef = identifier;
+      return value;
     }
     const name =
       /^(?:#|BUTTON[ \t]+NAME[ \t]+(?:#[ \t]*)?)(?:"([^"]+)"|'([^']+)')$/i.exec(
@@ -259,7 +308,8 @@ export function readButtonEffects(
     let start = 0,
       quote = '',
       text = '',
-      count = 0;
+      count = 0,
+      idle = false;
     for (let i = 0; i <= s.length; i++) {
       const c = s[i];
       if (quote) {
@@ -268,13 +318,15 @@ export function readButtonEffects(
       else if (c === '+' || i === s.length) {
         if (++count > 32) return;
         const value = atom(s.slice(start, i).trim(), true);
-        if (typeof value !== 'string') return;
-        text += value;
+        if (value === null) idle = true;
+        else if (typeof value !== 'string') return;
+        else text += value;
         if (text.length > 4096) return;
         start = i + 1;
       }
     }
-    return !quote && valid(text) ? text : undefined;
+    if (quote) return;
+    return idle ? null : valid(text) ? text : undefined;
   }
   // AND/OR may group a flat list. Reject mixed operators rather than
   // invent precedence. Resolve every operand, including false branches.
@@ -309,75 +361,161 @@ export function readButtonEffects(
     if (!cmp) return;
     const left = read(cmp[1]);
     const right = /^[01]$/.test(cmp[3]) ? Number(cmp[3]) : read(cmp[3]);
-    if (
-      left === undefined ||
-      right === undefined ||
-      typeof left !== typeof right
-    )
-      return;
+    if (left == null || right == null || typeof left !== typeof right) return;
     if (cmp[2] === '=') return left === right;
     if (cmp[2] === '!=') return left !== right;
     if (typeof left === 'number' && typeof right === 'number')
       return cmp[2] === '<' ? left < right : left > right;
   }
 
-  let stopped = false,
-    hidden = false;
+  // Check both arms, not just the one currently painted. Nested branches
+  // may only write the same field. We never choose between competing writes.
+  type Branch = {
+    key: Command['key'];
+    action?: Command;
+    single?: { ref: Input; active: boolean };
+  };
+  let hidden = false;
+  function branch(
+    line: string,
+    depth = 0,
+    stateOnly = true,
+  ): Branch | undefined {
+    const test = /^IF[ \t]*\((.+)\)$/i.exec(line);
+    if (!test) {
+      const action = command(line, read, palette);
+      if (!action) return;
+      const { key } = action;
+      if (key === 'rename' || key === 'renameGroup') {
+        if (
+          !depth ||
+          !stateOnly ||
+          !self.stateLabel ||
+          self.decorative ||
+          (self.native && !self.nativeLabelValueAnchor)
+        )
+          return;
+      }
+      if (key === 'exit' && depth !== 1) return;
+      if (key === 'opacity' && !action.value) hidden = true;
+      return { key, action };
+    }
+    if (depth >= 4) return;
+    const args = fields(test[1]);
+    if (!args) return;
+    const guarded = guard(args[0]);
+    const enabled = guarded ?? comparison(args[0]);
+    if (enabled === undefined) return;
+    const statePath = stateOnly && guarded !== undefined;
+    const yes = branch(args[1], depth + 1, statePath);
+    const no = args[2] ? branch(args[2], depth + 1, statePath) : undefined;
+    if (!yes || (args[2] && (no?.key !== yes.key || yes.key === 'exit')))
+      return;
+    const result: Branch = {
+      key: yes.key,
+      action: enabled ? yes.action : no?.action,
+    };
+    const term =
+      !no && guarded !== undefined && readStateTerm(args[0] + ',', aliases);
+    if (term && term.operator === ',' && !term.rest) {
+      const ref = index[term.term.by].get(term.term.key);
+      if (ref) result.single = { ref, active: term.term.recording };
+    }
+    return result;
+  }
+
+  const single = new Map<Command['key'], NonNullable<Branch['single']>>();
+  let pairedOutput = false;
+  let stopped = false;
+  let pending = false;
   for (const line of lines) {
     const entry = binding(line);
     if (entry) {
       const canonical = entry.name.toUpperCase();
-      if (canonical === '$BUTTON_ID' || targets.size || declared.has(canonical))
-        return;
+      if (targets.size || declared.has(canonical)) return;
       const alias = readStateDeclaration(line);
-      const value = alias
-        ? state(alias.reference.by, alias.reference.key)
-        : read(entry.value);
+      const initialized = /^(?:""|'')$/.test(entry.value);
+      if (initialized) empty.add(entry.name);
+      const value = initialized
+        ? null
+        : alias
+          ? state(alias.reference.by, alias.reference.key)
+          : read(entry.value);
       if (value === undefined) return;
       if (alias) aliases.set(alias.variable, alias.reference);
       declared.add(canonical);
       vars.set(entry.name, value);
       continue;
     }
-    const test = /^IF[ \t]*\((.+)\)$/i.exec(line);
-    const args = test ? fields(test[1]) : undefined;
-    if (test && !args) return;
-    const guarded = args ? guard(args[0]) : undefined;
-    const enabled = args ? (guarded ?? comparison(args[0])) : true;
-    if (enabled === undefined) return;
-    const yes = command(args ? args[1] : line, read);
-    const no = args?.[2] ? command(args[2], read) : undefined;
-    if (!yes || (args?.[2] && no?.key !== yes.key) || targets.has(yes.key))
-      return;
-    if (yes.key === 'rename' || yes.key === 'renameGroup') {
+    // A blank temporary may be filled once before any reads. Independent
+    // of branch order: repeated assignments and reads before binding fail.
+    const temporary = /^IF[ \t]*\((.+)\)$/i.exec(line);
+    const args = temporary && fields(temporary[1]);
+    const assignment = args && binding(args[1]);
+    if (args && assignment) {
+      const condition = guard(args[0]);
+      const { name } = assignment;
       if (
-        guarded === undefined ||
-        !self.stateLabel ||
-        self.decorative ||
-        (self.native && !self.nativeLabelValueAnchor)
+        condition === undefined ||
+        targets.size ||
+        !empty.has(name) ||
+        used.has(name)
       )
         return;
+      const alternative = args[2] && binding(args[2]);
+      if (args[2] && (!alternative || alternative.name !== name)) return;
+      const yes = read(assignment.value);
+      const no = alternative ? read(alternative.value) : null;
+      if (
+        used.has(name) ||
+        yes === undefined ||
+        no === undefined ||
+        typeof yes === 'number' ||
+        typeof no === 'number'
+      )
+        return;
+      empty.delete(name);
+      vars.set(name, condition ? yes : no);
+      continue;
     }
-    if (yes.key === 'exit' && (!args || no || line === lines[lines.length - 1]))
-      return;
-    if (yes.key === 'opacity' && (!yes.value || no?.value === 0)) hidden = true;
-    targets.add(yes.key);
-    const action = enabled ? yes : no;
+    const parsed = branch(line);
+    if (!parsed) return;
+    const { key, action } = parsed;
+    if (targets.has(key)) {
+      const prior = single.get(key);
+      // Two independent SHOWs (or colors) are defined only if they
+      // provably partition the same state. No last-line-wins assumption.
+      if (
+        (key !== 'output' && key !== 'outputColor') ||
+        !prior ||
+        !parsed.single ||
+        prior.ref !== parsed.single.ref ||
+        prior.active === parsed.single.active
+      )
+        return;
+      single.delete(key);
+      pairedOutput = true;
+    } else if (parsed.single) single.set(key, parsed.single);
+    if (key === 'exit' && line === lines[lines.length - 1]) return;
+    targets.add(key);
     // Validate unreachable rows too. EXIT cannot conceal an unsupported
     // command or authorize a partial program.
     if (!action || stopped) continue;
-    if (action.key === 'exit') stopped = true;
+    if (action.value === null) pending = true;
+    else if (action.key === 'exit') stopped = true;
     else if (action.key === 'rename' || action.key === 'renameGroup')
       writes[action.key] = action.value;
     else Object.assign(result, { [action.key]: action.value });
   }
   if (
+    empty.size ||
     used.size !== vars.size ||
     (hidden && !self.decorative) ||
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
     (!readIdentifier &&
+      !pairedOutput &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&
       !targets.has('exit'))
@@ -385,11 +523,16 @@ export function readButtonEffects(
     return;
   const writesValue = targets.has('rename');
   const writesGroup = targets.has('renameGroup');
-  if (!writesValue && !writesGroup) return { presentation: result };
+  if (!writesValue && !writesGroup)
+    return liveRef || pending ? undefined : { presentation: result };
   // An absent branch must not silently record an old caption/group.
   // Keep EXIT and self-referential titles out of recording programs.
   if (readsSelf || readsArtwork || targets.has('exit')) return;
-  if ((writesValue && !writes.rename) || (writesGroup && !writes.renameGroup))
+  if (
+    pending ||
+    (writesValue && !writes.rename) ||
+    (writesGroup && !writes.renameGroup)
+  )
     return {
       stateDependent: true,
       inactiveState: { writesValue, writesGroup },

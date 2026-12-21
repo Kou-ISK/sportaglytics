@@ -76,7 +76,13 @@ export function projectSwitchLabels(
   const buttons = reader.buttons.map((b) => {
     const path = b.scriptSource && parseOutputPath(b.scriptSource);
     const effect = path && evaluatePath(path, () => undefined, source)?.effects;
-    if (!blocked.has(b.id) && effect && effect.show !== undefined) {
+    if (
+      !blocked.has(b.id) &&
+      effect &&
+      effect.show !== undefined &&
+      !effect.rename &&
+      !effect.renameGroup
+    ) {
       blocked.add(b.id);
       statuses.set(b.id, { status: 'resolved', effects: effect });
       output.set(b.id, effect.show);
@@ -100,8 +106,10 @@ export function projectSwitchLabels(
       return b;
     }
     statuses.set(b.id, { status: 'resolved', effects: effect });
+    if (effect.show !== undefined) output.set(b.id, effect.show);
     return {
       ...b,
+      ...(effect.show !== undefined ? { showScriptOutput: true } : {}),
       labelValue: effect.rename ?? b.labelValue,
       name: effect.renameGroup ?? b.name,
     };

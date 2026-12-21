@@ -816,7 +816,9 @@ it('binds a whole conditional label set on a manual Code and exposes only its ST
       const state = resolveScriptedLayout(document, true, active);
       expect(state.unavailable.has(target.id)).toBe(false);
       expect(state.statuses.get(target.id)).toEqual({
-        status: 'resolved', effects: { activationRules: [
+        status: 'resolved', effects: {
+          ...(active.length ? {presentation: {color: 'rgb(0, 204, 102)', output: 'North'}} : {}),
+          activationRules: [
           { label: { group: 'Zone', name: 'North', trackingId: 'Z9' } },
           { label: { group: 'Phase', name: 'Open', trackingId: 'A1' },
             requires: [{ identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id, recording: true }] },
