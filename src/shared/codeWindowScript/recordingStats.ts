@@ -152,3 +152,51 @@ export function recordingDurations(
   }
   return result;
 }
+
+// Hudl Japan Vol. 5: both row references must identify the recording
+// button itself. A name is a literal filter, never a script to evaluate.
+export function selfLabelRate(
+  button: CodeWindowScriptInput,
+  ids: ReadonlyMap<string, CodeWindowScriptInput | null>,
+  names?: CountNames,
+): InstanceCount | undefined {
+  const id = button.scriptIdentifier;
+  if (!id || ids.get(id) !== button || !button.scriptSource) return;
+  const lines = linesOf(button.scriptSource);
+  if (lines.length !== 3) return;
+  const total = binding(lines[0]);
+  const hits = binding(lines[1]);
+  if (!total || !hits || total.name.toUpperCase() === hits.name.toUpperCase())
+    return;
+  const row = /^COUNT\s+INSTANCES\s+WHERE\s+ROW\s*=\s*#"([a-z0-9_]+)"$/i.exec(
+    total.value,
+  );
+  const term =
+    /^COUNT\s+LABEL\s+(#)?"([^"\\\x00-\x1f]+)"\s+WHERE\s+ROW\s*=\s*#"([a-z0-9_]+)"$/i.exec(
+      hits.value,
+    );
+  if (row?.[1] !== id || term?.[3] !== id) return;
+  const result =
+    /^SHOW\s+ROUND\s*\(\s*(\$\w+)\s*\/\s*(\$\w+)\s*\*\s*100\s*,\s*0\s*\)\s*\+\s*"%"$/i.exec(
+      lines[2],
+    );
+  if (!result || result[1] !== hits.name || result[2] !== total.name) return;
+  let name = term[2];
+  if (term[1]) {
+    const target = ids.get(name);
+    if (
+      !/^[a-z0-9_]+$/i.test(name) ||
+      !target?.nativeLabelValueAnchor ||
+      !names?.aliasIds?.has(name) ||
+      names.label.get(name) !== target.name
+    )
+      return;
+    name = target.name;
+  }
+  if (!valid(name)) return;
+  return {
+    kind: 'self',
+    tally: { kind: 'occurrences', name },
+    labelRate: true,
+  };
+}

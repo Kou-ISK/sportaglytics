@@ -206,8 +206,11 @@ export function bindStateOutputs(
       const b = lookup(field === 'named-output', key);
       if (!b || !b.nativeCode || !b.allowInstanceCount) return;
       const status = statuses.get(b.id);
-      if (status?.status === 'resolved' && status.effects.instanceCount)
-        return context.counts?.get(b.id);
+      if (status?.status !== 'resolved' || !status.effects.instanceCount ||
+          status.effects.instanceCount.labelRate) return;
+      const value = context.counts?.get(b.id);
+      if (value !== undefined && Number.isSafeInteger(value) && value >= 0)
+        return value;
     },
     read(field, key) {
       const b = lookup(

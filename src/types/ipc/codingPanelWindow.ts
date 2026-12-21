@@ -36,6 +36,8 @@ export type ButtonCount = {
   outputColor?: string;
   /** Display only. The evidence count is never a substitute for this output. */
   durationOutput?: string;
+  /** Denominator for a display-only label percentage. Count is occurrences. */
+  labelRateBase?: number;
 };
 
 export interface LinkedLabelDocument {
@@ -296,6 +298,10 @@ function isButtonCounts(value: unknown): value is ButtonCount[] {
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.labelRateBase !== undefined &&
+          (item.outputColor !== undefined || item.durationOutput !== undefined ||
+           typeof item.labelRateBase !== 'number' || !Number.isSafeInteger(item.labelRateBase) ||
+           item.labelRateBase < 0 || (item.labelRateBase === 0 && item.count !== 0))) ||
         (item.durationOutput !== undefined &&
           (item.outputColor !== undefined || !isString(item.durationOutput) ||
            !/^(?:\d{1,13}:[0-5]\d:[0-5]\d|(?:100|[1-9]?\d)%|分母なし|算出不可)$/.test(item.durationOutput))) ||

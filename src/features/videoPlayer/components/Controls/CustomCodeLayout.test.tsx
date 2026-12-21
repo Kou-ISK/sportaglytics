@@ -546,3 +546,47 @@ it('keeps a waiting STCW label behind its sibling while suppressing stale text a
     expect(entry.querySelector('output')?.textContent).toBe(on?'Value':undefined);
   }
 });
+
+it('renders label totals as a percentage without changing the clicked recording identity', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'sample', name: 'Rates', canvasWidth: 400, canvasHeight: 150,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0, fallbackRefs: [],
+      omittedWindowFields: [], omittedButtonFields: [], omittedScriptFields: [], omittedLinkFields: [], links: [],
+    },
+    buttons: [
+      button('row', {
+        type: 'native', name: 'Attempts', scriptIdentifier: 'try1',
+        nativeOrigin: { ref: 10, kind: 0, role: 'code' },
+        scriptSource: [
+          '$all = count instances where row = #"try1"',
+          '$hits = count label #"yes" where row = #"try1"',
+          'show round ($hits/$all*100,0) + "%"',
+        ].join('\n'),
+      }),
+      button('tag', {
+        type: 'native', name: 'Goal', scriptIdentifier: 'yes',
+        nativeOrigin: { ref: 11, kind: 1, role: 'label', secondaryName: 'Result' },
+      }),
+    ],
+  };
+  const view = (count: number, labelRateBase?: number) => (
+    <CustomCodeLayout layout={layout} teamContext={{team1Name:'', team2Name:''}}
+      activeButtonIds={[]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+      layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}
+      instanceCounts={[{buttonId:'row', count, labelRateBase}]} />
+  );
+  const { rerender } = render(view(2, 3));
+  const output = () => screen.getByLabelText('SHOW 出力');
+  expect(output().textContent).toBe('67%');
+  fireEvent.click(output());
+  expect(onButtonClick.mock.calls[0][0]).toMatchObject({ id:'row', name:'Attempts', type:'action' });
+  rerender(view(0, 10));
+  expect(output().textContent).toBe('0%');
+  rerender(view(0, 0));
+  expect(output().textContent).toBe('分母なし');
+  rerender(view(8));
+  expect(output().textContent).toBe('未接続');
+  expect(onButtonClick).toHaveBeenCalledTimes(1);
+});

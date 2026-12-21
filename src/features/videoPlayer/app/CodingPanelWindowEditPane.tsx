@@ -144,7 +144,9 @@ export const CodingPanelWindowEditPane = ({
         )}
         {instanceCount && (
           <Typography variant="body2">
-            {instanceCount.tally?.kind === 'occurrences'
+            {instanceCount.labelRate
+              ? 'ラベルの延べ数を確定場面数で割った割合'
+              : instanceCount.tally?.kind === 'occurrences'
               ? '確定した場面のラベル延べ数' : '確定した場面数'}を表示します（{instanceCount.kind === 'all'
               ? 'すべての行'
               : instanceCount.kind === 'self' ? 'このコードの行' : '行「' + instanceCount.row + '」'}）。

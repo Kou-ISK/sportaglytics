@@ -10,6 +10,7 @@ import {
   liveDurationOutputs,
   collectReportMetrics,
 } from '../domain/reportMetrics';
+import { labelPercent } from '../domain/measureLabels';
 import { writerSignals } from '../domain/linkedLabelWindow';
 import {
   createCodeWindowFilePayload,
@@ -83,9 +84,10 @@ it('opens archived Codes with stable keys, separates matching occurrences and ev
       ['Occurrences', 1, 2],
       ['All phase labels', 1, 2],
       ['Phase scenes', 1, undefined],
+      ['Flag', 0, 0],
     ]);
     expect(liveButtonCounts(totals).map((t) => t.count)).toEqual([
-      2, 3, 2, 2, 1,
+      2, 3, 2, 2, 1, 0,
     ]);
     const metrics = collectReportMetrics(runtime, timeline, true);
     expect(metrics.map((m) => m.display)).toEqual(['1:00:03', '25%', '75%']);
@@ -144,6 +146,7 @@ it.each(['omittedScriptFields', 'omittedLinkFields'] as const)(
     const model = resolveRecordingLayout(doc);
     for (const key of [
       'entryCount',
+      'flagRate',
       'tagCount',
       'elapsed',
       'events',
@@ -230,4 +233,154 @@ it('keeps the numerator evidence with each mirror and exposes only the raw self 
       [2, '90%'],
     ]);
   }
+});
+
+it('computes the label percentage on its own saved row and never relays a raw numerator', () => {
+  const source = open();
+  const before = structuredClone(source);
+  for (const doc of [source, restore(source)]) {
+    const rate = button(doc, 'flagRate');
+    const model = resolveRecordingLayout(doc);
+    expect(button(model.layout!, 'flagRate')).toMatchObject({
+      type: 'action',
+      nativeOrigin: { shortcut: { keys: 'w' } },
+    });
+    const output = (items: typeof timeline) => {
+      const result = collectInstanceCounts(model, items, context).find(
+        (r) => r.buttonId === rate.id,
+      )!;
+      const [value] = liveButtonCounts([result]);
+      expect(
+        writerSignals(doc, [], [], [value])?.count?.('output', 'flagRate'),
+      ).toBeUndefined();
+      return [
+        labelPercent(value.count, value.labelRateBase!),
+        result.count,
+        value.count,
+        value.labelRateBase,
+      ];
+    };
+    const stale = writerSignals(
+      doc,
+      [],
+      [],
+      [
+        { buttonId: rate.id, count: 42 },
+        { buttonId: button(doc, 'entryCount').id, count: 4 },
+      ],
+    );
+    expect(stale?.count?.('output', 'flagRate')).toBeUndefined();
+    expect(stale?.count?.('named-output', 'Flag')).toBeUndefined();
+    expect(stale?.count?.('output', 'entryCount')).toBe(4);
+    expect(output(timeline)).toEqual(['分母なし', 0, 0, 0]);
+    const missed = scene('Flag', 1, ['Place', 'Outside']);
+    const made = scene('Flag', 2, ['Place', 'Inside']);
+    const other = scene('Other', 3, ['Place', 'Inside']);
+    expect(output([missed, other])).toEqual(['0%', 0, 0, 1]);
+    expect(
+      output(
+        Array.from({ length: 200 }, (_, i) => ({
+          ...(i < 29 ? made : missed),
+          id: String(i),
+        })),
+      ),
+    ).toEqual(['15%', 29, 29, 200]);
+    expect(output([missed, made, other])).toEqual(['50%', 1, 1, 2]);
+    expect(output([missed, made, scene('Flag', 4)])).toEqual(['33%', 1, 1, 3]);
+    expect(
+      output([scene('Flag', 5, ['Place', 'Inside'], ['Result', 'Inside'])]),
+    ).toEqual(['200%', 1, 2, 1]);
+  }
+  expect(source).toEqual(before);
+});
+
+it('rebinds label percentage operands after saving renamed buttons, without parsing names', () => {
+  const doc = open();
+  button(doc, 'inside').name = 'A" OR "B';
+  button(doc, 'flagRate').name = 'New';
+  const model = resolveRecordingLayout(restore(doc));
+  const items = [
+    scene('New', 1, ['Place', 'A" OR "B']),
+    scene('New', 2, ['Place', 'A']),
+    scene('Flag', 3),
+  ];
+  expect(collectInstanceCounts(model, items, context).at(-1)).toMatchObject({
+    row: 'New',
+    count: 1,
+    occurrences: 1,
+    labelRateBase: 2,
+  });
+  const rate = button(doc, 'flagRate');
+  rate.scriptSource = rate.scriptSource!.replace('#"inside"', '"Finished"');
+  expect(
+    collectInstanceCounts(
+      resolveRecordingLayout(restore(doc)),
+      [scene('New', 4, ['Place', 'Finished'])],
+      context,
+    ).at(-1),
+  ).toMatchObject({ row: 'New', count: 1, occurrences: 1, labelRateBase: 1 });
+});
+
+it.each([
+  'row',
+  'label',
+  'wrong-role',
+  'duplicate',
+  'duplicate-owner',
+  'foreign',
+  'literal',
+  'reversed',
+  'slot',
+  'linked',
+  'unsupported',
+  'trailing',
+])('keeps an unresolved %s ratio inert as a whole', (scenario) => {
+  const doc = open();
+  const rate = button(doc, 'flagRate');
+  const operand = button(doc, 'inside');
+  if (scenario === 'row')
+    rate.scriptSource = rate.scriptSource!.replace(
+      '#"flagRate"',
+      '#"entryCount"',
+    );
+  if (scenario === 'label') operand.scriptIdentifier = 'obsolete';
+  if (scenario === 'wrong-role')
+    rate.scriptSource = rate.scriptSource!.replace(
+      '#"inside"',
+      '#"entryCount"',
+    );
+  if (scenario === 'duplicate')
+    button(doc, 'elapsed').scriptIdentifier = 'inside';
+  if (scenario === 'duplicate-owner')
+    button(doc, 'elapsed').scriptIdentifier = 'flagRate';
+  if (scenario === 'foreign')
+    rate.scriptSource = rate.scriptSource!.replaceAll(
+      '#"flagRate"',
+      '#"phase2"',
+    );
+  if (scenario === 'literal')
+    rate.scriptSource = rate.scriptSource!.replace('#"inside"', '""');
+  if (scenario === 'reversed')
+    rate.scriptSource = rate.scriptSource!.replace('$m/$n', '$n/$m');
+  if (scenario === 'slot')
+    rate.scriptSource = rate.scriptSource!.replaceAll('$n', '$this_button');
+  if (scenario === 'linked')
+    doc.nativeDraft!.links = [
+      {
+        ref: 9999,
+        from: operand.nativeOrigin!.ref,
+        to: button(doc, 'elapsed').nativeOrigin!.ref,
+        kind: 1,
+        unresolved: false,
+      },
+    ];
+  if (scenario === 'unsupported') operand.scriptSource = 'UNKNOWN';
+  if (scenario === 'trailing') rate.scriptSource += '\nUNKNOWN';
+  const model = resolveRecordingLayout(doc);
+  expect(model.unavailable.has(rate.id)).toBe(true);
+  expect(
+    collectInstanceCounts(model, timeline, context).some(
+      (r) => r.buttonId === rate.id,
+    ),
+  ).toBe(false);
 });

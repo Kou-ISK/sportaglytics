@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import { ReportMetricCard } from './ReportMetricCard';
@@ -153,4 +159,46 @@ it('inspects individual source scenes without navigating to a replacement or sen
   );
   expect(screen.queryByText('タイムラインで選択')).toBeNull();
   expect(sendTimelineWindowCommand).toHaveBeenCalledTimes(1);
+});
+
+it('separates the whole row from matching clips for a label percentage', () => {
+  vi.clearAllMocks();
+  const timeline = source.timeline.map((item, i) => ({
+    ...item,
+    labels: i === 2 ? [] : [{ name: 'Made' }, { name: 'Made' }],
+  }));
+  const result = {
+    buttonId: 'b',
+    name: 'Rate',
+    row: 'A',
+    count: 1,
+    occurrences: 2,
+    labelRateBase: 2,
+    tally: { kind: 'occurrences' as const, name: 'Made' },
+  };
+  render(
+    <InstanceCountReport result={result} source={{ ...source, timeline }} />,
+  );
+  expect(screen.getByText('100%')).toBeTruthy();
+  fireEvent.click(screen.getByText('分母 · この行の全2場面'));
+  const all = within(screen.getByRole('group', { name: '分母の根拠' }));
+  const hits = within(screen.getByRole('group', { name: '分子の根拠' }));
+  expect(hits.getByText('行「A」 · 1件')).toBeTruthy();
+  expect(all.getByText('行「A」 · 2件')).toBeTruthy();
+  fireEvent.click(all.getByText('場面を再生'));
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
+    type: 'report-evidence',
+    action: 'play',
+    ids: ['0', '2'],
+    documentId: 'match-1',
+    source: 'First',
+  });
+  fireEvent.click(hits.getByText('プレイリストに追加'));
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
+    type: 'report-evidence',
+    action: 'playlist',
+    ids: ['0'],
+    documentId: 'match-1',
+    source: 'First',
+  });
 });

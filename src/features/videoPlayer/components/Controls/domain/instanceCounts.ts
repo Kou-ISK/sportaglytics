@@ -24,6 +24,7 @@ export type CountResult = Filter & {
   reportOnly?: boolean;
   tally?: LabelMeasure;
   occurrences?: number;
+  labelRateBase?: number;
   issue?: string;
   outputColor?: string;
   comparison?: { name: string; count: number };
@@ -170,6 +171,7 @@ export function collectInstanceCounts(
       ...filter,
       ...stats,
       ...(query.tally && { tally: query.tally }),
+      ...(query.labelRate && { labelRateBase: items.length }),
       ...(rule &&
         comparison && {
           comparison,
@@ -188,13 +190,14 @@ export function liveButtonCounts(
   results: readonly CountResult[],
 ): ButtonCount[] {
   return results.flatMap(
-    ({ buttonId, count, occurrences, outputColor, issue, reportOnly }) =>
+    ({ buttonId, count, occurrences, labelRateBase, outputColor, issue, reportOnly }) =>
       issue || reportOnly
         ? []
         : [
             {
               buttonId,
               count: occurrences ?? count,
+              ...(labelRateBase !== undefined && { labelRateBase }),
               ...(outputColor && { outputColor }),
             },
           ],
