@@ -145,7 +145,7 @@ it('does not reuse a previous result or arm the key after an invalid edit or lin
     denied();
   }
 });
-it('cannot start a code, treat a local label as an imported one or evaluate a second hop', () => {
+it('relays a complete dynamic SHOW without starting Codes or using local labels', () => {
   const doc = open();
   const consumer = lookup(doc, 'confirm7');
   const output = lookup(doc, 'flow7');
@@ -165,6 +165,10 @@ it('cannot start a code, treat a local label as an imported one or evaluate a se
   const another = lookup(doc, 'check4');
   another.scriptSource = 'SHOW @"flow7"';
   consumer.scriptSource = 'RENAME @"check4"';
+  expect(snapshot(doc, 'marker7').label.labelValue).toBe('Solo');
+  expect(snapshot(doc, 'pilot', 'marker7').label.labelValue).toBe('Pair');
+  expect(snapshot(doc).waiting).toBe(true);
+  another.scriptSource = 'SHOW @"confirm7"';
   denied();
   expect(snapshot(doc, 'marker7').blocked).toBe(true);
 });

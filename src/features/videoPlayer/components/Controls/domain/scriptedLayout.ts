@@ -78,6 +78,7 @@ export const resolveScriptedLayout = (
   enableNativeRecording = false,
   activeButtonIds: readonly string[] = [],
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
+  context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -225,6 +226,7 @@ export const resolveScriptedLayout = (
           : undefined,
     })),
     names,
+    context,
   );
   const unavailable = new Set<string>();
   const waiting = new Set<string>();

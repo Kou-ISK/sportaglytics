@@ -77,7 +77,7 @@ const failure = (
   issue: identifier === undefined ? { line, code } : { line, code, identifier },
 });
 
-const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
+export const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   const tokens: Token[] = [];
   // Unknown words remain tokens so trailing unsupported syntax cannot be ignored.
   const lexer =

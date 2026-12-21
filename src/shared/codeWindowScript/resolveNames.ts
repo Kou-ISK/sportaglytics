@@ -51,6 +51,7 @@ export type ResolvedButtonScript =
 export const resolveCodeWindowNames = (
   buttons: readonly CodeWindowScriptInput[],
   names?: CountNames,
+  context?: import('./outputPath').OutputContext,
 ): ReadonlyMap<string, ResolvedButtonScript> => {
   const highlights = bindActiveCodeColors(buttons);
   const counts = new Map<string, number>();
@@ -121,7 +122,7 @@ export const resolveCodeWindowNames = (
     },
   );
   const index = stateIndex(buttons);
-  const textFor = bindButtonText(buttons, programs, index);
+  const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index);
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
   // ID, and a label can observe both. No recursion or computed name lookup.
@@ -246,6 +247,6 @@ export const resolveCodeWindowNames = (
       return evaluate(button, i, button.native && button.stateLabel ? labelSnapshot : button.nativeCode ? codes : snapshot);
     }),
   );
-  bindStateOutputs(buttons, programs, counts, statuses);
+  bindStateOutputs(buttons, programs, counts, statuses, staticOutputs, context);
   return statuses;
 };

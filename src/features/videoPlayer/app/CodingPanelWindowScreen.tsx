@@ -1,3 +1,4 @@
+import { LinkedLabelWindow } from './LinkedLabelWindow';
 import { LiveNoteAction } from './LiveNoteAction';
 import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
 import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
@@ -51,6 +52,17 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   const [payload, setPayload] = useState<CodingPanelWindowSyncPayload | null>(
     null,
   );
+  useEffect(() => {
+    const unsubscribe = subscribeCodingPanelWindowSync(setPayload);
+    sendCodingPanelWindowCommand({ type: 'request-sync' });
+    return unsubscribe;
+  }, []);
+
+  if (payload?.linkedView) return <LinkedLabelWindow payload={payload} />;
+  return <WriterScreen payload={payload} />;
+};
+
+function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null}): React.ReactElement {
   const [windowMode, setWindowMode] = useState<CodingPanelWindowMode>('code');
   useFrontTimelineFindShortcut(
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
@@ -60,12 +72,6 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const syncedPayloadModeRef = useRef<'code' | 'label' | null>(null);
   const syncedDocumentRef = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    const unsubscribe = subscribeCodingPanelWindowSync(setPayload);
-    sendCodingPanelWindowCommand({ type: 'request-sync' });
-    return unsubscribe;
-  }, []);
 
   useEffect(() => {
     if (!payload) return;
@@ -277,6 +283,15 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
           <>
+            {payload.customLayout?.nativeDraft && payload.codeWindowFilePath && payload.codeWindowDocumentId && (
+              <Button size="small" sx={{whiteSpace:'nowrap', flexShrink:0}}
+                disabled={!payload.documentEditable}
+                onClick={() => {
+                  if (!payload.codeWindowDocumentId) return;
+                  keyboardSurface.current?.focus({preventScroll:true});
+                  sendCodingPanelWindowCommand({type:'open-linked-labels', documentId:payload.codeWindowDocumentId});
+                }}>連動ラベルを開く</Button>
+            )}
             <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
             {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
           </>
@@ -376,4 +391,4 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
       )}
     </Box>
   );
-};
+}

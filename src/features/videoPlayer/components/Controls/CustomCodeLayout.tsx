@@ -24,6 +24,7 @@ import { CodeWindowButtonSurface } from '../../../../components/ui/composites/Co
 
 type CustomCodeLayoutProps = {
   layout: CodeWindowLayout;
+  linkedProjection?: ReturnType<typeof resolveRecordingLayout>;
   labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
@@ -60,6 +61,7 @@ const isMacLabelRemovalClick = (event: React.MouseEvent): boolean =>
 
 export const CustomCodeLayout = ({
   layout,
+  linkedProjection,
   labelMode,
   teamContext,
   activeButtonIds,
@@ -76,8 +78,8 @@ export const CustomCodeLayout = ({
     [instanceCounts],
   );
   const scripted = useMemo(
-    () => resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
-    [layout, activeButtonIds, activeCodeGuards],
+    () => linkedProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
+    [layout, activeButtonIds, activeCodeGuards, linkedProjection],
   );
   return (
     <Box
@@ -143,7 +145,7 @@ export const CustomCodeLayout = ({
             scriptFill={rate?.fill ?? visual?.color}
             scriptOutput={rate ? rate.display :
               !native &&
-              !blocked &&
+              (!blocked || linkedProjection) &&
               (button.showScriptOutput || (counting && original.type === 'native')) &&
               preview !== undefined
                 ? preview.trim()

@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output", "Play", "Review"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -787,6 +787,30 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {8: "Review"}
             leads = {1: .25, 3: .5}
+        if variant == "Play":
+            # This document is opened first. Its second label relays the
+            # active title through a variable and one immutable SHOW.
+            controls = (
+                ("start", "Drive", "u", 32, None),
+                ("relay", "Result", "x", 7, '$v=BUTTON "flow"\nSHOW $v + " phase"'),
+                ("flow", "", "v", 9, '$title=""\nIF (BUTTON #"start" STATE=1, $title="Fast")\nRENAME $title\nSHOW $title'),
+                ("mark", "Old", "g", 5, 'RENAME "Local " + CODE "Result"'),
+                ("text", "Total", "o", 31, 'SHOW "Entry"'),
+            )
+            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value"}
+            leads = {}
+        if variant == "Review":
+            controls = (
+                ("other", "Old", "u", 32, 'RENAME "Review " + @"read"'),
+                ("read", "Read", "l", 37, '$var = BUTTON "relay" IN WINDOW "Play"\nshow $var'),
+                ("guard", "Waiting", "d", 2, 'IF (BUTTON "Drive" STATE IN WINDOW "Play" = 1, RENAME "Checked")'),
+                ("bad", "Never", "q", 12, 'RENAME BUTTON "relay" IN WINDOW "Elsewhere"'),
+                ("caption", "Heading", "o", 31, 'SHOW BUTTON NAME "start" IN WINDOW "Play"'),
+                ("meter", "Meter", "x", 7, 'SHOW BUTTON "Drive" STATE IN WINDOW "Play"'),
+                ("static", "Text", "g", 5, '$stat = code "Total" IN WINDOW "Play"\nshow $stat'),
+            )
+            groups = {0: "Remote", 1: "Text", 2: "State", 3: "Other", 4: "Title", 5: "Monitor", 6: "Detail"}
+            leads = {}
         if variant == "document-output":
             # Authored names, script IDs, visible text and keys differ.
             # The reader precedes the provider in the archive.
@@ -919,6 +943,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+for window in ("Play", "Review"):
+    (FOLDER / (window + ".synthetic.b64")).write_text(fixture(window) + "\n")
 (FOLDER / "document-output.synthetic.b64").write_text(fixture("document-output") + "\n")
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
 (FOLDER / "push-switch.synthetic.b64").write_text(fixture("push-switch") + "\n")
