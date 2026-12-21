@@ -67,11 +67,25 @@
 | `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 部分 | 現在のタイムラインの確定場面を行、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
 | `END TIME`、`INSTANCE[X]`、`LENGTH`、`LIMIT`、`START TIME` | 部分 | 開始・終了秒、長さ、位置と範囲は検証した組合せだけ。 |
 | `CHART`、`ROUND`、`TIMER`、`TIMER 2` | 部分 | Report の限定したデータ系列・丸め・時間書式。型番号だけで Chart と判定しない。 |
-| `$BUTTON_ID`、`"group"."label"`、`LABEL`、`LABEL IN`、`LABEL IN GROUP`、`LABELS`、`LABELS IN`、`Row_Name` | 保留 | 名前空間、ラベル取得、属性の返値。似た綴りの既存コマンドで代替しない。 |
+| `"group"."label"`、`LABEL IN GROUP` | 部分 | 同じラベル上の属性一致、または単一の数値に対する範囲指定で場面を数える。 |
+| `LABEL`、`LABEL IN`、`LABELS`、`LABELS IN` | 部分 | 確定場面内のラベル延べ数。対象行と先頭からの範囲、単一の変数への代入に限定。 |
+| `OUTPUT COLOR` | 部分 | 同じ行の二つのラベル別場面数を比較し、表示値だけを着色。 |
+| `$BUTTON_ID`、`Row_Name` | 保留 | 名前空間、属性の返値。似た綴りの既存コマンドで代替しない。 |
 | `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`LARGE`、`NUMBER`、`NUMBER COUNT`、`RANK`、`SMALL`、`STRING`、`SUM`、`TIME`、`UNIQUE`、`UNIQUE RANK`、`UNIQUE STRING` | 保留 | 変換、順位、集約、時刻。内部の加算や文字列生成はこの命令群の対応に含めない。 |
 | `END`、`FROM`、`IN`、`INDEX`、`INDEX OF`、`LOOKUP`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 保留 | 位置、範囲、重なりの定義と境界。複合命令の一部分と単体を区別。 |
-| `EXIT`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`NOT OPEN`、`OPEN`、`OUTPUT COLOR`、`SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`TEXT COLOR` | 保留 | 表示の前後関係、出力、実行制御、他文書への送信等。自動で外部に渡さない。 |
+| `EXIT`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`NOT OPEN`、`OPEN`、`SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`TEXT COLOR` | 保留 | 表示の前後関係、出力、実行制御、他文書への送信等。自動で外部に渡さない。 |
 | `CELL`、`CELL_STRING`、`$COLUMN`、`PUSH BUTTON`、`$ROW`、`Text Commands` | 対象確認 | 統計ウィンドウ等の文脈または項目見出し。コードウィンドウの必須命令数にそのまま加えない。 |
+
+### ラベル数を別窓で読み、訂正した場面を再生する
+
+| Hudl の構文上の根拠 | 受入入力と実際の確認箇所 | 境界 |
+| --- | --- | --- |
+| [LABELS](https://support.hudl.com/s/article/labels-sportscode?language=en_US&topic=Glossary)・[LABEL](https://support.hudl.com/s/article/label-sportscode?topic=Glossary) | 合成アーカイブを直接開き、クリックとキーで記録。確定ごとに主窓と連動窓の表示が6増加し、Report の根拠は1場面増加。録画済み・追いかけ・Capture と再開は `scripts/e2e-linked-labels.mjs`。 | 今のタイムラインの確定分だけ。場面の延べラベル数と映像件数は異なる。別窓への値の受け渡しと映像操作は Sportaglytics 側の組合せ。 |
+| [LABEL IN](https://support.hudl.com/s/article/label-in-sportscode?topic=Glossary)・[LABELS IN](https://support.hudl.com/s/article/labels-in-sportscode?topic=Glossary) | 行を絞り開始順で範囲を決めてからラベルを数える。3番目の場面にラベルを付け、延べ4→5、再起動後も7〜9秒を再生。同じ場面に別グループの同名ラベルがあっても3場面を重複せず再生。`scripts/e2e-report-return.mjs`。 | 先頭から正の件数、非負のオフセット。同時開始が切れ目にあれば算出不可。負の範囲や任意集合を含まない。 |
+| [グループとラベル](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US)・[数値条件](https://support.hudl.com/s/article/label-in-group-sportscode) | グループと値を同一ラベルで照合。空の第2引数は値を問わない。数値条件は同一グループの1〜2条件を AND で評価。`domain/instanceCounts.test.ts`。 | 数値は15桁以内の非負十進表記。該当グループなしは対象外、複数値または不正な値は集計全体を算出不可とし、別窓へゼロを送らない。 |
+| [OUTPUT COLOR 例2](https://support.hudl.com/s/article/output-color-sportscode?language=en_US&topic=Glossary) | 同じ行で2種類のラベルに該当する場面数を比較。大きい場合と同数以下で出力色を切替。Report では比較相手の根拠も個別に確認し、2場面の再生と Playlist 保存時の ID・区間も照合。`gateways/linkedLabels.test.ts`。 | 2変数、SHOW と単一の大小判定、RGB の整数百分率だけ。ボタンの元色と原本は変更しない。 |
+
+試験資料は自作の合成アーカイブと作業コピー。未同定の数値リンク5割当とそれに依存する4状態参照は、型・世代・方向を確定できる保存標本を待つ。純正生成標本の再生、本人の編集コピー、物理キーと実 IME は別の受入項目。
 
 ### 排他切替から映像に戻るまで
 
@@ -134,7 +148,7 @@
 | [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | Report の横棒で表示。純正 Chart の保存型、積み上げ、円、軸、配置、色の動的参照は未確認。生の型には操作やキーの権限を追加しない |
 | [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
 
-公式記事は式と操作の根拠。絞り込みには別の合成文書 `filter-labels.synthetic.b64`（SHA-256 `6319dd0f6c16332238e9730dff3a55f534dfd748b5171bf5ac4ad4b790505fa7`）を使う。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
+公式記事は式と操作の根拠。絞り込みには別の合成文書 `filter-labels.synthetic.b64`（SHA-256 `60b52bc2ee14c106c79167026503929297bd102e6127511df5867ae8c67c6170`）を使う。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
 
 `e2e-label-mode-removal.mjs` から集計、根拠映像、編集の試算・適用・別名保存、原本バイト、別プロセスでの再計算を確認する。別の合成 STCW は編集で Toggle に変更して保存し、再起動時のオフ、浮動窓とタイムラインのキー、クリック、ラベルを確認。`classifiedRecordingEdges.test.tsx` は再生位置、追いかけ、収録時計の合成入力で区間とラベルを照合。変換中イベントは合成であり、本人の物理キーと日本語変換・実際の確定後の Space は別途確認する。
 

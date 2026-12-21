@@ -198,3 +198,9 @@ it('allows explicit switches through editor and sync but never attaches an impor
   button.nativeOrigin = { kind: 0, ref: 2, role: 'code' };
   expect(isCodingPanelWindowCommand(command)).toBe(false);
 });
+
+it('restricts the tally output to a literal RGB color',()=>{
+  for(const outputColor of ['#00ff00',undefined,'url(x)','green','#ff000000',1,null]){
+    expect(isCodingPanelWindowSyncPayload({...syncPayload,instanceCounts:[{buttonId:'button-1',count:2,outputColor}]})).toBe(outputColor===undefined||outputColor==='#00ff00');
+  }
+});

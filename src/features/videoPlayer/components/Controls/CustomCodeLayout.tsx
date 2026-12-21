@@ -77,6 +77,10 @@ export const CustomCodeLayout = ({
     () => new Map(instanceCounts?.map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
+  const colors = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, outputColor }) => [buttonId, outputColor])),
+    [instanceCounts],
+  );
   const scripted = useMemo(
     () => linkedProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
     [layout, activeButtonIds, activeCodeGuards, linkedProjection],
@@ -130,7 +134,7 @@ export const CustomCodeLayout = ({
         const counting = script?.status === 'resolved' && script.effects.instanceCount;
         const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
         const preview = counting
-          ? counts.get(button.id)?.toString() ?? '未接続'
+          ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
           : scripted.output.get(button.id);
         const visual =
           script?.status === 'resolved' &&
@@ -142,6 +146,7 @@ export const CustomCodeLayout = ({
             key={button.id}
             button={original.type === 'native' ? original : button}
             scriptOpacity={visual?.opacity}
+            scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : undefined}
             scriptFill={rate?.fill ?? visual?.color}
             scriptOutput={rate ? rate.display :
               !native &&

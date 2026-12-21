@@ -5,7 +5,7 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
-import { collectInstanceCounts } from '../domain/instanceCounts';
+import { collectInstanceCounts, liveButtonCounts } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
@@ -188,7 +188,7 @@ export const useEnhancedCodePanelController = ({
   const instanceCounts = useMemo(() => {
     if (!timeline || !documentEditable) return;
     const results = collectInstanceCounts(scripted, timeline, teamContext);
-    if (results.length) return results.map(({ buttonId, count }) => ({ buttonId, count }));
+    if (results.length) return liveButtonCounts(results);
   }, [documentEditable, scripted, teamContext, timeline]);
 
   useEffect(() => {

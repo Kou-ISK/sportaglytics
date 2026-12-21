@@ -1,4 +1,8 @@
-import { collectInstanceCounts, matchesCount } from '../domain/instanceCounts';
+import {
+  collectInstanceCounts,
+  liveButtonCounts,
+  matchesCount,
+} from '../domain/instanceCounts';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
@@ -428,4 +432,54 @@ it('never interprets a missing or duplicate state as stopped, or sends an ambigu
   ]) {
     expect(isWindowValues({ name: 'Assist', entries })).toBe(false);
   }
+});
+
+it('restores separate label and scene totals, relays occurrences and changes only the output color', () => {
+  const writer = reopen(open('Play')),
+    reader = reopen(open('Joint'));
+  const before = JSON.stringify([writer, reader]);
+  const checked = {
+    actionName: 'Drive',
+    labels: [
+      { group: 'State', name: 'Checked' },
+      { group: 'Timeout', name: 'Both Fast phase' },
+    ],
+  };
+  const missed = {
+    actionName: 'Drive',
+    labels: [{ group: 'State', name: 'Absent' }],
+  };
+  for (const rows of [[], [checked], [checked, missed], [missed]]) {
+    const results = collectInstanceCounts(
+      resolveRecordingLayout(writer, []),
+      rows,
+      { team1Name: '', team2Name: '' },
+      true,
+    );
+    const find = (key: string) =>
+      results.find((r) => r.buttonId === button(writer, key).id);
+    const hits = Number(rows.includes(checked));
+    const other = Number(rows.includes(missed));
+    expect(find('confirmed')?.count).toBe(hits);
+    expect(find('difference')).toMatchObject({
+      count: hits,
+      comparison: { name: 'Absent', count: other },
+      outputColor: hits > other ? '#00ff00' : '#ff0000',
+    });
+    expect(find('tags')).toMatchObject({
+      count: rows.length,
+      occurrences: 2 * hits + other,
+    });
+    const view = projectLinkedLabels(
+      writer,
+      reader,
+      [],
+      [],
+      liveButtonCounts(results),
+    )!;
+    expect(view.output.get(button(reader, 'tagsRelay').id)).toBe(
+      String(2 * hits + other),
+    );
+  }
+  expect(JSON.stringify([writer, reader])).toBe(before);
 });

@@ -580,6 +580,29 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "m_scriptData": add({**code, "script_code": add("SHOW COUNT " + expression)}),
                     "m_frame.cg": rect(idx*195, 620, 175, 36),
                 }))
+            if filters:
+                for idx, (title, expression) in enumerate((
+                    ("Outcome labels", 'LABEL "Won" WHERE ROW = "Scrum"'),
+                    ("Exact review", '"Review state"."Reviewed"'),
+                    ("Third scrum", 'LABELS IN INSTANCES WHERE ROW = "Scrum" LIMIT 2, 1'),
+                )):
+                    buttons["NS.objects"].append(add({
+                        "m_codeButtonType": 0, "m_primaryName": add(title),
+                        "m_identifier": add("occurrence" + str(idx)), "m_showTitle": True,
+                        "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                        "m_scriptData": add({**code, "script_code": add("SHOW COUNT " + expression)}),
+                        "m_frame.cg": rect(idx*195, 708, 175, 36),
+                    }))
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 0, "m_primaryName": add("Against passes"),
+                    "m_identifier": add("comparison"), "m_showTitle": True,
+                    "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                    "m_scriptData": add({**code, "script_code": add(
+                        '$p = COUNT "Pass" WHERE ROW = "Scrum"\n$w = COUNT "Won" WHERE ROW = "Scrum"\n'
+                        'SHOW $w\nIF($w > $p, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'
+                    )}),
+                    "m_frame.cg": rect(0, 754, 175, 36),
+                }))
             # Read-only arithmetic. The arbitrary unsupported type has no
             # execution privileges, including when the archive stores a key.
             for idx, (title, script) in enumerate((
@@ -826,6 +849,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("selection", "Evidence", "w", 13,
                  '$a = #"player1"\n$b = #"player2"\n$row = #"start"\n'
                  '$clips = $a OR $b WHERE ROW = $row\nSHOW COUNT $clips\nSHOW $clips'),
+                ("tags", "Label total", "f", 3, '$all = LABELS IN INSTANCES WHERE ROW = "Drive"\nSHOW COUNT $all'),
+                ("confirmed", "Exact pair", "h", 4, 'SHOW COUNT "Timeout"."Both Fast phase"'),
+                ("difference", "Difference", "a", 0,
+                 '$miss = COUNT "Absent" WHERE ROW = "Drive"\n$made = COUNT "Checked" WHERE ROW = "Drive"\n'
+                 'SHOW $made\nIF($made > $miss, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
             )
             groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area"}
             leads = {}
@@ -862,8 +890,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                      '$id = CODE ID "Drive" IN WINDOW "Assist"\nSHOW $id'),
                     ("monitor", "Partner score", "m", 46, 'SHOW CODE "Score" IN WINDOW "Assist"'),
                     ("idle", "Running", "r", 15, 'SHOW BUTTON "Drive" STATE IN WINDOW "Assist"'),
+                    ("tagsRelay", "Label tally", "a", 0, 'SHOW BUTTON "tags" IN WINDOW "Play"'),
                 )
-                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live"})
+                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay"})
         if variant == "document-output":
             # Authored names, script IDs, visible text and keys differ.
             # The reader precedes the provider in the archive.

@@ -1,5 +1,7 @@
+import { measureLabels, type Scene } from './measureLabels';
+import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
-import type { TimelineData } from '../../../../../types/timeline/core';
+import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type {
   GroupCondition,
   LabelCondition,
@@ -8,8 +10,6 @@ import type {
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
 import { runtimeButtonName } from './runtimeButtonName';
 
-type Scene = Pick<TimelineData, 'actionName'> &
-  Partial<Pick<TimelineData, 'labels' | 'startTime' | 'endTime'>>;
 type Filter = {
   row?: string;
   exclude?: boolean;
@@ -22,6 +22,11 @@ export type CountResult = Filter & {
   name: string;
   count: number;
   reportOnly?: boolean;
+  tally?: LabelMeasure;
+  occurrences?: number;
+  issue?: string;
+  outputColor?: string;
+  comparison?: { name: string; count: number };
 };
 
 function timeMatches(
@@ -83,6 +88,10 @@ export function collectInstanceCounts(
 ): CountResult[] {
   const results: CountResult[] = [];
   const cache = new Map<string, number>();
+  const labelTotals = new Map<
+    string,
+    Pick<CountResult, 'count' | 'occurrences' | 'issue'>
+  >();
   let rows: Map<string, Scene[]> | undefined;
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
@@ -110,37 +119,84 @@ export function collectInstanceCounts(
       times: query.times,
       group: query.group,
     };
-    const key = JSON.stringify(filter);
-    let count = cache.get(key);
-    if (count === undefined) {
-      let items = timeline;
-      if (row !== undefined && !exclude) {
-        if (!rows) {
-          rows = new Map();
-          for (const item of timeline) {
-            const group = rows.get(item.actionName);
-            if (group) group.push(item);
-            else rows.set(item.actionName, [item]);
-          }
+    let items = timeline;
+    if (row !== undefined && !exclude) {
+      if (!rows) {
+        rows = new Map();
+        for (const item of timeline) {
+          const group = rows.get(item.actionName);
+          if (group) group.push(item);
+          else rows.set(item.actionName, [item]);
         }
-        items = rows.get(row) ?? [];
       }
-      count =
-        !query.labels && !query.times && !query.group && !exclude
+      items = rows.get(row) ?? [];
+    }
+    const countScenes = (criteria: Filter) => {
+      const key = JSON.stringify(criteria);
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
+      const total =
+        !criteria.labels &&
+        !criteria.times &&
+        !criteria.group &&
+        !criteria.exclude
           ? items.length
           : items.reduce(
-              (n, item) => n + Number(matchesCount(item, filter)),
+              (n, item) => n + Number(matchesCount(item, criteria)),
               0,
             );
-      cache.set(key, count);
-    }
+      cache.set(key, total);
+      return total;
+    };
+    const total = (): Pick<CountResult, 'count' | 'occurrences' | 'issue'> => {
+      if (!query.tally) return { count: countScenes(filter) };
+      const key = JSON.stringify([row, query.tally]);
+      const cached = labelTotals.get(key);
+      if (cached) return cached;
+      const { count, occurrences, issue } = measureLabels(items, query.tally);
+      const result = { count, occurrences, issue };
+      labelTotals.set(key, result);
+      return result;
+    };
+    const stats = total();
+    const rule = query.outputRule;
+    const comparison = rule && {
+      name: rule.other,
+      count: countScenes({ ...filter, labels: { left: rule.other } }),
+    };
     results.push({
       buttonId: button.id,
       name: name.trim() ? name : button.scriptIdentifier || '集計 ' + button.id,
       ...filter,
-      count,
+      ...stats,
+      ...(query.tally && { tally: query.tally }),
+      ...(rule &&
+        comparison && {
+          comparison,
+          outputColor:
+            stats.count > comparison.count ? rule.above : rule.otherwise,
+        }),
       reportOnly: !!selection,
     });
   }
   return results;
+}
+
+// Only committed numeric outputs flow to another document. Report keeps the
+// separate clip count and the reason for any ambiguity.
+export function liveButtonCounts(
+  results: readonly CountResult[],
+): ButtonCount[] {
+  return results.flatMap(
+    ({ buttonId, count, occurrences, outputColor, issue, reportOnly }) =>
+      issue || reportOnly
+        ? []
+        : [
+            {
+              buttonId,
+              count: occurrences ?? count,
+              ...(outputColor && { outputColor }),
+            },
+          ],
+  );
 }

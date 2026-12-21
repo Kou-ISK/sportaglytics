@@ -56,11 +56,14 @@ export const resolveCodeWindowNames = (
   const highlights = bindActiveCodeColors(buttons);
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
-  const queries = buttons.map(button =>
-    button.allowInstanceCount && !button.skipEvaluation && button.scriptSource
-      ? parseInstanceCount(button.scriptSource, names)
-      : undefined,
-  );
+  const queries = buttons.map(button => {
+    if (!button.allowInstanceCount || button.skipEvaluation || !button.scriptSource) return;
+    const query = parseInstanceCount(button.scriptSource, names);
+    // Imported label outputs require the same complete script and link
+    // metadata as other native text programs. Keep legacy counts unchanged.
+    if ((query?.tally || query?.outputRule) && button.native && button.textScope !== 'native') return;
+    return query;
+  });
   const switches = new Set(buttons.flatMap(b => b.localSwitch && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
   const programs = buttons.map(
     ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }, i) => {

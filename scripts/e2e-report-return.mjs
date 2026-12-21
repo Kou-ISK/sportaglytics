@@ -11,6 +11,12 @@ export async function checkReportRanges(page, corrected) {
     ['Reviewed duration', corrected ? '2 秒' : '0 秒'],
     ['Reviewed', corrected ? '1件' : '0件'], ['FromEnd', '2 秒'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
+  const hits = process.platform === 'darwin' ? 4 : 6;
+  await expect(card(page, 'Outcome labels')).toContainText('延べ' + hits + '件');
+  await expect(card(page, 'Outcome labels')).toContainText('行「Scrum」 · 3件');
+  await expect(card(page, 'Exact review')).toContainText('すべての行 · ' + (corrected ? 1 : 0) + '件');
+  await expect(card(page, 'Third scrum')).toContainText(corrected ? '延べ5件' : '延べ4件');
+  await expect(card(page, 'Third scrum')).toContainText('行「Scrum」 · 1件');
   const seen = card(page, 'Seen passes');
   const pending = card(page, 'Pending passes');
   await expect(seen).toContainText('行「Scrum」 · ' + (corrected ? 1 : 0) + '件');
@@ -51,6 +57,10 @@ export async function correctFromReport({desktop, timeline, controls, until, dis
 
 export async function replayCorrection(desktop,page) {
   await checkReportRanges(page,true);
+  await review(await desktop.firstWindow(),action(card(page,'Outcome labels'),'場面を再生'),3,[1,3]);
+  for (const name of ['Exact review', 'Third scrum'])
+    await review(await desktop.firstWindow(),action(card(page,name),'場面を再生'),1,[7,9]);
+  console.log('PASS label occurrences and unique evidence, corrected pair and bounded scene after restart');
   await review(await desktop.firstWindow(),action(card(page,'Reviewed'),'場面を再生'),1,[7,9]);
   await review(await desktop.firstWindow(),action(card(page,'NextPair'),'場面を再生'),2,[6,7]);
   await review(await desktop.firstWindow(), action(card(page,'Pending passes'),'場面を再生'), 1, [4,6]);
