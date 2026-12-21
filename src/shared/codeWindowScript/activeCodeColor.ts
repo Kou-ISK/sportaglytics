@@ -1,4 +1,4 @@
-import { isReservedVariable } from './reservedVariable';
+import { isReservedVariable } from './stateReferences';
 import { opaquePaletteColor } from './textProgram';
 import type { CodeWindowScriptInput } from './resolveNames';
 import type { ScriptResult } from './textProgram';

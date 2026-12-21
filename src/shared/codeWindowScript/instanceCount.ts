@@ -1,4 +1,4 @@
-import { isReservedVariable } from './reservedVariable';
+import { isReservedVariable } from './stateReferences';
 import {
   parseCountComparison,
   parseLabelMeasure,

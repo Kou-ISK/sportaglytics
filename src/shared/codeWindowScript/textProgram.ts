@@ -1,6 +1,5 @@
-import { isReservedVariable } from './reservedVariable';
 import type { TextReader, TextReference } from './buttonText';
-import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
+import { isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
 
 /** A pure, deliberately limited text-language core. It has no UI, scheduler,

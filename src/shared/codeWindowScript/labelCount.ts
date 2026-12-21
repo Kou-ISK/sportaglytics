@@ -1,4 +1,4 @@
-import { isReservedVariable } from './reservedVariable';
+import { isReservedVariable } from './stateReferences';
 import type { InstanceCount } from './instanceCount';
 
 type RangeTest = { comparison: '<' | '<=' | '>' | '>='; value: number };

@@ -1,4 +1,4 @@
-import { isReservedVariable } from './reservedVariable';
+import { isReservedVariable } from './stateReferences';
 import { windowGuard, type WindowCondition } from './windowCondition';
 import type { ScriptTextEffects } from './textProgram';
 import { tokenize } from './textProgram';

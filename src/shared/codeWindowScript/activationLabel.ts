@@ -1,6 +1,5 @@
-import { isReservedVariable } from './reservedVariable';
 import type { TextReader } from './buttonText';
-import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
+import { isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import type { ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 

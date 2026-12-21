@@ -1,4 +1,9 @@
-import { isReservedVariable } from './reservedVariable';
+// Parsers that receive tokenized variables omit the leading dollar sign.
+// Neither spelling can shadow an authored button's identity.
+export function isReservedVariable(name: string): boolean {
+  return /^\$?(?:this_button|button_id)$/i.test(name);
+}
+
 /** A name is never an ID fallback. Keep the namespace even after resolving a
  * read-only STATE variable. Aliases describe reads from this evaluation's
  * document snapshot; no numeric/string conversion or mutable script state. */
