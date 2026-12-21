@@ -243,3 +243,31 @@ it('labels the newly returned scene ID before a rerender and rejects a deleted o
   );
   expect(hook.result.current.timeline).toEqual([]);
 });
+
+it.each([false, true])('orders completion of a second Code in the same tick as history (redo=%s)', async redo => {
+  vi.mocked(readTimelineFile).mockResolvedValue(empty);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () => hook.result.current.setTimelineFilePath('/synthetic/timeline.json'));
+  act(() => {
+    hook.result.current.addTimelineData('Shared', 2, 4, 'second');
+    hook.result.current.addTimelineData('Shared', 1, 5, 'first');
+  });
+  const undo = () => {
+    const undone = hook.result.current.performUndo();
+    if (undone) hook.result.current.setPersistedTimeline(undone);
+  };
+  if (redo) act(undo);
+  act(() => {
+    if (redo) {
+      const restored=hook.result.current.performRedo();
+      if(restored) hook.result.current.setPersistedTimeline(restored);
+    } else undo();
+    hook.result.current.addTimelineData('Shared', 4, 7, 'next');
+  });
+  const expected=redo?['second','first','next']:['second','next'];
+  expect(hook.result.current.timeline.map(s=>s.memo)).toEqual(expected);
+  expect(hook.result.current.canRedo).toBe(false);
+  await act(async () => vi.advanceTimersByTimeAsync(301));
+  const saved=JSON.parse(vi.mocked(writeTimelineFile).mock.calls.at(-1)?.[1]??'{}');
+  expect(saved.instances.map((s:{memo:string})=>s.memo)).toEqual(expected);
+});

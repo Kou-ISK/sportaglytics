@@ -1,3 +1,4 @@
+import { useAdditionalWriter, type WriterSession } from './useAdditionalWriter';
 import { useLinkedLabels } from './useLinkedLabels';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
@@ -52,6 +53,9 @@ import {
   syncCodingPanelWindow,
 } from '../gateways/codingPanelWindowGateway';
 interface UseEnhancedCodePanelControllerResult {
+  additional: ReturnType<typeof useAdditionalWriter>;
+  receive: (command:CodingPanelWindowCommand) => void;
+  recording: () => boolean;
   triggerAction: (
     teamName: string,
     actionName: string,
@@ -80,7 +84,7 @@ export const useEnhancedCodePanelController = ({
   onActiveLayoutChange,
   onRecordingLayoutChange,
   labelNavigation, onLabelStep,
-}: EnhancedCodePanelProps): UseEnhancedCodePanelControllerResult => {
+}: EnhancedCodePanelProps, peer?: WriterSession): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
   const teamContext: TeamContext = useMemo(
@@ -122,15 +126,19 @@ export const useEnhancedCodePanelController = ({
   const setWarning = useCallback((message: string | null): void => {
     setStatusMessage(message);
   }, []);
-  const { sessionLayout, setSessionLayout, sessionFilePath, canvasGeneration, saveLayout } =
-    useRuntimeCodeWindowDocument(activeRecordingsRef, setWarning);
+  const runtime = useRuntimeCodeWindowDocument(activeRecordingsRef, setWarning, !peer);
+  const {setSessionLayout, canvasGeneration, saveLayout} = runtime;
+  const sessionLayout = peer?.file.layout ?? runtime.sessionLayout;
+  const sessionFilePath = peer?.file.filePath ?? runtime.sessionFilePath;
   const rawLayout = sessionLayout ?? settingsLayout;
 
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.
-  const canvasScope = rawLayout
+  const canvasScope = peer?.token ?? (rawLayout
     ? JSON.stringify([canvasGeneration, rawLayout.id])
-    : undefined;
+    : undefined);
+  const additional = useAdditionalWriter(documentRevision, documentEditable && !peer, canvasScope, sessionFilePath, setWarning, runtime.activeFile, runtime.additionalFile);
+  const {otherWriter} = additional;
   const recordingIds = useMemo(
     () =>
       Object.values(activeRecordings).flatMap(({ source }) =>
@@ -139,10 +147,10 @@ export const useEnhancedCodePanelController = ({
     [activeRecordings, canvasScope],
   );
   const { activeMode, setActiveMode, actionLinks } = useCodePanelSettings(
-    settings.codingPanel,
+    peer ? undefined : settings.codingPanel,
   );
   const [documentMode, setDocumentMode] = useState<{labelSession?: string; scope:string; mode:'code'|'label'|'edit'|'report'}>();
-  const keyboardMode = documentMode && documentMode.scope === canvasScope ? documentMode.mode :
+  const keyboardMode = peer ? 'code' : documentMode && documentMode.scope === canvasScope ? documentMode.mode :
     rawLayout?.report ? 'report' : rawLayout?.nativeDraft ? 'edit' : activeMode;
   const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
     useCaptureCodingClock(
@@ -150,11 +158,12 @@ export const useEnhancedCodePanelController = ({
       keyboardMode === 'code' && (rawLayout?.nativeDraft || rawLayout?.buttons.some(b => b.type === 'toggle'))
         ? canvasScope : undefined,
       documentRevision,
-      documentEditable ? codingTime : null,
+      codingTime,
+      !documentEditable,
     );
   const ready = current !== null;
   const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
-    rawLayout, canvasScope, documentRevision, keyboardMode === 'code' && documentEditable, sessionId, enabled,
+    rawLayout, canvasScope, documentRevision, keyboardMode === 'code', sessionId, enabled,
   );
   const activeCanvasButtonIds = useMemo(
     () => switches.length ? [...recordingIds, ...switches] : recordingIds,
@@ -204,7 +213,8 @@ export const useEnhancedCodePanelController = ({
     lastRecorded.current = null;
   }, [enabled]);
   useLayoutEffect(() => {
-    // Pending recordings and labels belong to the successfully loaded document.
+    // A failed close temporarily disables editing without replacing the
+    // timeline. Only a new document revision invalidates pending intervals.
     activeRecordingsRef.current = {};
     setActiveRecordings({});
     labelSelectionsRef.current = {};
@@ -213,7 +223,6 @@ export const useEnhancedCodePanelController = ({
     setActiveLabelButtons({});
     setPrimaryAction(null);
   }, [
-    documentEditable,
     documentRevision,
     activeRecordingsRef,
     setActiveRecordings,
@@ -241,7 +250,7 @@ export const useEnhancedCodePanelController = ({
   });
 
   useLayoutEffect(() => {
-    if (!enabled || matches) return;
+    if (!enabled || matches || !documentEditable) return;
     // At Stop (or loss of the source), finish only on the last trusted
     // recording sample. Never close an interval at the rewound playhead.
     if (last.current !== null && documentEditable) {
@@ -253,7 +262,7 @@ export const useEnhancedCodePanelController = ({
   }, [activeRecordingsRef, completeRecording, documentEditable, enabled, interrupted, last, matches, select, setWarning]);
 
   useAutomaticRecordingCompletion(
-    current,
+    documentEditable ? current : null,
     enabled ? undefined : codingDuration,
     activeRecordingsRef,
     completeRecording,
@@ -420,6 +429,8 @@ export const useEnhancedCodePanelController = ({
       canvasScope, documentRevision, sessionFilePath, setWarning);
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
+      writerView: peer?.view,
+      otherWriter,
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
@@ -445,10 +456,10 @@ export const useEnhancedCodePanelController = ({
       hotkeys: windowHotkeys,
       codeWindowFilePath: sessionFilePath ?? undefined,
       codeWindowDocumentId: canvasScope,
-      codeWindowResumeMode: documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
+      codeWindowResumeMode: peer ? 'code' : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
-      linkedLabels, keyboardMode, labelNavigation, labelSession,
+      peer, otherWriter, linkedLabels, keyboardMode, labelNavigation, labelSession,
       activeCodeBatch,
       instanceCounts,
       sessionId,
@@ -477,8 +488,8 @@ export const useEnhancedCodePanelController = ({
   );
 
   useEffect(() => {
-    syncCodingPanelWindow(codingPanelWindowPayload);
-  }, [codingPanelWindowPayload]);
+    if (!peer?.hidden) syncCodingPanelWindow(codingPanelWindowPayload);
+  }, [codingPanelWindowPayload, peer]);
 
   const handleCodingPanelWindowCommand = useCallback(
     (command: CodingPanelWindowCommand): void => {
@@ -658,7 +669,9 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  useCodingPanelCommands(handleCodingPanelWindowCommand);
+  useCodingPanelCommands(command => {
+    if (!additional.route(command)) handleCodingPanelWindowCommand(command);
+  }, !peer);
 
   const handleOpenDetachedWindow = useCallback((): void => {
     void openCodingPanelWindow().then((opened) => {
@@ -737,6 +750,9 @@ export const useEnhancedCodePanelController = ({
 
   return {
     triggerAction,
+    additional,
+    recording: () => Object.keys(activeRecordingsRef.current).length > 0,
+    receive: handleCodingPanelWindowCommand,
     viewProps: {
       instanceCounts,
       documentEditable,

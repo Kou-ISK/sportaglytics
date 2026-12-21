@@ -2,6 +2,8 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 # 開発ガイド
 
+[二つの記録窓](sportscode-acceptance.md#二つの記録窓から確定する) の境界は CodingPanelRuntime.test.tsx と useTimelineSessionController.test.tsx、実アプリはビルド後の `node scripts/e2e-label-mode-removal.mjs` で確認する。後者は合成の別試合を開き、追加窓の記録中に同じキーを別試合で操作し、コールド再開後も書き込み先と区間を照合する。
+
 Toggle と Report の変更では [排他と映像再生の受入表](sportscode-acceptance.md#排他切替から映像に戻るまで) を参照。合成文書の検査は reportFilters.test.ts、classifiedRecordingEdges.test.tsx と、ビルド後の `node scripts/e2e-label-mode-removal.mjs`。後者は別プロセスでのコード窓とラベル窓、Report の場面数、系列別の映像を確認する。
 
 書き出し中止の変更では、進捗ウィンドウから Main の sender/ジョブ認証、子の終了待ち、出力確定と cleanup までを確認します。`exportProgressCancel.test.ts`、`exportHandlersPublication.test.ts`、`exportShutdownCoordinator.test.ts` と `features/exportProgress` の画面テストはそれぞれの境界を検査します。実OS・実媒体の動作は別途確認してください。

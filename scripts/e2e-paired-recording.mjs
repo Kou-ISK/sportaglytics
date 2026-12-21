@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { openArchivedFields } from './e2e-native-recording-fields.mjs';
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+
+// Different saved documents can reuse every button ID, row and key. The
+// actual application owns focus, time sampling, history and disk persistence.
+export async function pairedRecording({
+  desktop,
+  root,
+  openFile,
+  disk,
+  timeline,
+  until,
+}) {
+  const paths = ['North', 'South'].map((name) => join(root, name + '.stcw'));
+  const originals = ['North', 'South'].map((name) =>
+    JSON.stringify({
+      version: 3,
+      layout: {
+        id: 'shared',
+        name,
+        canvasWidth: 400,
+        canvasHeight: 240,
+        buttons: [
+          { id: 'same', name: 'Shared play', type: 'action', hotkey: 'k' },
+          { id: 'next', name: 'Other play', type: 'action', hotkey: 'u' },
+          {
+            id: 'stamp',
+            name: 'Direction',
+            type: 'label',
+            labelValue: name,
+            hotkey: 'g',
+          },
+        ].map((b, i) => ({
+          ...b,
+          x: 20,
+          y: 10 + i * 60,
+          width: 160,
+          height: 42,
+        })),
+        buttonLinks: [
+          {
+            id: 'switch',
+            type: 'exclusive',
+            fromButtonId: 'same',
+            toButtonId: 'next',
+          },
+        ],
+      },
+    }),
+  );
+  for (const [i, path] of paths.entries()) await writeFile(path, originals[i]);
+  const first = await openFile(paths[0]);
+  await first.getByRole('button', { name: 'コード', exact: true }).click();
+  const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+  const seek = async (time, track = timeline, screen = video) => {
+    await track.evaluate(
+      (t) =>
+        window.electronAPI.timelineWindow.sendCommand({
+          type: 'seek',
+          time: t,
+        }),
+      time,
+    );
+    await until(
+      () =>
+        screen.evaluate(
+          (v, t) =>
+            v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
+          time,
+        ),
+      'paired seek ' + time,
+    );
+  };
+  const button = (page, id) =>
+    page.locator('[data-code-window-button="' + id + '"]');
+  const focus = (page) => focusShortcutWindow(desktop, page, until);
+  const active = async (page, id) =>
+    expect(button(page, id)).toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+  const inactive = async (page, id) =>
+    expect(button(page, id)).not.toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+  const show = async (name) => {
+    await focus(first);
+    const opening = desktop.waitForEvent('window', { timeout: 15000 });
+    await first.getByRole('button', { name }).click();
+    const page = await opening;
+    await expect(
+      page.getByText('追加の記録窓「South」', { exact: true }),
+    ).toBeVisible();
+    await expect(button(page, 'same')).toBeVisible();
+    return page;
+  };
+  await desktop.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, paths[1]);
+  let second = await show('記録窓を追加');
+  const previous = (await disk()).instances;
+  const read = async () => (await disk()).instances;
+  await seek(1);
+  await focus(first);
+  await first.keyboard.press('k');
+  await active(first, 'same');
+  await first.keyboard.press('g');
+  await seek(2);
+  await focus(second);
+  await second.keyboard.press('k');
+  await active(second, 'same');
+  await active(first, 'same');
+  await button(second, 'stamp').click();
+  await second.close();
+  second = await show('記録窓に戻る（記録中）');
+  await active(second, 'same');
+  // A completely separate timeline on a different package can use the
+  // same saved document, even with both writers here still active.
+  const other = join(root, 'Separate.stpkg');
+  await cp(join(root, 'Synthetic.stpkg'), other, { recursive: true });
+  const otherRows = async () =>
+    JSON.parse(await readFile(join(other, 'timeline.json'), 'utf8')).instances;
+  const priorWindows = new Set(desktop.windows());
+  await desktop.evaluate(
+    ({ app }, path) => app.emit('open-file', { preventDefault() {} }, path),
+    other,
+  );
+  const findNew = (track) =>
+    desktop
+      .windows()
+      .find(
+        (page) =>
+          !priorWindows.has(page) &&
+          page.url().includes('index.html') &&
+          page.url().endsWith('#/timeline') === track,
+      );
+  await until(
+    () => Boolean(findNew(true) && findNew(false)),
+    'other timeline and player',
+  );
+  const otherTrack = findNew(true),
+    otherMain = findNew(false);
+  await otherTrack.getByTestId('timeline-instance-unselected').waitFor();
+  await otherMain.waitForFunction(
+    () => document.querySelector('#video_0_html5_api')?.duration > 0,
+  );
+  const otherVideo = otherMain.locator('#video_0_html5_api');
+  await focus(otherMain);
+  const opening = desktop.waitForEvent('window', { timeout: 15000 });
+  await desktop.evaluate(({ dialog, Menu }, path) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [path],
+    });
+    Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click();
+  }, paths[0]);
+  const third = await opening;
+  await third.getByRole('button', { name: 'コード', exact: true }).click();
+  await expect(button(third, 'same')).toBeVisible();
+  await seek(3, otherTrack, otherVideo);
+  await focus(third);
+  await third.keyboard.press('k');
+  await active(third, 'same');
+  await seek(5, otherTrack, otherVideo);
+  await button(third, 'same').click();
+  await inactive(third, 'same');
+  await expect
+    .poll(async () => (await otherRows()).length)
+    .toBe(previous.length + 1);
+  const isolated = await otherRows();
+  assert.deepEqual(isolated.slice(0, -1), previous);
+  const own = isolated.at(-1);
+  assert.equal(own.actionName, 'Shared play');
+  assert.ok(
+    Math.abs(own.startTime - 3) < 0.05 && Math.abs(own.endTime - 5) < 0.05,
+  );
+  assert.deepEqual(await read(), previous);
+  await active(first, 'same');
+  await active(second, 'same');
+  await third.close();
+  const owner = await desktop.browserWindow(otherMain);
+  try {
+    await Promise.all([
+      otherTrack.waitForEvent('close'),
+      otherMain.waitForEvent('close'),
+      owner.evaluate((w) => w.close()),
+    ]);
+  } finally {
+    await owner.dispose();
+  }
+  await focus(second);
+  await seek(4);
+  await button(second, 'next').click();
+  await active(second, 'next');
+  await inactive(second, 'same');
+  await active(first, 'same');
+  await seek(6);
+  await focus(timeline);
+  await timeline.keyboard.press('k');
+  await inactive(first, 'same');
+  await active(second, 'next');
+  await seek(8);
+  await focus(second);
+  await second.keyboard.press('u');
+  await inactive(second, 'next');
+  await expect
+    .poll(async () => (await read()).length)
+    .toBe(previous.length + 3);
+  const all = await read();
+  assert.deepEqual(all.slice(0, previous.length), previous);
+  const added = all.slice(-3);
+  assert.equal(new Set(added.map((row) => row.id)).size, 3);
+  for (const [i, [name, start, end, label]] of [
+    ['Shared play', 2, 4, 'South'],
+    ['Shared play', 1, 6, 'North'],
+    ['Other play', 4, 8, undefined],
+  ].entries()) {
+    const row = added[i];
+    assert.equal(row.actionName, name);
+    assert.ok(
+      Math.abs(row.startTime - start) < 0.05 &&
+        Math.abs(row.endTime - end) < 0.05,
+    );
+    assert.deepEqual(
+      row.labels ?? [],
+      label ? [{ group: 'Direction', name: label }] : [],
+    );
+  }
+  for (const [type, expected] of [
+    ['undo', all.slice(0, -1)],
+    ['redo', all],
+  ]) {
+    await timeline.evaluate(
+      (type) => window.electronAPI.timelineWindow.sendCommand({ type }),
+      type,
+    );
+    await expect.poll(read).toEqual(expected);
+  }
+  await button(second, 'same').click();
+  await active(second, 'same');
+  await second
+    .getByRole('button', { name: '記録中のコードをすべて取り消す' })
+    .click();
+  await inactive(second, 'same');
+  await second.close();
+  await expect(
+    first.getByRole('button', { name: '記録窓を追加' }),
+  ).toBeVisible();
+  const native = await openArchivedFields({
+    desktop,
+    root,
+    name: 'script-fields',
+    openFile: async (file) => {
+      await focus(first);
+      await desktop.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+      }, file);
+      const opened = desktop.waitForEvent('window', { timeout: 15000 });
+      await first.getByRole('button', { name: '記録窓を追加' }).click();
+      const page = await opened;
+      await expect(page.getByText(/^追加の記録窓「/)).toBeVisible();
+      return page;
+    },
+  });
+  await seek(3);
+  await focus(native.page);
+  await native.page.keyboard.press('c');
+  await expect(native.button('c')).toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
+  await native.button('C').click();
+  await seek(6);
+  await native.button('c').click();
+  await expect.poll(async () => (await read()).length).toBe(all.length + 1);
+  const completed = await read();
+  assert.deepEqual(completed.slice(0, -1), all);
+  assert.equal(completed.at(-1).actionName, 'Away input Lineout');
+  assert.deepEqual(completed.at(-1).labels, [
+    { group: 'Set Piece', name: 'Away input Throw' },
+  ]);
+  await native.unchanged();
+  await native.page.close();
+  await first.close();
+  assert.deepEqual(await otherRows(), isolated);
+  console.log(
+    'PASS paired recording: simultaneous distinct package, synthetic native code/label, unchanged source',
+  );
+  for (const [i, path] of paths.entries())
+    assert.equal(await readFile(path, 'utf8'), originals[i]);
+  console.log(
+    'PASS paired recording: independent intervals, same keys, close and return, exclusive, cancel, Undo/Redo',
+  );
+  return completed;
+}

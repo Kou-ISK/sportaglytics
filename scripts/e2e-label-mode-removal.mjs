@@ -1,3 +1,4 @@
+import { pairedRecording } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
@@ -296,6 +297,14 @@ try {
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
+  const afterPair = await pairedRecording({desktop,root,openFile,disk,until,timeline:cold});
+  await desktop.close();
+  desktop = undefined;
+  const reopened = await openMatch();
+  for (const item of afterPair.slice(-4))
+    await reopened.getByTestId('timeline-instance-' + item.id).waitFor();
+  assert.deepEqual((await disk()).instances,afterPair);
+  console.log('PASS cold paired recording: interval IDs, labels and timestamps');
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(

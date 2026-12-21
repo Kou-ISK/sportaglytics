@@ -161,9 +161,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
 
   const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
   const availableKeys = useMemo(
-    () => windowMode === 'code' || windowMode === 'label'
+    () => payload?.writerView ? workspaceKeys.filter(isCanvasTransport) : windowMode === 'code' || windowMode === 'label'
       ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
-    [windowMode, workspaceKeys],
+    [windowMode, workspaceKeys, payload?.writerView],
   );
   useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace');
 
@@ -276,7 +276,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         boxSizing: 'border-box',
       }}
     >
-      <CodingPanelWindowToolbar
+      {payload.writerView ? (
+        <Box sx={{ display:'flex', gap:1, alignItems:'center', px:1, flexWrap:'wrap' }}>
+          <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
+          <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
+          {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
+          <Box role="status" sx={{fontSize:12}}>この窓のキーとラベルはこの窓の記録に適用します。記録中に閉じても区間は継続します。</Box>
+        </Box>
+      ) : <CodingPanelWindowToolbar
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
         canSave={Boolean(draftLayout)}
@@ -293,6 +300,15 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
                   sendCodingPanelWindowCommand({type:'open-linked-labels', documentId:payload.codeWindowDocumentId});
                 }}>連動ラベルを開く</Button>
             )}
+            {payload.codeWindowDocumentId && (
+              <Button size="small" sx={{whiteSpace:'nowrap', flexShrink:0}}
+                disabled={!payload.documentEditable}
+                onClick={() => {
+                  if (!payload.codeWindowDocumentId) return;
+                  keyboardSurface.current?.focus({preventScroll:true});
+                  sendCodingPanelWindowCommand({type:'open-writer', documentId:payload.codeWindowDocumentId});
+                }}>{payload.otherWriter ? '記録窓に戻る' + (payload.otherWriter.pending ? '（記録中）' : '') : '記録窓を追加'}</Button>
+            )}
             <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
             {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
           </>
@@ -303,7 +319,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         }
         onSave={() => handleSave(false)}
         onSaveAs={() => handleSave(true)}
-      />
+      />}
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
