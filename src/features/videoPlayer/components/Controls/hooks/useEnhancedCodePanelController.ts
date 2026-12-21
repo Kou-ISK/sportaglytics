@@ -1,3 +1,4 @@
+import { useWriterReferences, type WriterPair } from './useWriterReferences';
 import { useAdditionalWriter, type WriterSession } from './useAdditionalWriter';
 import { useLinkedLabels } from './useLinkedLabels';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -86,7 +87,7 @@ export const useEnhancedCodePanelController = ({
   onActiveLayoutChange,
   onRecordingLayoutChange,
   labelNavigation, onLabelStep,
-}: EnhancedCodePanelProps, peer?: WriterSession): UseEnhancedCodePanelControllerResult => {
+}: EnhancedCodePanelProps, peer?: WriterSession, pair?: WriterPair): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
   const teamContext: TeamContext = useMemo(
@@ -418,8 +419,18 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  // A delayed click or IPC from a previous recording must not cancel a
-  // restarted Code, even at the same position with identical document IDs.
+  const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
+    useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
+      canvasScope, documentRevision, sessionFilePath, setWarning);
+  const {linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
+    pair, secondary: !!peer, hidden:peer?.hidden, revision:documentRevision,
+    layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
+    enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
+    active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts,
+    recordings:activeRecordings, latest:activeRecordingsRef, switchesCurrent,
+    now:getCurrentTime, duration:getCodingDuration, reader,
+  });
+  // End/cancel and live notes belong to the writer, never to the peer.
   const activeCodeBatch = useMemo(() => {
     if (!canvasScope || keyboardMode !== 'code' || !documentEditable || !ready ||
         !isRecording || Object.values(activeRecordings).some(
@@ -427,10 +438,11 @@ export const useEnhancedCodePanelController = ({
         )) return;
     return crypto.randomUUID();
   }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches]);
+  // A peer-only change invalidates linked presses without cancelling a note.
+  const linkedLabels = useMemo(() => projection && reference && activeCodeBatch
+    ? {...projection, batch:crypto.randomUUID()} : projection,
+    [projection,reference,activeCodeBatch]);
 
-  const { document: linkedLabels, open: openLinked, close: closeLinked, current: linkedCurrent } =
-    useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
-      canvasScope, documentRevision, sessionFilePath, setWarning);
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
@@ -501,6 +513,7 @@ export const useEnhancedCodePanelController = ({
   const handleCodingPanelWindowCommand = useCallback(
     (command: CodingPanelWindowCommand): void => {
       if (command.type === 'request-sync') {
+        setWriterOpen(true);
         syncCodingPanelWindow(codingPanelWindowPayload);
         return;
       }
@@ -528,15 +541,15 @@ export const useEnhancedCodePanelController = ({
       if (command.type === 'linked-label') {
         // Accept an identity only. Resolve the actual label again at the
         // package owner and never fall back to the most recent closed row.
-        if (!activeCodeBatch || command.batch !== activeCodeBatch || !linkedLabels ||
-            linkedCurrent.current !== linkedLabels || linkedLabels.token !== command.token ||
+        if (!activeCodeBatch || command.batch !== (linkedLabels?.batch ?? activeCodeBatch) || !linkedLabels ||
+            linkedCurrent.current !== reader || !referenceCurrent() || linkedLabels.token !== command.token ||
             !rawLayout || !canvasScope || keyboardMode !== 'code' || activeMode !== 'code' ||
             activeRecordingsRef.current !== activeRecordings || !switchesCurrent()) return;
         const now = getCurrentTime();
         const sessions = Object.keys(activeRecordings);
         if (now === null || !sessions.length || sessions.some(key =>
           getDueAutomaticRecordingEnd(activeRecordings[key], now, getCodingDuration() ?? undefined) !== null)) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts, reference);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -545,6 +558,7 @@ export const useEnhancedCodePanelController = ({
         return;
       }
       if (command.type === 'end-label-navigation') {
+        setWriterOpen(false);
         closeLinked();
         setDocumentMode(previous => previous && { ...previous, labelSession: undefined });
         return;
@@ -671,7 +685,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, activeMode, keyboardMode, rawLayout,
-      peer,otherWriter,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections,
+      peer,otherWriter,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
@@ -689,6 +703,9 @@ export const useEnhancedCodePanelController = ({
   );
 
   useCodingPanelCommands(command => {
+    if (command.type==='writer-closed' && command.view===additional.session?.view) {
+      pair?.additional.publish();
+    }
     if (!additional.route(command)) handleCodingPanelWindowCommand(command);
   }, !peer);
 

@@ -107,7 +107,7 @@ function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPaylo
       unregisterAuxiliaryWindow(session, window);
     });
   }
-  state.reader.batch = payload.activeCodeBatch;
+  state.reader.batch = payload.linkedLabels?.batch ?? payload.activeCodeBatch;
   const window = state.reader.window;
   if (!window.isDestroyed())
     window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, { ...payload, linkedView: true });

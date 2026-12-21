@@ -2,6 +2,8 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 # 開発ガイド
 
+[2窓を参照するラベル](sportscode-acceptance.md#二つの窓を参照するラベル) は合成アーカイブを linkedLabels.test.ts で再読込し、CodingPanelRuntime.test.tsx で窓を閉じた直後の押下を検査する。ビルド後に `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と次の収録試験で同一の設定を使用する。
+
 [別のタイムラインへの記録](sportscode-acceptance.md#別のタイムラインへ記録する) は下記の2窓試験に加え、収録では `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock` を使用する。合成データ限定。表示中の履歴と非表示の履歴、同一ターンで確定して閉じる場合と新しい試合を読み込む場合を useTimelineSessionController.test.tsx で区別する。
 
 [二つの記録窓](sportscode-acceptance.md#二つの記録窓から確定する) の境界は CodingPanelRuntime.test.tsx と useTimelineSessionController.test.tsx、実アプリはビルド後の `node scripts/e2e-label-mode-removal.mjs` で確認する。後者は合成の別試合を開き、追加窓の記録中に同じキーを別試合で操作し、コールド再開後も書き込み先と区間を照合する。

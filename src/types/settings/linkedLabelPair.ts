@@ -5,7 +5,7 @@ import type { CodeWindowLayout } from './coreTypes';
 export function canSendLabelState(layout: CodeWindowLayout): boolean {
   return (
     !!layout.nativeDraft ||
-    (layout.buttons.some((b) => b.type === 'toggle') &&
+    (layout.buttons.some((b) => b.type === 'toggle' || b.type === 'action') &&
       layout.buttons.every((b) => b.type !== 'native' && !b.nativeOrigin))
   );
 }

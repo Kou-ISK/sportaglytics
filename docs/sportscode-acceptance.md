@@ -14,7 +14,7 @@
 | [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 明示リンクと分類済みの合成辺で方向、複数コードの切替、ラベル限定を検査。旧公開図の17辺と現在の数値分類は別 | 5割当と依存4参照。現在の編集用 JSON に正規化前の保存クラスと意味の識別子がない。同じ構造の原本における設定・向き・発火結果の対応が必要。押下と停止前付与の順番も確認する |
 | [モード](https://support.hudl.com/s/article/code-window-modes-sportscode)・[録画設定](sportscode-timer-controls.md) | Edit、Code、Label、Report と Capture の各入口。手動、リード、固定長、再押下、遅延、取消、確定、追いかけと収録時計は個別の区間で検証 | 純正の既定時間継承、0秒、開始順と停止順が逆の最終ラベル先、時計とキャンセル境界。本人の旧警告は同一 ID で照合する |
 | [キー設定](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・[キー操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。窓別のクリック・キー、コード停止、重複、リピート、テキスト入力、模擬 IME、Space と矢印を検査 | 物理 JIS・配列差・テンキー・実 IME、本人の全割当。候補の Space / Return、アプリでの保存、その直後の Space を分ける |
-| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | #638 の1状態・文字列出力に、同一窓の複数条件、グループだけの変更、確定件数を追加。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 公開例の開いている参照先を、同一試合でラベル窓ごとに明示選択した記録窓1枚に限定。自動探索、複数の記録窓の状態参照・逆方向の操作、任意の数式、純正での再評価順は未対応 |
+| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | 開いた2枚の記録窓の状態を合わせて判定。名前・ID・出力・確定件数を区別し、連動ラベルを開いた側へ付与。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 同じ試合で開いた記録窓2枚まで。自動探索、参照元の遠隔操作、任意の数式、純正での再評価順は未対応 |
 | 保存と再開 | 合成ネイティブ文書と既存 STCW を開き、作業保存、別名保存後に別プロセスで両窓を開き直す。式と原本バイトを維持し、確定済みラベルだけを保存。実行中状態を復元しない | 本人の編集文書と正規に保存された各世代の照合、フォント・重なり、手動 Finder 入口。既定を変更しない |
 
 ### 二つの記録窓から確定する
@@ -39,6 +39,18 @@
 
 旧標本の17辺と現行の編集用 STCW に対する判定は維持する。5割当・4状態参照には同じ保存世代でクラス、方向、種類、対応する操作を結びつける原本と一次情報が必要。別窓の出力参照が成立しても数値リンクを実行しない。#640 初回の書き出し後停止は再現条件未確定。以後の再開成功は原因解明と別に扱う。
 
+### 二つの窓を参照するラベル
+
+[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US)、[CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US)、[CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) の窓名・保存名・識別子・出力の区別を採用。下記は文書化された参照命令を組み合わせた試験。2窓の上限、明示的な接続、記録先の固定は本アプリの運用条件。
+
+| 操作 | 判定 | 証拠と残件 |
+| --- | --- | --- |
+| ファイルを開く → コード → 連動ラベルを開く → 記録窓を追加 | 未接続なら値は空。両窓に同じ名前とIDのコードがあっても窓名で区別。別窓の ID・状態・出力・件数が表示される。読取専用ボタンはラベルを作らない | Play と同じ合成アーカイブを別のパスで開き、Joint の保存式で照合。純正製品の UI、実際の保存世代は未確認 |
+| 片方だけ開始 → 両方開始 → ラベル付与 → 追加側だけ取消 → 閉じる | 条件が両方成立する間だけ動的ラベルが有効。割当キー・クリックで開いた側にだけ付与。取消で 0、閉じた後は未接続。録画済み、追いかけ、Capture、再開後に区間・ラベル・原本を照合 | e2e-linked-labels.mjs。Code / Capture の純正時計との比較は別。ラベル窓から記録窓を操作しない |
+| STCW の主窓と追加窓で各自のラベル窓を使用 | 同名の状態と明示 Toggle を区別し、変更前のキーを拒否。閉じた直後の旧押下を同じ処理単位でも拒否。記録中のメモ用トークンは不変 | CodingPanelRuntime.test.tsx。表示・非表示の同時記録先、履歴、既存キーは #641 / #642 の試験も維持 |
+
+[名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) の対象は統計ウィンドウ。[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)、[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)、[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) の窓間の端点・実行順を識別できる保存例は未確認。数値による新しい接続、別窓を対象にした PUSH、コード窓同士の自動同期は行わない。旧図17辺、編集用 STCW の5割当・4状態参照についても同じ境界を適用する。
+
 ### 公式用語集と実行範囲
 
 [Hudl の公開用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US) の索引90項目を次の表で各1回分類する。表記は見出し。記号や項目名の一致を命令の実装とは数えない。索引には見出しや別ウィンドウ用の語も含まれる。特に [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は統計ウィンドウ向けで、連動ラベル窓から他のコードを開始する根拠には使わない。未対応語の独立した実行は許可せず、対応済みの部分だけを抜き出して記録しない。
@@ -46,7 +58,7 @@
 | 語彙 | 判定 | 保存データに対する条件 |
 | --- | --- | --- |
 | `BUTTON`、`@BUTTON_ID`、`BUTTON NAME`、`CODE`、`CODE ID`、`$THIS_BUTTON` | 部分 | 保存名、ID、出力値、自己を区別。固定名の宣言で集計を組み立てる。動的に計算した ID は検索しない。 |
-| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示選択した記録窓のみ。 |
+| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示的に開いた2枚の記録窓まで。 |
 | `AND`、`IF`、`NOT`、`OR` | 部分 | 条件は実装済みの各文型に限定。NOT は集計の AND NOT。別窓は AND または OR の同種条件。 |
 | `ADD LABEL`、`ADD LABEL_IN_GROUP`、`"group":"label"` | 部分 | 記録開始時の既知のグループ・値・ID 付き付与。引用文字列の全用途に適用しない。 |
 | `RENAME`、`RENAME GROUP`、`SHOW` | 部分 | 保存した式から値、グループ、表示を計算。複数の書き込み順を推定しない。 |
@@ -68,7 +80,7 @@
 | 入口 | 受入操作と検査 | 未達の境界 |
 | --- | --- | --- |
 | STCW の編集 → Code | 保存した Action Toggle から別の Toggle へ右ドラッグ。3つを相互に接続し、クリックとタイムラインのキーで切り替える。直接の排他相手だけがオフになる。同じスイッチの再押下は解除。区間は作らず、既に記録中の Code を停止しない。モード変更と再起動で状態はオフ。録画済み・追いかけ・Capture は classifiedRecordingEdges.test.tsx | 独自形式 v6 の明示設定。生の種類番号を使わない。起動・停止・未知の辺が混じった連結部分は停止 |
-| STCW のコード画面 → 連動ラベルを開く | 同一試合の記録窓で Toggle を切り替え、リンクのないラベル専用 STCW で [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) による改名を読む。記録窓で条件を再検査する。e2e-action-toggle.mjs では別プロセスでオフから始め、別窓で同じキーを押し、5〜7秒の区間に1件だけ付与。2原本はバイト一致 | 連動ラベルの参照元は開いた側の記録窓。純正由来とローカルの混在、窓間でのコード開始・停止、別試合への転送は対象外 |
+| STCW のコード画面 → 連動ラベルを開く | 同一試合の記録窓で Toggle を切り替え、リンクのないラベル専用 STCW で [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) による改名を読む。記録窓で条件を再検査する。e2e-action-toggle.mjs では別プロセスでオフから始め、別窓で同じキーを押し、5〜7秒の区間に1件だけ付与。2原本はバイト一致 | 連動ラベルの付与先は開いた側の記録窓。純正由来とローカルの混在、窓間でのコード開始・停止、別試合への転送は対象外 |
 | 開く → Report → ラベル絞り込み | 空文字の初期値、2〜32個の自己 ID 参照条件、同じ変数の RENAME、SHOW、行指定の SHOW COUNT を全行解析する。STCW は明示した全対の排他を要求。合成アーカイブでは未分類で未接続の静的な保存名を一時的な絞り込みの選択肢にだけ使う。選択は記録状態と独立。[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) の出現回数と再生可能な場面数を分ける。行を絞った2場面と全行の5場面、該当なしと未選択を e2e-report-metrics.mjs で区別 | 未分類のリンク端点は対象外。純正の Action / Make Movie の役割・押下・キーは有効化しない。行を指定しない SHOW の再生集合は全行として明示し、純正での動画の一致は未比較 |
 | Report → [グラフの系列を押す](https://support.hudl.com/s/article/create-a-column-chart-sportscode) | 先に宣言した場面集合を表示順で参照する。第4引数が集計と同じ場面変数の場合だけ棒から直接再生。再起動後に系列ごとの場面数と先頭再生区間を検査 | 第4引数なしの棒から自動で映像を選ばない。通常の根拠表示は維持。純正 Chart の軸・外観・別変数の映像は未照合 |
 
@@ -132,8 +144,8 @@
 | --- | --- | --- |
 | [Code Window の検索と置換（12.2.38 と 12.2.39）](https://www.hudl.com/releases/sportscode) | 編集で固定コード名、ラベル値とグループを検索・置換。合成 batch-names を直接開く → 保存リンクの相手を Inspector で確認 → Undo → 作業保存 → クリックと割当キーで記録 → 再起動後、区間・グループ・原本バイトを比較。state-text は停止中の STATE 参照元・参照先を単体確認 | 置換は固定文字の一致のみ。ID、スクリプト、リンク先、条件で決まる表示名は一括変更しない。リンクの保存順、状態参照行と実行方向を分離。現行世代を識別できる標本がないため、旧式の公開2標本の緑の17辺を現在の数値型の根拠にしない。本人の編集文書の5割当・4参照、物理キー・IME、純正アプリの結果比較は別途必要 |
 | [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別窓の受入条件は下記 |
-| [CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) と [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) で名前から出力と ID を取得 | 合成 document-output の TOTAL を読む公式例を含む。保存した ID と名前を混在させ、録画済み・追いかけ・Capture で手動と自動のラベル、区間、保存再開、原本バイトを比較。別文書・循環・曖昧な名前は保留 | 固定文字列の出力のみ。純正実機の複合動作や個人の5割当・4状態参照を証明しない |
-| [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary)、[CODE](https://support.hudl.com/s/article/code-sportscode?topic=Glossary)、[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | 合成 Play と Review。ファイルメニューから開き、記録状態による動的出力を同じ窓と別窓で中継。両窓に同じ保存キー。別窓の Space とクリック、記録済み・追いかけ・Capture、停止後の入力、再起動後の ID・時刻・5組のラベル（#638 時点では3組）、原本バイトを比較。未確定の状態は 0 として扱わない | 公式命令の組合せを検査。ラベル窓を明示選択する入口と最大8段の制限は自社仕様。別試合、双方向、別窓からのコード開始、純正リンク5割当と依存4参照の型判定、純正製品の実測、物理キー・実 IME は対象外 |
+| [CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) と [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) で名前から出力と ID を取得 | 合成 document-output の TOTAL を読む公式例を含む。保存した ID と名前を混在させ、録画済み・追いかけ・Capture で手動と自動のラベル、区間、保存再開、原本バイトを比較。循環・曖昧な名前は保留。別文書は次の行で判定 | 固定文字列の出力のみ。純正実機の複合動作や個人の5割当・4状態参照を証明しない |
+| [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary)、[CODE](https://support.hudl.com/s/article/code-sportscode?topic=Glossary)、[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | 合成 Play と Review の単体検査に加え、実アプリで Play、Assist、Joint を使用。ファイルメニューから開き、記録状態による動的出力を同じ窓と別窓で中継。両窓に同じ保存キー。別窓の Space とクリック、記録済み・追いかけ・Capture、停止後の入力、再起動後の ID・時刻・6組のラベル（うち1組は2窓の条件）、原本バイトを比較。未確定の状態は 0 として扱わない | 公式命令の組合せを検査。ラベル窓を明示選択する入口と最大8段の制限は自社仕様。別試合、循環参照、別窓からのコード開始、純正リンク5割当と依存4参照の型判定、純正製品の実測、物理キー・実 IME は対象外 |
 | [動的な改名と SHOW](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) と [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) の出力を同じ文書で受け取る | 合成 state-text を通常オープン。1コード記録と2コード同時記録で受け手のラベル値とグループが切り替わる。クリック・保存キー、逆順、取消、停止後の無効化、再開後の記録を `PASS dynamic SHOW` と `PASS cold tracked labels` で照合。受け手を先に保存した場合も同じ | 同一文書の独立した純正由来 Label 間の基礎ケース。公式例の Action Toggle の役割や排他接続を推定しない。公式の各命令を組み合わせた合成対照。純正製品での同時実行順と本人の編集文書は未確認 |
 | [STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の変数と [グループ付きラベル](https://support.hudl.com/s/article/add-label-group-sportscode) | 合成 state-text の録画済み・追いかけ・収録・再起動で固定名、出力、開始順、条件ラベル、追加入力の対象と記録時刻を比較。未分類のリンクを読む条件は変数経由でも無効 | 純正の再評価順は未確定。5割当と依存する4参照、物理入力や IME の合格根拠にはしない |
 | [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) と [UP](https://support.hudl.com/s/article/push-button-up-sportscode) の例2 | [手動 Code からの開始・停止](sportscode-timer-controls.md#スクリプトで別コードの開始と停止を連動させる)。合成 push-pair を直接開く。クリックと割当キーで同時開始、操作元だけの停止、受け手の STATE でラベル付け、別対の同時終了を検査。録画済み・追いかけ・Capture・再起動後に時刻と原本を照合 | 数値リンクを一切含まない合成入力。純正生成のファイルや実機との比較、複数段、Toggle と遅延は未確認 |

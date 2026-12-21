@@ -117,7 +117,10 @@ export const CodingPanelWindowToolbar = ({
         variant="caption"
         color="text.secondary"
         noWrap
-        sx={{ minWidth: 0 }}
+        // The destination selector and both writer actions can fill a narrow
+        // panel. Let the toolbar scroll without collapsing the document name.
+        title={title}
+        sx={{ flexShrink: 0, maxWidth: 'min(25vw, 28ch)' }}
       >
         {title}
       </Typography>

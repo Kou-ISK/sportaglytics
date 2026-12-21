@@ -184,8 +184,11 @@ export function bindStateOutputs(
         return context.counts?.get(b.id);
     },
     read(field, key) {
-      const b = lookup(field === 'state' || field === 'named-output', key);
+      const b = lookup(field === 'state' || field === 'named-output' || field === 'identifier', key);
       if (!b) return;
+      if (field === 'identifier')
+        return !b.scriptSource?.trim() && b.scriptIdentifier && literal(b.scriptIdentifier)
+          ? b.scriptIdentifier : undefined;
       if (field === 'state')
         return !b.scriptSource?.trim() &&
           b.nativeCode &&

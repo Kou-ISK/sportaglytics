@@ -22,7 +22,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
         ['Checked', 'Review Fast phase'].includes(label.name),
       ),
   ).length;
-  const openFile = async (filePath) => {
+  const openFile = async (filePath, action = '連動ラベルを開く') => {
     await desktop.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -31,15 +31,15 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     }, filePath);
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
     await controls.page
-      .getByRole('button', { name: '連動ラベルを開く' })
+      .getByRole('button', { name: action, exact: true })
       .click();
     return opened;
   };
   const reader = await openArchivedFields({
     desktop,
     root,
-    openFile,
-    name: 'Review',
+    openFile: (path) => openFile(path),
+    name: 'Joint',
   });
   const focus = (page) => focusShortcutWindow(desktop, page, until);
   const meter = () => reader.button('x').locator('output');
@@ -52,6 +52,38 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
       await expect(entry.locator('output')).toHaveText(String(expected));
   };
   await checkTotals(baseline);
+  // A second explicit document with the SAME saved button names and IDs.
+  // The reference is absent before open, not a stopped Code.
+  const partner = reader.button('r').locator('output');
+  await expect(partner).toHaveCount(0);
+  await focus(controls.page);
+  const assist = await openArchivedFields({
+    desktop,
+    root,
+    name: 'Assist',
+    fixture: 'Play',
+    openFile: (path) => openFile(path, '記録窓を追加'),
+  });
+  // The package can publish STATE before the new window has even mounted
+  // its canvas. Establish that the operator can see the intended document.
+  await expect(
+    assist.page.getByText('追加の記録窓「Assist」', { exact: true }),
+  ).toBeVisible();
+  await expect(assist.button('u')).toBeVisible();
+  await expect(controls.page.getByTitle('Play', { exact: true })).toBeVisible();
+  await expect(reader.button('k').locator('output')).toHaveText('start');
+  await expect(reader.button('m').locator('output')).toHaveText(
+    String(baseline),
+  );
+  await expect(partner).toHaveText('0');
+  if (capture) {
+    await assist.page
+      .getByRole('button', { name: 'Capture（収録時刻で記録）' })
+      .click();
+    await expect(
+      assist.page.getByRole('status', { name: '記録の基準時刻' }),
+    ).toHaveText('収録時刻で記録中');
+  }
   const title = (entry, value) =>
     expect(entry.locator('[data-code-window-title]')).toHaveText(value);
   await expect(meter()).toHaveText('0');
@@ -77,6 +109,30 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await title(reader.button('b'), 'Drive Fast phase');
   await checkTotals(baseline);
   const startLimit = capture ? (await capture()).elapsedSeconds : begin;
+  await title(reader.button('j'), '');
+  await focus(reader.page);
+  await reader.page.keyboard.press('j');
+  await focus(assist.page);
+  await assist.page.keyboard.press('u');
+  await expect(assist.button('u')).toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
+  await expect(partner).toHaveText('1');
+  await title(reader.button('j'), 'Both Fast phase');
+  await focus(reader.page);
+  if (capture || at === 4) await reader.page.keyboard.press('j');
+  else await reader.button('j').click();
+  await assist.page
+    .getByRole('button', { name: '記録中のコードをすべて取り消す' })
+    .click();
+  await expect(partner).toHaveText('0');
+  await title(reader.button('j'), '');
+  await assist.page.close();
+  await expect(partner).toHaveCount(0);
+  await expect(reader.button('k').locator('output')).toHaveCount(0);
+  await expect(meter()).toHaveText('1');
+  await assist.unchanged();
   await controls.button('g').click();
   await focus(reader.page);
   // The same assignment as the source Code must only label this interval.
@@ -135,6 +191,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     ['Remote', 'Review Fast phase'],
     ['Same', 'Local Fast phase'],
     ['State', 'Checked'],
+    ['Timeout', 'Both Fast phase'],
   ]);
   console.log(
     'PASS state filter, label group and linked OR count',
@@ -169,7 +226,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await reader.unchanged();
   await controls.unchanged();
   console.log(
-    'PASS linked windows: state, output relay, focus, label ID and original bytes',
+    'PASS linked windows: two named writers, CODE ID, state, output relay, cancel, label target, original bytes',
     capture ? 'Capture' : at,
   );
   return row;
