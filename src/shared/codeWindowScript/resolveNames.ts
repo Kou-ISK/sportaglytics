@@ -1,3 +1,4 @@
+import { resolveTitleStates } from './titleStates';
 import { readStateDisplay, stateIndex } from './stateReferences';
 import { bindStateOutputs } from './stateOutput';
 import { bindButtonText, type TextScope } from './buttonText';
@@ -141,12 +142,54 @@ export const resolveCodeWindowNames = (
           } : undefined)
       : undefined,
   );
-  // A label can observe a writing Code's on/off state. Reading this
-  // snapshot never performs the writes or enables another Code program.
-  const labelSnapshot = snapshot.map((item, i) => activations[i]?.ok
+  // Resolve in bounded, document-wide passes, never in canvas order.
+  // A title can consume static inputs, a guarded Code can read that Code's
+  // ID, and a label can observe both. No recursion or computed name lookup.
+  const evaluate = (
+    button: CodeWindowScriptInput, i: number, inputs: readonly ScriptButtonName[],
+  ): [string, ResolvedButtonScript] => {
+    const program = programs[i];
+    if (!program?.ok)
+      return [button.id, { status: 'blocked', issue: { code: 'unsupported', line: 1 } }];
+    const evaluation = evaluateCodeWindowTextProgram(
+      program.value,
+      inputs,
+      button.name,
+      button.native,
+      button.native ? button.nativeCode : undefined,
+      textFor(button),
+    );
+    if (!evaluation.ok)
+      return [button.id, { status: 'blocked', issue: evaluation.issue }];
+    for (const statement of program.value) {
+      for (const operand of statement.value) {
+        if (
+          operand.kind === 'button-name' &&
+          counts.get(operand.id) === 1 &&
+          unstableNames.has(operand.id)
+        )
+          return [
+            button.id,
+            {
+              status: 'blocked',
+              issue: {
+                code: 'scripted-dependency',
+                line: statement.line,
+                identifier: operand.id,
+              },
+            },
+          ];
+      }
+    }
+    return [button.id, { status: 'resolved', effects: evaluation.value }];
+  };
+  const { titles, codes, observed } = resolveTitleStates(
+    buttons, snapshot, programs, index.id, evaluate,
+  );
+  const labelSnapshot = observed.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
     : item);
-  const states = new Map(buttons.map((b, i) => [b, labelSnapshot[i].recording]));
+  const states = new Map(buttons.map((b, i) => [b, labelSnapshot[i]]));
   const statuses = new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
@@ -166,9 +209,10 @@ export const resolveCodeWindowNames = (
         ? readStateDisplay(button.scriptSource) : undefined;
       if (display) {
         const ref = index[display.by].get(display.key);
-        const state = ref?.native && ref.textScope === 'native' &&
+        const target = ref?.native && ref.textScope === 'native' &&
           (!ref.scriptIdentifier || index.id.get(ref.scriptIdentifier) === ref)
           ? states.get(ref) : undefined;
+        const state = target?.recording ?? (display.by === 'id' ? target?.idRecording : undefined);
         if (state !== undefined)
           return [button.id, { status: 'resolved', effects: { show: state ? '1' : '0', displayState: true } }];
         return [button.id, { status: 'blocked', issue: {
@@ -183,37 +227,9 @@ export const resolveCodeWindowNames = (
       if (!program) return [button.id, { status: 'original' }];
       if (!program.ok)
         return [button.id, { status: 'blocked', issue: program.issue }];
-      const evaluation = evaluateCodeWindowTextProgram(
-        program.value,
-        button.native && button.stateLabel ? labelSnapshot : snapshot,
-        button.name,
-        button.native,
-        button.native ? button.nativeCode : undefined,
-        textFor(button),
-      );
-      if (!evaluation.ok)
-        return [button.id, { status: 'blocked', issue: evaluation.issue }];
-      for (const statement of program.value) {
-        for (const operand of statement.value) {
-          if (
-            operand.kind === 'button-name' &&
-            counts.get(operand.id) === 1 &&
-            unstableNames.has(operand.id)
-          )
-            return [
-              button.id,
-              {
-                status: 'blocked',
-                issue: {
-                  code: 'scripted-dependency',
-                  line: statement.line,
-                  identifier: operand.id,
-                },
-              },
-            ];
-        }
-      }
-      return [button.id, { status: 'resolved', effects: evaluation.value }];
+      const title = titles.get(i);
+      if (title) return [button.id, title];
+      return evaluate(button, i, button.native && button.stateLabel ? labelSnapshot : button.nativeCode ? codes : snapshot);
     }),
   );
   bindStateOutputs(buttons, programs, counts, statuses);
