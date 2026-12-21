@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- コードウィンドウの一意な保存名を使って、記録状態の表示、連動開始と停止、条件付きラベルの記録ができるようになりました。
+
 - 浮動コードウィンドウの初回表示やモードの再クリック後に Space が効かなくなる問題、修飾キーを先に離すと速度操作が終わる問題、変換中の Enter でメモを確定する問題を修正しました。
 
 - Code Window の Report で CHART の件数と2行の時間比率を系列ごとに表示し、元の場面を確認して式を保存できるようになりました。

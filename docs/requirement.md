@@ -1,5 +1,7 @@
 # SporTagLytics - 技術仕様書
 
+取り込んだ Code Window の BUTTON STATE は保存名とスクリプト ID を区別する。手動コードの連動開始・終了と自動ラベルは一意に確認できた対象に限る。表示を更新しただけでは記録しない。
+
 Timeline所有元を通常Close/Quitするときは、直前の編集を含む最新snapshotと実ファイル書込の完了を待つ。保存失敗・応答失敗では終了を取り消し、画面の編集を保持して再試行できる。独立TimelineだけのCloseは所有元を終了しない。強制終了・電源断・Renderer reloadの保護は別条件とする。[保存と復旧の契約](package-compatibility.md)。
 
 ライブ録画中は操作画面を隠してコード付けを継続できること。新規録画は確定区間を先読みして連続再生し、記録中のパッケージの時刻・Code Window接続を保つ。[現行ライブ仕様](live-coding.md)。

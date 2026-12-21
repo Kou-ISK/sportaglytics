@@ -1,5 +1,7 @@
 Timeline検索は下部dockで時間軸の全幅を保ちます。共通desktop compact密度と新候補の検証限界は[評価記録](reports/2026-10-compact-density.md)を参照してください。
 
+Code Window の状態参照は stateReferences の文書内索引から保存名と ID を別に解決する。nativePush は同じ操作元への参照をまとめて検証し、activationLabel は操作時点の記録をボタン ID で照合する。SHOW の結果や計算した接続は保存せず、再開時に式から再構成する。
+
 開始画面の状態表示とfocus/scrollはprops駆動View内のDOM操作に限定します。読み込み・再試行・取消の状態源は既存の`useStartPackageOpen`を維持します。映像選択の最低高とoverflowはView側で扱い、選択・作成・同期のデータ契約は変更しません。
 
 # SporTagLytics System Overview

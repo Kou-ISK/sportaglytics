@@ -426,6 +426,8 @@ export interface ScriptTextEffects {
   opacity?: number;
   color?: string;
   stateDependent?: true;
+  /** Complete SHOW BUTTON STATE command on a validated native label. */
+  displayState?: true;
   /** Reference selected on Code activation. Not part of the document. */
   codeGuard?: string;
   /** No guard matched after validating the entire program. Never a name. */

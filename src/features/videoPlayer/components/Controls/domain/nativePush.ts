@@ -2,6 +2,7 @@ import { linkedLabel } from './linkedLabel';
 import {
   readStateDeclaration,
   readStateTerm,
+  stateIndex,
   type StateReference,
 } from '../../../../../shared/codeWindowScript/stateReferences';
 import type {
@@ -24,9 +25,9 @@ type ImmediateRoute = {
 };
 
 // Hudl PUSH BUTTON DOWN / UP, Example 2. The command acts on the button
-// carrying the script. The ID inside the condition identifies the trigger.
+// carrying the script. The STATE reference inside the condition identifies the trigger.
 // Only accept the complete literal command. No statistical window form,
-// computed delay, other branches, selection by name, or evaluation of arbitrary text.
+// computed delay, other branches, or evaluation of arbitrary text.
 function readPush(script: string) {
   if (script.length > 16_384) return;
   const lines = script.split(/\r\n?|\n/);
@@ -34,14 +35,13 @@ function readPush(script: string) {
   const statements = lines
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('//'));
-  // An immutable alias may stand for exactly the same ID read. Reject
+  // An immutable alias may stand for exactly the same STATE read. Reject
   // unused declarations and never treat a script as a string template.
   const aliases = new Map<string, StateReference>();
   if (statements.length === 2) {
     const state = readStateDeclaration(statements.shift()!);
     if (
       !state ||
-      state.reference.by !== 'id' ||
       state.variable.toUpperCase() === 'THIS_BUTTON'
     )
       return;
@@ -52,11 +52,11 @@ function readPush(script: string) {
   if (!start) return;
   const guard = readStateTerm(statements[0].slice(start[0].length), aliases);
   if (
-    guard?.term.by !== 'id' ||
+    !guard ||
     (aliases.size > 0 && !guard.variable) ||
     !guard.term.recording ||
     guard.operator !== ',' ||
-    !/^[a-zA-Z0-9]+$/.test(guard.term.key)
+    (guard.term.by === 'id' && !/^[a-zA-Z0-9]+$/.test(guard.term.key))
   )
     return;
   const action =
@@ -67,7 +67,7 @@ function readPush(script: string) {
   const seconds = Number(action[2] ?? 0);
   if (seconds <= 86400)
     return {
-      id: guard.term.key,
+      reference: guard.term,
       down: action[1].toLowerCase() === 'down',
       seconds,
     };
@@ -94,18 +94,21 @@ export function bindNativePush(
   )
     return { routes, targets };
 
-  const byId = new Map<string, CodeWindowButton | undefined>();
+  const index = stateIndex(layout.buttons);
+  const byId = index.id;
   type Member = { button: CodeWindowButton; down: boolean; seconds: number };
-  const plans = new Map<string, Member[]>();
+  const plans = new Map<CodeWindowButton, Member[]>();
   for (const button of layout.buttons) {
-    const id = button.scriptIdentifier;
-    if (id) byId.set(id, byId.has(id) ? undefined : button);
     if (button.type !== 'native' || !button.scriptSource) continue;
     const push = readPush(button.scriptSource);
     if (!push) continue;
-    const group = plans.get(push.id) ?? [];
+    const trigger = index[push.reference.by].get(push.reference.key);
+    if (!trigger || (trigger.scriptIdentifier && byId.get(trigger.scriptIdentifier) !== trigger))
+      continue;
+    // A name and an ID pointing at the same button form one atomic group.
+    const group = plans.get(trigger) ?? [];
     group.push({ button, down: push.down, seconds: push.seconds });
-    plans.set(push.id, group);
+    plans.set(trigger, group);
   }
   function eligible(button: CodeWindowButton) {
     return (
@@ -148,7 +151,7 @@ export function bindNativePush(
     for (const { button, down, seconds } of members) {
       if (seconds) return;
       const id = button.scriptIdentifier;
-      if (id && (byId.get(id) !== button || plans.has(id))) return;
+      if ((id && byId.get(id) !== button) || plans.has(button)) return;
       const label =
         down && eligible(button) && linkedLabel(direct.get(button.id));
       const next = label ? 'activate-label' : down ? 'activate' : 'deactivate';
@@ -195,7 +198,7 @@ export function bindNativePush(
         return;
       names.add(button.name);
       path.push(member);
-      const children = id ? plans.get(id) : undefined;
+      const children = plans.get(button);
       if (!children) break;
       if (!down || children.length !== 1 || !children[0].down) return;
       member = children[0];
@@ -216,13 +219,10 @@ export function bindNativePush(
       targets.add(step.targetId);
     }
   }
-  for (const [identifier, members] of plans) {
-    const source = byId.get(identifier);
-    if (!source) continue;
-    const receiverId = members[0].button.scriptIdentifier;
+  for (const [source, members] of plans) {
     if (
       members.length === 1 &&
-      (members[0].seconds || (receiverId && plans.has(receiverId)))
+      (members[0].seconds || plans.has(members[0].button))
     ) {
       sequence(source, members[0]);
       continue;

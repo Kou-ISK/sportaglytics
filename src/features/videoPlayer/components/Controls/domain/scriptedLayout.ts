@@ -315,6 +315,7 @@ export const resolveScriptedLayout = (
       return button;
     }
     if (show !== undefined) output.set(button.id, show);
+    if (status.effects.displayState) return { ...button, showScriptOutput: true };
     if (rename === undefined && renameGroup === undefined) return button;
     return button.type === 'label'
       ? {

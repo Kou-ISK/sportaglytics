@@ -1,3 +1,4 @@
+import { readsStateName } from '../../../shared/codeWindowScript/stateReferences';
 import {
   planBatchRename,
   type BatchRenameChange,
@@ -62,6 +63,7 @@ function readsChangedName(
   names: Set<string>,
 ): boolean {
   if (!button.scriptSource) return false;
+  if (button.type === 'native' && readsStateName(button.scriptSource, names)) return true;
   const program =
     button.nativeOrigin?.role === 'code'
       ? compileNativeCodeTitle(button.scriptSource)
@@ -88,7 +90,7 @@ function automaticTitles(
   return state.effects.activationRules
     ?.map(({ label, requires }) => {
       const value = label.group ? label.group + ' / ' + label.name : label.name;
-      const guard = requires ? '（#' + requires.identifier + ' 記録中）' : '';
+      const guard = requires ? (requires.byName ? '（' : '（#') + requires.identifier + ' 記録中）' : '';
       return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
     })
     .join('、');

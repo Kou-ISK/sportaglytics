@@ -289,3 +289,17 @@ Hudl の [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-
 - 操作元や途中の区間を閉じる、受け手を手動で操作する、文書やモードを替える、収録終了や時計の欠落が起きると、残りを破棄します。再開した別区間を古い予約で終了しません。自動終了が開始以前の時刻になる場合は警告し、その区間を閉じません。ネイティブ再生でシークが確定するまで新規の連動開始は保留します。作業文書には式を残し、実行途中の予約を保存しません。
 
 秒単位の指定と公開例をもとにした限定対応です。時計の選択や中断時の規則は Sportaglytics の誤記録対策で、純正実機での同等性は未確認です。合成アーカイブ push-clock の合格条件は起点から1秒後の開始（開始前0.25秒）、2秒後の同時開始2件、別の起点から3秒後の終了、保存した計6区間の ID と時刻、元バイトの一致です。
+
+## 保存名で状態を読む
+
+[BUTTON STATE の例1](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の `SHOW BUTTON "name1" STATE` は、記録していないときに 0、記録中に 1 を表示します。[DOWN](https://support.hudl.com/s/article/push-button-down-sportscode)・[UP](https://support.hudl.com/s/article/push-button-up-sportscode) の例2は ID で条件を指定します。開発版では同じ状態読み取りを、保存名・ID のどちらでも、明示的な手動 Code を起点とする既存の連動処理と [ADD LABEL](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US) の開始条件に使えます。名前でこれらの命令を組み合わせた動作は合成試験の対象です。純正アプリとの比較は未実施です。
+
+合成原本 `push-name.synthetic.b64` のデコード後の SHA-256 は `b65740de5a819f9ec5c683e1ed318a02e7126b106baef55b57f0087f41da2c33` です。数値リンクは含めていません。
+
+| クリックと割当キーで同じ文書を操作 | 判定する結果 |
+| --- | --- |
+| Open phase を開始し、Mark point を開始・終了、Open phase、Pursuit の順に終了 | Pursuit は 0.25 秒前から記録し独立して終了。両状態表示はそれぞれの開始・終了で変化。Mark point 開始時に開いている3件だけに Phase / In play を各1件記録 |
+| Previous の記録中に Boundary line を開始 | Previous の終了と Boundary line の開始が同時 |
+| Flag を開始、終了 | Place / Inside は Flag に1件だけ。6件の区間・ラベル・識別子を照合 |
+
+記録側の参照は文書全体の保存名とスクリプト ID を別々に完全一致で検査します。名前の重複、未分類のリンク端点、解釈できない式から代わりの操作を選びません。CSV で参照名が変わる場合は置換を止めます。条件の一致は閲覧・再開による自動書き込みを許しません。
