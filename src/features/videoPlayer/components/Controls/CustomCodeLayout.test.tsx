@@ -518,3 +518,31 @@ it('switches the front label by the saved selector without rewriting a local lab
   expect(onButtonClick).toHaveBeenCalledTimes(3);
   expect(tags).toEqual(frozen);
 });
+
+it('keeps a waiting STCW label behind its sibling while suppressing stale text and output', () => {
+  const label = button('choice', {
+    type: 'label', labelValue: 'Old', name: 'Original', showScriptOutput:true,
+    scriptSource: [
+      '$on=BUTTON #"A" STATE',
+      'IF ($on=1, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+      'IF ($on=1, BUTTON OPACITY 100, BUTTON OPACITY 25)',
+      'IF ($on=1, RENAME "Active")',
+      'IF ($on=1, RENAME GROUP "Review")',
+      'SHOW "Value"',
+    ].join('\n'),
+  });
+  const layout = {id:'doc',name:'doc',canvasWidth:400,canvasHeight:80,
+    buttons:[button('first',{scriptIdentifier:'A'}),label]};
+  const draw=(on:boolean)=> <CustomCodeLayout layout={layout} activeButtonIds={on?['first']:[]}
+    activeLabelButtons={{}} selectedTimelineLabels={[]} isRecording={on}
+    teamContext={{team1Name:'',team2Name:''}} layoutContainerRef={React.createRef()} onButtonClick={vi.fn()}/>;
+  const {container,rerender} = render(draw(false));
+  for(const on of [false,true,false]){
+    rerender(draw(on));
+    const entry=container.querySelector<HTMLElement>('[data-code-window-button="choice"]')!;
+    expect(getComputedStyle(entry).zIndex).toBe(on?'2':'0');
+    expect(getComputedStyle(entry).opacity).toBe(on?'1':'0.25');
+    expect(entry.querySelector('[data-code-window-title]')?.textContent).toBe(on?'Active':'');
+    expect(entry.querySelector('output')?.textContent).toBe(on?'Value':undefined);
+  }
+});

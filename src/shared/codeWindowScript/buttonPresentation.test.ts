@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readButtonPresentation } from './buttonPresentation';
+import { readButtonEffects } from './buttonPresentation';
 import { stateIndex } from './stateReferences';
 import type { CodeWindowScriptInput as Input } from './resolveNames';
 
@@ -27,7 +27,7 @@ const label: Input = {
 };
 function read(scriptSource: string, target = label, anchors = [saved]) {
   const self = { ...target, scriptSource };
-  return readButtonPresentation(self, stateIndex([self, ...anchors]));
+  return readButtonEffects(self, stateIndex([self, ...anchors]))?.presentation;
 }
 
 it('resolves the archived name by ID or its own title with quoted text and complementary layers', () => {
@@ -142,4 +142,58 @@ it('reads the authored identifier only, never a generated object ID or rendered 
     read('$button_id="override"\nSHOW $button_id\nMOVE BUTTON FRONT', self),
   ).toBeUndefined();
   expect(read('SHOW "literal" + $unknown', self)).toBeUndefined();
+});
+
+const compound = [
+  '$running = BUTTON #"origin" STATE',
+  'IF ($running=1, RENAME "North")',
+  'IF ($running=1, RENAME GROUP "Side")',
+  'IF ($running=1, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+].join('\n');
+
+it.each([
+  compound.replace('North', ' '),
+  compound.replace('North', ''),
+  compound.replace('"North"', '$THIS_BUTTON'),
+  compound.replace('North"', 'North", RENAME GROUP "Other"'),
+  compound.replace(
+    '$running=1, RENAME',
+    '$running=1 OR BUTTON #"missing" STATE=0, RENAME',
+  ),
+  compound.replace(
+    '$running=1, RENAME',
+    '$running=1 OR BUTTON "Spain" STATE=0, RENAME',
+  ),
+  compound.replace(
+    '$running=1, RENAME',
+    '$running=1 OR $running=0 AND $running=1, RENAME',
+  ),
+  compound.replace('"Side"', '"Side" +'),
+  compound.replace('"Side"', '"Side" + $running'),
+  compound + '\nIF ($running=1, EXIT)\nSHOW "x"',
+  compound + '\nIF ($running=1, RENAME GROUP "Extra")',
+  compound + '\nADD LABEL "x":$running WITH ID "test"',
+  compound + '\nSHOW @"unverified"',
+  compound + '\nIF ($running=0, PUSH BUTTON UP)',
+  compound + '\nUNKNOWN',
+])(
+  'fails the entire compound write on an invalid arm or mixed operation %s',
+  (scriptSource) => {
+    for (const recording of [false, true]) {
+      expect(
+        read(scriptSource, { ...label, nativeLabelValueAnchor: true }, [
+          { ...saved, recording },
+        ]),
+      ).toBeUndefined();
+    }
+  },
+);
+
+it('does not grant label writes to a Code, image, or unconfirmed label role', () => {
+  for (const candidate of [
+    art,
+    label,
+    { ...saved, id: 'code', scriptIdentifier: 'code' },
+  ])
+    expect(read(compound, candidate)).toBeUndefined();
 });
