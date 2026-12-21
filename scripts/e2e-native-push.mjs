@@ -215,3 +215,58 @@ export async function verifyNamedPush(options) {
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
+
+// Two Codes share entry and exit controls. The second DOWN for the first Code
+// must keep its original interval. The label reads both receivers, not the keys.
+export async function verifySharedPush(options) {
+  const { controls, readTimeline, until, capture, at } = options;
+  const { button, before, wait, press } = await pushSession(options);
+  const keyboard = !!capture || at > 4;
+  const meter = value => expect(button('x').locator('output')).toHaveText(value);
+  await meter('0');
+  const begin = await press(0, 'u', true, keyboard);
+  await wait('k', true);
+  await wait('l', true);
+  await meter('1');
+  // Both branches would apply. Neither receiver may stop and Finish may not start.
+  await press(1, 'g', false, !keyboard);
+  const exit = await press(2, 'u', false, !keyboard);
+  await wait('k', true);
+  await wait('l', true);
+  const repeat = await press(3, 'i', true, !keyboard);
+  const repeated = await press(4, 'i', false, keyboard);
+  const mark = await press(5, 'o', true, keyboard);
+  const marked = await press(6, 'o', false, !keyboard);
+  const stop = await press(7, 'g', true, !keyboard);
+  await wait('k', false);
+  await wait('l', false);
+  await meter('0');
+  const end = await press(8, 'g', false, keyboard);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 6,
+    'six shared PUSH intervals on disk');
+  const saved = (await readTimeline()).instances;
+  const fresh = saved.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 6);
+  const get = name => fresh.find(c => c.actionName === name);
+  const tagged = [{ group: 'Check', name: 'Together' }];
+  for (const [name, from, to, lead, labels] of [
+    ['Begin', begin, exit, 0, []], ['Lane alpha', begin, stop, .25, tagged],
+    ['Lane beta', begin, stop, .5, tagged], ['Repeat', repeat, repeated, 0, []],
+    ['Observe', mark, marked, 0, tagged], ['Finish', stop, end, 0, []],
+  ]) {
+    const clip = get(name);
+    assert.ok(clip && clip.startTime < clip.endTime &&
+      clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
+      clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({name, clip, from, to}));
+    assert.deepEqual(clip.labels ?? [], labels);
+    if (lead) {
+      assert.ok(Math.abs(clip.startTime + lead - get('Begin').startTime) < .001);
+      assert.equal(clip.endTime, get('Finish').startTime);
+    }
+  }
+  await controls.unchanged();
+  console.log('PASS shared PUSH: guarded stop, two starts, two ends, six rows, tracked labels and intact source',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}

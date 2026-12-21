@@ -1,5 +1,7 @@
 Timeline検索は下部dockで時間軸の全幅を保ちます。共通desktop compact密度と新候補の検証限界は[評価記録](reports/2026-10-compact-density.md)を参照してください。
 
+readPushProgram は受け手の全行を読み、bindNativePush が保存名と ID の参照を解決する。受け手を共有する操作元の集合を検証してから起動・停止先と競合相手を構成する。経路を文書に書き込まず、再開時に再構成する。resolveCodeWindowNames には検証した手動の受け手だけが状態を渡す。
+
 自動ラベルの条件は resolveTitleStates で確定した ID と独立した固定名を検証してから束縛する。記録開始の更新内で、対象文書の現セッションから getDueAutomaticRecordingEnd による終了済みの区間を除き、同じ集合で条件と付与先を決める。収録時計に再生映像の上限を渡さない。
 
 Code Window の resolveTitleStates は、検証した無条件の改名、状態を使う改名、ラベルの評価で読み取るスナップショットを分ける。各段階では直前の結果から一意な ID の記録中フラグだけを渡す。表示名からの再参照、再帰、複数段の条件付きコード連鎖は許可しない。負の条件が先にあっても開始時の記録元 ID を保持する。

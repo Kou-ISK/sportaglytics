@@ -396,6 +396,14 @@ export const useCodePanelInteractions = ({
         if (route.source === 'code') completeRecording(sourceKey, undefined, time);
         return;
       }
+      // Two opposite IF arms on the same receiver have no established
+      // priority. Reject the whole start, but always let an owner stop.
+      if ('opposingIds' in route && route.opposingIds?.some(other =>
+        unavailable?.has(other) || !getActionButtonById(other) ||
+        getActiveRecordingKeyById(other) !== undefined)) {
+        setWarning('連動先の開始条件と終了条件が重なります。先に操作元の記録を終了してください。');
+        return;
+      }
       // Preflight all rows before starting even the trigger. An already
       // active receiver keeps its original interval, including its lead.
       const pending = targets.flatMap((target, index) =>
