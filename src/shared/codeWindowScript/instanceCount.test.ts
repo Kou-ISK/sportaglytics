@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseInstanceCount, parseReportSelection } from './instanceCount';
 
 it('reads the complete front-timeline count expressions without evaluating text', () => {
@@ -141,4 +141,58 @@ it('preserves GROUP as an independent scene constraint, including a literal row'
     '"goal" where group = "team1"\nRENAME "unused"',
   ])
     expect(parseInstanceCount('SHOW COUNT ' + bad, names)).toBeUndefined();
+});
+
+describe('saved button names in COUNT and paired selections', () => {
+  const roster = {
+    label: new Map([
+      ['player1', 'A " OR'],
+      ['player2', 'B'],
+    ]),
+    row: new Map([['goals', 'GOAL']]),
+  };
+  const declarations = '$player1 = #"player1"\n$player2 = #"player2"\n';
+  const example =
+    declarations +
+    '$total = count $player1 OR $player2 where row = "GOAL"\nshow $total';
+  const query = {
+    kind: 'row',
+    row: 'GOAL',
+    labels: { left: 'A " OR', operator: 'or', right: 'B' },
+  };
+  it('uses the BUTTON NAME example 2 and keeps embedded syntax as label data', () => {
+    expect(parseInstanceCount(example, roster)).toEqual(query);
+    const bound = declarations + '$row = BUTTON NAME "goals"\n';
+    const expression = '$player1 OR $player2 WHERE ROW = $row';
+    expect(
+      parseInstanceCount(bound + 'SHOW COUNT ' + expression, roster),
+    ).toEqual(query);
+    const pair =
+      bound + '$clips = ' + expression + '\nSHOW COUNT $clips\nSHOW $clips';
+    expect(parseReportSelection(pair, roster)).toEqual(query);
+    expect(parseInstanceCount(pair, roster)).toBeUndefined();
+    expect(
+      parseReportSelection(pair.replace('SHOW $clips', 'SHOW $row'), roster),
+    ).toBeUndefined();
+  });
+  it('requires the right role, a single definition, and complete consumption', () => {
+    for (const source of [
+      example.replace('#"player1"', '#"goals"'),
+      example.replace('OR $player2', 'OR $player1'),
+      example.replace('$player2 =', '$PLAYER1 ='),
+      example.replace('$player2 =', '$TOTAL ='),
+      example.replace('$player1 OR', '$unknown OR'),
+      example.replace('#"player1"', '@"player1"'),
+      example.replace('where row = "GOAL"', 'where row = $player1'),
+      example + '\nEXIT',
+      example + '\nSHOW "extra"',
+    ])
+      expect(parseInstanceCount(source, roster), source).toBeUndefined();
+    expect(
+      parseInstanceCount(example, {
+        ...roster,
+        aliasIds: new Set(['player2']),
+      }),
+    ).toBeUndefined();
+  });
 });

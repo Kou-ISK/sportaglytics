@@ -24,6 +24,7 @@ export function LinkedLabelWindow({
     activeCanvasButtonIds,
     activeCodeGuards,
     activeCodeBatch,
+    instanceCounts,
   } = payload;
   const view = useMemo(
     () =>
@@ -33,9 +34,16 @@ export function LinkedLabelWindow({
             linkedLabels.layout,
             activeCanvasButtonIds ?? [],
             activeCodeGuards,
+            instanceCounts,
           )
         : undefined,
-    [linkedLabels, customLayout, activeCanvasButtonIds, activeCodeGuards],
+    [
+      linkedLabels,
+      customLayout,
+      activeCanvasButtonIds,
+      activeCodeGuards,
+      instanceCounts,
+    ],
   );
   const buttons = view?.layout?.buttons.filter(
     (b) => !view.unavailable.has(b.id),

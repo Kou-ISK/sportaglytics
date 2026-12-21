@@ -1,3 +1,4 @@
+import { collectInstanceCounts, matchesCount } from '../domain/instanceCounts';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
@@ -160,5 +161,167 @@ it('does not export a displayed static string from an indirectly linked or local
       delete start.nativeOrigin;
     } else text.scriptSource = '$a="once"\n$a="twice"\nSHOW $a';
     expect(result().unavailable.has(read.id), issue).toBe(true);
+  }
+});
+
+it('binds one immutable multi-Code condition and label name/group in either activation order', () => {
+  const writer = reopen(open('Play')),
+    reader = reopen(open('Review'));
+  const phase = button(reader, 'phase'),
+    group = button(reader, 'group');
+  const view = (...active: string[]) =>
+    projectLinkedLabels(
+      writer,
+      reader,
+      active.map((id) => button(writer, id).id),
+    )!;
+  for (const order of [
+    ['start', 'break'],
+    ['break', 'start'],
+  ]) {
+    const inactive = view(...order);
+    expect(inactive.unavailable.has(phase.id)).toBe(true);
+    expect(inactive.waiting.has(phase.id)).toBe(true);
+    const ready = view('start');
+    expect(ready.unavailable.has(phase.id)).toBe(false);
+    expect(button(ready.layout!, 'phase')).toMatchObject({
+      name: 'Context',
+      labelValue: 'Drive Fast phase',
+    });
+    expect(button(ready.layout!, 'group')).toMatchObject({
+      name: 'Drive',
+      labelValue: 'Noted',
+    });
+    expect(ready.unavailable.has(group.id)).toBe(false);
+    expect(view().unavailable.has(phase.id)).toBe(true);
+  }
+  const or =
+    '$ref = BUTTON "Timeout" STATE IN WINDOW "Play"\nIF (BUTTON "Drive" STATE IN WINDOW "Play"=1 OR $ref=1, RENAME "OK")';
+  phase.scriptSource = or;
+  for (const key of ['start', 'break'])
+    expect(view(key).unavailable.has(phase.id)).toBe(false);
+  for (const invalid of [
+    or.replace('Timeout', 'Absent'),
+    or.replace('Timeout', 'Drive'),
+    or.replace('Play', 'Another'),
+    or.replace('$ref=1', '$ref=1 AND $ref=0'),
+    or + '\nPUSH BUTTON DOWN',
+    or.replace('=1 OR', '=2 OR'),
+    or.replace('$ref=1', '$unknown=1'),
+  ]) {
+    phase.scriptSource = invalid;
+    expect(view('start').unavailable.has(phase.id), invalid).toBe(true);
+  }
+  phase.scriptSource = or;
+  const unknown = open('state-text').nativeDraft!.links[0];
+  unknown.to = button(writer, 'break').nativeOrigin!.ref;
+  writer.nativeDraft!.links.push(unknown);
+  expect(view('start').unavailable.has(phase.id)).toBe(true);
+});
+
+it('matches OR once per finished interval and propagates count only to direct SHOW on a live document', () => {
+  const writer = reopen(open('Play')),
+    reader = reopen(open('Review'));
+  const score = button(writer, 'score'),
+    evidence = button(writer, 'selection');
+  const first = {
+    actionName: 'Drive',
+    labels: [
+      { group: 'State', name: 'Checked' },
+      { group: 'Remote', name: 'Review Fast phase' },
+    ],
+  };
+  const second = {
+    actionName: 'Drive',
+    labels: [{ group: 'State', name: 'Checked' }],
+  };
+  const other = { ...first, actionName: 'Timeout' };
+  const scripted = resolveRecordingLayout(writer, []);
+  expect(scripted.unavailable.has(evidence.id)).toBe(true);
+  expect(scripted.unavailable.has(score.id)).toBe(false);
+  const read = (values: { buttonId: string; count: number }[]) =>
+    projectLinkedLabels(writer, reader, [], [], values)!;
+  for (const rows of [[], [first, other], [second, other, first], [other]]) {
+    const totals = collectInstanceCounts(
+      scripted,
+      rows,
+      { team1Name: '', team2Name: '' },
+      true,
+    );
+    const view = read(totals);
+    const expected = rows.filter((row) => row !== other);
+    for (const entry of [score, evidence]) {
+      const result = totals.find((r) => r.buttonId === entry.id)!;
+      expect(result.count).toBe(expected.length);
+      expect(rows.filter((r) => matchesCount(r, result))).toEqual(expected);
+    }
+    for (const id of ['viaId', 'total']) {
+      const key = button(reader, id).id;
+      expect(view.output.get(key)).toBe(String(expected.length));
+      expect(view.unavailable.has(key)).toBe(true);
+    }
+  }
+  const total = button(reader, 'total'),
+    subject = button(reader, 'viaId');
+  const valid = { buttonId: score.id, count: 1 };
+  for (const invalid of [
+    [],
+    [valid, valid],
+    [{ ...valid, count: -1 }],
+    [{ ...valid, count: 1.1 }],
+  ])
+    expect(read(invalid).output.has(total.id)).toBe(false);
+  for (const invalid of [
+    'RENAME @"total"',
+    'RENAME BUTTON "score" IN WINDOW "Play"',
+    'SHOW @"total"',
+    'SHOW CODE "Score" IN WINDOW "Play" + " goals"',
+  ]) {
+    subject.scriptSource = invalid;
+    const view = read([valid]);
+    expect(view.unavailable.has(subject.id)).toBe(true);
+    expect(view.output.has(subject.id)).toBe(false);
+  }
+  button(writer, 'player1').scriptIdentifier = 'player2';
+  expect(read([valid]).output.has(total.id)).toBe(false);
+});
+
+it('rejects mixed local and native anchors in the same COUNT even through a direct ID', () => {
+  const writer = open('Play');
+  const score = button(writer, 'score');
+  const selection = button(writer, 'selection');
+  const record = button(writer, 'start');
+  const tag = button(writer, 'player1');
+  writer.buttons.push(
+    {
+      ...tag,
+      type: 'label',
+      id: 'local-tag',
+      name: 'Group',
+      labelValue: 'Checked',
+      nativeOrigin: undefined,
+      scriptIdentifier: 'extra',
+    },
+    {
+      ...record,
+      type: 'action',
+      id: 'local-action',
+      name: 'Drive',
+      nativeOrigin: undefined,
+      scriptIdentifier: 'localrow',
+    },
+  );
+  for (const expression of [
+    '$a OR #"extra" WHERE ROW = "Drive"',
+    '$a WHERE ROW = #"localrow"',
+    '$a OR #"extra" WHERE ROW = #"localrow"',
+  ]) {
+    const prefix = '$a = #"player1"\n';
+    score.scriptSource = prefix + 'SHOW COUNT ' + expression;
+    selection.scriptSource =
+      prefix + '$clips = ' + expression + '\nSHOW COUNT $clips\nSHOW $clips';
+    const result = resolveRecordingLayout(writer, []);
+    expect(result.unavailable.has(score.id), expression).toBe(true);
+    expect(result.reportOnly?.has(selection.id)).toBe(false);
   }
 });

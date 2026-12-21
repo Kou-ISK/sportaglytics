@@ -1,5 +1,8 @@
 import type { OutputContext } from '../../../../../shared/codeWindowScript/outputPath';
-import type { ActiveCodeGuard } from '../../../../../types/ipc/codingPanelWindow';
+import type {
+  ActiveCodeGuard,
+  ButtonCount,
+} from '../../../../../types/ipc/codingPanelWindow';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { resolveScriptedLayout } from './scriptedLayout';
 
@@ -10,6 +13,7 @@ export function projectLinkedLabels(
   receiver: CodeWindowLayout,
   active: readonly string[],
   guards?: readonly ActiveCodeGuard[],
+  totals?: readonly ButtonCount[],
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
     !writer.nativeDraft ||
@@ -19,7 +23,10 @@ export function projectLinkedLabels(
     writer.name.trim() !== writer.name
   )
     return;
-  const owner: OutputContext = { name: writer.name, linked: new Set() };
+  const counts = new Map<string, number>();
+  for (const { buttonId, count } of totals ?? [])
+    counts.set(buttonId, counts.has(buttonId) ? NaN : count);
+  const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
   resolveScriptedLayout(writer, true, active, guards, owner);
   if (!owner.snapshot) return;
   const reader: OutputContext = {
@@ -37,7 +44,7 @@ export function projectLinkedLabels(
       reader.linked.has(button.id) &&
       status?.status === 'resolved' &&
       button.type === 'label' &&
-      status.effects.rename &&
+      (status.effects.rename || status.effects.renameGroup) &&
       button.labelValue
     )
       continue;

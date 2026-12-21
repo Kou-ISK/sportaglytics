@@ -53,6 +53,7 @@ export function bindCountNames(
   selfCounts: ReadonlySet<string>,
 ): CountNames {
   const seen = new Set<string>();
+  const aliasIds = new Set<string>();
   const row = new Map<string, string>();
   const label = new Map<string, string>();
   for (const button of layout.buttons) {
@@ -78,6 +79,8 @@ export function bindCountNames(
         button.name.length > 4096
       )
         continue;
+      if (layout.nativeDraft && !layout.nativeDraft.omittedLinkFields.length &&
+          !layout.nativeDraft.omittedScriptFields.length) aliasIds.add(id);
       if (origin.role === 'code') row.set(id, button.name);
       if (origin.role === 'label') label.set(id, button.name);
     } else if (!origin) {
@@ -88,7 +91,8 @@ export function bindCountNames(
       if (button.type === 'label') label.set(id, value);
     }
   }
-  return { row, label };
+  // Never bind a native variable to an additional local button.
+  return layout.nativeDraft ? { row, label, aliasIds } : { row, label };
 }
 
 /** Extract an explicitly paired selection from an isolated archived script.

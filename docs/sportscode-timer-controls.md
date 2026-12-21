@@ -368,3 +368,29 @@ marker を開始するとき、clock が記録中で paused が停止中なら�
 記録窓の表示名が Play なら、連動ラベル窓の `SHOW BUTTON "relay" IN WINDOW "Play"` は識別子 relay の出力を表示します。`IF (BUTTON "Drive" STATE IN WINDOW "Play" = 1, RENAME "Checked")` は保存名 Drive の独立したコードが記録中のときに使えるラベルを作ります。別窓の出力からコードを起動せず、データを再解釈しません。
 
 独立した純正由来ラベルで、同一変数を改名と表示に使う既存の動的出力から、固定文字と変数を使った SHOW を経て改名とグループを決められます。1回の計算につき各文書で最大8段、各プログラムで1種類の出力を読みます。条件が閉じたら接頭辞や保存名だけでは記録せず、待機に戻します。出力と改名を混在させた任意の命令列、未判定の数値リンク、循環依存は実行しません。連動ラベルから参照できるのは同じ試合の記録窓のみです。作業ファイルに窓への接続や実行中の値を書き込みません。
+
+## 記録状態による絞り込みと別窓の件数
+
+参照先で独立した Code を2個開き、片方だけを開始したときにラベルが有効になる例です。状態は保存名で、表示する固定名は ID で指定します。条件中の文字列は実際の文書に合わせます。次は [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window)、[条件](https://support.hudl.com/s/article/dynamic-button-name-change?topic=Common_Workflows_Scripting)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) を組み合わせた合成例です。
+
+```text
+$on = BUTTON "Drive" STATE IN WINDOW "Play"
+IF ($on = 1 AND BUTTON "Timeout" STATE IN WINDOW "Play" = 0, RENAME "Checked")
+RENAME GROUP BUTTON NAME "section" IN WINDOW "Play"
+```
+
+同じ記録窓の状態を最大8個、AND または OR で指定できます。未知・重複・未分類の参照が1つでもあれば、OR の他の条件が真でもラベルを確定しません。値とグループは一緒に解決します。グループの変更だけを指定した場合は元のラベル値が必要です。表示名を検索し直すことはありません。動的な出力は1種類に制限し、同じ窓の複数の保存名を組み合わせられます。
+
+記録元のカウンターには、静的なラベル2件と行1件までの変数を使えます。下記は BUTTON NAME の例2を応用し、行の名前も ID から取得します。行とラベルを取り違えた参照、未使用・再定義した変数を含む式は解釈しません。
+
+```text
+$a = #"player1"
+$b = BUTTON NAME "player2"
+$row = #"start"
+$total = COUNT $a OR $b WHERE ROW = $row
+SHOW $total
+```
+
+このボタンの保存名が Score なら、連動窓で `SHOW CODE "Score" IN WINDOW "Play"` と書いて確定件数を表示できます。ID 指定は `SHOW BUTTON "score" IN WINDOW "Play"` です。未接続と0件を区別します。両ラベルが同じ場面に付いても1件で、カウンター自体の数値をラベルや操作命令に変換しません。Report で同じ条件の選択変数を SHOW COUNT と SHOW に渡したときも同じ区間を返します。
+
+合成 Play、Review の受入は `scripts/e2e-linked-labels.mjs`。両方の窓で件数を確認し、クリックと保存キーで5組を付与、停止後の増分1件、原本バイト、再開時の ID と時刻を照合します。Report の2つの集計には同じ行、条件、件数が必要です。OS の物理入力や、純正アプリが同じ構成を保存した文書の証明は別途必要です。

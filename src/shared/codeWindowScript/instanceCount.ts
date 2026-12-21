@@ -47,21 +47,49 @@ export function binding(
     return { name: match[1], value: match[2] };
 }
 
+// BUTTON NAME example 2. Resolve a name only in its eventual role. A
+// declared label may not become a row, even if both display the same text.
+function bindNames(
+  lines: string[],
+  result?: string,
+): Map<string, string> | undefined {
+  if (lines.length > 3) return;
+  const ids = new Map<string, string>();
+  const seen = new Set(result ? [result.toUpperCase()] : []);
+  for (const line of lines) {
+    const entry = binding(line);
+    if (!entry || seen.has(entry.name.toUpperCase())) return;
+    const id =
+      /^(?:#|BUTTON[ \t]+NAME[ \t]+)(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/i.exec(
+        entry.value,
+      );
+    if (!id) return;
+    const key = id[1] ?? id[2];
+    if (!key.trim() || key.length > 4096) return;
+    ids.set(entry.name, key);
+    seen.add(entry.name.toUpperCase());
+  }
+  return ids;
+}
+
 /** A complete count-only program on an eligible recording Code. */
 export function parseInstanceCount(
   source: string,
   names?: CountNames,
 ): InstanceCount | undefined {
   const lines = linesOf(source);
-  if (lines.length === 1) {
-    const expression = showCount.exec(lines[0])?.[1];
-    if (expression) return parseCountSelection(expression, names);
+  if (!lines.length || lines.length > 5) return;
+  const show = lines.pop()!;
+  const result = showVariable.exec(show)?.[1];
+  let expression = showCount.exec(show)?.[1];
+  if (result && lines.length) {
+    const variable = binding(lines.pop()!);
+    if (!variable || result !== variable.name) return;
+    expression = /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1];
   }
-  if (lines.length !== 2) return;
-  const variable = binding(lines[0]);
-  if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
-  const expression = /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1];
-  if (expression) return parseCountSelection(expression, names);
+  if (!expression) return;
+  const aliases = bindNames(lines, result);
+  if (aliases) return parseCountSelection(expression, names, aliases);
 }
 
 /** A matched count + clip selection for the read-only Report. Do not
@@ -71,7 +99,7 @@ export function parseReportSelection(
   names: CountNames,
 ): InstanceCount | undefined {
   const lines = linesOf(source);
-  if (lines.length < 2 || lines.length > 4) return;
+  if (lines.length < 2 || lines.length > 6) return;
   const count = showCount.exec(lines[lines.length - 2])?.[1];
   if (!count) return;
   const last = lines[lines.length - 1];
@@ -92,18 +120,9 @@ export function parseReportSelection(
     showVariable.exec(last)?.[1] !== selection.name
   )
     return;
-  let alias;
-  if (lines.length === 4) {
-    const first = binding(lines[0]);
-    if (!first || first.name.toLowerCase() === selection.name.toLowerCase())
-      return;
-    const id = /^#(?:"([A-Za-z0-9_]+)"|'([A-Za-z0-9_]+)')$/.exec(first.value);
-    if (!id) return;
-    const row = names.row.get(id[1] ?? id[2]);
-    if (!row) return;
-    alias = { name: first.name, row };
-  }
-  const result = parseSelection(selection.value, names, alias);
+  const aliases = bindNames(lines.slice(0, -3), selection.name);
+  if (!aliases) return;
+  const result = parseSelection(selection.value, names, aliases);
   // An action's name is not a Code name. Require an explicit scope.
   if (result?.kind === 'row') return result;
 }
