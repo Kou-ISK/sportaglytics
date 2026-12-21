@@ -1,4 +1,8 @@
 import {
+  useRecordingTargets,
+  type RecordingTargets,
+} from './useRecordingTargets';
+import {
   withActiveDocument,
   type TimelineCollection,
 } from '../../../../shared/timeline/timelineCollection';
@@ -29,6 +33,8 @@ interface UseTimelinePersistenceResult {
   timelineEditable: boolean;
   loadRevision: number;
   collection?: TimelineCollection;
+  recordingTargets?: RecordingTargets;
+  prepareCapturePair: (packagePath: string) => boolean;
   switchTimeline: (name: string) => void;
   canEditTimeline: () => boolean;
   getDocumentId: () => string;
@@ -85,6 +91,11 @@ export const useTimelinePersistence = ({
       timelineLoadedRef.current &&
       !closingRef.current,
     [],
+  );
+  const background = useRecordingTargets(
+    collectionRef,
+    getDocumentId,
+    canEditTimeline,
   );
   const setTimelineFilePath: UseTimelinePersistenceResult['setTimelineFilePath'] =
     useCallback((value) => {
@@ -309,6 +320,7 @@ export const useTimelinePersistence = ({
     timelineFilePath,
     timelineRows,
     retrySaveKey,
+    background.revision,
     clearSaveTimer,
     saveSnapshot,
   ]);
@@ -349,6 +361,41 @@ export const useTimelinePersistence = ({
     [canEditTimeline, clearSaveTimer, saveSnapshot],
   );
 
+  // Explicit operator action on the active app-owned capture only. Converting
+  // the collection must not switch the foreground, reset the clock or fork writes.
+  const owner = getDocumentId();
+  const prepareCapturePair = useCallback(
+    (packagePath: string): boolean => {
+      const path = packagePath.replaceAll('\\', '/');
+      if (
+        !canEditTimeline() ||
+        getDocumentId() !== owner ||
+        collectionRef.current ||
+        !/\.stpkg$/i.test(path) ||
+        filePathRef.current.replaceAll('\\', '/') !== path + '/timeline.json'
+      )
+        return false;
+      const rows =
+        completeRowsRef.current?.(timelineRef.current, rowsRef.current) ??
+        rowsRef.current;
+      collectionRef.current = {
+        version: 3,
+        active: 'メイン',
+        timelines: [
+          {
+            name: 'メイン',
+            document: { version: 2, instances: timelineRef.current, rows },
+          },
+          { name: 'サブ', document: { version: 2, rows: [], instances: [] } },
+        ],
+      };
+      clearSaveTimer();
+      retrySave();
+      return true;
+    },
+    [canEditTimeline, clearSaveTimer, getDocumentId, owner, retrySave],
+  );
+
   const persistenceFeedback = useMemo<TimelinePersistenceFeedback | null>(
     () =>
       loadError
@@ -361,6 +408,8 @@ export const useTimelinePersistence = ({
   return {
     persistenceFeedback,
     collection: collectionRef.current,
+    recordingTargets: background.targets,
+    prepareCapturePair,
     switchTimeline,
     timelineEditable,
     loadRevision,

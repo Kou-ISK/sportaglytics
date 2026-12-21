@@ -48,6 +48,8 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
   canRedo: boolean;
   timelineFilePath: string;
   collection?: TimelineCollection;
+  prepareCapturePair:(packagePath:string)=>boolean;
+  recordingTargets?: import('./useRecordingTargets').RecordingTargets;
   switchTimeline: (name: string) => void;
   setTimelineFilePath: Dispatch<SetStateAction<string>>;
   setPersistedTimeline: Dispatch<SetStateAction<TimelineData[]>>;
@@ -121,6 +123,8 @@ export const useTimelineSessionController =
       timelineRows,
       setTimelineRows: setPersistedTimelineRows,
       collection,
+      recordingTargets,
+      prepareCapturePair,
       switchTimeline,
       timelineFilePath,
       setTimelineFilePath,
@@ -450,6 +454,8 @@ export const useTimelineSessionController =
       canUndo: timelineEditable && canUndo,
       canRedo: timelineEditable && canRedo,
       collection,
+      recordingTargets,
+      prepareCapturePair,
       switchTimeline,
       timelineFilePath,
       setTimelineFilePath,

@@ -1,3 +1,4 @@
+import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
 import { pairedRecording } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
@@ -305,6 +306,22 @@ try {
     await reopened.getByTestId('timeline-instance-' + item.id).waitFor();
   assert.deepEqual((await disk()).instances,afterPair);
   console.log('PASS cold paired recording: interval IDs, labels and timestamps');
+  await desktop.close();
+  desktop = undefined;
+  const base = await disk();
+  await fs.writeFile(timelineFile, JSON.stringify({
+    version:3, active:'Front', timelines:[
+      {name:'Front',document:base},
+      {name:'Review',document:{version:2,rows:[row],instances:[source.instances[2]]}},
+    ],
+  }));
+  const front = await openMatch();
+  main = await desktop.firstWindow();
+  const recorded = await recordOffscreen({desktop,root,main,timeline:front,openFile,until,disk});
+  await desktop.close();
+  desktop = undefined;
+  const restored = await openMatch();
+  await reopenOffscreen({main:await desktop.firstWindow(),timeline:restored,disk,recorded});
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(

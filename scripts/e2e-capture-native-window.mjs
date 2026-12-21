@@ -29,13 +29,19 @@ async function until(check, description) {
 export async function verifyCaptureNativeWindow({
   desktop, main, timeline, root, pkg, previous,
 }) {
-  const readTimeline = async () => {
+  const readCollection = async () => {
     try {
       return JSON.parse(await fs.readFile(join(pkg, 'timeline.json'), 'utf8'));
     } catch (error) {
       if (error instanceof SyntaxError) return null;
       throw error;
     }
+  };
+  const readTimeline = async () => {
+    const saved = await readCollection();
+    if (saved?.version !== 3) return saved;
+    assert.equal(saved.active,'メイン');
+    return saved.timelines.find(entry => entry.name === saved.active).document;
   };
   const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getState());
   const initial = await capture();
@@ -98,6 +104,10 @@ export async function verifyCaptureNativeWindow({
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         assert.equal(previous.stateCode.filter(c=>c.memo === 'Review sequence').length, 1);
         console.log('PASS cold Capture notes: IDs, notes, labels and times');
+      }
+      if (stateText) {
+        assert.deepEqual((await readCollection()).timelines[1], previous.hidden);
+        console.log('PASS cold hidden Capture: rows, timestamps, IDs, labels');
       }
       previous = previous.review;
     }
@@ -348,7 +358,13 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    let hidden;
+    if (stateText) {
+      const { captureOffscreen } = await import('./e2e-recording-destination.mjs');
+      hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
+      assert.equal(await position(), frozen);
+    }
+    return { hidden, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

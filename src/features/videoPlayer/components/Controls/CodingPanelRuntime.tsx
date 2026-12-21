@@ -15,9 +15,24 @@ interface ExtraProps {
 
 const SecondWriter = forwardRef<WriterPort, ExtraProps>(
   ({ owner, session, onRecording }, ref) => {
+    const destination = session.target
+      ? owner.recordingTargets?.bind(session.target)
+      : undefined;
     const { receive, recording, viewProps } = useEnhancedCodePanelController(
       {
         ...owner,
+        // A retired or unavailable destination must never fall back to the
+        // foreground document, even for a timer finishing during a switch.
+        ...(session.target
+          ? {
+              timeline: destination?.timeline,
+              addTimelineData:
+                destination?.addTimelineData ?? (() => undefined),
+              onApplyLabels: destination?.onApplyLabels,
+              documentEditable:
+                !!destination && owner.documentEditable !== false,
+            }
+          : {}),
         // The package and timeline continue to use the primary document's keys.
         onActiveLayoutChange: undefined,
         onRecordingLayoutChange: undefined,

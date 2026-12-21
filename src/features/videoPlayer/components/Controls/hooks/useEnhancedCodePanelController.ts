@@ -70,6 +70,8 @@ export const useEnhancedCodePanelController = ({
   captureSource,
   codingDuration,
   timeline,
+  recordingTargets,
+  prepareCapturePair,
   documentEditable = true,
   documentRevision = 0,
   addTimelineData,
@@ -137,7 +139,9 @@ export const useEnhancedCodePanelController = ({
   const canvasScope = peer?.token ?? (rawLayout
     ? JSON.stringify([canvasGeneration, rawLayout.id])
     : undefined);
-  const additional = useAdditionalWriter(documentRevision, documentEditable && !peer, canvasScope, sessionFilePath, setWarning, runtime.activeFile, runtime.additionalFile);
+  const destinations=peer?undefined:recordingTargets?.choices;
+  const bound=useMemo(()=>peer?.target?recordingTargets?.bind(peer.target):undefined,[peer?.target,recordingTargets]);
+  const additional = useAdditionalWriter(documentRevision, documentEditable && !peer, canvasScope, sessionFilePath, setWarning, runtime.activeFile, runtime.additionalFile, destinations);
   const {otherWriter} = additional;
   const recordingIds = useMemo(
     () =>
@@ -425,11 +429,14 @@ export const useEnhancedCodePanelController = ({
   }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches]);
 
   const { document: linkedLabels, open: openLinked, close: closeLinked, current: linkedCurrent } =
-    useLinkedLabels(keyboardMode === 'code' && documentEditable ? sessionLayout : null,
+    useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning);
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
+      timelineRevision: documentRevision,
+      destinations,
+      recordingTarget:bound && {name:bound.name,...bound.history},
       otherWriter,
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
@@ -459,7 +466,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowResumeMode: peer ? 'code' : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
-      peer, otherWriter, linkedLabels, keyboardMode, labelNavigation, labelSession,
+      documentRevision, peer, destinations, bound, otherWriter, linkedLabels, keyboardMode, labelNavigation, labelSession,
       activeCodeBatch,
       instanceCounts,
       sessionId,
@@ -498,6 +505,18 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if(command.type==='prepare-capture-pair'){
+        if(!peer && !otherWriter && documentEditable && keyboardMode==='code' && !recordingTargets &&
+          command.documentId===canvasScope && captureSource?.phase==='recording' && command.sessionId===captureSource.id &&
+          !prepareCapturePair?.(captureSource.packagePath))setWarning('この収録パッケージには記録先を追加できません。');
+        return;
+      }
+      if(command.type==='writer-history'){
+        if(!bound || !documentEditable || command.documentId!==canvasScope ||
+            Object.keys(activeRecordingsRef.current).length)return;
+        if(bound.move(command.direction))lastRecorded.current=null;
+        return;
+      }
       if (command.type === 'open-linked-labels') {
         if (command.documentId === canvasScope && keyboardMode === 'code') void openLinked();
         return;
@@ -652,7 +671,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, activeMode, keyboardMode, rawLayout,
-      switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections,
+      peer,otherWriter,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections,
       labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,

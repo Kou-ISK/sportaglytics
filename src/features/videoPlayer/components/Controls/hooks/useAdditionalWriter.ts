@@ -15,11 +15,16 @@ export interface WriterSession {
   view: string;
   revision: number;
   hidden: boolean;
+  target?: string;
 }
 
 export interface WriterPort {
   recording: () => boolean;
-  receive: (input: WriterInput) => void;
+  receive: (
+    input:
+      | WriterInput
+      | Extract<CodingPanelWindowCommand, { type: 'writer-reader' }>['input'],
+  ) => void;
 }
 
 /** The view can close while the recording still belongs to the package.
@@ -32,6 +37,7 @@ export function useAdditionalWriter(
   warn: (message: string | null) => void,
   primary: React.RefObject<string | null>,
   occupied: React.RefObject<string | null>,
+  choices?: import('../../../../../types/ipc/codingPanelWindow').CodingPanelWindowSyncPayload['destinations'],
 ) {
   const port = useRef<WriterPort | null>(null);
   const [document, setDocument] = useState<WriterSession>();
@@ -53,42 +59,73 @@ export function useAdditionalWriter(
     [documentId, path, editable],
   );
 
-  const open = useCallback(async () => {
-    if (!editable || !documentId) return;
-    if (session) {
-      if (session.hidden) {
-        warn(null);
-        setDocument({ ...session, hidden: false, view: crypto.randomUUID() });
-      }
-      return;
-    }
-    const attempt = ++request.current;
-    const file = await chooseRuntimeCodeWindowFile(path ?? undefined);
-    if (!file || attempt !== request.current) return;
-    const projected = resolveRecordingLayout(file.layout);
-    if (
-      file.filePath === primary.current ||
-      !projected.layout?.buttons.some(
-        (b) => b.type === 'action' && !projected.unavailable.has(b.id),
+  const open = useCallback(
+    async (target?: { name: string; lease: string }) => {
+      if (
+        target &&
+        (!choices ||
+          choices.lease !== target.lease ||
+          !choices.names.includes(target.name))
       )
-    ) {
-      warn('コードボタンのある別のコードウィンドウを選んでください。');
-      return;
-    }
-    occupied.current = file.filePath;
-    setDocument({
-      file,
+        return;
+      if (!editable || !documentId) return;
+      if (session) {
+        if (session.hidden) {
+          warn(null);
+          setDocument({ ...session, hidden: false, view: crypto.randomUUID() });
+        }
+        return;
+      }
+      const attempt = ++request.current;
+      const file = await chooseRuntimeCodeWindowFile(path ?? undefined);
+      if (!file || attempt !== request.current) return;
+      const projected = resolveRecordingLayout(file.layout);
+      if (
+        file.filePath === primary.current ||
+        !projected.layout?.buttons.some(
+          (b) => b.type === 'action' && !projected.unavailable.has(b.id),
+        )
+      ) {
+        warn('コードボタンのある別のコードウィンドウを選んでください。');
+        return;
+      }
+      occupied.current = file.filePath;
+      setDocument({
+        file,
+        revision,
+        token: crypto.randomUUID(),
+        view: crypto.randomUUID(),
+        hidden: false,
+        target: target?.name === choices?.active ? undefined : target?.name,
+      });
+      warn(null);
+    },
+    [
+      documentId,
+      editable,
+      path,
       revision,
-      token: crypto.randomUUID(),
-      view: crypto.randomUUID(),
-      hidden: false,
-    });
-    warn(null);
-  }, [documentId, editable, path, revision, session, warn, primary, occupied]);
+      session,
+      warn,
+      primary,
+      occupied,
+      choices,
+    ],
+  );
 
   function route(command: CodingPanelWindowCommand): boolean {
     if (command.type === 'open-writer') {
-      if (command.documentId === documentId) void open();
+      if (command.documentId === documentId) void open(command.target);
+      return true;
+    }
+    if (command.type === 'writer-reader') {
+      if (
+        session &&
+        !session.hidden &&
+        session.view === command.view &&
+        (editable || command.input.type !== 'linked-label')
+      )
+        port.current?.receive(command.input);
       return true;
     }
     if (command.type !== 'writer-closed' && command.type !== 'writer-input')
@@ -121,6 +158,7 @@ export function useAdditionalWriter(
       session && {
         view: session.view,
         title: session.file.layout.name,
+        target: session.target,
         pending,
         hidden: session.hidden,
       },

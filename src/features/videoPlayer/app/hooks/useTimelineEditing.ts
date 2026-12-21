@@ -7,7 +7,7 @@ import type {
 import { migrateLegacyTimelineLabels } from '../../../../utils/timelineLabelMigration';
 import { copyTimelineProvenance } from '../../../../shared/timeline/timelineProvenance';
 
-interface TimelineEditingHandlers {
+export interface TimelineEditingHandlers {
   addTimelineData: (
     actionName: string,
     startTime: number,
@@ -59,62 +59,68 @@ export const duplicateTimelineItemInList = (
   ];
 };
 
+export function appendTimelineData(
+  prev: TimelineData[],
+  id: string,
+  ...args: Parameters<TimelineEditingHandlers['addTimelineData']>
+): TimelineData {
+  const [
+    actionName,
+    startTime,
+    endTime,
+    memo,
+    actionType,
+    actionResult,
+    labels,
+    color,
+  ] = args;
+  // labels配列が渡された場合はそれを使用、なければ旧引数を現行ラベルへ移行する
+  const finalLabels: Array<{ name: string; group: string }> = [];
+  if (labels && labels.length > 0) {
+    finalLabels.push(
+      ...migrateLegacyTimelineLabels(labels).filter(
+        (label): label is { name: string; group: string } =>
+          typeof label.group === 'string',
+      ),
+    );
+  } else {
+    if (actionType) {
+      finalLabels.push({ name: actionType, group: 'Type' });
+    }
+    if (actionResult) {
+      finalLabels.push({ name: actionResult, group: 'Result' });
+    }
+  }
+
+  // 同じアクション名の既存アイテムがあれば、その色を引き継ぐ（行単位の色管理）
+  const existingItem = prev.find((item) => item.actionName === actionName);
+  const finalColor = existingItem?.color ?? color;
+
+  const newTimelineInstance: TimelineData = {
+    id,
+    actionName,
+    startTime,
+    endTime,
+    memo,
+    labels: finalLabels.length > 0 ? finalLabels : undefined,
+    color: finalColor,
+  };
+  return newTimelineInstance;
+}
+
 export const useTimelineEditing = (
   setTimeline: React.Dispatch<React.SetStateAction<TimelineData[]>>,
 ): TimelineEditingHandlers => {
-  const addTimelineData = useCallback(
-    (
-      actionName: string,
-      startTime: number,
-      endTime: number,
-      memo: string,
-      actionType?: string,
-      actionResult?: string,
-      labels?: Array<{ name: string; group: string }>,
-      color?: string,
-    ) => {
-      // labels配列が渡された場合はそれを使用、なければ旧引数を現行ラベルへ移行する
-      const finalLabels: Array<{ name: string; group: string }> = [];
-      if (labels && labels.length > 0) {
-        finalLabels.push(
-          ...migrateLegacyTimelineLabels(labels).filter(
-            (label): label is { name: string; group: string } =>
-              typeof label.group === 'string',
-          ),
-        );
-      } else {
-        if (actionType) {
-          finalLabels.push({ name: actionType, group: 'Type' });
-        }
-        if (actionResult) {
-          finalLabels.push({ name: actionResult, group: 'Result' });
-        }
-      }
-
+  const addTimelineData = useCallback<
+    TimelineEditingHandlers['addTimelineData']
+  >(
+    (...args) => {
       const id = ulid();
-      setTimeline((prev) => {
-        // 同じアクション名の既存アイテムがあれば、その色を引き継ぐ（行単位の色管理）
-        const existingItem = prev.find(
-          (item) => item.actionName === actionName,
-        );
-        const finalColor = existingItem?.color ?? color;
-
-        const newTimelineInstance: TimelineData = {
-          id,
-          actionName,
-          startTime,
-          endTime,
-          memo,
-          labels: finalLabels.length > 0 ? finalLabels : undefined,
-          color: finalColor,
-        };
-        return [...prev, newTimelineInstance];
-      });
+      setTimeline((prev) => [...prev, appendTimelineData(prev, id, ...args)]);
       return id;
     },
     [setTimeline],
   );
-
   const addTimelineDatas = useCallback(
     (items: NewTimelineData[]): string[] => {
       if (items.length === 0) return [];
