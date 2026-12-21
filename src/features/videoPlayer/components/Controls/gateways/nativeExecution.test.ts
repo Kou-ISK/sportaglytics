@@ -819,9 +819,9 @@ it('binds a whole conditional label set on a manual Code and exposes only its ST
         status: 'resolved', effects: { activationRules: [
           { label: { group: 'Zone', name: 'North', trackingId: 'Z9' } },
           { label: { group: 'Phase', name: 'Open', trackingId: 'A1' },
-            requires: { identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id } },
+            requires: [{ identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id, recording: true }] },
           { label: { group: '', name: 'Review', trackingId: 'C1' },
-            requires: { identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id } },
+            requires: [{ identifier: 'pilot', buttonId: document.buttons.find(b => b.scriptIdentifier === 'pilot')!.id, recording: true }] },
         ] },
       });
       const extra = document.buttons.find(b => b.nativeOrigin?.shortcut?.keys === 'D')!;
@@ -850,9 +850,8 @@ it('binds a whole conditional label set on a manual Code and exposes only its ST
   blocked((_, doc) => { doc.nativeDraft!.omittedScriptFields.push('unknown'); });
   blocked((_, doc) => { doc.nativeDraft!.omittedLinkFields.push('unknown'); });
   blocked((_, doc) => { doc.buttons[0].scriptIdentifier = 'marker7'; });
-  blocked(button => { button.nativeOrigin!.sourceTiming = {
-    customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 3, lagReactive: false,
-  }; });
+  const timed = { customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 3, lagReactive: false };
+  blocked(button => { button.nativeOrigin!.sourceTiming = { ...timed, lagReactive: undefined }; });
   blocked(button => { button.nativeOrigin!.kind = 1; button.nativeOrigin!.role = 'label'; });
   blocked(button => { button.scriptSource += '\nUNKNOWN'; });
   const pilot = (doc: typeof layout) => doc.buttons.find(b => b.scriptIdentifier === 'pilot')!;
@@ -861,7 +860,15 @@ it('binds a whole conditional label set on a manual Code and exposes only its ST
   blocked((_, doc) => { pilot(doc).type = 'action'; });
   blocked((_, doc) => { pilot(doc).scriptIdentifier = 'renamed'; });
   blocked((_, doc) => { doc.buttons[0].scriptIdentifier = 'pilot'; });
-  blocked((_, doc) => { pilot(doc).nativeOrigin!.sourceTiming = {
-    customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 3, lagReactive: false,
-  }; });
+  blocked((_, doc) => { pilot(doc).nativeOrigin!.sourceTiming = { ...timed, lagSeconds: 0 }; });
+  for (const button of [target, pilot(layout)]) {
+    button.nativeOrigin!.sourceTiming = timed;
+    const view = resolveScriptedLayout(layout, true);
+    expect(view.unavailable.has(target.id)).toBe(false);
+    expect(view.statuses.get(target.id)).toMatchObject({
+      effects: { activationRules: expect.arrayContaining([
+        expect.objectContaining({ requires: [{ identifier: 'pilot', buttonId: pilot(layout).id, recording: true }] }),
+      ]) },
+    });
+  }
 });

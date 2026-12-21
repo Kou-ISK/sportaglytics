@@ -90,7 +90,8 @@ function automaticTitles(
   return state.effects.activationRules
     ?.map(({ label, requires }) => {
       const value = label.group ? label.group + ' / ' + label.name : label.name;
-      const guard = requires ? (requires.byName ? '（' : '（#') + requires.identifier + ' 記録中）' : '';
+      const guard = requires?.map(ref => (ref.byName ? '（' : '（#') +
+        ref.identifier + (ref.recording ? ' 記録中）' : ' 停止中）')).join('') ?? '';
       return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
     })
     .join('、');

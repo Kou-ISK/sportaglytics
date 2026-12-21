@@ -85,3 +85,53 @@ it('does not create name-based aliases or recover expired timer state from the w
   const fresh = open();
   expect(fresh.view([]).output.get(fresh.get('watch').id)).toBe('0');
 });
+
+it('binds automatic writes to renamed sources and the guarded timer by ID across a cold read', () => {
+  const { get, view, layout, saved } = open();
+  layout.buttons.reverse();
+  const writer = get('sample').id;
+  const expected = [
+    { label: { group: 'Route', name: 'Near' }, requires: [
+      { buttonId: get('timer').id, recording: true },
+      { buttonId: get('one').id, recording: true },
+      { buttonId: get('two').id, recording: false },
+    ] },
+    { label: { group: 'Route', name: 'Far' }, requires: [
+      { buttonId: get('timer').id, recording: true },
+      { buttonId: get('one').id, recording: false },
+      { buttonId: get('two').id, recording: true },
+    ] },
+    { label: { group: '', name: 'Idle' }, requires: [
+      { buttonId: get('timer').id, recording: false },
+    ] },
+  ];
+  for (const ids of [[], ['one', 'two'], ['one', 'timer'], ['two', 'sample', 'timer']]) {
+    const result = view(ids, ids.includes('timer') ? 'one' : undefined);
+    expect(result.unavailable.has(writer)).toBe(false);
+    expect(result.statuses.get(writer)).toMatchObject({ status: 'resolved', effects: { activationRules: expected } });
+  }
+  layout.buttons.reverse();
+  expect(JSON.stringify(createCodeWindowFilePayload(layout))).toBe(saved);
+});
+
+it('blocks the entire marker if even a negative, inactive or indirect operand is unsafe', () => {
+  for (const fault of ['raw', 'link', 'unknown', 'name', 'title', 'missing', 'writer', 'role', 'duplicate']) {
+    const { layout, get, view } = open();
+    const writer = get('sample');
+    const peer = get('two');
+    if (fault === 'raw') layout.nativeDraft!.links.push({
+      ref: 765, from: peer.nativeOrigin!.ref, to: get('one').nativeOrigin!.ref, kind: 0, unresolved: false,
+    });
+    if (fault === 'link') layout.nativeDraft!.omittedLinkFields.push('undecoded');
+    if (fault === 'unknown') peer.scriptSource += '\nUNKNOWN';
+    if (fault === 'name') writer.scriptSource = writer.scriptSource!.replace('#"two"', '"Second"');
+    if (fault === 'title') writer.scriptSource = writer.scriptSource!.replace('#"two"', '"Track Far"');
+    if (fault === 'missing') get('timer').scriptIdentifier = 'gone';
+    if (fault === 'writer') writer.scriptSource += '\nUNKNOWN';
+    if (fault === 'role') peer.nativeOrigin!.role = 'unsupported';
+    if (fault === 'duplicate') get('near').scriptIdentifier = 'two';
+    const result = view([]);
+    expect(result.unavailable.has(writer.id), fault).toBe(true);
+    expect(result.statuses.get(writer.id), fault).not.toHaveProperty('effects.activationRules');
+  }
+});

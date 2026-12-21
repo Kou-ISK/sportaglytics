@@ -47,6 +47,7 @@ type UseCodePanelInteractionsParams = {
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
   getCurrentTime: () => number | null;
+  getCodingDuration?: () => number | null;
   setActiveRecordings: React.Dispatch<
     React.SetStateAction<Record<string, ActiveRecordingSession>>
   >;
@@ -84,6 +85,7 @@ export const useCodePanelInteractions = ({
   isSameActionName,
   resolveRecordingKey,
   getCurrentTime,
+  getCodingDuration,
   setActiveRecordings,
   updateLabelSelections,
   setPrimaryAction,
@@ -127,6 +129,7 @@ export const useCodePanelInteractions = ({
     [customLayout],
   );
   const { handleActionClick } = useActionButtonInteractions({
+    getCodingDuration,
     isImportedButton,
     activeRecordingsRef,
     activeMode,

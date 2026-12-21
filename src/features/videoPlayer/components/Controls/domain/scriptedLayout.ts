@@ -154,8 +154,7 @@ export const resolveScriptedLayout = (
         ambiguous.has(button.id) || connected.has(button.id) ||
         !validStateRole(button, 'code')) return;
     return {
-      allowActivationLabel: candidate.recordingMode === undefined &&
-        source.nativeDraft?.omittedScriptFields.length === 0 &&
+      allowActivationLabel: source.nativeDraft?.omittedScriptFields.length === 0 &&
         source.nativeDraft.omittedLinkFields.length === 0 &&
         !!button.name.trim() && isNativeButtonOrigin(button.nativeOrigin),
       activeGuard: active.has(button.id) ? guards.get(button.id) : undefined,

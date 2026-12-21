@@ -8,38 +8,49 @@ export interface ActivationLabel {
   readonly trackingId: string;
 }
 
+interface Requirement {
+  buttonId: string;
+  identifier: string;
+  byName?: true;
+  recording: boolean;
+}
+
 export type ActivationRule = {
   label: ActivationLabel;
-  /** An independently validated manual Code in the same document. */
-  requires?: { buttonId: string; identifier: string; byName?: true };
+  /** Already bound to distinct independent Codes in this document. */
+  requires?: readonly Requirement[];
 };
 export type ActivationRules = readonly ActivationRule[];
 
 const validText = (s: string): boolean =>
   !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
 
-// Only the press of this Code can trigger writes. An AND term reads
-// one other Code and cannot trigger a write itself, even on re-render.
+// Exactly one positive self term authorizes an activation. Other terms
+// describe a snapshot, never listeners on the referenced buttons.
 function readGuard(
   text: string, identifier: string,
   aliases: ReadonlyMap<string, StateReference>, used: Set<string>, selfName?: string,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
-  const first = readStateTerm(text.slice(start[0].length), aliases);
-  const self = (ref: StateReference) => ref.key === (ref.by === 'id' ? identifier : selfName);
-  if (!first?.term.recording) return;
-  if (first.variable) used.add(first.variable);
-  if (first.operator === ',')
-    return self(first.term) ? { rest: first.rest } : undefined;
-  if (first.operator !== 'and') return;
-  const last = readStateTerm(first.rest, aliases);
-  if (!last || last.operator !== ',' || !last.term.recording) return;
-  if (last.variable) used.add(last.variable);
-  if (self(first.term) === self(last.term)) return;
-  const other = self(first.term) ? last.term : first.term;
-  if (other.by === 'id' && !/^[A-Za-z0-9]+$/.test(other.key)) return;
-  return { other, rest: last.rest };
+  let rest = text.slice(start[0].length);
+  let self = false;
+  const peers: (StateReference & { recording: boolean })[] = [];
+  for (let i = 0; i < 32; i++) {
+    const read = readStateTerm(rest, aliases);
+    if (!read || read.operator === 'or') return;
+    const { term, variable } = read;
+    if (variable) used.add(variable);
+    if (term.key === (term.by === 'id' ? identifier : selfName)) {
+      if (self || !term.recording) return;
+      self = true;
+    } else {
+      if (term.by === 'id' && !/^[A-Za-z0-9]+$/.test(term.key)) return;
+      peers.push(term);
+    }
+    rest = read.rest;
+    if (read.operator === ',') return self ? { peers, rest } : undefined;
+  }
 }
 
 /** Compile a whole, bounded set of immutable label declarations and
@@ -105,30 +116,25 @@ export function bindActivationLabels(
     const label = { group: group ?? '', name, trackingId: write[5] };
     // Competing writes in one activation need an order we cannot infer.
     if (rules.some(rule => rule.label.trackingId === label.trackingId)) return;
-    if (!guard.other) {
-      rules.push({ label });
-      continue;
+    const requires: Requirement[] = [];
+    const seen = new Set<string>();
+    for (const { by, key, recording } of guard.peers) {
+      const byName = by === 'name';
+      const buttonId = byName ? names?.controls.get(key) : controls.get(key);
+      const count = counts.get(key);
+      if (!buttonId || (!byName && count !== 1)) {
+        const code = byName
+          ? !names?.index.has(key) ? 'missing-name' :
+            names.index.get(key) === null ? 'ambiguous-name' : 'unavailable-name'
+          : !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported';
+        return { ok: false, issue: { line: index + 1, identifier: key, code } };
+      }
+      // A saved name and an ID can resolve to the very same endpoint.
+      if (seen.has(buttonId)) return;
+      seen.add(buttonId);
+      requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
     }
-    const { by, key: other } = guard.other;
-    if (by === 'name') {
-      const buttonId = names?.controls.get(other);
-      if (!buttonId) return { ok: false, issue: {
-        line: index + 1, identifier: other,
-        code: !names?.index.has(other) ? 'missing-name' :
-          names.index.get(other) === null ? 'ambiguous-name' : 'unavailable-name',
-      } };
-      rules.push({ label, requires: { buttonId, identifier: other, byName: true } });
-      continue;
-    }
-    const buttonId = controls.get(other);
-    const count = counts.get(other);
-    if (!buttonId || count !== 1) {
-      return { ok: false, issue: {
-        line: index + 1, identifier: other,
-        code: !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported',
-      } };
-    }
-    rules.push({ label, requires: { buttonId, identifier: other } });
+    rules.push(requires.length ? { label, requires } : { label });
   }
   if (!rules.length || used.size !== declared.size) return;
   return { ok: true, value: rules };

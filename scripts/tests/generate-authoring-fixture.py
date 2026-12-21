@@ -795,6 +795,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("two", "Second", "w", 13, '$b="Track " + #"far"\nRENAME $b'),
                 ("near", "Near", "k", 40, None),
                 ("far", "Far", "i", 34, None),
+                ("sample", "Sample", "g", 5,
+                 '$near = #"near"\n$far = #"far"\n$idle = "Idle"\n'
+                 '$clock = BUTTON #"timer" STATE\n'
+                 'IF ($clock=1 AND BUTTON #"one" STATE=1 AND BUTTON #"sample" STATE=1 AND BUTTON #"two" STATE=0, ADD LABEL "Route":$near WITH ID "r1")\n'
+                 'IF ($clock=1 AND BUTTON #"one" STATE=0 AND BUTTON #"sample" STATE=1 AND BUTTON #"two" STATE=1, ADD LABEL "Route":$far WITH ID "r2")\n'
+                 'IF (BUTTON #"sample" STATE=1 AND $clock=0, ADD LABEL $idle WITH ID "r3")'),
             )
             groups = {0: "Monitor", 1: "Review"}
             leads = {2: .25}
@@ -818,6 +824,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant == "guarded-flow" and identifier == "sample":
+                item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
             if script:

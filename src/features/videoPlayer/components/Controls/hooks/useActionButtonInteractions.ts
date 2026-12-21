@@ -21,6 +21,7 @@ interface UseActionButtonInteractionsParams {
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
   getCurrentTime: () => number | null;
+  getCodingDuration?: () => number | null;
   setActiveRecordings: React.Dispatch<
     React.SetStateAction<Record<string, ActiveRecordingSession>>
   >;
@@ -51,6 +52,7 @@ export const useActionButtonInteractions = ({
   isSameActionName,
   resolveRecordingKey,
   getCurrentTime,
+  getCodingDuration,
   setActiveRecordings,
   updateLabelSelections,
   setPrimaryAction,
@@ -94,12 +96,14 @@ export const useActionButtonInteractions = ({
       }
 
       if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
-          explicitActivation || recordingMode || codeGuard)) return;
+          explicitActivation || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
       const time = explicitActivation?.time ?? getCurrentTime();
-      if (time === null) return;
+      if (time === null || !Number.isFinite(time)) return;
+      const duration = activationRules ? getCodingDuration?.() ?? undefined : undefined;
+      if (activationRules && recordingMode && duration !== undefined && time >= duration) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
       const source =
@@ -203,7 +207,7 @@ export const useActionButtonInteractions = ({
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
         return activationRules && source && isImportedButton
-          ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton)
+          ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton, duration)
           : next;
       });
       updateLabelSelections((prev) => ({
@@ -225,6 +229,7 @@ export const useActionButtonInteractions = ({
       effectiveLinks,
       getButtonColorByName,
       getCurrentTime,
+      getCodingDuration,
       isSameActionName,
       isImportedButton,
       recentActionsRef,

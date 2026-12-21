@@ -41,7 +41,7 @@ const bind = (text: string, count = 1) =>
 it('keeps guards, independent tracking IDs and an ungrouped write in a single plan', () => {
   expect(bind(fixture)).toEqual({ ok: true, value: [
     { label: { group: 'HOW', name: 'Shot+Goal', trackingId: 'g1' },
-      requires: { identifier: 'event', buttonId: 'stable4' } },
+      requires: [{ identifier: 'event', buttonId: 'stable4', recording: true }] },
     { label: { group: '', name: 'Finish', trackingId: 'g2' } },
   ] });
   expect(bind(fixture, 0)).toMatchObject({ ok: false, issue: { line: 3, code: 'missing-id' } });
@@ -52,7 +52,7 @@ it('rejects all writes together if even one condition or assignment is uncertain
   for (const source of [
     fixture.replace('g2', 'g1'), fixture.replace('AND', 'OR'),
     fixture.replace('event', 'result'), fixture.replaceAll('result', 'elsewhere'),
-    fixture.replace('STATE = 1', 'STATE = 0'), fixture.replace('#"event"', '"event"'),
+    fixture.replaceAll('STATE = 1', 'STATE = 0'), fixture.replace('#"event"', '"event"'),
     fixture.replace('HOW', ''), fixture.replace('$other =', '$v ='),
     fixture.replace('"Finish"', 'BUTTON #"event"'), fixture.replace('$v WITH', '$other WITH'),
     fixture.replace('$v WITH', '$other + $v WITH'), fixture + '\nUNSUPPORTED',
@@ -81,4 +81,32 @@ it('does not alias a state and its payload by case alone', () => {
   const mixed = '$s = BUTTON #"result" STATE\n$S = "Win"\nIF ($s = 1, ADD LABEL $S WITH ID "x")';
   expect(bind(mixed)?.ok).not.toBe(true);
   expect(bind(mixed.replaceAll('$S', '$score'))?.ok).toBe(true);
+});
+
+it('binds all peers including stopped codes, rejecting aliases of one endpoint and missing self', () => {
+  const source = '$on = BUTTON #"event" STATE\n' +
+    fixture.replace('BUTTON #"event" STATE = 1', '$on = 1 AND BUTTON "Other" STATE=0');
+  const read = (script: string, other = 'control') =>
+    bindActivationLabels(script, 'result', new Map([['event', 'stable4']]),
+      new Map([['event', 1]]), undefined, {
+        self: 'Done',
+        controls: new Map([['Other', other]]),
+        index: new Map([['Other', {}]]),
+      });
+  expect(read(source)).toMatchObject({ ok: true, value: [
+    { requires: [
+      { buttonId: 'stable4', identifier: 'event', recording: true },
+      { buttonId: 'control', identifier: 'Other', byName: true, recording: false },
+    ] },
+    { label: { name: 'Finish' } },
+  ] });
+  expect(read(source, 'stable4')?.ok).not.toBe(true);
+  for (const bad of [
+    source.replace('Other', 'Absent'),
+    source.replace('Other', 'Done'),
+    source.replace('AND', 'OR'),
+    source.replace('AND BUTTON #"result" STATE = 1', ''),
+    source.replace('STATE=0', 'STATE=2'),
+    source.replace('$on = 1', Array(32).fill('$on = 1').join(' AND ')),
+  ]) expect(read(bad)?.ok).not.toBe(true);
 });
