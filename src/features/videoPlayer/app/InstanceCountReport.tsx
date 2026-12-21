@@ -1,4 +1,7 @@
-import { labelPercent, measureLabels } from '../components/Controls/domain/measureLabels';
+import {
+  labelPercent,
+  measureLabels,
+} from '../components/Controls/domain/measureLabels';
 import { ReportReturn } from './ReportReturn';
 import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
@@ -32,25 +35,26 @@ export function InstanceCountReport({
       }}
     >
       <Typography variant="subtitle2">{result.name}</Typography>
-      {result.labelRateBase !== undefined && result.occurrences !== undefined && (
-        <>
-          <Typography component="output">
-            {labelPercent(result.occurrences, result.labelRateBase)}
-          </Typography>
-          <details>
-            <summary>分母 · この行の全{result.labelRateBase}場面</summary>
-            <ReportEvidence
-              source={source}
-              result={{
-                buttonId: result.buttonId,
-                name: result.name,
-                row: result.row,
-                count: result.labelRateBase,
-              }}
-            />
-          </details>
-        </>
-      )}
+      {result.labelRateBase !== undefined &&
+        result.occurrences !== undefined && (
+          <>
+            <Typography component="output">
+              {labelPercent(result.occurrences, result.labelRateBase)}
+            </Typography>
+            <details aria-label="分母の根拠">
+              <summary>分母 · この行の全{result.labelRateBase}場面</summary>
+              <ReportEvidence
+                source={source}
+                result={{
+                  buttonId: result.buttonId,
+                  name: result.name,
+                  row: result.row,
+                  count: result.labelRateBase,
+                }}
+              />
+            </details>
+          </>
+        )}
       {result.outputColor && result.comparison && (
         <>
           <Typography component="output" sx={{ color: result.outputColor }}>
@@ -74,7 +78,17 @@ export function InstanceCountReport({
           </details>
         </>
       )}
-      <ReportEvidence result={result} source={source} />
+      {result.labelRateBase === undefined ? (
+        <ReportEvidence result={result} source={source} />
+      ) : (
+        <Stack role="group" aria-label="分子の根拠">
+          <Typography variant="subtitle2">分子 · ラベルの延べ件数</Typography>
+          <Typography variant="caption">
+            同じ場面に複数ある場合も、再生とプレイリスト追加は場面ごとに1回です。
+          </Typography>
+          <ReportEvidence result={result} source={source} />
+        </Stack>
+      )}
     </Stack>
   );
 }
@@ -146,12 +160,18 @@ export function ReportEvidence({
       )}
       {labels && (
         <Typography variant="body2">
-          ラベル「{labels.left}」
-          {labels.operator === 'not' && ' なし'}
-          {labels.operator === 'and not' && ' から除外 「' + labels.right + '」'}
+          ラベル「{labels.left}」{labels.operator === 'not' && ' なし'}
+          {labels.operator === 'and not' &&
+            ' から除外 「' + labels.right + '」'}
           {(labels.operator === 'and' || labels.operator === 'or') &&
             [labels.right, ...(labels.more ?? [])]
-              .map(value => (labels.operator === 'and' ? ' かつ ' : ' または ') + '「' + value + '」')
+              .map(
+                (value) =>
+                  (labels.operator === 'and' ? ' かつ ' : ' または ') +
+                  '「' +
+                  value +
+                  '」',
+              )
               .join('')}
         </Typography>
       )}

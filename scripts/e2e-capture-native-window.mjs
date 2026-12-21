@@ -68,6 +68,8 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.named)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold named PUSH: IDs, times and labels');
+        assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
+        console.log('PASS cold label percentage: unlabelled Capture interval retained');
         assert.equal(previous.sharedRows.length, 6);
         for (const item of previous.sharedRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -189,7 +191,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       const pair = await openArchivedFields({ desktop, root, openFile, name: 'push-pair' });
       const clock = clockButton(pair.page);
@@ -237,7 +239,7 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await writerClock.click();
       await expect(writerClock).toHaveAttribute('aria-pressed','false');
-      await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, capture });
+      missed = await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, capture });
       const output = await openArchivedFields({ desktop, root, openFile, name: 'document-output' });
       const outputClock = clockButton(output.page);
       await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
@@ -366,7 +368,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
       assert.equal(await position(), frozen);
     }
-    return { hidden, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

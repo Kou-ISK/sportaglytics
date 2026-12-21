@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import { ReportMetricCard } from './ReportMetricCard';
@@ -175,7 +181,11 @@ it('separates the whole row from matching clips for a label percentage', () => {
   );
   expect(screen.getByText('100%')).toBeTruthy();
   fireEvent.click(screen.getByText('分母 · この行の全2場面'));
-  fireEvent.click(screen.getAllByText('場面を再生')[0]);
+  const all = within(screen.getByRole('group', { name: '分母の根拠' }));
+  const hits = within(screen.getByRole('group', { name: '分子の根拠' }));
+  expect(hits.getByText('行「A」 · 1件')).toBeTruthy();
+  expect(all.getByText('行「A」 · 2件')).toBeTruthy();
+  fireEvent.click(all.getByText('場面を再生'));
   expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
     type: 'report-evidence',
     action: 'play',
@@ -183,7 +193,7 @@ it('separates the whole row from matching clips for a label percentage', () => {
     documentId: 'match-1',
     source: 'First',
   });
-  fireEvent.click(screen.getAllByText('プレイリストに追加')[1]);
+  fireEvent.click(hits.getByText('プレイリストに追加'));
   expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({
     type: 'report-evidence',
     action: 'playlist',
