@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -766,6 +766,20 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {}
             leads = {2: .25}
+        if variant == "push-name":
+            controls = (
+                ("lane", "Pursuit", "k", 40, 'if (button "Open phase" state = 1, PUSH BUTTON DOWN)'),
+                ("", "Open phase", "u", 32, None),
+                ("meter", "Active", "l", 37, 'SHOW BUTTON "Pursuit" STATE'),
+                ("def", "Previous", "i", 34, '$exit = BUTTON "Boundary line" STATE\nIF ($exit=1, PUSH BUTTON UP)'),
+                ("written", "Mark point", "o", 31, '$v="In play"\n$source=BUTTON "Open phase" STATE\nIF (BUTTON "Mark point" STATE = 1 AND $source = 1, ADD LABEL "Phase":$v WITH ID "t1")'),
+                ("", "Boundary line", "g", 5, None),
+                ("who", "Inside", "d", 2, 'IF (BUTTON "Flag" STATE=1,PUSH BUTTON DOWN)'),
+                ("", "Flag", "b", 11, None),
+                ("display", "Flag check", "x", 7, '$s=BUTTON "Mark point" STATE\nSHOW $s'),
+            )
+            groups = {2: "Monitor", 6: "Place", 8: "Read"}
+            leads = {0: .25}
         for i, (identifier, title, key, position, script) in enumerate(controls):
             item = {
                 "m_codeButtonType": int(i in groups), "m_primaryName": add(title),
@@ -777,6 +791,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if not identifier:
+                del item["m_identifier"]
             if i in groups:
                 item["m_secondaryName"] = add(groups[i])
                 if groups[i] != "Review":
@@ -827,6 +843,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+(FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")

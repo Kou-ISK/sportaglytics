@@ -743,6 +743,13 @@ it('binds an isolated ID pair with a readable STATE without trusting numeric edg
     ),
   ).toBe(true);
 
+  const byName = structuredClone(doc);
+  byName.buttons.find((b) => b.id === receiver.id)!.scriptSource =
+    'if (button "Changed" state=1, PUSH BUTTON UP)';
+  expect(recording.resolveRecordingLayout(byName).recordingRoutes?.get(trigger.id)).toEqual({
+    source: 'code', effect: 'deactivate', targetId: receiver.id,
+  });
+
   const denied = (
     edit: (
       source: CodeWindowButton,
@@ -762,7 +769,8 @@ it('binds an isolated ID pair with a readable STATE without trusting numeric edg
   };
   for (const script of [
     'if (button #"A" state=0, PUSH BUTTON UP)',
-    'if (button "Changed" state=1, PUSH BUTTON UP)',
+    'if (button "A" state=1, PUSH BUTTON UP)',
+    'if (button "changed" state=1, PUSH BUTTON UP)',
     'if (button #"A" state=1, PUSH BUTTON DOWN WITH DELAY -1)',
     'if (button #"A" state=1, PUSH BUTTON DOWN)\nEXIT',
     'if (button #"shadow" state=1, PUSH BUTTON UP)',

@@ -130,6 +130,23 @@ describe('native working document batch naming', () => {
       expect(plan(source, 'phase,New\n' + id + ',Next').ok).toBe(false);
     expect(source).toEqual(original);
   });
+  it('guards named PUSH, SHOW and label references but allows literal descriptions', () => {
+    for (const scriptSource of [
+      'if (button "A" state=1, PUSH BUTTON DOWN)',
+      'SHOW BUTTON "A" STATE',
+      '$s = BUTTON "A" STATE\n$v = "OK"\nIF ($s=1, ADD LABEL $v WITH ID "x")',
+    ]) {
+      const layout = { ...source, buttons: [
+        native(1, 'A', 'first'), native(2, 'B', 'second'),
+        { ...native(3, 'Result', 'result'), scriptSource },
+      ] };
+      expect(plan(layout, 'first,B\nsecond,A')).toMatchObject({
+        ok: false, error: expect.stringContaining('STATE'),
+      });
+      layout.buttons[2].scriptSource = "SHOW 'BUTTON \"A\" STATE'";
+      expect(plan(layout, 'first,B\nsecond,A').ok).toBe(true);
+    }
+  });
   it('does not silently retarget literal STATE or substitute values into source text', () => {
     const layout = {
       ...source,

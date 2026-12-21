@@ -85,26 +85,8 @@ export async function verifyNativePush({ controls, desktop, readTimeline, until,
 // The document spells each receiver's command out. No native edge codes,
 // mapped names or dispatch calls are injected by this scenario.
 export async function verifyPushGroup({ controls, desktop, readTimeline, until, capture, seek, at }) {
-  const { page, button, layout } = controls;
-  const before = (await readTimeline()).instances;
-  assert.deepEqual(layout.nativeDraft.links, []);
-  assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
-  const wait = (id, on) => until(() => button(id).evaluate((node, expected) =>
-    (node.dataset.codeWindowRecording === 'true') === expected, on), 'group ' + id + ' ' + on);
-  let last = capture ? (await capture()).elapsedSeconds : 0;
-  const press = async (step, id, on, keyboard) => {
-    const position = at - 3 + step * .375;
-    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + .35, 'group Capture clock');
-    else await seek(position);
-    const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
-    if (keyboard) {
-      await focusShortcutWindow(desktop, page, until);
-      await page.keyboard.press(id);
-    } else await button(id).click();
-    await wait(id, on);
-    last = capture ? (await capture()).elapsedSeconds : position;
-    return [low, last + (capture ? .1 : .04)];
-  };
+  const { page, button, before, wait, press } = await pushSession(
+    { controls, desktop, readTimeline, until, capture, seek, at });
   const keyboard = !!capture || at > 4;
   await press(0, 'u', true, !keyboard);
   await wait('k', true);
@@ -154,6 +136,82 @@ export async function verifyPushGroup({ controls, desktop, readTimeline, until, 
     nodes.length === 1 && nodes[0].textContent === String(n), total), 'PUSH trigger self count');
   await controls.unchanged();
   console.log('PASS PUSH groups: two starts, two stops, two label groups, counter, seven saved intervals',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}
+
+
+async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }) {
+  const { page, button, layout } = controls;
+  const before = (await readTimeline()).instances;
+  assert.deepEqual(layout.nativeDraft.links, []);
+  assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
+  const wait = (id, on) => until(() => button(id).evaluate((node, expected) =>
+    (node.dataset.codeWindowRecording === 'true') === expected, on), 'group ' + id + ' ' + on);
+  let last = capture ? (await capture()).elapsedSeconds : 0;
+  const press = async (step, id, on, keyboard) => {
+    const position = at - 3 + step * .375;
+    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + .35, 'group Capture clock');
+    else await seek(position);
+    const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
+    if (keyboard) {
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press(id);
+    } else await button(id).click();
+    await wait(id, on);
+    last = capture ? (await capture()).elapsedSeconds : position;
+    return [low, last + (capture ? .1 : .04)];
+  };
+  return { page, button, before, wait, press };
+}
+
+export async function verifyNamedPush(options) {
+  const { controls, readTimeline, until, capture, at } = options;
+  const { button, before, wait, press } = await pushSession(options);
+  const keyboard = !!capture || at > 4;
+  const output = (key, value) => expect(button(key).locator('output')).toHaveText(value);
+  await output('l', '0');
+  await output('x', '0');
+  const begin = await press(0, 'u', true, keyboard);
+  await wait('k', true);
+  await output('l', '1');
+  const mark = await press(1, 'o', true, !keyboard);
+  await output('x', '1');
+  const marked = await press(2, 'o', false, keyboard);
+  await output('x', '0');
+  const exit = await press(3, 'u', false, !keyboard);
+  await output('l', '1');
+  const stop = await press(4, 'k', false, keyboard);
+  await output('l', '0');
+  const start = await press(5, 'i', true, keyboard);
+  const close = await press(6, 'g', true, !keyboard);
+  await wait('i', false);
+  const end = await press(7, 'g', false, keyboard);
+  const flag = await press(8, 'b', true, keyboard);
+  const finish = await press(9, 'b', false, !keyboard);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 6,
+    'six named STATE intervals on disk');
+  const saved = (await readTimeline()).instances;
+  const fresh = saved.filter(item => !before.some(old => old.id === item.id));
+  assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
+  assert.equal(new Set(fresh.map(item => item.id)).size, 6);
+  const get = name => fresh.find(c => c.actionName === name);
+  const phase = [{ group: 'Phase', name: 'In play' }];
+  for (const [name, from, to, lead, labels] of [
+    ['Open phase', begin, exit, 0, phase], ['Pursuit', begin, stop, .25, phase],
+    ['Mark point', mark, marked, 0, phase], ['Previous', start, close, 0, []],
+    ['Boundary line', close, end, 0, []], ['Flag', flag, finish, 0, [{ group: 'Place', name: 'Inside' }]],
+  ]) {
+    const clip = get(name);
+    assert.ok(clip && clip.startTime < clip.endTime &&
+      clip.startTime + lead >= from[0] && clip.startTime + lead <= from[1] &&
+      clip.endTime >= to[0] && clip.endTime <= to[1], JSON.stringify({name, clip, from, to}));
+    assert.deepEqual(clip.labels ?? [], labels);
+  }
+  assert.ok(Math.abs(get('Pursuit').startTime + .25 - get('Open phase').startTime) < .001);
+  assert.equal(get('Previous').endTime, get('Boundary line').startTime);
+  await controls.unchanged();
+  console.log('PASS named PUSH, SHOW STATE, tracked labels and six intervals',
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }

@@ -1,5 +1,5 @@
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
-import { verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
+import { verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -411,6 +411,12 @@ export async function verifyReactiveInterval({
     await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await group.saveCopy(until);
     await group.unchanged();
+    const named = await openArchivedFields({
+      desktop, root, openFile, name: 'push-name', reopenCopy, copyName: 'Named copy.stcw',
+    });
+    await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await named.saveCopy(until);
+    await named.unchanged();
     const delayed = await openArchivedFields({
       desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
     });

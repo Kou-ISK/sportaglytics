@@ -5,7 +5,7 @@ export function activationHint(rules: ActivationRules, active: readonly string[]
   const items = rules.map(({ label, requires }) => {
     const text = label.group ? label.group + ' / ' + label.name : 'グループなし / ' + label.name;
     if (!requires) return text;
-    return text + '（#' + requires.identifier +
+    return text + (requires.byName ? '（' : '（#') + requires.identifier +
       (active.includes(requires.buttonId) ? ' 記録中' : ' の記録開始待ち') + '）';
   });
   return '開始時に記録中のコードに追加：' + items.join('、');

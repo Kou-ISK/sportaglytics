@@ -35,3 +35,53 @@ export function readStateTerm(source: string, aliases: ReadonlyMap<string, State
     rest: rest.slice(comparison[0].length),
   };
 }
+
+/** Index the entire document before filtering executable roles. An inert
+ * duplicate is still a collision. Bind by authored identity, never output. */
+export function stateIndex<T extends { name: string; scriptIdentifier?: string }>(
+  buttons: readonly T[],
+) {
+  const name = new Map<string, T | null>();
+  const id = new Map<string, T | null>();
+  for (const button of buttons) {
+    const key = button.name;
+    if (key && key === key.trim() && key.length <= 4096 && !/[\\\x00-\x1f]/.test(key))
+      name.set(key, name.has(key) ? null : button);
+    const identifier = button.scriptIdentifier;
+    if (identifier) id.set(identifier, id.has(identifier) ? null : button);
+  }
+  return { name, id };
+}
+
+/** Hudl BUTTON STATE, example 1. The complete script must be one read,
+ * optionally via one immutable variable. No substitution into other code. */
+export function readStateDisplay(source: string): StateReference | undefined {
+  if (source.length > 16384) return;
+  const lines = source.split(/\r\n?|\n/);
+  if (lines.length > 128) return;
+  const statements = lines.map(line => line.trim()).filter(s => s && !s.startsWith('//'));
+  if (statements.length === 2) {
+    const state = readStateDeclaration(statements[0]);
+    const show = /^show\s+\$([a-z_][a-z0-9_]*)$/i.exec(statements[1]);
+    if (state && state.variable.toUpperCase() !== 'THIS_BUTTON' && show?.[1] === state.variable)
+      return state.reference;
+  }
+  if (statements.length !== 1 || !/^show\s/i.test(statements[0])) return;
+  const read = readReference(statements[0].slice(4));
+  if (read && !read.rest.trim()) return read.reference;
+}
+
+export function readsStateName(source: string, names: ReadonlySet<string>) {
+  if (source.length > 16384) return false;
+  for (const line of source.split(/\r\n?|\n/)) {
+    if (line.trimStart().startsWith('//')) continue;
+    // Consume strings first when they start before a potential reference.
+    // SHOW 'BUTTON "A" STATE' is literal prose, not a read of A.
+    const tokens = /"[^"]*"|'[^']*'|\bbutton\s+(?:"([^"]+)"|'([^']+)')\s+state\b/gi;
+    for (const match of line.matchAll(tokens)) {
+      const key = match[1] ?? match[2];
+      if (key && names.has(key)) return true;
+    }
+  }
+  return false;
+}

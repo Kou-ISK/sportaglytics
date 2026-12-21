@@ -11,7 +11,7 @@ export interface ActivationLabel {
 export type ActivationRule = {
   label: ActivationLabel;
   /** An independently validated manual Code in the same document. */
-  requires?: { buttonId: string; identifier: string };
+  requires?: { buttonId: string; identifier: string; byName?: true };
 };
 export type ActivationRules = readonly ActivationRule[];
 
@@ -22,24 +22,23 @@ const validText = (s: string): boolean =>
 // one other Code and cannot trigger a write itself, even on re-render.
 function readGuard(
   text: string, identifier: string,
-  aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
+  aliases: ReadonlyMap<string, StateReference>, used: Set<string>, selfName?: string,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
   const first = readStateTerm(text.slice(start[0].length), aliases);
-  if (!first || first.term.by !== 'id' || !first.term.recording) return;
+  const self = (ref: StateReference) => ref.key === (ref.by === 'id' ? identifier : selfName);
+  if (!first?.term.recording) return;
   if (first.variable) used.add(first.variable);
   if (first.operator === ',')
-    return first.term.key === identifier ? { rest: first.rest } : undefined;
+    return self(first.term) ? { rest: first.rest } : undefined;
   if (first.operator !== 'and') return;
   const last = readStateTerm(first.rest, aliases);
-  if (!last || last.operator !== ',' || last.term.by !== 'id' || !last.term.recording) return;
+  if (!last || last.operator !== ',' || !last.term.recording) return;
   if (last.variable) used.add(last.variable);
-  const a = first.term.key;
-  const b = last.term.key;
-  if (a === b || (a !== identifier && b !== identifier)) return;
-  const other = a === identifier ? b : a;
-  if (!/^[A-Za-z0-9]+$/.test(other)) return;
+  if (self(first.term) === self(last.term)) return;
+  const other = self(first.term) ? last.term : first.term;
+  if (other.by === 'id' && !/^[A-Za-z0-9]+$/.test(other.key)) return;
   return { other, rest: last.rest };
 }
 
@@ -51,8 +50,13 @@ export function bindActivationLabels(
   controls: ReadonlyMap<string, string>,
   counts: ReadonlyMap<string, number>,
   readText?: TextReader,
+  names?: {
+    self?: string;
+    controls: ReadonlyMap<string, string>;
+    index: ReadonlyMap<string, unknown>;
+  },
 ): ScriptResult<ActivationRules> | undefined {
-  if (source.length > 16_384 || !/^[A-Za-z0-9]+$/.test(identifier) ||
+  if (source.length > 16_384 || (identifier ? !/^[A-Za-z0-9]+$/.test(identifier) : !names?.self) ||
       !/\badd\s+label\b/i.test(source)) return;
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
@@ -73,7 +77,6 @@ export function bindActivationLabels(
       declared.add(canonical);
       const state = readStateDeclaration(text);
       if (state) {
-        if (state.reference.by !== 'id') return;
         aliases.set(variable, state.reference);
         continue;
       }
@@ -90,7 +93,7 @@ export function bindActivationLabels(
       constants.set(variable, value);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, used);
+    const guard = readGuard(text, identifier, aliases, used, names?.self);
     if (!guard || rules.length >= 32) return;
     const write = /^add\s+label\s+(?:(?:"([^"]+)"|'([^']+)')\s*:\s*)?\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+)\4\s*\)$/i
       .exec(guard.rest.trimStart());
@@ -106,7 +109,17 @@ export function bindActivationLabels(
       rules.push({ label });
       continue;
     }
-    const other = guard.other;
+    const { by, key: other } = guard.other;
+    if (by === 'name') {
+      const buttonId = names?.controls.get(other);
+      if (!buttonId) return { ok: false, issue: {
+        line: index + 1, identifier: other,
+        code: !names?.index.has(other) ? 'missing-name' :
+          names.index.get(other) === null ? 'ambiguous-name' : 'unavailable-name',
+      } };
+      rules.push({ label, requires: { buttonId, identifier: other, byName: true } });
+      continue;
+    }
     const buttonId = controls.get(other);
     const count = counts.get(other);
     if (!buttonId || count !== 1) {

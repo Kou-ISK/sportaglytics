@@ -1,3 +1,4 @@
+import { readStateDisplay, stateIndex } from './stateReferences';
 import { bindStateOutputs } from './stateOutput';
 import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
@@ -119,16 +120,25 @@ export const resolveCodeWindowNames = (
   // A condition may read an independent manual Code, including one
   // whose only script is a verified highlight. Never resolve a chain.
   const controls = new Map<string, string>();
+  const named = new Map<string, string>();
+  const index = stateIndex(buttons);
+  const eligible = (b: CodeWindowScriptInput) =>
+    b.native && !b.skipEvaluation && b.nativeCode?.allowActivationLabel &&
+    (!b.scriptIdentifier || index.id.get(b.scriptIdentifier) === b);
   buttons.forEach((button, i) => {
-    if (button.native && !button.skipEvaluation && button.nativeCode?.allowActivationLabel &&
-        button.scriptIdentifier && (button.scriptSource === undefined || highlights.get(i)?.ok))
-      controls.set(button.scriptIdentifier, button.id);
+    if (!eligible(button) || (button.scriptSource !== undefined && !highlights.get(i)?.ok)) return;
+    if (button.scriptIdentifier) controls.set(button.scriptIdentifier, button.id);
+    if (button.textScope === 'native' && index.name.get(button.name) === button)
+      named.set(button.name, button.id);
   });
   const textFor = bindButtonText(buttons, programs, counts);
   const activations = buttons.map(button =>
-    button.native && button.nativeCode?.allowActivationLabel && !button.skipEvaluation &&
-      button.scriptIdentifier && button.scriptSource && counts.get(button.scriptIdentifier) === 1
-      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier, controls, counts, textFor(button))
+    eligible(button) && button.scriptSource
+      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
+          textFor(button), button.textScope === 'native' ? {
+            self: index.name.get(button.name) === button ? button.name : undefined,
+            controls: named, index: index.name,
+          } : undefined)
       : undefined,
   );
   // A label can observe a writing Code's on/off state. Reading this
@@ -136,6 +146,7 @@ export const resolveCodeWindowNames = (
   const labelSnapshot = snapshot.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
     : item);
+  const states = new Map(buttons.map((b, i) => [b, labelSnapshot[i].recording]));
   const statuses = new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
       const program = programs[i];
@@ -149,6 +160,23 @@ export const resolveCodeWindowNames = (
       if (writes) {
         if (!writes.ok) return [button.id, { status: 'blocked', issue: writes.issue }];
         return [button.id, { status: 'resolved', effects: { activationRules: writes.value } }];
+      }
+      const display = button.native && button.stateLabel && button.nativeLabelValueAnchor &&
+        button.textScope === 'native' && !button.skipEvaluation && button.scriptSource
+        ? readStateDisplay(button.scriptSource) : undefined;
+      if (display) {
+        const ref = index[display.by].get(display.key);
+        const state = ref?.native && ref.textScope === 'native' &&
+          (!ref.scriptIdentifier || index.id.get(ref.scriptIdentifier) === ref)
+          ? states.get(ref) : undefined;
+        if (state !== undefined)
+          return [button.id, { status: 'resolved', effects: { show: state ? '1' : '0', displayState: true } }];
+        return [button.id, { status: 'blocked', issue: {
+          line: 1, identifier: display.key,
+          code: display.by === 'name'
+            ? ref === null ? 'ambiguous-name' : ref ? 'unavailable-name' : 'missing-name'
+            : ref === null ? 'ambiguous-id' : ref ? 'unsupported' : 'missing-id',
+        } }];
       }
       const instanceCount = queries[i];
       if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
