@@ -114,7 +114,7 @@ it('blocks ambiguous label writes and mixed Code/Label effects without touching 
   }
 });
 
-it('refuses unbound or unused aliases, repeated statements, timing commands and unsupported script tails', () => {
+it('refuses unbound or unused aliases, repeated statements, invalid delays and unsupported script tails', () => {
   const state = '$gate = BUTTON #"begin7" STATE';
   const command = 'IF ($gate=1, PUSH BUTTON DOWN)';
   for (const script of [
@@ -122,7 +122,7 @@ it('refuses unbound or unused aliases, repeated statements, timing commands and 
     state + '\n' + state + '\n' + command,
     state + '\nIF (BUTTON #"begin7" STATE=1, PUSH BUTTON DOWN)',
     state + '\n' + command + '\nEXIT',
-    state + '\n' + command.replace('DOWN', 'DOWN WITH DELAY 1'),
+    state + '\n' + command.replace('DOWN', 'DOWN WITH DELAY 0'),
     state + '\n' + command.replace('=1', '=0'),
     state.replace('#', '') + '\n' + command,
     (state + '\n' + command).replaceAll('$gate', '$THIS_BUTTON'),
@@ -132,4 +132,19 @@ it('refuses unbound or unused aliases, repeated statements, timing commands and 
     const view = resolveRecordingLayout(layout);
     expect(view.unavailable.has(button('angle2').id)).toBe(true);
   }
+});
+
+it('schedules a delayed sibling alongside the immediate start while preserving unrelated groups', () => {
+  const { layout, button } = draft();
+  const x = button('angle2');
+  x.scriptSource = x.scriptSource!.replace('DOWN', 'DOWN WITH DELAY 1');
+  const view = resolveRecordingLayout(layout);
+  expect(view.recordingRoutes?.get(button('begin7').id)).toMatchObject({
+    effect: 'sequence', steps: [
+      { targetId: button('angle1').id, down: true, seconds: 0 },
+      { targetId: x.id, down: true, seconds: 1 },
+    ],
+  });
+  expect(view.recordingRoutes?.get(button('close4').id)?.effect).toBe('deactivate');
+  expect(view.recordingRoutes?.get(button('tag8').id)?.effect).toBe('activate-label');
 });

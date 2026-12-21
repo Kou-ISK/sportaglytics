@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-switch", "guarded-flow"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -771,6 +771,22 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {6: "Read"}
             leads = {0: .25, 2: .5}
+        if variant == "push-fork":
+            # No raw link types. Children precede parents and the two arms
+            # use different names, IDs, leads, deadlines and button keys.
+            controls = (
+                ("angle", "Detail", "l", 37, 'IF (BUTTON #"phase" STATE=1,PUSH BUTTON DOWN WITH DELAY 1)'),
+                ("phase", "Phase", "k", 40, '$a=BUTTON #"entry" STATE\nIF ($a=1,PUSH BUTTON DOWN WITH DELAY 1)'),
+                ("entry", "Open review", "u", 32, None),
+                ("segment", "Segment", "d", 2, 'IF (BUTTON "Wide" STATE=1,PUSH BUTTON DOWN WITH DELAY 1)'),
+                ("wide", "Wide", "i", 34, 'IF (BUTTON "Open review" STATE=1,PUSH BUTTON DOWN)'),
+                ("early", "Early", "x", 7, 'IF (BUTTON "Close review" STATE=1,PUSH BUTTON UP WITH DELAY 2)'),
+                ("late", "Late", "o", 31, 'IF (BUTTON #"exit" STATE=1,PUSH BUTTON UP WITH DELAY 3)'),
+                ("exit", "Close review", "g", 5, None),
+                ("mark", "", "v", 9, 'IF (BUTTON #"angle" STATE=1,RENAME "Checked")'),
+            )
+            groups = {8: "Review"}
+            leads = {1: .25, 3: .5}
         if variant == "push-clock":
             # Receivers precede triggers. The last step is immediate.
             controls = (
@@ -891,6 +907,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
 (FOLDER / "push-switch.synthetic.b64").write_text(fixture("push-switch") + "\n")
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
+(FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")

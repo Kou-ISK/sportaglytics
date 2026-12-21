@@ -1,3 +1,4 @@
+import { verifyPushFork } from './e2e-native-push-fork.mjs';
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
 import { verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
@@ -67,6 +68,10 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.flowRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold guarded flow and timed labels: eight IDs, times and labels');
+        assert.equal(previous.forkRows.length, 8);
+        for (const item of previous.forkRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold branching PUSH: eight IDs, times and labels');
         assert.equal(previous.clockRows.length, 6);
         for (const item of previous.clockRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -166,7 +171,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let pushed, group, named, sharedRows, flowRows, clockRows;
+    let pushed, group, named, sharedRows, flowRows, forkRows, clockRows;
     if (stateText) {
       const pair = await openArchivedFields({ desktop, root, openFile, name: 'push-pair' });
       const clock = clockButton(pair.page);
@@ -214,6 +219,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await flowClock.click();
       await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
+      const fork = await openArchivedFields({ desktop, root, openFile, name: 'push-fork' });
+      const forkClock = clockButton(fork.page);
+      await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
+      await forkClock.click();
+      await expect(forkClock).toHaveAttribute('aria-pressed', 'true');
+      forkRows = await verifyPushFork({ controls: fork, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await forkClock.click();
+      await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
       const delayed = await openArchivedFields({ desktop, root, openFile, name: 'push-clock' });
       const timerClock = clockButton(delayed.page);
       await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
@@ -309,7 +323,7 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
-    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, flowRows, clockRows };
+    return { review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

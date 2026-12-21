@@ -28,6 +28,7 @@ it('compiles the whole ordered path by ID, including the manual suffix, after re
   const before = JSON.stringify(layout);
   const routes = resolveRecordingLayout(layout).recordingRoutes!;
   const steps = ['step1', 'step2', 'last'].map((id, i) => ({
+    parentId: find(['begin', 'step1', 'step2'][i]).id,
     targetId: find(id).id,
     seconds: i < 2 ? 1 : 0,
     down: true,
@@ -84,7 +85,7 @@ it('leaves cycles, branches with uncertain ordering, and unusable intermediate c
         lagReactive: false,
         lagSeconds: 4,
       };
-    if (fault === 'mixed') find('stopMe').scriptSource = x.scriptSource;
+    if (fault === 'mixed') find('stopMe').scriptSource = x.scriptSource!.replace('DOWN', 'UP');
     if (fault === 'unread')
       layout.nativeDraft!.omittedScriptFields.push('unknown');
     if (fault === 'alias') z.scriptIdentifier = x.scriptIdentifier;
@@ -118,4 +119,37 @@ it('rejects partial, computed, unbounded and ambiguous delay values', () => {
     expect(view.unavailable.has(find('stopMe').id), bad).toBe(true);
     expect(view.recordingRoutes?.has(find('A').id), bad).not.toBe(true);
   }
+});
+
+it('keeps independent branches with identical deadlines and ignores button order', () => {
+  const { layout, find } = source();
+  find('stopMe').scriptSource = find('step1').scriptSource;
+  for (const buttons of [layout.buttons, [...layout.buttons].reverse()]) {
+    const view = resolveRecordingLayout({ ...layout, buttons });
+    const route = view.recordingRoutes?.get(find('begin').id);
+    if (route?.effect !== 'sequence') throw Error('missing timed tree');
+    expect(route.steps).toHaveLength(4);
+    for (const id of ['stopMe', 'step1']) expect(route.steps).toContainEqual({
+      parentId: find('begin').id, targetId: find(id).id, down: true, seconds: 1,
+    });
+    expect(view.recordingRoutes?.get(find('step1').id)).toMatchObject({
+      steps: [{ targetId: find('step2').id }, { targetId: find('last').id }],
+    });
+    expect(view.unavailable.size).toBe(0);
+  }
+});
+
+it('validates the total number of receivers before publishing any path', () => {
+  const { layout, find } = source();
+  const root = find('begin');
+  const target = find('step1');
+  const copies = Array.from({ length: 33 }, (_, i) => ({
+    ...target, id: 'branch' + i, name: 'Lane ' + i, scriptIdentifier: 'member' + i,
+    nativeOrigin: { ...target.nativeOrigin!, ref: i + 500 },
+  }));
+  const resolve = (count: number) => resolveRecordingLayout({
+    ...layout, buttons: [root, ...copies.slice(0, count)],
+  });
+  expect(resolve(32).recordingRoutes?.get(root.id)?.effect).toBe('sequence');
+  expect(resolve(33).recordingRoutes?.has(root.id)).not.toBe(true);
 });
