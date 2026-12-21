@@ -303,3 +303,14 @@ Hudl の [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-
 | Flag を開始、終了 | Place / Inside は Flag に1件だけ。6件の区間・ラベル・識別子を照合 |
 
 記録側の参照は文書全体の保存名とスクリプト ID を別々に完全一致で検査します。名前の重複、未分類のリンク端点、解釈できない式から代わりの操作を選びません。CSV で参照名が変わる場合は置換を止めます。条件の一致は閲覧・再開による自動書き込みを許しません。
+
+## 改名したコードと時間指定の連動
+
+[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary)、[記録状態の読み取り](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary)、[状態に応じた名前と色の変更](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting)、[終了時間](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) を同じ文書で使う場合の対応です。以下は公開された命令を組み合わせた独自の合成例です。純正の保存例や、他のコードが切り替わる瞬間の純正アプリでの試験結果ではありません。
+
+1. 保存名から作った2つの記録ボタンを ID で参照します。片方だけを開始すると、対応する行名と色が時間指定コードに現れます。両方を開始した場合と両方を止めた場合は新規開始を抑止します。
+2. 一方だけが記録中のとき、時間指定コードを開始します。先に停止条件を記述していても、開始時に記録中だった側の ID を終了まで保持します。別の行へ途中で付け替えません。
+3. 元のコードを止め、時間指定の区間だけが開いている間に条件付きラベルを押します。表示は 1、終了後は 0 です。反対側を開始しても元の行を開始前 0.25 秒と開始後 3 秒で保存します。
+4. 通常の「開く」、作業保存、追いかけと Capture、再起動後を検査します。合成原本 guarded-flow のデコード後 SHA-256 は `87213d489511a72f7e628c2102740238039de7088645fb96d5fd1dea7fd33c6c` です。
+
+参照先が改名される場合、状態は一意な ID でのみ参照します。保存名や変更後の表示名では別名を作りません。読み取れない参照先を 0 として扱いません。数値リンクの解釈は追加せず、未確定のリンクに依存する命令は引き続き無効です。

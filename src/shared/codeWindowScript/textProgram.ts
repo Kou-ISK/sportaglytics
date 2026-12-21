@@ -188,9 +188,8 @@ const sameGuard = (a: Condition, b: Condition) =>
 
 // Paired label writes may exclude other Codes, but must name exactly one
 // active source. Code activation itself retains the one-ID latch contract.
-function pairedSource(when: Condition, forCode: boolean) {
-  if (when.branch !== undefined || when.operator === 'or' ||
-      (forCode && when.terms.length !== 1)) return;
+function pairedSource(when: Condition) {
+  if (when.branch !== undefined || when.operator === 'or') return;
   const seen = new Set<string>();
   let source: string | undefined;
   for (const { by, key, recording } of when.terms) {
@@ -228,7 +227,7 @@ const validatePairs = (program: Statement[], forCode: boolean): ScriptResult<rea
       continue;
     }
     if (!s.when || s.value.length !== 1) return failure(s.line, 'unsupported');
-    const source = pairedSource(s.when, forCode);
+    const source = pairedSource(s.when);
     if (!source || codes.has(source)) return failure(s.line, 'unsupported');
     // RENAME GROUP is a separate write to the same native label. Never
     // combine a group from one Code with a name or fill from another.
@@ -414,6 +413,8 @@ export function compileNativeCodeTitle(source: string) {
 export interface ScriptButtonName {
   paletteFill?: NativeRgba;
   recording?: boolean;
+  /** Verified renamed Code. Only the stable ID can observe this transition. */
+  idRecording?: boolean;
   native?: boolean;
   identifier?: string;
   name: string;
@@ -456,14 +457,12 @@ export const evaluateCodeWindowTextProgram = (
     if (!button.identifier) continue;
     if (native && button.native && button.paletteFill)
       palette.set(button.identifier, button.paletteFill);
-    if (
-      Boolean(button.native) === native &&
-      typeof button.recording === 'boolean'
-    )
+    const state = button.recording ?? (native ? button.idRecording : undefined);
+    if (Boolean(button.native) === native && typeof state === 'boolean')
       // Keep the activation branch visible until a manual or timed Code ends.
       // This projection has no effect on the live state seen by labels.
       states.set(button.identifier, nativeCode?.activeGuard === undefined
-        ? button.recording : button.identifier === nativeCode.activeGuard);
+        ? state : button.identifier === nativeCode.activeGuard);
     names.set(
       button.identifier,
       names.has(button.identifier) ? null : button.name,
@@ -575,7 +574,9 @@ export const evaluateCodeWindowTextProgram = (
       if (!color.ok) return color;
       if (enabled) {
         effects.color = color.value;
-        if (nativeCode) effects.codeGuard = statement.when?.terms[0].key;
+        // A negative term may precede the sole positive term. Pin the
+        // latter so the running interval cannot change rows on a new press.
+        if (nativeCode) effects.codeGuard = statement.when?.terms.find(t => t.recording)?.key;
       }
     }
     if (!enabled) continue;

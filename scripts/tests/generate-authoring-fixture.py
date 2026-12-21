@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "guarded-flow"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -780,6 +780,24 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {2: "Monitor", 6: "Place", 8: "Read"}
             leads = {0: .25}
+        if variant == "guarded-flow":
+            # Read by ID across three layers. No native link types are asserted.
+            controls = (
+                ("watch", "Running", "x", 7, 'SHOW BUTTON #"timer" STATE'),
+                ("mark", "", "l", 37, 'IF (BUTTON #"timer" STATE=1, RENAME "Verified")'),
+                ("timer", "", "o", 31,
+                 '$a="Review " + #"near"\n$b="Review " + #"far"\n'
+                 'IF (BUTTON #"two" STATE=0 AND BUTTON #"one" STATE=1, RENAME $a)\n'
+                 'IF (BUTTON #"two" STATE=0 AND BUTTON #"one" STATE=1, BUTTON COLOR (0,80,40))\n'
+                 'IF (BUTTON #"one" STATE=0 AND BUTTON #"two" STATE=1, RENAME $b)\n'
+                 'IF (BUTTON #"one" STATE=0 AND BUTTON #"two" STATE=1, BUTTON COLOR (40,20,0))'),
+                ("one", "First", "u", 32, '$a="Track " + #"near"\nRENAME $a'),
+                ("two", "Second", "w", 13, '$b="Track " + #"far"\nRENAME $b'),
+                ("near", "Near", "k", 40, None),
+                ("far", "Far", "i", 34, None),
+            )
+            groups = {0: "Monitor", 1: "Review"}
+            leads = {2: .25}
         for i, (identifier, title, key, position, script) in enumerate(controls):
             item = {
                 "m_codeButtonType": int(i in groups), "m_primaryName": add(title),
@@ -800,6 +818,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant == "guarded-flow" and identifier == "timer":
+                item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
             if script:
                 item["m_scriptData"] = add({"script_code": add(script)})
             items.append(add(item))
@@ -843,6 +863,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+(FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")

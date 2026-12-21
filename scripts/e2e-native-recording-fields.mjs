@@ -1,3 +1,4 @@
+import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
 import { verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
@@ -417,6 +418,12 @@ export async function verifyReactiveInterval({
     await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await named.saveCopy(until);
     await named.unchanged();
+    const flow = await openArchivedFields({
+      desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
+    });
+    await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await flow.saveCopy(until);
+    await flow.unchanged();
     const delayed = await openArchivedFields({
       desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
     });

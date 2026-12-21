@@ -383,7 +383,32 @@ describe('native paired STATE rename and palette', () => {
       script + '\nADD LABEL "extra"',
     ]) expect(runNative(true, false, bad).ok, bad).toBe(false);
     const withoutGroup = labels.filter(line => !line.includes('GROUP')).join('\n');
-    expect(compileNativeCodeTitle(withoutGroup).ok).toBe(false);
+    // Native Code may use the same state checks but never write a label group.
+    expect(compileNativeCodeTitle(script).ok).toBe(false);
+    const compiled = compileNativeCodeTitle(withoutGroup);
+    if (!compiled.ok) throw Error('Expected a paired Code title');
+    for (const [x, y, id, rename] of [
+      [true, false, 'X', 'For One'], [false, true, 'Y', 'Two out'],
+      [false, false, undefined, ''], [true, true, undefined, ''],
+    ] as const) {
+      const result = evaluateCodeWindowTextProgram(compiled.value, [
+        { identifier: 'X', name: 'One', recording: x, native: true },
+        { identifier: 'Y', name: 'Two', recording: y, native: true },
+        { identifier: 'c1', name: 'Red', native: true, paletteFill: { r: 1, g: 0, b: 0, a: 1 } },
+        { identifier: 'c2', name: 'Blue', native: true, paletteFill: { r: 0, g: 0, b: 1, a: 1 } },
+      ], '', true, {});
+      if (!result.ok) throw Error('Expected a known Code state');
+      expect(result.value.codeGuard).toBe(id);
+      expect(result.value.rename).toBe(rename);
+      expect(Boolean(result.value.inactiveState)).toBe(!id);
+    }
+    for (const bad of [
+      withoutGroup.replace(when, 'button #"X" state=1'),
+      withoutGroup.replaceAll(when, when.replace('AND', 'OR')),
+      withoutGroup.replaceAll(when, when.replace('state=0', 'state=1')),
+      withoutGroup.replaceAll(when, when.replace('state=1', 'state=0')),
+      withoutGroup.replaceAll(when, when.replace('"Y"', '"X"')),
+    ]) expect(compileNativeCodeTitle(bad).ok, bad).toBe(false);
     expect(compileCodeWindowTextProgram(withoutGroup, true).ok).toBe(false);
   });
 
