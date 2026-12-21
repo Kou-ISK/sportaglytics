@@ -5,7 +5,14 @@ import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isCodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
-import { projectLinkedLabels } from '../domain/linkedLabelWindow';
+import {
+  isWindowValues,
+  requestedValues,
+} from '../../../../../shared/codeWindowScript/windowValues';
+import {
+  projectLinkedLabels,
+  writerSignals,
+} from '../domain/linkedLabelWindow';
 import {
   createCodeWindowFilePayload,
   isCodeWindowFilePayload,
@@ -323,5 +330,102 @@ it('rejects mixed local and native anchors in the same COUNT even through a dire
     const result = resolveRecordingLayout(writer, []);
     expect(result.unavailable.has(score.id), expression).toBe(true);
     expect(result.reportOnly?.has(selection.id)).toBe(false);
+  }
+});
+
+it('projects only the requested scalars from two independent keyed archives and their working copies', () => {
+  const play = open('Play'),
+    second = { ...open('Play'), name: 'Assist' },
+    joint = open('Joint');
+  const raw = JSON.stringify([play, second, joint]);
+  for (const [a, b, reader] of [
+    [play, second, joint],
+    [play, second, joint].map(reopen),
+  ]) {
+    const id = (key: string) => button(reader, key).id;
+    const drive = (doc: CodeWindowLayout, on: boolean) =>
+      on ? [button(doc, 'start').id] : [];
+    for (const [first, other] of [
+      [true, false],
+      [false, true],
+      [true, true],
+      [false, false],
+    ]) {
+      const signals = writerSignals(
+        b,
+        drive(b, other),
+        [],
+        [{ buttonId: button(b, 'score').id, count: 9 }],
+      )!;
+      const ref = requestedValues(reader.buttons, signals)!;
+      expect(isWindowValues(ref)).toBe(true);
+      expect(ref.entries).toHaveLength(5);
+      const view = projectLinkedLabels(
+        a,
+        reader,
+        drive(a, first),
+        [],
+        [{ buttonId: button(a, 'score').id, count: 2 }],
+        structuredClone(ref),
+      )!;
+      expect(view.output.get(id('reference'))).toBe('start');
+      expect(view.output.get(id('monitor'))).toBe('9');
+      expect(view.output.get(id('total'))).toBe('2');
+      expect(view.output.get(id('meter'))).toBe(first ? '1' : '0');
+      expect(view.output.get(id('idle'))).toBe(other ? '1' : '0');
+      expect(view.unavailable.has(id('reference'))).toBe(true);
+      expect(view.unavailable.has(id('dual'))).toBe(!(first && other));
+      if (first && other)
+        expect(button(view.layout!, 'dual')).toMatchObject({
+          name: 'Timeout',
+          labelValue: 'Both Fast phase',
+        });
+    }
+  }
+  expect(JSON.stringify([play, second, joint])).toBe(raw);
+});
+
+it('never interprets a missing or duplicate state as stopped, or sends an ambiguous ID, raw edge or invalid scalar', () => {
+  const a = open('Play'),
+    b = { ...open('Play'), name: 'Assist' },
+    reader = open('Joint');
+  const dual = button(reader, 'dual');
+  dual.scriptSource =
+    'IF (BUTTON "Drive" STATE IN WINDOW "Play"=1 OR BUTTON "Drive" STATE IN WINDOW "Assist"=0, RENAME "Allowed")';
+  const view = () =>
+    projectLinkedLabels(
+      a,
+      reader,
+      [button(a, 'start').id],
+      [],
+      [],
+      requestedValues(reader.buttons, writerSignals(b, [])!),
+    )!;
+  expect(view().unavailable.has(dual.id)).toBe(false);
+  b.name = 'Play';
+  expect(view()).toBeUndefined();
+  b.name = 'Assist';
+  button(b, 'break').name = 'Drive';
+  expect(view().unavailable.has(dual.id)).toBe(true);
+  expect(view().output.has(button(reader, 'reference').id)).toBe(false);
+  button(b, 'break').name = 'Timeout';
+  const duplicate = button(b, 'break');
+  duplicate.scriptIdentifier = 'start';
+  expect(view().unavailable.has(dual.id)).toBe(true);
+  duplicate.scriptIdentifier = 'break';
+  const edge = open('state-text').nativeDraft!.links[0];
+  edge.to = button(b, 'start').nativeOrigin!.ref;
+  b.nativeDraft!.links.push(edge);
+  expect(view().unavailable.has(dual.id)).toBe(true);
+  expect(view().output.has(button(reader, 'reference').id)).toBe(false);
+  const entry = { field: 'state', key: 'Drive', value: '0' };
+  for (const entries of [
+    [entry, entry],
+    [{ ...entry, value: 0 }],
+    [{ ...entry, value: null }],
+    [{ ...entry, field: 'script' }],
+    [{ ...entry, key: '\n' }],
+  ]) {
+    expect(isWindowValues({ name: 'Assist', entries })).toBe(false);
   }
 });

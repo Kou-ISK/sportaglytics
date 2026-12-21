@@ -1,4 +1,4 @@
-// Conditions reference a single explicit open document. Parse the entire
+// Conditions reference explicitly open documents. Parse the entire
 // prefix, including separators, before resolving any recording state.
 type Anchor = { window: string; key: string };
 interface Term extends Anchor {
@@ -31,13 +31,13 @@ export function windowGuard(
       : { key: match[1] ?? match[2], window: match[3] ?? match[4] };
     if (
       !anchor ||
-      keys.has(anchor.key) ||
+      keys.has(JSON.stringify([anchor.window, anchor.key])) ||
       [anchor.key, anchor.window].some(
         (s) => !s.trim() || s.length > 4096 || /[\\\x00-\x1f]/.test(s),
       )
     )
       return;
-    keys.add(anchor.key);
+    keys.add(JSON.stringify([anchor.window, anchor.key]));
     condition.terms.push({ ...anchor, variable, expected: match[6] });
     rest = rest.slice(match[0].length);
     const next = match[7].toLowerCase();

@@ -4,10 +4,16 @@ import { tokenize } from './textProgram';
 
 // Pending is distinct from unknown. Neither can be interpolated as text.
 export type Signal = string | null;
-export type ReadField = 'name' | 'output' | 'named-output' | 'state';
+export type ReadField =
+  | 'identifier'
+  | 'name'
+  | 'output'
+  | 'named-output'
+  | 'state';
 export type WindowRead = (field: ReadField, key: string) => Signal | undefined;
 export interface OutputWindow {
   name: string;
+  peer?: OutputWindow;
   read: WindowRead;
   // A number is only valid as the complete display. Never coerce a count
   // into text, interpolate it, or use it to select a label.
@@ -59,8 +65,10 @@ function expression(tokens: Token[]): Atom[] | undefined {
       if (word(token, 'button')) {
         field = word(tokens[i], 'name') ? 'name' : 'output';
         if (field === 'name') i++;
-      } else if (word(token, 'code')) field = 'named-output';
-      else if (token.kind === '@') field = 'output';
+      } else if (word(token, 'code')) {
+        field = word(tokens[i], 'id') ? 'identifier' : 'named-output';
+        if (field === 'identifier') i++;
+      } else if (token.kind === '@') field = 'output';
       else return;
       const key = tokens[i++];
       if (key?.kind !== 'string' || !valid(key.text)) return;
@@ -80,7 +88,11 @@ function expression(tokens: Token[]): Atom[] | undefined {
         window = owner.text;
         i += 3;
       }
-      if (!window && (field === 'state' || field === 'name')) return;
+      if (
+        !window &&
+        (field === 'state' || field === 'name' || field === 'identifier')
+      )
+        return;
       atoms.push({ type: 'reference', field, key: key.text, window });
     }
     if (i === tokens.length) return atoms;
@@ -169,15 +181,19 @@ export function parseOutputPath(source: string): Line[] | undefined {
   return result;
 }
 
+// Never search other packages, fall back to a different window or resolve
+// through the peer's own dependencies. The two sources are independent.
+function selectSource(source: OutputWindow | undefined, name: string) {
+  if (!source || source.name === source.peer?.name) return;
+  if (source.name === name) return source;
+  if (source.peer?.name === name) return source.peer;
+}
+
 export function linkedCountDisplay(
   lines: Line[],
   source?: OutputWindow,
 ): string | undefined {
-  if (
-    !source?.count ||
-    lines.length > 2 ||
-    lines.some((l) => l.atoms.length !== 1)
-  )
+  if (!source || lines.length > 2 || lines.some((l) => l.atoms.length !== 1))
     return;
   const last = lines[lines.length - 1];
   if (last?.type !== 'show') return;
@@ -191,11 +207,11 @@ export function linkedCountDisplay(
   const ref = lines[0].atoms[0];
   if (
     ref.type !== 'reference' ||
-    ref.window !== source.name ||
+    !ref.window ||
     (ref.field !== 'output' && ref.field !== 'named-output')
   )
     return;
-  const count = source.count(ref.field, ref.key);
+  const count = selectSource(source, ref.window)?.count?.(ref.field, ref.key);
   if (count !== undefined && Number.isSafeInteger(count) && count >= 0)
     return String(count);
 }
@@ -216,8 +232,10 @@ export function evaluatePath(
       // unknown, never a stopped Code and never a partial predicate.
       const active: boolean[] = [];
       for (const term of line.condition.terms) {
-        if (!source || source.name !== term.window) return;
-        const state = source.read('state', term.key);
+        const state = selectSource(source, term.window)?.read(
+          'state',
+          term.key,
+        );
         if (state !== '0' && state !== '1') return;
         active.push(state === term.expected);
       }
@@ -233,10 +251,13 @@ export function evaluatePath(
       if (atom.type === 'literal') value = atom.value;
       else if (atom.type === 'variable') value = variables.get(atom.value);
       else if (atom.type === 'reference') {
-        if (atom.window && (!source || source.name !== atom.window)) return;
-        // Saved names and condition aliases come from the same immutable
-        // writer. Keep a single dynamic output, including across relays.
-        if (atom.window && (atom.field === 'name' || atom.field === 'state')) {
+        // Saved identities and states come from immutable snapshots. Keep a single dynamic output, including across relays.
+        if (
+          atom.window &&
+          (atom.field === 'name' ||
+            atom.field === 'identifier' ||
+            atom.field === 'state')
+        ) {
           origin ??= 'guard';
         } else {
           const identity = JSON.stringify([atom.window, atom.field, atom.key]);
@@ -244,7 +265,7 @@ export function evaluatePath(
           origin = identity;
         }
         value = atom.window
-          ? source?.read(atom.field, atom.key)
+          ? selectSource(source, atom.window)?.read(atom.field, atom.key)
           : local(atom.field, atom.key);
       }
       if (value === undefined) return;

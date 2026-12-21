@@ -1,4 +1,10 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect } from 'react';
+import { createWriterPair, type WriterPair } from './hooks/useWriterReferences';
+import {
+  useState,
+  forwardRef,
+  useImperativeHandle,
+  useLayoutEffect,
+} from 'react';
 import type {
   EnhancedCodePanelHandle,
   EnhancedCodePanelProps,
@@ -8,13 +14,14 @@ import { useEnhancedCodePanelController } from './hooks/useEnhancedCodePanelCont
 import type { WriterSession, WriterPort } from './hooks/useAdditionalWriter';
 
 interface ExtraProps {
+  pair: WriterPair;
   owner: EnhancedCodePanelProps;
   session: WriterSession;
   onRecording: (pending: boolean) => void;
 }
 
 const SecondWriter = forwardRef<WriterPort, ExtraProps>(
-  ({ owner, session, onRecording }, ref) => {
+  ({ owner, session, onRecording, pair }, ref) => {
     const destination = session.target
       ? owner.recordingTargets?.bind(session.target)
       : undefined;
@@ -42,6 +49,7 @@ const SecondWriter = forwardRef<WriterPort, ExtraProps>(
         selectedTimelineLabels: [],
       },
       session,
+      pair,
     );
     useImperativeHandle(ref, () => ({ receive, recording }), [
       receive,
@@ -60,8 +68,9 @@ export const CodingPanelRuntime = forwardRef<
   EnhancedCodePanelHandle,
   EnhancedCodePanelProps
 >((props, ref) => {
+  const [pair] = useState(createWriterPair);
   const { triggerAction, recording, additional } =
-    useEnhancedCodePanelController(props);
+    useEnhancedCodePanelController(props, undefined, pair);
 
   useImperativeHandle(
     ref,
@@ -78,6 +87,7 @@ export const CodingPanelRuntime = forwardRef<
     <SecondWriter
       key={additional.session.token}
       ref={additional.port}
+      pair={pair}
       owner={props}
       session={additional.session}
       onRecording={additional.setPending}

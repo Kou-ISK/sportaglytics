@@ -1,3 +1,4 @@
+import { isWindowValues, type WindowValues } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
 import { isLabelNavigation, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelStep } from './labelNavigation';
@@ -32,6 +33,8 @@ export const MAX_LIVE_NOTE_LENGTH = 4096;
 export type ButtonCount = { buttonId: string; count: number };
 
 export interface LinkedLabelDocument {
+  reference?: WindowValues;
+  batch?: string;
   token: string;
   layout: CodeWindowLayout;
 }
@@ -311,6 +314,9 @@ export const isCodingPanelWindowSyncPayload = (
       isString(value.otherWriter.title) && (value.otherWriter.target===undefined || isTargetName(value.otherWriter.target)) && typeof value.otherWriter.pending === 'boolean' && typeof value.otherWriter.hidden === 'boolean')) &&
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
+      (value.linkedLabels.reference === undefined || isWindowValues(value.linkedLabels.reference)) &&
+      (value.linkedLabels.batch === undefined || (isBatchId(value.linkedLabels.batch) &&
+        value.linkedLabels.reference !== undefined && isBatchId(value.activeCodeBatch))) &&
       isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
       isCodeWindowLayout(value.customLayout) &&
       compatibleLabelPair(value.customLayout, value.linkedLabels.layout) && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&

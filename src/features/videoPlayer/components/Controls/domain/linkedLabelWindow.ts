@@ -1,6 +1,13 @@
 import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPair';
-import { projectSwitchLabels } from './linkedToggleLabels';
-import type { OutputContext } from '../../../../../shared/codeWindowScript/outputPath';
+import { localSignals, projectSwitchLabels } from './linkedToggleLabels';
+import {
+  readWindowValues,
+  type WindowValues,
+} from '../../../../../shared/codeWindowScript/windowValues';
+import type {
+  OutputContext,
+  OutputWindow,
+} from '../../../../../shared/codeWindowScript/outputPath';
 import type {
   ActiveCodeGuard,
   ButtonCount,
@@ -8,32 +15,48 @@ import type {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { resolveScriptedLayout } from './scriptedLayout';
 
-/** One open writer and one read-only label canvas per package. There is no
- * automatic path lookup, global name registry, or reverse dependency. */
+export function writerSignals(
+  writer: CodeWindowLayout,
+  active: readonly string[],
+  guards?: readonly ActiveCodeGuard[],
+  totals?: readonly ButtonCount[],
+): OutputWindow | undefined {
+  if (!writer.nativeDraft) return localSignals(writer, active);
+  const counts = new Map<string, number>();
+  for (const { buttonId, count } of totals ?? [])
+    counts.set(buttonId, counts.has(buttonId) ? NaN : count);
+  const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
+  resolveScriptedLayout(writer, true, active, guards, owner);
+  return owner.snapshot;
+}
+
+/** Resolve both open scopes from scalar signals. The receiving label
+ * always belongs to its opener, never to the referenced writer. */
 export function projectLinkedLabels(
   writer: CodeWindowLayout,
   receiver: CodeWindowLayout,
   active: readonly string[],
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
+  reference?: WindowValues,
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
     !compatibleLabelPair(writer, receiver) ||
+    reference?.name === writer.name ||
+    reference?.name === receiver.name ||
     !writer.name.trim() ||
     writer.name === receiver.name ||
     writer.name.trim() !== writer.name
   )
     return;
-  if (!writer.nativeDraft) return projectSwitchLabels(writer, receiver, active);
-  const counts = new Map<string, number>();
-  for (const { buttonId, count } of totals ?? [])
-    counts.set(buttonId, counts.has(buttonId) ? NaN : count);
-  const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
-  resolveScriptedLayout(writer, true, active, guards, owner);
-  if (!owner.snapshot) return;
+  const source = writerSignals(writer, active, guards, totals);
+  if (!source) return;
+  if (reference) source.peer = readWindowValues(reference);
+  if (!writer.nativeDraft) return projectSwitchLabels(source, receiver);
+
   const reader: OutputContext = {
     name: receiver.name,
-    source: owner.snapshot,
+    source,
     linked: new Set(),
   };
   const view = resolveScriptedLayout(receiver, true, [], [], reader);

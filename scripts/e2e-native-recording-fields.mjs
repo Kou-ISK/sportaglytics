@@ -96,12 +96,12 @@ export async function verifyNativeRecordingFields({
   return { reactiveClip: clip, batch };
 }
 
-export async function openArchivedFields({ desktop, root, openFile, name, reopenCopy = false, copyName = 'State copy.stcw' }) {
+export async function openArchivedFields({ desktop, root, openFile, name, fixture = name, reopenCopy = false, copyName = 'State copy.stcw' }) {
   const source = join(root, name + '.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
       new URL(
-        '../electron/src/sportscodeWindow/' + name + '.synthetic.b64',
+        '../electron/src/sportscodeWindow/' + fixture + '.synthetic.b64',
         import.meta.url,
       ),
       'utf8',

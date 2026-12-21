@@ -8,25 +8,61 @@ import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges'
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { resolveScriptedLayout } from './scriptedLayout';
 
-/** Read only the named states of validated STCW switches. Recompute on
- * the owner when applying a label, using its current recording batch. */
-export function projectSwitchLabels(
+// The local dialect has explicit switch identities and ordinary manual
+// Codes. A linked action may exist only as a derived row, not an active
+// button. Never manufacture a stopped state for such a row.
+export function localSignals(
   writer: CodeWindowLayout,
-  reader: CodeWindowLayout,
   active: readonly string[],
-): ReturnType<typeof resolveScriptedLayout> {
-  const projection = resolveScriptedLayout(reader);
+): OutputWindow {
   const index = stateIndex(writer.buttons);
   const peers = toggleEdges(writer);
   const held = new Set(active);
-  const source: OutputWindow = {
+  const connected = new Set(
+    writer.buttonLinks?.flatMap((e) => [e.fromButtonId, e.toButtonId]),
+  );
+  const ids = new Set<string>(),
+    duplicates = new Set<string>();
+  for (const b of writer.buttons) {
+    if (ids.has(b.id)) duplicates.add(b.id);
+    ids.add(b.id);
+  }
+  return {
     name: writer.name,
     read(field, key) {
-      const b = index.name.get(key);
-      if (field !== 'state' || !b || !peers.has(b.id)) return;
-      return held.has(b.id) ? '1' : '0';
+      const b = (field === 'name' ? index.id : index.name).get(key);
+      if (
+        !b ||
+        duplicates.has(b.id) ||
+        !b.id ||
+        b.nativeOrigin ||
+        b.scriptSource?.trim() ||
+        b.copiedRecordingKey ||
+        b.copiedShortcutEvent ||
+        (b.scriptIdentifier && index.id.get(b.scriptIdentifier) !== b)
+      )
+        return;
+      if (
+        !peers.has(b.id) &&
+        (b.type !== 'action' ||
+          connected.has(b.id) ||
+          b.recordingMode ||
+          writer.splitByTeam ||
+          (b.team && b.team !== 'shared'))
+      )
+        return;
+      if (field === 'state') return held.has(b.id) ? '1' : '0';
+      if (field === 'identifier') return b.scriptIdentifier;
+      if (field === 'name' && index.name.get(b.name) === b) return b.name;
     },
   };
+}
+
+export function projectSwitchLabels(
+  source: OutputWindow,
+  reader: CodeWindowLayout,
+): ReturnType<typeof resolveScriptedLayout> {
+  const projection = resolveScriptedLayout(reader);
   const blocked = new Set<string>();
   const seen = new Set<string>();
   for (const b of reader.buttons) {
@@ -35,17 +71,22 @@ export function projectSwitchLabels(
   }
   const statuses = new Map(projection.statuses);
   const waiting = new Set<string>();
+  const output = new Map<string, string>();
   const nativeIssues = new Map<string, string>();
   const buttons = reader.buttons.map((b) => {
     const path = b.scriptSource && parseOutputPath(b.scriptSource);
-    const effect =
-      path &&
-      path.some((l) => l.condition) &&
-      evaluatePath(path, () => undefined, source)?.effects;
+    const effect = path && evaluatePath(path, () => undefined, source)?.effects;
+    if (!blocked.has(b.id) && effect && effect.show !== undefined) {
+      blocked.add(b.id);
+      statuses.set(b.id, { status: 'resolved', effects: effect });
+      output.set(b.id, effect.show);
+      return { ...b, showScriptOutput: true };
+    }
     if (
       blocked.has(b.id) ||
       !effect ||
-      effect.show !== undefined ||
+      effect.inactiveState ||
+      (!effect.rename && !effect.renameGroup) ||
       !(effect.rename ?? b.labelValue)?.trim() ||
       !(effect.renameGroup ?? b.name)?.trim()
     ) {
@@ -54,7 +95,7 @@ export function projectSwitchLabels(
       else
         nativeIssues.set(
           b.id,
-          '参照する状態切替と条件付きのラベル名を確認してください。',
+          '参照する記録窓、ボタン名とラベルの条件を確認してください。',
         );
       return b;
     }
@@ -72,6 +113,6 @@ export function projectSwitchLabels(
     waiting,
     nativeIssues,
     unavailable: blocked,
-    output: new Map(),
+    output,
   };
 }

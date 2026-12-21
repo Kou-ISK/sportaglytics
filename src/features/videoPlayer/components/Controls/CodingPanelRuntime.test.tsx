@@ -443,3 +443,121 @@ it('directs a capture-clock writer into its chosen timeline while the foreground
   );
   expect(move).toHaveBeenCalledWith('undo');
 });
+
+it('routes same-name STCW reads in both directions, invalidates old presses on switch and close, and keeps the owner note batch', async () => {
+  const t = await setup();
+  t.loadFile.mockResolvedValueOnce({
+    ...file,
+    filePath: '/fixture/main.stcw',
+    codeWindow: { version: 6, layout },
+  });
+  await t.menu();
+  act(() => t.send({ type: 'request-sync' }));
+  const main = t.first().codeWindowDocumentId!,
+    other = t.second().codeWindowDocumentId!;
+  const label = (name: string) => ({
+    ...file,
+    filePath: '/fixture/' + name + '.stcw',
+    codeWindow: {
+      version: 3,
+      layout: {
+        ...layout,
+        name,
+        buttons: [
+          {
+            ...layout.buttons[2],
+            id: 'pair',
+            labelValue: 'placeholder',
+            scriptSource:
+              'IF (BUTTON "Row" STATE IN WINDOW "First"=1 AND BUTTON "Phase" STATE IN WINDOW "Second"=1,RENAME "Recorded")',
+          },
+        ],
+      },
+    },
+  });
+  t.loadFile.mockResolvedValueOnce(label('FromMain'));
+  await act(async () =>
+    t.send({ type: 'open-linked-labels', documentId: main }),
+  );
+  t.loadFile.mockResolvedValueOnce(label('FromOther'));
+  await act(async () =>
+    t.post({ type: 'open-linked-labels', documentId: other }),
+  );
+  const mainPress = () =>
+    t.send({
+      type: 'custom-button-click',
+      documentId: main,
+      buttonId: 'match',
+    });
+  act(() => {
+    mainPress();
+    t.press('match');
+  });
+  const snapshot = (p: CodingPanelWindowSyncPayload) => {
+    expect(isCodingPanelWindowSyncPayload(p)).toBe(true);
+    expect(p.linkedLabels?.batch).toBeTruthy();
+    return {
+      type: 'linked-label' as const,
+      token: p.linkedLabels!.token,
+      batch: p.linkedLabels!.batch!,
+      buttonId: 'pair',
+    };
+  };
+  const noteBatch = t.first().activeCodeBatch;
+  const stale = snapshot(t.first());
+  act(() => t.press('phase'));
+  expect(t.first().activeCodeBatch).toBe(noteBatch);
+  expect(t.first().linkedLabels?.batch).not.toBe(stale.batch);
+  expect(t.first().linkedLabels?.reference?.entries).toEqual([
+    { field: 'state', key: 'Phase', value: '1' },
+  ]);
+  expect(t.second().linkedLabels?.reference?.entries).toEqual([
+    { field: 'state', key: 'Row', value: '1' },
+  ]);
+  // Closing the primary view must invalidate the reference in the
+  // opposite direction even before React commits the pending close.
+  const closing = snapshot(t.second());
+  act(() => {
+    t.send({ type: 'end-label-navigation' });
+    t.send({
+      type: 'writer-reader',
+      view: t.second().writerView!,
+      input: closing,
+    });
+  });
+  expect(t.second().linkedLabels?.reference).toBeUndefined();
+  expect(t.second().labelSelections).toEqual({ Row: {} });
+  act(() => t.send({ type: 'request-sync' }));
+  t.loadFile.mockResolvedValueOnce(label('FromMain'));
+  await act(async () =>
+    t.send({ type: 'open-linked-labels', documentId: main }),
+  );
+  const valid = snapshot(t.second());
+  act(() => {
+    t.send(stale);
+    t.send({
+      type: 'writer-reader',
+      view: t.second().writerView!,
+      input: valid,
+    });
+  });
+  const retired = snapshot(t.first());
+  act(() => {
+    t.send({ type: 'writer-closed', view: t.second().writerView! });
+    t.send(retired);
+  });
+  expect(t.first().linkedLabels?.reference).toBeUndefined();
+  act(() => t.send(retired));
+  await act(async () => t.send({ type: 'open-writer', documentId: main }));
+  expect(t.first().linkedLabels?.batch).not.toBe(retired.batch);
+  t.at(6);
+  act(() => {
+    t.send(retired);
+    mainPress();
+    t.press('match');
+  });
+  expect(t.write.mock.calls.map((c) => [...c.slice(0, 3), c[6]])).toEqual([
+    ['Row', 2, 6, undefined],
+    ['Row', 2, 6, [{ group: 'Part', name: 'Recorded' }]],
+  ]);
+});
