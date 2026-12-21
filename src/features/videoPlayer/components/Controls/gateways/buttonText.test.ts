@@ -84,7 +84,7 @@ it('does not execute an invalid dependency, keep its previous output or fall thr
     undefined,
     'SHOW ""',
     'SHOW "Open"\nOTHER',
-    'SHOW @"note3"',
+    'SHOW @"missing"',
     'SHOW @"phrase2"',
     'RENAME "Other"\nSHOW "Open"',
     'SHOW "First"\nSHOW "Second"',
@@ -132,4 +132,112 @@ it('checks output references even in a closed branch and separates native source
   provider.scriptSource = 'SHOW "Seen"';
   expect(check().waiting.has(follow.id)).toBe(false);
   expect(check().unavailable.has(follow.id)).toBe(true);
+});
+
+it('publishes a dependency only after evaluating the entire static chain', () => {
+  const source = open('state-text');
+  const phase = find(source, 'phrase2');
+  const note = find(source, 'note3');
+  const marker = find(source, 'marker7');
+  phase.scriptSource = 'SHOW @"note3"';
+  const resolved = resolveRecordingLayout(source);
+  expect(resolved.output.get(phase.id)).toBe('Review');
+  expect(resolved.unavailable.has(marker.id)).toBe(false);
+  note.scriptSource = 'SHOW CODE "Phase title"';
+  const cycle = resolveRecordingLayout(source);
+  expect(cycle.unavailable.has(marker.id)).toBe(true);
+  expect(cycle.output.has(phase.id)).toBe(false);
+  expect(cycle.output.has(note.id)).toBe(false);
+});
+
+it('reads authored names, IDs and output across an archive and a separately edited working file', () => {
+  const doc = open('document-output');
+  const original = JSON.stringify(doc);
+  const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(doc)));
+  if (!isCodeWindowFilePayload(saved)) throw Error('Invalid output document');
+  const copy = saved.layout;
+  copy.buttons.reverse();
+  find(copy, 'side').name = 'West';
+  for (const layout of [doc, copy, doc]) {
+    const side = layout === copy ? 'West' : 'East';
+    const result = resolveRecordingLayout(layout);
+    const text = side + ' attack play';
+    expect(result.output.get(find(layout, 'readout').id)).toBe(text);
+    expect(result.statuses.get(find(layout, 'receiver').id)).toMatchObject({
+      status: 'resolved',
+      effects: { rename: text + ' check', renameGroup: 'channel' },
+    });
+    expect(result.statuses.get(find(layout, 'observe').id)).toMatchObject({
+      effects: { activationRules: [{ label: { group: 'Phase', name: text, trackingId: 'x1' } }] },
+    });
+    expect(result.unavailable).toEqual(new Set([find(layout, 'loop').id]));
+  }
+  expect(JSON.stringify(doc)).toBe(original);
+});
+
+it('rejects ambiguous, moving, linked and out-of-scope readers without falling back to a saved title', () => {
+  for (const mutate of [
+    (doc: CodeWindowLayout) => { find(doc, 'base').name = 'TOTAL'; },
+    (doc: CodeWindowLayout) => { find(doc, 'base').scriptIdentifier = 'channel'; },
+    (doc: CodeWindowLayout) => { find(doc, 'channel').name = 'Elsewhere'; },
+    (doc: CodeWindowLayout) => { find(doc, 'channel').scriptSource = 'SHOW "x"\nRENAME "Other"'; },
+    (doc: CodeWindowLayout) => { find(doc, 'channel').scriptSource = 'SHOW CODE "Readout"'; },
+    (doc: CodeWindowLayout) => { find(doc, 'channel').scriptSource = 'SHOW "x"\nUNKNOWN'; },
+    (doc: CodeWindowLayout) => { find(doc, 'readout').scriptSource = 'SHOW CODE "TOTAL" IN WINDOW "other"'; },
+    (doc: CodeWindowLayout) => {
+      const item = find(doc, 'channel');
+      item.type = 'action';
+      delete item.nativeOrigin;
+    },
+    (doc: CodeWindowLayout) => {
+      const link = open('state-text').nativeDraft!.links[0];
+      link.to = find(doc, 'channel').nativeOrigin!.ref;
+      doc.nativeDraft!.links.push(link);
+    },
+  ]) {
+    const layout = open('document-output');
+    mutate(layout);
+    const state = resolveRecordingLayout(layout);
+    for (const id of ['receiver', 'observe', 'readout'])
+      expect(state.statuses.get(find(layout, id).id), String(mutate)).toMatchObject({ status: 'blocked' });
+    expect(state.output.has(find(layout, 'readout').id)).toBe(false);
+  }
+});
+
+it('does not silently retarget a CODE or CODE ID lookup during batch edits', () => {
+  const doc = open('document-output');
+  for (const expression of ['CODE', 'CODE ID']) {
+    find(doc, 'readout').scriptSource = 'SHOW ' + expression + ' "East"';
+    const csv = parseBatchRenameCsv(',Change\nside,West');
+    if (!csv.ok) throw Error(csv.error);
+    expect(previewBatchRename(doc, csv.value, 0)).toMatchObject({
+      ok: false, error: expect.stringContaining('CODE'),
+    });
+  }
+});
+
+it('uses the same immutable title for manual and automatic labels when the output is different', () => {
+  const doc = open('document-output');
+  const receiver = find(doc, 'receiver');
+  const code = find(doc, 'observe');
+  receiver.scriptSource = 'RENAME #"readout"';
+  code.scriptSource = '$v=BUTTON NAME "readout"\nIF (BUTTON #"observe" STATE=1, ADD LABEL $v WITH ID "x1")';
+  const state = resolveRecordingLayout(doc);
+  expect(state.output.get(find(doc, 'readout').id)).toBe('East attack play');
+  expect(state.statuses.get(receiver.id)).toMatchObject({ effects: { rename: 'Readout' } });
+  expect(state.statuses.get(code.id)).toMatchObject({
+    effects: { activationRules: [{ label: { name: 'Readout' } }] },
+  });
+  find(doc, 'channel').scriptSource = 'SHOW CODE "Readout"';
+  const cycle = resolveRecordingLayout(doc);
+  for (const item of [receiver, code]) expect(cycle.unavailable.has(item.id)).toBe(true);
+});
+
+it('reads a named output without an identifier but requires a real ID for CODE ID', () => {
+  const layout = open('document-output');
+  const channel = find(layout, 'channel');
+  delete channel.scriptIdentifier;
+  const state = resolveRecordingLayout(layout);
+  expect(state.output.get(find(layout, 'readout').id)).toBe('East attack play');
+  expect(state.unavailable.has(find(layout, 'receiver').id)).toBe(true);
 });

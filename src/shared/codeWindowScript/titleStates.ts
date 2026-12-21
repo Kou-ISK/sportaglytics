@@ -27,7 +27,7 @@ export function resolveTitleStates(
       // caption on an unverified endpoint into a recording-state provider.
       for (const line of program.value) {
         for (const atom of line.value) {
-          if (atom.kind === 'button-output') return item;
+          if ('id' in atom && atom.kind !== 'button-name') return item;
           if (atom.kind !== 'button-name') continue;
           const anchor = byId.get(atom.id);
           if (!anchor?.native || anchor.skipEvaluation || anchor.textScope !== 'native' ||

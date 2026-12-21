@@ -1,4 +1,5 @@
 import type { CodeWindowScriptInput } from './resolveNames';
+import type { stateIndex } from './stateReferences';
 import {
   evaluateCodeWindowTextProgram,
   type compileCodeWindowTextProgram,
@@ -7,9 +8,10 @@ import {
 } from './textProgram';
 
 export type TextScope = 'native' | 'local';
+export type TextReference = 'button-name' | 'button-output' | 'code-output' | 'code-id';
 export type TextReader = (
-  kind: 'button-name' | 'button-output',
-  id: string,
+  kind: TextReference,
+  key: string,
   line: number,
 ) => ScriptResult<string>;
 
@@ -18,91 +20,92 @@ const safe = (value: string) =>
   value.length <= 4096 &&
   !/[\\\x00-\x1f]/.test(value);
 
-/** Read one immutable document. A SHOW provider may reference plain stored
- * names, never another output. Order, rendered titles and cached values do
- * not participate. An unresolved provider has no output, even when named. */
+type Program = ReturnType<typeof compileCodeWindowTextProgram>;
+type Input = CodeWindowScriptInput;
+type Index = ReturnType<typeof stateIndex<Input>>;
+
+/** Only immutable assignments and a single final SHOW supply text.
+ * Never index a projected title, a prior tick, or an unverified endpoint. */
 export function bindButtonText(
-  buttons: readonly CodeWindowScriptInput[],
-  programs: readonly (
-    | ReturnType<typeof compileCodeWindowTextProgram>
-    | undefined
-  )[],
-  counts: ReadonlyMap<string, number>,
-): (button: CodeWindowScriptInput) => TextReader | undefined {
-  const plain = new Map<string, ScriptButtonName>();
-  const outputs = new Map<string, { name: string; value: string }>();
-  const owners = new Map<string, TextScope>();
-  const eligible = (button: CodeWindowScriptInput) =>
+  buttons: readonly Input[],
+  programs: readonly (Program | undefined)[],
+  index: Index,
+): (button: Input) => TextReader | undefined {
+  const outputs = new Map<Input, string>();
+  const eligible = (button: Input) =>
     button.textScope &&
-    button.scriptIdentifier &&
     !button.skipEvaluation &&
-    counts.get(button.scriptIdentifier) === 1 &&
+    (!button.scriptIdentifier || index.id.get(button.scriptIdentifier) === button) &&
     safe(button.name);
-  for (const button of buttons) {
-    const { textScope, scriptIdentifier: id } = button;
-    if (!textScope || !id || !eligible(button)) continue;
-    owners.set(id, textScope);
-    if (!button.scriptSource?.trim())
-      plain.set(id, { identifier: id, name: button.name });
-  }
-  buttons.forEach((button, index) => {
-    const program = programs[index];
-    const { scriptIdentifier: id, textScope } = button;
-    if (!textScope || !id || !eligible(button) || !program?.ok) return;
+
+  const forButton = (button: Input): TextReader | undefined => {
+    const scope = button.textScope;
+    if (!scope || button.skipEvaluation) return;
+    return (kind, key, line) => {
+      const named = kind === 'code-output' || kind === 'code-id';
+      const target = (named ? index.name : index.id).get(key);
+      if (target && target !== button && target.textScope === scope &&
+          eligible(target) && (!target.scriptSource?.trim() || outputs.has(target))) {
+        const value = kind === 'code-id' ? target.scriptIdentifier
+          : kind === 'button-name' ? target.name : outputs.get(target);
+        if (value && safe(value)) return { ok: true, value };
+      }
+      const code = target === undefined ? (named ? 'missing-name' : 'missing-id')
+        : target === null ? (named ? 'ambiguous-name' : 'ambiguous-id')
+          : 'unsupported';
+      return { ok: false, issue: { line, identifier: key, code } };
+    };
+  };
+
+  const pending = new Map<Input, () => ScriptResult<string>>();
+  buttons.forEach((button, i) => {
+    const program = programs[i];
+    if (!eligible(button) || !program?.ok) return;
     const lines = program.value;
     if (lines[lines.length - 1]?.kind !== 'show') return;
     const anchors = new Map<string, ScriptButtonName>();
     const variables = new Set<string>();
-    for (const [i, statement] of lines.entries()) {
-      if (
-        statement.when ||
-        (i !== lines.length - 1 && statement.kind !== 'assign')
-      )
-        return;
+    for (const [j, statement] of lines.entries()) {
+      if (statement.when || (j !== lines.length - 1 && statement.kind !== 'assign')) return;
       if (statement.kind === 'assign') {
         const key = statement.name.toUpperCase();
         if (variables.has(key)) return;
         variables.add(key);
       }
       for (const atom of statement.value) {
-        if (atom.kind === 'button-output') return;
         if (atom.kind !== 'button-name') continue;
-        const anchor = plain.get(atom.id);
-        if (!anchor || owners.get(atom.id) !== textScope) return;
-        anchors.set(atom.id, anchor);
+        const anchor = index.id.get(atom.id);
+        if (!anchor || !eligible(anchor) || anchor.scriptSource?.trim() ||
+            anchor.textScope !== button.textScope) return;
+        anchors.set(atom.id, { identifier: atom.id, name: anchor.name });
       }
     }
-    const result = evaluateCodeWindowTextProgram(
-      lines,
-      [...anchors.values()],
-      button.name,
-    );
-    if (result.ok && result.value.show && safe(result.value.show))
-      outputs.set(id, { name: button.name, value: result.value.show });
+    const read = forButton(button);
+    const names = [...anchors.values()];
+    pending.set(button, () => {
+      const result = evaluateCodeWindowTextProgram(
+        lines, names, button.name, button.native, undefined, read,
+      );
+      if (!result.ok) return result;
+      const value = result.value.show;
+      return value && safe(value) ? { ok: true, value }
+        : { ok: false, issue: { code: 'unsupported', line: 1 } };
+    });
   });
-  return (button) => {
-    const scope = button.textScope;
-    if (!scope || button.skipEvaluation) return;
-    return (kind, id, line) => {
-      const value =
-        kind === 'button-output'
-          ? outputs.get(id)?.value
-          : plain.get(id)?.name ?? outputs.get(id)?.name;
-      if (owners.get(id) === scope && value !== undefined)
-        return { ok: true, value };
-      const count = counts.get(id);
-      return {
-        ok: false,
-        issue: {
-          line,
-          identifier: id,
-          code: !count
-            ? 'missing-id'
-            : count > 1
-              ? 'ambiguous-id'
-              : 'unsupported',
-        },
-      };
-    };
-  };
+
+  // Publish one complete layer at a time. Cycles and excessively deep
+  // dependencies remain unresolved regardless of canvas stacking order.
+  for (let depth = 0; depth < 8 && pending.size; depth++) {
+    const ready = new Map<Input, string>();
+    for (const [button, evaluate] of pending) {
+      const result = evaluate();
+      if (result.ok) ready.set(button, result.value);
+    }
+    if (!ready.size) break;
+    for (const [button, value] of ready) {
+      outputs.set(button, value);
+      pending.delete(button);
+    }
+  }
+  return forButton;
 }

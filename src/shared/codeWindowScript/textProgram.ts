@@ -1,4 +1,4 @@
-import type { TextReader } from './buttonText';
+import type { TextReader, TextReference } from './buttonText';
 import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
 
@@ -8,7 +8,7 @@ type Atom =
   | { kind: 'literal'; value: string }
   | { kind: 'variable'; name: string }
   | { kind: 'this-button' }
-  | { kind: 'button-name' | 'button-output'; id: string };
+  | { kind: TextReference; id: string };
 
 type Condition = {
   terms: (StateReference & { recording: boolean })[];
@@ -138,7 +138,14 @@ const parseCommand = (
           ? { kind: 'this-button' }
           : { kind: 'variable', name: token.text },
       );
-    else {
+    else if (token.kind === 'word' && token.text === 'code') {
+      const modifier = rest[cursor];
+      const identity = modifier?.kind === 'word' && modifier.text === 'id';
+      if (identity) cursor++;
+      const target = rest[cursor++];
+      if (target?.kind !== 'string' || !target.text) return failure(line, 'syntax');
+      value.push({ kind: identity ? 'code-id' : 'code-output', id: target.text });
+    } else {
       const full = token.kind === 'word' && token.text === 'button';
       if (token.kind !== '#' && token.kind !== '@' && !full)
         return failure(line, 'unsupported');
@@ -446,7 +453,7 @@ export const evaluateCodeWindowTextProgram = (
   nativeCode?: { activeGuard?: string },
   readText?: TextReader,
 ): ScriptResult<ScriptTextEffects> => {
-  const readsOutput = program.some(s => s.value.some(atom => atom.kind === 'button-output'));
+  const readsOutput = program.some(s => s.value.some(atom => 'id' in atom && atom.kind !== 'button-name'));
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
   const names = new Map<string, string | null>();

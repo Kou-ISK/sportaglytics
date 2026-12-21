@@ -1,4 +1,4 @@
-import { readsStateName } from '../../../shared/codeWindowScript/stateReferences';
+import { readsAuthoredName } from '../../../shared/codeWindowScript/stateReferences';
 import {
   planBatchRename,
   type BatchRenameChange,
@@ -56,14 +56,14 @@ export function nativeRenameTargets(
   return ids;
 }
 
-// A literal STATE operand can silently start reading a different button
+// A literal STATE or CODE operand can silently start reading a different button
 // when two names are swapped, even if both projections are valid.
 function readsChangedName(
   button: CodeWindowButton,
   names: Set<string>,
 ): boolean {
   if (!button.scriptSource) return false;
-  if (button.type === 'native' && readsStateName(button.scriptSource, names)) return true;
+  if (readsAuthoredName(button.scriptSource, names)) return true;
   const program =
     button.nativeOrigin?.role === 'code'
       ? compileNativeCodeTitle(button.scriptSource)
@@ -147,7 +147,7 @@ export function previewNameChanges(
     return {
       ok: false,
       error:
-        'STATE が変更対象の名前を直接参照しています。参照先を確認してください。',
+        'STATE または CODE が変更対象の名前を直接参照しています。参照先を確認してください。',
     };
   const before = resolveRecordingLayout(layout);
   const after = resolveRecordingLayout(next);

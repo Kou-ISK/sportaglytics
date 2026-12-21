@@ -723,7 +723,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -787,6 +787,21 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {8: "Review"}
             leads = {1: .25, 3: .5}
+        if variant == "document-output":
+            # Authored names, script IDs, visible text and keys differ.
+            # The reader precedes the provider in the archive.
+            controls = (
+                ("receiver", "Old", "v", 9, 'RENAME CODE "Readout" + " check"\nRENAME GROUP CODE ID "TOTAL"'),
+                ("observe", "Mark", "o", 31, '$v=CODE "Readout"\nIF (BUTTON #"observe" STATE=1, ADD LABEL "Phase":$v WITH ID "x1")'),
+                ("readout", "Readout", "x", 7, '$stat = code "TOTAL"\nshow $stat'),
+                ("channel", "TOTAL", "d", 2, 'SHOW @"caption" + " play"'),
+                ("caption", "Caption", "l", 37, 'SHOW #"side" + " attack"'),
+                ("side", "East", "i", 34, None),
+                ("base", "Track", "u", 32, None),
+                ("loop", "Blocked", "q", 12, 'RENAME CODE "Blocked"'),
+            )
+            groups = {0: "Review", 2: "Meter", 3: "Other", 4: "Visible", 5: "Side", 7: "Hold"}
+            leads = {}
         if variant == "push-clock":
             # Receivers precede triggers. The last step is immediate.
             controls = (
@@ -904,6 +919,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
+(FOLDER / "document-output.synthetic.b64").write_text(fixture("document-output") + "\n")
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
 (FOLDER / "push-switch.synthetic.b64").write_text(fixture("push-switch") + "\n")
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
