@@ -12,6 +12,8 @@ export interface EnhancedCodePanelProps {
   documentEditable?: boolean;
   timeline?: readonly import('../../../../types/timeline/core').TimelineData[];
   documentRevision?: number;
+  prepareCapturePair?:(packagePath:string)=>boolean;
+  recordingTargets?: import('../../app/hooks/useRecordingTargets').RecordingTargets;
   addTimelineData: (
     actionName: string,
     startTime: number,

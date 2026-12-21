@@ -78,7 +78,10 @@ const file = {
     },
   },
 };
-async function setup(native?: 'baseline' | 'codes') {
+async function setup(
+  native?: 'baseline' | 'codes',
+  recordingTargets?: import('../../app/hooks/useRecordingTargets').RecordingTargets,
+) {
   let send: (command: CodingPanelWindowCommand) => void = () => {
     throw Error('no session');
   };
@@ -143,6 +146,7 @@ async function setup(native?: 'baseline' | 'codes') {
   const renderAt = (time: number, revision = 1, editable = true) => (
     <CodingPanelRuntime
       ref={ref}
+      recordingTargets={recordingTargets}
       captureSource={session}
       codingTime={editable ? time : null}
       documentEditable={editable}
@@ -155,7 +159,15 @@ async function setup(native?: 'baseline' | 'codes') {
   act(() => send({ type: 'layout-updated', layout }));
   const documentId = current.codeWindowDocumentId!;
   const open = async () =>
-    act(async () => send({ type: 'open-writer', documentId }));
+    act(async () =>
+      send({
+        type: 'open-writer',
+        documentId,
+        target: recordingTargets
+          ? { name: 'Other', lease: recordingTargets.choices.lease }
+          : undefined,
+      }),
+    );
   await open();
   expect(onCommand).toHaveBeenCalledTimes(1);
   if (native !== 'codes') {
@@ -378,4 +390,56 @@ it('opens a synthetic keyed archive in the additional view and never rewrites it
   expect(
     t.second().customLayout!.buttons.find((b) => b.id === button.id)?.type,
   ).toBe('native');
+});
+
+it('directs a capture-clock writer into its chosen timeline while the foreground uses delayed playhead time', async () => {
+  vi.useFakeTimers();
+  const hidden = vi.fn((..._args: unknown[]) => 'other-id');
+  const move = vi.fn(() => true);
+  const target = {
+    name: 'Other',
+    timeline: [],
+    addTimelineData: hidden,
+    onApplyLabels: vi.fn(() => true),
+    history: { canUndo: true, canRedo: false },
+    move,
+  };
+  const t = await setup(undefined, {
+    choices: { names: ['Main', 'Other'], active: 'Main', lease: 'owner:2' },
+    bind: (name) => (name === 'Other' ? target : undefined),
+  });
+  const id = t.second().codeWindowDocumentId!;
+  expect(t.second().recordingTarget?.name).toBe('Other');
+  await act(async () =>
+    t.post({
+      type: 'capture-clock',
+      enabled: true,
+      sessionId: 'take',
+      documentId: id,
+    }),
+  );
+  act(() => {
+    t.press('match');
+    t.press('match', false);
+    t.press('label');
+  });
+  act(() =>
+    t.post({ type: 'writer-history', documentId: id, direction: 'undo' }),
+  );
+  expect(move).not.toHaveBeenCalled();
+  t.session.elapsedSeconds = 45;
+  await act(async () => vi.advanceTimersByTimeAsync(230));
+  t.at(8);
+  act(() => {
+    t.press('match');
+    t.press('match', false);
+  });
+  expect(hidden.mock.calls.map((c) => [...c.slice(0, 3), c[6]])).toEqual([
+    ['Row', 41, 45, [{ group: 'Part', name: 'second' }]],
+  ]);
+  expect(t.write.mock.calls.map((c) => c.slice(0, 3))).toEqual([['Row', 2, 8]]);
+  act(() =>
+    t.post({ type: 'writer-history', documentId: id, direction: 'undo' }),
+  );
+  expect(move).toHaveBeenCalledWith('undo');
 });

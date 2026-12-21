@@ -26,11 +26,13 @@ import {
   type PackageSession,
 } from './packageSessionRegistry';
 
-interface CodingSessionState {
-  codingPanelWindow: BrowserWindow | null;
+interface LabelSlot {
   reader?: { window: BrowserWindow; token: string; batch?: string; transport: ReturnType<typeof readerTransport> };
   dismissed?: string;
-  writer?: {window: BrowserWindow; view: string; transport: ReturnType<typeof readerTransport>};
+}
+interface CodingSessionState extends LabelSlot {
+  codingPanelWindow: BrowserWindow | null;
+  writer?: LabelSlot & {window: BrowserWindow; view: string; transport: ReturnType<typeof readerTransport>};
   writerView?: string;
   dismissedWriter?: string;
   waitingWriter?: CodingPanelWindowSyncPayload;
@@ -75,14 +77,18 @@ function createPanel(session: PackageSession, title: string): BrowserWindow {
   return panel;
 }
 
-function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPayload): void {
-  const state = getState(session);
+function releaseReader(state:LabelSlot):void {
+  const previous=state.reader;
+  state.reader=undefined;
+  previous?.transport.release();
+  if(previous && !previous.window.isDestroyed())previous.window.close();
+}
+
+function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPayload, state:LabelSlot=getState(session)): void {
+  const view=payload.writerView;
   const token = payload.linkedLabels?.token;
   if (state.reader && state.reader.token !== token) {
-    const previous = state.reader;
-    previous.transport.release();
-    state.reader = undefined;
-    if (!previous.window.isDestroyed()) previous.window.close();
+    releaseReader(state);
   }
   if (!token || token === state.dismissed) return;
   if (!state.reader) {
@@ -95,7 +101,8 @@ function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPaylo
       if (state.reader?.window === window) {
         state.dismissed = token;
         state.reader = undefined;
-        sendCodingPanelCommand(session, { type: 'close-linked-labels', token });
+        const input={type:'close-linked-labels' as const,token};
+        sendCodingPanelCommand(session, view?{type:'writer-reader',view,input}:input);
       }
       unregisterAuxiliaryWindow(session, window);
     });
@@ -124,6 +131,7 @@ function deliverWriter(session: PackageSession, state: CodingSessionState, paylo
     window.on('closed', () => {
       transport.release();
       if (state.writer?.window === window) {
+        releaseReader(state.writer);
         state.dismissedWriter = view;
         state.writer = undefined;
         sendCodingPanelCommand(session, {type:'writer-closed', view});
@@ -131,8 +139,10 @@ function deliverWriter(session: PackageSession, state: CodingSessionState, paylo
       unregisterAuxiliaryWindow(session, window);
     });
   }
-  if (state.writer.view === view && !state.writer.window.isDestroyed())
+  if (state.writer.view === view && !state.writer.window.isDestroyed()){
+    syncReader(session,payload,state.writer);
     state.writer.window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, payload);
+  }
 }
 
 function syncWriters(session: PackageSession, payload: CodingPanelWindowSyncPayload): void {
@@ -143,6 +153,7 @@ function syncWriters(session: PackageSession, payload: CodingPanelWindowSyncPayl
   if (state.writer && state.writer.view !== view) {
     const previous = state.writer;
     state.writer = undefined;
+    releaseReader(previous);
     previous.transport.release();
     if (!previous.window.isDestroyed()) previous.window.close();
   }
@@ -301,7 +312,14 @@ export const registerCodingPanelWindowHandlers = (): void => {
       const session = resolveSenderSession(event.sender);
       if (!session || !isCodingPanelWindowCommand(command)) return;
       const { reader, codingPanelWindow, writer } = getState(session);
-      if (command.type === 'writer-input' || command.type === 'writer-closed') return;
+      if (command.type === 'writer-input' || command.type === 'writer-closed' || command.type==='writer-reader') return;
+      if(writer?.reader && isEventFromWindow(event,writer.reader.window)){
+        if(command.type==='request-sync' || (command.type==='linked-label' &&
+          writer.reader.token===command.token && writer.reader.batch===command.batch)){
+          sendCodingPanelCommand(session,{type:'writer-reader',view:writer.view,input:command});
+        }else writer.reader.transport.forward(command);
+        return;
+      }
       if (writer && isEventFromWindow(event, writer.window)) {
         if (isWriterInput(command))
           sendCodingPanelCommand(session, {type:'writer-input', view:writer.view, input:command});

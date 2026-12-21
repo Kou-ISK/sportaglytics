@@ -81,6 +81,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     setCurrentTime,
     setTimelineFilePath,
     collection,
+    recordingTargets,
+    prepareCapturePair,
     switchTimeline,
     metaDataConfigFilePath,
     setMetaDataConfigFilePath,
@@ -608,6 +610,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       />
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
+        recordingTargets={recordingTargets}
+        prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
         codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
         codingTime={

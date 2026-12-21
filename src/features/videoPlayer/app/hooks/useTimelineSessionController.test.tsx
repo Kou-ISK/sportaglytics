@@ -244,30 +244,185 @@ it('labels the newly returned scene ID before a rerender and rejects a deleted o
   expect(hook.result.current.timeline).toEqual([]);
 });
 
-it.each([false, true])('orders completion of a second Code in the same tick as history (redo=%s)', async redo => {
+it.each([false, true])(
+  'orders completion of a second Code in the same tick as history (redo=%s)',
+  async (redo) => {
+    vi.mocked(readTimelineFile).mockResolvedValue(empty);
+    const hook = renderHook(() => useTimelineSessionController());
+    await act(async () =>
+      hook.result.current.setTimelineFilePath('/synthetic/timeline.json'),
+    );
+    act(() => {
+      hook.result.current.addTimelineData('Shared', 2, 4, 'second');
+      hook.result.current.addTimelineData('Shared', 1, 5, 'first');
+    });
+    const undo = () => {
+      const undone = hook.result.current.performUndo();
+      if (undone) hook.result.current.setPersistedTimeline(undone);
+    };
+    if (redo) act(undo);
+    act(() => {
+      if (redo) {
+        const restored = hook.result.current.performRedo();
+        if (restored) hook.result.current.setPersistedTimeline(restored);
+      } else undo();
+      hook.result.current.addTimelineData('Shared', 4, 7, 'next');
+    });
+    const expected = redo ? ['second', 'first', 'next'] : ['second', 'next'];
+    expect(hook.result.current.timeline.map((s) => s.memo)).toEqual(expected);
+    expect(hook.result.current.canRedo).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(301));
+    const saved = JSON.parse(
+      vi.mocked(writeTimelineFile).mock.calls.at(-1)?.[1] ?? '{}',
+    );
+    expect(saved.instances.map((s: { memo: string }) => s.memo)).toEqual(
+      expected,
+    );
+  },
+);
+
+const multi = JSON.stringify({
+  version: 3,
+  active: 'A',
+  timelines: ['A', 'B', 'C'].map((name) => ({
+    name,
+    document: {
+      version: 2,
+      rows: [{ id: 'derived-row-2', name: 'Kept', color: '#123456' }],
+      instances: [
+        {
+          id: 'same',
+          actionName: 'Kept',
+          startTime: 1,
+          endTime: 2,
+          memo: name,
+        },
+      ],
+    },
+  })),
+});
+it('flushes simultaneous foreground and hidden changes before React commit and keeps the destination on close failure', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(multi);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/match/timeline.json'),
+  );
+  const targets = hook.result.current.recordingTargets!;
+  expect(targets.bind('A')).toBeUndefined();
+  expect(targets.bind('unknown')).toBeUndefined();
+  const back = targets.bind('B')!;
+  const [flush, resume] = vi
+    .mocked(registerTimelineCloseHandler)
+    .mock.calls.at(-1)!;
+  vi.mocked(writeTimelineFile).mockResolvedValueOnce(false);
+  await act(async () => {
+    hook.result.current.addTimelineData('Both', 2, 4, 'front');
+    const id = back.addTimelineData('Both', 3, 5, 'hidden')!;
+    expect(back.onApplyLabels([id], [{ group: 'State', name: 'On' }])).toBe(
+      true,
+    );
+    expect(await flush()).toBe(false);
+    expect(back.addTimelineData('Lost', 4, 6, '')).toBeUndefined();
+    expect(back.move('undo')).toBe(false);
+  });
+  expect(hook.result.current.persistenceFeedback?.kind).toBe('save-error');
+  act(() => resume());
+  await act(async () => {
+    expect(await flush()).toBe(true);
+  });
+  const saved = vi.mocked(writeTimelineFile).mock.calls.at(-1)![1];
+  const data = JSON.parse(saved);
+  expect(data.active).toBe('A');
+  expect(data.timelines[2]).toEqual(JSON.parse(multi).timelines[2]);
+  const second = data.timelines[1].document;
+  expect(second.rows[1].id).not.toEqual(second.rows[0].id);
+  expect(data.timelines[0].document.instances[1].memo).toBe('front');
+  expect(second.instances).toHaveLength(2);
+  expect(second.instances[1]).toMatchObject({
+    memo: 'hidden',
+    labels: [{ group: 'State', name: 'On' }],
+  });
+  hook.unmount();
+  vi.mocked(readTimelineFile).mockResolvedValue(saved);
+  const fresh = renderHook(() => useTimelineSessionController());
+  await act(async () =>
+    fresh.result.current.setTimelineFilePath('/match/timeline.json'),
+  );
+  expect(
+    fresh.result.current.recordingTargets!.bind('B')!.history.canUndo,
+  ).toBe(false);
+  await act(async () => fresh.result.current.switchTimeline('B'));
+  expect(fresh.result.current.timeline[1]).toMatchObject({
+    id: second.instances[1].id,
+    memo: 'hidden',
+  });
+});
+it('persists background-only changes, isolates per-target history and retires old bindings synchronously', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(multi);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/match/timeline.json'),
+  );
+  const targets = hook.result.current.recordingTargets!;
+  const b = targets.bind('B')!,
+    c = targets.bind('C')!;
+  act(() => {
+    b.addTimelineData('Alt', 3, 5, 'B1');
+    c.addTimelineData('Alt', 4, 6, 'C1');
+    b.onApplyLabels(['same'], [{ group: 'Side', name: 'B' }]);
+    expect(b.move('undo')).toBe(true);
+    expect(c.move('undo')).toBe(true);
+    expect(b.move('redo')).toBe(true);
+    b.addTimelineData('Alt', 6, 7, 'B2');
+    expect(c.move('redo')).toBe(true);
+  });
+  expect(hook.result.current.canUndo).toBe(false);
+  await act(async () => vi.advanceTimersByTimeAsync(301));
+  const saved = JSON.parse(vi.mocked(writeTimelineFile).mock.calls.at(-1)![1]);
+  expect(
+    saved.timelines.map(
+      (entry: { document: { instances: { memo: string }[] } }) =>
+        entry.document.instances.map((x) => x.memo),
+    ),
+  ).toEqual([['A'], ['B', 'B1', 'B2'], ['C', 'C1']]);
+  expect(
+    saved.timelines.map(
+      (entry: { document: { instances: { labels?: unknown }[] } }) =>
+        entry.document.instances[0].labels,
+    ),
+  ).toEqual([undefined, [{ group: 'Side', name: 'B' }], undefined]);
+  await act(async () => {
+    hook.result.current.switchTimeline('C');
+    expect(b.addTimelineData('stale', 8, 9, '')).toBeUndefined();
+    expect(c.move('undo')).toBe(false);
+  });
+  expect(hook.result.current.recordingTargets?.bind('B')?.history.canUndo).toBe(
+    false,
+  );
+});
+
+it('promotes only the matching live package once and preserves pending foreground edits with a new empty destination', async () => {
   vi.mocked(readTimelineFile).mockResolvedValue(empty);
   const hook = renderHook(() => useTimelineSessionController());
-  await act(async () => hook.result.current.setTimelineFilePath('/synthetic/timeline.json'));
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/capture.stpkg/timeline.json'),
+  );
+  const session = hook.result.current;
   act(() => {
-    hook.result.current.addTimelineData('Shared', 2, 4, 'second');
-    hook.result.current.addTimelineData('Shared', 1, 5, 'first');
+    session.addTimelineData('Keep', 1, 3, 'before');
+    expect(session.prepareCapturePair('/other.stpkg')).toBe(false);
+    expect(session.prepareCapturePair('/capture.stpkg')).toBe(true);
+    expect(session.prepareCapturePair('/capture.stpkg')).toBe(false);
   });
-  const undo = () => {
-    const undone = hook.result.current.performUndo();
-    if (undone) hook.result.current.setPersistedTimeline(undone);
-  };
-  if (redo) act(undo);
+  expect(hook.result.current.getDocumentId()).toBe(session.getDocumentId());
+  expect(hook.result.current.canUndo).toBe(true);
+  const back = hook.result.current.recordingTargets!.bind('サブ')!;
   act(() => {
-    if (redo) {
-      const restored=hook.result.current.performRedo();
-      if(restored) hook.result.current.setPersistedTimeline(restored);
-    } else undo();
-    hook.result.current.addTimelineData('Shared', 4, 7, 'next');
+    back.addTimelineData('Keep', 40, 43, 'live');
   });
-  const expected=redo?['second','first','next']:['second','next'];
-  expect(hook.result.current.timeline.map(s=>s.memo)).toEqual(expected);
-  expect(hook.result.current.canRedo).toBe(false);
   await act(async () => vi.advanceTimersByTimeAsync(301));
-  const saved=JSON.parse(vi.mocked(writeTimelineFile).mock.calls.at(-1)?.[1]??'{}');
-  expect(saved.instances.map((s:{memo:string})=>s.memo)).toEqual(expected);
+  const saved = JSON.parse(vi.mocked(writeTimelineFile).mock.calls.at(-1)![1]);
+  expect(saved.active).toBe('メイン');
+  expect(saved.timelines[0].document.instances[0].memo).toBe('before');
+  expect(saved.timelines[1].document.instances[0].memo).toBe('live');
 });

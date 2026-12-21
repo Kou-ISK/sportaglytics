@@ -58,12 +58,17 @@ export const ensureTimelineRows = (
   );
   if (missing.length === 0) return rows;
 
+  // Imported rows or a deletion can leave a later generated ID in use.
+  // Never serialize duplicate row IDs, including on a same-tick close.
+  const occupied = new Set(rows.map(row => row.id));
+  let cursor = rows.length;
   return [
     ...rows,
-    ...missing.map((row, index) => ({
-      ...row,
-      id: `derived-row-${rows.length + index + 1}`,
-    })),
+    ...missing.map((row) => {
+      let id: string;
+      do { id = `derived-row-${++cursor}`; } while (occupied.has(id));
+      return {...row, id};
+    }),
   ];
 };
 

@@ -96,6 +96,7 @@ export function LinkedLabelWindow({
     >
       <Typography variant="subtitle2">
         {linkedLabels.layout.name}（参照先「{customLayout.name}」）
+        {payload.recordingTarget && <> 記録先「{payload.recordingTarget.name}」</>}
       </Typography>
       <Typography role="status" variant="body2">
         {!activeCodeBatch
