@@ -4,7 +4,7 @@
 
 ## コードウィンドウの完了判定
 
-対象は Sportscode からローカルで直接開いて使う操作。2026-12-21 時点の公開ヘルプと #638 の統合版（64c4eb56）を基準に、今回の追加分も含めて判定する。下表の「部分」は検証できる形に制限がある。「保留」は仕様、保存値、実測のどこかが未確定。純正形式への逆書き出しとアカウントを使うクラウド機能は対象外。
+対象は Sportscode からローカルで直接開いて使う操作。2026-12-21 時点の公開ヘルプと #644 の統合版（73a4522d）を基準に、今回の追加分も含めて判定する。下表の「部分」は検証できる形に制限がある。「保留」は仕様、保存値、実測のどこかが未確定。純正形式への逆書き出しとアカウントを使うクラウド機能は対象外。
 
 **公開の条件**は、対象とする保存世代ごとに、同じ設定の純正生成文書と期待操作を対応付け、通常の開く操作から保存再開まで原本不変で確認すること。関連付け・物理入力も実環境で別に確認する。各手順で、保存時の版、読み取りアプリと OS、操作順、期待する場面 ID・行・開始終了・グループ・値、実際の差、再起動後の状態を残す。該当する必須操作に保留がある間は完全互換の判定をしない。
 
@@ -55,32 +55,51 @@
 
 [Hudl の公開用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US) の索引90項目を次の表で各1回分類する。表記は見出し。記号や項目名の一致を命令の実装とは数えない。索引には見出しや別ウィンドウ用の語も含まれる。特に [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は統計ウィンドウ向けで、連動ラベル窓から他のコードを開始する根拠には使わない。未対応語の独立した実行は許可せず、対応済みの部分だけを抜き出して記録しない。
 
-| 語彙 | 判定 | 保存データに対する条件 |
+分類は本アプリでの移行優先度。**必須**はボタンそのものの操作、条件、表示、**関連**はタイムライン・Report 等を使う集計や参照、**範囲外**は統計ウィンドウの操作と見出し。関連も対応する文書では受入が必要。件数は実装率を表さない。**部分**の判定は対応する構文・役割・入力が揃う場合に限定し、命令が混在する未対応プログラムを部分実行しない。
+
+必須32項目はすべて部分対応。関連42項目は部分対応20、保留22。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。次は行・窓の参照先を確定してから数値・文字列・時刻変換と集計に進む。
+
+| 語彙 | 優先度 | 判定 | 保存データに対する条件 |
+| --- | --- | --- | --- |
+| `BUTTON`、`@BUTTON_ID`、`BUTTON NAME`、`CODE`、`CODE ID`、`$THIS_BUTTON` | 必須 | 部分 | 保存名、ID、出力値、自己を区別。固定名の宣言で集計を組み立てる。動的に計算した ID は検索しない。 |
+| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 必須 | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示的に開いた2枚の記録窓まで。 |
+| `AND`、`IF`、`NOT`、`OR` | 必須 | 部分 | 条件は実装済みの各文型に限定。NOT は集計の AND NOT。別窓は AND または OR の同種条件。 |
+| `ADD LABEL`、`ADD LABEL_IN_GROUP`、`"group":"label"` | 必須 | 部分 | 記録開始時の既知のグループ・値・ID 付き付与。引用文字列の全用途に適用しない。 |
+| `RENAME`、`RENAME GROUP`、`SHOW` | 必須 | 部分 | 保存した式から値、グループ、表示を計算。複数の書き込み順を推定しない。 |
+| `BUTTON COLOR`、`BUTTON OPACITY` | 必須 | 部分 | 確認済みの静的パレット、条件付きの色・不透明度。全体の透明度と背景色の透明度を分離。 |
+| `PUSH BUTTON DOWN`、`PUSH BUTTON DOWN WITH DELAY`、`PUSH BUTTON UP`、`PUSH BUTTON UP WITH DELAY` | 必須 | 部分 | 明示した起動・停止と秒指定の受け手。無制限の遅延連鎖や競合は止める。 |
+| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 関連 | 部分 | 現在のタイムラインの確定場面を行、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
+| `END TIME`、`INSTANCE[X]`、`LENGTH`、`LIMIT`、`START TIME` | 関連 | 部分 | 開始・終了秒、長さ、位置と範囲は検証した組合せだけ。 |
+| `CHART`、`ROUND`、`TIMER`、`TIMER 2` | 関連 | 部分 | Report の限定したデータ系列・丸め・時間書式。型番号だけで Chart と判定しない。 |
+| `"group"."label"`、`LABEL IN GROUP` | 関連 | 部分 | 同じラベル上の属性一致、または単一の数値に対する範囲指定で場面を数える。 |
+| `LABEL`、`LABEL IN`、`LABELS`、`LABELS IN` | 関連 | 部分 | 確定場面内のラベル延べ数。対象行と先頭からの範囲、単一の変数への代入に限定。 |
+| `OUTPUT COLOR` | 必須 | 部分 | 同じ行のラベル別場面数の比較、または表示式で出力だけを着色。 |
+| `$BUTTON_ID`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`EXIT`、`TEXT COLOR` | 必須 | 部分 | 下記の表示プログラム。静的な ID、前後関係、条件終了、タイトル色を読み取る。 |
+| `Row_Name`、`NOT OPEN`、`OPEN` | 関連 | 保留 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)と[タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
+| `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`NUMBER`、`NUMBER COUNT`、`STRING`、`TIME`、`UNIQUE`、`UNIQUE STRING` | 関連 | 保留 | [数値ラベル](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary)、[重複の扱い](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)、文字変換と時刻。UNIQUE STRING は適用先も未確認。 |
+| `END`、`FROM`、`IN`、`INDEX OF`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 関連 | 保留 | [時間範囲](https://support.hudl.com/s/article/range-sportscode?topic=Glossary)、[先頭時刻](https://support.hudl.com/s/article/start-sportscode?topic=Glossary)、重なり。単独の意味と既存複合命令内での使用を区別。 |
+| `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |
+| `SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`PUSH BUTTON` | 範囲外 | 統計窓 | 統計窓側からの[出力](https://support.hudl.com/s/article/send?topic=Glossary)、[背景色](https://support.hudl.com/s/article/send-button-color)、[文字色](https://support.hudl.com/s/article/send-text-color?language=en_US)、[押下](https://support.hudl.com/s/article/push-button?topic=Glossary)。Code Window 同士を操作する許可には使わない。 |
+| `CELL`、`CELL_STRING`、`$COLUMN`、`$ROW` | 範囲外 | 統計窓 | [セル](https://support.hudl.com/s/article/cell-sportscode)、[文字列](https://support.hudl.com/s/article/cell-string?language=en_US)、[列](https://support.hudl.com/s/article/column?language=en_US)、[行](https://support.hudl.com/s/article/row?language=en_US)の参照。 |
+| `Text Commands` | 範囲外 | 見出し | 用語集上の分類。独立した実行式に数えない。 |
+
+### 重なったボタンの表示と入力先
+
+| 公式例 | 対応条件と操作 | 受入証拠と残件 |
 | --- | --- | --- |
-| `BUTTON`、`@BUTTON_ID`、`BUTTON NAME`、`CODE`、`CODE ID`、`$THIS_BUTTON` | 部分 | 保存名、ID、出力値、自己を区別。固定名の宣言で集計を組み立てる。動的に計算した ID は検索しない。 |
-| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示的に開いた2枚の記録窓まで。 |
-| `AND`、`IF`、`NOT`、`OR` | 部分 | 条件は実装済みの各文型に限定。NOT は集計の AND NOT。別窓は AND または OR の同種条件。 |
-| `ADD LABEL`、`ADD LABEL_IN_GROUP`、`"group":"label"` | 部分 | 記録開始時の既知のグループ・値・ID 付き付与。引用文字列の全用途に適用しない。 |
-| `RENAME`、`RENAME GROUP`、`SHOW` | 部分 | 保存した式から値、グループ、表示を計算。複数の書き込み順を推定しない。 |
-| `BUTTON COLOR`、`BUTTON OPACITY` | 部分 | 確認済みの静的パレット、条件付きの色・不透明度。画像の効果は対象外。 |
-| `PUSH BUTTON DOWN`、`PUSH BUTTON DOWN WITH DELAY`、`PUSH BUTTON UP`、`PUSH BUTTON UP WITH DELAY` | 部分 | 明示した起動・停止と秒指定の受け手。無制限の遅延連鎖や競合は止める。 |
-| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 部分 | 現在のタイムラインの確定場面を行、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
-| `END TIME`、`INSTANCE[X]`、`LENGTH`、`LIMIT`、`START TIME` | 部分 | 開始・終了秒、長さ、位置と範囲は検証した組合せだけ。 |
-| `CHART`、`ROUND`、`TIMER`、`TIMER 2` | 部分 | Report の限定したデータ系列・丸め・時間書式。型番号だけで Chart と判定しない。 |
-| `"group"."label"`、`LABEL IN GROUP` | 部分 | 同じラベル上の属性一致、または単一の数値に対する範囲指定で場面を数える。 |
-| `LABEL`、`LABEL IN`、`LABELS`、`LABELS IN` | 部分 | 確定場面内のラベル延べ数。対象行と先頭からの範囲、単一の変数への代入に限定。 |
-| `OUTPUT COLOR` | 部分 | 同じ行の二つのラベル別場面数を比較し、表示値だけを着色。 |
-| `$BUTTON_ID`、`Row_Name` | 保留 | 名前空間、属性の返値。似た綴りの既存コマンドで代替しない。 |
-| `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`LARGE`、`NUMBER`、`NUMBER COUNT`、`RANK`、`SMALL`、`STRING`、`SUM`、`TIME`、`UNIQUE`、`UNIQUE RANK`、`UNIQUE STRING` | 保留 | 変換、順位、集約、時刻。内部の加算や文字列生成はこの命令群の対応に含めない。 |
-| `END`、`FROM`、`IN`、`INDEX`、`INDEX OF`、`LOOKUP`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 保留 | 位置、範囲、重なりの定義と境界。複合命令の一部分と単体を区別。 |
-| `EXIT`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`NOT OPEN`、`OPEN`、`SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`TEXT COLOR` | 保留 | 表示の前後関係、出力、実行制御、他文書への送信等。自動で外部に渡さない。 |
-| `CELL`、`CELL_STRING`、`$COLUMN`、`PUSH BUTTON`、`$ROW`、`Text Commands` | 対象確認 | 統計ウィンドウ等の文脈または項目見出し。コードウィンドウの必須命令数にそのまま加えない。 |
+| [画像の切替](https://support.hudl.com/s/article/change-the-image-depending-on-the-name-of-a-button-sportscode?topic=Common_Workflows_Scripting)・[名前と不透明度](https://support.hudl.com/s/article/dynamic-button-name-opacity-change-report)・[前面](https://support.hudl.com/s/article/move-button-front-sportscode)・[背面](https://support.hudl.com/s/article/move-button-back-sportscode) | 同じ文書内の一意な ID で静的な保存名を読む。自己タイトルまたは文字列と比較し、画像の前後と不透明度を切り替える。保存名を変更した作業コピーでは再計算。 | 2枚の合成画像で表示と非表示を検査。重なりは前・通常・後の3層、同一層は保存順。複数の同時移動の純正優先順は未確認。種別未同定の画像は無割当・非連動の表示に限定し、操作を有効化しない。透明度0はこの画像だけ。 |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US)・[EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 参照コードの確定状態に応じてラベルを前に出し、停止時には後ろに戻して後続の表示変更を終了。入力、キー所有、記録先、ラベル値とグループは既存の経路を維持。 | 合成 Play と Assist の同一 ID を別々に判定。クリック時に上のラベルだけが押せ、保存キーでも同じ値が記録される。EXIT は表示文に限り、終了後の未対応構文も拒否。 |
+| [ボタンID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary)・[背景](https://support.hudl.com/s/article/button-color-sportscode?topic=Glossary)・[文字](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary)・[出力](https://support.hudl.com/s/article/output-color-sportscode?topic=Glossary) | インスペクタに保存された固有 ID と表示名を分離。SHOW と背景・タイトル・出力の各色を別に適用。色成分は整数百分率。 | TEXT COLOR の記載は赤青緑で、他の RGB 命令と順序が異なる。2・3成分が一致する色だけに限定。ID の欠落・重複を内部 ID で補わない。 |
+
+新しい表示式は前後移動・タイトル色・条件終了・自己 ID のいずれかを含む場合だけ評価する。従来の透明度と SHOW の混在を新たに有効化しない。判定は同一文書内の非連動ボタン、最大20行、再代入なし、各属性に1回の書き込みに限定。表示結果を他のスクリプトの値にせず、保存するのは元の式・レイアウト・画像・割当。編集時の原位置と Report の集計を変えない。未同定の純正リンク5割当・依存する4参照は保留。実機の IME とキーも別途確認する。
+
+合成アーカイブ `Play.synthetic.b64` の SHA-256 は `06a0d8a439da081a8256a2ed92268e3049c6752f74d4e0ce5b2ca8b2105827d8`。生成元は `scripts/tests/generate-authoring-fixture.py`。表示式は `buttonPresentation.test.ts`、原本・保存コピーの分離は `gateways/presentation.test.ts`、既存 STCW の再描画は `CustomCodeLayout.test.tsx`、実アプリの録画済み・追いかけ・Capture・再開は `scripts/e2e-linked-labels.mjs` で確認する。合成画像を使った受入であり、純正の保存型を特定する証拠には使わない。
 
 ### ラベル数を別窓で読み、訂正した場面を再生する
 
 | Hudl の構文上の根拠 | 受入入力と実際の確認箇所 | 境界 |
 | --- | --- | --- |
-| [LABELS](https://support.hudl.com/s/article/labels-sportscode?language=en_US&topic=Glossary)・[LABEL](https://support.hudl.com/s/article/label-sportscode?topic=Glossary) | 合成アーカイブを直接開き、クリックとキーで記録。確定ごとに主窓と連動窓の表示が6増加し、Report の根拠は1場面増加。録画済み・追いかけ・Capture と再開は `scripts/e2e-linked-labels.mjs`。 | 今のタイムラインの確定分だけ。場面の延べラベル数と映像件数は異なる。別窓への値の受け渡しと映像操作は Sportaglytics 側の組合せ。 |
+| [LABELS](https://support.hudl.com/s/article/labels-sportscode?language=en_US&topic=Glossary)・[LABEL](https://support.hudl.com/s/article/label-sportscode?topic=Glossary) | 合成アーカイブを直接開き、クリックとキーで記録。確定ごとに主窓と連動窓の表示が7増加し、Report の根拠は1場面増加。録画済み・追いかけ・Capture と再開は `scripts/e2e-linked-labels.mjs`。 | 今のタイムラインの確定分だけ。場面の延べラベル数と映像件数は異なる。別窓への値の受け渡しと映像操作は Sportaglytics 側の組合せ。 |
 | [LABEL IN](https://support.hudl.com/s/article/label-in-sportscode?topic=Glossary)・[LABELS IN](https://support.hudl.com/s/article/labels-in-sportscode?topic=Glossary) | 行を絞り開始順で範囲を決めてからラベルを数える。3番目の場面にラベルを付け、延べ4→5、再起動後も7〜9秒を再生。同じ場面に別グループの同名ラベルがあっても3場面を重複せず再生。`scripts/e2e-report-return.mjs`。 | 先頭から正の件数、非負のオフセット。同時開始が切れ目にあれば算出不可。負の範囲や任意集合を含まない。 |
 | [グループとラベル](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US)・[数値条件](https://support.hudl.com/s/article/label-in-group-sportscode) | グループと値を同一ラベルで照合。空の第2引数は値を問わない。数値条件は同一グループの1〜2条件を AND で評価。`domain/instanceCounts.test.ts`。 | 数値は15桁以内の非負十進表記。該当グループなしは対象外、複数値または不正な値は集計全体を算出不可とし、別窓へゼロを送らない。 |
 | [OUTPUT COLOR 例2](https://support.hudl.com/s/article/output-color-sportscode?language=en_US&topic=Glossary) | 同じ行で2種類のラベルに該当する場面数を比較。大きい場合と同数以下で出力色を切替。Report では比較相手の根拠も個別に確認し、2場面の再生と Playlist 保存時の ID・区間も照合。`gateways/linkedLabels.test.ts`。 | 2変数、SHOW と単一の大小判定、RGB の整数百分率だけ。ボタンの元色と原本は変更しない。 |

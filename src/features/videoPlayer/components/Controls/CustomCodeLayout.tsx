@@ -91,6 +91,7 @@ export const CustomCodeLayout = ({
       sx={{
         mb: 2,
         position: 'relative',
+        isolation: 'isolate',
         width: layout.canvasWidth,
         height: layout.canvasHeight,
         flex: '0 0 auto',
@@ -130,6 +131,10 @@ export const CustomCodeLayout = ({
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
+        const presentation = script?.status === 'resolved' &&
+          (!blocked || linkedProjection) ? script.effects.presentation : undefined;
+        const displayOutput = original.type === 'native' || original.showScriptOutput
+          ? presentation?.output : undefined;
         const activationRules = script?.status === 'resolved' ? script.effects.activationRules : undefined;
         const counting = script?.status === 'resolved' && script.effects.instanceCount;
         const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
@@ -145,10 +150,12 @@ export const CustomCodeLayout = ({
           <CodeWindowButtonSurface
             key={button.id}
             button={original.type === 'native' ? original : button}
-            scriptOpacity={visual?.opacity}
-            scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : undefined}
-            scriptFill={rate?.fill ?? visual?.color}
-            scriptOutput={rate ? rate.display :
+            scriptLayer={presentation?.layer}
+            scriptTitleColor={presentation?.titleColor}
+            scriptOpacity={presentation?.opacity ?? visual?.opacity}
+            scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
+            scriptFill={rate?.fill ?? presentation?.color ?? visual?.color}
+            scriptOutput={displayOutput ?? (rate ? rate.display :
               !native &&
               (!blocked || linkedProjection) &&
               (button.showScriptOutput || (counting && original.type === 'native')) &&
@@ -156,7 +163,7 @@ export const CustomCodeLayout = ({
                 ? preview.trim()
                   ? preview
                   : '（空）'
-                : undefined
+                : undefined)
             }
             displayText={
               script?.status === 'resolved' && script.effects.stateDependent &&

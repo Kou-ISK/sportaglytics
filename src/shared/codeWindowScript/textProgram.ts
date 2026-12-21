@@ -428,6 +428,7 @@ export interface ScriptButtonName {
 }
 
 export interface ScriptTextEffects {
+  presentation?: import('./buttonPresentation').ButtonPresentation;
   activationRules?: import('./activationLabel').ActivationRules;
   instanceCount?: import('./instanceCount').InstanceCount;
   /** Canvas only, never changes label targeting or the stored appearance. */

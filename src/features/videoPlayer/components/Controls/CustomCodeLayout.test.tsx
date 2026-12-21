@@ -478,3 +478,43 @@ it('shows committed counts separately from native titles and clears them on disc
   expect(output().textContent).toBe('未接続');
   expect(onButtonClick).toHaveBeenCalledTimes(1);
 });
+
+it('switches the front label by the saved selector without rewriting a local label or changing key ownership', () => {
+  const onButtonClick = vi.fn();
+  const anchor = button('anchor', {name:'North',scriptIdentifier:'picker'});
+  const row = (value:string) => button('tag-'+value,{
+    name:'Route',type:'label',labelValue:value,scriptIdentifier:'ref-'+value,
+    showScriptOutput:true,hotkey:value[0],
+    scriptSource: [
+      '$choice=BUTTON NAME "picker"',
+      '$own=$THIS_BUTTON',
+      'IF ($choice = $own, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+      'TEXT COLOR (100,0,0)',
+      'SHOW $BUTTON_ID',
+      'OUTPUT COLOR (0,100,0)'
+    ].join('\n')
+  });
+  const tags = [row('North'),row('South')];
+  const frozen=structuredClone(tags);
+  const draw=(value:string)=> <CustomCodeLayout
+    layout={{id:'local',name:'local',canvasWidth:560,canvasHeight:150,buttons:[{...anchor,name:value},...tags]}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording={false}
+    selectedTimelineLabels={[]} teamContext={{team1Name:'',team2Name:''}}
+    layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}/>;
+  const {container,rerender}=render(draw('North'));
+  for (const selection of ['North','South','North']){
+    rerender(draw(selection));
+    for (const tag of tags) {
+      const element=container.querySelector<HTMLElement>('[data-code-window-button="'+tag.id+'"]')!;
+      const front=tag.labelValue===selection;
+      expect(getComputedStyle(element).zIndex).toBe(front?'2':'0');
+      expect(element.querySelector('output')?.textContent).toBe(tag.scriptIdentifier);
+      if (front) {
+        fireEvent.click(element);
+        expect(onButtonClick.mock.lastCall?.[0]).toMatchObject(tag);
+      }
+    }
+  }
+  expect(onButtonClick).toHaveBeenCalledTimes(3);
+  expect(tags).toEqual(frozen);
+});

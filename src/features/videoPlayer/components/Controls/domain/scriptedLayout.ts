@@ -199,6 +199,19 @@ export const resolveScriptedLayout = (
       scriptIdentifier: button.scriptIdentifier,
       paletteFill: paletteFill(button),
       textScope: textScope(button),
+      presentationTitle: button.type === 'label' ? button.labelValue : undefined,
+      // Some public image examples only describe the picture and code,
+      // not the stored button kind. Permit painting with NO input route.
+      decorative: !!(enableNativeRecording && source.nativeDraft &&
+        !source.nativeDraft.omittedScriptFields.length &&
+        !source.nativeDraft.omittedLinkFields.length &&
+        !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
+        !blockedReference(button) && button.type === 'native' &&
+        button.nativeOrigin?.role === 'unsupported' &&
+        !button.nativeOrigin.shortcut && !button.hotkey &&
+        button.nativeOrigin.shortcutReadStatus !== 'unreadable' &&
+        button.nativeOrigin.appearance?.image &&
+        isNativeButtonOrigin(button.nativeOrigin)),
       scriptSource: button.scriptSource,
       // PUSH is fully compiled to a press route. It has no text effects.
       skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
@@ -297,6 +310,8 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
+      if (status?.status === 'resolved' && status.effects.presentation)
+        nativeIssues.set(button.id, '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
       return inert;

@@ -854,8 +854,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("difference", "Difference", "a", 0,
                  '$miss = COUNT "Absent" WHERE ROW = "Drive"\n$made = COUNT "Checked" WHERE ROW = "Drive"\n'
                  'SHOW $made\nIF($made > $miss, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
+                ("signal", "Confirm", "s", 1,
+                 '$on = BUTTON #"start" STATE\n'
+                 'IF ($on = 1, MOVE BUTTON FRONT, MOVE BUTTON BACK)\n'
+                 'IF ($on = 1, BUTTON OPACITY 100, BUTTON OPACITY 40)\n'
+                 'IF ($on < 1, EXIT)\n'
+                 'TEXT COLOR (100,0,0)\nBUTTON COLOR (0,100,0,50)\n'
+                 'SHOW "OK " + $BUTTON_ID\nOUTPUT COLOR (0,0,100)'),
             )
-            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area"}
+            groups = {1: "Meter", 2: "Stage", 3: "Same", 4: "Value", 6: "First", 7: "Second", 8: "Area", 14: "Review"}
             leads = {}
         if variant in ("Review", "Joint"):
             controls = (
@@ -985,6 +992,33 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             if script:
                 item["m_scriptData"] = add({"script_code": add(script)})
             items.append(add(item))
+        if variant == "Play":
+            # A later sibling overlaps the labelled control exactly. Use
+            # fixture-local kinds for artwork, never identify a vendor role.
+            items.append(add({
+                "m_identifier": add("underlay"), "m_codeButtonType": 1,
+                "m_primaryName": add("Other"), "m_secondaryName": add("Review"),
+                "m_frame.cg": members[items[14].data]["m_frame.cg"], "m_showTitle": True,
+            }))
+            for idx, literal in enumerate(("Drive", "Different")):
+                art = {
+                    "width": 2, "height": 2,
+                    "data": add({"NS.data": zlib.compress(bytes([220, idx*160, 50, 255]*4))}),
+                }
+                items.append(add({
+                    "m_identifier": add("art" + str(idx)), "m_codeButtonType": 901 + idx,
+                    "m_primaryName": add("Art " + str(idx)), "m_showTitle": False,
+                    "m_frame.cg": rect(10, 302, 48, 40),
+                    "m_backgroundCGImage": add({
+                        "NS.keys": [add(key) for key in art],
+                        "NS.objects": [v if isinstance(v, plistlib.UID) else add(v) for v in art.values()],
+                    }),
+                    "m_scriptData": add({"script_code": add(
+                        '$choice = BUTTON NAME "start"\n'
+                        f'IF ($choice = "{literal}", BUTTON OPACITY 100, BUTTON OPACITY 0)\n'
+                        f'IF ($choice = "{literal}", MOVE BUTTON FRONT, MOVE BUTTON BACK)'
+                    )}),
+                }))
         inner["$top"] = {
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
