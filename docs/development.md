@@ -2,6 +2,8 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 # 開発ガイド
 
+Toggle と Report の変更では [排他と映像再生の受入表](sportscode-acceptance.md#排他切替から映像に戻るまで) を参照。合成文書の検査は reportFilters.test.ts、classifiedRecordingEdges.test.tsx と、ビルド後の `node scripts/e2e-label-mode-removal.mjs`。後者は別プロセスでのコード窓とラベル窓、Report の場面数、系列別の映像を確認する。
+
 書き出し中止の変更では、進捗ウィンドウから Main の sender/ジョブ認証、子の終了待ち、出力確定と cleanup までを確認します。`exportProgressCancel.test.ts`、`exportHandlersPublication.test.ts`、`exportShutdownCoordinator.test.ts` と `features/exportProgress` の画面テストはそれぞれの境界を検査します。実OS・実媒体の動作は別途確認してください。
 
 ローカル副映像の短い自動補正は、取得済み区間で破棄されなかったフレーム数か着地後の再生時刻が進んだ場合だけ待機を延長します。進行が80 ms止まる、バッファを失う、または補正から250 ms経過したときは共通の待機に戻します。`localDriftSeek.test.ts` と通常ファイルのバッファ待ちE2Eで両方の条件を検査します。

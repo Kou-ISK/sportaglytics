@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False):
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -31,7 +31,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
     first["m_frame.cg"] = rect(-1.5, 68.0, 131.0, 32)
     first["m_secondaryName"] = add("Group")
     first["m_applyLabelBeforeDeactivations"] = True
-    first["m_test_unmapped"] = True
+    if not filters:
+        first["m_test_unmapped"] = True
     first["m_hasCustomLeadTime"] = True
     first["m_customLeadTime"] = 3.125
     first["m_hasLagTime"] = True
@@ -682,6 +683,25 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             if instance_counts:
                 panel["m_hotkey"] = assigned_key("r", 0, "r", 15)
             buttons["NS.objects"].append(add(panel))
+            if filters:
+                # Anonymous, synthetic display controls. No role is decoded
+                # from these kinds. No actual native links are asserted.
+                tests = []
+                for i, title in enumerate(("Pass", "Other", "Absent")):
+                    key = "option" + str(i)
+                    tests.append(f'if (button #"{key}" state = 1, $choice = #"{key}")')
+                    buttons["NS.objects"].append(add({
+                        "m_codeButtonType": 860 + i, "m_primaryName": add(title),
+                        "m_identifier": add(key), "m_frame.cg": rect(150*i, 665, 140, 30),
+                    }))
+                expression = "\n".join(['$choice = ""', *tests, "rename $choice",
+                                        "show $choice", 'show count $choice where row = #"row_ref"'])
+                buttons["NS.objects"].append(add({
+                    "m_codeButtonType": 899, "m_primaryName": add(""),
+                    "m_identifier": add("dynamic_filter"), "m_showTitle": True,
+                    "m_scriptData": add({**code, "script_code": add(expression)}),
+                    "m_frame.cg": rect(450, 665, 140, 30),
+                }))
     if variant == "label-fans":
         # Only the 9 UID triples, role/kind and application order are observations
         # (docs/sportscode-acceptance.md). All other fields are synthetic.
@@ -959,6 +979,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
+(FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 

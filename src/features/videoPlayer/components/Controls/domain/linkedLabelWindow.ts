@@ -1,3 +1,5 @@
+import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPair';
+import { projectSwitchLabels } from './linkedToggleLabels';
 import type { OutputContext } from '../../../../../shared/codeWindowScript/outputPath';
 import type {
   ActiveCodeGuard,
@@ -16,13 +18,13 @@ export function projectLinkedLabels(
   totals?: readonly ButtonCount[],
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
-    !writer.nativeDraft ||
-    !receiver.nativeDraft ||
+    !compatibleLabelPair(writer, receiver) ||
     !writer.name.trim() ||
     writer.name === receiver.name ||
     writer.name.trim() !== writer.name
   )
     return;
+  if (!writer.nativeDraft) return projectSwitchLabels(writer, receiver, active);
   const counts = new Map<string, number>();
   for (const { buttonId, count } of totals ?? [])
     counts.set(buttonId, counts.has(buttonId) ? NaN : count);

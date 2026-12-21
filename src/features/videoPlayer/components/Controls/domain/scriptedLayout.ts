@@ -1,3 +1,5 @@
+import { bindReportFilters } from './reportFilters';
+import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { bindNativePush, type PushRoute } from './nativePush';
 import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
@@ -24,6 +26,7 @@ type ScriptedLayout = {
   linkedStates?: ReadonlyMap<string, string>;
   reportOnly?: ReturnType<typeof reportSelections>['selections'];
   slices?: ReturnType<typeof reportSelections>['slices'];
+  filters?: ReturnType<typeof bindReportFilters>;
   metrics?: ReturnType<typeof reportSelections>['metrics'];
 };
 
@@ -181,14 +184,14 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.secondaryName !== '') return;
     return 'native';
   };
-  const toggleReady = (button: CodeWindowButton) =>
-    button.type === 'toggle' && !button.nativeOrigin && !button.scriptSource?.trim() &&
-    !button.copiedRecordingKey && !button.copiedShortcutEvent && !blockedReference(button);
+  const switches = toggleEdges(source);
+  const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
   const selfCounts = selfCountingCodes(source, blockedReference, direct);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors);
+  const filters = bindReportFilters(source, names, blockedReference);
   const statuses = resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -233,12 +236,12 @@ export const resolveScriptedLayout = (
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
-      nativeIssues.set(sourceButton.id, '状態切替には独立したボタンが必要です。リンクと自身の命令は使用できません。');
+      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は使用できません。');
       unavailable.add(sourceButton.id);
       return { ...sourceButton, hotkey: undefined };
     }
     const status = statuses.get(sourceButton.id);
-    if (metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
+    if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
       nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
       unavailable.add(sourceButton.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
@@ -338,6 +341,7 @@ export const resolveScriptedLayout = (
       ),
     },
     statuses,
+    filters,
     reportOnly,
     slices,
     metrics,

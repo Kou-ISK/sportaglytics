@@ -25,7 +25,13 @@ function point(text: string, palette?: CountSources) {
   if (!fill || fill === 'transparent') return;
   const end = /^(?:,\s*(\$\w+)\s*)?\)$/.exec(color.rest);
   if (!end || (end[1] && (!start[1] || end[1] !== start[2]))) return;
-  return { name, fill, variable: start[2], count: !!start[1] };
+  return {
+    name,
+    fill,
+    linked: !!end[1],
+    variable: start[2],
+    count: !!start[1],
+  };
 }
 
 // Hudl's column / pie examples pair each selection with its own COUNT.
@@ -128,14 +134,30 @@ export function parseReportChart(
     }
   } else {
     if (lines.length % 2) return;
-    for (let i = 0; i < lines.length; i += 2) {
-      const v = declare(lines[i]);
-      const output = point(lines[i + 1], palette);
-      if (!v || !output?.count || output.variable !== v.name) return;
-      const index = readMeasure(v.value, 'count');
+    // A series must consume one earlier selection. Keep operands in display
+    // order even if all bindings precede the CHART statements.
+    const available = new Map<string, string>();
+    for (const line of lines) {
+      const v = declare(line);
+      if (v) {
+        available.set(v.name, v.value);
+        continue;
+      }
+      const output = point(line, palette);
+      if (!output?.count) return;
+      const value = available.get(output.variable);
+      if (!value) return;
+      available.delete(output.variable);
+      const index = readMeasure(value, 'count');
       if (index === undefined) return;
-      chart.push({ name: output.name, fill: output.fill, index });
+      chart.push({
+        name: output.name,
+        fill: output.fill,
+        index,
+        ...(output.linked ? { linked: true } : {}),
+      });
     }
+    if (available.size || !chart.length) return;
   }
   return { operations, chart };
 }

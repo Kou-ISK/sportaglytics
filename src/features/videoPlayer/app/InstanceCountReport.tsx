@@ -49,22 +49,8 @@ export function ReportEvidence({
 }): ReactElement {
   const readScenes = () =>
     limited ?? source.timeline.filter((item) => matchesCount(item, result));
-  const send = (action: 'play' | 'playlist'): void => {
-    const ids = readScenes().map((item) => item.id);
-    if (
-      !ids.length ||
-      ids.length !== result.count ||
-      (action === 'play' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
-    )
-      return;
-    sendTimelineWindowCommand({
-      type: 'report-evidence',
-      documentId: source.documentId,
-      source: source.frontTimelineName ?? '',
-      ids,
-      action,
-    });
-  };
+  const send = (action: 'play' | 'playlist') =>
+    sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
   const row =
     result.row === undefined
@@ -124,5 +110,40 @@ export function ReportEvidence({
         />
       )}
     </Stack>
+  );
+}
+
+function sendEvidence(
+  source: TimelineWindowSyncPayload,
+  count: number,
+  scenes: TimelineWindowSyncPayload['timeline'],
+  action: 'play' | 'playlist',
+): void {
+  const ids = scenes.map((item) => item.id);
+  if (
+    !ids.length ||
+    ids.length !== count ||
+    new Set(ids).size !== ids.length ||
+    (action === 'play' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
+  )
+    return;
+  sendTimelineWindowCommand({
+    type: 'report-evidence',
+    documentId: source.documentId,
+    source: source.frontTimelineName ?? '',
+    ids,
+    action,
+  });
+}
+
+export function playChartSeries(
+  source: TimelineWindowSyncPayload,
+  result: CountResult,
+): void {
+  sendEvidence(
+    source,
+    result.count,
+    source.timeline.filter((scene) => matchesCount(scene, result)),
+    'play',
   );
 }

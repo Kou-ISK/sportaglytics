@@ -1287,3 +1287,35 @@ it('rejects a switch carrying a foreign script or recording link, including depe
     expect(projected.unavailable.has('tag')).toBe(true);
   }
 });
+
+it.each(['recorded','delayed','capture'])('switches explicit exclusive Toggles without stopping the Code on %s',async mode=>{
+  vi.useFakeTimers();
+  const doc=switchDocument();
+  for(const hotkey of ['b','n'])
+    doc.buttons.push({...doc.buttons[0],id:hotkey,name:hotkey,scriptIdentifier:hotkey,hotkey});
+  doc.buttonLinks=[['gate','b'],['n','gate'],['b','n']].map(([fromButtonId,toButtonId],i)=>({
+    id:String(i),type:'exclusive',fromButtonId,toButtonId,
+  }));
+  const saved=JSON.stringify(createCodeWindowFilePayload(doc));
+  const copy:unknown=JSON.parse(saved);
+  if(!isCodeWindowFilePayload(copy))throw Error('bad switch endpoints');
+  const {fire,capture,active,write}=mount(copy.layout,undefined,mode);
+  await capture();
+  await fire('Gate',1,true);
+  await fire('Row',2,false);
+  await fire('b',2.5,false);
+  expect(active()).toEqual(['row','b']);
+  await fire('n',3,true);
+  expect(active()).toEqual(['row','n']);
+  await fire('Gate',3.5,false);
+  expect(active()).toEqual(['row','gate']);
+  await fire('Tag',4,true);
+  await fire('b',4.5,true);
+  await fire('Row',5,true);
+  expect(active()).toEqual(['b']);
+  expect(write).toHaveBeenCalledTimes(1);
+  const start=mode==='capture'?42:2;
+  expect(write.mock.lastCall?.slice(0,3)).toEqual(['Session',start,start+3]);
+  expect(write.mock.lastCall?.[6]).toEqual([{group:'Phase',name:'First period'}]);
+  expect(JSON.stringify(copy)).toBe(saved);
+});

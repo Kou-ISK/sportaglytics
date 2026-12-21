@@ -1,4 +1,4 @@
-import { checkToggle } from "./e2e-action-toggle.mjs";
+import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -275,6 +275,7 @@ try {
     desktop, root, openFile, timeline, until, at, disk, previous: finalDocument,
   });
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
+  await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
   await desktop.close();
   desktop = undefined;
 
@@ -294,6 +295,7 @@ try {
   });
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
+  await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(

@@ -1,3 +1,4 @@
+import { canSendLabelState } from '../../../types/settings/linkedLabelPair';
 import { LinkedLabelWindow } from './LinkedLabelWindow';
 import { LiveNoteAction } from './LiveNoteAction';
 import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
@@ -283,7 +284,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
           <>
-            {payload.customLayout?.nativeDraft && payload.codeWindowFilePath && payload.codeWindowDocumentId && (
+            {payload.customLayout && canSendLabelState(payload.customLayout) && payload.codeWindowFilePath && payload.codeWindowDocumentId && (
               <Button size="small" sx={{whiteSpace:'nowrap', flexShrink:0}}
                 disabled={!payload.documentEditable}
                 onClick={() => {
