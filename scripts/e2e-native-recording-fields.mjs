@@ -3,7 +3,7 @@ import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
 import { verifyGuardedFlow } from './e2e-guarded-flow.mjs';
 import { verifyPushClock } from './e2e-native-push-clock.mjs';
-import { verifyDocumentOutput, verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
+import { verifyHandoff, verifyDocumentOutput, verifySharedPush, verifyNamedPush, verifyNativePush, verifyPushGroup } from './e2e-native-push.mjs';
 import { verifyActivationLabel } from './e2e-activation-label.mjs';
 import { resumeCodeWindow } from './e2e-resume-code-window.mjs';
 import { verifyNativeBatchNames } from './e2e-native-batch-names.mjs';
@@ -427,6 +427,12 @@ export async function verifyReactiveInterval({
     await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await shared.saveCopy(until);
     await shared.unchanged();
+    const boundary = await openArchivedFields({
+      desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
+    });
+    await verifyHandoff({ controls: boundary, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await boundary.saveCopy(until);
+    await boundary.unchanged();
     const writer = await openArchivedFields({
       desktop, root, openFile, name: 'Play', reopenCopy, copyName: 'Play copy.stcw',
     });

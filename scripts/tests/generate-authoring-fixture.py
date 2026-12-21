@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -798,6 +798,26 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("how", "Left", "x", 7, '$tag = button #"tag8" state\nIF ($tag=1, PUSH BUTTON DOWN)'),
             )
             groups = {6: "Place", 8: "Side"}
+            leads = {0: .25, 2: .5}
+        if variant == "push-handoff":
+            # Each receiver owns both conditions. Deliberately put DOWN's
+            # receiver first and use a mixture of aliases, IDs and names.
+            controls = (
+                ("late8", "Second phase", "k", 40,
+                 '$next = BUTTON "Change" STATE\nIF ($next=1,PUSH BUTTON DOWN)\n'
+                 'IF (BUTTON #"end7" STATE=1,PUSH BUTTON UP)'),
+                ("start1", "First marker", "u", 32, None),
+                ("early2", "First phase", "l", 37,
+                 'IF (BUTTON #"start1" STATE=1,PUSH BUTTON DOWN)\n'
+                 'IF (BUTTON #"swap3" STATE=1,PUSH BUTTON UP)'),
+                ("swap3", "Change", "g", 5, None),
+                ("end7", "Final marker", "i", 34, None),
+                ("phaseLabel", "", "v", 9,
+                 'IF (BUTTON #"early2" STATE=1 AND BUTTON #"late8" STATE=0, RENAME "Opening")\n'
+                 'IF (BUTTON #"late8" STATE=1 AND BUTTON #"early2" STATE=0, RENAME "Closing")'),
+                ("monitor", "Current", "x", 7, 'SHOW BUTTON #"late8" STATE'),
+            )
+            groups = {5: "Period", 6: "Read"}
             leads = {0: .25, 2: .5}
         if variant == "push-switch":
             controls = (
@@ -1124,6 +1144,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
     (FOLDER / (window + ".synthetic.b64")).write_text(fixture(window) + "\n")
 (FOLDER / "document-output.synthetic.b64").write_text(fixture("document-output") + "\n")
 (FOLDER / "guarded-flow.synthetic.b64").write_text(fixture("guarded-flow") + "\n")
+(FOLDER / "push-handoff.synthetic.b64").write_text(fixture("push-handoff") + "\n")
 (FOLDER / "push-switch.synthetic.b64").write_text(fixture("push-switch") + "\n")
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")

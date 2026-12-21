@@ -306,3 +306,66 @@ export async function verifyDocumentOutput(options) {
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
+
+// Only the two saved IF programs describe the transition. Read back the
+// persisted intervals to catch a stale state, retimed start, or a dropped UP.
+export async function verifyHandoff(options) {
+  const { controls, capture, at, readTimeline, until } = options;
+  const { button, before, wait, press } = await pushSession(options);
+  const keyboard = !!capture || at > 4;
+  const meter = value => expect(button('x').locator('output')).toHaveText(value);
+  const stop = async (start, step, key, viaKey) => {
+    // The capture sample remains valid for up to 500 ms. Require
+    // disjoint time windows even on a slow or throttled renderer.
+    if (capture) await until(async () =>
+      (await capture()).elapsedSeconds > start[1] + .5, 'advance handoff clock');
+    const end = await press(step, key, false, viaKey);
+    assert.ok(end[0] > start[1], JSON.stringify({start, end}));
+    return end;
+  };
+  await meter('0');
+  await wait('k', false);
+  await wait('l', false);
+  const begin = await press(0, 'u', true, keyboard);
+  await wait('l', true);
+  const started = await stop(begin, 1, 'u', !keyboard);
+  await press(2, 'v', false, keyboard);
+  const change = await press(3, 'g', true, !keyboard);
+  await wait('l', false);
+  await wait('k', true);
+  await meter('1');
+  const changed = await stop(change, 4, 'g', keyboard);
+  await press(5, 'v', false, !keyboard);
+  const end = await press(6, 'i', true, keyboard);
+  await wait('k', false);
+  await meter('0');
+  const closed = await stop(end, 7, 'i', !keyboard);
+  await until(async () => (await readTimeline())?.instances.length === before.length + 5,
+    'phase transition persisted');
+  const saved = (await readTimeline()).instances;
+  const ids = new Set(before.map(item => item.id));
+  assert.deepEqual(saved.filter(item => ids.has(item.id)), before);
+  const fresh = saved.filter(item => !ids.has(item.id));
+  assert.equal(new Set(fresh.map(item => item.id)).size, 5);
+  const row = name => fresh.find(item => item.actionName === name);
+  for (const [name, from, to, lead, label] of [
+    ['First marker', begin, started, 0],
+    ['First phase', begin, change, .5, 'Opening'],
+    ['Change', change, changed, 0],
+    ['Second phase', change, end, .25, 'Closing'],
+    ['Final marker', end, closed, 0],
+  ]) {
+    const item = row(name);
+    assert.ok(item && item.startTime < item.endTime &&
+      item.startTime + lead >= from[0] && item.startTime + lead <= from[1] &&
+      item.endTime >= to[0] && item.endTime <= to[1], JSON.stringify({name,item,from,to}));
+    assert.deepEqual(item.labels ?? [], label ? [{group:'Period', name:label}] : []);
+  }
+  assert.equal(row('First phase').endTime, row('Change').startTime);
+  assert.ok(Math.abs(row('Second phase').startTime + .25 - row('Change').startTime) < .001);
+  assert.equal(row('Second phase').endTime, row('Final marker').startTime);
+  await controls.unchanged();
+  console.log('PASS saved UP/DOWN handoff: one boundary, two leads, five intervals and both labels',
+    capture ? 'Capture' : 'playhead ' + at);
+  return fresh;
+}

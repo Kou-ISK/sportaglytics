@@ -8,7 +8,14 @@ import type {
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { compilePushTree, type PushMember, type PushSequence } from './pushTree';
 
-export type PushRoute = PushSequence | ImmediateRoute;
+type Handoff = {
+  source: 'code';
+  effect: 'handoff';
+  startIds: readonly string[];
+  stopIds: readonly string[];
+  opposingIds: readonly string[];
+};
+export type PushRoute = PushSequence | ImmediateRoute | Handoff;
 type ImmediateRoute = {
   source: 'code';
   effect: 'activate' | 'deactivate' | 'activate-label';
@@ -164,18 +171,39 @@ export function bindNativePush(
     if (group.size > 32 || receivers.size > 32 ||
         new Set([...group, ...receivers].map(b => b.name)).size !== group.size + receivers.size)
       continue;
-    const ready = new Map<string, ImmediateRoute>();
+    // A boundary can close one phase and open another. Never derive that
+    // from an edge type: every receiver must spell out BOTH controls. The
+    // ordinary one-direction compiler still checks each leg independently.
+    const paired = [...receivers].every(button => {
+      const triggers = sources.get(button);
+      return triggers?.size === 2 && new Set(triggers.values()).size === 2;
+    });
+    const ready = new Map<string, ImmediateRoute | Handoff>();
     for (const source of group) {
       const members = plans.get(source);
-      const route = members && bindGroup(source, members);
-      if (!members || !route || route.effect === 'activate-label') break;
+      if (!members) break;
       const opposingIds = new Set<string>();
       for (const { button, down } of members) {
         for (const [peer, starts] of sources.get(button) ?? []) {
           if (starts !== down) opposingIds.add(peer.id);
         }
       }
-      ready.set(source.id, { ...route, opposingIds: [...opposingIds] });
+      const route = bindGroup(source, members);
+      if (route && route.effect !== 'activate-label') {
+        ready.set(source.id, { ...route, opposingIds: [...opposingIds] });
+        continue;
+      }
+      if (!paired) break;
+      const starts = members.filter(member => member.down);
+      const stops = members.filter(member => !member.down);
+      if (bindGroup(source, starts)?.effect !== 'activate' ||
+          bindGroup(source, stops)?.effect !== 'deactivate') break;
+      ready.set(source.id, {
+        source: 'code', effect: 'handoff',
+        startIds: starts.map(member => member.button.id),
+        stopIds: stops.map(member => member.button.id),
+        opposingIds: [...opposingIds],
+      });
     }
     if (ready.size !== group.size) continue;
     for (const [id, route] of ready) routes.set(id, route);
