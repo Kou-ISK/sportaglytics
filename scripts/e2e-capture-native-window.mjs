@@ -162,6 +162,20 @@ export async function verifyCaptureNativeWindow({
     if (previous) assert.equal(await clockButton(page).count(), 0);
     return page;
   };
+  if (previous && exerciseClock && stateText) {
+    // Check the saved ratio before the next exercise adds another hit.
+    const before = (await readTimeline()).instances;
+    const flags = before.filter(row => row.actionName === 'Flag');
+    assert.equal(flags.length, 3);
+    assert.equal(flags.filter(row => row.labels?.some(label => label.name === 'Inside')).length, 2);
+    const stats = await openArchivedFields({
+      desktop, root, openFile, name: 'Stats', copyName: 'Stats copy.stcw', reopenCopy: true,
+    });
+    await expect(stats.button('w').locator('output')).toHaveText('67%');
+    assert.deepEqual((await readTimeline()).instances, before);
+    await stats.unchanged();
+    console.log('PASS cold label percentage before new recording: 2/3 = 67%');
+  }
   const clip = await verifyReactiveInterval({
     desktop, root, openFile, timeline, readTimeline, until,
     reopenCopy: Boolean(previous),
