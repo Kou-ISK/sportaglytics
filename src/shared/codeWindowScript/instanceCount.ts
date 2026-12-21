@@ -1,4 +1,10 @@
 import {
+  parseCountComparison,
+  parseLabelMeasure,
+  type LabelMeasure,
+  type CountOutputRule,
+} from './labelCount';
+import {
   parseCountSelection,
   parseSelection,
   type CountNames,
@@ -24,6 +30,8 @@ export type InstanceCount = (
   labels?: LabelCondition;
   times?: TimeCondition[];
   group?: GroupCondition;
+  tally?: LabelMeasure;
+  outputRule?: CountOutputRule;
 };
 
 export function linesOf(source: string): string[] {
@@ -79,7 +87,19 @@ export function parseInstanceCount(
 ): InstanceCount | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 5) return;
+  const comparison = parseCountComparison(lines);
+  if (comparison) return comparison;
   const show = lines.pop()!;
+  if (lines.length === 1) {
+    const set = binding(lines[0]);
+    if (
+      set &&
+      showCount.exec(show)?.[1] === set.name &&
+      /^LABELS?(?:[ \t]|$)/i.test(set.value)
+    ) {
+      return parseLabelMeasure(set.value);
+    }
+  }
   const result = showVariable.exec(show)?.[1];
   let expression = showCount.exec(show)?.[1];
   if (result && lines.length) {
@@ -88,6 +108,10 @@ export function parseInstanceCount(
     expression = /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1];
   }
   if (!expression) return;
+  if (!lines.length) {
+    const measure = parseLabelMeasure(expression);
+    if (measure) return measure;
+  }
   const aliases = bindNames(lines, result);
   if (aliases) return parseCountSelection(expression, names, aliases);
 }

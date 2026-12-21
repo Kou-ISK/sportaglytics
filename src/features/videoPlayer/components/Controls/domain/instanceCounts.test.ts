@@ -4,7 +4,8 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { resolveRecordingLayout } from './nativeRecordingEdges';
-import { collectInstanceCounts } from './instanceCounts';
+import { measureLabels } from './measureLabels';
+import { collectInstanceCounts, liveButtonCounts } from './instanceCounts';
 
 const code = (
   ref: number,
@@ -94,3 +95,96 @@ it('projects the saved name literally, never counts a pending interval and rebin
   ]);
   expect(fixture).toEqual(before);
 });
+
+const scene = (startTime: number, ...pairs: [string, string][]) => ({
+  actionName: 'A',
+  startTime,
+  labels: pairs.map(([group, name]) => ({ group, name })),
+});
+const snapshot = (source: string, rows: ReturnType<typeof scene>[]) => {
+  const layout = { ...fixture, buttons: [code(1, 'SHOW COUNT ' + source)] };
+  const [result] = collectInstanceCounts(
+    resolveRecordingLayout(layout, []),
+    rows,
+    context,
+  );
+  return {
+    result,
+    clips: measureLabels(rows, result.tally!, true).evidence.map(
+      (x) => x.startTime,
+    ),
+  };
+};
+it('measures occurrences after selection and keeps one evidence item per matching scene', () => {
+  const rows = [
+    scene(9, ['Result', 'Made']),
+    scene(2),
+    scene(5, ['Review', 'Made'], ['Result', 'Miss'], ['Also', 'Made']),
+  ];
+  const before = structuredClone(rows);
+  const { result, clips } = snapshot(
+    'LABEL "Made" IN INSTANCES LIMIT 1, 1',
+    rows,
+  );
+  expect(clips).toEqual([5]);
+  expect(result).toMatchObject({ occurrences: 2, count: 1 });
+  expect(liveButtonCounts([result])).toEqual([{ buttonId: '1', count: 2 }]);
+  expect(snapshot('"Result"."Made"', rows).clips).toEqual([9]);
+  expect(snapshot('"Result".""', rows).clips).toEqual([9, 5]);
+  expect(snapshot('LABELS IN INSTANCES LIMIT 1', rows).result.occurrences).toBe(
+    0,
+  );
+  expect(rows).toEqual(before);
+  const ambiguous = snapshot('LABELS IN INSTANCES LIMIT 1', [
+    scene(1),
+    scene(1, ['a', 'b']),
+  ]);
+  expect(ambiguous.result.issue).toBeTruthy();
+  expect(liveButtonCounts([ambiguous.result])).toEqual([]);
+  expect(ambiguous.clips).toEqual([]);
+});
+it('compares numeric group values only when unambiguous and never treats invalid data as zero', () => {
+  const range =
+    'instances where (label_in_group "group_name" > 5 AND label_in_group "group_name" <= 10)';
+  const rows = ['5', '5.1', '10', '11'].map((n, i) =>
+    scene(i, ['group_name', n], ['x', 'unrelated']),
+  );
+  expect(snapshot(range, [...rows, scene(8)]).clips).toEqual([1, 2]);
+  for (const row of [
+    scene(4, ['group_name', '6'], ['group_name', '7']),
+    scene(4, ['group_name', '10m']),
+    scene(4, ['group_name', '10.0000000000000001']),
+  ]) {
+    const { result, clips } = snapshot(range, [...rows, row]);
+    expect(result.issue).toBeTruthy();
+    expect(liveButtonCounts([result])).toEqual([]);
+    expect(clips).toEqual([]);
+  }
+});
+it('keeps raw links, unknown scripts and unsupported timing out of live label counts', () => {
+  const layout = {
+    ...fixture,
+    buttons: fixture.buttons.map((b) => ({
+      ...b,
+      scriptSource:
+        b.id === '6' ? 'SHOW COUNT LABELS\nSEND "x"' : 'SHOW COUNT LABELS',
+    })),
+  };
+  expect(
+    collectInstanceCounts(resolveRecordingLayout(layout, []), [], context).map(
+      (x) => x.buttonId,
+    ),
+  ).toEqual(['1', '2', '3', '9']);
+});
+
+it.each(['omittedScriptFields', 'omittedLinkFields'] as const)(
+  'does not enable new native programs with missing %s',
+  (field) => {
+    const layout = structuredClone(fixture);
+    layout.nativeDraft![field] = ['unknown'];
+    layout.buttons = [code(1, 'SHOW COUNT LABELS'), code(2)];
+    const model = resolveRecordingLayout(layout);
+    expect(model.unavailable.has('1')).toBe(true);
+    expect(collectInstanceCounts(model, [], context).map((r) => r.buttonId)).toEqual(['2']);
+  },
+);

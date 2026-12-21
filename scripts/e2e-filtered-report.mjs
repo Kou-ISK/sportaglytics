@@ -24,6 +24,18 @@ export async function verifyFilteredReport({ desktop, page, cold, root, until })
   await expect(phase).toContainText('同じ場面にグループ「Play」あり');
   await review(main, phase.getByRole('button', { name: '場面を再生' }), 2, [4, 6]);
   await verifyPlaylist({ desktop, main, page, root, until, result: phase, name: 'Grouped' });
+  const comparison = card('Against passes');
+  await expect(comparison.locator('output')).toHaveText('3');
+  await expect(comparison.locator('output')).toHaveCSS('color', 'rgb(0, 255, 0)');
+  const alternative = comparison.locator('details');
+  await expect(alternative.locator('summary')).toContainText('比較したラベル「Pass」 · 2件');
+  await alternative.locator('summary').click();
+  await alternative.getByRole('button', { name: '元の場面を確認' }).click();
+  await expect(alternative).toContainText('1 / 2 · Scrum · 4.00〜6.00 秒');
+  await alternative.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(alternative).toContainText('2 / 2 · Scrum · 7.00〜9.00 秒');
+  await review(main, alternative.getByRole('button', { name: '場面を再生' }), 2, [4, 6]);
+  await verifyPlaylist({ desktop, main, page, root, until, result: alternative, name: 'Comparison' });
 }
 
 async function verifyPlaylist({ desktop, main, page, root, until, result, name }) {

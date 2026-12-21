@@ -1,3 +1,4 @@
+import { measureLabels } from '../components/Controls/domain/measureLabels';
 import { ReportReturn } from './ReportReturn';
 import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
@@ -31,6 +32,29 @@ export function InstanceCountReport({
       }}
     >
       <Typography variant="subtitle2">{result.name}</Typography>
+      {result.outputColor && result.comparison && (
+        <>
+          <Typography component="output" sx={{ color: result.outputColor }}>
+            {result.count}
+          </Typography>
+          <details>
+            <summary>
+              比較したラベル「{result.comparison.name}」 ·{' '}
+              {result.comparison.count}件
+            </summary>
+            <ReportEvidence
+              source={source}
+              result={{
+                buttonId: result.buttonId,
+                name: result.name,
+                row: result.row,
+                labels: { left: result.comparison.name },
+                count: result.comparison.count,
+              }}
+            />
+          </details>
+        </>
+      )}
       <ReportEvidence result={result} source={source} />
     </Stack>
   );
@@ -47,8 +71,14 @@ export function ReportEvidence({
   preview?: boolean;
   limited?: TimelineWindowSyncPayload['timeline'];
 }): ReactElement {
-  const readScenes = () =>
-    limited ?? source.timeline.filter((item) => matchesCount(item, result));
+  const tally = result.tally;
+  const readScenes = () => {
+    if (limited) return limited;
+    const matches = source.timeline.filter((item) =>
+      matchesCount(item, result),
+    );
+    return tally ? measureLabels(matches, tally, true).evidence : matches;
+  };
   const send = (action: 'play' | 'playlist') =>
     sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
@@ -56,8 +86,36 @@ export function ReportEvidence({
     result.row === undefined
       ? 'すべての行'
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
+  if (result.issue)
+    return <Typography role="status">算出不可 · {result.issue}</Typography>;
   return (
     <Stack spacing={0.5}>
+      {tally?.kind === 'occurrences' && (
+        <>
+          <Typography component="output">
+            {tally.name ? 'ラベル「' + tally.name + '」' : '全ラベル'} · 延べ
+            {result.occurrences}件
+          </Typography>
+          {tally.limit && (
+            <Typography variant="caption">
+              開始順で{tally.limit.offset}場面を除いた先頭{tally.limit.take}
+              場面から集計
+            </Typography>
+          )}
+        </>
+      )}
+      {tally?.kind === 'pair' && (
+        <Typography>
+          グループ「{tally.group}」内の
+          {tally.name ? 'ラベル「' + tally.name + '」' : '全ラベル'}
+        </Typography>
+      )}
+      {tally?.kind === 'numeric' && (
+        <Typography>
+          グループ「{tally.group}」の値{' '}
+          {tally.tests.map((t) => t.comparison + ' ' + t.value).join(' かつ ')}
+        </Typography>
+      )}
       <Typography>
         {row} · {result.count}件
       </Typography>

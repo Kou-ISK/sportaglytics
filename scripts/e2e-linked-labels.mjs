@@ -43,7 +43,16 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   });
   const focus = (page) => focusShortcutWindow(desktop, page, until);
   const meter = () => reader.button('x').locator('output');
+  const priorLabels = before.filter(row => row.actionName === 'Drive')
+    .flatMap(row => row.labels ?? []).length;
   const checkTotals = async (expected) => {
+    const total = priorLabels + 6 * (expected - baseline);
+    for (const entry of [controls.button('f'), reader.button('a')])
+      await expect(entry.locator('output')).toHaveText(String(total));
+    await expect(controls.button('h').locator('output')).toHaveText(String(expected));
+    const difference = controls.button('a').locator('output');
+    await expect(difference).toHaveText(String(expected));
+    await expect(difference).toHaveCSS('color', expected ? 'rgb(0, 255, 0)' : 'rgb(255, 0, 0)');
     for (const entry of [
       controls.button('i'),
       reader.button('i'),
@@ -199,12 +208,16 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'to',
     baseline + 1,
   );
+  console.log('PASS label tally, pair and comparison color through writer and reader', capture ? 'Capture' : at);
   await reader.page.close();
   if (!capture && (at === 4 || at === 16)) {
     await focus(controls.page);
     await controls.page
       .getByRole('button', { name: 'Report', exact: true })
       .click();
+    const total = controls.page.getByRole('region', {name:'Label total', exact:true});
+    await expect(total).toContainText('延べ' + (priorLabels + 6) + '件');
+    await expect(total).toContainText('行「Drive」 · ' + (baseline + 1) + '件');
     for (const name of ['Score', 'Evidence']) {
       const section = controls.page.getByRole('region', { name, exact: true });
       await expect(section).toContainText(

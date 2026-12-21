@@ -15,6 +15,7 @@ interface CodeWindowButtonSurfaceProps {
   displayText: string;
   hint?: string;
   scriptOutput?: string;
+  scriptOutputColor?: string;
   scriptOpacity?: number;
   scriptFill?: string;
   buttonColor: string;
@@ -35,6 +36,7 @@ export const CodeWindowButtonSurface = ({
   displayText,
   hint,
   scriptOutput,
+  scriptOutputColor,
   scriptOpacity,
   scriptFill,
   buttonColor,
@@ -234,6 +236,7 @@ export const CodeWindowButtonSurface = ({
           aria-label="SHOW 出力"
           aria-live="off"
           sx={{
+            color: scriptOutputColor,
             minWidth: 0,
             ml: 0.5,
             pl: 0.5,
