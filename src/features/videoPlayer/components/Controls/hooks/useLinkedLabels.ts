@@ -1,3 +1,4 @@
+import { compatibleLabelPair, canSendLabelState } from '../../../../../types/settings/linkedLabelPair';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { LinkedLabelDocument } from '../../../../../types/ipc/codingPanelWindow';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -27,18 +28,19 @@ export function useLinkedLabels(
     };
   }, [writer, scope, revision, path, close]);
   const open = useCallback(async () => {
-    if (!writer?.nativeDraft || !scope || !path) return;
+    if (!writer || !canSendLabelState(writer) || !scope || !path) return;
     const id = ++request.current;
     const file = await chooseRuntimeCodeWindowFile(path);
     if (!file || id !== request.current) return;
     if (
-      !file.layout.nativeDraft ||
+      !compatibleLabelPair(writer,file.layout) ||
       path === file.filePath ||
       !writer.name.trim() ||
       file.layout.name === writer.name
     ) {
       warn(
-        '異なる名前の Sportscode 由来のコードウィンドウを選択してください。',
+        writer.nativeDraft?'異なる名前の Sportscode 由来のコードウィンドウを選択してください。':
+        '別名の STCW を選択してください。リンクのないラベルだけの文書が使えます。',
       );
       return;
     }

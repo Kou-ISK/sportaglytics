@@ -14,7 +14,12 @@ type Operation =
   | { kind: 'sum' | 'divide'; unit: Unit; left: number; right: number }
   | { kind: 'percent'; unit: 'percent'; input: number }
   | { kind: 'round'; unit: Unit; input: number; digits: number };
-export type ChartPoint = { name: string; fill: string; index: number };
+export type ChartPoint = {
+  linked?: true;
+  name: string;
+  fill: string;
+  index: number;
+};
 export type ReportMetric = {
   operations: readonly Operation[];
   countColor?: CountColor;

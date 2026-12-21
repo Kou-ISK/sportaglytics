@@ -39,7 +39,19 @@
 | `EXIT`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`NOT OPEN`、`OPEN`、`OUTPUT COLOR`、`SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`TEXT COLOR` | 保留 | 表示の前後関係、出力、実行制御、他文書への送信等。自動で外部に渡さない。 |
 | `CELL`、`CELL_STRING`、`$COLUMN`、`PUSH BUTTON`、`$ROW`、`Text Commands` | 対象確認 | 統計ウィンドウ等の文脈または項目見出し。コードウィンドウの必須命令数にそのまま加えない。 |
 
-次の最大の未達は、同じ保存世代で Action の役割、リンクの意味、状態遷移を一緒に識別し、[条件に応じた絞り込み](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US&topic=Common_Workflows_Scripting) の排他切替から件数・場面再生まで通すこと。別の表現の Toggle が動くだけではこの条件を満たさない。下記の旧検証記録は個別時点での結果として読む。
+### 排他切替から映像に戻るまで
+
+[Filter Labels](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US&topic=Common_Workflows_Scripting) の操作と [CHART](https://support.hudl.com/s/article/chart?topic=Glossary) の映像引数を分ける。ここでの受入入力は合成 STCW と合成アーカイブ。製品が生成したバイナリ、本人の編集用コピー、物理キーの合否を示すものではない。
+
+| 入口 | 受入操作と検査 | 未達の境界 |
+| --- | --- | --- |
+| STCW の編集 → Code | 保存した Action Toggle から別の Toggle へ右ドラッグ。3つを相互に接続し、クリックとタイムラインのキーで切り替える。直接の排他相手だけがオフになる。同じスイッチの再押下は解除。区間は作らず、既に記録中の Code を停止しない。モード変更と再起動で状態はオフ。録画済み・追いかけ・Capture は classifiedRecordingEdges.test.tsx | 独自形式 v6 の明示設定。生の種類番号を使わない。起動・停止・未知の辺が混じった連結部分は停止 |
+| STCW のコード画面 → 連動ラベルを開く | 同一試合の記録窓で Toggle を切り替え、リンクのないラベル専用 STCW で [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) による改名を読む。記録窓で条件を再検査する。e2e-action-toggle.mjs では別プロセスでオフから始め、別窓で同じキーを押し、5〜7秒の区間に1件だけ付与。2原本はバイト一致 | 記録する窓は1つ。純正由来とローカルの混在、窓間でのコード開始・停止、別試合への転送、同時に書き込む複数記録窓は対象外 |
+| 開く → Report → ラベル絞り込み | 空文字の初期値、2〜32個の自己 ID 参照条件、同じ変数の RENAME、SHOW、行指定の SHOW COUNT を全行解析する。STCW は明示した全対の排他を要求。合成アーカイブでは未分類で未接続の静的な保存名を一時的な絞り込みの選択肢にだけ使う。選択は記録状態と独立。[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) の出現回数と再生可能な場面数を分ける。行を絞った2場面と全行の5場面、該当なしと未選択を e2e-report-metrics.mjs で区別 | 未分類のリンク端点は対象外。純正の Action / Make Movie の役割・押下・キーは有効化しない。行を指定しない SHOW の再生集合は全行として明示し、純正での動画の一致は未比較 |
+| Report → [グラフの系列を押す](https://support.hudl.com/s/article/create-a-column-chart-sportscode) | 先に宣言した場面集合を表示順で参照する。第4引数が集計と同じ場面変数の場合だけ棒から直接再生。再起動後に系列ごとの場面数と先頭再生区間を検査 | 第4引数なしの棒から自動で映像を選ばない。通常の根拠表示は維持。純正 Chart の軸・外観・別変数の映像は未照合 |
+
+最大の未達は、同じ世代の純正保存データから Action の役割、リンクの向き、排他相手と状態遷移を一緒に識別し、上の操作を純正の元ボタンで再現すること。5割当と依存4参照は正規化前の保存属性と公式操作との対応待ち。物理 JIS、日本語変換確定・保存直後の Space は別の実機条件。下記の旧検証記録は個別時点での結果として読む。
+
 
 ## 一括公開に向けた操作別の受入状況
 
@@ -84,11 +96,11 @@
 
 | 資料・条件 | 実行する操作と合成試験 | 境界 |
 | --- | --- | --- |
-| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行の全場面または単一ラベルの選択を変数に束縛し、直後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
+| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行の全場面または単一ラベルの選択を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
 | [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | Report の横棒で表示。純正 Chart の保存型、積み上げ、円、軸、配置、色の動的参照は未確認。生の型には操作やキーの権限を追加しない |
-| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した独立スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
+| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
 
-公式記事は式と操作の根拠。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
+公式記事は式と操作の根拠。絞り込みには別の合成文書 `filter-labels.synthetic.b64`（SHA-256 `6319dd0f6c16332238e9730dff3a55f534dfd748b5171bf5ac4ad4b790505fa7`）を使う。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
 
 `e2e-label-mode-removal.mjs` から集計、根拠映像、編集の試算・適用・別名保存、原本バイト、別プロセスでの再計算を確認する。別の合成 STCW は編集で Toggle に変更して保存し、再起動時のオフ、浮動窓とタイムラインのキー、クリック、ラベルを確認。`classifiedRecordingEdges.test.tsx` は再生位置、追いかけ、収録時計の合成入力で区間とラベルを照合。変換中イベントは合成であり、本人の物理キーと日本語変換・実際の確定後の Space は別途確認する。
 

@@ -2,7 +2,8 @@ import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
-import { ReportEvidence } from './InstanceCountReport';
+import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
+import { ReportEvidence, playChartSeries } from './InstanceCountReport';
 
 export function ReportMetricCard({
   source,
@@ -27,7 +28,11 @@ export function ReportMetricCard({
       }}
     >
       <Typography variant="subtitle2">{result.name}</Typography>
-      <MetricDisplay result={result} />
+      <MetricDisplay
+        result={result}
+        linked={result.linkedSeries}
+        onPlay={(i) => playChartSeries(source, result.inputs[i])}
+      />
       {onEdit && <Button onClick={onEdit}>式を編集</Button>}
       <details>
         <Typography
@@ -59,7 +64,11 @@ export function ReportMetricCard({
 
 export function MetricDisplay({
   result,
+  linked,
+  onPlay,
 }: {
+  linked?: boolean[];
+  onPlay?: (index: number) => void;
   result: Pick<ReportMetricResult, 'display' | 'fill' | 'points'>;
 }): ReactElement {
   if (result.points) {
@@ -71,28 +80,22 @@ export function MetricDisplay({
       <Stack spacing={1} role="group" aria-label="CHART の系列">
         {result.points.map((point, index) => (
           <Stack key={index}>
-            <Stack direction="row" justifyContent="space-between" gap={1}>
-              <Typography variant="body2">{point.name}</Typography>
-              <Typography component="output" variant="subtitle2">
-                {point.display}
-              </Typography>
-            </Stack>
-            <Stack
-              sx={{
-                height: 10,
-                bgcolor: 'action.hover',
-                borderRadius: 1,
-                overflow: 'hidden',
-              }}
-            >
-              <Stack
+            {linked?.[index] && onPlay ? (
+              <Button
+                aria-label={point.name + ' の場面を再生'}
+                disabled={!point.value || point.value > MAX_ANALYSIS_REVIEW_IDS}
+                onClick={() => onPlay(index)}
                 sx={{
-                  height: '100%',
-                  width: (100 * point.value) / max + '%',
-                  backgroundColor: point.fill,
+                  display: 'block',
+                  textTransform: 'none',
+                  textAlign: 'left',
                 }}
-              />
-            </Stack>
+              >
+                <Series point={point} max={max} />
+              </Button>
+            ) : (
+              <Series point={point} max={max} />
+            )}
           </Stack>
         ))}
         <Typography variant="caption">
@@ -120,5 +123,49 @@ export function MetricDisplay({
         {result.display}
       </Typography>
     </Stack>
+  );
+}
+
+function Series({
+  point,
+  max,
+}: {
+  point: NonNullable<ReportMetricResult['points']>[number];
+  max: number;
+}): ReactElement {
+  return (
+    <>
+      <Stack
+        component="span"
+        direction="row"
+        justifyContent="space-between"
+        gap={1}
+      >
+        <Typography component="span" variant="body2">
+          {point.name}
+        </Typography>
+        <Typography component="output" variant="subtitle2">
+          {point.display}
+        </Typography>
+      </Stack>
+      <Stack
+        component="span"
+        sx={{
+          height: 10,
+          bgcolor: 'action.hover',
+          borderRadius: 1,
+          overflow: 'hidden',
+        }}
+      >
+        <Stack
+          component="span"
+          sx={{
+            height: '100%',
+            width: (100 * point.value) / max + '%',
+            backgroundColor: point.fill,
+          }}
+        />
+      </Stack>
+    </>
   );
 }

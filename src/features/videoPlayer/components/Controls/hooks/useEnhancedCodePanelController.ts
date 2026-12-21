@@ -413,7 +413,7 @@ export const useEnhancedCodePanelController = ({
           session => session.source?.scope !== canvasScope,
         )) return;
     return crypto.randomUUID();
-  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready]);
+  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches]);
 
   const { document: linkedLabels, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && documentEditable ? sessionLayout : null,

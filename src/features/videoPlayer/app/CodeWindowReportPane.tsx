@@ -1,3 +1,4 @@
+import { ReportFilterCard } from './ReportFilterCard';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
@@ -155,6 +156,9 @@ export function CodeWindowReportPane({
               remove={() => change(cards.filter((c) => c.id !== card.id))}
             />
           ))}
+          {Array.from(scripted.filters ?? [], ([id,filter]) => (
+            <ReportFilterCard key={JSON.stringify([layout.id,id,filter])} buttonId={id} filter={filter} source={source}/>
+          ))}
           {counts.map(result => (
             <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
           ))}
@@ -189,7 +193,7 @@ export function CodeWindowReportPane({
           {slices.map(result => (
             <ReportSliceCard key={'slice:' + result.filter.buttonId} result={result} source={source} />
           ))}
-          {!cards.length && !counts.length && !metrics.length && !slices.length && (
+          {!scripted.filters?.size && !cards.length && !counts.length && !metrics.length && !slices.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

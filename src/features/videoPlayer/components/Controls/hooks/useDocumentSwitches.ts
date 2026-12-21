@@ -1,3 +1,4 @@
+import { changeSwitch, toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
@@ -20,12 +21,11 @@ export function useDocumentSwitches(
   }, [layout, scope, revision, coding, session, capture]);
 
   const flip = useCallback((id: string) => {
-    const previous = latest.current;
-    latest.current = previous.includes(id)
-      ? previous.filter(key => key !== id)
-      : [...previous, id];
+    const peers = layout && toggleEdges(layout).get(id);
+    if (!peers) return;
+    latest.current = changeSwitch(latest.current, id, peers);
     setSwitches(latest.current);
-  }, []);
+  }, [layout]);
   const current = useCallback(() => latest.current === switches, [switches]);
   return { switches, flip, current };
 }

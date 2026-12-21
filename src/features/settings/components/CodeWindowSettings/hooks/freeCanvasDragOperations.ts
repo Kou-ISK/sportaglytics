@@ -102,9 +102,10 @@ export const findTargetButton = ({
   sourceButtonId: string;
   pointer: { x: number; y: number };
 }) => {
+  const toggle = layout.buttons.find(b => b.id === sourceButtonId)?.type === 'toggle';
   return layout.buttons.find((button) => {
     return (
-      button.type !== 'native' && button.type !== 'toggle' &&
+      button.type !== 'native' && (button.type === 'toggle') === toggle &&
       button.id !== sourceButtonId &&
       pointer.x >= button.x &&
       pointer.x <= button.x + button.width &&
@@ -128,7 +129,7 @@ export const addLayoutLink = ({
   if (
     layout.buttons.some(
       (button) =>
-        (button.type === 'native' || button.type === 'toggle') &&
+        button.type === 'native' &&
         (button.id === fromButtonId || button.id === toButtonId),
     )
   )
@@ -145,6 +146,9 @@ export const addLayoutLink = ({
   const from = layout.buttons.find((button) => button.id === fromButtonId);
   const to = layout.buttons.find((button) => button.id === toButtonId);
   if (!from || !to || from === to) return null;
+  if ((from.type === 'toggle' || to.type === 'toggle') &&
+      (from.type !== 'toggle' || to.type !== 'toggle' || linkType !== 'exclusive' ||
+       from.scriptSource?.trim() || to.scriptSource?.trim())) return null;
   // Only the first mixed exclusive link opts the label into ID routing.
   // Loading an old layout or adding to a pre-existing graph must never
   // reinterpret another edge, including legacy start/stop behavior.

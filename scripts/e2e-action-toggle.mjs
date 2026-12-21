@@ -186,3 +186,169 @@ export async function checkToggle({
   assert.equal(await readFile(file, 'utf8'), before);
   assert.equal(await readFile(source, 'utf8'), original);
 }
+
+// Independent local documents, created once and opened through the menu
+// in both processes. Nothing about this pair classifies a raw archive.
+export async function checkSwitchPair({
+  desktop,
+  root,
+  openFile,
+  until,
+  disk,
+  timeline,
+  cold = false,
+}) {
+  const writer = join(root, 'Switches.stcw'),
+    reader = join(root, 'Labels.stcw');
+  const base = { x: 10, y: 10, width: 140, height: 40 };
+  const toggles = ['Alpha', 'Beta', 'Gamma'].map((name, i) => ({
+    ...base,
+    y: 10 + i * 55,
+    id: name,
+    type: 'toggle',
+    name,
+    hotkey: ['u', 'g', 'b'][i],
+  }));
+  const layout = {
+    id: 'switches',
+    name: 'Switches',
+    canvasWidth: 400,
+    canvasHeight: 240,
+  };
+  const a = JSON.stringify({
+    version: 6,
+    layout: {
+      ...layout,
+      buttons: [
+        ...toggles,
+        {
+          ...base,
+          x: 180,
+          id: 'record',
+          name: 'Phase test',
+          type: 'action',
+          hotkey: 'k',
+        },
+      ],
+      buttonLinks: toggles.map(({ id }, i) => ({
+        id: 'pair' + i,
+        type: 'exclusive',
+        fromButtonId: id,
+        toButtonId: toggles[(i + 1) % 3].id,
+      })),
+    },
+  });
+  const b = JSON.stringify({
+    version: 3,
+    layout: {
+      ...layout,
+      id: 'labels',
+      name: 'Labels',
+      buttons: [
+        {
+          ...base,
+          id: 'stamp',
+          name: 'Stage',
+          type: 'label',
+          hotkey: 'g',
+          labelValue: 'Unused',
+          scriptSource:
+            'IF (BUTTON "Beta" STATE IN WINDOW "Switches" = 1, RENAME "Middle")',
+        },
+      ],
+    },
+  });
+  if (!cold) {
+    await writeFile(writer, a);
+    await writeFile(reader, b);
+  }
+  const before = await disk();
+  const page = await openFile(writer);
+  await page.getByRole('button', { name: 'コード', exact: true }).click();
+  const button = (id) => page.locator('[data-code-window-button="' + id + '"]');
+  const check = async (active) => {
+    for (const { id } of toggles)
+      await expect(button(id)).toContainText(
+        (active === id ? '● ' : '○ ') + id,
+      );
+  };
+  await check(null);
+  await desktop.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [filePath],
+    });
+  }, reader);
+  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  await page.getByRole('button', { name: '連動ラベルを開く' }).click();
+  const linked = await opened;
+  const stamp = linked.locator('[data-code-window-button="stamp"]');
+  await expect(stamp).toBeVisible();
+  await button('Alpha').click();
+  await check('Alpha');
+  await focusShortcutWindow(desktop, timeline, until);
+  await timeline.keyboard.press('g');
+  await check('Beta');
+  await expect(stamp).toContainText('Middle');
+  await button('Gamma').click();
+  await check('Gamma');
+  await expect(stamp).not.toContainText('Middle');
+  if (cold) {
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async (time) => {
+      await timeline.evaluate(
+        (t) =>
+          window.electronAPI.timelineWindow.sendCommand({
+            type: 'seek',
+            time: t,
+          }),
+        time,
+      );
+      await until(
+        () =>
+          video.evaluate(
+            (v, t) =>
+              v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
+            time,
+          ),
+        'seek for linked switch',
+      );
+    };
+    await seek(5);
+    await button('record').click();
+    await expect(button('record')).toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    await button('Beta').click();
+    await check('Beta');
+    await expect(stamp).toContainText('Middle');
+    await focusShortcutWindow(desktop, linked, until);
+    await linked.keyboard.press('g');
+    await check('Beta');
+    await seek(7);
+    await button('record').click();
+    await expect
+      .poll(async () => (await disk()).instances.length)
+      .toBe(before.instances.length + 1);
+    const rows = (await disk()).instances;
+    assert.deepEqual(
+      rows.filter((r) => r.actionName !== 'Phase test'),
+      before.instances,
+    );
+    const result = rows.find((r) => r.actionName === 'Phase test');
+    assert.deepEqual(result.labels, [{ group: 'Stage', name: 'Middle' }]);
+    assert.ok(
+      Math.abs(result.startTime - 5) < 0.05 &&
+        Math.abs(result.endTime - 7) < 0.05,
+    );
+  } else assert.deepEqual(await disk(), before);
+  await linked.close();
+  await page.close();
+  assert.equal(await readFile(writer, 'utf8'), a);
+  assert.equal(await readFile(reader, 'utf8'), b);
+  console.log(
+    'PASS exclusive Toggle and linked label',
+    cold ? 'cold off, keyboard label 5..7' : 'initial, no write',
+  );
+}

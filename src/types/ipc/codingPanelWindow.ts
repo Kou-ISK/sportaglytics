@@ -1,3 +1,4 @@
+import { compatibleLabelPair } from '../settings/linkedLabelPair';
 import { isLabelNavigation, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelStep } from './labelNavigation';
 import { isCodeWindowReport } from '../settings/codeWindowReport';
@@ -280,8 +281,8 @@ export const isCodingPanelWindowSyncPayload = (
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
       isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
-      !!value.linkedLabels.layout.nativeDraft && isCodeWindowLayout(value.customLayout) &&
-      !!value.customLayout.nativeDraft && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&
+      isCodeWindowLayout(value.customLayout) &&
+      compatibleLabelPair(value.customLayout, value.linkedLabels.layout) && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
     (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&

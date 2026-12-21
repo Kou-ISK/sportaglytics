@@ -12,6 +12,7 @@ export type ReportMetricResult = MetricValue & {
   buttonId: string;
   name: string;
   inputs: Input[];
+  linkedSeries?: boolean[];
 };
 
 /** Measurements only use the selected timeline snapshot. Each operand
@@ -33,7 +34,8 @@ export function collectReportMetrics(
     unit,
     instanceDuration,
   }: Measurement): { count: number; seconds: number } => {
-    const durationLabel = unit === 'seconds' && !instanceDuration ? query.labels?.left : undefined;
+    const durationLabel =
+      unit === 'seconds' && !instanceDuration ? query.labels?.left : undefined;
     const key =
       (durationLabel ? 'label-duration:' : '') + JSON.stringify(query);
     const previous = cache.get(key);
@@ -88,7 +90,15 @@ export function collectReportMetrics(
       });
     }
     const result = evaluateMetric(program, (term) => totals(term)[term.unit]);
-    results.push({ buttonId: button.id, name, inputs, ...result });
+    results.push({
+      buttonId: button.id,
+      name,
+      inputs,
+      ...result,
+      ...(program.chart
+        ? { linkedSeries: program.chart.map((point) => !!point.linked) }
+        : {}),
+    });
   }
   return results;
 }

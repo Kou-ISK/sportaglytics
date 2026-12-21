@@ -62,3 +62,13 @@ it('keeps local state switches outside the recording link graph', () => {
   expect(link('A', 'B', copy)).toBeNull();
   expect(link('L', 'A', copy)).toBeNull();
 });
+
+it('authors only symmetric exclusion between independent switches',()=>{
+  const doc:CodeWindowLayout={...layout,buttons:layout.buttons.map(b=>b.type==='action'?{...b,type:'toggle'}:b)};
+  expect(link('A','L',doc)).toBeNull();
+  expect(link('L','A',doc)).toBeNull();
+  expect(addLayoutLink({layout:doc,fromButtonId:'A',toButtonId:'B',linkType:'activate'})).toBeNull();
+  const pair=link('A','B',doc)!;
+  expect(pair.buttonLinks).toMatchObject([{fromButtonId:'A',toButtonId:'B',type:'exclusive'}]);
+  expect(link('B','A',pair)).toBeNull();
+});

@@ -12,7 +12,7 @@ import { openArchivedFields } from './e2e-native-recording-fields.mjs';
 export async function verifyInstanceCounts({
   desktop, root, openFile, timeline, until, at, disk, previous, cold = false,
 }) {
-  const controls = await openArchivedFields({ desktop, root, openFile, name: 'instance-count' });
+  const controls = await openArchivedFields({ desktop, root, openFile, name: 'filter-labels' });
   const { button, page } = controls;
   await page.getByRole('button', { name: 'コード', exact: true }).click();
   const check = async n => {
@@ -105,7 +105,7 @@ export async function verifyInstanceCounts({
   await controls.unchanged();
   await page.close();
   if (cold) {
-    const copy = await openArchivedFields({ desktop, root, openFile, name: 'instance-count', reopenCopy: true });
+    const copy = await openArchivedFields({ desktop, root, openFile, name: 'filter-labels', reopenCopy: true });
     await verifySavedMetrics({ desktop, controls: copy, disk, saved });
     await reopenTime({ desktop, openFile, root, disk, saved });
   }

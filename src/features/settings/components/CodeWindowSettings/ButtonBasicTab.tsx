@@ -106,7 +106,7 @@ export const ButtonBasicTab = ({
           <Typography variant="caption" display="block" sx={{ my: 1 }}>
             コード画面で押すたびにオン・オフを切り替えます。区間は作りません。
             Script でボタンIDを設定し、別のラベルの STATE 条件から参照できます。
-            リンクと自身の命令は未対応です。保存には STCW v6 対応版が必要です。
+            別の Toggle へ右ドラッグすると排他になります。自身の命令は未対応です。保存には STCW v6 対応版が必要です。
           </Typography>
         </>
       ) : button.type === 'action' ? (
