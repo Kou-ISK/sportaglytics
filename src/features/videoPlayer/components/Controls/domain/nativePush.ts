@@ -6,12 +6,8 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import { compilePushTree, type PushMember, type PushSequence } from './pushTree';
 
-export type PushSequence = {
-  source: 'code';
-  effect: 'sequence';
-  steps: readonly { targetId: string; down: boolean; seconds: number }[];
-};
 export type PushRoute = PushSequence | ImmediateRoute;
 type ImmediateRoute = {
   source: 'code';
@@ -45,15 +41,14 @@ export function bindNativePush(
 
   const index = stateIndex(layout.buttons);
   const byId = index.id;
-  type Member = { button: CodeWindowButton; down: boolean; seconds: number };
-  const plans = new Map<CodeWindowButton, Member[]>();
+  const plans = new Map<CodeWindowButton, PushMember[]>();
   const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
     if (button.type !== 'native' || !button.scriptSource) continue;
     const program = readPushProgram(button.scriptSource);
     if (!program) continue;
     const triggers = new Map<CodeWindowButton, boolean>();
-    for (const {reference, down} of program) {
+    for (const { reference, down } of program) {
       const trigger = index[reference.by].get(reference.key);
       if (!trigger || triggers.has(trigger) ||
           (trigger.scriptIdentifier && byId.get(trigger.scriptIdentifier) !== trigger))
@@ -96,7 +91,7 @@ export function bindNativePush(
   // Resolve the entire set before making any member executable.
   function bindGroup(
     source: CodeWindowButton,
-    members: Member[],
+    members: PushMember[],
   ): ImmediateRoute | undefined {
     if (
       !manual(source) ||
@@ -134,51 +129,19 @@ export function bindNativePush(
       ...(ids.length > 1 ? { additionalTargetIds: ids.slice(1) } : {}),
     };
   }
-  // Only start at an independent root. Each receiver has exactly one
-  // incoming clause. Orphans and cycles cannot produce a runnable suffix.
-  // A chain propagates only DOWN transitions, never presumed UP ordering.
-  function sequence(root: CodeWindowButton, first: Member) {
+  function sequence(root: CodeWindowButton) {
     if (
       !manual(root) ||
       (root.scriptSource !== undefined && !selfCounts.has(root.id))
-    )
-      return;
-    const names = new Set([root.name]);
-    const path: Member[] = [];
-    let member = first;
-    for (;;) {
-      const { button, down } = member;
-      const id = button.scriptIdentifier;
-      if (
-        path.length >= 32 ||
-        sources.get(button)?.size !== 1 ||
-        !manual(button) ||
-        names.has(button.name) ||
-        (id && byId.get(id) !== button)
-      )
-        return;
-      names.add(button.name);
-      path.push(member);
-      const children = plans.get(button);
-      if (!children) break;
-      if (!down || children.length !== 1 || !children[0].down) return;
-      member = children[0];
-    }
-    const steps = path.map(({ button, down, seconds }) => ({
-      targetId: button.id,
-      down,
-      seconds,
-    }));
-    // Manually pressing a middle button starts only its own suffix.
-    for (const [i, step] of steps.entries()) {
-      const source = i === 0 ? root.id : steps[i - 1].targetId;
-      routes.set(source, {
-        source: 'code',
-        effect: 'sequence',
-        steps: steps.slice(i),
-      });
-      targets.add(step.targetId);
-    }
+    ) return;
+    const tree = compilePushTree(root, plans, button =>
+      sources.get(button)?.size === 1 &&
+      !!manual(button) &&
+      (!button.scriptIdentifier || byId.get(button.scriptIdentifier) === button),
+    );
+    if (!tree) return;
+    for (const [id, route] of tree) routes.set(id, route);
+    for (const step of tree.get(root.id)?.steps ?? []) targets.add(step.targetId);
   }
   // Resolve connected groups of independent manual controls as one
   // transaction. A receiver may be shared, but may not itself be a trigger.
@@ -220,11 +183,8 @@ export function bindNativePush(
   }
   for (const [source, members] of plans) {
     if (shared.has(source)) continue;
-    if (
-      members.length === 1 &&
-      (members[0].seconds || plans.has(members[0].button))
-    ) {
-      sequence(source, members[0]);
+    if (members.some(member => member.seconds || plans.has(member.button))) {
+      sequence(source);
       continue;
     }
     const route = bindGroup(source, members);

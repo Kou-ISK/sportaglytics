@@ -4,7 +4,7 @@ import type {
   CodeWindowLayout,
   CodeWindowButton,
 } from '../../../../../types/settings/coreTypes';
-import type { PushSequence } from '../domain/nativePush';
+import type { PushSequence, PushStep } from '../domain/pushTree';
 import type { ActiveRecordingSession } from './useActiveRecordings';
 import type { CompleteRecording } from './useRecordingCompletion';
 import type { useActionButtonInteractions } from './useActionButtonInteractions';
@@ -20,10 +20,11 @@ export type PushClock = {
   phase?: string;
 };
 
-type Owner = { id: string; token: string };
+type Owner = { id: string; token?: string };
 type Job = {
-  steps: PushSequence['steps'];
-  owners: Owner[];
+  step: PushStep;
+  recipient: Owner;
+  owners: readonly Owner[];
   stopToken?: string;
   due: number;
   previous: number;
@@ -91,7 +92,7 @@ export function usePushSequence({
     queue.current = queue.current.filter(
       (job) =>
         !job.owners.some((owner) => owner.id === id) &&
-        !job.steps.some((step) => step.targetId === id),
+        job.step.targetId !== id,
     );
   }, []);
   const token = useCallback(
@@ -144,44 +145,32 @@ export function usePushSequence({
           (job.native !== getNativePlayback() ||
             job.native?.hasConfirmedSeek === false ||
             job.native?.seekRevision !== job.revision)) ||
-        job.owners.some((owner) => token(owner.id) !== owner.token)
-      )
-        return;
+        job.owners.some(owner => owner.token && token(owner.id) !== owner.token)
+      ) return;
       job.previous = position;
-      // Strictly shrinking suffix of a validated acyclic path. A late sample
-      // can cross more than one deadline. Anchor each to its predecessor.
-      while (job.steps.length) {
-        const [step, ...remaining] = job.steps;
-        const id = step.targetId;
-        if (
-          unavailable?.has(id) ||
-          (step.down
-            ? keyOf(id) !== undefined
-            : !job.stopToken || token(id) !== job.stopToken)
-        )
-          return;
-        if (position < job.due) {
-          queue.current.push(job);
-          return;
-        }
-        if (!step.down) {
-          const key = keyOf(id);
-          if (key === undefined) return;
-          // Manual editing accepts a reversed range. An automatic release
-          // must never convert a backward seek into a new historical clip.
-          if (!(job.due > sessions.current[key]?.startTime)) {
-            warn('自動終了時刻が記録開始以前のため、記録を継続します。');
-            return;
-          }
-          complete(key, undefined, job.due);
-          return;
-        }
-        const owner = begin(id, job.due);
-        if (!owner) return;
-        job.owners.push(owner);
-        job.steps = remaining;
-        if (remaining.length) job.due += remaining[0].seconds;
+      const { targetId: id, down } = job.step;
+      if (
+        unavailable?.has(id) ||
+        (down ? keyOf(id) !== undefined : !job.stopToken || token(id) !== job.stopToken)
+      ) return;
+      if (position < job.due) {
+        queue.current.push(job);
+        return;
       }
+      // Due jobs run parent first. Missing owner = the scheduled parent
+      // never opened. A manual start must not substitute for that session.
+      if (job.owners.some(owner => !owner.token)) return;
+      if (down) {
+        job.recipient.token = begin(id, job.due)?.token;
+        return;
+      }
+      const key = keyOf(id);
+      if (key === undefined) return;
+      if (!(job.due > sessions.current[key]?.startTime)) {
+        warn('自動終了時刻が記録開始以前のため、記録を継続します。');
+        return;
+      }
+      complete(key, undefined, job.due);
     },
     [capture, token, keyOf, unavailable, complete, begin, sessions, warn],
   );
@@ -210,8 +199,7 @@ export function usePushSequence({
         warn('連動記録を開始するにはシークまたは逆再生を終了してください。');
         return;
       }
-      const first = route.steps[0];
-      if (!first) return;
+      if (!route.steps.length) return;
       for (const step of route.steps) {
         const target = resolve(step.targetId);
         if (!target?.button.nativeOrigin || unavailable?.has(step.targetId))
@@ -225,21 +213,28 @@ export function usePushSequence({
           return;
         }
       }
-      const stopToken = first.down ? undefined : token(first.targetId);
       const owner = begin(id, at);
       if (!owner) return;
-      advance(
-        {
-          steps: route.steps,
-          owners: [owner],
-          stopToken,
-          previous: at,
-          due: at + first.seconds,
-          native,
-          revision: native?.seekRevision,
-        },
-        at,
-      );
+      // Allocate a ticket for each start, shared only by its descendants.
+      // Stopping a branch retires its timers without touching its siblings.
+      const paths = new Map<string, { due: number; owners: readonly Owner[] }>();
+      paths.set(id, { due: at, owners: [owner] });
+      const jobs: Job[] = [];
+      for (const step of route.steps) {
+        const path = paths.get(step.parentId);
+        if (!path) continue;
+        const recipient: Owner = { id: step.targetId };
+        const due = path.due + step.seconds;
+        jobs.push({
+          step, due, recipient, owners: path.owners,
+          stopToken: step.down ? undefined : token(step.targetId),
+          previous: at, native, revision: native?.seekRevision,
+        });
+        paths.set(recipient.id, { due, owners: [...path.owners, recipient] });
+      }
+      // Stable sorting preserves parent order on equal deadlines, including
+      // a late frame which crosses several activation times at once.
+      for (const job of jobs.sort((a, b) => a.due - b.due)) advance(job, at);
     },
     [
       currentTime,
