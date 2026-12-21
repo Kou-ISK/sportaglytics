@@ -1,3 +1,4 @@
+import { isReservedVariable } from './reservedVariable';
 import type { InstanceCount } from './instanceCount';
 
 type RangeTest = { comparison: '<' | '<=' | '>' | '>='; value: number };
@@ -120,7 +121,7 @@ export function parseCountComparison(
     first[1].toUpperCase() === second[1].toUpperCase() ||
     [first, second].some(
       (m) =>
-        m[1].toUpperCase() === '$THIS_BUTTON' ||
+        isReservedVariable(m[1]) ||
         !literal(m[2]) ||
         !literal(m[3]),
     ) ||

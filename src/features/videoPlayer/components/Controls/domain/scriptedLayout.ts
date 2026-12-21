@@ -335,11 +335,12 @@ export const resolveScriptedLayout = (
       return button;
     }
     if (show !== undefined) output.set(button.id, show);
-    if (status.effects.displayState) return { ...button, showScriptOutput: true };
-    if (rename === undefined && renameGroup === undefined) return button;
+    if (rename === undefined && renameGroup === undefined)
+      return status.effects.displayState ? { ...button, showScriptOutput: true } : button;
     return button.type === 'label'
       ? {
           ...button,
+          ...(status.effects.displayState ? { showScriptOutput: true } : {}),
           name: renameGroup ?? button.name,
           labelValue: rename ?? button.labelValue,
         }

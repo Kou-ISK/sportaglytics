@@ -18,7 +18,7 @@ export function readPushProgram(script: string): readonly PushClause[] | undefin
     const state = readStateDeclaration(line);
     if (state) {
       const name = state.variable.toUpperCase();
-      if (clauses.length || declared.size >= 32 || name === 'THIS_BUTTON' || declared.has(name)) return;
+      if (clauses.length || declared.size >= 32 || declared.has(name)) return;
       aliases.set(state.variable, state.reference);
       declared.add(name);
       continue;

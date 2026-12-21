@@ -1,3 +1,4 @@
+import { isReservedVariable } from './reservedVariable';
 import {
   parseCountComparison,
   parseLabelMeasure,
@@ -51,7 +52,7 @@ export function binding(
   line: string,
 ): { name: string; value: string } | undefined {
   const match = assignment.exec(line);
-  if (match && match[1].toUpperCase() !== '$THIS_BUTTON')
+  if (match && !isReservedVariable(match[1]))
     return { name: match[1], value: match[2] };
 }
 

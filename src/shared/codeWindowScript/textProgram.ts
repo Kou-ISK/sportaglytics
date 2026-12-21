@@ -1,3 +1,4 @@
+import { isReservedVariable } from './reservedVariable';
 import type { TextReader, TextReference } from './buttonText';
 import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
@@ -121,7 +122,7 @@ const parseCommand = (
   const renameGroup =
     name === 'rename' && command?.kind === 'word' && command.text === 'group';
   if (renameGroup) cursor++;
-  if (assignment?.toUpperCase() === 'THIS_BUTTON')
+  if (assignment !== undefined && isReservedVariable(assignment))
     return failure(line, 'unsupported');
   if (assignment !== undefined && rest[cursor++]?.kind !== '=')
     return failure(line, 'syntax');
@@ -284,7 +285,7 @@ export const compileCodeWindowTextProgram = (
     if (binding) {
       const { variable, reference } = binding;
       const canonical = variable.toUpperCase();
-      if (statements.length || declared.has(canonical) || canonical === 'THIS_BUTTON')
+      if (statements.length || declared.has(canonical) || isReservedVariable(canonical))
         return failure(line, 'unsupported');
       if (aliases.size >= MAX_TERMS) return failure(line, 'limit');
       aliases.set(variable, reference);

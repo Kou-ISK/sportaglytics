@@ -1,3 +1,4 @@
+import { isReservedVariable } from './reservedVariable';
 import { windowGuard, type WindowCondition } from './windowCondition';
 import type { ScriptTextEffects } from './textProgram';
 import { tokenize } from './textProgram';
@@ -121,7 +122,7 @@ function parseLine(
     type = word(tail[0], 'group') ? 'renameGroup' : 'rename';
     if (type === 'renameGroup') tail.shift();
   } else return;
-  if (condition && (type === 'assign' || type === 'show')) return;
+  if (condition && type === 'assign') return;
   const atoms = expression(tail);
   if (atoms) return { type, variable, condition, atoms };
 }
@@ -151,7 +152,7 @@ export function parseOutputPath(source: string): Line[] | undefined {
     if (line.variable) {
       if (
         writes.size ||
-        line.variable.toUpperCase() === 'THIS_BUTTON' ||
+        isReservedVariable(line.variable) ||
         [...defined].some(
           (v) => v.toUpperCase() === line.variable?.toUpperCase(),
         )
@@ -172,10 +173,13 @@ export function parseOutputPath(source: string): Line[] | undefined {
     }
     result.push(line);
   }
+  if (!writes.size || defined.size !== used.size) return;
+  // A combined projection is a terminal in a linked reader. Never
+  // promote an arbitrary local RENAME + SHOW into a text provider.
   if (
-    !writes.size ||
-    defined.size !== used.size ||
-    (writes.has('show') && writes.size !== 1)
+    writes.has('show') &&
+    writes.size !== 1 &&
+    !result.some((l) => l.condition && l.type === 'rename')
   )
     return;
   return result;
@@ -196,7 +200,7 @@ export function linkedCountDisplay(
   if (!source || lines.length > 2 || lines.some((l) => l.atoms.length !== 1))
     return;
   const last = lines[lines.length - 1];
-  if (last?.type !== 'show') return;
+  if (last?.type !== 'show' || last.condition) return;
   if (
     lines.length === 2 &&
     (lines[0].type !== 'assign' ||
@@ -223,7 +227,11 @@ export function evaluatePath(
 ): { effects: ScriptTextEffects; value?: Signal } | undefined {
   const effects: ScriptTextEffects = { stateDependent: true };
   const variables = new Map<string, Signal>();
-  let origin: string | undefined;
+  let referenced = false;
+  let localOrigin: string | undefined;
+  const terminal = lines.some(
+    (l) => l.type === 'rename' || l.type === 'renameGroup',
+  );
   let waiting = false;
   let show = false;
   for (const line of lines) {
@@ -242,7 +250,7 @@ export function evaluatePath(
       waiting ||= !(line.condition.operator === 'or'
         ? active.some(Boolean)
         : active.every(Boolean));
-      origin ??= 'guard';
+      referenced = true;
     }
     let text = '';
     let pending = false;
@@ -251,19 +259,14 @@ export function evaluatePath(
       if (atom.type === 'literal') value = atom.value;
       else if (atom.type === 'variable') value = variables.get(atom.value);
       else if (atom.type === 'reference') {
-        // Saved identities and states come from immutable snapshots. Keep a single dynamic output, including across relays.
-        if (
-          atom.window &&
-          (atom.field === 'name' ||
-            atom.field === 'identifier' ||
-            atom.field === 'state')
-        ) {
-          origin ??= 'guard';
-        } else {
-          const identity = JSON.stringify([atom.window, atom.field, atom.key]);
-          if (origin && origin !== 'guard' && origin !== identity) return;
-          origin = identity;
+        // Each scalar comes from this evaluation's immutable snapshots.
+        // No lookup by projected name, arithmetic or implicit coercion.
+        if (!atom.window) {
+          const key = JSON.stringify([atom.field, atom.key]);
+          if (localOrigin && localOrigin !== key) return;
+          localOrigin = key;
         }
+        referenced = true;
         value = atom.window
           ? selectSource(source, atom.window)?.read(atom.field, atom.key)
           : local(atom.field, atom.key);
@@ -282,7 +285,10 @@ export function evaluatePath(
       show ||= line.type === 'show';
     }
   }
-  if (!origin) return;
+  if (!referenced) return;
+  // An absent SHOW branch or an idle source must never make a label
+  // writable. A mixed terminal is not a relay, even when it displays text.
+  if (terminal && show && !source) return;
   if (waiting)
     return {
       effects: {
@@ -293,8 +299,8 @@ export function evaluatePath(
           writesGroup: effects.renameGroup !== undefined,
         },
       },
-      value: show ? null : undefined,
+      value: show && !terminal ? null : undefined,
     };
   if (show) effects.displayState = true;
-  return { effects, value: effects.show };
+  return { effects, value: terminal ? undefined : effects.show };
 }

@@ -110,3 +110,30 @@ it('binds all peers including stopped codes, rejecting aliases of one endpoint a
     source.replace('$on = 1', Array(32).fill('$on = 1').join(' AND ')),
   ]) expect(read(bad)?.ok).not.toBe(true);
 });
+
+it('checks interleaved grouped writes and their self feedback before granting any effect', () => {
+  const source = [
+    '$first = "Blue"',
+    'if (button #"self" state = 1, ADD LABEL "Place":$first WITH ID "Zone 1")',
+    '$other = "Wide"',
+    'if (button #"self" state = 1, ADD LABEL "Width":$other WITH ID "Zone 2")',
+    'if (button #"self" state = 1, SHOW $first)',
+    'if (button #"self" state = 1, BUTTON COLOR #"blue")',
+  ].join('\n');
+  const read = (text:string) => bindActivationLabels(text, 'self', new Map(), new Map(), undefined, {
+    controls:new Map(), index:new Map(), palette:id=>id==='blue'?'rgb(0, 0, 255)':undefined,
+  });
+  expect(read(source)).toEqual({ok:true,feedback:{output:'Blue',color:'rgb(0, 0, 255)'},value:[
+    {label:{group:'Place',name:'Blue',trackingId:'Zone 1'}},
+    {label:{group:'Width',name:'Wide',trackingId:'Zone 2'}},
+  ]});
+  for (const invalid of [
+    source.replace('blue','missing'),
+    source.replace('Zone 2','Zone 1'),
+    source.replace('SHOW $first','SHOW $missing'),
+    source.replace('state = 1, SHOW','state = 0, SHOW'),
+    source.replace('$other =','$first ='),
+    source+'\nUNKNOWN',
+    source+'\nif (button #"self" state = 1, SHOW $other)',
+  ]) expect(read(invalid)?.ok).not.toBe(true);
+});

@@ -483,3 +483,98 @@ it('restores separate label and scene totals, relays occurrences and changes onl
   }
   expect(JSON.stringify([writer, reader])).toBe(before);
 });
+
+it('reads both outputs independently, discards a retired peer and does not export a combined writer as a relay', () => {
+  const a = open('Play'),
+    b = { ...open('Play'), name: 'Assist' },
+    reader = open('Joint');
+  const dual = button(reader, 'dual');
+  const label = button(reader, 'other');
+  label.scriptSource = 'RENAME @"dual"';
+  const view = (peer?: CodeWindowLayout) =>
+    projectLinkedLabels(
+      reopen(a),
+      reopen(reader),
+      [button(a, 'start').id],
+      [],
+      [],
+      peer &&
+        requestedValues(
+          reader.buttons,
+          writerSignals(reopen(peer), [button(peer, 'start').id])!,
+        ),
+    )!;
+  const project = (value: string) => {
+    const source = button(b, 'flow');
+    source.scriptSource = source.scriptSource!.replace(
+      /\$title="[^"]+"/,
+      '$title="' + value + '"',
+    );
+    const model = view(b);
+    expect(model.output.get(dual.id)).toBe('Fast phase / ' + value + ' phase');
+    expect(button(model.layout!, 'dual')).toMatchObject({
+      name: 'Timeout',
+      labelValue: 'Both ' + value + ' phase',
+      showScriptOutput: true,
+    });
+    expect(model.unavailable.has(label.id)).toBe(true);
+  };
+  project('One');
+  expect(view().unavailable.has(dual.id)).toBe(true);
+  expect(view().output.has(dual.id)).toBe(false);
+  project('Two');
+  const original = dual.scriptSource!;
+  for (const extra of ['\nSHOW "second"', '\nUNKNOWN', '\nRENAME "new"']) {
+    dual.scriptSource = original + extra;
+    expect(view(b).unavailable.has(dual.id)).toBe(true);
+  }
+  dual.scriptSource = original.replace('CODE "Result"', 'CODE "unknown"');
+  expect(view(b).unavailable.has(dual.id)).toBe(true);
+  dual.scriptSource = original.replace('CODE "Result"', 'CODE "Score"');
+  expect(view(b).unavailable.has(dual.id)).toBe(true);
+  dual.scriptSource = original.replace(
+    'CODE "Result" IN WINDOW "Play"',
+    '@"static"',
+  );
+  expect(view(b).output.get(dual.id)).toBe('Entry / Two phase');
+  button(reader, 'static').scriptSource = 'SHOW "Local"';
+  expect(view(b).output.get(dual.id)).toBe('Local / Two phase');
+});
+
+it('does not record a shadowed built-in ID from a linked terminal, its state alias or a static source', () => {
+  for (const key of ['$BUTTON_ID', '$button_id', '$This_Button']) {
+    const writer = open('Play'),
+      reader = open('Joint');
+    const terminal = button(reader, 'dual');
+    const active = [button(writer, 'start').id];
+    for (const program of [
+      key +
+        '="Wrong"\nIF(BUTTON "Drive" STATE IN WINDOW "Play"=1,RENAME ' +
+        key +
+        ')\nSHOW ' +
+        key,
+      key +
+        '=BUTTON "Drive" STATE IN WINDOW "Play"\nIF(' +
+        key +
+        '=1, RENAME "Wrong")',
+    ]) {
+      terminal.scriptSource = program;
+      const projection = projectLinkedLabels(writer, reader, active)!;
+      expect(projection.unavailable.has(terminal.id)).toBe(true);
+      expect(projection.output.has(terminal.id)).toBe(false);
+    }
+    button(writer, 'text').scriptSource = key + '="Wrong"\nSHOW ' + key;
+    terminal.scriptSource =
+      'IF(BUTTON "Drive" STATE IN WINDOW "Play"=1,RENAME BUTTON "text" IN WINDOW "Play")';
+    expect(
+      projectLinkedLabels(writer, reader, active)!.unavailable.has(terminal.id),
+    ).toBe(true);
+    button(writer, 'text').scriptSource =
+      key + '=BUTTON #"start" STATE\nIF(' + key + '=1,RENAME "Wrong")';
+    expect(
+      resolveRecordingLayout(writer, active).unavailable.has(
+        button(writer, 'text').id,
+      ),
+    ).toBe(true);
+  }
+});

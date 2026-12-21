@@ -158,6 +158,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   if (capture || at === 10) await controls.page.keyboard.press('s');
   else await signal.click(); // Playwright checks that the overlapping label cannot receive this click.
   await title(controls.button('g'), 'Local Fast phase');
+  await expect(controls.button('g').locator('output')).toHaveText('Fast phase');
+  await expect(controls.button('g')).toHaveCSS('background-color', 'rgb(0, 204, 102)');
   await title(reader.button('u'), 'Review Fast phase');
   await title(reader.button('d'), 'Checked');
   await title(reader.button('b'), 'Drive Fast phase');
@@ -174,6 +176,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   );
   await expect(partner).toHaveText('1');
   await title(reader.button('j'), 'Both Fast phase');
+  await expect(reader.button('j').locator('output')).toHaveText('Fast phase / Fast phase');
   await focus(reader.page);
   if (capture || at === 4) await reader.page.keyboard.press('j');
   else await reader.button('j').click();
@@ -182,11 +185,26 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     .click();
   await expect(partner).toHaveText('0');
   await title(reader.button('j'), '');
+  await expect(reader.button('j').locator('output')).toHaveCount(0);
   await assist.page.close();
   await expect(partner).toHaveCount(0);
   await expect(reader.button('k').locator('output')).toHaveCount(0);
   await expect(meter()).toHaveText('1');
   await assist.unchanged();
+  if (!capture && at === 4) {
+    await focus(controls.page);
+    const next = await openArchivedFields({
+      desktop, root, name: 'Assist', fixture: 'Play',
+      openFile: (path) => openFile(path, '記録窓を追加'),
+    });
+    await expect(next.button('u')).toBeVisible();
+    await expect(partner).toHaveText('0');
+    await expect(reader.button('j').locator('output')).toHaveCount(0);
+    await next.page.close();
+    await expect(partner).toHaveCount(0);
+    await next.unchanged();
+    console.log('PASS named writer reconnect, idle and disconnected states');
+  }
   await controls.button('g').click();
   await focus(reader.page);
   // The same assignment as the source Code must only label this interval.
@@ -216,6 +234,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await expect(meter()).toHaveText('0');
   const endLimit = capture ? (await capture()).elapsedSeconds : end;
   await visualState(controls, false);
+  await expect(controls.button('g').locator('output')).toHaveCount(0);
   await checkChoice(controls, false);
   // A closed guard must not forward to the most recent instance.
   await controls.button('j').click();
@@ -259,6 +278,7 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'to',
     baseline + 1,
   );
+  console.log('PASS local dynamic relay, palette and joint conditional display', capture ? 'Capture' : at);
   console.log('PASS conditional layer, group and value, independent writers and saved label', capture ? 'Capture' : at);
   console.log('PASS picture layers, state and EXIT, stacked click or key and saved label', capture ? 'Capture' : at);
   console.log('PASS label tally, pair and comparison color through writer and reader', capture ? 'Capture' : at);

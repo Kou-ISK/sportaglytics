@@ -1,6 +1,8 @@
+import { isReservedVariable } from './reservedVariable';
 import type { TextReader } from './buttonText';
 import { readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import type { ScriptResult } from './textProgram';
+import type { ButtonPresentation } from './buttonPresentation';
 
 export interface ActivationLabel {
   readonly group: string;
@@ -65,8 +67,9 @@ export function bindActivationLabels(
     self?: string;
     controls: ReadonlyMap<string, string>;
     index: ReadonlyMap<string, unknown>;
+    palette?: (id: string) => string | undefined;
   },
-): ScriptResult<ActivationRules> | undefined {
+): (ScriptResult<ActivationRules> & { feedback?: ButtonPresentation }) | undefined {
   if (source.length > 16_384 || (identifier ? !/^[A-Za-z0-9]+$/.test(identifier) : !names?.self) ||
       !/\badd\s+label\b/i.test(source)) return;
   const lines = source.split(/\r\n?|\n/);
@@ -76,6 +79,7 @@ export function bindActivationLabels(
   const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
+  const feedback: ButtonPresentation = {};
   for (const [index, raw] of lines.entries()) {
     const text = raw.trim();
     if (!text || text.startsWith('//')) continue;
@@ -83,7 +87,7 @@ export function bindActivationLabels(
     if (binding) {
       const [, variable, expr] = binding;
       const canonical = variable.toUpperCase();
-      if (rules.length || declared.size >= 32 || canonical === 'THIS_BUTTON' ||
+      if (declared.size >= 32 || isReservedVariable(canonical) ||
           declared.has(canonical)) return;
       declared.add(canonical);
       const state = readStateDeclaration(text);
@@ -106,8 +110,28 @@ export function bindActivationLabels(
       continue;
     }
     const guard = readGuard(text, identifier, aliases, used, names?.self);
-    if (!guard || rules.length >= 32) return;
-    const write = /^add\s+label\s+(?:(?:"([^"]+)"|'([^']+)')\s*:\s*)?\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+)\4\s*\)$/i
+    if (!guard) return;
+    // A single positive self guard can also paint the button. Display
+    // never drives activation and cannot grant permission for a write.
+    if (names && !guard.peers.length) {
+      const color = /^\s*button\s+color\s+#(["'])([a-z0-9]+)\1\s*\)$/i.exec(guard.rest);
+      if (color) {
+        const value = names.palette?.(color[2]);
+        if (!value || feedback.color !== undefined) return;
+        feedback.color = value;
+        continue;
+      }
+      const show = /^\s*show\s+\$([a-z_][a-z0-9_]*)\s*\)$/i.exec(guard.rest);
+      if (show) {
+        const value = constants.get(show[1]);
+        if (!value || feedback.output !== undefined) return;
+        used.add(show[1]);
+        feedback.output = value;
+        continue;
+      }
+    }
+    if (rules.length >= 32) return;
+    const write = /^add\s+label\s+(?:(?:"([^"]+)"|'([^']+)')\s*:\s*)?\$([a-z_][a-z0-9_]*)\s+with\s+id\s+(["'])([a-z0-9]+(?: [a-z0-9]+)*)\4\s*\)$/i
       .exec(guard.rest.trimStart());
     if (!write) return;
     const name = constants.get(write[3]);
@@ -138,5 +162,5 @@ export function bindActivationLabels(
     rules.push(requires.length ? { label, requires } : { label });
   }
   if (!rules.length || used.size !== declared.size) return;
-  return { ok: true, value: rules };
+  return Object.keys(feedback).length ? {ok: true, value: rules, feedback} : { ok: true, value: rules };
 }
