@@ -64,6 +64,13 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     fixture: 'Play',
     openFile: (path) => openFile(path, '記録窓を追加'),
   });
+  // The package can publish STATE before the new window has even mounted
+  // its canvas. Establish that the operator can see the intended document.
+  await expect(
+    assist.page.getByText('追加の記録窓「Assist」', { exact: true }),
+  ).toBeVisible();
+  await expect(assist.button('u')).toBeVisible();
+  await expect(controls.page.getByTitle('Play', { exact: true })).toBeVisible();
   await expect(reader.button('k').locator('output')).toHaveText('start');
   await expect(reader.button('m').locator('output')).toHaveText(
     String(baseline),
@@ -107,6 +114,10 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
   await reader.page.keyboard.press('j');
   await focus(assist.page);
   await assist.page.keyboard.press('u');
+  await expect(assist.button('u')).toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
   await expect(partner).toHaveText('1');
   await title(reader.button('j'), 'Both Fast phase');
   await focus(reader.page);
