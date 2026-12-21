@@ -1,3 +1,6 @@
+import { useLinkedLabels } from './useLinkedLabels';
+import { selectRecordingLabel } from '../domain/selectRecordingLabel';
+import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { collectInstanceCounts } from '../domain/instanceCounts';
@@ -412,8 +415,12 @@ export const useEnhancedCodePanelController = ({
     return crypto.randomUUID();
   }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready]);
 
+  const { document: linkedLabels, open: openLinked, close: closeLinked, current: linkedCurrent } =
+    useLinkedLabels(keyboardMode === 'code' && documentEditable ? sessionLayout : null,
+      canvasScope, documentRevision, sessionFilePath, setWarning);
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
+      linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
       instanceCounts,
@@ -441,7 +448,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowResumeMode: documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
-      labelNavigation, labelSession,
+      linkedLabels, keyboardMode, labelNavigation, labelSession,
       activeCodeBatch,
       instanceCounts,
       sessionId,
@@ -480,7 +487,35 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (command.type === 'open-linked-labels') {
+        if (command.documentId === canvasScope && keyboardMode === 'code') void openLinked();
+        return;
+      }
+      if (command.type === 'close-linked-labels') {
+        closeLinked(command.token);
+        return;
+      }
+      if (command.type === 'linked-label') {
+        // Accept an identity only. Resolve the actual label again at the
+        // package owner and never fall back to the most recent closed row.
+        if (!activeCodeBatch || command.batch !== activeCodeBatch || !linkedLabels ||
+            linkedCurrent.current !== linkedLabels || linkedLabels.token !== command.token ||
+            !rawLayout || !canvasScope || keyboardMode !== 'code' || activeMode !== 'code' ||
+            activeRecordingsRef.current !== activeRecordings || !switchesCurrent()) return;
+        const now = getCurrentTime();
+        const sessions = Object.keys(activeRecordings);
+        if (now === null || !sessions.length || sessions.some(key =>
+          getDueAutomaticRecordingEnd(activeRecordings[key], now, getCodingDuration() ?? undefined) !== null)) return;
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards);
+        const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
+        if (!view || !label || view.unavailable.has(label.id) ||
+            label.type !== 'label' || !label.labelValue) return;
+        selectRecordingLabel(sessions, label.name || undefined, label.labelValue, updateLabelSelections, setActiveRecordings);
+        setWarning(null);
+        return;
+      }
       if (command.type === 'end-label-navigation') {
+        closeLinked();
         setDocumentMode(previous => previous && { ...previous, labelSession: undefined });
         return;
       }
@@ -605,6 +640,8 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
+      activeCanvasButtonIds, activeCodeGuards, activeMode, keyboardMode, rawLayout,
+      switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections,
       labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,

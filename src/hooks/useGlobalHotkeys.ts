@@ -1,3 +1,4 @@
+import { heldPlaybackIds } from '../types/settings/canvasTransport';
 import { observeWorkspaceComposition } from './workspaceComposition';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { HotkeyConfig } from '../types/settings/coreTypes';
@@ -9,17 +10,6 @@ import {
   shouldResetPlaybackHotkeyState,
   sortHotkeysBySpecificity,
 } from './globalHotkeyUtils';
-
-const heldPlaybackIds = new Set([
-  'skip-forward-small',
-  'skip-forward-medium',
-  'skip-forward-large',
-  'skip-forward-xlarge',
-  'reverse-playback-slow',
-  'reverse-playback-2x',
-  'reverse-playback-4x',
-  'reverse-playback-6x',
-]);
 
 /** On a non-recording canvas only the configured transport accelerators
  * using Space or horizontal arrows can be used. Never forward an editor

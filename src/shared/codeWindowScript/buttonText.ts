@@ -30,7 +30,7 @@ export function bindButtonText(
   buttons: readonly Input[],
   programs: readonly (Program | undefined)[],
   index: Index,
-): (button: Input) => TextReader | undefined {
+): { forButton: (button: Input) => TextReader | undefined; staticOutputs: ReadonlyMap<Input,string> } {
   const outputs = new Map<Input, string>();
   const eligible = (button: Input) =>
     button.textScope &&
@@ -107,5 +107,5 @@ export function bindButtonText(
       pending.delete(button);
     }
   }
-  return forButton;
+  return { forButton, staticOutputs: outputs };
 }

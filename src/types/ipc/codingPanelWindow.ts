@@ -30,7 +30,14 @@ export const MAX_LIVE_NOTE_LENGTH = 4096;
 
 export type ButtonCount = { buttonId: string; count: number };
 
+export interface LinkedLabelDocument {
+  token: string;
+  layout: CodeWindowLayout;
+}
+
 export interface CodingPanelWindowSyncPayload {
+  linkedLabels?: LinkedLabelDocument;
+  linkedView?: true;
   instanceCounts?: ButtonCount[];
   labelNavigation?: LabelNavigation;
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
@@ -66,6 +73,9 @@ export type FinishActiveCodes = {
 
 export type CodingPanelWindowCommand =
   | LabelStep
+  | { type: 'open-linked-labels'; documentId: string }
+  | { type: 'close-linked-labels'; token: string }
+  | { type: 'linked-label'; token: string; batch: string; buttonId: string }
   | { type: 'end-label-navigation' }
   | FinishActiveCodes
   | { type: 'set-live-note'; documentId: string; batch: string; note: PendingLiveNote }
@@ -267,6 +277,11 @@ export const isCodingPanelWindowSyncPayload = (
 ): value is CodingPanelWindowSyncPayload => {
   if (!isPlainObject(value)) return false;
   return (
+    (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
+    (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
+      isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
+      !!value.linkedLabels.layout.nativeDraft && isCodeWindowLayout(value.customLayout) &&
+      !!value.customLayout.nativeDraft && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
     (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
@@ -317,6 +332,10 @@ export const isCodingPanelWindowCommand = (
     return true;
   }
 
+  if (value.type === 'open-linked-labels') return isString(value.documentId) && !!value.documentId;
+  if (value.type === 'close-linked-labels') return isBatchId(value.token);
+  if (value.type === 'linked-label') return isBatchId(value.token) && isBatchId(value.batch) &&
+    isString(value.buttonId) && !!value.buttonId;
   if (value.type === 'label-step') return isLabelStep(value);
   if (value.type === 'end-label-navigation') return true;
 

@@ -1,3 +1,10 @@
+import {
+  evaluatePath,
+  parseOutputPath,
+  type OutputContext,
+  type WindowRead,
+} from './outputPath';
+import { stateIndex } from './stateReferences';
 import type {
   CodeWindowScriptInput,
   ResolvedButtonScript,
@@ -75,88 +82,109 @@ function readOutput(
     return effect.show;
 }
 
-// A label may use the same snapshot for its value and group. Pending
-// outputs disable the whole label, including any fixed prefix/suffix.
-// Ineligible operands leave the original blocked diagnostic intact.
-function consume(
-  lines: Lines,
-  outputs: ReadonlyMap<string, Output>,
-): ResolvedButtonScript | undefined {
-  if (!lines.length || lines.length > 2) return;
-  const effects: { rename?: string; renameGroup?: string } = {};
-  let waiting = false;
-  let provider: string | undefined;
-  for (const line of lines) {
-    if (
-      (line.kind !== 'rename' && line.kind !== 'renameGroup') ||
-      line.when ||
-      effects[line.kind] !== undefined
-    )
-      return;
-    let text = '';
-    let pending = false;
-    for (const atom of line.value) {
-      if (atom.kind === 'literal') text += atom.value;
-      else if (atom.kind === 'button-output') {
-        const value = outputs.get(atom.id);
-        if (value === undefined) return;
-        if (provider !== undefined && provider !== atom.id) return;
-        provider = atom.id;
-        if (value === null) pending = true;
-        else text += value;
-      } else return;
-      if (text.length > 4096) return;
-    }
-    if (pending ? /[\\\x00-\x1f]/.test(text) : !literal(text)) return;
-    waiting ||= pending;
-    effects[line.kind] = text;
-  }
-  if (!provider) return;
-  if (waiting)
-    return {
-      status: 'resolved',
-      effects: {
-        stateDependent: true,
-        rename: '',
-        inactiveState: {
-          writesValue: effects.rename !== undefined,
-          writesGroup: effects.renameGroup !== undefined,
-        },
-      },
-    };
-  return { status: 'resolved', effects: { stateDependent: true, ...effects } };
-}
-
-/** A separate, one-way binding pass. A consumer cannot itself be an
- * output source or drive code activation. Nothing survives a snapshot. */
+// One immutable recording snapshot. Publish only complete SHOW providers,
+// by layer, and never use names computed by RENAME as lookup keys.
 export function bindStateOutputs(
   buttons: readonly CodeWindowScriptInput[],
   programs: readonly (Program | undefined)[],
   counts: ReadonlyMap<string, number>,
   statuses: Map<string, ResolvedButtonScript>,
+  staticOutputs: ReadonlyMap<CodeWindowScriptInput, string>,
+  context?: OutputContext,
 ): void {
-  const outputs = new Map<string, Output>();
+  const index = stateIndex(buttons);
+  const outputs = new Map<CodeWindowScriptInput, Output>();
+  const relays = new Set<CodeWindowScriptInput>();
+  const pending = new Map<
+    CodeWindowScriptInput,
+    NonNullable<ReturnType<typeof parseOutputPath>>
+  >();
+  const unique = (b: CodeWindowScriptInput) =>
+    !b.scriptIdentifier || counts.get(b.scriptIdentifier) === 1;
   buttons.forEach((b, i) => {
-    const id = b.scriptIdentifier;
-    const program = programs[i];
-    if (!id || counts.get(id) !== 1 || !nativeLabel(b) || !program?.ok) return;
-    const value = readOutput(program.value, statuses.get(b.id));
-    if (value !== undefined) outputs.set(id, value);
-  });
-  if (!outputs.size) return;
-  buttons.forEach((b, i) => {
-    const program = programs[i];
+    if (!unique(b) || !nativeLabel(b)) return;
     const status = statuses.get(b.id);
+    const program = programs[i];
+    if (program?.ok) {
+      const value = readOutput(program.value, status);
+      if (!context?.source && value !== undefined) outputs.set(b, value);
+    }
     if (
-      !nativeLabel(b) ||
-      (b.scriptIdentifier !== undefined &&
-        counts.get(b.scriptIdentifier) !== 1) ||
-      !program?.ok ||
+      !b.scriptSource ||
       status?.status !== 'blocked' ||
       status.issue.code !== 'unsupported'
     )
       return;
-    const result = consume(program.value, outputs);
-    if (result) statuses.set(b.id, result);
+    const path = parseOutputPath(b.scriptSource);
+    if (path) pending.set(b, path);
   });
+  const lookup = (byName: boolean, key: string) => {
+    const button = (byName ? index.name : index.id).get(key);
+    if (
+      !button ||
+      !unique(button) ||
+      !button.native ||
+      button.skipEvaluation ||
+      button.textScope !== 'native'
+    )
+      return;
+    if (byName && button.scriptSource?.trim() && !relays.has(button)) {
+      const status = statuses.get(button.id);
+      if (
+        status?.status !== 'resolved' ||
+        status.effects.rename !== undefined ||
+        (status.effects.inactiveState?.writesValue && !outputs.has(button))
+      )
+        return;
+    }
+    return button;
+  };
+  const local: WindowRead = (field, key) => {
+    if (field !== 'output' && field !== 'named-output') return;
+    const button = lookup(field === 'named-output', key);
+    return button && outputs.get(button);
+  };
+  for (let depth = 0; depth < 8 && pending.size; depth++) {
+    const ready = new Map<
+      CodeWindowScriptInput,
+      NonNullable<ReturnType<typeof evaluatePath>>
+    >();
+    for (const [b, path] of pending) {
+      const result = evaluatePath(path, local, context?.source);
+      if (result) ready.set(b, result);
+    }
+    if (!ready.size) break;
+    for (const [b, { effects, value }] of ready) {
+      pending.delete(b);
+      statuses.set(b.id, { status: 'resolved', effects });
+      if (value !== undefined) {
+        outputs.set(b, value);
+        relays.add(b);
+      }
+      if (context?.source) context.linked.add(b.id);
+    }
+  }
+  if (!context || context.source) return;
+  context.snapshot = {
+    name: context.name,
+    read(field, key) {
+      const b = lookup(field === 'state' || field === 'named-output', key);
+      if (!b) return;
+      if (field === 'state')
+        return !b.scriptSource?.trim() &&
+          b.nativeCode &&
+          typeof b.recording === 'boolean'
+          ? b.recording
+            ? '1'
+            : '0'
+          : undefined;
+      if (field === 'name')
+        return !b.scriptSource?.trim() && literal(b.name) ? b.name : undefined;
+      if (outputs.has(b)) return outputs.get(b);
+      // Only the document binder has validated all transitive inputs,
+      // including origin, ownership and unclassified links.
+      if (nativeLabel(b) && statuses.get(b.id)?.status === 'resolved')
+        return staticOutputs.get(b);
+    },
+  };
 }

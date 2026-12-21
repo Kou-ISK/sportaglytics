@@ -1,3 +1,4 @@
+import { readerTransport } from './linkedLabelTransport';
 import { getRendererUrl } from './rendererUrl';
 import { BrowserWindow, ipcMain } from 'electron';
 import * as path from 'path';
@@ -24,7 +25,11 @@ import {
   type PackageSession,
 } from './packageSessionRegistry';
 
-interface CodingSessionState { codingPanelWindow: BrowserWindow | null }
+interface CodingSessionState {
+  codingPanelWindow: BrowserWindow | null;
+  reader?: { window: BrowserWindow; token: string; batch?: string; transport: ReturnType<typeof readerTransport> };
+  dismissed?: string;
+}
 const states = new Map<string, CodingSessionState>();
 let defaultMainWindow: BrowserWindow | null = null;
 
@@ -51,6 +56,51 @@ const getState = (session: PackageSession): CodingSessionState => {
   return next;
 };
 
+function createPanel(session: PackageSession, title: string): BrowserWindow {
+  const panel = new BrowserWindow({
+    width: 520, height: 760, minWidth: 360, minHeight: 420, title,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
+    },
+  });
+  registerAuxiliaryWindow(session, panel);
+  applyWindowSecurity(panel);
+  void panel.loadURL(CODING_PANEL_HASH_URL);
+  return panel;
+}
+
+function syncReader(session: PackageSession, payload: CodingPanelWindowSyncPayload): void {
+  const state = getState(session);
+  const token = payload.linkedLabels?.token;
+  if (state.reader && state.reader.token !== token) {
+    const previous = state.reader;
+    previous.transport.release();
+    state.reader = undefined;
+    if (!previous.window.isDestroyed()) previous.window.close();
+  }
+  if (!token || token === state.dismissed) return;
+  if (!state.reader) {
+    const window = createPanel(session, '連動ラベル');
+    const transport = readerTransport(command => sendCodingPanelCommand(session, command));
+    state.reader = { window, token, transport };
+    window.on('blur', transport.release);
+    window.on('closed', () => {
+      transport.release();
+      if (state.reader?.window === window) {
+        state.dismissed = token;
+        state.reader = undefined;
+        sendCodingPanelCommand(session, { type: 'close-linked-labels', token });
+      }
+      unregisterAuxiliaryWindow(session, window);
+    });
+  }
+  state.reader.batch = payload.activeCodeBatch;
+  const window = state.reader.window;
+  if (!window.isDestroyed())
+    window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, { ...payload, linkedView: true });
+}
+
 const focusOrCreate = (mainWindow?: BrowserWindow | null): BrowserWindow | null => {
   const session = resolveSession(mainWindow);
   if (!session) return null;
@@ -62,29 +112,14 @@ const focusOrCreate = (mainWindow?: BrowserWindow | null): BrowserWindow | null 
     return state.codingPanelWindow;
   }
 
-  const codingPanelWindow = new BrowserWindow({
-    width: 520,
-    height: 760,
-    minWidth: 360,
-    minHeight: 420,
-    title: 'コードパネル',
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-    },
-  });
+  const codingPanelWindow = createPanel(session, 'コードパネル');
   state.codingPanelWindow = codingPanelWindow;
-  registerAuxiliaryWindow(session, codingPanelWindow);
-  applyWindowSecurity(codingPanelWindow);
-
-  codingPanelWindow.loadURL(CODING_PANEL_HASH_URL);
 
   codingPanelWindow.on('closed', () => {
     if (state.codingPanelWindow === codingPanelWindow) {
       state.codingPanelWindow = null;
+      state.reader?.transport.release();
+      if (state.reader && !state.reader.window.isDestroyed()) state.reader.window.close();
       sendCodingPanelCommand(session, { type: 'end-label-navigation' });
     }
     unregisterAuxiliaryWindow(session, codingPanelWindow);
@@ -134,7 +169,8 @@ export const sendCodingPanelSync = (
 ): void => {
   const session = resolveSession(mainWindow);
   const codingPanelWindow = session ? getState(session).codingPanelWindow : null;
-  if (codingPanelWindow && !codingPanelWindow.isDestroyed()) {
+  if (session && codingPanelWindow && !codingPanelWindow.isDestroyed()) {
+    syncReader(session, payload);
     codingPanelWindow.webContents.send(
       CODING_PANEL_WINDOW_CHANNELS.sync,
       payload,
@@ -200,7 +236,7 @@ export const registerCodingPanelWindowHandlers = (): void => {
     (event, payload: unknown) => {
       const session = resolveSenderSession(event.sender);
       if (!session || !isEventFromWindow(event, session.mainWindow) ||
-          !isCodingPanelWindowSyncPayload(payload)) {
+          !isCodingPanelWindowSyncPayload(payload) || payload.linkedView) {
         return;
       }
       sendCodingPanelSync(payload, session.mainWindow);
@@ -211,11 +247,18 @@ export const registerCodingPanelWindowHandlers = (): void => {
     CODING_PANEL_WINDOW_CHANNELS.command,
     (event, command: unknown) => {
       const session = resolveSenderSession(event.sender);
-      const codingPanelWindow = session ? getState(session).codingPanelWindow : null;
-      if (!session || !isEventFromWindow(event, codingPanelWindow) ||
-          !isCodingPanelWindowCommand(command)) {
+      if (!session || !isCodingPanelWindowCommand(command)) return;
+      const { reader, codingPanelWindow } = getState(session);
+      if (reader && isEventFromWindow(event, reader.window)) {
+        const label = command.type === 'linked-label' && reader.token === command.token &&
+          reader.batch === command.batch;
+        if (!codingPanelWindow) return;
+        if (label || command.type === 'request-sync') sendCodingPanelCommand(session, command);
+        else reader.transport.forward(command);
         return;
       }
+      if (!isEventFromWindow(event, codingPanelWindow) || command.type === 'linked-label' ||
+          command.type === 'close-linked-labels') return;
       sendCodingPanelCommand(session, command);
     },
   );
