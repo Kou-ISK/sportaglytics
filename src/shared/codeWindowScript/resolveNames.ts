@@ -6,6 +6,7 @@ import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
 import type { CountNames } from './instanceSelection';
+import { nativeTally, recordingDurations } from './recordingStats';
 import { parseInstanceCount } from './instanceCount';
 import {
   compileCodeWindowTextProgram,
@@ -61,11 +62,16 @@ export const resolveCodeWindowNames = (
   const highlights = bindActiveCodeColors(buttons);
   const counts = new Map<string, number>();
   const unstableNames = new Set<string>();
+  const durations = recordingDurations(buttons);
   const queries = buttons.map(button => {
     if (!button.allowInstanceCount || button.skipEvaluation || !button.scriptSource) return;
     // New set operations require the same complete metadata as other
     // native text programs. Keep older count forms available as before.
     const trusted = !button.native || button.textScope === 'native';
+    if (button.native && button.nativeCode && button.textScope === 'native') {
+      const tally = nativeTally(button.scriptSource, names);
+      if (tally) return tally;
+    }
     const query = parseInstanceCount(button.scriptSource, names, button.textScope === 'native');
     if ((query?.tally || query?.outputRule) && !trusted) return;
     return query;
@@ -254,6 +260,8 @@ export const resolveCodeWindowNames = (
             : ref === null ? 'ambiguous-id' : ref ? 'unsupported' : 'missing-id',
         } }];
       }
+      const durationMetric = durations.get(button.id);
+      if (durationMetric) return [button.id, { status: 'resolved', effects: { durationMetric } }];
       const instanceCount = queries[i];
       if (instanceCount) return [button.id, { status: 'resolved', effects: { instanceCount } }];
       if (!program) return [button.id, { status: 'original' }];

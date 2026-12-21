@@ -161,6 +161,12 @@ it('accepts only unique nonnegative whole instance counts in owner snapshots', (
   expect(accepts([valid])).toBe(true);
   for (const count of [-1, 1.25, Infinity, '0', null, Number.MAX_SAFE_INTEGER + 1])
     expect(accepts([{ ...valid, count }])).toBe(false);
+  for (const durationOutput of ['0:00:00', '11:59:59', '0%', '1%', '100%', '算出不可', '分母なし'])
+    expect(accepts([{ ...valid, durationOutput }])).toBe(true);
+  for (const durationOutput of ['0:60:01', '1:00:66', '101%', '00%', '10%\n', 5, null, 'x']) {
+    expect(accepts([{ ...valid, durationOutput }])).toBe(false);
+    expect(accepts([{ ...valid, durationOutput, outputColor:'#ff0000' }])).toBe(false);
+  }
   expect(accepts([valid, valid])).toBe(false);
   expect(accepts([null])).toBe(false);
 });

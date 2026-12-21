@@ -93,6 +93,7 @@ export function ReportEvidence({
       {tally?.kind === 'occurrences' && (
         <>
           <Typography component="output">
+            {tally.group && 'グループ「' + tally.group + '」内の'}
             {tally.name ? 'ラベル「' + tally.name + '」' : '全ラベル'} · 延べ
             {result.occurrences}件
           </Typography>

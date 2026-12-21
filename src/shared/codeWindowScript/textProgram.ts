@@ -430,6 +430,8 @@ export interface ScriptButtonName {
 export interface ScriptTextEffects {
   presentation?: import('./buttonPresentation').ButtonPresentation;
   activationRules?: import('./activationLabel').ActivationRules;
+  /** A complete native Code duration display. No recording or naming effects. */
+  durationMetric?: import('./reportMetric').ReportMetric;
   instanceCount?: import('./instanceCount').InstanceCount;
   /** Canvas only, never changes label targeting or the stored appearance. */
   opacity?: number;

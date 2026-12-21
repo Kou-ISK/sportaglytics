@@ -103,7 +103,7 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') return undefined;
-    const { rename, renameGroup, instanceCount, presentation, activationRules, color, opacity } = status.effects;
+    const { rename, renameGroup, instanceCount, durationMetric, presentation, activationRules, color, opacity } = status.effects;
     const show = presentation?.output ?? status.effects.show;
     const label = projected.layout?.buttons.find(b => b.id === selectedButton.id)?.type === 'label';
     const styled = presentation || color !== undefined || opacity !== undefined;
@@ -137,6 +137,11 @@ export const CodingPanelWindowEditPane = ({
             {(presentation?.color || presentation?.titleColor || presentation?.outputColor || color) && '・色指定あり'}
           </Typography>
         )}
+        {durationMetric && (
+          <Typography variant="body2">
+            {durationMetric.format ? 'このコードの確定区間の合計時間' : '2行の確定区間の合計時間に占めるこのコードの割合'}を表示します。
+          </Typography>
+        )}
         {instanceCount && (
           <Typography variant="body2">
             {instanceCount.tally?.kind === 'occurrences'
@@ -145,7 +150,7 @@ export const CodingPanelWindowEditPane = ({
               : instanceCount.kind === 'self' ? 'このコードの行' : '行「' + instanceCount.row + '」'}）。
           </Typography>
         )}
-        {!styled && !activationRules && !instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
+        {!styled && !activationRules && !durationMetric && !instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
           <Typography variant="body2">
             このスクリプトは変数への代入のみです。
           </Typography>

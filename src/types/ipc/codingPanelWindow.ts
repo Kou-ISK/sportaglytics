@@ -30,7 +30,13 @@ export type ActiveCodeGuard = { buttonId: string; guard: string };
 export type PendingLiveNote = { id: string; text: string };
 export const MAX_LIVE_NOTE_LENGTH = 4096;
 
-export type ButtonCount = { buttonId: string; count: number; outputColor?: string };
+export type ButtonCount = {
+  buttonId: string;
+  count: number;
+  outputColor?: string;
+  /** Display only. The evidence count is never a substitute for this output. */
+  durationOutput?: string;
+};
 
 export interface LinkedLabelDocument {
   reference?: WindowValues;
@@ -290,6 +296,9 @@ function isButtonCounts(value: unknown): value is ButtonCount[] {
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.durationOutput !== undefined &&
+          (item.outputColor !== undefined || !isString(item.durationOutput) ||
+           !/^(?:\d{1,13}:[0-5]\d:[0-5]\d|(?:100|[1-9]?\d)%|分母なし|算出不可)$/.test(item.durationOutput))) ||
         seen.has(item.buttonId) || typeof item.count !== 'number' ||
         !Number.isSafeInteger(item.count) || item.count < 0) return false;
     seen.add(item.buttonId);

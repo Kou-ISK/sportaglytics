@@ -1,3 +1,4 @@
+import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
 import { parseCountColor, type CountSources } from '../../../../../shared/codeWindowScript/countColor';
 import {
@@ -27,6 +28,7 @@ export function selfCountingCodes(
   layout: CodeWindowLayout,
   blocked: (button: CodeWindowButton) => boolean,
   direct: ReadonlyMap<string, CodeWindowButton>,
+  complete: (button: CodeWindowButton) => boolean,
 ): ReadonlySet<string> {
   const result = new Set<string>();
   if (!layout.nativeDraft) return result;
@@ -38,8 +40,9 @@ export function selfCountingCodes(
       !button.name.trim() || !button.scriptSource || blocked(button) ||
       direct.get(button.id)?.type !== 'action'
     ) continue;
-    const query = parseInstanceCount(button.scriptSource);
-    if (query?.kind === 'self' && !query.labels && !query.times)
+    const query = parseInstanceCount(button.scriptSource) ??
+      (complete(button) ? nativeTally(button.scriptSource) : undefined);
+    if (query?.kind === 'self' && !query.labels && !query.times && !query.tally)
       result.add(button.id);
   }
   return result;
