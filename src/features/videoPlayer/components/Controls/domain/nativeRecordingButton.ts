@@ -1,5 +1,5 @@
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
-import type { NativeButtonTiming } from '../../../../../types/settings/nativeDraft';
+import type { NativeButtonTiming, NativeDraft } from '../../../../../types/settings/nativeDraft';
 import { resolveArchivedShortcut } from '../../../../../types/settings/archivedRecordingShortcut';
 
 const validSeconds = (value: number | undefined): value is number =>
@@ -12,23 +12,33 @@ type RecordingTiming = Pick<
 
 /** A stored duration can survive disabling a setting. Its presence alone
  * tells us neither to apply it nor to start a default two-press interval. */
-function resolveTiming(timing?: NativeButtonTiming): RecordingTiming | string {
-  if (!timing) return {};
+function resolveTiming(
+  timing?: NativeButtonTiming,
+  draft?: NativeDraft,
+): RecordingTiming | string {
   const {
     customLeadEnabled,
     customLeadSeconds,
     lagEnabled,
     lagSeconds,
     lagReactive,
-  } = timing;
+  } = timing ?? {};
   if (lagEnabled === undefined && lagSeconds !== undefined)
     return '自動終了の有効・無効が不明です。';
   if (customLeadEnabled === undefined && customLeadSeconds !== undefined)
     return '個別の開始前時間の有効・無効が不明です。';
-  if (!lagEnabled && lagReactive)
-    return '再押下での延長に必要な自動終了を確認できません。';
+  // Re-activate only modifies an enabled Lag. A saved switch and duration
+  // can survive unchecking Lag. Never infer either enable bit from them.
+  if (lagReactive && lagEnabled === undefined)
+    return '自動終了の有効・無効が不明です。';
+  if (lagReactive && lagEnabled === false && customLeadEnabled === undefined)
+    return '個別の開始前時間の有効・無効が不明です。';
   if (!customLeadEnabled) {
-    // An automatic code can inherit a window-wide lead. Never assume zero.
+    // A declared but unparsed default is not the same as no declaration.
+    // Manual endpoints without a declared lead use the operator's presses.
+    // Do not manufacture a zero-second lead, or infer a fixed duration.
+    if (draft?.omittedWindowFields.includes('m_defaultLeadTime'))
+      return 'ウィンドウの開始前時間を読み取れません。';
     return lagEnabled ? '自動終了に必要な開始前時間が確定できません。' : {};
   }
   if (!validSeconds(customLeadSeconds))
@@ -49,8 +59,9 @@ function resolveTiming(timing?: NativeButtonTiming): RecordingTiming | string {
 
 export function nativeRecordingTiming(
   timing?: NativeButtonTiming,
+  draft?: NativeDraft,
 ): RecordingTiming | null {
-  const resolved = resolveTiming(timing);
+  const resolved = resolveTiming(timing, draft);
   return typeof resolved === 'string' ? null : resolved;
 }
 
@@ -60,7 +71,9 @@ export function nativeTimingHint(button: CodeWindowButton): string | undefined {
   if (button.type !== 'action' || button.nativeOrigin?.role !== 'code') return;
   const lead =
     button.leadTimeSeconds === undefined
-      ? ''
+      ? button.nativeOrigin.sourceTiming?.customLeadEnabled === false
+        ? '既定の開始前時間は不明（押下位置から記録）、'
+        : ''
       : `開始前 ${button.leadTimeSeconds} 秒、`;
   if (button.recordingMode !== 'single-click') return lead + '再押下で終了';
   const repeat = button.extendOnRepeat ? '再押下で延長' : '再押下で延長なし';
@@ -90,6 +103,7 @@ export function projectNativeRecordingButton(
   button: CodeWindowButton,
   linked: ReadonlySet<number>,
   hasUnreadableShortcut: boolean,
+  draft?: NativeDraft,
 ): CodeWindowButton | string {
   const origin = button.nativeOrigin;
   if (!origin) return '純正ボタンの種別を確認できません。';
@@ -103,7 +117,7 @@ export function projectNativeRecordingButton(
   // Only archive fields determine recording semantics. Never inherit an
   // optional local mode from a serialized working document.
   if (origin.role === 'code') {
-    const timing = resolveTiming(origin.sourceTiming);
+    const timing = resolveTiming(origin.sourceTiming, draft);
     if (typeof timing === 'string')
       return 'このボタンの純正録画時間設定は未対応です。' + timing;
     return {

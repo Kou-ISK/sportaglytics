@@ -26,6 +26,8 @@
 
 コード種別のボタンに原本の録画設定が含まれる場合、Inspector の「基本」で開始前の個別設定・自動終了までの秒数・再押下での延長を確認できます。「0 秒」と「無効」「不明」は別です。表示は読み取り専用です。コードモードでは、リンクのない対応コードボタンの開始前時間を適用します。個別の開始前時間、正のラグ時間、延長の有無が明示されたボタンは、1回押すと自動終了します。延長が有効なら終了前に同じボタンを押すと、その時点からラグ時間を計り直し、開始位置を保ちます。無効なら終了時刻を変えません。値が不足する有効な設定、リンクを含む動作には未対応の理由を表示します。[Hudl の開始前時間](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode?language=en_US)・[ラグ時間](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode?language=en_US)
 
+自動終了が明示的に無効なら、以前の秒数や「再押下で延長」が残っていても、1回目の操作で記録を開始し、2回目で終了します。作業コピーには元の設定を保持します。個別の開始前時間が有効なら、その秒数だけ開始を早めます。個別指定が無効でウィンドウの既定値が保存されていないときは、押下位置を開始点とする手動記録であることをコード画面に表示します。純正アプリの既定秒数は未確認です。既定値の存在だけ判明していて値を読み取れないときは、これを継承するボタンを停止します。個別に0秒を明示したボタンはこの制限を受けません。
+
 **根拠と境界:** Hudl の[Button Types](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)・[Dynamic Button Name Change](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US)は、見出し・アクション・コード・ラベルが別の役割を持ち、リンクとスクリプトが動作に関係することを示しています。[Passing Matrix](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の配布例との照合は一部の保存種別・配置を裏付けますが、実行順やすべての種別の動作を定義するものではありません。番号や外見から未検証の挙動を割り当てていません。
 
 ### コードウィンドウで反応しないボタンを確認する

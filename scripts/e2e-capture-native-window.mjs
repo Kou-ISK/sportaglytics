@@ -1,3 +1,4 @@
+import { verifyDormantLag } from './e2e-dormant-lag.mjs';
 import { clockLinks } from './e2e-link-editing.mjs';
 import { observeCapturePush } from './e2e-capture-push-receipt.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
@@ -86,6 +87,10 @@ export async function verifyCaptureNativeWindow({
         console.log('PASS cold named PUSH: IDs, times and labels');
         assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
         console.log('PASS cold label percentage: unlabelled Capture interval retained');
+        assert.equal(previous.manualRows.length, 2);
+        for (const item of previous.manualRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold manual Lag intervals: IDs, times and labels');
         assert.equal(previous.boundaryRows.length, 5);
         for (const item of previous.boundaryRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -258,7 +263,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       linkRows = await clockLinks({ desktop, root, openFile, readTimeline, until, seekReview, clockButton, capture, timeline });
       // Review on an earlier paused frame while the same feed keeps growing.
@@ -377,6 +382,15 @@ export async function verifyCaptureNativeWindow({
         await tintedClock.click();
         await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
       }
+      const manualLag = await openArchivedFields({ desktop, root, openFile, name: 'dormant-lag' });
+      const manualClock = clockButton(manualLag.page);
+      await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
+      await manualClock.click();
+      await expect(manualClock).toHaveAttribute('aria-pressed', 'true');
+      manualRows = await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await manualClock.click();
+      await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -603,7 +617,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { linkRows, hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { linkRows, hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

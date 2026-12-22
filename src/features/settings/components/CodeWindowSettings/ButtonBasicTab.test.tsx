@@ -71,6 +71,14 @@ describe('imported recording settings', () => {
     expect(onChange.mock.calls).toEqual([['name', 'Edited scrum']]);
   });
 
+  it('distinguishes a saved extension switch from an effective timer', () => {
+    inspect({ ...originalCode, sourceTiming: {
+      customLeadEnabled: false, customLeadSeconds: 0, lagEnabled: false, lagSeconds: 1, lagReactive: true,
+    } });
+    const region = screen.getByRole('region', { name: '取り込んだ録画設定' });
+    expect(within(region).getByText('自動終了が無効のため適用しない')).toBeTruthy();
+  });
+
   it('reports missing flags or seconds without inventing source values', () => {
     inspect({
       ...originalCode,

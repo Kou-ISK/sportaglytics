@@ -568,6 +568,7 @@ Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording
 | --- | --- | --- |
 | m_codeButtons、m_codeButtonType、m_identifier、名前、フレーム | アーカイブ参照、スクリプト ID、表示名を分け、元の配置・文字・外観を保持する。実行するコード／ラベルは Code モード用に投影する | 未知のボタン種別は無効。フォントや重なりの全組合せは未照合 |
 | m_hotkey → m_keyEvent、m_showHotkey | [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode) と表示を分離。クリックと保存キーで同じボタンの最終区間・ラベルを比較。未割当にはキーを生成しない | 配列差・重複・IME・別窓は [記録キーの境界](native-recording-shortcuts.md) を参照。物理キーボード全種は未確認 |
+| [Lag と再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode)・[個別 Lead](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[旧版の既定値](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=45) | Lag が明示 false なら延長・期限を設けず手動終了。合成 dormant-lag 原本を開き、1秒を越えた後のラベル、クリックと割当キー、個別0.5秒、作業文書、追いかけ・Capture・再起動を照合。unread-lead は既定値の未解読と明示0秒を区別 | 個別 Lead が無効で既定値の記載もないときは押下位置を使用する旨を表示。純正での既定秒数や保存上の省略規則は不明。記載のある未解読の m_defaultLeadTime の継承、自動終了での Lead 不明、延長指定だけがあり Lag の有効・無効が欠ける場合は停止。作業コピーの値は書き換えない |
 | m_hasCustomLeadTime、m_customLeadTime、m_hasLagTime、m_lagTime、m_lagTimeIsReactive | 明示された個別リードと正のラグを既存の自動終了処理に渡す。[再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) 有効時は終了前に再度押すと同じ区間を延長する。[旧マニュアル](https://static.hudl.com/craft/SportsCodeManual-2.pdf) は補助資料。4秒開始、リード1.25、ラグ1.5、5秒再押下で開始2.75、終了は無効5.5／有効6.5を合成回帰にする | 再押下位置からの再計時は本実装の検証値。現行 Hudl の端数丸め・同時刻境界は実測なし。継承値不明の自動終了・矛盾は無効 |
 | m_scriptData、script_code、m_primaryName、m_secondaryName | [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) と [RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) を含む対応文字列プログラムの全体が解決した後に記録名とグループを検証。空の初期値を明示的に補う合成入力を追加 | 未知命令、未解決・重複 ID、最終値が空の動作を実行しない。条件・任意のスクリプト実行は対象外 |
 | m_codeButtonLinks、m_fromButton、m_toButton、m_type、m_applyLabelBeforeDeactivations | [公式比較](https://www.hudl.com/products/sportscode/tiers) の排他を基準に、ローカルの A→B→A は切替時の区間、ラベルとコードの排他は指定コードだけへの付与を検査。最初の排他リンクを新規作成したラベルには対象限定を設定 | 純正の数値型は未同定。方向・順序フラグを保存し、関連ボタンを無効化。旧 .stcw のリンクは自動移行しない。ローカルの開始リンクでの区間複製は純正の独立起動と別。連鎖・停止順は未達 |
@@ -928,6 +929,8 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 追加の [STATE と不透明度](sportscode-timer-controls.md#state-と-button-opacity-の表示対照) の受入条件は、同じ `--state-text` で Pass の表示が記録前 40%、interval 記録中 100%、終了後 40% になること。画面の計算済みスタイルと表示名を確認し、録画済み・追いかけ・再開ではクリック、収録時計ではファイルの G 割当で、既存4件に加えて Play / Pass が1件だけ保存されることを検査する。原本・別名保存の定義と場面時刻の照合も継続する。この追加条件の実アプリ検証は別途実施する。
 
 ### 編集コピーのオフライン監査
+
+`manualTiming` は Code モードのキー候補の内訳。手動終了で延長設定が残る候補を `dormantReactive`、個別 Lead が無効で既定値が不明な候補を `unspecifiedLead` として数える。両方に該当する候補があるため合計しない。これらは静的判定で、実機入力と開始時刻の純正一致を示さない。
 
 承認済みの作業コピーがある Mac 上で、同じ版のソースと導入済みの esbuild を使用する。リポジトリ直下から実行する。追加の依存・アプリ起動・外部通信は不要。下の `STCW_COPY` は作業コピーを指すローカルのシェル変数で、監査プロセスにはパスを渡さない。
 

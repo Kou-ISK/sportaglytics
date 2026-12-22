@@ -1,3 +1,4 @@
+import { verifyDormantLag } from './e2e-dormant-lag.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
 import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
@@ -493,6 +494,12 @@ export async function verifyReactiveInterval({
       if (!reopenCopy) await tinted.saveCopy(until);
       await tinted.unchanged();
     }
+    const manualLag = await openArchivedFields({
+      desktop, root, openFile, name: 'dormant-lag', reopenCopy, copyName: 'Manual controls.stcw',
+    });
+    await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await manualLag.saveCopy(until);
+    await manualLag.unchanged();
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

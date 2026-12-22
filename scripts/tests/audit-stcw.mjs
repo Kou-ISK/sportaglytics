@@ -164,3 +164,24 @@ test('reads two inert titles without guessing a role and isolates four blocked s
     colorRead: 0, other: 0, linkedStateReads: 4, linkedStateSources: 2,
   });
 });
+
+test('counts dormant Lag separately from missing timing and unparsed window defaults', () => {
+  const items = ['u', 'i', 'o', 'g', 'k'].map((key, i) => {
+    const button = native(i + 1, key, [32, 34, 31, 5, 40][i]);
+    button.nativeOrigin.sourceTiming = {
+      customLeadEnabled: false, customLeadSeconds: 0, lagEnabled: false, lagSeconds: 1, lagReactive: true,
+    };
+    return button;
+  });
+  const data = payload(items);
+  const report = audit(data);
+  assert.equal(report.code.archivedCandidate, 5);
+  assert.deepEqual(report.manualTiming, { dormantReactive: 5, unspecifiedLead: 5 });
+  delete items[0].nativeOrigin.sourceTiming.lagEnabled;
+  items[1].nativeOrigin.sourceTiming.customLeadEnabled = true;
+  data.layout.nativeDraft.omittedWindowFields.push('m_defaultLeadTime');
+  const blocked = audit(data);
+  assert.equal(blocked.code.timing, 4);
+  assert.equal(blocked.code.archivedCandidate, 1);
+  assert.deepEqual(blocked.manualTiming, { dormantReactive: 1, unspecifiedLead: 0 });
+});

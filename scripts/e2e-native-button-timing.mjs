@@ -63,6 +63,52 @@ async function verifyUncertainTimes({ desktop, root, bytes, openFile, until, rea
   console.log('PASS incomplete archive timing: inactive click and key, working copy, original intact');
 }
 
+async function verifyWindowLead({ desktop, root, openFile, until, readTimeline, timeline, main }) {
+  const source = join(root, 'Window lead.CWcode2SC');
+  const bytes = Buffer.from(await fs.readFile(new URL(
+    '../electron/src/sportscodeWindow/unread-lead.synthetic.b64', import.meta.url,
+  ), 'utf8'), 'base64');
+  await fs.writeFile(source, bytes);
+  const copy = await workingDocument(desktop, source);
+  const page = await openFile(source, copy);
+  const before = (await readTimeline()).instances;
+  const { layout } = JSON.parse(await fs.readFile(copy, 'utf8'));
+  const button = key => {
+    const code = layout.buttons.find(b => b.nativeOrigin.shortcut.keys === key);
+    return page.locator('[data-code-window-button="' + code.id + '"]');
+  };
+  await button('u').waitFor();
+  assert.match(await button('u').getAttribute('title'), /ウィンドウの開始前時間を読み取れません/);
+  await focusShortcutWindow(desktop, page, until);
+  for (const press of [() => button('u').click(), () => page.keyboard.press('u')]) {
+    await press();
+    assert.deepEqual(await activeNames(page), []);
+    assert.deepEqual((await readTimeline()).instances, before);
+  }
+  const seek = async time => {
+    await timeline.evaluate(t =>
+      window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time: t }), time);
+    await until(() => main.locator('#video_0_html5_api').evaluate((v, t) =>
+      v.paused && !v.seeking && Math.abs(v.currentTime - t) < .03, time), 'manual lead seek');
+  };
+  await seek(1);
+  await button('k').click();
+  await until(async () => (await button('k').getAttribute('data-code-window-recording')) === 'true',
+    'explicit zero lead active in the recording window');
+  assert.equal((await activeNames(page)).length, 1);
+  await seek(3);
+  await focusShortcutWindow(desktop, page, until);
+  await page.keyboard.press('k');
+  await until(async () => (await readTimeline()).instances.length === before.length + 1, 'explicit zero lead');
+  const rows = (await readTimeline()).instances;
+  const clip = rows.find(row => !before.some(old => old.id === row.id));
+  assert.equal(clip.actionName, 'Instant');
+  assert.ok(Math.abs(clip.startTime - 1) < .04 && Math.abs(clip.endTime - 3) < .04);
+  assert.deepEqual(rows.filter(row => row.id !== clip.id), before);
+  assert.deepEqual(await fs.readFile(source), bytes);
+  console.log('PASS unparsed window lead blocks inheritance, explicit zero records 1..3');
+}
+
 export async function verifyNativeButtonTiming({
   desktop,
   root,
@@ -79,10 +125,11 @@ export async function verifyNativeButtonTiming({
   );
   const bytes = Buffer.from(await fs.readFile(fixture, 'utf8'), 'base64');
   await fs.writeFile(source, bytes);
-  const before = (await readTimeline()).instances;
   if (process.argv.includes('--state-text')) {
+    await verifyWindowLead({ desktop, root, openFile, until, readTimeline, timeline, main });
     await verifyUncertainTimes({ desktop, root, bytes, openFile, until, readTimeline });
   }
+  const before = (await readTimeline()).instances;
   const page = await openFile(source, join(root, 'Timed button.stcw'));
   assert.deepEqual((await readTimeline()).instances, before);
   const video = main.locator('#video_0_html5_api');

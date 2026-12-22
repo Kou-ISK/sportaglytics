@@ -114,6 +114,7 @@ export const resolveScriptedLayout = (
         button,
         linked,
         hasUnreadableShortcut,
+        source.nativeDraft,
       );
       if (typeof projected === 'string') nativeIssues.set(button.id, projected);
       else direct.set(button.id, projected);

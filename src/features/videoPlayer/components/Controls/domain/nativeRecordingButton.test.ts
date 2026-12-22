@@ -42,8 +42,17 @@ describe('native code button timing', () => {
       extendOnRepeat: true,
     });
   });
+  it('keeps a dormant repeat flag but never creates a deadline or extends a manual interval', () => {
+    const timing = { ...fixed, lagReactive: true, lagEnabled: false };
+    expect(nativeRecordingTiming(timing)).toEqual({ leadTimeSeconds: 1.25 });
+    expect(nativeRecordingTiming({ ...timing, customLeadEnabled: false })).toStrictEqual({});
+    expect(nativeRecordingTiming({ ...timing, customLeadSeconds: 0 })).toStrictEqual({ leadTimeSeconds: 0 });
+    expect(nativeRecordingTiming({ ...timing, lagEnabled: undefined })).toBeNull();
+    expect(nativeRecordingTiming({ ...timing, customLeadEnabled: undefined })).toBeNull();
+    expect(nativeRecordingTiming({ lagReactive: true, lagEnabled: false })).toBeNull();
+    expect(nativeRecordingTiming({ lagReactive: true })).toBeNull();
+  });
   it.each([
-    { lagReactive: true, lagEnabled: false },
     { lagReactive: true, customLeadEnabled: false },
     { lagReactive: true, lagSeconds: 0 },
     { lagReactive: undefined },

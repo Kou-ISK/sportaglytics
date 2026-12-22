@@ -52,6 +52,7 @@ function audit(input: unknown) {
   };
   const summary = {
     conditionalCodes,
+    manualTiming: { dormantReactive: 0, unspecifiedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
     buttons: buttons.length, unassigned: 0, unreadable: 0, indeterminate: 0,
     assignments: 0, native: 0, copied: 0, manual: 0,
@@ -105,7 +106,7 @@ function audit(input: unknown) {
       if (!button.hotkey && !chord) return 'unsupportedKey';
       if (origin?.role === 'unsupported') return 'unknownType';
       if (origin && blockedRefs.has(origin.ref)) return 'nativeLink';
-      if (origin?.role === 'code' && !nativeRecordingTiming(origin.sourceTiming)) return 'timing';
+      if (origin?.role === 'code' && !nativeRecordingTiming(origin.sourceTiming, layout.nativeDraft)) return 'timing';
       if (projection.waiting.has(id)) return waiting.has(id) ? 'waiting' : 'waitingConflict';
       if (projection.unavailable.has(id))
         return projection.statuses.get(id)?.status === 'blocked' ? 'script' : 'unavailable';
@@ -149,6 +150,11 @@ function audit(input: unknown) {
     }
     // The listener first arbitrates all buttons, then checks Label mode.
     const candidate = reason === 'manualCandidate' || reason === 'archivedCandidate';
+    if (candidate && origin?.role === 'code' && raw?.type === 'native' &&
+        origin.sourceTiming?.lagEnabled === false) {
+      if (origin.sourceTiming.lagReactive) summary.manualTiming.dormantReactive++;
+      if (origin.sourceTiming.customLeadEnabled === false) summary.manualTiming.unspecifiedLead++;
+    }
     summary.label[candidate && button.type !== 'label' ? 'otherMode' : reason]++;
   }
   conditionalCodes.linkedStateSources = linkedTargets.size;

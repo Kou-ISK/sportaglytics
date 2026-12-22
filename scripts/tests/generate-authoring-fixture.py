@@ -1317,6 +1317,35 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
         }
+    if variant in ("dormant-lag", "unread-lead"):
+        # Synthetic only. Include inherited, custom and explicit-zero lead,
+        # a missing Lag switch and an active Lag with no resolved lead.
+        items = []
+        for i, (title, key, position) in enumerate([
+            ("Passage", "u", 32), ("Advance", "i", 34), ("Instant", "k", 40),
+            ("Unknown", "o", 31), ("Timed", "g", 5),
+            ("Inside", "v", 9), ("Outside", "b", 11),
+        ]):
+            item = {
+                "m_primaryName": add(title), "m_codeButtonType": int(i >= 5),
+                "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),
+                "m_hasCustomLeadTime": i in (1, 2), "m_customLeadTime": .5 if i == 1 else 0.,
+                "m_hasLagTime": i == 4, "m_lagTime": 1., "m_lagTimeIsReactive": True,
+                "m_hotkey": add({"m_keyEvent": add({
+                    "NSKeys": add(key), "NSUnmodKeys": add(key),
+                    "NSKeyCode": position, "NSModifierFlags": 0,
+                })}),
+                "m_scriptData": add({"script_code": add("")}),
+            }
+            if i == 3:
+                del item["m_hasLagTime"]
+            if i >= 5:
+                item["m_secondaryName"] = add("Zone")
+            items.append(add(item))
+        inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
+                         "m_codeButtonLinks": add({"NS.objects": []})}
+        if variant == "unread-lead":
+            inner["$top"]["m_defaultLeadTime"] = add("unclassified")
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -1339,6 +1368,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 (FOLDER / "duplicate-recording.synthetic.b64").write_text(fixture("label-recording", expanded_keys=True, duplicate=True) + "\n")
 
 (FOLDER / "unassigned-recording.synthetic.b64").write_text(fixture("label-recording", unassigned=True) + "\n")
+
+for variant in ("dormant-lag", "unread-lead"):
+    (FOLDER / (variant + ".synthetic.b64")).write_text(fixture(variant) + "\n")
 
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")
 (FOLDER / "reactive-recording.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True) + "\n")
