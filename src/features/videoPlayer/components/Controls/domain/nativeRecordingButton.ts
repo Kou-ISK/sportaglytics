@@ -5,50 +5,63 @@ import { resolveArchivedShortcut } from '../../../../../types/settings/archivedR
 const validSeconds = (value: number | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-/** Project known archive timing onto the existing media-clock recording session. */
-export function nativeRecordingTiming(
-  timing?: NativeButtonTiming,
-): Pick<
+type RecordingTiming = Pick<
   CodeWindowButton,
   'leadTimeSeconds' | 'lagTimeSeconds' | 'recordingMode' | 'extendOnRepeat'
-> | null {
+>;
+
+/** A stored duration can survive disabling a setting. Its presence alone
+ * tells us neither to apply it nor to start a default two-press interval. */
+function resolveTiming(timing?: NativeButtonTiming): RecordingTiming | string {
   if (!timing) return {};
-  if (
-    !timing.lagEnabled &&
-    !timing.lagReactive &&
-    (!timing.customLeadEnabled || timing.customLeadSeconds === 0)
-  )
-    return {};
-  // A disabled custom lead can inherit a window-wide value. Apply timed
-  // recordings only when the actual lead duration is explicit.
-  if (
-    !timing.customLeadEnabled ||
-    !validSeconds(timing.customLeadSeconds) ||
-    timing.lagEnabled === undefined ||
-    (!timing.lagEnabled && timing.lagReactive)
-  )
-    return null;
-  const leadTimeSeconds = timing.customLeadSeconds;
-  if (!timing.lagEnabled) return { leadTimeSeconds };
-  if (
-    typeof timing.lagReactive !== 'boolean' ||
-    !validSeconds(timing.lagSeconds) ||
-    timing.lagSeconds === 0
-  )
-    return null;
+  const {
+    customLeadEnabled,
+    customLeadSeconds,
+    lagEnabled,
+    lagSeconds,
+    lagReactive,
+  } = timing;
+  if (lagEnabled === undefined && lagSeconds !== undefined)
+    return '自動終了の有効・無効が不明です。';
+  if (customLeadEnabled === undefined && customLeadSeconds !== undefined)
+    return '個別の開始前時間の有効・無効が不明です。';
+  if (!lagEnabled && lagReactive)
+    return '再押下での延長に必要な自動終了を確認できません。';
+  if (!customLeadEnabled) {
+    // An automatic code can inherit a window-wide lead. Never assume zero.
+    return lagEnabled ? '自動終了に必要な開始前時間が確定できません。' : {};
+  }
+  if (!validSeconds(customLeadSeconds))
+    return '有効な開始前秒数を読み取れません。';
+  if (lagEnabled === undefined) return '自動終了の有効・無効が不明です。';
+  if (!lagEnabled) return { leadTimeSeconds: customLeadSeconds };
+  if (!validSeconds(lagSeconds) || lagSeconds === 0)
+    return '自動終了には正の秒数が必要です。';
+  if (typeof lagReactive !== 'boolean')
+    return '再押下で延長するかどうかが不明です。';
   return {
-    leadTimeSeconds,
-    lagTimeSeconds: timing.lagSeconds,
+    leadTimeSeconds: customLeadSeconds,
+    lagTimeSeconds: lagSeconds,
     recordingMode: 'single-click',
-    extendOnRepeat: timing.lagReactive,
+    extendOnRepeat: lagReactive,
   };
+}
+
+export function nativeRecordingTiming(
+  timing?: NativeButtonTiming,
+): RecordingTiming | null {
+  const resolved = resolveTiming(timing);
+  return typeof resolved === 'string' ? null : resolved;
 }
 
 // Describe the validated runtime projection, never stale local fields on
 // the archived button. A missing lead is not an assertion of zero seconds.
 export function nativeTimingHint(button: CodeWindowButton): string | undefined {
   if (button.type !== 'action' || button.nativeOrigin?.role !== 'code') return;
-  const lead = button.leadTimeSeconds === undefined ? '' : `開始前 ${button.leadTimeSeconds} 秒、`;
+  const lead =
+    button.leadTimeSeconds === undefined
+      ? ''
+      : `開始前 ${button.leadTimeSeconds} 秒、`;
   if (button.recordingMode !== 'single-click') return lead + '再押下で終了';
   const repeat = button.extendOnRepeat ? '再押下で延長' : '再押下で延長なし';
   return `${lead}開始から ${button.lagTimeSeconds} 秒で自動終了（${repeat}）`;
@@ -88,8 +101,9 @@ export function projectNativeRecordingButton(
   // Only archive fields determine recording semantics. Never inherit an
   // optional local mode from a serialized working document.
   if (origin.role === 'code') {
-    const timing = nativeRecordingTiming(origin.sourceTiming);
-    if (!timing) return 'このボタンの純正録画時間設定は未対応です。';
+    const timing = resolveTiming(origin.sourceTiming);
+    if (typeof timing === 'string')
+      return 'このボタンの純正録画時間設定は未対応です。' + timing;
     return {
       ...button,
       type: 'action',
