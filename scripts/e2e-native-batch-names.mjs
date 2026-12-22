@@ -7,8 +7,8 @@ const control = (page, id) =>
   page.locator('[data-code-window-button="' + id + '"]');
 async function checkNames(page, { codeId, labelId }) {
   for (const [id, title] of [
-    [codeId, 'South Lineout'],
-    [labelId, 'South Throw'],
+    [codeId, 'South Set'],
+    [labelId, 'South Feed'],
   ]) {
     await control(page, id)
       .getByText(title, { exact: true })
@@ -133,6 +133,31 @@ export async function verifyNativeBatchNames({
   await change('コード名', 'Drill', 'Test');
   await change('ラベル値', 'Inside', 'Outside');
   await change('ラベルグループ', 'Trial', 'Direction', true);
+  const programChange = async (scope, text, after, preview) => {
+    const dialog = await search(scope, text);
+    await dialog.getByLabel('置換後の文字').fill(after);
+    await dialog.getByRole('button', { name: 'すべて確認' }).click();
+    const region = dialog.getByRole('region', { name: '置換の確認' });
+    await region.getByText(preview).waitFor({ timeout: 5000 });
+    const apply = dialog.getByRole('button', { name: '置換を適用' });
+    assert.ok(await apply.isDisabled());
+    await region.getByRole('checkbox', { name: /この作業文書だけ/ }).check();
+    await apply.click();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  const changeId = () =>
+    programChange('ボタンID', 'visitor', 'side2', /#"side2"/);
+  await changeId();
+  await edit.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await changeId();
+  await programChange('スクリプト', 'Lineout', 'Set', /コード「South Set」/);
+  await programChange(
+    'スクリプト',
+    'Throw',
+    'Feed',
+    /ラベル「Outcome \/ South Feed」/,
+  );
   assert.deepEqual(await readTimeline(), before);
   assert.deepEqual(JSON.parse(await fs.readFile(working, 'utf8')), original);
   await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -140,13 +165,20 @@ export async function verifyNativeBatchNames({
   await until(
     async () =>
       (await read()).layout.buttons.some(
-        (b) => b.scriptIdentifier === 'visitor' && b.name === 'South',
+        (b) => b.scriptIdentifier === 'side2' && b.name === 'South',
       ),
     'saved renamed native draft',
   );
   const saved = await read();
   const expected = original.layout.buttons.map((b) => {
-    if (b.scriptIdentifier === 'visitor') return { ...b, name: 'South' };
+    if (b.scriptIdentifier === 'visitor')
+      return { ...b, name: 'South', scriptIdentifier: 'side2' };
+    if (b.scriptIdentifier === 'sideText')
+      return { ...b, scriptSource: '$side = #"side2"\nSHOW $side' };
+    if (b.id === ids.codeId)
+      return { ...b, scriptSource: b.scriptSource.replace('Lineout', 'Set') };
+    if (b.id === ids.labelId)
+      return { ...b, scriptSource: b.scriptSource.replace('Throw', 'Feed') };
     if (b.id === key('u')) return { ...b, name: 'Test' };
     if (b.id === key('U'))
       return {
@@ -181,8 +213,8 @@ export async function verifyNativeBatchNames({
     page,
     control(page, ids.codeId),
     control(page, ids.labelId),
-    'South Lineout',
-    ['Outcome', 'South Throw'],
+    'South Set',
+    ['Outcome', 'South Feed'],
   );
   const fixedPointer = await record(
     page,
@@ -193,9 +225,9 @@ export async function verifyNativeBatchNames({
   );
   const reopened = await openFile(source, working);
   await checkNames(reopened, ids);
-  const shortcut = await record(reopened, 'c', 'Shift+C', 'South Lineout', [
+  const shortcut = await record(reopened, 'c', 'Shift+C', 'South Set', [
     'Outcome',
-    'South Throw',
+    'South Feed',
   ]);
   const fixedKey = await record(reopened, 'u', 'Shift+U', 'Test', [
     'Direction',
@@ -203,7 +235,7 @@ export async function verifyNativeBatchNames({
   ]);
   assert.notEqual(fixedKey.id, fixedPointer.id);
   console.log(
-    'PASS native search: edge inspector, Undo, working title/value/group, click and assigned keys',
+    'PASS native search: edge inspector, ID references, literal text, Undo, working title/value/group, click and assigned keys',
   );
   assert.notEqual(shortcut.id, pointer.id);
   assert.deepEqual(await fs.readFile(source), bytes);

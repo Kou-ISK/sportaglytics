@@ -1,3 +1,4 @@
+import { previewScriptReplace } from './previewScriptReplace';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -141,6 +142,8 @@ export function replaceButtons(
   one?: string,
 ): ReturnType<typeof previewNameChanges> {
   const fail = (error: string) => ({ ok: false as const, error });
+  if (field === 'identifier' || field === 'script')
+    return previewScriptReplace(layout, field, needle, replacement, one);
   if (field !== 'code' && field !== 'label' && field !== 'group')
     return fail('保存名の種類を選んでください。');
   if (!needle.trim() || needle === replacement)

@@ -115,12 +115,16 @@ function SearchDialog({
   );
   const current =
     preview?.source === layout && !recording ? preview.plan : null;
-  const generated = current?.ok
-    ? current.next.buttons.filter(
-        (b, i) => b.scriptSource !== layout.buttons[i].scriptSource,
-      )
-    : [];
-  const canReplace = field === 'code' || field === 'label' || field === 'group';
+  const programEdit =
+    !!layout.nativeDraft && (field === 'identifier' || field === 'script');
+  const generated =
+    current?.ok && !programEdit
+      ? current.next.buttons.filter(
+          (b, i) => b.scriptSource !== layout.buttons[i].scriptSource,
+        )
+      : [];
+  const canReplace =
+    programEdit || field === 'code' || field === 'label' || field === 'group';
   const disabled = recording || !query.trim() || query === replacement;
   function reset() {
     setPreview(null);
@@ -184,7 +188,12 @@ function SearchDialog({
             />
           </Stack>
           <Typography variant="caption">
-            保存値を大文字・小文字を区別して検索します。コード名、ラベル値、グループの固定文字だけ置換できます。
+            保存値を大文字・小文字を区別して検索します。
+            {programEdit
+              ? field === 'identifier'
+                ? '同じ文書内の対応する名前・出力参照も更新します。別の文書や窓からの参照は更新されません。'
+                : 'RENAME、RENAME GROUP、SHOW の固定文字を置換できます。命令や参照先は置換できません。'
+              : 'コード名、ラベル値、グループの固定文字を置換できます。'}
           </Typography>
           {canReplace && (
             <Stack direction="row" spacing={1}>
@@ -212,10 +221,15 @@ function SearchDialog({
           {current?.ok ? (
             <Box component="section" aria-label="置換の確認">
               <Typography variant="subtitle2">
-                保存名の変更（{current.changes.length} 件）
+                {programEdit ? '変更するボタン' : '保存名の変更'}（
+                {current.changes.length} 件）
               </Typography>
               {current.changes.map((c) => (
-                <Typography key={c.id} variant="body2">
+                <Typography
+                  key={c.id}
+                  variant="body2"
+                  sx={{ whiteSpace: 'pre-wrap' }}
+                >
                   {c.identifier}・{c.before} → {c.after}
                 </Typography>
               ))}
@@ -227,6 +241,17 @@ function SearchDialog({
                   {r.before} → {r.after}
                 </Typography>
               ))}
+              {programEdit && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={approved}
+                      onChange={(e) => setApproved(e.target.checked)}
+                    />
+                  }
+                  label="変更内容を確認し、この作業文書だけに反映する"
+                />
+              )}
               {!!generated.length && (
                 <>
                   {generated.map((b) => (
@@ -299,7 +324,12 @@ function SearchDialog({
                       {canReplace && (
                         <Button
                           size="small"
-                          disabled={!editable || disabled}
+                          disabled={
+                            disabled ||
+                            (programEdit
+                              ? !unique || button.type !== 'native'
+                              : !editable)
+                          }
                           onClick={() => plan(button.id)}
                         >
                           この置換を確認
@@ -324,7 +354,7 @@ function SearchDialog({
         {current?.ok && (
           <Button
             variant="contained"
-            disabled={!!generated.length && !approved}
+            disabled={(programEdit || !!generated.length) && !approved}
             onClick={() => {
               if (onApply(current.next)) close();
             }}
