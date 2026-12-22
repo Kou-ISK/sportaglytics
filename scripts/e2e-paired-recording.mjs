@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openArchivedFields } from './e2e-native-recording-fields.mjs';
+import { review } from './e2e-observe-report.mjs';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
@@ -44,7 +45,7 @@ export async function pairedRecording({
   );
   const originals = ['North', 'South', 'West'].map((name) =>
     JSON.stringify({
-      version: name === 'West' ? 6 : 3,
+      version: name === 'South' ? 3 : 8,
       layout: {
         id: 'shared',
         name,
@@ -90,13 +91,33 @@ export async function pairedRecording({
                   type: 'toggle',
                   hotkey: 't',
                   scriptIdentifier: 'Side',
+                  scriptSource:
+                    '$s = ($this_button)\nIF (BUTTON $s STATE = 1, BUTTON COLOR #"ink")',
                 },
               ]
             : []),
+          ...(name === 'South'
+            ? []
+            : [
+                {
+                  id: 'swatch',
+                  name: 'Direction key',
+                  type: 'inactive',
+                  scriptIdentifier: 'ink',
+                  color: '#228866',
+                },
+                {
+                  id: 'movie',
+                  name: 'Recorded plays',
+                  type: 'movie',
+                  scriptSource:
+                    '$p = INSTANCES WHERE ROW = "Shared play"\nSHOW COUNT $p\nSHOW $p',
+                },
+              ]),
         ].map((b, i) => ({
           ...b,
-          x: 20,
-          y: 10 + i * 60,
+          x: b.type === 'inactive' || b.type === 'movie' ? 200 : 20,
+          y: 10 + (i % 4) * 60,
           width: 160,
           height: 42,
         })),
@@ -213,7 +234,7 @@ export async function pairedRecording({
   );
   assert.deepEqual(
     stored.buttons.map((b) => b.hotkey),
-    ['k', 'u', 'g', 't'],
+    ['k', 'u', 'g', 't', undefined, undefined],
   );
   assert.equal(stored.buttons[1].name, 'Review k g');
   const source = JSON.parse(originals[2]).layout;
@@ -229,7 +250,18 @@ export async function pairedRecording({
   await west.keyboard.press('k');
   await active(west, 'same');
   await expect(button(west, 'stamp')).toContainText('Idle');
+  await expect(button(west, 'swatch')).toHaveCSS('pointer-events', 'none');
+  await button(west, 'movie').click();
+  await expect(
+    (await desktop.firstWindow()).getByRole('button', {
+      name: 'レビューを終了',
+    }),
+  ).toHaveCount(0);
   await button(west, 'side').click();
+  await expect(button(west, 'side')).toHaveCSS(
+    'background-color',
+    'rgb(34, 136, 102)',
+  );
   await expect(button(west, 'stamp')).toContainText('West');
   await west.keyboard.press('g');
   await expect(mode(west, '編集')).toBeDisabled();
@@ -494,12 +526,38 @@ export async function verifyWriterCopy({
   await expect(
     region.getByRole('button', { name: /1 \/ 3場面/ }),
   ).toBeVisible();
+  for (const report of [first, second]) {
+    const movie = report.getByRole('region', { name: 'Recorded plays' });
+    await expect(movie).toContainText('3件');
+    await review(
+      await desktop.firstWindow(),
+      movie.getByRole('button', { name: '場面を再生' }),
+      3,
+      [1, 6],
+    );
+  }
   await click(first, 'コード');
   await click(second, 'コード');
+  for (const page of [first, second]) {
+    await focusShortcutWindow(desktop, page, until);
+    await review(
+      await desktop.firstWindow(),
+      page.locator('[data-code-window-button="movie"]'),
+      3,
+      [1, 6],
+    );
+  }
+  console.log(
+    'PASS Make Movie on shared and additional Code/Report after cold reopen',
+  );
   const label = second.locator('[data-code-window-button="stamp"]');
   await expect(label).toContainText('Idle');
   await focusShortcutWindow(desktop, second, until);
   await second.keyboard.press('t');
+  await expect(second.locator('[data-code-window-button="side"]')).toHaveCSS(
+    'background-color',
+    'rgb(34, 136, 102)',
+  );
   await expect(label).toContainText('West');
   await expect(
     second.locator('[data-code-window-button="next"]'),

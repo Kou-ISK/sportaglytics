@@ -11,6 +11,7 @@ export interface EnhancedCodePanelProps {
   codingDuration?: number;
   documentEditable?: boolean;
   timeline?: readonly import('../../../../types/timeline/core').TimelineData[];
+  onMovie?: (items: import('../../../../types/timeline/core').TimelineData[]) => boolean;
   documentRevision?: number;
   prepareCapturePair?:(packagePath:string)=>boolean;
   recordingTargets?: import('../../app/hooks/useRecordingTargets').RecordingTargets;

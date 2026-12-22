@@ -11,6 +11,7 @@ export const useButtonPropertiesEditorController = ({
   availableLabelGroups,
   scriptPreview,
   shortcutIssue,
+  linked,
   canvasWidth = 800,
   canvasHeight = 600,
 }: ButtonPropertiesEditorProps): ButtonPropertiesEditorViewProps => {
@@ -117,6 +118,7 @@ export const useButtonPropertiesEditorController = ({
     availableLabelGroups,
     scriptPreview,
     shortcutIssue,
+    linked,
     canvasWidth,
     canvasHeight,
     localColor,

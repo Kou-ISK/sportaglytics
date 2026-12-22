@@ -10,7 +10,7 @@
 
 | 入口・根拠 | 実装と検証の単位 | 終了に必要な残件 |
 | --- | --- | --- |
-| [ボタン5種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) | Code の区間、Label の付与を実装。Inactive は未判定の静的表示で代替する場合あり。Action の Toggle は明示 STCW、Make Movie は既知の選択式で Report の再生操作。Chart は限定した系列の表示 | Inactive と参照元の識別、Action の両用途と Chart の保存型対応。棒、積み上げ棒、縦棒、積み上げ縦棒、円、ヒートマップの外観と操作は全種未照合 |
+| [ボタン5種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) | Code の区間、Label の付与を実装。明示 STCW では Inactive の見出し・背景、Action Toggle の色と状態、Make Movie のクリック再生、Chart の系列・軸・ヒートマップと根拠再生に対応。純正の不明型は静的表示または既知の式の Report 確認に限定 | Inactive と参照元の識別、Action の両用途と Chart の保存型対応。棒、積み上げ棒、縦棒、積み上げ縦棒、円、ヒートマップの外観と操作は全種未照合 |
 | [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | [編集で作る明示的な開始・停止・排他](sportscode-code-window-operations.md#20項目のうち今回扱う操作と残る判定)と、分類済み合成辺の方向、複数コードの切替、ラベル限定を区別。旧公開図の17辺と現在の数値分類は別 | 5割当と依存4参照。編集用 JSON と原本の端点が一致しても、内部文書版と保存クラスだけでは保存時の製品版と数値の意味を識別できない。同じ構造の原本における設定・向き・発火結果の対応が必要。押下と停止前付与の順番も確認する |
 | [モード](https://support.hudl.com/s/article/code-window-modes-sportscode)・[録画設定](sportscode-timer-controls.md) | Edit、Code、Label、Report と Capture の各入口。手動、リード、固定長、再押下、遅延、取消、確定、追いかけと収録時計は個別の区間で検証 | 純正の既定時間継承、0秒、開始順と停止順が逆の最終ラベル先、時計とキャンセル境界。本人の旧警告は同一 ID で照合する |
 | [キー設定](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・[キー操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。窓別のクリック・キー、コード停止、重複、リピート、テキスト入力、模擬 IME、Space と矢印を検査 | 物理 JIS・配列差・テンキー・実 IME、本人の全割当。候補の Space / Return、アプリでの保存、その直後の Space を分ける |
@@ -388,11 +388,20 @@ Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording
 
 ### Chart の確認範囲
 
+| 操作と根拠 | 明示した作業文書の受入 | 純正からの直接読込で残ること |
+|---|---|---|
+| [Heat Map](https://support.hudl.com/s/article/create-a-heat-map) | X・Y に異なるラベルグループを指定し、件数系列ごとに該当場面の交点を表示。式の第4引数が同じ変数ならセルから再生する。重複値は1件、欠落・複数値は除外数に含める | 軸の保存属性、座標の解釈、複数値の扱い、配色規則は未照合。除外は本アプリの安全策 |
+| [積み上げ横棒](https://support.hudl.com/s/article/create-a-stacked-bar-chart-sportscode)・[縦棒](https://support.hudl.com/s/article/create-a-stacked-column-chart-sportscode) | X・Y の軸名、目盛、共通の縮尺。件数はグループの値ごとに棒を分け、色の区分と系列ボタンで同じ場面を再生できる | 作業文書の指定。純正の軸・グループの自動復元とレイアウトは未確認 |
+| [Inactive・Make Movie](https://support.hudl.com/s/article/button-types-sportscode?language=en_US&topic=Code_Window_Basics) | 静的な見出しと背景はクリックやキーで記録しない。別の明示ボタンで同じ行の場面集合を SHOW COUNT と SHOW に与え、記録を終えた後にコード画面と Report から映像を確認 | 個々の型番号は未解明。動画のファイル生成や任意のスクリプトの実行は含まない |
+| [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) | 明示 Toggle が自分の状態と一意な静的色を読む2行の式。既存の排他とラベルの条件を維持し、オンのときだけ色を変える。状態は保存しない | 純正 Toggle の型と Inactive 内のラベル付与プログラムは対象外。生リンクの分類は変更しない |
+
+合成試験は `e2e-report-authoring.mjs` の作業コピー再起動、5.5〜6.5秒のセルと積み上げ区分、`e2e-paired-recording.mjs` の主窓・追加窓のクリック再生、切替キーとラベル、元文書の保存内容を確認する。`chartCells.test.ts` は同名別グループ、複数値、対象時刻、重複ID、不正なリンクを区別する。これらは実際の純正ファイルや物理キーによる合格証拠には含めない。
+
 | 資料・条件 | 実行する操作と合成試験 | 境界 |
 | --- | --- | --- |
 | [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行を指定して場面集合を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
 | [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | 既定は横棒。作業文書の表示設定と純正 Chart の保存型、軸、配置、色の動的参照は別に扱う。生の型には操作やキーの権限を追加しない |
-| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
+| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、下記の押下色以外の自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
 
 **件数グラフから映像へ**　[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [START TIME](https://support.hudl.com/s/article/start-time-sportscode?topic=Glossary) で確認できる条件を既存の場面選択と共有する。正の行指定に限定し、同一の選択変数を集計と再生に使う。複数ラベル、行と時刻の絞り込み、グループの有無、一意な静的 ID の照合は合成文書での組み合わせ検査。期間を割合にする式は従来範囲を維持。グラフに新たなボタン実行権限は与えない。
 

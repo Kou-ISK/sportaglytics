@@ -108,6 +108,20 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
     .poll(async () => (await read(file).catch(() => null))?.layout?.buttons)
     .toEqual(expected.buttons);
   assert.deepEqual((await read(file)).layout.nativeDraft, expected.nativeDraft);
+  await click(graph,'式を編集');
+  await click(dialog,'試算する');
+  await view.selectOption('heatMap');
+  await dialog.getByRole('combobox',{name:'X軸のラベルグループ'}).selectOption('Check');
+  await expect(dialog.getByRole('button',{name:'式を適用'})).toBeDisabled();
+  await dialog.getByRole('combobox',{name:'Y軸のラベルグループ'}).selectOption('Decision');
+  await expect(dialog.getByRole('table',{name:'From phase のヒートマップ'})).toContainText('1件');
+  await click(dialog,'式を適用');
+  await desktop.evaluate(({dialog},filePath)=>{
+    dialog.showSaveDialog=async()=>({canceled:false,filePath});
+  },join(root,'Grid.stcw'));
+  await click(page,'別名保存');
+  await expect.poll(async()=>(await read(join(root,'Grid.stcw')).catch(()=>null))?.version).toBe(8);
+  assert.deepEqual((await read(file)).layout.buttons, expected.buttons);
   assert.deepEqual(await read(join(root, 'State copy.stcw')), before);
   assert.deepEqual(await disk(), saved);
   console.log(
@@ -118,6 +132,30 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
 export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   const file = join(root, 'Building.stcw');
   const original = await readFile(file);
+  const heat = await openFile(join(root,'Grid.stcw'));
+  await click(heat,'Report');
+  const grid = heat.getByRole('region',{name:'Pass graph',exact:true});
+  await review(await desktop.firstWindow(),grid.getByRole('button',{name:'From phase · Pass / Won · 1件を再生'}),1,[5.5,6.5]);
+  await click(grid,'式を編集');
+  const trial=heat.getByRole('dialog',{name:'集計式を編集'});
+  await click(trial,'試算する');
+  const style=trial.getByRole('combobox',{name:'グラフ形式'});
+  await style.selectOption('stackedBar');
+  await trial.getByRole('textbox',{name:'X軸名'}).fill('Plays');
+  await trial.getByRole('textbox',{name:'Y軸名'}).fill('Quality');
+  await trial.getByRole('combobox',{name:'棒を分けるラベルグループ'}).selectOption('Check');
+  await expect(trial.getByRole('img',{name:'積み上げ横棒グラフ'})).toBeVisible();
+  await style.selectOption('stackedColumn');
+  await click(trial,'式を適用');
+  const category=grid.getByRole('group',{name:'Check · Pass'});
+  await expect(category).toContainText('X · Plays');
+  await expect(category).toContainText('Y · Quality');
+  await review(await desktop.firstWindow(),category.getByRole('img',{name:'積み上げ縦棒グラフ'}).locator('rect').last(),1,[5.5,6.5]);
+  await click(heat,'保存');
+  await expect.poll(async()=>(await read(join(root,'Grid.stcw'))).layout.buttons.find(b=>b.name==='Pass graph').reportChartView)
+    .toEqual({style:'stackedColumn',labels:'both',xAxis:'Plays',yAxis:'Quality',categoryGroup:'Check'});
+  await heat.close();
+  console.log('PASS heat map cold reload, cell and stacked category playback, both axes saved');
   const page = await openFile(file);
   await click(page, 'コード');
   const rate = page.locator('[data-code-window-button="' + JSON.parse(original.toString('utf8')).layout.buttons.find(b=>b.scriptIdentifier==='rate').id + '"]');

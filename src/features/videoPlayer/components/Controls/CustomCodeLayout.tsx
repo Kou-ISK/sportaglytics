@@ -139,6 +139,8 @@ export const CustomCodeLayout = ({
           button.type === 'label' && button.labelValue
             ? button.labelValue
             : resolvedButtonName;
+        const passive=button.type==='inactive'||button.type==='movie';
+        const canReview=button.type==='movie' && !labelMode && scripted.reportOnly?.has(button.id);
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
@@ -167,11 +169,11 @@ export const CustomCodeLayout = ({
           <CodeWindowButtonSurface
             key={button.id}
             button={original.type === 'native' ? original : button}
-            scriptLayer={presentation?.layer}
-            scriptTitleColor={presentation?.titleColor}
+            scriptLayer={button.type==='inactive'?'back':presentation?.layer}
+            scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
-            scriptFill={rate?.fill ?? presentation?.color ?? visual?.color}
+            scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
             scriptOutput={displayOutput ?? (rate ? rate.display :
               !native &&
               (!blocked || linkedProjection) &&
@@ -183,6 +185,7 @@ export const CustomCodeLayout = ({
                 : undefined)
             }
             displayText={
+              passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
               script?.status === 'resolved' && script.effects.stateDependent &&
               scripted.unavailable.has(button.id)
                 ? ''
@@ -194,7 +197,7 @@ export const CustomCodeLayout = ({
                   : button.type === 'toggle' ? (isActive ? '● ' : '○ ') + displayText : displayText
             }
             hint={
-              native
+              native || passive
                 ? scripted.waiting.has(button.id)
                   ? describeScriptBlock(scripted, button.id)
                   : scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
@@ -208,9 +211,9 @@ export const CustomCodeLayout = ({
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
             isRecording={button.type !== 'toggle' && isRecording && isActive}
-            cursor={native ? 'default' : undefined}
+            cursor={native || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              native
+              native || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

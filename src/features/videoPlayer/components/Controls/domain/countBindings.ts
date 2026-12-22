@@ -118,6 +118,11 @@ export function reportSelections(
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
+    if (button.type === 'movie' && !origin) {
+      const selection = parseReportSelection(button.scriptSource, layout.nativeDraft ? {row:new Map(),label:new Map()} : names);
+      if (selection) results.set(button.id, selection);
+      continue;
+    }
     const local = button.type === 'action' && !origin;
     if (
       !local &&

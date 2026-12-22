@@ -6,22 +6,54 @@ export const chartStyles = [
   'stackedColumn',
   'pie',
   'donut',
+  'heatMap',
 ] as const;
 export const chartLabels = ['value', 'share', 'both'] as const;
 export type ReportChartView = {
   style: (typeof chartStyles)[number];
   labels: (typeof chartLabels)[number];
+  /** Exact label group names for heat maps, captions for stacked charts. */
+  xAxis?: string;
+  yAxis?: string;
+  categoryGroup?: string;
 };
-
-export function isReportChartView(value: unknown): value is ReportChartView {
+export function stacked(style: ReportChartView['style']) {
+  return style === 'stackedBar' || style === 'stackedColumn';
+}
+export function sameChartView(a?: ReportChartView, b?: ReportChartView) {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 2 &&
-    'style' in value &&
-    'labels' in value &&
-    chartStyles.some((s) => s === value.style) &&
-    chartLabels.some((l) => l === value.labels)
+    a?.style === b?.style &&
+    a?.labels === b?.labels &&
+    a?.xAxis === b?.xAxis &&
+    a?.yAxis === b?.yAxis &&
+    a?.categoryGroup === b?.categoryGroup
+  );
+}
+export function isReportChartView(value: unknown): value is ReportChartView {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !('style' in value) ||
+    !('labels' in value) ||
+    !chartStyles.some((s) => s === value.style) ||
+    !chartLabels.some((l) => l === value.labels)
+  )
+    return false;
+  const view = value as ReportChartView;
+  const heat = view.style === 'heatMap';
+  if (heat && (!view.xAxis || !view.yAxis || view.xAxis === view.yAxis))
+    return false;
+  return Object.entries(value).every(
+    ([key, field]) =>
+      key === 'style' ||
+      key === 'labels' ||
+      (typeof field === 'string' &&
+        field.length <= 128 &&
+        !!field.trim() &&
+        (key === 'categoryGroup'
+          ? stacked(view.style)
+          : (key === 'xAxis' || key === 'yAxis') &&
+            (heat || stacked(view.style)))),
   );
 }

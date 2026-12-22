@@ -508,6 +508,13 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     [selectedTimelineIdList, timeline],
   );
 
+  const movieBlocked = Boolean(angleSync.snapshot || liveCapture.timelineState);
+  const playCodeWindowMovie = useCallback((items: typeof timeline) => {
+    if (movieBlocked || codingPanelRuntimeRef.current?.isRecording) return false;
+    review.start(items);
+    return true;
+  }, [movieBlocked, review.start]);
+
   const handleCodingWindowHotkeyKeyDown = useCallback(
     (hotkeyId: string): void => {
       combinedHandlers[hotkeyId]?.();
@@ -619,6 +626,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
         recordingTargets={recordingTargets}
+        onMovie={playCodeWindowMovie}
         prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
         codingDiscontinuity={scrubbing || videoPlayBackRate < 0}

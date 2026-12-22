@@ -1,3 +1,4 @@
+import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import type {
   CodeWindowButton,
@@ -108,7 +109,7 @@ export const addLayoutLink = ({
   if (
     layout.buttons.some(
       (button) =>
-        button.type === 'native' &&
+        (button.type === 'native'||button.type==='inactive'||button.type==='movie') &&
         (button.id === fromButtonId || button.id === toButtonId),
     )
   )
@@ -127,7 +128,7 @@ export const addLayoutLink = ({
   if (!from || !to || from === to || from.nativeOrigin || to.nativeOrigin) return null;
   if ((from.type === 'toggle' || to.type === 'toggle') &&
       (from.type !== 'toggle' || to.type !== 'toggle' || linkType !== 'exclusive' ||
-       from.scriptSource?.trim() || to.scriptSource?.trim())) return null;
+       !toggleEdges(layout).has(from.id) || !toggleEdges(layout).has(to.id))) return null;
   // Only the first mixed exclusive link opts the label into ID routing.
   // Loading an old layout or adding to a pre-existing graph must never
   // reinterpret another edge, including legacy start/stop behavior.

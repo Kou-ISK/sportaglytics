@@ -2,6 +2,12 @@
 
 [語彙90項目の一覧](sportscode-acceptance.md#公式用語集と実行範囲)のうち、入力や記録に直接必要な32項目を判定する。判定単位は「ある入力で何を保存できるか」。表の「確認」は合成入力で検査する範囲を示す。ファイル形式やアプリ全体の合格率へは換算しない。
 
+## 明示した役割と純正から読み取る役割
+
+[Chart とボタンの受入](sportscode-acceptance.md#chart-の確認範囲)では、作業文書に明示した Inactive を静的な色の参照先にし、Toggle が押下時の色を選択する。別のラベルが同じ状態を読むときも、色の反映によって状態は切り替わらない。Make Movie の対象と Chart のセルは同じタイムラインの確定場面から選ぶ。作業文書に記録するのは ID、式と表示条件で、押下状態や検索結果は保存しない。
+
+これらは STCW の実行例。純正のボタン種別とリンクの数値から役割を付ける根拠には使わない。以下の20項目では、純正の出力と操作順を実物で比較する課題を維持する。
+
 ## 状態に応じた値の選択と書き込みの中止
 
 Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実行する文を切り替える。ここでは同じ変数への文字列の代入に限定する。[BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) で押下と解除を読み、[EXIT](https://support.hudl.com/s/article/exit-sportscode?topic=Glossary) で後続行を止められる。[ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) の追跡 ID は区間ごとに扱う。[動的な名前の例](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) も状態、変数、グループ付きの付与を組み合わせる。以下はこれらを組み合わせた独自の合成例。

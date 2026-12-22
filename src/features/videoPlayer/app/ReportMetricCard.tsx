@@ -2,6 +2,7 @@ import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
+import { GroupedChart } from './GroupedChart';
 import { ReportChart } from './ReportChart';
 import { ReportEvidence, playChartSeries } from './InstanceCountReport';
 
@@ -29,6 +30,7 @@ export function ReportMetricCard({
     >
       <Typography variant="subtitle2">{result.name}</Typography>
       <MetricDisplay
+        source={source}
         result={result}
         linked={result.linkedSeries}
         onPlay={(i) => playChartSeries(source, result.inputs[i])}
@@ -63,14 +65,28 @@ export function ReportMetricCard({
 }
 
 export function MetricDisplay({
+  source,
   result,
   linked,
   onPlay,
 }: {
   linked?: boolean[];
   onPlay?: (index: number) => void;
-  result: Pick<ReportMetricResult, 'display' | 'fill' | 'points' | 'chartView'>;
+  source: TimelineWindowSyncPayload;
+  result: ReportMetricResult;
 }): ReactElement {
+  if (
+    result.chartView &&
+    (result.chartView.style === 'heatMap' || result.chartView.categoryGroup)
+  )
+    return (
+      <GroupedChart
+        source={source}
+        result={result}
+        view={result.chartView}
+        interactive={!!onPlay}
+      />
+    );
   if (result.points) {
     return (
       <ReportChart

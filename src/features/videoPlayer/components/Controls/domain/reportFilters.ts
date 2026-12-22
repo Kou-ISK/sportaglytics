@@ -51,7 +51,7 @@ export function bindReportFilters(
         draft && !names.aliasIds?.has(id) ? undefined : names.row.get(id),
       (id) => {
         const b = index.get(id);
-        if (!b || b.scriptSource?.trim()) return;
+        if (!b || (b.scriptSource?.trim() && !peers.has(b.id))) return;
         if (draft) {
           if (
             blocked(b) ||

@@ -7,7 +7,8 @@ import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { liveDurationOutputs } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
-import { collectInstanceCounts, liveButtonCounts } from '../domain/instanceCounts';
+import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
+import { collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
@@ -78,7 +79,7 @@ export const useEnhancedCodePanelController = ({
   codingDiscontinuity,
   captureSource,
   codingDuration,
-  timeline,
+  timeline, onMovie,
   recordingTargets,
   prepareCapturePair,
   documentEditable = true,
@@ -365,7 +366,26 @@ export const useEnhancedCodePanelController = ({
       )
         return;
       if (enabled && getCurrentTime() === null) return;
-      if (button.type === 'native') return;
+      if (button.type === 'native' || button.type === 'inactive') return;
+      if (button.type === 'movie') {
+        // Explicit STCW user gesture only. Never feed a movie into the
+        // recording path, including when another writer owns an interval.
+        if (keyboardMode !== 'code' || operation || !documentEditable ||
+            !timeline || !scripted.reportOnly?.has(button.id)) return;
+        const result = collectInstanceCounts(scripted, timeline, teamContext, true)
+          .find(entry => entry.buttonId === button.id && entry.reportOnly);
+        if (!result || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
+          setWarning('再生する場面数を Report で確認してください。');
+          return;
+        }
+        const scenes = timeline.filter(item => matchesCount(item, result));
+        if (scenes.length !== result.count || scenes.some(item => !item.id) ||
+            new Set(scenes.map(item => item.id)).size !== scenes.length) return;
+        if (isRecording || enabled || !onMovie?.(scenes))
+          setWarning('収録・記録と同期調整を終えてから場面を再生してください。');
+        else setWarning(null);
+        return;
+      }
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
@@ -445,7 +465,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, switchesCurrent, recordingIds, documentEditable,
+      flip, switchesCurrent, recordingIds, documentEditable, timeline, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

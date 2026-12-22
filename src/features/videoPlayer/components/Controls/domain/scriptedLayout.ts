@@ -3,7 +3,7 @@ import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
 import { bindNativeStoredData } from './nativeStoredData';
 import { bindReportFilters } from './reportFilters';
-import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
+import { resolveSwitches } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { bindNativePush, type PushRoute } from './nativePush';
 import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
@@ -90,7 +90,7 @@ export const resolveScriptedLayout = (
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
-      ({ scriptSource, type }) => type === 'native' || type === 'toggle' || scriptSource?.trim(),
+      ({ scriptSource, type }) => type === 'native' || type === 'toggle' || type === 'inactive' || type === 'movie' || scriptSource?.trim(),
     )
   )
     return {
@@ -197,7 +197,7 @@ export const resolveScriptedLayout = (
   const stored = enableNativeRecording
     ? bindNativeStoredData(source, blockedReference, active, paletteFill)
     : undefined;
-  const switches = toggleEdges(source);
+  const {peers:switches,fills} = resolveSwitches(source);
   const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
   const selfCounts = selfCountingCodes(
     source, blockedReference, direct, button => textScope(button) === 'native',
@@ -228,7 +228,8 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.shortcutReadStatus !== 'unreadable' &&
         button.nativeOrigin.appearance?.image &&
         isNativeButtonOrigin(button.nativeOrigin)),
-      scriptSource: button.scriptSource,
+      scriptSource: button.type==='inactive' || button.type==='movie' || toggleReady(button)
+        ? undefined : button.scriptSource,
       // PUSH is fully compiled to a press route. It has no text effects.
       skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
       pushStateSource: push.targets.has(button.id) && direct.get(button.id)?.type === 'action',
@@ -290,10 +291,21 @@ export const resolveScriptedLayout = (
   const waiting = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
+      unavailable.add(sourceButton.id);
+      nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
+        ? (sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
+        : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
+      return {...sourceButton,hotkey:undefined};
+    }
     if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
-      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は使用できません。');
+      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は状態に応じた単色の指定だけに対応しています。');
       unavailable.add(sourceButton.id);
       return { ...sourceButton, hotkey: undefined };
+    }
+    if(sourceButton.type==='toggle' && fills.has(sourceButton.id)) {
+      const color=fills.get(sourceButton.id);
+      statuses.set(sourceButton.id,{status:'resolved',effects:active.has(sourceButton.id)?{color}:{}});
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {

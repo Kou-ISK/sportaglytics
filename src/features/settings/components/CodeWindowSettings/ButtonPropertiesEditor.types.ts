@@ -9,6 +9,7 @@ export interface ButtonPropertiesEditorProps {
   availableActions: string[];
   availableLabelGroups: LabelGroup[];
   shortcutIssue?: string;
+  linked?: boolean;
   scriptPreview?: React.ReactNode;
   canvasWidth?: number;
   canvasHeight?: number;

@@ -215,7 +215,7 @@ export function ReportEvidence({
   );
 }
 
-function sendEvidence(
+export function sendEvidence(
   source: TimelineWindowSyncPayload,
   count: number,
   scenes: TimelineWindowSyncPayload['timeline'],

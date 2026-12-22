@@ -28,6 +28,7 @@ export const ButtonPropertiesEditorView: React.FC<
   availableLabelGroups,
   scriptPreview,
   shortcutIssue,
+  linked,
   canvasWidth,
   canvasHeight,
   localColor,
@@ -100,6 +101,7 @@ export const ButtonPropertiesEditorView: React.FC<
           availableLabelGroups={availableLabelGroups}
           currentLabelGroup={currentLabelGroup}
           shortcutIssue={shortcutIssue}
+          linked={linked}
           nameInputRef={nameInputRef}
           onChange={onChange}
           onInsertPlaceholder={onInsertPlaceholder}

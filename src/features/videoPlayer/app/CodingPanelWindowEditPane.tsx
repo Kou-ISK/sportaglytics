@@ -87,6 +87,10 @@ export const CodingPanelWindowEditPane = ({
     // Preview the same complete program as Code, with no live state or
     // event dispatch. Never carry the last recording into Edit.
     const projected = resolveScriptedLayout(layout, true);
+    if (selectedButton.type==='movie'||selectedButton.type==='inactive')
+      return <Alert severity={projected.reportOnly?.has(selectedButton.id)?'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
+    if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
+      return <Alert severity="info">オンのときに指定した見出しの色を使います。</Alert>;
     if (projected.metrics?.has(selectedButton.id))
       return (
         <Alert severity="info">
@@ -201,7 +205,8 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+      const targets = scriptEdited || selectedButton.type!==updatedButton.type &&
+        [selectedButton.type,updatedButton.type].some(t=>t==='inactive'||t==='movie') || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
         ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
@@ -457,6 +462,7 @@ export const CodingPanelWindowEditPane = ({
           )}
           <ButtonPropertiesEditor
             button={selectedButton}
+            linked={layout?.buttonLinks?.some(link => link.fromButtonId === selectedButton?.id || link.toButtonId === selectedButton?.id)}
             shortcutIssue={selectedButton ? issues.get(selectedButton.id) : undefined}
             onUpdate={handleSelectedButtonUpdate}
             onDelete={handleDeleteSelectedButtons}

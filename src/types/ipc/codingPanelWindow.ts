@@ -205,7 +205,7 @@ const isHotkeyConfig = (value: unknown): value is HotkeyConfig => {
   );
 };
 
-const isButtonLink = (value: unknown): boolean => {
+export const isButtonLink = (value: unknown): boolean => {
   if (!isPlainObject(value)) return false;
   return (
     isString(value.id) &&
@@ -225,7 +225,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
     isString(value.id) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
-        (value.type === 'toggle' && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
+        ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
         value.nativeOrigin === undefined)) &&
     isString(value.name) &&
     isFiniteNumber(value.x) &&

@@ -99,7 +99,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   const type =
     value.type === 'action' ||
     value.type === 'label' ||
-    value.type === 'toggle' ||
+    value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie' ||
     (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
       ? value.type
       : undefined;
@@ -185,11 +185,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const hotkey = asNonEmptyString(value.hotkey);
-  if (hotkey && type !== 'native') {
+  if (hotkey && type !== 'native' && type !== 'inactive' && type !== 'movie') {
     normalized.hotkey = normalizePortableShortcut(hotkey);
   }
 
-  if (type !== 'native' && !hotkey && validCopiedShortcut(value)) {
+  if (type !== 'native' && type !== 'inactive' && type !== 'movie' && !hotkey && validCopiedShortcut(value)) {
     if (isCopiedRecordingKey(value.copiedRecordingKey))
       normalized.copiedRecordingKey = value.copiedRecordingKey;
     else if (isNativeShortcut(value.copiedShortcutEvent))

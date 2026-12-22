@@ -25,6 +25,7 @@ export const ButtonBasicTab = ({
   currentLabelGroup,
   nameInputRef,
   shortcutIssue,
+  linked,
   onChange,
   onInsertPlaceholder,
   onNumberChange,
@@ -92,13 +93,25 @@ export const ButtonBasicTab = ({
         >
           <MenuItem value="action">アクション</MenuItem>
           <MenuItem value="label">ラベル</MenuItem>
+          {!linked && !button.hotkey && !button.copiedRecordingKey && !button.copiedShortcutEvent && [
+            <MenuItem key="inactive" value="inactive">Inactive（見出し・背景）</MenuItem>,
+            <MenuItem key="movie" value="movie">Action Make Movie（場面再生）</MenuItem>,
+          ]}
           {!button.copiedRecordingKey && !button.copiedShortcutEvent && (
             <MenuItem value="toggle">Action Toggle（状態切替）</MenuItem>
           )}
         </Select>
       </FormControl>
 
-      {button.type === 'toggle' ? (
+      {button.type === 'inactive' || button.type==='movie' ? <>
+        <TextField fullWidth size="small" label="ボタン名（自由入力）"
+          inputRef={nameInputRef} value={button.name} onChange={e=>onChange('name',e.target.value)}/>
+        <Typography variant="caption" display="block" sx={{my:1}}>
+          {button.type==='inactive'?'見出しや背景として表示します。クリック・キー・スクリプトでは記録しません。':
+            'Script で同じ場面集合を SHOW COUNT と SHOW に指定し、コード画面でクリックするか Report で確認します。'}
+          保存には STCW v8 対応版が必要です。
+        </Typography>
+      </> : button.type === 'toggle' ? (
         <>
           <TextField fullWidth size="small" label="ボタン名（自由入力）"
             inputRef={nameInputRef} value={button.name}
@@ -106,7 +119,7 @@ export const ButtonBasicTab = ({
           <Typography variant="caption" display="block" sx={{ my: 1 }}>
             コード画面で押すたびにオン・オフを切り替えます。区間は作りません。
             Script でボタンIDを設定し、別のラベルの STATE 条件から参照できます。
-            別の Toggle へ右ドラッグすると排他になります。自身の命令は未対応です。保存には STCW v6 対応版が必要です。
+            別の Toggle へ右ドラッグすると排他になります。押下時の色は Script で Inactive の色を参照できます。
           </Typography>
         </>
       ) : button.type === 'action' ? (
@@ -344,6 +357,7 @@ export const ButtonBasicTab = ({
 
       <Divider sx={{ my: 2 }} />
 
+      {button.type!=='inactive' && button.type!=='movie' && <>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
         グループID（排他制御用）
       </Typography>
@@ -384,7 +398,7 @@ export const ButtonBasicTab = ({
         }
         label="ショートカットキーをボタンに表示"
         sx={{ mt: 1 }}
-      />
+      /></>}
     </>
   );
 };

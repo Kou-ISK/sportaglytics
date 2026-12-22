@@ -17,7 +17,11 @@ import { resolveRecordingLayout } from '../components/Controls/domain/nativeReco
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { MetricDisplay } from './ReportMetricCard';
 import { ChartOptions } from './ReportChart';
-import type { ReportChartView } from '../../../types/settings/reportChartView';
+import {
+  sameChartView,
+  isReportChartView,
+  type ReportChartView,
+} from '../../../types/settings/reportChartView';
 import { ReportEvidence } from './InstanceCountReport';
 
 interface Edit {
@@ -51,8 +55,20 @@ export function ReportFormulaEditor({
     source.documentId === initial.documentId &&
     source.frontTimelineName === initial.timeline &&
     original?.scriptSource === initial.source &&
-    original.reportChartView?.style === initial.view?.style &&
-    original.reportChartView?.labels === initial.view?.labels;
+    sameChartView(original.reportChartView, initial.view);
+  const groups = useMemo(
+    () =>
+      [
+        ...new Set(
+          source.timeline.flatMap((scene) =>
+            (scene.labels ?? []).flatMap((l) =>
+              l.group?.trim() && l.group.length <= 128 ? [l.group] : [],
+            ),
+          ),
+        ),
+      ].sort(),
+    [source.timeline],
+  );
   const trial = useMemo(() => {
     if (!current || tested === undefined || tested !== text) return;
     if (!resolveRecordingLayout(layout).metrics?.has(initial.id)) return;
@@ -74,12 +90,17 @@ export function ReportFormulaEditor({
     if (!result) return;
     const chart = !!metric.chart;
     const selected = chart ? view : undefined;
+    const counts = !!result.points?.[0]?.display.endsWith('件');
+    const valid =
+      !selected ||
+      (isReportChartView(selected) &&
+        (counts || (!selected.categoryGroup && selected.style !== 'heatMap')));
     for (const button of next.buttons) {
       if (button.id !== initial.id) continue;
       if (selected) button.reportChartView = selected;
       else delete button.reportChartView;
     }
-    return { next, result, chart, selected };
+    return { next, result, chart, selected, valid, counts };
   }, [current, initial.id, layout, tested, text, source.timeline, view]);
   return (
     <Dialog
@@ -136,12 +157,20 @@ export function ReportFormulaEditor({
                 <ChartOptions
                   view={view}
                   change={change}
-                  counts={!!trial.result.points?.[0]?.display.endsWith('件')}
+                  counts={trial.counts}
+                  groups={groups}
                 />
               )}
-              <MetricDisplay
-                result={{ ...trial.result, chartView: trial.selected }}
-              />
+              {trial.valid ? (
+                <MetricDisplay
+                  source={source}
+                  result={{ ...trial.result, chartView: trial.selected }}
+                />
+              ) : (
+                <Alert severity="warning">
+                  件数の系列で軸を設定してください。ヒートマップには異なる2グループが必要です。
+                </Alert>
+              )}
               {trial.result.inputs.map((input, i) => (
                 <Stack key={i} spacing={0.5}>
                   {input.row &&
@@ -165,10 +194,8 @@ export function ReportFormulaEditor({
         <Button
           variant="contained"
           disabled={
-            !trial ||
-            (text === initial.source &&
-              view?.style === initial.view?.style &&
-              view?.labels === initial.view?.labels)
+            !trial?.valid ||
+            (text === initial.source && sameChartView(view, initial.view))
           }
           onClick={() => trial && onApply(trial.next)}
         >

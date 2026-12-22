@@ -2,6 +2,7 @@ import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
 import {
+  stacked,
   chartStyles,
   chartLabels,
   type ReportChartView,
@@ -10,6 +11,7 @@ import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
 
 type Points = NonNullable<ReportMetricResult['points']>;
 const titles = {
+  heatMap: 'ヒートマップ',
   bar: '横棒',
   column: '縦棒',
   stackedBar: '積み上げ横棒',
@@ -21,12 +23,58 @@ const modes = { value: '値', share: '割合', both: '値と割合' };
 export function ChartOptions({
   view,
   counts,
+  groups,
   change,
 }: {
   view?: ReportChartView;
   counts: boolean;
+  groups: string[];
   change: (view?: ReportChartView) => void;
 }): ReactElement {
+  const axis = (
+    field: 'xAxis' | 'yAxis' | 'categoryGroup',
+    label: string,
+    group = false,
+  ) => {
+    if (!view) return null;
+    const value = view[field] ?? '';
+    return (
+      <TextField
+        fullWidth
+        size="small"
+        select={group}
+        label={label}
+        value={value}
+        slotProps={
+          group
+            ? { select: { native: true }, inputLabel: { shrink: true } }
+            : { htmlInput: { maxLength: 128 } }
+        }
+        onChange={(event) => {
+          const next = { ...view };
+          if (event.target.value) next[field] = event.target.value;
+          else delete next[field];
+          change(next);
+        }}
+      >
+        {group ? (
+          <>
+            <option value="">
+              {field === 'categoryGroup' ? '全体で1本' : '選択してください'}
+            </option>
+            {value && !groups.includes(value) && (
+              <option value={value}>{value}（対象なし）</option>
+            )}
+            {groups.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </>
+        ) : undefined}
+      </TextField>
+    );
+  };
   return (
     <Stack spacing={1}>
       <Typography variant="caption">
@@ -43,13 +91,17 @@ export function ChartOptions({
           onChange={(event) => {
             const style = chartStyles.find((s) => s === event.target.value);
             change(
-              style ? { style, labels: view?.labels ?? 'value' } : undefined,
+              style
+                ? stacked(style) && view && stacked(view.style)
+                  ? { ...view, style }
+                  : { style, labels: view?.labels ?? 'value' }
+                : undefined,
             );
           }}
         >
           <option value="">自動（横棒）</option>
           {chartStyles.map((s) => (
-            <option key={s} value={s}>
+            <option key={s} value={s} disabled={s === 'heatMap' && !counts}>
               {titles[s]}
             </option>
           ))}
@@ -75,6 +127,21 @@ export function ChartOptions({
           </TextField>
         )}
       </Stack>
+      {view?.style === 'heatMap' && (
+        <>
+          {axis('xAxis', 'X軸のラベルグループ', true)}
+          {axis('yAxis', 'Y軸のラベルグループ', true)}
+        </>
+      )}
+      {view && stacked(view.style) && (
+        <>
+          <Stack direction="row" spacing={1}>
+            {axis('xAxis', 'X軸名')}
+            {axis('yAxis', 'Y軸名')}
+          </Stack>
+          {counts && axis('categoryGroup', '棒を分けるラベルグループ', true)}
+        </>
+      )}
     </Stack>
   );
 }
@@ -86,11 +153,13 @@ export function ReportChart({
   view,
   linked,
   onPlay,
+  scale,
 }: {
   points: Points;
   view?: ReportChartView;
   linked?: boolean[];
   onPlay?: (index: number) => void;
+  scale?: number;
 }): ReactElement {
   const style = view?.style ?? 'bar';
   const percent = points[0].display.endsWith('%');
@@ -108,22 +177,27 @@ export function ReportChart({
     !points[i].value || points[i].value > MAX_ANALYSIS_REVIEW_IDS;
   const radial = style === 'pie' || style === 'donut';
   const height = radial ? 190 : style === 'stackedBar' ? 42 : 150;
+  const extent = stacked(style) ? Math.max(scale ?? 0, total, 1) : total;
+  const plotHeight = height + (style === 'stackedBar' ? 24 : 0);
   let accumulated = 0;
   return (
     <Stack spacing={1} role="group" aria-label="CHART の系列">
+      {stacked(style) && view?.yAxis && (
+        <Typography variant="caption">Y · {view.yAxis}</Typography>
+      )}
       {style !== 'bar' && total > 0 && (
         <Box
           component="svg"
           role="img"
           aria-label={titles[style] + 'グラフ'}
-          viewBox={`0 0 300 ${height}`}
-          sx={{ width: '100%', maxHeight: height }}
+          viewBox={`0 0 300 ${plotHeight}`}
+          sx={{ width: '100%', maxHeight: plotHeight }}
         >
           {points.map((p, i) => {
             if (!p.value) return null;
-            const start = accumulated / total;
+            const start = accumulated / extent;
             accumulated += p.value;
-            const size = p.value / total;
+            const size = p.value / extent;
             const play =
               linked?.[i] && onPlay && !disabled(i)
                 ? () => onPlay(i)
@@ -186,7 +260,7 @@ export function ReportChart({
                 key={i}
                 {...props}
                 x={100}
-                y={height * (1 - accumulated / total)}
+                y={height * (1 - accumulated / extent)}
                 width={100}
                 height={height * size}
               >
@@ -194,7 +268,62 @@ export function ReportChart({
               </rect>
             );
           })}
+          {stacked(style) && (
+            <g fill="currentColor" fontSize={12} pointerEvents="none">
+              <path
+                d={style === 'stackedBar' ? 'M0 44H300' : 'M96 0V150'}
+                stroke="currentColor"
+                fill="none"
+              />
+              {[0, ...(percent || extent % 2 === 0 ? [0.5] : []), 1].map(
+                (tick) => {
+                  const horizontal = style === 'stackedBar';
+                  const x = horizontal ? 300 * tick : 96;
+                  const y = horizontal ? 44 : height * (1 - tick);
+                  return (
+                    <g key={tick}>
+                      <line
+                        x1={x}
+                        y1={y}
+                        x2={horizontal ? x : x - 4}
+                        y2={horizontal ? y + 4 : y}
+                        stroke="currentColor"
+                      />
+                      <text
+                        x={horizontal ? x : x - 7}
+                        y={
+                          horizontal
+                            ? y + 17
+                            : Math.min(height - 1, Math.max(y + 4, 12))
+                        }
+                        textAnchor={
+                          !horizontal || tick === 1
+                            ? 'end'
+                            : tick === 0
+                              ? 'start'
+                              : 'middle'
+                        }
+                      >
+                        {Number((tick * extent).toFixed(3))}
+                        {percent ? '%' : ''}
+                      </text>
+                    </g>
+                  );
+                },
+              )}
+            </g>
+          )}
         </Box>
+      )}
+      {stacked(style) && total > 0 && (
+        <Typography variant="caption">
+          {style === 'stackedBar' ? '横' : '縦'}目盛 · 0 —{' '}
+          {Number(extent.toFixed(3))}
+          {percent ? '%' : '件'}
+        </Typography>
+      )}
+      {stacked(style) && view?.xAxis && (
+        <Typography variant="caption">X · {view.xAxis}</Typography>
       )}
       {!total && shares && (
         <Typography variant="caption">合計0件のため割合なし</Typography>
