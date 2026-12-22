@@ -133,6 +133,33 @@ export async function verifyDirectRecordingKeys({
   const native = await workingDocument(desktop, originalPath);
   const action = 'Control+Shift+F8',
     label = 'Shift+>';
+  // Only the synthetic test profile is changed. Check that the camera
+  // bindings reached Timeline before the native file is opened.
+  const originalKeys = await main.evaluate(async ([action, label]) => {
+    const settings = await window.electronAPI.loadSettings();
+    const hotkeys = settings.hotkeys;
+    settings.hotkeys = hotkeys.map(key =>
+      key.id === 'toggle-angle1' ? { ...key, key: action } :
+      key.id === 'toggle-angle2' ? { ...key, key: label } : key);
+    if (!await window.electronAPI.saveSettings(settings)) throw Error('Camera shortcut setup failed');
+    return hotkeys;
+  }, [action, label]);
+  await timeline.evaluate(([action, label]) => new Promise((resolve, reject) => {
+    const api = window.electronAPI.timelineWindow;
+    const timeout = setTimeout(() => {
+      off();
+      reject(Error('Expected both camera shortcuts in Timeline'));
+    }, 10000);
+    const off = api.onSync(({hotkeys}) => {
+      if (hotkeys.some(k => k.id === 'toggle-angle1' && k.key === action) &&
+          hotkeys.some(k => k.id === 'toggle-angle2' && k.key === label)) {
+        clearTimeout(timeout);
+        off();
+        resolve();
+      }
+    });
+    api.sendCommand({ type: 'request-sync' });
+  }), [action, label]);
   const page = await openFile(originalPath, native, process.argv.includes('--state-text')
     ? page => verifyWorkspaceFocus({desktop,main,timeline,page,until,readTimeline,action,label})
     : undefined);
@@ -229,6 +256,11 @@ export async function verifyDirectRecordingKeys({
         .labels.some((l) => l.name === 'Away input Throw'),
     'original label after reopen',
   );
+  assert.equal(await main.evaluate(async hotkeys => {
+    const settings = await window.electronAPI.loadSettings();
+    return window.electronAPI.saveSettings({ ...settings, hotkeys });
+  }, originalKeys), true);
+  console.log('PASS exact imported code and label keys override both camera shortcuts across focus and reopen');
   const duplicate = join(root, 'Duplicate.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(

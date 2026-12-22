@@ -165,7 +165,6 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
     [windowMode, workspaceKeys, payload?.writerView],
   );
-  useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace');
 
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
@@ -180,13 +179,15 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     () => nativeShortcutNotices(playable, workspaceKeys),
     [playable, workspaceKeys],
   );
-  const keyIssues = useCodeWindowRecordingKeys(
+  const { issues: keyIssues, ownsAngle } = useCodeWindowRecordingKeys(
     (windowMode === 'code' || windowMode === 'label') && payload?.documentEditable
       ? activeButtons : undefined,
     workspaceKeys,
     handleCustomButtonClick,
     windowMode === 'label',
   );
+
+  useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace', ownsAngle);
 
   const shortcutIssues = windowMode === 'edit' || windowMode === 'report' ? [] : [...assignedIssues, ...keyIssues];
 

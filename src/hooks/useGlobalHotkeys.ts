@@ -31,6 +31,7 @@ export const useGlobalHotkeys = (
   handlers: Record<string, () => void>,
   keyUpHandlers?: Record<string, () => void>,
   scope: 'default' | 'workspace' = 'default',
+  yieldToLocal?: (event: KeyboardEvent, hotkey: HotkeyConfig) => boolean,
 ): void => {
   // ハンドラーをuseRefで保持し、再レンダリング時にイベントリスナーが再登録されないようにする
   const handlersRef = useRef(handlers);
@@ -60,7 +61,7 @@ export const useGlobalHotkeys = (
       }
 
       const hotkey = findMatchingHotkey(event, sortedHotkeys);
-      if (!hotkey) {
+      if (!hotkey || yieldToLocal?.(event, hotkey)) {
         return;
       }
 
@@ -193,5 +194,5 @@ export const useGlobalHotkeys = (
       globalThis.window.removeEventListener('keyup', handleKeyUp);
       globalThis.window.removeEventListener('blur', handleBlur);
     };
-  }, [hotkeys, scope]);
+  }, [hotkeys, scope, yieldToLocal]);
 };

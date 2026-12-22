@@ -1,3 +1,4 @@
+import { angleIndexForHotkey } from '../../../shared/media/angleView';
 import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
 import { describeScriptBlock, type resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
 import {
@@ -41,6 +42,8 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
   workspaceKeys: HotkeyConfig[] | undefined,
 ) {
   const reserved = sortHotkeysBySpecificity(workspaceKeys ?? []);
+  const nonAngleKeys = reserved.filter((key) => angleIndexForHotkey(key.id) === null);
+  const copyConflicts = new Map<B, string>();
   const signatures = new Map<string, string>();
   const positions = new Set<string>();
   const groups = new Map<string, B[]>();
@@ -91,7 +94,10 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
       });
       continue;
     }
-    const existing = findMatchingHotkey(result.chord, reserved);
+    const owner = findMatchingHotkey(result.chord, reserved);
+    const onlyCamera = owner && angleIndexForHotkey(owner.id) !== null &&
+      !findMatchingHotkey(result.chord, nonAngleKeys);
+    const existing = onlyCamera ? undefined : owner;
     const reason =
       reservedRecordingKey(result.chord, platform) ??
       (existing && '既存の割当「' + existing.label + '」を優先します。') ??
@@ -105,6 +111,7 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
       });
       continue;
     }
+    if (!button.nativeOrigin && onlyCamera) copyConflicts.set(button, owner.label);
     positions.add(positionId(result.chord));
     const id = chordId(result.chord);
     signatures.set(id, result.label);
@@ -113,6 +120,8 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     groups.set(id, group);
   }
   for (const [id, group] of groups) {
+    // Resolve explicit local copies before checking camera ownership.
+    // A blocked copy must never silently reactivate its source.
     if (group.length < 2) continue;
     // v0.32 documents can already have an explicitly created local copy
     // with the same key. Preserve that user's choice ahead of imported defaults.
@@ -129,6 +138,15 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
             ? '：明示的に設定したローカルの割当を優先します。'
             : '：ボタン間で同じキーが重複しています。'),
       });
+  }
+  for (const [id, [button]] of groups) {
+    const camera = copyConflicts.get(button);
+    if (camera === undefined) continue;
+    groups.delete(id);
+    issues.push({
+      id: button.id,
+      message: bindingName(button) + '（' + signatures.get(id) + '）：既存の割当「' + camera + '」を優先します。',
+    });
   }
   return { signatures, groups, positions, issues, manuals, reserved, platform };
 }

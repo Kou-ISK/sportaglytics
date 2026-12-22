@@ -4,6 +4,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HotkeyConfig } from '../types/settings/coreTypes';
 import { useHeldPlayback } from '../shared/hooks/useHeldPlayback';
+import { chordId } from '../types/settings/recordingKeyIdentity';
 import { useGlobalHotkeys } from './useGlobalHotkeys';
 
 afterEach(cleanup);
@@ -271,4 +272,22 @@ it('finishes the recorded forward speed after Shift is released in an editor', (
     editor.remove();
     control.remove();
   }
+});
+
+it('dispatches the movie camera once unless an exact archive shortcut owns the input', () => {
+  const dispatch = vi.fn();
+  const press = (key: string, code: string) =>
+    new KeyboardEvent('keydown', { key, code, shiftKey: true, cancelable: true });
+  const keys = [
+    { id: 'toggle-angle1', label: 'First', key: 'Shift+1' },
+    { id: 'action-away-pass', label: 'Away', key: 'Shift+1' },
+    { id: 'toggle-angle2', label: 'Second', key: 'Shift+2' },
+    { id: 'codewindow-source', label: 'Code', key: 'Shift+@', recordingKeyId: chordId(press('@', 'Digit2')) },
+  ];
+  const handlers = Object.fromEntries(keys.map(({ id }) => [id, () => dispatch(id)]));
+  renderHook(() => useGlobalHotkeys(keys, handlers, undefined, 'workspace'));
+  window.dispatchEvent(press('!', 'Digit1'));
+  window.dispatchEvent(press('@', 'Digit2'));
+  window.dispatchEvent(press('"', 'Digit2'));
+  expect(dispatch.mock.calls).toEqual([['toggle-angle1'], ['codewindow-source'], ['toggle-angle2']]);
 });

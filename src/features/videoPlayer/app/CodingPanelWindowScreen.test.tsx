@@ -287,3 +287,38 @@ it('releases one owned shuttle, not every remote key, when focus moves', () => {
     [{ type: 'hotkey-key-up', hotkeyId: 'skip-forward-medium' }],
   ]);
 });
+
+it('uses the exact native shortcut ahead of the camera only while its button is actionable', () => {
+  const payload = openNative();
+  const angle = { id: 'toggle-angle2', label: 'Camera', key: 'C' };
+  const changeAngle = { type: 'hotkey-key-down', hotkeyId: angle.id };
+  act(() => bridge.sync({ ...payload, hotkeys: [angle, ...transport] }));
+  pointer('コード');
+  bridge.send.mockClear();
+  fireEvent.keyDown(document.body, letter);
+  fireEvent.keyDown(document.body, { ...letter, repeat: true });
+  fireEvent.keyDown(document.body, { ...letter, isComposing: true });
+  fireEvent.keyDown(document.body, space);
+  expect(bridge.send.mock.calls).toEqual([[codePress], [play]]);
+  fireEvent.keyDown(document.body, { ...letter, code: 'KeyX' });
+  expect(bridge.send.mock.calls.at(-1)).toEqual([changeAngle]);
+  pointer('ラベル');
+  bridge.send.mockClear();
+  fireEvent.keyDown(document.body, letter);
+  expect(bridge.send.mock.calls).toEqual([[changeAngle]]);
+  pointer('編集');
+  bridge.send.mockClear();
+  fireEvent.keyDown(document.body, letter);
+  expect(bridge.send).not.toHaveBeenCalled();
+});
+
+it('keeps camera-before-team order even when the floating window is listening', () => {
+  const payload = openNative();
+  const angle = { id: 'toggle-angle1', key: 'Shift+1', label: 'Camera' };
+  const team = { id: 'action-away-pass', key: 'Shift+1', label: 'Away' };
+  act(() => bridge.sync({ ...payload, hotkeys: [angle, team] }));
+  pointer('コード');
+  bridge.send.mockClear();
+  fireEvent.keyDown(document.body, { key: '!', code: 'Digit1', shiftKey: true });
+  expect(bridge.send.mock.calls).toEqual([[{ type: 'hotkey-key-down', hotkeyId: angle.id }]]);
+});

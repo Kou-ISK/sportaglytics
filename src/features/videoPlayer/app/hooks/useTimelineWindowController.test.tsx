@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { chordId } from '../../../../types/settings/recordingKeyIdentity';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TimelineEditDialog } from '../../components/Timeline/VisualTimeline/TimelineEditDialog';
@@ -14,6 +15,14 @@ vi.mock('./useTimelineWindowSnapshot', () => ({
     snapshot: {
       hotkeys: [
         { id: 'play-pause', key: 'Space' },
+        { id: 'toggle-angle1', key: 'Shift+1' },
+        { id: 'action-away-pass', key: 'Shift+1' },
+        { id: 'toggle-angle2', key: 'Shift+2' },
+        {
+          id: 'codewindow-source',
+          key: 'Shift+@',
+          recordingKeyId: chordId(new KeyboardEvent('keydown', { key: '@', code: 'Digit2', shiftKey: true })),
+        },
         { id: 'codewindow-synthetic', key: 'G' },
       ],
       videoSources: ['synthetic'],
@@ -96,5 +105,19 @@ it('keeps IME Return separate from Timeline Save and routes the first subsequent
       },
     ],
     [{ type: 'hotkey-key-down', hotkeyId: 'play-pause' }],
+  ]);
+});
+
+it('sends one Timeline command per camera collision and preserves the ordinary owner', () => {
+  const send = vi.fn();
+  vi.stubGlobal('electronAPI', { timelineWindow: { sendCommand: send } });
+  render(<TimelineEditor />);
+  fireEvent.keyDown(document.body, { key: '!', code: 'Digit1', shiftKey: true });
+  fireEvent.keyDown(document.body, { key: '@', code: 'Digit2', shiftKey: true });
+  fireEvent.keyDown(document.body, { key: '"', code: 'Digit2', shiftKey: true });
+  expect(send.mock.calls).toEqual([
+    [{ type: 'hotkey-key-down', hotkeyId: 'toggle-angle1' }],
+    [{ type: 'hotkey-key-down', hotkeyId: 'codewindow-source' }],
+    [{ type: 'hotkey-key-down', hotkeyId: 'toggle-angle2' }],
   ]);
 });
