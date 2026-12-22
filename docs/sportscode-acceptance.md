@@ -18,6 +18,18 @@
 | [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | 開いた2枚の記録窓の状態を合わせて判定。名前・ID・出力・確定件数を区別し、連動ラベルを開いた側へ付与。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 同じ試合で開いた記録窓2枚まで。自動探索、参照元の遠隔操作、任意の数式、純正での再評価順は未対応 |
 | 保存と再開 | 合成ネイティブ文書と既存 STCW を開き、作業保存、別名保存後に別プロセスで両窓を開き直す。式と原本バイトを維持し、確定済みラベルだけを保存。実行中状態を復元しない | 本人の編集文書と正規に保存された各世代の照合、フォント・重なり、手動 Finder 入口。既定を変更しない |
 
+### ポゼッション中のイベントを残す
+
+`push-timing.synthetic.b64` はリポジトリの合成アーカイブから生成する。数値リンクは0件。[PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) と [UP](https://support.hudl.com/s/article/push-button-up-sportscode) の例2を使い、[タイマー設定](sportscode-timer-controls.md#自動終了するコードからラベルを付ける)と組み合わせる。次の4区間は利用者の運用上の期待値。純正アプリで同じ操作順を実測したものではない。
+
+| 操作 | ディスク上の合格条件 |
+| --- | --- |
+| 別 ID の同名コードを先に単独で操作 | 手動区間だけを保存し、後続の4件と区別。ラベルなし |
+| A 保持 → A PK → A ラインアウト保持 → B 獲得 | PK とラインアウトは独立した区間。B 獲得の開始時刻が A 保持の終了時刻と一致。定義にない B 保持の生成なし |
+| PK を再押下、B 獲得後にラインアウトを再押下 | PK は押下の2秒前から3秒後まで。ラインアウトは0.25秒前から再押下の3秒後まで。保持側に両イベントのグループ付きラベルとグループなし2件を保存。獲得側に遡及付与なし |
+
+`scripts/e2e-native-possession.mjs` を録画済みと収録中の既存 `--state-text` で共用する。追いかけと Capture、保存した STCW の再開後にボタンと割当キーを入れ替えて確認し、元バイトを照合する。別プロセスで Capture の4件を ID ごとに再確認する。物理入力・実 IME・純正サンプルの合格には数えない。
+
 ### 二つの記録窓から確定する
 
 [Code と Capture](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US)、[ボタンのキー](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)、[表示タイムラインの選択](https://support.hudl.com/s/article/change-timelines-within-a-package-sportscode) を個別の基準とする。以下の並行記録、競合の解決方法、閉じた窓の扱いは Sportaglytics で明示して選ぶ機能。Hudl の窓間優先順、同時書き込み、純正数値リンクの意味は未確認。

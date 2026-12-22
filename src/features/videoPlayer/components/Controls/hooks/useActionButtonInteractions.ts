@@ -12,6 +12,10 @@ import type { LabelSelectionsMap } from './useLabelSelections';
 import { findRelatedLinks, resolveLinkEffects } from './codePanelLinkRules';
 import type { EffectiveLink } from '../effectiveLinks';
 
+// A press may drive downstream labels. A directed DOWN targeting a
+// running code must never extend or toggle it.
+type ActivationSample = { time: number; isolated: boolean; press?: true };
+
 interface UseActionButtonInteractionsParams {
   activeMode: 'code' | 'label';
   canvasScope?: string;
@@ -71,10 +75,10 @@ export const useActionButtonInteractions = ({
     lagTimeSeconds?: number,
     recordingMode?: 'single-click',
     extendOnRepeat?: boolean,
-    explicitActivation?: { time: number; isolated: boolean },
+    sample?: ActivationSample,
     codeGuard?: string,
     activationRules?: ActivationRules,
-  ) => void;
+  ) => true | undefined;
 } => {
   const handleActionClick = useCallback(
     (
@@ -87,7 +91,7 @@ export const useActionButtonInteractions = ({
       lagTimeSeconds?: number,
       recordingMode?: 'single-click',
       extendOnRepeat?: boolean,
-      explicitActivation?: { time: number; isolated: boolean },
+      sample?: ActivationSample,
       codeGuard?: string,
       activationRules?: ActivationRules,
     ) => {
@@ -96,14 +100,14 @@ export const useActionButtonInteractions = ({
       }
 
       if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
-          explicitActivation || codeGuard)) return;
+          sample || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
-      const time = explicitActivation?.time ?? getCurrentTime();
+      const time = sample?.time ?? getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
-      const duration = activationRules ? getCodingDuration?.() ?? undefined : undefined;
-      if (activationRules && recordingMode && duration !== undefined && time >= duration) return;
+      const duration = activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
+      if (recordingMode && duration !== undefined && time >= duration) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
       const source =
@@ -113,11 +117,12 @@ export const useActionButtonInteractions = ({
       const activeKey = source
         ? findSourceRecordingKey(activeRecordingsRef.current, source)
         : resolveRecordingKey(clickedButtonName);
-      if (explicitActivation && activeKey) return;
+      if (sample && !sample.press && activeKey) return;
       if (activeKey) {
         const active = activeRecordingsRef.current[activeKey];
         if (!active?.automatic) {
-          completeRecording(activeKey);
+          if (sample?.press) completeRecording(activeKey, undefined, time);
+          else completeRecording(activeKey);
           return;
         }
         const next = repeatAutomaticRecording(active, time);
@@ -132,14 +137,14 @@ export const useActionButtonInteractions = ({
       // The row map is still keyed by its activation-time name. Never replace
       // another in-flight session that happens to own that exact name.
       if (activeRecordingsRef.current[clickedButtonName]) {
-        if (!explicitActivation)
+        if (!sample || sample.press)
           setWarning('この名前のコードはすでに記録中です');
         return;
       }
 
       // A local settings link matched by display name cannot supply missing
       // archive behavior. Isolated edges also never infer a chain order.
-      const isolated = explicitActivation?.isolated ||
+      const isolated = sample?.isolated ||
         (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
         isolated ? [] : effectiveLinks,
@@ -220,6 +225,7 @@ export const useActionButtonInteractions = ({
         ...recentActionsRef.current.slice(-10),
         action.action,
       ];
+      return true as const;
     },
     [
       activeMode,

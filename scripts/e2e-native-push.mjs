@@ -141,7 +141,7 @@ export async function verifyPushGroup({ controls, desktop, readTimeline, until, 
 }
 
 
-async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }) {
+export async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }, captureStep = .35) {
   const { page, button, layout } = controls;
   const before = (await readTimeline()).instances;
   assert.deepEqual(layout.nativeDraft.links, []);
@@ -151,7 +151,7 @@ async function pushSession({ controls, desktop, readTimeline, until, capture, se
   let last = capture ? (await capture()).elapsedSeconds : 0;
   const press = async (step, id, on, keyboard) => {
     const position = at - 3 + step * .375;
-    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + .35, 'group Capture clock');
+    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + captureStep, 'group Capture clock');
     else await seek(position);
     const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
     if (keyboard) {

@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,6 +785,22 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "push-timing":
+            # A transition ends the original possession. Acquisition is an
+            # event in its own right, with no instruction starting a new phase.
+            controls = (
+                ("owner", "A possession", "u", 32, 'IF (BUTTON #"gain_1" STATE=1, PUSH BUTTON UP)'),
+                ("event_1", "A PK", "k", 40, None),
+                ("set_2", "A lineout", "l", 37, None),
+                ("gain_1", "B acquisition", "g", 5, None),
+                ("phase", "Penalty", "i", 34, 'IF (BUTTON #"event_1" STATE=1, PUSH BUTTON DOWN)'),
+                ("result", "Retained", "o", 31, 'IF (BUTTON "A lineout" STATE=1, PUSH BUTTON DOWN)'),
+                ("note", "Own throw", "d", 2, '$on = BUTTON #"set_2" STATE\nIF ($on = 1, PUSH BUTTON DOWN)'),
+                ("extra", "Secured", "b", 11, 'IF (BUTTON #"set_2" STATE=1, PUSH BUTTON DOWN)'),
+                ("different", "A PK", "x", 7, None),
+            )
+            groups = {4: "Restart", 5: "Result", 6: "", 7: ""}
+            leads = {1: 2., 2: .25}
         if variant == "push-group":
             controls = (
                 ("angle1", "Lane", "k", 40, 'if (button #"begin7" state = 1, PUSH BUTTON DOWN)'),
@@ -1070,6 +1086,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant == "push-timing" and identifier in ("event_1", "set_2"):
+                item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=identifier == "set_2")
             if variant == "guarded-flow" and identifier == "sample":
                 item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
@@ -1154,6 +1172,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+(FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
 

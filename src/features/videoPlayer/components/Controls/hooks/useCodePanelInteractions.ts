@@ -1,3 +1,4 @@
+import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -332,30 +333,23 @@ export const useCodePanelInteractions = ({
         if (route.source === 'code') {
           const from = getActionButtonById(id);
           if (!from?.button.nativeOrigin) return;
-          const current = getActiveRecordingKeyById(id);
-          if (current !== undefined) {
-            completeRecording(current, undefined, at);
-            return;
-          }
-          if (activeRecordingsRef.current[from.name]) {
-            setWarning('この名前のコードはすでに記録中です');
-            return;
-          }
-          handleActionClick('', { action: from.name, types: [], results: [] },
-            from.name, button.color, id, button.leadTimeSeconds, button.lagTimeSeconds,
-            undefined, undefined, { time: at, isolated: true });
-          // setActiveRecordings commits the owner ref synchronously. A failed
-          // start cannot label another active row or a just-closed instance.
-          if (getActiveRecordingKeyById(id) === undefined) return;
+          // Use the ordinary press transition, including automatic expiry
+          // and reactive repeat. Only a fresh start may deliver these labels.
+          const source = from.button;
+          const started = handleActionClick('', { action: from.name, types: [], results: [] },
+            from.name, source.color, id, source.leadTimeSeconds, source.lagTimeSeconds,
+            source.recordingMode, source.extendOnRepeat, { time: at, isolated: true, press: true });
+          if (!started || getActiveRecordingKeyById(id) === undefined) return;
         } else {
           const source = linkedLabel(button);
           if (!source) return;
           labels.unshift(source);
         }
+        const duration = getCodingDuration?.() ?? undefined;
         const keys = Object.entries(activeRecordingsRef.current)
           .filter(([, session]) => session.source?.scope === canvasScope &&
             isImportedButton(session.source.buttonId) &&
-            (!session.automatic || session.automatic.deadline > at))
+            getDueAutomaticRecordingEnd(session, at, duration) === null)
           .map(([key]) => key);
         if (!keys.length) {
           setWarning('このラベルの対象となる記録中のコードがありません');
@@ -430,7 +424,7 @@ export const useCodePanelInteractions = ({
       if (route.source === 'code') start(from);
       for (const target of pending) start(target);
     },
-    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, press,
+    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, getCodingDuration, press,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
       handleActionClick, updateLabelSelections, customLayout, isImportedButton, setActiveRecordings],
   );

@@ -1,3 +1,4 @@
+import { verifyPossession } from './e2e-native-possession.mjs';
 import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
@@ -427,6 +428,12 @@ export async function verifyReactiveInterval({
     await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await shared.saveCopy(until);
     await shared.unchanged();
+    const events = await openArchivedFields({
+      desktop, root, openFile, name: 'push-timing', reopenCopy, copyName: 'Timed events.stcw',
+    });
+    await verifyPossession({ controls: events, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await events.saveCopy(until);
+    await events.unchanged();
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

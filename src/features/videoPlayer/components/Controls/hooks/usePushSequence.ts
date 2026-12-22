@@ -41,7 +41,7 @@ type Params = {
   ) => { name: string; button: CodeWindowButton } | undefined;
   unavailable?: ReadonlySet<string>;
   currentTime: () => number | null;
-  start: ReturnType<typeof useActionButtonInteractions>['handleActionClick'];
+  start: (...args: Parameters<ReturnType<typeof useActionButtonInteractions>['handleActionClick']>) => void;
   complete: CompleteRecording;
   warn: (message: string) => void;
 };

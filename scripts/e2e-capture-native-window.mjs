@@ -1,3 +1,4 @@
+import { verifyPossession } from './e2e-native-possession.mjs';
 import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
@@ -77,6 +78,10 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
+        assert.equal(previous.possessionRows.length, 4);
+        for (const item of previous.possessionRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold possession: Capture IDs, times and labels');
         assert.equal(previous.sharedRows.length, 6);
         for (const item of previous.sharedRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -213,7 +218,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
@@ -265,6 +270,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await sharedClock.click();
       await expect(sharedClock).toHaveAttribute('aria-pressed', 'false');
+      const events = await openArchivedFields({ desktop, root, openFile, name: 'push-timing' });
+      const eventClock = clockButton(events.page);
+      await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
+      await eventClock.click();
+      await expect(eventClock).toHaveAttribute('aria-pressed', 'true');
+      possessionRows = await verifyPossession({ controls: events, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await eventClock.click();
+      await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -412,7 +426,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
       assert.equal(await position(), frozen);
     }
-    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

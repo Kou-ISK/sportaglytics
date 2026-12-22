@@ -84,14 +84,15 @@ export function bindNativePush(
       isNativeButtonOrigin(button.nativeOrigin)
     );
   }
-  function manual(button: CodeWindowButton) {
-    const candidate = direct.get(button.id);
+  function code(button: CodeWindowButton) {
     return (
       eligible(button) &&
       button.nativeOrigin?.role === 'code' &&
-      candidate?.type === 'action' &&
-      candidate.recordingMode === undefined
+      direct.get(button.id)?.type === 'action'
     );
+  }
+  function manual(button: CodeWindowButton) {
+    return code(button) && direct.get(button.id)?.recordingMode === undefined;
   }
   // Every receiver must independently describe the same operation.
   // No ordering is needed if the rows (or label groups) are disjoint.
@@ -101,13 +102,14 @@ export function bindNativePush(
     members: PushMember[],
   ): ImmediateRoute | undefined {
     if (
-      !manual(source) ||
+      !code(source) ||
       (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
     const names = new Set([source.name]);
     const groups = new Set<string>();
+    const ungrouped = new Set<string>();
     const ids: string[] = [];
     let effect: ImmediateRoute['effect'] | undefined;
     for (const { button, down, seconds } of members) {
@@ -119,10 +121,16 @@ export function bindNativePush(
       const next = label ? 'activate-label' : down ? 'activate' : 'deactivate';
       if (effect && effect !== next) return;
       if (label) {
-        if (groups.has(label.group)) return;
-        groups.add(label.group);
+        // A group has a single slot. Explicitly ungrouped values are
+        // additive, so two different values need no write ordering.
+        const slots = label.group ? groups : ungrouped;
+        const key = label.group || label.name;
+        if (slots.has(key)) return;
+        slots.add(key);
       } else {
-        if (!manual(button) || names.has(button.name)) return;
+        // A timer may drive labels on activation, never start or stop a
+        // peer whose lifetime relative to that timer is not established.
+        if (!manual(source) || !manual(button) || names.has(button.name)) return;
         names.add(button.name);
       }
       effect = next;
