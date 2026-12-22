@@ -109,6 +109,18 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     omittedButtonFields.add('m_hotkey');
     return null;
   }
+  // Keep the unsupported-field diagnostic for all general execution paths
+  // (including older readers). Record the literal separately for stored names.
+  function scriptFlag(script?: Map<string, number>): boolean | 'unreadable' | undefined {
+    const ref = script?.get('script_regular_expression');
+    if (ref === undefined) return;
+    try {
+      return p.boolean(ref);
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+      return 'unreadable';
+    }
+  }
   const buttons = a.group('m_codeButtons', 2048).map((ref) => {
     demand(!keys.has(ref), 'ボタンのオブジェクトが重複しています。');
     keys.add(ref);
@@ -135,6 +147,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       primaryName: text(field(b, 'm_primaryName'))!,
       secondaryName: text(b.get('m_secondaryName')),
       identifier: text(b.get('m_identifier')),
+      scriptRegularExpression: scriptFlag(script),
       source: text(script?.get('script_code'), 1_048_576),
       shortcut: readShortcut(b.get('m_hotkey')),
       sourceTiming: observeTiming(b),

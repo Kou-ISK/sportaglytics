@@ -170,6 +170,10 @@ export const resolveCodeWindowNames = (
           operand.kind === 'button-name' &&
           counts.get(operand.id) === 1 &&
           unstableNames.has(operand.id) &&
+          // A validated conditional title consumes the immutable name
+          // directly. Never broaden textScope for a flagged document.
+          !(button.native && button.nativeCode && index.id.get(operand.id)?.storedData &&
+            program.value.some(row => row.kind === 'rename' && row.pairedColor)) &&
           // The static pass can certify an immutable title even when
           // its separate SHOW output depends on another static button.
           !read?.('button-name', operand.id, statement.line).ok

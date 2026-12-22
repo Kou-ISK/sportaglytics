@@ -12,6 +12,11 @@ export async function verifyWriterPalette(options) {
     (!expected.color || getComputedStyle(node).backgroundColor === expected.color),
   { title, color }), 'paired name and color ' + title);
   const data = controls.layout.buttons.filter(b => b.nativeOrigin?.role === 'unsupported');
+  const observed = controls.layout.buttons.filter(b => b.nativeOrigin?.scriptRegularExpression === false);
+  if (controls.layout.nativeDraft?.omittedScriptFields.includes('script_regular_expression')) {
+    assert.equal(observed.length, controls.layout.buttons.length);
+    assert.equal(data.filter(b => b.nativeOrigin.appearance?.image).length, 2);
+  }
   if (data.length) {
     assert.equal(data.length, 4);
     for (const ref of data) {
@@ -34,7 +39,7 @@ export async function verifyWriterPalette(options) {
     if (!capture) await seek(at - 3 + (n + 4) * .375 + 3.25);
     await wait('d', false);
     await check('');
-    expected.push([name, begin, end, n ? [] : [{group:'Run', name:data.length ? 'Via North' : 'First'}]], [title, event]);
+    expected.push([name, begin, end, n || observed.length ? [] : [{group:'Run', name:data.length ? 'Via North' : 'First'}]], [title, event]);
   }
   await until(async () => (await readTimeline())?.instances.length === before.length + 4,
     'two trigger codes and two timed rows');
@@ -53,6 +58,6 @@ export async function verifyWriterPalette(options) {
     assert.deepEqual(row.labels ?? [], labels ?? []);
   }
   await controls.unchanged();
-  console.log(data.length ? 'PASS read-only data:' : 'PASS writer palette:', ' both titles, colors, lead, lag, label and original bytes', capture ? 'Capture' : at);
+  console.log(observed.length ? 'PASS flagged image names:' : data.length ? 'PASS read-only data:' : 'PASS writer palette:', ' both titles, colors, lead, lag, label and original bytes', capture ? 'Capture' : at);
   return fresh;
 }

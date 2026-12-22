@@ -35,6 +35,8 @@ export interface NativeButtonOrigin {
   shortcut?: NativeShortcut;
   /** On archives with unreadable hotkeys, distinguish affected buttons from known unassigned ones. */
   shortcutReadStatus?: 'unassigned' | 'unreadable';
+  /** Direct plist boolean only. Missing in legacy drafts. Never a request to evaluate a pattern. */
+  scriptRegularExpression?: boolean | 'unreadable';
   sourceTiming?: NativeButtonTiming;
   appearance?: NativeButtonAppearance;
 }
@@ -90,6 +92,9 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.shortcutReadStatus === undefined ||
       (v.shortcut === undefined &&
         (v.shortcutReadStatus === 'unassigned' || v.shortcutReadStatus === 'unreadable'))) &&
+    (v.scriptRegularExpression === undefined ||
+      typeof v.scriptRegularExpression === 'boolean' ||
+      v.scriptRegularExpression === 'unreadable') &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
     (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||

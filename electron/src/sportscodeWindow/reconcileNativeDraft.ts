@@ -54,13 +54,13 @@ export function reconcileNativeDraft(
   )
     throw new NativeLinkConflict();
 
+  if (!Array.isArray(layout.buttons)) throw new NativeLinkConflict();
+  const byId = new Map(source.buttons.map((b) => [b.id, b.nativeOrigin]));
   if (draft.links.length) {
     const linked = new Set(draft.links.flatMap((l) => [l.from, l.to]));
-    const byId = new Map(source.buttons.map((b) => [b.id, b.nativeOrigin]));
     const byRef = new Map(
       source.buttons.map((b) => [b.nativeOrigin?.ref, b.nativeOrigin]),
     );
-    if (!Array.isArray(layout.buttons)) throw new NativeLinkConflict();
     for (const button of layout.buttons) {
       if (!object(button) || typeof button.id !== 'string')
         throw new NativeLinkConflict();
@@ -90,12 +90,30 @@ export function reconcileNativeDraft(
         throw new NativeLinkConflict();
     }
   }
+  // A detached v4 file has no way to recover a lost boolean. Only a
+  // direct reopen can restore it from a matching archived button.
+  const flagged = draft.omittedScriptFields.includes('script_regular_expression');
+  const buttons = layout.buttons.map((button: unknown) => {
+    if (!object(button) || !object(button.nativeOrigin)) return button;
+    const origin = button.nativeOrigin;
+    if (!flagged && origin.scriptRegularExpression === undefined) return button;
+    const raw = typeof button.id === 'string' ? byId.get(button.id) : undefined;
+    // Even an old copy with no stored flag must not reactivate a mismatched
+    // archived control (e.g. a changed id retaining the same raw ref).
+    const scriptRegularExpression =
+      raw && button.type === 'native' && raw.ref === origin.ref &&
+      raw.kind === origin.kind && raw.role === origin.role
+        ? raw.scriptRegularExpression
+        : 'unreadable';
+    return { ...button, nativeOrigin: { ...origin, scriptRegularExpression } };
+  });
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
   return {
     ...saved,
     layout: {
       ...layout,
+      buttons,
       nativeDraft: {
         ...stored,
         omittedWindowFields: omissions(

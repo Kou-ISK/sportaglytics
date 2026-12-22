@@ -14,7 +14,17 @@ export function bindNativeStoredData(
   plainFill: (button: CodeWindowButton) => NativeRgba | undefined,
 ) {
   const draft = layout.nativeDraft;
-  if (!draft || draft.omittedScriptFields.length || draft.omittedLinkFields.length) return;
+  if (!draft || draft.omittedLinkFields.length) return;
+  // This exception concerns immutable data only. Do not clear the document
+  // diagnostic, infer an input role or unlock PUSH, dynamic colors or links.
+  const fields = draft.omittedScriptFields;
+  const flagged = fields.length === 1 && fields[0] === 'script_regular_expression';
+  if (fields.length && !flagged) return;
+  for (const button of layout.buttons) {
+    if (button.type !== 'native') continue;
+    const flag = button.nativeOrigin?.scriptRegularExpression;
+    if (flagged ? flag !== false : flag !== undefined) return;
+  }
   const missingKeys = draft.omittedButtonFields.includes('m_hotkey');
   const incompleteFill = draft.omittedButtonFields.some(k =>
     ['m_backgroundColor.cw', 'm_backgroundCGImage', 'm_buttonOpacity'].includes(k));
@@ -34,12 +44,13 @@ export function bindNativeStoredData(
   const swatches = new Map<string, NativeRgba>();
   const names = new Set<string>();
   for (const [id, b] of byId) {
-    if (!b || !allowed(b) || b.scriptSource !== undefined) continue;
+    if (!b || !allowed(b) || (b.scriptSource !== undefined &&
+        !(flagged && b.scriptSource === ''))) continue;
     names.add(id);
     // A stored secondary title, label routing, or enabled timing can
     // describe an interactive control. Never promote that to a swatch.
     const o = b.nativeOrigin!;
-    if (o.secondaryName || o.applyLabelBeforeDeactivations !== undefined ||
+    if (b.scriptSource !== undefined || o.secondaryName || o.applyLabelBeforeDeactivations !== undefined ||
         o.sourceTiming?.customLeadEnabled || o.sourceTiming?.lagEnabled || o.sourceTiming?.lagReactive) continue;
     const a = o.appearance;
     if (!incompleteFill && a && !a.image && (a.opacity ?? 1) === 1 && a.fill && opaquePaletteColor(a.fill))

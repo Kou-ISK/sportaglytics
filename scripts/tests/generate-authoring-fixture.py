@@ -11,6 +11,10 @@ RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
 def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False):
+    flags = variant in ("flagged-title", "mixed-flags")
+    mixed = variant == "mixed-flags"
+    if flags:
+        variant = "writer-data"
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -1180,7 +1184,33 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
-            if script:
+            if flags:
+                # Data controls with independent art are not palette sources.
+                if identifier in ("northLabel", "southLabel"):
+                    art = {"width": 2, "height": 2,
+                           "data": add({"NS.data": zlib.compress(bytes([90, 150, 220, 255]*4))})}
+                    item.update(m_backgroundCGImage=add({
+                        "NS.keys": [add(k) for k in art],
+                        "NS.objects": [v if isinstance(v, plistlib.UID) else add(v) for v in art.values()],
+                    }), m_buttonOpacity=1., m_applyLabelBeforeDeactivations=False,
+                        m_hasCustomLeadTime=False, m_hasLagTime=False, m_lagTimeIsReactive=True)
+                    script = 'BUTTON COLOR (25, 30, 45)' if identifier == "northLabel" else ""
+                if identifier == "northRun":
+                    script = None
+                settings = {"script_regular_expression": False}
+                if mixed:
+                    if i == 0:
+                        settings["script_regular_expression"] = True
+                    if i == 1:
+                        del settings["script_regular_expression"]
+                    if i == 2:
+                        settings["script_regular_expression"] = 0
+                    if i == 3:
+                        settings["script_regular_expression"] = add(False)
+                if script is not None:
+                    settings["script_code"] = add(script)
+                item["m_scriptData"] = add(settings)
+            elif script:
                 item["m_scriptData"] = add({"script_code": add(script)})
             items.append(add(item))
         if variant == "Play":
@@ -1260,6 +1290,8 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+for case in ("flagged-title", "mixed-flags"):
+    (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
 (FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")

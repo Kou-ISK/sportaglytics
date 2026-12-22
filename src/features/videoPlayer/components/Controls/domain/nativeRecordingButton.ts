@@ -98,6 +98,8 @@ export function projectNativeRecordingButton(
   if (origin.role === 'unsupported')
     return 'この純正ボタンの動作を特定できません。';
   if (linked.has(origin.ref)) return 'このボタンの純正リンク動作は未対応です。';
+  if (origin.scriptRegularExpression === true || origin.scriptRegularExpression === 'unreadable')
+    return '純正のスクリプト設定を安全に解釈できません。';
   // Only archive fields determine recording semantics. Never inherit an
   // optional local mode from a serialized working document.
   if (origin.role === 'code') {

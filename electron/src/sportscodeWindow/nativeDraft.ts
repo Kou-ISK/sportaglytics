@@ -61,6 +61,8 @@ export function makeNativeDraft(
         role,
         secondaryName,
         applyLabelBeforeDeactivations,
+        ...(b.scriptRegularExpression !== undefined
+          ? { scriptRegularExpression: b.scriptRegularExpression } : {}),
         ...(b.shortcut ? { shortcut: b.shortcut } : {}),
         ...(hasUnreadableShortcut && !b.shortcut
           ? {

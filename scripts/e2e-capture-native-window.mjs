@@ -85,8 +85,8 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
-        assert.equal(previous.paletteRows.length, 8);
-        assert.equal(new Set(previous.paletteRows.map(row => row.id)).size, 8);
+        assert.equal(previous.paletteRows.length, 12);
+        assert.equal(new Set(previous.paletteRows.map(row => row.id)).size, 12);
         for (const item of previous.paletteRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold writer palette: Capture IDs, times and labels');
@@ -318,7 +318,7 @@ export async function verifyCaptureNativeWindow({
       await guardedClock.click();
       await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
       paletteRows = [];
-      for (const name of ['writer-palette', 'writer-data']) {
+      for (const name of ['writer-palette', 'writer-data', 'flagged-title']) {
         const tinted = await openArchivedFields({ desktop, root, openFile, name });
         const tintedClock = clockButton(tinted.page);
         await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');

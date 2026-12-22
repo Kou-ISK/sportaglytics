@@ -448,7 +448,7 @@ export async function verifyReactiveInterval({
     await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
-    for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw']]) {
+    for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw'], ['flagged-title', 'Image names.stcw']]) {
       const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
       await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
       if (!reopenCopy) await tinted.saveCopy(until);
