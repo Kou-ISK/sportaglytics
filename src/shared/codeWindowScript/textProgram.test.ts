@@ -316,6 +316,19 @@ describe('native paired STATE rename and palette', () => {
       ok: false, issue: { code: 'missing-id', line: 6, identifier: 'missing' },
     });
   });
+  it('matches the exact saved state ID without dropping separators or widening palette IDs', () => {
+    const script = source.replaceAll('"X"', '"team_1"');
+    const plan = compileCodeWindowTextProgram(script, 'native');
+    if (!plan.ok) throw Error(plan.issue.code);
+    expect(evaluateCodeWindowTextProgram(plan.value, [
+      {identifier: 'team_1', name: 'Home', recording: true, native: true},
+      {identifier: 'team1', name: 'Other', recording: false, native: true},
+      {identifier: 'Y', name: 'Away', recording: false, native: true},
+      {identifier: 'c1', name: 'Red', native: true, paletteFill: {r:1,g:0,b:0,a:1}},
+      {identifier: 'c2', name: 'Blue', native: true, paletteFill: {r:0,g:0,b:1,a:1}},
+    ], 'Archived', true)).toMatchObject({ok:true,value:{rename:'From Home!',color:'rgb(255, 0, 0)'}});
+    expect(compileCodeWindowTextProgram(script.replace('c1','c_1'), 'native').ok).toBe(false);
+  });
   it('requires all guarded groups, names and colors to describe the same Code', () => {
     const first = 'if (button #"X" state=1, RENAME GROUP "Lane, 1")';
     const second = 'if (button #"Y" state=1, RENAME GROUP "Lane 2")';

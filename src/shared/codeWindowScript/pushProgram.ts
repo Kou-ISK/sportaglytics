@@ -28,7 +28,7 @@ export function readPushProgram(script: string): readonly PushClause[] | undefin
     const guard = readStateTerm(line.slice(start[0].length), aliases);
     if (
       !guard || !guard.term.recording || guard.operator !== ',' ||
-      (guard.term.by === 'id' && !/^[a-zA-Z0-9]+$/.test(guard.term.key))
+      (guard.term.by === 'id' && !/^[a-zA-Z0-9_]+$/.test(guard.term.key))
     ) return;
     if (guard.variable) used.add(guard.variable);
     const action =
