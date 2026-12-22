@@ -228,8 +228,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   );
 
   const handleSave = useCallback(
-    (saveAs: boolean): void => {
+    (event: React.MouseEvent<HTMLButtonElement>, saveAs: boolean): void => {
       if (!draftLayout) return;
+      // Restore the canvas before a native save dialog can remember the
+      // button as its return target. Keep keyboard activation on the button.
+      if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
       sendCodingPanelWindowCommand({
         type: 'save-layout',
         layout: draftLayout,
@@ -301,8 +304,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         onOpenReport={() =>
           sendCodingPanelWindowCommand({ type: 'open-label-report' })
         }
-        onSave={() => handleSave(false)}
-        onSaveAs={() => handleSave(true)}
+        onSave={(event) => handleSave(event, false)}
+        onSaveAs={(event) => handleSave(event, true)}
       />}
 
       {payload.customLayout?.nativeDraft && (

@@ -29,8 +29,8 @@ interface CodingPanelWindowToolbarProps {
     event: React.MouseEvent<HTMLElement>,
     mode: CodingPanelWindowMode | null,
   ) => void;
-  onSave: () => void;
-  onSaveAs: () => void;
+  onSave: React.MouseEventHandler<HTMLButtonElement>;
+  onSaveAs: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 const compactIconButtonSx = {

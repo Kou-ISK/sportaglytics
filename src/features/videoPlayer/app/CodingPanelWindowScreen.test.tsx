@@ -212,6 +212,32 @@ it('uses neutral playback on first native open and keeps edit shortcuts and loca
   fireEvent.keyDown(document.activeElement!, space);
   expect(bridge.send).not.toHaveBeenCalled();
 });
+it.each([
+  ['編集', '保存', false],
+  ['編集', '別名保存', true],
+  ['Report', '保存', false],
+  ['Report', '別名保存', true],
+] as const)('returns Space to playback after a pointer click in %s on %s only', (mode, name, saveAs) => {
+  openNative();
+  pointer(mode);
+  bridge.send.mockClear();
+  pointer(name);
+  fireEvent.keyDown(document.activeElement!, space);
+  expect(bridge.send.mock.calls).toEqual([
+    [expect.objectContaining({ type: 'save-layout', saveAs })],
+    [play],
+  ]);
+
+  const target = modeButton(name);
+  target.focus();
+  bridge.send.mockClear();
+  fireEvent.keyDown(target, space);
+  fireEvent.click(target, { detail: 0 });
+  expect(document.activeElement).toBe(target);
+  expect(bridge.send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: 'save-layout', saveAs }),
+  );
+});
 it.each(['コード', 'ラベル', '編集', 'Report'])(
   'restores Space on re-click of %s while retaining keyboard activation',
   (mode) => {

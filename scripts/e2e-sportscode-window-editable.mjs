@@ -3,6 +3,7 @@ import { verifyColdBatchNames } from './e2e-native-batch-names.mjs';
 import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
+import { verifyPointerSavePlayback } from './e2e-workspace-key-focus.mjs';
 import assert from 'node:assert/strict';
 import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
 import fs from 'node:fs/promises';
@@ -332,6 +333,8 @@ try {
       ),
     'save edited draft',
   );
+  if (process.argv.includes('--state-text'))
+    await verifyPointerSavePlayback(desktop, code, mainPage, mainPage, until);
 
   const imported = JSON.parse(await fs.readFile(importedPath, 'utf8'));
   const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
@@ -457,6 +460,8 @@ try {
   await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C', ...(expanded ? {actionKey:'Control+Shift+F6', labelKey:'Shift+Equal'} : {}) });
   await nextCode.getByRole('button', { name: '保存', exact: true }).click();
   await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === (expanded ? 'Shift+Plus' : 'Shift+V'), 'changed manual key on disk');
+  if (process.argv.includes('--state-text'))
+    await verifyPointerSavePlayback(desktop, nextCode, mainPage, timeline, until);
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   if (expanded) {
     // Exercise Chromium focus in the active recording window with the same

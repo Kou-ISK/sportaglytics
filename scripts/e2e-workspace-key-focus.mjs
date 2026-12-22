@@ -2,6 +2,26 @@ import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
+// Called immediately after the edited document reached disk. Don't click the
+// canvas or switch modes to repair focus before sending the first Space.
+export async function verifyPointerSavePlayback(desktop, panel, main, stopAt, until) {
+  const movie = main.locator('#video_0_html5_api');
+  const start = await movie.evaluate((v) => {
+    if (!v.paused) throw Error('Expected a paused match after saving');
+    return v.currentTime;
+  });
+  await focusShortcutWindow(desktop, panel, until);
+  await panel.keyboard.press('Space');
+  await until(
+    () => movie.evaluate((v, t) => !v.paused && v.currentTime > t + 0.08, start),
+    'first Space after pointer save plays the match',
+  );
+  await focusShortcutWindow(desktop, stopAt, until);
+  await stopAt.keyboard.press('Space');
+  await until(() => movie.evaluate((v) => v.paused), 'Space stops after focus moves');
+  console.log('PASS pointer save → Space → stop in', stopAt === main ? 'player' : 'timeline');
+}
+
 // Synthetic archive, actual Electron renderer and BrowserWindow focus. These
 // events are not physical keyboard input or a platform IME.
 export async function verifyWorkspaceFocus({
