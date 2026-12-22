@@ -1,3 +1,4 @@
+import { angleIndexForHotkey } from '../shared/media/angleView';
 import { isComposingKey } from './workspaceComposition';
 import { reservedRecordingKey } from '../types/settings/reservedRecordingKey';
 import { chordId, suppressRecordingInput } from '../types/settings/recordingKeyIdentity';
@@ -154,6 +155,7 @@ export const findMatchingHotkey = (
 ): HotkeyConfig | undefined => {
   // Shift+digit may match both a physical digit and the actual printed
   // symbol. Never choose a recording button by incidental array order.
+  let angle: HotkeyConfig | undefined;
   let recording: HotkeyConfig | undefined;
   let ambiguous = false;
   for (const hotkey of hotkeys) {
@@ -163,11 +165,20 @@ export const findMatchingHotkey = (
       ? chordId(event) === hotkey.recordingKeyId
       : matchesHotkeyEvent(event, parseElectronKey(hotkey.key));
     if (!matches) continue;
-    if (!coding) return hotkey;
+    if (!coding) {
+      // Multiple workspace commands already have an ordered owner. A
+      // camera may yield only when there is no other workspace command.
+      if (angleIndexForHotkey(hotkey.id) === null) return angle ?? hotkey;
+      angle ??= hotkey;
+      continue;
+    }
     if (recording) ambiguous = true;
     recording = hotkey;
   }
-  return ambiguous || recording?.recordingConflictOnly ? undefined : recording;
+  // Only an exact, executable archive chord may preempt the camera.
+  // Legacy text accelerators keep their existing playback precedence.
+  if (ambiguous || recording?.recordingConflictOnly) return angle;
+  return recording?.recordingKeyId !== undefined ? recording : angle ?? recording;
 };
 
 export const findFallbackKeyUpHotkey = (

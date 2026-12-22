@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { angleIndexForHotkey } from '../../../shared/media/angleView';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   findMatchingHotkey,
   matchesHotkeyEvent,
@@ -24,6 +25,13 @@ export function useCodeWindowRecordingKeys(
 ) {
   const [layoutMismatch, setLayoutMismatch] = useState<string>();
   const bindings = useMemo(() => resolveCodeWindowKeys(buttons, workspaceKeys), [buttons, workspaceKeys]);
+  // Both window listeners must agree, regardless of their registration order.
+  const ownsAngle = useCallback((event: KeyboardEvent, owner: HotkeyConfig) => {
+    if (angleIndexForHotkey(owner.id) === null ||
+        suppressRecordingInput(event) || reservedRecordingKey(event, bindings.platform)) return false;
+    const button = bindings.groups.get(chordId(event))?.[0];
+    return Boolean(button?.nativeOrigin && (!labelMode || button.type === 'label'));
+  }, [bindings, labelMode]);
   useEffect(() => {
     setLayoutMismatch(undefined);
     if (!bindings.groups.size && !bindings.manuals.length) return;
@@ -34,8 +42,9 @@ export function useCodeWindowRecordingKeys(
         suppressRecordingInput(event)
       )
         return;
+      const owner = findMatchingHotkey(event, bindings.reserved);
       if (
-        findMatchingHotkey(event, bindings.reserved) ||
+        (owner && !ownsAngle(event, owner)) ||
         reservedRecordingKey(event, bindings.platform)
       )
         return;
@@ -68,11 +77,12 @@ export function useCodeWindowRecordingKeys(
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activate, bindings, labelMode]);
-  return layoutMismatch
+  }, [activate, bindings, labelMode, ownsAngle]);
+  const issues = layoutMismatch
     ? [
         ...bindings.issues,
         { id: 'keyboard-layout-status', message: layoutMismatch },
       ]
     : bindings.issues;
+  return { issues, ownsAngle };
 }

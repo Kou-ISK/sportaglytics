@@ -78,7 +78,7 @@ export function LinkedLabelWindow({
       buttonId: button.id,
     });
   };
-  const issues = useCodeWindowRecordingKeys(
+  const { issues } = useCodeWindowRecordingKeys(
     activeCodeBatch ? buttons : undefined,
     payload.hotkeys.filter((key) => !key.id.startsWith('codewindow-')),
     apply,

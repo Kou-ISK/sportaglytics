@@ -165,7 +165,6 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
     [windowMode, workspaceKeys, payload?.writerView],
   );
-  useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace');
 
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
@@ -180,13 +179,15 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     () => nativeShortcutNotices(playable, workspaceKeys),
     [playable, workspaceKeys],
   );
-  const keyIssues = useCodeWindowRecordingKeys(
+  const { issues: keyIssues, ownsAngle } = useCodeWindowRecordingKeys(
     (windowMode === 'code' || windowMode === 'label') && payload?.documentEditable
       ? activeButtons : undefined,
     workspaceKeys,
     handleCustomButtonClick,
     windowMode === 'label',
   );
+
+  useGlobalHotkeys(availableKeys, hotkeyHandlers, hotkeyKeyUpHandlers, 'workspace', ownsAngle);
 
   const shortcutIssues = windowMode === 'edit' || windowMode === 'report' ? [] : [...assignedIssues, ...keyIssues];
 
@@ -228,8 +229,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   );
 
   const handleSave = useCallback(
-    (saveAs: boolean): void => {
+    (event: React.MouseEvent<HTMLButtonElement>, saveAs: boolean): void => {
       if (!draftLayout) return;
+      // Restore the canvas before a native save dialog can remember the
+      // button as its return target. Keep keyboard activation on the button.
+      if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
       sendCodingPanelWindowCommand({
         type: 'save-layout',
         layout: draftLayout,
@@ -301,8 +305,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         onOpenReport={() =>
           sendCodingPanelWindowCommand({ type: 'open-label-report' })
         }
-        onSave={() => handleSave(false)}
-        onSaveAs={() => handleSave(true)}
+        onSave={(event) => handleSave(event, false)}
+        onSaveAs={(event) => handleSave(event, true)}
       />}
 
       {payload.customLayout?.nativeDraft && (
