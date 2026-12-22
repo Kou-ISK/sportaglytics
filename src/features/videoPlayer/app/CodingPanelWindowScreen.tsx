@@ -101,10 +101,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        periodTitle: payload?.periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined,
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId],
+    [payload?.codeWindowDocumentId, payload?.periodLabels],
   );
 
   const handleActionClick = useCallback(
@@ -171,8 +172,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     [payload?.customLayout],
   );
   const playable = useMemo(
-    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards],
+    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -376,6 +377,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             teamContext={teamContext}
             activeRecordings={payload.activeRecordings}
             activeCanvasButtonIds={payload.activeCanvasButtonIds}
+            periodLabels={payload.periodLabels}
             activeCodeGuards={payload.activeCodeGuards}
             primaryAction={payload.primaryAction}
             activeLabelButtons={payload.activeLabelButtons}

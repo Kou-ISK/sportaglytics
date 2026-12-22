@@ -30,6 +30,9 @@ export type ActiveCodeGuard = { buttonId: string; guard: string };
 export type PendingLiveNote = { id: string; text: string };
 export const MAX_LIVE_NOTE_LENGTH = 4096;
 
+/** Computed by the owner of the current timeline, never loaded from a document. */
+export type PeriodReading = { buttonId: string; later: boolean; count: number };
+
 export type ButtonCount = {
   buttonId: string;
   count: number;
@@ -57,6 +60,7 @@ export interface CodingPanelWindowSyncPayload {
   otherWriter?: { view: string; title: string; target?:string; pending: boolean; hidden: boolean };
   linkedLabels?: LinkedLabelDocument;
   linkedView?: true;
+  periodLabels?: PeriodReading[];
   instanceCounts?: ButtonCount[];
   labelNavigation?: LabelNavigation;
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
@@ -125,8 +129,8 @@ type PanelCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string }
-  | { type: 'remove-selected-label'; buttonId: string; documentId?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -292,6 +296,18 @@ const isTimelineLabel = (value: unknown): value is SCLabel => {
 const isBatchId = (value: unknown): boolean =>
   isString(value) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 
+function isPeriodReadings(value: unknown): value is PeriodReading[] {
+  if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isPlainObject(item) || !isString(item.buttonId) || seen.has(item.buttonId) ||
+        typeof item.later !== 'boolean' || typeof item.count !== 'number' ||
+        !Number.isSafeInteger(item.count) || item.count < 0) return false;
+    seen.add(item.buttonId);
+  }
+  return true;
+}
+
 function isButtonCounts(value: unknown): value is ButtonCount[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
@@ -337,6 +353,7 @@ export const isCodingPanelWindowSyncPayload = (
       isCodeWindowLayout(value.customLayout) &&
       compatibleLabelPair(value.customLayout, value.linkedLabels.layout) && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
+    (value.periodLabels === undefined || isPeriodReadings(value.periodLabels)) &&
     (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
@@ -454,7 +471,8 @@ export const isCodingPanelWindowCommand = (
     value.type === 'custom-button-click' ||
     value.type === 'remove-selected-label'
   ) {
-    return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId));
+    return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
+      (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1040));
   }
 
   if (value.type === 'action-click') {

@@ -1,3 +1,4 @@
+import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
 import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
 import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
 import { verifyWriterState } from './e2e-native-writer-state.mjs';
@@ -448,6 +449,12 @@ export async function verifyReactiveInterval({
     await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
+    const periods = await openArchivedFields({
+      desktop, root, openFile, name: 'period-labels', reopenCopy, copyName: 'Periods.stcw',
+    });
+    await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await periods.saveCopy(until);
+    await periods.unchanged();
     for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw'], ['flagged-title', 'Image names.stcw']]) {
       const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
       await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });

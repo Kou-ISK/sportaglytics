@@ -1,3 +1,4 @@
+import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
 import { bindNativeStoredData } from './nativeStoredData';
 import { bindReportFilters } from './reportFilters';
 import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
@@ -83,6 +84,7 @@ export const resolveScriptedLayout = (
   activeButtonIds: readonly string[] = [],
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
+  periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -198,7 +200,7 @@ export const resolveScriptedLayout = (
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors);
   const filters = bindReportFilters(source, names, blockedReference);
-  const statuses = resolveCodeWindowNames(
+  const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
       name: button.name,
@@ -250,7 +252,22 @@ export const resolveScriptedLayout = (
     })),
     names,
     context,
-  );
+  ));
+  // Do not expose timeline-derived names to other scripts as static anchors.
+  const readings = new Map(periodLabels.map(row => [row.buttonId, row]));
+  for (const button of source.buttons) {
+    if (!button.scriptSource || direct.get(button.id)?.type !== 'label') continue;
+    const plan = parsePeriodLabel(button.scriptSource);
+    if (!plan || textScope(button) !== 'native') continue;
+    const reading = readings.get(button.id);
+    const part = reading?.later ? plan.later : plan.first;
+    const number = part && reading ? part.offset + reading.count : undefined;
+    statuses.set(button.id, { status: 'resolved', effects:
+      part && Number.isSafeInteger(number)
+        ? { rename: part.prefix + number }
+        : { inactiveState: { writesValue: true, writesGroup: false } },
+    });
+  }
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();

@@ -772,7 +772,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -789,6 +789,27 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "period-labels":
+            head = ('$begin = START INSTANCES WHERE ROW = "Boundary mark" LIMIT 0,1\n'
+                    '$steps = COUNT INSTANCES WHERE ROW = "Pulse row"\n'
+                    '$title = "Opening " + (2 + $steps)\n')
+            controls = (
+                ("mark", "Boundary mark", "s", 1, None),
+                ("step", "Pulse row", "m", 46, None),
+                ("event", "Tagged play", "d", 2, None),
+                ("all", "Waiting", "j", 38, head +
+                 '$unused = COUNT INSTANCES WHERE ROW = "Boundary mark"\n'
+                 'IF ($begin > 0, RENAME $title)'),
+                ("part", "Waiting", "o", 31, head +
+                 '$last = START INSTANCES WHERE ROW = "Boundary mark" LIMIT -1,-1\n'
+                 '$after = COUNT INSTANCES WHERE ROW = "Pulse row" AND START TIME > $last\n'
+                 '$late = "Closing " + (21 + $after)\n'
+                 '$steps = COUNT INSTANCES WHERE ROW = "Boundary mark"\n'
+                 'IF ($begin = $last, RENAME $title)\n'
+                 'IF ($last > $begin, RENAME $late)'),
+            )
+            groups = {3: "All pulses", 4: "Current period"}
+            leads = {}
         if variant in ("writer-palette", "writer-data"):
             # State, caption, and palette come from independent identifiers.
             # No numeric edge is needed to read the state of a label writer.
@@ -1293,6 +1314,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 for case in ("flagged-title", "mixed-flags"):
     (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
 (FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
+(FOLDER / "period-labels.synthetic.b64").write_text(fixture("period-labels") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")

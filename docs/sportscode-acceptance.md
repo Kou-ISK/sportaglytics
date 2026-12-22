@@ -172,7 +172,7 @@
 | [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
 | [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。対応範囲は自己起動時 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
 | ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。別グループの同名値を除外 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
-| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
+| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
 | [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。最初の効果より前の他コード状態による中断を自動付与に適用 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
 | [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
 | [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) | 条件成立 → 対応する記録を停止。同名の別区間を維持 | P1 2起点が同じ受け手を共有する場合、片方ずつ解除したときの終了位置 |
@@ -677,6 +677,8 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 [プレー種別の記事](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) は方向ラベルから種別ラベルへの起動を説明する。9辺ともスクリプトなし。[パスの記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の上段4個は対応する中段の識別子を各1件参照する。下段中央の緑は保存名が PLAYER 3 でも y=124 の UID 138 で、[Inspector 図](https://static.hudl.com/craft/Inspector.png) と同様に4件の参照、状態による改名と START の件数条件を持つ。図の START と同名の灰色コード（y=164、UID 110）は接続されない。中段4個は個別リード10秒・ラグ5秒、再押下延長なし。TO と FROM の順序差をリンク数値だけで説明できない。
 
 緑17辺は保存方向と図の矢印が一致。紫3辺は端点だけ一致し、操作方向や排他効果の実測ではない。4標本とも内外の NSKeyedArchiver の `$version` は 100000、外側のクラスは共通で、不透明な16バイト値の意味は未確認。作成・最終保存した製品版を一意に判別できず、記事年、標本名、ハッシュ、配置、数値で製品のリンク実行を有効にしない。
+
+[Action を介した起動と停止](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting)では、開始と停止を担うコードと、これを仲介する2つの Action を分けている。上表で緑の9辺はラベル間、8辺はコードからラベル、紫の3辺はコード間で、該当する仲介役を比較できない。停止前適用の真偽もリンクの起動・停止を表す属性には使えない。現在の保存形式の照合には、同じ外側クラス・文書版・内部レコード構造の原本と、どの辺で誰が開始・停止するかを判別できる同一例の設定図または操作結果が必要。公式手順だけで現行の数値や状態参照を解禁しない。
 
 ### 図から検証した動作と形式識別の限界
 

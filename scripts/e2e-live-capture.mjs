@@ -172,7 +172,10 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   const delayLocalFragment = process.argv.includes('--delay-local-fragment');
-  const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields');
+  // Opt in to the same read, append and presentation diagnostics when
+  // a wait occurs before the native window scenario. No delayed injection.
+  const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields') ||
+    process.argv.includes('--trace-native-fragments');
   if (traceFragments) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {

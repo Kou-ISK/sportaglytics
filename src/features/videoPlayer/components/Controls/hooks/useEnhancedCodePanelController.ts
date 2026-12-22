@@ -6,6 +6,7 @@ import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { liveDurationOutputs } from '../domain/reportMetrics';
+import { periodReadings } from '../domain/periodLabels';
 import { collectInstanceCounts, liveButtonCounts } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
@@ -181,9 +182,13 @@ export const useEnhancedCodePanelController = ({
         ? [{ buttonId: source.buttonId, guard: source.codeGuard }] : []),
     [activeRecordings, canvasScope],
   );
+  const periodLabels = useMemo(
+    () => documentEditable ? periodReadings(rawLayout, timeline) : undefined,
+    [documentEditable, rawLayout, timeline],
+  );
   const scripted = useMemo(
-    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards),
-    [rawLayout, activeCanvasButtonIds, activeCodeGuards],
+    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels),
+    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels],
   );
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
@@ -474,6 +479,7 @@ export const useEnhancedCodePanelController = ({
       activeRecordings,
       activeCanvasButtonIds,
       activeCodeGuards,
+      periodLabels,
       primaryAction,
       activeLabelButtons,
       isRecording,
@@ -498,6 +504,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       activeCanvasButtonIds,
       activeCodeGuards,
+      periodLabels,
       activeLabelButtons,
       activeMode,
       activeRecordings,
@@ -663,7 +670,11 @@ export const useEnhancedCodePanelController = ({
         const button = customLayout?.buttons.find(
           (entry) => entry.id === command.buttonId,
         );
+        // A count may have changed while the floating window was painting.
+        // Never substitute the new value for one the operator did not see.
         if (button) {
+          const title = periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined;
+          if (command.periodTitle !== title) return;
           handleCustomButtonClick(
             button,
             command.type === 'remove-selected-label' ? 'remove' : undefined,
@@ -695,7 +706,7 @@ export const useEnhancedCodePanelController = ({
     [
       activeActions,
       codingPanelWindowPayload,
-      activeCanvasButtonIds, activeCodeGuards, activeMode, keyboardMode, rawLayout,
+      activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       peer,otherWriter,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
@@ -809,6 +820,7 @@ export const useEnhancedCodePanelController = ({
       activeRecordings,
       activeCanvasButtonIds,
       activeCodeGuards,
+      periodLabels,
       primaryAction,
       activeLabelButtons,
       isRecording,

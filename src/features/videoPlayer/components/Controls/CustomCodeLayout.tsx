@@ -2,7 +2,7 @@ import { labelPercent } from './domain/measureLabels';
 import { activationHint } from './domain/activationLabels';
 import { liveCountColor } from './domain/countColorBindings';
 import { nativeTimingHint } from './domain/nativeRecordingButton';
-import type { ActiveCodeGuard, ButtonCount } from '../../../../types/ipc/codingPanelWindow';
+import type { ActiveCodeGuard, ButtonCount, PeriodReading } from '../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
@@ -30,6 +30,7 @@ type CustomCodeLayoutProps = {
   teamContext: TeamContext;
   activeButtonIds: string[];
   instanceCounts?: ButtonCount[];
+  periodLabels?: PeriodReading[];
   activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
@@ -67,6 +68,7 @@ export const CustomCodeLayout = ({
   teamContext,
   activeButtonIds,
   instanceCounts,
+  periodLabels,
   activeCodeGuards,
   activeLabelButtons,
   isRecording,
@@ -92,8 +94,8 @@ export const CustomCodeLayout = ({
     [instanceCounts],
   );
   const scripted = useMemo(
-    () => linkedProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards),
-    [layout, activeButtonIds, activeCodeGuards, linkedProjection],
+    () => linkedProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards, periodLabels),
+    [layout, activeButtonIds, activeCodeGuards, periodLabels, linkedProjection],
   );
   return (
     <Box
