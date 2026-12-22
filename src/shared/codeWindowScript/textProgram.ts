@@ -473,6 +473,8 @@ export interface ScriptButtonName {
   recording?: boolean;
   /** Verified renamed Code. Only the stable ID can observe this transition. */
   idRecording?: boolean;
+  /** Only ID reads in local programs may observe an authored start. */
+  linkedRecording?: boolean;
   native?: boolean;
   identifier?: string;
   name: string;
@@ -521,7 +523,7 @@ export const evaluateCodeWindowTextProgram = (
       storedNames.add(button.identifier);
     if (native && button.native && button.paletteFill)
       palette.set(button.identifier, button.paletteFill);
-    const state = button.recording ?? (native ? button.idRecording : undefined);
+    const state = button.recording ?? (native ? button.idRecording : button.linkedRecording);
     if (Boolean(button.native) === native && typeof state === 'boolean')
       // Keep the activation branch visible until a manual or timed Code ends.
       // This projection has no effect on the live state seen by labels.

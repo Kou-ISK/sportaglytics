@@ -35,7 +35,7 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 
 | 項目 | 合成で確認できる操作と試験 | 実装済み・純正未照合 | 未実装または安全のため拒否 | 次に必要な入力と観測 |
 | --- | --- | --- | --- | --- |
-| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。不変の名前と、ゾーン例で明示された局面名を使用（`nativeWriterExit`） | 固定した名前を読む時点 | 同時に改名中の参照先 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。不変の名前と、ゾーン例で明示された局面名を使用（`nativeZoneLabels`、`nativeWriterExit`） | 固定した名前を読む時点 | 同時に改名中の参照先 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
 | [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) | 保存名 → 宣言 ID。自動付与元にも対応。重複・欠落は拒否（`nativeWriterExit`） | 重複時の拒否表示 | 重複名からの ID 選択 | P1 同名の2ボタンの順を逆転したときの ID かエラー表示 |
 | [$THIS_BUTTON](https://support.hudl.com/s/article/code-report-events?language=en_US) | 自分の名前 → 表示・付与する文字列。改名しない記録元の定義を読む（`nativeWriterExit`） | 自動付与中の自己名 | 改名直後の自己名の再読込 | P1 自身の改名の前後にこの変数を評価する一連の式と出力 |
 | [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) | 自身の宣言 ID → 表示・付与。内部 UID で埋めない（`nativeWriterExit`） | 不在時に付与を停止する扱い | 未指定 ID の代替値 | P1 ID 空欄のまま表示した結果と、その値を使ったラベルの有無 |
@@ -45,7 +45,7 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 | [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む（`instanceCount`） | 無ラベルの区間を含む補集合 | 任意の状態式に対する NOT | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
 | [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。自己起動時に別コードの状態から二択の値も選択（`nativeWriterChoice`） | 条件切替後に開いたままの区間の初回値 | 他の状態変更だけによる付与の再実行 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
 | [group:"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定（`nativeZoneLabels`） | 同一場面に同じ組が重複したときの保留 | 直接リテラルを値とする書込全般 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
-| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証（`nativeWriterChoice`） | 変数の選択と手動付与の評価時点 | 複数改名の同時成立時の上書き | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
+| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証（`nativePeriodLabels`、`nativeWriterChoice`） | 変数の選択と手動付与の評価時点 | 複数改名の同時成立時の上書き | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
 | [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。自動付与前の他コードの状態を単独、AND 列、OR 列で判定（`nativeWriterChoice`） | OR 列で中止しても自己の区間は残ること | 他の副作用を実行した後の中止 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
 | [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制（`nativePushGroups`） | 受け手が既に記録中の場合の抑止 | 未分類リンクとの混合実行 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
 | [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) | 条件成立 → 対応する記録を停止。同名の別区間を維持（`nativeSharedPush`） | 共有する受け手の停止条件 | 競合する複数の停止要求の順序 | P1 2起点が同じ受け手を共有する場合、片方ずつ解除したときの終了位置 |
@@ -55,6 +55,18 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 | [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) | 条件成立 → 背面へ。条件で隠す対象を入力候補から外す（`buttonPresentation`） | 背面にある条件付きラベルの無効化 | 複数の同時移動の最終順序 | P3 2枚同時に背面へ動かす前後の積層と実際のクリック先 |
 | [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) | 条件成立 → 前面へ。対象ラベルをクリック・キーで選択（`buttonPresentation`） | 前面ラベルへの入力の優先 | 複数の同時移動の最終順序 | P3 2枚同時に前面へ動かす前後の積層と実際のクリック先 |
 | [TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) | 100,0,0 → 赤いタイトル。出力色とは独立（`presentation`） | 文字色と出力色の同時描画 | 色順の証拠が矛盾する組合せ | P3 第2・第3成分が異なる設定と描画を同時に示す例。記述差が影響する値は保留 |
+
+## 20項目のうち今回扱う操作と残る判定
+
+[編集のリンク操作](code-window-settings.md#編集でコードを連動させる)を入口に、[STATE](https://support.hudl.com/s/article/button-state-sportscode) で読んだ 1 と 0 をラベルの RENAME に渡す。新設した STCW v7 の開始リンクのみ、検証済みの両端を宣言 ID で読める。数値リンク、無指定の ID、旧版のコピー先はここに含めない。
+
+| 優先 | 合成で判定できる操作 | 純正実行との照合待ち | 実装していない境界 |
+| --- | --- | --- | --- |
+| P1 参照・記録 14項目 | `e2e-link-editing` で編集、別名保存、別プロセスから開き、キーで開始、起点をクリックで終了。独立した受け手を STATE で参照してラベルを記録し、第3のコードで停止、排他切替。受け手を開始する順番で値を推測しない | 同じ入力での純正状態の評価時点、停止前のラベルの順序 | 不明な純正端点の状態、同一行への同時書込、開始をさらに伝える連鎖と競合時の優先順位 |
+| P2 時計 2項目 | 同ファイルを追いかけと Capture で開き、同時開始・停止時点に対する受け手の先取りと後送りを検査。`recordingLinkEdges` で固定長の期限前の重複抑制、期限と同時の再開を区別 | 遅延命令でシーク・変速したときの純正時計 | 競合する予約の任意の優先付け。固定長の期限と PUSH の遅延は別の操作 |
+| P3 描画 4項目 | 編集時はマウスを離した表示面でリンク先を決定。保存時に位置を維持 | 実行時の積層と透明度は上表の合成範囲のみ | 同時移動の優先順位、透明な操作面、TEXT COLOR の成分順が結果を変える値 |
+
+各行の件数は照合対象の用語数。リンク操作で20項目が完了するわけではない。新しい実行経路も原本の保存値を同定する根拠には使わない。
 
 ## 原本による確認が必要な境界
 

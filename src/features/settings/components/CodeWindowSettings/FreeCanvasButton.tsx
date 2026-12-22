@@ -93,7 +93,7 @@ export const FreeCanvasButton = ({
           </IconButton>
           {!native && (
             <Tooltip
-              title="Control/Option/Shift + 右ドラッグでリンクを作成"
+              title="ドラッグ時に Control で排他、Control+Option で開始、Control+Shift で停止"
               placement="top"
             >
               <Box

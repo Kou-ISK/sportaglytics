@@ -5,7 +5,7 @@ import type {
 } from '../../../../types/settings/coreTypes';
 import { getButtonCenter, getButtonEdge } from './utils';
 
-type LinkType = 'exclusive' | 'lead' | 'deactivate';
+type LinkType = 'exclusive' | 'start' | 'stop' | 'lead' | 'deactivate';
 
 interface RenderCanvasLinksParams {
   layout: CodeWindowLayout;
@@ -19,9 +19,10 @@ const getLinkColor = (type: string, isSelected: boolean) => {
   if (isSelected) return '#1976d2';
   switch (type) {
     case 'exclusive':
-      return '#d32f2f';
+      return '#7b1fa2';
     case 'deactivate':
-      return '#f57c00';
+      return '#d32f2f';
+    case 'start':
     case 'activate':
       return '#388e3c';
     case 'sequence':
@@ -37,6 +38,7 @@ const getMarkerEnd = (type: string, isSelected: boolean) => {
   switch (type) {
     case 'deactivate':
       return 'url(#arrowhead-deactivate)';
+    case 'start':
     case 'activate':
       return 'url(#arrowhead-activate)';
     case 'sequence':
@@ -71,7 +73,7 @@ export const renderCanvasLinks = ({
     const isHighlighted = isLinkSelected || isRelatedToSelectedButton;
     const linkColor = getLinkColor(link.type, isHighlighted);
     const markerEnd = getMarkerEnd(link.type, isHighlighted);
-    const strokeDash = link.type === 'exclusive' ? 'none' : '5,5';
+    const strokeDash = link.type === 'exclusive' || link.type === 'start' ? 'none' : '5,5';
 
     return (
       <g key={link.id}>
@@ -125,16 +127,16 @@ export const renderCanvasDraggingLink = ({
 
   const from = getButtonCenter(linkStartButton);
   const linkColor =
-    linkType === 'lead'
+    linkType === 'lead' || linkType === 'start'
       ? '#388e3c'
-      : linkType === 'deactivate'
-        ? '#f57c00'
-        : '#d32f2f';
+      : linkType === 'deactivate' || linkType === 'stop'
+        ? '#d32f2f'
+        : '#7b1fa2';
   const strokeDash = linkType === 'exclusive' ? 'none' : '5,5';
   const markerEnd =
-    linkType === 'lead'
+    linkType === 'lead' || linkType === 'start'
       ? 'url(#arrowhead-dragging-lead)'
-      : linkType === 'deactivate'
+      : linkType === 'deactivate' || linkType === 'stop'
         ? 'url(#arrowhead-dragging-deactivate)'
         : 'url(#arrowhead-dragging-exclusive)';
 

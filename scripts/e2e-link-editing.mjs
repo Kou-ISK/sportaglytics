@@ -1,0 +1,353 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { primaryModifier } from './e2e-platform.mjs';
+
+// Local authoring. No archived link number participates in this test.
+export async function linkEditing({
+  desktop,
+  root,
+  openFile,
+  timeline,
+  until,
+  disk,
+  cold = false,
+}) {
+  const source = join(root, 'Unlinked.stcw');
+  const file = join(root, 'Linked.stcw');
+  const buttons = [
+    { id: 'origin', name: 'Trigger', hotkey: 'k' },
+    {
+      id: 'receiver',
+      name: 'Receiver',
+      hotkey: 'h',
+      leadTimeSeconds: 1,
+      lagTimeSeconds: 1,
+      scriptIdentifier: 'R',
+    },
+    { id: 'end', name: 'Finish', hotkey: 'u' },
+    { id: 'other', name: 'Next' },
+    {
+      id: 'note',
+      type: 'label',
+      name: 'Phase',
+      hotkey: 'g',
+      labelValue: 'Old',
+      scriptSource:
+        'IF (BUTTON #"R" STATE = 1, RENAME "In play", RENAME "Idle")',
+    },
+  ].map((b, i) => ({
+    type: 'action',
+    x: 20 + (i % 2) * 180,
+    y: 15 + Math.floor(i / 2) * 68,
+    width: 150,
+    height: 48,
+    ...b,
+  }));
+  const original = JSON.stringify({
+    version: 3,
+    layout: {
+      id: 'editable',
+      name: 'Editable',
+      canvasWidth: 420,
+      canvasHeight: 250,
+      buttons,
+    },
+  });
+  if (!cold) await writeFile(source, original);
+  const page = await openFile(cold ? file : source);
+  const button = (id) => page.locator('[data-code-window-button="' + id + '"]');
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  if (!cold) {
+    await click('編集');
+    await button('origin').waitFor();
+    const drag = async (from, to, mod, cancel = false) => {
+      await button(from).hover();
+      await page.keyboard.down('Control');
+      if (mod) await page.keyboard.down(mod);
+      await page.mouse.down();
+      await button(to).hover();
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+      if (mod) await page.keyboard.up(mod);
+      await page.keyboard.up('Control');
+    };
+    await drag('origin', 'other', 'Alt', true);
+    await drag('origin', 'receiver', 'Alt');
+    await drag('end', 'receiver', 'Shift');
+    await drag('end', 'other');
+    const paths = page.locator('svg g line[stroke="transparent"]');
+    await expect(paths).toHaveCount(3);
+    await page.keyboard.press(primaryModifier + '+z');
+    await expect(paths).toHaveCount(2);
+    await page.keyboard.press(primaryModifier + '+Shift+z');
+    await expect(paths).toHaveCount(3);
+    await desktop.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, file);
+    await click('別名保存');
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(file, 'utf8').catch(() => '{}')).version,
+      )
+      .toBe(7);
+  }
+  const before = await readFile(file, 'utf8');
+  const layout = JSON.parse(before).layout;
+  assert.deepEqual(
+    layout.buttons.map((b) => [b.id, b.x, b.y]),
+    buttons.map((b) => [b.id, b.x, b.y]),
+  );
+  assert.deepEqual(
+    layout.buttonLinks.map((l) => [l.type, l.fromButtonId, l.toButtonId]),
+    [
+      ['start', 'origin', 'receiver'],
+      ['deactivate', 'end', 'receiver'],
+      ['exclusive', 'end', 'other'],
+    ],
+  );
+  if (cold) {
+    const baseline = (await disk()).instances;
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async (t) => {
+      await timeline.evaluate(
+        (time) =>
+          window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }),
+        t,
+      );
+      await until(
+        () =>
+          video.evaluate(
+            (v, t) =>
+              v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
+            t,
+          ),
+        'paused at ' + t,
+      );
+    };
+    const on = (id) =>
+      expect(button(id)).toHaveAttribute('data-code-window-recording', 'true');
+    await click('コード');
+    await expect(button('note')).toContainText('Idle');
+    await seek(3);
+    await focusShortcutWindow(desktop, timeline, until);
+    await timeline.keyboard.press('k');
+    await on('origin');
+    await on('receiver');
+    await expect(button('note')).toContainText('In play');
+    await seek(4);
+    await button('origin').click();
+    await expect(button('origin')).not.toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    await on('receiver');
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('g');
+    await seek(6);
+    await button('end').click();
+    await on('end');
+    await expect(button('note')).toContainText('Idle');
+    await seek(8);
+    await button('other').click();
+    await on('other');
+    await expect(button('end')).not.toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    await seek(9);
+    await button('other').click();
+    await expect
+      .poll(async () => (await disk()).instances.length)
+      .toBe(baseline.length + 4);
+    const saved = (await disk()).instances;
+    assert.deepEqual(saved.slice(0, -4), baseline);
+    for (const [i, [name, start, end]] of [
+      ['Trigger', 3, 4],
+      ['Receiver', 2, 7],
+      ['Finish', 6, 8],
+      ['Next', 8, 9],
+    ].entries()) {
+      const row = saved[baseline.length + i];
+      assert.equal(row.actionName, name);
+      assert.ok(
+        Math.abs(row.startTime - start) < 0.05 &&
+          Math.abs(row.endTime - end) < 0.05,
+      );
+      assert.deepEqual(
+        row.labels ?? [],
+        i === 1 ? [{ group: 'Phase', name: 'In play' }] : [],
+      );
+    }
+    console.log(
+      'PASS STCW gesture links: cold v7, key start, independent stop, state label, lead/lag, exclusion',
+    );
+  }
+  await page.close();
+  assert.equal(await readFile(source, 'utf8'), original);
+  assert.equal(await readFile(file, 'utf8'), before);
+}
+
+// Keep the review frame paused. Re-open the same saved local file for a
+// Capture pass, using the opposite input for each transition.
+export async function clockLinks({
+  desktop,
+  root,
+  openFile,
+  readTimeline,
+  until,
+  seekReview,
+  clockButton,
+  capture,
+  timeline,
+}) {
+  const file = join(root, 'Clock routes.stcw');
+  const buttons = [
+    { id: 'a', name: 'Clock origin', hotkey: 'u' },
+    {
+      id: 'b',
+      name: 'Clock receiver',
+      scriptIdentifier: 'Receiver',
+      leadTimeSeconds: 1,
+      lagTimeSeconds: 1,
+    },
+    { id: 'c', name: 'Clock stop', hotkey: 'k' },
+    {
+      id: 'l',
+      name: 'Zone',
+      type: 'label',
+      hotkey: 'g',
+      labelValue: 'Stale',
+      scriptSource:
+        'IF (BUTTON #"Receiver" STATE = 1, RENAME "Live", RENAME "Idle")',
+    },
+  ].map((b, i) => ({
+    type: 'action',
+    x: 15,
+    y: 12 + i * 55,
+    width: 180,
+    height: 40,
+    ...b,
+  }));
+  const bytes = JSON.stringify({
+    version: 7,
+    layout: {
+      id: 'links',
+      name: 'Routes',
+      canvasWidth: 300,
+      canvasHeight: 240,
+      buttons,
+      buttonLinks: [
+        { id: 'one', type: 'start', fromButtonId: 'a', toButtonId: 'b' },
+        { id: 'two', type: 'deactivate', fromButtonId: 'c', toButtonId: 'b' },
+      ],
+    },
+  });
+  await writeFile(file, bytes);
+  const results = [];
+  for (const live of [false, true]) {
+    const previous = (await readTimeline()).instances;
+    const page = await openFile(file);
+    const selector = clockButton(page);
+    await expect(selector).toHaveAttribute('aria-pressed', 'false');
+    if (live) {
+      await selector.click();
+      await expect(selector).toHaveAttribute('aria-pressed', 'true');
+    }
+    const frozen = await timeline.evaluate(
+      () => globalThis.nativeClock.currentTime,
+    );
+    const button = (id) =>
+      page.locator('[data-code-window-button="' + id + '"]');
+    let last = (await capture()).elapsedSeconds;
+    const fire = async (id, key, on, t) => {
+      if (live)
+        await until(
+          async () => (await capture()).elapsedSeconds >= last + 0.55,
+          'next Capture sample',
+        );
+      else await seekReview(t);
+      const before = live ? (await capture()).elapsedSeconds - 0.5 : t - 0.05;
+      if (key) {
+        await focusShortcutWindow(desktop, page, until);
+        await page.keyboard.press(key);
+      } else await button(id).click();
+      await until(
+        () =>
+          button(id).evaluate(
+            (node, x) => (node.dataset.codeWindowRecording === 'true') === x,
+            on,
+          ),
+        'clock ' + id + ' ' + on,
+      );
+      last = (await capture()).elapsedSeconds;
+      return [before, live ? last + 0.1 : t + 0.05];
+    };
+    await expect(button('l')).toContainText('Idle');
+    const opened = await fire('a', live ? 'u' : null, true, 3);
+    await expect(button('l')).toContainText('Live');
+    const closed = await fire('a', live ? null : 'u', false, 4);
+    await expect(button('b')).toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    if (live) await button('l').click();
+    else {
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press('g');
+    }
+    const stop = await fire('c', live ? 'k' : null, true, 6);
+    await expect(button('l')).toContainText('Idle');
+    const end = await fire('c', live ? null : 'k', false, 8);
+    await until(
+      async () =>
+        (await readTimeline())?.instances.length === previous.length + 3,
+      'three clock intervals',
+    );
+    const rows = (await readTimeline()).instances;
+    const fresh = rows.slice(-3);
+    assert.deepEqual(rows.slice(0, -3), previous);
+    for (const [i, [lo, hi]] of [
+      [opened, closed],
+      [opened, stop],
+      [stop, end],
+    ].entries()) {
+      const row = fresh[i];
+      assert.equal(row.actionName, buttons[i].name);
+      const adjustment = i === 1 ? 1 : 0;
+      assert.ok(
+        row.startTime + adjustment >= lo[0] &&
+          row.startTime + adjustment <= lo[1],
+      );
+      assert.ok(
+        row.endTime - adjustment >= hi[0] && row.endTime - adjustment <= hi[1],
+      );
+      assert.deepEqual(
+        row.labels ?? [],
+        adjustment ? [{ group: 'Zone', name: 'Live' }] : [],
+      );
+    }
+    assert.ok(Math.abs(fresh[0].startTime - fresh[1].startTime - 1) < 0.001);
+    assert.ok(Math.abs(fresh[1].endTime - fresh[2].startTime - 1) < 0.001);
+    results.push(...fresh);
+    if (live) {
+      assert.equal(
+        await timeline.evaluate(() => globalThis.nativeClock.currentTime),
+        frozen,
+      );
+      await selector.click();
+      await expect(selector).toHaveAttribute('aria-pressed', 'false');
+    }
+    await page.close();
+    assert.equal(await readFile(file, 'utf8'), bytes);
+    console.log(
+      'PASS STCW v7 links, state, label and complementary key/click',
+      live ? 'Capture' : 'review',
+    );
+  }
+  return results;
+}

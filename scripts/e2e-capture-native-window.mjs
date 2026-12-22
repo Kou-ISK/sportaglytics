@@ -1,3 +1,4 @@
+import { clockLinks } from './e2e-link-editing.mjs';
 import { observeCapturePush } from './e2e-capture-push-receipt.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
@@ -68,6 +69,9 @@ export async function verifyCaptureNativeWindow({
           assert.deepEqual(saved.find(c => c.id === previous.expired.id), previous.expired);
           console.log('PASS cold expired-input control: no late labels');
         }
+        assert.equal(previous.linkRows.length, 6);
+        for (const row of previous.linkRows) assert.deepEqual(saved.find(c => c.id === row.id), row);
+        console.log("PASS cold STCW v7 linked intervals, labels and IDs");
         assert.equal(previous.pushed.length, 5);
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -254,8 +258,9 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
+      linkRows = await clockLinks({ desktop, root, openFile, readTimeline, until, seekReview, clockButton, capture, timeline });
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
       const review = await openArchivedFields({ desktop, root, openFile, name: 'push-switch' });
@@ -598,7 +603,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { linkRows, hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

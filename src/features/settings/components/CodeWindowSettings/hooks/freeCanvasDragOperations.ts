@@ -1,3 +1,4 @@
+import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -93,28 +94,6 @@ export const resizeButton = ({
   };
 };
 
-export const findTargetButton = ({
-  layout,
-  sourceButtonId,
-  pointer,
-}: {
-  layout: CodeWindowLayout;
-  sourceButtonId: string;
-  pointer: { x: number; y: number };
-}) => {
-  const toggle = layout.buttons.find(b => b.id === sourceButtonId)?.type === 'toggle';
-  return layout.buttons.find((button) => {
-    return (
-      button.type !== 'native' && (button.type === 'toggle') === toggle &&
-      button.id !== sourceButtonId &&
-      pointer.x >= button.x &&
-      pointer.x <= button.x + button.width &&
-      pointer.y >= button.y &&
-      pointer.y <= button.y + button.height
-    );
-  });
-};
-
 export const addLayoutLink = ({
   layout,
   fromButtonId,
@@ -124,7 +103,7 @@ export const addLayoutLink = ({
   layout: CodeWindowLayout;
   fromButtonId: string;
   toButtonId: string;
-  linkType: 'exclusive' | 'activate' | 'deactivate';
+  linkType: 'exclusive' | 'start' | 'activate' | 'deactivate';
 }) => {
   if (
     layout.buttons.some(
@@ -145,7 +124,7 @@ export const addLayoutLink = ({
 
   const from = layout.buttons.find((button) => button.id === fromButtonId);
   const to = layout.buttons.find((button) => button.id === toButtonId);
-  if (!from || !to || from === to) return null;
+  if (!from || !to || from === to || from.nativeOrigin || to.nativeOrigin) return null;
   if ((from.type === 'toggle' || to.type === 'toggle') &&
       (from.type !== 'toggle' || to.type !== 'toggle' || linkType !== 'exclusive' ||
        from.scriptSource?.trim() || to.scriptSource?.trim())) return null;
@@ -165,7 +144,7 @@ export const addLayoutLink = ({
       (link) => link.fromButtonId === label.id || link.toButtonId === label.id,
     );
   const newLink = createButtonLink(fromButtonId, toButtonId, linkType);
-  return {
+  const next = {
     ...layout,
     buttons: restrictLabel
       ? layout.buttons.map((button) =>
@@ -176,6 +155,7 @@ export const addLayoutLink = ({
       : layout.buttons,
     buttonLinks: [...(layout.buttonLinks || []), newLink],
   };
+  return validIndependentStarts(next) ? next : null;
 };
 
 export const removeButtonAndRelatedLinks = ({

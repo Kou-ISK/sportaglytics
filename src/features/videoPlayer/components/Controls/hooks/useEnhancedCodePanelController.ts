@@ -305,6 +305,7 @@ export const useEnhancedCodePanelController = ({
       captureId: captureSource?.id,
       phase: captureSource?.phase,
     },
+    linkLayout: rawLayout,
     recordingRoutes: scripted.recordingRoutes,
     unavailable: scripted.unavailable,
     activeMode,

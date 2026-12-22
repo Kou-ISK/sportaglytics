@@ -1,3 +1,4 @@
+import { independentStarts } from '../../../../../types/settings/independentStarts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
@@ -43,6 +44,7 @@ type UseCodePanelInteractionsParams = {
   ) => void | boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   customLayout: CodeWindowLayout | null;
+  linkLayout?: CodeWindowLayout | null;
   canvasScope?: string;
   effectiveLinks: EffectiveLink[];
   isSameActionName: (a: string, b: string) => boolean;
@@ -81,6 +83,7 @@ export const useCodePanelInteractions = ({
   onApplyLabels,
   lastRecorded,
   customLayout,
+  linkLayout = customLayout,
   canvasScope,
   effectiveLinks,
   isSameActionName,
@@ -429,6 +432,59 @@ export const useCodePanelInteractions = ({
       handleActionClick, updateLabelSelections, customLayout, isImportedButton, setActiveRecordings],
   );
 
+  // Validate the stored graph before projection can remove an unavailable
+  // endpoint. One press samples the selected playhead / capture clock once.
+  const pressStartGroup = useCallback((id: string, ids: string[] | null) => {
+    if (activeMode !== 'code' || !canvasScope) return;
+    const time = getCurrentTime();
+    if (time === null || !Number.isFinite(time)) return;
+    const owner = getActiveRecordingKeyById(id);
+    if (owner !== undefined) {
+      completeRecording(owner, undefined, time);
+      return;
+    }
+    const pending = [];
+    const expired = new Map<string, number>();
+    const rows = new Set<string>();
+    const duration = getCodingDuration?.();
+    if (!ids) {
+      setWarning('開始リンクの組み合わせを確認してください');
+      return;
+    }
+    for (const key of [id, ...ids]) {
+      const target = getActionButtonById(key);
+      if (!target || unavailable?.has(key) || rows.has(target.name)) {
+        setWarning('開始リンクの対象を一意に特定できません');
+        return;
+      }
+      rows.add(target.name);
+      const activeKey = getActiveRecordingKeyById(key);
+      if (activeKey !== undefined) {
+        const due = getDueAutomaticRecordingEnd(
+          activeRecordingsRef.current[activeKey], time, duration ?? undefined,
+        );
+        if (due === null) continue;
+        expired.set(activeKey, due);
+      }
+      if ((activeRecordingsRef.current[target.name] && activeKey !== target.name) ||
+          (target.button.recordingMode && duration != null && time >= duration)) {
+        setWarning('開始リンクの対象を記録できません');
+        return;
+      }
+      pending.push(target);
+    }
+    // A key event can precede the automatic completion effect on this frame.
+    for (const [key, end] of expired) completeRecording(key, undefined, end);
+    for (const {name, button} of pending) {
+      const team = classifyActionName(name, teamNames).team ?? '';
+      handleActionClick(team, {action: name, types: [], results: []}, name,
+        button.color, button.id, button.leadTimeSeconds, button.lagTimeSeconds,
+        button.recordingMode, button.extendOnRepeat, {time, isolated: true});
+    }
+  }, [activeMode, canvasScope, getCurrentTime, getCodingDuration, getActiveRecordingKeyById,
+    completeRecording, getActionButtonById, unavailable, activeRecordingsRef, teamNames,
+    handleActionClick, setWarning]);
+
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationRules?: ActivationRules) => {
       if (!operation) interrupt(button.id);
@@ -452,6 +508,11 @@ export const useCodePanelInteractions = ({
         return;
       }
       if (button.type === 'action') {
+        const targets = linkLayout ? independentStarts(linkLayout, button.id) : [];
+        if (targets === null || targets.length > 0) {
+          pressStartGroup(button.id, targets);
+          return;
+        }
         const buttonName = runtimeButtonName(button, teamContext);
         if (!button.nativeOrigin && containsUnresolvedTeamPlaceholder(buttonName)) {
           setWarning(null);
@@ -498,7 +559,7 @@ export const useCodePanelInteractions = ({
       }
     },
     [
-      recordingRoutes, interrupt,
+      recordingRoutes, interrupt, linkLayout, pressStartGroup,
       applyRecordingRoute,
       activeActions,
       activeMode,

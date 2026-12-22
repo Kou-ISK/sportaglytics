@@ -31,6 +31,8 @@ export interface CodeWindowScriptInput {
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
   localSwitch?: boolean;
+  /** A validated local start endpoint, readable by ID only. */
+  linkedRecording?: boolean;
   nativeCode?: { allowActivationLabel?: boolean; activeGuard?: string; recording?: boolean };
   recording?: boolean;
   native?: boolean;
@@ -79,7 +81,7 @@ export const resolveCodeWindowNames = (
     if ((query?.tally || query?.outputRule) && !trusted) return;
     return query;
   });
-  const switches = new Set(buttons.flatMap(b => b.localSwitch && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
+  const switches = new Set(buttons.flatMap(b => (b.localSwitch || b.linkedRecording !== undefined) && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
   const programs = buttons.map(
     ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }, i) => {
       if (highlights.has(i)) return undefined;
@@ -130,6 +132,7 @@ export const resolveCodeWindowNames = (
       return {
         name,
         identifier: scriptIdentifier,
+        linkedRecording: buttons[i].linkedRecording,
         recording: highlights.get(i)?.ok
           ? buttons[i].nativeCode?.recording
           : buttons[i].recording,

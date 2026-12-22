@@ -33,7 +33,7 @@ export const FreeCanvasLinkLayer = ({
           refY="2"
           orient="auto"
         >
-          <polygon points="0 0, 6 2, 0 4" fill="#d32f2f" />
+          <polygon points="0 0, 6 2, 0 4" fill="#7b1fa2" />
         </marker>
         <marker
           id="arrowhead-activate"
@@ -53,7 +53,7 @@ export const FreeCanvasLinkLayer = ({
           refY="2"
           orient="auto"
         >
-          <polygon points="0 0, 6 2, 0 4" fill="#f57c00" />
+          <polygon points="0 0, 6 2, 0 4" fill="#d32f2f" />
         </marker>
         <marker
           id="arrowhead-sequence"
@@ -83,7 +83,7 @@ export const FreeCanvasLinkLayer = ({
           refY="2"
           orient="auto"
         >
-          <polygon points="0 0, 6 2, 0 4" fill="#d32f2f" />
+          <polygon points="0 0, 6 2, 0 4" fill="#7b1fa2" />
         </marker>
         <marker
           id="arrowhead-dragging-lead"
@@ -103,7 +103,7 @@ export const FreeCanvasLinkLayer = ({
           refY="2"
           orient="auto"
         >
-          <polygon points="0 0, 6 2, 0 4" fill="#f57c00" />
+          <polygon points="0 0, 6 2, 0 4" fill="#d32f2f" />
         </marker>
       </defs>
       <g style={{ pointerEvents: 'auto' }}>{links}</g>

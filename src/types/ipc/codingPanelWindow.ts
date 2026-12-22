@@ -203,6 +203,7 @@ const isButtonLink = (value: unknown): boolean => {
     (value.type === 'exclusive' ||
       value.type === 'deactivate' ||
       value.type === 'activate' ||
+      value.type === 'start' ||
       value.type === 'sequence')
   );
 };

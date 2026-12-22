@@ -70,6 +70,7 @@ const normalizeButtonLinkType = (
   return value === 'exclusive' ||
     value === 'deactivate' ||
     value === 'activate' ||
+    value === 'start' ||
     value === 'sequence'
     ? value
     : undefined;

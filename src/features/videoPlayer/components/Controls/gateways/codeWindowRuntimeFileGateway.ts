@@ -1,3 +1,4 @@
+import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { isCodeWindowReport } from '../../../../../types/settings/codeWindowReport';
 import { validCopiedShortcut } from '../../../../../types/settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../../../../../types/settings/nativeBitmap';
@@ -9,7 +10,7 @@ import {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   layout: CodeWindowLayout;
 };
 
@@ -94,12 +95,15 @@ export const isCodeWindowFilePayload = (
   value: unknown,
 ): value is CodeWindowFilePayload => {
   const native = isRecord(value) && isRecord(value.layout) && value.layout.nativeDraft !== undefined;
+  const links = isRecord(value) && isRecord(value.layout) ? value.layout.buttonLinks : undefined;
+  const starts = Array.isArray(links) && links.some(l => isRecord(l) && l.type === 'start');
   return (
     isRecord(value) &&
+    (value.version === 7) === starts &&
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4 || value.version === 5 || value.version === 6) &&
+      value.version === 4 || value.version === 5 || value.version === 6 || value.version === 7) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
@@ -108,12 +112,12 @@ export const isCodeWindowFilePayload = (
     Array.isArray(value.layout.buttons) &&
     // A local Toggle is explicit. Never reinterpret an unknown legacy type,
     // a numeric native role or a copy with a stored native shortcut.
-    (value.version === 6) === value.layout.buttons.some((b: unknown) => isRecord(b) && b.type === 'toggle') &&
+    (starts || (value.version === 6) === value.layout.buttons.some((b: unknown) => isRecord(b) && b.type === 'toggle')) &&
     value.layout.buttons.every((b: unknown) => !isRecord(b) || b.type !== 'toggle' ||
       (!b.copiedRecordingKey && !b.copiedShortcutEvent && !b.nativeOrigin)) &&
-    (value.version === 6 ? value.layout.report === undefined || isCodeWindowReport(value.layout.report) :
+    (value.version >= 6 ? value.layout.report === undefined || isCodeWindowReport(value.layout.report) :
       value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
-    (value.version === 4 || ((value.version === 5 || value.version === 6) && value.layout.nativeDraft !== undefined)
+    (value.version === 4 || (value.version >= 5 && value.layout.nativeDraft !== undefined)
       ? isNativeDraft(value.layout.nativeDraft)
       : value.layout.nativeDraft === undefined) &&
     (value.version >= 3
@@ -126,7 +130,11 @@ export const isCodeWindowFilePayload = (
             value.layout.buttonLinks,
           )) &&
         new Set(value.layout.buttons.map((button: { id: string }) => button.id))
-          .size === value.layout.buttons.length
+          .size === value.layout.buttons.length &&
+        (!starts || (links.every(l => isRecord(l) && typeof l.id === 'string' &&
+          typeof l.fromButtonId === 'string' && typeof l.toButtonId === 'string' &&
+          typeof l.type === 'string' &&
+          ['start', 'activate', 'deactivate', 'exclusive', 'sequence'].includes(l.type)) && validIndependentStarts(value.layout as unknown as CodeWindowLayout)))
       : !value.layout.buttons.some(
           (button: unknown) =>
             isRecord(button) &&
@@ -195,7 +203,7 @@ export const createCodeWindowFilePayload = (
     Boolean(button.scriptIdentifier || button.scriptSource),
   );
   return {
-    version: layout.buttons.some(b => b.type === 'toggle') ? 6 : layout.report ? 5 :
+    version: layout.buttonLinks?.some(l => l.type === 'start') ? 7 : layout.buttons.some(b => b.type === 'toggle') ? 6 : layout.report ? 5 :
       layout.nativeDraft ||
       layout.buttons.some(
         (b) => b.type === 'native' || b.nativeOrigin !== undefined,

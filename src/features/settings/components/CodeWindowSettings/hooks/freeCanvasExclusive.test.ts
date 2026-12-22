@@ -72,3 +72,18 @@ it('authors only symmetric exclusion between independent switches',()=>{
   expect(pair.buttonLinks).toMatchObject([{fromButtonId:'A',toButtonId:'B',type:'exclusive'}]);
   expect(link('B','A',pair)).toBeNull();
 });
+
+it('isolates manual starts from imported, chained, duplicate and conflicting edges',()=>{
+  const add=(doc:CodeWindowLayout,fromButtonId:string,toButtonId:string)=>
+    addLayoutLink({layout:doc,fromButtonId,toButtonId,linkType:'start'});
+  const doc={...layout,buttons:[...layout.buttons,{...layout.buttons[0],id:'C'}]};
+  const single=add(doc,'A','B')!;
+  expect(add(single,'A','C')?.buttonLinks).toHaveLength(2);
+  expect(link('L','B',single)?.buttons[2].labelTargetMode).toBe('linked');
+  expect(add(single,'B','C')).toBeNull();
+  expect(add(single,'C','A')).toBeNull();
+  expect(add(single,'A','B')).toBeNull();
+  expect(add(doc,'A','L')).toBeNull();
+  expect(add(doc,'A','N')).toBeNull();
+  expect(link('A','C',single)).toBeNull();
+});

@@ -215,6 +215,8 @@ export function readButtonEffects(
       (b.scriptIdentifier && index.id.get(b.scriptIdentifier) !== b)
     )
       return;
+    if (scope === 'local' && by === 'id' && !b.native && !b.scriptSource &&
+        typeof b.linkedRecording === 'boolean') return Number(b.linkedRecording);
     // Only an explicit local Toggle may cross an exclusive edge. No
     // native endpoint inherits this privilege from a numeric role.
     if (

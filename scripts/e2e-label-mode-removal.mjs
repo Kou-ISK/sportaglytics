@@ -1,3 +1,4 @@
+import { linkEditing } from './e2e-link-editing.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
 import { pairedRecording } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
@@ -278,6 +279,7 @@ try {
   });
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
+  await linkEditing({desktop,root,openFile,disk,until,timeline});
   await desktop.close();
   desktop = undefined;
 
@@ -298,6 +300,7 @@ try {
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
+  await linkEditing({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   const afterPair = await pairedRecording({desktop,root,openFile,disk,until,timeline:cold});
   await desktop.close();
   desktop = undefined;

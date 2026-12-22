@@ -1,3 +1,4 @@
+import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
 import { bindNativeStoredData } from './nativeStoredData';
@@ -128,6 +129,11 @@ export const resolveScriptedLayout = (
   const connected = new Set(
     source.buttonLinks?.flatMap((link) => [link.fromButtonId, link.toButtonId]),
   );
+  // Expose just the state bit of a validated local direct start. Never
+  // project through a raw link, a legacy copy, or a disabled program.
+  const localStarts = new Set(validIndependentStarts(source) ?
+    source.buttonLinks?.flatMap(link => link.type === 'start'
+      ? [link.fromButtonId, link.toButtonId] : []) : []);
   // A static palette is data only. Use the same native eligibility and link
   // gates as recording, then narrow to plain labels with known appearance.
   const incompleteAppearance = source.nativeDraft?.omittedButtonFields.some(
@@ -236,6 +242,8 @@ export const resolveScriptedLayout = (
           ? !!nativeCode(button)
           : button.type === 'action' && !button.nativeOrigin),
       localSwitch: toggleReady(button),
+      linkedRecording: localStarts.has(button.id) && !ambiguous.has(button.id)
+        ? active.has(button.id) : undefined,
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&

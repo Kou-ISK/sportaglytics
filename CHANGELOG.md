@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 編集中に Control とドラッグで排他、Control＋Option で開始、Control＋Shift で停止を作成できます。独立した開始リンクを含む作業文書は STCW v7 対応版が必要です。旧文書の区間コピーは従来どおりです。
+
 - 収録時刻で記録中に、時計の取得にかかった時間が次の取得間隔に加算され、操作できない時間が生じる問題を修正しました。
 
 - コードウィンドウで、別のコードの記録状態によってラベル名・グループや自動付与する値を切り替える二択の式に対応しました。複数の状態を AND または OR で判定して、自動付与だけを中止できます。
