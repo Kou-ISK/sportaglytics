@@ -2,7 +2,7 @@ import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPa
 import { localSignals, projectSwitchLabels } from './linkedToggleLabels';
 import {
   readWindowValues,
-  type WindowValues,
+  type WindowReferences,
 } from '../../../../../shared/codeWindowScript/windowValues';
 import type {
   OutputContext,
@@ -38,7 +38,7 @@ export function projectLinkedLabels(
   active: readonly string[],
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
-  reference?: WindowValues,
+  reference?: WindowReferences,
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
     !compatibleLabelPair(writer, receiver) ||
@@ -51,7 +51,11 @@ export function projectLinkedLabels(
     return;
   const source = writerSignals(writer, active, guards, totals);
   if (!source) return;
-  if (reference) source.peer = readWindowValues(reference);
+  if (reference) {
+    const peers = [reference, ...(reference.additional ?? [])];
+    if (peers.some(p => p.name === writer.name || p.name === receiver.name)) return;
+    source.peers = peers.map(readWindowValues);
+  }
   if (!writer.nativeDraft) return projectSwitchLabels(source, receiver);
 
   const reader: OutputContext = {

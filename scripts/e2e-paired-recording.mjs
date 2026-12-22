@@ -15,8 +15,10 @@ export async function pairedRecording({
   timeline,
   until,
 }) {
-  const paths = ['North', 'South'].map((name) => join(root, name + '.stcw'));
-  const originals = ['North', 'South'].map((name) =>
+  const paths = ['North', 'South', 'West'].map((name) =>
+    join(root, name + '.stcw'),
+  );
+  const originals = ['North', 'South', 'West'].map((name) =>
     JSON.stringify({
       version: 3,
       layout: {
@@ -88,13 +90,13 @@ export async function pairedRecording({
       'data-code-window-recording',
       'true',
     );
-  const show = async (name) => {
+  const show = async (name, title = 'South') => {
     await focus(first);
     const opening = desktop.waitForEvent('window', { timeout: 15000 });
     await first.getByRole('button', { name }).click();
     const page = await opening;
     await expect(
-      page.getByText('追加の記録窓「South」', { exact: true }),
+      page.getByText('追加の記録窓「' + title + '」', { exact: true }),
     ).toBeVisible();
     await expect(button(page, 'same')).toBeVisible();
     return page;
@@ -122,8 +124,41 @@ export async function pairedRecording({
   await second.close();
   second = await show('記録窓に戻る（記録中）');
   await active(second, 'same');
+  // Open a third saved document with identical button IDs and shortcuts.
+  // Releasing its window must not release either of the other two writers.
+  await desktop.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, paths[2]);
+  let west = await show('記録窓を追加', 'West');
+  await seek(2.5);
+  await focus(west);
+  await west.keyboard.press('k');
+  await active(west, 'same');
+  await west.keyboard.press('g');
+  await active(first, 'same');
+  await active(second, 'same');
+  await west.close();
+  west = await show(/記録窓に戻る（記録中）.*West/, 'West');
+  await active(west, 'same');
+  await seek(3);
+  await focus(west);
+  await west.keyboard.press('k');
+  await inactive(west, 'same');
+  await active(first, 'same');
+  await active(second, 'same');
+  await expect
+    .poll(async () => (await read()).length)
+    .toBe(previous.length + 1);
+  await west.close();
+  await expect(
+    first.getByRole('button', { name: /記録窓に戻る.*West/ }),
+  ).toHaveCount(0);
   // A completely separate timeline on a different package can use the
   // same saved document, even with both writers here still active.
+  const copied = await read();
   const other = join(root, 'Separate.stpkg');
   await cp(join(root, 'Synthetic.stpkg'), other, { recursive: true });
   const otherRows = async () =>
@@ -174,15 +209,15 @@ export async function pairedRecording({
   await inactive(third, 'same');
   await expect
     .poll(async () => (await otherRows()).length)
-    .toBe(previous.length + 1);
+    .toBe(copied.length + 1);
   const isolated = await otherRows();
-  assert.deepEqual(isolated.slice(0, -1), previous);
+  assert.deepEqual(isolated.slice(0, -1), copied);
   const own = isolated.at(-1);
   assert.equal(own.actionName, 'Shared play');
   assert.ok(
     Math.abs(own.startTime - 3) < 0.05 && Math.abs(own.endTime - 5) < 0.05,
   );
-  assert.deepEqual(await read(), previous);
+  assert.deepEqual(await read(), copied);
   await active(first, 'same');
   await active(second, 'same');
   await third.close();
@@ -213,12 +248,13 @@ export async function pairedRecording({
   await inactive(second, 'next');
   await expect
     .poll(async () => (await read()).length)
-    .toBe(previous.length + 3);
+    .toBe(previous.length + 4);
   const all = await read();
   assert.deepEqual(all.slice(0, previous.length), previous);
-  const added = all.slice(-3);
-  assert.equal(new Set(added.map((row) => row.id)).size, 3);
+  const added = all.slice(-4);
+  assert.equal(new Set(added.map((row) => row.id)).size, 4);
   for (const [i, [name, start, end, label]] of [
+    ['Shared play', 2.5, 3, 'West'],
     ['Shared play', 2, 4, 'South'],
     ['Shared play', 1, 6, 'North'],
     ['Other play', 4, 8, undefined],
@@ -251,6 +287,9 @@ export async function pairedRecording({
     .click();
   await inactive(second, 'same');
   await second.close();
+  await expect(first.getByRole('button', { name: /記録窓に戻る/ })).toHaveCount(
+    0,
+  );
   await expect(
     first.getByRole('button', { name: '記録窓を追加' }),
   ).toBeVisible();

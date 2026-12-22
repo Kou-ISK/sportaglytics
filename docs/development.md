@@ -4,11 +4,11 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 [純正コード上の自己行集計と時間割合](sportscode-acceptance.md#コード自身の行と2行の確定時間) は下記の録画済み・収録試験に含む。合成 Stats の記録済み区間を検算し、表示と Report、記録取消、作業コピーの再開を確認する。生成元は `scripts/tests/generate-authoring-fixture.py`。
 
-[2窓を参照するラベル](sportscode-acceptance.md#二つの窓を参照するラベル) は合成アーカイブを linkedLabels.test.ts で再読込し、CodingPanelRuntime.test.tsx で窓を閉じた直後の押下を検査する。ビルド後に `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と次の収録試験で同一の設定を使用する。
+[複数の窓を参照するラベル](sportscode-acceptance.md#複数の窓を参照するラベル) は合成アーカイブを linkedLabels.test.ts で再読込し、CodingPanelRuntime.test.tsx で窓を閉じた直後の押下を検査する。ビルド後に `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と次の収録試験で同一の設定を使用する。
 
 [別のタイムラインへの記録](sportscode-acceptance.md#別のタイムラインへ記録する) は下記の2窓試験に加え、収録では `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock` を使用する。合成データ限定。表示中の履歴と非表示の履歴、同一ターンで確定して閉じる場合と新しい試合を読み込む場合を useTimelineSessionController.test.tsx で区別する。
 
-[二つの記録窓](sportscode-acceptance.md#二つの記録窓から確定する) の境界は CodingPanelRuntime.test.tsx と useTimelineSessionController.test.tsx、実アプリはビルド後の `node scripts/e2e-label-mode-removal.mjs` で確認する。後者は合成の別試合を開き、追加窓の記録中に同じキーを別試合で操作し、コールド再開後も書き込み先と区間を照合する。
+[複数の記録窓](sportscode-acceptance.md#複数の記録窓から確定する) の境界は CodingPanelRuntime.test.tsx と useTimelineSessionController.test.tsx、実アプリはビルド後の `node scripts/e2e-label-mode-removal.mjs` で確認する。後者は同一試合の3枚目を記録中に閉じて再接続する。さらに合成の別試合を開き、追加窓の記録中に同じキーを別試合で操作し、コールド再開後も書き込み先と区間を照合する。
 
 Toggle と Report の変更では [排他と映像再生の受入表](sportscode-acceptance.md#排他切替から映像に戻るまで) を参照。合成文書の検査は reportFilters.test.ts、classifiedRecordingEdges.test.tsx と、ビルド後の `node scripts/e2e-label-mode-removal.mjs`。後者は別プロセスでのコード窓とラベル窓、Report の場面数、系列別の映像を確認する。
 

@@ -14,7 +14,7 @@ export type ReadField =
 export type WindowRead = (field: ReadField, key: string) => Signal | undefined;
 export interface OutputWindow {
   name: string;
-  peer?: OutputWindow;
+  peers?: readonly OutputWindow[];
   read: WindowRead;
   // A number is only valid as the complete display. Never coerce a count
   // into text, interpolate it, or use it to select a label.
@@ -203,11 +203,16 @@ export function parseOutputPath(
 }
 
 // Never search other packages, fall back to a different window or resolve
-// through the peer's own dependencies. The two sources are independent.
+// through another writer's own dependencies. A name must be unique.
 function selectSource(source: OutputWindow | undefined, name: string) {
-  if (!source || source.name === source.peer?.name) return;
-  if (source.name === name) return source;
-  if (source.peer?.name === name) return source.peer;
+  if (!source) return;
+  let result = source.name === name ? source : undefined;
+  for (const peer of source.peers ?? []) {
+    if (peer.name !== name) continue;
+    if (result) return;
+    result = peer;
+  }
+  return result;
 }
 
 export function linkedCountDisplay(

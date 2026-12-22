@@ -1,5 +1,13 @@
+import { MAX_EXTRA_WRITERS } from '../../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  createRef,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   CodingPanelWindowCommand,
   WriterInput,
@@ -15,6 +23,8 @@ export interface WriterSession {
   view: string;
   revision: number;
   hidden: boolean;
+  pending: boolean;
+  port: React.RefObject<WriterPort | null>;
   target?: string;
 }
 
@@ -36,18 +46,22 @@ export function useAdditionalWriter(
   path: string | null,
   warn: (message: string | null) => void,
   primary: React.RefObject<string | null>,
-  occupied: React.RefObject<string | null>,
+  occupied: React.RefObject<Set<string>>,
   choices?: import('../../../../../types/ipc/codingPanelWindow').CodingPanelWindowSyncPayload['destinations'],
 ) {
-  const port = useRef<WriterPort | null>(null);
-  const [document, setDocument] = useState<WriterSession>();
-  const [pending, setPending] = useState(false);
-  const session = document?.revision === revision ? document : undefined;
+  const [documents, setDocuments] = useState<WriterSession[]>([]);
+  const sessions = useMemo(
+    () => documents.filter((s) => s.revision === revision),
+    [documents, revision],
+  );
   const request = useRef(0);
+  const retired = useRef(new Set<string>());
   useLayoutEffect(() => {
-    occupied.current = null;
-    setDocument(undefined);
-    setPending(false);
+    retired.current.clear();
+  }, [sessions]);
+  useLayoutEffect(() => {
+    occupied.current.clear();
+    setDocuments([]);
     return () => {
       request.current++;
     };
@@ -56,113 +70,143 @@ export function useAdditionalWriter(
     () => () => {
       request.current++;
     },
-    [documentId, path, editable],
+    [documentId, path, editable, choices?.lease],
   );
+  const setPending = useCallback((token: string, pending: boolean) => {
+    setDocuments((previous) =>
+      previous.some((s) => s.token === token && s.pending !== pending)
+        ? previous.map((s) => (s.token === token ? { ...s, pending } : s))
+        : previous,
+    );
+  }, []);
 
-  const open = useCallback(
-    async (target?: { name: string; lease: string }) => {
-      if (
-        target &&
-        (!choices ||
-          choices.lease !== target.lease ||
-          !choices.names.includes(target.name))
-      )
-        return;
-      if (!editable || !documentId) return;
-      if (session) {
-        if (session.hidden) {
-          warn(null);
-          setDocument({ ...session, hidden: false, view: crypto.randomUUID() });
-        }
-        return;
-      }
-      const attempt = ++request.current;
-      const file = await chooseRuntimeCodeWindowFile(path ?? undefined);
-      if (!file || attempt !== request.current) return;
-      const projected = resolveRecordingLayout(file.layout);
-      if (
-        file.filePath === primary.current ||
-        !projected.layout?.buttons.some(
-          (b) => b.type === 'action' && !projected.unavailable.has(b.id),
-        )
-      ) {
-        warn('コードボタンのある別のコードウィンドウを選んでください。');
-        return;
-      }
-      occupied.current = file.filePath;
-      setDocument({
-        file,
-        revision,
-        token: crypto.randomUUID(),
-        view: crypto.randomUUID(),
-        hidden: false,
-        target: target?.name === choices?.active ? undefined : target?.name,
-      });
+  const open = async (
+    command: Extract<CodingPanelWindowCommand, { type: 'open-writer' }>,
+  ) => {
+    if (!editable || !documentId || command.documentId !== documentId) return;
+    const { target, resume } = command;
+    if (resume) {
+      // Only the requested hidden document can acquire a fresh sender. A
+      // stale resume must never open a picker or rebind a different writer.
+      const session = sessions.find((s) => s.view === resume);
+      if (!session?.hidden) return;
+      const view = crypto.randomUUID();
+      setDocuments((list) =>
+        list.map((s) =>
+          s.view === resume && s.hidden ? { ...s, hidden: false, view } : s,
+        ),
+      );
       warn(null);
-    },
-    [
-      documentId,
-      editable,
-      path,
+      return;
+    }
+    if (
+      target &&
+      (!choices ||
+        choices.lease !== target.lease ||
+        !choices.names.includes(target.name))
+    )
+      return;
+    if (occupied.current.size >= MAX_EXTRA_WRITERS) return;
+    if (
+      target &&
+      target.name !== choices?.active &&
+      sessions.some((s) => s.target === target.name)
+    ) {
+      warn('この非表示タイムラインにはすでに記録窓があります。');
+      return;
+    }
+    const attempt = ++request.current;
+    const file = await chooseRuntimeCodeWindowFile(path ?? undefined);
+    if (
+      !file ||
+      request.current !== attempt ||
+      occupied.current.size >= MAX_EXTRA_WRITERS
+    )
+      return;
+    if (
+      file.filePath === primary.current ||
+      occupied.current.has(file.filePath) ||
+      !resolveAvailableCode(file)
+    ) {
+      warn('コードボタンのある別のコードウィンドウを選んでください。');
+      return;
+    }
+    occupied.current.add(file.filePath);
+    const next: WriterSession = {
+      file,
       revision,
-      session,
-      warn,
-      primary,
-      occupied,
-      choices,
-    ],
-  );
+      token: crypto.randomUUID(),
+      view: crypto.randomUUID(),
+      pending: false,
+      hidden: false,
+      port: createRef<WriterPort>(),
+      target: target?.name === choices?.active ? undefined : target?.name,
+    };
+    setDocuments((list) => [...list, next]);
+    warn(null);
+  };
 
   function route(command: CodingPanelWindowCommand): boolean {
     if (command.type === 'open-writer') {
-      if (command.documentId === documentId) void open(command.target);
+      void open(command);
       return true;
     }
-    if (command.type === 'writer-reader') {
-      if (
-        session &&
-        !session.hidden &&
-        session.view === command.view &&
-        (editable || command.input.type !== 'linked-label')
-      )
-        port.current?.receive(command.input);
-      return true;
-    }
-    if (command.type !== 'writer-closed' && command.type !== 'writer-input')
+    if (
+      command.type !== 'writer-closed' &&
+      command.type !== 'writer-input' &&
+      command.type !== 'writer-reader'
+    )
       return false;
-    if (!session || session.hidden || session.view !== command.view)
-      return true;
-    if (command.type === 'writer-closed') {
-      if (port.current?.recording()) {
-        setPending(true);
-        setDocument({ ...session, hidden: true });
+    const session = sessions.find((s) => s.view === command.view && !s.hidden);
+    if (!session || retired.current.has(command.view)) return true;
+    const port = session.port.current;
+    if (command.type === 'writer-reader') {
+      if (editable || command.input.type !== 'linked-label')
+        port?.receive(command.input);
+    } else if (command.type === 'writer-closed') {
+      retired.current.add(command.view);
+      if (port?.recording()) {
+        setDocuments((list) =>
+          list.map((s) =>
+            s.view === command.view ? { ...s, hidden: true, pending: true } : s,
+          ),
+        );
         warn(
           '追加の記録窓で記録が続いています。記録窓に戻って確定または取り消してください。',
         );
       } else {
-        occupied.current = null;
-        setDocument(undefined);
-        setPending(false);
+        occupied.current.delete(session.file.filePath);
+        setDocuments((list) => list.filter((s) => s.view !== command.view));
       }
     } else if (
       command.input.type === 'request-sync' ||
       (editable && command.input.documentId === session.token)
     ) {
-      port.current?.receive(command.input);
+      port?.receive(command.input);
     }
     return true;
   }
-
-  const otherWriter = useMemo(
+  const writers = useMemo(
     () =>
-      session && {
-        view: session.view,
-        title: session.file.layout.name,
-        target: session.target,
-        pending,
-        hidden: session.hidden,
-      },
-    [session, pending],
+      sessions.length
+        ? sessions.map(({ file, view, target, pending, hidden }) => ({
+            view,
+            title: file.layout.name,
+            target,
+            pending,
+            hidden,
+          }))
+        : undefined,
+    [sessions],
   );
-  return { session, otherWriter, route, port, setPending };
+  return { sessions, writers, route, setPending };
+}
+
+function resolveAvailableCode(file: RuntimeCodeWindowFile): boolean {
+  const model = resolveRecordingLayout(file.layout);
+  return Boolean(
+    model.layout?.buttons.some(
+      (b) => b.type === 'action' && !model.unavailable.has(b.id),
+    ),
+  );
 }

@@ -87,6 +87,7 @@ async function setup(
   };
   let current!: CodingPanelWindowSyncPayload;
   let secondary!: CodingPanelWindowSyncPayload;
+  const views = new Map<string, CodingPanelWindowSyncPayload>();
   const onCommand = vi.fn((handler: typeof send) => {
     send = handler;
   });
@@ -137,8 +138,10 @@ async function setup(
       offCommand: vi.fn(),
       syncToWindow: (payload: CodingPanelWindowSyncPayload) => {
         if (!isCodingPanelWindowSyncPayload(payload)) invalid.push(payload);
-        if (payload.writerView) secondary = payload;
-        else current = payload;
+        if (payload.writerView) {
+          secondary = payload;
+          views.set(payload.writerView, payload);
+        } else current = payload;
       },
     },
   });
@@ -163,15 +166,17 @@ async function setup(
       send({
         type: 'open-writer',
         documentId,
-        target: recordingTargets
-          ? { name: 'Other', lease: recordingTargets.choices.lease }
-          : undefined,
+        resume: current.writers?.find((w) => w.hidden)?.view,
+        target:
+          !current.writers?.some((w) => w.hidden) && recordingTargets
+            ? { name: 'Other', lease: recordingTargets.choices.lease }
+            : undefined,
       }),
     );
   await open();
   expect(onCommand).toHaveBeenCalledTimes(1);
   if (native !== 'codes') {
-    expect(secondary.writerView).toBe(current.otherWriter?.view);
+    expect(secondary.writerView).toBe(current.writers?.[0]?.view);
     expect(secondary.writerView).toBeTruthy();
   }
   expect(invalid).toEqual([]);
@@ -199,6 +204,8 @@ async function setup(
     open,
     loadFile,
     first: () => current,
+    invalid,
+    view: (id: string) => views.get(id)!,
     second: () => secondary,
     menu: async () => act(async () => menu()),
     at: (time: number, revision = 1, editable = true) =>
@@ -218,7 +225,7 @@ it('isolates same-ID commands, pending intervals, close and reopen, and rejects 
     t.press('label');
     t.send({ type: 'writer-closed', view: old.writerView! });
   });
-  expect(t.first().otherWriter?.hidden).toBe(true);
+  expect(t.first().writers?.[0]?.hidden).toBe(true);
   t.at(4);
   act(() => t.press('match', false));
   expect(t.ref.current?.isRecording).toBe(true);
@@ -250,7 +257,7 @@ it('isolates same-ID commands, pending intervals, close and reopen, and rejects 
   ]);
   expect(t.ref.current?.isRecording).toBe(false);
   t.at(7, 2);
-  expect(t.first().otherWriter).toBeUndefined();
+  expect(t.first().writers).toBeUndefined();
   act(() => {
     t.press('match');
     t.press('match');
@@ -371,7 +378,7 @@ it('keeps both clocks and labels on a cancelled close, refuses duplicate menu op
 
 it('checks resolved native roles without enabling unknown raw edges', async () => {
   const t = await setup('codes');
-  expect(t.first().otherWriter).toBeUndefined();
+  expect(t.first().writers).toBeUndefined();
   expect(t.first().statusMessage).toContain('コードボタン');
   expect(t.write).not.toHaveBeenCalled();
 });
@@ -548,7 +555,13 @@ it('routes same-name STCW reads in both directions, invalidates old presses on s
   });
   expect(t.first().linkedLabels?.reference).toBeUndefined();
   act(() => t.send(retired));
-  await act(async () => t.send({ type: 'open-writer', documentId: main }));
+  await act(async () =>
+    t.send({
+      type: 'open-writer',
+      documentId: main,
+      resume: t.first().writers?.[0].view,
+    }),
+  );
   expect(t.first().linkedLabels?.batch).not.toBe(retired.batch);
   t.at(6);
   act(() => {
@@ -560,4 +573,177 @@ it('routes same-name STCW reads in both directions, invalidates old presses on s
     ['Row', 2, 6, undefined],
     ['Row', 2, 6, [{ group: 'Part', name: 'Recorded' }]],
   ]);
+});
+
+it('evaluates a label across two independently named writers, rejecting duplicate names, stale clicks and crossed senders', async () => {
+  const t = await setup();
+  t.loadFile.mockResolvedValueOnce({
+    ...file,
+    filePath: '/fixture/main.stcw',
+    codeWindow: { version: 6, layout },
+  });
+  await t.menu();
+  act(() => t.send({ type: 'request-sync' }));
+  const documentId = t.first().codeWindowDocumentId!;
+  const add = async (name: string, path: string) => {
+    t.loadFile.mockResolvedValueOnce({
+      ...file,
+      filePath: '/fixture/' + path + '.stcw',
+      codeWindow: { version: 6, layout: { ...layout, name } },
+    });
+    await act(async () => t.send({ type: 'open-writer', documentId }));
+  };
+  await add('Third', 'third');
+  const [second, third] = t.first().writers!;
+  const click = (view: string, id: string, sender = view) =>
+    t.post(
+      {
+        type: 'custom-button-click',
+        documentId: t.view(sender).codeWindowDocumentId!,
+        buttonId: id,
+      },
+      view,
+    );
+  const main = () =>
+    t.send({ type: 'custom-button-click', buttonId: 'match', documentId });
+  t.loadFile.mockResolvedValueOnce({
+    ...file,
+    filePath: '/fixture/reader.stcw',
+    codeWindow: {
+      version: 3,
+      layout: {
+        ...layout,
+        name: 'Reader',
+        buttons: [
+          {
+            ...layout.buttons[2],
+            id: 'mixed',
+            labelValue: 'placeholder',
+            scriptSource:
+              'IF (BUTTON "Row" STATE IN WINDOW "Second"=1 AND BUTTON "Phase" STATE IN WINDOW "Third"=1,RENAME "Together")',
+          },
+        ],
+      },
+    },
+  });
+  await act(async () => t.send({ type: 'open-linked-labels', documentId }));
+  act(() => {
+    main();
+    click(second.view, 'match');
+    click(third.view, 'phase', second.view);
+  });
+  expect(t.view(third.view).activeCanvasButtonIds).not.toContain('phase');
+  act(() => click(third.view, 'phase'));
+  const label = () => t.first().linkedLabels!;
+  const press = () => ({
+    type: 'linked-label' as const,
+    token: label().token,
+    batch: label().batch!,
+    buttonId: 'mixed',
+  });
+  expect(label().reference?.additional).toHaveLength(1);
+  expect(
+    [label().reference!, ...label().reference!.additional!]
+      .map((v) => [v.name, v.entries[0]?.value])
+      .sort(),
+  ).toEqual([
+    ['Second', '1'],
+    ['Third', '1'],
+  ]);
+  const stale = press();
+  await add('Third', 'duplicate');
+  expect(label().reference?.name).toBe('Second');
+  expect(label().reference?.additional).toBeUndefined();
+  const fourth = t.first().writers![2];
+  const before = t.loadFile.mock.calls.length;
+  await act(async () => t.send({ type: 'open-writer', documentId }));
+  expect(t.loadFile.mock.calls).toHaveLength(before);
+  act(() => {
+    t.send(stale);
+    t.send(press());
+  });
+  expect(t.first().labelSelections).toEqual({ Row: {} });
+  act(() => t.send({ type: 'writer-closed', view: fourth.view }));
+  expect(label().reference?.additional).toHaveLength(1);
+  act(() => t.send(stale));
+  expect(t.first().labelSelections).toEqual({ Row: {} });
+  const accepted = press();
+  await add('Unrelated', 'extra');
+  const extra = t.first().writers![2];
+  act(() => click(extra.view, 'phase'));
+  expect(label().batch).toBe(accepted.batch);
+  act(() => {
+    t.send({ type: 'writer-closed', view: extra.view });
+    t.send(accepted);
+  });
+  t.at(6);
+  act(() => {
+    main();
+    click(second.view, 'match');
+  });
+  expect(t.write.mock.calls.map((c) => [...c.slice(0, 3), c[6]])).toEqual([
+    ['Row', 2, 6, [{ group: 'Part', name: 'Together' }]],
+    ['Row', 2, 6, undefined],
+  ]);
+  expect(t.invalid).toEqual([]);
+});
+
+it('retains the capture clock on one writer while another uses the delayed playhead and both have the same IDs', async () => {
+  vi.useFakeTimers();
+  const t = await setup();
+  const second = t.second();
+  const view = second.writerView!;
+  const documentId = second.codeWindowDocumentId!;
+  await act(async () =>
+    t.post(
+      { type: 'capture-clock', enabled: true, sessionId: 'take', documentId },
+      view,
+    ),
+  );
+  t.loadFile.mockResolvedValueOnce({
+    ...file,
+    filePath: '/fixture/third.stcw',
+    codeWindow: { version: 6, layout: { ...layout, name: 'Third' } },
+  });
+  await t.open();
+  const third = t.second();
+  const hit = (w: CodingPanelWindowSyncPayload) =>
+    t.post(
+      {
+        type: 'custom-button-click',
+        buttonId: 'match',
+        documentId: w.codeWindowDocumentId!,
+      },
+      w.writerView!,
+    );
+  act(() => {
+    hit(second);
+    hit(third);
+    t.press('match', false);
+  });
+  t.session.elapsedSeconds = 45;
+  await act(async () => vi.advanceTimersByTimeAsync(230));
+  t.at(7);
+  act(() => {
+    t.send({ type: 'writer-closed', view });
+    hit(second);
+    hit(third);
+  });
+  expect(t.write.mock.calls.map((c) => c.slice(0, 3))).toEqual([['Row', 2, 7]]);
+  await t.open();
+  const resumed = t.view(t.first().writers![0].view);
+  expect(resumed.codeWindowDocumentId).toBe(documentId);
+  expect(resumed.writerView).not.toBe(view);
+  t.at(8);
+  act(() => {
+    hit(second);
+    hit(resumed);
+    t.press('match', false);
+  });
+  expect(t.write.mock.calls.map((c) => c.slice(0, 3))).toEqual([
+    ['Row', 2, 7],
+    ['Row', 41, 45],
+    ['Row', 2, 8],
+  ]);
+  expect(t.invalid).toEqual([]);
 });

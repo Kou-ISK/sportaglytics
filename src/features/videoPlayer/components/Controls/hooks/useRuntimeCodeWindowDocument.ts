@@ -32,7 +32,7 @@ export function useRuntimeCodeWindowDocument(
   const [sessionFilePath, setSessionFilePathState] = useState<string | null>(
     null,
   );
-  const additionalFile = useRef<string | null>(null);
+  const additionalFiles = useRef(new Set<string>());
   const activeFile = useRef<string | null>(null);
   const setSessionFilePath = useCallback((path: string) => {
     activeFile.current = path;
@@ -65,7 +65,7 @@ export function useRuntimeCodeWindowDocument(
           ? await chooseRuntimeCodeWindowFile(active)
           : await loadRuntimeCodeWindowFile(path, active);
       if (!file || request !== latestRequest.current) return;
-      if (file.filePath === additionalFile.current) {
+      if (additionalFiles.current.has(file.filePath)) {
         warn('すでに追加の記録窓で開いています。コードモードの「記録窓に戻る」を使ってください。');
         await openCodingPanelWindow();
         return;
@@ -169,7 +169,7 @@ export function useRuntimeCodeWindowDocument(
   );
 
   return {
-    activeFile, additionalFile,
+    activeFile, additionalFiles,
     sessionLayout,
     setSessionLayout,
     sessionFilePath,

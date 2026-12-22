@@ -1,4 +1,4 @@
-import { useWriterReferences, type WriterPair } from './useWriterReferences';
+import { useWriterReferences, type WriterGroup } from './useWriterReferences';
 import { useAdditionalWriter, type WriterSession } from './useAdditionalWriter';
 import { useLinkedLabels } from './useLinkedLabels';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -89,7 +89,7 @@ export const useEnhancedCodePanelController = ({
   onActiveLayoutChange,
   onRecordingLayoutChange,
   labelNavigation, onLabelStep,
-}: EnhancedCodePanelProps, peer?: WriterSession, pair?: WriterPair): UseEnhancedCodePanelControllerResult => {
+}: EnhancedCodePanelProps, peer?: WriterSession, registry?: WriterGroup): UseEnhancedCodePanelControllerResult => {
   const { activeActions } = useActionPreset();
   const { settings } = useSettings();
   const teamContext: TeamContext = useMemo(
@@ -144,8 +144,8 @@ export const useEnhancedCodePanelController = ({
     : undefined);
   const destinations=peer?undefined:recordingTargets?.choices;
   const bound=useMemo(()=>peer?.target?recordingTargets?.bind(peer.target):undefined,[peer?.target,recordingTargets]);
-  const additional = useAdditionalWriter(documentRevision, documentEditable && !peer, canvasScope, sessionFilePath, setWarning, runtime.activeFile, runtime.additionalFile, destinations);
-  const {otherWriter} = additional;
+  const additional = useAdditionalWriter(documentRevision, documentEditable && !peer, canvasScope, sessionFilePath, setWarning, runtime.activeFile, runtime.additionalFiles, destinations);
+  const {writers} = additional;
   const recordingIds = useMemo(
     () =>
       Object.values(activeRecordings).flatMap(({ source }) =>
@@ -444,7 +444,7 @@ export const useEnhancedCodePanelController = ({
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning);
   const {linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
-    pair, secondary: !!peer, hidden:peer?.hidden, revision:documentRevision,
+    group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
     active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts,
@@ -470,7 +470,7 @@ export const useEnhancedCodePanelController = ({
       timelineRevision: documentRevision,
       destinations,
       recordingTarget:bound && {name:bound.name,...bound.history},
-      otherWriter,
+      writers,
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
@@ -500,7 +500,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowResumeMode: peer ? 'code' : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
-      documentRevision, peer, destinations, bound, otherWriter, linkedLabels, keyboardMode, labelNavigation, labelSession,
+      documentRevision, peer, destinations, bound, writers, linkedLabels, keyboardMode, labelNavigation, labelSession,
       activeCodeBatch,
       instanceCounts,
       sessionId,
@@ -542,7 +542,7 @@ export const useEnhancedCodePanelController = ({
       }
 
       if(command.type==='prepare-capture-pair'){
-        if(!peer && !otherWriter && documentEditable && keyboardMode==='code' && !recordingTargets &&
+        if(!peer && !writers && documentEditable && keyboardMode==='code' && !recordingTargets &&
           command.documentId===canvasScope && captureSource?.phase==='recording' && command.sessionId===captureSource.id &&
           !prepareCapturePair?.(captureSource.packagePath))setWarning('この収録パッケージには記録先を追加できません。');
         return;
@@ -714,7 +714,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      peer,otherWriter,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
+      peer,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
       activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
@@ -732,8 +732,10 @@ export const useEnhancedCodePanelController = ({
   );
 
   useCodingPanelCommands(command => {
-    if (command.type==='writer-closed' && command.view===additional.session?.view) {
-      pair?.additional.publish();
+    if (command.type==='writer-closed') {
+      const closed = additional.sessions.find(s => s.view === command.view);
+      if (closed) registry?.publish(closed.token);
+
     }
     if (!additional.route(command)) handleCodingPanelWindowCommand(command);
   }, !peer);

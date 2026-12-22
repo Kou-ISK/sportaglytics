@@ -1,5 +1,5 @@
 import { isReportChartView } from '../settings/reportChartView';
-import { isWindowValues, type WindowValues } from '../../shared/codeWindowScript/windowValues';
+import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
 import { isLabelNavigation, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelStep } from './labelNavigation';
@@ -48,20 +48,29 @@ export type ButtonCount = {
 };
 
 export interface LinkedLabelDocument {
-  reference?: WindowValues;
+  reference?: WindowReferences;
   batch?: string;
   token: string;
   layout: CodeWindowLayout;
 }
 
+// The limit belongs to this app's per-package set of recording surfaces.
+export const MAX_EXTRA_WRITERS = 3;
+export interface WriterSummary {
+  view: string;
+  title: string;
+  target?: string;
+  pending: boolean;
+  hidden: boolean;
+}
 export interface CodingPanelWindowSyncPayload {
-  /** Second controller in the same package. Its view changes on each reopen. */
+  /** Additional controller in the same package. Its view changes on each reopen. */
   writerView?: string;
   timelineRevision?: number;
   destinations?: {lease:string;active:string;names:string[]};
   recordingTarget?: {name:string;canUndo:boolean;canRedo:boolean};
 
-  otherWriter?: { view: string; title: string; target?:string; pending: boolean; hidden: boolean };
+  writers?: WriterSummary[];
   linkedLabels?: LinkedLabelDocument;
   linkedView?: true;
   periodLabels?: PeriodReading[];
@@ -105,7 +114,7 @@ export type WriterInput = Extract<PanelCommand,{type:
 export type CodingPanelWindowCommand =
   | PanelCommand
   | {type:'prepare-capture-pair';documentId:string;sessionId:string}
-  | { type: 'open-writer'; documentId: string; target?: {name:string;lease:string} }
+  | { type: 'open-writer'; documentId: string; resume?: string; target?: {name:string;lease:string} }
   | { type: 'writer-reader'; view:string; input: Extract<PanelCommand,{type:'linked-label'|'close-linked-labels'|'request-sync'}> }
   | { type: 'writer-closed'; view: string }
   | { type: 'writer-input'; view: string; input: WriterInput };
@@ -345,18 +354,22 @@ export const isCodingPanelWindowSyncPayload = (
   return (
     (value.timelineRevision === undefined || (typeof value.timelineRevision === "number" && Number.isSafeInteger(value.timelineRevision) && value.timelineRevision >= 0)) &&
     (value.writerView === undefined || (isBatchId(value.writerView) &&
-      value.otherWriter === undefined && value.destinations === undefined && value.activeMode === 'code' &&
+      value.writers === undefined && value.destinations === undefined && value.activeMode === 'code' &&
       value.codeWindowResumeMode === 'code' && isString(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
     (value.destinations === undefined || (isPlainObject(value.destinations) && isString(value.destinations.lease) &&
       isString(value.destinations.active) && Array.isArray(value.destinations.names) && value.destinations.names.length<=256 &&
       value.destinations.names.every(isTargetName) && value.destinations.names.includes(value.destinations.active))) &&
     (value.recordingTarget===undefined || (value.writerView!==undefined && isPlainObject(value.recordingTarget) &&
       isTargetName(value.recordingTarget.name) && typeof value.recordingTarget.canUndo==='boolean' && typeof value.recordingTarget.canRedo==='boolean')) &&
-    (value.otherWriter === undefined || (isPlainObject(value.otherWriter) && isBatchId(value.otherWriter.view) &&
-      isString(value.otherWriter.title) && (value.otherWriter.target===undefined || isTargetName(value.otherWriter.target)) && typeof value.otherWriter.pending === 'boolean' && typeof value.otherWriter.hidden === 'boolean')) &&
+    (value.writers === undefined || (Array.isArray(value.writers) &&
+      value.writers.length > 0 && value.writers.length <= MAX_EXTRA_WRITERS &&
+      value.writers.every((w: unknown) => isPlainObject(w) && isBatchId(w.view) &&
+        isString(w.title) && (w.target === undefined || isTargetName(w.target)) &&
+        typeof w.pending === 'boolean' && typeof w.hidden === 'boolean') &&
+      new Set(value.writers.map(w => w.view)).size === value.writers.length)) &&
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
-      (value.linkedLabels.reference === undefined || isWindowValues(value.linkedLabels.reference)) &&
+      (value.linkedLabels.reference === undefined || validReferences(value.linkedLabels.reference, MAX_EXTRA_WRITERS)) &&
       (value.linkedLabels.batch === undefined || (isBatchId(value.linkedLabels.batch) &&
         value.linkedLabels.reference !== undefined && isBatchId(value.activeCodeBatch))) &&
       isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
@@ -426,6 +439,7 @@ export const isCodingPanelWindowCommand = (
   if(value.type==='prepare-capture-pair')return isString(value.documentId)&&!!value.documentId&&isString(value.sessionId)&&!!value.sessionId;
   if (value.type==='writer-history') return isBatchId(value.documentId) && (value.direction==='undo'||value.direction==='redo');
   if (value.type === 'open-writer') return isString(value.documentId) && !!value.documentId &&
+    (value.resume === undefined || (isBatchId(value.resume) && value.target === undefined)) &&
     (value.target===undefined || (isPlainObject(value.target) && isString(value.target.lease) && isTargetName(value.target.name)));
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;

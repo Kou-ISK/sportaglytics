@@ -4,7 +4,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { requestedValues } from '../../../../../shared/codeWindowScript/windowValues';
+import {
+  requestedValues,
+  requestedWindows,
+} from '../../../../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPair';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import type {
@@ -23,35 +26,36 @@ interface Publication {
   values: (reader: CodeWindowLayout) => LinkedLabelDocument['reference'];
 }
 
-// Just two publishers, owned by one package runtime and destroyed with it.
-// A publication never reads its sibling, preventing reverse dependencies.
-function slot() {
-  let value: Publication | undefined;
+// One registry per package. Publish only the writer's own state. A reader
+// cannot cause a publisher to evaluate a second window's script.
+export function createWriterGroup() {
+  let sources = new Map<string, Publication>();
   const listeners = new Set<() => void>();
   return {
-    read: () => value,
+    read: () => sources,
     subscribe(fn: () => void) {
       listeners.add(fn);
       return () => {
         listeners.delete(fn);
       };
     },
-    publish(next?: Publication) {
-      if (value === next) return;
-      value = next;
+    publish(key: string, next?: Publication) {
+      if (sources.get(key) === next) return;
+      sources = new Map(sources);
+      if (next) sources.set(key, next);
+      else sources.delete(key);
       for (const fn of listeners) fn();
     },
   };
 }
 
-export const createWriterPair = () => ({ main: slot(), additional: slot() });
-export type WriterPair = ReturnType<typeof createWriterPair>;
+export type WriterGroup = ReturnType<typeof createWriterGroup>;
 const absent = () => undefined;
 const noop = () => absent;
 
 interface WriterState {
-  pair?: WriterPair;
-  secondary: boolean;
+  group?: WriterGroup;
+  writerKey?: string;
   hidden?: boolean;
   revision: number;
   layout: CodeWindowLayout | null;
@@ -69,8 +73,8 @@ interface WriterState {
 }
 
 export function useWriterReferences({
-  pair,
-  secondary,
+  group,
+  writerKey,
   hidden,
   revision,
   layout,
@@ -87,19 +91,40 @@ export function useWriterReferences({
   reader,
 }: WriterState) {
   const [open, setOpen] = useState<object>();
-  const mine = secondary ? pair?.additional : pair?.main;
-  const other = secondary ? pair?.main : pair?.additional;
-  const visible = secondary ? !hidden : open;
-  const watching = reader && visible ? other : undefined;
-  const source = useSyncExternalStore(
-    watching?.subscribe ?? noop,
-    watching?.read ?? absent,
-  );
+  const key = writerKey ?? 'main';
+  const visible = writerKey ? !hidden : open;
+  const watching = reader && visible ? group : undefined;
+  // Keep a label's generation tied to the publishers its script actually
+  // names. Unrelated windows may be toggled during the same keystroke.
+  const read = useMemo(() => {
+    if (!watching || !reader || !layout) return absent;
+    const names = requestedWindows(reader.layout.buttons);
+    names.add(layout.name);
+    let snapshot = new Map<string, Publication>();
+    return () => {
+      const matches = new Map<string, Publication>();
+      for (const [id, source] of watching.read()) {
+        if (
+          id !== key &&
+          source.revision === revision &&
+          names.has(source.layout.name)
+        )
+          matches.set(id, source);
+      }
+      if (
+        matches.size !== snapshot.size ||
+        [...matches].some(([id, source]) => snapshot.get(id) !== source)
+      )
+        snapshot = matches;
+      return snapshot;
+    };
+  }, [watching, reader, layout, revision, key]);
+  const sources = useSyncExternalStore(watching?.subscribe ?? noop, read);
   // A new props array with identical counts must not start a publication loop.
   const totals = counts && JSON.stringify(counts);
   const publication = useMemo((): Publication | undefined => {
     if (
-      !mine ||
+      !group ||
       !visible ||
       !scope ||
       !layout ||
@@ -139,7 +164,7 @@ export function useWriterReferences({
       },
     };
   }, [
-    mine,
+    group,
     visible,
     scope,
     layout,
@@ -155,22 +180,43 @@ export function useWriterReferences({
     duration,
   ]);
   useLayoutEffect(() => {
-    if (!mine) return;
-    mine.publish(publication);
+    if (!group) return;
+    group.publish(key, publication);
     return () => {
-      if (mine.read() === publication) mine.publish();
+      if (group.read().get(key) === publication) group.publish(key);
     };
-  }, [mine, publication]);
+  }, [group, key, publication]);
 
-  const reference = useMemo(() => {
-    if (!source || !reader || !layout || source.revision !== revision) return;
-    // A duplicate writer title cannot be resolved by choosing the closest
-    // window. Retain the collision even if one writer isn't in Code mode.
-    if (source.layout.name === layout.name)
-      return { name: layout.name, entries: [] };
-    if (source.layout.name === reader.layout.name) return;
-    return source.values(reader.layout);
-  }, [source, reader, layout, revision]);
+  const selection = useMemo(() => {
+    if (!sources || !reader || !layout) return;
+    const unique = new Map<string, Publication | null>();
+    for (const source of sources.values()) {
+      const name = source.layout.name;
+      // A duplicate owner must invalidate even a local reference to it.
+      if (name === layout.name)
+        return {
+          reference: { name, entries: [] },
+          dependencies: [],
+        };
+      unique.set(name, unique.has(name) ? null : source);
+    }
+    const dependencies: Publication[] = [];
+    const values = [];
+    for (const [name, source] of unique) {
+      if (!source || name === reader.layout.name) continue;
+      const value = source.values(reader.layout);
+      if (!value) continue;
+      values.push(value);
+      dependencies.push(source);
+    }
+    const [first, ...additional] = values;
+    if (!first) return;
+    return {
+      reference: additional.length ? { ...first, additional } : first,
+      dependencies,
+    };
+  }, [sources, reader, layout]);
+  const reference = selection?.reference;
   const linkedLabels = useMemo(
     () => (reader && reference ? { ...reader, reference } : reader),
     [reader, reference],
@@ -181,11 +227,11 @@ export function useWriterReferences({
     setOpen: (visible: boolean) => {
       // Invalidate before the next IPC, even when React batches closed and
       // pressed messages. Reopening in that batch needs a fresh generation.
-      if (!visible) mine?.publish();
+      if (!visible) group?.publish(key);
       setOpen((previous) => (visible ? (previous ?? {}) : undefined));
     },
     current: () =>
-      !reference ||
-      (source !== undefined && other?.read() === source && source.current()),
+      sources === read() &&
+      (!selection || selection.dependencies.every((p) => p.current())),
   };
 }
