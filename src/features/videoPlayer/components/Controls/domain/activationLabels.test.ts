@@ -84,3 +84,19 @@ it('keeps the first branch per open interval when the same tracker changes at a 
   expect(after.clock.trackedLabels).toEqual([gated]);
   expect(after.next.trackedLabels).toEqual([idle]);
 });
+
+it('keeps a label-blocked code as a condition without letting it receive linked additions', () => {
+  const protectedCode: ActiveRecordingSession = {
+    ...session('ref'),
+    labelGate: 'blocked',
+  };
+  const result = applyActivationLabels(
+    { protectedCode, receiving: session('other') },
+    'current',
+    2,
+    rules,
+    () => true,
+  );
+  expect(result.protectedCode).toBe(protectedCode);
+  expect(result.receiving.trackedLabels).toEqual([plain, gated]);
+});

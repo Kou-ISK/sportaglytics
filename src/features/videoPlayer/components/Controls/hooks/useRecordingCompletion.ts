@@ -111,7 +111,7 @@ export const useRecordingCompletion = ({
 
       const labelsMap = {
         ...(pendingLabels ?? {}),
-        ...(labelsPatch ?? {}),
+        ...(session.labelGate==='blocked' ? {} : labelsPatch),
       };
       const labels = Object.entries(labelsMap).map(([group, name]) => ({
         name,
@@ -144,7 +144,7 @@ export const useRecordingCompletion = ({
       if (lastRecorded) {
         lastRecorded.current =
           typeof id === 'string' &&
-          session.source &&
+          session.source && session.labelGate!=='blocked' &&
           !session.activateTargets.length
             ? { scope: session.source.scope, id }
             : null;

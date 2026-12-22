@@ -775,3 +775,111 @@ it('keeps automatic note tickets bound through expiry, concurrent closes, cancel
     expect(add).toHaveBeenCalledTimes(2);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('populates on mode entry, respects per-session protections through expiry and prevents last-label fallback', () => {
+  const add = vi.fn(() => 'saved');
+  const apply = vi.fn();
+  const populate = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) =>
+        useEnhancedCodePanelController({
+          codingTime: time,
+          documentRevision: revision,
+          teamNames: [],
+          addTimelineData: add,
+          onApplyLabels: apply,
+          populateCodeRows: populate,
+        }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    act(() =>
+      state.command({
+        type: 'layout-updated',
+        layout: {
+          id: 'flags',
+          name: 'Controls',
+          canvasWidth: 320,
+          canvasHeight: 140,
+          nativeDraft: {
+            format: 'sportscode-edit-only-v1',
+            offsetX: 0, offsetY: 0, fallbackRefs: [],
+            links: [],
+            omittedLinkFields: [],
+            omittedScriptFields: [],
+            omittedButtonFields: [],
+            omittedWindowFields: [],
+          },
+          buttons: ['Timed', 'Label'].map((name, i) => ({
+            id: name,
+            name,
+            type: 'native',
+            x: i * 100,
+            y: 0,
+            width: 80,
+            height: 40,
+            nativeOrigin: {
+              ref: i + 1,
+              role: i ? 'label' : 'code',
+              kind: i,
+              blockLabels: true,
+              blockDeactivateAll: true,
+              populateTimeline: true,
+              secondaryName: i ? 'Side' : '',
+              sourceTiming: {
+                lagEnabled: !i,
+                lagSeconds: 1,
+                lagReactive: false,
+                customLeadEnabled: true,
+                customLeadSeconds: 0,
+              },
+            },
+          })),
+        },
+      }),
+    );
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const mode = (mode: 'edit' | 'code') =>
+      act(() => state.command({ type: 'document-mode', documentId, mode }));
+    const click = (buttonId: string) =>
+      act(() =>
+        state.command({ type: 'custom-button-click', buttonId, documentId }),
+      );
+    expect(populate).not.toHaveBeenCalled();
+    act(() => state.command({type:'request-sync'}));
+    mode('code');
+    expect(populate).toHaveBeenCalledWith(['Timed']);
+    click('Timed');
+    click('Label');
+    act(() =>
+      state.command({
+        type: 'finish-active-codes',
+        documentId,
+        batch: snapshot().activeCodeBatch,
+        action: 'close',
+      }),
+    );
+    expect(snapshot().isRecording).toBe(true);
+    hook.rerender({ time: 4.25, revision: 1 });
+    expect(snapshot().isRecording).toBe(false);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0].slice(0, 3)).toEqual(['Timed', 3, 4]);
+    expect(add.mock.calls[0].at(6)).toBeUndefined();
+    click('Label');
+    expect(apply).not.toHaveBeenCalled();
+    expect(populate).toHaveBeenCalledTimes(1);
+    mode('edit');
+    mode('code');
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'end-label-navigation' }));
+    hook.rerender({ time: 5, revision: 2 });
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'request-sync' }));
+    expect(populate).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

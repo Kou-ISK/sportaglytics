@@ -1317,7 +1317,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
         }
-    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings"):
+    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings", "button-guards"):
         # Synthetic only. Include inherited, custom and explicit-zero lead,
         # a missing Lag switch and an active Lag with no resolved lead.
         items = []
@@ -1337,6 +1337,16 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 })}),
                 "m_scriptData": add({"script_code": add("")}),
             }
+            if variant == "button-guards" and i != 6:
+                item.update(m_hasCustomLeadTime=True, m_customLeadTime=0.,
+                            m_blockDeactivateAll=i in (0,4), m_blockLabels=i == 1,
+                            m_blockLabelsUnlessLastDown=i == 2, m_frameIsLocked=i in (0,5),
+                            m_populateTimeline=i in (0,1,2), m_showLiveTranscription=False,
+                            m_showLiveTranscriptionOnActivation=True)
+                if i < 5:
+                    item["m_primaryName"] = add("Guard " + title)
+                if i == 3:
+                    item.update(m_blockLabels=1, m_frameIsLocked="yes", m_populateTimeline=1)
             if variant == "window-lead" and i < 5:
                 item["m_primaryName"] = add("Window " + title)
             if variant in ("join-row", "separate-row", "unknown-settings") and i < 5:
@@ -1397,7 +1407,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "unassigned-recording.synthetic.b64").write_text(fixture("label-recording", unassigned=True) + "\n")
 
-for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings"):
+for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings", "button-guards"):
     (FOLDER / (variant + ".synthetic.b64")).write_text(fixture(variant) + "\n")
 
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")

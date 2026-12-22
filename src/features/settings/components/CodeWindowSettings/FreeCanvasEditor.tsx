@@ -1,3 +1,4 @@
+import { preserveLockedPositions } from '../../../../types/settings/lockedPosition';
 import { NativeDraftLinkPaths } from './NativeDraftLinkPaths';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,7 +40,7 @@ interface FreeCanvasEditorProps {
 
 export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   layout,
-  onLayoutChange,
+  onLayoutChange: commitLayout,
   selectedButtonIds,
   onSelectButtons,
   availableActions,
@@ -50,6 +51,8 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   creationToolbarTargetId,
   externalHistoryCommitRef,
 }) => {
+  const onLayoutChange = useCallback((next:CodeWindowLayout) =>
+    commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const gridSize = 10;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [creationToolbarTarget, setCreationToolbarTarget] =

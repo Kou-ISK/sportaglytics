@@ -1,5 +1,6 @@
+import { recordingPolicy } from '../domain/recordingGuards';
 import { independentStarts } from '../../../../../types/settings/independentStarts';
-import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
+import { acceptsRecordingLabel, getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -134,13 +135,15 @@ export const useCodePanelInteractions = ({
     (id: string) => Boolean(customLayout?.buttons.find((button) => button.id === id)?.nativeOrigin),
     [customLayout],
   );
+  const getRecordingPolicy = useCallback((id: string) =>
+    recordingPolicy(customLayout?.buttons.find(b => b.id === id)?.nativeOrigin), [customLayout]);
   const getNotePrompt = useCallback((id:string) => {
     const buttons = customLayout?.buttons.filter(b=>b.id===id);
     return buttons?.length === 1 && buttons[0].type==='action' && !buttons[0].nativeOrigin
       ? buttons[0].notePrompt : undefined;
   },[customLayout]);
   const { handleActionClick } = useActionButtonInteractions({
-    onCodeOpened, getNotePrompt,
+    onCodeOpened, getNotePrompt, getRecordingPolicy,
     getCodingDuration,
     isImportedButton,
     activeRecordingsRef,
@@ -270,6 +273,7 @@ export const useCodePanelInteractions = ({
   );
 
   const { handleLabelButtonClick } = useLabelButtonInteractions({
+    getCodingDuration,
     applyLastRecordedLabel,
     linkedActions: { getActiveRecordingKeyById, startLinkedAction },
     activeMode,
@@ -297,6 +301,8 @@ export const useCodePanelInteractions = ({
         return;
       }
 
+      const session = activeRecordingsRef.current[actionName];
+      if (session && !acceptsRecordingLabel(session, getCurrentTime(), getCodingDuration?.() ?? undefined)) return;
       updateLabelSelections((prev) => {
         const current = prev[actionName] ?? {};
         return {
@@ -309,7 +315,7 @@ export const useCodePanelInteractions = ({
       });
       setPrimaryAction(actionName);
     },
-    [activeMode, handleApplyLabel, setPrimaryAction, updateLabelSelections],
+    [activeMode, handleApplyLabel, setPrimaryAction, updateLabelSelections, activeRecordingsRef, getCurrentTime, getCodingDuration],
   );
 
   const getActionLabels = useCallback(
@@ -359,8 +365,7 @@ export const useCodePanelInteractions = ({
         const duration = getCodingDuration?.() ?? undefined;
         const keys = Object.entries(activeRecordingsRef.current)
           .filter(([, session]) => session.source?.scope === canvasScope &&
-            isImportedButton(session.source.buttonId) &&
-            getDueAutomaticRecordingEnd(session, at, duration) === null)
+            isImportedButton(session.source.buttonId) && acceptsRecordingLabel(session, at, duration))
           .map(([key]) => key);
         if (!keys.length) {
           setWarning('このラベルの対象となる記録中のコードがありません');
@@ -392,6 +397,7 @@ export const useCodePanelInteractions = ({
           return;
         }
         const key = active[0];
+        if (!acceptsRecordingLabel(activeRecordingsRef.current[key], time, getCodingDuration?.() ?? undefined)) return;
         const value = button.labelValue;
         updateLabelSelections(prev => ({
           ...prev, [key]: { ...prev[key], [button.name]: value },

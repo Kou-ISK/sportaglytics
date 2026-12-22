@@ -38,6 +38,7 @@ const ExtraWriter = forwardRef<WriterPort, ExtraProps>(
               timeline: destination?.timeline,
               addTimelineData:
                 destination?.addTimelineData ?? (() => undefined),
+              populateCodeRows: destination?.populateCodeRows,
               bindRecordingNote: destination?.bindRecordingNote,
               onApplyLabels: destination?.onApplyLabels,
               documentEditable:

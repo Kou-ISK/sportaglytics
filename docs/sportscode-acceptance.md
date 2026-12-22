@@ -1026,3 +1026,18 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | B 自身の開始と A の記録中を条件とする書き込み | A→B では両区間に付与。B→A では付与しない。A の後発開始で B の命令を再実行しない | このアプリでの開始時評価を固定した比較。純正の再評価時点や複数命令の発火順は未確認 |
 
 `classifiedRecordingEdges.test.tsx` は合成作業文書の再読込後に分類を試験側だけで与え、録画済み・追いかけ・収録時計で画面のボタン、合成キー、保存要求を比較する。`e2e-multi-clip-coding.mjs` の実アプリ操作はローカル設定に限定する。純正の保存形式、現行世代の数値、実機キーの証明には使わない。
+
+### コードボタンの制約と行の事前作成
+
+[旧公式マニュアル p.46](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=46) の記録操作と、[リリースノート](https://www.hudl.com/releases/sportscode) の Populate code in Timeline、[位置固定の手順](https://support.hudl.com/s/article/lock-position-of-a-button-sportscode) を、許可済み原本で確認された直接の真偽値と照合した。実行試験は合成アーカイブ。現在の純正アプリとの比較、実キーボードと日本語変換は別途確認する。
+
+| 直接保存された属性 | 操作と境界 | 回帰試験 |
+|---|---|---|
+| m_populateTimeline | コード／Capture に入った時に解決できるコードだけを記録先に追加。既存行の ID と色を保ち、重複追加と架空の区間を作らない。入力不能なコードや後から条件が成立した名前は自動生成しない | useTimelineSessionController の表示先と別タイムライン、Undo/Redo、保存。verifyButtonGuards の初回押下前の行 |
+| m_blockDeactivateAll | 一括確定から除外。取消、個別終了、時間満了や記録停止時の後処理は従来どおり | verifyButtonGuards と useEnhancedCodePanelController の期限・直前のラベル |
+| m_blockLabels / m_blockLabelsUnlessLastDown | 禁止を優先。区間ごとに受け付け、同じ記録窓で次の開始後は以前のラベルだけ維持。条件参照用の記録状態は残す。複数窓間の最終押下順、同時に起動する純正リンクの順序は未照合 | verifyButtonGuards の三つの重なる区間、activationLabels、useLabelButtonInteractions の期限境界 |
+| m_frameIsLocked | 保存済みの左上位置を保持。位置固定のままリサイズ・名前編集可 | buttonGuards の複数同時編集 |
+| m_applyLabelBeforeDeactivations | 従来の属性保持を継続。実行順が不明の辺は起動しない | 既存の nativePushGroups・nativeTimedPush |
+| m_showLiveTranscription / m_showLiveTranscriptionOnActivation | 自動メモを有効にしない。音声認識の有効化も行わない | buttonGuards |
+
+上の新規5属性は直接の真偽値だけを読む。欠落は従来動作を維持し、型不正は読み取り不能として保持する。制限が不明な場合は全確定・ラベル付与・移動を許可せず、不明な自動作成は行わない。直接の再オープンで照合するのは同一 ID・参照・種別・役割のボタンだけ。切り離した既存 STCW から失われた設定を推定しない。純正のリンク数値とスクリプトの解決条件は変更しない。

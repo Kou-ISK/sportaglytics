@@ -1,3 +1,4 @@
+import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Alert,
@@ -48,8 +49,10 @@ export const CodingPanelWindowEditPane = ({
   layout,
   workspaceKeys,
   recording,
-  onLayoutChange,
+  onLayoutChange: commitLayout,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
+  const onLayoutChange = useCallback((next:CodeWindowLayout) =>
+    commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys),
     [layout, workspaceKeys],

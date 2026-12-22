@@ -1,3 +1,4 @@
+import { nativeFlagKeys, type NativeFlags } from '../../../src/types/settings/nativeArchiveProfile';
 import { inspectArchiveProfile } from './archiveProfile';
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
@@ -81,6 +82,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     'm_codeButtonType',
     'm_applyLabelBeforeDeactivations',
     ...Object.values(timingKeys),
+    ...nativeFlagKeys.map(key=>'m_'+key),
     ...BUTTON_APPEARANCE_FIELDS,
   ];
   const omittedButtonFields = new Set<string>();
@@ -135,7 +137,21 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
           omittedScriptFields.add(key);
     const kind = p.integer(field(b, 'm_codeButtonType'));
     const timing = b.get('m_applyLabelBeforeDeactivations');
+    const flags: NativeFlags = {};
+    for (const key of nativeFlagKeys) {
+      const fieldName = 'm_' + key;
+      const ref = b.get(fieldName);
+      if (ref === undefined) continue;
+      try {
+        flags[key] = p.boolean(ref);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        flags[key] = 'unreadable';
+        omittedButtonFields.add(fieldName);
+      }
+    }
     return {
+      ...flags,
       ref,
       kind,
       role:

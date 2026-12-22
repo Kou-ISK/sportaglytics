@@ -1,3 +1,4 @@
+import {populateRows} from '../../shared/populateRows';
 import {
   useCallback,
   useLayoutEffect,
@@ -32,6 +33,7 @@ export interface RecordingTargets {
     | {
         name: string;
         timeline: TimelineData[];
+        populateCodeRows?: (names:string[])=>void;
         bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
         addTimelineData: (
           ...args: [...Parameters<TimelineEditingHandlers['addTimelineData']>, mergeOverlaps?: boolean]
@@ -133,6 +135,12 @@ export function useRecordingTargets(
               ),
             },
             move: (direction) => edit(name, direction),
+            populateCodeRows(names) {
+              edit(name, doc=>{
+                const rows=populateRows(doc.rows,names);
+                return rows===doc.rows?doc:{...doc,rows};
+              });
+            },
             bindRecordingNote(id, row) {
               const epoch = historyEpoch.current.get(name);
               return (text) => {

@@ -222,6 +222,7 @@ export function useWriterReferences({
     [reader, reference],
   );
   return {
+    writerVisible: Boolean(visible),
     linkedLabels,
     reference,
     setOpen: (visible: boolean) => {

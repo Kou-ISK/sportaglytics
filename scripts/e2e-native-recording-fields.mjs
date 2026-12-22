@@ -1,5 +1,5 @@
 import { expect } from 'playwright/test';
-import { verifyWindowSettings } from './e2e-native-window-settings.mjs';
+import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
@@ -545,6 +545,24 @@ export async function verifyReactiveInterval({
       if (!join && !reopenCopy) await controls.saveCopy(until);
       await controls.unchanged();
     }
+    const guardedCodes = await openArchivedFields({
+      desktop,
+      root,
+      openFile,
+      name: 'button-guards',
+      reopenCopy,
+      copyName: 'Guards.stcw',
+    });
+    await verifyButtonGuards({
+      controls: guardedCodes,
+      desktop,
+      readTimeline,
+      until,
+      seek,
+      at,
+    });
+    if (!reopenCopy) await guardedCodes.saveCopy(until);
+    await guardedCodes.unchanged();
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

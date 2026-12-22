@@ -1,3 +1,4 @@
+import { startSession, type RecordingPolicy } from '../domain/recordingGuards';
 import { applyActivationLabels } from '../domain/activationLabels';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import { useCallback } from 'react';
@@ -18,6 +19,7 @@ type ActivationSample = { time: number; isolated: boolean; press?: true };
 
 interface UseActionButtonInteractionsParams {
   onCodeOpened?: (name:string, session:ActiveRecordingSession)=>void;
+  getRecordingPolicy?: (id: string) => RecordingPolicy;
   getNotePrompt?: (id:string)=>ActiveRecordingSession['notePrompt'];
   activeMode: 'code' | 'label';
   canvasScope?: string;
@@ -51,7 +53,7 @@ const normalizePaddingSeconds = (value: number | undefined): number => {
 
 export const useActionButtonInteractions = ({
   activeMode,
-  onCodeOpened, getNotePrompt,
+  onCodeOpened, getRecordingPolicy, getNotePrompt,
   canvasScope,
   activeRecordingsRef,
   effectiveLinks,
@@ -192,9 +194,11 @@ export const useActionButtonInteractions = ({
 
       const lag = normalizePaddingSeconds(lagTimeSeconds);
       const note = source ? {id:crypto.randomUUID(),text:''} : undefined;
+      const policy = buttonId ? getRecordingPolicy?.(buttonId) : undefined;
       const notePrompt = buttonId ? getNotePrompt?.(buttonId) : undefined;
       setActiveRecordings((prev) => {
         const opened: ActiveRecordingSession = {
+          ...policy,
           source,
           ...(note ? { liveNote: note } : {}),
           ...(notePrompt ? { notePrompt } : {}),
@@ -214,7 +218,7 @@ export const useActionButtonInteractions = ({
           activateTargets,
           activateTargetColors: targetColors,
         };
-        const next = { ...prev, [clickedButtonName]: opened };
+        const next = startSession(prev, clickedButtonName, opened);
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
         return activationRules && source && isImportedButton
@@ -227,7 +231,7 @@ export const useActionButtonInteractions = ({
       }
       updateLabelSelections((prev) => ({
         ...prev,
-        [clickedButtonName]: prev[clickedButtonName] ?? {},
+        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} : prev[clickedButtonName] ?? {},
       }));
 
       setWarning(null);
@@ -239,7 +243,7 @@ export const useActionButtonInteractions = ({
     },
     [
       activeMode,
-      onCodeOpened, getNotePrompt,
+      onCodeOpened, getRecordingPolicy, getNotePrompt,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

@@ -1,3 +1,4 @@
+import {populateRows} from '../../shared/populateRows';
 import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
@@ -35,6 +36,7 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
   persistenceFeedback: TimelinePersistenceFeedback | null;
   timelineEditable: boolean;
   loadRevision: number;
+  populateCodeRows: (names:string[])=>void;
   bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
   getDocumentId: () => string;
   canEditTimeline: () => boolean;
@@ -241,10 +243,35 @@ export const useTimelineSessionController =
       };
     }, [canEditTimeline, getDocumentId, setTimeline]);
 
+    // History owns the exact array identity. Tie only the rows created at
+    // entry to that step; never replace the rest of the user's row list.
+    const rowSteps = useRef(new WeakMap<TimelineData[], TimelineRow[]>());
+    const populateCodeRows = useCallback((names:string[])=>{
+      if(!canEditTimeline())return;
+      let added:TimelineRow[]=[];
+      setTimelineRows(current=>{
+        const next=populateRows(current,names);
+        added=next.slice(current.length);
+        return next;
+      });
+      if(!added.length)return;
+      const snapshot=timelineRef.current.slice();
+      rowSteps.current.set(snapshot,added);
+      setTimeline(snapshot);
+    },[canEditTimeline,setTimeline,setTimelineRows]);
+
     const performUndo = useCallback(
       () => {
         if (!canEditTimeline()) return null;
+        const added=rowSteps.current.get(timelineRef.current);
         const next = undoHistory();
+        if (next && added) {
+          const used = new Set(next.map((item) => item.actionName.trim()));
+          const original = new Set(added);
+          setTimelineRows((rows) =>
+            rows.filter((r) => !original.has(r) || used.has(r.name)),
+          );
+        }
         // A second panel can finish an interval before React commits history.
         if (next) {
           historyEpoch.current++;
@@ -252,12 +279,22 @@ export const useTimelineSessionController =
         }
         return next;
       },
-      [canEditTimeline, undoHistory],
+      [canEditTimeline, undoHistory, setTimelineRows],
     );
     const performRedo = useCallback(
       () => {
         if (!canEditTimeline()) return null;
         const next = redoHistory();
+        const added = next && rowSteps.current.get(next);
+        if (added)
+          setTimelineRows((rows) => {
+            const ids = new Set(rows.map((r) => r.id));
+            const names = new Set(rows.map((r) => r.name.trim()));
+            return [
+              ...rows,
+              ...added.filter((r) => !ids.has(r.id) && !names.has(r.name)),
+            ];
+          });
         // A second panel can finish an interval before React commits history.
         if (next) {
           historyEpoch.current++;
@@ -265,7 +302,7 @@ export const useTimelineSessionController =
         }
         return next;
       },
-      [canEditTimeline, redoHistory],
+      [canEditTimeline, redoHistory, setTimelineRows],
     );
     const editing = useTimelineEditing(setTimeline);
     const rangeEditing = useTimelineRangeEditing(
@@ -474,6 +511,7 @@ export const useTimelineSessionController =
 
     return {
       persistenceFeedback,
+      populateCodeRows,
       bindRecordingNote,
       timelineEditable,
       loadRevision,

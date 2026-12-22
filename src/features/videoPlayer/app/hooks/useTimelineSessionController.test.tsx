@@ -487,3 +487,41 @@ it('retains an older hidden instance with no memo and can undo the merged record
   act(() => { hidden().move('redo'); });
   expect(hidden().timeline[0]).toMatchObject({ id: 'same', endTime: 3, memo: 'added' });
 });
+
+it('populates empty rows once, undoes only additions and persists each destination independently', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(multi);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () =>
+    hook.result.current.setTimelineFilePath('/match/timeline.json'),
+  );
+  const original = hook.result.current.timelineRows;
+  const names = () => hook.result.current.timelineRows.map((r) => r.name);
+  act(() => {
+    hook.result.current.populateCodeRows([
+      'Guard',
+      'Guard',
+      ' Other ',
+      '',
+      ...names(),
+    ]);
+    hook.result.current.populateCodeRows(['Guard']);
+    hook.result.current.recordingTargets!.bind('B')!.populateCodeRows!([
+      'Hidden',
+    ]);
+  });
+  const after = hook.result.current.timelineRows;
+  expect(names()).toEqual([...original.map((r) => r.name), 'Guard', 'Other']);
+  act(() => {
+    hook.result.current.performUndo();
+  });
+  expect(hook.result.current.timelineRows).toEqual(original);
+  act(() => {
+    hook.result.current.performRedo();
+  });
+  expect(hook.result.current.timelineRows).toEqual(after);
+  await act(async () => vi.advanceTimersByTimeAsync(301));
+  const saved = JSON.parse(vi.mocked(writeTimelineFile).mock.calls.at(-1)![1]);
+  expect(saved.timelines[0].document.rows).toEqual(after);
+  expect(saved.timelines[1].document.rows.at(-1).name).toBe('Hidden');
+  for (const t of saved.timelines) expect(t.document.instances).toHaveLength(1);
+});

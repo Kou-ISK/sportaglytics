@@ -1,3 +1,4 @@
+import { nativeFlagKeys, nativeFlagsOf } from '../../../src/types/settings/nativeArchiveProfile';
 import type { CodeWindowLayout } from '../../../src/types/settings/coreTypes';
 
 export class NativeLinkConflict extends Error {}
@@ -96,16 +97,25 @@ export function reconcileNativeDraft(
   const buttons = layout.buttons.map((button: unknown) => {
     if (!object(button) || !object(button.nativeOrigin)) return button;
     const origin = button.nativeOrigin;
-    if (!flagged && origin.scriptRegularExpression === undefined) return button;
     const raw = typeof button.id === 'string' ? byId.get(button.id) : undefined;
     // Even an old copy with no stored flag must not reactivate a mismatched
     // archived control (e.g. a changed id retaining the same raw ref).
-    const scriptRegularExpression =
-      raw && button.type === 'native' && raw.ref === origin.ref &&
-      raw.kind === origin.kind && raw.role === origin.role
+    const matches =
+      raw &&
+      button.type === 'native' &&
+      raw.ref === origin.ref &&
+      raw.kind === origin.kind &&
+      raw.role === origin.role;
+    const refreshed = { ...origin };
+    if (matches) {
+      for (const key of nativeFlagKeys) delete refreshed[key];
+      Object.assign(refreshed, nativeFlagsOf(raw));
+    }
+    if (flagged || origin.scriptRegularExpression !== undefined || !matches)
+      refreshed.scriptRegularExpression = matches
         ? raw.scriptRegularExpression
         : 'unreadable';
-    return { ...button, nativeOrigin: { ...origin, scriptRegularExpression } };
+    return { ...button, nativeOrigin: refreshed };
   });
   // A direct reopen has the matching original bytes. Only positive evidence
   // of a decoded number (including 0) can clear the old omission marker.
@@ -139,7 +149,8 @@ export function reconcileNativeDraft(
         omittedButtonFields: omissions(
           draft.omittedButtonFields,
           stored.omittedButtonFields,
-        ),
+        ).filter(field=>draft.omittedButtonFields.includes(field) ||
+          !nativeFlagKeys.some(key=>'m_'+key===field)),
         omittedLinkFields: omissions(
           draft.omittedLinkFields,
           stored.omittedLinkFields,

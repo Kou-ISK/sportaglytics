@@ -1,3 +1,4 @@
+import { nativeFlagsOf } from '../../../src/types/settings/nativeArchiveProfile';
 import { createHash } from 'node:crypto';
 import type {
   CodeWindowButton,
@@ -61,6 +62,7 @@ export function makeNativeDraft(
         role,
         secondaryName,
         applyLabelBeforeDeactivations,
+        ...nativeFlagsOf(b),
         ...(b.scriptRegularExpression !== undefined
           ? { scriptRegularExpression: b.scriptRegularExpression } : {}),
         ...(b.shortcut ? { shortcut: b.shortcut } : {}),

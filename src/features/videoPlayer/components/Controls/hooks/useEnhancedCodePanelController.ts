@@ -1,3 +1,5 @@
+import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
+import {usePopulateCodeRows} from './usePopulateCodeRows';
 import { useRecordingNotes } from './useRecordingNotes';
 import { useWriterReferences, type WriterGroup } from './useWriterReferences';
 import { useAdditionalWriter, type WriterSession } from './useAdditionalWriter';
@@ -86,6 +88,7 @@ export const useEnhancedCodePanelController = ({
   documentEditable = true,
   documentRevision = 0,
   addTimelineData,
+  populateCodeRows,
   bindRecordingNote,
   teamNames,
   firstTeamName,
@@ -496,7 +499,7 @@ export const useEnhancedCodePanelController = ({
   const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning);
-  const {linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
+  const {writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
     group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
@@ -504,6 +507,19 @@ export const useEnhancedCodePanelController = ({
     recordings:activeRecordings, latest:activeRecordingsRef, switchesCurrent,
     now:getCurrentTime, duration:getCodingDuration, reader,
   });
+  usePopulateCodeRows(
+    keyboardMode === 'code' && sessionLayout?.nativeDraft && writerVisible
+      ? JSON.stringify([
+          canvasScope,
+          documentRevision,
+          peer?.target,
+          enabled ? 'capture' : 'code',
+        ])
+      : undefined,
+    customLayout,
+    scripted.unavailable,
+    documentEditable ? populateCodeRows : undefined,
+  );
   // End/cancel and live notes belong to the writer, never to the peer.
   const activeCodeBatch = useMemo(() => {
     if (!canvasScope || keyboardMode !== 'code' || !documentEditable || !ready ||
@@ -656,13 +672,51 @@ export const useEnhancedCodePanelController = ({
             !rawLayout || !canvasScope || keyboardMode !== 'code' || activeMode !== 'code' ||
             activeRecordingsRef.current !== activeRecordings || !switchesCurrent()) return;
         const now = getCurrentTime();
-        const sessions = Object.keys(activeRecordings);
-        if (now === null || !sessions.length || sessions.some(key =>
-          getDueAutomaticRecordingEnd(activeRecordings[key], now, getCodingDuration() ?? undefined) !== null)) return;
+        if (now === null || !Number.isFinite(now)) return;
+        const duration = getCodingDuration() ?? undefined;
+        const expired = new Set(
+          Object.keys(activeRecordings).filter(
+            (key) =>
+              getDueAutomaticRecordingEnd(
+                activeRecordings[key],
+                now,
+                duration,
+              ) !== null,
+          ),
+        );
+        const sessions = Object.keys(activeRecordings).filter(
+          (key) =>
+            !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
+        );
+        if (!sessions.length) return;
         const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts, reference);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
+        if (expired.size) {
+          // Recheck the visible value without expired sources. Never deliver
+          // a different state-dependent label from the one the operator saw.
+          const retired = new Set(
+            [...expired].map((key) => activeRecordings[key].source?.buttonId),
+          );
+          const live = projectLinkedLabels(
+            rawLayout,
+            linkedLabels.layout,
+            activeCanvasButtonIds.filter((id) => !retired.has(id)),
+            activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
+            instanceCounts,
+            reference,
+          );
+          const current = live?.layout?.buttons.find((b) => b.id === label.id);
+          if (
+            !current ||
+            live?.unavailable.has(label.id) ||
+            current.type !== 'label' ||
+            current.name !== label.name ||
+            current.labelValue !== label.labelValue
+          )
+            return;
+        }
         selectRecordingLabel(sessions, label.name || undefined, label.labelValue, updateLabelSelections, setActiveRecordings);
         setWarning(null);
         return;
@@ -703,16 +757,23 @@ export const useEnhancedCodePanelController = ({
           });
           return;
         }
+        let closed=0;
         for (const [name, session] of entries) {
           // An elapsed timer has already earned its clip, even if its
           // completion effect is queued behind this keyboard event.
           const due = getDueAutomaticRecordingEnd(session, time, duration);
+          if (command.action==='close' && due===null && session.blockDeactivateAll) continue;
+          closed++;
           completeRecording(name, undefined, due ?? time, due === null ? command.action : 'close');
         }
         // There is no uniquely last Code when several close together.
-        if (entries.length > 1) lastRecorded.current = null;
-        setActiveLabelButtons({});
-        setWarning(null);
+        if (closed > 1) lastRecorded.current = null;
+        if (closed === entries.length) setActiveLabelButtons({});
+        setWarning(
+          closed < entries.length
+            ? '全終了の対象外のコードは記録を継続しています。'
+            : null,
+        );
         return;
       }
 
@@ -744,12 +805,12 @@ export const useEnhancedCodePanelController = ({
       )
         return;
       if (command.type === 'layout-updated') {
-        setSessionLayout(command.layout);
+        setSessionLayout(preserveLockedPositions(rawLayout,command.layout));
         return;
       }
 
       if (command.type === 'save-layout') {
-        void saveLayout(command);
+        void saveLayout({...command,layout:preserveLockedPositions(rawLayout,command.layout)});
         return;
       }
 

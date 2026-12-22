@@ -1,4 +1,4 @@
-import { isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
+import { nativeFlagKeys, type NativeFlags, isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
 import { isNativeShortcut, type NativeShortcut } from './nativeShortcut';
 import {
   isNativeButtonAppearance,
@@ -25,7 +25,7 @@ export interface NativeButtonTiming {
   lagSeconds?: number;
   lagReactive?: boolean;
 }
-export interface NativeButtonOrigin {
+export interface NativeButtonOrigin extends NativeFlags {
   ref: number;
   kind: number;
   role: 'code' | 'label' | 'unsupported';
@@ -105,6 +105,7 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.scriptRegularExpression === undefined ||
       typeof v.scriptRegularExpression === 'boolean' ||
       v.scriptRegularExpression === 'unreadable') &&
+    nativeFlagKeys.every(key=>v[key]===undefined || typeof v[key]==='boolean' || v[key]==='unreadable') &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
     (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||
