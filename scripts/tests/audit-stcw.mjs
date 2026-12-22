@@ -128,3 +128,39 @@ test('separates the first blocked operand from later opaque state reads without 
   assert.equal(both.linkedStateReads, 4);
   assert.equal(both.linkedStateSources, 1);
 });
+
+test('reads two inert titles without guessing a role and isolates four blocked state operands', () => {
+  const target = { ...native(1, 's', 1), scriptIdentifier: 'receiver',
+    scriptSource: [
+      '$x="On " + #"left" + "!"',
+      '$y="On " + #"right" + "!"',
+      '', 'IF (BUTTON #"alpha" STATE=1, RENAME $x)',
+      'IF (BUTTON #"alpha" STATE=1, BUTTON COLOR #"gold")',
+      '', 'IF (BUTTON #"beta" STATE=1, RENAME $y)',
+      'IF (BUTTON #"beta" STATE=1, BUTTON COLOR #"blue")', '', '',
+    ].join('\r\n') };
+  const data = payload([target, { ...native(2, 'a', 0), scriptIdentifier: 'alpha' },
+    { ...native(3, 'd', 2), scriptIdentifier: 'beta' }]);
+  for (const [i, id] of ['left','right','gold','blue'].entries()) {
+    const input = { ...native(i + 4, 'j', 38, 30 + i), scriptIdentifier:id };
+    delete input.nativeOrigin.shortcut;
+    if (!i) input.scriptSource='BUTTON COLOR (10,20,30,50)';
+    if (i >= 2) {
+      delete input.nativeOrigin.secondaryName;
+      input.nativeOrigin.appearance = { fill: {r:0,g:0,b:1,a:1} };
+    }
+    data.layout.buttons.push(input);
+  }
+  const ok = audit(data);
+  assert.equal(ok.conditionalCodes.waiting, 1);
+  assert.equal(ok.conditionalCodes.blocked, 0);
+  assert.equal(ok.unassigned, 4);
+  data.layout.nativeDraft.links.push({ref: 20, from: 2, to: 3, kind: 77, unresolved:false});
+  const off = audit(data);
+  assert.equal(off.code.nativeLink, 2);
+  assert.equal(off.code.script, 1);
+  assert.deepEqual(off.conditionalCodes, {
+    parsedPairs: 1, waiting: 0, blocked: 1, nameRead: 0, stateRead: 1,
+    colorRead: 0, other: 0, linkedStateReads: 4, linkedStateSources: 2,
+  });
+});

@@ -66,9 +66,9 @@ export function bindActiveCodeColors(
       };
     const color =
       anchor.native &&
-      !anchor.skipEvaluation &&
+      (anchor.storedData || !anchor.skipEvaluation) &&
       anchor.scriptSource === undefined
-        ? opaquePaletteColor(anchor.paletteFill)
+        ? opaquePaletteColor(anchor.storedData?.fill ?? anchor.paletteFill)
         : undefined;
     if (!color)
       return {

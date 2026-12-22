@@ -424,8 +424,8 @@ export function compileNativeCodeTitle(source: string) {
 }
 
 export interface ScriptButtonName {
-  /** Verified plain native label. A name alone grants neither STATE nor color. */
-  storedLabelName?: true;
+  /** Verified immutable native name. A name alone grants neither STATE nor color. */
+  storedName?: true;
   paletteFill?: NativeRgba;
   recording?: boolean;
   /** Verified renamed Code. Only the stable ID can observe this transition. */
@@ -467,15 +467,15 @@ export const evaluateCodeWindowTextProgram = (
   const readsOutput = program.some(s => s.value.some(atom => 'id' in atom && atom.kind !== 'button-name'));
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
-  const storedLabels = new Set<string>();
+  const storedNames = new Set<string>();
   const names = new Map<string, string | null>();
   const byName = new Map<string, ScriptButtonName | null>();
   const readsNames = program.some(s => s.when?.terms.some(term => term.by === 'name'));
   for (const button of currentWindow) {
     if (readsNames) byName.set(button.name, byName.has(button.name) ? null : button);
     if (!button.identifier) continue;
-    if (native && button.native && button.storedLabelName)
-      storedLabels.add(button.identifier);
+    if (native && button.native && button.storedName)
+      storedNames.add(button.identifier);
     if (native && button.native && button.paletteFill)
       palette.set(button.identifier, button.paletteFill);
     const state = button.recording ?? (native ? button.idRecording : undefined);
@@ -581,7 +581,7 @@ export const evaluateCodeWindowTextProgram = (
           return failure(statement.line, 'missing-id', atom.id);
         if (name === null)
           return failure(statement.line, 'ambiguous-id', atom.id);
-        if (guardedCode && (!name.trim() || (!states.has(atom.id) && !palette.has(atom.id) && !storedLabels.has(atom.id))))
+        if (guardedCode && (!name.trim() || (!states.has(atom.id) && !palette.has(atom.id) && !storedNames.has(atom.id))))
           return failure(statement.line, 'unsupported', atom.id);
         value += name;
       }

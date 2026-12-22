@@ -271,7 +271,7 @@ async function useStateReference(controls, desktop, until, expected, pointer) {
   else await page.keyboard.press('Shift+Z');
 }
 
-export async function applyStateLabels(controls, desktop, until, pointer = false) {
+export async function applyStateLabels(controls, desktop, until, pointer = false, afterJump) {
   const { button, page } = controls;
   await checkStateOpacity(controls, until, true);
   await button('n').click();
@@ -290,6 +290,7 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   // Reverse which of the two controls is clicked on the capture clock.
   // Both groups must survive and remain in the same order.
   await useStateReference(controls, desktop, until, 'Jump', !pointer);
+  if (afterJump) await afterJump();
   await focusShortcutWindow(desktop, page, until);
   if (pointer) await button('u').click();
   else await page.keyboard.press('u');
@@ -447,12 +448,12 @@ export async function verifyReactiveInterval({
     await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
-    const tinted = await openArchivedFields({
-      desktop, root, openFile, name: 'writer-palette', reopenCopy, copyName: 'Palette states.stcw',
-    });
-    await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await tinted.saveCopy(until);
-    await tinted.unchanged();
+    for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw']]) {
+      const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
+      await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await tinted.saveCopy(until);
+      await tinted.unchanged();
+    }
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

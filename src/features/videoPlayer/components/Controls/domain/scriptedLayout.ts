@@ -1,3 +1,4 @@
+import { bindNativeStoredData } from './nativeStoredData';
 import { bindReportFilters } from './reportFilters';
 import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { bindNativePush, type PushRoute } from './nativePush';
@@ -184,6 +185,9 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.secondaryName !== '') return;
     return 'native';
   };
+  const stored = enableNativeRecording
+    ? bindNativeStoredData(source, blockedReference, active, paletteFill)
+    : undefined;
   const switches = toggleEdges(source);
   const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
   const selfCounts = selfCountingCodes(
@@ -199,6 +203,7 @@ export const resolveScriptedLayout = (
       id: button.id,
       name: button.name,
       scriptIdentifier: button.scriptIdentifier,
+      storedData: stored?.(button),
       paletteFill: paletteFill(button),
       textScope: textScope(button),
       presentationTitle: button.type === 'label' ? button.labelValue : undefined,

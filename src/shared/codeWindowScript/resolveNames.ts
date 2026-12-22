@@ -36,6 +36,8 @@ export interface CodeWindowScriptInput {
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
   nativeLabelValueAnchor?: boolean;
+  /** A read-only name and optional unmodified stored fill, never a role. */
+  storedData?: { fill?: ScriptButtonName['paletteFill'] };
   paletteFill?: ScriptButtonName['paletteFill'];
 }
 
@@ -130,11 +132,11 @@ export const resolveCodeWindowNames = (
         recording: highlights.get(i)?.ok
           ? buttons[i].nativeCode?.recording
           : buttons[i].recording,
-        storedLabelName: scriptSource === undefined && !buttons[i].skipEvaluation &&
-          buttons[i].native && buttons[i].nativeLabelValueAnchor && buttons[i].textScope === 'native'
+        storedName: buttons[i].storedData || (scriptSource === undefined && !buttons[i].skipEvaluation &&
+          buttons[i].native && buttons[i].nativeLabelValueAnchor && buttons[i].textScope === 'native')
           ? true as const : undefined,
-        paletteFill: scriptSource === undefined && !buttons[i].skipEvaluation
-          ? buttons[i].paletteFill
+        paletteFill: scriptSource === undefined
+          ? buttons[i].storedData?.fill ?? (!buttons[i].skipEvaluation ? buttons[i].paletteFill : undefined)
           : undefined,
         native: buttons[i].native,
       };
@@ -219,8 +221,10 @@ export const resolveCodeWindowNames = (
         controls: named, index: index.name,
         palette(id) {
           const ref = index.id.get(id);
-          if (ref?.native && ref.textScope === 'native' && !ref.skipEvaluation &&
-              ref.scriptSource === undefined) return opaquePaletteColor(ref.paletteFill);
+          if (ref?.native && ref.scriptSource === undefined) {
+            if (ref.storedData) return opaquePaletteColor(ref.storedData.fill);
+            if (ref.textScope === 'native' && !ref.skipEvaluation) return opaquePaletteColor(ref.paletteFill);
+          }
         },
       } : undefined);
   };

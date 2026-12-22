@@ -137,6 +137,15 @@ function command(
   };
 }
 
+/** Prove that the entire source can only paint a background. Never run
+ * the target, project its color, or make it a provider of live state. */
+export function onlyChangesBackground(source: string, palette: (id: string) => string | undefined) {
+  if (source.length > 16_384 || source.split(/\r\n|\r|\n/).length > 128) return false;
+  const text = source.trim();
+  if (!/^BUTTON[ \t]+COLOR\b/i.test(text) || /[\r\n]/.test(text)) return false;
+  return command(text, () => undefined, palette)?.key === 'color';
+}
+
 // The presentation and the label it identifies are compiled together.
 // The returned fields are ephemeral. Neither output nor a displayed title
 // becomes an anchor for other programs.
@@ -181,13 +190,12 @@ export function readButtonEffects(
       !ref?.native ||
       scope !== 'native' ||
       ref === self ||
-      ref.skipEvaluation ||
       ref.scriptSource !== undefined ||
-      ref.textScope !== 'native'
+      (!ref.storedData && (ref.skipEvaluation || ref.textScope !== 'native'))
     )
       return;
 
-    return opaquePaletteColor(ref.paletteFill);
+    return opaquePaletteColor(ref.storedData?.fill ?? ref.paletteFill);
   }
   const stable = (b?: Input | null) =>
     b &&

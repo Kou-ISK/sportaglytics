@@ -20,6 +20,11 @@ import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
 
+if (process.argv.includes('--capture-expired-control')) {
+  for (const option of ['--native-recording-fields', '--state-text', '--capture-clock'])
+    assert.ok(process.argv.includes(option), '--capture-expired-control requires ' + option);
+}
+
 const checkpoint = (stage) => {
   if (process.argv.includes('--report-capture-phases'))
     writeSync(3, 'START capture-' + stage + '\n');

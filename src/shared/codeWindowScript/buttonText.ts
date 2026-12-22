@@ -43,6 +43,11 @@ export function bindButtonText(
     const scope = button.textScope;
     if (!scope || button.skipEvaluation) return;
     return (kind, key, line) => {
+      if (kind === 'button-name' && scope === 'native' && button.native) {
+        const data = index.id.get(key);
+        if (data?.native && data !== button && data.storedData && safe(data.name))
+          return { ok: true, value: data.name };
+      }
       const named = kind === 'code-output' || kind === 'code-id';
       const target = (named ? index.name : index.id).get(key);
       // A fully checked ADD LABEL program cannot change its authored name
@@ -80,6 +85,10 @@ export function bindButtonText(
       for (const atom of statement.value) {
         if (atom.kind !== 'button-name') continue;
         const anchor = index.id.get(atom.id);
+        if (button.textScope === 'native' && button.native && anchor?.native && anchor.storedData) {
+          anchors.set(atom.id, { identifier: atom.id, name: anchor.name });
+          continue;
+        }
         if (!anchor || !eligible(anchor) || anchor.scriptSource?.trim() ||
             anchor.textScope !== button.textScope) return;
         anchors.set(atom.id, { identifier: atom.id, name: anchor.name });

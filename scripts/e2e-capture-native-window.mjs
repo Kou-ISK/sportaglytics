@@ -60,6 +60,10 @@ export async function verifyCaptureNativeWindow({
       assert.deepEqual(saved.find((c) => c.id === previous.realtime.id), previous.realtime);
       if (stateText) {
         assert.deepEqual(saved.find(c => c.id === previous.resumed.id), previous.resumed);
+        if (previous.expired) {
+          assert.deepEqual(saved.find(c => c.id === previous.expired.id), previous.expired);
+          console.log('PASS cold expired-input control: no late labels');
+        }
         assert.equal(previous.pushed.length, 5);
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -81,7 +85,8 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
-        assert.equal(previous.paletteRows.length, 4);
+        assert.equal(previous.paletteRows.length, 8);
+        assert.equal(new Set(previous.paletteRows.map(row => row.id)).size, 8);
         for (const item of previous.paletteRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold writer palette: Capture IDs, times and labels');
@@ -312,15 +317,18 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await guardedClock.click();
       await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
-      const tinted = await openArchivedFields({ desktop, root, openFile, name: 'writer-palette' });
-      const tintedClock = clockButton(tinted.page);
-      await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
-      await tintedClock.click();
-      await expect(tintedClock).toHaveAttribute('aria-pressed', 'true');
-      paletteRows = await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await tintedClock.click();
-      await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+      paletteRows = [];
+      for (const name of ['writer-palette', 'writer-data']) {
+        const tinted = await openArchivedFields({ desktop, root, openFile, name });
+        const tintedClock = clockButton(tinted.page);
+        await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+        await tintedClock.click();
+        await expect(tintedClock).toHaveAttribute('aria-pressed', 'true');
+        paletteRows.push(...await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, capture }));
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await tintedClock.click();
+        await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+      }
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -506,13 +514,46 @@ export async function verifyCaptureNativeWindow({
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
     console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime, {inputMs});
+    // Run only after all ten on-time inputs were confirmed. Repeat the same
+    // sequence except that the final three inputs follow observed completion.
+    // No change to the interval, action sequence or normal capture assertions.
+    let expired;
+    let confirmed = saved;
+    if (stateText && process.argv.includes('--capture-expired-control')) {
+      await button('c').click();
+      await until(() => toggle.isDisabled(), 'control clock locked');
+      const startedAt = performance.now();
+      await applyStateLabels(controls, desktop, until, true, async () => {
+        assert.equal(await toggle.isDisabled(), true, 'Jump must precede the expiry');
+        await until(async () => (await readTimeline())?.instances.length === saved.length + 1,
+          'automatic save before late input');
+        await until(() => toggle.isEnabled(), 'control interval finished');
+        await checkStateOpacity(controls, until, false);
+        confirmed = (await readTimeline()).instances;
+        expired = confirmed.find(row => !saved.some(s => s.id === row.id));
+        assert.equal(expired.actionName, realtime.actionName);
+        assert.ok(Math.abs(expired.endTime - expired.startTime - 2.75) < .001);
+        assert.deepEqual(confirmed.filter(row => row.id !== expired.id), saved);
+        const expected = realtime.labels.filter(l => !['Area', 'Side', 'Set Piece'].includes(l.group));
+        assert.equal(expected.length, 7);
+        assert.deepEqual(expired.labels, expected);
+      });
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press('Shift+C');
+      await controls.checkCount(until, confirmed);
+      assert.deepEqual((await readTimeline()).instances, confirmed);
+      await controls.unchanged();
+      console.log('PASS expired-input control: same first seven, three late commands inert', {
+        elapsedMs: performance.now() - startedAt, interval: [expired.startTime, expired.endTime],
+      });
+    }
     let hidden;
     if (stateText) {
       const { captureOffscreen } = await import('./e2e-recording-destination.mjs');
-      hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
+      hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

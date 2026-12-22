@@ -11,6 +11,15 @@ export async function verifyWriterPalette(options) {
     node.querySelector('[data-code-window-title]')?.textContent === expected.title &&
     (!expected.color || getComputedStyle(node).backgroundColor === expected.color),
   { title, color }), 'paired name and color ' + title);
+  const data = controls.layout.buttons.filter(b => b.nativeOrigin?.role === 'unsupported');
+  if (data.length) {
+    assert.equal(data.length, 4);
+    for (const ref of data) {
+      assert.equal(ref.nativeOrigin.shortcut, undefined);
+      await controls.page.locator('[data-code-window-button="' + ref.id + '"]').click();
+    }
+    assert.deepEqual((await readTimeline()).instances, before);
+  }
   const expected = [];
   await check('');
   for (const [n, trigger, name, title, color, keyboard] of [
@@ -25,7 +34,7 @@ export async function verifyWriterPalette(options) {
     if (!capture) await seek(at - 3 + (n + 4) * .375 + 3.25);
     await wait('d', false);
     await check('');
-    expected.push([name, begin, end, n ? [] : [{group:'Run', name:'First'}]], [title, event]);
+    expected.push([name, begin, end, n ? [] : [{group:'Run', name:data.length ? 'Via North' : 'First'}]], [title, event]);
   }
   await until(async () => (await readTimeline())?.instances.length === before.length + 4,
     'two trigger codes and two timed rows');
@@ -44,6 +53,6 @@ export async function verifyWriterPalette(options) {
     assert.deepEqual(row.labels ?? [], labels ?? []);
   }
   await controls.unchanged();
-  console.log('PASS writer palette: both titles, colors, lead, lag, label and original bytes', capture ? 'Capture' : at);
+  console.log(data.length ? 'PASS read-only data:' : 'PASS writer palette:', ' both titles, colors, lead, lag, label and original bytes', capture ? 'Capture' : at);
   return fresh;
 }

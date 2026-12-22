@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "writer-palette", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,7 +785,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
-        if variant == "writer-palette":
+        if variant in ("writer-palette", "writer-data"):
             # State, caption, and palette come from independent identifiers.
             # No numeric edge is needed to read the state of a label writer.
             controls = (
@@ -1152,12 +1152,23 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
-            if variant == "writer-palette":
+            if variant in ("writer-palette", "writer-data"):
                 if identifier == "turn":
                     item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
                 if identifier in ("blue", "gold"):
                     rgb = (0, .2, 1) if identifier == "blue" else (1, .8, 0)
                     item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (*rgb, 1)]})
+            if variant == "writer-data":
+                # Arbitrary, deliberately unsupported kinds, with no input routes.
+                if i in groups:
+                    item.pop("m_hotkey")
+                    item.pop("m_secondaryName")
+                    item.pop("m_applyLabelBeforeDeactivations")
+                    item["m_codeButtonType"] = 20 + i
+                if identifier == "northLabel":
+                    script = 'BUTTON COLOR #"blue"'
+                if identifier == "northRun":
+                    script = script.replace('$value="First"', '$value="Via " + #"northLabel"')
             if variant == "writer-state":
                 if identifier in ("outcome", "restart"):
                     item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
@@ -1249,6 +1260,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+(FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
