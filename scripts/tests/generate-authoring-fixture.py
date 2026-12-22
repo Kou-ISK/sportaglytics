@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "writer-palette", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,6 +785,27 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "writer-palette":
+            # State, caption, and palette come from independent identifiers.
+            # No numeric edge is needed to read the state of a label writer.
+            controls = (
+                ("turn", "", "d", 2,
+                 '$left="View " + #"northLabel" + "!"\n'
+                 '$right="View " + #"southLabel" + "!"\n\n'
+                 'IF (BUTTON #"northRun" STATE=1, RENAME $left)\n'
+                 'IF (BUTTON #"southRun" STATE=1, RENAME $right)\n\n'
+                 'IF (BUTTON #"southRun" STATE=1, BUTTON COLOR #"blue")\n'
+                 'IF (BUTTON #"northRun" STATE=1, BUTTON COLOR #"gold")'),
+                ("northRun", "First run", "s", 1,
+                 '$value="First"\nIF (BUTTON #"northRun" STATE=1, ADD LABEL "Run":$value WITH ID "run1")'),
+                ("southRun", "Second run", "m", 46, None),
+                ("southLabel", "South", "j", 38, None),
+                ("northLabel", "North", "o", 31, None),
+                ("blue", "Tint", "i", 34, None),
+                ("gold", "Tint", "l", 37, None),
+            )
+            groups = {3: "Sector", 4: "Sector", 5: "Color", 6: "Color"}
+            leads = {0: 2.}
         if variant == "writer-exit":
             # Identity reads point to a script that writes labels but cannot rename.
             controls = (
@@ -1131,6 +1152,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant == "writer-palette":
+                if identifier == "turn":
+                    item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+                if identifier in ("blue", "gold"):
+                    rgb = (0, .2, 1) if identifier == "blue" else (1, .8, 0)
+                    item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (*rgb, 1)]})
             if variant == "writer-state":
                 if identifier in ("outcome", "restart"):
                     item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
@@ -1222,6 +1249,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+(FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
 (FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")

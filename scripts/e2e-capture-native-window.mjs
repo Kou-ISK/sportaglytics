@@ -1,3 +1,4 @@
+import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
 import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
 import { verifyWriterState } from './e2e-native-writer-state.mjs';
 import { verifyPossession } from './e2e-native-possession.mjs';
@@ -80,6 +81,10 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
+        assert.equal(previous.paletteRows.length, 4);
+        for (const item of previous.paletteRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold writer palette: Capture IDs, times and labels');
         assert.equal(previous.exitRows.length, 6);
         for (const item of previous.exitRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -228,7 +233,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
@@ -307,6 +312,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await guardedClock.click();
       await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
+      const tinted = await openArchivedFields({ desktop, root, openFile, name: 'writer-palette' });
+      const tintedClock = clockButton(tinted.page);
+      await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+      await tintedClock.click();
+      await expect(tintedClock).toHaveAttribute('aria-pressed', 'true');
+      paletteRows = await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await tintedClock.click();
+      await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -471,7 +485,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
       assert.equal(await position(), frozen);
     }
-    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

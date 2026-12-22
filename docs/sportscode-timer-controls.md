@@ -65,6 +65,23 @@ Sportaglytics では同じ文書内の既知の純正ラベルに保存された
 
 合成 `state-text` の対照では、同じ表示名を持つ二つのラベルから別々の色を読みます。記録外では茶色（RGB 102, 51, 0）、記録中では緑（RGB 0, 204, 102）に切り替わります。製品デコーダーと作業コピーの読み戻しは `nativeExecution.test.ts`、実画面の背景色、名称、キー、クリック、記録区間、原本保持は既存の `--state-text` 操作で確認します。純正の非アクティブボタンの再現や変数による統計計算は含みません。
 
+### 記録名と背景色を別々のボタンから読む
+
+[BUTTON NAME の短縮形](https://support.hudl.com/s/article/button-name-sportscode?language=en_US)は別ボタンの名前を返します。上記の色指定と組み合わせるとき、名前だけを読むラベルに背景色は不要です。次は異なる ID を使った合成例です。
+
+```text
+$left = "View " + #"northLabel" + "!"
+$right = "View " + #"southLabel" + "!"
+IF (BUTTON #"northRun" STATE=1, RENAME $left)
+IF (BUTTON #"southRun" STATE=1, RENAME $right)
+IF (BUTTON #"southRun" STATE=1, BUTTON COLOR #"blue")
+IF (BUTTON #"northRun" STATE=1, BUTTON COLOR #"gold")
+```
+
+- このコードでは、先にある改名と後の色指定を同じ記録条件で一対一に照合します。名前は同じ文書の一意な静的ラベルからも読めます。色を読むには従来の単色・不透明などの条件を満たす必要があります。
+- 状態の読み取り元には、検証できた自動ラベル付与コードの ID も使えます。名前や色を読むだけではラベルを付けません。改名結果から自動付与を再実行することもありません。
+- 片方だけが記録中なら、対象をクリックするか割当キーを押してその名前で記録します。記録中は開始時の条件を保持します。両方停止中は条件待ちです。同時成立、参照先の重複、未知のリンク、対のない色指定では優先順位を推定しません。
+
 ### 同じ記録条件でラベル名と色を切り替える
 
 [Hudl の色・名前の変更例](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting)と[状態に応じた名前の変更](https://support.hudl.com/s/article/dynamic-button-name-change?topic=Common_Workflows_Scripting)を参考に、純正ラベルで次の組を読み取ります。これは合成例です。

@@ -130,6 +130,9 @@ export const resolveCodeWindowNames = (
         recording: highlights.get(i)?.ok
           ? buttons[i].nativeCode?.recording
           : buttons[i].recording,
+        storedLabelName: scriptSource === undefined && !buttons[i].skipEvaluation &&
+          buttons[i].native && buttons[i].nativeLabelValueAnchor && buttons[i].textScope === 'native'
+          ? true as const : undefined,
         paletteFill: scriptSource === undefined && !buttons[i].skipEvaluation
           ? buttons[i].paletteFill
           : undefined,
@@ -246,6 +249,13 @@ export const resolveCodeWindowNames = (
   const labelSnapshot = observed.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
     : item);
+  // A validated ADD LABEL Code can supply a state bit to a conditional
+  // recording title. This terminal pass cannot feed back into the writer
+  // graph, expose an opaque endpoint or execute a second activation.
+  const titleInputs = codes.map((item, i) => activations[i]?.ok &&
+    buttons[i].textScope === 'native' && buttons[i].nativeCode
+    ? { ...item, idRecording: buttons[i].nativeCode?.recording }
+    : item);
   const states = new Map(buttons.map((b, i) => [b, labelSnapshot[i]]));
   const statuses = new Map(
     buttons.map((button, i): [string, ResolvedButtonScript] => {
@@ -290,6 +300,9 @@ export const resolveCodeWindowNames = (
       if (!program.ok)
         return [button.id, { status: 'blocked', issue: program.issue }];
       const title = titles.get(i);
+      if (button.nativeCode && button.textScope === 'native' &&
+          program.value.some(s => s.kind === 'rename' && s.pairedColor))
+        return evaluate(button, i, titleInputs);
       if (title) return [button.id, title];
       return evaluate(button, i, button.native && button.stateLabel ? labelSnapshot : button.nativeCode ? codes : snapshot);
     }),

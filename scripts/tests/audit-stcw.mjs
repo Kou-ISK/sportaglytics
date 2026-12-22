@@ -100,3 +100,31 @@ test('invalid documents never disclose values or stack traces', () => {
     assert.equal(result.stderr, 'STCW_AUDIT_REJECTED\n');
   }
 });
+
+test('separates the first blocked operand from later opaque state reads without printing identifiers', () => {
+  const target = { ...native(1, 'k', 40), scriptIdentifier: 'target',
+    scriptSource: [
+      '$n="Pick " + #"' + marker + '" + "!"',
+      'IF (BUTTON #"origin" STATE=1, RENAME $n)',
+      'IF (BUTTON #"origin" STATE=1, BUTTON COLOR #"palette")',
+    ].join('\n') };
+  const data = payload([target, { ...native(2, 'd', 2), scriptIdentifier: 'origin' },
+    { ...native(3, 's', 1, 1), scriptIdentifier: marker },
+    { ...native(4, 'g', 5, 1), scriptIdentifier: 'palette' }]);
+  const pending = audit(data).conditionalCodes;
+  assert.equal(pending.parsedPairs, 1);
+  assert.equal(pending.colorRead, 1);
+  data.layout.nativeDraft.links.push({ref: 11, kind: 910, from: 2, to: 3, unresolved: false});
+  const report = audit(data);
+  assert.equal(report.code.script, 1);
+  assert.deepEqual(report.conditionalCodes, {
+    parsedPairs: 1, waiting: 0, blocked: 1, nameRead: 1, stateRead: 0,
+    colorRead: 0, other: 0, linkedStateReads: 2, linkedStateSources: 1,
+  });
+  data.layout.buttons.push({
+    ...native(5, 'x', 7), scriptIdentifier: 'other', scriptSource: target.scriptSource,
+  });
+  const both = audit(data).conditionalCodes;
+  assert.equal(both.linkedStateReads, 4);
+  assert.equal(both.linkedStateSources, 1);
+});

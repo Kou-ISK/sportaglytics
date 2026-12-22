@@ -1,3 +1,4 @@
+import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
 import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
 import { verifyWriterState } from './e2e-native-writer-state.mjs';
 import { verifyPossession } from './e2e-native-possession.mjs';
@@ -448,6 +449,12 @@ export async function verifyReactiveInterval({
     await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
+    const tinted = await openArchivedFields({
+      desktop, root, openFile, name: 'writer-palette', reopenCopy, copyName: 'Palette states.stcw',
+    });
+    await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await tinted.saveCopy(until);
+    await tinted.unchanged();
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });
