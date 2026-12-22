@@ -119,7 +119,7 @@ const parseCommand = (
   let cursor = 0;
   const command = rest[0];
   const renameGroup =
-    name === 'rename' && command?.kind === 'word' && command.text === 'group';
+    kind === 'word' && name === 'rename' && command?.kind === 'word' && command.text === 'group';
   if (renameGroup) cursor++;
   if (assignment !== undefined && isReservedVariable(assignment))
     return failure(line, 'unsupported');
@@ -170,6 +170,28 @@ const parseCommand = (
   if (name !== 'rename' && name !== 'show') return failure(line, 'unsupported');
   return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
 };
+
+// Hudl IF has two possible assignments to the same variable. Share the
+// literal-only grammar between the title projection and recording planner.
+// Punctuation inside quoted data never separates commands.
+function literalChoice(yes: Statement, no: Statement) {
+  if (yes.kind !== 'assign' || no.kind !== 'assign' || yes.name !== no.name ||
+      yes.value.length !== 1 || no.value.length !== 1) return;
+  const first = yes.value[0], second = no.value[0];
+  if (first.kind !== 'literal' || second.kind !== 'literal' ||
+      !first.value.trim() || !second.value.trim()) return;
+  return { variable: yes.name, yes: first.value, no: second.value };
+}
+
+export function readLiteralChoice(body: string) {
+  const tokens = tokenize(body, 1);
+  if (!tokens.ok) return;
+  const split = tokens.value.findIndex(t => t.kind === ',');
+  if (split < 0) return;
+  const yes = parseCommand(tokens.value.slice(0, split), 1, true);
+  const no = parseCommand(tokens.value.slice(split + 1), 1, true);
+  if (yes.ok && no.ok) return literalChoice(yes.value, no.value);
+}
 
 // Read exactly one percentage tuple or ID, leaving any IF separator for
 // the caller. Never interpolate script tokens or accept a CSS expression.
@@ -266,11 +288,13 @@ export const compileCodeWindowTextProgram = (
   allowState: boolean | 'native' = false,
   forCode = false,
   localSwitches?: ReadonlySet<string>,
+  nativeLabelChoice = false,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
   if (lines.length > MAX_LINES) return failure(MAX_LINES + 1, 'limit');
   const statements: Statement[] = [];
+  const selections = new Map<string, number>();
   const aliases = new Map<string, StateReference>();
   const declared = new Set<string>();
   const unused = new Map<string, number>();
@@ -385,15 +409,34 @@ export const compileCodeWindowTextProgram = (
     if (!yes.ok) return yes;
     const no = parseCommand(lexed.value.slice(split + 1), line, true);
     if (!no.ok) return no;
-    if (
+    const choice = nativeLabelChoice && allowState === 'native' && !forCode &&
+      literalChoice(yes.value, no.value);
+    if (choice) {
+      const writers = statements.filter(s => s.kind === 'assign' &&
+        s.name.toUpperCase() === choice.variable.toUpperCase());
+      const initial = writers[0];
+      if (writers.length !== 1 || initial.kind !== 'assign' || initial.when ||
+          initial.name !== choice.variable || initial.value.length !== 1 ||
+          initial.value[0].kind !== 'literal' || initial.value[0].value !== '')
+        return failure(line, 'unsupported');
+      selections.set(choice.variable, line);
+    }
+    if (!choice && (
       (yes.value.kind !== 'rename' && yes.value.kind !== 'renameGroup') ||
       yes.value.kind !== no.value.kind
-    )
+    ))
       return failure(line, 'unsupported');
     statements.push(
       { ...yes.value, when: { ...when, branch: true } },
       { ...no.value, when: { ...when, branch: false } },
     );
+  }
+  for (const [name, line] of selections) {
+    if (!statements.some(s => s.line > line && !s.when &&
+        (s.kind === 'rename' || s.kind === 'renameGroup') &&
+        s.value.some(atom => atom.kind === 'variable' && atom.name === name)) ||
+        statements.some(s => s.line > line && s.kind === 'assign' &&
+          s.name.toUpperCase() === name.toUpperCase())) return failure(line, 'unsupported');
   }
   for (const line of unused.values()) return failure(line, 'unsupported');
   if (statements.some(s => s.kind === 'rename' && s.pairedColor))

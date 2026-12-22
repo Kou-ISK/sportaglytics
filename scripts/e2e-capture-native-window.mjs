@@ -1,3 +1,5 @@
+import { observeCapturePush } from './e2e-capture-push-receipt.mjs';
+import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
 import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
 import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
@@ -104,6 +106,10 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.exitRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold writer EXIT: Capture IDs, times and labels');
+        assert.equal(previous.choiceRows.length, 6);
+        for (const item of previous.choiceRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold writer choices: Capture IDs, times and labels');
         assert.equal(previous.writerRows.length, 6);
         for (const item of previous.writerRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -248,7 +254,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
@@ -327,6 +333,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await guardedClock.click();
       await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
+      const choice = await openArchivedFields({ desktop, root, openFile, name: 'writer-choice' });
+      const choiceClock = clockButton(choice.page);
+      await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
+      await choiceClock.click();
+      await expect(choiceClock).toHaveAttribute('aria-pressed', 'true');
+      choiceRows = await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await choiceClock.click();
+      await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
       const periods = await openArchivedFields({ desktop, root, openFile, name: 'period-labels' });
       const periodClock = clockButton(periods.page);
       await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
@@ -362,7 +377,8 @@ export async function verifyCaptureNativeWindow({
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
       await boundaryClock.click();
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'true');
-      boundaryRows = await verifyHandoff({ controls: boundary, desktop, readTimeline, until, capture });
+      boundaryRows = await observeCapturePush(boundary, 'handoff', () =>
+        verifyHandoff({ controls: boundary, desktop, readTimeline, until, capture }));
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await boundaryClock.click();
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -408,7 +424,8 @@ export async function verifyCaptureNativeWindow({
       await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
       await timerClock.click();
       await expect(timerClock).toHaveAttribute('aria-pressed', 'true');
-      clockRows = await verifyPushClock({ controls: delayed, desktop, readTimeline, until, capture });
+      clockRows = await observeCapturePush(delayed, 'delay', () =>
+        verifyPushClock({ controls: delayed, desktop, readTimeline, until, capture }));
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await timerClock.click();
       await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
@@ -581,7 +598,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

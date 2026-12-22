@@ -1,0 +1,63 @@
+# Code Window の操作別受入条件
+
+[語彙90項目の一覧](sportscode-acceptance.md#公式用語集と実行範囲)のうち、入力や記録に直接必要な32項目を判定する。判定単位は「ある入力で何を保存できるか」。表の「確認」は合成入力で検査する範囲を示す。ファイル形式やアプリ全体の合格率へは換算しない。
+
+## 状態に応じた値の選択と書き込みの中止
+
+Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実行する文を切り替える。ここでは同じ変数への文字列の代入に限定する。[BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) で押下と解除を読み、[EXIT](https://support.hudl.com/s/article/exit-sportscode?topic=Glossary) で後続行を止められる。[ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) の追跡 ID は区間ごとに扱う。[動的な名前の例](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) も状態、変数、グループ付きの付与を組み合わせる。以下はこれらを組み合わせた独自の合成例。
+
+1. 5ボタンの合成アーカイブ `writer-choice.synthetic.b64` を復号して開く。記録元の状態と別コードの状態は、宣言された ID または一意な保存名で解決する。手動ラベルは空文字で初期化した変数を値・グループごとに二択で設定し、後続の RENAME と RENAME GROUP に渡す。
+2. 長い区間を開き、最初の記録で内側の値を自動付与し、同じ状態で手動ラベルを付ける。別コードを開始して条件を切り替える。抑止中の2回目は自動ラベルを付けずに区間だけを残す。解除後の3回目で外側の値とグループを確認する。長い区間では同じ追跡 ID の初回値を残す。
+3. `scripts/e2e-native-writer-choice.mjs` はクリックと割当キーを交替し、6区間の ID の一意性、開始の先取り、終了時刻、ラベルの組と以前の行・元バイトの不変を照合する。録画済みと追いかけは再生位置、Capture は収録時計を使う。録画済みの作業コピーを開き直し、収録分は別プロセスで保存済み ID と内容を再照合する。
+
+自動付与の二択は一つの他コード状態と二つの非空な文字列に限る。事前の EXIT は AND だけ、または OR だけの列を許す。AND では最初の偽、OR では全項が偽の場合に続行する。展開後も全参照・全行を検査し、条件31個、書き込み32通りを上限とする。不明なリンク、曖昧な ID、同時に書き得る追跡 ID、混在した演算子、書き込み後の中断は拒否する。`nativeWriterChoice.test.ts` が両演算子と3状態の全組み合わせ、別窓、無効な分岐を検査する。
+
+## 判定範囲を固定できる12項目
+
+| 項目 | 操作 | 判定と境界 |
+| --- | --- | --- |
+| `BUTTON` | ID で同一文書の確定した出力を取得。表示や記録値を構成 | 実装済　改名と同じ SHOW を ID で参照。最大8段を層ごとに確定し、循環・期限切れは記録不可 |
+| `@BUTTON_ID` | 引用した固定 ID で同じ出力を取得。合成 Play のラベル値で検査 | 実装済　動的な出力元の編集・保存・再読込と再停止を検査。静的な表示名と区別 |
+| `CODE` | 保存名で一意に決まる静的出力を取得 | 実装済　明示した窓の動的な文字列と自窓の静的出力を合成。切断・循環・件数の文字列化を拒否 |
+| `BUTTON STATE` | 名前・ID・宣言済み変数で開始と停止を観測。自動付与コード同士でも他ボタンの書き込みを再実行せず状態を読む | 一部　開始順の入替・再開・取消と手動付与時点を検査。1命令内の中間状態の参照は仕様照合待ち |
+| `IN WINDOW` | 明示した別窓に限り ID・値を解決。閉じると参照を失う | 一部　同名再接続と切断を検査。記録窓は2枚まで、連動ラベル窓は別。3枚目の記録窓は未実装 |
+| `IF` | 同じ属性の一分岐・二分岐。未選択側も検証。グループ・値の片側だけ成立時は入力を閉じる | 実装済　同じ属性への分岐は4段まで。空の変数に利用前の条件代入を1回だけ許可。多重代入の優先順は未確認 |
+| `OR` | いずれかの状態が成立すれば採用。未解決の他項を短絡で飛ばさない | 実装済　2記録窓の OR と条件付き表示を同じ入力から判定。不明な窓は停止中としない |
+| `ADD LABEL_IN_GROUP` | 同じ付与にグループを保持。起動後の状態を条件付き表示にも渡す | 実装済　異なる追跡 ID の書き込みと自己状態による表示・色をまとめて検査。欠落時は全体を拒否 |
+| `RENAME GROUP` | グループを値と独立に指定。キー・クリックで同一の組を保存 | 実装済　両窓の状態と参照先の保存名からグループを決め、値・表示と同時に適用 |
+| `SHOW` | 条件付き表示・保存値の連結。条件待ちで表示を消す | 一部　同一状態の0と1で排他的な2行は対応。同時に複数行が真になるときの表示順は未確認 |
+| `BUTTON COLOR` | 背景色を切替。文字色やボタンの不透明度は独立 | 実装済　確認済みの不透明な静的色見本をラベル・自動付与コードの表示と合成。未確定画像と循環は拒否 |
+| `OUTPUT COLOR` | 条件付き SHOW と同じ出力だけを着色 | 一部　同時成立しない条件で出力色を再評価。同時に表示する複数系列の色と配置は未確認 |
+
+## 照合中の20項目
+
+左から、実装して回帰を持つ操作、実装上の選択が純正でも同じか未検証の点、実行しない範囲、その区別に必要な観測。項目名から公式の語彙に移動できる。試験名は拡張子を省略した。P1 は参照・記録、P2 は時計、P3 は描画を扱う。
+
+| 項目 | 合成で確認できる操作と試験 | 実装済み・純正未照合 | 未実装または安全のため拒否 | 次に必要な入力と観測 |
+| --- | --- | --- | --- | --- |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。不変の名前と、ゾーン例で明示された局面名を使用（`nativeWriterExit`） | 固定した名前を読む時点 | 同時に改名中の参照先 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
+| [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) | 保存名 → 宣言 ID。自動付与元にも対応。重複・欠落は拒否（`nativeWriterExit`） | 重複時の拒否表示 | 重複名からの ID 選択 | P1 同名の2ボタンの順を逆転したときの ID かエラー表示 |
+| [$THIS_BUTTON](https://support.hudl.com/s/article/code-report-events?language=en_US) | 自分の名前 → 表示・付与する文字列。改名しない記録元の定義を読む（`nativeWriterExit`） | 自動付与中の自己名 | 改名直後の自己名の再読込 | P1 自身の改名の前後にこの変数を評価する一連の式と出力 |
+| [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) | 自身の宣言 ID → 表示・付与。内部 UID で埋めない（`nativeWriterExit`） | 不在時に付与を停止する扱い | 未指定 ID の代替値 | P1 ID 空欄のまま表示した結果と、その値を使ったラベルの有無 |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US) | 押下・解除 → 1・0。記録コードの状態を後続の付与を止める条件にも使用（`nativeWriterChoice`） | 記録開始時の状態の取得時点 | 未同定の純正 Toggle とリンク端点 | P1 Action Toggle の保存クラス、設定画面と押すたびの表示。数値だけでは対応付け不能 |
+| [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | コード名と窓名 → 指定窓の状態。閉じた窓は未解決（`linkedLabels`） | 窓を閉じた直後の再評価 | 別試合や同名の窓をまたぐ自動選択 | P1 別試合で同名の窓を開いた場合の選択先、同時操作の評価順 |
+| [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。付与前の EXIT でも同種の複数条件を判定（`nativeWriterChoice`） | AND 列での中断と書込の組合せ | AND と OR が混ざる条件の優先順位 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
+| [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む（`instanceCount`） | 無ラベルの区間を含む補集合 | 任意の状態式に対する NOT | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
+| [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。自己起動時に別コードの状態から二択の値も選択（`nativeWriterChoice`） | 条件切替後に開いたままの区間の初回値 | 他の状態変更だけによる付与の再実行 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
+| [group:"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定（`nativeZoneLabels`） | 同一場面に同じ組が重複したときの保留 | 直接リテラルを値とする書込全般 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
+| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証（`nativeWriterChoice`） | 変数の選択と手動付与の評価時点 | 複数改名の同時成立時の上書き | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
+| [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。自動付与前の他コードの状態を単独、AND 列、OR 列で判定（`nativeWriterChoice`） | OR 列で中止しても自己の区間は残ること | 他の副作用を実行した後の中止 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
+| [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制（`nativePushGroups`） | 受け手が既に記録中の場合の抑止 | 未分類リンクとの混合実行 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
+| [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) | 条件成立 → 対応する記録を停止。同名の別区間を維持（`nativeSharedPush`） | 共有する受け手の停止条件 | 競合する複数の停止要求の順序 | P1 2起点が同じ受け手を共有する場合、片方ずつ解除したときの終了位置 |
+| [PUSH BUTTON DOWN WITH DELAY](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode) | 3秒指定 → 遅延開始。取消・再起動で予約を破棄（`nativePushClock`） | シーク・取消後の予約の扱い | 純正時計の変速・逆再生への追従保証 | P2 一時停止、2倍速、期限を越すシーク、逆再生を別々に行い経過時間と開始位置を比較 |
+| [PUSH BUTTON UP WITH DELAY](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?language=en_US) | 秒指定 → 予約した区間を終了（`nativePushClock`） | 取消時に保留中の停止を消す扱い | 同一対象への競合予約の優先順 | P2 期限前の再停止や手動再開で新旧どちらの終了時刻が変わるか |
+| [BUTTON OPACITY](https://support.hudl.com/s/article/button-opacity-glossary-sportscode) | 状態 → 不透明度。0 は入力を持たない表示用画像だけ（`buttonPresentation`） | 非表示画像の描画と当たり判定 | 完全透明な操作ボタンの入力 | P3 不透明度0の操作ボタンと背面ボタンでクリック・割当キーの受け手を比較 |
+| [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) | 条件成立 → 背面へ。条件で隠す対象を入力候補から外す（`buttonPresentation`） | 背面にある条件付きラベルの無効化 | 複数の同時移動の最終順序 | P3 2枚同時に背面へ動かす前後の積層と実際のクリック先 |
+| [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) | 条件成立 → 前面へ。対象ラベルをクリック・キーで選択（`buttonPresentation`） | 前面ラベルへの入力の優先 | 複数の同時移動の最終順序 | P3 2枚同時に前面へ動かす前後の積層と実際のクリック先 |
+| [TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) | 100,0,0 → 赤いタイトル。出力色とは独立（`presentation`） | 文字色と出力色の同時描画 | 色順の証拠が矛盾する組合せ | P3 第2・第3成分が異なる設定と描画を同時に示す例。記述差が影響する値は保留 |
+
+## 原本による確認が必要な境界
+
+- [コードとアクションのリンク](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) と [局面の切替](https://support.hudl.com/s/article/game-phase?language=en_US) は設定の比較先。必要なのは操作図と対応する未変換の教材、保存クラス・版、両端の役割、方向・種類、ラベルを停止より前に付ける設定と出力の組。無リンクと1辺だけ異なる比較例なら値の意味を分離しやすい。内部文書版だけでは作成アプリの版や数値表を特定できない。
+- 同じ見た目の旧教材、編集済み JSON、ローカルの明示的な型を同一の保存形式として扱わない。未確定の端点を STATE で読む場合も未知を 0 にせず停止する。公開時は同一構造の原本でこの判定を別に確認する。
+- 物理入力は OS・配列・入力ソースを記録し、動画・タイムライン・浮動窓の順にフォーカスを移す。日本語変換中の Space・割当文字・Return ではタグや保存を発生させず、変換確定とメモ保存を分け、保存後の最初の Space が対象試合だけで一度効くことを確認する。自動イベントではこの項目を閉じない。

@@ -772,7 +772,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("zone-labels", "period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("writer-choice", "zone-labels", "period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -860,6 +860,24 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             )
             groups = {3: "Sector", 4: "Sector", 5: "Color", 6: "Color"}
             leads = {0: 2.}
+        if variant == "writer-choice":
+            controls = (
+                ("manual", "Pending", "o", 31,
+                 '$tag=""\n$group=""\n'
+                 'IF (BUTTON #"side" STATE=1, $tag="Wide, left", $tag="Inside")\n'
+                 'IF (BUTTON "Direction" STATE=1, $group="Review wide", $group="Review narrow")\n'
+                 'RENAME $tag\nRENAME GROUP $group'),
+                ("write", "Event result", "d", 2,
+                 '$state=BUTTON #"side" STATE\n'
+                 'IF ($state=1, $kind="Wide, left", $kind="Inside")\n'
+                 'IF (BUTTON #"hold" STATE=1 OR BUTTON "Phase run" STATE=0, EXIT)\n'
+                 'IF (BUTTON #"write" STATE=1, ADD LABEL "Observed":$kind WITH ID "one")'),
+                ("side", "Direction", "m", 46, None),
+                ("hold", "Lock", "j", 38, None),
+                ("run", "Phase run", "s", 1, None),
+            )
+            groups = {0: "Choice"}
+            leads = {1: .25}
         if variant == "writer-exit":
             # Identity reads point to a script that writes labels but cannot rename.
             controls = (
@@ -1351,6 +1369,7 @@ for case in ("flagged-title", "mixed-flags"):
 (FOLDER / "zone-labels.synthetic.b64").write_text(fixture("zone-labels") + "\n")
 (FOLDER / "period-labels.synthetic.b64").write_text(fixture("period-labels") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
+(FOLDER / "writer-choice.synthetic.b64").write_text(fixture("writer-choice") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
 (FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")

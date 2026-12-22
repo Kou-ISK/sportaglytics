@@ -1,3 +1,4 @@
+import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
 import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
 import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
@@ -450,6 +451,12 @@ export async function verifyReactiveInterval({
     await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
+    const choice = await openArchivedFields({
+      desktop, root, openFile, name: 'writer-choice', reopenCopy, copyName: 'Choices.stcw',
+    });
+    await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await choice.saveCopy(until);
+    await choice.unchanged();
     const periods = await openArchivedFields({
       desktop, root, openFile, name: 'period-labels', reopenCopy, copyName: 'Periods.stcw',
     });

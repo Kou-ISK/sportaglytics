@@ -72,7 +72,14 @@ export function useCaptureCodingClock(
         validUntil.current = started + 500;
         setSeconds(time);
       }
-      timer = setTimeout(() => void sample(), 200);
+      // Freshness is measured from request start, so use that same
+      // origin for the polling interval. Waiting 200 ms after each
+      // reply leaves a 60 ms gap even with two healthy 180 ms reads.
+      // Keep a single request in flight, yield on slow responses and
+      // retain the normal backoff after an invalid reading.
+      const elapsed = performance.now() - started;
+      const delay = validUntil.current ? Math.max(16, Math.ceil(200 - elapsed)) : 200;
+      timer = setTimeout(() => void sample(), delay);
     };
     void sample();
     return () => { closed = true; clearTimeout(timer); };

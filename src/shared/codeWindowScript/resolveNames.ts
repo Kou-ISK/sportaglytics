@@ -89,6 +89,7 @@ export const resolveCodeWindowNames = (
         scriptSource,
         stateLabel && native ? 'native' : stateLabel,
         false, stateLabel && !native ? switches : undefined,
+        buttons[i].textScope === 'native' && !!buttons[i].nativeLabelValueAnchor,
       );
     },
   );

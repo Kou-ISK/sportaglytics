@@ -91,6 +91,8 @@
 - 合成試験は直接開く、クリックと割当キー、追いかけと Capture、編集コピー再開、Report の対象場面を検査する。公式のリンクによる境界の自動生成、Action Toggle の保存型、命令間の一般的な評価順は対象外。
 - [Code Game Phase](https://support.hudl.com/s/article/game-phase?language=en_US) は排他コードとラベル起動を説明し、[Action を使う例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) は開始と停止を区別する。作成操作に対応した同じ保存世代の未変換アーカイブ、端点の型と向き、設定図または出力結果を照合する必要がある。記事の案内だけでは文書の保存世代を確定できない。過去の有向辺の色や値の分布を判定に使わない。
 
+[必須32項目の操作別判定と、要照合20項目の次の判別手順](sportscode-code-window-operations.md)
+
 ### 公式用語集と実行範囲
 
 [Hudl の公開用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US) の索引90項目を次の表で各1回分類する。表記は見出し。記号や項目名の一致を命令の実装とは数えない。索引には見出しや別ウィンドウ用の語も含まれる。特に [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は統計ウィンドウ向けで、連動ラベル窓から他のコードを開始する根拠には使わない。未対応語の独立した実行は許可せず、対応済みの部分だけを抜き出して記録しない。
@@ -178,12 +180,12 @@
 | [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) | 自身の宣言 ID → 表示・付与。内部 UID で埋めない | P1 ID 空欄のまま表示した結果と、その値を使ったラベルの有無 |
 | [STATE](https://support.hudl.com/s/article/state?language=en_US) | 押下・解除 → 1・0。記録コードの状態を後続の付与を止める条件にも使用 | P1 Action Toggle の保存クラス、設定画面と押すたびの表示。数値だけでは対応付け不能 |
 | [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | コード名と窓名 → 指定窓の状態。閉じた窓は未解決 | P1 別試合で同名の窓を開いた場合の選択先、同時操作の評価順 |
-| [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。複数の終了条件も先に検査 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
+| [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。付与前の EXIT でも同種の複数条件を判定 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
 | [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
-| [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。対応範囲は自己起動時 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
+| [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。自己起動時に別コードの状態から二択の値も選択 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
 | ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
 | [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
-| [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。最初の効果より前の他コード状態による中断を自動付与に適用 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
+| [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。自動付与前の他コードの状態を単独、AND 列、OR 列で判定 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
 | [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
 | [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) | 条件成立 → 対応する記録を停止。同名の別区間を維持 | P1 2起点が同じ受け手を共有する場合、片方ずつ解除したときの終了位置 |
 | [PUSH BUTTON DOWN WITH DELAY](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode) | 3秒指定 → 遅延開始。取消・再起動で予約を破棄 | P2 一時停止、2倍速、期限を越すシーク、逆再生を別々に行い経過時間と開始位置を比較 |

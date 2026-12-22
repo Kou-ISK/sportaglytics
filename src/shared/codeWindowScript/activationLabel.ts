@@ -1,6 +1,6 @@
 import type { TextReader } from './buttonText';
 import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
-import { compileCodeWindowTextProgram, type ScriptResult } from './textProgram';
+import { compileCodeWindowTextProgram, readLiteralChoice, type ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
 export interface ActivationLabel {
@@ -27,6 +27,33 @@ export type ActivationRules = readonly ActivationRule[];
 
 const validText = (s: string): boolean =>
   !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
+
+const invert = (term: StateCheck): StateCheck => ({ ...term, recording: !term.recording });
+
+// Keep paths disjoint. An OR exits unless every term is false. For AND,
+// the first false term selects exactly one continuation. No general boolean
+// expansion, mixed precedence or evaluation of a dormant command.
+function exitPaths(
+  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
+) {
+  const terms: StateCheck[] = [];
+  let operator: string | undefined;
+  while (terms.length < 31) {
+    const next = readStateTerm(body, aliases);
+    if (!next) return;
+    terms.push(next.term);
+    if (next.variable) used.add(next.variable);
+    if (next.operator === ',') {
+      if (!/^\s*exit\s*\)$/i.test(next.rest)) return;
+      return operator === 'and'
+        ? terms.map((term, i) => [...terms.slice(0, i), invert(term)])
+        : [terms.map(invert)];
+    }
+    if (operator && operator !== next.operator) return;
+    operator = next.operator;
+    body = next.rest;
+  }
+}
 
 // Exactly one positive self term authorizes an activation. Other terms
 // describe a snapshot, never listeners on the referenced buttons.
@@ -82,7 +109,8 @@ export function bindActivationLabels(
   const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
-  const gates: StateCheck[] = [];
+  let paths: StateCheck[][] = [[]];
+  const choices = new Map<string, { test: StateCheck; yes: string; no: string }>();
   const reserve = exclusiveWrites<string, string>();
   const feedback: ButtonPresentation = {};
   for (const [index, raw] of lines.entries()) {
@@ -92,7 +120,7 @@ export function bindActivationLabels(
     if (binding) {
       const [, variable] = binding;
       const canonical = variable.toUpperCase();
-      if (gates.length || declared.size >= 32 || isReservedVariable(canonical) ||
+      if (paths[0].length || declared.size >= 32 || isReservedVariable(canonical) ||
           declared.has(canonical)) return;
       declared.add(canonical);
       if (/^\(\s*\$this_button\s*\)$/i.test(binding[2])) {
@@ -138,27 +166,32 @@ export function bindActivationLabels(
       constants.set(variable, value);
       continue;
     }
-    // EXIT stops subsequent rows. Before the first effect, a single
-    // peer-state EXIT is equivalent to requiring its opposite at start.
-    // Do not infer evaluation order after a write, or turn an unknown
-    // state into false. Every remaining row must still validate.
     const prefix = names && /^if\s*\(\s*/i.exec(text);
-    const stop = prefix && readStateTerm(text.slice(prefix[0].length), aliases, selfNames);
-    if (stop?.operator === ',' && /^\s*exit\s*\)$/i.test(stop.rest)) {
-      if (rules.length || Object.keys(feedback).length || gates.length >= 31) return;
-      const { term, variable } = stop;
-      if (term.key === (term.by === 'id' ? identifier : names?.self)) return;
-      if (term.by === 'id' && !/^[A-Za-z0-9_]+$/.test(term.key)) return;
-      if (variable) used.add(variable);
-      gates.push({ ...term, recording: !term.recording });
+    if (prefix && /,\s*exit\s*\)$/i.test(text)) {
+      if (rules.length || Object.keys(feedback).length) return;
+      const next = exitPaths(text.slice(prefix[0].length), aliases, used);
+      if (!next || paths.length * next.length > 32) return;
+      paths = paths.flatMap(path => next.map(extra => [...path, ...extra]));
+      if (paths.some(path => path.length >= 32)) return;
+      continue;
+    }
+    const first = prefix && readStateTerm(text.slice(prefix[0].length), aliases);
+    if (first?.operator === ',' && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
+      if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
+      const choice = readLiteralChoice(first.rest.slice(0, -1).trim());
+      if (!choice || !validText(choice.yes) || !validText(choice.no)) return;
+      const key = choice.variable.toUpperCase();
+      if (declared.has(key) || isReservedVariable(key)) return;
+      if (first.variable) used.add(first.variable);
+      declared.add(key);
+      choices.set(choice.variable, { test: first.term, yes: choice.yes, no: choice.no });
       continue;
     }
     const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
-    if (!guard || gates.length + guard.peers.length >= 32) return;
-    guard.peers.unshift(...gates);
+    if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.
-    if (names && !guard.peers.length) {
+    if (names && !guard.peers.length && !paths[0].length) {
       const color = /^\s*button\s+color\s+#(["'])([a-z0-9]+)\1\s*\)$/i.exec(guard.rest);
       if (color) {
         const value = names.palette?.(color[2]);
@@ -180,32 +213,44 @@ export function bindActivationLabels(
       .exec(guard.rest.trimStart());
     if (!write) return;
     const name = constants.get(write[3]);
-    const group = write[1] ?? write[2];
-    if (!name || (group !== undefined && !validText(group))) return;
+    const choice = choices.get(write[3]);
+    const group = write[1] ?? write[2] ?? '';
+    if ((!choice && !name) || (group && !validText(group))) return;
     used.add(write[3]);
-    const label = { group: group ?? '', name, trackingId: write[5] };
-    const requires: Requirement[] = [];
-    const seen = new Set<string>();
-    for (const { by, key, recording } of guard.peers) {
-      const byName = by === 'name';
-      const buttonId = byName ? names?.controls.get(key) : controls.get(key);
-      const count = counts.get(key);
-      if (!buttonId || (!byName && count !== 1)) {
-        const code = byName
-          ? !names?.index.has(key) ? 'missing-name' :
-            names.index.get(key) === null ? 'ambiguous-name' : 'unavailable-name'
-          : !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported';
-        return { ok: false, issue: { line: index + 1, identifier: key, code } };
+    const variants = choice ? [
+      { name: choice.yes, condition: [choice.test] },
+      { name: choice.no, condition: [invert(choice.test)] },
+    ] : [{ name: name!, condition: [] }];
+    if (rules.length + variants.length * paths.length > 32) return;
+    for (const path of paths) for (const variant of variants) {
+      const peers = [...path, ...guard.peers, ...variant.condition];
+      if (peers.length >= 32) return;
+      const label = { group, name: variant.name, trackingId: write[5] };
+      const requires: Requirement[] = [];
+      const seen = new Set<string>();
+      for (const { by, key, recording } of peers) {
+        if (key === (by === 'id' ? identifier : names?.self) ||
+            (by === 'id' && !/^[A-Za-z0-9_]+$/.test(key))) return;
+        const byName = by === 'name';
+        const buttonId = byName ? names?.controls.get(key) : controls.get(key);
+        const count = counts.get(key);
+        if (!buttonId || (!byName && count !== 1)) {
+          const code = byName
+            ? !names?.index.has(key) ? 'missing-name' :
+              names.index.get(key) === null ? 'ambiguous-name' : 'unavailable-name'
+            : !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported';
+          return { ok: false, issue: { line: index + 1, identifier: key, code } };
+        }
+        // A saved name and an ID can resolve to the very same endpoint.
+        if (seen.has(buttonId)) return;
+        seen.add(buttonId);
+        requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
       }
-      // A saved name and an ID can resolve to the very same endpoint.
-      if (seen.has(buttonId)) return;
-      seen.add(buttonId);
-      requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
+      // Mutually exclusive variants may share a per-instance tracking ID.
+      // Two simultaneously eligible writes still invalidate the program.
+      if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
+      rules.push(requires.length ? { label, requires } : { label });
     }
-    // Mutually exclusive variants may share a per-instance tracking ID.
-    // Two simultaneously eligible writes still invalidate the program.
-    if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
-    rules.push(requires.length ? { label, requires } : { label });
   }
   if (!rules.length || used.size !== declared.size) return;
   return Object.keys(feedback).length ? {ok: true, value: rules, feedback} : { ok: true, value: rules };
