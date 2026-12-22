@@ -97,7 +97,7 @@ export const mergeTimelineItems = (
       first.endTime,
     ),
     memo: [
-      ...new Set(items.map((item) => item.memo).filter((memo) => memo.trim())),
+      ...new Set(items.map((item) => item.memo ?? '').filter((memo) => memo.trim())),
     ].join('\n\n'),
     labels: labels.length > 0 ? labels : undefined,
     ...(items.some((item) => item.provenance)

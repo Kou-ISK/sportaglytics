@@ -69,6 +69,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
   );
   const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  const readOnly = Boolean(payload?.customLayout?.nativeDraft?.isReadOnly);
   const keyboardSurface = useRef<HTMLDivElement>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const syncedPayloadModeRef = useRef<'code' | 'label' | null>(null);
@@ -82,8 +83,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       setDraftLayout(payload.customLayout);
     }
     if (documentChanged) {
-      const mode = payload.codeWindowResumeMode ??
+      const requested = payload.codeWindowResumeMode ??
         (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
+      const mode = readOnly && requested === 'edit' ? 'code' : requested;
       setWindowMode(mode);
       if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
     } else if (windowMode !== 'edit' && windowMode !== 'report' && syncedPayloadModeRef.current !== payload.activeMode) {
@@ -91,7 +93,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     }
     syncedPayloadModeRef.current = payload.activeMode;
     syncedDocumentRef.current = documentId;
-  }, [payload, windowMode]);
+  }, [payload, windowMode, readOnly]);
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove') => {
@@ -204,7 +206,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       // activation on the button for users navigating with Tab.
       if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
       if (
-        !nextMode ||
+        !nextMode || (readOnly && nextMode === 'edit') ||
         ((payload?.writerView || payload?.captureClock?.enabled) &&
           payload.isRecording)
       )
@@ -222,11 +224,12 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       }
       setWindowMode(nextMode);
     },
-    [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
+    [readOnly, payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
   );
 
   const handleDraftLayoutChange = useCallback(
     (layout: CodeWindowLayout): void => {
+      if (readOnly) return;
       setDraftLayout(layout);
       sendCodingPanelWindowCommand({
         type: 'layout-updated',
@@ -234,12 +237,12 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         layout,
       });
     },
-    [payload?.codeWindowDocumentId],
+    [readOnly, payload?.codeWindowDocumentId],
   );
 
   const handleSave = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>, saveAs: boolean): void => {
-      if (!draftLayout) return;
+      if (readOnly || !draftLayout) return;
       // Restore the canvas before a native save dialog can remember the
       // button as its return target. Keep keyboard activation on the button.
       if (event.detail > 0)
@@ -256,7 +259,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       });
     },
     [
-      draftLayout,
+      draftLayout, readOnly,
       payload?.codeWindowFilePath,
       payload?.writerView,
       payload?.codeWindowDocumentId,
@@ -305,10 +308,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       </Box>}
       <CodingPanelWindowToolbar
         recordingView={Boolean(payload.writerView)}
+        readOnly={readOnly}
         modeLocked={Boolean(payload.writerView && (payload.isRecording || !payload.documentEditable))}
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
-        canSave={Boolean(draftLayout && (!payload.writerView || payload.documentEditable))}
+        canSave={Boolean(!readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
@@ -329,7 +333,16 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
-          Sportscode のコードウィンドウです。保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          Sportscode のコードウィンドウです。
+          {readOnly
+            ? (payload.customLayout.nativeDraft.isReadOnly === 'unreadable'
+              ? '読み取り専用の設定を確認できないため、編集と保存を停止しています。'
+              : '読み取り専用です。タイムラインへの記録はできます。')
+            : '保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。'}
+          コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          {payload.customLayout.nativeDraft.mergeInstancesDuringCoding === true &&
+            !payload.customLayout.nativeDraft.omittedWindowFields.includes('m_mergeInstancesDuringCoding') &&
+            ' 同じ行で重なる区間は記録時に結合します。'}
           {windowMode === 'code' && activeButtons?.some(({ type, nativeOrigin }) =>
             type === 'action' && nativeOrigin?.role === 'code' &&
             nativeOrigin.sourceTiming?.customLeadEnabled === false) && (

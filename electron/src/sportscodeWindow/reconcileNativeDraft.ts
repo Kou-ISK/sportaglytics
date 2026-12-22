@@ -110,9 +110,11 @@ export function reconcileNativeDraft(
   // A direct reopen has the matching original bytes. Only positive evidence
   // of a decoded number (including 0) can clear the old omission marker.
   const omissionsOnOpen = omissions(draft.omittedWindowFields, stored.omittedWindowFields);
-  const omittedWindowFields = draft.defaultLeadSeconds === undefined
-    ? omissionsOnOpen
-    : omissionsOnOpen.filter(name => name !== 'm_defaultLeadTime');
+  const decoded = new Set<string>();
+  if (draft.defaultLeadSeconds !== undefined) decoded.add('m_defaultLeadTime');
+  if (typeof draft.isReadOnly === 'boolean') decoded.add('m_isReadOnly');
+  if (typeof draft.mergeInstancesDuringCoding === 'boolean') decoded.add('m_mergeInstancesDuringCoding');
+  const omittedWindowFields = omissionsOnOpen.filter(name => !decoded.has(name));
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
   return {
@@ -123,6 +125,9 @@ export function reconcileNativeDraft(
       nativeDraft: {
         ...stored,
         defaultLeadSeconds: draft.defaultLeadSeconds,
+        mergeInstancesDuringCoding: draft.mergeInstancesDuringCoding,
+        isReadOnly: draft.isReadOnly,
+        windowOpacityRaw: draft.windowOpacityRaw,
         omittedWindowFields,
         omittedScriptFields: omissions(
           draft.omittedScriptFields,

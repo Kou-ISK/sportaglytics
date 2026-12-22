@@ -8,7 +8,7 @@ import {
   BUTTON_APPEARANCE_FIELDS,
   createNativeAppearanceReader,
 } from './nativeAppearance';
-import { field, readWindowTiming, openNativeEnvelope } from './nativeArchive';
+import { field, readWindowSettings, openNativeEnvelope } from './nativeArchive';
 
 export function decodeAuthoringSnapshot(bytes: Buffer) {
   const envelope = openNativeEnvelope(bytes);
@@ -175,7 +175,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       unresolved: !keys.has(from) || !keys.has(to),
     };
   });
-  const { defaultLeadSeconds, omittedWindowFields } = readWindowTiming(a);
+  const { omittedWindowFields, ...settings } = readWindowSettings(a);
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
   const archiveProfile = inspectArchiveProfile(envelope);
   if ((omittedWindowFields.size || omittedButtonFields.size ||
@@ -184,7 +184,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   return {
     archiveProfile,
     canvasAppearance,
-    defaultLeadSeconds,
+    ...settings,
     format: 'native-authoring-snapshot-v1' as const,
     runnable: false as const,
     buttons,

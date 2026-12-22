@@ -176,10 +176,12 @@ export const useEnhancedCodePanelController = ({
           : 'code'
         : rawLayout?.report
           ? 'report'
-          : rawLayout?.nativeDraft
-            ? 'edit'
-            : activeMode;
-  const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
+          : rawLayout?.nativeDraft?.isReadOnly
+            ? 'code'
+            : rawLayout?.nativeDraft
+              ? 'edit'
+              : activeMode;
+  const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last, ready } =
     useCaptureCodingClock(
       captureSource,
       // An opened local document can own a Code interval without any
@@ -192,7 +194,6 @@ export const useEnhancedCodePanelController = ({
       codingTime,
       !documentEditable,
     );
-  const ready = current !== null;
   const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
     rawLayout, canvasScope, documentRevision, keyboardMode === 'code', sessionId, enabled,
   );
@@ -277,6 +278,8 @@ export const useEnhancedCodePanelController = ({
     activeRecordingsRef,
     getCodingDuration,
     addTimelineData,
+    mergeOverlaps: rawLayout?.nativeDraft?.mergeInstancesDuringCoding === true &&
+      !rawLayout.nativeDraft.omittedWindowFields.includes('m_mergeInstancesDuringCoding'),
     lastRecorded,
     getCurrentTime,
     labelSelectionsRef,
@@ -365,7 +368,10 @@ export const useEnhancedCodePanelController = ({
           scripted.unavailable.has(button.id))
       )
         return;
-      if (enabled && getCurrentTime() === null) return;
+      if (enabled && getCurrentTime() === null) {
+        setWarning('収録時刻が確認できず、直前の入力は記録していません。記録状態を確認してください。');
+        return;
+      }
       if (button.type === 'native' || button.type === 'inactive') return;
       if (button.type === 'movie') {
         // Explicit STCW user gesture only. Never feed a movie into the
@@ -580,6 +586,11 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      // Only the owner's loaded document can grant editing. Report reads
+      // and recording to the match remain available in a read-only window.
+      if (rawLayout?.nativeDraft?.isReadOnly &&
+          (command.type === 'layout-updated' || command.type === 'save-layout' ||
+           (command.type === 'document-mode' && command.mode === 'edit'))) return;
       if (peer) {
         // Auxiliary views have no menu, path selection authority or Label
         // editing cursor. A stale input must not record behind Edit/Report.

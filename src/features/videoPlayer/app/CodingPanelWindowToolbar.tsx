@@ -23,6 +23,7 @@ interface CodingPanelWindowToolbarProps {
   mode: CodingPanelWindowMode;
   recordingView?: boolean;
   modeLocked?: boolean;
+  readOnly?: boolean;
   title: string;
   canSave: boolean;
   recordingActions?: React.ReactNode;
@@ -45,6 +46,7 @@ export const CodingPanelWindowToolbar = ({
   mode,
   recordingView,
   modeLocked,
+  readOnly,
   title,
   canSave,
   recordingActions,
@@ -98,7 +100,7 @@ export const CodingPanelWindowToolbar = ({
           </Tooltip>
         )}
         <Tooltip title="編集モード">
-          <ToggleButton disabled={modeLocked} value="edit" aria-label="編集">
+          <ToggleButton disabled={modeLocked || readOnly} value="edit" aria-label="編集">
             <EditIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>

@@ -16,9 +16,10 @@ import {
   moveTimelineRowInList,
   pasteTimelineItemsInRow,
 } from '../../shared/timelineRows';
+import { appendRecording } from '../../shared/appendRecording';
 import { useTimelineRangeEditing } from './useTimelineRangeEditing';
 import type { TimelineRangeEditing } from './useTimelineRangeEditing';
-import { useTimelineEditing } from './useTimelineEditing';
+import { appendTimelineData, useTimelineEditing } from './useTimelineEditing';
 import { useTimelineHistory } from './useTimelineHistory';
 import { useTimelinePersistence } from './useTimelinePersistence';
 import type { TimelinePersistenceFeedback } from './useTimelinePersistence';
@@ -65,6 +66,7 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
+    mergeOverlaps?: boolean,
   ) => string | undefined;
   applyTimelineLabels: (
     ids: string[],
@@ -409,6 +411,14 @@ export const useTimelineSessionController =
           (row) => row.name === actionName,
         )?.color;
         if (!canEditTimeline()) return;
+        if (args[8] === true) {
+          const current = timelineRef.current;
+          const entry = appendTimelineData(current, ulid(), actionName, startTime,
+            endTime, memo, actionType, actionResult, labels, color ?? rowColor);
+          const result = appendRecording(current, entry, true);
+          setTimeline(result.instances);
+          return result.id;
+        }
         return editing.addTimelineData(
           actionName,
           startTime,
@@ -420,7 +430,7 @@ export const useTimelineSessionController =
           color ?? rowColor,
         );
       },
-      [canEditTimeline, editing, timelineRows],
+      [canEditTimeline, editing, timelineRows, setTimeline],
     );
 
     const addTimelineDatas = useCallback(

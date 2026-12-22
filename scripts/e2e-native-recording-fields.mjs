@@ -1,3 +1,4 @@
+import { verifyWindowSettings } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
 import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
@@ -514,6 +515,15 @@ export async function verifyReactiveInterval({
     await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await inherited.saveCopy(until);
     await inherited.unchanged();
+    for (const join of [true, false]) {
+      const controls = await openArchivedFields({
+        desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
+        reopenCopy: !join && reopenCopy, copyName: 'Separate intervals.stcw',
+      });
+      await verifyWindowSettings({ controls, desktop, readTimeline, until, seek, at }, join);
+      if (!join && !reopenCopy) await controls.saveCopy(until);
+      await controls.unchanged();
+    }
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

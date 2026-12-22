@@ -11,6 +11,7 @@ import type {
   TimelineData,
   TimelineDocument,
 } from '../../../../types/timeline/core';
+import { appendRecording } from '../../shared/appendRecording';
 import { ensureTimelineRows } from '../../shared/timelineRows';
 import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
 import { ulid } from 'ulid';
@@ -31,7 +32,7 @@ export interface RecordingTargets {
         name: string;
         timeline: TimelineData[];
         addTimelineData: (
-          ...args: Parameters<TimelineEditingHandlers['addTimelineData']>
+          ...args: [...Parameters<TimelineEditingHandlers['addTimelineData']>, mergeOverlaps?: boolean]
         ) => string | undefined;
         onApplyLabels: (
           ids: string[],
@@ -131,9 +132,12 @@ export function useRecordingTargets(
               let id: string | undefined;
               edit(name, (doc) => {
                 args[7] ??= doc.rows.find((row) => row.name === args[0])?.color;
-                const item = appendTimelineData(doc.instances, ulid(), ...args);
-                id = item.id;
-                const instances = [...doc.instances, item];
+                const [action, start, end, memo, type, result, labels, color, merge] = args;
+                const item = appendTimelineData(doc.instances, ulid(), action, start, end,
+                  memo, type, result, labels, color);
+                const recorded = appendRecording(doc.instances, item, merge);
+                id = recorded.id;
+                const { instances } = recorded;
                 const rows = ensureTimelineRows(doc.rows, instances);
                 return { ...doc, instances, rows };
               });

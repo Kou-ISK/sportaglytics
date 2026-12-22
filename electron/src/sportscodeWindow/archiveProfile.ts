@@ -8,7 +8,7 @@ import {
   type ProfileIssue,
 } from '../../../src/types/settings/nativeArchiveProfile';
 import { UnsupportedWindow, demand } from './binaryPropertyList';
-import { field, readWindowTiming, type Archive, type openNativeEnvelope } from './nativeArchive';
+import { field, readWindowSettings, type Archive, type openNativeEnvelope } from './nativeArchive';
 
 type Envelope = ReturnType<typeof openNativeEnvelope>;
 type Fields = Map<string, number>;
@@ -130,7 +130,7 @@ export function inspectArchiveProfile({
   // A family applies only to the container. It says nothing about
   // a particular application's class semantics or the meaning of an edge.
   const envelope = issues.size === 0 ? 'nested-keyed-100000' : 'unclassified';
-  if (readWindowTiming(inner).omittedWindowFields.size) issues.add('field');
+  if (readWindowSettings(inner).omittedWindowFields.size) issues.add('field');
   const refs = new Set<number>();
   const buttonRefs = new Set<number>();
   const p = inner.plist;

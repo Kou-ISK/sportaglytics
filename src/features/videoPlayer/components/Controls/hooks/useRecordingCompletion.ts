@@ -12,6 +12,7 @@ type AddTimelineData = (
   actionResult?: string,
   labels?: Array<{ name: string; group: string }>,
   color?: string,
+  mergeOverlaps?: boolean,
 ) => void | string;
 
 export type CompleteRecording = (
@@ -25,6 +26,7 @@ interface UseRecordingCompletionParams {
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   getCodingDuration: () => number | null;
   addTimelineData: AddTimelineData;
+  mergeOverlaps?: boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   getCurrentTime: () => number | null;
   labelSelectionsRef: React.MutableRefObject<LabelSelectionsMap>;
@@ -42,6 +44,7 @@ interface UseRecordingCompletionParams {
 
 export const useRecordingCompletion = ({
   addTimelineData,
+  mergeOverlaps,
   lastRecorded,
   activeRecordingsRef,
   getCodingDuration,
@@ -131,6 +134,7 @@ export const useRecordingCompletion = ({
         undefined,
         labels.length > 0 ? labels : undefined,
         session.color,
+        ...(mergeOverlaps && session.source ? [true] : []),
       );
 
       if (lastRecorded) {
@@ -153,12 +157,14 @@ export const useRecordingCompletion = ({
           undefined,
           undefined,
           session.activateTargetColors[targetName],
+          ...(mergeOverlaps && session.source ? [true] : []),
         );
       });
     },
     [
       activeRecordingsRef,
       addTimelineData,
+      mergeOverlaps,
       lastRecorded,
       getCodingDuration,
       getCurrentTime,

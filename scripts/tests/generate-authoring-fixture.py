@@ -1317,7 +1317,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
         }
-    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead"):
+    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings"):
         # Synthetic only. Include inherited, custom and explicit-zero lead,
         # a missing Lag switch and an active Lag with no resolved lead.
         items = []
@@ -1339,6 +1339,10 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             }
             if variant == "window-lead" and i < 5:
                 item["m_primaryName"] = add("Window " + title)
+            if variant in ("join-row", "separate-row", "unknown-settings") and i < 5:
+                item["m_primaryName"] = add(variant + " " + title)
+                if i == 0:
+                    item["m_scriptData"] = add({"script_code": add("SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)")})
             if variant == "zero-lead":
                 # Five assigned Codes and two unassigned Labels, no custom
                 # padding. The repeat switch and old duration remain stored.
@@ -1356,6 +1360,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             inner["$top"]["m_defaultLeadTime"] = add("unclassified")
         elif variant in ("zero-lead", "window-lead"):
             inner["$top"]["m_defaultLeadTime"] = 0.0 if variant == "zero-lead" else 0.75
+        if variant in ("join-row", "separate-row"):
+            inner["$top"].update(m_defaultLeadTime=2.5,
+                                 m_mergeInstancesDuringCoding=variant == "join-row",
+                                 m_isReadOnly=variant == "join-row", m_windowOpacity=0.625)
+        elif variant == "unknown-settings":
+            inner["$top"].update(m_mergeInstancesDuringCoding=1,
+                                 m_isReadOnly=add(True), m_windowOpacity="60%")
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -1381,7 +1392,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "unassigned-recording.synthetic.b64").write_text(fixture("label-recording", unassigned=True) + "\n")
 
-for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead"):
+for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings"):
     (FOLDER / (variant + ".synthetic.b64")).write_text(fixture(variant) + "\n")
 
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")

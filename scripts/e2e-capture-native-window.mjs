@@ -1,3 +1,4 @@
+import { verifyWindowSettings } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { clockLinks } from './e2e-link-editing.mjs';
 import { observeCapturePush } from './e2e-capture-push-receipt.mjs';
@@ -87,6 +88,10 @@ export async function verifyCaptureNativeWindow({
         console.log('PASS cold named PUSH: IDs, times and labels');
         assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
         console.log('PASS cold label percentage: unlabelled Capture interval retained');
+        assert.equal(previous.settingsRows.length, 3);
+        for (const item of previous.settingsRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold native window settings: merged and separate rows with IDs, times and labels');
         assert.equal(previous.manualRows.length, 5);
         for (const item of previous.manualRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -263,6 +268,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
+    const settingsRows = [];
     let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       linkRows = await clockLinks({ desktop, root, openFile, readTimeline, until, seekReview, clockButton, capture, timeline });
@@ -400,6 +406,19 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await inheritedClock.click();
       await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
+      for (const join of [true, false]) {
+        const controls = await openArchivedFields({
+          desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
+        });
+        const clock = clockButton(controls.page);
+        await expect(clock).toHaveAttribute('aria-pressed', 'false');
+        await clock.click();
+        await expect(clock).toHaveAttribute('aria-pressed', 'true');
+        settingsRows.push(...await verifyWindowSettings({ controls, desktop, readTimeline, until, capture }, join));
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await clock.click();
+        await expect(clock).toHaveAttribute('aria-pressed', 'false');
+      }
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -637,7 +656,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { linkRows, hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { settingsRows, linkRows, hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

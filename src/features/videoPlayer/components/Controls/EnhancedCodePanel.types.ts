@@ -24,6 +24,7 @@ export interface EnhancedCodePanelProps {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
+    mergeOverlaps?: boolean,
   ) => void | string;
   teamNames: string[];
   firstTeamName?: string;

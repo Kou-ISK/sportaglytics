@@ -79,26 +79,42 @@ export function openNativeArchive(data: Buffer): Archive {
   return openNativeEnvelope(data).inner;
 }
 
-// Only a direct number in the inner keyed archive is a duration. Never
-// dereference a UID or coerce a boolean, string or unreadable value to zero.
-export function readWindowTiming(inner: Archive): {
+// These are direct scalar settings of the *inner* archive. Never follow a
+// UID, interpret a numeric flag as a boolean, or fill in an absent default.
+export function readWindowSettings(inner: Archive): {
   defaultLeadSeconds?: number;
+  mergeInstancesDuringCoding?: boolean;
+  isReadOnly?: boolean | 'unreadable';
+  windowOpacityRaw?: number;
   omittedWindowFields: Set<string>;
 } {
   const omittedWindowFields = new Set(inner.top.keys());
   for (const name of ['m_codeButtons', 'm_codeButtonLinks', 'm_backgroundColor'])
     omittedWindowFields.delete(name);
-  const ref = inner.top.get('m_defaultLeadTime');
-  if (ref !== undefined) {
+  function read<T>(key: string, decode: (ref: number) => T): T | undefined {
+    const ref = inner.top.get(key);
+    if (ref === undefined) return;
     try {
-      const seconds = inner.plist.coordinate(ref);
-      if (Number.isFinite(seconds) && seconds >= 0) {
-        omittedWindowFields.delete('m_defaultLeadTime');
-        return { defaultLeadSeconds: seconds, omittedWindowFields };
-      }
+      return decode(ref);
     } catch (error) {
       if (!(error instanceof UnsupportedWindow)) throw error;
     }
   }
-  return { omittedWindowFields };
+  const flag = (key: string): boolean | undefined => {
+    const value = read(key, ref => inner.plist.boolean(ref));
+    if (value !== undefined) omittedWindowFields.delete(key);
+    return value;
+  };
+  const lead = read('m_defaultLeadTime', ref => inner.plist.coordinate(ref));
+  const defaultLeadSeconds = lead !== undefined && lead >= 0 ? lead : undefined;
+  if (defaultLeadSeconds !== undefined) omittedWindowFields.delete('m_defaultLeadTime');
+  const isReadOnly = flag('m_isReadOnly');
+  return {
+    defaultLeadSeconds,
+    mergeInstancesDuringCoding: flag('m_mergeInstancesDuringCoding'),
+    isReadOnly: isReadOnly ?? (inner.top.has('m_isReadOnly') ? 'unreadable' : undefined),
+    // Preserve the value AND the unresolved marker. The scale is unverified.
+    windowOpacityRaw: read('m_windowOpacity', ref => inner.plist.coordinate(ref)),
+    omittedWindowFields,
+  };
 }

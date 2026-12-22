@@ -62,6 +62,8 @@ export function CodeWindowReportPane({
     source && editable && source.persistence?.kind !== 'load-error'
       ? collectReportSlices(scripted, source.timeline)
       : [], [scripted, source, editable]);
+  // Timeline availability and permission to author the window are separate.
+  const readOnly = Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });
@@ -97,10 +99,10 @@ export function CodeWindowReportPane({
               : '未接続'}
           </Typography>
         )}
-        <Button onClick={() => setEdit(!edit)}>
+        <Button disabled={readOnly} onClick={() => setEdit(!edit)}>
           {edit ? '割当を閉じる' : '割当を編集'}
         </Button>
-        {edit && (
+        {!readOnly && edit && (
           <Button
             disabled={cards.length >= 64}
             onClick={() =>
@@ -139,7 +141,7 @@ export function CodeWindowReportPane({
             <ReportRateCard
               key={card.id}
               card={card}
-              edit={edit}
+              edit={!readOnly && edit}
               source={source}
               update={(c) =>
                 change(cards.map((old) => (old.id === c.id ? c : old)))
@@ -167,7 +169,7 @@ export function CodeWindowReportPane({
               key={'metric:' + result.buttonId}
               result={result}
               source={source}
-              onEdit={!scripted.metrics?.has(result.buttonId) ? undefined : () => {
+              onEdit={readOnly || !scripted.metrics?.has(result.buttonId) ? undefined : () => {
                 const text = layout.buttons.find(b => b.id === result.buttonId)?.scriptSource;
                 if (text) setEditing({
                   id: result.buttonId,
@@ -179,7 +181,7 @@ export function CodeWindowReportPane({
               }}
             />
           ))}
-          {editing && (
+          {!readOnly && editing && (
             <ReportFormulaEditor
               initial={editing}
               layout={layout}

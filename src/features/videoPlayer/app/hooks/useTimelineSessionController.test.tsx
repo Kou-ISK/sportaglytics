@@ -426,3 +426,60 @@ it('promotes only the matching live package once and preserves pending foregroun
   expect(saved.timelines[0].document.instances[0].memo).toBe('before');
   expect(saved.timelines[1].document.instances[0].memo).toBe('live');
 });
+
+it('merges only the new overlap component on the bound timeline and returns the surviving ID', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(multi);
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () => hook.result.current.setTimelineFilePath('/match/timeline.json'));
+  const hidden = hook.result.current.recordingTargets!.bind('B')!;
+  const add = hook.result.current.addTimelineData;
+  const label = { name: 'Away', group: 'Side' };
+  let first: string | undefined;
+  act(() => {
+    first = add('Row', 2, 5, 'first');
+    add('Row', 4, 6, 'second');
+    add('Row', 8, 9, 'touching');
+    add('Other', 4, 8, 'other');
+    add('Row', 20, 25, 'far');
+    add('Row', 24, 26, 'far2');
+    const peerId = hidden.addTimelineData('Row', 2, 5, 'peer');
+    expect(hidden.addTimelineData('Row', 1, 4, '', undefined, undefined, [label], undefined, true)).toBe(peerId);
+    expect(add('Row', 5.5, 8, 'third', undefined, undefined, [label], undefined, true)).toBe(first);
+  });
+  const front = hook.result.current.timeline;
+  expect(front.map(i => i.memo)).toEqual(['A', 'first\n\nsecond\n\nthird', 'touching', 'other', 'far', 'far2']);
+  expect(front[1]).toMatchObject({ id: first, startTime: 2, endTime: 8, labels: [label] });
+  const back = () => hook.result.current.recordingTargets!.bind('B')!.timeline;
+  expect(back()).toHaveLength(2);
+  expect(back()[1]).toMatchObject({ startTime: 1, endTime: 5, memo: 'peer', labels: [label] });
+  act(() => { hook.result.current.performUndo(); });
+  expect(hook.result.current.timeline).toHaveLength(7);
+  expect(back()[1].startTime).toBe(1);
+  act(() => { hook.result.current.performRedo(); });
+  expect(hook.result.current.timeline).toEqual(front);
+  act(() => { hidden.move('undo'); });
+  expect(back()[1].startTime).toBe(2);
+  act(() => { hidden.move('redo'); });
+  expect(back()[1].startTime).toBe(1);
+  expect(hook.result.current.timeline).toEqual(front);
+});
+
+it('retains an older hidden instance with no memo and can undo the merged recording', async () => {
+  vi.mocked(readTimelineFile).mockResolvedValue(multi.replace(',"memo":"B"', ''));
+  const hook = renderHook(() => useTimelineSessionController());
+  await act(async () => hook.result.current.setTimelineFilePath('/match/timeline.json'));
+  const hidden = () => hook.result.current.recordingTargets!.bind('B')!;
+  const existing = hidden().timeline;
+  expect(existing[0].memo).toBeUndefined();
+  act(() => {
+    expect(hidden().addTimelineData('Kept', 1.5, 3, 'added', undefined, undefined,
+      undefined, undefined, true)).toBe('same');
+  });
+  expect(hidden().timeline).toHaveLength(1);
+  expect(hidden().timeline[0]).toMatchObject({ id: 'same', startTime: 1, endTime: 3, memo: 'added' });
+  expect(hook.result.current.timeline[0].memo).toBe('A');
+  act(() => { hidden().move('undo'); });
+  expect(hidden().timeline).toEqual(existing);
+  act(() => { hidden().move('redo'); });
+  expect(hidden().timeline[0]).toMatchObject({ id: 'same', endTime: 3, memo: 'added' });
+});

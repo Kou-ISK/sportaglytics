@@ -53,6 +53,11 @@ export interface NativeDraft {
   }[];
   /** Direct m_defaultLeadTime in seconds. Absence does not mean zero. */
   defaultLeadSeconds?: number;
+  /** Inner $top only. No inferred defaults or numeric booleans. */
+  mergeInstancesDuringCoding?: boolean;
+  isReadOnly?: boolean | 'unreadable';
+  /** Unscaled observation. Never used as a CSS or OS opacity. */
+  windowOpacityRaw?: number;
   omittedWindowFields: string[];
   omittedButtonFields: string[];
   omittedScriptFields: string[];
@@ -112,6 +117,9 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
     (v.appearance === undefined || isNativeCanvasAppearance(v.appearance)) &&
     (v.defaultLeadSeconds === undefined ||
       (finite(v.defaultLeadSeconds) && v.defaultLeadSeconds >= 0)) &&
+    (v.mergeInstancesDuringCoding === undefined || typeof v.mergeInstancesDuringCoding === 'boolean') &&
+    (v.isReadOnly === undefined || typeof v.isReadOnly === 'boolean' || v.isReadOnly === 'unreadable') &&
+    (v.windowOpacityRaw === undefined || finite(v.windowOpacityRaw)) &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&

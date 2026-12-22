@@ -98,6 +98,10 @@ export function makeNativeDraft(
         ...(s.defaultLeadSeconds !== undefined
           ? { defaultLeadSeconds: s.defaultLeadSeconds }
           : {}),
+        ...(s.mergeInstancesDuringCoding !== undefined
+          ? { mergeInstancesDuringCoding: s.mergeInstancesDuringCoding } : {}),
+        ...(s.isReadOnly !== undefined ? { isReadOnly: s.isReadOnly } : {}),
+        ...(s.windowOpacityRaw !== undefined ? { windowOpacityRaw: s.windowOpacityRaw } : {}),
         ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,
         omittedWindowFields,

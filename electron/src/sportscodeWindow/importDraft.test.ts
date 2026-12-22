@@ -202,3 +202,41 @@ it.each([
     expect(await fs.readFile(source)).toEqual(bytes);
   }
 });
+
+it.each([
+  ['join-row', true, true, .625],
+  ['separate-row', false, false, .625],
+  ['unknown-settings', undefined, 'unreadable', undefined],
+  ['zero-lead', undefined, undefined, undefined],
+] as const)('reconciles only typed inner window declarations on %s', async (name, merge, lock, opacity) => {
+  const { makeNativeDraft } = await import('./nativeDraft');
+  const bytes = Buffer.from(await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'), 'base64');
+  await fs.writeFile(source, bytes);
+  const result = makeNativeDraft(bytes, 'Test');
+  mocks.read.mockResolvedValue({ result, digest: createHash('sha256').update(bytes).digest('hex') });
+  const first = await importSportscodeDraft(parent, source);
+  const copy = structuredClone(result);
+  const draft = copy.layout.nativeDraft!;
+  expect(draft.mergeInstancesDuringCoding).toBe(merge);
+  expect(draft.isReadOnly).toBe(lock);
+  expect(draft.windowOpacityRaw).toBe(opacity);
+  const unreadable = ['m_isReadOnly', 'm_mergeInstancesDuringCoding'];
+  expect(draft.omittedWindowFields.filter(field => unreadable.includes(field)).sort())
+    .toEqual(name === 'unknown-settings' ? unreadable : []);
+  draft.omittedWindowFields = [...unreadable, 'unrelated'];
+  draft.mergeInstancesDuringCoding = !merge;
+  draft.isReadOnly = !lock;
+  draft.windowOpacityRaw = 77;
+  const stored = JSON.stringify(copy);
+  await fs.writeFile(first!.filePath, stored);
+  const reopened = await importSportscodeDraft(parent, source);
+  const parsed = JSON.parse(JSON.stringify(reopened!.codeWindow)).layout.nativeDraft;
+  expect(parsed.mergeInstancesDuringCoding).toBe(merge);
+  expect(parsed.isReadOnly).toBe(lock);
+  expect(parsed.windowOpacityRaw).toBe(opacity);
+  expect(parsed.omittedWindowFields).toContain('unrelated');
+  for (const field of unreadable)
+    expect(parsed.omittedWindowFields.includes(field)).toBe(merge === undefined);
+  expect(await fs.readFile(first!.filePath, 'utf8')).toBe(stored);
+  expect(await fs.readFile(source)).toEqual(bytes);
+});
