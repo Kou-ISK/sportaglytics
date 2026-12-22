@@ -349,6 +349,12 @@ export const useTimelineWindowIntegration = (
       80 - (Date.now() - lastClockSyncAtRef.current),
     );
     if (remaining === 0) {
+      // A new frame may arrive before an overdue timeout gets a turn.
+      // Its immediate update supersedes the pending send of the same clock.
+      if (syncTimerRef.current !== null) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       syncLatestClock();
       return;
     }
@@ -363,6 +369,7 @@ export const useTimelineWindowIntegration = (
   useEffect(
     () => () => {
       if (syncTimerRef.current !== null) clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
     },
     [],
   );

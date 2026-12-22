@@ -205,6 +205,7 @@ TimelineはPackage Sessionごとに1つの専用BrowserWindowです。
 - packageを開いた時に自動表示
 - 閉じた後は `ウィンドウ > タイムラインを表示` で再表示
 - document/selection sync、高頻度clock sync、編集commandを別payloadにする
+- 新しい文書がまだ未選択でも、空の選択を同じ文書内の時計更新ごとに作り直さない。追加の記録窓は主窓の選択を引き継がない。場面選択・記録状態・参照先の変更と窓からの再同期要求は引き続き配信する。
 - Timeline window側のhotkey commandもmain video runtimeへ戻す
 
 関連ADR: [0021 Detached Timeline and Playback Authority](adr/0021-detached-timeline-playback-authority.md)

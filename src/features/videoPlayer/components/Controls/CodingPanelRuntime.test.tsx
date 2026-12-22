@@ -15,8 +15,9 @@ import {
   type CodingPanelWindowSyncPayload,
   type WriterInput,
 } from '../../../../types/ipc/codingPanelWindow';
+const preset: never[] = [];
 vi.mock('../../../../contexts/ActionPresetContext', () => ({
-  useActionPreset: () => ({ activeActions: [] }),
+  useActionPreset: () => ({ activeActions: preset }),
 }));
 vi.mock('../../../../hooks/useSettings', () => ({
   useSettings: () => ({ settings: {} }),
@@ -87,6 +88,7 @@ async function setup(
   };
   let current!: CodingPanelWindowSyncPayload;
   let secondary!: CodingPanelWindowSyncPayload;
+  const sent: CodingPanelWindowSyncPayload[] = [];
   const views = new Map<string, CodingPanelWindowSyncPayload>();
   const onCommand = vi.fn((handler: typeof send) => {
     send = handler;
@@ -140,6 +142,7 @@ async function setup(
       onCommand,
       offCommand: vi.fn(),
       syncToWindow: (payload: CodingPanelWindowSyncPayload) => {
+        sent.push(payload);
         if (!isCodingPanelWindowSyncPayload(payload)) invalid.push(payload);
         if (payload.writerView) {
           secondary = payload;
@@ -149,6 +152,7 @@ async function setup(
     },
   });
   const ref = createRef<EnhancedCodePanelHandle>();
+  const teamNames: string[] = [];
   const renderAt = (time: number, revision = 1, editable = true) => (
     <CodingPanelRuntime
       ref={ref}
@@ -157,7 +161,7 @@ async function setup(
       codingTime={editable ? time : null}
       documentEditable={editable}
       documentRevision={revision}
-      teamNames={[]}
+      teamNames={teamNames}
       addTimelineData={write}
     />
   );
@@ -207,6 +211,7 @@ async function setup(
     open,
     loadFile,
     saveFile,
+    sent,
     first: () => current,
     invalid,
     view: (id: string) => views.get(id)!,
@@ -216,6 +221,27 @@ async function setup(
       rerender(renderAt(time, revision, editable)),
   };
 }
+it('keeps both writers quiet between commands without freezing recording time or skipping explicit resync', async () => {
+  const t = await setup();
+  act(() => t.press('match'));
+  t.sent.length = 0;
+  for (const time of [2.1, 2.2, 3, 4]) t.at(time);
+  expect(t.sent).toHaveLength(0);
+  act(() => t.post({ type: 'request-sync' }));
+  expect(t.sent).toEqual([t.second()]);
+  act(() => t.press('label'));
+  act(() => t.press('match'));
+  expect(t.write.mock.calls.map((c) => [c[1], c[2], c[6]])).toEqual([
+    [2, 4, [{ group: 'Part', name: 'second' }]],
+  ]);
+  expect(t.second().isRecording).toBe(false);
+  act(() => t.press('match', false));
+  expect(t.first().isRecording).toBe(true);
+  t.at(6);
+  act(() => t.press('match', false));
+  expect(t.write.mock.calls[1].slice(1, 3)).toEqual([4, 6]);
+});
+
 it('isolates same-ID commands, pending intervals, close and reopen, and rejects retired views and timelines', async () => {
   const t = await setup();
   act(() => {

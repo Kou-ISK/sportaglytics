@@ -9,7 +9,10 @@ import {
   readTimelineFile,
   writeTimelineFile,
 } from '../gateways/timelineImportExportGateway';
-import { syncTimelineWindow } from '../gateways/timelineWindowGateway';
+import {
+  syncTimelineWindow,
+  syncTimelineWindowClock,
+} from '../gateways/timelineWindowGateway';
 
 vi.mock('../gateways/timelineImportExportGateway', () => ({
   readTimelineFile: vi.fn(),
@@ -25,9 +28,10 @@ const bus = vi.hoisted(() => ({
 vi.mock('../../shared/nativePlayback/nativePlaybackRegistry', () => ({
   getNativePlayback: () => bus.native,
 }));
-vi.mock('./usePlaybackAudioSelections', () => ({
-  usePlaybackAudioSelections: () => [],
-}));
+vi.mock('./usePlaybackAudioSelections', () => {
+  const empty: never[] = [];
+  return { usePlaybackAudioSelections: () => empty };
+});
 vi.mock('../gateways/timelineWindowGateway', () => ({
   openTimelineWindow: vi.fn(async () => {}),
   closeTimelineWindow: vi.fn(async () => {}),
@@ -171,6 +175,100 @@ it('delegates manual relative input to its transport without using the global cl
   expect(f.params.onAngleSyncSeekRelative).toHaveBeenNthCalledWith(1, 10);
   expect(f.params.onAngleSyncSeekRelative).toHaveBeenNthCalledWith(2, -1);
   expect(f.params.onSeek).not.toHaveBeenCalled();
+  f.unmount();
+});
+
+it('supersedes a late clock timer with the latest frame without a duplicate or stale document send', async () => {
+  vi.useFakeTimers();
+  const params = makeParams();
+  const f = renderHook(useTimelineWindowIntegration, { initialProps: params });
+  try {
+    await act(async () => {});
+    vi.mocked(syncTimelineWindowClock).mockClear();
+    f.rerender({ ...params, currentTime: 41 });
+    // A busy renderer gets the next frame before the due timer runs.
+    vi.setSystemTime(Date.now() + 110);
+    f.rerender({ ...params, currentTime: 42 });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(42);
+    act(() => {
+      vi.advanceTimersByTime(90);
+    });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(1);
+    f.rerender({ ...params, currentTime: 43 });
+    f.rerender({ ...params, currentTime: 44 });
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(44);
+    f.rerender({ ...params, currentTime: 45 });
+    f.rerender({ ...params, isFileSelected: false });
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(3);
+  } finally {
+    f.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('sends only clock updates after opening a new live document until selection or media changes', async () => {
+  const params = makeParams();
+  let owner = params.getDocumentId();
+  const getDocumentId = () => owner;
+  const liveCapture = {
+    availableEndSeconds: 45,
+    following: true,
+    interrupted: false,
+  };
+  const f = renderHook(
+    (currentTime: number) => {
+      const selection = useTimelineSelection(getDocumentId);
+      useTimelineWindowIntegration({
+        ...params,
+        getDocumentId,
+        currentTime,
+        liveCapture,
+        isPlaying: true,
+        selectedIds: selection.selectedTimelineIdList,
+        selectionRequestId: selection.selectionRequestId,
+        onSelectionRequest: selection.applySelectionRequest,
+      });
+      return selection;
+    },
+    { initialProps: 30 },
+  );
+  await act(async () => {});
+  act(() => f.result.current.setSelectedTimelineIdList(['previous']));
+  owner = owner.replace(/:1$/, ':2');
+  f.rerender(31);
+  expect(vi.mocked(syncTimelineWindow).mock.lastCall?.[0]).toMatchObject({
+    documentId: owner,
+    selectedIds: [],
+    selectionRequestId: null,
+  });
+  vi.mocked(syncTimelineWindow).mockClear();
+  vi.mocked(syncTimelineWindowClock).mockClear();
+  for (const time of [31.1, 31.2, 31.3]) f.rerender(time);
+  await vi.waitFor(() =>
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(31.3),
+  );
+  expect(syncTimelineWindow).not.toHaveBeenCalled();
+  act(() => f.result.current.setSelectedTimelineIdList(['new']));
+  expect(vi.mocked(syncTimelineWindow).mock.lastCall?.[0]).toMatchObject({
+    selectedIds: ['new'],
+    currentTime: 31.3,
+  });
+  const sent = vi.mocked(syncTimelineWindow).mock.calls.length;
+  act(() => bus.receive({ type: 'request-sync' }));
+  expect(syncTimelineWindow).toHaveBeenCalledTimes(sent + 1);
   f.unmount();
 });
 

@@ -67,6 +67,12 @@ interface UseEnhancedCodePanelControllerResult {
   viewProps: EnhancedCodePanelViewProps;
 }
 
+// Optional inputs are absent on auxiliary recording surfaces. Fresh empty
+// arrays would invalidate the full document payload on every playback frame.
+const emptySelection: string[] = [];
+const emptyLabels: NonNullable<EnhancedCodePanelProps['selectedTimelineLabels']> = [];
+const emptyKeys: NonNullable<EnhancedCodePanelProps['windowHotkeys']> = [];
+
 export const useEnhancedCodePanelController = ({
   codingTime,
   codingDiscontinuity,
@@ -80,10 +86,10 @@ export const useEnhancedCodePanelController = ({
   addTimelineData,
   teamNames,
   firstTeamName,
-  selectedIds = [],
-  selectedTimelineLabels = [],
+  selectedIds = emptySelection,
+  selectedTimelineLabels = emptyLabels,
   onApplyLabels,
-  windowHotkeys = [],
+  windowHotkeys = emptyKeys,
   onHotkeyKeyDown,
   onHotkeyKeyUp,
   onActiveLayoutChange,
