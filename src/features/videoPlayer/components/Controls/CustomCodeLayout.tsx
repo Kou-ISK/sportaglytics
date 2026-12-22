@@ -177,7 +177,7 @@ export const CustomCodeLayout = ({
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
             scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
-            scriptOutput={displayOutput ?? (rate ? rate.display :
+            scriptOutput={canReview ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
               !native &&
               (!blocked || linkedProjection) &&
               (button.showScriptOutput || (original.type === 'native' && (counting || duration))) &&

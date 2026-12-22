@@ -28,6 +28,8 @@ export interface NativeButtonTiming {
 export interface NativeButtonOrigin extends NativeFlags {
   ref: number;
   kind: number;
+  /** Direct archive integer only. Never selects a button role or a command. */
+  actionTypeRaw?: number | 'unreadable';
   role: 'code' | 'label' | 'unsupported';
   secondaryName?: string;
   frame?: NativeRect;
@@ -102,6 +104,8 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.shortcutReadStatus === undefined ||
       (v.shortcut === undefined &&
         (v.shortcutReadStatus === 'unassigned' || v.shortcutReadStatus === 'unreadable'))) &&
+    (v.actionTypeRaw === undefined || v.actionTypeRaw === 'unreadable' ||
+      (typeof v.actionTypeRaw === 'number' && Number.isSafeInteger(v.actionTypeRaw) && v.actionTypeRaw >= 0)) &&
     (v.scriptRegularExpression === undefined ||
       typeof v.scriptRegularExpression === 'boolean' ||
       v.scriptRegularExpression === 'unreadable') &&

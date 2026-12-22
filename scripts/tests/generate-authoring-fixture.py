@@ -1382,6 +1382,30 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                                  m_isReadOnly=add(True), m_windowOpacity="60%",
                                  m_backgroundImageFillType=add(3),
                                  m_linkVisibilityMode=1.0, m_showIPadGuides=0)
+    if variant == "movie-observations":
+        # Independently authored. Deliberately pair identical commands with
+        # inconsistent type bytes. There is no numeric role oracle here.
+        choice = '(label "Outside" or label "Inside") where row = $row'
+        pair = '$row = BUTTON NAME "source"\nSHOW COUNT '+choice+'\nSHOW '+choice
+        conjunction = ('$side = "Outside"\n$play = "Inside"\n$pos = "Guard Passage"\n'
+                       '$hits = $side AND $play WHERE ROW = $pos\nSHOW $hits\nSHOW COUNT $hits')
+        items = []
+        for i, (title, kind, action, source) in enumerate([
+                ('Guard Passage', 2, 0, ''), ('Review choices', 3, 1, pair),
+                ('Review both', 4, None, conjunction), ('No match', 3, 0, pair+'\nEXIT'),
+                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, '')]):
+            item = {
+                "m_primaryName": add(title), "m_codeButtonType": kind,
+                "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),
+                "m_scriptData": add({"script_code": add(source), "script_regular_expression": False}),
+            }
+            if i == 0:
+                item["m_identifier"] = add("source")
+            if action is not None:
+                item["m_actionType"] = action
+            items.append(add(item))
+        inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
+                         "m_codeButtonLinks": add({"NS.objects": []})}
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -1389,11 +1413,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
-    if variant == "zero-lead":
+    if variant in ("zero-lead", "movie-observations"):
         objects[slot] = zlib.compress(objects[slot])
     return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
 
 
+(FOLDER / "movie-observations.synthetic.b64").write_text(fixture("movie-observations") + "\n")
 (FOLDER / "authoring.synthetic.b64").write_text(fixture("standard") + "\n")
 (FOLDER / "appearance.synthetic.b64").write_text(fixture("appearance") + "\n")
 (FOLDER / "appearance-keyed-font.synthetic.b64").write_text(fixture("appearance-keyed-font") + "\n")

@@ -45,6 +45,12 @@ export const ButtonBasicTab = ({
               : '種類未確定'}
           ）
         </Typography>
+        {role === 'unsupported' && button.nativeOrigin && (
+          <Typography variant="caption" color="text.secondary" display="block">
+            保存値 · 種別 {button.nativeOrigin.kind} ／ 動作 {button.nativeOrigin.actionTypeRaw === 'unreadable'
+              ? '読取不可' : button.nativeOrigin.actionTypeRaw ?? '情報なし'}。種類を確定できないため操作とキーは無効です。
+          </Typography>
+        )}
         <TextField
           fullWidth
           size="small"

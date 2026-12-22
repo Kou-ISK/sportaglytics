@@ -63,6 +63,7 @@ export function makeNativeDraft(
         secondaryName,
         applyLabelBeforeDeactivations,
         ...nativeFlagsOf(b),
+        ...(b.actionTypeRaw !== undefined ? { actionTypeRaw: b.actionTypeRaw } : {}),
         ...(b.scriptRegularExpression !== undefined
           ? { scriptRegularExpression: b.scriptRegularExpression } : {}),
         ...(b.shortcut ? { shortcut: b.shortcut } : {}),

@@ -192,3 +192,15 @@ test('counts dormant Lag separately from missing timing and unparsed window defa
   assert.equal(blocked.code.archivedCandidate, 1);
   assert.deepEqual(blocked.manualTiming, { dormantReactive: 1, unspecifiedLead: 0, inheritedLead: 0 });
 });
+
+test('reports only bounded storage and output categories, without naming an action', () => {
+  const list = [undefined, 0, 1, 'unreadable', 987654].map((value,i) => {
+    const button = native(i+1, 'c', 8, i === 4 ? 123456 : 3);
+    button.nativeOrigin.actionTypeRaw = value;
+    return button;
+  });
+  const { archiveButtons } = audit(payload(list));
+  assert.deepEqual(archiveButtons.map(b => b.kind + '/' + b.action),
+    ['3/0','3/1','3/absent','3/unreadable','other/other']);
+  assert.ok(archiveButtons.every(b => b.total === 1 && b.archivedKeys === 1 && b.reportSelections === 0));
+});

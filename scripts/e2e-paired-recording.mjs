@@ -540,6 +540,7 @@ export async function verifyWriterCopy({
   await click(second, 'コード');
   for (const page of [first, second]) {
     await focusShortcutWindow(desktop, page, until);
+    await expect(page.locator('[data-code-window-button="movie"] output')).toHaveText('3');
     await review(
       await desktop.firstWindow(),
       page.locator('[data-code-window-button="movie"]'),

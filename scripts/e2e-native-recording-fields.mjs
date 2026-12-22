@@ -1,3 +1,4 @@
+import { review } from './e2e-observe-report.mjs';
 import { expect } from 'playwright/test';
 import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
@@ -563,6 +564,29 @@ export async function verifyReactiveInterval({
     });
     if (!reopenCopy) await guardedCodes.saveCopy(until);
     await guardedCodes.unchanged();
+    if (recordedVideo) for (const fromCopy of [false, true]) {
+      const outputs = await openArchivedFields({
+        desktop, root, openFile, name: 'movie-observations', reopenCopy: fromCopy, copyName: 'Movie observations copy.stcw',
+      });
+      const before = (await readTimeline()).instances;
+      const matches = before.filter(item => item.actionName === 'Guard Passage' &&
+        item.labels?.some(label => label.name === 'Outside'));
+      assert.ok(matches.length);
+      const page = outputs.page;
+      const region = name => page.getByRole('region', { name, exact: true });
+      await page.getByRole('button', { name: 'Report', exact: true }).click();
+      const choices = region('Review choices');
+      await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
+      await expect(choices).toContainText('純正ボタンの操作は無効');
+      await expect(region('Review both')).toContainText('行「Guard Passage」 · 0件');
+      await expect(region('No match')).toHaveCount(0);
+      await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
+        matches.length, [matches[0].startTime, matches[0].endTime]);
+      assert.deepEqual((await readTimeline()).instances, before);
+      if (!fromCopy) await outputs.saveCopy(until);
+      await outputs.unchanged();
+      console.log('PASS read-only movie results, real scene playback and no authored actions', fromCopy ? 'copy' : 'archive');
+    }
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

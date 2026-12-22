@@ -22,6 +22,7 @@ export type CountResult = Filter & {
   name: string;
   count: number;
   reportOnly?: boolean;
+  authoredMovie?: boolean;
   tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
@@ -85,7 +86,7 @@ export function collectInstanceCounts(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly Scene[],
   context: TeamContext,
-  includeReport = false,
+  includeReport: boolean | 'canvas' = false,
 ): CountResult[] {
   const results: CountResult[] = [];
   const cache = new Map<string, number>();
@@ -96,7 +97,8 @@ export function collectInstanceCounts(
   let rows: Map<string, Scene[]> | undefined;
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
-    const selection = includeReport
+    const movie = button.type === 'movie' && !button.nativeOrigin;
+    const selection = (includeReport === true || (includeReport === 'canvas' && movie))
       ? scripted.reportOnly?.get(button.id)
       : undefined;
     const query =
@@ -179,6 +181,7 @@ export function collectInstanceCounts(
             stats.count > comparison.count ? rule.above : rule.otherwise,
         }),
       reportOnly: !!selection,
+      ...(selection && movie && { authoredMovie: true }),
     });
   }
   return results;

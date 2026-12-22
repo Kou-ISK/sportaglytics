@@ -1,3 +1,4 @@
+import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
 import { parseCountColor, type CountSources } from '../../../../../shared/codeWindowScript/countColor';
@@ -99,6 +100,38 @@ export function bindCountNames(
   return layout.nativeDraft ? { row, label, aliasIds } : { row, label };
 }
 
+// BUTTON NAME is data. It may refer to a static title even if the archive
+// lacks evidence for the referenced button's input role. Keep this lookup
+// private to paired movie expressions, separate from recording and states.
+function movieTitles(
+  layout: CodeWindowLayout,
+  names: CountNames,
+  blocked: (button: CodeWindowButton) => boolean,
+  stored?: (button: CodeWindowButton) => unknown,
+) {
+  const titles = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const button of layout.buttons) {
+    const id = button.scriptIdentifier;
+    if (!id) continue;
+    if (seen.has(id)) {
+      titles.delete(id);
+      continue;
+    }
+    seen.add(id);
+    if (blocked(button) || !literalScript(button) || !button.name.trim() ||
+        button.name.length > 4096 || button.name.includes('$')) continue;
+    if (layout.nativeDraft) {
+      if (button.type !== 'native' || !isNativeButtonOrigin(button.nativeOrigin)) continue;
+      if (!stored?.(button) && names.row.get(id) !== button.name) continue;
+    } else if (button.nativeOrigin ||
+        (names.row.get(id) !== button.name &&
+          !(button.type === 'inactive' && !button.scriptSource?.trim()))) continue;
+    titles.set(id, button.name);
+  }
+  return titles;
+}
+
 /** Extract an explicitly paired selection from an isolated archived script.
  * This is Report data only. Even a matching script never grants a role. */
 export function reportSelections(
@@ -106,11 +139,19 @@ export function reportSelections(
   names: CountNames,
   blocked: (button: CodeWindowButton) => boolean,
   countColors?: CountSources,
+  stored?: (button: CodeWindowButton) => unknown,
 ): {
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
+  const draft = layout.nativeDraft;
+  const movieNames = movieTitles(layout, names, blocked, stored);
+  const literalArchive = draft && !draft.omittedLinkFields.length &&
+    (!draft.omittedScriptFields.length ||
+      (draft.omittedScriptFields.length === 1 &&
+       draft.omittedScriptFields[0] === 'script_regular_expression' &&
+       layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
   const chartNames = layout.nativeDraft ? nativeChartNames(layout, names) : names;
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, ReportSlice>();
@@ -119,7 +160,8 @@ export function reportSelections(
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
     if (button.type === 'movie' && !origin) {
-      const selection = parseReportSelection(button.scriptSource, layout.nativeDraft ? {row:new Map(),label:new Map()} : names);
+      const selection = parseReportSelection(button.scriptSource, draft ? {row:new Map(),label:new Map()} : names)
+        ?? parseMovieOutput(button.scriptSource, draft ? new Map() : movieNames);
       if (selection) results.set(button.id, selection);
       continue;
     }
@@ -174,9 +216,11 @@ export function reportSelections(
       slices.set(button.id, slice);
       continue;
     }
-    const selection =
-      !local && parseReportSelection(button.scriptSource, names,
-        !layout.nativeDraft?.omittedScriptFields.length && !layout.nativeDraft?.omittedLinkFields.length);
+    const selection = !local && literalScript(button) && (
+      parseReportSelection(button.scriptSource, names,
+        !draft?.omittedScriptFields.length && !draft?.omittedLinkFields.length)
+      ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
+    );
     if (selection) results.set(button.id, selection);
     else {
       const metric = parseReportMetric(button.scriptSource, names);

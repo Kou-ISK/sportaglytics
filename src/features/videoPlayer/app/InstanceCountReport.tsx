@@ -158,7 +158,10 @@ export function ReportEvidence({
       <Typography>
         {row} · {result.count}件
       </Typography>
-      {result.reportOnly && (
+      {result.authoredMovie && (
+        <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
+      )}
+      {result.reportOnly && !result.authoredMovie && (
         <Typography variant="caption">
           Report 専用 · 純正ボタンの操作は無効
         </Typography>

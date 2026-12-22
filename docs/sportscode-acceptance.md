@@ -1041,3 +1041,16 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | m_showLiveTranscription / m_showLiveTranscriptionOnActivation | 自動メモを有効にしない。音声認識の有効化も行わない | buttonGuards |
 
 上の新規5属性は直接の真偽値だけを読む。欠落は従来動作を維持し、型不正は読み取り不能として保持する。制限が不明な場合は全確定・ラベル付与・移動を許可せず、不明な自動作成は行わない。直接の再オープンで照合するのは同一 ID・参照・種別・役割のボタンだけ。切り離した既存 STCW から失われた設定を推定しない。純正のリンク数値とスクリプトの解決条件は変更しない。
+
+### ボタン種別と映像結果の照合
+
+[Hudl のボタン説明](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)は役割の違いを説明する。純正アーカイブの `m_codeButtonType` と `m_actionType` の組に対応する列挙表は未確認。前者は既存の Code と Label だけを分類し、後者は直接の整数を原本由来情報として保持する。0、欠落、型不明を区別する。実行への適用は未対応のため、診断の未適用フィールドにも残す。旧コピーは原本との照合時に限り、同じ ID・参照・種別の値を復元する。
+
+| 根拠 | 自動で処理する範囲 | 実行を保留する範囲 |
+| --- | --- | --- |
+| [2022 年のボックススコア](https://www.hudl.com/blog/building-a-basketball-box-score-using-hudl-sportscode) | BUTTON NAME による一意な静的行名、同じ行での LABEL の OR、同じ対象の SHOW COUNT と SHOW。重複ラベルは場面ごとに集約 | 名前の競合、動的な改名、未知のリンクに依存する項目 |
+| [旧版のプレー種別の教材](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) | 二つのラベルと一つの行を変数で指定。同一区間の積集合を集計し Report から再生。合成した文法例で確認 | Basic Pick and Roll の既存調査には、図と保存値の個別対応がない。旧版の図や配布ファイルの名前から動作を推定しない |
+| 種類未確定の純正入力 | 対応する式の全行が一致する場合に Report に結果を提示。直接のキーやクリックから実行しない | Inactive、Action の Toggle と Make Movie、Chart を識別するには、同世代で各設定の保存前後と操作の対応が分かる標本か形式仕様が必要 |
+| 明示 STCW の Make Movie | コード画面で件数を表示し、クリックで同一の場面を再生。別窓の状態信号や記録には使わない | 保存値が不明な純正ボタンを STCW の役割に読み替えない |
+
+`movie-observations.synthetic.b64` はリポジトリ内の合成データから生成した形式対照。実標本の再配布を含まない。通常の開く操作、Report の再生、別名保存後の再開と入力バイト不変を `e2e-native-recording-fields.mjs`、明示した STCW の再起動後の主窓・追加窓を `e2e-paired-recording.mjs` で確認する。監査 CLI の `archiveButtons` は保存値別の集計で、型の同定やキー発火実績を示さない。

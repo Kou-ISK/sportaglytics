@@ -136,6 +136,18 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
         if (key !== '$class' && key !== 'script_code')
           omittedScriptFields.add(key);
     const kind = p.integer(field(b, 'm_codeButtonType'));
+    // Retain the original observation per button. Leave the field in
+    // omittedButtonFields: no enum semantics have been established.
+    const action = b.get('m_actionType');
+    let actionTypeRaw: number | 'unreadable' | undefined;
+    if (action !== undefined) {
+      try {
+        actionTypeRaw = p.integer(action);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        actionTypeRaw = 'unreadable';
+      }
+    }
     const timing = b.get('m_applyLabelBeforeDeactivations');
     const flags: NativeFlags = {};
     for (const key of nativeFlagKeys) {
@@ -152,6 +164,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     }
     return {
       ...flags,
+      ...(actionTypeRaw === undefined ? {} : { actionTypeRaw }),
       ref,
       kind,
       role:

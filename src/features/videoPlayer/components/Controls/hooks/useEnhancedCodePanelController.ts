@@ -223,10 +223,16 @@ export const useEnhancedCodePanelController = ({
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
     if (!timeline || !documentEditable) return;
-    const results = collectInstanceCounts(scripted, timeline, teamContext);
+    const results = collectInstanceCounts(scripted, timeline, teamContext, 'canvas');
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
-    if (results.length || counts.length) return counts;
+    // Movie totals are presentation only and never enter cross-window signals.
+    const movies = results.filter(r => r.authoredMovie && !r.issue)
+      .map(({buttonId, count}) => ({buttonId, count}));
+    if (results.length || counts.length) return {
+      signals: counts,
+      canvas: movies.length ? [...counts, ...movies] : counts,
+    };
   }, [documentEditable, scripted, teamContext, timeline]);
 
   useEffect(() => {
@@ -503,7 +509,7 @@ export const useEnhancedCodePanelController = ({
     group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
-    active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts,
+    active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts?.signals,
     recordings:activeRecordings, latest:activeRecordingsRef, switchesCurrent,
     now:getCurrentTime, duration:getCodingDuration, reader,
   });
@@ -544,7 +550,7 @@ export const useEnhancedCodePanelController = ({
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
       codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
-      instanceCounts,
+      instanceCounts: instanceCounts?.canvas,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
       customLayout: rawLayout,
@@ -689,7 +695,7 @@ export const useEnhancedCodePanelController = ({
             !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
         );
         if (!sessions.length) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts, reference);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -704,7 +710,7 @@ export const useEnhancedCodePanelController = ({
             linkedLabels.layout,
             activeCanvasButtonIds.filter((id) => !retired.has(id)),
             activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
-            instanceCounts,
+            instanceCounts?.signals,
             reference,
           );
           const current = live?.layout?.buttons.find((b) => b.id === label.id);
@@ -980,7 +986,7 @@ export const useEnhancedCodePanelController = ({
     recording: () => Object.keys(activeRecordingsRef.current).length > 0,
     receive: handleCodingPanelWindowCommand,
     viewProps: {
-      instanceCounts,
+      instanceCounts: instanceCounts?.canvas,
       documentEditable,
       activeMode,
       customLayout: rawLayout,

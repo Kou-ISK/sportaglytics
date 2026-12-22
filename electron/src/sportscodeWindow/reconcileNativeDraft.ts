@@ -107,7 +107,9 @@ export function reconcileNativeDraft(
       raw.kind === origin.kind &&
       raw.role === origin.role;
     const refreshed = { ...origin };
+    delete refreshed.actionTypeRaw;
     if (matches) {
+      if (raw.actionTypeRaw !== undefined) refreshed.actionTypeRaw = raw.actionTypeRaw;
       for (const key of nativeFlagKeys) delete refreshed[key];
       Object.assign(refreshed, nativeFlagsOf(raw));
     }

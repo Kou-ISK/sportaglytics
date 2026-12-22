@@ -50,7 +50,33 @@ function audit(input: unknown) {
     parsedPairs: 0, waiting: 0, blocked: 0, nameRead: 0, stateRead: 0,
     colorRead: 0, other: 0, linkedStateReads: 0, linkedStateSources: 0,
   };
+  // Fixed categories only. Do not disclose IDs, script text or arbitrary
+  // numeric payloads. The buckets describe storage, not executable roles.
+  const observations = new Map<string, {
+    kind: string; action: string; total: number; scripts: number; links: number;
+    archivedKeys: number; reportSelections: number;
+  }>();
+  for (const button of layout.buttons) {
+    const origin = button.nativeOrigin;
+    if (button.type !== 'native' || !origin) continue;
+    const kind = [0,1,2,3,4].includes(origin.kind) ? String(origin.kind) : 'other';
+    const raw = origin.actionTypeRaw;
+    const action = raw === undefined ? 'absent' : raw === 'unreadable' ? raw :
+      raw === 0 || raw === 1 ? String(raw) : 'other';
+    const key = kind + '/' + action;
+    const bucket = observations.get(key) ?? {
+      kind, action, total: 0, scripts: 0, links: 0, archivedKeys: 0, reportSelections: 0,
+    };
+    bucket.total++;
+    if (button.scriptSource?.trim()) bucket.scripts++;
+    if (blockedRefs.has(origin.ref)) bucket.links++;
+    if (origin.shortcut) bucket.archivedKeys++;
+    if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
+    observations.set(key, bucket);
+  }
   const summary = {
+    archiveButtons: [...observations.values()].sort((a,b) =>
+      a.kind.localeCompare(b.kind) || a.action.localeCompare(b.action)),
     conditionalCodes,
     manualTiming: { dormantReactive: 0, unspecifiedLead: 0, inheritedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
