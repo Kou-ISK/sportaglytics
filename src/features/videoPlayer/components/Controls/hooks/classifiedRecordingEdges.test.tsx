@@ -1472,3 +1472,35 @@ it.each(['timer', 'link', 'same-row', 'extra-start', 'unpaired', 'duplicate', 'c
       expect(view.unavailable.has(receiver.id)).toBe(true);
   },
 );
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'keeps a plain local start pair on the selected clock without a Toggle or native metadata (%s)',
+  async (mode) => {
+    vi.useFakeTimers();
+    const layout: Sample['layout'] = {
+      id: 'pair', name: 'Paired codes', canvasWidth: 320, canvasHeight: 120,
+      buttons: ['A','B','C'].map((id, i) => ({
+        type: 'action', id, name: 'Row ' + id, hotkey: id.toLowerCase(),
+        scriptIdentifier: id, x: 100 * i, y: 5, width: 80, height: 40,
+        leadTimeSeconds: i === 1 ? 1 : 0, lagTimeSeconds: i === 1 ? 1 : 0,
+      })),
+      buttonLinks: [
+        { id:'init', fromButtonId:'A', toButtonId:'B', type:'start' },
+        { id:'stop', fromButtonId:'C', toButtonId:'B', type:'deactivate' },
+      ],
+    };
+    const { capture, fire, write, active } = mount(layout, undefined, mode);
+    const base = mode === 'capture' ? 40 : 0;
+    await capture();
+    await fire('A', 3, true);
+    expect([...active()].sort()).toEqual(['A','B']);
+    await fire('A', 4, false);
+    expect(active()).toEqual(['B']);
+    await fire('C', 6, true);
+    await fire('C', 8, false);
+    expect(active()).toEqual([]);
+    expect(write.mock.calls.map(call=>call.slice(0,3))).toEqual([
+      ['Row A',base+3,base+4], ['Row B',base+2,base+7], ['Row C',base+6,base+8],
+    ]);
+  },
+);

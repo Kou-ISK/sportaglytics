@@ -162,7 +162,11 @@ export const useEnhancedCodePanelController = ({
   const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
     useCaptureCodingClock(
       captureSource,
-      keyboardMode === 'code' && (rawLayout?.nativeDraft || rawLayout?.buttons.some(b => b.type === 'toggle'))
+      // An opened local document can own a Code interval without any
+      // native metadata or Toggle. Offer the clock, never opt in on open.
+      keyboardMode === 'code' && (rawLayout?.nativeDraft ||
+        rawLayout?.buttons.some(b => b.type === 'toggle') ||
+        sessionLayout?.buttons.some(b => b.type === 'action'))
         ? canvasScope : undefined,
       documentRevision,
       codingTime,
