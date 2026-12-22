@@ -1386,3 +1386,89 @@ it.each([true, false])('does not label an expired automatic interval before the 
   await advance(6);
   expect(write.mock.lastCall?.[6]).toEqual([{group:'Decision',name:'Context Entry'}]);
 });
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'hands two independent saved PUSH programs over at one %s clock sample',
+  async mode => {
+    vi.useFakeTimers();
+    const layout = readPair('push-handoff');
+    // Re-order the receivers and rename the ID-bound source in the copy.
+    layout.buttons.reverse();
+    const byId = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+    byId('start1').name = 'Edited starter';
+    const saved = JSON.stringify({ version: 4, layout });
+    const doc: unknown = JSON.parse(saved);
+    if (!isCodeWindowFilePayload(doc)) throw Error('invalid file');
+    const { fire, active, write, capture } = mount(doc.layout, undefined, mode);
+    await capture();
+    const offset = mode === 'capture' ? 40 : 0;
+    const open = (...ids: string[]) => expect([...active()].sort()).toEqual(ids.map(x => byId(x).id).sort());
+    open();
+    await fire('start1', 2, true);
+    await fire('swap3', 3, false); // the opposing condition is still down
+    open('start1', 'early2');
+    expect(write).not.toHaveBeenCalled();
+    await fire('start1', 4, false);
+    await fire('phaseLabel', 5, true);
+    await fire('swap3', 6, false);
+    open('swap3', 'late8');
+    await fire('end7', 7, true);
+    open('swap3', 'late8');
+    await fire('swap3', 8, true);
+    await fire('phaseLabel', 9, false);
+    await fire('swap3', 10, true); // already-open destination keeps its lead
+    await fire('swap3', 11, false);
+    await fire('end7', 12, false);
+    await fire('end7', 13, true);
+    open();
+    expect(write.mock.calls.map(([name, from, to]) => [name, Number(from) - offset, Number(to) - offset])).toEqual([
+      ['Edited starter', 2, 4], ['First phase', 1.5, 6],
+      ['Change', 6, 8], ['Change', 10, 11], ['Second phase', 5.75, 12],
+      ['Final marker', 12, 13],
+    ]);
+    expect(write.mock.calls[1][6]).toEqual([{ group: 'Period', name: 'Opening' }]);
+    expect(write.mock.calls[4][6]).toEqual([{ group: 'Period', name: 'Closing' }]);
+    expect(JSON.stringify(doc)).toEqual(saved);
+  },
+);
+
+it('does not stop a phase when another button already owns the incoming row', async () => {
+  vi.useFakeTimers();
+  const layout = readPair('push-handoff');
+  const early = layout.buttons.find(b => b.scriptIdentifier === 'early2')!;
+  const marker = layout.buttons.find(b => b.scriptIdentifier === 'end7')!;
+  layout.buttons.push({ ...marker, id: 'other-row', name: 'Second phase', scriptIdentifier: 'other',
+    nativeOrigin: { ...marker.nativeOrigin!, ref: 9999, shortcut: undefined } });
+  const { fire, active, write } = mount(layout, undefined, 'recorded');
+  await fire('other', 1, false);
+  await fire('start1', 2, false);
+  await fire('start1', 3, true);
+  await fire('swap3', 4, true);
+  expect([...active()].sort()).toEqual([early.id, 'other-row'].sort());
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+it.each(['timer', 'link', 'same-row', 'extra-start', 'unpaired', 'duplicate', 'cycle'])(
+  'declines an unsafe mixed route (%s) before the boundary can switch rows',
+  fault => {
+    const layout = readPair('push-handoff');
+    const get = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+    const incoming = get('late8');
+    const source = get('swap3');
+    if (fault === 'timer') incoming.nativeOrigin!.sourceTiming = {
+      customLeadEnabled: true, customLeadSeconds: 0, lagEnabled: true, lagSeconds: 1, lagReactive: false,
+    };
+    if (fault === 'link') layout.nativeDraft!.links.push({
+      from: incoming.nativeOrigin!.ref, to: get('monitor').nativeOrigin!.ref, kind: 1, ref: 9000, unresolved: false,
+    });
+    if (fault === 'same-row') incoming.name = get('early2').name;
+    if (fault === 'extra-start') incoming.scriptSource += '\nIF (BUTTON #"start1" STATE=1,PUSH BUTTON DOWN)';
+    if (fault === 'unpaired') incoming.scriptSource = incoming.scriptSource!.split('\n').slice(0, 2).join('\n');
+    if (fault === 'duplicate') get('monitor').scriptIdentifier = 'swap3';
+    if (fault === 'cycle') source.scriptSource = 'IF (BUTTON #"late8" STATE=1,PUSH BUTTON DOWN)';
+    const view = recording.resolveRecordingLayout(layout);
+    expect(view.recordingRoutes?.has(source.id) ?? false).toBe(false);
+    for (const receiver of [get('early2'), incoming])
+      expect(view.unavailable.has(receiver.id)).toBe(true);
+  },
+);
