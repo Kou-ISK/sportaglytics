@@ -30,6 +30,7 @@ export function bindButtonText(
   buttons: readonly Input[],
   programs: readonly (Program | undefined)[],
   index: Index,
+  verifiedWriters?: ReadonlySet<Input>,
 ): { forButton: (button: Input) => TextReader | undefined; staticOutputs: ReadonlyMap<Input,string> } {
   const outputs = new Map<Input, string>();
   const eligible = (button: Input) =>
@@ -44,8 +45,12 @@ export function bindButtonText(
     return (kind, key, line) => {
       const named = kind === 'code-output' || kind === 'code-id';
       const target = (named ? index.name : index.id).get(key);
+      // A fully checked ADD LABEL program cannot change its authored name
+      // or ID. It can still change SHOW. Never expose that live output here.
+      const identity = (kind === 'button-name' || kind === 'code-id') &&
+        scope === 'native' && button.native && target && verifiedWriters?.has(target);
       if (target && target !== button && target.textScope === scope &&
-          eligible(target) && (!target.scriptSource?.trim() || outputs.has(target))) {
+          eligible(target) && (!target.scriptSource?.trim() || outputs.has(target) || identity)) {
         const value = kind === 'code-id' ? target.scriptIdentifier
           : kind === 'button-name' ? target.name : outputs.get(target);
         if (value && safe(value)) return { ok: true, value };

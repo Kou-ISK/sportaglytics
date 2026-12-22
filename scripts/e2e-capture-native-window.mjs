@@ -1,3 +1,4 @@
+import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
 import { verifyWriterState } from './e2e-native-writer-state.mjs';
 import { verifyPossession } from './e2e-native-possession.mjs';
 import { verifyStats } from './e2e-native-recording-stats.mjs';
@@ -79,6 +80,10 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
+        assert.equal(previous.exitRows.length, 6);
+        for (const item of previous.exitRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold writer EXIT: Capture IDs, times and labels');
         assert.equal(previous.writerRows.length, 6);
         for (const item of previous.writerRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -223,7 +228,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
@@ -293,6 +298,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await writerStateClock.click();
       await expect(writerStateClock).toHaveAttribute('aria-pressed', 'false');
+      const guarded = await openArchivedFields({ desktop, root, openFile, name: 'writer-exit' });
+      const guardedClock = clockButton(guarded.page);
+      await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
+      await guardedClock.click();
+      await expect(guardedClock).toHaveAttribute('aria-pressed', 'true');
+      exitRows = await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, capture });
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await guardedClock.click();
+      await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
@@ -408,11 +422,28 @@ export async function verifyCaptureNativeWindow({
     assert.equal(sample.phase, 'recording');
     const start = sample.elapsedSeconds;
     assert.ok(start > frozen + 5);
-    await button('c').click();
-    await until(() => toggle.isDisabled(), 'clock locked while tagging');
-    if (stateText) await applyStateLabels(controls, desktop, until, true);
-    await focusShortcutWindow(desktop, page, until);
-    await page.keyboard.press('Shift+C');
+    const started = performance.now();
+    try {
+      await button('c').click();
+      await until(() => toggle.isDisabled(), 'clock locked while tagging');
+      if (stateText) await applyStateLabels(controls, desktop, until, true);
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press('Shift+C');
+    } catch (error) {
+      // Sample only after a failure. Don't add IPC in the 1.5 s input window.
+      const elapsedMs = performance.now() - started;
+      const elapsed = await capture().then(v => v?.elapsedSeconds).catch(() => null);
+      const active = await toggle.isDisabled().catch(() => null);
+      const prior = new Set(before.map(row => row.id));
+      const saved = await readTimeline().catch(() => null);
+      const intervals = saved?.instances?.filter(row => !prior.has(row.id))
+        .map(row => [row.startTime, row.endTime, row.labels?.length ?? 0]);
+      console.error('Capture timed label failure', JSON.stringify({
+        elapsedMs, start, elapsed, active, intervals,
+      }));
+      throw error;
+    }
+    const inputMs = performance.now() - started;
     const confirmation = await capture();
     assert.equal(confirmation.id, initial.id);
     assert.equal(confirmation.phase, 'recording');
@@ -433,14 +464,14 @@ export async function verifyCaptureNativeWindow({
     assert.equal(await position(), frozen);
     if (stateText) await controls.checkCount(until, saved);
     await controls.unchanged();
-    console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime);
+    console.log('PASS native Capture clock', frozen, realtime.startTime, realtime.endTime, {inputMs});
     let hidden;
     if (stateText) {
       const { captureOffscreen } = await import('./e2e-recording-destination.mjs');
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
       assert.equal(await position(), frozen);
     }
-    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

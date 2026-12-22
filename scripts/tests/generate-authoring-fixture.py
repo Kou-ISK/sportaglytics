@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,6 +785,24 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "writer-exit":
+            # Identity reads point to a script that writes labels but cannot rename.
+            controls = (
+                ("report", "Audit", "o", 31, 'RENAME BUTTON NAME "source" + " / " + CODE ID "Lead"'),
+                ("mark", "Mark", "d", 2,
+                 '$from=BUTTON NAME "source"\n$ref=CODE ID "Lead"\n'
+                 '$owner=$THIS_BUTTON + " / " + $BUTTON_ID\n$locked=BUTTON #"hold" STATE\n'
+                 'IF ($locked=1, EXIT)\nIF (BUTTON "Lead" STATE=0, EXIT)\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "From":$from WITH ID "p1")\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "Ref":$ref WITH ID "p2")\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL $owner WITH ID "p3")'),
+                ("hold", "Hold", "j", 38, None),
+                ("session", "Session", "s", 1, None),
+                ("source", "Lead", "m", 46,
+                 '$entry="Entry"\nIF (BUTTON #"source" STATE=1, ADD LABEL "Start":$entry WITH ID "entry")'),
+            )
+            groups = {0: "Panel"}
+            leads = {1: .25}
         if variant == "writer-state":
             # Reverse dependencies in the archive. Only explicit scripts
             # connect the controls, never numeric links or display order.
@@ -1204,6 +1222,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+(FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
 (FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")

@@ -423,12 +423,36 @@ $value = #"position"
 IF (BUTTON #"marker" STATE=1 AND BUTTON #"clock" STATE=1 AND BUTTON #"paused" STATE=0, ADD LABEL "Route":$value WITH ID "r1")
 ```
 
-marker を開始するとき、clock が記録中で paused が停止中なら、同じ文書で開いている純正コードと marker に position の保存名を付けます。クリックと保存キーで同じ処理を使います。AND は自分を含めて32項まで。表示名が変わるコードは、検証できた改名と色の条件を含めてスクリプト ID でのみ参照します。未分類のリンク、他の自動付与への依存、参照不明の条件は、停止中とみなさず保留します。
+marker を開始するとき、clock が記録中で paused が停止中なら、同じ文書で開いている純正コードと marker に position の保存名を付けます。クリックと保存キーで同じ処理を使います。AND は自分を含めて32項まで。表示名が変わるコードは、検証できた改名と色の条件を含めてスクリプト ID でのみ参照します。未分類のリンク、自動付与の循環、参照不明の条件は、停止中とみなさず保留します。
 
 開始側と参照側の両方で、手動終了と明示された時間指定を扱います。記録開始時に一度だけ判定し、延長時や再開時に再付与しません。時間指定の終了時刻に達した区間は判定と付与から同時に外します。再生時計では映像終端を上限にし、Capture では追いかけ映像の長さを上限にしません。
 
 合成 guarded-flow では、改名元・改名と色が変わる時間指定行・自動付与元の3区間に同じ値を記録し、終了後の独立区間にはグループなしの別の値を記録します。別プロセスで従来の4区間を含めた8区間を照合します。純正生成文書での命令の同時評価順、物理入力、未同定リンクに対する検証は含みません。
 
+
+### 記録を残して自動ラベルだけを止める
+
+次は [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) と [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US)、[CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) を組み合わせた合成文書 `writer-exit` の操作例です。保存名 Lead、宣言 ID source のコードは開始時に独自のラベルも付けます。Mark 側からはその名前と ID を読み取ります。
+
+```text
+$from=BUTTON NAME "source"
+$ref=CODE ID "Lead"
+$owner=$THIS_BUTTON + " / " + $BUTTON_ID
+$locked=BUTTON #"hold" STATE
+IF ($locked=1, EXIT)
+IF (BUTTON "Lead" STATE=0, EXIT)
+IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "From":$from WITH ID "p1")
+IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "Ref":$ref WITH ID "p2")
+IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL $owner WITH ID "p3")
+```
+
+Session を記録中に、同じ Mark をクリックまたは保存キーで開始・終了します。
+
+1. Lead の開始前は、Mark の区間だけが増えます。
+2. Lead を開始し、Hold も記録中にすると、Mark の区間は増え、自動ラベルは付きません。
+3. Hold を停止してから Mark を開始すると、Session、Lead、今回の Mark に From の Lead、Ref の source、グループなしの Mark / mark が付きます。前の2区間にはさかのぼりません。
+
+変数定義は先にまとめ、他のコードの単一状態による EXIT をすべての付与より前に置きます。自分の改名や、途中まで書いた後の EXIT は適用外です。未解決の参照や未対応命令があれば、条件が成立しない行も含めてスクリプトを保留します。
 
 ## 動的な出力と別窓の受入
 

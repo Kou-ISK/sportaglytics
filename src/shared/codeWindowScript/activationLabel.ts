@@ -9,6 +9,8 @@ export interface ActivationLabel {
   readonly trackingId: string;
 }
 
+type StateCheck = StateReference & { recording: boolean };
+
 interface Requirement {
   buttonId: string;
   identifier: string;
@@ -37,7 +39,7 @@ function readGuard(
   if (!start) return;
   let rest = text.slice(start[0].length);
   let self = false;
-  const peers: (StateReference & { recording: boolean })[] = [];
+  const peers: StateCheck[] = [];
   for (let i = 0; i < 32; i++) {
     const read = readStateTerm(rest, aliases, selfNames);
     if (!read || read.operator === 'or') return;
@@ -80,6 +82,7 @@ export function bindActivationLabels(
   const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
+  const gates: StateCheck[] = [];
   const reserve = exclusiveWrites<string, string>();
   const feedback: ButtonPresentation = {};
   for (const [index, raw] of lines.entries()) {
@@ -89,7 +92,7 @@ export function bindActivationLabels(
     if (binding) {
       const [, variable] = binding;
       const canonical = variable.toUpperCase();
-      if (declared.size >= 32 || isReservedVariable(canonical) ||
+      if (gates.length || declared.size >= 32 || isReservedVariable(canonical) ||
           declared.has(canonical)) return;
       declared.add(canonical);
       if (/^\(\s*\$this_button\s*\)$/i.test(binding[2])) {
@@ -112,14 +115,19 @@ export function bindActivationLabels(
       let value = '';
       for (const atom of assignment.value) {
         if (atom.kind === 'literal') value += atom.value;
-        else if (atom.kind === 'variable') {
+        else if (atom.kind === 'this-button') {
+          if (!names?.self || !validText(names.self)) return;
+          value += names.self;
+        } else if (atom.kind === 'variable' && atom.name.toUpperCase() === 'BUTTON_ID') {
+          if (!names || !identifier) return;
+          value += identifier;
+        } else if (atom.kind === 'variable') {
           const input = constants.get(atom.name);
           if (input === undefined) return;
           used.add(atom.name);
           value += input;
         } else {
-          // A self name could depend on a rename in this evaluation.
-          if (!readText || atom.kind === 'this-button') return;
+          if (!readText) return;
           const result = readText(atom.kind, atom.id, index + 1);
           if (!result.ok) return result;
           value += result.value;
@@ -130,8 +138,24 @@ export function bindActivationLabels(
       constants.set(variable, value);
       continue;
     }
+    // EXIT stops subsequent rows. Before the first effect, a single
+    // peer-state EXIT is equivalent to requiring its opposite at start.
+    // Do not infer evaluation order after a write, or turn an unknown
+    // state into false. Every remaining row must still validate.
+    const prefix = names && /^if\s*\(\s*/i.exec(text);
+    const stop = prefix && readStateTerm(text.slice(prefix[0].length), aliases, selfNames);
+    if (stop?.operator === ',' && /^\s*exit\s*\)$/i.test(stop.rest)) {
+      if (rules.length || Object.keys(feedback).length || gates.length >= 31) return;
+      const { term, variable } = stop;
+      if (term.key === (term.by === 'id' ? identifier : names?.self)) return;
+      if (term.by === 'id' && !/^[A-Za-z0-9_]+$/.test(term.key)) return;
+      if (variable) used.add(variable);
+      gates.push({ ...term, recording: !term.recording });
+      continue;
+    }
     const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
-    if (!guard) return;
+    if (!guard || gates.length + guard.peers.length >= 32) return;
+    guard.peers.unshift(...gates);
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.
     if (names && !guard.peers.length) {

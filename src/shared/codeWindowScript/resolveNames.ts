@@ -137,7 +137,8 @@ export const resolveCodeWindowNames = (
       };
     },
   );
-  const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index);
+  const verifiedWriters = new Set<CodeWindowScriptInput>();
+  const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index, verifiedWriters);
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
   // ID, and a label can observe both. No recursion or computed name lookup.
@@ -221,13 +222,14 @@ export const resolveCodeWindowNames = (
       } : undefined);
   };
   const activations = buttons.map(bindWriter);
-  // Expose only the recording bit of a fully checked writer. Bind each
+  // Expose stable identity and the recording bit of a checked writer. Bind each
   // layer against the preceding layer, never against a guessed idle state.
   // A cycle has no certified root. No write is replayed by binding a peer.
   let layer = buttons.flatMap((b, i) => activations[i]?.ok ? [b] : []);
   for (let depth = 1; depth < 8 && layer.length; depth++) {
     for (const writer of layer) {
       if (writer.textScope !== 'native' || typeof writer.nativeCode?.recording !== 'boolean') continue;
+      verifiedWriters.add(writer);
       if (writer.scriptIdentifier) controls.set(writer.scriptIdentifier, writer.id);
       if (index.name.get(writer.name) === writer) named.set(writer.name, writer.id);
     }
@@ -235,7 +237,7 @@ export const resolveCodeWindowNames = (
     activations.forEach((result, i) => {
       if (!result || result.ok || buttons[i].textScope !== 'native') return;
       const { code, identifier } = result.issue;
-      if (!identifier || !(code === 'unsupported' && controls.has(identifier) ||
+      if (!identifier || !(code === 'unsupported' && (controls.has(identifier) || named.has(identifier)) ||
           code === 'unavailable-name' && named.has(identifier))) return;
       activations[i] = bindWriter(buttons[i]);
       if (activations[i]?.ok) layer.push(buttons[i]);
