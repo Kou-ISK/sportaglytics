@@ -134,7 +134,18 @@ export const EnhancedCodePanelView = ({
         )}
       </Box>
 
-      {statusMessage && (
+      {/* A warning is delivered asynchronously from the recording owner.
+          Keep the next native button under the pointer while it arrives
+          or clears, including long script diagnostics in a narrow window. */}
+      {customLayout?.nativeDraft ? (
+        <Box sx={{ flex: '0 0 3.5rem', overflowY: 'auto', mb: 1 }}>
+          {statusMessage && (
+            <Alert severity="warning" sx={{ py: 0, overflowWrap: 'anywhere' }}>
+              {statusMessage}
+            </Alert>
+          )}
+        </Box>
+      ) : statusMessage && (
         <Alert severity="warning" sx={{ mb: 1, py: 0 }}>
           {statusMessage}
         </Alert>

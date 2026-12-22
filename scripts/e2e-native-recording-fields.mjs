@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test';
 import { verifyWindowSettings } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
@@ -302,8 +303,28 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   const { button, page } = controls;
   const click = locator => pointer ? clickTimedLabel(page, locator) : locator.click();
   await checkStateOpacity(controls, until, true);
-  await click(button('n'));
-  await click(button('d'));
+  if (pointer) {
+    await click(button('n'));
+    await click(button('d'));
+  } else {
+    // Leave the pointer target fixed across delivery of the preceding
+    // warning. A locator click alone would follow a jumping canvas.
+    await button('n').scrollIntoViewIfNeeded();
+    const target = button('d');
+    const center = () => target.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    });
+    const point = await center();
+    await button('n').click();
+    const warning = page.getByRole('alert').filter({ hasText: /未対応の命令.*anchor/ });
+    await expect(warning).toBeVisible();
+    assert.deepEqual(await center(), point, 'warning must not displace the next label');
+    assert.ok(await target.evaluate((node, [x,y]) => node.contains(document.elementFromPoint(x,y)), point));
+    await page.mouse.click(...point);
+    await expect(warning).toHaveCount(0);
+    assert.deepEqual(await center(), point, 'clearing the warning keeps the canvas still');
+  }
   if (pointer) await click(button('b'));
   else await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('n');

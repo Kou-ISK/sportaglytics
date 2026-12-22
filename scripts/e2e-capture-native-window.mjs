@@ -543,7 +543,8 @@ export async function verifyCaptureNativeWindow({
       const record = e => {
         if (!e.isTrusted || e.key === 'Shift') return;
         events.push([e.type, performance.now() - start,
-          code.dataset.codeWindowRecording === 'true', document.hasFocus()]);
+          code.dataset.codeWindowRecording === 'true', document.hasFocus(),
+          e.type === 'click' ? e.target.closest('[data-code-window-button]')?.dataset.codeWindowButton : null]);
       };
       document.addEventListener('click', record, true);
       document.addEventListener('keydown', record, true);
@@ -604,6 +605,10 @@ export async function verifyCaptureNativeWindow({
         'click', 'click', 'click', 'click', 'keydown', 'keydown', 'keydown',
         'keydown', 'click', 'keydown', 'click', 'keydown', 'keydown',
       ]);
+      const clicked = events.filter(event => event[0] === 'click').map(event => event[4]);
+      const targets = [button('c'), button('n'), button('d'), button('b'), controls.pairedPointer(), button('u')];
+      assert.deepEqual(clicked, await Promise.all(targets.map(node => node.getAttribute('data-code-window-button'))),
+        'each timed click must hit its intended label or Code');
       assert.ok(events.every(event => event[3]), 'Code Window kept focus for every input');
       assert.ok(events.at(-1)[1] - events[0][1] < 1500, 'deliver the final label before Lag expires');
     }

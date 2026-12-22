@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Sportscode のコードウィンドウで、警告が表示されたり消えたりしたときにラベルがポインターの下から移動しないようにしました。長い警告は欄内でスクロールできます。
 - Sportscode のコードウィンドウで記録時の結合が有効なら、新しい区間と同じ行で重なる場面をまとめます。読み取り専用の窓では記録と Report の閲覧を維持し、窓の編集と保存を抑止します。
 - Capture の時刻を取得し直している間に直前の時刻が期限切れになると、記録可能の表示も取り下げます。
 
