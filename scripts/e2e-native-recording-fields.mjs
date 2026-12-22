@@ -208,34 +208,42 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   };
 }
 
-export async function checkStateOpacity({ button }, until, active) {
-  // One saved control combines visual state and its guarded label name.
-  // Read both in one DOM snapshot, including the dormant inert projection.
-  await until(() => button('C').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)') &&
-    getComputedStyle(node).opacity === (active ? '1' : '0.15') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'SHOT' : ''),
-  active), 'native SHOT conditional color, opacity and title');
-  await until(() => button('b').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'One, active' : 'Other, state'),
-  active), 'native palette by archived ID and corresponding title');
-  await until(() => button('h').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'From Away input Lineout!' : ''),
-  active), 'native paired name and palette, no sticky color');
-  for (const key of ['u', 'y']) {
-    await until(() => button(key).evaluate((node, active) =>
-      getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)') &&
-      node.querySelector('[data-code-window-title]')?.textContent === (active ? 'Via Away input Lineout' : ''),
-    active), 'conditional group and value with percentage color ' + key);
-  }
-  const label = button('g');
-  const expected = active ? '1' : '0.4';
-  await until(async () =>
-    (await label.evaluate(node => getComputedStyle(node).opacity)) === expected,
-    'native Pass label opacity ' + expected);
-  assert.equal(await label.locator('[data-code-window-title]').textContent(), 'Pass');
+export async function checkStateOpacity({ page, layout }, until, active) {
+  // Capture keeps advancing while Playwright checks the UI. Require all
+  // colors, titles, opacity and pending keys on the SAME rendered frame.
+  const wanted = [
+    ['C', active ? 'SHOT' : '', active ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', active ? '1' : '0.15'],
+    ['b', active ? 'One, active' : 'Other, state', active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'],
+    ['h', active ? 'From Away input Lineout!' : '', active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)'],
+    ...['u', 'y'].map(k => [k, active ? 'Via Away input Lineout' : '', active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)']),
+    ['g', 'Pass', undefined, active ? '1' : '0.4'],
+    ...(active ? [['v', 'Loose'], ['d', 'Loose head'], ['n']] : []),
+  ].map(([key, title, fill, opacity]) => {
+    const matches = layout.buttons.filter(b => b.nativeOrigin?.shortcut?.keys === key);
+    assert.equal(matches.length, 1, key);
+    assert.equal(matches[0].type, 'native');
+    assert.equal(matches[0].hotkey, undefined);
+    return { id: matches[0].id, title, fill, opacity, invalid: key === 'n' };
+  });
+  await until(() => page.evaluate(({ wanted, active }) => {
+    const buttons = [...document.querySelectorAll('[data-code-window-button]')];
+    if (active) {
+      const waiting = [...document.querySelectorAll('details')].filter(el =>
+        el.textContent.includes('記録条件待ちのキー割当'));
+      if (waiting.length !== 1 || waiting[0].querySelectorAll('li').length !== 4 ||
+          !['O', 'P', 'Shift+D', 'Shift+K'].every(k => waiting[0].textContent.includes('（' + k + '）')))
+        return false;
+    }
+    return wanted.every(({id, title, fill, opacity, invalid}) => {
+      const matches = buttons.filter(el => el.dataset.codeWindowButton === id);
+      if (matches.length !== 1) return false;
+      const el = matches[0];
+      if (invalid) return /未対応の命令.*anchor/.test(el.getAttribute('title'));
+      const style = getComputedStyle(el);
+      return el.querySelector('[data-code-window-title]')?.textContent === title &&
+        (!fill || style.backgroundColor === fill) && (!opacity || style.opacity === opacity);
+    });
+  }, { wanted, active }), 'native label titles, palettes, opacity and pending shortcuts ' + active);
 }
 
 // The same archived chord labels two different rows from independent
@@ -265,16 +273,6 @@ async function useStateReference(controls, desktop, until, expected, pointer) {
 
 export async function applyStateLabels(controls, desktop, until, pointer = false) {
   const { button, page } = controls;
-  await until(async () =>
-    (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
-    'state-dependent title after recording starts');
-  const waiting = page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
-  assert.equal(await waiting.locator('li').count(), 4);
-  for (const key of ['O', 'P', 'Shift+D', 'Shift+K']) assert.ok((await waiting.textContent()).includes('（' + key + '）'));
-  assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
-  assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
-  assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
-  assert.match(await button('n').getAttribute('title'), /未対応の命令.*anchor/);
   await checkStateOpacity(controls, until, true);
   await button('n').click();
   await button('d').click();

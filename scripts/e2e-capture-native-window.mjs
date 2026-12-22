@@ -431,6 +431,24 @@ export async function verifyCaptureNativeWindow({
       : undefined;
     if (stateText) await expect(toggle).toBeEnabled();
     const before = (await readTimeline()).instances;
+    // Observe trusted synthetic input in this disposable window only.
+    // No key values, focus changes, waits or per-event calls to main.
+    const receipt = stateText && await button('c').evaluateHandle(code => {
+      const events = [];
+      const start = performance.now();
+      const record = e => {
+        if (!e.isTrusted || e.key === 'Shift') return;
+        events.push([e.type, Math.round(performance.now() - start),
+          code.dataset.codeWindowRecording === 'true', document.hasFocus()]);
+      };
+      document.addEventListener('click', record, true);
+      document.addEventListener('keydown', record, true);
+      return () => {
+        document.removeEventListener('click', record, true);
+        document.removeEventListener('keydown', record, true);
+        return events;
+      };
+    });
     const sample = await capture();
     assert.equal(sample.id, initial.id);
     assert.equal(sample.phase, 'recording');
@@ -455,6 +473,8 @@ export async function verifyCaptureNativeWindow({
       console.error('Capture timed label failure', JSON.stringify({
         elapsedMs, start, elapsed, active, intervals,
       }));
+      if (receipt) console.error('Capture input events',
+        await receipt.evaluate(read => read()).catch(() => null));
       throw error;
     }
     const inputMs = performance.now() - started;
@@ -469,6 +489,13 @@ export async function verifyCaptureNativeWindow({
     const saved = (await readTimeline()).instances;
     const realtime = saved.find((item) => !before.some((old) => old.id === item.id));
     assert.equal(realtime.actionName, clip.actionName);
+    if (receipt) {
+      console.log('Capture timed inputs', JSON.stringify({
+        inputMs, start, stop, interval: [realtime.startTime, realtime.endTime],
+        events: await receipt.evaluate(read => read()),
+      }));
+      await receipt.dispose();
+    }
     assert.deepEqual(realtime.labels, clip.labels);
     if (stateText) await checkStateOpacity(controls, until, false);
     assert.ok(realtime.startTime + 1.25 >= start - 0.5 && realtime.startTime + 1.25 <= stop);
