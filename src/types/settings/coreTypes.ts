@@ -39,6 +39,8 @@ export interface CodeWindowButton {
   scriptSource?: string;
   /** Show the existing local SHOW result on the coding canvas; off by default. */
   showScriptOutput?: boolean;
+  /** Explicit Report preview preferences, independent of nativeOrigin. */
+  reportChartView?: import('./reportChartView').ReportChartView;
   labelValue?: string;
   labelTargetMode?: 'linked';
   x: number;

@@ -1,3 +1,4 @@
+import { matchesCount } from './instanceCounts';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
@@ -96,5 +97,90 @@ it('does not accept partial programs, mismatched footage, uncertain palettes or 
   });
   expect(resolveRecordingLayout(layout).metrics?.has(share.id)).toBe(false);
   layout.nativeDraft!.omittedLinkFields.push('missing');
+  expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
+});
+
+it('binds saved row IDs only on the same document and keeps label/group/time filters for the player', () => {
+  const { layout } = archive();
+  const row = layout.buttons.find(
+    (b) =>
+      b.nativeOrigin?.role === 'code' &&
+      !layout.nativeDraft?.links.some(
+        (l) => l.from === b.nativeOrigin?.ref || l.to === b.nativeOrigin?.ref,
+      ),
+  )!;
+  delete row.scriptSource;
+  row.name = 'Marked';
+  row.scriptIdentifier = 'rowRef';
+  const graph = layout.buttons.find((b) => b.name === 'Pass graph')!;
+  graph.reportChartView = { style: 'pie', labels: 'share' };
+  graph.scriptSource = [
+    '$a = "Pass" AND "Other" WHERE ROW = #"rowRef" AND START TIME < 3',
+    'CHART (COUNT $a, "One", COLOR (20,40,60), $a)',
+    '$b = "Other" WHERE GROUP = "X" AND ROW = "Carry"',
+    'CHART (COUNT $b, "Two", COLOR (60,40,20), $b)',
+  ].join('\n');
+  const input = [
+    sample(row.name, 2),
+    { ...sample(row.name, 5), id: 'edge', startTime: 3 },
+    { ...sample(row.name, 1), id: 'wrong-label', labels: [{ name: 'Pass' }] },
+    sample('Carry', 2),
+    {
+      ...sample('Carry', 3),
+      id: 'wrong-group',
+      labels: [{ group: 'Y', name: 'Other' }],
+    },
+  ];
+  const projection = resolveRecordingLayout(layout);
+  const [result] = collectReportMetrics(projection, input).filter(
+    (r) => r.buttonId === graph.id,
+  );
+  expect(result.points?.map((p) => p.value)).toEqual([1, 1]);
+  expect(result.chartView).toEqual(graph.reportChartView);
+  expect(
+    result.inputs.map((filter) =>
+      input
+        .filter((scene) => matchesCount(scene, filter))
+        .map((scene) => scene.id),
+    ),
+  ).toEqual([[row.name], ['Carry']]);
+  expect(projection.unavailable.has(graph.id)).toBe(true);
+  expect(
+    collectReportMetrics(projection, input.slice(1)).find(
+      (r) => r.buttonId === graph.id,
+    )?.points?.[0].value,
+  ).toBe(0);
+  const original = graph.scriptSource;
+  for (const button of [graph, row]) {
+    const flag = button.nativeOrigin!.scriptRegularExpression;
+    for (const unknown of [true, 'unreadable'] as const) {
+      button.nativeOrigin!.scriptRegularExpression = unknown;
+      expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
+    }
+    button.nativeOrigin!.scriptRegularExpression = flag;
+  }
+  for (const invalid of [
+    original.replace('AND "Other"', 'AND "Other" OR "Pass"'),
+    original.replace('START TIME < 3', 'START TIME < $a'),
+    original.replace('rowRef', 'missing'),
+    original.replace(', $a)', ', $b)'),
+    original + '\nPUSH BUTTON DOWN "other"',
+  ]) {
+    graph.scriptSource = invalid;
+    expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
+  }
+  graph.scriptSource = original;
+  layout.buttons.push({
+    id: 'duplicate',
+    type: 'action',
+    name: 'Extra',
+    scriptIdentifier: 'rowRef',
+    x: 0,
+    y: 0,
+    width: 5,
+    height: 5,
+  });
+  expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
+  row.scriptIdentifier = 'newId';
   expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
 });

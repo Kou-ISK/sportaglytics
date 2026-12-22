@@ -1,3 +1,4 @@
+import { isReportChartView } from '../settings/reportChartView';
 import { isWindowValues, type WindowValues } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
 import { isLabelNavigation, isLabelStep } from './labelNavigation';
@@ -224,6 +225,8 @@ const isCodeWindowButton = (value: unknown): boolean => {
     validCopiedShortcut(value) &&
     (value.scriptIdentifier === undefined ||
       isString(value.scriptIdentifier)) &&
+    (value.reportChartView === undefined ||
+      (isString(value.scriptSource) && isReportChartView(value.reportChartView))) &&
     (value.scriptSource === undefined || isString(value.scriptSource))
   );
 };

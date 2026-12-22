@@ -369,9 +369,15 @@ Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording
 
 | 資料・条件 | 実行する操作と合成試験 | 境界 |
 | --- | --- | --- |
-| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行の全場面または単一ラベルの選択を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
-| [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | Report の横棒で表示。純正 Chart の保存型、積み上げ、円、軸、配置、色の動的参照は未確認。生の型には操作やキーの権限を追加しない |
+| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行を指定して場面集合を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
+| [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | 既定は横棒。作業文書の表示設定と純正 Chart の保存型、軸、配置、色の動的参照は別に扱う。生の型には操作やキーの権限を追加しない |
 | [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
+
+**件数グラフから映像へ**　[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [START TIME](https://support.hudl.com/s/article/start-time-sportscode?topic=Glossary) で確認できる条件を既存の場面選択と共有する。正の行指定に限定し、同一の選択変数を集計と再生に使う。複数ラベル、行と時刻の絞り込み、グループの有無、一意な静的 ID の照合は合成文書での組み合わせ検査。期間を割合にする式は従来範囲を維持。グラフに新たなボタン実行権限は与えない。
+
+[棒](https://support.hudl.com/s/article/create-a-bar-chart-sportscode)・[積み上げ](https://support.hudl.com/s/article/create-a-stacked-column-chart-sportscode)・[円とドーナツ](https://support.hudl.com/s/article/create-a-pie-donut-chart-sportscode)を参考にした[明示的な表示指定](code-window-settings.md#グラフの形式と再生する場面を確認する)は、作業文書のボタンに任意の `reportChartView` を保存する。既定の表示では追加しない。純正アーカイブの種別や属性から生成せず、元の `nativeOrigin` と `nativeDraft` を維持する。軸・凡例の位置や純正での丸め規則は比較待ち。集計結果と再生先は保存しない。未認識の指定は表示設定として受理しない。
+
+**試験の境界**　`e2e-report-authoring` は編集・試算・別名保存・再起動後に、合成の場面を円弧と系列名からそれぞれ再生する。`ReportMetricIdentity.test` は別の時間表示コードが先にある文書で試算の映像を区別する。[Toolkit](https://www.hudl.com/sportscode-toolkit/scripts-and-graphs) の配布案内だけでは保存形式・リンク番号・適用順を判定できない。配布物は未検査で、合成試験は純正原本での結果を示さない。
 
 公式記事は式と操作の根拠。絞り込みには別の合成文書 `filter-labels.synthetic.b64`（SHA-256 `60b52bc2ee14c106c79167026503929297bd102e6127511df5867ae8c67c6170`）を使う。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
 

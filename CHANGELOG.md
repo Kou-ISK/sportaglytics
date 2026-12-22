@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Code Window の Report で、グラフの件数を行・ラベルの組み合わせや開始・終了時刻で絞り、系列から該当映像を再生できます。グラフ形式と件数・割合の表示は作業文書に保存できます。時間表示のコードが先に並ぶと、式の試算で別の場面が再生される問題も修正しました。
+
 - 編集中に Control とドラッグで排他、Control＋Option で開始、Control＋Shift で停止を作成できます。独立した開始リンクを含む作業文書は STCW v7 対応版が必要です。旧文書の区間コピーは従来どおりです。
 
 - 収録時刻で記録中に、時計の取得にかかった時間が次の取得間隔に加算され、操作できない時間が生じる問題を修正しました。

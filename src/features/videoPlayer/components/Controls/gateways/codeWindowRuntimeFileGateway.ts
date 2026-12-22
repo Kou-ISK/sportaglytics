@@ -1,3 +1,4 @@
+import { isReportChartView } from '../../../../../types/settings/reportChartView';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { isCodeWindowReport } from '../../../../../types/settings/codeWindowReport';
 import { validCopiedShortcut } from '../../../../../types/settings/nativeShortcut';
@@ -110,6 +111,8 @@ export const isCodeWindowFilePayload = (
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' &&
     Array.isArray(value.layout.buttons) &&
+    value.layout.buttons.every((button: unknown) => !isRecord(button) || button.reportChartView === undefined ||
+      (typeof value.version === 'number' && value.version >= 3 && typeof button.scriptSource === 'string' && isReportChartView(button.reportChartView))) &&
     // A local Toggle is explicit. Never reinterpret an unknown legacy type,
     // a numeric native role or a copy with a stored native shortcut.
     (starts || (value.version === 6) === value.layout.buttons.some((b: unknown) => isRecord(b) && b.type === 'toggle')) &&

@@ -111,6 +111,7 @@ export function reportSelections(
   slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
+  const chartNames = layout.nativeDraft ? nativeChartNames(layout, names) : names;
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, ReportSlice>();
   const metrics = new Map<string, ReportMetric>();
@@ -137,10 +138,16 @@ export function reportSelections(
         continue;
       }
     }
-    if ((local || (origin?.role === 'unsupported' && !layout.nativeDraft?.omittedScriptFields.length &&
+    if (local || (origin?.role === 'unsupported' && literalScript(button) &&
+        !layout.nativeDraft?.omittedScriptFields.length &&
         !layout.nativeDraft?.omittedLinkFields.length && countColors &&
-        !layout.nativeDraft?.omittedWindowFields.length))) {
-      const chart = parseReportChart(button.scriptSource, local ? undefined : countColors);
+        !layout.nativeDraft?.omittedWindowFields.length)) {
+      const chart = parseReportChart(
+        button.scriptSource,
+        local ? undefined : countColors,
+        // Never let a local addition supply a native script's ID.
+        local && layout.nativeDraft ? undefined : chartNames,
+      );
       if (chart) {
         metrics.set(button.id, chart);
         continue;
@@ -172,4 +179,23 @@ export function reportSelections(
     }
   }
   return { selections: results, metrics, slices };
+}
+
+// Older drafts lack this flag. Preserve their existing literal grammar,
+// but never reinterpret explicit regex mode or a malformed declaration.
+function literalScript(button: CodeWindowButton): boolean {
+  const flag = button.nativeOrigin?.scriptRegularExpression;
+  return flag === undefined || flag === false;
+}
+
+function nativeChartNames(layout: CodeWindowLayout, names: CountNames): CountNames | undefined {
+  if (!names.aliasIds) return;
+  const ids = new Set(names.aliasIds);
+  for (const button of layout.buttons) {
+    if (button.scriptIdentifier && !literalScript(button))
+      ids.delete(button.scriptIdentifier);
+  }
+  const allowed = (source: ReadonlyMap<string, string>) =>
+    new Map([...source].filter(([id]) => ids.has(id)));
+  return { row: allowed(names.row), label: allowed(names.label) };
 }

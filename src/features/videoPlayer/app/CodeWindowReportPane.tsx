@@ -36,7 +36,7 @@ export function CodeWindowReportPane({
   editable: boolean;
 }): ReactElement {
   const [source, setSource] = useState<TimelineWindowSyncPayload>();
-  const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string }>();
+  const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string; view?: import('../../../types/settings/reportChartView').ReportChartView }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
     const stop = subscribeTimelineWindowSync(setSource);
@@ -174,6 +174,7 @@ export function CodeWindowReportPane({
                   documentId: source.documentId,
                   timeline: source.frontTimelineName,
                   source: text,
+                  view: result.chartView,
                 });
               }}
             />

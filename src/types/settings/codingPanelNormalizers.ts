@@ -1,3 +1,4 @@
+import { isReportChartView } from './reportChartView';
 import { isCodeWindowReport } from './codeWindowReport';
 import { isCopiedRecordingKey, isNativeShortcut, validCopiedShortcut } from './nativeShortcut';
 import { isNativeButtonOrigin, isNativeDraft } from './nativeDraft';
@@ -145,8 +146,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   if (
     typeof value.scriptSource === 'string' &&
     (value.scriptSource.length > 0 || type === 'native')
-  )
+  ) {
     normalized.scriptSource = value.scriptSource;
+    if (isReportChartView(value.reportChartView))
+      normalized.reportChartView = { ...value.reportChartView };
+  }
 
   if (type !== 'native' && value.showScriptOutput === true) {
     normalized.showScriptOutput = true;

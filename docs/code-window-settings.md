@@ -908,6 +908,21 @@ SHOW TIMER ($b,0)
 
 [Hudl のモード説明](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US) に沿い、Report はタイムラインを変更しません。試算、適用と映像確認の画面は Sportaglytics の補助機能です。純正形式への書き戻しや未知のリンクの実行は含みません。
 
+### グラフの形式と再生する場面を確認する
+
+1. Report で対象の試合とタイムラインを確認し、CHART を含むカードの「式を編集」から「試算する」を押します。例えば下の式は、攻撃の行で「パス」と「成功」の両方が付いた場面と、開始から60秒未満に始まったシュートを数えます。ラベルが重複していても、1系列内では1場面を1件として扱います。
+
+   ```text
+   $passes = "パス" AND "成功" WHERE ROW = "攻撃"
+   $shots = "シュート" WHERE ROW = "攻撃" AND START TIME < 60
+   CHART(COUNT $passes, "パス成功", COLOR(0,50,70), $passes)
+   CHART(COUNT $shots, "最初の1分のシュート", COLOR(95,55,10), $shots)
+   ```
+
+2. 「グラフ形式」で横棒・縦棒・積み上げ横棒・積み上げ縦棒・円・ドーナツを選びます。件数の場合は「表示内容」で値・割合・両方を選べます。割合の分母は全系列の合計です。複数系列に該当した場面はそれぞれに入ります。合計0件のときは割合を表示しません。式ですでに計算した保持率はそのまま表示します。
+3. 「式を適用」後、グラフまたは系列名を押すと、第4引数で明示した場面を再生します。件数と同じ場面変数を指定してください。第4引数のない系列は「計算に使った場面」から内訳を確認できます。表示の変更だけでも適用できます。
+4. 別名保存し、再度開くと同じ形式で現在の試合から再集計します。「自動（横棒）」に戻すと表示指定を外せます。この表示設定は Sportaglytics の作業文書用です。元の純正グラフの種類や配置は復元していません。
+
 ### 記録中のメモ
 
 [Live Instance Notes While Coding](https://support.hudl.com/s/article/live-notes-while-coding-sportscode) と [Hudl のショートカット一覧](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) を参照。

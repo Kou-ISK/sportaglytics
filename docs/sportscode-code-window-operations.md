@@ -68,6 +68,10 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 
 各行の件数は照合対象の用語数。リンク操作で20項目が完了するわけではない。新しい実行経路も原本の保存値を同定する根拠には使わない。
 
+### Report の絞り込みと表示の照合
+
+[件数系列の合成検査](sportscode-acceptance.md#chart-の確認範囲)では、P1 の AND と静的 ID で場面を選び、条件に含めた開始・終了時刻を根拠再生にも渡す。P2 の遅延命令とシーク時の時計には適用しない。P3 の表示では既存の確定色を使い、グラフ形式は作業文書で明示した場合だけ変更する。これによって純正の積層順・不透明度・TEXT COLOR の成分順を確定できるわけではない。20項目の照合判定は維持する。
+
 ## 原本による確認が必要な境界
 
 - [コードとアクションのリンク](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) と [局面の切替](https://support.hudl.com/s/article/game-phase?language=en_US) は設定の比較先。必要なのは操作図と対応する未変換の教材、保存クラス・版、両端の役割、方向・種類、ラベルを停止より前に付ける設定と出力の組。無リンクと1辺だけ異なる比較例なら値の意味を分離しやすい。内部文書版だけでは作成アプリの版や数値表を特定できない。

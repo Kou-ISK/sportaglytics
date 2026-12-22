@@ -2,7 +2,7 @@ import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
-import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
+import { ReportChart } from './ReportChart';
 import { ReportEvidence, playChartSeries } from './InstanceCountReport';
 
 export function ReportMetricCard({
@@ -69,39 +69,16 @@ export function MetricDisplay({
 }: {
   linked?: boolean[];
   onPlay?: (index: number) => void;
-  result: Pick<ReportMetricResult, 'display' | 'fill' | 'points'>;
+  result: Pick<ReportMetricResult, 'display' | 'fill' | 'points' | 'chartView'>;
 }): ReactElement {
   if (result.points) {
-    const percent = result.points[0].display.endsWith('%');
-    const max = percent
-      ? 100
-      : Math.max(1, ...result.points.map((point) => point.value));
     return (
-      <Stack spacing={1} role="group" aria-label="CHART の系列">
-        {result.points.map((point, index) => (
-          <Stack key={index}>
-            {linked?.[index] && onPlay ? (
-              <Button
-                aria-label={point.name + ' の場面を再生'}
-                disabled={!point.value || point.value > MAX_ANALYSIS_REVIEW_IDS}
-                onClick={() => onPlay(index)}
-                sx={{
-                  display: 'block',
-                  textTransform: 'none',
-                  textAlign: 'left',
-                }}
-              >
-                <Series point={point} max={max} />
-              </Button>
-            ) : (
-              <Series point={point} max={max} />
-            )}
-          </Stack>
-        ))}
-        <Typography variant="caption">
-          Report の棒表示 · 元のグラフ形式は未確認
-        </Typography>
-      </Stack>
+      <ReportChart
+        points={result.points}
+        view={result.chartView}
+        linked={linked}
+        onPlay={onPlay}
+      />
     );
   }
   return (
@@ -123,49 +100,5 @@ export function MetricDisplay({
         {result.display}
       </Typography>
     </Stack>
-  );
-}
-
-function Series({
-  point,
-  max,
-}: {
-  point: NonNullable<ReportMetricResult['points']>[number];
-  max: number;
-}): ReactElement {
-  return (
-    <>
-      <Stack
-        component="span"
-        direction="row"
-        justifyContent="space-between"
-        gap={1}
-      >
-        <Typography component="span" variant="body2">
-          {point.name}
-        </Typography>
-        <Typography component="output" variant="subtitle2">
-          {point.display}
-        </Typography>
-      </Stack>
-      <Stack
-        component="span"
-        sx={{
-          height: 10,
-          bgcolor: 'action.hover',
-          borderRadius: 1,
-          overflow: 'hidden',
-        }}
-      >
-        <Stack
-          component="span"
-          sx={{
-            height: '100%',
-            width: (100 * point.value) / max + '%',
-            backgroundColor: point.fill,
-          }}
-        />
-      </Stack>
-    </>
   );
 }

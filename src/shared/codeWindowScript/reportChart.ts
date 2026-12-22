@@ -1,5 +1,9 @@
 import { binding, linesOf } from './instanceCount';
-import { parseSelection } from './instanceSelection';
+import {
+  parseCountSelection,
+  parseSelection,
+  type CountNames,
+} from './instanceSelection';
 import type { CountSources } from './countColor';
 import type { ReportMetric, Measurement, ChartPoint } from './reportMetric';
 import { colorOperand } from './textProgram';
@@ -39,6 +43,7 @@ function point(text: string, palette?: CountSources) {
 export function parseReportChart(
   source: string,
   palette?: CountSources,
+  names?: CountNames,
 ): ReportMetric | undefined {
   if (source.length > 16384 || !/\bchart\s*\(/i.test(source)) return;
   const lines = linesOf(source);
@@ -56,12 +61,16 @@ export function parseReportChart(
     value: string,
     unit: Measurement['unit'],
   ): number | undefined => {
-    const query = parseSelection(value);
+    // The fourth argument refers to this same selection. COUNT and the
+    // evidence player share the predicate. Keep duration formulas narrower.
+    const query =
+      unit === 'count'
+        ? parseCountSelection(value, names)
+        : parseSelection(value);
     if (
       query?.kind !== 'row' ||
       query.exclude ||
-      query.times ||
-      query.labels?.operator
+      (unit === 'seconds' && (query.times || query.labels?.operator))
     )
       return;
     return (

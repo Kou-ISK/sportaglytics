@@ -14,6 +14,7 @@ export type ReportMetricResult = MetricValue & {
   name: string;
   inputs: Input[];
   linkedSeries?: boolean[];
+  chartView?: import('../../../../../types/settings/reportChartView').ReportChartView;
 };
 
 /** Measurements only use the selected timeline snapshot. Each operand
@@ -97,6 +98,7 @@ export function collectReportMetrics(
         exclude,
         times,
         labels,
+        ...(op.query.group ? { group: op.query.group } : {}),
         seconds: Number.isFinite(seconds) ? seconds : undefined,
       });
     }
@@ -106,6 +108,7 @@ export function collectReportMetrics(
       name,
       inputs,
       ...result,
+      ...(program.chart && button.reportChartView ? { chartView: button.reportChartView } : {}),
       ...(program.chart
         ? { linkedSeries: program.chart.map((point) => !!point.linked) }
         : {}),

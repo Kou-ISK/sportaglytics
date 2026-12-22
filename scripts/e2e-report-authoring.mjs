@@ -27,7 +27,8 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   assert.notEqual(changed, palette);
   const graph = page.getByRole('region', {name:'Pass graph',exact:true});
   const savedGraph = before.layout.buttons.find(b=>b.name==='Pass graph').scriptSource;
-  const editedGraph = savedGraph.replace('From set','From scrum').replace('"Pass"', '"Reviewed"');
+  const editedGraph = savedGraph.replace('From set','From scrum').replace('"Pass"', '"Reviewed" AND "Won"')
+    .replace('WHERE ROW = "Carry"', 'WHERE ROW = "Carry" AND START TIME < 8');
   await click(graph, '式を編集');
   await expect(text).toHaveValue(savedGraph);
   await text.focus();
@@ -44,7 +45,14 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect(dialog.getByRole('button',{name:'式を適用'})).toBeDisabled();
   await text.fill(editedGraph);
   await click(dialog,'試算する');
-  await expect(dialog.locator('output')).toHaveText(['1件','2件']);
+  await expect(dialog.locator('output')).toHaveText(['1件','1件']);
+  const view = dialog.getByRole('combobox',{name:'グラフ形式'});
+  await view.selectOption('column');
+  await expect(dialog.getByRole('img',{name:'縦棒グラフ'}).locator('rect')).toHaveCount(2);
+  await view.selectOption('donut');
+  await dialog.getByRole('combobox',{name:'表示内容'}).selectOption('both');
+  await expect(dialog.getByRole('img',{name:'ドーナツグラフ'}).locator('path')).toHaveCount(2);
+  await expect(dialog.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
   await click(dialog,'式を適用');
   await expect(graph).toContainText('From scrum');
   await click(rate, '式を編集');
@@ -91,7 +99,9 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   }, file);
   await click(page, '別名保存');
   const expected = structuredClone(before.layout);
-  expected.buttons.find(b=>b.name==='Pass graph').scriptSource = editedGraph;
+  const editedButton=expected.buttons.find(b=>b.name==='Pass graph');
+  editedButton.scriptSource = editedGraph;
+  editedButton.reportChartView = {style:'donut', labels:'both'};
   expected.buttons.find((b) => b.name === 'Elapsed').scriptSource = formula;
   expected.buttons.find(b => b.scriptIdentifier === 'rate').scriptSource = changed;
   await expect
@@ -117,8 +127,20 @@ export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   await click(page, 'Report');
   const graph = page.getByRole('region',{name:'Pass graph',exact:true});
   await expect(graph).toContainText('From scrum');
-  await expect(graph.locator('output')).toHaveText(['1件','2件']);
-  console.log('PASS edited CHART cold reload');
+  await expect(graph.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
+  const arcs = graph.getByRole('img',{name:'ドーナツグラフ'}).locator('path');
+  await expect(arcs).toHaveCount(2);
+  // Right semicircle, away from the hole and the join.
+  await review(await desktop.firstWindow(), {
+    click:async()=>{
+      await arcs.first().scrollIntoViewIfNeeded();
+      const bounds=await arcs.first().boundingBox();
+      assert.ok(bounds);
+      await arcs.first().click({position:{x:bounds.width*0.75,y:bounds.height/2}});
+    }
+  },1,[7,9]);
+  await review(await desktop.firstWindow(),graph.getByRole('button',{name:'From phase の場面を再生',exact:true}),1,[5.5,6.5]);
+  console.log('PASS edited CHART cold reload: saved donut, two evidence routes, label AND and time boundary');
   const card = metric(page);
   await expect(card.locator('output')).toHaveText('0:00:01');
   await click(card, '式を編集');
