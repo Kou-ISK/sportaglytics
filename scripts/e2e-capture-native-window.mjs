@@ -73,7 +73,7 @@ export async function verifyCaptureNativeWindow({
         }
         assert.equal(previous.linkRows.length, 6);
         for (const row of previous.linkRows) assert.deepEqual(saved.find(c => c.id === row.id), row);
-        console.log("PASS cold STCW v7 linked intervals, labels and IDs");
+        console.log("PASS cold STCW v9 linked intervals, automatic notes, labels and IDs");
         assert.equal(previous.pushed.length, 5);
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);

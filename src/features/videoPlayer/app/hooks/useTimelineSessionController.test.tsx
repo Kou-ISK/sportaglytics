@@ -447,6 +447,8 @@ it('merges only the new overlap component on the bound timeline and returns the 
     expect(add('Row', 5.5, 8, 'third', undefined, undefined, [label], undefined, true)).toBe(first);
   });
   const front = hook.result.current.timeline;
+  const priorNote=hook.result.current.bindRecordingNote(front[1].id,'Row');
+  const peerNote=hidden.bindRecordingNote(hook.result.current.recordingTargets!.bind('B')!.timeline[1].id,'Row');
   expect(front.map(i => i.memo)).toEqual(['A', 'first\n\nsecond\n\nthird', 'touching', 'other', 'far', 'far2']);
   expect(front[1]).toMatchObject({ id: first, startTime: 2, endTime: 8, labels: [label] });
   const back = () => hook.result.current.recordingTargets!.bind('B')!.timeline;
@@ -454,11 +456,13 @@ it('merges only the new overlap component on the bound timeline and returns the 
   expect(back()[1]).toMatchObject({ startTime: 1, endTime: 5, memo: 'peer', labels: [label] });
   act(() => { hook.result.current.performUndo(); });
   expect(hook.result.current.timeline).toHaveLength(7);
+  expect(priorNote('after undo')).toBe(false);
   expect(back()[1].startTime).toBe(1);
   act(() => { hook.result.current.performRedo(); });
   expect(hook.result.current.timeline).toEqual(front);
   act(() => { hidden.move('undo'); });
   expect(back()[1].startTime).toBe(2);
+  expect(peerNote('after undo')).toBe(false);
   act(() => { hidden.move('redo'); });
   expect(back()[1].startTime).toBe(1);
   expect(hook.result.current.timeline).toEqual(front);

@@ -11,6 +11,7 @@ import type {
   TimelineData,
   TimelineDocument,
 } from '../../../../types/timeline/core';
+import { appendRecordingNote as appendNote } from '../../shared/appendRecordingNote';
 import { appendRecording } from '../../shared/appendRecording';
 import { ensureTimelineRows } from '../../shared/timelineRows';
 import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
@@ -31,6 +32,7 @@ export interface RecordingTargets {
     | {
         name: string;
         timeline: TimelineData[];
+        bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
         addTimelineData: (
           ...args: [...Parameters<TimelineEditingHandlers['addTimelineData']>, mergeOverlaps?: boolean]
         ) => string | undefined;
@@ -55,9 +57,11 @@ export function useRecordingTargets(
   const lease = getDocumentId();
   const collection = collectionRef.current;
   const [revision, notify] = useReducer((v: number) => v + 1, 0);
+  const historyEpoch = useRef(new Map<string, number>());
   const undo = useRef<Step[]>([]);
   const redo = useRef<Step[]>([]);
   useLayoutEffect(() => {
+    historyEpoch.current.clear();
     undo.current = [];
     redo.current = [];
   }, [lease]);
@@ -89,6 +93,7 @@ export function useRecordingTargets(
         const step = [...source.current].reverse().find((s) => s.name === name);
         if (!step || before !== (change === 'undo' ? step.after : step.before))
           return false;
+        historyEpoch.current.set(name, (historyEpoch.current.get(name) ?? 0) + 1);
         after = change === 'undo' ? step.before : step.after;
         source.current = source.current.filter((item) => item !== step);
         dest.current = [...dest.current, step].slice(-MAX_STEPS);
@@ -128,6 +133,19 @@ export function useRecordingTargets(
               ),
             },
             move: (direction) => edit(name, direction),
+            bindRecordingNote(id, row) {
+              const epoch = historyEpoch.current.get(name);
+              return (text) => {
+                if (epoch !== historyEpoch.current.get(name)) return false;
+                let applied = false;
+                return edit(name, (doc) => {
+                  const instances = appendNote(doc.instances, id, row, text);
+                  if (!instances) return doc;
+                  applied = true;
+                  return { ...doc, instances };
+                }) && applied;
+              };
+            },
             addTimelineData(...args) {
               let id: string | undefined;
               edit(name, (doc) => {

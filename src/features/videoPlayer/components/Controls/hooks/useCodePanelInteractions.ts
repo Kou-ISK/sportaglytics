@@ -46,6 +46,7 @@ type UseCodePanelInteractionsParams = {
   customLayout: CodeWindowLayout | null;
   linkLayout?: CodeWindowLayout | null;
   canvasScope?: string;
+  onCodeOpened?: (name:string, session:ActiveRecordingSession)=>void;
   effectiveLinks: EffectiveLink[];
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
@@ -85,6 +86,7 @@ export const useCodePanelInteractions = ({
   customLayout,
   linkLayout = customLayout,
   canvasScope,
+  onCodeOpened,
   effectiveLinks,
   isSameActionName,
   resolveRecordingKey,
@@ -132,7 +134,13 @@ export const useCodePanelInteractions = ({
     (id: string) => Boolean(customLayout?.buttons.find((button) => button.id === id)?.nativeOrigin),
     [customLayout],
   );
+  const getNotePrompt = useCallback((id:string) => {
+    const buttons = customLayout?.buttons.filter(b=>b.id===id);
+    return buttons?.length === 1 && buttons[0].type==='action' && !buttons[0].nativeOrigin
+      ? buttons[0].notePrompt : undefined;
+  },[customLayout]);
   const { handleActionClick } = useActionButtonInteractions({
+    onCodeOpened, getNotePrompt,
     getCodingDuration,
     isImportedButton,
     activeRecordingsRef,

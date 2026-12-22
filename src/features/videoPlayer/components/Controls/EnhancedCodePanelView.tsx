@@ -18,6 +18,7 @@ export interface EnhancedCodePanelViewProps {
   documentEditable?: boolean;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
+  recordingProjection?: React.ComponentProps<typeof CustomCodeLayout>['recordingProjection'];
   teamContext: TeamContext;
   activeRecordings: Record<string, { startTime: number }>;
   activeCanvasButtonIds?: string[];
@@ -59,6 +60,7 @@ export const EnhancedCodePanelView = ({
   documentEditable = true,
   activeMode,
   customLayout,
+  recordingProjection,
   teamContext,
   activeRecordings,
   activeCanvasButtonIds,
@@ -162,6 +164,7 @@ export const EnhancedCodePanelView = ({
           <CustomCodeLayout
             labelMode={activeMode === 'label'}
             layout={customLayout}
+            recordingProjection={recordingProjection}
             teamContext={teamContext}
             activeButtonIds={activeCanvasButtonIds ?? []}
             instanceCounts={instanceCounts}

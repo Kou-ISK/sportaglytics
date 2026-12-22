@@ -441,8 +441,11 @@ it('directs a capture-clock writer into its chosen timeline while the foreground
   vi.useFakeTimers();
   const hidden = vi.fn((..._args: unknown[]) => 'other-id');
   const move = vi.fn(() => true);
+  const note = vi.fn(() => true);
+  const bindRecordingNote = vi.fn(() => note);
   const target = {
     name: 'Other',
+    bindRecordingNote,
     timeline: [],
     addTimelineData: hidden,
     onApplyLabels: vi.fn(() => true),
@@ -455,6 +458,11 @@ it('directs a capture-clock writer into its chosen timeline while the foreground
   });
   const id = t.second().codeWindowDocumentId!;
   expect(t.second().recordingTarget?.name).toBe('Other');
+  const peerLayout=t.second().customLayout!;
+  act(()=>t.post({type:'document-mode',documentId:id,mode:'edit'}));
+  act(()=>t.post({type:'layout-updated',documentId:id,layout:{...peerLayout,buttons:peerLayout.buttons.map(b=>
+    b.id==='match'?{...b,notePrompt:'deactivation'}:b)}}));
+  act(()=>t.post({type:'document-mode',documentId:id,mode:'code'}));
   await act(async () =>
     t.post({
       type: 'capture-clock',
@@ -479,6 +487,14 @@ it('directs a capture-clock writer into its chosen timeline while the foreground
     t.press('match');
     t.press('match', false);
   });
+  expect(t.first().codeNoteRequest).toBeUndefined();
+  expect(bindRecordingNote).toHaveBeenCalledWith('other-id','Row');
+  const reply={type:'answer-code-note' as const,documentId:id,note:{id:t.second().codeNoteRequest!.id,text:'background'}};
+  act(()=>t.send(reply));
+  expect(note).not.toHaveBeenCalled();
+  act(()=>t.post(reply));
+  expect(note).toHaveBeenCalledWith('background');
+  expect(t.invalid).toEqual([]);
   expect(hidden.mock.calls.map((c) => [...c.slice(0, 3), c[6]])).toEqual([
     ['Row', 41, 45, [{ group: 'Part', name: 'second' }]],
   ]);

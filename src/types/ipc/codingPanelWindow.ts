@@ -29,6 +29,7 @@ export type ActiveCodeGuard = { buttonId: string; guard: string };
 
 /** Transient, bound to one activation. Never serialized into a Code Window. */
 export type PendingLiveNote = { id: string; text: string };
+export type CodeNoteRequest = {id:string; name:string; when:'activation'|'deactivation'};
 export const MAX_LIVE_NOTE_LENGTH = 4096;
 
 /** Computed by the owner of the current timeline, never loaded from a document. */
@@ -80,6 +81,7 @@ export interface CodingPanelWindowSyncPayload {
   documentEditable?: boolean;
   /** Ephemeral identity of pending Codes owned by this canvas. */
   activeCodeBatch?: string;
+  codeNoteRequest?: CodeNoteRequest;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
   teamNames: string[];
@@ -108,7 +110,7 @@ export type FinishActiveCodes = {
 };
 
 export type WriterInput = Extract<PanelCommand,{type:
-  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
+  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'answer-code-note' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
 }>;
 
 export type CodingPanelWindowCommand =
@@ -127,6 +129,7 @@ type PanelCommand =
   | { type: 'linked-label'; token: string; batch: string; buttonId: string }
   | { type: 'end-label-navigation' }
   | FinishActiveCodes
+  | { type:'answer-code-note'; documentId:string; note:PendingLiveNote }
   | { type: 'set-live-note'; documentId: string; batch: string; note: PendingLiveNote }
   | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
@@ -219,10 +222,16 @@ export const isButtonLink = (value: unknown): boolean => {
   );
 };
 
+export function validNoteSetting(value: Record<string,unknown>) {
+  return value.notePrompt === undefined || (value.type === 'action' && value.nativeOrigin === undefined &&
+    (value.notePrompt === 'activation' || value.notePrompt === 'deactivation'));
+}
+
 const isCodeWindowButton = (value: unknown): boolean => {
   if (!isPlainObject(value)) return false;
   return (
     isString(value.id) &&
+    validNoteSetting(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
@@ -379,6 +388,10 @@ export const isCodingPanelWindowSyncPayload = (
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
     (value.periodLabels === undefined || isPeriodReadings(value.periodLabels)) &&
     (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
+    (value.codeNoteRequest === undefined ||
+      (isPlainObject(value.codeNoteRequest) && isBatchId(value.codeNoteRequest.id) &&
+        isString(value.codeNoteRequest.name) &&
+        (value.codeNoteRequest.when === 'activation' || value.codeNoteRequest.when === 'deactivation'))) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
@@ -428,6 +441,7 @@ export function isWriterInput(value: unknown): value is WriterInput {
       value.type === 'writer-history' ||
       value.type === 'open-linked-labels' ||
       value.type === 'finish-active-codes' ||
+      value.type === 'answer-code-note' ||
       value.type === 'set-live-note' ||
       (value.type === 'custom-button-click' && !!value.documentId) ||
       (isBatchId(value.documentId) &&
@@ -463,6 +477,9 @@ export const isCodingPanelWindowCommand = (
   if (value.type === 'label-step') return isLabelStep(value);
   if (value.type === 'end-label-navigation') return true;
 
+  if (value.type === 'answer-code-note') {
+    return isString(value.documentId) && !!value.documentId && isPendingLiveNote(value.note);
+  }
   if (value.type === 'set-live-note') {
     return isString(value.documentId) && value.documentId.length > 0 &&
       isBatchId(value.batch) && isPendingLiveNote(value.note);

@@ -16,6 +16,7 @@ import {
   moveTimelineRowInList,
   pasteTimelineItemsInRow,
 } from '../../shared/timelineRows';
+import { appendRecordingNote } from '../../shared/appendRecordingNote';
 import { appendRecording } from '../../shared/appendRecording';
 import { useTimelineRangeEditing } from './useTimelineRangeEditing';
 import type { TimelineRangeEditing } from './useTimelineRangeEditing';
@@ -34,6 +35,7 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
   persistenceFeedback: TimelinePersistenceFeedback | null;
   timelineEditable: boolean;
   loadRevision: number;
+  bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
   getDocumentId: () => string;
   canEditTimeline: () => boolean;
   selectionRequestId: string | null;
@@ -225,12 +227,29 @@ export const useTimelineSessionController =
       [canEditTimeline, setTimeline],
     );
 
+    // Undo of a merge can restore an older interval with exactly the same ID.
+    const historyEpoch = useRef(0);
+    const bindRecordingNote = useCallback((id: string, row: string) => {
+      const epoch = historyEpoch.current;
+      const owner = getDocumentId();
+      return (text: string) => {
+        if (!canEditTimeline() || owner !== getDocumentId() || historyEpoch.current !== epoch) return false;
+        const next = appendRecordingNote(timelineRef.current, id, row, text);
+        if (!next) return false;
+        setTimeline(next);
+        return true;
+      };
+    }, [canEditTimeline, getDocumentId, setTimeline]);
+
     const performUndo = useCallback(
       () => {
         if (!canEditTimeline()) return null;
         const next = undoHistory();
         // A second panel can finish an interval before React commits history.
-        if (next) timelineRef.current = next;
+        if (next) {
+          historyEpoch.current++;
+          timelineRef.current = next;
+        }
         return next;
       },
       [canEditTimeline, undoHistory],
@@ -240,7 +259,10 @@ export const useTimelineSessionController =
         if (!canEditTimeline()) return null;
         const next = redoHistory();
         // A second panel can finish an interval before React commits history.
-        if (next) timelineRef.current = next;
+        if (next) {
+          historyEpoch.current++;
+          timelineRef.current = next;
+        }
         return next;
       },
       [canEditTimeline, redoHistory],
@@ -452,6 +474,7 @@ export const useTimelineSessionController =
 
     return {
       persistenceFeedback,
+      bindRecordingNote,
       timelineEditable,
       loadRevision,
       getDocumentId,

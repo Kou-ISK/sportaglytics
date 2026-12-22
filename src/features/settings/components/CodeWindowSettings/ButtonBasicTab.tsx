@@ -159,6 +159,14 @@ export const ButtonBasicTab = ({
           <ButtonPlaceholderChips onInsertPlaceholder={onInsertPlaceholder} />
 
           <Divider sx={{ my: 2 }} />
+          <TextField select fullWidth size="small" label="自動メモ入力"
+            value={button.notePrompt ?? 'off'}
+            onChange={event => onChange('notePrompt', event.target.value === 'off' ? undefined : event.target.value)}
+            helperText="Enter で入力を終えて記録を続けます。">
+            <MenuItem value="off">なし（手動のみ）</MenuItem>
+            <MenuItem value="activation">記録開始時</MenuItem>
+            <MenuItem value="deactivation">記録終了時</MenuItem>
+          </TextField>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
             記録範囲
           </Typography>

@@ -1,3 +1,4 @@
+import { useRecordingNotes } from './useRecordingNotes';
 import { useWriterReferences, type WriterGroup } from './useWriterReferences';
 import { useAdditionalWriter, type WriterSession } from './useAdditionalWriter';
 import { useLinkedLabels } from './useLinkedLabels';
@@ -85,6 +86,7 @@ export const useEnhancedCodePanelController = ({
   documentEditable = true,
   documentRevision = 0,
   addTimelineData,
+  bindRecordingNote,
   teamNames,
   firstTeamName,
   selectedIds = emptySelection,
@@ -274,7 +276,12 @@ export const useEnhancedCodePanelController = ({
       ? codingDuration
       : null,
   );
+  const {prompt, onOpen, onClose, answer} = useRecordingNotes({
+    scope:canvasScope, revision:documentRevision,
+    activeRecordingsRef, setActiveRecordings, bindRecordingNote, setWarning,
+  });
   const completeRecording = useRecordingCompletion({
+    onClosed:onClose,
     activeRecordingsRef,
     getCodingDuration,
     addTimelineData,
@@ -320,6 +327,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
+    onCodeOpened:onOpen,
     getCodingDuration,
     pushClock: {
       current,
@@ -519,6 +527,7 @@ export const useEnhancedCodePanelController = ({
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
+      codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
       instanceCounts,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
       activeMode,
@@ -546,7 +555,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch,
+      activeCodeBatch, prompt,
       instanceCounts,
       sessionId,
       enabled,
@@ -666,6 +675,11 @@ export const useEnhancedCodePanelController = ({
       }
       if (command.type === 'label-step') {
         if (labelSession) onLabelStep?.(command);
+        return;
+      }
+      if (command.type === 'answer-code-note') {
+        if (command.documentId===canvasScope && documentEditable && keyboardMode==='code')
+          answer(command.note);
         return;
       }
       if (command.type === 'set-live-note' || command.type === 'finish-active-codes') {
@@ -800,7 +814,7 @@ export const useEnhancedCodePanelController = ({
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       peer,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

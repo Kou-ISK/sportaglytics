@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { Profiler } from 'react';
+import * as projection from '../components/Controls/domain/nativeRecordingEdges';
 import { getAppTheme } from '../../../theme';
 import { ThemeProvider } from '@mui/material/styles';
 import {
@@ -113,7 +115,7 @@ const transport = [
   { id: 'delete', key: 'Delete', label: 'Delete' },
   { id: 'action-existing', key: 'v', label: 'Preset' },
 ];
-function openNative() {
+function openNative(commit = vi.fn()) {
   const payload: CodingPanelWindowSyncPayload = {
     codeWindowDocumentId: 'document',
     documentEditable: true,
@@ -170,7 +172,7 @@ function openNative() {
   };
   render(
     <ThemeProvider theme={getAppTheme()}>
-      <CodingPanelWindowScreen />
+      <Profiler id="writer" onRender={commit}><CodingPanelWindowScreen /></Profiler>
     </ThemeProvider>,
   );
   act(() => bridge.sync(payload));
@@ -321,4 +323,43 @@ it('keeps camera-before-team order even when the floating window is listening', 
   bridge.send.mockClear();
   fireEvent.keyDown(document.body, { key: '!', code: 'Digit1', shiftKey: true });
   expect(bridge.send.mock.calls).toEqual([[{ type: 'hotkey-key-down', hotkeyId: angle.id }]]);
+});
+
+it('resolves the key and canvas together and commits once per cloned Code sync, including the next Edit draft', () => {
+  const commits = vi.fn();
+  const resolve = vi.spyOn(projection, 'resolveRecordingLayout');
+  const payload = openNative(commits);
+  pointer('コード');
+  const next = structuredClone(payload);
+  next.customLayout!.name = 'Updated layout';
+  next.customLayout!.buttons[0].name = 'Updated control';
+  next.activeCanvasButtonIds = ['original'];
+  next.isRecording = true;
+  commits.mockClear();
+  resolve.mockClear();
+  act(() => bridge.sync(next));
+  expect(screen.getByText('Updated control')).toBeTruthy();
+  expect([commits.mock.calls.length, resolve.mock.calls.length]).toEqual([1,1]);
+  act(() => bridge.sync({...next,isRecording:false,activeCanvasButtonIds:[]}));
+  pointer('編集');
+  expect(screen.getByText('Updated control')).toBeTruthy();
+});
+
+it('does not apply linked-label display privileges to the recording projection', () => {
+  const payload = openNative();
+  pointer('コード');
+  const layout = {
+    id: 'guarded', name: 'Guarded', canvasWidth: 300, canvasHeight: 120,
+    buttons: [{
+      id: 'local', name:'Local', type:'action' as const, x:0, y:0, width:120, height:48,
+      scriptSource: 'SHOW "Reference only"', showScriptOutput:true,
+    }],
+  };
+  const resolved = projection.resolveRecordingLayout(layout);
+  expect(resolved.output.get('local')).toBe('Reference only');
+  vi.spyOn(projection,'resolveRecordingLayout').mockReturnValue({
+    ...resolved, unavailable:new Set(['local']),
+  });
+  act(() => bridge.sync({...payload,customLayout:layout}));
+  expect(screen.queryByLabelText('SHOW 出力')).toBeNull();
 });

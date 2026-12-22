@@ -192,3 +192,26 @@ it('requires an explicit target and never retargets an expired note by name', ()
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(send).not.toHaveBeenCalled();
 });
+
+it('commits once after composition, and Escape skips only the next automatic note', () => {
+  const request = {id:crypto.randomUUID(),when:'deactivation' as const,name:'Another'};
+  const view = render(action({codeNoteRequest:request,isRecording:false,activeRecordings:{}}));
+  const input = screen.getByRole('textbox');
+  fireEvent.compositionStart(input);
+  fireEvent.change(input,{target:{value:'確認中'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.keyDown(input,{key:'Escape'});
+  fireEvent.compositionEnd(input);
+  fireEvent.keyDown(input,{key:'Enter',keyCode:229});
+  fireEvent.keyDown(input,{key:'Enter',repeat:true});
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(send.mock.calls).toEqual([[{type:'answer-code-note',documentId:'match',note:{id:request.id,text:'確認中'}}]]);
+  const next = {...request,id:crypto.randomUUID()};
+  view.rerender(action({codeNoteRequest:next}));
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Escape',repeat:true});
+  expect(send).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Escape'});
+  expect(send).toHaveBeenLastCalledWith({type:'answer-code-note',documentId:'match',note:{id:next.id,text:''}});
+});

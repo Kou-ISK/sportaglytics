@@ -26,6 +26,7 @@ interface UseRecordingCompletionParams {
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   getCodingDuration: () => number | null;
   addTimelineData: AddTimelineData;
+  onClosed?: (name:string,session:ActiveRecordingSession,id?:string)=>void;
   mergeOverlaps?: boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   getCurrentTime: () => number | null;
@@ -44,6 +45,7 @@ interface UseRecordingCompletionParams {
 
 export const useRecordingCompletion = ({
   addTimelineData,
+  onClosed,
   mergeOverlaps,
   lastRecorded,
   activeRecordingsRef,
@@ -87,6 +89,7 @@ export const useRecordingCompletion = ({
         (name) => name !== actionName,
       );
       if (disposition === 'cancel') {
+        onClosed?.(actionName,session);
         if (lastRecorded) lastRecorded.current = null;
         return;
       }
@@ -137,6 +140,7 @@ export const useRecordingCompletion = ({
         ...(mergeOverlaps && session.source ? [true] : []),
       );
 
+      onClosed?.(actionName,session,typeof id === 'string' ? id : undefined);
       if (lastRecorded) {
         lastRecorded.current =
           typeof id === 'string' &&
@@ -164,6 +168,7 @@ export const useRecordingCompletion = ({
     [
       activeRecordingsRef,
       addTimelineData,
+      onClosed,
       mergeOverlaps,
       lastRecorded,
       getCodingDuration,

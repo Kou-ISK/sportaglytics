@@ -17,6 +17,8 @@ import type { EffectiveLink } from '../effectiveLinks';
 type ActivationSample = { time: number; isolated: boolean; press?: true };
 
 interface UseActionButtonInteractionsParams {
+  onCodeOpened?: (name:string, session:ActiveRecordingSession)=>void;
+  getNotePrompt?: (id:string)=>ActiveRecordingSession['notePrompt'];
   activeMode: 'code' | 'label';
   canvasScope?: string;
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
@@ -49,6 +51,7 @@ const normalizePaddingSeconds = (value: number | undefined): number => {
 
 export const useActionButtonInteractions = ({
   activeMode,
+  onCodeOpened, getNotePrompt,
   canvasScope,
   activeRecordingsRef,
   effectiveLinks,
@@ -188,10 +191,13 @@ export const useActionButtonInteractions = ({
       });
 
       const lag = normalizePaddingSeconds(lagTimeSeconds);
+      const note = source ? {id:crypto.randomUUID(),text:''} : undefined;
+      const notePrompt = buttonId ? getNotePrompt?.(buttonId) : undefined;
       setActiveRecordings((prev) => {
         const opened: ActiveRecordingSession = {
           source,
-          ...(source ? { liveNote: { id: crypto.randomUUID(), text: '' } } : {}),
+          ...(note ? { liveNote: note } : {}),
+          ...(notePrompt ? { notePrompt } : {}),
           teamName,
           startTime: time,
           leadTimeSeconds: normalizePaddingSeconds(leadTimeSeconds),
@@ -215,6 +221,10 @@ export const useActionButtonInteractions = ({
           ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton, duration)
           : next;
       });
+      if (note && notePrompt === 'activation') {
+        const opened = Object.values(activeRecordingsRef.current).find(s => s.liveNote?.id === note.id);
+        if (opened) onCodeOpened?.(clickedButtonName, opened);
+      }
       updateLabelSelections((prev) => ({
         ...prev,
         [clickedButtonName]: prev[clickedButtonName] ?? {},
@@ -229,6 +239,7 @@ export const useActionButtonInteractions = ({
     },
     [
       activeMode,
+      onCodeOpened, getNotePrompt,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

@@ -26,6 +26,8 @@ import { CodeWindowButtonSurface } from '../../../../components/ui/composites/Co
 type CustomCodeLayoutProps = {
   layout: CodeWindowLayout;
   linkedProjection?: ReturnType<typeof resolveRecordingLayout>;
+  // A shared recording projection does not opt into linked-label preview rules.
+  recordingProjection?: ReturnType<typeof resolveRecordingLayout>;
   labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
@@ -64,6 +66,7 @@ const isMacLabelRemovalClick = (event: React.MouseEvent): boolean =>
 export const CustomCodeLayout = ({
   layout,
   linkedProjection,
+  recordingProjection,
   labelMode,
   teamContext,
   activeButtonIds,
@@ -94,8 +97,8 @@ export const CustomCodeLayout = ({
     [instanceCounts],
   );
   const scripted = useMemo(
-    () => linkedProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards, periodLabels),
-    [layout, activeButtonIds, activeCodeGuards, periodLabels, linkedProjection],
+    () => linkedProjection ?? recordingProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards, periodLabels),
+    [layout, activeButtonIds, activeCodeGuards, periodLabels, linkedProjection, recordingProjection],
   );
   return (
     <Box

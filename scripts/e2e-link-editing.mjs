@@ -5,6 +5,17 @@ import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { primaryModifier } from './e2e-platform.mjs';
 
+async function enterNote(page, phase, row, text) {
+  const dialog = page.getByRole('dialog', {
+    name: '記録' + phase + '時のメモ',
+  });
+  await expect(dialog.getByText(row, { exact: true })).toBeVisible();
+  const field = dialog.getByRole('textbox');
+  await field.fill(text);
+  await field.press('Enter');
+  await dialog.waitFor({ state: 'detached' });
+}
+
 // Local authoring. No archived link number participates in this test.
 export async function linkEditing({
   desktop,
@@ -57,7 +68,15 @@ export async function linkEditing({
     },
   });
   if (!cold) await writeFile(source, original);
-  const page = await openFile(cold ? file : source);
+  const annotated = join(root, 'Annotated.stcw');
+  if (cold) {
+    const legacy = await openFile(file);
+    await expect(
+      legacy.locator('[data-code-window-button="origin"]'),
+    ).toContainText('Trigger');
+    await legacy.close();
+  }
+  const page = await openFile(cold ? annotated : source);
   const button = (id) => page.locator('[data-code-window-button="' + id + '"]');
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click();
@@ -135,9 +154,36 @@ export async function linkEditing({
           JSON.parse(await readFile(file, 'utf8').catch(() => '{}')).version,
       )
       .toBe(7);
+    for (const [id, phase] of [
+      ['origin', '開始'],
+      ['receiver', '終了'],
+    ]) {
+      await button(id).dblclick();
+      await choose('自動メモ入力', '記録' + phase + '時');
+      await page.keyboard.press('Escape');
+      await inspector.waitFor({ state: 'detached' });
+    }
+    await desktop.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, annotated);
+    await click('別名保存');
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(annotated, 'utf8').catch(() => '{}'))
+            .version,
+      )
+      .toBe(9);
   }
   const before = await readFile(file, 'utf8');
-  const layout = JSON.parse(before).layout;
+  const annotatedBefore = await readFile(annotated, 'utf8');
+  const { layout } = JSON.parse(annotatedBefore);
+  assert.deepEqual(
+    layout.buttons.slice(0, 2).map((b) => b.notePrompt),
+    ['activation', 'deactivation'],
+  );
+  assert.equal(JSON.parse(before).version, 7);
+  assert.deepEqual(layout.buttonLinks, JSON.parse(before).layout.buttonLinks);
   assert.deepEqual(
     layout.buttons.map((b) => [b.id, b.x, b.y]),
     buttons.map((b) => [b.id, b.x, b.y]),
@@ -178,6 +224,8 @@ export async function linkEditing({
     await timeline.keyboard.press('k');
     await on('origin');
     await on('receiver');
+    await focusShortcutWindow(desktop, page, until);
+    await enterNote(page, '開始', 'Trigger', 'start memo');
     await expect(button('note')).toContainText('In play');
     await seek(4);
     await button('origin').click();
@@ -191,6 +239,7 @@ export async function linkEditing({
     await seek(6);
     await button('end').click();
     await on('end');
+    await enterNote(page, '終了', 'Receiver', 'linked memo');
     await expect(button('note')).toContainText('Idle');
     await seek(8);
     await button('other').click();
@@ -214,6 +263,7 @@ export async function linkEditing({
     ].entries()) {
       const row = saved[baseline.length + i];
       assert.equal(row.actionName, name);
+      assert.equal(row.memo ?? '', ['start memo', 'linked memo', '', ''][i]);
       assert.ok(
         Math.abs(row.startTime - start) < 0.05 &&
           Math.abs(row.endTime - end) < 0.05,
@@ -224,12 +274,13 @@ export async function linkEditing({
       );
     }
     console.log(
-      'PASS STCW gesture links: cold v7, key start, independent stop, state label, lead/lag, exclusion',
+      'PASS STCW gesture links: v7 → cold v9 notes, key start, independent stop, state label, lead/lag, exclusion',
     );
   }
   await page.close();
   assert.equal(await readFile(source, 'utf8'), original);
   assert.equal(await readFile(file, 'utf8'), before);
+  assert.equal(await readFile(annotated, 'utf8'), annotatedBefore);
 }
 
 // Keep the review frame paused. Re-open the same saved local file for a
@@ -247,10 +298,11 @@ export async function clockLinks({
 }) {
   const file = join(root, 'Clock routes.stcw');
   const buttons = [
-    { id: 'a', name: 'Clock origin', hotkey: 'u' },
+    { id: 'a', name: 'Clock origin', notePrompt: 'activation', hotkey: 'u' },
     {
       id: 'b',
       name: 'Clock receiver',
+      notePrompt: 'deactivation',
       scriptIdentifier: 'Receiver',
       leadTimeSeconds: 1,
       lagTimeSeconds: 1,
@@ -274,7 +326,7 @@ export async function clockLinks({
     ...b,
   }));
   const bytes = JSON.stringify({
-    version: 7,
+    version: 9,
     layout: {
       id: 'links',
       name: 'Routes',
@@ -329,6 +381,10 @@ export async function clockLinks({
     };
     await expect(button('l')).toContainText('Idle');
     const opened = await fire('a', live ? 'u' : null, true, 3);
+    const notes = live
+      ? ['live open', 'live close', '']
+      : ['review open', 'review close', ''];
+    await enterNote(page, '開始', 'Clock origin', notes[0]);
     await expect(button('l')).toContainText('Live');
     const closed = await fire('a', live ? null : 'u', false, 4);
     await expect(button('b')).toHaveAttribute(
@@ -341,6 +397,7 @@ export async function clockLinks({
       await page.keyboard.press('g');
     }
     const stop = await fire('c', live ? 'k' : null, true, 6);
+    await enterNote(page, '終了', 'Clock receiver', notes[1]);
     await expect(button('l')).toContainText('Idle');
     const end = await fire('c', live ? null : 'k', false, 8);
     await until(
@@ -357,6 +414,7 @@ export async function clockLinks({
       [stop, end],
     ].entries()) {
       const row = fresh[i];
+      assert.equal(row.memo ?? '', notes[i]);
       assert.equal(row.actionName, buttons[i].name);
       const adjustment = i === 1 ? 1 : 0;
       assert.ok(
@@ -385,7 +443,7 @@ export async function clockLinks({
     await page.close();
     assert.equal(await readFile(file, 'utf8'), bytes);
     console.log(
-      'PASS STCW v7 links, state, label and complementary key/click',
+      'PASS STCW v9 automatic notes, links, state, label and complementary key/click',
       live ? 'Capture' : 'review',
     );
   }

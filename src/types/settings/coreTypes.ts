@@ -59,6 +59,8 @@ export interface CodeWindowButton {
   /** Seconds to include before an action button is activated. */
   leadTimeSeconds?: number;
   /** In single-click mode this is the duration after activation, not stop padding. */
+  /** Explicit STCW Code behaviour. Missing keeps manual Live Notes. */
+  notePrompt?: 'activation' | 'deactivation';
   recordingMode?: 'single-click';
   extendOnRepeat?: boolean;
   /** Seconds to include after manual stop or single-click activation. */

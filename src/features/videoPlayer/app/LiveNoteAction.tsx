@@ -1,3 +1,4 @@
+import { AutomaticCodeNote } from './AutomaticCodeNote';
 import {
   Alert,
   Button,
@@ -103,6 +104,9 @@ export function LiveNoteAction({
     return () => window.removeEventListener('keydown', invoke);
   }, [shortcut, draft, surface, open]);
 
+  if (!draft && payload.codeNoteRequest && documentId && payload.documentEditable)
+    return <AutomaticCodeNote key={payload.codeNoteRequest.id}
+      request={payload.codeNoteRequest} documentId={documentId} surface={surface}/>;
   if (!draft && !targets.length) return null;
   const expired =
     !targets.length || (target && (!current || current.text !== target.text));

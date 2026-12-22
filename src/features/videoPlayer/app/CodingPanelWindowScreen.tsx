@@ -68,7 +68,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   useFrontTimelineFindShortcut(
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
   );
-  const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  // The owner sends structured clones even when just one label changed.
+  // Mirroring each sync into draft state would commit the entire canvas twice.
+  const [localDraft, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  const editing = windowMode === 'edit' || windowMode === 'report';
+  const draftLayout = editing ? localDraft : payload?.customLayout ?? null;
   const readOnly = Boolean(payload?.customLayout?.nativeDraft?.isReadOnly);
   const keyboardSurface = useRef<HTMLDivElement>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
@@ -79,10 +83,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     if (!payload) return;
     const documentId = payload.codeWindowDocumentId ?? payload.codeWindowFilePath;
     const documentChanged = syncedDocumentRef.current !== documentId;
-    if (documentChanged || (windowMode !== 'edit' && windowMode !== 'report')) {
-      setDraftLayout(payload.customLayout);
-    }
     if (documentChanged) {
+      setDraftLayout(payload.customLayout);
       const requested = payload.codeWindowResumeMode ??
         (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
       const mode = readOnly && requested === 'edit' ? 'code' : requested;
@@ -212,10 +214,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       )
         return;
       if (nextMode === 'edit' || nextMode === 'report') {
-        setDraftLayout(
-          (current) =>
-            current ?? payload?.customLayout ?? createEmptyLayout(720, 480),
-        );
+        setDraftLayout(draftLayout ?? createEmptyLayout(720, 480));
       }
       if (payload?.codeWindowDocumentId) {
         sendCodingPanelWindowCommand({ type: 'document-mode', documentId: payload.codeWindowDocumentId, mode: nextMode });
@@ -224,7 +223,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       }
       setWindowMode(nextMode);
     },
-    [readOnly, payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
+    [readOnly, draftLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
   );
 
   const handleDraftLayoutChange = useCallback(
@@ -411,6 +410,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             documentEditable={payload.documentEditable}
             activeMode={windowMode}
             customLayout={payload.customLayout}
+            recordingProjection={playable}
             teamContext={teamContext}
             activeRecordings={payload.activeRecordings}
             activeCanvasButtonIds={payload.activeCanvasButtonIds}

@@ -15,6 +15,7 @@ export interface EnhancedCodePanelProps {
   documentRevision?: number;
   prepareCapturePair?:(packagePath:string)=>boolean;
   recordingTargets?: import('../../app/hooks/useRecordingTargets').RecordingTargets;
+  bindRecordingNote?: (id: string, row: string) => (text: string) => boolean;
   addTimelineData: (
     actionName: string,
     startTime: number,

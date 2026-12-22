@@ -135,6 +135,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     performRedo,
     timelineEditable,
     loadRevision,
+    bindRecordingNote,
     getDocumentId,
     canEditTimeline,
     selectionRequestId,
@@ -639,6 +640,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         documentEditable={timelineEditable}
         documentRevision={loadRevision}
         codingDuration={liveCapture.timelineState ? undefined : maxSec}
+        bindRecordingNote={bindRecordingNote}
         addTimelineData={addTimelineData}
         teamNames={teamNames}
         firstTeamName={firstTeamName}

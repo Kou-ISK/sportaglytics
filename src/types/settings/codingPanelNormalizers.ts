@@ -223,6 +223,8 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   if (type === 'action') {
+    if (value.notePrompt === 'activation' || value.notePrompt === 'deactivation')
+      normalized.notePrompt = value.notePrompt;
     if (value.recordingMode === 'single-click') {
       normalized.recordingMode = 'single-click';
       if (value.extendOnRepeat === true) normalized.extendOnRepeat = true;

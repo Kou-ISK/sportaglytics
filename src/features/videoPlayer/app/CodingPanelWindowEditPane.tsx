@@ -194,7 +194,7 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
-      if (bindingEdited) {
+      if (bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
         const buttons = layout.buttons.map((button) =>
           button.id === selectedButton.id ? updatedButton : button,
         );
@@ -377,7 +377,7 @@ export const CodingPanelWindowEditPane = ({
             </Typography>
             {editedButtonIds.length > 1 && (
               <Typography variant="caption" color="text.secondary">
-                {editedButtonIds.length} 個の選択ボタンへ適用（キー・スクリプト・リンクは個別）
+                {editedButtonIds.length} 個の選択ボタンへ適用（キー・スクリプト・リンク・自動メモは個別）
               </Typography>
             )}
           </Stack>

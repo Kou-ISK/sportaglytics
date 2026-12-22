@@ -44,7 +44,9 @@ export const useButtonPropertiesEditorController = ({
         });
         return;
       }
-      onUpdate({ ...button, [field]: value });
+      onUpdate({ ...button, [field]: value,
+        ...(field === 'type' && value !== 'action' ? {notePrompt:undefined} : {}),
+      });
     },
     [button, onUpdate],
   );
