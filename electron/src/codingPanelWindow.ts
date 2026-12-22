@@ -31,7 +31,12 @@ interface LabelSlot {
   reader?: { window: BrowserWindow; token: string; batch?: string; transport: ReturnType<typeof readerTransport> };
   dismissed?: string;
 }
-type WriterSlot = LabelSlot & {window: BrowserWindow; view:string; transport: ReturnType<typeof readerTransport>};
+type WriterSlot = LabelSlot & {
+  target?: string;
+  window: BrowserWindow;
+  view: string;
+  transport: ReturnType<typeof readerTransport>;
+};
 interface CodingSessionState extends LabelSlot {
   codingPanelWindow: BrowserWindow | null;
   writers: Map<string, WriterSlot>;
@@ -150,6 +155,7 @@ function deliverWriter(session: PackageSession, state: CodingSessionState, paylo
     });
   }
   if (!slot.window.isDestroyed()){
+    slot.target = payload.recordingTarget?.name;
     syncReader(session,payload,slot);
     slot.window.webContents.send(CODING_PANEL_WINDOW_CHANNELS.sync, payload);
   }
@@ -237,6 +243,18 @@ export const isCodingPanelWindowOpen = (mainWindow?: BrowserWindow | null): bool
 
 export const getSessionCodingPanelWindow = (session: PackageSession): BrowserWindow | null =>
   states.get(session.id)?.codingPanelWindow ?? null;
+
+// Only primary and recording views may subscribe to their package's Report.
+// A linked-label reader is deliberately absent even though it shares a route.
+export function getReportSender(session:PackageSession,event: Electron.IpcMainEvent) {
+  const state=states.get(session.id);
+  if(!state)return;
+  if(state.codingPanelWindow && isEventFromWindow(event,state.codingPanelWindow))
+    return {window:state.codingPanelWindow,target:undefined};
+  for(const writer of state.writers.values()){
+    if(isEventFromWindow(event,writer.window))return {window:writer.window,target:writer.target};
+  }
+}
 
 export const sendCodingPanelSync = (
   payload: CodingPanelWindowSyncPayload,

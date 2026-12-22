@@ -145,3 +145,31 @@ it('explicitly reopens a saved report in Report unless a code is still being rec
   await choose();
   expect(result.current.canvasGeneration).toBe(generation + 1);
 });
+
+it('protects sibling writers on both saves when copying a template and keeps the original on failure', async () => {
+  let create: (template: 'scrum') => void = () => {};
+  const saveFile = vi
+    .fn()
+    .mockResolvedValueOnce('/fixture/New.stcw')
+    .mockResolvedValueOnce(null);
+  vi.stubGlobal('electronAPI', {
+    codeWindow: { saveFile },
+    onCreateCodeWindowFile: (handler: typeof create) => {
+      create = handler;
+      return () => {};
+    },
+  });
+  const warn = vi.fn();
+  const { result } = renderHook(() =>
+    useRuntimeCodeWindowDocument({ current: {} }, warn),
+  );
+  result.current.additionalFiles.current.add('/fixture/Busy.stcw');
+  await act(async () => create('scrum'));
+  expect(saveFile.mock.calls.map((call) => call.slice(1))).toEqual([
+    [undefined, ['/fixture/Busy.stcw']],
+    ['/fixture/New.stcw', ['/fixture/Busy.stcw']],
+  ]);
+  expect(result.current.sessionLayout).toBeNull();
+  expect(result.current.activeFile.current).toBeNull();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('現在の文書'));
+});

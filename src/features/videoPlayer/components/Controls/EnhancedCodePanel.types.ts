@@ -48,6 +48,7 @@ export interface EnhancedCodePanelProps {
 
 export interface EnhancedCodePanelHandle {
   isRecording?: boolean;
+  hasUnsavedWriters?: boolean;
   triggerAction: (
     teamName: string,
     actionName: string,

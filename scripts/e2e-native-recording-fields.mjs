@@ -274,12 +274,30 @@ async function useStateReference(controls, desktop, until, expected, pointer) {
   else await page.keyboard.press('Shift+Z');
 }
 
+// The capture fixture has 1.5 s of real time. Don't spend two animation
+// frames per click waiting for the static buttons to settle. Hit-test each
+// target immediately before a real pointer event, including after scrolling.
+async function clickTimedLabel(page, locator) {
+  const point = await locator.evaluate(node => {
+    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    const rect = node.getBoundingClientRect();
+    const x = Math.floor(rect.left + rect.width / 2);
+    const y = Math.floor(rect.top + rect.height / 2);
+    if (node.closest(':disabled, [aria-disabled="true"]') ||
+        !node.contains(document.elementFromPoint(x, y))) return null;
+    return {x, y};
+  });
+  assert.ok(point, 'timed label must be enabled and unobscured');
+  await page.mouse.click(point.x, point.y);
+}
+
 export async function applyStateLabels(controls, desktop, until, pointer = false, afterJump) {
   const { button, page } = controls;
+  const click = locator => pointer ? clickTimedLabel(page, locator) : locator.click();
   await checkStateOpacity(controls, until, true);
-  await button('n').click();
-  await button('d').click();
-  if (pointer) await button('b').click();
+  await click(button('n'));
+  await click(button('d'));
+  if (pointer) await click(button('b'));
   await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('n');
   if (!pointer) await page.keyboard.press('b');
@@ -289,13 +307,13 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await page.keyboard.press('h');
   const pairedPointer = controls.pairedPointer();
   assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
-  await pairedPointer.click();
+  await click(pairedPointer);
   // Reverse which of the two controls is clicked on the capture clock.
   // Both groups must survive and remain in the same order.
   await useStateReference(controls, desktop, until, 'Jump', !pointer);
   if (afterJump) await afterJump();
   await focusShortcutWindow(desktop, page, until);
-  if (pointer) await button('u').click();
+  if (pointer) await click(button('u'));
   else await page.keyboard.press('u');
   if (pointer) await page.keyboard.press('y');
   else await button('y').click();

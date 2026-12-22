@@ -12,7 +12,11 @@ const mocks = vi.hoisted(() => ({
   draft: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  dialog: { showSaveDialog: mocks.choose, showOpenDialog: mocks.open },
+  dialog: {
+    showMessageBox: vi.fn(),
+    showSaveDialog: mocks.choose,
+    showOpenDialog: mocks.open,
+  },
   ipcMain: { handle: mocks.register },
 }));
 vi.mock('./windowSenderGuards', () => ({
@@ -26,6 +30,7 @@ type Save = (
   event: unknown,
   payload: unknown,
   target?: unknown,
+  protectedPaths?: string[],
 ) => Promise<string | null>;
 let save: Save;
 let load: (event: unknown, path?: unknown, activeWorkingPath?: string) => Promise<unknown>;
@@ -146,4 +151,19 @@ it('routes only a native selection from the dialog into the importer, not render
     'CWcode2SC',
   ]);
   expect(mocks.draft.mock.calls[0].slice(1)).toEqual([file, result.filePath]);
+});
+
+it('rejects Save As onto another open document or its filesystem alias before writing', async () => {
+  const used = path.join(dir, 'Busy.stcw');
+  const alias = path.join(dir, 'Alias.stcw');
+  await fs.writeFile(used, original);
+  await fs.link(used, alias);
+  for (const filePath of [used, alias]) {
+    mocks.choose.mockResolvedValueOnce({ canceled: false, filePath });
+    expect(await save({}, payload, undefined, [used])).toBeNull();
+    expect(await fs.readFile(filePath)).toEqual(original);
+  }
+  expect(
+    await save({}, payload, path.join(dir, 'New.stcw'), [used]),
+  ).toBeTruthy();
 });

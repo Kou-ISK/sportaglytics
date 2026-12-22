@@ -21,6 +21,8 @@ export const CODING_PANEL_WINDOW_CREATION_ACTIONS_ID =
 
 interface CodingPanelWindowToolbarProps {
   mode: CodingPanelWindowMode;
+  recordingView?: boolean;
+  modeLocked?: boolean;
   title: string;
   canSave: boolean;
   recordingActions?: React.ReactNode;
@@ -41,6 +43,8 @@ const compactIconButtonSx = {
 
 export const CodingPanelWindowToolbar = ({
   mode,
+  recordingView,
+  modeLocked,
   title,
   canSave,
   recordingActions,
@@ -86,18 +90,24 @@ export const CodingPanelWindowToolbar = ({
             <PlayArrowIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
-        <Tooltip title="ラベルモード">
-          <ToggleButton value="label" aria-label="ラベル">
-            <LabelIcon fontSize="small" />
-          </ToggleButton>
-        </Tooltip>
+        {!recordingView && (
+          <Tooltip title="ラベルモード">
+            <ToggleButton value="label" aria-label="ラベル">
+              <LabelIcon fontSize="small" />
+            </ToggleButton>
+          </Tooltip>
+        )}
         <Tooltip title="編集モード">
-          <ToggleButton value="edit" aria-label="編集">
+          <ToggleButton disabled={modeLocked} value="edit" aria-label="編集">
             <EditIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
         <Tooltip title="Report モード" disableInteractive>
-          <ToggleButton value="report" aria-label="Report">
+          <ToggleButton
+            disabled={modeLocked}
+            value="report"
+            aria-label="Report"
+          >
             <AssessmentIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>

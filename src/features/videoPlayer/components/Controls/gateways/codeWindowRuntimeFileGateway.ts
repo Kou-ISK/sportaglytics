@@ -246,6 +246,7 @@ export const createCodeWindowFilePayload = (
 export const saveRuntimeCodeWindowFile = async (
   layout: CodeWindowLayout,
   filePath?: string,
+  protectedPaths?: string[],
 ): Promise<string | null> => {
   const api = getCodeWindowApi();
   if (!api?.saveFile) {
@@ -255,7 +256,9 @@ export const saveRuntimeCodeWindowFile = async (
   try {
     const payload = createCodeWindowFilePayload(layout);
     if (!isCodeWindowFilePayload(payload)) return null;
-    return await api.saveFile(payload, filePath);
+    return protectedPaths?.length
+      ? await api.saveFile(payload, filePath, protectedPaths)
+      : await api.saveFile(payload, filePath);
   } catch (error: unknown) {
     console.debug('[codeWindowRuntimeFileGateway] save failed', error);
     return null;

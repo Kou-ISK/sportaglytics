@@ -5,6 +5,30 @@ import { openArchivedFields } from './e2e-native-recording-fields.mjs';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
+async function pairedSeek(desktop, timeline, until) {
+  const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+  const seek = async (time, track = timeline, screen = video) => {
+    await track.evaluate(
+      (t) =>
+        window.electronAPI.timelineWindow.sendCommand({
+          type: 'seek',
+          time: t,
+        }),
+      time,
+    );
+    await until(
+      () =>
+        screen.evaluate(
+          (v, t) =>
+            v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
+          time,
+        ),
+      'paired seek ' + time,
+    );
+  };
+  return { video, seek };
+}
+
 // Different saved documents can reuse every button ID, row and key. The
 // actual application owns focus, time sampling, history and disk persistence.
 export async function pairedRecording({
@@ -20,10 +44,28 @@ export async function pairedRecording({
   );
   const originals = ['North', 'South', 'West'].map((name) =>
     JSON.stringify({
-      version: 3,
+      version: name === 'West' ? 6 : 3,
       layout: {
         id: 'shared',
         name,
+        report:
+          name === 'West'
+            ? {
+                cards: [
+                  {
+                    id: 'share',
+                    title: 'Direction share',
+                    width: 1,
+                    definition: {
+                      row: 'Shared play',
+                      population: 'row',
+                      eligible: [],
+                      success: [{ group: 'Direction', name: 'West' }],
+                    },
+                  },
+                ],
+              }
+            : undefined,
         canvasWidth: 400,
         canvasHeight: 240,
         buttons: [
@@ -33,9 +75,24 @@ export async function pairedRecording({
             id: 'stamp',
             name: 'Direction',
             type: 'label',
-            labelValue: name,
+            labelValue: name === 'West' ? 'Unresolved' : name,
+            scriptSource:
+              name === 'West'
+                ? 'IF (BUTTON #"Side" STATE = 1, RENAME "West", RENAME "Idle")'
+                : undefined,
             hotkey: 'g',
           },
+          ...(name === 'West'
+            ? [
+                {
+                  id: 'side',
+                  name: 'Phase',
+                  type: 'toggle',
+                  hotkey: 't',
+                  scriptIdentifier: 'Side',
+                },
+              ]
+            : []),
         ].map((b, i) => ({
           ...b,
           x: 20,
@@ -57,26 +114,7 @@ export async function pairedRecording({
   for (const [i, path] of paths.entries()) await writeFile(path, originals[i]);
   const first = await openFile(paths[0]);
   await first.getByRole('button', { name: 'コード', exact: true }).click();
-  const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
-  const seek = async (time, track = timeline, screen = video) => {
-    await track.evaluate(
-      (t) =>
-        window.electronAPI.timelineWindow.sendCommand({
-          type: 'seek',
-          time: t,
-        }),
-      time,
-    );
-    await until(
-      () =>
-        screen.evaluate(
-          (v, t) =>
-            v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
-          time,
-        ),
-      'paired seek ' + time,
-    );
-  };
+  const { video, seek } = await pairedSeek(desktop, timeline, until);
   const button = (page, id) =>
     page.locator('[data-code-window-button="' + id + '"]');
   const focus = (page) => focusShortcutWindow(desktop, page, until);
@@ -98,6 +136,12 @@ export async function pairedRecording({
     await expect(
       page.getByText('追加の記録窓「' + title + '」', { exact: true }),
     ).toBeVisible();
+    if (title === 'West' && name === '記録窓を追加') {
+      await expect(
+        page.getByRole('region', { name: 'Direction share' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'コード', exact: true }).click();
+    }
     await expect(button(page, 'same')).toBeVisible();
     return page;
   };
@@ -133,11 +177,63 @@ export async function pairedRecording({
     });
   }, paths[2]);
   let west = await show('記録窓を追加', 'West');
+  const mode = (page, name) => page.getByRole('button', { name, exact: true });
+  const copy = join(root, 'West-copy.stcw');
+  const saved = async () =>
+    JSON.parse(await readFile(copy, 'utf8').catch(() => '{}')).layout;
+  await mode(west, '編集').click();
+  await button(west, 'next').dblclick();
+  const title = west
+    .getByRole('dialog')
+    .getByRole('textbox', { name: 'ボタン名（自由入力）', exact: true });
+  await title.fill('Review k');
+  await title.press('Space');
+  await title.press('g');
+  await expect(title).toHaveValue('Review k g');
+  await title.press('Escape');
+  await mode(west, 'Report').click();
+  await mode(west, '割当を編集').click();
+  await west.getByRole('textbox', { name: '集計名' }).fill('Reviewed share');
+  await desktop.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, copy);
+  await mode(west, '別名保存').click();
+  await expect
+    .poll(async () => (await saved())?.report?.cards[0].title)
+    .toBe('Reviewed share');
+  await west.getByRole('textbox', { name: '集計名' }).fill('Saved share');
+  await mode(west, '保存').click();
+  await expect
+    .poll(async () => (await saved())?.report?.cards[0].title)
+    .toBe('Saved share');
+  const stored = await saved();
+  assert.deepEqual(
+    stored.buttonLinks,
+    JSON.parse(originals[2]).layout.buttonLinks,
+  );
+  assert.deepEqual(
+    stored.buttons.map((b) => b.hotkey),
+    ['k', 'u', 'g', 't'],
+  );
+  assert.equal(stored.buttons[1].name, 'Review k g');
+  const source = JSON.parse(originals[2]).layout;
+  assert.equal(stored.buttons[2].scriptSource, source.buttons[2].scriptSource);
+  for (const key of ['x', 'y', 'width', 'height'])
+    assert.equal(stored.buttons[2][key], source.buttons[2][key]);
+  await mode(west, 'コード').click();
+  await expect(button(west, 'next')).toContainText('Review k g');
+  await active(first, 'same');
+  await active(second, 'same');
   await seek(2.5);
   await focus(west);
   await west.keyboard.press('k');
   await active(west, 'same');
+  await expect(button(west, 'stamp')).toContainText('Idle');
+  await button(west, 'side').click();
+  await expect(button(west, 'stamp')).toContainText('West');
   await west.keyboard.press('g');
+  await expect(mode(west, '編集')).toBeDisabled();
+  await expect(mode(west, 'Report')).toBeDisabled();
   await active(first, 'same');
   await active(second, 'same');
   await west.close();
@@ -152,6 +248,24 @@ export async function pairedRecording({
   await expect
     .poll(async () => (await read()).length)
     .toBe(previous.length + 1);
+  await mode(west, 'Report').click();
+  await expect(west.getByRole('button', { name: /1 \/ 1場面/ })).toBeVisible();
+  await focus(west);
+  await west.keyboard.press('k');
+  await west.keyboard.press('g');
+  await west.keyboard.press('Space');
+  await until(
+    () => video.evaluate((v) => !v.paused),
+    'Report Space resumes owner',
+  );
+  await west.keyboard.press('Space');
+  await until(
+    () => video.evaluate((v) => v.paused),
+    'Report Space pauses owner',
+  );
+  await mode(west, 'コード').click();
+  await inactive(west, 'same');
+  assert.deepEqual(await saved(), stored);
   await west.close();
   await expect(
     first.getByRole('button', { name: /記録窓に戻る.*West/ }),
@@ -159,6 +273,9 @@ export async function pairedRecording({
   // A completely separate timeline on a different package can use the
   // same saved document, even with both writers here still active.
   const copied = await read();
+  console.log(
+    'PASS third writer Edit, Report, Save As, Save, focus, source and owner isolation',
+  );
   const other = join(root, 'Separate.stpkg');
   await cp(join(root, 'Synthetic.stpkg'), other, { recursive: true });
   const otherRows = async () =>
@@ -342,4 +459,86 @@ export async function pairedRecording({
     'PASS paired recording: independent intervals, same keys, close and return, exclusive, cancel, Undo/Redo',
   );
   return completed;
+}
+
+export async function verifyWriterCopy({
+  desktop,
+  root,
+  openFile,
+  until,
+  timeline,
+  disk,
+}) {
+  const first = await openFile(join(root, 'North.stcw'));
+  const click = (page, name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  await click(first, 'コード');
+  const copy = join(root, 'West-copy.stcw');
+  const bytes = await readFile(copy, 'utf8');
+  await desktop.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, copy);
+  const opening = desktop.waitForEvent('window', { timeout: 15000 });
+  await click(first, '記録窓を追加');
+  const second = await opening;
+  const region = second.getByRole('region', { name: 'Saved share' });
+  await expect(
+    region.getByRole('button', { name: /1 \/ 3場面/ }),
+  ).toBeVisible();
+  await focusShortcutWindow(desktop, first, until);
+  await click(first, 'Report');
+  await expect(first.getByText(/対象タイムライン ·/)).toBeVisible();
+  await expect(
+    region.getByRole('button', { name: /1 \/ 3場面/ }),
+  ).toBeVisible();
+  await click(first, 'コード');
+  await click(second, 'コード');
+  const label = second.locator('[data-code-window-button="stamp"]');
+  await expect(label).toContainText('Idle');
+  await focusShortcutWindow(desktop, second, until);
+  await second.keyboard.press('t');
+  await expect(label).toContainText('West');
+  await expect(
+    second.locator('[data-code-window-button="next"]'),
+  ).toContainText('Review k g');
+  await expect(first.locator('[data-code-window-button="next"]')).toContainText(
+    'Other play',
+  );
+  const { seek } = await pairedSeek(desktop, timeline, until);
+  const read = async () => (await disk()).instances;
+  const original = await read();
+  await seek(5);
+  await focusShortcutWindow(desktop, second, until);
+  await second.keyboard.press('k');
+  await expect(
+    second.locator('[data-code-window-button="same"]'),
+  ).toHaveAttribute('data-code-window-recording', 'true');
+  await second.keyboard.press('g');
+  await seek(7);
+  await focusShortcutWindow(desktop, second, until);
+  await second.keyboard.press('k');
+  await expect
+    .poll(async () => (await read()).length)
+    .toBe(original.length + 1);
+  const recorded = await read();
+  assert.deepEqual(recorded.slice(0, -1), original);
+  const row = recorded.at(-1);
+  assert.equal(row.actionName, 'Shared play');
+  assert.ok(
+    Math.abs(row.startTime - 5) < 0.05 && Math.abs(row.endTime - 7) < 0.05,
+  );
+  assert.deepEqual(row.labels, [{ group: 'Direction', name: 'West' }]);
+  await timeline.evaluate(() =>
+    window.electronAPI.timelineWindow.sendCommand({ type: 'undo' }),
+  );
+  await expect.poll(read).toEqual(original);
+  await second.close();
+  await first.close();
+  assert.equal(await readFile(copy, 'utf8'), bytes);
+  console.log(
+    'PASS cold writer copy and concurrent Reports: saved title, 1/3, key, formula label 5..7, Undo, independent layouts',
+  );
 }

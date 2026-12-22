@@ -350,6 +350,7 @@ export interface IElectronAPI {
     saveFile: (
       codeWindow: unknown,
       filePath?: string,
+      protectedPaths?:string[],
     ) => Promise<string | null>;
     loadFile: (
       filePath?: string, activeWorkingPath?: string,

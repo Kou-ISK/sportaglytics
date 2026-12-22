@@ -409,3 +409,87 @@ it('resolves a Report return at the current playback owner and rejects stale, fo
  expect(params.onUpdateItem).not.toHaveBeenCalled();
  f.unmount();
 });
+
+it('keeps simultaneous Report targets, evidence and unsubscribe isolated despite identical scene IDs', () => {
+  const f = make();
+  const item = {
+    id: 'one',
+    actionName: 'A',
+    startTime: 1,
+    endTime: 4,
+    memo: '',
+  };
+  const other = { ...item, startTime: 2 };
+  const params = {
+    ...f.params,
+    frontTimelineName: 'First',
+    timeline: [item],
+    onReviewInstances: vi.fn(),
+    reportCollection: {
+      version: 3 as const,
+      active: 'First',
+      timelines: [
+        {
+          name: 'First',
+          document: { version: 2 as const, instances: [item], rows: [] },
+        },
+        {
+          name: 'Other',
+          document: { version: 2 as const, instances: [other], rows: [] },
+        },
+      ],
+    },
+  };
+  f.rerender(params);
+  const documentId = params.getDocumentId();
+  const receive = (command: TimelineWindowCommand) =>
+    act(() => bus.receive(command));
+  const play = (reportView: number, source: string) =>
+    receive({
+      type: 'report-evidence',
+      action: 'play',
+      ids: ['one'],
+      documentId,
+      source,
+      reportView,
+    });
+  receive({ type: 'report-subscribe', active: true, reportView: 3 });
+  receive({
+    type: 'report-subscribe',
+    active: true,
+    reportView: 5,
+    target: 'Other',
+  });
+  const sources = () =>
+    vi
+      .mocked(syncTimelineWindow)
+      .mock.calls.slice(-2)
+      .map(([p]) => [p.reportView, p.frontTimelineName]);
+  expect(sources()).toEqual([
+    [3, 'First'],
+    [5, 'Other'],
+  ]);
+  play(3, 'Other');
+  play(5, 'First');
+  expect(params.onReviewInstances).not.toHaveBeenCalled();
+  play(5, 'Other');
+  play(3, 'First');
+  expect(
+    params.onReviewInstances.mock.calls.map(([items]) => items[0].startTime),
+  ).toEqual([2, 1]);
+  receive({
+    type: 'report-switch-source',
+    reportView: 3,
+    documentId,
+    name: 'Other',
+  });
+  expect(sources()).toEqual([
+    [3, 'Other'],
+    [5, 'Other'],
+  ]);
+  receive({ type: 'report-subscribe', active: false, reportView: 5 });
+  play(5, 'Other');
+  play(3, 'Other');
+  expect(params.onReviewInstances).toHaveBeenCalledTimes(3);
+  f.unmount();
+});

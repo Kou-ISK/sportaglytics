@@ -131,10 +131,13 @@ export const useEnhancedCodePanelController = ({
   const setWarning = useCallback((message: string | null): void => {
     setStatusMessage(message);
   }, []);
-  const runtime = useRuntimeCodeWindowDocument(activeRecordingsRef, setWarning, !peer);
+  const runtime = useRuntimeCodeWindowDocument(
+    activeRecordingsRef,
+    setWarning,
+    peer,
+  );
   const {setSessionLayout, canvasGeneration, saveLayout} = runtime;
-  const sessionLayout = peer?.file.layout ?? runtime.sessionLayout;
-  const sessionFilePath = peer?.file.filePath ?? runtime.sessionFilePath;
+  const { sessionLayout, sessionFilePath } = runtime;
   const rawLayout = sessionLayout ?? settingsLayout;
 
   // Opening another file creates a new runtime identity, even for copied
@@ -157,8 +160,18 @@ export const useEnhancedCodePanelController = ({
     peer ? undefined : settings.codingPanel,
   );
   const [documentMode, setDocumentMode] = useState<{labelSession?: string; scope:string; mode:'code'|'label'|'edit'|'report'}>();
-  const keyboardMode = peer ? 'code' : documentMode && documentMode.scope === canvasScope ? documentMode.mode :
-    rawLayout?.report ? 'report' : rawLayout?.nativeDraft ? 'edit' : activeMode;
+  const keyboardMode =
+    documentMode && documentMode.scope === canvasScope
+      ? documentMode.mode
+      : peer
+        ? peer.file.layout.report
+          ? 'report'
+          : 'code'
+        : rawLayout?.report
+          ? 'report'
+          : rawLayout?.nativeDraft
+            ? 'edit'
+            : activeMode;
   const { enabled, matches, interrupted, sessionId, current, getCurrentTime, select, identity, last } =
     useCaptureCodingClock(
       captureSource,
@@ -497,7 +510,7 @@ export const useEnhancedCodePanelController = ({
       hotkeys: windowHotkeys,
       codeWindowFilePath: sessionFilePath ?? undefined,
       codeWindowDocumentId: canvasScope,
-      codeWindowResumeMode: peer ? 'code' : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
+      codeWindowResumeMode: peer ? keyboardMode : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
       documentRevision, peer, destinations, bound, writers, linkedLabels, keyboardMode, labelNavigation, labelSession,
@@ -541,6 +554,34 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (peer) {
+        // Auxiliary views have no menu, path selection authority or Label
+        // editing cursor. A stale input must not record behind Edit/Report.
+        if (command.type === 'document-mode') {
+          if (
+            command.mode === 'label' ||
+            (command.mode !== 'code' &&
+              Object.keys(activeRecordingsRef.current).length)
+          )
+            return;
+        } else if (
+          command.type === 'layout-updated' ||
+          command.type === 'save-layout'
+        ) {
+          if (
+            !documentEditable ||
+            (keyboardMode !== 'edit' && keyboardMode !== 'report') ||
+            command.documentId !== canvasScope ||
+            command.layout.id !== rawLayout?.id ||
+            Object.keys(activeRecordingsRef.current).length
+          )
+            return;
+          if (command.type === 'layout-updated') {
+            peer.binding.dirty = true;
+            peer.binding.revision++;
+          }
+        } else if (keyboardMode !== 'code') return;
+      }
       if(command.type==='prepare-capture-pair'){
         if(!peer && !writers && documentEditable && keyboardMode==='code' && !recordingTargets &&
           command.documentId===canvasScope && captureSource?.phase==='recording' && command.sessionId===captureSource.id &&
@@ -645,6 +686,12 @@ export const useEnhancedCodePanelController = ({
         return;
       }
 
+      if (
+        (command.type === 'layout-updated' || command.type === 'save-layout') &&
+        command.documentId !== undefined &&
+        command.documentId !== canvasScope
+      )
+        return;
       if (command.type === 'layout-updated') {
         setSessionLayout(command.layout);
         return;

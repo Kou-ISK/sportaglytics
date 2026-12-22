@@ -556,6 +556,14 @@ export const VideoPlayerScreen = (): React.ReactElement => {
               });
               return;
             }
+            if (codingPanelRuntimeRef.current?.hasUnsavedWriters) {
+              notify({
+                message:
+                  '追加の記録窓に戻り、編集を保存してからタイムラインを切り替えてください。',
+                severity: 'warning',
+              });
+              return;
+            }
             switchTimeline(event.target.value);
           }}
         >

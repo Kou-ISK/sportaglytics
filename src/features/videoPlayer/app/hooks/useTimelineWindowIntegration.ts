@@ -118,9 +118,11 @@ export const useTimelineWindowIntegration = (
   useLayoutEffect(() => {
     paramsRef.current = params;
   }, [params]);
-  const reportSubscribed = useRef(false);
-  const reportTarget = useRef<{ documentId: string; name: string } | undefined>(
-    undefined,
+  const reportTargets = useRef(
+    new Map<
+      number | undefined,
+      { documentId: string; name: string } | undefined
+    >(),
   );
   const active = useRef(false);
   const syncVersion = useRef(0);
@@ -201,9 +203,9 @@ export const useTimelineWindowIntegration = (
   const lastClockSyncAtRef = useRef(0);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resolveReportSource = useCallback(() => {
+  const resolveReportSource = useCallback((reportView?: number) => {
     const owner = paramsRef.current;
-    const selection = reportTarget.current;
+    const selection = reportTargets.current.get(reportView);
     const collection = owner.reportCollection;
     const name =
       selection?.documentId === owner.getDocumentId() &&
@@ -229,27 +231,32 @@ export const useTimelineWindowIntegration = (
             names: collection.timelines.map((t) => t.name),
             switchable:
               !owner.reportPlaybackBusy &&
-              owner.timelineEditable && !owner.angleSync && !owner.liveCapture,
+              owner.timelineEditable &&
+              !owner.angleSync &&
+              !owner.liveCapture,
           }
         : undefined,
     };
   }, []);
 
   const syncReport = useCallback(() => {
-    if (!reportSubscribed.current || !active.current) return;
+    if (!reportTargets.current.size || !active.current) return;
     const payload = payloadRef.current;
     if (payload.documentId !== paramsRef.current.getDocumentId()) return;
-    const source = resolveReportSource();
-    syncTimelineWindow({
-      ...payload,
-      syncVersion: syncVersion.current,
-      reportOnly: true,
-      reportCanLocate: canLocate(paramsRef.current, source.name),
-      frontTimelineName: source.name,
-      timeline: source.timeline,
-      rows: source.rows,
-      reportSources: source.reportSources,
-    });
+    for(const reportView of reportTargets.current.keys()){
+      const source = resolveReportSource(reportView);
+      syncTimelineWindow({
+        reportView,
+        ...payload,
+        syncVersion: syncVersion.current,
+        reportOnly: true,
+        reportCanLocate: canLocate(paramsRef.current, source.name),
+        frontTimelineName: source.name,
+        timeline: source.timeline,
+        rows: source.rows,
+        reportSources: source.reportSources,
+      });
+    }
   }, [resolveReportSource]);
 
   const syncLatest = useCallback((): void => {
@@ -390,12 +397,19 @@ export const useTimelineWindowIntegration = (
           current.persistenceFeedback?.onRetry();
           break;
         case 'report-subscribe':
-          reportSubscribed.current = command.active;
-          reportTarget.current = undefined;
-          if (command.active) syncLatest();
+          if (command.active) {
+            reportTargets.current.set(
+              command.reportView,
+              command.target
+                ? { documentId: current.getDocumentId(), name: command.target }
+                : undefined,
+            );
+            syncLatest();
+          } else reportTargets.current.delete(command.reportView);
           break;
         case 'report-switch-source':
           if (
+            reportTargets.current.has(command.reportView) &&
             current.canEditTimeline() &&
             !current.angleSync &&
             !current.reportPlaybackBusy &&
@@ -405,10 +419,10 @@ export const useTimelineWindowIntegration = (
               (t) => t.name === command.name,
             )
           ) {
-            reportTarget.current = {
+            reportTargets.current.set(command.reportView, {
               documentId: command.documentId,
               name: command.name,
-            };
+            });
             syncReport();
           }
           break;
@@ -416,10 +430,10 @@ export const useTimelineWindowIntegration = (
           if (
             !current.canEditTimeline() ||
             command.documentId !== current.getDocumentId() ||
-            !reportSubscribed.current
+            !reportTargets.current.has(command.reportView)
           )
             break;
-          const source = resolveReportSource();
+          const source = resolveReportSource(command.reportView);
           if (source.name !== command.source) break;
           if (command.action === 'locate') {
             locateReportScene(current,command,syncVersion.current);

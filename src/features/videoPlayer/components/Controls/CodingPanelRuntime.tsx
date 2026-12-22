@@ -79,6 +79,9 @@ export const CodingPanelRuntime = forwardRef<
     ref,
     () => ({
       triggerAction,
+      get hasUnsavedWriters() {
+        return additional.sessions.some((session) => session.binding.dirty);
+      },
       get isRecording() {
         return (
           recording() ||

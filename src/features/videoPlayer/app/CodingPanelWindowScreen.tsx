@@ -203,7 +203,12 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       // pointer still needs to return Space to the canvas. Keep keyboard
       // activation on the button for users navigating with Tab.
       if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
-      if (!nextMode || (payload?.captureClock?.enabled && payload.isRecording)) return;
+      if (
+        !nextMode ||
+        ((payload?.writerView || payload?.captureClock?.enabled) &&
+          payload.isRecording)
+      )
+        return;
       if (nextMode === 'edit' || nextMode === 'report') {
         setDraftLayout(
           (current) =>
@@ -217,7 +222,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       }
       setWindowMode(nextMode);
     },
-    [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording],
+    [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
   );
 
   const handleDraftLayoutChange = useCallback(
@@ -225,10 +230,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       setDraftLayout(layout);
       sendCodingPanelWindowCommand({
         type: 'layout-updated',
+        documentId: payload?.codeWindowDocumentId,
         layout,
       });
     },
-    [],
+    [payload?.codeWindowDocumentId],
   );
 
   const handleSave = useCallback(
@@ -236,15 +242,25 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       if (!draftLayout) return;
       // Restore the canvas before a native save dialog can remember the
       // button as its return target. Keep keyboard activation on the button.
-      if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
+      if (event.detail > 0)
+        keyboardSurface.current?.focus({ preventScroll: true });
       sendCodingPanelWindowCommand({
         type: 'save-layout',
+        documentId: payload?.codeWindowDocumentId,
         layout: draftLayout,
         saveAs,
-        filePath: saveAs ? undefined : payload?.codeWindowFilePath,
+        filePath:
+          saveAs || payload?.writerView
+            ? undefined
+            : payload?.codeWindowFilePath,
       });
     },
-    [draftLayout, payload?.codeWindowFilePath],
+    [
+      draftLayout,
+      payload?.codeWindowFilePath,
+      payload?.writerView,
+      payload?.codeWindowDocumentId,
+    ],
   );
 
   if (!payload) {
@@ -283,18 +299,16 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         boxSizing: 'border-box',
       }}
     >
-      {payload.writerView ? (
-        <Box sx={{ display:'flex', gap:1, alignItems:'center', px:1, flexWrap:'wrap' }}>
-          <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
-          <WriterActions payload={payload} surface={keyboardSurface} />
-          <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
-          {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
-          <Box role="status" sx={{fontSize:12}}>この窓のキーとラベルはこの窓の記録に適用します。記録中に閉じても区間は継続します。</Box>
-        </Box>
-      ) : <CodingPanelWindowToolbar
+      {payload.writerView && <Box sx={{px:1,fontSize:12}}>
+        <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
+        {payload.isRecording && ' 記録中です。確定または取消後に編集・Reportを使えます。'}
+      </Box>}
+      <CodingPanelWindowToolbar
+        recordingView={Boolean(payload.writerView)}
+        modeLocked={Boolean(payload.writerView && (payload.isRecording || !payload.documentEditable))}
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
-        canSave={Boolean(draftLayout)}
+        canSave={Boolean(draftLayout && (!payload.writerView || payload.documentEditable))}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
@@ -305,12 +319,13 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           </>
         )}
         onModeChange={handleModeChange}
-        onOpenReport={() =>
+        onOpenReport={payload.writerView ? undefined : () =>
           sendCodingPanelWindowCommand({ type: 'open-label-report' })
         }
         onSave={(event) => handleSave(event, false)}
         onSaveAs={(event) => handleSave(event, true)}
-      />}
+      />
+      {(windowMode==='edit'||windowMode==='report') && payload.statusMessage && <Alert severity="warning">{payload.statusMessage}</Alert>}
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>

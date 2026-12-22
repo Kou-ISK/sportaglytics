@@ -24,16 +24,17 @@ import {
 export function useRuntimeCodeWindowDocument(
   recordings: { readonly current: object },
   warn: (message: string | null) => void,
-  listen = true,
+  peer?: import('./useAdditionalWriter').WriterSession,
 ) {
+  const listen = !peer;
   const [sessionLayout, setSessionLayout] = useState<CodeWindowLayout | null>(
-    null,
+    peer?.file.layout ?? null,
   );
   const [sessionFilePath, setSessionFilePathState] = useState<string | null>(
-    null,
+    peer?.file.filePath ?? null,
   );
   const additionalFiles = useRef(new Set<string>());
-  const activeFile = useRef<string | null>(null);
+  const activeFile = useRef<string | null>(peer?.file.filePath ?? null);
   const setSessionFilePath = useCallback((path: string) => {
     activeFile.current = path;
     setSessionFilePathState(path);
@@ -66,7 +67,9 @@ export function useRuntimeCodeWindowDocument(
           : await loadRuntimeCodeWindowFile(path, active);
       if (!file || request !== latestRequest.current) return;
       if (additionalFiles.current.has(file.filePath)) {
-        warn('すでに追加の記録窓で開いています。コードモードの「記録窓に戻る」を使ってください。');
+        warn(
+          'すでに追加の記録窓で開いています。コードモードの「記録窓に戻る」を使ってください。',
+        );
         await openCodingPanelWindow();
         return;
       }
@@ -103,7 +106,10 @@ export function useRuntimeCodeWindowDocument(
   }, [open, listen]);
 
   useEffect(
-    () => listen ? subscribeRuntimeCodeWindowMenuOpen(() => void open()) : undefined,
+    () =>
+      listen
+        ? subscribeRuntimeCodeWindowMenuOpen(() => void open())
+        : undefined,
     [open, listen],
   );
 
@@ -120,13 +126,24 @@ export function useRuntimeCodeWindowDocument(
           throw new Error('同梱 Report テンプレートを読み込めません。');
         layout = { ...sample.layout, id: layout.id };
       }
-      const savedPath = await saveRuntimeCodeWindowFile(layout);
+      const savedPath = await saveRuntimeCodeWindowFile(layout, undefined, [
+        ...additionalFiles.current,
+      ]);
       if (!savedPath) return;
       const namedLayout = {
         ...layout,
         name: getCodeWindowNameFromFilePath(savedPath),
       };
-      await saveRuntimeCodeWindowFile(namedLayout, savedPath);
+      if (
+        !(await saveRuntimeCodeWindowFile(namedLayout, savedPath, [
+          ...additionalFiles.current,
+        ]))
+      ) {
+        warn(
+          '新しいコードウィンドウを保存できませんでした。現在の文書を維持します。',
+        );
+        return;
+      }
       if (request !== latestRequest.current || !canReplace()) return;
       setCanvasGeneration((previous) => previous + 1);
       setSessionLayout(namedLayout);
@@ -150,26 +167,41 @@ export function useRuntimeCodeWindowDocument(
       if (saveLayoutInFlightRef.current) return;
       saveLayoutInFlightRef.current = true;
       const owner = activeFile.current;
+      const binding = peer?.binding;
+      const revision = binding?.revision;
+      if (binding) binding.dirty = true;
+      const excluded = binding?.protectedFiles() ?? [
+        ...additionalFiles.current,
+      ];
       setSessionLayout(command.layout);
       try {
         const savedPath = await saveRuntimeCodeWindowFile(
           command.layout,
-          command.saveAs
-            ? undefined
-            : (command.filePath ?? sessionFilePath ?? undefined),
+          command.saveAs ? undefined : (owner ?? sessionFilePath ?? undefined),
+          excluded,
         );
         if (savedPath && activeFile.current === owner) {
+          if (binding) {
+            binding.saved({ filePath: savedPath, layout: command.layout });
+            if (binding.revision === revision) binding.dirty = false;
+          }
           setSessionFilePath(savedPath);
+          warn(null);
+        } else if (!savedPath && activeFile.current === owner) {
+          warn(
+            '保存していません。編集内容はこの試合のウィンドウに残っています。',
+          );
         }
       } finally {
         saveLayoutInFlightRef.current = false;
       }
     },
-    [sessionFilePath, setSessionFilePath],
+    [sessionFilePath, setSessionFilePath, peer, warn],
   );
 
   return {
-    activeFile, additionalFiles,
+    activeFile,
+    additionalFiles,
     sessionLayout,
     setSessionLayout,
     sessionFilePath,

@@ -1,6 +1,6 @@
 import { linkEditing } from './e2e-link-editing.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
-import { pairedRecording } from './e2e-paired-recording.mjs';
+import { pairedRecording,verifyWriterCopy } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
@@ -309,6 +309,9 @@ try {
     await reopened.getByTestId('timeline-instance-' + item.id).waitFor();
   assert.deepEqual((await disk()).instances,afterPair);
   console.log('PASS cold paired recording: interval IDs, labels and timestamps');
+  main=await desktop.firstWindow();
+  await verifyWriterCopy({desktop,root,openFile,until,timeline:reopened,disk});
+  assert.deepEqual((await disk()).instances,afterPair);
   await desktop.close();
   desktop = undefined;
   const base = await disk();

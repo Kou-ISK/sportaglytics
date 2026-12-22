@@ -108,7 +108,7 @@ export type FinishActiveCodes = {
 };
 
 export type WriterInput = Extract<PanelCommand,{type:
-  'custom-button-click' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
+  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
 }>;
 
 export type CodingPanelWindowCommand =
@@ -133,9 +133,10 @@ type PanelCommand =
   | { type: 'open-label-report' }
   | { type: 'document-mode'; documentId: string; mode: 'code' | 'label' | 'edit' | 'report' }
   | { type: 'set-mode'; mode: 'code' | 'label' }
-  | { type: 'layout-updated'; layout: CodeWindowLayout }
+  | { type: 'layout-updated'; documentId?:string; layout: CodeWindowLayout }
   | {
       type: 'save-layout';
+      documentId?: string;
       layout: CodeWindowLayout;
       saveAs: boolean;
       filePath?: string;
@@ -355,7 +356,7 @@ export const isCodingPanelWindowSyncPayload = (
     (value.timelineRevision === undefined || (typeof value.timelineRevision === "number" && Number.isSafeInteger(value.timelineRevision) && value.timelineRevision >= 0)) &&
     (value.writerView === undefined || (isBatchId(value.writerView) &&
       value.writers === undefined && value.destinations === undefined && value.activeMode === 'code' &&
-      value.codeWindowResumeMode === 'code' && isString(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
+      (value.codeWindowResumeMode === 'code' || value.codeWindowResumeMode === 'edit' || value.codeWindowResumeMode === 'report') && isBatchId(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
     (value.destinations === undefined || (isPlainObject(value.destinations) && isString(value.destinations.lease) &&
       isString(value.destinations.active) && Array.isArray(value.destinations.names) && value.destinations.names.length<=256 &&
       value.destinations.names.every(isTargetName) && value.destinations.names.includes(value.destinations.active))) &&
@@ -420,11 +421,21 @@ export const isCodingPanelWindowSyncPayload = (
 const isTargetName=(value:unknown):boolean=>isString(value)&&value.length<=255&&!!value.trim();
 
 export function isWriterInput(value: unknown): value is WriterInput {
-  return isPlainObject(value) &&
-    (value.type === 'request-sync' || value.type === 'capture-clock' || value.type==='writer-history' || value.type==='open-linked-labels' ||
-     value.type === 'finish-active-codes' || value.type === 'set-live-note' ||
-     (value.type === 'custom-button-click' && !!value.documentId)) &&
-    isCodingPanelWindowCommand(value);
+  return (
+    isPlainObject(value) &&
+    (value.type === 'request-sync' ||
+      value.type === 'capture-clock' ||
+      value.type === 'writer-history' ||
+      value.type === 'open-linked-labels' ||
+      value.type === 'finish-active-codes' ||
+      value.type === 'set-live-note' ||
+      (value.type === 'custom-button-click' && !!value.documentId) ||
+      (isBatchId(value.documentId) &&
+        (value.type === 'layout-updated' ||
+          (value.type === 'save-layout' && value.filePath === undefined) ||
+          (value.type === 'document-mode' && value.mode !== 'label')))) &&
+    isCodingPanelWindowCommand(value)
+  );
 }
 
 export const isCodingPanelWindowCommand = (
@@ -476,11 +487,15 @@ export const isCodingPanelWindowCommand = (
   }
 
   if (value.type === 'layout-updated') {
-    return isCodeWindowLayout(value.layout);
+    return (
+      (value.documentId === undefined || isString(value.documentId)) &&
+      isCodeWindowLayout(value.layout)
+    );
   }
 
   if (value.type === 'save-layout') {
     return (
+      (value.documentId === undefined || isString(value.documentId)) &&
       isCodeWindowLayout(value.layout) &&
       typeof value.saveAs === 'boolean' &&
       (value.filePath === undefined || isString(value.filePath))

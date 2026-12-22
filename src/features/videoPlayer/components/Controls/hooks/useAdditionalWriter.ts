@@ -19,6 +19,12 @@ import {
 
 export interface WriterSession {
   file: RuntimeCodeWindowFile;
+  binding: {
+    dirty: boolean;
+    revision: number;
+    protectedFiles: () => string[];
+    saved: (file: RuntimeCodeWindowFile) => void;
+  };
   token: string;
   view: string;
   revision: number;
@@ -55,11 +61,13 @@ export function useAdditionalWriter(
     [documents, revision],
   );
   const request = useRef(0);
+  const retiredSession = useRef(revision);
   const retired = useRef(new Set<string>());
   useLayoutEffect(() => {
     retired.current.clear();
   }, [sessions]);
   useLayoutEffect(() => {
+    retiredSession.current = revision;
     occupied.current.clear();
     setDocuments([]);
     return () => {
@@ -126,16 +134,44 @@ export function useAdditionalWriter(
     if (
       file.filePath === primary.current ||
       occupied.current.has(file.filePath) ||
-      !resolveAvailableCode(file)
+      (!resolveAvailableCode(file) && !file.layout.report)
     ) {
-      warn('コードボタンのある別のコードウィンドウを選んでください。');
+      warn(
+        'コードボタンまたは Report のある別のコードウィンドウを選んでください。',
+      );
       return;
     }
     occupied.current.add(file.filePath);
+    const token = crypto.randomUUID();
+    let pathInUse = file.filePath;
     const next: WriterSession = {
       file,
+      binding: {
+        dirty: false,
+        revision: 0,
+        protectedFiles: () =>
+          [
+            ...occupied.current,
+            ...(primary.current ? [primary.current] : []),
+          ].filter((p) => p !== pathInUse),
+        saved(updated) {
+          if (
+            !occupied.current.has(pathInUse) ||
+            retiredSession.current !== revision
+          )
+            return;
+          occupied.current.delete(pathInUse);
+          pathInUse = updated.filePath;
+          occupied.current.add(pathInUse);
+          setDocuments((list) =>
+            list.map((item) =>
+              item.token === token ? { ...item, file: updated } : item,
+            ),
+          );
+        },
+      },
       revision,
-      token: crypto.randomUUID(),
+      token,
       view: crypto.randomUUID(),
       pending: false,
       hidden: false,
@@ -165,14 +201,17 @@ export function useAdditionalWriter(
         port?.receive(command.input);
     } else if (command.type === 'writer-closed') {
       retired.current.add(command.view);
-      if (port?.recording()) {
+      const pending = !!port?.recording();
+      if (pending || session.binding.dirty) {
         setDocuments((list) =>
           list.map((s) =>
-            s.view === command.view ? { ...s, hidden: true, pending: true } : s,
+            s.view === command.view ? { ...s, hidden: true, pending } : s,
           ),
         );
         warn(
-          '追加の記録窓で記録が続いています。記録窓に戻って確定または取り消してください。',
+          !pending
+            ? '追加窓に未保存の編集があります。記録窓に戻って保存してください。'
+            : '追加の記録窓で記録が続いています。記録窓に戻って確定または取り消してください。',
         );
       } else {
         occupied.current.delete(session.file.filePath);

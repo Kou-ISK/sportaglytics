@@ -123,6 +123,9 @@ async function setup(
       }
     : file;
   const loadFile = vi.fn(async () => loaded);
+  const saveFile = vi.fn(
+    async (..._args: unknown[]): Promise<string | null> => '/fixture/New.stcw',
+  );
   let menu = () => {};
 
   const invalid: unknown[] = [];
@@ -131,7 +134,7 @@ async function setup(
       menu = listener;
       return () => {};
     },
-    codeWindow: { loadFile },
+    codeWindow: { loadFile, saveFile },
     liveCapture: { getState },
     codingPanelWindow: {
       onCommand,
@@ -203,6 +206,7 @@ async function setup(
     session,
     open,
     loadFile,
+    saveFile,
     first: () => current,
     invalid,
     view: (id: string) => views.get(id)!,
@@ -329,11 +333,19 @@ it('resumes explicit Capture after a cancelled close only for the original recor
   ]);
   expect(t.ref.current?.isRecording).toBe(false);
 });
-it('rejects embedded document edits, missing identities and nested envelopes', () => {
+it('rejects unscoped edits, supplied writer paths, Label mode and nested envelopes', () => {
   const view = crypto.randomUUID();
   for (const input of [
     { type: 'layout-updated', layout },
     { type: 'save-layout', layout },
+    {
+      type: 'save-layout',
+      layout,
+      saveAs: false,
+      documentId: view,
+      filePath: '/foreign.stcw',
+    },
+    { type: 'document-mode', mode: 'label', documentId: view },
     { type: 'open-writer', documentId: 'x' },
     { type: 'custom-button-click', buttonId: 'k' },
     { type: 'writer-input', view, input: { type: 'request-sync' } },
@@ -745,5 +757,62 @@ it('retains the capture clock on one writer while another uses the delayed playh
     ['Row', 41, 45],
     ['Row', 2, 8],
   ]);
+  expect(t.invalid).toEqual([]);
+});
+
+it('keeps a cancelled edit with its original owner, and adopts only its chosen working copy in Report', async () => {
+  const t = await setup();
+  const documentId = t.second().codeWindowDocumentId!;
+  const original = t.second().customLayout!;
+  const updated = { ...original, name: 'Updated' };
+  const mode = (mode: 'code' | 'edit' | 'report') =>
+    t.post({ type: 'document-mode', documentId, mode });
+  const edit = () =>
+    t.post({ type: 'layout-updated', documentId, layout: updated });
+  act(() => {
+    t.press('match');
+    mode('edit');
+    edit();
+  });
+  expect(t.second().codeWindowResumeMode).toBe('code');
+  expect(t.second().customLayout).toEqual(original);
+  t.at(4);
+  act(() => t.press('match'));
+  act(() => mode('edit'));
+  act(() => {
+    edit();
+    t.press('match');
+    t.press('match', false);
+  });
+  expect(t.second().customLayout?.name).toBe('Updated');
+  expect(t.first().customLayout?.name).toBe('First');
+  expect(t.first().isRecording).toBe(true);
+  expect(t.second().isRecording).toBe(false);
+  const save = (saveAs: boolean) =>
+    t.post({ type: 'save-layout', documentId, layout: updated, saveAs });
+  t.saveFile.mockResolvedValueOnce(null);
+  await act(async () => save(true));
+  const retired = t.second().writerView!;
+  act(() => t.send({ type: 'writer-closed', view: retired }));
+  expect(t.first().writers?.[0].hidden).toBe(true);
+  expect(t.ref.current?.hasUnsavedWriters).toBe(true);
+  await t.open();
+  expect(t.second().customLayout?.name).toBe('Updated');
+  expect(t.second().codeWindowResumeMode).toBe('edit');
+  act(() => mode('report'));
+  await act(async () => save(true));
+  expect(t.second().codeWindowFilePath).toBe('/fixture/New.stcw');
+  act(() =>
+    t.post(
+      { type: 'save-layout', documentId, layout: original, saveAs: false },
+      retired,
+    ),
+  );
+  await act(async () => save(false));
+  expect(t.ref.current?.hasUnsavedWriters).toBe(false);
+  expect(t.saveFile).toHaveBeenCalledTimes(3);
+  expect(t.saveFile.mock.calls[2][1]).toBe('/fixture/New.stcw');
+  expect(t.first().isRecording).toBe(true);
+  expect(t.second().isRecording).toBe(false);
   expect(t.invalid).toEqual([]);
 });
