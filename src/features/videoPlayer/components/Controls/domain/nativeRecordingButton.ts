@@ -33,24 +33,28 @@ function resolveTiming(
     return '自動終了の有効・無効が不明です。';
   if (lagReactive && lagEnabled === false && customLeadEnabled === undefined)
     return '個別の開始前時間の有効・無効が不明です。';
+  let leadTimeSeconds = customLeadSeconds;
   if (!customLeadEnabled) {
-    // A declared but unparsed default is not the same as no declaration.
-    // Manual endpoints without a declared lead use the operator's presses.
-    // Do not manufacture a zero-second lead, or infer a fixed duration.
     if (draft?.omittedWindowFields.includes('m_defaultLeadTime'))
       return 'ウィンドウの開始前時間を読み取れません。';
-    return lagEnabled ? '自動終了に必要な開始前時間が確定できません。' : {};
+    // Legacy manual buttons without either declaration retain press-to-press
+    // timing. A stored window value needs an explicit opt-out of custom Lead.
+    if (draft?.defaultLeadSeconds === undefined)
+      return lagEnabled ? '自動終了に必要な開始前時間が確定できません。' : {};
+    if (customLeadEnabled !== false)
+      return '個別の開始前時間の有効・無効が不明です。';
+    leadTimeSeconds = draft.defaultLeadSeconds;
   }
-  if (!validSeconds(customLeadSeconds))
+  if (!validSeconds(leadTimeSeconds))
     return '有効な開始前秒数を読み取れません。';
   if (lagEnabled === undefined) return '自動終了の有効・無効が不明です。';
-  if (!lagEnabled) return { leadTimeSeconds: customLeadSeconds };
+  if (!lagEnabled) return { leadTimeSeconds };
   if (!validSeconds(lagSeconds) || lagSeconds === 0)
     return '自動終了には正の秒数が必要です。';
   if (typeof lagReactive !== 'boolean')
     return '再押下で延長するかどうかが不明です。';
   return {
-    leadTimeSeconds: customLeadSeconds,
+    leadTimeSeconds,
     lagTimeSeconds: lagSeconds,
     recordingMode: 'single-click',
     extendOnRepeat: lagReactive,
@@ -74,7 +78,9 @@ export function nativeTimingHint(button: CodeWindowButton): string | undefined {
       ? button.nativeOrigin.sourceTiming?.customLeadEnabled === false
         ? '既定の開始前時間は不明（押下位置から記録）、'
         : ''
-      : `開始前 ${button.leadTimeSeconds} 秒、`;
+      : button.nativeOrigin.sourceTiming?.customLeadEnabled === false
+        ? `ウィンドウ既定の開始前 ${button.leadTimeSeconds} 秒、`
+        : `開始前 ${button.leadTimeSeconds} 秒、`;
   if (button.recordingMode !== 'single-click') return lead + '再押下で終了';
   const repeat = button.extendOnRepeat ? '再押下で延長' : '再押下で延長なし';
   return `${lead}開始から ${button.lagTimeSeconds} 秒で自動終了（${repeat}）`;

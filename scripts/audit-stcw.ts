@@ -52,7 +52,7 @@ function audit(input: unknown) {
   };
   const summary = {
     conditionalCodes,
-    manualTiming: { dormantReactive: 0, unspecifiedLead: 0 },
+    manualTiming: { dormantReactive: 0, unspecifiedLead: 0, inheritedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
     buttons: buttons.length, unassigned: 0, unreadable: 0, indeterminate: 0,
     assignments: 0, native: 0, copied: 0, manual: 0,
@@ -153,7 +153,10 @@ function audit(input: unknown) {
     if (candidate && origin?.role === 'code' && raw?.type === 'native' &&
         origin.sourceTiming?.lagEnabled === false) {
       if (origin.sourceTiming.lagReactive) summary.manualTiming.dormantReactive++;
-      if (origin.sourceTiming.customLeadEnabled === false) summary.manualTiming.unspecifiedLead++;
+      if (origin.sourceTiming.customLeadEnabled === false) {
+        if (layout.nativeDraft?.defaultLeadSeconds === undefined) summary.manualTiming.unspecifiedLead++;
+        else summary.manualTiming.inheritedLead++;
+      }
     }
     summary.label[candidate && button.type !== 'label' ? 'otherMode' : reason]++;
   }

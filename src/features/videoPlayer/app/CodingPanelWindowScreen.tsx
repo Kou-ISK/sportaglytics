@@ -332,9 +332,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           Sportscode のコードウィンドウです。保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
           {windowMode === 'code' && activeButtons?.some(({ type, nativeOrigin }) =>
             type === 'action' && nativeOrigin?.role === 'code' &&
-            nativeOrigin.sourceTiming?.customLeadEnabled === false &&
-            nativeOrigin.sourceTiming.lagEnabled === false) &&
-            ' 個別の開始前時間が無効で既定秒数が不明なコードは、押した位置から次に押すまでを記録します。'}
+            nativeOrigin.sourceTiming?.customLeadEnabled === false) && (
+            payload.customLayout.nativeDraft.defaultLeadSeconds === undefined
+              ? ' 個別の開始前時間が無効で既定秒数が不明なコードは、押した位置から次に押すまでを記録します。'
+              : ` 個別指定が無効なコードには、ウィンドウ既定の開始前 ${payload.customLayout.nativeDraft.defaultLeadSeconds} 秒を適用します。`
+          )}
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>

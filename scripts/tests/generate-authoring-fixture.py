@@ -1317,7 +1317,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
         }
-    if variant in ("dormant-lag", "unread-lead"):
+    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead"):
         # Synthetic only. Include inherited, custom and explicit-zero lead,
         # a missing Lag switch and an active Lag with no resolved lead.
         items = []
@@ -1337,7 +1337,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 })}),
                 "m_scriptData": add({"script_code": add("")}),
             }
-            if i == 3:
+            if variant == "window-lead" and i < 5:
+                item["m_primaryName"] = add("Window " + title)
+            if variant == "zero-lead":
+                # Five assigned Codes and two unassigned Labels, no custom
+                # padding. The repeat switch and old duration remain stored.
+                item.update(m_hasCustomLeadTime=False, m_customLeadTime=0., m_hasLagTime=False)
+                if i >= 5:
+                    del item["m_hotkey"]
+            elif i == 3:
                 del item["m_hasLagTime"]
             if i >= 5:
                 item["m_secondaryName"] = add("Zone")
@@ -1346,6 +1354,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                          "m_codeButtonLinks": add({"NS.objects": []})}
         if variant == "unread-lead":
             inner["$top"]["m_defaultLeadTime"] = add("unclassified")
+        elif variant in ("zero-lead", "window-lead"):
+            inner["$top"]["m_defaultLeadTime"] = 0.0 if variant == "zero-lead" else 0.75
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
@@ -1353,6 +1363,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
+    if variant == "zero-lead":
+        objects[slot] = zlib.compress(objects[slot])
     return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
 
 
@@ -1369,7 +1381,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "unassigned-recording.synthetic.b64").write_text(fixture("label-recording", unassigned=True) + "\n")
 
-for variant in ("dormant-lag", "unread-lead"):
+for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead"):
     (FOLDER / (variant + ".synthetic.b64")).write_text(fixture(variant) + "\n")
 
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")

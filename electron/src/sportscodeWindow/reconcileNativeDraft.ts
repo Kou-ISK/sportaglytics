@@ -107,6 +107,12 @@ export function reconcileNativeDraft(
         : 'unreadable';
     return { ...button, nativeOrigin: { ...origin, scriptRegularExpression } };
   });
+  // A direct reopen has the matching original bytes. Only positive evidence
+  // of a decoded number (including 0) can clear the old omission marker.
+  const omissionsOnOpen = omissions(draft.omittedWindowFields, stored.omittedWindowFields);
+  const omittedWindowFields = draft.defaultLeadSeconds === undefined
+    ? omissionsOnOpen
+    : omissionsOnOpen.filter(name => name !== 'm_defaultLeadTime');
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
   return {
@@ -116,10 +122,8 @@ export function reconcileNativeDraft(
       buttons,
       nativeDraft: {
         ...stored,
-        omittedWindowFields: omissions(
-          draft.omittedWindowFields,
-          stored.omittedWindowFields,
-        ),
+        defaultLeadSeconds: draft.defaultLeadSeconds,
+        omittedWindowFields,
         omittedScriptFields: omissions(
           draft.omittedScriptFields,
           stored.omittedScriptFields,

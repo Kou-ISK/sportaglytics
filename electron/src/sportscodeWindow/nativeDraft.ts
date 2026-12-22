@@ -95,6 +95,9 @@ export function makeNativeDraft(
       nativeDraft: {
         format: 'sportscode-edit-only-v1',
         archiveProfile: s.archiveProfile,
+        ...(s.defaultLeadSeconds !== undefined
+          ? { defaultLeadSeconds: s.defaultLeadSeconds }
+          : {}),
         ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,
         omittedWindowFields,

@@ -1,4 +1,4 @@
-import { verifyDormantLag } from './e2e-dormant-lag.mjs';
+import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { clockLinks } from './e2e-link-editing.mjs';
 import { observeCapturePush } from './e2e-capture-push-receipt.mjs';
 import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
@@ -87,7 +87,7 @@ export async function verifyCaptureNativeWindow({
         console.log('PASS cold named PUSH: IDs, times and labels');
         assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
         console.log('PASS cold label percentage: unlabelled Capture interval retained');
-        assert.equal(previous.manualRows.length, 2);
+        assert.equal(previous.manualRows.length, 5);
         for (const item of previous.manualRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold manual Lag intervals: IDs, times and labels');
@@ -391,6 +391,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await manualClock.click();
       await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
+      const inherited = await openArchivedFields({ desktop, root, openFile, name: 'window-lead' });
+      const inheritedClock = clockButton(inherited.page);
+      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
+      await inheritedClock.click();
+      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'true');
+      manualRows.push(...await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, capture }));
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await inheritedClock.click();
+      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
       const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
       const boundaryClock = clockButton(boundary.page);
       await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');

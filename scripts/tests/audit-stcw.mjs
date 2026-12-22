@@ -176,12 +176,19 @@ test('counts dormant Lag separately from missing timing and unparsed window defa
   const data = payload(items);
   const report = audit(data);
   assert.equal(report.code.archivedCandidate, 5);
-  assert.deepEqual(report.manualTiming, { dormantReactive: 5, unspecifiedLead: 5 });
+  assert.deepEqual(report.manualTiming, { dormantReactive: 5, unspecifiedLead: 5, inheritedLead: 0 });
+  for (const lead of [0, .75]) {
+    data.layout.nativeDraft.defaultLeadSeconds = lead;
+    const inherited = audit(data);
+    assert.equal(inherited.code.archivedCandidate, 5);
+    assert.deepEqual(inherited.manualTiming, { dormantReactive: 5, unspecifiedLead: 0, inheritedLead: 5 });
+  }
+  delete data.layout.nativeDraft.defaultLeadSeconds;
   delete items[0].nativeOrigin.sourceTiming.lagEnabled;
   items[1].nativeOrigin.sourceTiming.customLeadEnabled = true;
   data.layout.nativeDraft.omittedWindowFields.push('m_defaultLeadTime');
   const blocked = audit(data);
   assert.equal(blocked.code.timing, 4);
   assert.equal(blocked.code.archivedCandidate, 1);
-  assert.deepEqual(blocked.manualTiming, { dormantReactive: 1, unspecifiedLead: 0 });
+  assert.deepEqual(blocked.manualTiming, { dormantReactive: 1, unspecifiedLead: 0, inheritedLead: 0 });
 });

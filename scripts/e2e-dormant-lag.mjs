@@ -45,3 +45,49 @@ export async function verifyDormantLag(options) {
     capture ? 'Capture' : 'playhead ' + at, fresh.map(row => [row.startTime, row.endTime]));
   return fresh;
 }
+
+// The same original is used at a paused playhead and on the Capture clock.
+// A 0.75 s window lead must shift only the start, never the Lag deadline.
+export async function verifyInheritedLead(options) {
+  const { controls, capture, readTimeline, until, seek, at } = options;
+  const { button, before, press, wait } = await pushSession(options);
+  assert.equal(controls.layout.nativeDraft.defaultLeadSeconds, .75);
+  await expect(controls.page.getByText(/ウィンドウ既定の開始前 0\.75 秒を適用/)).toBeVisible();
+  await expect(controls.page.getByText(/既定秒数が不明/)).toHaveCount(0);
+  await expect(button('u')).toHaveAttribute('title', /ウィンドウ既定の開始前 0\.75 秒、再押下で終了/);
+  await expect(button('g')).toHaveAttribute('title', /ウィンドウ既定の開始前 0\.75 秒、開始から 1 秒で自動終了/);
+  await expect(button('i')).toHaveAttribute('title', /開始前 0\.5 秒、再押下で終了/);
+  await expect(button('k')).toHaveAttribute('title', /開始前 0 秒、再押下で終了/);
+  const keyFirst = !!capture || at > 4;
+  const start = await press(0, 'u', true, keyFirst);
+  if (capture) await until(async () => (await capture()).elapsedSeconds > start[1] + 1, 'disabled lag');
+  await press(4, 'v', false, !keyFirst);
+  await wait('u', true);
+  const stop = await press(5, 'u', false, !keyFirst);
+  const custom = await press(6, 'i', true, !keyFirst);
+  const end = await press(7, 'i', false, keyFirst);
+  const auto = await press(8, 'g', true, !keyFirst);
+  if (!capture) await seek(at + 1.25);
+  await wait('g', false);
+  await until(async () => (await readTimeline()).instances.length === before.length + 3,
+    'two manual intervals and one automatic interval');
+  const rows = (await readTimeline()).instances;
+  const old = new Set(before.map(row => row.id));
+  assert.deepEqual(rows.filter(row => old.has(row.id)), before);
+  const fresh = rows.filter(row => !old.has(row.id));
+  for (const [name, from, to, lead] of [
+    ['Window Passage', start, stop, .75], ['Window Advance', custom, end, .5],
+    ['Window Timed', auto, undefined, .75],
+  ]) {
+    const row = fresh.find(item => item.actionName === name);
+    assert.ok(row && row.startTime + lead >= from[0] && row.startTime + lead <= from[1],
+      JSON.stringify({ name, from, row }));
+    if (to) assert.ok(row.endTime >= to[0] && row.endTime <= to[1]);
+    else assert.ok(Math.abs(row.endTime - row.startTime - 1.75) < .001);
+    assert.deepEqual(row.labels ?? [], from === start ? [{ group: 'Zone', name: 'Inside' }] : []);
+  }
+  await controls.unchanged();
+  console.log('PASS inherited Lead, custom override, disabled and active Lag',
+    capture ? 'Capture' : 'playhead ' + at, fresh.map(row => [row.startTime, row.endTime]));
+  return fresh;
+}

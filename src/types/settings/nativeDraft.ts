@@ -51,6 +51,8 @@ export interface NativeDraft {
     kind: number;
     unresolved: boolean;
   }[];
+  /** Direct m_defaultLeadTime in seconds. Absence does not mean zero. */
+  defaultLeadSeconds?: number;
   omittedWindowFields: string[];
   omittedButtonFields: string[];
   omittedScriptFields: string[];
@@ -108,6 +110,8 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
     v.format === 'sportscode-edit-only-v1' &&
     (v.archiveProfile === undefined || isNativeArchiveProfile(v.archiveProfile)) &&
     (v.appearance === undefined || isNativeCanvasAppearance(v.appearance)) &&
+    (v.defaultLeadSeconds === undefined ||
+      (finite(v.defaultLeadSeconds) && v.defaultLeadSeconds >= 0)) &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&

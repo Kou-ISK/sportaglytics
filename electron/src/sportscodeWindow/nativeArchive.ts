@@ -1,5 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { BinaryPropertyList, demand } from './binaryPropertyList';
+import { BinaryPropertyList, demand, UnsupportedWindow } from './binaryPropertyList';
 type Fields = Map<string, number>;
 export function field(record: Fields, name: string): number {
   const value = record.get(name);
@@ -77,4 +77,28 @@ export function openNativeEnvelope(data: Buffer) {
 
 export function openNativeArchive(data: Buffer): Archive {
   return openNativeEnvelope(data).inner;
+}
+
+// Only a direct number in the inner keyed archive is a duration. Never
+// dereference a UID or coerce a boolean, string or unreadable value to zero.
+export function readWindowTiming(inner: Archive): {
+  defaultLeadSeconds?: number;
+  omittedWindowFields: Set<string>;
+} {
+  const omittedWindowFields = new Set(inner.top.keys());
+  for (const name of ['m_codeButtons', 'm_codeButtonLinks', 'm_backgroundColor'])
+    omittedWindowFields.delete(name);
+  const ref = inner.top.get('m_defaultLeadTime');
+  if (ref !== undefined) {
+    try {
+      const seconds = inner.plist.coordinate(ref);
+      if (Number.isFinite(seconds) && seconds >= 0) {
+        omittedWindowFields.delete('m_defaultLeadTime');
+        return { defaultLeadSeconds: seconds, omittedWindowFields };
+      }
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+    }
+  }
+  return { omittedWindowFields };
 }

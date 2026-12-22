@@ -170,3 +170,35 @@ it('rebuilds the profile in memory without replacing a legacy edit and stops if 
     'リンク情報が一致しません',
   );
 });
+
+it.each([
+  ['zero-lead', 0],
+  ['window-lead', .75],
+  ['unread-lead', undefined],
+  ['dormant-lag', undefined],
+] as const)('re-reads the window lead only from the original of %s', async (name, seconds) => {
+  const { makeNativeDraft } = await import('./nativeDraft');
+  const bytes = Buffer.from(await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'), 'base64');
+  await fs.writeFile(source, bytes);
+  const result = makeNativeDraft(bytes, 'Original');
+  mocks.read.mockResolvedValue({ result, digest: createHash('sha256').update(bytes).digest('hex') });
+  const first = await importSportscodeDraft(parent, source);
+  const copy = structuredClone(result);
+  const draft = copy.layout.nativeDraft!;
+  copy.layout.buttons[0].name = 'Edited';
+  draft.omittedWindowFields = ['unknown', 'm_defaultLeadTime'];
+  for (const stale of [undefined, 99]) {
+    draft.defaultLeadSeconds = stale;
+    const originalCopy = JSON.stringify(copy);
+    await fs.writeFile(first!.filePath, originalCopy);
+    const reloaded = await importSportscodeDraft(parent, source);
+    const parsed = JSON.parse(JSON.stringify(reloaded!.codeWindow));
+    expect(parsed.layout.buttons[0].name).toBe('Edited');
+    expect(parsed.layout.nativeDraft.defaultLeadSeconds).toBe(seconds);
+    expect(parsed.layout.nativeDraft.omittedWindowFields).toContain('unknown');
+    expect(parsed.layout.nativeDraft.omittedWindowFields.includes('m_defaultLeadTime'))
+      .toBe(seconds === undefined);
+    expect(await fs.readFile(first!.filePath, 'utf8')).toBe(originalCopy);
+    expect(await fs.readFile(source)).toEqual(bytes);
+  }
+});
