@@ -1,3 +1,4 @@
+import { verifyWriterState } from './e2e-native-writer-state.mjs';
 import { verifyPossession } from './e2e-native-possession.mjs';
 import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
@@ -434,6 +435,12 @@ export async function verifyReactiveInterval({
     await verifyPossession({ controls: events, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await events.saveCopy(until);
     await events.unchanged();
+    const writers = await openArchivedFields({
+      desktop, root, openFile, name: 'writer-state', reopenCopy, copyName: 'State chain.stcw',
+    });
+    await verifyWriterState({ controls: writers, desktop, readTimeline, until, seek, at });
+    if (!reopenCopy) await writers.saveCopy(until);
+    await writers.unchanged();
     const boundary = await openArchivedFields({
       desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
     });

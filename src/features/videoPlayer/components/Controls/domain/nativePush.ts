@@ -158,7 +158,7 @@ export function bindNativePush(
     for (const [id, route] of tree) routes.set(id, route);
     for (const step of tree.get(root.id)?.steps ?? []) targets.add(step.targetId);
   }
-  // Resolve connected groups of independent manual controls as one
+  // Resolve connected groups of independent controls as one
   // transaction. A receiver may be shared, but may not itself be a trigger.
   // Single-source chains continue through the established sequence path.
   const shared = new Set<CodeWindowButton>();
@@ -197,7 +197,13 @@ export function bindNativePush(
         }
       }
       const route = bindGroup(source, members);
-      if (route && route.effect !== 'activate-label') {
+      // A shared static Label may be independently pushed DOWN by any
+      // one of its validated sources. Unlike a Code it has no on/off pair.
+      if (route?.effect === 'activate-label') {
+        ready.set(source.id, route);
+        continue;
+      }
+      if (route) {
         ready.set(source.id, { ...route, opposingIds: [...opposingIds] });
         continue;
       }

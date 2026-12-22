@@ -187,7 +187,7 @@ export const resolveCodeWindowNames = (
     buttons, snapshot, programs, index.id, evaluate,
   );
   // A verified projected title can supply recording state by stable ID
-  // only. Never resolve a computed name, depend on another label writer,
+  // only. Never resolve a computed name, use an unverified label writer,
   // or turn an unavailable source into a match for STATE = 0.
   const controls = new Map<string, string>();
   const named = new Map<string, string>();
@@ -207,20 +207,40 @@ export const resolveCodeWindowNames = (
     if (button.textScope === 'native' && index.name.get(button.name) === button)
       named.set(button.name, button.id);
   });
-  const activations = buttons.map(button =>
-    eligible(button) && button.scriptSource
-      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
-          textFor(button), button.textScope === 'native' ? {
-            self: index.name.get(button.name) === button ? button.name : undefined,
-            controls: named, index: index.name,
-            palette(id) {
-              const ref = index.id.get(id);
-              if (ref?.native && ref.textScope === 'native' && !ref.skipEvaluation &&
-                  ref.scriptSource === undefined) return opaquePaletteColor(ref.paletteFill);
-            },
-          } : undefined)
-      : undefined,
-  );
+  const bindWriter = (button: CodeWindowScriptInput) => {
+    if (!eligible(button) || !button.scriptSource) return;
+    return bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
+      textFor(button), button.textScope === 'native' ? {
+        self: index.name.get(button.name) === button ? button.name : undefined,
+        controls: named, index: index.name,
+        palette(id) {
+          const ref = index.id.get(id);
+          if (ref?.native && ref.textScope === 'native' && !ref.skipEvaluation &&
+              ref.scriptSource === undefined) return opaquePaletteColor(ref.paletteFill);
+        },
+      } : undefined);
+  };
+  const activations = buttons.map(bindWriter);
+  // Expose only the recording bit of a fully checked writer. Bind each
+  // layer against the preceding layer, never against a guessed idle state.
+  // A cycle has no certified root. No write is replayed by binding a peer.
+  let layer = buttons.flatMap((b, i) => activations[i]?.ok ? [b] : []);
+  for (let depth = 1; depth < 8 && layer.length; depth++) {
+    for (const writer of layer) {
+      if (writer.textScope !== 'native' || typeof writer.nativeCode?.recording !== 'boolean') continue;
+      if (writer.scriptIdentifier) controls.set(writer.scriptIdentifier, writer.id);
+      if (index.name.get(writer.name) === writer) named.set(writer.name, writer.id);
+    }
+    layer = [];
+    activations.forEach((result, i) => {
+      if (!result || result.ok || buttons[i].textScope !== 'native') return;
+      const { code, identifier } = result.issue;
+      if (!identifier || !(code === 'unsupported' && controls.has(identifier) ||
+          code === 'unavailable-name' && named.has(identifier))) return;
+      activations[i] = bindWriter(buttons[i]);
+      if (activations[i]?.ok) layer.push(buttons[i]);
+    });
+  }
   const labelSnapshot = observed.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
     : item);

@@ -768,7 +768,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("push-pair", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,6 +785,33 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "writer-state":
+            # Reverse dependencies in the archive. Only explicit scripts
+            # connect the controls, never numeric links or display order.
+            controls = (
+                ("outcome", "Finish", "d", 2,
+                 '$v="Kept"\n$check = BUTTON "Decision" STATE\n'
+                 'IF (BUTTON #"outcome" STATE=1 AND $check=1 AND BUTTON #"origin_1" STATE=1, ADD LABEL "Outcome":$v WITH ID "finish")'),
+                ("reader", "Decision", "g", 5,
+                 '$a="Inside"\n$b="Outside"\n'
+                 'IF (BUTTON #"reader" STATE=1 AND BUTTON #"origin_1" STATE=1, ADD LABEL "Choice":$a WITH ID "call")\n'
+                 'IF (BUTTON #"reader" STATE=1 AND BUTTON #"origin_1" STATE=0, ADD LABEL "Choice":$b WITH ID "call")'),
+                ("origin_1", "Build up", "l", 37,
+                 '$own=($this_button)\n$word="Open"\n'
+                 'IF (BUTTON $own STATE=1, BUTTON COLOR #"green")\n'
+                 'IF (BUTTON $own STATE=1, SHOW $word)\n'
+                 'IF (BUTTON $own STATE=1 AND BUTTON #"phase" STATE=1, ADD LABEL "Flow":$word WITH ID "flow")'),
+                ("phase", "Phase", "u", 32, None),
+                ("restart", "Restart", "k", 40, None),
+                ("common", "Live play", "i", 34,
+                 '$r=BUTTON "Restart" STATE\n'
+                 'IF (BUTTON #"phase" STATE=1, PUSH BUTTON DOWN)\nIF ($r=1, PUSH BUTTON DOWN)'),
+                ("fast", "Quick", "o", 31, 'IF (BUTTON #"restart" STATE=1, PUSH BUTTON DOWN)'),
+                ("status", "Status", "x", 7, 'SHOW BUTTON #"reader" STATE'),
+                ("green", "Accent", "b", 11, None),
+            )
+            groups = {5: "Kind", 6: "Pace", 7: "Display", 8: "Palette"}
+            leads = {0: .25, 4: .5}
         if variant == "push-timing":
             # A transition ends the original possession. Acquisition is an
             # event in its own right, with no instruction starting a new phase.
@@ -1086,6 +1113,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant == "writer-state":
+                if identifier in ("outcome", "restart"):
+                    item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+                if identifier == "green":
+                    item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (0, .8, .4, 1)]})
             if variant == "push-timing" and identifier in ("event_1", "set_2"):
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=identifier == "set_2")
             if variant == "guarded-flow" and identifier == "sample":
@@ -1172,6 +1204,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+(FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
 (FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")

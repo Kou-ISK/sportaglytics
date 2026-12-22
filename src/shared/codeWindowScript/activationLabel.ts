@@ -30,7 +30,8 @@ const validText = (s: string): boolean =>
 // describe a snapshot, never listeners on the referenced buttons.
 function readGuard(
   text: string, identifier: string,
-  aliases: ReadonlyMap<string, StateReference>, used: Set<string>, selfName?: string,
+  aliases: ReadonlyMap<string, StateReference>, selfNames: ReadonlyMap<string, string>,
+  used: Set<string>, selfName?: string,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
@@ -38,7 +39,7 @@ function readGuard(
   let self = false;
   const peers: (StateReference & { recording: boolean })[] = [];
   for (let i = 0; i < 32; i++) {
-    const read = readStateTerm(rest, aliases);
+    const read = readStateTerm(rest, aliases, selfNames);
     if (!read || read.operator === 'or') return;
     const { term, variable } = read;
     if (variable) used.add(variable);
@@ -75,6 +76,7 @@ export function bindActivationLabels(
   if (lines.length > 128) return;
   const constants = new Map<string, string>();
   const aliases = new Map<string, StateReference>();
+  const selfNames = new Map<string, string>();
   const declared = new Set<string>();
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
@@ -90,6 +92,11 @@ export function bindActivationLabels(
       if (declared.size >= 32 || isReservedVariable(canonical) ||
           declared.has(canonical)) return;
       declared.add(canonical);
+      if (/^\(\s*\$this_button\s*\)$/i.test(binding[2])) {
+        if (!names?.self || !validText(names.self)) return;
+        selfNames.set(variable, names.self);
+        continue;
+      }
       const state = readStateDeclaration(text);
       if (state) {
         aliases.set(variable, state.reference);
@@ -123,7 +130,7 @@ export function bindActivationLabels(
       constants.set(variable, value);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, used, names?.self);
+    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
     if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.

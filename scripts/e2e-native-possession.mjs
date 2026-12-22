@@ -23,7 +23,7 @@ export async function verifyPossession(options) {
   const enter = await press(2, 'u', true, keyboard);
   const penalty = await press(3, 'k', true, keyboard);
   await wait('x', false); // Same display name, different stored ID.
-  await press(4, 'k', true, !keyboard); // Non-reactive. Neither stop nor extend.
+  const repeat = await press(4, 'k', true, !keyboard); // Non-reactive. Neither stop nor extend.
   if (!capture) await seek(at + 1.25);
   await wait('k', false);
   await wait('u', true);
@@ -36,10 +36,25 @@ export async function verifyPossession(options) {
   const exit = await press(15, 'g', false, !keyboard);
   if (!capture) await seek(at + 5.5);
   await wait('l', false);
-  await until(async () => (await readTimeline())?.instances.length === before.length + 4,
-    'four saved possession and event intervals');
-  const saved = (await readTimeline()).instances;
   const prior = new Set(before.map(c => c.id));
+  // Distinguish a missing save from a second interval after a late press.
+  // Report only timing bounds and counts for the synthetic scenario.
+  const bounds = { penalty, repeat, lineout, gain, extension, exit };
+  let observed;
+  try {
+    await until(async () => {
+      observed = (await readTimeline())?.instances;
+      return observed?.length === before.length + 4;
+    }, 'four saved possession and event intervals');
+  } catch (error) {
+    const intervals = observed?.filter(c => !prior.has(c.id))
+      .map(c => [c.startTime, c.endTime]);
+    console.error('Possession timing', JSON.stringify({
+      bounds, previous: before.length, total: observed?.length, intervals,
+    }));
+    throw error;
+  }
+  const saved = (await readTimeline()).instances;
   assert.deepEqual(saved.filter(c => prior.has(c.id)), before);
   const fresh = saved.filter(c => !prior.has(c.id));
   assert.equal(new Set(fresh.map(c => c.id)).size, 4);
@@ -67,6 +82,7 @@ export async function verifyPossession(options) {
   assert.ok(Math.abs(get('A PK').endTime - get('A PK').startTime - 5) < .001);
   assert.ok(get('A lineout').endTime - get('A lineout').startTime > 3.25);
   await controls.unchanged();
+  if (capture) console.log('Capture possession timing', JSON.stringify(bounds));
   console.log('PASS possession: PK, retained lineout, acquisition, timed PUSH, no extra possession',
     capture ? 'Capture' : at, keyboard ? 'keys' : 'clicks');
   return fresh;

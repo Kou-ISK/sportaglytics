@@ -26,16 +26,25 @@ export function readStateDeclaration(source: string) {
   return { variable: prefix[1], reference: state.reference };
 }
 
-export function readStateTerm(source: string, aliases: ReadonlyMap<string, StateReference>) {
+export function readStateTerm(
+  source: string, aliases: ReadonlyMap<string, StateReference>,
+  selfNames?: ReadonlyMap<string, string>,
+) {
   const alias = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)/.exec(source);
-  const direct = alias ? undefined : readReference(source);
-  const reference = alias ? aliases.get(alias[1]) : direct?.reference;
-  const rest = alias ? source.slice(alias[0].length) : direct?.rest;
+  // BUTTON $var STATE uses a name, unlike a variable that already
+  // contains a STATE. Only explicit, immutable ($THIS_BUTTON) bindings.
+  const self = selfNames && /^\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\b/i.exec(source);
+  const variable = alias ?? self;
+  const direct = variable ? undefined : readReference(source);
+  const key = self && selfNames?.get(self[1]);
+  const reference: StateReference | undefined = alias ? aliases.get(alias[1])
+    : key ? { by: 'name', key } : direct?.reference;
+  const rest = variable ? source.slice(variable[0].length) : direct?.rest;
   if (!reference || !rest) return;
   const comparison = /^\s*=\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
   if (!comparison) return;
   return {
-    variable: alias?.[1],
+    variable: variable?.[1],
     term: { ...reference, recording: comparison[1] === '1' },
     operator: comparison[2].toLowerCase(),
     rest: rest.slice(comparison[0].length),
