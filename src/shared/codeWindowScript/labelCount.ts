@@ -9,6 +9,7 @@ export type LabelMeasure =
       name?: string;
       limit?: { offset: number; take: number };
     }
+  | { kind: 'intersection'; pairs: { group: string; name: string }[] }
   | { kind: 'pair'; group: string; name?: string }
   | { kind: 'numeric'; group: string; tests: RangeTest[] };
 

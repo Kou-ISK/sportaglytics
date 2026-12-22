@@ -31,7 +31,10 @@ export type PendingLiveNote = { id: string; text: string };
 export const MAX_LIVE_NOTE_LENGTH = 4096;
 
 /** Computed by the owner of the current timeline, never loaded from a document. */
-export type PeriodReading = { buttonId: string; later: boolean; count: number };
+export type PeriodReading = { buttonId: string; count: number } & (
+  | { later: boolean; phaseCounts?: never }
+  | { phaseCounts: [number, number]; later?: never }
+);
 
 export type ButtonCount = {
   buttonId: string;
@@ -129,8 +132,8 @@ type PanelCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string }
-  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -301,7 +304,10 @@ function isPeriodReadings(value: unknown): value is PeriodReading[] {
   const seen = new Set<string>();
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || seen.has(item.buttonId) ||
-        typeof item.later !== 'boolean' || typeof item.count !== 'number' ||
+        (item.phaseCounts === undefined ? typeof item.later !== 'boolean' :
+          item.later !== undefined || !Array.isArray(item.phaseCounts) || item.phaseCounts.length !== 2 ||
+          ![item.phaseCounts[0], item.phaseCounts[1]].every(n => Number.isSafeInteger(n) && n >= 0)) ||
+        typeof item.count !== 'number' ||
         !Number.isSafeInteger(item.count) || item.count < 0) return false;
     seen.add(item.buttonId);
   }
@@ -472,7 +478,9 @@ export const isCodingPanelWindowCommand = (
     value.type === 'remove-selected-label'
   ) {
     return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
-      (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1040));
+      (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1042)) &&
+      (value.periodGroup === undefined || (isString(value.periodTitle) &&
+        isString(value.periodGroup) && value.periodGroup.length <= 1042));
   }
 
   if (value.type === 'action-click') {

@@ -1,3 +1,4 @@
+import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
 import { bindNativeStoredData } from './nativeStoredData';
 import { bindReportFilters } from './reportFilters';
@@ -267,6 +268,15 @@ export const resolveScriptedLayout = (
         ? { rename: part.prefix + number }
         : { inactiveState: { writesValue: true, writesGroup: false } },
     });
+  }
+  if (stored && !source.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
+    for (const [id, plan] of zonePlans(source)) {
+      const target = source.buttons.find(b => b.id === id);
+      if (!target || direct.get(id)?.type !== 'label' || textScope(target) !== 'native') continue;
+      const effects = zoneEffects(plan, readings.get(id), active, blockedReference,
+        !!stored(plan.zone), b => textScope(b) === 'native' && !!nativeCode(b));
+      if (effects) statuses.set(id, { status: 'resolved', effects });
+    }
   }
   const unavailable = new Set<string>();
   const waiting = new Set<string>();

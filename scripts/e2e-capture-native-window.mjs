@@ -1,3 +1,4 @@
+import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
 import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
 import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
 import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
@@ -86,6 +87,10 @@ export async function verifyCaptureNativeWindow({
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
+        assert.equal(previous.zoneRows.length, 4);
+        for (const item of previous.zoneRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
+        console.log('PASS cold zone rows: Capture IDs, times, groups and labels');
         assert.equal(previous.periodRows.length, 6);
         for (const item of previous.periodRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -243,7 +248,7 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
@@ -331,6 +336,15 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await periodClock.click();
       await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
+      const zones = await openArchivedFields({desktop, root, openFile, name:'zone-labels'});
+      const zoneClock = clockButton(zones.page);
+      await expect(zoneClock).toHaveAttribute('aria-pressed', 'false');
+      await zoneClock.click();
+      await expect(zoneClock).toHaveAttribute('aria-pressed', 'true');
+      zoneRows = await verifyZoneLabels({controls:zones, desktop, readTimeline, until, capture});
+      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+      await zoneClock.click();
+      await expect(zoneClock).toHaveAttribute('aria-pressed','false');
       paletteRows = [];
       for (const name of ['writer-palette', 'writer-data', 'flagged-title']) {
         const tinted = await openArchivedFields({ desktop, root, openFile, name });
@@ -567,7 +581,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:confirmed});
       assert.equal(await position(), frozen);
     }
-    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, expired, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, paletteRows, periodRows, zoneRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

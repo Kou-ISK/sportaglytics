@@ -674,7 +674,9 @@ export const useEnhancedCodePanelController = ({
         // Never substitute the new value for one the operator did not see.
         if (button) {
           const title = periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined;
-          if (command.periodTitle !== title) return;
+          const group = periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
+            ? button.name : undefined;
+          if (command.periodTitle !== title || command.periodGroup !== group) return;
           handleCustomButtonClick(
             button,
             command.type === 'remove-selected-label' ? 'remove' : undefined,

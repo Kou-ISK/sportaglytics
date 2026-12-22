@@ -101,6 +101,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
+          ? button.name : undefined,
         periodTitle: payload?.periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined,
         documentId: payload?.codeWindowDocumentId,
       });

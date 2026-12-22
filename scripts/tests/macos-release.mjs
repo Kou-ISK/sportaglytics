@@ -1767,3 +1767,22 @@ test('capture wait report does not infer underflow from recovery or expose unrel
   assert.match(capturePipelineTiming(wait, fragments, { source: 'unattributed', events }),
     /empty=unknown reason=unknown audio_ms=unknown/);
 });
+
+test('Capture correlates the first non-seek wait with its contiguous range and later seek separately', async () => {
+  const { captureWaitReport } = await import('../macos/capture-wait-report.mjs');
+  const wait = {time:14.754227, seeking:false, readyState:2, eventMs:1000, handledMs:1005,
+    sameSource:true, ranges:[[10,20.194375]], producer:{availableEnd:20.021}};
+  const trace = [{wallMs:900,sameSource:true,totalVideoFrames:340,droppedVideoFrames:23},
+    {wallMs:1400,sameSource:true,totalVideoFrames:349,droppedVideoFrames:24}];
+  const transitions = [{event:'playing',eventMs:1206},{event:'seeking',eventMs:1378}];
+  const [first,second] = captureWaitReport({waits:[wait,{...wait,eventMs:1500,handledMs:1500,
+    seeking:true,ranges:[[0,14],[15,22]]}],trace,transitions});
+  assert.deepEqual(first,{time:wait.time,seeking:false,ready:2,dispatchMs:5,contiguousMs:5440,
+    producerMs:5267,playingMs:206,seekingMs:378,sampleMs:500,frames:9,drops:1});
+  assert.equal(second.contiguousMs,0);
+  assert.equal(second.seeking,true);
+  assert.equal(second.playingMs,null);
+  assert.equal(second.frames,null);
+  transitions.push({event:'emptied',eventMs:1230});
+  assert.equal(captureWaitReport({waits:[wait],trace,transitions})[0].frames,null);
+});

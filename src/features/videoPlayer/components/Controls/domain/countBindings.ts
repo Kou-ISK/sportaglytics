@@ -18,6 +18,7 @@ import type { CountNames } from '../../../../../shared/codeWindowScript/instance
 import {
   parseInstanceCount,
   parseReportSelection,
+  parseEventReport,
   type InstanceCount,
 } from '../../../../../shared/codeWindowScript/instanceCount';
 
@@ -142,6 +143,17 @@ export function reportSelections(
       const chart = parseReportChart(button.scriptSource, local ? undefined : countColors);
       if (chart) {
         metrics.set(button.id, chart);
+        continue;
+      }
+    }
+    if (button.type === 'native' && origin?.role === 'unsupported' &&
+        origin.scriptRegularExpression === undefined && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
+        !layout.nativeDraft?.omittedScriptFields.length && !layout.nativeDraft?.omittedLinkFields.length &&
+        !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
+      const events = parseEventReport(button.scriptSource);
+      if (events) {
+        results.set(button.id, events);
         continue;
       }
     }

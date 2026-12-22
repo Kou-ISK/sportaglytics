@@ -81,6 +81,16 @@
 
 [リリースノート](https://www.hudl.com/releases/sportscode)の12.3.0は編集後に旧版で開けなくなる境界を示す。内部文書版から保存した製品ビルドやリンクの種類を導く対応表は確認できない。公開デモの設定図と同時に配布された未変換文書、または版と構造を特定した公式のフィールド定義で、向き・種類・停止前適用と端点を照合する必要がある。編集用ファイルと元の参照番号の一致で確認できるのは対応関係まで。未同定5割当と依存する4参照の判定は維持する。
 
+### ゾーンの記録から Report での照合まで
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) のうち、ゾーン用ラベル・局面を表示するボタン・2組のラベルを指定する集計の例が対象。以下は公式手順から切り出した条件。合成アーカイブは対応する行名、宣言 ID、キーを変えて作った。純正保存標本の代用にはしない。
+
+- [LIMIT](https://support.hudl.com/s/article/limit-sportscode?topic=Glossary) で直近の境界を選び、開始時刻が境界と同じか後の確定場面を数えて1を加える。タイマー例の「境界より後」と区別する。先頭0秒も有効。境界なし、時刻欠落、局面が両方オンまたは両方オフなら記録しない。
+- 唯一の有効な局面に対応するコード名と、境界行での指定ラベルの[延べ件数](https://support.hudl.com/s/article/count-sportscode?topic=Glossary)をグループ名に使う。途中で連結した文字列は最終代入に使われない。独立した通常 Code と入力を持たない参照先だけを読み、未知のボタン種別を Action に変換しない。グループと値は共に浮動窓からの操作時に確認する。
+- Report の例は指定行の同じ場面に2組がそろうことを要求する。別グループの同名ラベルや別の場面を混ぜない。両条件が成立した場面で対象ラベルが重複するときは、積算規則を決めず算出不可にする。
+- 合成試験は直接開く、クリックと割当キー、追いかけと Capture、編集コピー再開、Report の対象場面を検査する。公式のリンクによる境界の自動生成、Action Toggle の保存型、命令間の一般的な評価順は対象外。
+- [Code Game Phase](https://support.hudl.com/s/article/game-phase?language=en_US) は排他コードとラベル起動を説明し、[Action を使う例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) は開始と停止を区別する。作成操作に対応した同じ保存世代の未変換アーカイブ、端点の型と向き、設定図または出力結果を照合する必要がある。記事の案内だけでは文書の保存世代を確定できない。過去の有向辺の色や値の分布を判定に使わない。
+
 ### 公式用語集と実行範囲
 
 [Hudl の公開用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US) の索引90項目を次の表で各1回分類する。表記は見出し。記号や項目名の一致を命令の実装とは数えない。索引には見出しや別ウィンドウ用の語も含まれる。特に [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は統計ウィンドウ向けで、連動ラベル窓から他のコードを開始する根拠には使わない。未対応語の独立した実行は許可せず、対応済みの部分だけを抜き出して記録しない。
@@ -139,7 +149,7 @@
 | `OR` | いずれかの状態が成立すれば採用。未解決の他項を短絡で飛ばさない | 実装済　2記録窓の OR と条件付き表示を同じ入力から判定。不明な窓は停止中としない |
 | `ADD LABEL` | 既知の自己起動時に開いた区間へ追跡 ID ごとに1件 | 照合　自己起動以外で再評価する時点。取消後は再利用しない |
 | `ADD LABEL_IN_GROUP` | 同じ付与にグループを保持。起動後の状態を条件付き表示にも渡す | 実装済　異なる追跡 ID の書き込みと自己状態による表示・色をまとめて検査。欠落時は全体を拒否 |
-| `"group":"label"` | 組を単位に保持。別グループの同名値と分離 | 照合　検索の単独 SHOW COUNT は延べ数に対応。変数を使わない付与や複合式は未確認 |
+| `"group":"label"` | 組を単位に保持。別グループの同名値と分離 | 照合　単独 SHOW COUNT は延べ数、2組の AND は指定行の重複なしの例に対応。直接付与と重複時の扱いは未確認 |
 | `RENAME` | 条件付きのラベル値と表示を同じ判定から確定。原名を変更しない | 照合　複数代入の優先順、改名後の自己参照 |
 | `RENAME GROUP` | グループを値と独立に指定。キー・クリックで同一の組を保存 | 実装済　両窓の状態と参照先の保存名からグループを決め、値・表示と同時に適用 |
 | `SHOW` | 条件付き表示・保存値の連結。条件待ちで表示を消す | 一部　同一状態の0と1で排他的な2行は対応。同時に複数行が真になるときの表示順は未確認 |
@@ -162,7 +172,7 @@
 
 | Hudl 原典 | 入力と出力の例・開発版で扱う範囲 | 残る判別例と必要な証拠 |
 | --- | --- | --- |
-| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。改名しない自動付与元の名前もラベル値に使用 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。不変の名前と、ゾーン例で明示された局面名を使用 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
 | [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) | 保存名 → 宣言 ID。自動付与元にも対応。重複・欠落は拒否 | P1 同名の2ボタンの順を逆転したときの ID かエラー表示 |
 | [$THIS_BUTTON](https://support.hudl.com/s/article/code-report-events?language=en_US) | 自分の名前 → 表示・付与する文字列。改名しない記録元の定義を読む | P1 自身の改名の前後にこの変数を評価する一連の式と出力 |
 | [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) | 自身の宣言 ID → 表示・付与。内部 UID で埋めない | P1 ID 空欄のまま表示した結果と、その値を使ったラベルの有無 |
@@ -171,7 +181,7 @@
 | [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。複数の終了条件も先に検査 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
 | [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
 | [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。対応範囲は自己起動時 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
-| ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。別グループの同名値を除外 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
+| ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
 | [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
 | [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。最初の効果より前の他コード状態による中断を自動付与に適用 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
 | [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
@@ -246,7 +256,7 @@ Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording
 | [第3回](https://note.hudl.jp/n/na5fe44e6359b)・[TIMER](https://support.hudl.com/s/article/timer?topic=Glossary) | 自己行の LENGTH を変数に取り、TIMER の精度0で時分秒を表示する | 未確定区間を進行中に加算するかは未確認。確定済み区間だけを使う |
 | [第4回](https://note.hudl.jp/n/n136d1d401fea)・[LENGTH](https://support.hudl.com/s/article/length-sportscode?topic=Glossary) | 2個の保存 ID から行を特定する。自身の時間を2行の合計で割って百分率にし整数に丸める。もう一方は同じ順で分子を替えた式または式なし。Report は同じ計算から両行の根拠場面を表示する | 0秒同士は「分母なし」。任意の計算式・同名2行・競合する代入は受け付けない。時間表示は別窓の数値出力として流さない |
 | [Hudl Japan 第5回](https://note.hudl.jp/n/n066fc175b6a2) | 3行の式で同じ保存 ID のコードを2回指定し、指定ラベル延べ数をその行の確定場面数で割って整数％にする。静的なラベル ID または文字列を指定できる。Report では分母全件と該当場面を分けて選択 | 重複付与で100%を超えることがある。場面は1回ずつ渡す。0件時の「分母なし」は本アプリの表示。別行の参照、動的改名の値、任意式には適用しない。自作 Stats の録画済み分析で未付与区間をクリック開始・キー終了して 1/1→1/2、Report の分子と分母で件数・区間を照合。追いかけ・Capture・別プロセス再開で割合と取消を検査し、Captureで追加した未付与区間のID・時刻・ラベルを再照合。純正生成原本・ネイティブアプリ未照合 |
-| [コロン](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary)・[ピリオド](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US) | 同じラベル上でグループと値の両方が一致するものを、前者は延べ数、後者は場面数で数える。空の値はそのグループ内の全ラベル。どちらも根拠の各場面を一度だけ選ぶ | コロンは SHOW COUNT 単独の例。ADD LABEL の直接リテラルや複合検索への拡張は未確認 |
+| [コロン](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary)・[ピリオド](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US) | 同じラベル上でグループと値の両方が一致するものを、前者は延べ数、後者は場面数で数える。空の値はそのグループ内の全ラベル。どちらも根拠の各場面を一度だけ選ぶ | コロンは単独と上記2組の AND の例。ADD LABEL の直接リテラルと他の複合検索は未確認 |
 
 **実行と保存**　`Stats.synthetic.b64` は自作アーカイブ。録画済み、追いかけ、Capture の先行操作で作った区間をディスクから読み、コード上の表示を検算する。キーとクリックで開始し、全取消で状態が戻り、確定結果を変えないことを確認する。別名保存・再起動では元の設定と元バイトを比較し、新たなタイムラインから再計算する。時間をコード上に表示する場合と Report の計算結果に同じ評価器を使用する。検査は `recordingStats.test.ts` と `scripts/e2e-native-recording-stats.mjs`。原本の「スタッツを表示」チェック状態の保存属性は未同定で、本アプリでは既存の純正集計と同じ表示規則を使う。Hudl 純正保存文書での画面一致・物理キー・実 IME は未確認。
 

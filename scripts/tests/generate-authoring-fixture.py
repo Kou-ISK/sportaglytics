@@ -772,7 +772,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("zone-labels", "period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -789,6 +789,35 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "zone-labels":
+            controls = (
+                ("zind", "Waiting", "g", 5,
+                 '$area = BUTTON NAME "sector"\n'
+                 '$cut = START INSTANCES WHERE ROW = "Zone boundary" LIMIT -1,1\n'
+                 '$n = COUNT INSTANCES WHERE ROW = "Zone tally" AND START TIME >= $cut\n'
+                 '$next = $n + 1\n$caption = $next + ". " + $area\n'
+                 '$kind = BUTTON NAME "display"\n'
+                 '$cnt = COUNT INSTANCES WHERE ROW = "Zone boundary"\n'
+                 '$tmp = $kind + " " + $cnt\n$kind = BUTTON NAME "display"\n'
+                 'RENAME $caption\nRENAME GROUP $kind'),
+                ("display", "Current", "", 0,
+                 '$l = COUNT "Inside" WHERE ROW = "Zone boundary"\n'
+                 '$r = COUNT "Outside" WHERE ROW = "Zone boundary"\n'
+                 '$near = BUTTON NAME "left" + " " + $l\n'
+                 '$far = BUTTON NAME "right" + " " + $r\n'
+                 'IF (BUTTON #\'left\' STATE=1, RENAME $near)\n'
+                 'IF (BUTTON #"right" STATE=1, RENAME $far)'),
+                ("sector", "Wing", "", 0, None),
+                ("left", "Inbound", "h", 4, None),
+                ("right", "Outbound", "k", 40, None),
+                ("mark", "Zone boundary", "s", 1, None),
+                ("step", "Zone tally", "m", 46, None),
+                ("inside", "Inside", "f", 3, None),
+                ("intersection", "Paired", "", 0,
+                 '$matched = COUNT "Side":"Inside" AND "Inbound 1":"2. Wing" WHERE ROW = "Inbound"\nSHOW $matched'),
+            )
+            groups = {0: "Initial", 1: "Data", 2: "Data", 7: "Side", 8: "Data"}
+            leads = {}
         if variant == "period-labels":
             head = ('$begin = START INSTANCES WHERE ROW = "Boundary mark" LIMIT 0,1\n'
                     '$steps = COUNT INSTANCES WHERE ROW = "Pulse row"\n'
@@ -1183,6 +1212,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 if identifier in ("blue", "gold"):
                     rgb = (0, .2, 1) if identifier == "blue" else (1, .8, 0)
                     item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (*rgb, 1)]})
+            if variant == "zone-labels" and groups.get(i) == "Data":
+                item.pop("m_hotkey")
+                item.pop("m_secondaryName")
+                item.pop("m_applyLabelBeforeDeactivations")
+                item["m_codeButtonType"] = 900 + i
             if variant == "writer-data":
                 # Arbitrary, deliberately unsupported kinds, with no input routes.
                 if i in groups:
@@ -1314,6 +1348,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 for case in ("flagged-title", "mixed-flags"):
     (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
 (FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
+(FOLDER / "zone-labels.synthetic.b64").write_text(fixture("zone-labels") + "\n")
 (FOLDER / "period-labels.synthetic.b64").write_text(fixture("period-labels") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")

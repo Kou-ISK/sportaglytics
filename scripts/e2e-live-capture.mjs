@@ -1,6 +1,6 @@
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
 import { captureReturnEvidence, showCaptureWindow, traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
-import { captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
+import { captureWaitReport, captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -172,10 +172,9 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   const delayLocalFragment = process.argv.includes('--delay-local-fragment');
-  // Opt in to the same read, append and presentation diagnostics when
-  // a wait occurs before the native window scenario. No delayed injection.
+  // Observe first-run waits on the state-text path too, without injecting delay.
   const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields') ||
-    process.argv.includes('--trace-native-fragments');
+    process.argv.includes('--state-text') || process.argv.includes('--trace-native-fragments');
   if (traceFragments) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {
@@ -602,6 +601,7 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
+  if (playback.waits.length) console.log('Capture wait windows:', JSON.stringify(captureWaitReport(playback)));
   let pipelineDetail;
   if (traceFragments) {
     const fragments = await main.evaluate(() => globalThis.finishCaptureFragments());

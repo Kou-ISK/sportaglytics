@@ -138,6 +138,11 @@ export function ReportEvidence({
           )}
         </>
       )}
+      {tally?.kind === 'intersection' && (
+        <Typography>
+          同じ場面に{tally.pairs.map(p => '「' + p.group + ' / ' + p.name + '」').join(' かつ ')}
+        </Typography>
+      )}
       {tally?.kind === 'pair' && (
         <Typography>
           グループ「{tally.group}」内の

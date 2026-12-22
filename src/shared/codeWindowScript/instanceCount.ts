@@ -165,3 +165,18 @@ export function parseReportSelection(
   // An action's name is not a Code name. Require an explicit scope.
   if (result?.kind === 'row') return result;
 }
+
+// Code & Report Events. The two group/value pairs must occur together
+// in one instance of the specified row. Keep the report read-only.
+export function parseEventReport(source: string): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (lines.length !== 2) return;
+  const variable = binding(lines[0]);
+  if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
+  const match = /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(variable.value);
+  if (!match || match[1] === match[3] ||
+      match.slice(1).some(t => !t.trim() || t.length > 1024 || /[\x00-\x1f]/.test(t))) return;
+  return { kind: 'row', row: match[5], tally: { kind: 'intersection', pairs: [
+    { group: match[1], name: match[2] }, { group: match[3], name: match[4] },
+  ] } };
+}
