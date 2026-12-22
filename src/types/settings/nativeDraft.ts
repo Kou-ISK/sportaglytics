@@ -58,6 +58,9 @@ export interface NativeDraft {
   isReadOnly?: boolean | 'unreadable';
   /** Unscaled observation. Never used as a CSS or OS opacity. */
   windowOpacityRaw?: number;
+  linkVisibilityModeRaw?: number;
+  backgroundImageFillTypeRaw?: number;
+  showIPadGuidesRaw?: boolean;
   omittedWindowFields: string[];
   omittedButtonFields: string[];
   omittedScriptFields: string[];
@@ -120,6 +123,9 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
     (v.mergeInstancesDuringCoding === undefined || typeof v.mergeInstancesDuringCoding === 'boolean') &&
     (v.isReadOnly === undefined || typeof v.isReadOnly === 'boolean' || v.isReadOnly === 'unreadable') &&
     (v.windowOpacityRaw === undefined || finite(v.windowOpacityRaw)) &&
+    (v.linkVisibilityModeRaw === undefined || integer(v.linkVisibilityModeRaw)) &&
+    (v.backgroundImageFillTypeRaw === undefined || integer(v.backgroundImageFillTypeRaw)) &&
+    (v.showIPadGuidesRaw === undefined || typeof v.showIPadGuidesRaw === 'boolean') &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&

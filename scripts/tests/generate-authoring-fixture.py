@@ -1363,10 +1363,15 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         if variant in ("join-row", "separate-row"):
             inner["$top"].update(m_defaultLeadTime=2.5,
                                  m_mergeInstancesDuringCoding=variant == "join-row",
-                                 m_isReadOnly=variant == "join-row", m_windowOpacity=0.625)
+                                 m_isReadOnly=variant == "join-row", m_windowOpacity=0.625,
+                                 m_backgroundImageFillType=3 if variant == "join-row" else 1,
+                                 m_linkVisibilityMode=1 if variant == "join-row" else 0,
+                                 m_showIPadGuides=variant == "join-row")
         elif variant == "unknown-settings":
             inner["$top"].update(m_mergeInstancesDuringCoding=1,
-                                 m_isReadOnly=add(True), m_windowOpacity="60%")
+                                 m_isReadOnly=add(True), m_windowOpacity="60%",
+                                 m_backgroundImageFillType=add(3),
+                                 m_linkVisibilityMode=1.0, m_showIPadGuides=0)
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)

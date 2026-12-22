@@ -10,6 +10,7 @@ type LinkType = 'exclusive' | 'start' | 'stop' | 'lead' | 'deactivate';
 interface RenderCanvasLinksParams {
   layout: CodeWindowLayout;
   showLinks: boolean;
+  selection?: ReadonlySet<string>;
   selectedLinkId: string | null;
   selectedPrimaryId: string | null;
   onSelectLink: (linkId: string) => void;
@@ -51,6 +52,7 @@ const getMarkerEnd = (type: string, isSelected: boolean) => {
 export const renderCanvasLinks = ({
   layout,
   showLinks,
+  selection,
   selectedLinkId,
   selectedPrimaryId,
   onSelectLink,
@@ -58,6 +60,8 @@ export const renderCanvasLinks = ({
   if (!showLinks || !layout.buttonLinks) return null;
 
   return layout.buttonLinks.map((link) => {
+    if (selection && selectedLinkId !== link.id &&
+        !selection.has(link.fromButtonId) && !selection.has(link.toButtonId)) return null;
     const fromButton = layout.buttons.find((b) => b.id === link.fromButtonId);
     const toButton = layout.buttons.find((b) => b.id === link.toButtonId);
     if (!fromButton || !toButton) return null;

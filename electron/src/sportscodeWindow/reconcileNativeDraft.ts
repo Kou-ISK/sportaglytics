@@ -128,6 +128,9 @@ export function reconcileNativeDraft(
         mergeInstancesDuringCoding: draft.mergeInstancesDuringCoding,
         isReadOnly: draft.isReadOnly,
         windowOpacityRaw: draft.windowOpacityRaw,
+        linkVisibilityModeRaw: draft.linkVisibilityModeRaw,
+        backgroundImageFillTypeRaw: draft.backgroundImageFillTypeRaw,
+        showIPadGuidesRaw: draft.showIPadGuidesRaw,
         omittedWindowFields,
         omittedScriptFields: omissions(
           draft.omittedScriptFields,

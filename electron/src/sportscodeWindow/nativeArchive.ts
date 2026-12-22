@@ -86,6 +86,9 @@ export function readWindowSettings(inner: Archive): {
   mergeInstancesDuringCoding?: boolean;
   isReadOnly?: boolean | 'unreadable';
   windowOpacityRaw?: number;
+  linkVisibilityModeRaw?: number;
+  backgroundImageFillTypeRaw?: number;
+  showIPadGuidesRaw?: boolean;
   omittedWindowFields: Set<string>;
 } {
   const omittedWindowFields = new Set(inner.top.keys());
@@ -115,6 +118,10 @@ export function readWindowSettings(inner: Archive): {
     isReadOnly: isReadOnly ?? (inner.top.has('m_isReadOnly') ? 'unreadable' : undefined),
     // Preserve the value AND the unresolved marker. The scale is unverified.
     windowOpacityRaw: read('m_windowOpacity', ref => inner.plist.coordinate(ref)),
+    // Only direct primitives. No mapping from these display settings to link execution.
+    linkVisibilityModeRaw: read('m_linkVisibilityMode', ref => inner.plist.integer(ref)),
+    backgroundImageFillTypeRaw: read('m_backgroundImageFillType', ref => inner.plist.integer(ref)),
+    showIPadGuidesRaw: read('m_showIPadGuides', ref => inner.plist.boolean(ref)),
     omittedWindowFields,
   };
 }

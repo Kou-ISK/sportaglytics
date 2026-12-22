@@ -95,6 +95,22 @@ export const resizeButton = ({
   };
 };
 
+// Authoring only. Loading an existing document must still preserve the graph.
+// Dynamic team substitutions are checked separately at the recording clock.
+export function duplicateStartName(layout: CodeWindowLayout, from: string, to: string) {
+  const ids = new Set([from, to]);
+  for (const link of layout.buttonLinks ?? []) {
+    if (link.fromButtonId === from && link.type === 'start') ids.add(link.toButtonId);
+  }
+  const names = new Set<string>();
+  for (const b of layout.buttons) {
+    if (!ids.has(b.id)) continue;
+    if (names.has(b.name)) return true;
+    names.add(b.name);
+  }
+  return false;
+}
+
 export const addLayoutLink = ({
   layout,
   fromButtonId,
@@ -114,6 +130,7 @@ export const addLayoutLink = ({
     )
   )
     return null;
+  if (linkType === 'start' && duplicateStartName(layout, fromButtonId, toButtonId)) return null;
   const existingLink = layout.buttonLinks?.find(
     (link) =>
       (link.fromButtonId === fromButtonId && link.toButtonId === toButtonId) ||

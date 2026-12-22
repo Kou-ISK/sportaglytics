@@ -85,6 +85,46 @@ export async function linkEditing({
     await expect(paths).toHaveCount(2);
     await page.keyboard.press(primaryModifier + '+Shift+z');
     await expect(paths).toHaveCount(3);
+    // Use the actual Inspector and search. Remove the drag-created start,
+    // recreate it as a stop, then change it to an independent start.
+    await button('origin').dblclick();
+    const inspector = page.getByRole('dialog', { name: 'ボタン Inspector' });
+    const expand = () =>
+      inspector.locator('summary').filter({ hasText: 'リンク設定' }).click();
+    await expand();
+    await inspector.getByRole('button', { name: '解除', exact: true }).click();
+    await expect(paths).toHaveCount(2);
+    const choose = async (name, option) => {
+      await inspector
+        .getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') })
+        .click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    };
+    await choose('リンク先コード', '2 番・Receiver #R');
+    await choose('追加する動作', '停止');
+    await inspector.getByRole('button', { name: '追加', exact: true }).click();
+    await choose('動作・2 番', '起動');
+    await inspector.getByText('起動・Trigger → Receiver（2 番へ）').waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'detached' });
+    await click('リンク表示・すべて（選択分に切替）');
+    await expect(paths).toHaveCount(1);
+    await click('リンク表示・選択分（非表示に切替）');
+    await expect(paths).toHaveCount(0);
+    await click('リンク表示・なし（すべてに切替）');
+    await expect(paths).toHaveCount(3);
+    await click('ボタンを検索・置換');
+    const find = page.getByRole('dialog', { name: 'ボタンを検索・置換' });
+    await find.getByRole('combobox', { name: '検索対象' }).click();
+    await page
+      .getByRole('option', { name: 'リンクと状態参照', exact: true })
+      .click();
+    await find.getByLabel('検索する文字').fill('起動・Trigger');
+    await find.getByRole('button', { name: '参照を開く・Receiver #R' }).click();
+    await expand();
+    await inspector.getByText('起動・Trigger → Receiver（1 番へ）').waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'detached' });
     await desktop.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, file);
@@ -105,9 +145,9 @@ export async function linkEditing({
   assert.deepEqual(
     layout.buttonLinks.map((l) => [l.type, l.fromButtonId, l.toButtonId]),
     [
-      ['start', 'origin', 'receiver'],
       ['deactivate', 'end', 'receiver'],
       ['exclusive', 'end', 'other'],
+      ['start', 'origin', 'receiver'],
     ],
   );
   if (cold) {

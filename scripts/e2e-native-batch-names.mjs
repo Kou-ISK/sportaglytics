@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -102,7 +103,7 @@ export async function verifyNativeBatchNames({
     await dialog.getByLabel('検索する文字').fill(text);
     return dialog;
   };
-  const links = await search('純正リンクと状態参照', 'anchor');
+  const links = await search('リンクと状態参照', 'anchor');
   await links
     .getByText(/動作未確認/)
     .first()
@@ -113,6 +114,15 @@ export async function verifyNativeBatchNames({
     .click();
   const inspector = page.getByRole('dialog', { name: 'ボタン Inspector' });
   await inspector.waitFor();
+  await inspector.locator('summary').filter({ hasText: 'リンク設定' }).click();
+  await expect(inspector.getByText(/原本の保存順/).first()).toBeVisible();
+  await expect(inspector.getByLabel('リンク先コード')).toHaveCount(0);
+  await inspector
+    .getByRole('button', { name: /^相手を開く・/ })
+    .first()
+    .click();
+  await inspector.locator('summary').filter({ hasText: 'リンク設定' }).click();
+  await expect(inspector.getByText(/原本の保存順/).first()).toBeVisible();
   await page.keyboard.press('Escape');
   await inspector.waitFor({ state: 'detached' });
   const change = async (scope, text, after, group = false) => {

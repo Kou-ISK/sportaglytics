@@ -2,6 +2,18 @@
 
 対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
 
+## リンクの設定と原本の保存値を分ける
+
+[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) のボタン操作と [タイマーの例](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US) では、同じ記録先に対して異なる起点から開始と終了を指示できる。[Action を介する公式例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US) には同じ形の経路が二つある。Code から Action を起動して同じ三つの Code に向かうが、片方の Action は三つとも開始し、もう片方は三つとも停止する。中継点の入辺数・出辺数、端点の種類、向きだけでは両者を入れ替えても区別できない。リンクの表示方法も同一文書内の二種類の動作を識別できない。
+
+判別にはこのように効果だけが異なる経路を含む一つの保存文書と、どの中継点がどちらの動作かを識別できる設定の対応が有用。原本で内外のクラス・版・端点・辺レコードを対照し、起動と停止で変わる属性を特定する。排他や付与順は別の比較が必要。[12.3.0 での編集保存後の後方互換の境界](https://www.hudl.com/releases/sportscode) からも、文書内の版番号だけで製品版や型表は復元できない。
+
+| 対象 | 操作と合格条件 | 証拠の境界 |
+| --- | --- | --- |
+| 編集可能な STCW の通常コード | ドラッグで作った起動を Inspector で解除し停止として追加、起動へ変更。別の起点からの停止と排他は維持。検索から相手側へ移動し別名保存。再起動後に割当キーで開始、クリックで終了し、ラベル・区間を照合 | 合成の `scripts/e2e-link-editing.mjs`。明示的な STCW リンク。旧形式の区間コピーは変換しない |
+| 純正の数値リンク | 検索と Inspector に保存順と値、同定できる相手だけを表示。線の表示変更は記録に影響しない | 動作判定には同一構造の保存標本と、各操作・発火順を対応付けた資料が必要。ウィンドウの表示値はリンクの種類を示さない |
+| 原本の表示情報 | 内側の `m_linkVisibilityMode`、`m_backgroundImageFillType` は直接の整数、`m_showIPadGuides` は直接の真偽値だけを記録。旧コピー再開時も原本から再取得し、未解釈の印は残す | `importDraft.test.ts` の明示ゼロ・偽、他の値、欠落、型違いの合成アーカイブ。表示倍率や列挙値の意味は未確定。上記の編集用フィルターには適用しない |
+
 ## コードウィンドウの完了判定
 
 対象は Sportscode からローカルで直接開いて使う操作。2026-12-21 時点の公開ヘルプと #645 の統合版（fde0ce11）を基準に、今回の追加分も含めて判定する。下表の「部分」は検証できる形に制限がある。「保留」は仕様、保存値、実測のどこかが未確定。純正形式への逆書き出しとアカウントを使うクラウド機能は対象外。

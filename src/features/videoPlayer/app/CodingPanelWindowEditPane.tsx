@@ -19,6 +19,7 @@ import type {
 } from '../../../types/settings/coreTypes';
 import {
   ButtonPropertiesEditor,
+  CodePairInspector,
   buildAvailableActions,
   buildAvailableLabelGroups,
   buildSelectionButtonUpdates,
@@ -264,7 +265,7 @@ export const CodingPanelWindowEditPane = ({
     setInspectedButtonId(null);
   }, []);
 
-  function commitNames(next: CodeWindowLayout) {
+  function commitEdit(next: CodeWindowLayout) {
     if (!historyCommit.current) return false;
     historyCommit.current(next);
     return true;
@@ -274,11 +275,11 @@ export const CodingPanelWindowEditPane = ({
     <>
       {layout && (
         <>
-          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitNames} />
+          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
           <CodeWindowFindReplace
             layout={layout}
             recording={recording}
-            onApply={commitNames}
+            onApply={commitEdit}
             inspect={(button) => {
               setSelectedButtonIds([button.id]);
               setInspectedButtonId(button.id);
@@ -376,7 +377,7 @@ export const CodingPanelWindowEditPane = ({
             </Typography>
             {editedButtonIds.length > 1 && (
               <Typography variant="caption" color="text.secondary">
-                {editedButtonIds.length} 個の選択ボタンへ適用（キーとスクリプトは個別）
+                {editedButtonIds.length} 個の選択ボタンへ適用（キー・スクリプト・リンクは個別）
               </Typography>
             )}
           </Stack>
@@ -458,6 +459,15 @@ export const CodingPanelWindowEditPane = ({
                 // switching inspectors and leaving focus in the modal.
                 setInspectedButtonId(null);
               }}
+            />
+          )}
+          {layout && selectedButton && inspectedButtonId && (
+            <CodePairInspector
+              key={JSON.stringify([layout.id, inspectedButtonId])}
+              layout={layout}
+              button={selectedButton}
+              onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
+              commit={recording ? undefined : commitEdit}
             />
           )}
           <ButtonPropertiesEditor

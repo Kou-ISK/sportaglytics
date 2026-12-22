@@ -2,6 +2,9 @@ import { NativeDraftLinkPaths } from './NativeDraftLinkPaths';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
+import LinkIcon from '@mui/icons-material/Link';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
+import FilterCenterFocusIcon from '@mui/icons-material/FilterCenterFocus';
 import AddIcon from '@mui/icons-material/Add';
 import LabelIcon from '@mui/icons-material/Label';
 import type {
@@ -51,6 +54,13 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   const canvasRef = useRef<HTMLDivElement>(null);
   const [creationToolbarTarget, setCreationToolbarTarget] =
     useState<HTMLElement | null>(null);
+  // A temporary view preference only. Never interpret a native enum.
+  const [linkView, setLinkView] = useState<'all' | 'selection' | 'none'>('all');
+  const hasLinks = !!(layout.buttonLinks?.length || layout.nativeDraft?.links.length);
+  const view = hasLinks && showCreationToolbar ? linkView : 'all';
+  const linkTitle = view === 'all' ? 'リンク表示・すべて（選択分に切替）' :
+    view === 'selection' ? 'リンク表示・選択分（非表示に切替）' : 'リンク表示・なし（すべてに切替）';
+  const selection = view === 'selection' ? new Set(selectedButtonIds) : undefined;
   const selectedPrimaryId = selectedButtonIds[0] ?? null;
 
   const { selectedLinkId, setSelectedLinkId, updateLayoutWithHistory } =
@@ -162,6 +172,17 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
           <LabelIcon fontSize="small" />
         </IconButton>
       </Tooltip>
+      {showLinks && hasLinks && (
+        <Tooltip title={linkTitle}>
+          <IconButton size="small" aria-label={linkTitle} onClick={() => {
+            setSelectedLinkId(null);
+            setLinkView(view === 'all' ? 'selection' : view === 'selection' ? 'none' : 'all');
+          }}>
+            {view === 'all' ? <LinkIcon fontSize="small" /> :
+              view === 'selection' ? <FilterCenterFocusIcon fontSize="small" /> : <LinkOffIcon fontSize="small" />}
+          </IconButton>
+        </Tooltip>
+      )}
     </Stack>
   ) : null;
 
@@ -182,10 +203,11 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
         rangeSelectionBox={rangeSelectionBox}
         links={
           <>
-            {showLinks && <NativeDraftLinkPaths layout={layout} />}
+            {showLinks && view !== 'none' && <NativeDraftLinkPaths layout={layout} selection={selection} />}
             {renderCanvasLinks({
               layout,
-              showLinks,
+              showLinks: showLinks && view !== 'none',
+              selection,
               selectedLinkId,
               selectedPrimaryId,
               onSelectLink: handleSelectLink,

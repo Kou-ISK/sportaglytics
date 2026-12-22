@@ -220,6 +220,17 @@ it.each([
   expect(draft.mergeInstancesDuringCoding).toBe(merge);
   expect(draft.isReadOnly).toBe(lock);
   expect(draft.windowOpacityRaw).toBe(opacity);
+  const checkDisplay = (d: typeof draft) => {
+    expect(d.linkVisibilityModeRaw).toBe(merge === undefined ? undefined : Number(merge));
+    expect(d.backgroundImageFillTypeRaw).toBe(merge === undefined ? undefined : merge ? 3 : 1);
+    expect(d.showIPadGuidesRaw).toBe(merge);
+    for (const field of ['m_linkVisibilityMode','m_backgroundImageFillType','m_showIPadGuides'])
+      expect(d.omittedWindowFields.includes(field)).toBe(name !== 'zero-lead');
+  };
+  checkDisplay(draft);
+  draft.linkVisibilityModeRaw = 13;
+  draft.backgroundImageFillTypeRaw = 99;
+  draft.showIPadGuidesRaw = !merge;
   const unreadable = ['m_isReadOnly', 'm_mergeInstancesDuringCoding'];
   expect(draft.omittedWindowFields.filter(field => unreadable.includes(field)).sort())
     .toEqual(name === 'unknown-settings' ? unreadable : []);
@@ -234,6 +245,7 @@ it.each([
   expect(parsed.mergeInstancesDuringCoding).toBe(merge);
   expect(parsed.isReadOnly).toBe(lock);
   expect(parsed.windowOpacityRaw).toBe(opacity);
+  checkDisplay(parsed);
   expect(parsed.omittedWindowFields).toContain('unrelated');
   for (const field of unreadable)
     expect(parsed.omittedWindowFields.includes(field)).toBe(merge === undefined);

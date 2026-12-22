@@ -281,3 +281,31 @@ it('fails a batch before partial edits, rebinding or changing the role of an inp
     replaceButtons(layout, 'identifier', 'visitor', 'other', fixed.id).ok,
   ).toBe(false);
 });
+
+it('finds local relationships from both ends without interpreting a legacy type or guessing duplicate IDs', () => {
+  const layout = open();
+  const [base] = layout.buttons;
+  const [first, second] = ['a', 'b'].map((id) => ({
+    ...base,
+    id,
+    name: id,
+    type: 'action' as const,
+    nativeOrigin: undefined,
+  }));
+  layout.buttons.push(first, second);
+  layout.buttonLinks = [
+    { id: 'line', type: 'activate', fromButtonId: 'a', toButtonId: 'b' },
+  ];
+  const found = searchButtons(
+    indexCodeWindow(layout),
+    'link',
+    '旧設定 activate',
+  );
+  expect(found.map((r) => r.relations[0].target)).toEqual([second, first]);
+  expect(searchButtons(found, 'link', '起動')).toHaveLength(0);
+  layout.buttons.push({ ...second });
+  const [source] = indexCodeWindow(layout).filter(
+    (row) => row.button === first,
+  );
+  expect(source.relations[0].target).toBeUndefined();
+});
