@@ -503,6 +503,10 @@ export async function verifyCaptureNativeWindow({
       : undefined;
     if (stateText) await expect(toggle).toBeEnabled();
     const before = (await readTimeline()).instances;
+    // Keep focus on the same native window for the entire 1.5 s gesture.
+    // Re-focusing between labels can make the driver miss the deadline.
+    // Verify delivery and focus on every event, then check the saved labels.
+    if (stateText) await focusShortcutWindow(desktop, page, until);
     // Observe trusted synthetic input in this disposable window only.
     // No key values, focus changes, waits or per-event calls to main.
     const receipt = stateText && await button('c').evaluateHandle(code => {
@@ -510,7 +514,7 @@ export async function verifyCaptureNativeWindow({
       const start = performance.now();
       const record = e => {
         if (!e.isTrusted || e.key === 'Shift') return;
-        events.push([e.type, Math.round(performance.now() - start),
+        events.push([e.type, performance.now() - start,
           code.dataset.codeWindowRecording === 'true', document.hasFocus()]);
       };
       document.addEventListener('click', record, true);
@@ -531,7 +535,7 @@ export async function verifyCaptureNativeWindow({
       await button('c').click();
       await until(() => toggle.isDisabled(), 'clock locked while tagging');
       if (stateText) await applyStateLabels(controls, desktop, until, true);
-      await focusShortcutWindow(desktop, page, until);
+      else await focusShortcutWindow(desktop, page, until);
       await page.keyboard.press('Shift+C');
     } catch (error) {
       // Sample only after a failure. Don't add IPC in the 1.5 s input window.
@@ -562,11 +566,18 @@ export async function verifyCaptureNativeWindow({
     const realtime = saved.find((item) => !before.some((old) => old.id === item.id));
     assert.equal(realtime.actionName, clip.actionName);
     if (receipt) {
+      const events = await receipt.evaluate(read => read());
       console.log('Capture timed inputs', JSON.stringify({
         inputMs, start, stop, interval: [realtime.startTime, realtime.endTime],
-        events: await receipt.evaluate(read => read()),
+        events,
       }));
       await receipt.dispose();
+      assert.deepEqual(events.map(([type]) => type), [
+        'click', 'click', 'click', 'click', 'keydown', 'keydown', 'keydown',
+        'keydown', 'click', 'keydown', 'click', 'keydown', 'keydown',
+      ]);
+      assert.ok(events.every(event => event[3]), 'Code Window kept focus for every input');
+      assert.ok(events.at(-1)[1] - events[0][1] < 1500, 'deliver the final label before Lag expires');
     }
     assert.deepEqual(realtime.labels, clip.labels);
     if (stateText) await checkStateOpacity(controls, until, false);

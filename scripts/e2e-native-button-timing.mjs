@@ -4,28 +4,38 @@ import { join } from 'node:path';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
 
-// Wait for the recording owner to respond after each input. A subsequent
-// key must not hide a click that started a two-press recording.
-async function activeNames(page) {
-  return page.evaluate(() => new Promise((resolve, reject) => {
-    const panel = window.electronAPI.codingPanelWindow;
-    const receive = (state) => {
-      panel.offSync(receive);
-      clearTimeout(timeout);
-      resolve(Object.keys(state.activeRecordings));
-    };
-    const timeout = setTimeout(() => {
-      panel.offSync(receive);
-      reject(new Error('No recording state after button input'));
-    }, 5000);
-    panel.onSync(receive);
-    panel.sendCommand({ type: 'request-sync' });
+// Observe the owner's next reply without replacing the floating window's
+// single onSync subscriber. A second press must not hide a spurious start.
+async function activeNames(desktop, main, page) {
+  const owner = await desktop.browserWindow(main);
+  const reply = await owner.evaluateHandle(({ webContents }) => ({
+    names: new Promise(resolve => {
+      const channel = 'coding-panel:sync-to-window';
+      const receive = (_, state) => {
+        clearTimeout(timeout);
+        resolve(Object.keys(state.activeRecordings));
+      };
+      const timeout = setTimeout(() => {
+        webContents.ipc.off(channel, receive);
+        resolve(null);
+      }, 5000);
+      webContents.ipc.once(channel, receive);
+    }),
   }));
+  try {
+    await page.evaluate(() => window.electronAPI.codingPanelWindow.sendCommand({ type: 'request-sync' }));
+    const names = await reply.evaluate(response => response.names);
+    assert.ok(names, 'No recording state after button input');
+    return names;
+  } finally {
+    await reply.dispose();
+    await owner.dispose();
+  }
 }
 
 // Remove only the two known flag names from a synthetic keyed archive.
 // Keep the stored seconds, object offsets and Cocoa shortcut unchanged.
-async function verifyUncertainTimes({ desktop, root, bytes, openFile, until, readTimeline }) {
+async function verifyUncertainTimes({ desktop, main, root, bytes, openFile, until, readTimeline }) {
   const before = (await readTimeline()).instances;
   const source = join(root, 'Incomplete timing.CWcode2SC');
   const incomplete = Buffer.from(bytes);
@@ -54,7 +64,7 @@ async function verifyUncertainTimes({ desktop, root, bytes, openFile, until, rea
     await focusShortcutWindow(desktop, page, until);
     for (const press of [() => button.click(), () => page.keyboard.press('c')]) {
       await press();
-      assert.deepEqual(await activeNames(page), []);
+      assert.deepEqual(await activeNames(desktop, main, page), []);
       assert.notEqual(await button.getAttribute('data-code-window-recording'), 'true');
       assert.deepEqual((await readTimeline()).instances, before);
     }
@@ -82,7 +92,7 @@ async function verifyWindowLead({ desktop, root, openFile, until, readTimeline, 
   await focusShortcutWindow(desktop, page, until);
   for (const press of [() => button('u').click(), () => page.keyboard.press('u')]) {
     await press();
-    assert.deepEqual(await activeNames(page), []);
+    assert.deepEqual(await activeNames(desktop, main, page), []);
     assert.deepEqual((await readTimeline()).instances, before);
   }
   const seek = async time => {
@@ -95,7 +105,7 @@ async function verifyWindowLead({ desktop, root, openFile, until, readTimeline, 
   await button('k').click();
   await until(async () => (await button('k').getAttribute('data-code-window-recording')) === 'true',
     'explicit zero lead active in the recording window');
-  assert.equal((await activeNames(page)).length, 1);
+  assert.deepEqual(await activeNames(desktop, main, page), ['Instant']);
   await seek(3);
   await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('k');
@@ -127,7 +137,7 @@ export async function verifyNativeButtonTiming({
   await fs.writeFile(source, bytes);
   if (process.argv.includes('--state-text')) {
     await verifyWindowLead({ desktop, root, openFile, until, readTimeline, timeline, main });
-    await verifyUncertainTimes({ desktop, root, bytes, openFile, until, readTimeline });
+    await verifyUncertainTimes({ desktop, main, root, bytes, openFile, until, readTimeline });
   }
   const before = (await readTimeline()).instances;
   const page = await openFile(source, join(root, 'Timed button.stcw'));

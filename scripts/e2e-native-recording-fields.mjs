@@ -252,23 +252,25 @@ export async function checkStateOpacity({ page, layout }, until, active) {
 
 // The same archived chord labels two different rows from independent
 // STATE sources. A duplicate saved name must never count as a stopped Code.
-async function useStateReference(controls, desktop, until, expected, pointer) {
+async function useStateReference(controls, desktop, until, expected, pointer, focusedBurst = false) {
   const { page, button } = controls;
   const label = button('Z');
-  await until(() => label.evaluate((node, title) =>
+  await until(() => label.evaluateAll((matches, title) => {
+    const [node] = matches;
+    return matches.length === 1 &&
     node.querySelector('[data-code-window-title]')?.textContent === title &&
     getComputedStyle(node).opacity === (title === 'Carry' ? '1' : '0.65') &&
     getComputedStyle(node).backgroundColor ===
-      (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'), expected),
-  'saved-name and ID state, title and color ' + expected);
-  assert.equal(await label.locator('[data-code-window-shortcut="source"]').innerText(), 'Shift+Z');
+      (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
+    node.querySelector('[data-code-window-shortcut="source"]')?.innerText === 'Shift+Z';
+  }, expected), 'saved-name and ID state, title, color and shortcut ' + expected);
   if (expected === 'Carry') {
     const blocked = button('q');
     assert.match(await blocked.getAttribute('title'), /参照先のボタン名が重複/);
     await blocked.click();
     await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press('q');
-  } else if (!pointer) {
+  } else if (!pointer && !focusedBurst) {
     await focusShortcutWindow(desktop, page, until);
   }
   if (pointer) await label.click();
@@ -278,8 +280,11 @@ async function useStateReference(controls, desktop, until, expected, pointer) {
 // The capture fixture has 1.5 s of real time. Don't spend two animation
 // frames per click waiting for the static buttons to settle. Hit-test each
 // target immediately before a real pointer event, including after scrolling.
-async function clickTimedLabel(page, locator) {
-  const point = await locator.evaluate(node => {
+async function clickTimedLabel(page, locator, title) {
+  const point = await locator.evaluateAll((matches, expected) => {
+    const [node] = matches;
+    if (matches.length !== 1 || !document.hasFocus() ||
+        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
     node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     const rect = node.getBoundingClientRect();
     const x = Math.floor(rect.left + rect.width / 2);
@@ -287,8 +292,8 @@ async function clickTimedLabel(page, locator) {
     if (node.closest(':disabled, [aria-disabled="true"]') ||
         !node.contains(document.elementFromPoint(x, y))) return null;
     return {x, y};
-  });
-  assert.ok(point, 'timed label must be enabled and unobscured');
+  }, title);
+  assert.ok(point, 'timed label must be unique, focused, enabled and unobscured');
   await page.mouse.click(point.x, point.y);
 }
 
@@ -299,7 +304,7 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   await click(button('n'));
   await click(button('d'));
   if (pointer) await click(button('b'));
-  await focusShortcutWindow(desktop, page, until);
+  else await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('n');
   if (!pointer) await page.keyboard.press('b');
   await page.keyboard.press('v');
@@ -307,13 +312,16 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   else await button('g').click();
   await page.keyboard.press('h');
   const pairedPointer = controls.pairedPointer();
-  assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
-  await click(pairedPointer);
+  if (pointer) await clickTimedLabel(page, pairedPointer, 'From Away input Lineout!');
+  else {
+    assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
+    await pairedPointer.click();
+  }
   // Reverse which of the two controls is clicked on the capture clock.
   // Both groups must survive and remain in the same order.
-  await useStateReference(controls, desktop, until, 'Jump', !pointer);
+  await useStateReference(controls, desktop, until, 'Jump', !pointer, pointer);
   if (afterJump) await afterJump();
-  await focusShortcutWindow(desktop, page, until);
+  if (!pointer) await focusShortcutWindow(desktop, page, until);
   if (pointer) await click(button('u'));
   else await page.keyboard.press('u');
   if (pointer) await page.keyboard.press('y');
