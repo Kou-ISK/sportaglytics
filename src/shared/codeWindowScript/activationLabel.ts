@@ -1,6 +1,6 @@
 import type { TextReader } from './buttonText';
 import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
-import type { ScriptResult } from './textProgram';
+import { compileCodeWindowTextProgram, type ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
 export interface ActivationLabel {
@@ -46,7 +46,7 @@ function readGuard(
       if (self || !term.recording) return;
       self = true;
     } else {
-      if (term.by === 'id' && !/^[A-Za-z0-9]+$/.test(term.key)) return;
+      if (term.by === 'id' && !/^[A-Za-z0-9_]+$/.test(term.key)) return;
       peers.push(term);
     }
     rest = read.rest;
@@ -69,7 +69,7 @@ export function bindActivationLabels(
     palette?: (id: string) => string | undefined;
   },
 ): (ScriptResult<ActivationRules> & { feedback?: ButtonPresentation }) | undefined {
-  if (source.length > 16_384 || (identifier ? !/^[A-Za-z0-9]+$/.test(identifier) : !names?.self) ||
+  if (source.length > 16_384 || (identifier ? !/^[A-Za-z0-9_]+$/.test(identifier) : !names?.self) ||
       !/\badd\s+label\b/i.test(source)) return;
   const lines = source.split(/\r\n?|\n/);
   if (lines.length > 128) return;
@@ -85,7 +85,7 @@ export function bindActivationLabels(
     if (!text || text.startsWith('//')) continue;
     const binding = /^\$([a-z_][a-z0-9_]*)\s*=\s*(.+)$/i.exec(text);
     if (binding) {
-      const [, variable, expr] = binding;
+      const [, variable] = binding;
       const canonical = variable.toUpperCase();
       if (declared.size >= 32 || isReservedVariable(canonical) ||
           declared.has(canonical)) return;
@@ -95,17 +95,31 @@ export function bindActivationLabels(
         aliases.set(variable, state.reference);
         continue;
       }
-      const literal = /^(?:"([^"]+)"|'([^']+)')$/.exec(expr);
-      let value = literal?.[1] ?? literal?.[2];
-      if (value === undefined && readText) {
-        const ref = /^(?:(button\s+name\s+(?:#\s*)?|#\s*)|(button\s+|@\s*)|code\s+(?:(id)\s+)?)(?:"([^"]+)"|'([^']+)')$/i.exec(expr);
-        if (!ref) return;
-        const kind = ref[1] ? 'button-name' : ref[2] ? 'button-output' : ref[3] ? 'code-id' : 'code-output';
-        const result = readText(kind, ref[4] ?? ref[5], index + 1);
-        if (!result.ok) return result;
-        value = result.value;
+      // Use the same assignment grammar as SHOW and RENAME. Only resolve
+      // earlier text declarations and this document's immutable inputs.
+      // No substitution into a second program, even for quoted output.
+      const parsed = compileCodeWindowTextProgram(text);
+      if (!parsed.ok || parsed.value.length !== 1) return;
+      const assignment = parsed.value[0];
+      if (assignment.kind !== 'assign' || assignment.when || assignment.name !== variable) return;
+      let value = '';
+      for (const atom of assignment.value) {
+        if (atom.kind === 'literal') value += atom.value;
+        else if (atom.kind === 'variable') {
+          const input = constants.get(atom.name);
+          if (input === undefined) return;
+          used.add(atom.name);
+          value += input;
+        } else {
+          // A self name could depend on a rename in this evaluation.
+          if (!readText || atom.kind === 'this-button') return;
+          const result = readText(atom.kind, atom.id, index + 1);
+          if (!result.ok) return result;
+          value += result.value;
+        }
+        if (value.length > 4096) return;
       }
-      if (!value || !validText(value)) return;
+      if (!validText(value)) return;
       constants.set(variable, value);
       continue;
     }

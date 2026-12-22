@@ -156,3 +156,40 @@ it('shares a tracker only between disjoint resolved activation conditions', () =
     expect(read(source.map(row => row.replace('"Alpha" STATE=0',bad)))?.ok).not.toBe(true);
   expect(read(source.map(row => row.replace('AND BUTTON #"A" STATE=0 ','')))?.ok).not.toBe(true);
 });
+
+it('joins immutable text before a state-guarded write without interpreting its value', () => {
+  const source = [
+    '$start = BUTTON NAME "entry_1"',
+    '$name = $start + " / " + @"display_2" + " (" + CODE ID "End" + ")"',
+    '$on = BUTTON #"mark_3" STATE',
+    'IF ($on=1 AND BUTTON #"peer_4" STATE=0, ADD LABEL "Result":$name WITH ID "r")',
+    'IF ($on=1, ADD LABEL $start WITH ID "s")',
+  ].join('\n');
+  const read = (text: string) => bindActivationLabels(text, 'mark_3',
+    new Map([['peer_4','peer']]), new Map([['peer_4',1]]), (kind, key, line) => {
+      const table = new Map([
+        ['button-name:entry_1','Start'],
+        ['button-output:display_2','PUSH BUTTON UP'],
+        ['code-id:End','end_5'],
+      ]);
+      const value = table.get(kind + ':' + key);
+      return value ? {ok:true, value} : {ok:false, issue:{code:'missing-id', line, identifier:key}};
+    });
+  expect(read(source)).toEqual({ok:true, value:[
+    {label:{group:'Result',name:'Start / PUSH BUTTON UP (end_5)',trackingId:'r'},
+      requires:[{buttonId:'peer',identifier:'peer_4',recording:false}]},
+    {label:{group:'',name:'Start',trackingId:'s'}},
+  ]});
+  expect(read(source.replace('display_2','display2'))).toEqual({
+    ok:false, issue:{code:'missing-id',line:2,identifier:'display2'},
+  });
+  for (const expr of [
+    '$missing', '$name', '$THIS_BUTTON', '$BUTTON_ID', '$START', '$on',
+    '"x" + 1', '"x" +', 'UNKNOWN "x"', '"x" + "y" PUSH BUTTON UP',
+    '"x" + "' + 'y'.repeat(4096) + '"',
+  ]) {
+    const changed = source.split('\n');
+    changed[1] = '$name = ' + expr;
+    expect(read(changed.join('\n'))?.ok).not.toBe(true);
+  }
+});

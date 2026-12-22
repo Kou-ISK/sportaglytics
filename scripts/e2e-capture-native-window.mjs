@@ -74,6 +74,9 @@ export async function verifyCaptureNativeWindow({
         for (const item of previous.boundaryRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold UP/DOWN handoff: five IDs, times and labels');
+        assert.equal(previous.reviewRows.length, 6);
+        for (const item of previous.reviewRows)
+          assert.deepEqual(saved.find(c => c.id === item.id), item);
         assert.equal(previous.sharedRows.length, 6);
         for (const item of previous.sharedRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -180,19 +183,20 @@ export async function verifyCaptureNativeWindow({
     await stats.unchanged();
     console.log('PASS cold label percentage before new recording: 2/3 = 67%');
   }
+  const seekReview = async (time) => {
+    assert.ok(await paused());
+    await timeline.evaluate((time) =>
+      window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }), time);
+    await timeline.waitForFunction((time) =>
+      globalThis.nativeClock?.isPlaying === false &&
+      Math.abs(globalThis.nativeClock.currentTime - time) < 0.02, time);
+  };
   const clip = await verifyReactiveInterval({
     desktop, root, openFile, timeline, readTimeline, until,
     reopenCopy: Boolean(previous),
     at: previous ? 16 : 10,
     isPaused: paused,
-    seek: async (time) => {
-      assert.ok(await paused());
-      await timeline.evaluate((time) =>
-        window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }), time);
-      await timeline.waitForFunction((time) =>
-        globalThis.nativeClock?.isPlaying === false &&
-        Math.abs(globalThis.nativeClock.currentTime - time) < 0.02, time);
-    },
+    seek: seekReview,
   });
   if (previous) {
     assert.notEqual(previous.id, clip.id);
@@ -209,8 +213,15 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
-    let missed, pushed, group, named, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
+    let missed, pushed, group, named, reviewRows, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
+      // Review on an earlier paused frame while the same feed keeps growing.
+      // Re-open these same bytes later with the Capture clock selected.
+      const review = await openArchivedFields({ desktop, root, openFile, name: 'push-switch' });
+      await expect(clockButton(review.page)).toHaveAttribute('aria-pressed', 'false');
+      reviewRows = await verifySharedPush({ controls: review, desktop, readTimeline, until, seek: seekReview, at: 4 });
+      assert.equal((await capture()).id, initial.id);
+      assert.ok((await capture()).elapsedSeconds > 4);
       const pair = await openArchivedFields({ desktop, root, openFile, name: 'push-pair' });
       const clock = clockButton(pair.page);
       await expect(clock).toHaveAttribute('aria-pressed', 'false');
@@ -245,6 +256,12 @@ export async function verifyCaptureNativeWindow({
       await sharedClock.click();
       await expect(sharedClock).toHaveAttribute('aria-pressed', 'true');
       sharedRows = await verifySharedPush({ controls: shared, desktop, readTimeline, until, capture });
+      for (const clip of reviewRows) {
+        const live = sharedRows.find(c => c.actionName === clip.actionName);
+        assert.notEqual(live.id, clip.id);
+        assert.ok(live.startTime > 4);
+        assert.deepEqual(live.labels, clip.labels);
+      }
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await sharedClock.click();
       await expect(sharedClock).toHaveAttribute('aria-pressed', 'false');
@@ -395,7 +412,7 @@ export async function verifyCaptureNativeWindow({
       hidden = await captureOffscreen({desktop,root,front:page,until,capture,readCollection,frozen,before:saved});
       assert.equal(await position(), frozen);
     }
-    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
+    return { hidden, missed, review: clip, realtime, stateCode, timed, batch, resumed, tracked, pushed, group, named, reviewRows, sharedRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows };
   }
   return clip;
 }

@@ -236,7 +236,9 @@ export async function verifySharedPush(options) {
   const repeat = await press(3, 'i', true, !keyboard);
   const repeated = await press(4, 'i', false, keyboard);
   const mark = await press(5, 'o', true, keyboard);
+  await expect(button('o').locator('output')).toHaveText('Begin / Finish');
   const marked = await press(6, 'o', false, !keyboard);
+  await expect(button('o').locator('output')).toHaveCount(0);
   const stop = await press(7, 'g', true, !keyboard);
   await wait('k', false);
   await wait('l', false);
@@ -249,7 +251,10 @@ export async function verifySharedPush(options) {
   assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
   assert.equal(new Set(fresh.map(item => item.id)).size, 6);
   const get = name => fresh.find(c => c.actionName === name);
-  const tagged = [{ group: 'Check', name: 'Together' }];
+  const tagged = [
+    { group: 'Check', name: 'Together' },
+    { group: 'Route', name: 'Begin / Finish' },
+  ];
   for (const [name, from, to, lead, labels] of [
     ['Begin', begin, exit, 0, []], ['Lane alpha', begin, stop, .25, tagged],
     ['Lane beta', begin, stop, .5, tagged], ['Repeat', repeat, repeated, 0, []],
@@ -266,7 +271,7 @@ export async function verifySharedPush(options) {
     }
   }
   await controls.unchanged();
-  console.log('PASS shared PUSH: guarded stop, two starts, two ends, six rows, tracked labels and intact source',
+  console.log('PASS shared PUSH: guarded stop, two starts, two ends, six rows, composed and tracked labels and intact source',
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }

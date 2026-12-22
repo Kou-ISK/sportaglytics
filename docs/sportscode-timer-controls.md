@@ -190,6 +190,23 @@ IF (BUTTON #"marker7" STATE = 1 AND BUTTON #"pilot" STATE = 1, ADD LABEL $flag W
 - [ボタンの種類](https://support.hudl.com/s/article/button-types-sportscode) と [連動操作](https://support.hudl.com/s/article/links-code-action-buttons) にある Action Toggle、連鎖・排他、非アクティブボタンは別の判定です。純正の保存世代と数値の対応、複数スクリプトの実行順、公式例全体の再現は未確認です。
 - `scripts/e2e-activation-label.mjs` は合成 .CWcode2SC の取消後、先行1区間と重なる2区間でそれぞれ3ラベルを検査。続く単独区間では Zone / North と、割当キーで手動付与する Check / Seen のみを期待します。開始順を反転した2区間では、先に開始した marker7 には Zone / North のみ、後から開始した pilot にはラベルなしを期待します。収録の6区間は新しいプロセスでも ID・時刻・値を比較します。純正生成物・物理入力とは区別します。
 
+### 連動した区間に、二つのボタン名を組み合わせて記録する
+
+[文字列の連結](https://support.hudl.com/s/article/text-commands-sportscode?topic=Glossary)と[グループ付きの付与](https://support.hudl.com/s/article/add-label-group-sportscode)を組み合わせた例です。受け手の手動コードで開始・終了を連動させ、別のコードに次のような定義を保存します。
+
+```text
+$from = BUTTON NAME "entry_1"
+$pair = $from + " / " + #"finish_2"
+$on = BUTTON #"observe_1" STATE
+IF ($on=1 AND BUTTON #"lane" STATE=1, ADD LABEL "Route":$pair WITH ID "j2")
+IF ($on=1, SHOW $pair)
+```
+
+`observe_1` をクリックまたは保存キーで開始すると、二つの保存名をつないだ値が表示されます。`lane` の記録中なら同じ値が開いているコードの Route に付きます。名前を編集した後は新たな開始から反映し、既存の場面は書き換えません。
+
+- 先に宣言した文字列、同じ文書の保存名、確定した文字列出力と ID を使います。状態を文字列に変換したり、結果をもう一度命令として読んだりしません。未定義の変数、循環、曖昧な参照、未対応の命令があれば一部だけ付与することもありません。
+- ID の区切りは保持します。公式の文字列例では式中の `team1` と解説の `team_1` が異なります。Sportaglytics は両者を別の ID として扱い、片方からもう一方を補いません。色見本の ID と追跡 ID は従来の制限を維持します。
+
 ## 保存名と文字列出力の使い分け
 
 同じウィンドウ内の一意な ID から [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) または `#` で保存名を、[BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) または [@](https://support.hudl.com/s/article/button-id?topic=Glossary) で別ボタンの SHOW が返す文字列を読みます。たとえば ID が `side` のボタンに「North」を保存し、ID が `caption` のボタンに次の式を設定します。
@@ -250,7 +267,7 @@ Hudl の [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-
 | release7 | `IF (BUTTON #'release7' STATE=1, PUSH BUTTON UP)` | 操作元の開始と同じ時刻に受け手だけを閉じる。停止中なら空の場面を作らない |
 
 - 「コードウィンドウを開く」から開き、コードモードで操作元をクリックするか文書の割当キーを押します。動作は操作元を開始した時だけです。停止・再描画・ファイルを開き直す操作では再発火しません。開始前秒数は各コードの値を使います。受け手の記録状態は別のラベルから STATE で参照できます。
-- スクリプト ID は同じ文書内の一意な英数字を完全一致で照合します。基本は表示名が異なる手動 Code の対です。複数の受け手、変数、遅延と連鎖の条件は下記を参照してください。ボタン、画面、スクリプト、リンクに未読のフィールドがある文書は対象外です。異種の受け手、複数の経路が合流する遅延連鎖、自己参照、未分類リンクの端点、既存のローカル接続、タイマー、計算式による遅延、別文書、Toggle、条件分岐の混在には適用しません。部分実行や名前による代用はしません。
+- PUSH の状態参照では英数字とアンダースコアを含む ID を同じ文書内で完全一致で照合します。基本は表示名が異なる手動 Code の対です。複数の受け手、変数、遅延と連鎖の条件は下記を参照してください。ボタン、画面、スクリプト、リンクに未読のフィールドがある文書は対象外です。異種の受け手、複数の経路が合流する遅延連鎖、自己参照、未分類リンクの端点、既存のローカル接続、タイマー、計算式による遅延、別文書、Toggle、条件分岐の混在には適用しません。部分実行や名前による代用はしません。
 - `m_scriptData.script_code` と `m_identifier` を読み、`.stcw` 再開時も保存された式と ID から関係を検査し直します。操作に用いる接続を作業ファイルに足しません。統計ウィンドウ用の [PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は対象外です。
 - 再現は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3`。合成 push-pair を開き、取消、開始、操作元だけの停止、受け手へのラベル記録、停止連動、保存した5区間、原本バイトを照合します。追いかけで別名保存した文書を録画終了後の新プロセスで開き直します。純正製品で保存した同じ構成の標本や物理入力は別に確認が必要です。
 

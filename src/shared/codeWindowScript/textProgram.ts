@@ -200,7 +200,7 @@ function pairedSource(when: Condition) {
   const seen = new Set<string>();
   let source: string | undefined;
   for (const { by, key, recording } of when.terms) {
-    if (by !== 'id' || !/^[A-Za-z0-9]+$/.test(key) || seen.has(key)) return;
+    if (by !== 'id' || !/^[A-Za-z0-9_]+$/.test(key) || seen.has(key)) return;
     seen.add(key);
     if (recording) {
       if (source !== undefined) return;

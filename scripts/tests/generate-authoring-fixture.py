@@ -822,16 +822,21 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         if variant == "push-switch":
             controls = (
                 ("lane", "Lane alpha", "k", 40,
-                 '$a = BUTTON #"entry" STATE\n$b = BUTTON "Finish" STATE\n'
+                 '$a = BUTTON #"entry_1" STATE\n$b = BUTTON "Finish" STATE\n'
                  'IF ($a=1,PUSH BUTTON DOWN)\nIF ($b=1,PUSH BUTTON UP)\n'
                  'IF (BUTTON #"aux" STATE=1,PUSH BUTTON DOWN)'),
-                ("entry", "Begin", "u", 32, None),
+                ("entry_1", "Begin", "u", 32, None),
                 ("side", "Lane beta", "l", 37,
-                 'IF (BUTTON #"finish" STATE=1,PUSH BUTTON UP)\nIF (BUTTON "Begin" STATE=1,PUSH BUTTON DOWN)'),
-                ("finish", "Finish", "g", 5, None),
+                 'IF (BUTTON #"finish_2" STATE=1,PUSH BUTTON UP)\nIF (BUTTON "Begin" STATE=1,PUSH BUTTON DOWN)'),
+                ("finish_2", "Finish", "g", 5, None),
                 ("aux", "Repeat", "i", 34, None),
-                ("observe", "Observe", "o", 31,
-                 '$v="Together"\nIF (BUTTON #"observe" STATE=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Check":$v WITH ID "j1")'),
+                ("observe_1", "Observe", "o", 31,
+                 '$v="Together"\n$from = BUTTON NAME "entry_1"\n'
+                 '$pair = $from + " / " + #"finish_2"\n'
+                 '$both = BUTTON #"observe_1" STATE\n'
+                 'IF ($both=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Check":$v WITH ID "j1")\n'
+                 'IF ($both=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Route":$pair WITH ID "j2")\n'
+                 'IF ($both=1, SHOW $pair)'),
                 ("meter", "State", "x", 7, 'SHOW BUTTON #"lane" STATE'),
             )
             groups = {6: "Read"}
