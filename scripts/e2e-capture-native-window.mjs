@@ -510,7 +510,7 @@ export async function verifyCaptureNativeWindow({
       await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
     }
     let controls = await openArchivedFields({
-      desktop, root, openFile, name: stateText ? 'state-text' : 'linked-reactive',
+      desktop, root, openFile, name: stateText ? 'comparison-state' : 'linked-reactive',
     });
     let { page, button } = controls;
     let toggle = clockButton(page);
@@ -541,7 +541,7 @@ export async function verifyCaptureNativeWindow({
     if (stateText) {
       const result = await resumeCodeWindow({
         desktop, timeline, controls, readTimeline, until, capture,
-        reopen: openFile => openArchivedFields({ desktop, root, openFile, name: 'state-text' }),
+        reopen: openFile => openArchivedFields({ desktop, root, openFile, name: 'comparison-state' }),
       });
       controls = result.controls;
       resumed = result.clip;

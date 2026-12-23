@@ -26,6 +26,16 @@ export function readStateDeclaration(source: string) {
   return { variable: prefix[1], reference: state.reference };
 }
 
+// Hudl BUTTON STATE has two defined outputs. Only reduce predicates with
+// exactly one matching output. Unknown state never implies "up".
+export function expectedButtonState(operator: string, value: string) {
+  if (value !== '0' && value !== '1') return;
+  if (operator === '=') return value;
+  if (operator === '!=') return value === '1' ? '0' : '1';
+  if (operator === '>' && value === '0') return '1';
+  if (operator === '<' && value === '1') return '0';
+}
+
 export function readStateTerm(
   source: string, aliases: ReadonlyMap<string, StateReference>,
   selfNames?: ReadonlyMap<string, string>,
@@ -41,12 +51,14 @@ export function readStateTerm(
     : key ? { by: 'name', key } : direct?.reference;
   const rest = variable ? source.slice(variable[0].length) : direct?.rest;
   if (!reference || !rest) return;
-  const comparison = /^\s*=\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
+  const comparison = /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
   if (!comparison) return;
+  const expected = expectedButtonState(comparison[1], comparison[2]);
+  if (expected === undefined) return;
   return {
     variable: variable?.[1],
-    term: { ...reference, recording: comparison[1] === '1' },
-    operator: comparison[2].toLowerCase(),
+    term: { ...reference, recording: expected === '1' },
+    operator: comparison[3].toLowerCase(),
     rest: rest.slice(comparison[0].length),
   };
 }

@@ -10,7 +10,7 @@ const plus = /^(\$\w+)\s*\+\s*1$/;
 const join = /^(\$\w+)\s*\+\s*"(\.? )"\s*\+\s*(\$\w+)$/;
 const labels = /^count\s+"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i;
 const suffix = /^button\s+name\s+"([\w-]+)"\s*\+\s*" "\s*\+\s*(\$\w+)$/i;
-const branch = /^if\s*\(\s*button\s+#(['"])([\w-]+)\1\s+state\s*=\s*1\s*,\s*rename\s+(\$\w+)\s*\)$/i;
+const branch = /^if\s*\(\s*button\s+#(['"])([\w-]+)\1\s+state\s*(?:=\s*1|(?:!=|>)\s*0)\s*,\s*rename\s+(\$\w+)\s*\)$/i;
 
 function declarations(lines: string[], patterns: RegExp[]) {
   const seen = new Set<string>();

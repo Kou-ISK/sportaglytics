@@ -215,7 +215,7 @@ try {
     await page.getByRole('button', { name: 'ラベル', exact: true }).click();
     return page;
   };
-  const native = await openArchivedFields({ desktop, root, openFile, name: 'state-text' });
+  const native = await openArchivedFields({ desktop, root, openFile, name: 'comparison-state' });
   const panel = native.page;
   const status = panel.getByRole('status', { name: 'ラベル対象の場面' });
   const video = main.locator('#video_0_html5_api');

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- コードウィンドウで、押下状態を不等号で比較する条件を、ラベル付与、押下・停止、色変更、別窓参照、Report の絞り込みに利用できます。
+
 - Report で行番号から行名や場面数を表示し、行番号で絞ったグラフから該当映像を再生できます。
 
 - Report の件数グラフで、複数行をまたぐ条件や特定の行を除いた条件を使い、集計に含めた場面を再生できます。

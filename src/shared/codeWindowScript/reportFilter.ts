@@ -33,7 +33,7 @@ export function parseReportFilter(
   const choices: ReportFilter['choices'] = [];
   for (const line of lines.slice(1, -3)) {
     const m =
-      /^if\s*\(\s*button\s+#(["'])(\w+)\1\s+state\s*=\s*1\s*,\s*(\$\w+)\s*=\s*#(["'])(\w+)\4\s*\)$/i.exec(
+      /^if\s*\(\s*button\s+#(["'])(\w+)\1\s+state\s*(?:=\s*1|(?:!=|>)\s*0)\s*,\s*(\$\w+)\s*=\s*#(["'])(\w+)\4\s*\)$/i.exec(
         line,
       );
     if (!m || m[3] !== init.name || m[2] !== m[5] || m[2] === last[3]) return;

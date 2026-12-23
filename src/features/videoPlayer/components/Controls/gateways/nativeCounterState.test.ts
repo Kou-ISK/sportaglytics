@@ -14,11 +14,11 @@ import {
   isCodeWindowFilePayload,
 } from './codeWindowRuntimeFileGateway';
 
-function open(): CodeWindowLayout {
+function open(fixture = 'state-text'): CodeWindowLayout {
   return makeNativeDraft(
     Buffer.from(
       readFileSync(
-        'electron/src/sportscodeWindow/state-text.synthetic.b64',
+        'electron/src/sportscodeWindow/' + fixture + '.synthetic.b64',
         'utf8',
       ),
       'base64',
@@ -188,4 +188,24 @@ it('does not propagate timing failures, mixed programs or other queries as activ
     expect(bound(run)).not.toContain(target.id);
     expect(run.unavailable.has(find(doc, 'tagCount').id)).toBe(true);
   }
+});
+
+it('imports state comparisons without rewriting archived scripts or losing keys on reopen', () => {
+  const raw = open('comparison-state');
+  const original = structuredClone(raw);
+  const stored = JSON.parse(JSON.stringify(createCodeWindowFilePayload(raw)));
+  if (!isCodeWindowFilePayload(stored)) throw Error('invalid copy');
+  expect(find(stored.layout, 'manual').scriptSource).toContain('!= 0');
+  expect(stored.layout.buttons.map(b=>[b.scriptSource,b.nativeOrigin?.shortcut]))
+    .toEqual(raw.buttons.map(b=>[b.scriptSource,b.nativeOrigin?.shortcut]));
+  const project = (layout:CodeWindowLayout, ids:string[]) => {
+    const run = resolveRecordingLayout(layout, ids.map(key=>find(layout,key).id));
+    return { keys:bound(run), outputs:run.layout!.buttons.map(b=>[b.name,b.labelValue,b.color,b.hotkey]) };
+  };
+  for(const ids of [[],['interval'],['visitor'],['interval','visitor']]){
+    const expected = project(open(),ids);
+    expect(project(raw,ids)).toEqual(expected);
+    expect(project(stored.layout,ids)).toEqual(expected);
+  }
+  expect(raw).toEqual(original);
 });

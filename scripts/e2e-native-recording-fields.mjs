@@ -455,7 +455,7 @@ export async function verifyReactiveInterval({
   const titles = process.argv.includes('--resolved-titles');
   const state = process.argv.includes('--state-text');
   assert.ok([ungrouped, titles, state].filter(Boolean).length <= 1, 'Run each native archive separately');
-  const fixture = state ? 'state-text' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
+  const fixture = state ? 'comparison-state' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
   if (state) {

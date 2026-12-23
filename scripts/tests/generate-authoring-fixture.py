@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False):
     flags = variant in ("flagged-title", "mixed-flags")
     mixed = variant == "mixed-flags"
     if flags:
@@ -1412,6 +1412,17 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         second["m_frame.cg"] = rect(50000, 19, 20, 9)
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
+    if comparison:
+        # Keep equality controls. Emit different spellings only in our own
+        # fixture scripts, before the inner archive is encoded.
+        for member in members:
+            if isinstance(member, dict) and "script_code" in member:
+                n = member["script_code"].data
+                source = members[n]
+                members[n] = (source.replace("state = 1", "state != 0")
+                              .replace("state = 0", "state < 1")
+                              .replace("STATE = 1", "STATE > 0")
+                              .replace("STATE=1", "STATE>0"))
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
     if variant in ("zero-lead", "movie-observations"):
         objects[slot] = zlib.compress(objects[slot])
@@ -1445,6 +1456,7 @@ for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-
 
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
+(FOLDER / "comparison-state.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True, comparison=True) + "\n")
 (FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")

@@ -13,7 +13,7 @@ function highlight(source: string) {
   if (lines.length !== 2) return;
   const self = /^(\$[a-z]\w*)\s*=\s*\(\s*\$this_button\s*\)$/i.exec(lines[0]);
   const when =
-    /^if\s*\(\s*button\s+(\$\w+)\s+state\s*=\s*1\s*,\s*button\s+color\s*#(?:"([^"\\]+)"|'([^'\\]+)')\s*\)$/i.exec(
+    /^if\s*\(\s*button\s+(\$\w+)\s+state\s*(?:=\s*1|(?:!=|>)\s*0)\s*,\s*button\s+color\s*#(?:"([^"\\]+)"|'([^'\\]+)')\s*\)$/i.exec(
       lines[1],
     );
   if (self && when && !isReservedVariable(self[1]) && self[1] === when[1])
