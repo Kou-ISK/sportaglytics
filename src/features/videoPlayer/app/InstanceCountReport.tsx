@@ -174,7 +174,7 @@ export function ReportEvidence({
         <Typography variant="body2">
           ラベル「{labels.left}」{labels.operator === 'not' && ' なし'}
           {labels.operator === 'and not' &&
-            ' から除外 「' + labels.right + '」'}
+            ' から除外 「' + [labels.right, ...(labels.more ?? [])].join('」「') + '」'}
           {(labels.operator === 'and' || labels.operator === 'or') &&
             [labels.right, ...(labels.more ?? [])]
               .map(

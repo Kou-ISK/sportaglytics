@@ -27,6 +27,7 @@ export interface CodeWindowScriptInput {
   textScope?: TextScope;
   /** Unclassified, unlinked image with no input route. Never grants a role. */
   decorative?: boolean;
+  paintOnly?: boolean;
   presentationTitle?: string;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
@@ -323,7 +324,7 @@ export const resolveCodeWindowNames = (
   // Bind combined display/label programs only after all authored references
   // have been sealed. Their results cannot feed any other program.
   for (const button of buttons) {
-    if (!button.scriptSource || (!button.decorative && statuses.get(button.id)?.status !== 'blocked')) continue;
+    if (!button.scriptSource || (!button.decorative && !button.paintOnly && statuses.get(button.id)?.status !== 'blocked')) continue;
     const effects = readButtonEffects(button, index, textFor(button), (ref, by) => {
       const verified = states.get(ref);
       return verified?.recording ?? (by === 'id' ? verified?.idRecording : undefined);

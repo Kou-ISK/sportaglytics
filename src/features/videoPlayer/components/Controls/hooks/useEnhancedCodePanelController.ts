@@ -505,7 +505,7 @@ export const useEnhancedCodePanelController = ({
   const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning);
-  const {writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
+  const {conflict, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
     group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
@@ -539,6 +539,9 @@ export const useEnhancedCodePanelController = ({
     ? {...projection, batch:crypto.randomUUID()} : projection,
     [projection,reference,activeCodeBatch]);
 
+  const conflictMessage = conflict && keyboardMode === 'code' && activeMode === 'code'
+    ? `「${conflict}」と同名の窓があるため参照できません。参照先を1枚だけ残してください。`
+    : null;
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
@@ -567,7 +570,7 @@ export const useEnhancedCodePanelController = ({
       labelSelections,
       selectedTimelineLabels,
       statusMessage: documentEditable
-        ? statusMessage
+        ? statusMessage ?? conflictMessage
         : 'タイムラインの読み込みが完了するまでタグ付けを停止しています。',
       documentEditable,
       hotkeys: windowHotkeys,
@@ -599,7 +602,7 @@ export const useEnhancedCodePanelController = ({
       canvasScope,
       documentMode,
       sessionFilePath,
-      statusMessage,
+      statusMessage, conflictMessage,
       teamNames,
       windowHotkeys,
     ],
@@ -1006,7 +1009,7 @@ export const useEnhancedCodePanelController = ({
       labelSelections,
       selectedTimelineLabels,
       statusMessage: documentEditable
-        ? statusMessage
+        ? statusMessage ?? conflictMessage
         : 'タイムラインの読み込みが完了するまでタグ付けを停止しています。',
       handleLabelSelect: (...args) => {
         if (documentEditable) handleLabelSelect(...args);

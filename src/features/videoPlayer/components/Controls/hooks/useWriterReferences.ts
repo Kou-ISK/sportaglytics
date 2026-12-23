@@ -195,6 +195,7 @@ export function useWriterReferences({
       // A duplicate owner must invalidate even a local reference to it.
       if (name === layout.name)
         return {
+          conflict: name,
           reference: { name, entries: [] },
           dependencies: [],
         };
@@ -210,9 +211,12 @@ export function useWriterReferences({
       dependencies.push(source);
     }
     const [first, ...additional] = values;
-    if (!first) return;
+    const conflict = [...unique].find(([name, source]) =>
+      !source || name === reader.layout.name)?.[0];
+    if (!first && !conflict) return;
     return {
-      reference: additional.length ? { ...first, additional } : first,
+      conflict,
+      reference: first && additional.length ? { ...first, additional } : first,
       dependencies,
     };
   }, [sources, reader, layout]);
@@ -222,6 +226,7 @@ export function useWriterReferences({
     [reader, reference],
   );
   return {
+    conflict: selection?.conflict,
     writerVisible: Boolean(visible),
     linkedLabels,
     reference,

@@ -95,9 +95,10 @@ function readSelection(
       const right = name('label');
       if (!right) return;
       const more: string[] = [];
-      if (sets && operator !== 'and not') {
+      if (sets) {
         // No assumed precedence or grouping. New chains use literals only.
-        while (eat(operator.toUpperCase())) {
+        while (eat(operator === 'and not' ? 'AND' : operator.toUpperCase())) {
+          if (operator === 'and not' && !eat('NOT')) return;
           const next = name('literal');
           if (
             !next ||
@@ -108,10 +109,7 @@ function readSelection(
           more.push(next);
         }
       }
-      labels =
-        operator === 'and not'
-          ? { left, operator, right }
-          : { left, operator, right, ...(more.length ? { more } : {}) };
+      labels = { left, operator, right, ...(more.length ? { more } : {}) };
     } else labels = { left };
   }
   let result: InstanceCount = { kind: 'all' };

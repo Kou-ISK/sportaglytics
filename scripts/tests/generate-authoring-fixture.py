@@ -889,6 +889,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                      'IF (BUTTON #"hold" STATE=1 OR BUTTON "Phase run" STATE=0, EXIT)\n'
                      'IF (BUTTON #"write" STATE=1, ADD LABEL "Observed":$kind WITH ID "one")'),
                     *controls[2:], ("backup", "Substitute", "b", 11, None),
+                    ("lamp", "Indicator", "x", 7, 'SHOW "Tracking"\nIF (BUTTON #"side" STATE=0, OUTPUT COLOR (0,0,100), OUTPUT COLOR (100,0,0))'),
                 )
             groups = {0: "Choice"}
             leads = {1: .25}
@@ -1223,6 +1224,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if identifier == "lamp" and conditional:
+                item.pop("m_hotkey")
+                item["m_codeButtonType"] = 999
             if variant == "Play" and identifier in ("missing", "union"):
                 item["m_frame.cg"] = rect(10 if identifier == "missing" else 185, 360, 160, 45)
             if variant == "Play" and identifier == "section":

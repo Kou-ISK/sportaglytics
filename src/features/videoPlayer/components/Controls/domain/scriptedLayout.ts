@@ -7,7 +7,7 @@ import { resolveSwitches } from '../../../../../shared/codeWindowScript/toggleEd
 import { bindNativePush, type PushRoute } from './nativePush';
 import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
-import { bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
+import { isLiteralArchive, bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
@@ -204,6 +204,7 @@ export const resolveScriptedLayout = (
   const selfCounts = selfCountingCodes(
     source, blockedReference, direct, button => textScope(button) === 'native',
   );
+  const literal = enableNativeRecording && isLiteralArchive(source);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
@@ -220,6 +221,17 @@ export const resolveScriptedLayout = (
       presentationTitle: button.type === 'label' ? button.labelValue : undefined,
       // Some public image examples only describe the picture and code,
       // not the stored button kind. Permit painting with NO input route.
+      // An output-only script can paint an inert surface. It must never
+      // promote that surface to a source of text, state or presses.
+      paintOnly: !!(literal && source.nativeDraft &&
+        !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
+        button.type === 'native' && button.nativeOrigin?.role === 'unsupported' &&
+        !blockedReference(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        !button.hotkey && !button.nativeOrigin.shortcut &&
+        button.nativeOrigin.shortcutReadStatus !== 'unreadable' &&
+        (button.nativeOrigin.scriptRegularExpression === undefined ||
+          button.nativeOrigin.scriptRegularExpression === false) &&
+        isNativeButtonOrigin(button.nativeOrigin)),
       decorative: !!(enableNativeRecording && source.nativeDraft &&
         !source.nativeDraft.omittedScriptFields.length &&
         !source.nativeDraft.omittedLinkFields.length &&
@@ -368,7 +380,7 @@ export const resolveScriptedLayout = (
         : sourceButton;
     if (button.type === 'native') {
       if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
-        nativeIssues.set(button.id, '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
+        nativeIssues.set(button.id, status.effects.presentation.output !== undefined ? '出力の表示だけに対応しています。純正ボタンの操作とキーは無効です。' : '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
       return inert;

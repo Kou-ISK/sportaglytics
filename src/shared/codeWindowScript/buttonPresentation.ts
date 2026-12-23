@@ -159,11 +159,12 @@ export function readButtonEffects(
   ) => boolean | undefined,
   liveOutput?: WindowRead,
 ): ScriptTextEffects | undefined {
-  const scope = self.decorative ? 'native' : self.textScope;
+  const paintOnly = self.paintOnly && !self.decorative;
+  const scope = self.decorative || paintOnly ? 'native' : self.textScope;
   if (
     !scope ||
     !self.scriptSource ||
-    (!self.decorative && self.skipEvaluation) ||
+    (!self.decorative && !paintOnly && self.skipEvaluation) ||
     (self.scriptIdentifier && index.id.get(self.scriptIdentifier) !== self)
   )
     return;
@@ -528,14 +529,18 @@ export function readButtonEffects(
       writes[action.key] = action.value;
     else Object.assign(result, { [action.key]: action.value });
   }
+  const coloredOutput = self.paintOnly &&
+    targets.size === 2 && targets.has('output') && targets.has('outputColor');
   if (
+    (paintOnly && !coloredOutput) ||
+    (coloredOutput && result.output === undefined) ||
     empty.size ||
     used.size !== vars.size ||
     (hidden && !self.decorative) ||
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!readIdentifier &&
+    (!coloredOutput && !readIdentifier &&
       !pairedOutput &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&

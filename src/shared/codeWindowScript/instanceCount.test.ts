@@ -219,6 +219,9 @@ it('reads Hudl NOT and OR label set examples with no fallback to a state or scal
     parseReportSelection(query + '\nSHOW $a', names, false),
   ).toBeUndefined();
   for (const bad of [
+    'SHOW COUNT "A" AND NOT "B" AND "C"',
+    'SHOW COUNT "A" AND NOT "B" OR "C"',
+    'SHOW COUNT "A" AND NOT "B" AND NOT BUTTON "C" STATE',
     'SHOW COUNT NOT BUTTON "x" STATE',
     'SHOW COUNT NOT "a" OR "b"',
     'SHOW COUNT NOT "a" WHERE GROUP="X"',
@@ -239,6 +242,7 @@ it('pairs front timeline video with the same explicit group, label or time set',
     'instances where group = "Side"',
     '"Pass" where group = "Side" and row = "A"',
     'NOT "Lost"',
+    '"Accepted" AND NOT "Void" AND NOT "Review"',
     'instances where start time >= 2',
   ]) {
     const source =

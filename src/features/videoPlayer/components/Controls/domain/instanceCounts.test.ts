@@ -5,7 +5,7 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import { resolveRecordingLayout } from './nativeRecordingEdges';
 import { measureLabels } from './measureLabels';
-import { collectInstanceCounts, liveButtonCounts } from './instanceCounts';
+import { collectInstanceCounts, liveButtonCounts, matchesCount } from './instanceCounts';
 
 const code = (
   ref: number,
@@ -255,4 +255,13 @@ it('resolves numeric row predicates as presentation only, separately from quoted
   expect(
     collectInstanceCounts(model, items, context, true).map((r) => r.buttonId),
   ).toEqual(['14']);
+});
+
+it('excludes every negative label from the counted scenes and their movie evidence', () => {
+  const filter = { labels: { left: 'Accepted', operator: 'and not' as const,
+    right: 'Void', more: ['Review'] } };
+  const scenes = [[], ['Accepted'], ['Accepted','Void'], ['Review','Accepted'], ['Other']];
+  expect(scenes.map(values => matchesCount({
+    actionName:'A', labels:values.map(name => ({name,group:'Result'})),
+  }, filter))).toEqual([false,true,false,false,false]);
 });

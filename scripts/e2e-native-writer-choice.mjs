@@ -8,6 +8,8 @@ export async function verifyWriterChoice(options) {
   const { before, button, press, page } = await pushSession(options, .55);
   const key = !!capture || at === 10;
   await expect(button('o')).toContainText('Inside');
+  const lamp = page.locator('output').filter({ hasText: 'Tracking' });
+  await expect(lamp).toHaveCSS('color', 'rgb(0, 0, 255)');
   const session = await press(0, 's', true, key);
   const idle = await press(1, 'd', true, !key);
   if (!key) {
@@ -16,6 +18,7 @@ export async function verifyWriterChoice(options) {
   } else await button('o').click();
   const idleEnd = await press(2, 'd', false, key);
   const lead = await press(3, 'm', true, key);
+  await expect(lamp).toHaveCSS('color', 'rgb(255, 0, 0)');
   const hold = await press(4, 'j', true, !key);
   const locked = await press(5, 'd', true, key);
   const lockedEnd = await press(6, 'd', false, !key);
@@ -62,6 +65,7 @@ export async function verifyWriterChoice(options) {
     assert.deepEqual(row.labels ?? [], labels, name);
   }
   assert.equal(matched.size, 6);
+  await expect(lamp).toHaveCSS('color', 'rgb(0, 0, 255)');
   await controls.unchanged();
   console.log('PASS writer choices: two values, one suppressed write, six intervals',
     capture ? 'Capture' : at, key ? 'keys' : 'clicks');

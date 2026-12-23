@@ -707,6 +707,7 @@ it('evaluates a label across two independently named writers, rejecting duplicat
   ]);
   const stale = press();
   await add('Third', 'duplicate');
+  expect(t.first().statusMessage).toContain('「Third」と同名');
   expect(label().reference?.name).toBe('Second');
   expect(label().reference?.additional).toBeUndefined();
   const fourth = t.first().writers![2];
@@ -719,6 +720,7 @@ it('evaluates a label across two independently named writers, rejecting duplicat
   });
   expect(t.first().labelSelections).toEqual({ Row: {} });
   act(() => t.send({ type: 'writer-closed', view: fourth.view }));
+  expect(t.first().statusMessage ?? '').not.toContain('「Third」と同名');
   expect(label().reference?.additional).toHaveLength(1);
   act(() => t.send(stale));
   expect(t.first().labelSelections).toEqual({ Row: {} });

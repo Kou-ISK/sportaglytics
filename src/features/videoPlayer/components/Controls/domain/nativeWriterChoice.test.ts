@@ -121,3 +121,23 @@ it.each(['missing','mixed','tracking','cycle','unclassified'])('rejects the whol
   writer.scriptSource=script;
   expect(resolveRecordingLayout(layout,[get('side').id]).unavailable.has(writer.id)).toBe(true);
 });
+
+it('limits a passive native output to one text and one colour without enabling a recording route', () => {
+  const {layout,get}=draft('writer-branches');
+  const lamp=get('lamp');
+  const script=lamp.scriptSource!;
+  for (const active of [false,true]) {
+    const view=resolveRecordingLayout(layout, active?[get('side').id]:[]);
+    expect(view.unavailable.has(lamp.id)).toBe(true);
+    expect(view.statuses.get(lamp.id)).toMatchObject({effects:{presentation:{
+      output:'Tracking',outputColor:active?'rgb(255, 0, 0)':'rgb(0, 0, 255)',
+    }}});
+  }
+  for(const extra of ['SHOW "extra"', 'RENAME "wrong"', 'OUTPUT COLOR (0,0,0)', 'UNKNOWN']) {
+    lamp.scriptSource=script+'\n'+extra;
+    expect(resolveRecordingLayout(layout,[]).statuses.get(lamp.id)?.status).not.toBe('resolved');
+  }
+  lamp.scriptSource=script;
+  layout.nativeDraft!.omittedScriptFields.push('unknown');
+  expect(resolveRecordingLayout(layout,[]).statuses.get(lamp.id)?.status).not.toBe('resolved');
+});

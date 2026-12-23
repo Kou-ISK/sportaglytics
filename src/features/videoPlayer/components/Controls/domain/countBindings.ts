@@ -160,11 +160,7 @@ export function reportSelections(
 } {
   const draft = layout.nativeDraft;
   const movieNames = movieTitles(layout, names, blocked, stored);
-  const literalArchive = draft && !draft.omittedLinkFields.length &&
-    (!draft.omittedScriptFields.length ||
-      (draft.omittedScriptFields.length === 1 &&
-       draft.omittedScriptFields[0] === 'script_regular_expression' &&
-       layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
+  const literalArchive = draft && isLiteralArchive(layout);
   const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
   const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
@@ -286,4 +282,13 @@ function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>)
       default: return false;
     }
   });
+}
+
+export function isLiteralArchive(layout: CodeWindowLayout) {
+  const draft = layout.nativeDraft;
+  return !!draft && !draft.omittedLinkFields.length &&
+    (!draft.omittedScriptFields.length ||
+      (draft.omittedScriptFields.length === 1 &&
+       draft.omittedScriptFields[0] === 'script_regular_expression' &&
+       layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
 }

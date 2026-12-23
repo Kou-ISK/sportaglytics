@@ -20,7 +20,7 @@ export type TimeCondition = {
 export type LabelCondition =
   | { left: string; operator?: undefined }
   | { left: string; operator: 'not' }
-  | { left: string; operator: 'and not'; right: string }
+  | { left: string; operator: 'and not'; right: string; more?: string[] }
   | { left: string; operator: 'and' | 'or'; right: string; more?: string[] };
 
 export type GroupCondition = { name: string; absent: boolean };
