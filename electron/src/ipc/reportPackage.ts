@@ -1,4 +1,5 @@
 import { readNativeReport, type ConfirmReportClock } from './reportNative';
+import { reportMembers } from './reportMembers';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { readReportAngles } from './reportAngles';
@@ -23,6 +24,17 @@ export async function readReportPackages(
   if (!paths.length || paths.length > 16)
     throw Error('Invalid report selection');
   let remaining = MAX_PACKAGE_JSON_BYTES;
+  // Independent input and IPC budgets. Account for array brackets and commas
+  // as well as UTF-8 expansion, scoped IDs and resolved media URLs.
+  let expanded = MAX_PACKAGE_JSON_BYTES - 2;
+  const checks: Array<() => Promise<void>> = [];
+  let prompted = false;
+  function append(pkg: ReportPackage) {
+    expanded -=
+      Buffer.byteLength(JSON.stringify(pkg)) + (result.length ? 1 : 0);
+    if (expanded < 0) throw Error('Report output limit');
+    result.push(pkg);
+  }
   const seen = new Set<string>();
   const result: ReportPackage[] = [];
   for (const selected of paths) {
@@ -35,32 +47,28 @@ export async function readReportPackages(
     const root = await realpath(selected);
     if (seen.has(root)) throw Error('Duplicate source');
     seen.add(root);
-    async function member(relative: string) {
-      const parts = relative.split(/[\\/]/);
-      if (parts.some((s) => !s || s === '.' || s === '..' || s.includes(':')))
-        throw Error('Invalid member');
-      let file = root;
-      for (const part of parts) {
-        file = path.join(file, part);
-        if ((await lstat(file)).isSymbolicLink())
-          throw Error('Indirect member');
-      }
-      if ((await realpath(file)) !== file || !(await lstat(file)).isFile())
-        throw Error('Invalid file');
-      return file;
-    }
+    const { member, verify } = reportMembers(root);
+    checks.push(verify);
     async function text(relative: string, limit = remaining) {
       const bytes = await readBoundedSportscodeMetadata(
         await member(relative),
         Math.min(limit, remaining),
       );
-      // Stream manifests may finish concurrently.
       if (bytes.length > remaining) throw Error('Report metadata limit');
       remaining -= bytes.length;
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     }
     if (/\.scvideo$/i.test(root)) {
-      result.push(await readNativeReport(root, member, text, confirmClock));
+      const ask: ConfirmReportClock | undefined = confirmClock
+        ? async (_title, clock) => {
+            prompted = true;
+            return confirmClock(
+              `選択 ${result.length + 1}/${paths.length} · ${JSON.stringify(selected)}`,
+              clock,
+            );
+          }
+        : undefined;
+      append(await readNativeReport(root, member, text, expanded, ask));
       continue;
     }
     async function read(relative: string): Promise<unknown> {
@@ -77,7 +85,8 @@ export async function readReportPackages(
       typeof t === 'string' ? t : '',
     );
     const angles = await readReportAngles(config, member);
-    result.push({ title: path.basename(root), timelines, teams, angles });
+    append({ title: path.basename(root), timelines, teams, angles });
   }
+  if (prompted) for (const verify of checks) await verify();
   return result;
 }

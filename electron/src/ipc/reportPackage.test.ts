@@ -242,3 +242,116 @@ it('keeps the report when the native package has timelines alone and never follo
   expect(report.angles).toEqual([]);
   expect(report.timelines[0].document.instances[0].memo).toBe('Memo');
 });
+
+it('bounds UTF-8 expanded output across mixed packages independently of input bytes', async () => {
+  const { game, file, data } = await nativeGame();
+  const working = await make('saved');
+  const doc = JSON.parse(data);
+  const row = doc.timeline.rows[0];
+  row.name = '界'.repeat(3000);
+  row.instances = Array.from({ length: 950 }, (_, index) => ({
+    ...row.instances[0],
+    uniqueId: String(index),
+  }));
+  await writeFile(file, JSON.stringify(doc));
+  const local = path.join(working, 'timeline.json');
+  const saved = JSON.parse(await readFile(local, 'utf8')).timelines[0].document;
+  saved.instances[0].memo = 'a'.repeat(8 * 1024 * 1024);
+  await writeFile(local, JSON.stringify(saved));
+  for (const folder of [game, working])
+    expect(await readReportPackages([folder])).toHaveLength(1);
+  for (const order of [
+    [game, working],
+    [working, game],
+  ])
+    await expect(readReportPackages(order)).rejects.toThrow(
+      'Report output limit',
+    );
+});
+it('counts all metadata even when normalization discards fields', async () => {
+  const { game, file, data } = await nativeGame();
+  const working = await make('saved');
+  const padding = 'a'.repeat(8 * 1024 * 1024);
+  await writeFile(file, JSON.stringify({ ...JSON.parse(data), padding }));
+  await writeFile(
+    path.join(working, '.metadata/config.json'),
+    JSON.stringify({ padding }),
+  );
+  await expect(readReportPackages([working, game])).rejects.toThrow(
+    /メタデータ/,
+  );
+});
+it('keeps counts for missing segments, never substitutes an undeclared movie, and leaves direct import strict', async () => {
+  const { game, setStream, manifest } = await nativeGame();
+  const { inspectNativeSportscodePackage } =
+    await import('./sportscodeNativeProbe');
+  await setStream({
+    ...manifest,
+    segments: [{ fileName: 'missing.mp4', offset: 0 }],
+  });
+  const [counts] = await readReportPackages([game]);
+  expect(counts.angles).toEqual([]);
+  expect(counts.timelines[0].document.instances).toHaveLength(1);
+  await expect(inspectNativeSportscodePackage(game)).rejects.toThrow(
+    /映像区間/,
+  );
+  await setStream({
+    ...manifest,
+    segments: [...manifest.segments, { fileName: 'missing.mp4', offset: 1 }],
+  });
+  expect((await readReportPackages([game]))[0].angles).toEqual([]);
+  await setStream({
+    ...manifest,
+    segments: [
+      { fileName: 'missing.mp4', offset: 0 },
+      { fileName: '../missing.mp4', offset: 1 },
+    ],
+  });
+  await expect(readReportPackages([game])).rejects.toThrow();
+});
+it
+  .skipIf(process.platform === 'win32')
+  .each(['Video', 'Video/Stream0000', 'Video/Stream0000/a.mp4'])(
+  'rejects indirect media through %s',
+  async (relative) => {
+    const { game } = await nativeGame();
+    const { rename, symlink } = await import('node:fs/promises');
+    const member = path.join(game, relative),
+      external = path.join(root, 'outside');
+    await rename(member, external);
+    await symlink(external, member);
+    await expect(readReportPackages([game])).rejects.toThrow();
+  },
+);
+
+it('keeps reserved-looking source IDs distinct from generated timeline IDs', async () => {
+  const { game, data } = await nativeGame();
+  const copy = JSON.parse(data);
+  const row = copy.timeline.rows[0];
+  row.instances.push({
+    ...row.instances[0],
+    uniqueId: 'st-multi:["First.SCTimeline","same"]',
+    notes: 'reserved',
+  });
+  await writeFile(path.join(game, 'Second.SCTimeline'), JSON.stringify(copy));
+  const read = async () =>
+    (await readReportPackages([game]))[0].timelines.flatMap((t) =>
+      t.document.instances.map((i) => i.id),
+    );
+  const ids = await read();
+  expect(new Set(ids).size).toBe(3);
+  expect(await read()).toEqual(ids);
+});
+
+it('bounds a repeated multibyte row name before expanding native instances', async () => {
+  const { game, file, data } = await nativeGame();
+  const doc = JSON.parse(data);
+  const row = doc.timeline.rows[0];
+  row.name = '層'.repeat(10000);
+  row.instances = Array.from({ length: 600 }, (_, index) => ({
+    ...row.instances[0],
+    uniqueId: String(index),
+  }));
+  await writeFile(file, JSON.stringify(doc));
+  await expect(readReportPackages([game])).rejects.toThrow('変換結果のサイズ');
+});

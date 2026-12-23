@@ -30,6 +30,23 @@ export const ButtonBasicTab = ({
   onInsertPlaceholder,
   onNumberChange,
 }: ButtonBasicTabProps) => {
+  const notePrompt = React.useRef<HTMLDivElement>(null);
+  const restorePromptFocus = () => {
+    // Menu exit and dialog focus restoration can race in a floating window.
+    // Only recover lost focus, never displace another control or window.
+    const field = notePrompt.current;
+    if (!field) return;
+    const doc = field.ownerDocument;
+    doc.defaultView?.requestAnimationFrame(() => {
+      if (
+        field.isConnected && doc.hasFocus() && doc.activeElement === doc.body &&
+        field.closest('[role="dialog"]') && !field.closest('[aria-hidden="true"]')
+      ) {
+        field.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
+      }
+    });
+  };
+
   if (button.type === 'native') {
     const role = button.nativeOrigin?.role;
     const timing =
@@ -166,6 +183,10 @@ export const ButtonBasicTab = ({
 
           <Divider sx={{ my: 2 }} />
           <TextField select fullWidth size="small" label="自動メモ入力"
+            ref={notePrompt}
+            slotProps={{
+              select: { MenuProps: { slotProps: { transition: { onExited: restorePromptFocus } } } },
+            }}
             value={button.notePrompt ?? 'off'}
             onChange={event => onChange('notePrompt', event.target.value === 'off' ? undefined : event.target.value)}
             helperText="Enter で入力を終えて記録を続けます。">

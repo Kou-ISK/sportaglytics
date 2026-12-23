@@ -216,7 +216,14 @@ export async function linkEditing({
       await button(id).dblclick();
       await expect(button(id)).toHaveCount(1);
       await expect(inspector).toBeVisible();
-      await choose('自動メモ入力', '記録' + phase + '時');
+      const choice = '記録' + phase + '時';
+      await choose('自動メモ入力', choice);
+      // An unmounted Select list is not proof that the Inspector has focus.
+      // Observe the real return of focus without setting it or retrying Escape.
+      await expect(inspector.getByRole('combobox', { name: /^自動メモ入力/ })).toHaveText(choice);
+      await expect.poll(() => inspector.evaluate(el =>
+        el.ownerDocument.hasFocus() && el.contains(el.ownerDocument.activeElement)
+      ), { message: 'Inspector regained keyboard focus after ' + phase }).toBe(true);
       await page.keyboard.press('Escape');
       await inspector.waitFor({ state: 'detached' });
     }

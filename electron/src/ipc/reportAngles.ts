@@ -1,3 +1,4 @@
+import { isOfflineReportMedia } from './reportMembers';
 import { pathToFileURL } from 'node:url';
 import { angleOrder } from '../../../src/shared/media/angleOrder';
 import { getAngleOffset } from '../../../src/shared/media/mediaTimeline';
@@ -110,12 +111,7 @@ export async function readReportAngles(
       try {
         source = pathToFileURL(await member(rawClip.relativePath)).href;
       } catch (error) {
-        if (
-          error instanceof Error &&
-          'code' in error &&
-          error.code === 'ENOENT'
-        )
-          break;
+        if (isOfflineReportMedia(error)) break;
         throw error;
       }
       clips.push({

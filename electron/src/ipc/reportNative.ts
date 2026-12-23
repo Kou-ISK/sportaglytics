@@ -1,6 +1,6 @@
+import { isOfflineReportMedia } from './reportMembers';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isWithinPackageJsonSizeLimit } from '../../../src/shared/packageJsonLimits';
 import type {
   ReportPackage,
   ReportAngle,
@@ -23,6 +23,7 @@ export async function readNativeReport(
   root: string,
   member: (relative: string) => Promise<string>,
   text: (relative: string, limit?: number) => Promise<string>,
+  expanded: number,
   confirm?: ConfirmReportClock,
 ): Promise<ReportPackage> {
   const { names } = await listNativeSportscodePackageTimelines(root);
@@ -39,29 +40,26 @@ export async function readNativeReport(
   const relative = (file: string) => path.relative(root, file);
   let snapshot;
   try {
-    snapshot = await inspectNativeSportscodePackage(
-      root,
-      names[0],
-      async (file, limit) =>
+    snapshot = await inspectNativeSportscodePackage(root, names[0], {
+      read: async (file, limit) =>
         relative(file) === names[0] ? first : text(relative(file), limit),
-    );
+    });
   } catch (error) {
     if (!(error instanceof NativeSportscodeMediaMissing)) throw error;
   }
-  result.timelines.push({
-    name: names[0],
-    document: snapshot?.document ?? convertSportscodeNativeTimeline(first),
-  });
-  for (const name of names.slice(1)) {
-    result.timelines.push({
-      name,
-      document: convertSportscodeNativeTimeline(await text(name)),
-    });
+  for (const name of names) {
+    const document =
+      name === names[0]
+        ? (snapshot?.document ?? convertSportscodeNativeTimeline(first))
+        : convertSportscodeNativeTimeline(await text(name));
+    const timeline = { name, document };
+    // Fail early before accumulating many expanded documents. The outer
+    // reader charges exact post-scope bytes including the rest of the reply.
+    expanded -= Buffer.byteLength(JSON.stringify(timeline));
+    if (expanded < 0) throw Error('Report output limit');
+    result.timelines.push(timeline);
   }
   if (names.length > 1) scopeTimelineIds(result.timelines);
-  // Scoped IDs can grow beyond the byte budget of their source records.
-  if (!isWithinPackageJsonSizeLimit(JSON.stringify(result.timelines)))
-    throw Error('Report timeline limit');
   // A Report never stages a muted copy or falls back to an external media path.
   if (!snapshot) return result;
   const { streams } = snapshot;
@@ -71,10 +69,21 @@ export async function readNativeReport(
       (s) =>
         s.sourceAudioMuted ||
         !s.declared.length ||
-        s.declared.length !== s.files.length,
+        s.declared.length !== s.files.length ||
+        s.declared.some((d) => !s.files.includes(d.basename)),
     )
   )
     return result;
+  // Check every media ancestor before any ffprobe invocation. Missing
+  // permissions or a vanished movie do not invalidate a readable timeline.
+  try {
+    for (const stream of streams)
+      for (const clip of stream.declared)
+        await member(path.join('Video', stream.folder, clip.basename));
+  } catch (error) {
+    if (isOfflineReportMedia(error)) return result;
+    throw error;
+  }
   const source = async (file: string) =>
     pathToFileURL(await member(relative(file))).href;
   if (streams.some((s) => s.declared.length > 1)) {
