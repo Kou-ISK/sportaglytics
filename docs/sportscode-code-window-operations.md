@@ -159,3 +159,17 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 - nativeWriterChoice.test.ts で2状態の全組合せを比較。Linux Electron の e2e-live-capture.mjs で再生位置10秒・収録時計・保存再開後16秒を検査。各6区間、2種類の値、1回の付与抑制、原本不変と再開後の収録 ID・時刻・ラベル一致を確認。実ファイルへの適用件数は未確認。
 - 並列実行時の非シーク待ち1件とショートカット編集の時間切れは独立実行では再現しなかった。閾値は維持。重複した編集パネルの React キーを修正。正式な両 OS の検証を代替しない。
 - 残る C は NOT の状態式、SHOW・OUTPUT COLOR の同時出力、IN WINDOW・STATE IN WINDOW の同名窓の選択。構文例、同時出力の順序、同名窓を開閉した際の参照先の実例が必要。数値リンクの解釈を根拠にこれらを補わない。
+
+### 763f77a7 の判定
+
+対象は文書に明示した命令と同じ試合内で開いた窓。前表の**全条件での判定は A 0 / B 6 / C 5 / D 21**。一部の動作が実行可能になっても、同一項目の未実装条件は残す。B の内訳と純正リンクの扱いは変更なし。
+
+| C の対象 | 今回の実行範囲 | 保留した操作と次に必要な証拠 |
+| --- | --- | --- |
+| [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | COUNT、対象映像、抽出条件の表示で複数のラベルを AND NOT で除外。演算子を混在させずリテラルだけを連結。状態の逆判定には従来の STATE=0 または !=1 が使える | 単項 NOT を状態式に適用した純正の有効例と作用域が未確認。ラベルの集合差から推定しない |
+| [SHOW](https://support.hudl.com/s/article/show-sportscode?topic=Glossary)、[OUTPUT COLOR](https://support.hudl.com/s/article/output-color-sportscode?topic=Glossary) | 公式例の表示値と条件色を分離する考え方を使用。操作不可の表示面で SHOW と条件による1色を同時に反映。役割、入力、他の式の参照権限は追加しない | 同じ表示先に複数の SHOW または色が同時成立した場合の純正の配置・上書き結果が必要。競合する書込は採用しない |
+| [IN WINDOW](https://support.hudl.com/s/article/in-window)、[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | 連動ラベルが参照する記録窓の同名競合を通知。影響する参照を止め、1枚に戻ると再解決。前の入力を再送しても記録しない | 同名の窓に異なる値と状態を置き、開く順・前面・閉じた直後にどれを選ぶかを示す一次例が必要。自動選択や他窓への SEND は追加しない |
+
+**検証の範囲**　自作の writer-branches.synthetic.b64 を Linux Electron で開き、再生位置10秒・収録時計でのキー操作、再起動後16秒のクリックで出力が青→赤→青に変わること、各6区間・ラベル・抑制・原本不変を確認。収録 ID・時刻・ラベルを再起動後に照合。同名参照の停止・復帰は CodingPanelRuntime.test.tsx、抽出は instanceCount.test.ts と instanceCounts.test.ts。実機入力や純正実物の結果は未確認。既設依存環境のロックは候補と異なるため正式判定には含めない。
+
+**並列時の未解決事象**　前回の非シーク待ちでは通知時に readyState 2、バッファ先行6904ms、供給先行6373ms、直前のシーク終了から11896ms。フレーム間隔345ms、通知処理まで8ms、168ms後に playing。通知時に空ではなかったが、発生瞬間の音声・映像キューと実行待ちは記録されていない。今回の単独の拡張 Capture では待ちなし。編集試験はビルド・型検査と並行して2920msで完了し、CPU制限が掛かった周期は28/116。全体回帰は2ワーカーで実アプリと分離して合格。前回の3系統同時実行と負荷が異なり、両事象とも原因確定・解消には数えない。次の再現時は同時ジョブ、CPU制限、フレーム提示、音声キューを同一時刻で比較する。待ち0件と5秒の制約は変更していない。
