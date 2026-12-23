@@ -150,3 +150,12 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 計 A 0、B 6、C 13、D 13。C の先頭8項目は [IF](https://support.hudl.com/s/article/if-sportscode)、[テキスト連結](https://support.hudl.com/s/article/text-commands-sportscode?topic=Glossary)、[グループ付与](https://support.hudl.com/s/article/add-label-group-sportscode) の組合せを扱う。命令の複合例は自作であり純正実行証拠には含めない。
 
 旧教材の17辺の図と UID は [原本別の比較](sportscode-acceptance.md#公開図と保存された個別辺の再照合) に記録済み。4標本の内外のアーカイブ版 100000 と外側クラスは共通。m_type と端点、停止前フラグは保存されるが、製品の保存版を特定する値ではない。現行の documentVersion 1.0.1 と照合するには、同じ内側クラス・フィールド構成で起動、停止、排他を操作と結び付けられる原本または公式の列挙型定義が必要。
+
+### 098793dd の判定
+
+上表の C の先頭8項目を、次の限定操作に対して D に移す。**A 0 / B 6 / C 5 / D 21**。これは命令全体の達成数ではない。
+
+- 自作の writer-branches.synthetic.b64 を読み込む。自動付与では単一の AND または OR で結んだ状態条件を互いに重ならない分岐にし、既に決まった文字列と定数を連結する。手動ラベルは値とグループを別々に判定する。未知の状態・競合する追跡 ID・演算子混在は実行しない。
+- nativeWriterChoice.test.ts で2状態の全組合せを比較。Linux Electron の e2e-live-capture.mjs で再生位置10秒・収録時計・保存再開後16秒を検査。各6区間、2種類の値、1回の付与抑制、原本不変と再開後の収録 ID・時刻・ラベル一致を確認。実ファイルへの適用件数は未確認。
+- 並列実行時の非シーク待ち1件とショートカット編集の時間切れは独立実行では再現しなかった。閾値は維持。重複した編集パネルの React キーを修正。正式な両 OS の検証を代替しない。
+- 残る C は NOT の状態式、SHOW・OUTPUT COLOR の同時出力、IN WINDOW・STATE IN WINDOW の同名窓の選択。構文例、同時出力の順序、同名窓を開閉した際の参照先の実例が必要。数値リンクの解釈を根拠にこれらを補わない。
