@@ -4,6 +4,10 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../types/settings/coreTypes';
+import {
+  isNativeButtonOrigin,
+  isNativeDraft,
+} from '../../../types/settings/nativeDraft';
 import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
 import { copiedShortcutLabel } from '../../../types/settings/archivedRecordingShortcut';
 import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
@@ -19,6 +23,7 @@ import {
 export const fields = {
   all: 'すべて',
   code: 'コード名',
+  inactive: '表示専用ボタン名',
   label: 'ラベル値',
   group: 'ラベルグループ',
   identifier: 'ボタンID',
@@ -38,8 +43,25 @@ export type SearchRow = {
   unique: boolean;
 };
 
+// A working copy can contain the exact command produced by the group
+// editor. Keep the immutable archive group separate from this editable value.
+function workingGroup(b: CodeWindowButton) {
+  if (
+    b.type !== 'native' ||
+    b.nativeOrigin?.role !== 'label' ||
+    !b.scriptSource
+  )
+    return;
+  const match = /^RENAME GROUP "([^"'\\\x00-\x1f\u2028\u2029]{1,4096})"$/u.exec(
+    b.scriptSource,
+  );
+  if (match && match[1].trim() === match[1] && !match[1].includes('${'))
+    return match[1];
+}
+
 export function indexCodeWindow(layout: CodeWindowLayout): SearchRow[] {
   const { rows, blockedRefs } = inspectNativeLinks(layout);
+  const draft = isNativeDraft(layout.nativeDraft);
   const fixed = nativeRenameTargets(layout, false);
   const connected = new Set(
     layout.buttonLinks?.flatMap((l) => [l.fromButtonId, l.toButtonId]),
@@ -100,11 +122,19 @@ export function indexCodeWindow(layout: CodeWindowLayout): SearchRow[] {
     const native = type === 'native';
     const label = native ? origin?.role === 'label' : type === 'label';
     const unique = byId.get(id) === button;
+    const override = workingGroup(button);
     const editable =
       unique &&
-      !scriptSource?.trim() &&
+      !layout.nativeDraft?.isReadOnly &&
+      (!scriptSource?.trim() || !!override) &&
       !connected.has(id) &&
-      (native ? fixed.has(id) : !origin);
+      (native
+        ? fixed.has(id) ||
+          (!!override &&
+            draft &&
+            isNativeButtonOrigin(origin) &&
+            !blockedRefs.has(origin.ref))
+        : !origin);
     const related = relations.get(id) ?? [];
     if (origin && blockedRefs.has(origin.ref) && !related.length)
       related.push({ text: '純正の参照先を特定できません' });
@@ -117,8 +147,9 @@ export function indexCodeWindow(layout: CodeWindowLayout): SearchRow[] {
     };
     if (label) {
       saved.label = native ? button.name : button.labelValue;
-      saved.group = native ? origin?.secondaryName : button.name;
-    } else if (!native || origin?.role === 'code') saved.code = button.name;
+      saved.group = native ? (override ?? origin?.secondaryName) : button.name;
+    } else if (type === 'inactive') saved.inactive = button.name;
+    else if (!native || origin?.role === 'code') saved.code = button.name;
     return {
       button,
       number: index + 1,
@@ -155,9 +186,16 @@ export function replaceButtons(
   one?: string,
 ): ReturnType<typeof previewNameChanges> {
   const fail = (error: string) => ({ ok: false as const, error });
+  if (layout.nativeDraft?.isReadOnly)
+    return fail('読み取り専用の文書は変更できません。');
   if (field === 'identifier' || field === 'script')
     return previewScriptReplace(layout, field, needle, replacement, one);
-  if (field !== 'code' && field !== 'label' && field !== 'group')
+  if (
+    field !== 'code' &&
+    field !== 'inactive' &&
+    field !== 'label' &&
+    field !== 'group'
+  )
     return fail('保存名の種類を選んでください。');
   if (!needle.trim() || needle === replacement)
     return fail('検索文字と異なる文字を指定してください。');
@@ -197,7 +235,10 @@ export function replaceButtons(
     if (field === 'group' && button.type === 'native') {
       // Keep the archived secondary name. Only create one quoted literal,
       // visible in the preview, never edit or append to an authored script.
-      if (button.scriptSource || /["'\\\u2028\u2029]/.test(after))
+      if (
+        (button.scriptSource && !workingGroup(button)) ||
+        /["'\\\u2028\u2029]/.test(after)
+      )
         return fail(
           '純正ラベルのグループには引用符とバックスラッシュを使用できません。',
         );

@@ -29,7 +29,7 @@ export async function verifyNativeBatchNames({
   const bytes = Buffer.from(
     await fs.readFile(
       new URL(
-        '../electron/src/sportscodeWindow/batch-names.synthetic.b64',
+        '../electron/src/sportscodeWindow/edit-guards.synthetic.b64',
         import.meta.url,
       ),
       'utf8',
@@ -141,8 +141,9 @@ export async function verifyNativeBatchNames({
   await edit.focus();
   await page.keyboard.press('ControlOrMeta+z');
   await change('コード名', 'Drill', 'Test');
+  await change('ラベルグループ', 'Trial', 'First group', true);
   await change('ラベル値', 'Inside', 'Outside');
-  await change('ラベルグループ', 'Trial', 'Direction', true);
+  await change('ラベルグループ', 'First group', 'Direction', true);
   const programChange = async (scope, text, after, preview) => {
     const dialog = await search(scope, text);
     await dialog.getByLabel('置換後の文字').fill(after);
@@ -155,6 +156,13 @@ export async function verifyNativeBatchNames({
     await apply.click();
     await dialog.waitFor({ state: 'detached' });
   };
+  await programChange(
+    'ボタンID',
+    'trialKey',
+    'phaseOwner',
+    /BUTTON #"phaseOwner" STATE/,
+  );
+  await programChange('スクリプト', 'Selected', 'Tagged', /RENAME "Tagged"/);
   const changeId = () =>
     programChange('ボタンID', 'visitor', 'side2', /#"side2"/);
   await changeId();
@@ -189,7 +197,15 @@ export async function verifyNativeBatchNames({
       return { ...b, scriptSource: b.scriptSource.replace('Lineout', 'Set') };
     if (b.id === ids.labelId)
       return { ...b, scriptSource: b.scriptSource.replace('Throw', 'Feed') };
-    if (b.id === key('u')) return { ...b, name: 'Test' };
+    if (b.id === key('u'))
+      return { ...b, name: 'Test', scriptIdentifier: 'phaseOwner' };
+    if (b.scriptIdentifier === 'guarded')
+      return {
+        ...b,
+        scriptSource: b.scriptSource
+          .replace('trialKey', 'phaseOwner')
+          .replace('Selected', 'Tagged'),
+      };
     if (b.id === key('U'))
       return {
         ...b,
@@ -233,6 +249,17 @@ export async function verifyNativeBatchNames({
     'Test',
     ['Direction', 'Outside'],
   );
+  const guardedId = saved.layout.buttons.find(
+    (b) => b.scriptIdentifier === 'guarded',
+  ).id;
+  await expect(control(page, guardedId)).toContainText('Waiting');
+  const byState = await record(
+    page,
+    control(page, key('u')),
+    control(page, guardedId),
+    'Test',
+    ['Setup', 'Tagged'],
+  );
   const reopened = await openFile(source, working);
   await checkNames(reopened, ids);
   const shortcut = await record(reopened, 'c', 'Shift+C', 'South Set', [
@@ -261,6 +288,7 @@ export async function verifyNativeBatchNames({
     shortcut,
     fixedPointer,
     fixedKey,
+    byState,
     ...ids,
   };
 }
@@ -285,6 +313,7 @@ export async function verifyColdBatchNames(app, state, readTimeline) {
     state.shortcut,
     state.fixedPointer,
     state.fixedKey,
+    state.byState,
   ])
     assert.deepEqual(
       instances.find((scene) => scene.id === clip.id),

@@ -90,8 +90,15 @@ function automaticTitles(
   return state.effects.activationRules
     ?.map(({ label, requires }) => {
       const value = label.group ? label.group + ' / ' + label.name : label.name;
-      const guard = requires?.map(ref => (ref.byName ? '（' : '（#') +
-        ref.identifier + (ref.recording ? ' 記録中）' : ' 停止中）')).join('') ?? '';
+      const guard =
+        requires
+          ?.map(
+            (ref) =>
+              (ref.byName ? '（' : '（#') +
+              ref.identifier +
+              (ref.recording ? ' 記録中）' : ' 停止中）'),
+          )
+          .join('') ?? '';
       return '自動ラベル「' + button.name + ' → ' + value + '」' + guard;
     })
     .join('、');
@@ -155,7 +162,7 @@ export function previewNameChanges(
     // Reporting-only button IDs are unavailable for recording even when
     // their query is valid. Protect those consumers independently.
     if (
-      (['reportOnly', 'metrics', 'slices'] as const).some((key) => {
+      (['reportOnly', 'metrics', 'slices', 'filters'] as const).some((key) => {
         return (
           Boolean(before[key]?.has(b.id)) !== Boolean(after[key]?.has(b.id))
         );
@@ -173,6 +180,22 @@ export function previewNameChanges(
         ok: false,
         error: `${i + 1} 番のボタンの使用可否が変わります。参照と記録条件を確認してください。`,
       };
+    // Inactive captions are display data. They remain unavailable to input.
+    // Never treat an unmapped native role as an Inactive button.
+    if (
+      checkLocal &&
+      b.type === 'inactive' &&
+      !b.nativeOrigin &&
+      !b.scriptSource &&
+      !b.hotkey &&
+      !b.copiedRecordingKey &&
+      !b.copiedShortcutEvent &&
+      before.unavailable.has(b.id) &&
+      after.unavailable.has(b.id) &&
+      next.buttons[i].type === 'inactive' &&
+      next.buttons[i].id === b.id
+    )
+      continue;
     if (after.unavailable.has(b.id)) {
       if (edits.has(b.id) && (checkLocal || b.type === 'native'))
         return {

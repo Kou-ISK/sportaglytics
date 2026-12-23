@@ -39,3 +39,32 @@ it('never replaces an expression or silently skips a matching comment or referen
   ])
     expect(rewriteButtonText(text, literal)).toBeNull();
 });
+
+it('updates local native label guards and aliases but leaves unrelated names, strings, comments and IDs untouched', () => {
+  const source =
+    '// #"src"\r\n$on = BUTTON #"src" STATE\r\nIF ($on = 1, RENAME "src", RENAME "Off")';
+  expect(rewriteButtonText(source, reference, true)).toBe(
+    source.replace('BUTTON #"src"', 'BUTTON #"dest"'),
+  );
+  const guard = 'IF (BUTTON #"src" STATE = 1, RENAME "Won", RENAME "Lost")';
+  expect(
+    rewriteButtonText(
+      guard,
+      { kind: 'literal', needle: 'Won', replacement: 'OK' },
+      true,
+    ),
+  ).toBe(guard.replace('Won', 'OK'));
+  for (const text of [
+    guard + '\nUNKNOWN',
+    guard.replace(' STATE', ' STATE IN WINDOW "x"'),
+    guard.replace('Won', 'dest'),
+  ])
+    expect(rewriteButtonText(text, reference, true)).toBeNull();
+  expect(
+    rewriteButtonText(
+      guard,
+      { kind: 'literal', needle: 'src', replacement: 'Other' },
+      true,
+    ),
+  ).toBeNull();
+});

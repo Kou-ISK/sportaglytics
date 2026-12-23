@@ -309,3 +309,86 @@ it('finds local relationships from both ends without interpreting a legacy type 
   );
   expect(source.relations[0].target).toBeUndefined();
 });
+
+it('rebinds native label STATE by ID, edits the literal only and reopens without changing saved keys or origins', () => {
+  const doc = open('edit-guards');
+  const initial = structuredClone(doc);
+  const first = replaceButtons(doc, 'identifier', 'trialKey', 'phaseOwner');
+  if (!first.ok) throw Error(first.error);
+  expect(first.changes).toHaveLength(2);
+  const next = replaceButtons(first.next, 'script', 'Selected', 'Tagged');
+  if (!next.ok) throw Error(next.error);
+  const saved = JSON.parse(
+    JSON.stringify(createCodeWindowFilePayload(next.next)),
+  );
+  if (!isCodeWindowFilePayload(saved)) throw Error('working');
+  const b = saved.layout.buttons.find(
+    (b) => b.scriptIdentifier === 'phaseOwner',
+  )!;
+  const read = (active: string[]) =>
+    resolveRecordingLayout(saved.layout, active).layout?.buttons.find(
+      (b) => b.scriptIdentifier === 'guarded',
+    )?.labelValue;
+  expect(read([])).toBe('Waiting');
+  expect(read([b.id])).toBe('Tagged');
+  expect(saved.layout.buttons.map((b) => b.nativeOrigin)).toEqual(
+    initial.buttons.map((b) => b.nativeOrigin),
+  );
+  expect(doc).toEqual(initial);
+});
+
+it('replaces only the effective working group and preserves archived secondary text on subsequent edits', () => {
+  const doc = open();
+  const first = replaceButtons(doc, 'group', 'Trial', 'Stage');
+  if (!first.ok) throw Error(first.error);
+  expect(
+    searchButtons(indexCodeWindow(first.next), 'group', 'Trial'),
+  ).toHaveLength(0);
+  const value = replaceButtons(first.next, 'label', 'Inside', 'Outside');
+  if (!value.ok) throw Error(value.error);
+  const second = replaceButtons(value.next, 'group', 'Stage', 'New');
+  if (!second.ok) throw Error(second.error);
+  const edited = second.next.buttons.find((b) => b.name === 'Outside')!;
+  expect(edited.nativeOrigin?.secondaryName).toBe('Trial');
+  expect(edited.scriptSource).toBe('RENAME GROUP "New"');
+  expect(
+    resolveRecordingLayout(second.next).layout?.buttons.find(
+      (b) => b.id === edited.id,
+    ),
+  ).toMatchObject({ name: 'New', labelValue: 'Outside' });
+  edited.scriptSource += '\nSHOW "More"';
+  expect(replaceButtons(second.next, 'label', 'Outside', 'No').ok).toBe(false);
+});
+
+it('keeps an explicit inactive caption separate from codes and unclassified native surfaces', () => {
+  const layout = open();
+  const item = {
+    id: 'caption',
+    name: 'Drill',
+    type: 'inactive' as const,
+    x: 5,
+    y: 5,
+    width: 60,
+    height: 20,
+  };
+  layout.buttons.push(item);
+  const rows = indexCodeWindow(layout);
+  expect(
+    searchButtons(rows, 'inactive', 'Drill').map((b) => b.button.id),
+  ).toEqual(['caption']);
+  expect(searchButtons(rows, 'code', 'Drill')).toHaveLength(1);
+  const plan = replaceButtons(layout, 'inactive', 'Drill', 'Session');
+  if (!plan.ok) throw Error(plan.error);
+  expect(plan.recordings).toEqual([]);
+  expect(plan.next.buttons.at(-1)).toEqual({ ...item, name: 'Session' });
+  expect(resolveRecordingLayout(plan.next).unavailable.has('caption')).toBe(
+    true,
+  );
+  for (const flag of [true, 'unreadable'] as const) {
+    layout.nativeDraft!.isReadOnly = flag;
+    expect(replaceButtons(layout, 'inactive', 'Drill', 'Other').ok).toBe(false);
+    expect(replaceButtons(layout, 'identifier', 'visitor', 'next').ok).toBe(
+      false,
+    );
+  }
+});

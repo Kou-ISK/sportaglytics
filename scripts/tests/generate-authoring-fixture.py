@@ -189,6 +189,10 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     'IF (BUTTON #"event1" STATE=1, ADD LABEL "Side":$side WITH ID "side1")'
                 )}),
             }))
+            if batch_names == 'conditional':
+                text_source("guarded", "Selection",
+                            'IF (BUTTON #"trialKey" STATE = 1, RENAME "Selected", RENAME "Waiting")',
+                            470, 110)
             # Fixed names without script identifiers. Exercise working-copy edits.
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 0, "m_primaryName": add("Drill"), "m_showTitle": True,
@@ -196,6 +200,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hasCustomLeadTime": True, "m_customLeadTime": 0.0,
                 "m_hasLagTime": False, "m_lagTimeIsReactive": False,
             }))
+            if batch_names == 'conditional':
+                members[buttons["NS.objects"][-1].data]["m_identifier"] = add("trialKey")
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 1, "m_primaryName": add("Inside"), "m_showTitle": True,
                 "m_secondaryName": add("Trial"), "m_frame.cg": rect(160, 150, 140, 28),
@@ -1517,6 +1523,7 @@ for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-
 (FOLDER / "observed-report.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True, observed_report=True) + "\n")
 (FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
+(FOLDER / "edit-guards.synthetic.b64").write_text(fixture("label-recording", batch_names="conditional") + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
 for window in ("Play", "Review", "Joint", "Stats"):

@@ -124,8 +124,16 @@ function SearchDialog({
         )
       : [];
   const canReplace =
-    programEdit || field === 'code' || field === 'label' || field === 'group';
-  const disabled = recording || !query.trim() || query === replacement;
+    programEdit ||
+    field === 'inactive' ||
+    field === 'code' ||
+    field === 'label' ||
+    field === 'group';
+  const disabled =
+    !!layout.nativeDraft?.isReadOnly ||
+    recording ||
+    !query.trim() ||
+    query === replacement;
   function reset() {
     setPreview(null);
     setApproved(false);
@@ -191,9 +199,9 @@ function SearchDialog({
             保存値を大文字・小文字を区別して検索します。
             {programEdit
               ? field === 'identifier'
-                ? '同じ文書内の対応する名前・出力参照も更新します。別の文書や窓からの参照は更新されません。'
+                ? '同じ文書内の対応する名前・出力・ラベルの状態参照も更新します。別の文書や窓からの参照は更新されません。'
                 : 'RENAME、RENAME GROUP、SHOW の固定文字を置換できます。命令や参照先は置換できません。'
-              : 'コード名、ラベル値、グループの固定文字を置換できます。'}
+              : 'コード名、表示専用ボタン名、ラベル値、グループの固定文字を置換できます。'}
           </Typography>
           {canReplace && (
             <Stack direction="row" spacing={1}>
@@ -266,7 +274,7 @@ function SearchDialog({
                         onChange={(e) => setApproved(e.target.checked)}
                       />
                     }
-                    label="原本のグループを残し、作業コピーに上記の RENAME GROUP を追加する"
+                    label="原本のグループを残し、作業コピーに上記の RENAME GROUP を設定する"
                   />
                 </>
               )}

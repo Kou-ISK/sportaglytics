@@ -17,6 +17,7 @@ export function previewScriptReplace(
 ): ReturnType<typeof previewNameChanges> {
   if (
     !layout.nativeDraft ||
+    layout.nativeDraft.isReadOnly ||
     !needle.trim() ||
     needle === replacement ||
     replacement.length > 4096 ||
@@ -64,18 +65,25 @@ export function previewScriptReplace(
     const id = b.scriptIdentifier;
     const newId = id ? ids.get(id) : undefined;
     let source = prior;
+    const label = b.type === 'native' && b.nativeOrigin?.role === 'label';
     if (prior && field === 'identifier') {
       if (/\$button_id\b|\bcode\s+id\b/i.test(prior))
         return fail(
           'ボタンIDを値として読む命令があります。個別に確認してください。',
         );
       source =
-        rewriteButtonText(prior, { kind: 'reference', ids, destinations }) ??
-        undefined;
+        rewriteButtonText(
+          prior,
+          { kind: 'reference', ids, destinations },
+          label,
+        ) ?? undefined;
     } else if (prior?.includes(needle) && (one === undefined || b.id === one)) {
       source =
-        rewriteButtonText(prior, { kind: 'literal', needle, replacement }) ??
-        undefined;
+        rewriteButtonText(
+          prior,
+          { kind: 'literal', needle, replacement },
+          label,
+        ) ?? undefined;
     }
     if (prior && !source)
       return fail(
