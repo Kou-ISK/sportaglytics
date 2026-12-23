@@ -36,3 +36,9 @@ builderのダウンロードはgotのproxy agent・timeout・streamingを使う�
 Electron/get/builder/Gotのversionと既存のGot patchは維持する。HTTP agent、timeout、redirect、checksum、progress、ファイルcacheの既存7ケースに、実際のget自動bootstrapを使うHTTP proxy/NO_PROXYの2ケースを加える。配布runtimeへglobal-agentを同梱しない。上流getが互換な更新へ移行したら、このscoped overrideも再確認する。
 
 同時に、[source-map-js](https://github.com/advisories/GHSA-68fv-2mgg-jv7q)を1.2.2、[Joi](https://github.com/advisories/GHSA-wr44-6hxh-3jwq)を18.2.9、[shell-quote](https://github.com/advisories/GHSA-pqg4-j6r4-53mv)を1.11.0へ固定する。advisory除外やseverity変更でauditを通す方法は採らない。
+
+## Packaging dependency compatibility
+
+[GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) covers plist below 5.0.1. The locked 3.1.0 and 3.1.1 tarballs lack the separate binary parser described by the advisory. No application exposure was demonstrated. Keep the audit mandatory and scope the fixed version to app-builder-lib 26.16.1 (exact 3.1.0 upstream), @electron/osx-sign 1.3.3 and @electron/universal 3.0.6 (3.x ranges). These are development dependencies used for packaging.
+
+The Node entry of [plist 5.0.1](https://www.npmjs.com/package/plist/v/5.0.1) (MIT, integrity in pnpm-lock.yaml) exports named functions. The three added lines in patches/plist@5.0.1.patch also export the same parse and build functions as a default object for the universal and provisioning-profile imports. No parser or signing logic is patched. This bridge relies on Node 22.12 or newer and is for build tools only. Remove the scoped overrides and bridge when those upstream consumers support the fixed module. Recheck scripts/tests/build-plist.mjs, both audits, actual packaging and the separate signing gate on changes.

@@ -40,6 +40,9 @@ overrides:
   '@electron/asar@3.4.1': 4.3.4
   app-builder-lib@26.16.1>semver: 7.8.6
   app-builder-lib@26.16.1>@electron/universal: 3.0.6
+  '@electron/osx-sign@1.3.3>plist': 5.0.1
+  '@electron/universal@3.0.6>plist': 5.0.1
+  app-builder-lib@26.16.1>plist: 5.0.1
   glob@14: 14.0.6
 
 pnpmfileChecksum: ywziirwukpjy2pcpt6eyfaa7pu
@@ -48,6 +51,9 @@ patchedDependencies:
   got@11.8.6:
     hash: awsylrw4co6twiu2yxpxrp3bfa
     path: patches/got@11.8.6.patch
+  plist@5.0.1:
+    hash: bohhtux7qttxj6jghhckxxxr2y
+    path: patches/plist@5.0.1.patch
 
 importers:
 
@@ -1726,9 +1732,6 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
-  base64-js@1.5.1:
-    resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
-
   baseline-browser-mapping@2.11.0:
     resolution: {integrity: sha512-oCu2wfipvX3AePSgmOuKkIywOu+8n9psz7hXYmk56ghpu3+7KzNIBopaOs4c9BrtdnTtW30unG9GTfHo7EwERQ==}
     engines: {node: '>=6.0.0'}
@@ -2759,13 +2762,9 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  plist@3.1.0:
-    resolution: {integrity: sha512-uysumyrvkUX0rX/dEVqt8gC3sTBzd4zoWfLeS29nb53imdaXVvLINYXTI2GNqzaMuvacNx4uJQ8+b3zXR0pkgQ==}
-    engines: {node: '>=10.4.0'}
-
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.0.1:
+    resolution: {integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==}
+    engines: {node: '>=18'}
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
@@ -3775,7 +3774,7 @@ snapshots:
       fs-extra: 10.1.0
       isbinaryfile: 4.0.10
       minimist: 1.2.8
-      plist: 3.1.1
+      plist: 5.0.1(patch_hash=bohhtux7qttxj6jghhckxxxr2y)
     transitivePeerDependencies:
       - supports-color
 
@@ -3794,7 +3793,7 @@ snapshots:
     dependencies:
       '@electron/asar': 4.3.4
       debug: 4.4.3
-      plist: 3.1.1
+      plist: 5.0.1(patch_hash=bohhtux7qttxj6jghhckxxxr2y)
     transitivePeerDependencies:
       - supports-color
 
@@ -4974,7 +4973,7 @@ snapshots:
       lazy-val: 1.0.5
       minimatch: 11.0.10
       pkijs: 3.4.0
-      plist: 3.1.0
+      plist: 5.0.1(patch_hash=bohhtux7qttxj6jghhckxxxr2y)
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.8.6
@@ -5035,8 +5034,6 @@ snapshots:
   balanced-match@1.0.2: {}
 
   balanced-match@4.0.4: {}
-
-  base64-js@1.5.1: {}
 
   baseline-browser-mapping@2.11.0: {}
 
@@ -6149,16 +6146,9 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.2
 
-  plist@3.1.0:
-    dependencies:
-      '@xmldom/xmldom': 0.8.15
-      base64-js: 1.5.1
-      xmlbuilder: 15.1.1
-
-  plist@3.1.1:
+  plist@5.0.1(patch_hash=bohhtux7qttxj6jghhckxxxr2y):
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   postcss@8.5.23:
