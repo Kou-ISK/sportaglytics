@@ -502,7 +502,7 @@ export async function verifyReactiveInterval({
     if (!reopenCopy) await guarded.saveCopy(until);
     await guarded.unchanged();
     const choice = await openArchivedFields({
-      desktop, root, openFile, name: 'writer-choice', reopenCopy, copyName: 'Choices.stcw',
+      desktop, root, openFile, name: 'writer-branches', reopenCopy, copyName: 'Choices.stcw',
     });
     await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, seek, at });
     if (!reopenCopy) await choice.saveCopy(until);

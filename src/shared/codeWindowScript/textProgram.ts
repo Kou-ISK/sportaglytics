@@ -171,26 +171,32 @@ const parseCommand = (
   return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
 };
 
-// Hudl IF has two possible assignments to the same variable. Share the
-// literal-only grammar between the title projection and recording planner.
-// Punctuation inside quoted data never separates commands.
-function literalChoice(yes: Statement, no: Statement) {
-  if (yes.kind !== 'assign' || no.kind !== 'assign' || yes.name !== no.name ||
-      yes.value.length !== 1 || no.value.length !== 1) return;
-  const first = yes.value[0], second = no.value[0];
-  if (first.kind !== 'literal' || second.kind !== 'literal' ||
-      !first.value.trim() || !second.value.trim()) return;
-  return { variable: yes.name, yes: first.value, no: second.value };
+// Validate both branches before evaluating either. Only immutable text
+// operands are allowed here, never an output or another conditional slot.
+function textChoice(yes: Statement, no: Statement, read: (name:string)=>string|undefined) {
+  if (yes.kind !== 'assign' || no.kind !== 'assign' || yes.name !== no.name) return;
+  function render(atoms:Atom[]) {
+    let value='';
+    for (const atom of atoms) {
+      const piece = atom.kind === 'literal' ? atom.value :
+        atom.kind === 'variable' ? read(atom.name) : undefined;
+      if (piece === undefined || value.length + piece.length > MAX_VALUE) return;
+      value+=piece;
+    }
+    return value.trim() ? value : undefined;
+  }
+  const left=render(yes.value), right=render(no.value);
+  if (left && right) return {variable:yes.name,yes:left,no:right};
 }
 
-export function readLiteralChoice(body: string) {
+export function readTextChoice(body:string, read:(name:string)=>string|undefined) {
   const tokens = tokenize(body, 1);
   if (!tokens.ok) return;
   const split = tokens.value.findIndex(t => t.kind === ',');
   if (split < 0) return;
   const yes = parseCommand(tokens.value.slice(0, split), 1, true);
   const no = parseCommand(tokens.value.slice(split + 1), 1, true);
-  if (yes.ok && no.ok) return literalChoice(yes.value, no.value);
+  if (yes.ok && no.ok) return textChoice(yes.value, no.value, read);
 }
 
 // Read exactly one percentage tuple or ID, leaving any IF separator for
@@ -410,7 +416,14 @@ export const compileCodeWindowTextProgram = (
     const no = parseCommand(lexed.value.slice(split + 1), line, true);
     if (!no.ok) return no;
     const choice = nativeLabelChoice && allowState === 'native' && !forCode &&
-      literalChoice(yes.value, no.value);
+      textChoice(yes.value, no.value, name => {
+        const definitions = statements.filter(s => s.kind === 'assign' &&
+          s.name.toUpperCase() === name.toUpperCase());
+        const def = definitions[0];
+        if (definitions.length !== 1 || def.kind !== 'assign' || def.when ||
+            def.name !== name || def.value.some(a=>a.kind!=='literal')) return;
+        return def.value.map(a=>a.kind==='literal'?a.value:'').join('');
+      });
     if (choice) {
       const writers = statements.filter(s => s.kind === 'assign' &&
         s.name.toUpperCase() === choice.variable.toUpperCase());

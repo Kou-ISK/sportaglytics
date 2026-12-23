@@ -1,6 +1,6 @@
 import type { TextReader } from './buttonText';
 import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
-import { compileCodeWindowTextProgram, readLiteralChoice, type ScriptResult } from './textProgram';
+import { compileCodeWindowTextProgram, readTextChoice, type ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
 export interface ActivationLabel {
@@ -33,7 +33,7 @@ const invert = (term: StateCheck): StateCheck => ({ ...term, recording: !term.re
 // Keep paths disjoint. An OR exits unless every term is false. For AND,
 // the first false term selects exactly one continuation. No general boolean
 // expansion, mixed precedence or evaluation of a dormant command.
-function exitPaths(
+function readPredicate(
   body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
 ) {
   const terms: StateCheck[] = [];
@@ -44,10 +44,15 @@ function exitPaths(
     terms.push(next.term);
     if (next.variable) used.add(next.variable);
     if (next.operator === ',') {
-      if (!/^\s*exit\s*\)$/i.test(next.rest)) return;
-      return operator === 'and'
-        ? terms.map((term, i) => [...terms.slice(0, i), invert(term)])
-        : [terms.map(invert)];
+      // Partition by the first decisive operand so every input snapshot
+      // selects exactly one path, including when multiple OR terms hold.
+      const any = operator === 'or';
+      const decisive = terms.map((term,i)=>[
+        ...terms.slice(0,i).map(t=>any ? invert(t) : t),
+        any ? term : invert(term),
+      ]);
+      const other = [terms.map(t=>any ? invert(t) : t)];
+      return {yes:any ? decisive : other, no:any ? other : decisive, rest:next.rest};
     }
     if (operator && operator !== next.operator) return;
     operator = next.operator;
@@ -110,7 +115,7 @@ export function bindActivationLabels(
   const used = new Set<string>();
   const rules: ActivationRule[] = [];
   let paths: StateCheck[][] = [[]];
-  const choices = new Map<string, { test: StateCheck; yes: string; no: string }>();
+  const choices = new Map<string, { name:string; condition:StateCheck[] }[]>();
   const reserve = exclusiveWrites<string, string>();
   const feedback: ButtonPresentation = {};
   for (const [index, raw] of lines.entries()) {
@@ -169,22 +174,29 @@ export function bindActivationLabels(
     const prefix = names && /^if\s*\(\s*/i.exec(text);
     if (prefix && /,\s*exit\s*\)$/i.test(text)) {
       if (rules.length || Object.keys(feedback).length) return;
-      const next = exitPaths(text.slice(prefix[0].length), aliases, used);
-      if (!next || paths.length * next.length > 32) return;
+      const predicate = readPredicate(text.slice(prefix[0].length), aliases, used);
+      if (!predicate || !/^\s*exit\s*\)$/i.test(predicate.rest)) return;
+      const next = predicate.no;
+      if (paths.length * next.length > 32) return;
       paths = paths.flatMap(path => next.map(extra => [...path, ...extra]));
       if (paths.some(path => path.length >= 32)) return;
       continue;
     }
-    const first = prefix && readStateTerm(text.slice(prefix[0].length), aliases);
-    if (first?.operator === ',' && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
+    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used);
+    if (first && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
       if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
-      const choice = readLiteralChoice(first.rest.slice(0, -1).trim());
+      const choice = readTextChoice(first.rest.slice(0, -1).trim(), name => {
+        used.add(name);
+        return constants.get(name);
+      });
       if (!choice || !validText(choice.yes) || !validText(choice.no)) return;
       const key = choice.variable.toUpperCase();
       if (declared.has(key) || isReservedVariable(key)) return;
-      if (first.variable) used.add(first.variable);
       declared.add(key);
-      choices.set(choice.variable, { test: first.term, yes: choice.yes, no: choice.no });
+      choices.set(choice.variable, [
+        ...first.yes.map(condition=>({name:choice.yes,condition})),
+        ...first.no.map(condition=>({name:choice.no,condition})),
+      ]);
       continue;
     }
     const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
@@ -217,10 +229,7 @@ export function bindActivationLabels(
     const group = write[1] ?? write[2] ?? '';
     if ((!choice && !name) || (group && !validText(group))) return;
     used.add(write[3]);
-    const variants = choice ? [
-      { name: choice.yes, condition: [choice.test] },
-      { name: choice.no, condition: [invert(choice.test)] },
-    ] : [{ name: name!, condition: [] }];
+    const variants = choice ?? [{ name: name!, condition: [] }];
     if (rules.length + variants.length * paths.length > 32) return;
     for (const path of paths) for (const variant of variants) {
       const peers = [...path, ...guard.peers, ...variant.condition];

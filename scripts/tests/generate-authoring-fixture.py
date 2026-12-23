@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False):
     flags = variant in ("flagged-title", "mixed-flags")
     mixed = variant == "mixed-flags"
     if flags:
@@ -876,6 +876,20 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("hold", "Lock", "j", 38, None),
                 ("run", "Phase run", "s", 1, None),
             )
+            if conditional:
+                controls = (
+                    (*controls[0][:4],
+                     '$tag=""\n$group=""\n$first="Wide"\n$base="Review"\n'
+                     'IF (BUTTON #"side" STATE=1 OR BUTTON #"backup" STATE=1, $tag=$first+", left", $tag="In"+"side")\n'
+                     'IF (BUTTON "Direction" STATE=1 AND BUTTON #"backup" STATE=0, $group=$base+" wide", $group=$base+" narrow")\n'
+                     'RENAME $tag\nRENAME GROUP $group'),
+                    (*controls[1][:4],
+                     '$state=BUTTON #"side" STATE\n$first="Wide"\n'
+                     'IF ($state=1 OR BUTTON #"backup" STATE=1, $kind=$first+", left", $kind="In"+"side")\n'
+                     'IF (BUTTON #"hold" STATE=1 OR BUTTON "Phase run" STATE=0, EXIT)\n'
+                     'IF (BUTTON #"write" STATE=1, ADD LABEL "Observed":$kind WITH ID "one")'),
+                    *controls[2:], ("backup", "Substitute", "b", 11, None),
+                )
             groups = {0: "Choice"}
             leads = {1: .25}
         if variant == "writer-exit":
@@ -1477,6 +1491,7 @@ for case in ("flagged-title", "mixed-flags"):
 (FOLDER / "period-labels.synthetic.b64").write_text(fixture("period-labels") + "\n")
 (FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
 (FOLDER / "writer-choice.synthetic.b64").write_text(fixture("writer-choice") + "\n")
+(FOLDER / "writer-branches.synthetic.b64").write_text(fixture("writer-choice", conditional=True) + "\n")
 (FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
 (FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
 (FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")

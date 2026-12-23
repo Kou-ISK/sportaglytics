@@ -125,3 +125,28 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 | Action / 表示 | 自己色変更・フェーズ名の選択・Report フィルターに別々の等号制限 | 押下条件だけを許可する機構では解除条件を拒否。文字列中の記号を変更しない | 合成。Action の保存番号は未分類 |
 | ファイルとキー | 書換えによる条件の損失を防ぐ | 原本バイト、保存式、ID、キーを比較。未知値と未解決リンクを引き続き停止 | 個人原本、物理キー、IME は別途 |
 | 他の残件 | 既存32項目の同時書込順、シークをまたぐ遅延、別窓連鎖、Chart 外観 | 純正同世代での保存型と操作の対応、期待時刻・出力の比較が必要 | 上の比較式から推定しない |
+
+## 22357c73 を基準にした必須32項目の残条件
+
+各行は上の12項目・20項目の原典と試験に対応する。A は純正生成文書で読込から結果まで照合したもの。現時点では0。B は機構があるが保存値との対応待ち、C は実装不足、D は記載した限定動作の実装があり純正実測や正式なOS検査待ち。D に未定義の順序や未知の型の実装を含めない。主な残条件ごとに一度ずつ数える。
+
+| 区分 | 項目 | 実行済みの範囲と残条件 |
+| --- | --- | --- |
+| B | STATE、BUTTON STATE | 既知コードで押下解除を読む。未分類のリンク端点・Toggle の保存値が必要 |
+| B | PUSH BUTTON DOWN、PUSH BUTTON UP | スクリプトの明示命令は動作。未同定の辺が同時に働く場合の方向と発火の照合待ち |
+| B | BUTTON OPACITY、TEXT COLOR | 明示された表示命令を実行。透明時のヒット判定や純正の属性優先順位を実測する |
+| C | IF、AND、OR | 起動時の二択が単一状態・固定文字列限定。平坦な同一演算とテキスト式へ拡張する |
+| C | ADD LABEL、ADD LABEL_IN_GROUP、group:"label" | 追跡 ID とグループを維持して上の選択値を開いた区間へ付与する |
+| C | RENAME、RENAME GROUP | 手動ラベルの値・グループを同じ条件式で作り、作業保存後も再評価する |
+| C | NOT | ラベル集合の補集合に対応。任意状態式の否定は公開例に構文・優先順位が必要 |
+| C | SHOW、OUTPUT COLOR | 単一出力と色に対応。同時に複数の出力が成立する時の配置・上書き規則が必要 |
+| C | IN WINDOW、STATE IN WINDOW | 明示窓で状態を参照。同名の複数窓を選ぶ規則や自動再接続時の所有権が必要 |
+| D | BUTTON、@BUTTON_ID、CODE | 一意な参照と循環拒否。別プロセス再開時の表示を純正と比較 |
+| D | BUTTON NAME、CODE ID、$THIS_BUTTON、$BUTTON_ID | 保存名・宣言 ID の固定参照。改名直後の再読込や重複時の動作は対象外 |
+| D | EXIT、BUTTON COLOR | 書込前の中断と静的配色。副作用後の中断は未確認 |
+| D | PUSH BUTTON DOWN WITH DELAY、PUSH BUTTON UP WITH DELAY | 単一予約と取消。シーク・逆再生の純正時計を比較 |
+| D | MOVE BUTTON FRONT、MOVE BUTTON BACK | 単一対象の移動。複数移動の最終順序は未確認 |
+
+計 A 0、B 6、C 13、D 13。C の先頭8項目は [IF](https://support.hudl.com/s/article/if-sportscode)、[テキスト連結](https://support.hudl.com/s/article/text-commands-sportscode?topic=Glossary)、[グループ付与](https://support.hudl.com/s/article/add-label-group-sportscode) の組合せを扱う。命令の複合例は自作であり純正実行証拠には含めない。
+
+旧教材の17辺の図と UID は [原本別の比較](sportscode-acceptance.md#公開図と保存された個別辺の再照合) に記録済み。4標本の内外のアーカイブ版 100000 と外側クラスは共通。m_type と端点、停止前フラグは保存されるが、製品の保存版を特定する値ではない。現行の documentVersion 1.0.1 と照合するには、同じ内側クラス・フィールド構成で起動、停止、排他を操作と結び付けられる原本または公式の列挙型定義が必要。

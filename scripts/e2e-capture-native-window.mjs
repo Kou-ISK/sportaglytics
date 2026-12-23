@@ -357,7 +357,7 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await guardedClock.click();
       await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
-      const choice = await openArchivedFields({ desktop, root, openFile, name: 'writer-choice' });
+      const choice = await openArchivedFields({ desktop, root, openFile, name: 'writer-branches' });
       const choiceClock = clockButton(choice.page);
       await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
       await choiceClock.click();

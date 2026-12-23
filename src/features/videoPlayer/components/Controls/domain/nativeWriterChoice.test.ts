@@ -5,9 +5,9 @@ import { isCodeWindowFilePayload } from '../gateways/codeWindowRuntimeFileGatewa
 import { applyActivationLabels } from './activationLabels';
 import { resolveRecordingLayout } from './nativeRecordingEdges';
 
-function draft() {
+function draft(fixture='writer-choice') {
   const bytes = Buffer.from(readFileSync(
-    'electron/src/sportscodeWindow/writer-choice.synthetic.b64', 'utf8',
+    'electron/src/sportscodeWindow/'+fixture+'.synthetic.b64', 'utf8',
   ), 'base64');
   const doc: unknown = JSON.parse(JSON.stringify(makeNativeDraft(bytes, 'Synthetic')));
   if (!isCodeWindowFilePayload(doc)) throw Error('invalid working file');
@@ -87,4 +87,37 @@ it.each(['opaque', 'ambiguous', 'unresolved', 'differentSlot', 'lateExit', 'unsu
     expect(view.unavailable.has(target.id)).toBe(true);
     expect(view.statuses.get(target.id)).not.toHaveProperty('effects.activationRules');
   }
+});
+
+it.each(['AND','OR'])('partitions %s assignments and resolves the manual group independently',operator=>{
+  const {layout,get}=draft('writer-branches');
+  const writer=get('write');
+  writer.scriptSource=writer.scriptSource!.replace(' OR ',' '+operator+' ');
+  for(let bits=0;bits<4;bits++){
+    const active=[get('run').id,writer.id];
+    if(bits&1) active.push(get('side').id);
+    if(bits&2) active.push(get('backup').id);
+    const model=resolveRecordingLayout(layout,active);
+    expect(model.statuses.get(get('manual').id)).toMatchObject({effects:{
+      rename:bits?'Wide, left':'Inside',renameGroup:bits===1?'Review wide':'Review narrow'
+    }});
+    const result=model.statuses.get(writer.id);
+    if(result?.status!=='resolved'|| !result.effects.activationRules) throw Error('missing rule');
+    const eligible=result.effects.activationRules.filter(r=>r.requires?.every(term=>active.includes(term.buttonId)===term.recording));
+    const wide=operator==='OR'?bits!==0:bits===3;
+    expect(eligible.map(r=>r.label)).toEqual([{trackingId:'one',group:'Observed',name:wide?'Wide, left':'Inside'}]);
+  }
+});
+
+it.each(['missing','mixed','tracking','cycle','unclassified'])('rejects the whole conditional writer on %s',fault=>{
+  const {layout,get}=draft('writer-branches');
+  const writer=get('write');
+  let script=writer.scriptSource!;
+  if(fault==='missing') script=script.replace('"In"+"side"','$absent');
+  if(fault==='mixed') script=script.replace('$state=1 OR','$state=1 AND BUTTON #"hold" STATE=0 OR');
+  if(fault==='tracking') script+='\n'+script.split('\n').at(-1);
+  if(fault==='cycle') script=script.replace('$first+", left"','$kind+"x"');
+  if(fault==='unclassified') layout.nativeDraft!.links.push({ref:9999,kind:1,from:get('backup').nativeOrigin!.ref,to:get('side').nativeOrigin!.ref,unresolved:false});
+  writer.scriptSource=script;
+  expect(resolveRecordingLayout(layout,[get('side').id]).unavailable.has(writer.id)).toBe(true);
 });
