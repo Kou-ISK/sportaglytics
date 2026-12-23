@@ -202,7 +202,7 @@ D は下表の限定操作を指す。各行の最初の列は Hudl ヘルプ、
 | [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) 例1 | 重なったラベルを前面に移して対象を選択 | Play、e2e-linked-labels.mjs |
 | [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) 例1 | 同じ面を背面へ移し、反対側の選択と記録結果を確認 | 同上。複数の同時移動順は含めない |
 
-実アプリは scripts/e2e-live-capture.mjs の --native-recording-fields --state-text --capture-clock を使用。document-output.synthetic.b64 は生成スクリプトで作った文書で、表示専用の種別は架空。原本を直接開き、キーとクリックで記録、編集から別名保存し、再起動時に設定・原本バイト・区間を照合する。保存後のタイトル編集と参照切れは別の単体試験。表示専用の読み取り結果を他の命令や記録の入力に使わない。
+実アプリは scripts/e2e-live-capture.mjs の --native-recording-fields --state-text --capture-clock を使用。document-output.synthetic.b64 は生成スクリプトで作った文書で、表示専用の種別は架空。原本を直接開き、キーとクリックで記録、編集から別名保存し、再起動時に設定・原本バイト・区間を照合する。保存後のタイトル編集と参照切れは別の単体試験。表示専用の読み取り結果は記録・改名・状態判定に渡さない。
 
 この試験に純正生成ファイル、本人の文書、物理入力、純正アプリでの比較は含まれない。B6、C5 の残条件と前回の非シーク待ちの判定は維持する。
 
@@ -215,3 +215,7 @@ Mac の収録試験は次の3組をすべて必須とする。各組で入力、
 - `--state-suite=references` は出力参照、別窓、統計、分岐と遅延起動。
 - `--state-suite=writers` は記録連動、保持切替、条件付き自動ラベル、期間とゾーン。
 - `--state-suite=settings` は明示リンク・自動メモ、色と保存名、録画時間、重複結合、終了保護と受け渡し。
+
+### 同じ文書内の表示間参照
+
+[CODE 例1](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) の名前参照と [BUTTON 例1](https://support.hudl.com/s/article/button-sportscode?language=en_US&topic=Glossary) の ID 参照を、表示に限定した別の評価段階でも解決する。自作の document-output では Readout の結果を Relay が ID で取得し、別の表示が Relay の名前または ID で読み取る。値を渡す側はリンクと操作割当のない表示で、無条件の代入と末尾の SHOW に限定する。表示間の受け渡しは最大7段で、循環・曖昧な参照は不成立。これはアプリ内の上限である。値は評価ごとに作り直し、保存名や記録用の参照表に混ぜない。純正保存種別の同定と実ファイル比較は未完のため D の区分を維持する。

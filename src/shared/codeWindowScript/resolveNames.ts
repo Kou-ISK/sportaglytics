@@ -2,6 +2,7 @@ import { readButtonEffects } from './buttonPresentation';
 import { resolveTitleStates } from './titleStates';
 import { readStateDisplay, stateIndex } from './stateReferences';
 import { bindStateOutputs } from './stateOutput';
+import { bindDisplayText } from './displayText';
 import { bindButtonText, type TextScope } from './buttonText';
 import { bindActivationLabels } from './activationLabel';
 import { bindActiveCodeColors } from './activeCodeColor';
@@ -321,11 +322,12 @@ export const resolveCodeWindowNames = (
     }),
   );
   const liveOutput = bindStateOutputs(buttons, programs, counts, statuses, staticOutputs, context);
+  const displayReader = bindDisplayText(buttons, index, textFor);
   // Bind combined display/label programs only after all authored references
   // have been sealed. Their results cannot feed any other program.
   for (const button of buttons) {
     if (!button.scriptSource || (!button.decorative && !button.paintOnly && statuses.get(button.id)?.status !== 'blocked')) continue;
-    const effects = readButtonEffects(button, index, textFor(button, true), (ref, by) => {
+    const effects = readButtonEffects(button, index, displayReader(button), (ref, by) => {
       const verified = states.get(ref);
       return verified?.recording ?? (by === 'id' ? verified?.idRecording : undefined);
     }, context?.source ? undefined : liveOutput);

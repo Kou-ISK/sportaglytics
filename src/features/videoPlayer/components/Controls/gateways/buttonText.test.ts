@@ -172,7 +172,7 @@ it('reads authored names, IDs and output across an archive and a separately edit
     });
     const summary = find(layout, 'summary').id;
     const token = find(layout, 'token').id;
-    expect(result.unavailable).toEqual(new Set([find(layout, 'loop').id, summary, token]));
+    expect(result.unavailable).toEqual(new Set([find(layout, 'loop').id, summary, token, find(layout, 'relay').id]));
     expect(result.statuses.get(summary)).toMatchObject({
       effects: { presentation: { output: side + '/channel', color: 'rgb(0, 0, 255)' } },
     });
@@ -284,4 +284,25 @@ it('keeps final projections out of the output graph and invalidates a hidden bra
   layout.nativeDraft!.links.push({ ref: 999, from: summary.nativeOrigin!.ref,
     to: source.nativeOrigin!.ref, kind: 1, unresolved: false });
   expect(evaluate()?.status).not.toBe('resolved');
+});
+
+it('isolates inert SHOW relays from writers and rejects broken or cyclic display dependencies', () => {
+  const layout = open('document-output');
+  const relay = find(layout, 'relay');
+  const token = find(layout, 'token');
+  const press = [find(layout, 'base').id];
+  const paint = () => resolveRecordingLayout(layout, press).statuses.get(token.id);
+  find(layout, 'receiver').scriptSource = 'RENAME CODE "Relay"';
+  expect(resolveRecordingLayout(layout, press).unavailable.has(find(layout, 'receiver').id)).toBe(true);
+  for (const script of [
+    'SHOW BUTTON "token"', 'SHOW @"relay"', 'SHOW CODE "Info"',
+    'SHOW "literal"\nPUSH BUTTON DOWN', 'IF (BUTTON #"base" STATE=1, SHOW "active")',
+  ]) {
+    relay.scriptSource = script;
+    expect(paint()?.status, script).not.toBe('resolved');
+  }
+  relay.scriptSource = 'SHOW "updated"';
+  expect(paint()).toMatchObject({ effects: { presentation: { output: 'Identity/token/updated' } } });
+  find(layout, 'summary').name = relay.name;
+  expect(paint()?.status).not.toBe('resolved');
 });
