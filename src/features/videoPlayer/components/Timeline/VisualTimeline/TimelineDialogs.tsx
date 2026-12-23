@@ -16,7 +16,7 @@ interface TimelineDialogsProps extends ClipExportTextOptionsProps {
   onDialogChange: (changes: Partial<TimelineEditDraft>) => void;
   onCloseDialog: () => void;
   onDeleteSingle: () => void;
-  onSaveDialog: () => void;
+  onSaveDialog: (labels?: TimelineEditDraft['labels']) => void;
   contextMenu: {
     position: { top: number; left: number };
     itemId: string;
