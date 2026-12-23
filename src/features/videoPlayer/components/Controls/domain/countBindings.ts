@@ -152,7 +152,7 @@ export function reportSelections(
       (draft.omittedScriptFields.length === 1 &&
        draft.omittedScriptFields[0] === 'script_regular_expression' &&
        layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
-  const chartNames = layout.nativeDraft ? nativeChartNames(layout, names) : names;
+  const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, ReportSlice>();
   const metrics = new Map<string, ReportMetric>();
@@ -194,14 +194,12 @@ export function reportSelections(
       }
     }
     if (local || (origin?.role === 'unsupported' && literalScript(button) &&
-        !layout.nativeDraft?.omittedScriptFields.length &&
-        !layout.nativeDraft?.omittedLinkFields.length && countColors &&
-        !layout.nativeDraft?.omittedWindowFields.length)) {
+        literalArchive && countColors && reportWindowFields(draft))) {
       const chart = parseReportChart(
         button.scriptSource,
         local ? undefined : countColors,
         // Never let a local addition supply a native script's ID.
-        local && layout.nativeDraft ? undefined : chartNames,
+        local && layout.nativeDraft ? undefined : reportNames,
       );
       if (chart) {
         metrics.set(button.id, chart);
@@ -209,9 +207,8 @@ export function reportSelections(
       }
     }
     if (button.type === 'native' && origin?.role === 'unsupported' &&
-        origin.scriptRegularExpression === undefined && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        literalArchive && literalScript(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
-        !layout.nativeDraft?.omittedScriptFields.length && !layout.nativeDraft?.omittedLinkFields.length &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
       const events = parseEventReport(button.scriptSource);
       if (events) {
@@ -225,8 +222,7 @@ export function reportSelections(
       continue;
     }
     const selection = !local && literalScript(button) && (
-      parseReportSelection(button.scriptSource, names,
-        !draft?.omittedScriptFields.length && !draft?.omittedLinkFields.length)
+      parseReportSelection(button.scriptSource, reportNames ?? { row: new Map(), label: new Map() }, !!literalArchive)
       ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
     );
     if (selection) results.set(button.id, selection);
@@ -245,14 +241,35 @@ function literalScript(button: CodeWindowButton): boolean {
   return flag === undefined || flag === false;
 }
 
-function nativeChartNames(layout: CodeWindowLayout, names: CountNames): CountNames | undefined {
+function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
   for (const button of layout.buttons) {
+    // Only a read-only Report may use an archive ID when the only
+    // omission is the explicitly false regex flag on every native button.
+    // bindCountNames already rejected duplicate, linked and dynamic IDs.
+    if (literal && button.type === 'native' && button.scriptIdentifier &&
+        button.nativeOrigin?.scriptRegularExpression === false)
+      ids.add(button.scriptIdentifier);
     if (button.scriptIdentifier && !literalScript(button))
       ids.delete(button.scriptIdentifier);
   }
   const allowed = (source: ReadonlyMap<string, string>) =>
     new Map([...source].filter(([id]) => ids.has(id)));
   return { row: allowed(names.row), label: allowed(names.label) };
+}
+
+// A stored presentation value is not a command. Keep its omission marker
+// for the renderer and all recording paths. Only the read-only chart can
+// ignore it, and only if the raw reader actually recovered the primitive.
+function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
+  return draft.omittedWindowFields.every((key) => {
+    switch (key) {
+      case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);
+      case 'm_linkVisibilityMode': return Number.isInteger(draft.linkVisibilityModeRaw);
+      case 'm_backgroundImageFillType': return Number.isInteger(draft.backgroundImageFillTypeRaw);
+      case 'm_showIPadGuides': return typeof draft.showIPadGuidesRaw === 'boolean';
+      default: return false;
+    }
+  });
 }

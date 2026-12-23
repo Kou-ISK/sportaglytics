@@ -52,7 +52,10 @@ export function collectReportMetrics(
       (durationLabel ? 'label-duration:' : '') + JSON.stringify(query);
     const previous = cache.get(key);
     if (previous) return previous;
-    const items = query.exclude ? timeline : (rows.get(query.row) ?? []);
+    const items =
+      query.kind === 'all' || query.exclude
+        ? timeline
+        : (rows.get(query.row) ?? []);
     let count = 0;
     let seconds = 0;
     for (const item of items) {
@@ -108,7 +111,9 @@ export function collectReportMetrics(
       name,
       inputs,
       ...result,
-      ...(program.chart && button.reportChartView ? { chartView: button.reportChartView } : {}),
+      ...(program.chart && button.reportChartView
+        ? { chartView: button.reportChartView }
+        : {}),
       ...(program.chart
         ? { linkedSeries: program.chart.map((point) => !!point.linked) }
         : {}),

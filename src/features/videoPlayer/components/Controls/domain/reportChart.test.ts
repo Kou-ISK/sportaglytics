@@ -184,3 +184,125 @@ it('binds saved row IDs only on the same document and keeps label/group/time fil
   row.scriptIdentifier = 'newId';
   expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
 });
+
+it('reopens read-only charts with observed presentation fields and explicit literal flags', () => {
+  const { layout } = archive();
+  const graph = layout.buttons.find((b) => b.name === 'Pass graph')!;
+  const draft = layout.nativeDraft!;
+  draft.omittedScriptFields = ['script_regular_expression'];
+  for (const b of layout.buttons)
+    b.nativeOrigin!.scriptRegularExpression = false;
+  draft.omittedWindowFields = [
+    'm_windowOpacity',
+    'm_linkVisibilityMode',
+    'm_showIPadGuides',
+    'm_backgroundImageFillType',
+  ];
+  Object.assign(draft, {
+    windowOpacityRaw: 1,
+    linkVisibilityModeRaw: 0,
+    showIPadGuidesRaw: false,
+    backgroundImageFillTypeRaw: 3,
+  });
+  graph.scriptSource = [
+    '$g = instances where group = "Y"',
+    '$e = "Pass" where row != "A" and start time < 3',
+    '$n = NOT "Other"',
+    'CHART (COUNT $e, "Excluded", COLOR (100,0,0), $e)',
+    'CHART (COUNT $g, "Groups", COLOR (0,50,100), $g)',
+    'CHART (COUNT $n, "Complement", COLOR (0,0,100), $n)',
+  ].join('\n');
+  const bytes = JSON.stringify({ version: 4, layout });
+  const copy = JSON.parse(bytes);
+  expect(isCodeWindowFilePayload(copy)).toBe(true);
+  const projection = resolveRecordingLayout(copy.layout);
+  const timeline = [
+    sample('A', 2),
+    sample('B', 3),
+    { ...sample('C', 5), startTime: 3, labels: [{ name: 'Pass' }] },
+  ];
+  const result = collectReportMetrics(projection, timeline).find(
+    (r) => r.buttonId === graph.id,
+  )!;
+  expect(result.points?.map((p) => p.value)).toEqual([1, 2, 1]);
+  expect(
+    result.inputs.map((f) =>
+      timeline.filter((item) => matchesCount(item, f)).map((item) => item.id),
+    ),
+  ).toEqual([['B'], ['A', 'B'], ['C']]);
+  expect(projection.unavailable.has(graph.id)).toBe(true);
+  expect(JSON.stringify(copy)).toBe(bytes);
+  expect(
+    collectReportMetrics(projection, timeline.slice(1))
+      .find((r) => r.buttonId === graph.id)
+      ?.points?.map((p) => p.value),
+  ).toEqual([1, 1, 1]);
+  const denied = () =>
+    expect(resolveRecordingLayout(layout).metrics?.has(graph.id)).toBe(false);
+  delete draft.showIPadGuidesRaw;
+  denied();
+  draft.showIPadGuidesRaw = false;
+  for (const fields of [
+    draft.omittedWindowFields,
+    draft.omittedScriptFields,
+    draft.omittedLinkFields,
+  ]) {
+    fields.push('unknown');
+    denied();
+    fields.pop();
+  }
+  const flag = graph.nativeOrigin!;
+  for (const state of [true, undefined, 'unreadable'] as const) {
+    flag.scriptRegularExpression = state;
+    denied();
+  }
+  flag.scriptRegularExpression = false;
+  const literal = graph.scriptSource;
+  for (const invalid of [
+    literal.replace('NOT "Other"', 'instances where row = ($THIS_BUTTON)'),
+    literal.replace(', $e)', ', $g)'),
+    literal + '\nPUSH BUTTON DOWN "B"',
+  ]) {
+    graph.scriptSource = invalid;
+    denied();
+  }
+});
+
+it('keeps plain strings and local or nonliteral aliases out of imported scene sets', () => {
+  const { layout } = archive();
+  const graph = layout.buttons.find((b) => b.name === 'Pass graph')!;
+  const ref = layout.buttons.find(
+    (b) =>
+      b.nativeOrigin?.role === 'label' &&
+      !layout.nativeDraft!.links.some(
+        (l) => l.from === b.nativeOrigin?.ref || l.to === b.nativeOrigin?.ref,
+      ),
+  )!;
+  delete ref.scriptSource;
+  ref.scriptIdentifier = 'sourceTag';
+  ref.name = 'Event';
+  layout.buttons.push({
+    id: 'added',
+    type: 'label',
+    name: 'Other',
+    labelValue: 'Local',
+    scriptIdentifier: 'addedTag',
+    x: 0,
+    y: 0,
+    width: 32,
+    height: 32,
+  });
+  const paired = (id: string) =>
+    '$clips = #"' + id + '" AND "Won"\nSHOW COUNT $clips\nSHOW $clips';
+  const allowed = () =>
+    resolveRecordingLayout(layout).reportOnly?.has(graph.id);
+  graph.scriptSource = paired('addedTag');
+  expect(allowed()).toBeFalsy();
+  graph.scriptSource = paired('sourceTag');
+  expect(allowed()).toBe(true);
+  ref.nativeOrigin!.scriptRegularExpression = true;
+  expect(allowed()).toBeFalsy();
+  expect(
+    parseReportChart('$x = "Pass"\nCHART (COUNT $x, "A", COLOR (100,0,0), $x)'),
+  ).toBeUndefined();
+});

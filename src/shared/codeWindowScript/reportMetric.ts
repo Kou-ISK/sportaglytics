@@ -7,7 +7,12 @@ export type Measurement = {
   kind: 'measure';
   instanceDuration?: true;
   unit: 'seconds' | 'count';
-  query: Extract<InstanceCount, { kind: 'row' }>;
+  query:
+    | Extract<InstanceCount, { kind: 'row' }>
+    | (Extract<InstanceCount, { kind: 'all' }> & {
+        row?: never;
+        exclude?: never;
+      });
 };
 type Operation =
   | Measurement

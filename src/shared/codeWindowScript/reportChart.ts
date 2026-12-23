@@ -68,9 +68,18 @@ export function parseReportChart(
         ? parseCountSelection(value, names)
         : parseSelection(value);
     if (
-      query?.kind !== 'row' ||
-      query.exclude ||
-      (unit === 'seconds' && (query.times || query.labels?.operator))
+      !query ||
+      query.kind === 'self' ||
+      (query.kind === 'all' &&
+        !query.labels?.operator &&
+        !query.group &&
+        !query.times &&
+        !/^instances$/i.test(value.trim())) ||
+      (unit === 'seconds' &&
+        (query.kind !== 'row' ||
+          query.exclude ||
+          query.times ||
+          query.labels?.operator))
     )
       return;
     return (

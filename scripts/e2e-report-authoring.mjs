@@ -5,6 +5,12 @@ import { expect } from 'playwright/test';
 import { review } from './e2e-observe-report.mjs';
 
 // Hudl, Calculate Time & Length, first Action. No runtime special cases.
+const acrossRows = [
+  '$x = instances where group = "East"',
+  '$y = instances where row != "Carry" and start time = 6',
+  'CHART (COUNT $y, "Off row", COLOR (0,60,80), $y)',
+  'CHART (COUNT $x, "Across rows", COLOR (100,0,0), $x)',
+].join('\n');
 const formula =
   '$b = length instances where row = "Building"\nSHOW TIMER ($b,0)';
 const click = (page, name) =>
@@ -53,6 +59,20 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await dialog.getByRole('combobox',{name:'表示内容'}).selectOption('both');
   await expect(dialog.getByRole('img',{name:'ドーナツグラフ'}).locator('path')).toHaveCount(2);
   await expect(dialog.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
+  await text.fill(acrossRows);
+  await click(dialog,'試算する');
+  await expect(dialog.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
+  await click(dialog,'式を適用');
+  await desktop.evaluate(({dialog},filePath)=>{
+    dialog.showSaveDialog=async()=>({canceled:false,filePath});
+  },join(root,'Across.stcw'));
+  await click(page,'別名保存');
+  await expect.poll(async()=>(await read(join(root,'Across.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(acrossRows);
+  await click(graph,'式を編集');
+  await text.fill(editedGraph);
+  await click(dialog,'試算する');
+  await view.selectOption('donut');
+  await dialog.getByRole('combobox',{name:'表示内容'}).selectOption('both');
   await click(dialog,'式を適用');
   await expect(graph).toContainText('From scrum');
   await click(rate, '式を編集');
@@ -132,6 +152,17 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
 export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   const file = join(root, 'Building.stcw');
   const original = await readFile(file);
+  const across = join(root, 'Across.stcw');
+  const bytes = await readFile(across);
+  const cross = await openFile(across);
+  await click(cross, 'Report');
+  const acrossGraph = cross.getByRole('region', { name: 'Pass graph', exact: true });
+  await review(await desktop.firstWindow(), acrossGraph.getByRole('button', { name: 'Off row の場面を再生', exact: true }), 1, [6, 7]);
+  await review(await desktop.firstWindow(), acrossGraph.getByRole('button', { name: 'Across rows の場面を再生', exact: true }), 1, [5.5, 6.5]);
+  await cross.close();
+  assert.deepEqual(await readFile(across), bytes);
+  assert.deepEqual(await disk(), saved);
+  console.log('PASS cold CHART across rows and excluded row: counts and independent clips, unchanged files');
   let heat = await openFile(join(root,'Grid.stcw'));
   await click(heat,'Report');
   let grid = heat.getByRole('region',{name:'Pass graph',exact:true});

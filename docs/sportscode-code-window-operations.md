@@ -83,3 +83,18 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 - [コードとアクションのリンク](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) と [局面の切替](https://support.hudl.com/s/article/game-phase?language=en_US) は設定の比較先。必要なのは操作図と対応する未変換の教材、保存クラス・版、両端の役割、方向・種類、ラベルを停止より前に付ける設定と出力の組。無リンクと1辺だけ異なる比較例なら値の意味を分離しやすい。内部文書版だけでは作成アプリの版や数値表を特定できない。
 - 同じ見た目の旧教材、編集済み JSON、ローカルの明示的な型を同一の保存形式として扱わない。未確定の端点を STATE で読む場合も未知を 0 にせず停止する。公開時は同一構造の原本でこの判定を別に確認する。
 - 物理入力は OS・配列・入力ソースを記録し、動画・タイムライン・浮動窓の順にフォーカスを移す。日本語変換中の Space・割当文字・Return ではタグや保存を発生させず、変換確定とメモ保存を分け、保存後の最初の Space が対象試合だけで一度効くことを確認する。自動イベントではこの項目を閉じない。
+
+## 原本から映像確認までの受入範囲
+
+既存の90命令・必須32項目の表に対し、[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode) と [モード](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US) を組み合わせて判定する。文書の定義、集計結果、記録を変更する権限を区別する。
+
+| 操作 | 実装と検査 | 未確認または対象外 |
+| --- | --- | --- |
+| 純正を直接開く → 編集 → 原本から再開 | 同一原本の同一ボタンに限り、原本のキー、録画時間、適用順を再取得。編集名や位置は維持。reconcileArchivedControls.test.ts | 原本なしで古い作業コピーの欠落値を復元すること |
+| Code / Capture | 記録位置と収録時計を使い分ける。追いかけも含め従来の明示した記録設定を維持 | 実際の入力機器・純正アプリとの時刻比較 |
+| Label | 選択場面を扱い、Code の開始は行わない。Report の選択条件をラベル付与先に流用しない | 複数の最終アクティブ候補がある場合の純正順序 |
+| Action / Inactive | 明示した Movie の同一集合による件数・場面と、表示専用の2組のイベント集計を分離。Report では記録しない | 保存された数値のみからの Toggle・Movie・Inactive の自動分類 |
+| Chart / Report | 行をまたぐ条件、除外行、グループ、時刻から系列を作り、同じ変数を明示した系列の場面を再生。reportChart.test.ts、e2e-report-authoring.mjs | 純正の外観・保存型全般、数値による行順、複数タイムラインを合算した系列 |
+| キー・リンク | 手動の型付き連動と純正の未分類端点を区別。今回の集計変更は未分類の記録や状態参照を許可しない | 純正の型・向きの同世代照合、物理キーと日本語変換 |
+
+[CHART](https://support.hudl.com/s/article/chart?language=en_US)、[ROW](https://support.hudl.com/s/article/row-sportscode?language=en_US)、[GROUP](https://support.hudl.com/s/article/group-sportscode?language=en_US) の組合せを自作データで照合する。色や表示設定から操作種別は決めない。表示用の既知4項目は読み取りに成功した場合だけ集計から切り離し、値と未解釈の印を残す。正規表現フラグだけが未解釈リストにある文書では全純正ボタンの明示 false を要求する。不明な設定があれば新しい解釈を行わない。

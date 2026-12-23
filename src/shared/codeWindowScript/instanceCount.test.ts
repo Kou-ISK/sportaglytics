@@ -233,3 +233,24 @@ it('reads Hudl NOT and OR label set examples with no fallback to a state or scal
   ])
     expect(parseInstanceCount(bad, names), bad).toBeUndefined();
 });
+
+it('pairs front timeline video with the same explicit group, label or time set', () => {
+  for (const expression of [
+    'instances where group = "Side"',
+    '"Pass" where group = "Side" and row = "A"',
+    'NOT "Lost"',
+    'instances where start time >= 2',
+  ]) {
+    const source =
+      '$clips = ' + expression + '\nSHOW COUNT $clips\nSHOW $clips';
+    const result = parseReportSelection(source, names);
+    expect(result).toBeDefined();
+    expect(result).toEqual(
+      parseInstanceCount('SHOW COUNT ' + expression, names),
+    );
+    expect(parseReportSelection(source, names, false)).toBeUndefined();
+    expect(
+      parseReportSelection(source.replace('SHOW $clips', 'SHOW $other'), names),
+    ).toBeUndefined();
+  }
+});

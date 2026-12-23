@@ -161,9 +161,17 @@ export function parseReportSelection(
   const result =
     parseSelection(selection.value, names, aliases) ??
     (sets && !aliases.size ? parseCountSelection(selection.value) : undefined);
-  if (result?.group) return;
-  // An action's name is not a Code name. Require an explicit scope.
-  if (result?.kind === 'row') return result;
+  // A Report can select across the front timeline. Never substitute the
+  // output button's display name for an implicit Code row.
+  if (result?.kind === 'row' && !result.group) return result;
+  if (
+    sets &&
+    result &&
+    result.kind !== 'self' &&
+    !aliases.size &&
+    (result.labels?.operator || result.group || result.times)
+  )
+    return result;
 }
 
 // Code & Report Events. The two group/value pairs must occur together

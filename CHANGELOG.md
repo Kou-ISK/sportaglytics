@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Report の件数グラフで、複数行をまたぐ条件や特定の行を除いた条件を使い、集計に含めた場面を再生できます。
 - 編集画面で Sportscode ファイルからコード・ラベルに基本色と寸法を取り込めます。小さいボタンをダブルクリックした際に削除操作と重なる問題も修正しました。
 
 - Report のヒートマップに数値座標の表示を追加しました。原点と範囲、行列数を作業文書に保存し、区画から該当映像を再生できます。
