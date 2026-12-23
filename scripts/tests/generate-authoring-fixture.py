@@ -1162,10 +1162,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("loop", "Blocked", "q", 12, 'RENAME CODE "Blocked"'),
                 ("summary", "Info", "a", 0,
                  '$from=BUTTON NAME "side" + "/" + CODE ID "TOTAL"\n'
-                 '$to=BUTTON "readout" + "/" + @"caption"\n'
+                 '$to=BUTTON "relay" + "/" + @"caption"\n'
                  'IF (BUTTON #"base" STATE=1, SHOW $to, SHOW $from)\n'
                  'IF (BUTTON #"base" STATE=1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))'),
-                ("token", "Identity", "b", 11, 'SHOW $THIS_BUTTON + "/" + $BUTTON_ID + "/" + CODE "TOTAL"'),
+                ("token", "Identity", "b", 11, 'SHOW $THIS_BUTTON + "/" + $BUTTON_ID + "/" + CODE "Relay"'),
+                ("relay", "Relay", "z", 6, '$stat = BUTTON "readout"\nSHOW $stat'),
             )
             groups = {0: "Review", 2: "Meter", 3: "Other", 4: "Visible", 5: "Side", 7: "Hold"}
             leads = {}
@@ -1230,7 +1231,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
-            if variant == "document-output" and identifier in ("summary", "token"):
+            if variant == "document-output" and identifier in ("summary", "token", "relay"):
                 item.pop("m_hotkey")
                 item["m_codeButtonType"] = 998
             if identifier == "lamp" and conditional:

@@ -222,7 +222,7 @@ export const resolveScriptedLayout = (
       // Some public image examples only describe the picture and code,
       // not the stored button kind. Permit painting with NO input route.
       // An output-only script can paint an inert surface. It must never
-      // promote that surface to a source of text, state or presses.
+      // provide recording text, state or presses, even via another display.
       paintOnly: !!(literal && source.nativeDraft &&
         !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
         button.type === 'native' && button.nativeOrigin?.role === 'unsupported' &&

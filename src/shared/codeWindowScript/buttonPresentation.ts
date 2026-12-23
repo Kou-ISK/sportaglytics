@@ -148,7 +148,7 @@ export function onlyChangesBackground(source: string, palette: (id: string) => s
 
 // The presentation and the label it identifies are compiled together.
 // The returned fields are ephemeral. Neither output nor a displayed title
-// becomes an anchor for other programs.
+// becomes an anchor for recording programs.
 export function readButtonEffects(
   self: Input,
   index: Index,

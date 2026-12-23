@@ -287,6 +287,9 @@ export async function verifyDocumentOutput(options) {
   const display = controls.page.locator('[data-code-window-button]').filter({
     has: controls.page.locator('[data-code-window-title]', { hasText: /^Info$/ }),
   });
+  await expect(controls.page.locator("[data-code-window-button]").filter({
+    has: controls.page.locator("[data-code-window-title]", { hasText: /^Relay$/ }),
+  }).locator("output")).toHaveText("East attack play");
   await expect(controls.page.locator('output').filter({ hasText: 'Identity/token/' }))
     .toHaveText('Identity/token/East attack play');
   await expect(display.locator('output')).toHaveText('East/channel');
