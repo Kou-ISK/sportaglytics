@@ -453,7 +453,7 @@ export const CodingPanelWindowEditPane = ({
           {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton &&
             (selectedButton.type === 'action' || selectedButton.type === 'label') && (
             <PaletteTransfer
-              key={JSON.stringify([layout.id,selectedButton.id])}
+              key={JSON.stringify(['palette', layout.id, selectedButton.id])}
               layout={layout}
               ids={editedButtonIds}
               apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
@@ -461,7 +461,7 @@ export const CodingPanelWindowEditPane = ({
           )}
           {layout && selectedButton?.type === 'native' && (
             <NativeRecordingCopyAction
-              key={selectedButton.id}
+              key={JSON.stringify(['copy', layout.id, selectedButton.id])}
               layout={layout}
               source={selectedButton}
               onCreate={(nextLayout, id) => {
@@ -476,7 +476,7 @@ export const CodingPanelWindowEditPane = ({
           )}
           {layout && selectedButton && inspectedButtonId && (
             <CodePairInspector
-              key={JSON.stringify([layout.id, inspectedButtonId])}
+              key={JSON.stringify(['pair', layout.id, inspectedButtonId])}
               layout={layout}
               button={selectedButton}
               onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
