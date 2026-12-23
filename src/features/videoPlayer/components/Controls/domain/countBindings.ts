@@ -159,6 +159,14 @@ export function reportSelections(
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
+    // An Inactive button can contribute a complete two-pair table cell
+    // without acquiring any input, recording, or cross-window authority.
+    if (button.type === 'inactive' && !origin && !button.hotkey &&
+        !button.copiedRecordingKey && !button.copiedShortcutEvent) {
+      const events = parseEventReport(button.scriptSource);
+      if (events) results.set(button.id, events);
+      continue;
+    }
     if (button.type === 'movie' && !origin) {
       const selection = parseReportSelection(button.scriptSource, draft ? {row:new Map(),label:new Map()} : names)
         ?? parseMovieOutput(button.scriptSource, draft ? new Map() : movieNames);

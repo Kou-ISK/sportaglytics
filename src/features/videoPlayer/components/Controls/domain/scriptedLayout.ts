@@ -244,7 +244,7 @@ export const resolveScriptedLayout = (
           ? !!nativeCode(button)
           : button.type === 'action' && !button.nativeOrigin),
       localSwitch: toggleReady(button),
-      linkedRecording: localStarts.has(button.id) && !ambiguous.has(button.id)
+      linkedRecording: button.type === 'action' && localStarts.has(button.id) && !ambiguous.has(button.id)
         ? active.has(button.id) : undefined,
       stateLabel:
         !ambiguous.has(button.id) &&
@@ -295,7 +295,8 @@ export const resolveScriptedLayout = (
     if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
       unavailable.add(sourceButton.id);
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
-        ? (sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
+        ? (reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
+          : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
         : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
       return {...sourceButton,hotkey:undefined};
     }

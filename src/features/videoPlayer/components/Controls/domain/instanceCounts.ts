@@ -23,6 +23,7 @@ export type CountResult = Filter & {
   count: number;
   reportOnly?: boolean;
   authoredMovie?: boolean;
+  authoredEvent?: boolean;
   tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
@@ -98,7 +99,8 @@ export function collectInstanceCounts(
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
     const movie = button.type === 'movie' && !button.nativeOrigin;
-    const selection = (includeReport === true || (includeReport === 'canvas' && movie))
+    const event = button.type === 'inactive' && !button.nativeOrigin;
+    const selection = (includeReport === true || (includeReport === 'canvas' && (movie || event)))
       ? scripted.reportOnly?.get(button.id)
       : undefined;
     const query =
@@ -182,6 +184,7 @@ export function collectInstanceCounts(
         }),
       reportOnly: !!selection,
       ...(selection && movie && { authoredMovie: true }),
+      ...(selection && event && { authoredEvent: true }),
     });
   }
   return results;

@@ -97,7 +97,7 @@ export const useLabelButtonInteractions = ({
           button.id,
           linkedActions.getActiveRecordingKeyById,
         );
-        if (labelNames.length === 0) {
+        if (!labelNames.some(eligible)) {
           setWarning('このラベルのリンク先で記録中のコードがありません');
           return;
         }

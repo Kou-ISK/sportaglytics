@@ -1,5 +1,5 @@
 import { recordingPolicy } from '../domain/recordingGuards';
-import { independentStarts } from '../../../../../types/settings/independentStarts';
+import { independentStarts, type StartPlan } from '../../../../../types/settings/independentStarts';
 import { acceptsRecordingLabel, getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
@@ -448,7 +448,7 @@ export const useCodePanelInteractions = ({
 
   // Validate the stored graph before projection can remove an unavailable
   // endpoint. One press samples the selected playhead / capture clock once.
-  const pressStartGroup = useCallback((id: string, ids: string[] | null) => {
+  const pressStartGroup = useCallback((id: string, plan: StartPlan | null) => {
     if (activeMode !== 'code' || !canvasScope) return;
     const time = getCurrentTime();
     if (time === null || !Number.isFinite(time)) return;
@@ -461,11 +461,28 @@ export const useCodePanelInteractions = ({
     const expired = new Map<string, number>();
     const rows = new Set<string>();
     const duration = getCodingDuration?.();
-    if (!ids) {
+    if (!plan) {
       setWarning('開始リンクの組み合わせを確認してください');
       return;
     }
-    for (const key of [id, ...ids]) {
+    const initial = new Map<string, Record<string, string>>();
+    for (const entry of plan.labels) {
+      const label = customLayout?.buttons.find(b => b.id === entry.id);
+      if (!label || label.type !== 'label' || !label.labelValue?.trim() ||
+          unavailable?.has(label.id)) {
+        setWarning('起動ラベルを確定できません');
+        return;
+      }
+      const group = runtimeButtonName(label, teamContext);
+      const values = initial.get(entry.target) ?? {};
+      if (!group.trim() || containsUnresolvedTeamPlaceholder(group) ||
+          Object.hasOwn(values, group)) {
+        setWarning('起動するラベルのグループを確認してください');
+        return;
+      }
+      initial.set(entry.target, {...values, [group]: label.labelValue});
+    }
+    for (const key of [id, ...plan.targets]) {
       const target = getActionButtonById(key);
       if (!target || unavailable?.has(key) || rows.has(target.name)) {
         setWarning('開始リンクの対象を一意に特定できません');
@@ -477,7 +494,15 @@ export const useCodePanelInteractions = ({
         const due = getDueAutomaticRecordingEnd(
           activeRecordingsRef.current[activeKey], time, duration ?? undefined,
         );
-        if (due === null) continue;
+        if (due === null) {
+          // Never relabel another phase's running marker. Reject the
+          // complete switch before closing any owner or writing a label.
+          if (initial.has(key)) {
+            setWarning('前の補助コードが記録中です。終了後に切り替えてください');
+            return;
+          }
+          continue;
+        }
         expired.set(activeKey, due);
       }
       if ((activeRecordingsRef.current[target.name] && activeKey !== target.name) ||
@@ -487,15 +512,22 @@ export const useCodePanelInteractions = ({
       }
       pending.push(target);
     }
-    // A key event can precede the automatic completion effect on this frame.
+    const stops = plan.exclusive.map(getActiveRecordingKeyById);
+    // All targets are known before the first mutation. Resolve every
+    // transition from one clock reading, even when Capture is advancing.
+    for (const key of stops) if (key !== undefined) completeRecording(key, undefined, time);
     for (const [key, end] of expired) completeRecording(key, undefined, end);
     for (const {name, button} of pending) {
       const team = classifyActionName(name, teamNames).team ?? '';
       handleActionClick(team, {action: name, types: [], results: []}, name,
         button.color, button.id, button.leadTimeSeconds, button.lagTimeSeconds,
         button.recordingMode, button.extendOnRepeat, {time, isolated: true});
+      const values = initial.get(button.id);
+      if (values && getActiveRecordingKeyById(button.id) === name)
+        updateLabelSelections(prev => ({...prev, [name]: {...prev[name], ...values}}));
     }
   }, [activeMode, canvasScope, getCurrentTime, getCodingDuration, getActiveRecordingKeyById,
+    customLayout, teamContext, updateLabelSelections,
     completeRecording, getActionButtonById, unavailable, activeRecordingsRef, teamNames,
     handleActionClick, setWarning]);
 
@@ -522,9 +554,9 @@ export const useCodePanelInteractions = ({
         return;
       }
       if (button.type === 'action') {
-        const targets = linkLayout ? independentStarts(linkLayout, button.id) : [];
-        if (targets === null || targets.length > 0) {
-          pressStartGroup(button.id, targets);
+        const plan = linkLayout ? independentStarts(linkLayout, button.id) : undefined;
+        if (plan === null || plan?.targets.length) {
+          pressStartGroup(button.id, plan);
           return;
         }
         const buttonName = runtimeButtonName(button, teamContext);

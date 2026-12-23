@@ -226,12 +226,12 @@ export const useEnhancedCodePanelController = ({
     const results = collectInstanceCounts(scripted, timeline, teamContext, 'canvas');
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
-    // Movie totals are presentation only and never enter cross-window signals.
-    const movies = results.filter(r => r.authoredMovie && !r.issue)
+    // Movie and event totals are presentation only and never enter cross-window signals.
+    const previews = results.filter(r => (r.authoredMovie || r.authoredEvent) && !r.issue)
       .map(({buttonId, count}) => ({buttonId, count}));
     if (results.length || counts.length) return {
       signals: counts,
-      canvas: movies.length ? [...counts, ...movies] : counts,
+      canvas: previews.length ? [...counts, ...previews] : counts,
     };
   }, [documentEditable, scripted, teamContext, timeline]);
 

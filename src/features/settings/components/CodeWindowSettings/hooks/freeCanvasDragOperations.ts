@@ -104,7 +104,7 @@ export function duplicateStartName(layout: CodeWindowLayout, from: string, to: s
   }
   const names = new Set<string>();
   for (const b of layout.buttons) {
-    if (!ids.has(b.id)) continue;
+    if (!ids.has(b.id) || b.type === 'label') continue;
     if (names.has(b.name)) return true;
     names.add(b.name);
   }

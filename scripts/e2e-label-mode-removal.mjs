@@ -1,4 +1,5 @@
 import { linkEditing } from './e2e-link-editing.mjs';
+import { phaseEvents } from './e2e-phase-events.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
 import { pairedRecording,verifyWriterCopy } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
@@ -312,6 +313,12 @@ try {
   main=await desktop.firstWindow();
   await verifyWriterCopy({desktop,root,openFile,until,timeline:reopened,disk});
   assert.deepEqual((await disk()).instances,afterPair);
+  const events = await phaseEvents({desktop,root,openFile,timeline:reopened,until,disk});
+  await desktop.close();
+  desktop = undefined;
+  const phaseCold = await openMatch();
+  main = await desktop.firstWindow();
+  await phaseEvents({desktop,root,openFile,timeline:phaseCold,until,disk,cold:events});
   await desktop.close();
   desktop = undefined;
   const base = await disk();

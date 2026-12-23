@@ -161,7 +161,10 @@ export function ReportEvidence({
       {result.authoredMovie && (
         <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
       )}
-      {result.reportOnly && !result.authoredMovie && (
+      {result.authoredEvent && (
+        <Typography variant="caption">表示専用の集計 · 対象場面はここから再生できます</Typography>
+      )}
+      {result.reportOnly && !result.authoredMovie && !result.authoredEvent && (
         <Typography variant="caption">
           Report 専用 · 純正ボタンの操作は無効
         </Typography>

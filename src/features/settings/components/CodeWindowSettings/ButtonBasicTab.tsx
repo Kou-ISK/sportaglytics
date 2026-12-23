@@ -113,7 +113,7 @@ export const ButtonBasicTab = ({
         <TextField fullWidth size="small" label="ボタン名（自由入力）"
           inputRef={nameInputRef} value={button.name} onChange={e=>onChange('name',e.target.value)}/>
         <Typography variant="caption" display="block" sx={{my:1}}>
-          {button.type==='inactive'?'見出しや背景として表示します。クリック・キー・スクリプトでは記録しません。':
+          {button.type==='inactive'?'見出し・背景や2条件の集計を表示します。記録せず、集計の対象場面は Report で確認できます。':
             'Script で同じ場面集合を SHOW COUNT と SHOW に指定し、コード画面でクリックするか Report で確認します。'}
           保存には STCW v8 対応版が必要です。
         </Typography>

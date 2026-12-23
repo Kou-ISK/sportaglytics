@@ -381,3 +381,25 @@ it('settles a timed receiver at its deadline before a new linked start, never on
   expect(run.active().Target.startTime).toBe(6);
   expect(run.active().Target.automatic?.deadline).toBe(8);
 });
+
+it('switches only after the shared marker expires and keeps each initial label on its own interval', () => {
+  const other = code('other','Other');
+  const marker: CodeWindowButton = {...timer,recordingMode:'single-click',leadTimeSeconds:.5,lagTimeSeconds:.25};
+  const tag = (id:string,labelValue:string):CodeWindowButton=>({...code(id,'Side'),type:'label',labelTargetMode:'linked',labelValue});
+  const buttons = [start,other,marker,tag('u','First'),tag('v','Second')];
+  const links = [begin,{...begin,id:'two',fromButtonId:'other'},
+    {id:'exclude',type:'exclusive' as const,fromButtonId:'start',toButtonId:'other'},
+    { ...begin,id:'u1',toButtonId:'u' },{...begin,id:'v1',fromButtonId:'other',toButtonId:'v'},
+    ...['u','v'].map(id=>({...begin,id,type:'exclusive' as const,fromButtonId:id}))];
+  const run=scenario([],buttons,links);
+  run.press(2,start);
+  run.press(2.1,other);
+  expect(run.active().Source.startTime).toBe(2);
+  expect(run.active().Other).toBeUndefined();
+  expect(run.intervals()).toEqual([]);
+  run.press(4,other);
+  run.press(5,other);
+  run.press(6,start);
+  expect(run.intervals()).toEqual([['Source',2,4],['Target',1.5,2.25],['Other',4,5],['Target',3.5,4.25]]);
+  expect(run.labels()).toEqual([undefined,[{group:'Side',name:'First'}],undefined,[{group:'Side',name:'Second'}]]);
+});

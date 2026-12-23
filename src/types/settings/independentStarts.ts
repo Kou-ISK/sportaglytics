@@ -1,72 +1,157 @@
-import type { CodeWindowLayout } from './coreTypes';
+import type { CodeWindowButton, CodeWindowLayout } from './coreTypes';
 
-// A new, explicit local operation. Legacy "activate" copies an interval
-// on completion. Neither a raw native number nor an old link opts in.
+export type StartPlan = {
+  targets: string[];
+  exclusive: string[];
+  labels: { id: string; target: string }[];
+};
+
+function local(
+  button: CodeWindowButton | undefined,
+): button is CodeWindowButton {
+  return (
+    !!button?.id &&
+    !button.nativeOrigin &&
+    !button.copiedRecordingKey &&
+    !button.copiedShortcutEvent
+  );
+}
+
+function plainCode(
+  button: CodeWindowButton | undefined,
+): button is CodeWindowButton {
+  return (
+    local(button) &&
+    button.type === 'action' &&
+    !button.scriptSource?.trim() &&
+    [button.leadTimeSeconds, button.lagTimeSeconds].every(
+      (s) => s === undefined || (Number.isFinite(s) && s >= 0),
+    ) &&
+    (button.extendOnRepeat === undefined ||
+      typeof button.extendOnRepeat === 'boolean') &&
+    (button.recordingMode === undefined ||
+      (button.recordingMode === 'single-click' && !!button.lagTimeSeconds))
+  );
+}
+
+// Compile explicit STCW edges only. "activate" on a Code still means
+// copy-on-completion. Neither a native integer nor a name opts into start.
 export function independentStarts(
   layout: CodeWindowLayout,
   source: string,
-): string[] | null {
+): StartPlan | null {
   const links = layout.buttonLinks ?? [];
-  const targets = links
-    .filter((l) => l.type === 'start' && l.fromButtonId === source)
-    .map((l) => l.toButtonId);
-  if (!targets.length) return [];
-  const ids = new Set([source, ...targets]);
-  if (ids.size !== targets.length + 1) return null;
-  const found = new Set<string>();
-  for (const b of layout.buttons) {
-    if (!ids.has(b.id)) continue;
-    if (
-      !b.id ||
-      found.has(b.id) ||
-      b.type !== 'action' ||
-      b.nativeOrigin ||
-      b.scriptSource?.trim() ||
-      b.copiedRecordingKey ||
-      b.copiedShortcutEvent ||
-      [b.leadTimeSeconds, b.lagTimeSeconds].some(
-        (seconds) =>
-          seconds !== undefined && (!Number.isFinite(seconds) || seconds < 0),
-      ) ||
-      (b.extendOnRepeat !== undefined &&
-        typeof b.extendOnRepeat !== 'boolean') ||
-      (b.recordingMode !== undefined &&
-        (b.id === source ||
-          b.recordingMode !== 'single-click' ||
-          !b.lagTimeSeconds))
-    )
-      return null;
-    found.add(b.id);
+  const outgoing = links.filter(
+    (l) => l.type === 'start' && l.fromButtonId === source,
+  );
+  const plan: StartPlan = { targets: [], exclusive: [], labels: [] };
+  if (!outgoing.length) return plan;
+  const buttons = new Map<string, CodeWindowButton | undefined>();
+  for (const button of layout.buttons)
+    buttons.set(button.id, buttons.has(button.id) ? undefined : button);
+  const owner = buttons.get(source);
+  if (!plainCode(owner) || owner.recordingMode) return null;
+  const ids = new Set([source]);
+  const labels: CodeWindowButton[] = [];
+  for (const { toButtonId: id } of outgoing) {
+    const b = buttons.get(id);
+    if (ids.has(id) || !local(b)) return null;
+    ids.add(id);
+    if (b.type === 'label' && b.labelTargetMode === 'linked') labels.push(b);
+    else if (plainCode(b)) plan.targets.push(id);
+    else return null;
   }
-  if (found.size !== ids.size) return null;
-  // Only direct starts. An independent incoming stop and an ID-restricted
-  // label are safe. Do not invent priorities for chains or mixed effects.
-  for (const link of links) {
-    const { fromButtonId: a, toButtonId: b, type } = link;
+  const targets = new Set(plan.targets);
+  const timed = (id: string) =>
+    targets.has(id) && buttons.get(id)?.recordingMode === 'single-click';
+  const restrictions = new Map<string, string>();
+  for (const edge of links) {
+    const { fromButtonId: a, toButtonId: b, type } = edge;
     if (!ids.has(a) && !ids.has(b)) continue;
     if (type === 'start' && a === source) continue;
+    const other = ids.has(a) ? b : a;
+    const here = ids.has(a) ? a : b;
+    const peer = buttons.get(other);
+    // Another independent source may use the same timed marker. The
+    // validator checks each source. No chains or reverse activation.
+    if (
+      type === 'start' &&
+      !ids.has(a) &&
+      timed(b) &&
+      plainCode(peer) &&
+      !peer.recordingMode
+    )
+      continue;
     if (
       type === 'deactivate' &&
       !ids.has(a) &&
-      layout.buttons.some(
-        (btn) => btn.id === a && btn.type === 'action' && !btn.nativeOrigin,
-      )
+      buttons.get(b)?.type === 'action' &&
+      peer?.type === 'action' &&
+      !peer.nativeOrigin
     )
       continue;
+    if (type !== 'exclusive' || a === b) return null;
+    const labelId = buttons.get(here)?.type === 'label' ? here : other;
+    const codeId = labelId === here ? other : here;
+    const label = buttons.get(labelId);
     if (
-      type === 'exclusive' &&
-      layout.buttons.some(
-        (btn) =>
-          btn.id === (ids.has(a) ? b : a) &&
-          btn.type === 'label' &&
-          btn.labelTargetMode === 'linked' &&
-          !btn.nativeOrigin,
-      )
-    )
+      label?.type === 'label' &&
+      label.labelTargetMode === 'linked' &&
+      !label.nativeOrigin &&
+      buttons.get(codeId)?.type === 'action'
+    ) {
+      if (ids.has(labelId)) {
+        if (!timed(codeId) || restrictions.has(labelId)) return null;
+        restrictions.set(labelId, codeId);
+      }
       continue;
+    }
+    // A stop is unambiguous only between sources sharing a timed marker.
+    if (
+      here === source &&
+      !ids.has(other) &&
+      plainCode(peer) &&
+      !peer.recordingMode &&
+      links.some(
+        (l) =>
+          l.type === 'start' && l.fromButtonId === other && timed(l.toButtonId),
+      )
+    ) {
+      if (plan.exclusive.includes(other)) return null;
+      plan.exclusive.push(other);
+      continue;
+    }
     return null;
   }
-  return targets;
+  const groups = new Set<string>();
+  for (const label of labels) {
+    const target = restrictions.get(label.id);
+    if (
+      !target ||
+      typeof label.name !== 'string' ||
+      !label.name.trim() ||
+      typeof label.labelValue !== 'string' ||
+      !label.labelValue.trim()
+    )
+      return null;
+    // Only a direct read of this initiating Code's stable title is safe.
+    if (label.scriptSource?.trim()) {
+      const id = /^RENAME[ \t]+#"([\w-]+)"$/i.exec(
+        label.scriptSource.trim(),
+      )?.[1];
+      if (
+        !id ||
+        owner.scriptIdentifier !== id ||
+        layout.buttons.filter((b) => b.scriptIdentifier === id).length !== 1
+      )
+        return null;
+    }
+    const key = JSON.stringify([target, label.name]);
+    if (groups.has(key)) return null;
+    groups.add(key);
+    plan.labels.push({ id: label.id, target });
+  }
+  return plan;
 }
 
 export function validIndependentStarts(layout: CodeWindowLayout) {
