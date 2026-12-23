@@ -130,3 +130,115 @@ it('binds sync to playback order and withholds ambiguous media without losing ev
     expect((await read({ ...data, ...invalid })).angles).toEqual([]);
   }
 });
+
+async function nativeGame() {
+  const game = path.join(root, 'native.SCVideo');
+  const stream = path.join(game, 'Video', 'Stream0000');
+  await mkdir(stream, { recursive: true });
+  await writeFile(path.join(game, 'Video/video.json'), '{"id":"game"}');
+  await writeFile(path.join(stream, 'a.mp4'), 'local');
+  const manifest = {
+    id: 'stream',
+    name: 'Main',
+    segments: [{ fileName: 'a.mp4', offset: 0 }],
+  };
+  const setStream = (value: unknown) =>
+    writeFile(path.join(stream, 'stream.json'), JSON.stringify(value));
+  await setStream(manifest);
+  const file = path.join(game, 'First.SCTimeline');
+  const data = JSON.stringify({
+    timeline: {
+      uniqueId: 't',
+      packagePath: '/ignored',
+      rows: [
+        {
+          uniqueId: 'r',
+          name: 'Scrum',
+          color: '#abcdef',
+          rowNum: 0,
+          instances: [
+            {
+              uniqueId: 'same',
+              notes: 'Memo',
+              startTime: 1.25,
+              endTime: 2,
+              labels: [{ group: 'Area', name: 'Centre' }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await writeFile(file, data);
+  return { game, file, data, manifest, setStream, stream };
+}
+it('selects native and working games together and scopes repeated native timeline IDs without writing', async () => {
+  const { game, data, file } = await nativeGame();
+  const other = await make('working');
+  const result = await readReportPackages([other, game]);
+  expect(result[1].timelines[0].document.instances[0]).toMatchObject({
+    id: 'same',
+    memo: 'Memo',
+    startTime: 1.25,
+    labels: [{ group: 'Area', name: 'Centre' }],
+  });
+  expect(result[1].angles[0].clips[0].source).toMatch(
+    /native.SCVideo\/Video\/Stream0000\/a.mp4$/,
+  );
+  await writeFile(
+    path.join(game, 'Second.SCTimeline'),
+    data.replace('Memo', 'Other'),
+  );
+  const [snapshot] = await readReportPackages([game]);
+  const items = snapshot.timelines.map((t) => t.document.instances[0]);
+  expect(items[0].id).not.toBe(items[1].id);
+  expect(items.map((i) => i.memo)).toEqual(['Memo', 'Other']);
+  expect(await readFile(file, 'utf8')).toBe(data);
+  expect((await readReportPackages([game]))[0]).toEqual(snapshot);
+});
+it('withholds unconfirmed time and muted media but keeps valid counts', async () => {
+  const { game, manifest, setStream } = await nativeGame();
+  for (const value of [
+    { ...manifest, isAudioMuted: true },
+    { ...manifest, segments: [{ fileName: 'a.mp4', offset: 50 }] },
+  ]) {
+    await setStream(value);
+    expect((await readReportPackages([game]))[0]).toMatchObject({
+      angles: [],
+      timelines: [{ name: 'First.SCTimeline' }],
+    });
+  }
+});
+it('rejects malformed, escaped, repeated and unsupported sources atomically', async () => {
+  const { game, file, manifest, setStream } = await nativeGame();
+  await expect(readReportPackages([game, game])).rejects.toThrow();
+  await expect(readReportPackages([game, root])).rejects.toThrow();
+  await setStream({
+    ...manifest,
+    segments: [{ fileName: '../a.mp4', offset: 0 }],
+  });
+  await expect(readReportPackages([game])).rejects.toThrow();
+  await setStream(manifest);
+  await writeFile(file, '{}');
+  await expect(readReportPackages([game])).rejects.toThrow();
+});
+it.skipIf(process.platform === 'win32')(
+  'does not follow linked native metadata',
+  async () => {
+    const { game, stream } = await nativeGame();
+    const { rename, symlink } = await import('node:fs/promises');
+    const file = path.join(stream, 'stream.json');
+    const outside = path.join(root, 'outside.json');
+    await rename(file, outside);
+    await symlink(outside, file);
+    await expect(readReportPackages([game])).rejects.toThrow();
+  },
+);
+
+it('keeps the report when the native package has timelines alone and never follows packagePath', async () => {
+  const { game } = await nativeGame();
+  await rm(path.join(game, 'Video'), { recursive: true });
+  const [report] = await readReportPackages([game]);
+  expect(report.angles).toEqual([]);
+  expect(report.timelines[0].document.instances[0].memo).toBe('Memo');
+});

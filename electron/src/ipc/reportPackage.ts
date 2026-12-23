@@ -1,3 +1,4 @@
+import { readNativeReport, type ConfirmReportClock } from './reportNative';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { readReportAngles } from './reportAngles';
@@ -17,6 +18,7 @@ function checked(value: unknown): value is TimelineDocument {
 // No migrations, package creation, source discovery or writes in Report.
 export async function readReportPackages(
   paths: string[],
+  confirmClock?: ConfirmReportClock,
 ): Promise<ReportPackage[]> {
   if (!paths.length || paths.length > 16)
     throw Error('Invalid report selection');
@@ -24,7 +26,11 @@ export async function readReportPackages(
   const seen = new Set<string>();
   const result: ReportPackage[] = [];
   for (const selected of paths) {
-    if (!/\.stpkg$/i.test(selected) || !(await lstat(selected)).isDirectory())
+    if (
+      !path.isAbsolute(selected) ||
+      !/\.(stpkg|scvideo)$/i.test(selected) ||
+      !(await lstat(selected)).isDirectory()
+    )
       throw Error('Invalid package');
     const root = await realpath(selected);
     if (seen.has(root)) throw Error('Duplicate source');
@@ -43,15 +49,22 @@ export async function readReportPackages(
         throw Error('Invalid file');
       return file;
     }
-    async function read(relative: string): Promise<unknown> {
+    async function text(relative: string, limit = remaining) {
       const bytes = await readBoundedSportscodeMetadata(
         await member(relative),
-        remaining,
+        Math.min(limit, remaining),
       );
+      // Stream manifests may finish concurrently.
+      if (bytes.length > remaining) throw Error('Report metadata limit');
       remaining -= bytes.length;
-      return JSON.parse(
-        new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-      );
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    }
+    if (/\.scvideo$/i.test(root)) {
+      result.push(await readNativeReport(root, member, text, confirmClock));
+      continue;
+    }
+    async function read(relative: string): Promise<unknown> {
+      return JSON.parse(await text(relative));
     }
     const data = await read('timeline.json');
     const timelines =

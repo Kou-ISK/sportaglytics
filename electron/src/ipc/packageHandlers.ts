@@ -39,7 +39,24 @@ export const registerPackageHandlers = (): void => {
       properties:process.platform==='darwin'?['openFile','openDirectory','multiSelections']:['openDirectory','multiSelections'],
     });
     if(selection.canceled)return [];
-    try{return await readReportPackages(selection.filePaths);}
+    try{
+      return await readReportPackages(selection.filePaths, async (title, clock) => {
+        const {response} = await dialog.showMessageBox(owner, {
+          type: 'question',
+          message: 'Report で分割映像を撮影日時で参照しますか？',
+          detail: [
+            title,
+            '元のオフセットは解釈できません。QuickTime コンテンツ作成日時を使用します。各カメラの時計が合い、先頭映像の開始がタイムラインの0秒の場合だけ選択してください。',
+            '0秒 = ' + clock.zeroUTC + '（UTC）',
+            ...clock.intervals,
+          ].join('\n'),
+          buttons: ['集計のみ', '日時で配置して参照'],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        return response === 1;
+      });
+    }
     catch{throw Error('Invalid report package selection');}
   });
 

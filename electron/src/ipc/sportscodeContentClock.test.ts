@@ -280,3 +280,19 @@ it('checks even inactive timeline events against the end of the last angle', asy
     text,
   );
 });
+
+it('Report requires explicit clock consent and keeps separate angles, gaps and original timeline time', async () => {
+  const { readReportPackages } = await import('./reportPackage');
+  const cancel = vi.fn(async () => false);
+  const [counts] = await readReportPackages([source], cancel);
+  expect(cancel).toHaveBeenCalledWith('Pair.SCVideo', expect.objectContaining({ zeroUTC: '2026-01-31T15:00:00.005Z' }));
+  expect(counts.angles).toEqual([]);
+  const [game] = await readReportPackages([source], async () => true);
+  expect(game.angles.map(a => a.clips.map(c => c.timelineStartSeconds))).toEqual([[0, 6], [1, 8]]);
+  expect(game.timelines[0].document.instances[0].startTime).toBe(12.25);
+  expect(game.angles[1].clips[1].source).toMatch(/Stream0001\/D.mp4$/);
+  dates.D = dates.C;
+  cancel.mockClear();
+  expect((await readReportPackages([source], cancel))[0].angles).toEqual([]);
+  expect(cancel).not.toHaveBeenCalled();
+});

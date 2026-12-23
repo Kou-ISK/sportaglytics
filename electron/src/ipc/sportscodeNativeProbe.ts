@@ -70,6 +70,7 @@ export const listNativeSportscodePackageTimelines = async (source: string) => {
 export const inspectNativeSportscodePackage = async (
   source: string,
   selectedTimeline?: string,
+  read = readMetadata,
 ) => {
   const root = await readNativePackageRoot(source);
   const files = await list(root);
@@ -89,10 +90,10 @@ export const inspectNativeSportscodePackage = async (
   const timelinePath = path.join(root, timelineName);
   if ((await fs.realpath(timelinePath)) !== timelinePath)
     throw new Error('選択したタイムラインがパッケージ直下にありません。');
-  const timelineText = await readMetadata(timelinePath, MAX_TIMELINE_BYTES);
+  const timelineText = await read(timelinePath, MAX_TIMELINE_BYTES);
   const document = convertSportscodeNativeTimeline(timelineText);
   const videoDirectory = path.join(root, 'Video');
-  const videoText = await readMetadata(
+  const videoText = await read(
     path.join(videoDirectory, 'video.json'),
     MAX_METADATA_BYTES,
   );
@@ -108,7 +109,7 @@ export const inspectNativeSportscodePackage = async (
   const inspectedStreams = await Promise.all(
     streams.map(async (stream) => {
       const directory = path.join(videoDirectory, stream.name);
-      const manifestText = await readMetadata(
+      const manifestText = await read(
         path.join(directory, 'stream.json'),
         MAX_METADATA_BYTES,
       );

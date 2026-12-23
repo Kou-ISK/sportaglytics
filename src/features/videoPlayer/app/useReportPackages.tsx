@@ -125,7 +125,7 @@ export function useReportPackages() {
         </Stack>
         {failed && (
           <Alert severity="error">
-            読み込めません。保存済みの .stpkg を16試合以内で選択してください。
+            読み込めません。保存済みの .stpkg または .SCVideo を16試合以内で選択してください。
           </Alert>
         )}
         {current && (

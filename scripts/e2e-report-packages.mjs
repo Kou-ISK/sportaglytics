@@ -71,9 +71,60 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
     paths.push(path);
     snapshots.push(snapshot);
   }
-  await desktop.evaluate(({ dialog }, paths) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths });
-  }, paths);
+  // Two native timelines reuse the same IDs as both working packages.
+  const native = join(root, 'Native.SCVideo');
+  const stream = join(native, 'Video', 'Stream0000');
+  await fs.mkdir(stream, { recursive: true });
+  await fs.copyFile(
+    join(paths[0], 'videos/test.mp4'),
+    join(stream, 'local.mp4'),
+  );
+  await fs.writeFile(join(native, 'Video/video.json'), '{"id":"game"}');
+  await fs.writeFile(
+    join(stream, 'stream.json'),
+    JSON.stringify({
+      id: 'camera',
+      name: 'Wide',
+      segments: [{ fileName: 'local.mp4', offset: 0 }],
+    }),
+  );
+  const originals = [];
+  for (const [index, snapshot] of snapshots.entries()) {
+    const doc = JSON.parse(snapshot);
+    const title = index ? 'Away' : 'Home';
+    const bytes = JSON.stringify({
+      timeline: {
+        uniqueId: title,
+        rows: doc.rows.map((row, rowNum) => ({
+          rowNum,
+          uniqueId: row.id,
+          name: row.name,
+          color: '#5588aa',
+          instances: doc.instances
+            .filter((item) => item.actionName === row.name)
+            .map((item) => ({
+              uniqueId: item.id,
+              startTime: item.startTime,
+              endTime: item.endTime,
+              notes: title,
+              labels: item.labels ?? [],
+            })),
+        })),
+      },
+    });
+    const file = join(native, title + '.SCTimeline');
+    originals.push({ file, bytes });
+    await fs.writeFile(file, bytes);
+  }
+  await desktop.evaluate(
+    ({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: paths,
+      });
+    },
+    [...paths, native],
+  );
   const click = (page, name) =>
     page.getByRole('button', { name, exact: true }).click();
   await click(panel, '別の試合を選択（複数可）');
@@ -91,13 +142,21 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
       ),
   );
   assert.equal(await paused(), true);
-  for (const title of ['First', 'Second']) {
-    if (title === 'Second') {
+  for (const title of ['First', 'Second', 'Home', 'Away']) {
+    const isNative = title === 'Home' || title === 'Away';
+    const bundle = isNative ? 'Native.SCVideo' : title + '.stpkg';
+    if (title !== 'First') {
       await selector.click();
-      await panel.getByRole('option', { name: /Second\.stpkg/ }).click();
+      await panel
+        .getByRole('option', {
+          name: isNative
+            ? new RegExp(title + '[.]SCTimeline')
+            : /Second\.stpkg/,
+        })
+        .click();
     }
     const review = panel.getByRole('region', { name: 'Review', exact: true });
-    const secondary = title === 'Second';
+    const secondary = title === 'Second' || title === 'Away';
     await expect(review).toContainText(
       secondary ? '行「Scrum」 · 1件' : '行「Scrum」 · 2件',
     );
@@ -129,7 +188,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
       .click();
     const dialog = panel.getByRole('dialog', { name: '試合の場面を再生' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(title + '.stpkg');
+    await expect(dialog).toContainText(bundle);
     await expect(dialog.locator('video')).toBeVisible();
     await expect
       .poll(() =>
@@ -137,10 +196,10 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
           .locator('video')
           .evaluate(
             (v, name) =>
-              v.currentSrc.includes('/' + name + '.stpkg/') &&
+              v.currentSrc.includes('/' + name + '/') &&
               !v.paused &&
               v.currentTime > 0,
-            title,
+            bundle,
           ),
       )
       .toBe(true);
@@ -198,6 +257,14 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
       assert.equal(await paused(), true);
     }
   }
+  for (const { file, bytes } of originals)
+    assert.equal(await fs.readFile(file, 'utf8'), bytes);
+  assert.deepEqual((await fs.readdir(native)).sort(), [
+    'Away.SCTimeline',
+    'Home.SCTimeline',
+    'Video',
+  ]);
+  assert.equal(await paused(), true);
   await click(panel, '参照を終了');
   await panel.getByRole('button', { name: 'Report', exact: true }).click();
   await panel.keyboard.press('Space');

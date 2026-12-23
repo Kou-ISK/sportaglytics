@@ -42,17 +42,24 @@ export async function readSportscodeTimelineCollection(
       JSON.stringify([name, createHash('sha256').update(bytes).digest('hex')]),
     );
   }
+  scopeTimelineIds(collection.timelines);
+  if (!isWithinPackageJsonSizeLimit(JSON.stringify(collection)))
+    throw Error('タイムラインの合計が16 MiBを超えています。');
+  return { collection, hash: hash.digest('hex') };
+}
+
+export function scopeTimelineIds(timelines: TimelineCollection['timelines']) {
   // Playlists resolve instances by id across a package. Two independent
   // source timelines can contain the same id after the author duplicates one.
   const seen = new Set<string>();
   const duplicates = new Set<string>();
-  for (const { document } of collection.timelines) {
+  for (const { document } of timelines) {
     for (const { id } of document.instances) {
       if (seen.has(id)) duplicates.add(id);
       seen.add(id);
     }
   }
-  for (const { name, document } of collection.timelines) {
+  for (const { name, document } of timelines) {
     for (const item of document.instances) {
       if (
         duplicates.has(item.id) ||
@@ -62,7 +69,4 @@ export async function readSportscodeTimelineCollection(
       }
     }
   }
-  if (!isWithinPackageJsonSizeLimit(JSON.stringify(collection)))
-    throw Error('タイムラインの合計が16 MiBを超えています。');
-  return { collection, hash: hash.digest('hex') };
 }
