@@ -232,3 +232,83 @@ it('does not recover a shortcut from an unmatched legacy button in a flagged arc
     'unreadable',
   );
 });
+
+it('binds empty commands to the same shared start/stop and tracked label as absent commands', () => {
+  const original = open('empty-push');
+  const expected = open('push-switch');
+  const project = (doc: typeof original) => {
+    const view = resolveRecordingLayout(doc);
+    const id = (key: string) =>
+      doc.buttons.find((b) => b.nativeOrigin?.shortcut?.keys === key)!.id;
+    expect(view.unavailable.size).toBe(0);
+    expect(view.recordingRoutes?.size).toBe(3);
+    expect(view.recordingRoutes?.get(id('u'))).toMatchObject({
+      effect: 'activate',
+      targetId: id('k'),
+      additionalTargetIds: [id('l')],
+    });
+    expect(view.recordingRoutes?.get(id('g'))).toMatchObject({
+      effect: 'deactivate',
+      targetId: id('k'),
+      additionalTargetIds: [id('l')],
+    });
+    expect(view.statuses.get(id('o'))).toMatchObject({
+      status: 'resolved',
+      effects: {
+        activationRules: [
+          { label: { name: 'Together' } },
+          { label: { name: 'Begin / Finish' } },
+        ],
+      },
+    });
+    return doc.buttons.map((b) => b.nativeOrigin?.shortcut?.keys);
+  };
+  const before = JSON.stringify(original);
+  const cold = reload(createCodeWindowFilePayload(original));
+  expect(cold.buttons.filter((b) => b.scriptSource === '')).toHaveLength(3);
+  expect(project(cold)).toEqual(project(expected));
+  expect(JSON.stringify(original)).toEqual(before);
+  for (const text of [' ', 'UNKNOWN', 'SHOW "value"']) {
+    const changed = structuredClone(cold);
+    changed.buttons.find((b) => b.scriptSource === '')!.scriptSource = text;
+    expect(resolveRecordingLayout(changed).recordingRoutes?.size ?? 0).toBe(0);
+  }
+});
+
+it('uses saved fills with dormant flags but never derives input or state from them', () => {
+  const raw = open('empty-palette');
+  const copy = reload(createCodeWindowFilePayload(raw));
+  const [target, first, second] = copy.buttons;
+  const gold = copy.buttons.find((b) => b.scriptIdentifier === 'gold')!;
+  expect(gold.scriptSource).toBe('');
+  expect(gold.nativeOrigin?.applyLabelBeforeDeactivations).toBe(false);
+  expect(gold.nativeOrigin?.sourceTiming).toMatchObject({
+    lagEnabled: false,
+    lagReactive: true,
+    lagSeconds: 1,
+  });
+  for (const layout of [raw, copy]) {
+    const view = resolveRecordingLayout(layout, [first.id]);
+    expect(view.statuses.get(target.id)).toMatchObject({
+      status: 'resolved',
+      effects: { rename: 'View North!', color: 'rgb(255, 204, 0)' },
+    });
+    expect(view.unavailable.has(gold.id)).toBe(true);
+    expect(
+      resolveRecordingLayout(layout, [second.id]).statuses.get(target.id),
+    ).toMatchObject({
+      status: 'resolved',
+      effects: { rename: 'View South!', color: 'rgb(0, 51, 255)' },
+    });
+  }
+  for (const timing of [
+    { lagReactive: true },
+    { lagEnabled: true },
+    { customLeadEnabled: true },
+  ]) {
+    gold.nativeOrigin!.sourceTiming = timing;
+    expect(
+      resolveRecordingLayout(copy, [second.id]).unavailable.has(target.id),
+    ).toBe(true);
+  }
+});

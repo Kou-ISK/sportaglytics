@@ -228,3 +228,26 @@ Mac の収録試験は次の3組をすべて必須とする。各組で入力、
 | 同じビルド元の読み取り処理、純正原本10件 | 832ボタン・71割当中、Code の実行候補25、未分類リンク45、依存スクリプト1、時間設定による停止0。前回と同じ集計、原本バイト不変 | クリックと実キーの発火、IME、生成区間、ラベル、保存再開、純正との比較 |
 
 後続候補の正式 OS 検査は合成素材を使用する。この静的監査から A 判定への変更は行わない。リンク型は保存世代と意味が対応するまで無効のままとする。
+
+### 空の命令欄と保存済みの参照先
+
+入力の欠落と空文字は別々に保存する。実行時だけ、純正由来のボタンで
+`script_code` が長さ0のときに命令なしとして評価する。未解析のスクリプト項目がないか、
+唯一の項目が `script_regular_expression` で対象の直接値が false の場合に限る。
+各機能の文書単位の制限も残す。空白だけの命令やコメントをこの方法で除去しない。
+
+| 操作・資料 | 以前の差と修正 | 判定に使う標本 |
+|---|---|---|
+| [開始](https://support.hudl.com/s/article/push-button-down-sportscode)・[停止](https://support.hudl.com/s/article/push-button-up-sportscode) と STATE、[自動ラベル](https://support.hudl.com/s/article/add-label?topic=Glossary) | 起点の空文字で受け手の組全体が無効になっていた。明示命令の受け手が共通の開始・別の開始・共通の終了を認識し、2区間の状態と保存名をラベルに反映する。未知辺を含む端点は引き続き不可 | 自作 empty-push と命令欄なしの push-switch。旧版の記録・手動リンクの意味を変更しない |
+| [色と名前](https://support.hudl.com/s/article/dynamic-button-color-name-change?topic=Common_Workflows_Scripting)・[Lag](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) | 色見本の空文字、付与順の明示 false、無効 Lag に保存された再押下フラグが静的な色の取得を妨げていた。画像のない不透明な保存色だけを参照し、役割や押下権限を付与しない。Lag が欠落して再押下だけが真なら許可しない | 自作 empty-palette。画像つきの名前参照2個と色見本2個は区別。状態による名称・色・区間と原本不変を照合 |
+| 保存再開 | 作業コピーの空文字・直接フラグを保持して再評価。原本には書き戻さない | nativeScriptFlags.test.ts、下記実アプリ検証 |
+
+Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text --empty-controls` と
+`node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=settings --report-capture-phases --empty-controls`。
+通常の標本も残す。これは保存状態の異なる自作データの比較で、純正アプリでの実測を含まない。
+
+未分類の数値リンクについて必要なのは、同一保存世代を識別でき、同じ辺の送受信側と
+操作種別を設定画面または説明と照合できる原本。書類の内部版だけでは保存アプリの版は決まらない。
+上記の変更で未分類45割当と、それらに依存する4状態読み出しを含む1式を許可しない。
+実原本の再監査時は、空文字の起点と色参照先、Lag 無効で再押下のみ真の色参照先を
+区別して匿名件数を取り、参照不可から変化した対象についてのみ記録先・色・名前を照合する。

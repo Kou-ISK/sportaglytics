@@ -1,3 +1,4 @@
+import { executionSource } from './nativeProgram';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
@@ -145,7 +146,7 @@ export const resolveScriptedLayout = (
     const origin = button.nativeOrigin;
     if (
       incompleteAppearance || button.type !== 'native' || direct.get(button.id)?.type !== 'label' ||
-      ambiguous.has(button.id) || connected.has(button.id) || button.scriptSource !== undefined ||
+      ambiguous.has(button.id) || connected.has(button.id) || executionSource(button, source.nativeDraft) !== undefined ||
       !button.scriptIdentifier || !/^[A-Za-z0-9]+$/.test(button.scriptIdentifier) ||
       !isNativeButtonOrigin(origin) || origin.role !== 'label' ||
       !button.name.trim() || (origin.secondaryName !== '' && !origin.secondaryName?.trim()) ||
@@ -243,7 +244,7 @@ export const resolveScriptedLayout = (
         button.nativeOrigin.appearance?.image &&
         isNativeButtonOrigin(button.nativeOrigin)),
       scriptSource: button.type==='inactive' || button.type==='movie' || toggleReady(button)
-        ? undefined : button.scriptSource,
+        ? undefined : executionSource(button, source.nativeDraft),
       // PUSH is fully compiled to a press route. It has no text effects.
       skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
       pushStateSource: push.targets.has(button.id) && direct.get(button.id)?.type === 'action',

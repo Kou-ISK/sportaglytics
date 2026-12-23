@@ -1,3 +1,4 @@
+import { executionSource } from './nativeProgram';
 import { linkedLabel } from './linkedLabel';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
@@ -103,7 +104,7 @@ export function bindNativePush(
   ): ImmediateRoute | undefined {
     if (
       !code(source) ||
-      (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
+      (executionSource(source, draft) !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
@@ -147,7 +148,7 @@ export function bindNativePush(
   function sequence(root: CodeWindowButton) {
     if (
       !manual(root) ||
-      (root.scriptSource !== undefined && !selfCounts.has(root.id))
+      (executionSource(root, draft) !== undefined && !selfCounts.has(root.id))
     ) return;
     const tree = compilePushTree(root, plans, button =>
       sources.get(button)?.size === 1 &&

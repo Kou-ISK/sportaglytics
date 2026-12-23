@@ -11,6 +11,9 @@ RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
 def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False):
+    empty = variant in ("empty-push", "empty-palette")
+    if empty:
+        variant = "push-switch" if variant == "empty-push" else "flagged-title"
     flags = variant in ("flagged-title", "mixed-flags")
     mixed = variant == "mixed-flags"
     if flags:
@@ -1285,6 +1288,10 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+            if empty and identifier in ("gold", "blue"):
+                item.update(m_applyLabelBeforeDeactivations=False,
+                            m_hasCustomLeadTime=False, m_customLeadTime=0.,
+                            m_hasLagTime=False, m_lagTime=1., m_lagTimeIsReactive=True)
             if flags:
                 # Data controls with independent art are not palette sources.
                 if identifier in ("northLabel", "southLabel"):
@@ -1308,11 +1315,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                         settings["script_regular_expression"] = 0
                     if i == 3:
                         settings["script_regular_expression"] = add(False)
-                if script is not None:
-                    settings["script_code"] = add(script)
+                if script is not None or empty:
+                    settings["script_code"] = add(script or "")
                 item["m_scriptData"] = add(settings)
-            elif script:
-                item["m_scriptData"] = add({"script_code": add(script)})
+            elif script or empty:
+                item["m_scriptData"] = add({"script_code": add(script or "")})
             items.append(add(item))
         if variant == "Play":
             # A later sibling overlaps the labelled control exactly. Use
@@ -1498,7 +1505,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
-for case in ("flagged-title", "mixed-flags"):
+for case in ("flagged-title", "mixed-flags", "empty-push", "empty-palette"):
     (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
 (FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
 (FOLDER / "zone-labels.synthetic.b64").write_text(fixture("zone-labels") + "\n")

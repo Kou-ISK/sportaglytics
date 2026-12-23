@@ -110,6 +110,12 @@ export async function verifyNativeRecordingFields({
 }
 
 export async function openArchivedFields({ desktop, root, openFile, name, fixture = name, reopenCopy = false, copyName = 'State copy.stcw' }) {
+  // Exercise both archive representations through the same operations.
+  // The original filename and working-copy path must not select behavior.
+  if (process.argv.includes('--empty-controls')) {
+    if (fixture === 'push-switch') fixture = 'empty-push';
+    if (fixture === 'flagged-title') fixture = 'empty-palette';
+  }
   const source = join(root, name + '.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
@@ -132,6 +138,11 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   const copy = join(root, copyName);
   const page = reopenCopy ? await openFile(copy, copy) : await openFile(source, working);
   const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
+  if (fixture === 'empty-push' || fixture === 'empty-palette') {
+    const blanks = layout.buttons.filter(b => b.scriptSource === '');
+    assert.equal(blanks.length, fixture === 'empty-push' ? 3 : 5);
+    console.log('PASS preserved empty fields', fixture, blanks.length);
+  }
   const fields = (layout) => layout.buttons.map(({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }) =>
     ({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }));
   if (reopenCopy) {

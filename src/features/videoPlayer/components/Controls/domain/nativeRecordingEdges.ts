@@ -1,3 +1,4 @@
+import { executionSource } from './nativeProgram';
 import type { PushRoute } from './nativePush';
 import { linkedLabel } from './linkedLabel';
 import {
@@ -60,7 +61,7 @@ function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source'], dr
     button.hotkey ||
     button.copiedRecordingKey ||
     button.copiedShortcutEvent ||
-    button.scriptSource !== undefined ||
+    executionSource(button, draft) !== undefined ||
     !button.id.trim() ||
     !button.name.trim() ||
     origin.role !== (toggle ? 'unsupported' : source) ||

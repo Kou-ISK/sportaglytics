@@ -1,3 +1,4 @@
+import { executionSource } from './nativeProgram';
 import type { NativeRgba } from '../../../../../types/settings/nativeAppearance';
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
@@ -44,14 +45,17 @@ export function bindNativeStoredData(
   const swatches = new Map<string, NativeRgba>();
   const names = new Set<string>();
   for (const [id, b] of byId) {
-    if (!b || !allowed(b) || (b.scriptSource !== undefined &&
-        !(flagged && b.scriptSource === ''))) continue;
+    if (!b || !allowed(b) || executionSource(b, draft) !== undefined) continue;
     names.add(id);
     // A stored secondary title, label routing, or enabled timing can
     // describe an interactive control. Never promote that to a swatch.
     const o = b.nativeOrigin!;
-    if (b.scriptSource !== undefined || o.secondaryName || o.applyLabelBeforeDeactivations !== undefined ||
-        o.sourceTiming?.customLeadEnabled || o.sourceTiming?.lagEnabled || o.sourceTiming?.lagReactive) continue;
+    const timing = o.sourceTiming;
+    // Re-activate only applies within an enabled Lag. Missing Lag with
+    // a reactive flag is not evidence of an explicitly disabled timer.
+    if (o.secondaryName || o.applyLabelBeforeDeactivations ||
+        timing?.customLeadEnabled || timing?.lagEnabled ||
+        (timing?.lagReactive && timing.lagEnabled !== false)) continue;
     const a = o.appearance;
     if (!incompleteFill && a && !a.image && (a.opacity ?? 1) === 1 && a.fill && opaquePaletteColor(a.fill))
       swatches.set(id, a.fill);

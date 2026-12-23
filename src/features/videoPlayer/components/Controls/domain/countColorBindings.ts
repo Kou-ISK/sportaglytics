@@ -1,3 +1,4 @@
+import { executionSource } from './nativeProgram';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -53,7 +54,7 @@ export function bindCountColorSources(
       rows.set(id, { name: b.name, buttonId: b.id });
     const appearance = origin.appearance;
     if (
-      b.scriptSource !== undefined ||
+      executionSource(b, layout.nativeDraft) !== undefined ||
       !appearance ||
       appearance.image ||
       (appearance.opacity ?? 1) !== 1 ||
