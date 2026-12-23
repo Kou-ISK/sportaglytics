@@ -1,3 +1,4 @@
+import { suites } from './e2e-state-scenarios.mjs';
 import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
 import { clockLinks } from './e2e-link-editing.mjs';
@@ -71,96 +72,110 @@ export async function verifyCaptureNativeWindow({
           assert.deepEqual(saved.find(c => c.id === previous.expired.id), previous.expired);
           console.log('PASS cold expired-input control: no late labels');
         }
-        assert.equal(previous.linkRows.length, 6);
-        for (const row of previous.linkRows) assert.deepEqual(saved.find(c => c.id === row.id), row);
-        console.log("PASS cold STCW v9 linked intervals, automatic notes, labels and IDs");
+        if (suites.settings) {
+          assert.equal(previous.linkRows.length, 6);
+          for (const row of previous.linkRows) assert.deepEqual(saved.find(c => c.id === row.id), row);
+          console.log("PASS cold STCW v9 linked intervals, automatic notes, labels and IDs");
+        }
         assert.equal(previous.pushed.length, 5);
         for (const item of previous.pushed)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold native PUSH: IDs, times and labels');
-        assert.equal(previous.group.length, 7);
-        for (const item of previous.group)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold PUSH groups: IDs, times and labels');
-        assert.equal(previous.named.length, 6);
-        for (const item of previous.named)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold named PUSH: IDs, times and labels');
-        assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
-        console.log('PASS cold label percentage: unlabelled Capture interval retained');
-        assert.equal(previous.guardRows.length, 3);
-        for (const item of previous.guardRows)
-          assert.deepEqual(
-            saved.find((c) => c.id === item.id),
-            item,
-          );
-        console.log('PASS cold button guards: IDs, times and accepted labels');
-        assert.equal(previous.settingsRows.length, 3);
-        for (const item of previous.settingsRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold native window settings: merged and separate rows with IDs, times and labels');
-        assert.equal(previous.manualRows.length, 5);
-        for (const item of previous.manualRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold manual Lag intervals: IDs, times and labels');
-        assert.equal(previous.boundaryRows.length, 5);
-        for (const item of previous.boundaryRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold UP/DOWN handoff: five IDs, times and labels');
+        if (suites.references) {
+          assert.equal(previous.group.length, 7);
+          for (const item of previous.group)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold PUSH groups: IDs, times and labels');
+          assert.equal(previous.named.length, 6);
+          for (const item of previous.named)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold named PUSH: IDs, times and labels');
+          assert.deepEqual(saved.find(c => c.id === previous.missed.id), previous.missed);
+          console.log('PASS cold label percentage: unlabelled Capture interval retained');
+        }
+        if (suites.settings) {
+          assert.equal(previous.guardRows.length, 3);
+          for (const item of previous.guardRows)
+            assert.deepEqual(
+              saved.find((c) => c.id === item.id),
+              item,
+            );
+          console.log('PASS cold button guards: IDs, times and accepted labels');
+          assert.equal(previous.settingsRows.length, 3);
+          for (const item of previous.settingsRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold native window settings: merged and separate rows with IDs, times and labels');
+          assert.equal(previous.manualRows.length, 5);
+          for (const item of previous.manualRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold manual Lag intervals: IDs, times and labels');
+          assert.equal(previous.boundaryRows.length, 5);
+          for (const item of previous.boundaryRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold UP/DOWN handoff: five IDs, times and labels');
+        }
         assert.equal(previous.reviewRows.length, 6);
         for (const item of previous.reviewRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
-        assert.equal(previous.zoneRows.length, 4);
-        for (const item of previous.zoneRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold zone rows: Capture IDs, times, groups and labels');
-        assert.equal(previous.periodRows.length, 6);
-        for (const item of previous.periodRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold period rows: Capture IDs, times and labels');
-        assert.equal(previous.paletteRows.length, 12);
-        assert.equal(new Set(previous.paletteRows.map(row => row.id)).size, 12);
-        for (const item of previous.paletteRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold writer palette: Capture IDs, times and labels');
-        assert.equal(previous.exitRows.length, 6);
-        for (const item of previous.exitRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold writer EXIT: Capture IDs, times and labels');
-        assert.equal(previous.choiceRows.length, 6);
-        for (const item of previous.choiceRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold writer choices: Capture IDs, times and labels');
-        assert.equal(previous.writerRows.length, 6);
-        for (const item of previous.writerRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold writer states: Capture IDs, times and labels');
-        assert.equal(previous.possessionRows.length, 4);
-        for (const item of previous.possessionRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold possession: Capture IDs, times and labels');
+        if (suites.writers) {
+          assert.equal(previous.zoneRows.length, 4);
+          for (const item of previous.zoneRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold zone rows: Capture IDs, times, groups and labels');
+          assert.equal(previous.periodRows.length, 6);
+          for (const item of previous.periodRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold period rows: Capture IDs, times and labels');
+        }
+        if (suites.settings) {
+          assert.equal(previous.paletteRows.length, 12);
+          assert.equal(new Set(previous.paletteRows.map(row => row.id)).size, 12);
+          for (const item of previous.paletteRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold writer palette: Capture IDs, times and labels');
+        }
+        if (suites.writers) {
+          assert.equal(previous.exitRows.length, 6);
+          for (const item of previous.exitRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold writer EXIT: Capture IDs, times and labels');
+          assert.equal(previous.choiceRows.length, 6);
+          for (const item of previous.choiceRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold writer choices: Capture IDs, times and labels');
+          assert.equal(previous.writerRows.length, 6);
+          for (const item of previous.writerRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold writer states: Capture IDs, times and labels');
+          assert.equal(previous.possessionRows.length, 4);
+          for (const item of previous.possessionRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold possession: Capture IDs, times and labels');
+        }
         assert.equal(previous.sharedRows.length, 6);
         for (const item of previous.sharedRows)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
         console.log('PASS cold shared PUSH: IDs, times and labels');
-        assert.deepEqual(saved.find(c => c.id === previous.linkedRow.id), previous.linkedRow);
-        console.log('PASS cold linked windows: ID, time and eight labels');
-        assert.equal(previous.outputRows.length, 2);
-        for (const item of previous.outputRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold document outputs: IDs, times, manual and automatic labels');
-        assert.equal(previous.flowRows.length, 8);
-        for (const item of previous.flowRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold guarded flow and timed labels: eight IDs, times and labels');
-        assert.equal(previous.forkRows.length, 8);
-        for (const item of previous.forkRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold branching PUSH: eight IDs, times and labels');
-        assert.equal(previous.clockRows.length, 6);
-        for (const item of previous.clockRows)
-          assert.deepEqual(saved.find(c => c.id === item.id), item);
-        console.log('PASS cold delayed PUSH: IDs and times');
+        if (suites.references) {
+          assert.deepEqual(saved.find(c => c.id === previous.linkedRow.id), previous.linkedRow);
+          console.log('PASS cold linked windows: ID, time and eight labels');
+          assert.equal(previous.outputRows.length, 2);
+          for (const item of previous.outputRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold document outputs: IDs, times, manual and automatic labels');
+          assert.equal(previous.flowRows.length, 8);
+          for (const item of previous.flowRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold guarded flow and timed labels: eight IDs, times and labels');
+          assert.equal(previous.forkRows.length, 8);
+          for (const item of previous.forkRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold branching PUSH: eight IDs, times and labels');
+          assert.equal(previous.clockRows.length, 6);
+          for (const item of previous.clockRows)
+            assert.deepEqual(saved.find(c => c.id === item.id), item);
+          console.log('PASS cold delayed PUSH: IDs and times');
+        }
         assert.equal(previous.tracked.length, 6);
         for (const item of previous.tracked)
           assert.deepEqual(saved.find(c => c.id === item.id), item);
@@ -231,7 +246,7 @@ export async function verifyCaptureNativeWindow({
     if (previous) assert.equal(await clockButton(page).count(), 0);
     return page;
   };
-  if (previous && exerciseClock && stateText) {
+  if (previous && exerciseClock && stateText && suites.references) {
     // Check the saved ratio before the next exercise adds another hit.
     const before = (await readTimeline()).instances;
     const flags = before.filter(row => row.actionName === 'Flag');
@@ -279,7 +294,9 @@ export async function verifyCaptureNativeWindow({
     const settingsRows = [];
     let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
     if (stateText) {
-      linkRows = await clockLinks({ desktop, root, openFile, readTimeline, until, seekReview, clockButton, capture, timeline });
+      if (suites.settings) {
+        linkRows = await clockLinks({ desktop, root, openFile, readTimeline, until, seekReview, clockButton, capture, timeline });
+      }
       // Review on an earlier paused frame while the same feed keeps growing.
       // Re-open these same bytes later with the Capture clock selected.
       const review = await openArchivedFields({ desktop, root, openFile, name: 'push-switch' });
@@ -297,24 +314,26 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await clock.click();
       await expect(clock).toHaveAttribute('aria-pressed', 'false');
-      const batchControls = await openArchivedFields({ desktop, root, openFile, name: 'push-group' });
-      const groupClock = clockButton(batchControls.page);
-      await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
-      await groupClock.click();
-      await expect(groupClock).toHaveAttribute('aria-pressed', 'true');
-      group = await verifyPushGroup({ controls: batchControls, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await groupClock.click();
-      await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
-      const names = await openArchivedFields({ desktop, root, openFile, name: 'push-name' });
-      const namedClock = clockButton(names.page);
-      await expect(namedClock).toHaveAttribute('aria-pressed', 'false');
-      await namedClock.click();
-      await expect(namedClock).toHaveAttribute('aria-pressed', 'true');
-      named = await verifyNamedPush({ controls: names, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await namedClock.click();
-      await expect(namedClock).toHaveAttribute('aria-pressed', 'false');
+      if (suites.references) {
+        const batchControls = await openArchivedFields({ desktop, root, openFile, name: 'push-group' });
+        const groupClock = clockButton(batchControls.page);
+        await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
+        await groupClock.click();
+        await expect(groupClock).toHaveAttribute('aria-pressed', 'true');
+        group = await verifyPushGroup({ controls: batchControls, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await groupClock.click();
+        await expect(groupClock).toHaveAttribute('aria-pressed', 'false');
+        const names = await openArchivedFields({ desktop, root, openFile, name: 'push-name' });
+        const namedClock = clockButton(names.page);
+        await expect(namedClock).toHaveAttribute('aria-pressed', 'false');
+        await namedClock.click();
+        await expect(namedClock).toHaveAttribute('aria-pressed', 'true');
+        named = await verifyNamedPush({ controls: names, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await namedClock.click();
+        await expect(namedClock).toHaveAttribute('aria-pressed', 'false');
+      }
       const shared = await openArchivedFields({ desktop, root, openFile, name: 'push-switch' });
       const sharedClock = clockButton(shared.page);
       await expect(sharedClock).toHaveAttribute('aria-pressed', 'false');
@@ -330,184 +349,190 @@ export async function verifyCaptureNativeWindow({
       assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
       await sharedClock.click();
       await expect(sharedClock).toHaveAttribute('aria-pressed', 'false');
-      const events = await openArchivedFields({ desktop, root, openFile, name: 'push-timing' });
-      const eventClock = clockButton(events.page);
-      await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
-      await eventClock.click();
-      await expect(eventClock).toHaveAttribute('aria-pressed', 'true');
-      possessionRows = await verifyPossession({ controls: events, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await eventClock.click();
-      await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
-      const writers = await openArchivedFields({ desktop, root, openFile, name: 'writer-state' });
-      const writerStateClock = clockButton(writers.page);
-      await expect(writerStateClock).toHaveAttribute('aria-pressed', 'false');
-      await writerStateClock.click();
-      await expect(writerStateClock).toHaveAttribute('aria-pressed', 'true');
-      writerRows = await verifyWriterState({ controls: writers, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await writerStateClock.click();
-      await expect(writerStateClock).toHaveAttribute('aria-pressed', 'false');
-      const guarded = await openArchivedFields({ desktop, root, openFile, name: 'writer-exit' });
-      const guardedClock = clockButton(guarded.page);
-      await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
-      await guardedClock.click();
-      await expect(guardedClock).toHaveAttribute('aria-pressed', 'true');
-      exitRows = await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await guardedClock.click();
-      await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
-      const choice = await openArchivedFields({ desktop, root, openFile, name: 'writer-branches' });
-      const choiceClock = clockButton(choice.page);
-      await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
-      await choiceClock.click();
-      await expect(choiceClock).toHaveAttribute('aria-pressed', 'true');
-      choiceRows = await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await choiceClock.click();
-      await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
-      const periods = await openArchivedFields({ desktop, root, openFile, name: 'period-labels' });
-      const periodClock = clockButton(periods.page);
-      await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
-      await periodClock.click();
-      await expect(periodClock).toHaveAttribute('aria-pressed', 'true');
-      periodRows = await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await periodClock.click();
-      await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
-      const zones = await openArchivedFields({desktop, root, openFile, name:'zone-labels'});
-      const zoneClock = clockButton(zones.page);
-      await expect(zoneClock).toHaveAttribute('aria-pressed', 'false');
-      await zoneClock.click();
-      await expect(zoneClock).toHaveAttribute('aria-pressed', 'true');
-      zoneRows = await verifyZoneLabels({controls:zones, desktop, readTimeline, until, capture});
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await zoneClock.click();
-      await expect(zoneClock).toHaveAttribute('aria-pressed','false');
-      paletteRows = [];
-      for (const name of ['writer-palette', 'writer-data', 'flagged-title']) {
-        const tinted = await openArchivedFields({ desktop, root, openFile, name });
-        const tintedClock = clockButton(tinted.page);
-        await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
-        await tintedClock.click();
-        await expect(tintedClock).toHaveAttribute('aria-pressed', 'true');
-        paletteRows.push(...await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, capture }));
+      if (suites.writers) {
+        const events = await openArchivedFields({ desktop, root, openFile, name: 'push-timing' });
+        const eventClock = clockButton(events.page);
+        await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
+        await eventClock.click();
+        await expect(eventClock).toHaveAttribute('aria-pressed', 'true');
+        possessionRows = await verifyPossession({ controls: events, desktop, readTimeline, until, capture });
         assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-        await tintedClock.click();
-        await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
-      }
-      const manualLag = await openArchivedFields({ desktop, root, openFile, name: 'dormant-lag' });
-      const manualClock = clockButton(manualLag.page);
-      await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
-      await manualClock.click();
-      await expect(manualClock).toHaveAttribute('aria-pressed', 'true');
-      manualRows = await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await manualClock.click();
-      await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
-      const inherited = await openArchivedFields({ desktop, root, openFile, name: 'window-lead' });
-      const inheritedClock = clockButton(inherited.page);
-      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
-      await inheritedClock.click();
-      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'true');
-      manualRows.push(...await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, capture }));
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await inheritedClock.click();
-      await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
-      for (const join of [true, false]) {
-        const controls = await openArchivedFields({
-          desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
-        });
-        const clock = clockButton(controls.page);
-        await expect(clock).toHaveAttribute('aria-pressed', 'false');
-        await clock.click();
-        await expect(clock).toHaveAttribute('aria-pressed', 'true');
-        settingsRows.push(...await verifyWindowSettings({ controls, desktop, readTimeline, until, capture }, join));
+        await eventClock.click();
+        await expect(eventClock).toHaveAttribute('aria-pressed', 'false');
+        const writers = await openArchivedFields({ desktop, root, openFile, name: 'writer-state' });
+        const writerStateClock = clockButton(writers.page);
+        await expect(writerStateClock).toHaveAttribute('aria-pressed', 'false');
+        await writerStateClock.click();
+        await expect(writerStateClock).toHaveAttribute('aria-pressed', 'true');
+        writerRows = await verifyWriterState({ controls: writers, desktop, readTimeline, until, capture });
         assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-        await clock.click();
-        await expect(clock).toHaveAttribute('aria-pressed', 'false');
+        await writerStateClock.click();
+        await expect(writerStateClock).toHaveAttribute('aria-pressed', 'false');
+        const guarded = await openArchivedFields({ desktop, root, openFile, name: 'writer-exit' });
+        const guardedClock = clockButton(guarded.page);
+        await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
+        await guardedClock.click();
+        await expect(guardedClock).toHaveAttribute('aria-pressed', 'true');
+        exitRows = await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await guardedClock.click();
+        await expect(guardedClock).toHaveAttribute('aria-pressed', 'false');
+        const choice = await openArchivedFields({ desktop, root, openFile, name: 'writer-branches' });
+        const choiceClock = clockButton(choice.page);
+        await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
+        await choiceClock.click();
+        await expect(choiceClock).toHaveAttribute('aria-pressed', 'true');
+        choiceRows = await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await choiceClock.click();
+        await expect(choiceClock).toHaveAttribute('aria-pressed', 'false');
+        const periods = await openArchivedFields({ desktop, root, openFile, name: 'period-labels' });
+        const periodClock = clockButton(periods.page);
+        await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
+        await periodClock.click();
+        await expect(periodClock).toHaveAttribute('aria-pressed', 'true');
+        periodRows = await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await periodClock.click();
+        await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
+        const zones = await openArchivedFields({desktop, root, openFile, name:'zone-labels'});
+        const zoneClock = clockButton(zones.page);
+        await expect(zoneClock).toHaveAttribute('aria-pressed', 'false');
+        await zoneClock.click();
+        await expect(zoneClock).toHaveAttribute('aria-pressed', 'true');
+        zoneRows = await verifyZoneLabels({controls:zones, desktop, readTimeline, until, capture});
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await zoneClock.click();
+        await expect(zoneClock).toHaveAttribute('aria-pressed','false');
       }
-      const guardedCodes = await openArchivedFields({
-        desktop,
-        root,
-        openFile,
-        name: 'button-guards',
-      });
-      const buttonPolicyClock = clockButton(guardedCodes.page);
-      await buttonPolicyClock.click();
-      await expect(buttonPolicyClock).toHaveAttribute('aria-pressed', 'true');
-      guardRows.push(
-        ...(await verifyButtonGuards({
-          controls: guardedCodes,
+      if (suites.settings) {
+        paletteRows = [];
+        for (const name of ['writer-palette', 'writer-data', 'flagged-title']) {
+          const tinted = await openArchivedFields({ desktop, root, openFile, name });
+          const tintedClock = clockButton(tinted.page);
+          await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+          await tintedClock.click();
+          await expect(tintedClock).toHaveAttribute('aria-pressed', 'true');
+          paletteRows.push(...await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, capture }));
+          assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+          await tintedClock.click();
+          await expect(tintedClock).toHaveAttribute('aria-pressed', 'false');
+        }
+        const manualLag = await openArchivedFields({ desktop, root, openFile, name: 'dormant-lag' });
+        const manualClock = clockButton(manualLag.page);
+        await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
+        await manualClock.click();
+        await expect(manualClock).toHaveAttribute('aria-pressed', 'true');
+        manualRows = await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await manualClock.click();
+        await expect(manualClock).toHaveAttribute('aria-pressed', 'false');
+        const inherited = await openArchivedFields({ desktop, root, openFile, name: 'window-lead' });
+        const inheritedClock = clockButton(inherited.page);
+        await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
+        await inheritedClock.click();
+        await expect(inheritedClock).toHaveAttribute('aria-pressed', 'true');
+        manualRows.push(...await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, capture }));
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await inheritedClock.click();
+        await expect(inheritedClock).toHaveAttribute('aria-pressed', 'false');
+        for (const join of [true, false]) {
+          const controls = await openArchivedFields({
+            desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
+          });
+          const clock = clockButton(controls.page);
+          await expect(clock).toHaveAttribute('aria-pressed', 'false');
+          await clock.click();
+          await expect(clock).toHaveAttribute('aria-pressed', 'true');
+          settingsRows.push(...await verifyWindowSettings({ controls, desktop, readTimeline, until, capture }, join));
+          assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+          await clock.click();
+          await expect(clock).toHaveAttribute('aria-pressed', 'false');
+        }
+        const guardedCodes = await openArchivedFields({
           desktop,
-          readTimeline,
-          until,
-          capture,
-        })),
-      );
-      assert.equal(
-        await timeline.evaluate(() => globalThis.nativeClock.currentTime),
-        frozen,
-      );
-      await buttonPolicyClock.click();
-      await expect(buttonPolicyClock).toHaveAttribute('aria-pressed', 'false');
-      const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
-      const boundaryClock = clockButton(boundary.page);
-      await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
-      await boundaryClock.click();
-      await expect(boundaryClock).toHaveAttribute('aria-pressed', 'true');
-      boundaryRows = await observeCapturePush(boundary, 'handoff', () =>
-        verifyHandoff({ controls: boundary, desktop, readTimeline, until, capture }));
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await boundaryClock.click();
-      await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
-      const writer = await openArchivedFields({desktop,root,openFile,name:'Play'});
-      const writerClock = clockButton(writer.page);
-      await expect(writerClock).toHaveAttribute('aria-pressed','false');
-      await writerClock.click();
-      await expect(writerClock).toHaveAttribute('aria-pressed','true');
-      linkedRow = await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,capture},openArchivedFields);
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await writerClock.click();
-      await expect(writerClock).toHaveAttribute('aria-pressed','false');
-      missed = await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, capture });
-      const output = await openArchivedFields({ desktop, root, openFile, name: 'document-output' });
-      const outputClock = clockButton(output.page);
-      await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
-      await outputClock.click();
-      await expect(outputClock).toHaveAttribute('aria-pressed', 'true');
-      outputRows = await verifyDocumentOutput({ controls: output, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await outputClock.click();
-      await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
-      const flow = await openArchivedFields({ desktop, root, openFile, name: 'guarded-flow' });
-      const flowClock = clockButton(flow.page);
-      await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
-      await flowClock.click();
-      await expect(flowClock).toHaveAttribute('aria-pressed', 'true');
-      flowRows = await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await flowClock.click();
-      await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
-      const fork = await openArchivedFields({ desktop, root, openFile, name: 'push-fork' });
-      const forkClock = clockButton(fork.page);
-      await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
-      await forkClock.click();
-      await expect(forkClock).toHaveAttribute('aria-pressed', 'true');
-      forkRows = await verifyPushFork({ controls: fork, desktop, readTimeline, until, capture });
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await forkClock.click();
-      await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
-      const delayed = await openArchivedFields({ desktop, root, openFile, name: 'push-clock' });
-      const timerClock = clockButton(delayed.page);
-      await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
-      await timerClock.click();
-      await expect(timerClock).toHaveAttribute('aria-pressed', 'true');
-      clockRows = await observeCapturePush(delayed, 'delay', () =>
-        verifyPushClock({ controls: delayed, desktop, readTimeline, until, capture }));
-      assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
-      await timerClock.click();
-      await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
+          root,
+          openFile,
+          name: 'button-guards',
+        });
+        const buttonPolicyClock = clockButton(guardedCodes.page);
+        await buttonPolicyClock.click();
+        await expect(buttonPolicyClock).toHaveAttribute('aria-pressed', 'true');
+        guardRows.push(
+          ...(await verifyButtonGuards({
+            controls: guardedCodes,
+            desktop,
+            readTimeline,
+            until,
+            capture,
+          })),
+        );
+        assert.equal(
+          await timeline.evaluate(() => globalThis.nativeClock.currentTime),
+          frozen,
+        );
+        await buttonPolicyClock.click();
+        await expect(buttonPolicyClock).toHaveAttribute('aria-pressed', 'false');
+        const boundary = await openArchivedFields({ desktop, root, openFile, name: 'push-handoff' });
+        const boundaryClock = clockButton(boundary.page);
+        await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
+        await boundaryClock.click();
+        await expect(boundaryClock).toHaveAttribute('aria-pressed', 'true');
+        boundaryRows = await observeCapturePush(boundary, 'handoff', () =>
+          verifyHandoff({ controls: boundary, desktop, readTimeline, until, capture }));
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await boundaryClock.click();
+        await expect(boundaryClock).toHaveAttribute('aria-pressed', 'false');
+      }
+      if (suites.references) {
+        const writer = await openArchivedFields({desktop,root,openFile,name:'Play'});
+        const writerClock = clockButton(writer.page);
+        await expect(writerClock).toHaveAttribute('aria-pressed','false');
+        await writerClock.click();
+        await expect(writerClock).toHaveAttribute('aria-pressed','true');
+        linkedRow = await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,capture},openArchivedFields);
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await writerClock.click();
+        await expect(writerClock).toHaveAttribute('aria-pressed','false');
+        missed = await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, capture });
+        const output = await openArchivedFields({ desktop, root, openFile, name: 'document-output' });
+        const outputClock = clockButton(output.page);
+        await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
+        await outputClock.click();
+        await expect(outputClock).toHaveAttribute('aria-pressed', 'true');
+        outputRows = await verifyDocumentOutput({ controls: output, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await outputClock.click();
+        await expect(outputClock).toHaveAttribute('aria-pressed', 'false');
+        const flow = await openArchivedFields({ desktop, root, openFile, name: 'guarded-flow' });
+        const flowClock = clockButton(flow.page);
+        await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
+        await flowClock.click();
+        await expect(flowClock).toHaveAttribute('aria-pressed', 'true');
+        flowRows = await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await flowClock.click();
+        await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
+        const fork = await openArchivedFields({ desktop, root, openFile, name: 'push-fork' });
+        const forkClock = clockButton(fork.page);
+        await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
+        await forkClock.click();
+        await expect(forkClock).toHaveAttribute('aria-pressed', 'true');
+        forkRows = await verifyPushFork({ controls: fork, desktop, readTimeline, until, capture });
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await forkClock.click();
+        await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
+        const delayed = await openArchivedFields({ desktop, root, openFile, name: 'push-clock' });
+        const timerClock = clockButton(delayed.page);
+        await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
+        await timerClock.click();
+        await expect(timerClock).toHaveAttribute('aria-pressed', 'true');
+        clockRows = await observeCapturePush(delayed, 'delay', () =>
+          verifyPushClock({ controls: delayed, desktop, readTimeline, until, capture }));
+        assert.equal(await timeline.evaluate(() => globalThis.nativeClock.currentTime), frozen);
+        await timerClock.click();
+        await expect(timerClock).toHaveAttribute('aria-pressed', 'false');
+      }
     }
     let controls = await openArchivedFields({
       desktop, root, openFile, name: stateText ? 'comparison-state' : 'linked-reactive',

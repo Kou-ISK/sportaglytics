@@ -1,3 +1,4 @@
+import { suites } from './e2e-state-scenarios.mjs';
 import { review } from './e2e-observe-report.mjs';
 import { expect } from 'playwright/test';
 import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
@@ -459,171 +460,179 @@ export async function verifyReactiveInterval({
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
   if (state) {
-    const controls = await openArchivedFields({
-      desktop, root, openFile, name: 'push-pair', reopenCopy, copyName: 'Pair copy.stcw',
-    });
-    await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await controls.saveCopy(until);
-    await controls.unchanged();
-    const group = await openArchivedFields({
-      desktop, root, openFile, name: 'push-group', reopenCopy, copyName: 'Group copy.stcw',
-    });
-    await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await group.saveCopy(until);
-    await group.unchanged();
-    const named = await openArchivedFields({
-      desktop, root, openFile, name: 'push-name', reopenCopy, copyName: 'Named copy.stcw',
-    });
-    await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await named.saveCopy(until);
-    await named.unchanged();
-    const shared = await openArchivedFields({
-      desktop, root, openFile, name: 'push-switch', reopenCopy, copyName: 'Shared controls.stcw',
-    });
-    await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await shared.saveCopy(until);
-    await shared.unchanged();
-    const events = await openArchivedFields({
-      desktop, root, openFile, name: 'push-timing', reopenCopy, copyName: 'Timed events.stcw',
-    });
-    await verifyPossession({ controls: events, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await events.saveCopy(until);
-    await events.unchanged();
-    const writers = await openArchivedFields({
-      desktop, root, openFile, name: 'writer-state', reopenCopy, copyName: 'State chain.stcw',
-    });
-    await verifyWriterState({ controls: writers, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await writers.saveCopy(until);
-    await writers.unchanged();
-    const guarded = await openArchivedFields({
-      desktop, root, openFile, name: 'writer-exit', reopenCopy, copyName: 'Entry guards.stcw',
-    });
-    await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await guarded.saveCopy(until);
-    await guarded.unchanged();
-    const choice = await openArchivedFields({
-      desktop, root, openFile, name: 'writer-branches', reopenCopy, copyName: 'Choices.stcw',
-    });
-    await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await choice.saveCopy(until);
-    await choice.unchanged();
-    const periods = await openArchivedFields({
-      desktop, root, openFile, name: 'period-labels', reopenCopy, copyName: 'Periods.stcw',
-    });
-    await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await periods.saveCopy(until);
-    await periods.unchanged();
-    const zones = await openArchivedFields({
-      desktop, root, openFile, name:'zone-labels', reopenCopy, copyName:'Zones.stcw',
-    });
-    await verifyZoneLabels({controls:zones, desktop, readTimeline, until, seek, at});
-    if (!reopenCopy) await zones.saveCopy(until);
-    await zones.unchanged();
-    for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw'], ['flagged-title', 'Image names.stcw']]) {
-      const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
-      await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
-      if (!reopenCopy) await tinted.saveCopy(until);
-      await tinted.unchanged();
-    }
-    const manualLag = await openArchivedFields({
-      desktop, root, openFile, name: 'dormant-lag', reopenCopy, copyName: 'Manual controls.stcw',
-    });
-    await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await manualLag.saveCopy(until);
-    await manualLag.unchanged();
-    const inherited = await openArchivedFields({
-      desktop, root, openFile, name: 'window-lead', reopenCopy, copyName: 'Window lead controls.stcw',
-    });
-    await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await inherited.saveCopy(until);
-    await inherited.unchanged();
-    for (const join of [true, false]) {
+    if (suites.references) {
       const controls = await openArchivedFields({
-        desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
-        reopenCopy: !join && reopenCopy, copyName: 'Separate intervals.stcw',
+        desktop, root, openFile, name: 'push-pair', reopenCopy, copyName: 'Pair copy.stcw',
       });
-      await verifyWindowSettings({ controls, desktop, readTimeline, until, seek, at }, join);
-      if (!join && !reopenCopy) await controls.saveCopy(until);
+      await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await controls.saveCopy(until);
       await controls.unchanged();
-    }
-    const guardedCodes = await openArchivedFields({
-      desktop,
-      root,
-      openFile,
-      name: 'button-guards',
-      reopenCopy,
-      copyName: 'Guards.stcw',
-    });
-    await verifyButtonGuards({
-      controls: guardedCodes,
-      desktop,
-      readTimeline,
-      until,
-      seek,
-      at,
-    });
-    if (!reopenCopy) await guardedCodes.saveCopy(until);
-    await guardedCodes.unchanged();
-    if (recordedVideo) for (const fromCopy of [false, true]) {
-      const outputs = await openArchivedFields({
-        desktop, root, openFile, name: 'movie-observations', reopenCopy: fromCopy, copyName: 'Movie observations copy.stcw',
+      const group = await openArchivedFields({
+        desktop, root, openFile, name: 'push-group', reopenCopy, copyName: 'Group copy.stcw',
       });
-      const before = (await readTimeline()).instances;
-      const matches = before.filter(item => item.actionName === 'Guard Passage' &&
-        item.labels?.some(label => label.name === 'Outside'));
-      assert.ok(matches.length);
-      const page = outputs.page;
-      const region = name => page.getByRole('region', { name, exact: true });
-      await page.getByRole('button', { name: 'Report', exact: true }).click();
-      const choices = region('Review choices');
-      await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
-      await expect(choices).toContainText('純正ボタンの操作は無効');
-      await expect(region('Review both')).toContainText('行「Guard Passage」 · 0件');
-      await expect(region('No match')).toHaveCount(0);
-      await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
-        matches.length, [matches[0].startTime, matches[0].endTime]);
-      assert.deepEqual((await readTimeline()).instances, before);
-      if (!fromCopy) await outputs.saveCopy(until);
-      await outputs.unchanged();
-      console.log('PASS read-only movie results, real scene playback and no authored actions', fromCopy ? 'copy' : 'archive');
+      await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await group.saveCopy(until);
+      await group.unchanged();
+      const named = await openArchivedFields({
+        desktop, root, openFile, name: 'push-name', reopenCopy, copyName: 'Named copy.stcw',
+      });
+      await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await named.saveCopy(until);
+      await named.unchanged();
+      const shared = await openArchivedFields({
+        desktop, root, openFile, name: 'push-switch', reopenCopy, copyName: 'Shared controls.stcw',
+      });
+      await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await shared.saveCopy(until);
+      await shared.unchanged();
     }
-    const boundary = await openArchivedFields({
-      desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
-    });
-    await verifyHandoff({ controls: boundary, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await boundary.saveCopy(until);
-    await boundary.unchanged();
-    const writer = await openArchivedFields({
-      desktop, root, openFile, name: 'Play', reopenCopy, copyName: 'Play copy.stcw',
-    });
-    await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,seek,at,isPaused},openArchivedFields);
-    if (!reopenCopy) await writer.saveCopy(until);
-    await writer.unchanged();
-    await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, seek, at, reopenCopy });
-    const outputs = await openArchivedFields({
-      desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
-    });
-    await verifyDocumentOutput({ controls: outputs, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await outputs.saveCopy(until);
-    await outputs.unchanged();
-    const flow = await openArchivedFields({
-      desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
-    });
-    await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await flow.saveCopy(until);
-    await flow.unchanged();
-    const fork = await openArchivedFields({
-      desktop, root, openFile, name: 'push-fork', reopenCopy, copyName: 'Branches.stcw',
-    });
-    await verifyPushFork({ controls: fork, desktop, readTimeline, until, seek, timeline, at, isPaused });
-    if (!reopenCopy) await fork.saveCopy(until);
-    await fork.unchanged();
-    const delayed = await openArchivedFields({
-      desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
-    });
-    await verifyPushClock({ controls: delayed, desktop, readTimeline, until, seek, timeline, at, isPaused, recordedVideo });
-    if (!reopenCopy) await delayed.saveCopy(until);
-    await delayed.unchanged();
+    if (suites.writers) {
+      const events = await openArchivedFields({
+        desktop, root, openFile, name: 'push-timing', reopenCopy, copyName: 'Timed events.stcw',
+      });
+      await verifyPossession({ controls: events, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await events.saveCopy(until);
+      await events.unchanged();
+      const writers = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-state', reopenCopy, copyName: 'State chain.stcw',
+      });
+      await verifyWriterState({ controls: writers, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await writers.saveCopy(until);
+      await writers.unchanged();
+      const guarded = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-exit', reopenCopy, copyName: 'Entry guards.stcw',
+      });
+      await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await guarded.saveCopy(until);
+      await guarded.unchanged();
+      const choice = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-branches', reopenCopy, copyName: 'Choices.stcw',
+      });
+      await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await choice.saveCopy(until);
+      await choice.unchanged();
+      const periods = await openArchivedFields({
+        desktop, root, openFile, name: 'period-labels', reopenCopy, copyName: 'Periods.stcw',
+      });
+      await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await periods.saveCopy(until);
+      await periods.unchanged();
+      const zones = await openArchivedFields({
+        desktop, root, openFile, name:'zone-labels', reopenCopy, copyName:'Zones.stcw',
+      });
+      await verifyZoneLabels({controls:zones, desktop, readTimeline, until, seek, at});
+      if (!reopenCopy) await zones.saveCopy(until);
+      await zones.unchanged();
+    }
+    if (suites.settings) {
+      for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw'], ['flagged-title', 'Image names.stcw']]) {
+        const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
+        await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
+        if (!reopenCopy) await tinted.saveCopy(until);
+        await tinted.unchanged();
+      }
+      const manualLag = await openArchivedFields({
+        desktop, root, openFile, name: 'dormant-lag', reopenCopy, copyName: 'Manual controls.stcw',
+      });
+      await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await manualLag.saveCopy(until);
+      await manualLag.unchanged();
+      const inherited = await openArchivedFields({
+        desktop, root, openFile, name: 'window-lead', reopenCopy, copyName: 'Window lead controls.stcw',
+      });
+      await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await inherited.saveCopy(until);
+      await inherited.unchanged();
+      for (const join of [true, false]) {
+        const controls = await openArchivedFields({
+          desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
+          reopenCopy: !join && reopenCopy, copyName: 'Separate intervals.stcw',
+        });
+        await verifyWindowSettings({ controls, desktop, readTimeline, until, seek, at }, join);
+        if (!join && !reopenCopy) await controls.saveCopy(until);
+        await controls.unchanged();
+      }
+      const guardedCodes = await openArchivedFields({
+        desktop,
+        root,
+        openFile,
+        name: 'button-guards',
+        reopenCopy,
+        copyName: 'Guards.stcw',
+      });
+      await verifyButtonGuards({
+        controls: guardedCodes,
+        desktop,
+        readTimeline,
+        until,
+        seek,
+        at,
+      });
+      if (!reopenCopy) await guardedCodes.saveCopy(until);
+      await guardedCodes.unchanged();
+      if (recordedVideo) for (const fromCopy of [false, true]) {
+        const outputs = await openArchivedFields({
+          desktop, root, openFile, name: 'movie-observations', reopenCopy: fromCopy, copyName: 'Movie observations copy.stcw',
+        });
+        const before = (await readTimeline()).instances;
+        const matches = before.filter(item => item.actionName === 'Guard Passage' &&
+          item.labels?.some(label => label.name === 'Outside'));
+        assert.ok(matches.length);
+        const page = outputs.page;
+        const region = name => page.getByRole('region', { name, exact: true });
+        await page.getByRole('button', { name: 'Report', exact: true }).click();
+        const choices = region('Review choices');
+        await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
+        await expect(choices).toContainText('純正ボタンの操作は無効');
+        await expect(region('Review both')).toContainText('行「Guard Passage」 · 0件');
+        await expect(region('No match')).toHaveCount(0);
+        await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
+          matches.length, [matches[0].startTime, matches[0].endTime]);
+        assert.deepEqual((await readTimeline()).instances, before);
+        if (!fromCopy) await outputs.saveCopy(until);
+        await outputs.unchanged();
+        console.log('PASS read-only movie results, real scene playback and no authored actions', fromCopy ? 'copy' : 'archive');
+      }
+      const boundary = await openArchivedFields({
+        desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
+      });
+      await verifyHandoff({ controls: boundary, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await boundary.saveCopy(until);
+      await boundary.unchanged();
+    }
+    if (suites.references) {
+      const writer = await openArchivedFields({
+        desktop, root, openFile, name: 'Play', reopenCopy, copyName: 'Play copy.stcw',
+      });
+      await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,seek,at,isPaused},openArchivedFields);
+      if (!reopenCopy) await writer.saveCopy(until);
+      await writer.unchanged();
+      await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, seek, at, reopenCopy });
+      const outputs = await openArchivedFields({
+        desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
+      });
+      await verifyDocumentOutput({ controls: outputs, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await outputs.saveCopy(until);
+      await outputs.unchanged();
+      const flow = await openArchivedFields({
+        desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
+      });
+      await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await flow.saveCopy(until);
+      await flow.unchanged();
+      const fork = await openArchivedFields({
+        desktop, root, openFile, name: 'push-fork', reopenCopy, copyName: 'Branches.stcw',
+      });
+      await verifyPushFork({ controls: fork, desktop, readTimeline, until, seek, timeline, at, isPaused });
+      if (!reopenCopy) await fork.saveCopy(until);
+      await fork.unchanged();
+      const delayed = await openArchivedFields({
+        desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
+      });
+      await verifyPushClock({ controls: delayed, desktop, readTimeline, until, seek, timeline, at, isPaused, recordedVideo });
+      if (!reopenCopy) await delayed.saveCopy(until);
+      await delayed.unchanged();
+    }
   }
   let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,
