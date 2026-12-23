@@ -307,7 +307,12 @@ export function readButtonEffects(
         s,
       );
     if (name) {
-      const target = stable(index.id.get(name[1] ?? name[2]));
+      const id = name[1] ?? name[2];
+      if (paintOnly) {
+        const result = textFor?.('button-name', id, 1);
+        if (result?.ok) return result.value;
+      }
+      const target = stable(index.id.get(id));
       if (target?.decorative) readsArtwork = true;
       const value = target?.presentationTitle ?? target?.name;
       return value && valid(value) ? value : undefined;
@@ -529,18 +534,20 @@ export function readButtonEffects(
       writes[action.key] = action.value;
     else Object.assign(result, { [action.key]: action.value });
   }
-  const coloredOutput = self.paintOnly &&
-    targets.size === 2 && targets.has('output') && targets.has('outputColor');
+  // A display-only receiver may show a value with independent foreground
+  // and background. Never salvage the SHOW from a command with side effects.
+  const displayOutput = self.paintOnly && targets.has('output') &&
+    [...targets].every(key => key === 'output' || key === 'outputColor' || key === 'color');
   if (
-    (paintOnly && !coloredOutput) ||
-    (coloredOutput && result.output === undefined) ||
+    (paintOnly && !displayOutput) ||
+    (displayOutput && result.output === undefined) ||
     empty.size ||
     used.size !== vars.size ||
     (hidden && !self.decorative) ||
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!coloredOutput && !readIdentifier &&
+    (!displayOutput && !readIdentifier &&
       !pairedOutput &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&

@@ -173,3 +173,35 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 **検証の範囲**　自作の writer-branches.synthetic.b64 を Linux Electron で開き、再生位置10秒・収録時計でのキー操作、再起動後16秒のクリックで出力が青→赤→青に変わること、各6区間・ラベル・抑制・原本不変を確認。収録 ID・時刻・ラベルを再起動後に照合。同名参照の停止・復帰は CodingPanelRuntime.test.tsx、抽出は instanceCount.test.ts と instanceCounts.test.ts。実機入力や純正実物の結果は未確認。既設依存環境のロックは候補と異なるため正式判定には含めない。
 
 **並列時の未解決事象**　前回の非シーク待ちでは通知時に readyState 2、バッファ先行6904ms、供給先行6373ms、直前のシーク終了から11896ms。フレーム間隔345ms、通知処理まで8ms、168ms後に playing。通知時に空ではなかったが、発生瞬間の音声・映像キューと実行待ちは記録されていない。今回の単独の拡張 Capture では待ちなし。編集試験はビルド・型検査と並行して2920msで完了し、CPU制限が掛かった周期は28/116。全体回帰は2ワーカーで実アプリと分離して合格。前回の3系統同時実行と負荷が異なり、両事象とも原因確定・解消には数えない。次の再現時は同時ジョブ、CPU制限、フレーム提示、音声キューを同一時刻で比較する。待ち0件と5秒の制約は変更していない。
+
+### D の21命令を通す操作と判定根拠
+
+D は下表の限定操作を指す。各行の最初の列は Hudl ヘルプ、中央の列はリポジトリで作った入力と期待結果。例の固有名や数値は試験用に変更している。公式例を組み合わせたときの評価順や画面の完全一致は保証しない。実行の成否は候補 SHA と同じ検査ログで判定する。
+
+| 命令・原典の節 | 入力 → 期待する観測結果 | 合成アーカイブからの検査 |
+|---|---|---|
+| [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) 例1 | ID readout → 保存名ではなく East attack play | document-output の summary、記録中 |
+| [@BUTTON_ID](https://support.hudl.com/s/article/button-id?topic=Glossary) Format | caption → East attack。引用 ID はこの試験の記法 | 同上、前項と連結 |
+| [CODE](https://support.hudl.com/s/article/code-sportscode?topic=Glossary) 例1 | 名前 TOTAL の出力 → East attack play | 同上、token と手動・自動ラベル |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) 例2・ID参照 | side → East。コピーで West に改名 → West | 同上、改名と並び替えは buttonText.test.ts |
+| [CODE ID](https://support.hudl.com/s/article/code-id-sportscode) 名前による逆引き | TOTAL → channel。ID を消した場合は付与不可 | 同上、group と停止時表示。欠落は単体 |
+| [$THIS_BUTTON](https://support.hudl.com/s/article/code-report-events) 自己の名前 | Identity → Identity、Mark → Mark | document-output の token と writer-exit の値 |
+| [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) 例1 | 表示名 Identity の ID は token。内部 ref を使わない | 同上、IDと出力を連結 |
+| [IF](https://support.hudl.com/s/article/if-sportscode) 真偽分岐 | Track 開始・終了で表示を切替、未選択側の参照切れでも無効化 | document-output、負例は単体 |
+| [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) 例1・積集合 | 同じ場面に2組のラベルがそろう行だけ1件 | zone-labels の Report。状態の積は writer-branches で別検査 |
+| [OR](https://support.hudl.com/s/article/or-sportscode?topic=Glossary) 例1・和集合 | どちらかのラベルを含む場面。両方あっても1場面 | Play、instanceCount.test.ts。状態の和は writer-branches |
+| [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) tracking_id | Mark にグループなしの Mark / mark を1回 | writer-exit、区間の全ラベルを比較 |
+| [ADD LABEL_IN_GROUP](https://support.hudl.com/s/article/add-label-group-sportscode) 例1 | Mark に Phase と East attack play を組で保存 | document-output。全記録コードへの一斉付与は未照合 |
+| [group:label](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) 例 | Side と Inside を組で照合。行条件と2組目の指定で Inbound 1件 | zone-labels。出現数と場面数は別 |
+| [RENAME](https://support.hudl.com/s/article/rename-sportscode) 例1 | 表示値と保存値を East attack play check に更新 | document-output の receiver |
+| [RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) 例1 | 前項のグループのみ channel に更新 | 同上、Track の保存値 |
+| [EXIT](https://support.hudl.com/s/article/exit-sportscode) 条件成立時の中断 | 3回の起動で2回は後続の付与だけ抑止、区間を削除しない | writer-exit。数値比較の例を状態条件に置換 |
+| [BUTTON COLOR](https://support.hudl.com/s/article/button-color-sportscode) 例1 | RGB百分率 100,0,0 → 赤い背景。Track 停止時は青 | document-output の summary、CSS 実値 |
+| [PUSH BUTTON DOWN WITH DELAY](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode) 遅延開始 | 1秒指定と0.25秒の Lead → 起点から0.75秒後の開始、次段は2秒後 | push-clock、永続化した区間 |
+| [PUSH BUTTON UP WITH DELAY](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode) 例2 | Signal 開始から3秒後に Timed interval 終了 | 同上。逆再生時の取消は製品側の検査 |
+| [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) 例1 | 重なったラベルを前面に移して対象を選択 | Play、e2e-linked-labels.mjs |
+| [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) 例1 | 同じ面を背面へ移し、反対側の選択と記録結果を確認 | 同上。複数の同時移動順は含めない |
+
+実アプリは scripts/e2e-live-capture.mjs の --native-recording-fields --state-text --capture-clock を使用。document-output.synthetic.b64 は生成スクリプトで作った文書で、表示専用の種別は架空。原本を直接開き、キーとクリックで記録、編集から別名保存し、再起動時に設定・原本バイト・区間を照合する。保存後のタイトル編集と参照切れは別の単体試験。表示専用の読み取り結果を他の命令や記録の入力に使わない。
+
+この試験に純正生成ファイル、本人の文書、物理入力、純正アプリでの比較は含まれない。B6、C5 の残条件と前回の非シーク待ちの判定は維持する。

@@ -325,7 +325,7 @@ export const resolveCodeWindowNames = (
   // have been sealed. Their results cannot feed any other program.
   for (const button of buttons) {
     if (!button.scriptSource || (!button.decorative && !button.paintOnly && statuses.get(button.id)?.status !== 'blocked')) continue;
-    const effects = readButtonEffects(button, index, textFor(button), (ref, by) => {
+    const effects = readButtonEffects(button, index, textFor(button, true), (ref, by) => {
       const verified = states.get(ref);
       return verified?.recording ?? (by === 'id' ? verified?.idRecording : undefined);
     }, context?.source ? undefined : liveOutput);

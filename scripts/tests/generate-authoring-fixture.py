@@ -1160,6 +1160,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("side", "East", "i", 34, None),
                 ("base", "Track", "u", 32, None),
                 ("loop", "Blocked", "q", 12, 'RENAME CODE "Blocked"'),
+                ("summary", "Info", "a", 0,
+                 '$from=BUTTON NAME "side" + "/" + CODE ID "TOTAL"\n'
+                 '$to=BUTTON "readout" + "/" + @"caption"\n'
+                 'IF (BUTTON #"base" STATE=1, SHOW $to, SHOW $from)\n'
+                 'IF (BUTTON #"base" STATE=1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))'),
+                ("token", "Identity", "b", 11, 'SHOW $THIS_BUTTON + "/" + $BUTTON_ID + "/" + CODE "TOTAL"'),
             )
             groups = {0: "Review", 2: "Meter", 3: "Other", 4: "Visible", 5: "Side", 7: "Hold"}
             leads = {}
@@ -1224,6 +1230,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "document-output" and identifier in ("summary", "token"):
+                item.pop("m_hotkey")
+                item["m_codeButtonType"] = 998
             if identifier == "lamp" and conditional:
                 item.pop("m_hotkey")
                 item["m_codeButtonType"] = 999
