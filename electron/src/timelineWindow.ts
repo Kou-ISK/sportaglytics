@@ -1,4 +1,7 @@
-import { getSessionCodingPanelWindow } from './codingPanelWindow';
+import {
+  getSessionCodingPanelWindow,
+  getReportSender,
+} from './codingPanelWindow';
 import {
   getDocumentWindowPackageName,
   presentDocumentWindow,
@@ -37,7 +40,8 @@ interface TimelineSessionState {
     documentId: string;
     draft: NonNullable<TimelineWindowSyncPayload['findDraft']>;
   };
-  reportSubscriber?: number;
+  reportSubscribers: Map<number, BrowserWindow>;
+  reportCleanup: Map<number, () => void>;
   lastBounds: Electron.Rectangle | null;
   clipExportReady: boolean;
   clipExportPending: boolean;
@@ -78,6 +82,8 @@ const getState = (session: PackageSession): TimelineSessionState => {
     clipExportReady: false,
     clipExportPending: false,
     syncAdmission: createTimelineSyncAdmission(),
+    reportSubscribers: new Map(),
+    reportCleanup: new Map(),
   };
   states.set(session.id, next);
   session.mainWindow.once('closed', () => {
@@ -351,8 +357,13 @@ export const registerTimelineWindowHandlers = (
       }
       const state = getState(session);
       if (payload.reportOnly) {
-        const report = getSessionCodingPanelWindow(session);
-        if (state.syncAdmission.owns(payload.documentId) && report && state.reportSubscriber === report.id && !report.isDestroyed())
+        const report =
+          payload.reportView && state.reportSubscribers.get(payload.reportView);
+        if (
+          state.syncAdmission.owns(payload.documentId) &&
+          report &&
+          !report.isDestroyed()
+        )
           report.webContents.send(TIMELINE_WINDOW_CHANNELS.sync, payload);
         return;
       }
@@ -399,18 +410,59 @@ export const registerTimelineWindowHandlers = (
     const session = getSenderSession(event.sender);
     if (!session || !isTimelineWindowCommand(command)) return;
     const state = getState(session);
-    const codeWindow = getSessionCodingPanelWindow(session);
-    if (isEventFromWindow(event, codeWindow) && codeWindow) {
+    if (
+      command.type === 'report-subscribe' ||
+      command.type === 'report-evidence' ||
+      command.type === 'report-switch-source'
+    ) {
+      const sender = getReportSender(session, event);
+      if (!sender || session.mainWindow.isDestroyed()) return;
+      // The main process supplies the identity. Never trust a view number
+      // or an initial recording destination supplied by a floating renderer.
+      const { window, target } = sender;
+      const reportView = window.id;
+      const send = (input: TimelineWindowCommand) => {
+        if (!session.mainWindow.isDestroyed())
+          session.mainWindow.webContents.send(
+            TIMELINE_WINDOW_CHANNELS.command,
+            input,
+          );
+      };
       if (command.type === 'report-subscribe') {
-        state.reportSubscriber = command.active ? codeWindow.id : undefined;
-        if (!session.mainWindow.isDestroyed()) session.mainWindow.webContents.send(TIMELINE_WINDOW_CHANNELS.command, command);
-        return;
+        if (command.active) {
+          if (!state.reportSubscribers.has(reportView)) {
+            state.reportSubscribers.set(reportView, window);
+            const closed = () => {
+              state.reportCleanup.delete(reportView);
+              if (state.reportSubscribers.delete(reportView))
+                send({ type: 'report-subscribe', active: false, reportView });
+            };
+            window.once('closed', closed);
+            state.reportCleanup.set(reportView, () =>
+              window.removeListener('closed', closed),
+            );
+          }
+        } else {
+          state.reportSubscribers.delete(reportView);
+          state.reportCleanup.get(reportView)?.();
+          state.reportCleanup.delete(reportView);
+        }
+        send({
+          type: 'report-subscribe',
+          active: command.active,
+          reportView,
+          target,
+        });
+      } else if (
+        state.reportSubscribers.get(reportView) === window &&
+        command.documentId &&
+        state.syncAdmission.owns(command.documentId)
+      ) {
+        send({ ...command, reportView });
       }
-      if (state.reportSubscriber !== codeWindow.id ||
-          !(command.type === 'report-evidence' || command.type === 'report-switch-source') ||
-          !command.documentId || !state.syncAdmission.owns(command.documentId)) return;
-    } else if (command.type === 'report-subscribe' || command.type === 'report-evidence' || command.type === 'report-switch-source') return;
-    else if (isEventFromWindow(event, state.findWindow)) {
+      return;
+    }
+    if (isEventFromWindow(event, state.findWindow)) {
       if (
         command.type !== 'request-sync' &&
         !(

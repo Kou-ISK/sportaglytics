@@ -216,3 +216,22 @@ it('restricts the tally output to a literal RGB color',()=>{
     expect(isCodingPanelWindowSyncPayload({...syncPayload,instanceCounts:[{buttonId:'button-1',count:2,outputColor}]})).toBe(outputColor===undefined||outputColor==='#00ff00');
   }
 });
+
+it('accepts one exact period count per button and rejects ambiguous reads', () => {
+  const row = {buttonId:'btn', count:1, later:false};
+  const valid = (...periodLabels: unknown[]) => isCodingPanelWindowSyncPayload({...syncPayload, periodLabels});
+  expect(valid(row)).toBe(true);
+  const counts = {buttonId:'z',count:0,phaseCounts:[2,3]};
+  expect(valid(row,counts)).toBe(true);
+  expect(valid({...counts,later:false})).toBe(false);
+  for (const phaseCounts of [[1],[-1,2],[1.5,0],[1,0,2],['1',2]])
+    expect(valid({...counts,phaseCounts})).toBe(false);
+  expect(valid(row, row)).toBe(false);
+  for (const count of [-1, 1.5, NaN, '2']) expect(valid({...row, count})).toBe(false);
+  expect(valid({...row, later:1})).toBe(false);
+  const click = {type:'custom-button-click', buttonId:'btn'};
+  expect(isCodingPanelWindowCommand({...click, periodTitle:'Round 1'})).toBe(true);
+  expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase'})).toBe(false);
+  expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase',periodTitle:'Area'})).toBe(true);
+  expect(isCodingPanelWindowCommand({...click, periodTitle:17})).toBe(false);
+});

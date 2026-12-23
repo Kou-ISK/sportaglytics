@@ -111,7 +111,7 @@ export function ActiveCodeActions({ payload, surface }: Props): ReactElement | n
   return (
     <Stack direction="row" sx={{ flexShrink: 0 }}>
       <Button size="small" aria-label="記録中のコードをすべて確定"
-        title="記録中のコードをすべてタイムラインに追加します"
+        title="全終了の対象外のコードを除き、記録をタイムラインに追加します"
         onClick={() => finish('close')}>
         全確定{tab && ' (Tab)'}
       </Button>

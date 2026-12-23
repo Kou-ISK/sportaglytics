@@ -1,4 +1,7 @@
-import { createWriterPair, type WriterPair } from './hooks/useWriterReferences';
+import {
+  createWriterGroup,
+  type WriterGroup,
+} from './hooks/useWriterReferences';
 import {
   useState,
   forwardRef,
@@ -14,14 +17,14 @@ import { useEnhancedCodePanelController } from './hooks/useEnhancedCodePanelCont
 import type { WriterSession, WriterPort } from './hooks/useAdditionalWriter';
 
 interface ExtraProps {
-  pair: WriterPair;
+  registry: WriterGroup;
   owner: EnhancedCodePanelProps;
   session: WriterSession;
-  onRecording: (pending: boolean) => void;
+  onRecording: (token: string, pending: boolean) => void;
 }
 
-const SecondWriter = forwardRef<WriterPort, ExtraProps>(
-  ({ owner, session, onRecording, pair }, ref) => {
+const ExtraWriter = forwardRef<WriterPort, ExtraProps>(
+  ({ owner, session, onRecording, registry }, ref) => {
     const destination = session.target
       ? owner.recordingTargets?.bind(session.target)
       : undefined;
@@ -32,9 +35,12 @@ const SecondWriter = forwardRef<WriterPort, ExtraProps>(
         // foreground document, even for a timer finishing during a switch.
         ...(session.target
           ? {
+              timelineRows: destination?.timelineRows,
               timeline: destination?.timeline,
               addTimelineData:
                 destination?.addTimelineData ?? (() => undefined),
+              populateCodeRows: destination?.populateCodeRows,
+              bindRecordingNote: destination?.bindRecordingNote,
               onApplyLabels: destination?.onApplyLabels,
               documentEditable:
                 !!destination && owner.documentEditable !== false,
@@ -45,54 +51,64 @@ const SecondWriter = forwardRef<WriterPort, ExtraProps>(
         onRecordingLayoutChange: undefined,
         labelNavigation: undefined,
         onLabelStep: undefined,
-        selectedIds: [],
-        selectedTimelineLabels: [],
+        selectedIds: undefined,
+        selectedTimelineLabels: undefined,
       },
       session,
-      pair,
+      registry,
     );
     useImperativeHandle(ref, () => ({ receive, recording }), [
       receive,
       recording,
     ]);
     useLayoutEffect(
-      () => onRecording(viewProps.isRecording),
-      [onRecording, viewProps.isRecording],
+      () => onRecording(session.token, viewProps.isRecording),
+      [onRecording, session.token, viewProps.isRecording],
     );
     return null;
   },
 );
-SecondWriter.displayName = 'SecondWriter';
+ExtraWriter.displayName = 'ExtraWriter';
 
 export const CodingPanelRuntime = forwardRef<
   EnhancedCodePanelHandle,
   EnhancedCodePanelProps
 >((props, ref) => {
-  const [pair] = useState(createWriterPair);
+  const [registry] = useState(createWriterGroup);
   const { triggerAction, recording, additional } =
-    useEnhancedCodePanelController(props, undefined, pair);
+    useEnhancedCodePanelController(props, undefined, registry);
 
   useImperativeHandle(
     ref,
     () => ({
       triggerAction,
+      get hasUnsavedWriters() {
+        return additional.sessions.some((session) => session.binding.dirty);
+      },
       get isRecording() {
-        return recording() || Boolean(additional.port.current?.recording());
+        return (
+          recording() ||
+          additional.sessions.some((s) => s.port.current?.recording())
+        );
       },
     }),
-    [triggerAction, recording, additional.port],
+    [triggerAction, recording, additional.sessions],
   );
 
-  return additional.session ? (
-    <SecondWriter
-      key={additional.session.token}
-      ref={additional.port}
-      pair={pair}
-      owner={props}
-      session={additional.session}
-      onRecording={additional.setPending}
-    />
-  ) : null;
+  return (
+    <>
+      {additional.sessions.map((session) => (
+        <ExtraWriter
+          key={session.token}
+          ref={session.port}
+          registry={registry}
+          owner={props}
+          session={session}
+          onRecording={additional.setPending}
+        />
+      ))}
+    </>
+  );
 });
 
 CodingPanelRuntime.displayName = 'CodingPanelRuntime';

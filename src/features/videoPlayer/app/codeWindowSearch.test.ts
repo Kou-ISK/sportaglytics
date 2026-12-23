@@ -201,3 +201,111 @@ it('also checks alias expansion after evaluating another local button', () => {
     error: expect.stringContaining('チーム名'),
   });
 });
+
+it('renames an archived ID and its text consumers together, then changes only authored literals', () => {
+  const layout = open();
+  const original = structuredClone(layout);
+  const idPlan = replaceButtons(layout, 'identifier', 'visit', 'play');
+  if (!idPlan.ok) throw Error(idPlan.error);
+  expect(idPlan.changes).toHaveLength(2);
+  expect(
+    idPlan.next.buttons.find((b) => b.scriptIdentifier === 'sideText')
+      ?.scriptSource,
+  ).toBe('$side = #"playor"\nSHOW $side');
+  expect(
+    idPlan.next.buttons.find((b) => b.name === 'Away input')?.scriptIdentifier,
+  ).toBe('playor');
+  const plan = replaceButtons(idPlan.next, 'script', 'Lineout', 'Restart');
+  if (!plan.ok) throw Error(plan.error);
+  expect(plan.recordings.map((r) => r.after)).toContain(
+    'コード「Away input Restart」',
+  );
+  const saved = JSON.parse(
+    JSON.stringify(createCodeWindowFilePayload(plan.next)),
+  );
+  if (!isCodeWindowFilePayload(saved)) throw Error('invalid STCW');
+  const projected = resolveRecordingLayout(saved.layout);
+  const target = projected.layout?.buttons.find(
+    (b) => b.name === 'Away input Restart',
+  );
+  expect(target?.type).toBe('action');
+  expect(target?.nativeOrigin?.shortcut?.keys).toBe('c');
+  expect(saved.layout.buttons.map((b) => [b.id, b.nativeOrigin])).toEqual(
+    original.buttons.map((b) => [b.id, b.nativeOrigin]),
+  );
+  expect(saved.layout.nativeDraft).toEqual(original.nativeDraft);
+  expect(layout).toEqual(original);
+});
+
+it('fails a batch before partial edits, rebinding or changing the role of an input', () => {
+  const layout = open();
+  const original = structuredClone(layout);
+  for (const [from, to] of [
+    ['visitor', 'sideText'],
+    ['anchor', 'newId'],
+    ['event1', 'other'],
+    ['visitor', ''],
+    ['visitor', 'a b'],
+  ]) {
+    expect(replaceButtons(layout, 'identifier', from, to).ok).toBe(false);
+  }
+  for (const [from, to] of [
+    ['RENAME', 'SHOW'],
+    ['sideText', 'groupText'],
+    ['Lineout', 'A" + #"phase'],
+    ['Lineout', '\nSHOW $s'],
+    ['Lineout', '${team}'],
+    ['Lineout', 'z'.repeat(4097)],
+  ]) {
+    expect(replaceButtons(layout, 'script', from, to).ok).toBe(false);
+  }
+  expect(layout).toEqual(original);
+  const fixed = layout.buttons.find((b) => b.name === 'Drill')!;
+  fixed.scriptSource = 'SHOW #"future"';
+  expect(replaceButtons(layout, 'identifier', 'visitor', 'future').ok).toBe(
+    false,
+  );
+  fixed.scriptSource = 'UNKNOWN "Lineout"';
+  expect(replaceButtons(layout, 'script', 'Lineout', 'Set').ok).toBe(false);
+  const target = layout.buttons.find((b) => b.name === 'Away lineout')!;
+  expect(replaceButtons(layout, 'script', 'Lineout', 'Set', target.id).ok).toBe(
+    true,
+  );
+  fixed.scriptSource = 'SHOW #"visitor" IN WINDOW "Peer"';
+  expect(replaceButtons(layout, 'identifier', 'visitor', 'other').ok).toBe(
+    false,
+  );
+  delete fixed.scriptSource;
+  fixed.scriptIdentifier = 'visitor';
+  expect(
+    replaceButtons(layout, 'identifier', 'visitor', 'other', fixed.id).ok,
+  ).toBe(false);
+});
+
+it('finds local relationships from both ends without interpreting a legacy type or guessing duplicate IDs', () => {
+  const layout = open();
+  const [base] = layout.buttons;
+  const [first, second] = ['a', 'b'].map((id) => ({
+    ...base,
+    id,
+    name: id,
+    type: 'action' as const,
+    nativeOrigin: undefined,
+  }));
+  layout.buttons.push(first, second);
+  layout.buttonLinks = [
+    { id: 'line', type: 'activate', fromButtonId: 'a', toButtonId: 'b' },
+  ];
+  const found = searchButtons(
+    indexCodeWindow(layout),
+    'link',
+    '旧設定 activate',
+  );
+  expect(found.map((r) => r.relations[0].target)).toEqual([second, first]);
+  expect(searchButtons(found, 'link', '起動')).toHaveLength(0);
+  layout.buttons.push({ ...second });
+  const [source] = indexCodeWindow(layout).filter(
+    (row) => row.button === first,
+  );
+  expect(source.relations[0].target).toBeUndefined();
+});

@@ -115,7 +115,8 @@ export function ReportEvidence({
   const send = (action: 'play' | 'playlist') =>
     sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
-  const row =
+  const row = result.rowPosition
+    ? `行番号 ${result.rowPosition.comparison} ${result.rowPosition.position}` :
     result.row === undefined
       ? 'すべての行'
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
@@ -138,6 +139,11 @@ export function ReportEvidence({
           )}
         </>
       )}
+      {tally?.kind === 'intersection' && (
+        <Typography>
+          同じ場面に{tally.pairs.map(p => '「' + p.group + ' / ' + p.name + '」').join(' かつ ')}
+        </Typography>
+      )}
       {tally?.kind === 'pair' && (
         <Typography>
           グループ「{tally.group}」内の
@@ -153,7 +159,13 @@ export function ReportEvidence({
       <Typography>
         {row} · {result.count}件
       </Typography>
-      {result.reportOnly && (
+      {result.authoredMovie && (
+        <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
+      )}
+      {result.authoredEvent && (
+        <Typography variant="caption">表示専用の集計 · 対象場面はここから再生できます</Typography>
+      )}
+      {result.reportOnly && !result.authoredMovie && !result.authoredEvent && (
         <Typography variant="caption">
           Report 専用 · 純正ボタンの操作は無効
         </Typography>
@@ -162,7 +174,7 @@ export function ReportEvidence({
         <Typography variant="body2">
           ラベル「{labels.left}」{labels.operator === 'not' && ' なし'}
           {labels.operator === 'and not' &&
-            ' から除外 「' + labels.right + '」'}
+            ' から除外 「' + [labels.right, ...(labels.more ?? [])].join('」「') + '」'}
           {(labels.operator === 'and' || labels.operator === 'or') &&
             [labels.right, ...(labels.more ?? [])]
               .map(
@@ -210,7 +222,7 @@ export function ReportEvidence({
   );
 }
 
-function sendEvidence(
+export function sendEvidence(
   source: TimelineWindowSyncPayload,
   count: number,
   scenes: TimelineWindowSyncPayload['timeline'],

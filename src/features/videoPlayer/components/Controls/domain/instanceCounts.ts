@@ -4,13 +4,26 @@ import type { TeamContext } from '../../../../../utils/teamPlaceholder';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type {
   GroupCondition,
+  InstanceCount,
   LabelCondition,
   TimeCondition,
 } from '../../../../../shared/codeWindowScript/instanceCount';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
 import { runtimeButtonName } from './runtimeButtonName';
 
+export type RowList = readonly { name: string }[];
+export function rowPositions(rows?: RowList) {
+  if (!rows?.length) return;
+  const order = new Map<string, number>();
+  for (const { name } of rows) {
+    if (!name.trim() || order.has(name)) return;
+    order.set(name, order.size + 1);
+  }
+  return order;
+}
 type Filter = {
+  rowPosition?: InstanceCount['rowPosition'];
+  rowOrder?: ReadonlyMap<string, number>;
   row?: string;
   exclude?: boolean;
   labels?: LabelCondition;
@@ -22,6 +35,8 @@ export type CountResult = Filter & {
   name: string;
   count: number;
   reportOnly?: boolean;
+  authoredMovie?: boolean;
+  authoredEvent?: boolean;
   tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
@@ -53,6 +68,33 @@ function timeMatches(
 /** Both the count and explicit Report actions use this exact predicate.
  * Each scene is one result even if several of its labels match. */
 export function matchesCount(scene: Scene, filter: Filter): boolean {
+  if (filter.rowPosition) {
+    const index = filter.rowOrder?.get(scene.actionName);
+    if (index === undefined) return false;
+    const { comparison, position } = filter.rowPosition;
+    switch (comparison) {
+      case '=':
+        if (index !== position) return false;
+        break;
+      case '!=':
+        if (index === position) return false;
+        break;
+      case '<':
+        if (index >= position) return false;
+        break;
+      case '<=':
+        if (index > position) return false;
+        break;
+      case '>':
+        if (index <= position) return false;
+        break;
+      case '>=':
+        if (index < position) return false;
+        break;
+      default:
+        return false;
+    }
+  }
   if (
     filter.row !== undefined &&
     (scene.actionName === filter.row) === Boolean(filter.exclude)
@@ -73,10 +115,16 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
   if (!condition.operator) return has(condition.left);
   if (condition.operator === 'not') return !has(condition.left);
   if (condition.operator === 'and not')
-    return has(condition.left) && !has(condition.right);
+    return has(condition.left) && !has(condition.right) && !condition.more?.some(has);
   if (condition.operator === 'or')
-    return has(condition.left) || has(condition.right) || !!condition.more?.some(has);
-  return has(condition.left) && has(condition.right) && (condition.more?.every(has) ?? true);
+    return (
+      has(condition.left) || has(condition.right) || !!condition.more?.some(has)
+    );
+  return (
+    has(condition.left) &&
+    has(condition.right) &&
+    (condition.more?.every(has) ?? true)
+  );
 }
 
 /** Retain the fast path for unfiltered counts. Index rows lazily for
@@ -85,8 +133,10 @@ export function collectInstanceCounts(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly Scene[],
   context: TeamContext,
-  includeReport = false,
+  includeReport: boolean | 'canvas' = false,
+  timelineRows?: RowList,
 ): CountResult[] {
+  const rowOrder = rowPositions(timelineRows);
   const results: CountResult[] = [];
   const cache = new Map<string, number>();
   const labelTotals = new Map<
@@ -96,15 +146,18 @@ export function collectInstanceCounts(
   let rows: Map<string, Scene[]> | undefined;
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
-    const selection = includeReport
-      ? scripted.reportOnly?.get(button.id)
-      : undefined;
+    const movie = button.type === 'movie' && !button.nativeOrigin;
+    const event = button.type === 'inactive' && !button.nativeOrigin;
+    const selection =
+      includeReport === true || (includeReport === 'canvas' && (movie || event))
+        ? scripted.reportOnly?.get(button.id)
+        : undefined;
     const query =
       selection ??
       (status?.status === 'resolved' && !scripted.unavailable.has(button.id)
         ? status.effects.instanceCount
         : undefined);
-    if (!query) continue;
+    if (!query || (query.rowPosition && !rowOrder)) continue;
     const name = runtimeButtonName(button, context);
     const row =
       query.kind === 'self'
@@ -114,6 +167,7 @@ export function collectInstanceCounts(
           : undefined;
     const exclude = query.kind === 'row' && query.exclude;
     const filter = {
+      ...(query.rowPosition && { rowPosition: query.rowPosition, rowOrder }),
       row,
       exclude,
       labels: query.labels,
@@ -137,6 +191,7 @@ export function collectInstanceCounts(
       const cached = cache.get(key);
       if (cached !== undefined) return cached;
       const total =
+        !criteria.rowPosition &&
         !criteria.labels &&
         !criteria.times &&
         !criteria.group &&
@@ -179,6 +234,8 @@ export function collectInstanceCounts(
             stats.count > comparison.count ? rule.above : rule.otherwise,
         }),
       reportOnly: !!selection,
+      ...(selection && movie && { authoredMovie: true }),
+      ...(selection && event && { authoredEvent: true }),
     });
   }
   return results;
@@ -190,7 +247,15 @@ export function liveButtonCounts(
   results: readonly CountResult[],
 ): ButtonCount[] {
   return results.flatMap(
-    ({ buttonId, count, occurrences, labelRateBase, outputColor, issue, reportOnly }) =>
+    ({
+      buttonId,
+      count,
+      occurrences,
+      labelRateBase,
+      outputColor,
+      issue,
+      reportOnly,
+    }) =>
       issue || reportOnly
         ? []
         : [

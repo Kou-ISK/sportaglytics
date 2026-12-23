@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ChangeEvent, Dispatch, SetStateAction } from 'react';
 
 interface SelectionState {
@@ -74,9 +74,15 @@ export const useTimelineSelection = (
     },
     [setSelectedTimelineIdList],
   );
+  // A newly opened document can play for hours before its first selection.
+  // Keep its empty selection stable across clock ticks. Both Timeline and
+  // Code Window use identity to distinguish selections from transport updates.
+  const selectedTimelineIdList = useMemo(
+    () => selection.documentId === documentId ? selection.ids : [],
+    [documentId, selection],
+  );
   return {
-    selectedTimelineIdList:
-      selection.documentId === documentId ? selection.ids : [],
+    selectedTimelineIdList,
     selectionRequestId:
       selection.documentId === documentId ? selection.requestId : null,
     setSelectedTimelineIdList,

@@ -291,3 +291,12 @@ it.each(['RENAME', 'RENAME GROUP'])(
     });
   },
 );
+
+it('requires literal-script approval even for a passive image with a single coloured output', () => {
+  const script = 'SHOW "Tracking"\nOUTPUT COLOR (0,0,100)';
+  expect(read(script, art)).toBeUndefined();
+  expect(read(script, { ...art, paintOnly: true })).toEqual({
+    output: 'Tracking',
+    outputColor: 'rgb(0, 0, 255)',
+  });
+});

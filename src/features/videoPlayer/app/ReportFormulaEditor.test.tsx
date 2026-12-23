@@ -4,6 +4,13 @@ import { afterEach, it, expect, vi } from 'vitest';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { sendTimelineWindowCommand } from './gateways/timelineWindowGateway';
+import {
+  createCodeWindowFilePayload,
+  isCodeWindowFilePayload,
+} from '../components/Controls/gateways/codeWindowRuntimeFileGateway';
+import { normalizeCodingPanel } from '../../../types/settings/codingPanelNormalizers';
+import { ReportMetricCard } from './ReportMetricCard';
+import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { ReportFormulaEditor } from './ReportFormulaEditor';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 
@@ -174,5 +181,130 @@ it.each(['match', 'timeline', 'script', 'reference'] as const)(
     expect(screen.queryByText('場面を再生')).toBeNull();
     apply();
     expect(onApply).not.toHaveBeenCalled();
+  },
+);
+
+const chartText = [
+  '$first = INSTANCES WHERE ROW = #"row" AND START TIME >= 6',
+  '$second = INSTANCES WHERE ROW = "Old"',
+  'CHART(COUNT $first,"Later",COLOR(90,50,40),$first)',
+  'CHART(COUNT $second,"Other",COLOR(10,20,80),$second)',
+].join('\n');
+it('previews, changes only the saved view, and resets it when replacing a chart with a scalar', () => {
+  const existing = {
+    ...layout,
+    buttons: [
+      { ...layout.buttons[0], scriptSource: chartText },
+      layout.buttons[1],
+    ],
+  };
+  const onApply = vi.fn();
+  const { rerender } = render(
+    <ReportFormulaEditor
+      initial={{ ...initial, source: chartText }}
+      layout={existing}
+      source={source}
+      onApply={onApply}
+      onClose={vi.fn()}
+    />,
+  );
+  run();
+  apply();
+  expect(onApply).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('combobox', { name: 'グラフ形式' }), {
+    target: { value: 'pie' },
+  });
+  fireEvent.change(screen.getByRole('combobox', { name: '表示内容' }), {
+    target: { value: 'both' },
+  });
+  expect(screen.getAllByText('1件 · 50%')).toHaveLength(2);
+  expect(
+    screen.getByRole('img', { name: '円グラフ' }).querySelectorAll('path'),
+  ).toHaveLength(2);
+  apply();
+  const next = onApply.mock.calls[0][0] as CodeWindowLayout;
+  const view = { style: 'pie', labels: 'both' } as const;
+  expect(next.buttons[0]).toEqual({
+    ...existing.buttons[0],
+    reportChartView: view,
+  });
+  expect(existing.buttons[0]).not.toHaveProperty('reportChartView');
+  const payload = JSON.parse(JSON.stringify(createCodeWindowFilePayload(next)));
+  expect(isCodeWindowFilePayload(payload)).toBe(true);
+  const normalized = normalizeCodingPanel({
+    codeWindows: [next],
+  }).codeWindows?.find((w) => w.id === next.id);
+  expect(normalized?.buttons[0].reportChartView).toEqual(view);
+  payload.layout.buttons[0].reportChartView.style = 1;
+  expect(isCodeWindowFilePayload(payload)).toBe(false);
+  rerender(
+    <ReportFormulaEditor
+      key="again"
+      initial={{ ...initial, source: chartText, view }}
+      layout={next}
+      source={source}
+      onApply={onApply}
+      onClose={vi.fn()}
+    />,
+  );
+  fill(official);
+  run();
+  apply();
+  expect(onApply.mock.calls[1][0].buttons[0]).not.toHaveProperty(
+    'reportChartView',
+  );
+});
+it.each([
+  'bar',
+  'column',
+  'stackedBar',
+  'stackedColumn',
+  'pie',
+  'donut',
+] as const)(
+  'selects the same saved interval on %s and correctly updates zero or empty inputs',
+  (style) => {
+    const data = {
+      ...layout,
+      buttons: [
+        {
+          ...layout.buttons[0],
+          scriptSource: chartText,
+          reportChartView: { style, labels: 'share' as const },
+        },
+        layout.buttons[1],
+      ],
+    };
+    const model = resolveRecordingLayout(data);
+    const card = (timeline: typeof source.timeline) => {
+      const [result] = collectReportMetrics(model, timeline);
+      return (
+        <ReportMetricCard source={{ ...source, timeline }} result={result} />
+      );
+    };
+    const { rerender } = render(card(source.timeline));
+    fireEvent.click(screen.getByRole('button', { name: 'Later の場面を再生' }));
+    expect(sendTimelineWindowCommand).toHaveBeenCalledExactlyOnceWith({
+      type: 'report-evidence',
+      documentId: 'match',
+      source: 'First',
+      ids: ['2'],
+      action: 'play',
+    });
+    rerender(card(source.timeline.slice(0, 2)));
+    expect(screen.getByText('100%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Later の場面を再生' }));
+    expect(sendTimelineWindowCommand).toHaveBeenCalledTimes(1);
+    if (style !== 'bar') {
+      const shape = screen.getByRole('img').querySelector('path,rect')!;
+      expect(shape.getAttribute('d') ?? '').not.toContain('NaN');
+      fireEvent.click(shape);
+      expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ids: ['1'] }),
+      );
+    }
+    rerender(card([]));
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('合計0件のため割合なし')).toBeTruthy();
   },
 );

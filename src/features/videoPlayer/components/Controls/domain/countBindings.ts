@@ -1,3 +1,4 @@
+import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
 import { parseCountColor, type CountSources } from '../../../../../shared/codeWindowScript/countColor';
@@ -14,10 +15,11 @@ import {
   parseReportMetric,
   type ReportMetric,
 } from '../../../../../shared/codeWindowScript/reportMetric';
-import type { CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
+import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
   parseInstanceCount,
   parseReportSelection,
+  parseEventReport,
   type InstanceCount,
 } from '../../../../../shared/codeWindowScript/instanceCount';
 
@@ -98,6 +100,50 @@ export function bindCountNames(
   return layout.nativeDraft ? { row, label, aliasIds } : { row, label };
 }
 
+// BUTTON NAME is data. It may refer to a static title even if the archive
+// lacks evidence for the referenced button's input role. Keep this lookup
+// private to paired movie expressions, separate from recording and states.
+function movieTitles(
+  layout: CodeWindowLayout,
+  names: CountNames,
+  blocked: (button: CodeWindowButton) => boolean,
+  stored?: (button: CodeWindowButton) => unknown,
+) {
+  const titles = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const button of layout.buttons) {
+    const id = button.scriptIdentifier;
+    if (!id) continue;
+    if (seen.has(id)) {
+      titles.delete(id);
+      continue;
+    }
+    seen.add(id);
+    if (blocked(button) || !literalScript(button) || !button.name.trim() ||
+        button.name.length > 4096 || button.name.includes('$')) continue;
+    if (layout.nativeDraft) {
+      if (button.type !== 'native' || !isNativeButtonOrigin(button.nativeOrigin)) continue;
+      if (!stored?.(button) && names.row.get(id) !== button.name) continue;
+    } else if (button.nativeOrigin ||
+        (names.row.get(id) !== button.name &&
+          !(button.type === 'inactive' && !button.scriptSource?.trim()))) continue;
+    titles.set(id, button.name);
+  }
+  return titles;
+}
+
+// Display-only outputs must consume the entire program. In particular, a
+// ROW_NAME result is a string, not a playable set or a recording instruction.
+function readRowOutput(source:string, id:string, names:Map<string,number>) {
+  const line = source.trim();
+  const name = /^SHOW[ \t]+ROW_NAME[ \t]*\([ \t]*([1-9]\d*)[ \t]*\)$/i.exec(line);
+  if (name && Number.isSafeInteger(Number(name[1]))) names.set(id,Number(name[1]));
+  const count = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i.exec(line);
+  if (!count || line.length > 16384) return;
+  const query = parseCountSelection(count[1],undefined,undefined,true,true);
+  if (query?.rowPosition) return query;
+}
+
 /** Extract an explicitly paired selection from an isolated archived script.
  * This is Report data only. Even a matching script never grants a role. */
 export function reportSelections(
@@ -105,17 +151,38 @@ export function reportSelections(
   names: CountNames,
   blocked: (button: CodeWindowButton) => boolean,
   countColors?: CountSources,
+  stored?: (button: CodeWindowButton) => unknown,
 ): {
+  rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
+  const draft = layout.nativeDraft;
+  const movieNames = movieTitles(layout, names, blocked, stored);
+  const literalArchive = draft && isLiteralArchive(layout);
+  const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
+  const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, ReportSlice>();
   const metrics = new Map<string, ReportMetric>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
+    // An Inactive button can contribute a complete two-pair table cell
+    // without acquiring any input, recording, or cross-window authority.
+    if (button.type === 'inactive' && !origin && !button.hotkey &&
+        !button.copiedRecordingKey && !button.copiedShortcutEvent) {
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
+      if (events) results.set(button.id, events);
+      continue;
+    }
+    if (button.type === 'movie' && !origin) {
+      const selection = parseReportSelection(button.scriptSource, draft ? {row:new Map(),label:new Map()} : names)
+        ?? parseMovieOutput(button.scriptSource, draft ? new Map() : movieNames);
+      if (selection) results.set(button.id, selection);
+      continue;
+    }
     const local = button.type === 'action' && !origin;
     if (
       !local &&
@@ -136,12 +203,26 @@ export function reportSelections(
         continue;
       }
     }
-    if ((local || (origin?.role === 'unsupported' && !layout.nativeDraft?.omittedScriptFields.length &&
-        !layout.nativeDraft?.omittedLinkFields.length && countColors &&
-        !layout.nativeDraft?.omittedWindowFields.length))) {
-      const chart = parseReportChart(button.scriptSource, local ? undefined : countColors);
+    if (local || (origin?.role === 'unsupported' && literalScript(button) &&
+        literalArchive && countColors && reportWindowFields(draft))) {
+      const chart = parseReportChart(
+        button.scriptSource,
+        local ? undefined : countColors,
+        // Never let a local addition supply a native script's ID.
+        local && layout.nativeDraft ? undefined : reportNames,
+      );
       if (chart) {
         metrics.set(button.id, chart);
+        continue;
+      }
+    }
+    if (button.type === 'native' && origin?.role === 'unsupported' &&
+        literalArchive && literalScript(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
+        !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
+      if (events) {
+        results.set(button.id, events);
         continue;
       }
     }
@@ -150,14 +231,64 @@ export function reportSelections(
       slices.set(button.id, slice);
       continue;
     }
-    const selection =
-      !local && parseReportSelection(button.scriptSource, names,
-        !layout.nativeDraft?.omittedScriptFields.length && !layout.nativeDraft?.omittedLinkFields.length);
+    const selection = !local && literalScript(button) && (
+      parseReportSelection(button.scriptSource, reportNames ?? { row: new Map(), label: new Map() }, !!literalArchive)
+      ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
+    );
     if (selection) results.set(button.id, selection);
     else {
       const metric = parseReportMetric(button.scriptSource, names);
       if (metric) metrics.set(button.id, metric);
     }
   }
-  return { selections: results, metrics, slices };
+  return { selections: results, metrics, slices, rowNames };
+}
+
+// Older drafts lack this flag. Preserve their existing literal grammar,
+// but never reinterpret explicit regex mode or a malformed declaration.
+function literalScript(button: CodeWindowButton): boolean {
+  const flag = button.nativeOrigin?.scriptRegularExpression;
+  return flag === undefined || flag === false;
+}
+
+function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
+  if (!names.aliasIds) return;
+  const ids = new Set(names.aliasIds);
+  for (const button of layout.buttons) {
+    // Only a read-only Report may use an archive ID when the only
+    // omission is the explicitly false regex flag on every native button.
+    // bindCountNames already rejected duplicate, linked and dynamic IDs.
+    if (literal && button.type === 'native' && button.scriptIdentifier &&
+        button.nativeOrigin?.scriptRegularExpression === false)
+      ids.add(button.scriptIdentifier);
+    if (button.scriptIdentifier && !literalScript(button))
+      ids.delete(button.scriptIdentifier);
+  }
+  const allowed = (source: ReadonlyMap<string, string>) =>
+    new Map([...source].filter(([id]) => ids.has(id)));
+  return { row: allowed(names.row), label: allowed(names.label) };
+}
+
+// A stored presentation value is not a command. Keep its omission marker
+// for the renderer and all recording paths. Only the read-only chart can
+// ignore it, and only if the raw reader actually recovered the primitive.
+function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
+  return draft.omittedWindowFields.every((key) => {
+    switch (key) {
+      case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);
+      case 'm_linkVisibilityMode': return Number.isInteger(draft.linkVisibilityModeRaw);
+      case 'm_backgroundImageFillType': return Number.isInteger(draft.backgroundImageFillTypeRaw);
+      case 'm_showIPadGuides': return typeof draft.showIPadGuidesRaw === 'boolean';
+      default: return false;
+    }
+  });
+}
+
+export function isLiteralArchive(layout: CodeWindowLayout) {
+  const draft = layout.nativeDraft;
+  return !!draft && !draft.omittedLinkFields.length &&
+    (!draft.omittedScriptFields.length ||
+      (draft.omittedScriptFields.length === 1 &&
+       draft.omittedScriptFields[0] === 'script_regular_expression' &&
+       layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
 }

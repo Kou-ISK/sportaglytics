@@ -1,5 +1,7 @@
 // Standalone, offline, stdin only. Never print input, parser diagnostics,
 // binding IDs, issue messages or caught errors. See docs/sportscode-acceptance.md.
+import { compileNativeCodeTitle } from '../src/shared/codeWindowScript/textProgram';
+import { linkedStateReads } from '../src/features/videoPlayer/components/Controls/domain/linkedStateNotice';
 import { normalizeAppSettings } from '../src/types/settings/normalizers';
 import { isCodeWindowFilePayload } from '../src/features/videoPlayer/components/Controls/gateways/codeWindowRuntimeFileGateway';
 import { resolveScriptedLayout } from '../src/features/videoPlayer/components/Controls/domain/scriptedLayout';
@@ -39,7 +41,44 @@ function audit(input: unknown) {
   const waiting = new Set(nativeShortcutNotices(projection, workspace).waiting.map(i => i.id));
   const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), workspace);
   const manualIssues = new Set(bindings.issues.map(i => i.id));
+  const authored = new Map(layout.buttons.map(b => [b.id, b]));
+  const linkedTargets = new Set<string>();
+  const linked = linkedStateReads(layout, projection.statuses);
+  // Keep these counters separate from shortcut ownership. They overlap:
+  // an unresolved caption can hide a later read of an unclassified state.
+  const conditionalCodes = {
+    parsedPairs: 0, waiting: 0, blocked: 0, nameRead: 0, stateRead: 0,
+    colorRead: 0, other: 0, linkedStateReads: 0, linkedStateSources: 0,
+  };
+  // Fixed categories only. Do not disclose IDs, script text or arbitrary
+  // numeric payloads. The buckets describe storage, not executable roles.
+  const observations = new Map<string, {
+    kind: string; action: string; total: number; scripts: number; links: number;
+    archivedKeys: number; reportSelections: number;
+  }>();
+  for (const button of layout.buttons) {
+    const origin = button.nativeOrigin;
+    if (button.type !== 'native' || !origin) continue;
+    const kind = [0,1,2,3,4].includes(origin.kind) ? String(origin.kind) : 'other';
+    const raw = origin.actionTypeRaw;
+    const action = raw === undefined ? 'absent' : raw === 'unreadable' ? raw :
+      raw === 0 || raw === 1 ? String(raw) : 'other';
+    const key = kind + '/' + action;
+    const bucket = observations.get(key) ?? {
+      kind, action, total: 0, scripts: 0, links: 0, archivedKeys: 0, reportSelections: 0,
+    };
+    bucket.total++;
+    if (button.scriptSource?.trim()) bucket.scripts++;
+    if (blockedRefs.has(origin.ref)) bucket.links++;
+    if (origin.shortcut) bucket.archivedKeys++;
+    if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
+    observations.set(key, bucket);
+  }
   const summary = {
+    archiveButtons: [...observations.values()].sort((a,b) =>
+      a.kind.localeCompare(b.kind) || a.action.localeCompare(b.action)),
+    conditionalCodes,
+    manualTiming: { dormantReactive: 0, unspecifiedLead: 0, inheritedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
     buttons: buttons.length, unassigned: 0, unreadable: 0, indeterminate: 0,
     assignments: 0, native: 0, copied: 0, manual: 0,
@@ -93,7 +132,7 @@ function audit(input: unknown) {
       if (!button.hotkey && !chord) return 'unsupportedKey';
       if (origin?.role === 'unsupported') return 'unknownType';
       if (origin && blockedRefs.has(origin.ref)) return 'nativeLink';
-      if (origin?.role === 'code' && !nativeRecordingTiming(origin.sourceTiming)) return 'timing';
+      if (origin?.role === 'code' && !nativeRecordingTiming(origin.sourceTiming, layout.nativeDraft)) return 'timing';
       if (projection.waiting.has(id)) return waiting.has(id) ? 'waiting' : 'waitingConflict';
       if (projection.unavailable.has(id))
         return projection.statuses.get(id)?.status === 'blocked' ? 'script' : 'unavailable';
@@ -112,10 +151,42 @@ function audit(input: unknown) {
     };
     const reason = classify();
     summary.code[reason]++;
+    const raw = authored.get(id);
+    if (origin?.role === 'code' && raw?.type === 'native' &&
+        raw.scriptSource && !blockedRefs.has(origin.ref)) {
+      const reads = linked.get(id) ?? [];
+      conditionalCodes.linkedStateReads += reads.length;
+      for (const read of reads) linkedTargets.add(read.targetId);
+      const program = compileNativeCodeTitle(raw.scriptSource);
+      if (program.ok && program.value.some(s => s.kind === 'rename' && s.pairedColor)) {
+        conditionalCodes.parsedPairs++;
+        if (projection.waiting.has(id)) conditionalCodes.waiting++;
+        const status = projection.statuses.get(id);
+        if (status?.status === 'blocked') {
+          conditionalCodes.blocked++;
+          const line = status.issue.line;
+          const field = program.value.find(s => s.line === line);
+          if (field?.kind === 'assign') conditionalCodes.nameRead++;
+          else if (field?.kind === 'rename') conditionalCodes.stateRead++;
+          else if (program.value.some(s => s.kind === 'rename' && s.pairedColor?.line === line))
+            conditionalCodes.colorRead++;
+          else conditionalCodes.other++;
+        }
+      }
+    }
     // The listener first arbitrates all buttons, then checks Label mode.
     const candidate = reason === 'manualCandidate' || reason === 'archivedCandidate';
+    if (candidate && origin?.role === 'code' && raw?.type === 'native' &&
+        origin.sourceTiming?.lagEnabled === false) {
+      if (origin.sourceTiming.lagReactive) summary.manualTiming.dormantReactive++;
+      if (origin.sourceTiming.customLeadEnabled === false) {
+        if (layout.nativeDraft?.defaultLeadSeconds === undefined) summary.manualTiming.unspecifiedLead++;
+        else summary.manualTiming.inheritedLead++;
+      }
+    }
     summary.label[candidate && button.type !== 'label' ? 'otherMode' : reason]++;
   }
+  conditionalCodes.linkedStateSources = linkedTargets.size;
   return summary;
 }
 

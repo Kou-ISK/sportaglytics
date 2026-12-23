@@ -1,9 +1,11 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import * as fs from 'node:fs/promises';
-import { extname } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { saveCodeWindowRevision } from '../sportscodeWindow/workingRevision';
 import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
+import { readNativeDraft } from '../sportscodeWindow/readInspection';
+import { getInspectionWorkerPath } from '../sportscodeWindow/workerPath';
 import { importSportscodeDraft } from '../sportscodeWindow/importDraft';
 
 interface RegisterCodeWindowHandlersOptions {
@@ -45,6 +47,26 @@ const chooseSavePath = async (
   return null;
 };
 
+// Save As resolves its destination in the native dialog. Reject collisions
+// before writing, including a different spelling of an already open file.
+async function sharesOpenDocument(target:string, protectedPaths:unknown):Promise<boolean>{
+  if(protectedPaths===undefined) return false;
+  if(!Array.isArray(protectedPaths) || protectedPaths.length>4 ||
+     !protectedPaths.every(p=>typeof p==='string' && p)) return true;
+  const identity=async (path:string)=>{
+    try{return await fs.stat(path,{bigint:true});}
+    catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT') throw error;}
+  };
+  const current=await identity(target);
+  for(const path of protectedPaths){
+    if(resolve(path)===resolve(target)) return true;
+    if(!current)continue;
+    const item=await identity(path);
+    if(item && current.ino===item.ino && current.dev===item.dev) return true;
+  }
+  return false;
+}
+
 export const registerCodeWindowHandlers = ({
   getMainWindow,
 }: RegisterCodeWindowHandlersOptions): void => {
@@ -55,7 +77,7 @@ export const registerCodeWindowHandlers = ({
 
   ipcMain.handle(
     'code-window:save-file',
-    async (event, codeWindow: unknown, filePath?: unknown) => {
+    async (event, codeWindow: unknown, filePath?: unknown, protectedPaths?:unknown) => {
       const senderWindow = getValidatedEventSenderWindow(event);
       if (!senderWindow) {
         throw new Error('Invalid code window save sender');
@@ -75,6 +97,14 @@ export const registerCodeWindowHandlers = ({
         }
         if (!targetPath || !isCodeWindowPath(targetPath)) return null;
 
+        if (await sharesOpenDocument(targetPath, protectedPaths)) {
+          await dialog.showMessageBox(senderWindow, {
+            type: 'warning',
+            message:
+              'この試合の別のコードウィンドウで開いています。別の保存先を選んでください。',
+          });
+          return null;
+        }
         const content = JSON.stringify(codeWindow, null, 2);
         if (!(await saveCodeWindowRevision(senderWindow,targetPath,content))) {
           await dialog.showMessageBox(senderWindow, {type:'warning', message:'他のウィンドウで作業文書が変更されました。', detail:'現在の編集を残すには別名保存してください。最新版は純正文書から開き直せます。'});
@@ -88,13 +118,17 @@ export const registerCodeWindowHandlers = ({
     },
   );
 
-  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown, activeWorkingPath?: unknown) => {
+  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown, activeWorkingPath?: unknown, purpose?: unknown) => {
     const senderWindow = getValidatedEventSenderWindow(event);
     if (!senderWindow) {
       throw new Error('Invalid code window load sender');
     }
 
     try {
+      // Palette requests must always use this window's file picker. Inspect
+      // the source without creating or registering a working revision.
+      if (purpose !== undefined && (purpose !== 'palette' || filePath !== undefined ||
+          activeWorkingPath !== undefined)) return null;
       let targetPath = toOptionalString(filePath);
       if (!targetPath) {
         // The receiver of the new document owns all native dialogs, including
@@ -104,7 +138,7 @@ export const registerCodeWindowHandlers = ({
           filters: [
             {
               name: 'Sportaglytics / Sportscode コードウィンドウ',
-              extensions: ['stcw', 'CWcode2SC'],
+              extensions: purpose === 'palette' ? ['CWcode2SC'] : ['stcw', 'CWcode2SC'],
             },
           ],
         });
@@ -115,6 +149,13 @@ export const registerCodeWindowHandlers = ({
         )
           return null;
         targetPath = result.filePaths[0];
+        if (purpose === 'palette') {
+          if (!isNativeCodeWindowPath(targetPath)) return null;
+          const {result: codeWindow} = await readNativeDraft(
+            await fs.realpath(targetPath), getInspectionWorkerPath(), 'Palette',
+          );
+          return senderWindow.isDestroyed() ? null : { codeWindow, filePath: targetPath };
+        }
         if (isNativeCodeWindowPath(targetPath)) {
           const draft = await importSportscodeDraft(
             senderWindow,

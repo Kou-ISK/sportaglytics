@@ -1,5 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { BinaryPropertyList, demand } from './binaryPropertyList';
+import { BinaryPropertyList, demand, UnsupportedWindow } from './binaryPropertyList';
 type Fields = Map<string, number>;
 export function field(record: Fields, name: string): number {
   const value = record.get(name);
@@ -77,4 +77,51 @@ export function openNativeEnvelope(data: Buffer) {
 
 export function openNativeArchive(data: Buffer): Archive {
   return openNativeEnvelope(data).inner;
+}
+
+// These are direct scalar settings of the *inner* archive. Never follow a
+// UID, interpret a numeric flag as a boolean, or fill in an absent default.
+export function readWindowSettings(inner: Archive): {
+  defaultLeadSeconds?: number;
+  mergeInstancesDuringCoding?: boolean;
+  isReadOnly?: boolean | 'unreadable';
+  windowOpacityRaw?: number;
+  linkVisibilityModeRaw?: number;
+  backgroundImageFillTypeRaw?: number;
+  showIPadGuidesRaw?: boolean;
+  omittedWindowFields: Set<string>;
+} {
+  const omittedWindowFields = new Set(inner.top.keys());
+  for (const name of ['m_codeButtons', 'm_codeButtonLinks', 'm_backgroundColor'])
+    omittedWindowFields.delete(name);
+  function read<T>(key: string, decode: (ref: number) => T): T | undefined {
+    const ref = inner.top.get(key);
+    if (ref === undefined) return;
+    try {
+      return decode(ref);
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+    }
+  }
+  const flag = (key: string): boolean | undefined => {
+    const value = read(key, ref => inner.plist.boolean(ref));
+    if (value !== undefined) omittedWindowFields.delete(key);
+    return value;
+  };
+  const lead = read('m_defaultLeadTime', ref => inner.plist.coordinate(ref));
+  const defaultLeadSeconds = lead !== undefined && lead >= 0 ? lead : undefined;
+  if (defaultLeadSeconds !== undefined) omittedWindowFields.delete('m_defaultLeadTime');
+  const isReadOnly = flag('m_isReadOnly');
+  return {
+    defaultLeadSeconds,
+    mergeInstancesDuringCoding: flag('m_mergeInstancesDuringCoding'),
+    isReadOnly: isReadOnly ?? (inner.top.has('m_isReadOnly') ? 'unreadable' : undefined),
+    // Preserve the value AND the unresolved marker. The scale is unverified.
+    windowOpacityRaw: read('m_windowOpacity', ref => inner.plist.coordinate(ref)),
+    // Only direct primitives. No mapping from these display settings to link execution.
+    linkVisibilityModeRaw: read('m_linkVisibilityMode', ref => inner.plist.integer(ref)),
+    backgroundImageFillTypeRaw: read('m_backgroundImageFillType', ref => inner.plist.integer(ref)),
+    showIPadGuidesRaw: read('m_showIPadGuides', ref => inner.plist.boolean(ref)),
+    omittedWindowFields,
+  };
 }

@@ -1,3 +1,5 @@
+import { describeLocalLink } from '../../settings';
+import { previewScriptReplace } from './previewScriptReplace';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -22,7 +24,7 @@ export const fields = {
   identifier: 'ボタンID',
   script: 'スクリプト',
   shortcut: 'キー割当',
-  link: '純正リンクと状態参照',
+  link: 'リンクと状態参照',
 };
 export type SearchField = keyof typeof fields;
 type Field = Exclude<SearchField, 'all' | 'link'>;
@@ -53,6 +55,18 @@ export function indexCodeWindow(layout: CodeWindowLayout): SearchRow[] {
     });
     relations.set(id, list);
   };
+  for (const link of layout.buttonLinks ?? []) {
+    const from = byId.get(link.fromButtonId);
+    const to = byId.get(link.toButtonId);
+    if (!from || !to || from === to) {
+      for (const id of new Set([link.fromButtonId, link.toButtonId]))
+        add(id, 'リンクの両端を特定できません');
+      continue;
+    }
+    const text = describeLocalLink(link, from, to);
+    add(from.id, text, to);
+    add(to.id, text, from);
+  }
   for (const { link, from, to, issues } of rows) {
     const note =
       'リンク #' + link.ref + '・保存値 ' + link.kind + '（動作未確認）';
@@ -141,6 +155,8 @@ export function replaceButtons(
   one?: string,
 ): ReturnType<typeof previewNameChanges> {
   const fail = (error: string) => ({ ok: false as const, error });
+  if (field === 'identifier' || field === 'script')
+    return previewScriptReplace(layout, field, needle, replacement, one);
   if (field !== 'code' && field !== 'label' && field !== 'group')
     return fail('保存名の種類を選んでください。');
   if (!needle.trim() || needle === replacement)

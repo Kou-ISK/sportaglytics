@@ -45,6 +45,7 @@ export const cloneHotkey = (hotkey: HotkeyConfig): HotkeyConfig => ({
 
 const cloneButton = (button: CodeWindowButton): CodeWindowButton => ({
   ...button,
+  ...(button.reportChartView ? {reportChartView: {...button.reportChartView}} : {}),
 });
 
 const cloneButtonLink = (link: ButtonLink): ButtonLink => ({

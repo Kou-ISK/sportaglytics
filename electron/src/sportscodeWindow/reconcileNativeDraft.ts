@@ -1,3 +1,4 @@
+import { nativeFlagKeys, nativeFlagsOf } from '../../../src/types/settings/nativeArchiveProfile';
 import type { CodeWindowLayout } from '../../../src/types/settings/coreTypes';
 
 export class NativeLinkConflict extends Error {}
@@ -54,13 +55,13 @@ export function reconcileNativeDraft(
   )
     throw new NativeLinkConflict();
 
+  if (!Array.isArray(layout.buttons)) throw new NativeLinkConflict();
+  const byId = new Map(source.buttons.map((b) => [b.id, b.nativeOrigin]));
   if (draft.links.length) {
     const linked = new Set(draft.links.flatMap((l) => [l.from, l.to]));
-    const byId = new Map(source.buttons.map((b) => [b.id, b.nativeOrigin]));
     const byRef = new Map(
       source.buttons.map((b) => [b.nativeOrigin?.ref, b.nativeOrigin]),
     );
-    if (!Array.isArray(layout.buttons)) throw new NativeLinkConflict();
     for (const button of layout.buttons) {
       if (!object(button) || typeof button.id !== 'string')
         throw new NativeLinkConflict();
@@ -90,18 +91,71 @@ export function reconcileNativeDraft(
         throw new NativeLinkConflict();
     }
   }
+  // A detached v4 file has no way to recover a lost boolean. Only a
+  // direct reopen can restore it from a matching archived button.
+  const flagged = draft.omittedScriptFields.includes('script_regular_expression');
+  const buttons = layout.buttons.map((button: unknown) => {
+    if (!object(button) || !object(button.nativeOrigin)) return button;
+    const origin = button.nativeOrigin;
+    const raw = typeof button.id === 'string' ? byId.get(button.id) : undefined;
+    // Even an old copy with no stored flag must not reactivate a mismatched
+    // archived control (e.g. a changed id retaining the same raw ref).
+    const matches =
+      raw &&
+      button.type === 'native' &&
+      raw.ref === origin.ref &&
+      raw.kind === origin.kind &&
+      raw.role === origin.role;
+    const refreshed = { ...origin };
+    delete refreshed.actionTypeRaw;
+    if (matches) {
+      // Immutable observations can be absent or stale in earlier working
+      // files. Restore whole records, never combine two Cocoa events or
+      // two sets of start/stop controls. Local edits live on the button.
+      for (const key of [
+        'sourceTiming',
+        'shortcut',
+        'shortcutReadStatus',
+        'applyLabelBeforeDeactivations',
+      ] as const) {
+        delete refreshed[key];
+        if (raw[key] !== undefined) refreshed[key] = raw[key];
+      }
+      if (raw.actionTypeRaw !== undefined) refreshed.actionTypeRaw = raw.actionTypeRaw;
+      for (const key of nativeFlagKeys) delete refreshed[key];
+      Object.assign(refreshed, nativeFlagsOf(raw));
+    }
+    if (flagged || origin.scriptRegularExpression !== undefined || !matches)
+      refreshed.scriptRegularExpression = matches
+        ? raw.scriptRegularExpression
+        : 'unreadable';
+    return { ...button, nativeOrigin: refreshed };
+  });
+  // A direct reopen has the matching original bytes. Only positive evidence
+  // of a decoded number (including 0) can clear the old omission marker.
+  const omissionsOnOpen = omissions(draft.omittedWindowFields, stored.omittedWindowFields);
+  const decoded = new Set<string>();
+  if (draft.defaultLeadSeconds !== undefined) decoded.add('m_defaultLeadTime');
+  if (typeof draft.isReadOnly === 'boolean') decoded.add('m_isReadOnly');
+  if (typeof draft.mergeInstancesDuringCoding === 'boolean') decoded.add('m_mergeInstancesDuringCoding');
+  const omittedWindowFields = omissionsOnOpen.filter(name => !decoded.has(name));
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
   return {
     ...saved,
     layout: {
       ...layout,
+      buttons,
       nativeDraft: {
         ...stored,
-        omittedWindowFields: omissions(
-          draft.omittedWindowFields,
-          stored.omittedWindowFields,
-        ),
+        defaultLeadSeconds: draft.defaultLeadSeconds,
+        mergeInstancesDuringCoding: draft.mergeInstancesDuringCoding,
+        isReadOnly: draft.isReadOnly,
+        windowOpacityRaw: draft.windowOpacityRaw,
+        linkVisibilityModeRaw: draft.linkVisibilityModeRaw,
+        backgroundImageFillTypeRaw: draft.backgroundImageFillTypeRaw,
+        showIPadGuidesRaw: draft.showIPadGuidesRaw,
+        omittedWindowFields,
         omittedScriptFields: omissions(
           draft.omittedScriptFields,
           stored.omittedScriptFields,
@@ -109,7 +163,8 @@ export function reconcileNativeDraft(
         omittedButtonFields: omissions(
           draft.omittedButtonFields,
           stored.omittedButtonFields,
-        ),
+        ).filter(field=>draft.omittedButtonFields.includes(field) ||
+          !nativeFlagKeys.some(key=>'m_'+key===field)),
         omittedLinkFields: omissions(
           draft.omittedLinkFields,
           stored.omittedLinkFields,

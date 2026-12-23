@@ -39,6 +39,7 @@ export function useCaptureCodingClock(
   const [seconds, setSeconds] = useState<number | null>(null);
   const last = useRef<number | null>(null);
   const validUntil = useRef(0);
+  const [fresh, setFresh] = useState(false);
   const enabled = Boolean(selection);
   const matches = enabled && !halted && identity === selection;
   const previous = useRef<{scope?: string; revision: number; sessionId?: string}>({revision});
@@ -56,26 +57,48 @@ export function useCaptureCodingClock(
     validUntil.current = 0;
     if (!selection || matches) last.current = null;
     setSeconds(null);
+    setFresh(false);
     if (!matches) return;
     let closed = false;
     let timer: ReturnType<typeof setTimeout>;
+    // A pending read can outlast the previous sample. Withdraw the input
+    // indicator at that sample's deadline without synthesizing a clock tick,
+    // advancing PUSH or treating mere IPC latency as a disconnect.
+    let expiry: ReturnType<typeof setTimeout>;
+    const expire = () => {
+      if (closed) return;
+      const remaining = validUntil.current - performance.now();
+      if (remaining > 0) expiry = setTimeout(expire, Math.ceil(remaining));
+      else setFresh(false);
+    };
     const sample = async () => {
       const started = performance.now();
       const value = await readCaptureClock().catch(() => null);
       if (closed) return;
+      clearTimeout(expiry);
       const time = source.current && captureSeconds(source.current, value);
-      if (time == null || time < (last.current ?? 0) || performance.now() - started > 500) {
+      if (time == null || time < (last.current ?? 0) || performance.now() - started >= 500) {
         validUntil.current = 0;
         setSeconds(null);
+        setFresh(false);
       } else {
         last.current = time;
         validUntil.current = started + 500;
         setSeconds(time);
+        setFresh(true);
+        expire();
       }
-      timer = setTimeout(() => void sample(), 200);
+      // Freshness is measured from request start, so use that same
+      // origin for the polling interval. Waiting 200 ms after each
+      // reply leaves a 60 ms gap even with two healthy 180 ms reads.
+      // Keep a single request in flight, yield on slow responses and
+      // retain the normal backoff after an invalid reading.
+      const elapsed = performance.now() - started;
+      const delay = validUntil.current ? Math.max(16, Math.ceil(200 - elapsed)) : 200;
+      timer = setTimeout(() => void sample(), delay);
     };
     void sample();
-    return () => { closed = true; clearTimeout(timer); };
+    return () => { closed = true; clearTimeout(timer); clearTimeout(expiry); };
   }, [matches, selection]);
 
   const current = frozen ? null : matches ? seconds : enabled ? null : playhead;
@@ -87,5 +110,6 @@ export function useCaptureCodingClock(
   return {
     enabled, matches, interrupted, sessionId: interrupted ? retained.sessionId : sessionId,
     current, getCurrentTime, select: reset, identity, last,
+    ready: current !== null && (!enabled || fresh),
   };
 }

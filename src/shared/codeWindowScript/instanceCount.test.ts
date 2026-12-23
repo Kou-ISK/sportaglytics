@@ -219,6 +219,9 @@ it('reads Hudl NOT and OR label set examples with no fallback to a state or scal
     parseReportSelection(query + '\nSHOW $a', names, false),
   ).toBeUndefined();
   for (const bad of [
+    'SHOW COUNT "A" AND NOT "B" AND "C"',
+    'SHOW COUNT "A" AND NOT "B" OR "C"',
+    'SHOW COUNT "A" AND NOT "B" AND NOT BUTTON "C" STATE',
     'SHOW COUNT NOT BUTTON "x" STATE',
     'SHOW COUNT NOT "a" OR "b"',
     'SHOW COUNT NOT "a" WHERE GROUP="X"',
@@ -232,4 +235,26 @@ it('reads Hudl NOT and OR label set examples with no fallback to a state or scal
     query + '\nUNKNOWN',
   ])
     expect(parseInstanceCount(bad, names), bad).toBeUndefined();
+});
+
+it('pairs front timeline video with the same explicit group, label or time set', () => {
+  for (const expression of [
+    'instances where group = "Side"',
+    '"Pass" where group = "Side" and row = "A"',
+    'NOT "Lost"',
+    '"Accepted" AND NOT "Void" AND NOT "Review"',
+    'instances where start time >= 2',
+  ]) {
+    const source =
+      '$clips = ' + expression + '\nSHOW COUNT $clips\nSHOW $clips';
+    const result = parseReportSelection(source, names);
+    expect(result).toBeDefined();
+    expect(result).toEqual(
+      parseInstanceCount('SHOW COUNT ' + expression, names),
+    );
+    expect(parseReportSelection(source, names, false)).toBeUndefined();
+    expect(
+      parseReportSelection(source.replace('SHOW $clips', 'SHOW $other'), names),
+    ).toBeUndefined();
+  }
 });

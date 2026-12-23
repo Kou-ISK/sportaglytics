@@ -170,7 +170,19 @@ it('reads authored names, IDs and output across an archive and a separately edit
     expect(result.statuses.get(find(layout, 'observe').id)).toMatchObject({
       effects: { activationRules: [{ label: { group: 'Phase', name: text, trackingId: 'x1' } }] },
     });
-    expect(result.unavailable).toEqual(new Set([find(layout, 'loop').id]));
+    const summary = find(layout, 'summary').id;
+    const token = find(layout, 'token').id;
+    expect(result.unavailable).toEqual(new Set([find(layout, 'loop').id, summary, token]));
+    expect(result.statuses.get(summary)).toMatchObject({
+      effects: { presentation: { output: side + '/channel', color: 'rgb(0, 0, 255)' } },
+    });
+    expect(result.statuses.get(token)).toMatchObject({
+      effects: { presentation: { output: 'Identity/token/' + text } },
+    });
+    const active = resolveRecordingLayout(layout, [find(layout, 'base').id]);
+    expect(active.statuses.get(summary)).toMatchObject({
+      effects: { presentation: { output: text + '/' + side + ' attack', color: 'rgb(255, 0, 0)' } },
+    });
   }
   expect(JSON.stringify(doc)).toBe(original);
 });
@@ -240,4 +252,36 @@ it('reads a named output without an identifier but requires a real ID for CODE I
   const state = resolveRecordingLayout(layout);
   expect(state.output.get(find(layout, 'readout').id)).toBe('East attack play');
   expect(state.unavailable.has(find(layout, 'receiver').id)).toBe(true);
+});
+
+it('keeps final projections out of the output graph and invalidates a hidden branch atomically', () => {
+  const layout = open('document-output');
+  const summary = find(layout, 'summary');
+  const source = find(layout, 'readout');
+  const receiver = find(layout, 'receiver');
+  const original = summary.scriptSource!;
+  const press = [find(layout, 'base').id];
+  const evaluate = (active: string[] = []) =>
+    resolveRecordingLayout(layout, active).statuses.get(summary.id);
+  // The true branch reads the output by ID. Even when idle the wrong
+  // ID must invalidate the *whole* display, including its fill.
+  source.scriptIdentifier = 'moved';
+  expect(evaluate()?.status).not.toBe('resolved');
+  expect(evaluate(press)?.status).not.toBe('resolved');
+  source.scriptIdentifier = 'readout';
+  expect(evaluate()?.status).toBe('resolved');
+  receiver.scriptSource = 'RENAME BUTTON "summary"';
+  expect(resolveRecordingLayout(layout, press).unavailable.has(receiver.id)).toBe(true);
+  for (const extra of ['SHOW "second"', 'PUSH BUTTON DOWN', 'RENAME "Other"', 'UNKNOWN']) {
+    summary.scriptSource = original + '\n' + extra;
+    expect(evaluate(press)?.status, extra).not.toBe('resolved');
+  }
+  summary.scriptSource = original;
+  summary.nativeOrigin!.scriptRegularExpression = true;
+  expect(evaluate()?.status).not.toBe('resolved');
+  summary.nativeOrigin!.scriptRegularExpression = false;
+  expect(evaluate()?.status).toBe('resolved');
+  layout.nativeDraft!.links.push({ ref: 999, from: summary.nativeOrigin!.ref,
+    to: source.nativeOrigin!.ref, kind: 1, unresolved: false });
+  expect(evaluate()?.status).not.toBe('resolved');
 });

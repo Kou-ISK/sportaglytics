@@ -55,6 +55,7 @@ export interface TimelineWindowSyncPayload {
   findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
+  reportView?: number;
   reportCanLocate?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
   documentId: string;
@@ -90,6 +91,7 @@ export type TimelineWindowCommand =
   | LabelStep
   | {
       type: 'report-evidence';
+      reportView?: number;
       documentId: string;
       source: string;
       action: 'locate';
@@ -98,13 +100,24 @@ export type TimelineWindowCommand =
     }
   | {
       type: 'report-evidence';
+      reportView?: number;
       documentId: string;
       source: string;
       action: 'select' | 'play' | 'playlist';
       ids: string[];
     }
-  | { type: 'report-subscribe'; active: boolean }
-  | { type: 'report-switch-source'; documentId: string; name: string }
+  | {
+      type: 'report-subscribe';
+      active: boolean;
+      reportView?: number;
+      target?: string;
+    }
+  | {
+      type: 'report-switch-source';
+      reportView?: number;
+      documentId: string;
+      name: string;
+    }
   | { type: 'go-live' }
   | { type: 'show-capture-controls' }
   | { type: 'clip-export-ready'; ready: boolean }
@@ -306,7 +319,8 @@ export const isTimelineWindowSyncPayload = (
   value: unknown,
 ): value is TimelineWindowSyncPayload =>
   isObject(value) &&
-  (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
+  (value.labelNavigation === undefined ||
+    isLabelNavigation(value.labelNavigation)) &&
   parseTimelineDocumentId(value.documentId) !== null &&
   Number.isSafeInteger(value.syncVersion) &&
   Number(value.syncVersion) > 0 &&
@@ -318,7 +332,12 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
-  (value.reportCanLocate === undefined || typeof value.reportCanLocate === 'boolean') &&
+  (value.reportCanLocate === undefined ||
+    typeof value.reportCanLocate === 'boolean') &&
+  (value.reportView === undefined ||
+    (value.reportOnly === true &&
+      Number.isSafeInteger(value.reportView) &&
+      Number(value.reportView) > 0)) &&
   (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
   (value.reportSources === undefined ||
     (isObject(value.reportSources) &&
@@ -364,6 +383,11 @@ export const isTimelineWindowCommand = (
   value: unknown,
 ): value is TimelineWindowCommand => {
   if (!isObject(value) || !isString(value.type)) return false;
+  if (
+    value.reportView !== undefined &&
+    (!Number.isSafeInteger(value.reportView) || Number(value.reportView) <= 0)
+  )
+    return false;
   switch (value.type) {
     case 'report-evidence':
       return (
@@ -379,7 +403,10 @@ export const isTimelineWindowCommand = (
         (value.action !== 'play' || value.ids.length <= MAX_ANALYSIS_REVIEW_IDS)
       );
     case 'report-subscribe':
-      return typeof value.active === 'boolean';
+      return (
+        typeof value.active === 'boolean' &&
+        (value.target === undefined || isString(value.target))
+      );
     case 'report-switch-source':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&

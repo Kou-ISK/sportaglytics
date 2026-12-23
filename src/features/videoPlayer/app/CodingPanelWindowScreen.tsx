@@ -68,7 +68,12 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   useFrontTimelineFindShortcut(
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
   );
-  const [draftLayout, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  // The owner sends structured clones even when just one label changed.
+  // Mirroring each sync into draft state would commit the entire canvas twice.
+  const [localDraft, setDraftLayout] = useState<CodeWindowLayout | null>(null);
+  const editing = windowMode === 'edit' || windowMode === 'report';
+  const draftLayout = editing ? localDraft : payload?.customLayout ?? null;
+  const readOnly = Boolean(payload?.customLayout?.nativeDraft?.isReadOnly);
   const keyboardSurface = useRef<HTMLDivElement>(null);
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const syncedPayloadModeRef = useRef<'code' | 'label' | null>(null);
@@ -78,12 +83,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     if (!payload) return;
     const documentId = payload.codeWindowDocumentId ?? payload.codeWindowFilePath;
     const documentChanged = syncedDocumentRef.current !== documentId;
-    if (documentChanged || (windowMode !== 'edit' && windowMode !== 'report')) {
-      setDraftLayout(payload.customLayout);
-    }
     if (documentChanged) {
-      const mode = payload.codeWindowResumeMode ??
+      setDraftLayout(payload.customLayout);
+      const requested = payload.codeWindowResumeMode ??
         (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
+      const mode = readOnly && requested === 'edit' ? 'code' : requested;
       setWindowMode(mode);
       if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
     } else if (windowMode !== 'edit' && windowMode !== 'report' && syncedPayloadModeRef.current !== payload.activeMode) {
@@ -91,7 +95,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     }
     syncedPayloadModeRef.current = payload.activeMode;
     syncedDocumentRef.current = documentId;
-  }, [payload, windowMode]);
+  }, [payload, windowMode, readOnly]);
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove') => {
@@ -101,10 +105,13 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
+          ? button.name : undefined,
+        periodTitle: payload?.periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined,
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId],
+    [payload?.codeWindowDocumentId, payload?.periodLabels],
   );
 
   const handleActionClick = useCallback(
@@ -171,8 +178,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     [payload?.customLayout],
   );
   const playable = useMemo(
-    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards],
+    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -200,12 +207,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       // pointer still needs to return Space to the canvas. Keep keyboard
       // activation on the button for users navigating with Tab.
       if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
-      if (!nextMode || (payload?.captureClock?.enabled && payload.isRecording)) return;
+      if (
+        !nextMode || (readOnly && nextMode === 'edit') ||
+        ((payload?.writerView || payload?.captureClock?.enabled) &&
+          payload.isRecording)
+      )
+        return;
       if (nextMode === 'edit' || nextMode === 'report') {
-        setDraftLayout(
-          (current) =>
-            current ?? payload?.customLayout ?? createEmptyLayout(720, 480),
-        );
+        setDraftLayout(draftLayout ?? createEmptyLayout(720, 480));
       }
       if (payload?.codeWindowDocumentId) {
         sendCodingPanelWindowCommand({ type: 'document-mode', documentId: payload.codeWindowDocumentId, mode: nextMode });
@@ -214,34 +223,46 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       }
       setWindowMode(nextMode);
     },
-    [payload?.customLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording],
+    [readOnly, draftLayout, payload?.codeWindowDocumentId, payload?.captureClock, payload?.isRecording, payload?.writerView],
   );
 
   const handleDraftLayoutChange = useCallback(
     (layout: CodeWindowLayout): void => {
+      if (readOnly) return;
       setDraftLayout(layout);
       sendCodingPanelWindowCommand({
         type: 'layout-updated',
+        documentId: payload?.codeWindowDocumentId,
         layout,
       });
     },
-    [],
+    [readOnly, payload?.codeWindowDocumentId],
   );
 
   const handleSave = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>, saveAs: boolean): void => {
-      if (!draftLayout) return;
+      if (readOnly || !draftLayout) return;
       // Restore the canvas before a native save dialog can remember the
       // button as its return target. Keep keyboard activation on the button.
-      if (event.detail > 0) keyboardSurface.current?.focus({ preventScroll: true });
+      if (event.detail > 0)
+        keyboardSurface.current?.focus({ preventScroll: true });
       sendCodingPanelWindowCommand({
         type: 'save-layout',
+        documentId: payload?.codeWindowDocumentId,
         layout: draftLayout,
         saveAs,
-        filePath: saveAs ? undefined : payload?.codeWindowFilePath,
+        filePath:
+          saveAs || payload?.writerView
+            ? undefined
+            : payload?.codeWindowFilePath,
       });
     },
-    [draftLayout, payload?.codeWindowFilePath],
+    [
+      draftLayout, readOnly,
+      payload?.codeWindowFilePath,
+      payload?.writerView,
+      payload?.codeWindowDocumentId,
+    ],
   );
 
   if (!payload) {
@@ -280,18 +301,17 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         boxSizing: 'border-box',
       }}
     >
-      {payload.writerView ? (
-        <Box sx={{ display:'flex', gap:1, alignItems:'center', px:1, flexWrap:'wrap' }}>
-          <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
-          <WriterActions payload={payload} surface={keyboardSurface} />
-          <LiveNoteAction key={payload.codeWindowDocumentId} payload={payload} surface={keyboardSurface} />
-          {payload.activeCodeBatch && <ActiveCodeActions payload={payload} surface={keyboardSurface} />}
-          <Box role="status" sx={{fontSize:12}}>この窓のキーとラベルはこの窓の記録に適用します。記録中に閉じても区間は継続します。</Box>
-        </Box>
-      ) : <CodingPanelWindowToolbar
+      {payload.writerView && <Box sx={{px:1,fontSize:12}}>
+        <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
+        {payload.isRecording && ' 記録中です。確定または取消後に編集・Reportを使えます。'}
+      </Box>}
+      <CodingPanelWindowToolbar
+        recordingView={Boolean(payload.writerView)}
+        readOnly={readOnly}
+        modeLocked={Boolean(payload.writerView && (payload.isRecording || !payload.documentEditable))}
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
-        canSave={Boolean(draftLayout)}
+        canSave={Boolean(!readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
@@ -302,16 +322,33 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           </>
         )}
         onModeChange={handleModeChange}
-        onOpenReport={() =>
+        onOpenReport={payload.writerView ? undefined : () =>
           sendCodingPanelWindowCommand({ type: 'open-label-report' })
         }
         onSave={(event) => handleSave(event, false)}
         onSaveAs={(event) => handleSave(event, true)}
-      />}
+      />
+      {(windowMode==='edit'||windowMode==='report') && payload.statusMessage && <Alert severity="warning">{payload.statusMessage}</Alert>}
 
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
-          Sportscode のコードウィンドウです。保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          Sportscode のコードウィンドウです。
+          {readOnly
+            ? (payload.customLayout.nativeDraft.isReadOnly === 'unreadable'
+              ? '読み取り専用の設定を確認できないため、編集と保存を停止しています。'
+              : '読み取り専用です。タイムラインへの記録はできます。')
+            : '保存は Sportaglytics の作業文書に反映され、純正原本は保持されます。'}
+          コード・ラベルモードでは、対応するボタンのキー割当をそのまま使えます。
+          {payload.customLayout.nativeDraft.mergeInstancesDuringCoding === true &&
+            !payload.customLayout.nativeDraft.omittedWindowFields.includes('m_mergeInstancesDuringCoding') &&
+            ' 同じ行で重なる区間は記録時に結合します。'}
+          {windowMode === 'code' && activeButtons?.some(({ type, nativeOrigin }) =>
+            type === 'action' && nativeOrigin?.role === 'code' &&
+            nativeOrigin.sourceTiming?.customLeadEnabled === false) && (
+            payload.customLayout.nativeDraft.defaultLeadSeconds === undefined
+              ? ' 個別の開始前時間が無効で既定秒数が不明なコードは、押した位置から次に押すまでを記録します。'
+              : ` 個別指定が無効なコードには、ウィンドウ既定の開始前 ${payload.customLayout.nativeDraft.defaultLeadSeconds} 秒を適用します。`
+          )}
           {payload.customLayout.nativeDraft.links.length > 0 &&
             ` リンク ${payload.customLayout.nativeDraft.links.length} 件は参照情報として保存しています。`}
         </Alert>
@@ -373,9 +410,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             documentEditable={payload.documentEditable}
             activeMode={windowMode}
             customLayout={payload.customLayout}
+            recordingProjection={playable}
             teamContext={teamContext}
             activeRecordings={payload.activeRecordings}
             activeCanvasButtonIds={payload.activeCanvasButtonIds}
+            periodLabels={payload.periodLabels}
             activeCodeGuards={payload.activeCodeGuards}
             primaryAction={payload.primaryAction}
             activeLabelButtons={payload.activeLabelButtons}

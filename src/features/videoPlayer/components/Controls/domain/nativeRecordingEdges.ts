@@ -51,7 +51,7 @@ type Projection = ReturnType<typeof resolveScriptedLayout> & {
 
 // A Toggle is a control, never a row. Validate the key separately from
 // recording timing. No timer, script, fallback key or raw kind is inherited.
-function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source']) {
+function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source'], draft: NativeDraft) {
   const toggle = source === 'action-toggle';
   const origin = button.nativeOrigin;
   if (
@@ -82,7 +82,7 @@ function endpoint(button: CodeWindowButton, source: ClassifiedEdge['source']) {
       lagTimeSeconds: undefined,
     };
   }
-  const projected = projectNativeRecordingButton(button, new Set(), false);
+  const projected = projectNativeRecordingButton(button, new Set(), false, draft);
   if (typeof projected === 'string' || projected.recordingMode) return;
   return { ...projected, nativeOrigin: origin };
 }
@@ -125,6 +125,7 @@ function resolveComponent(
   rows: NativeLinkEvidence[],
   meanings: ReadonlyMap<Link, ClassifiedEdge>,
   ambiguous: ReadonlySet<string>,
+  draft: NativeDraft,
 ) {
   const buttons = new Map<string, CodeWindowButton>();
   const routes = new Map<string, RecordingRoute>();
@@ -158,8 +159,8 @@ function resolveComponent(
       !['activate', 'deactivate', 'exclusive'].includes(op.effect)
     )
       return;
-    const a = buttons.get(from.id) ?? endpoint(from, op.source);
-    const b = buttons.get(to.id) ?? endpoint(to, labelFan ? 'label' : 'code');
+    const a = buttons.get(from.id) ?? endpoint(from, op.source, draft);
+    const b = buttons.get(to.id) ?? endpoint(to, labelFan ? 'label' : 'code', draft);
     if (!a || !b) return;
     buttons.set(a.id, a);
     buttons.set(b.id, b);
@@ -232,12 +233,15 @@ export function resolveRecordingLayout(
   active: readonly string[] = [],
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
+  periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
 ): Projection {
   const { pushRoutes, ...projection } = resolveScriptedLayout(
     layout,
     true,
     active,
     activeCodeGuards,
+    undefined,
+    periodLabels,
   );
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.
@@ -270,7 +274,7 @@ export function resolveRecordingLayout(
   const recordingRoutes = new Map<string, RecordingRoute>(pushRoutes);
   const replacements = new Map<string, CodeWindowButton>();
   for (const rowsInGroup of components(rows)) {
-    const group = resolveComponent(rowsInGroup, classified, ambiguous);
+    const group = resolveComponent(rowsInGroup, classified, ambiguous, draft);
     if (!group) continue;
     for (const [id, button] of group.buttons) replacements.set(id, button);
     for (const [id, route] of group.routes) recordingRoutes.set(id, route);

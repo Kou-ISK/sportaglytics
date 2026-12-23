@@ -1,3 +1,4 @@
+import { nativeFlagsOf } from '../../../src/types/settings/nativeArchiveProfile';
 import { createHash } from 'node:crypto';
 import type {
   CodeWindowButton,
@@ -61,6 +62,10 @@ export function makeNativeDraft(
         role,
         secondaryName,
         applyLabelBeforeDeactivations,
+        ...nativeFlagsOf(b),
+        ...(b.actionTypeRaw !== undefined ? { actionTypeRaw: b.actionTypeRaw } : {}),
+        ...(b.scriptRegularExpression !== undefined
+          ? { scriptRegularExpression: b.scriptRegularExpression } : {}),
         ...(b.shortcut ? { shortcut: b.shortcut } : {}),
         ...(hasUnreadableShortcut && !b.shortcut
           ? {
@@ -93,6 +98,16 @@ export function makeNativeDraft(
       nativeDraft: {
         format: 'sportscode-edit-only-v1',
         archiveProfile: s.archiveProfile,
+        ...(s.defaultLeadSeconds !== undefined
+          ? { defaultLeadSeconds: s.defaultLeadSeconds }
+          : {}),
+        ...(s.mergeInstancesDuringCoding !== undefined
+          ? { mergeInstancesDuringCoding: s.mergeInstancesDuringCoding } : {}),
+        ...(s.isReadOnly !== undefined ? { isReadOnly: s.isReadOnly } : {}),
+        ...(s.windowOpacityRaw !== undefined ? { windowOpacityRaw: s.windowOpacityRaw } : {}),
+        ...(s.linkVisibilityModeRaw !== undefined ? { linkVisibilityModeRaw: s.linkVisibilityModeRaw } : {}),
+        ...(s.backgroundImageFillTypeRaw !== undefined ? { backgroundImageFillTypeRaw: s.backgroundImageFillTypeRaw } : {}),
+        ...(s.showIPadGuidesRaw !== undefined ? { showIPadGuidesRaw: s.showIPadGuidesRaw } : {}),
         ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,
         omittedWindowFields,

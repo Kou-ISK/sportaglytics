@@ -1,6 +1,6 @@
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
 import { captureReturnEvidence, showCaptureWindow, traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
-import { captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
+import { captureWaitReport, captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -19,6 +19,11 @@ import {
 import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 
+
+if (process.argv.includes('--capture-expired-control')) {
+  for (const option of ['--native-recording-fields', '--state-text', '--capture-clock'])
+    assert.ok(process.argv.includes(option), '--capture-expired-control requires ' + option);
+}
 
 const checkpoint = (stage) => {
   if (process.argv.includes('--report-capture-phases'))
@@ -136,7 +141,7 @@ let app = await electron.launch(
 observeElectronErrors(app);
 app.context().setDefaultTimeout(15000);
 let capture;
-let nativeInterval;
+let nativeInterval, phaseRows;
 let main;
 let timeline;
 const waitForCapture = async (predicate, timeout = 60000) => {
@@ -167,7 +172,9 @@ try {
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
   );
   const delayLocalFragment = process.argv.includes('--delay-local-fragment');
-  const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields');
+  // Observe first-run waits on the state-text path too, without injecting delay.
+  const traceFragments = delayLocalFragment || !process.argv.includes('--native-recording-fields') ||
+    process.argv.includes('--state-text') || process.argv.includes('--trace-native-fragments');
   if (traceFragments) await main.addInitScript(trackCaptureSource);
   await main.reload();
   await app.evaluate(({ dialog }, filePath) => {
@@ -594,6 +601,7 @@ try {
       error: document.querySelector('#video_0 video')?.error?.message,
     };
   });
+  if (playback.waits.length) console.log('Capture wait windows:', JSON.stringify(captureWaitReport(playback)));
   let pipelineDetail;
   if (traceFragments) {
     const fragments = await main.evaluate(() => globalThis.finishCaptureFragments());
@@ -745,6 +753,11 @@ try {
   console.log(
     'Live Code Window persisted a cross-segment instance on the standard Timeline clock',
   );
+  if(process.argv.includes('--phase-clocks')){
+    await code.close();
+    const {phaseClocks}=await import('./e2e-phase-events.mjs');
+    phaseRows=await phaseClocks({desktop:app,main,timeline,root,pkg,seek});
+  }
   if (process.argv.includes('--native-recording-fields')) {
     const { verifyCaptureNativeWindow } = await import('./e2e-capture-native-window.mjs');
     checkpoint('native-delayed-review');
@@ -1010,6 +1023,13 @@ try {
   console.log(
     'Saved capture reopened with its coded interval and playable source',
   );
+  if(phaseRows){
+    const saved=JSON.parse(await fs.readFile(path.join(pkg,'timeline.json'),'utf8'));
+    const rows=saved.version===3?saved.timelines.find(t=>t.name===saved.active).document.instances:saved.instances;
+    assert.equal(new Set(phaseRows.map(r=>r.id)).size,12);
+    for(const event of phaseRows)assert.deepEqual(rows.find(r=>r.id===event.id),event);
+    console.log('PASS cold capture phase events, 12 intervals, exact labels, times and IDs');
+  }
   if (process.argv.includes('--native-recording-fields')) {
     checkpoint('native-cold-reopen');
     assert.ok(nativeInterval, 'missing delayed-live interval');

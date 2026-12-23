@@ -31,7 +31,7 @@ function readHighlight(source: string): Highlight | undefined {
     );
   if (!declaration || isReservedVariable(declaration[1])) return;
   const match =
-    /^if\s*\(\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\s*=\s*1\s*,\s*button\s+color\s+#(["'])([A-Za-z0-9]+)\2\s*\)$/i.exec(
+    /^if\s*\(\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\s*(?:=\s*1|(?:!=|>)\s*0)\s*,\s*button\s+color\s+#(["'])([A-Za-z0-9]+)\2\s*\)$/i.exec(
       condition.text,
     );
   if (!match || match[1] !== declaration[1]) return;
@@ -66,9 +66,9 @@ export function bindActiveCodeColors(
       };
     const color =
       anchor.native &&
-      !anchor.skipEvaluation &&
+      (anchor.storedData || !anchor.skipEvaluation) &&
       anchor.scriptSource === undefined
-        ? opaquePaletteColor(anchor.paletteFill)
+        ? opaquePaletteColor(anchor.storedData?.fill ?? anchor.paletteFill)
         : undefined;
     if (!color)
       return {

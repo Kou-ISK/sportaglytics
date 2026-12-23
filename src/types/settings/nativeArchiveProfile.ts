@@ -101,3 +101,16 @@ export function isNativeArchiveProfile(x: unknown): x is NativeArchiveProfile {
     )
   );
 }
+
+// Raw per-button observations shared with the unpacked archive worker.
+export const nativeFlagKeys = [
+  'blockDeactivateAll', 'blockLabels', 'blockLabelsUnlessLastDown',
+  'populateTimeline', 'frameIsLocked',
+] as const;
+export type NativeFlags = Partial<Record<(typeof nativeFlagKeys)[number], boolean | 'unreadable'>>;
+
+export function nativeFlagsOf(source:NativeFlags):NativeFlags {
+  const flags:NativeFlags={};
+  for(const key of nativeFlagKeys) if(source[key]!==undefined) flags[key]=source[key];
+  return flags;
+}

@@ -84,14 +84,15 @@ export function bindNativePush(
       isNativeButtonOrigin(button.nativeOrigin)
     );
   }
-  function manual(button: CodeWindowButton) {
-    const candidate = direct.get(button.id);
+  function code(button: CodeWindowButton) {
     return (
       eligible(button) &&
       button.nativeOrigin?.role === 'code' &&
-      candidate?.type === 'action' &&
-      candidate.recordingMode === undefined
+      direct.get(button.id)?.type === 'action'
     );
+  }
+  function manual(button: CodeWindowButton) {
+    return code(button) && direct.get(button.id)?.recordingMode === undefined;
   }
   // Every receiver must independently describe the same operation.
   // No ordering is needed if the rows (or label groups) are disjoint.
@@ -101,13 +102,14 @@ export function bindNativePush(
     members: PushMember[],
   ): ImmediateRoute | undefined {
     if (
-      !manual(source) ||
+      !code(source) ||
       (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
     const names = new Set([source.name]);
     const groups = new Set<string>();
+    const ungrouped = new Set<string>();
     const ids: string[] = [];
     let effect: ImmediateRoute['effect'] | undefined;
     for (const { button, down, seconds } of members) {
@@ -119,10 +121,16 @@ export function bindNativePush(
       const next = label ? 'activate-label' : down ? 'activate' : 'deactivate';
       if (effect && effect !== next) return;
       if (label) {
-        if (groups.has(label.group)) return;
-        groups.add(label.group);
+        // A group has a single slot. Explicitly ungrouped values are
+        // additive, so two different values need no write ordering.
+        const slots = label.group ? groups : ungrouped;
+        const key = label.group || label.name;
+        if (slots.has(key)) return;
+        slots.add(key);
       } else {
-        if (!manual(button) || names.has(button.name)) return;
+        // A timer may drive labels on activation, never start or stop a
+        // peer whose lifetime relative to that timer is not established.
+        if (!manual(source) || !manual(button) || names.has(button.name)) return;
         names.add(button.name);
       }
       effect = next;
@@ -150,7 +158,7 @@ export function bindNativePush(
     for (const [id, route] of tree) routes.set(id, route);
     for (const step of tree.get(root.id)?.steps ?? []) targets.add(step.targetId);
   }
-  // Resolve connected groups of independent manual controls as one
+  // Resolve connected groups of independent controls as one
   // transaction. A receiver may be shared, but may not itself be a trigger.
   // Single-source chains continue through the established sequence path.
   const shared = new Set<CodeWindowButton>();
@@ -189,7 +197,13 @@ export function bindNativePush(
         }
       }
       const route = bindGroup(source, members);
-      if (route && route.effect !== 'activate-label') {
+      // A shared static Label may be independently pushed DOWN by any
+      // one of its validated sources. Unlike a Code it has no on/off pair.
+      if (route?.effect === 'activate-label') {
+        ready.set(source.id, route);
+        continue;
+      }
+      if (route) {
         ready.set(source.id, { ...route, opposingIds: [...opposingIds] });
         continue;
       }

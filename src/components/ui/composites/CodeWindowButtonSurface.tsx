@@ -118,6 +118,7 @@ export const CodeWindowButtonSurface = ({
       }
       sx={{
         position: 'absolute',
+        ...(button.type==='inactive' && !onMouseDown && !onClick && !onDoubleClick ? {pointerEvents:'none'} : {}),
         left: button.x,
         top: button.y,
         width: button.width,

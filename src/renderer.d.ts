@@ -350,9 +350,10 @@ export interface IElectronAPI {
     saveFile: (
       codeWindow: unknown,
       filePath?: string,
+      protectedPaths?:string[],
     ) => Promise<string | null>;
     loadFile: (
-      filePath?: string, activeWorkingPath?: string,
+      filePath?: string, activeWorkingPath?: string, purpose?: 'palette',
     ) => Promise<{ codeWindow: unknown; filePath: string; nativeSource?: boolean } | null>;
     onExternalOpen: (callback: (filePath: string) => void) => () => void;
     peekExternalOpen: () => Promise<string | null>;

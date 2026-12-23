@@ -10,7 +10,7 @@ import { useAutomaticRecordingCompletion } from './useAutomaticRecordingCompleti
 import { useLabelSelections } from './useLabelSelections';
 import { useRecordingCompletion } from './useRecordingCompletion';
 
-const setup = (initialDuration: number | null = 120) => {
+const setup = (initialDuration: number | null = 120, imported = false) => {
   let duration = initialDuration;
   const addTimelineData = vi.fn();
   let position: number | null = 20;
@@ -40,6 +40,7 @@ const setup = (initialDuration: number | null = 120) => {
         activeMode: 'code',
         canvasScope: 'layout-1',
         effectiveLinks: [],
+        isImportedButton: imported ? () => true : undefined,
         getCurrentTime: () => position,
         setWarning: vi.fn(),
         completeRecording: complete,
@@ -65,6 +66,11 @@ const setup = (initialDuration: number | null = 120) => {
             mode,
             extend,
           ),
+        event: () => handleActionClick(
+          '', { action: 'Restart', types: [], results: [] }, 'Restart', undefined,
+          'event', 0.25, 3, 'single-click', true, undefined, undefined,
+          [{ label: { group: 'Result', name: 'Retained', trackingId: 'result' } }],
+        ),
         active: recording.activeRecordings,
         complete,
         label: () =>
@@ -131,6 +137,31 @@ describe('Code Window one-click intervals', () => {
       29,
     ]);
   });
+
+  it.each([22.999, 23, 23.001])(
+    'distinguishes a Capture extension from a new event at %s with another interval open',
+    repeat => {
+      const { result, move, addTimelineData } = setup(null, true);
+      act(() => result.current.event());
+      move(21);
+      act(() => result.current.click(undefined, false, 0, 'Acquisition', 'other'));
+      move(repeat);
+      act(() => result.current.event());
+      move(24);
+      act(() => result.current.click(undefined, false, 0, 'Acquisition', 'other'));
+      move(27);
+      const events = addTimelineData.mock.calls.filter(([name]) => name === 'Restart');
+      const others = addTimelineData.mock.calls.filter(([name]) => name === 'Acquisition');
+      expect(events.map(row => row.slice(1, 3))).toEqual(repeat < 23
+        ? [[19.75, repeat + 3]]
+        : [[19.75, 23], [repeat - 0.25, repeat + 3]]);
+      const labels = [{ group: 'Result', name: 'Retained' }];
+      for (const row of events) expect(row[6]).toEqual(labels);
+      expect(others).toHaveLength(1);
+      expect(others[0][6] ?? []).toEqual(repeat < 23 ? [] : labels);
+      expect(result.current.active).toEqual({});
+    },
+  );
 
   it('waits across a growing capture boundary and applies the final cap on stop', () => {
     const { result, move, finalize, addTimelineData } = setup(null);

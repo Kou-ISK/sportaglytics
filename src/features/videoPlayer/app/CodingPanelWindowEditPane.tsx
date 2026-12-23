@@ -1,3 +1,5 @@
+import { PaletteTransfer } from './PaletteTransfer';
+import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Alert,
@@ -19,6 +21,7 @@ import type {
 } from '../../../types/settings/coreTypes';
 import {
   ButtonPropertiesEditor,
+  CodePairInspector,
   buildAvailableActions,
   buildAvailableLabelGroups,
   buildSelectionButtonUpdates,
@@ -47,8 +50,10 @@ export const CodingPanelWindowEditPane = ({
   layout,
   workspaceKeys,
   recording,
-  onLayoutChange,
+  onLayoutChange: commitLayout,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
+  const onLayoutChange = useCallback((next:CodeWindowLayout) =>
+    commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys),
     [layout, workspaceKeys],
@@ -87,6 +92,10 @@ export const CodingPanelWindowEditPane = ({
     // Preview the same complete program as Code, with no live state or
     // event dispatch. Never carry the last recording into Edit.
     const projected = resolveScriptedLayout(layout, true);
+    if (selectedButton.type==='movie'||selectedButton.type==='inactive')
+      return <Alert severity={projected.reportOnly?.has(selectedButton.id)?'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
+    if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
+      return <Alert severity="info">オンのときに指定した見出しの色を使います。</Alert>;
     if (projected.metrics?.has(selectedButton.id))
       return (
         <Alert severity="info">
@@ -189,7 +198,7 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
-      if (bindingEdited) {
+      if (bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
         const buttons = layout.buttons.map((button) =>
           button.id === selectedButton.id ? updatedButton : button,
         );
@@ -201,7 +210,8 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+      const targets = scriptEdited || selectedButton.type!==updatedButton.type &&
+        [selectedButton.type,updatedButton.type].some(t=>t==='inactive'||t==='movie') || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
         ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
@@ -259,7 +269,7 @@ export const CodingPanelWindowEditPane = ({
     setInspectedButtonId(null);
   }, []);
 
-  function commitNames(next: CodeWindowLayout) {
+  function commitEdit(next: CodeWindowLayout) {
     if (!historyCommit.current) return false;
     historyCommit.current(next);
     return true;
@@ -269,11 +279,11 @@ export const CodingPanelWindowEditPane = ({
     <>
       {layout && (
         <>
-          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitNames} />
+          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
           <CodeWindowFindReplace
             layout={layout}
             recording={recording}
-            onApply={commitNames}
+            onApply={commitEdit}
             inspect={(button) => {
               setSelectedButtonIds([button.id]);
               setInspectedButtonId(button.id);
@@ -371,7 +381,7 @@ export const CodingPanelWindowEditPane = ({
             </Typography>
             {editedButtonIds.length > 1 && (
               <Typography variant="caption" color="text.secondary">
-                {editedButtonIds.length} 個の選択ボタンへ適用（キーとスクリプトは個別）
+                {editedButtonIds.length} 個の選択ボタンへ適用（キー・スクリプト・リンク・自動メモは個別）
               </Typography>
             )}
           </Stack>
@@ -440,9 +450,18 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton &&
+            (selectedButton.type === 'action' || selectedButton.type === 'label') && (
+            <PaletteTransfer
+              key={JSON.stringify(['palette', layout.id, selectedButton.id])}
+              layout={layout}
+              ids={editedButtonIds}
+              apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
+            />
+          )}
           {layout && selectedButton?.type === 'native' && (
             <NativeRecordingCopyAction
-              key={selectedButton.id}
+              key={JSON.stringify(['copy', layout.id, selectedButton.id])}
               layout={layout}
               source={selectedButton}
               onCreate={(nextLayout, id) => {
@@ -455,8 +474,18 @@ export const CodingPanelWindowEditPane = ({
               }}
             />
           )}
+          {layout && selectedButton && inspectedButtonId && (
+            <CodePairInspector
+              key={JSON.stringify(['pair', layout.id, inspectedButtonId])}
+              layout={layout}
+              button={selectedButton}
+              onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
+              commit={recording ? undefined : commitEdit}
+            />
+          )}
           <ButtonPropertiesEditor
             button={selectedButton}
+            linked={layout?.buttonLinks?.some(link => link.fromButtonId === selectedButton?.id || link.toButtonId === selectedButton?.id)}
             shortcutIssue={selectedButton ? issues.get(selectedButton.id) : undefined}
             onUpdate={handleSelectedButtonUpdate}
             onDelete={handleDeleteSelectedButtons}

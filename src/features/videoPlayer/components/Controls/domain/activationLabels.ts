@@ -39,6 +39,7 @@ export function applyActivationLabels(
   if (!writes.length) return sessions;
   const next = { ...sessions };
   for (const [key, session] of targets) {
+    if (session.labelGate==='blocked') continue;
     const tracked = session.trackedLabels ?? [];
     const additions = writes.filter(({ label }) =>
       !tracked.some(t => t.trackingId === label.trackingId));

@@ -30,6 +30,7 @@ export function resolveTitleStates(
           if ('id' in atom && atom.kind !== 'button-name') return item;
           if (atom.kind !== 'button-name') continue;
           const anchor = byId.get(atom.id);
+          if (anchor?.native && anchor.storedData) continue;
           if (!anchor?.native || anchor.skipEvaluation || anchor.textScope !== 'native' ||
               anchor.scriptSource !== undefined || !anchor.name.trim()) return item;
         }

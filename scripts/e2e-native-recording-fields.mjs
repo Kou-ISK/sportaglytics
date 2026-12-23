@@ -1,3 +1,15 @@
+import { suites } from './e2e-state-scenarios.mjs';
+import { review } from './e2e-observe-report.mjs';
+import { expect } from 'playwright/test';
+import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
+import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
+import { verifyWriterChoice } from './e2e-native-writer-choice.mjs';
+import { verifyZoneLabels } from './e2e-native-zone-labels.mjs';
+import { verifyPeriodLabels } from './e2e-native-period-labels.mjs';
+import { verifyWriterPalette } from './e2e-native-writer-palette.mjs';
+import { verifyWriterExit } from './e2e-native-writer-exit.mjs';
+import { verifyWriterState } from './e2e-native-writer-state.mjs';
+import { verifyPossession } from './e2e-native-possession.mjs';
 import { verifyStats } from './e2e-native-recording-stats.mjs';
 import { verifyLinkedLabels } from './e2e-linked-labels.mjs';
 import { verifyPushFork } from './e2e-native-push-fork.mjs';
@@ -204,78 +216,119 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   };
 }
 
-export async function checkStateOpacity({ button }, until, active) {
-  // One saved control combines visual state and its guarded label name.
-  // Read both in one DOM snapshot, including the dormant inert projection.
-  await until(() => button('C').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)') &&
-    getComputedStyle(node).opacity === (active ? '1' : '0.15') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'SHOT' : ''),
-  active), 'native SHOT conditional color, opacity and title');
-  await until(() => button('b').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'One, active' : 'Other, state'),
-  active), 'native palette by archived ID and corresponding title');
-  await until(() => button('h').evaluate((node, active) =>
-    getComputedStyle(node).backgroundColor === (active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)') &&
-    node.querySelector('[data-code-window-title]')?.textContent === (active ? 'From Away input Lineout!' : ''),
-  active), 'native paired name and palette, no sticky color');
-  for (const key of ['u', 'y']) {
-    await until(() => button(key).evaluate((node, active) =>
-      getComputedStyle(node).backgroundColor === (active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)') &&
-      node.querySelector('[data-code-window-title]')?.textContent === (active ? 'Via Away input Lineout' : ''),
-    active), 'conditional group and value with percentage color ' + key);
-  }
-  const label = button('g');
-  const expected = active ? '1' : '0.4';
-  await until(async () =>
-    (await label.evaluate(node => getComputedStyle(node).opacity)) === expected,
-    'native Pass label opacity ' + expected);
-  assert.equal(await label.locator('[data-code-window-title]').textContent(), 'Pass');
+export async function checkStateOpacity({ page, layout }, until, active) {
+  // Capture keeps advancing while Playwright checks the UI. Require all
+  // colors, titles, opacity and pending keys on the SAME rendered frame.
+  const wanted = [
+    ['C', active ? 'SHOT' : '', active ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', active ? '1' : '0.15'],
+    ['b', active ? 'One, active' : 'Other, state', active ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'],
+    ['h', active ? 'From Away input Lineout!' : '', active ? 'rgb(0, 204, 102)' : 'rgb(51, 51, 51)'],
+    ...['u', 'y'].map(k => [k, active ? 'Via Away input Lineout' : '', active ? 'rgb(255, 102, 0)' : 'rgb(51, 51, 51)']),
+    ['g', 'Pass', undefined, active ? '1' : '0.4'],
+    ...(active ? [['v', 'Loose'], ['d', 'Loose head'], ['n']] : []),
+  ].map(([key, title, fill, opacity]) => {
+    const matches = layout.buttons.filter(b => b.nativeOrigin?.shortcut?.keys === key);
+    assert.equal(matches.length, 1, key);
+    assert.equal(matches[0].type, 'native');
+    assert.equal(matches[0].hotkey, undefined);
+    return { id: matches[0].id, title, fill, opacity, invalid: key === 'n' };
+  });
+  await until(() => page.evaluate(({ wanted, active }) => {
+    const buttons = [...document.querySelectorAll('[data-code-window-button]')];
+    if (active) {
+      const waiting = [...document.querySelectorAll('details')].filter(el =>
+        el.textContent.includes('記録条件待ちのキー割当'));
+      if (waiting.length !== 1 || waiting[0].querySelectorAll('li').length !== 4 ||
+          !['O', 'P', 'Shift+D', 'Shift+K'].every(k => waiting[0].textContent.includes('（' + k + '）')))
+        return false;
+    }
+    return wanted.every(({id, title, fill, opacity, invalid}) => {
+      const matches = buttons.filter(el => el.dataset.codeWindowButton === id);
+      if (matches.length !== 1) return false;
+      const el = matches[0];
+      if (invalid) return /未対応の命令.*anchor/.test(el.getAttribute('title'));
+      const style = getComputedStyle(el);
+      return el.querySelector('[data-code-window-title]')?.textContent === title &&
+        (!fill || style.backgroundColor === fill) && (!opacity || style.opacity === opacity);
+    });
+  }, { wanted, active }), 'native label titles, palettes, opacity and pending shortcuts ' + active);
 }
 
 // The same archived chord labels two different rows from independent
 // STATE sources. A duplicate saved name must never count as a stopped Code.
-async function useStateReference(controls, desktop, until, expected, pointer) {
+async function useStateReference(controls, desktop, until, expected, pointer, focusedBurst = false) {
   const { page, button } = controls;
   const label = button('Z');
-  await until(() => label.evaluate((node, title) =>
+  await until(() => label.evaluateAll((matches, title) => {
+    const [node] = matches;
+    return matches.length === 1 &&
     node.querySelector('[data-code-window-title]')?.textContent === title &&
     getComputedStyle(node).opacity === (title === 'Carry' ? '1' : '0.65') &&
     getComputedStyle(node).backgroundColor ===
-      (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)'), expected),
-  'saved-name and ID state, title and color ' + expected);
-  assert.equal(await label.locator('[data-code-window-shortcut="source"]').innerText(), 'Shift+Z');
+      (title === 'Jump' ? 'rgb(0, 204, 102)' : 'rgb(102, 51, 0)') &&
+    node.querySelector('[data-code-window-shortcut="source"]')?.innerText === 'Shift+Z';
+  }, expected), 'saved-name and ID state, title, color and shortcut ' + expected);
   if (expected === 'Carry') {
     const blocked = button('q');
     assert.match(await blocked.getAttribute('title'), /参照先のボタン名が重複/);
     await blocked.click();
     await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press('q');
-  } else if (!pointer) {
+  } else if (!pointer && !focusedBurst) {
     await focusShortcutWindow(desktop, page, until);
   }
   if (pointer) await label.click();
   else await page.keyboard.press('Shift+Z');
 }
 
-export async function applyStateLabels(controls, desktop, until, pointer = false) {
+// The capture fixture has 1.5 s of real time. Don't spend two animation
+// frames per click waiting for the static buttons to settle. Hit-test each
+// target immediately before a real pointer event, including after scrolling.
+async function clickTimedLabel(page, locator, title) {
+  const point = await locator.evaluateAll((matches, expected) => {
+    const [node] = matches;
+    if (matches.length !== 1 || !document.hasFocus() ||
+        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
+    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    const rect = node.getBoundingClientRect();
+    const x = Math.floor(rect.left + rect.width / 2);
+    const y = Math.floor(rect.top + rect.height / 2);
+    if (node.closest(':disabled, [aria-disabled="true"]') ||
+        !node.contains(document.elementFromPoint(x, y))) return null;
+    return {x, y};
+  }, title);
+  assert.ok(point, 'timed label must be unique, focused, enabled and unobscured');
+  await page.mouse.click(point.x, point.y);
+}
+
+export async function applyStateLabels(controls, desktop, until, pointer = false, afterJump) {
   const { button, page } = controls;
-  await until(async () =>
-    (await button('C').locator('[data-code-window-title]').textContent()) === 'SHOT',
-    'state-dependent title after recording starts');
-  const waiting = page.locator('details').filter({ hasText: '記録条件待ちのキー割当' });
-  assert.equal(await waiting.locator('li').count(), 4);
-  for (const key of ['O', 'P', 'Shift+D', 'Shift+K']) assert.ok((await waiting.textContent()).includes('（' + key + '）'));
-  assert.equal(await button('v').locator('[data-code-window-title]').textContent(), 'Loose');
-  assert.equal(await button('d').locator('[data-code-window-title]').textContent(), 'Loose head');
-  assert.equal(await button('b').locator('[data-code-window-title]').textContent(), 'One, active');
-  assert.match(await button('n').getAttribute('title'), /未対応の命令.*anchor/);
+  const click = locator => pointer ? clickTimedLabel(page, locator) : locator.click();
   await checkStateOpacity(controls, until, true);
-  await button('n').click();
-  await button('d').click();
-  if (pointer) await button('b').click();
-  await focusShortcutWindow(desktop, page, until);
+  if (pointer) {
+    await click(button('n'));
+    await click(button('d'));
+  } else {
+    // Leave the pointer target fixed across delivery of the preceding
+    // warning. A locator click alone would follow a jumping canvas.
+    await button('n').scrollIntoViewIfNeeded();
+    const target = button('d');
+    const center = () => target.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    });
+    const point = await center();
+    await button('n').click();
+    const warning = page.getByRole('alert').filter({ hasText: /未対応の命令.*anchor/ });
+    await expect(warning).toBeVisible();
+    assert.deepEqual(await center(), point, 'warning must not displace the next label');
+    assert.ok(await target.evaluate((node, [x,y]) => node.contains(document.elementFromPoint(x,y)), point));
+    await page.mouse.click(...point);
+    await expect(warning).toHaveCount(0);
+    assert.deepEqual(await center(), point, 'clearing the warning keeps the canvas still');
+  }
+  if (pointer) await click(button('b'));
+  else await focusShortcutWindow(desktop, page, until);
   await page.keyboard.press('n');
   if (!pointer) await page.keyboard.press('b');
   await page.keyboard.press('v');
@@ -283,13 +336,17 @@ export async function applyStateLabels(controls, desktop, until, pointer = false
   else await button('g').click();
   await page.keyboard.press('h');
   const pairedPointer = controls.pairedPointer();
-  assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
-  await pairedPointer.click();
+  if (pointer) await clickTimedLabel(page, pairedPointer, 'From Away input Lineout!');
+  else {
+    assert.equal(await pairedPointer.locator('[data-code-window-title]').textContent(), 'From Away input Lineout!');
+    await pairedPointer.click();
+  }
   // Reverse which of the two controls is clicked on the capture clock.
   // Both groups must survive and remain in the same order.
-  await useStateReference(controls, desktop, until, 'Jump', !pointer);
-  await focusShortcutWindow(desktop, page, until);
-  if (pointer) await button('u').click();
+  await useStateReference(controls, desktop, until, 'Jump', !pointer, pointer);
+  if (afterJump) await afterJump();
+  if (!pointer) await focusShortcutWindow(desktop, page, until);
+  if (pointer) await click(button('u'));
   else await page.keyboard.press('u');
   if (pointer) await page.keyboard.press('y');
   else await button('y').click();
@@ -399,71 +456,183 @@ export async function verifyReactiveInterval({
   const titles = process.argv.includes('--resolved-titles');
   const state = process.argv.includes('--state-text');
   assert.ok([ungrouped, titles, state].filter(Boolean).length <= 1, 'Run each native archive separately');
-  const fixture = state ? 'state-text' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
+  const fixture = state ? 'comparison-state' : titles ? 'resolved-titles' : ungrouped ? 'ungrouped-reactive' : 'linked-reactive';
   console.log('START native recording', fixture, 'package time', at);
   const input = titles ? '${Team1}' : 'Away input';
   if (state) {
-    const controls = await openArchivedFields({
-      desktop, root, openFile, name: 'push-pair', reopenCopy, copyName: 'Pair copy.stcw',
-    });
-    await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await controls.saveCopy(until);
-    await controls.unchanged();
-    const group = await openArchivedFields({
-      desktop, root, openFile, name: 'push-group', reopenCopy, copyName: 'Group copy.stcw',
-    });
-    await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await group.saveCopy(until);
-    await group.unchanged();
-    const named = await openArchivedFields({
-      desktop, root, openFile, name: 'push-name', reopenCopy, copyName: 'Named copy.stcw',
-    });
-    await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await named.saveCopy(until);
-    await named.unchanged();
-    const shared = await openArchivedFields({
-      desktop, root, openFile, name: 'push-switch', reopenCopy, copyName: 'Shared controls.stcw',
-    });
-    await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await shared.saveCopy(until);
-    await shared.unchanged();
-    const boundary = await openArchivedFields({
-      desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
-    });
-    await verifyHandoff({ controls: boundary, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await boundary.saveCopy(until);
-    await boundary.unchanged();
-    const writer = await openArchivedFields({
-      desktop, root, openFile, name: 'Play', reopenCopy, copyName: 'Play copy.stcw',
-    });
-    await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,seek,at,isPaused},openArchivedFields);
-    if (!reopenCopy) await writer.saveCopy(until);
-    await writer.unchanged();
-    await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, seek, at, reopenCopy });
-    const outputs = await openArchivedFields({
-      desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
-    });
-    await verifyDocumentOutput({ controls: outputs, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await outputs.saveCopy(until);
-    await outputs.unchanged();
-    const flow = await openArchivedFields({
-      desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
-    });
-    await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, seek, at });
-    if (!reopenCopy) await flow.saveCopy(until);
-    await flow.unchanged();
-    const fork = await openArchivedFields({
-      desktop, root, openFile, name: 'push-fork', reopenCopy, copyName: 'Branches.stcw',
-    });
-    await verifyPushFork({ controls: fork, desktop, readTimeline, until, seek, timeline, at, isPaused });
-    if (!reopenCopy) await fork.saveCopy(until);
-    await fork.unchanged();
-    const delayed = await openArchivedFields({
-      desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
-    });
-    await verifyPushClock({ controls: delayed, desktop, readTimeline, until, seek, timeline, at, isPaused, recordedVideo });
-    if (!reopenCopy) await delayed.saveCopy(until);
-    await delayed.unchanged();
+    if (suites.references) {
+      const controls = await openArchivedFields({
+        desktop, root, openFile, name: 'push-pair', reopenCopy, copyName: 'Pair copy.stcw',
+      });
+      await verifyNativePush({ controls, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await controls.saveCopy(until);
+      await controls.unchanged();
+      const group = await openArchivedFields({
+        desktop, root, openFile, name: 'push-group', reopenCopy, copyName: 'Group copy.stcw',
+      });
+      await verifyPushGroup({ controls: group, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await group.saveCopy(until);
+      await group.unchanged();
+      const named = await openArchivedFields({
+        desktop, root, openFile, name: 'push-name', reopenCopy, copyName: 'Named copy.stcw',
+      });
+      await verifyNamedPush({ controls: named, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await named.saveCopy(until);
+      await named.unchanged();
+      const shared = await openArchivedFields({
+        desktop, root, openFile, name: 'push-switch', reopenCopy, copyName: 'Shared controls.stcw',
+      });
+      await verifySharedPush({ controls: shared, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await shared.saveCopy(until);
+      await shared.unchanged();
+    }
+    if (suites.writers) {
+      const events = await openArchivedFields({
+        desktop, root, openFile, name: 'push-timing', reopenCopy, copyName: 'Timed events.stcw',
+      });
+      await verifyPossession({ controls: events, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await events.saveCopy(until);
+      await events.unchanged();
+      const writers = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-state', reopenCopy, copyName: 'State chain.stcw',
+      });
+      await verifyWriterState({ controls: writers, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await writers.saveCopy(until);
+      await writers.unchanged();
+      const guarded = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-exit', reopenCopy, copyName: 'Entry guards.stcw',
+      });
+      await verifyWriterExit({ controls: guarded, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await guarded.saveCopy(until);
+      await guarded.unchanged();
+      const choice = await openArchivedFields({
+        desktop, root, openFile, name: 'writer-branches', reopenCopy, copyName: 'Choices.stcw',
+      });
+      await verifyWriterChoice({ controls: choice, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await choice.saveCopy(until);
+      await choice.unchanged();
+      const periods = await openArchivedFields({
+        desktop, root, openFile, name: 'period-labels', reopenCopy, copyName: 'Periods.stcw',
+      });
+      await verifyPeriodLabels({ controls: periods, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await periods.saveCopy(until);
+      await periods.unchanged();
+      const zones = await openArchivedFields({
+        desktop, root, openFile, name:'zone-labels', reopenCopy, copyName:'Zones.stcw',
+      });
+      await verifyZoneLabels({controls:zones, desktop, readTimeline, until, seek, at});
+      if (!reopenCopy) await zones.saveCopy(until);
+      await zones.unchanged();
+    }
+    if (suites.settings) {
+      for (const [name, copyName] of [['writer-palette', 'Palette states.stcw'], ['writer-data', 'Stored data.stcw'], ['flagged-title', 'Image names.stcw']]) {
+        const tinted = await openArchivedFields({ desktop, root, openFile, name, reopenCopy, copyName });
+        await verifyWriterPalette({ controls: tinted, desktop, readTimeline, until, seek, at });
+        if (!reopenCopy) await tinted.saveCopy(until);
+        await tinted.unchanged();
+      }
+      const manualLag = await openArchivedFields({
+        desktop, root, openFile, name: 'dormant-lag', reopenCopy, copyName: 'Manual controls.stcw',
+      });
+      await verifyDormantLag({ controls: manualLag, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await manualLag.saveCopy(until);
+      await manualLag.unchanged();
+      const inherited = await openArchivedFields({
+        desktop, root, openFile, name: 'window-lead', reopenCopy, copyName: 'Window lead controls.stcw',
+      });
+      await verifyInheritedLead({ controls: inherited, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await inherited.saveCopy(until);
+      await inherited.unchanged();
+      for (const join of [true, false]) {
+        const controls = await openArchivedFields({
+          desktop, root, openFile, name: join ? 'join-row' : 'separate-row',
+          reopenCopy: !join && reopenCopy, copyName: 'Separate intervals.stcw',
+        });
+        await verifyWindowSettings({ controls, desktop, readTimeline, until, seek, at }, join);
+        if (!join && !reopenCopy) await controls.saveCopy(until);
+        await controls.unchanged();
+      }
+      const guardedCodes = await openArchivedFields({
+        desktop,
+        root,
+        openFile,
+        name: 'button-guards',
+        reopenCopy,
+        copyName: 'Guards.stcw',
+      });
+      await verifyButtonGuards({
+        controls: guardedCodes,
+        desktop,
+        readTimeline,
+        until,
+        seek,
+        at,
+      });
+      if (!reopenCopy) await guardedCodes.saveCopy(until);
+      await guardedCodes.unchanged();
+      if (recordedVideo) for (const fromCopy of [false, true]) {
+        const outputs = await openArchivedFields({
+          desktop, root, openFile, name: 'movie-observations', reopenCopy: fromCopy, copyName: 'Movie observations copy.stcw',
+        });
+        const before = (await readTimeline()).instances;
+        const matches = before.filter(item => item.actionName === 'Guard Passage' &&
+          item.labels?.some(label => label.name === 'Outside'));
+        assert.ok(matches.length);
+        const page = outputs.page;
+        const region = name => page.getByRole('region', { name, exact: true });
+        await page.getByRole('button', { name: 'Report', exact: true }).click();
+        const choices = region('Review choices');
+        await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
+        await expect(choices).toContainText('純正ボタンの操作は無効');
+        await expect(region('Review both')).toContainText('行「Guard Passage」 · 0件');
+        await expect(region('No match')).toHaveCount(0);
+        await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
+          matches.length, [matches[0].startTime, matches[0].endTime]);
+        assert.deepEqual((await readTimeline()).instances, before);
+        if (!fromCopy) await outputs.saveCopy(until);
+        await outputs.unchanged();
+        console.log('PASS read-only movie results, real scene playback and no authored actions', fromCopy ? 'copy' : 'archive');
+      }
+      const boundary = await openArchivedFields({
+        desktop, root, openFile, name: 'push-handoff', reopenCopy, copyName: 'Boundary controls.stcw',
+      });
+      await verifyHandoff({ controls: boundary, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await boundary.saveCopy(until);
+      await boundary.unchanged();
+    }
+    if (suites.references) {
+      const writer = await openArchivedFields({
+        desktop, root, openFile, name: 'Play', reopenCopy, copyName: 'Play copy.stcw',
+      });
+      await verifyLinkedLabels({desktop,root,until,controls:writer,readTimeline,seek,at,isPaused},openArchivedFields);
+      if (!reopenCopy) await writer.saveCopy(until);
+      await writer.unchanged();
+      await verifyStats(openArchivedFields, { desktop, root, openFile, readTimeline, until, seek, at, reopenCopy });
+      const outputs = await openArchivedFields({
+        desktop, root, openFile, name: 'document-output', reopenCopy, copyName: 'Output copy.stcw',
+      });
+      await verifyDocumentOutput({ controls: outputs, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await outputs.saveCopy(until);
+      await outputs.unchanged();
+      const flow = await openArchivedFields({
+        desktop, root, openFile, name: 'guarded-flow', reopenCopy, copyName: 'Guarded flow.stcw',
+      });
+      await verifyGuardedFlow({ controls: flow, desktop, readTimeline, until, seek, at });
+      if (!reopenCopy) await flow.saveCopy(until);
+      await flow.unchanged();
+      const fork = await openArchivedFields({
+        desktop, root, openFile, name: 'push-fork', reopenCopy, copyName: 'Branches.stcw',
+      });
+      await verifyPushFork({ controls: fork, desktop, readTimeline, until, seek, timeline, at, isPaused });
+      if (!reopenCopy) await fork.saveCopy(until);
+      await fork.unchanged();
+      const delayed = await openArchivedFields({
+        desktop, root, openFile, name: 'push-clock', reopenCopy, copyName: 'Clock copy.stcw',
+      });
+      await verifyPushClock({ controls: delayed, desktop, readTimeline, until, seek, timeline, at, isPaused, recordedVideo });
+      if (!reopenCopy) await delayed.saveCopy(until);
+      await delayed.unchanged();
+    }
   }
   let reactive = await openArchivedFields({
     desktop, root, openFile, name: fixture, reopenCopy: state && reopenCopy,

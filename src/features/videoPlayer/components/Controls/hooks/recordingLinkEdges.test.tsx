@@ -19,6 +19,7 @@ const timer = code('timer', 'Target');
 function scenario(
   effectiveLinks: EffectiveLink[] = [],
   buttons = [start, timer],
+  buttonLinks: import('../../../../../types/settings/coreTypes').ButtonLink[] = [],
 ) {
   let now = 4;
   const saved = vi.fn();
@@ -49,7 +50,7 @@ function scenario(
           name: 'Window',
           canvasWidth: 400,
           canvasHeight: 300,
-          buttons,
+          buttons, buttonLinks,
         },
         canvasScope: scope,
         effectiveLinks,
@@ -328,4 +329,77 @@ it('applies authored literals to the native row and group, keeping local placeho
   run.press(5, action);
   expect(run.intervals()).toEqual([['${Team1} Lineout', 2, 5]]);
   expect(run.labels()).toEqual([[{ group: '${Team2} Source', name: 'Left' }]]);
+});
+
+const begin = {id: 'edge', fromButtonId: 'start', toButtonId: 'timer', type: 'start'} as const;
+it('starts both owners at one sample and keeps a receiver independently live across source repeats', () => {
+  const target = {...timer, leadTimeSeconds: 2, lagTimeSeconds: 3};
+  const run = scenario([], [start, target], [begin]);
+  run.press(4, start);
+  expect(run.active().Target.startTime).toBe(4);
+  run.press(5, start);
+  run.press(6, start);
+  run.press(7, start);
+  run.press(8, target);
+  expect(run.intervals()).toEqual([['Source',4,5], ['Source',6,7], ['Target',2,11]]);
+});
+it('rejects an entire start if any receiver is missing, chained, or its row belongs to another ID', () => {
+  const other = code('other', 'Target');
+  for (const links of [[begin, {...begin,toButtonId:'absent'}],
+      [begin, {...begin,fromButtonId:'timer',toButtonId:'start'}]]) {
+    const run = scenario([], [start, timer], links);
+    run.press(2, start);
+    expect(run.active()).toEqual({});
+  }
+  const run = scenario([], [start, timer, other], [begin]);
+  run.press(1, other);
+  run.press(4, start);
+  expect(Object.keys(run.active())).toEqual(['Target']);
+  run.press(5, other);
+  expect(run.intervals()).toEqual([['Target',1,5]]);
+});
+it('does not change legacy copy-on-stop or fire a start in reverse', () => {
+  const run = scenario([{type:'activate', from:'Source', to:'Target',fromId:'start',toId:'timer'}],
+    [start,timer],[{...begin,type:'activate'}]);
+  run.press(3,start);
+  expect(run.active().Target).toBeUndefined();
+  run.press(7,start);
+  expect(run.intervals()).toEqual(expect.arrayContaining([['Source',3,7],['Target',3,7]]));
+  const reverse = scenario([], [start,timer],[begin]);
+  reverse.press(2,timer);
+  expect(reverse.active().Source).toBeUndefined();
+});
+it('settles a timed receiver at its deadline before a new linked start, never on an earlier repeat', () => {
+  const run = scenario([], [start,{...timer,recordingMode:'single-click',lagTimeSeconds:2,extendOnRepeat:true}], [begin]);
+  run.press(4,start);
+  run.press(5,start);
+  run.press(5.25,start);
+  expect(run.active().Target.automatic?.deadline).toBe(6);
+  run.press(5.5,start);
+  run.press(6,start);
+  expect(run.intervals()).toContainEqual(['Target',4,6]);
+  expect(run.active().Target.startTime).toBe(6);
+  expect(run.active().Target.automatic?.deadline).toBe(8);
+});
+
+it('switches only after the shared marker expires and keeps each initial label on its own interval', () => {
+  const other = code('other','Other');
+  const marker: CodeWindowButton = {...timer,recordingMode:'single-click',leadTimeSeconds:.5,lagTimeSeconds:.25};
+  const tag = (id:string,labelValue:string):CodeWindowButton=>({...code(id,'Side'),type:'label',labelTargetMode:'linked',labelValue});
+  const buttons = [start,other,marker,tag('u','First'),tag('v','Second')];
+  const links = [begin,{...begin,id:'two',fromButtonId:'other'},
+    {id:'exclude',type:'exclusive' as const,fromButtonId:'start',toButtonId:'other'},
+    { ...begin,id:'u1',toButtonId:'u' },{...begin,id:'v1',fromButtonId:'other',toButtonId:'v'},
+    ...['u','v'].map(id=>({...begin,id,type:'exclusive' as const,fromButtonId:id}))];
+  const run=scenario([],buttons,links);
+  run.press(2,start);
+  run.press(2.1,other);
+  expect(run.active().Source.startTime).toBe(2);
+  expect(run.active().Other).toBeUndefined();
+  expect(run.intervals()).toEqual([]);
+  run.press(4,other);
+  run.press(5,other);
+  run.press(6,start);
+  expect(run.intervals()).toEqual([['Source',2,4],['Target',1.5,2.25],['Other',4,5],['Target',3.5,4.25]]);
+  expect(run.labels()).toEqual([undefined,[{group:'Side',name:'First'}],undefined,[{group:'Side',name:'Second'}]]);
 });

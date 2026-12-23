@@ -44,7 +44,9 @@ export function NativeRecordingTimingView({
           {timing.lagReactive === undefined
             ? '不明'
             : timing.lagReactive
-              ? '有効'
+              ? timing.lagEnabled === false
+                ? '自動終了が無効のため適用しない'
+                : timing.lagEnabled === true ? '有効' : '適用可否不明'
               : '無効'}
         </dd>
       </Box>

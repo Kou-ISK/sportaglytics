@@ -1,3 +1,5 @@
+import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
+import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
@@ -93,27 +95,21 @@ export const resizeButton = ({
   };
 };
 
-export const findTargetButton = ({
-  layout,
-  sourceButtonId,
-  pointer,
-}: {
-  layout: CodeWindowLayout;
-  sourceButtonId: string;
-  pointer: { x: number; y: number };
-}) => {
-  const toggle = layout.buttons.find(b => b.id === sourceButtonId)?.type === 'toggle';
-  return layout.buttons.find((button) => {
-    return (
-      button.type !== 'native' && (button.type === 'toggle') === toggle &&
-      button.id !== sourceButtonId &&
-      pointer.x >= button.x &&
-      pointer.x <= button.x + button.width &&
-      pointer.y >= button.y &&
-      pointer.y <= button.y + button.height
-    );
-  });
-};
+// Authoring only. Loading an existing document must still preserve the graph.
+// Dynamic team substitutions are checked separately at the recording clock.
+export function duplicateStartName(layout: CodeWindowLayout, from: string, to: string) {
+  const ids = new Set([from, to]);
+  for (const link of layout.buttonLinks ?? []) {
+    if (link.fromButtonId === from && link.type === 'start') ids.add(link.toButtonId);
+  }
+  const names = new Set<string>();
+  for (const b of layout.buttons) {
+    if (!ids.has(b.id) || b.type === 'label') continue;
+    if (names.has(b.name)) return true;
+    names.add(b.name);
+  }
+  return false;
+}
 
 export const addLayoutLink = ({
   layout,
@@ -124,16 +120,17 @@ export const addLayoutLink = ({
   layout: CodeWindowLayout;
   fromButtonId: string;
   toButtonId: string;
-  linkType: 'exclusive' | 'activate' | 'deactivate';
+  linkType: 'exclusive' | 'start' | 'activate' | 'deactivate';
 }) => {
   if (
     layout.buttons.some(
       (button) =>
-        button.type === 'native' &&
+        (button.type === 'native'||button.type==='inactive'||button.type==='movie') &&
         (button.id === fromButtonId || button.id === toButtonId),
     )
   )
     return null;
+  if (linkType === 'start' && duplicateStartName(layout, fromButtonId, toButtonId)) return null;
   const existingLink = layout.buttonLinks?.find(
     (link) =>
       (link.fromButtonId === fromButtonId && link.toButtonId === toButtonId) ||
@@ -145,10 +142,10 @@ export const addLayoutLink = ({
 
   const from = layout.buttons.find((button) => button.id === fromButtonId);
   const to = layout.buttons.find((button) => button.id === toButtonId);
-  if (!from || !to || from === to) return null;
+  if (!from || !to || from === to || from.nativeOrigin || to.nativeOrigin) return null;
   if ((from.type === 'toggle' || to.type === 'toggle') &&
       (from.type !== 'toggle' || to.type !== 'toggle' || linkType !== 'exclusive' ||
-       from.scriptSource?.trim() || to.scriptSource?.trim())) return null;
+       !toggleEdges(layout).has(from.id) || !toggleEdges(layout).has(to.id))) return null;
   // Only the first mixed exclusive link opts the label into ID routing.
   // Loading an old layout or adding to a pre-existing graph must never
   // reinterpret another edge, including legacy start/stop behavior.
@@ -165,7 +162,7 @@ export const addLayoutLink = ({
       (link) => link.fromButtonId === label.id || link.toButtonId === label.id,
     );
   const newLink = createButtonLink(fromButtonId, toButtonId, linkType);
-  return {
+  const next = {
     ...layout,
     buttons: restrictLabel
       ? layout.buttons.map((button) =>
@@ -176,6 +173,7 @@ export const addLayoutLink = ({
       : layout.buttons,
     buttonLinks: [...(layout.buttonLinks || []), newLink],
   };
+  return validIndependentStarts(next) ? next : null;
 };
 
 export const removeButtonAndRelatedLinks = ({

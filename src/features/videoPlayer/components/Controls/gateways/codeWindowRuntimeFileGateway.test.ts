@@ -200,3 +200,15 @@ it('saves and reopens the v3 document through the runtime gateway', async () => 
     vi.unstubAllGlobals();
   }
 });
+
+it('reserves v9 for explicit prompts on local recording buttons', () => {
+  for (const notePrompt of ['activation','deactivation'] as const) {
+    const doc=createCodeWindowFilePayload(layout({...button,notePrompt}));
+    expect(doc.version).toBe(9);
+    expect(isCodeWindowFilePayload(JSON.parse(JSON.stringify(doc)))).toBe(true);
+    expect(isCodeWindowFilePayload({...doc,version:1})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:layout({...button,type:'label',notePrompt})})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:layout(button)})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:{...doc.layout,buttons:[{...button,notePrompt:1}]}})).toBe(false);
+  }
+});

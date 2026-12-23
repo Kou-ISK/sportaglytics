@@ -1,3 +1,6 @@
+import { recordingPolicy } from '../domain/recordingGuards';
+import { independentStarts, type StartPlan } from '../../../../../types/settings/independentStarts';
+import { acceptsRecordingLabel, getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -42,7 +45,9 @@ type UseCodePanelInteractionsParams = {
   ) => void | boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   customLayout: CodeWindowLayout | null;
+  linkLayout?: CodeWindowLayout | null;
   canvasScope?: string;
+  onCodeOpened?: (name:string, session:ActiveRecordingSession)=>void;
   effectiveLinks: EffectiveLink[];
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
@@ -80,7 +85,9 @@ export const useCodePanelInteractions = ({
   onApplyLabels,
   lastRecorded,
   customLayout,
+  linkLayout = customLayout,
   canvasScope,
+  onCodeOpened,
   effectiveLinks,
   isSameActionName,
   resolveRecordingKey,
@@ -128,7 +135,15 @@ export const useCodePanelInteractions = ({
     (id: string) => Boolean(customLayout?.buttons.find((button) => button.id === id)?.nativeOrigin),
     [customLayout],
   );
+  const getRecordingPolicy = useCallback((id: string) =>
+    recordingPolicy(customLayout?.buttons.find(b => b.id === id)?.nativeOrigin), [customLayout]);
+  const getNotePrompt = useCallback((id:string) => {
+    const buttons = customLayout?.buttons.filter(b=>b.id===id);
+    return buttons?.length === 1 && buttons[0].type==='action' && !buttons[0].nativeOrigin
+      ? buttons[0].notePrompt : undefined;
+  },[customLayout]);
   const { handleActionClick } = useActionButtonInteractions({
+    onCodeOpened, getNotePrompt, getRecordingPolicy,
     getCodingDuration,
     isImportedButton,
     activeRecordingsRef,
@@ -258,6 +273,7 @@ export const useCodePanelInteractions = ({
   );
 
   const { handleLabelButtonClick } = useLabelButtonInteractions({
+    getCodingDuration,
     applyLastRecordedLabel,
     linkedActions: { getActiveRecordingKeyById, startLinkedAction },
     activeMode,
@@ -285,6 +301,8 @@ export const useCodePanelInteractions = ({
         return;
       }
 
+      const session = activeRecordingsRef.current[actionName];
+      if (session && !acceptsRecordingLabel(session, getCurrentTime(), getCodingDuration?.() ?? undefined)) return;
       updateLabelSelections((prev) => {
         const current = prev[actionName] ?? {};
         return {
@@ -297,7 +315,7 @@ export const useCodePanelInteractions = ({
       });
       setPrimaryAction(actionName);
     },
-    [activeMode, handleApplyLabel, setPrimaryAction, updateLabelSelections],
+    [activeMode, handleApplyLabel, setPrimaryAction, updateLabelSelections, activeRecordingsRef, getCurrentTime, getCodingDuration],
   );
 
   const getActionLabels = useCallback(
@@ -332,30 +350,22 @@ export const useCodePanelInteractions = ({
         if (route.source === 'code') {
           const from = getActionButtonById(id);
           if (!from?.button.nativeOrigin) return;
-          const current = getActiveRecordingKeyById(id);
-          if (current !== undefined) {
-            completeRecording(current, undefined, at);
-            return;
-          }
-          if (activeRecordingsRef.current[from.name]) {
-            setWarning('この名前のコードはすでに記録中です');
-            return;
-          }
-          handleActionClick('', { action: from.name, types: [], results: [] },
-            from.name, button.color, id, button.leadTimeSeconds, button.lagTimeSeconds,
-            undefined, undefined, { time: at, isolated: true });
-          // setActiveRecordings commits the owner ref synchronously. A failed
-          // start cannot label another active row or a just-closed instance.
-          if (getActiveRecordingKeyById(id) === undefined) return;
+          // Use the ordinary press transition, including automatic expiry
+          // and reactive repeat. Only a fresh start may deliver these labels.
+          const source = from.button;
+          const started = handleActionClick('', { action: from.name, types: [], results: [] },
+            from.name, source.color, id, source.leadTimeSeconds, source.lagTimeSeconds,
+            source.recordingMode, source.extendOnRepeat, { time: at, isolated: true, press: true });
+          if (!started || getActiveRecordingKeyById(id) === undefined) return;
         } else {
           const source = linkedLabel(button);
           if (!source) return;
           labels.unshift(source);
         }
+        const duration = getCodingDuration?.() ?? undefined;
         const keys = Object.entries(activeRecordingsRef.current)
           .filter(([, session]) => session.source?.scope === canvasScope &&
-            isImportedButton(session.source.buttonId) &&
-            (!session.automatic || session.automatic.deadline > at))
+            isImportedButton(session.source.buttonId) && acceptsRecordingLabel(session, at, duration))
           .map(([key]) => key);
         if (!keys.length) {
           setWarning('このラベルの対象となる記録中のコードがありません');
@@ -387,6 +397,7 @@ export const useCodePanelInteractions = ({
           return;
         }
         const key = active[0];
+        if (!acceptsRecordingLabel(activeRecordingsRef.current[key], time, getCodingDuration?.() ?? undefined)) return;
         const value = button.labelValue;
         updateLabelSelections(prev => ({
           ...prev, [key]: { ...prev[key], [button.name]: value },
@@ -430,10 +441,95 @@ export const useCodePanelInteractions = ({
       if (route.source === 'code') start(from);
       for (const target of pending) start(target);
     },
-    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, press,
+    [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, getCodingDuration, press,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
       handleActionClick, updateLabelSelections, customLayout, isImportedButton, setActiveRecordings],
   );
+
+  // Validate the stored graph before projection can remove an unavailable
+  // endpoint. One press samples the selected playhead / capture clock once.
+  const pressStartGroup = useCallback((id: string, plan: StartPlan | null) => {
+    if (activeMode !== 'code' || !canvasScope) return;
+    const time = getCurrentTime();
+    if (time === null || !Number.isFinite(time)) return;
+    const owner = getActiveRecordingKeyById(id);
+    if (owner !== undefined) {
+      completeRecording(owner, undefined, time);
+      return;
+    }
+    const pending = [];
+    const expired = new Map<string, number>();
+    const rows = new Set<string>();
+    const duration = getCodingDuration?.();
+    if (!plan) {
+      setWarning('開始リンクの組み合わせを確認してください');
+      return;
+    }
+    const initial = new Map<string, Record<string, string>>();
+    for (const entry of plan.labels) {
+      const label = customLayout?.buttons.find(b => b.id === entry.id);
+      if (!label || label.type !== 'label' || !label.labelValue?.trim() ||
+          unavailable?.has(label.id)) {
+        setWarning('起動ラベルを確定できません');
+        return;
+      }
+      const group = runtimeButtonName(label, teamContext);
+      const values = initial.get(entry.target) ?? {};
+      if (!group.trim() || containsUnresolvedTeamPlaceholder(group) ||
+          Object.hasOwn(values, group)) {
+        setWarning('起動するラベルのグループを確認してください');
+        return;
+      }
+      initial.set(entry.target, {...values, [group]: label.labelValue});
+    }
+    for (const key of [id, ...plan.targets]) {
+      const target = getActionButtonById(key);
+      if (!target || unavailable?.has(key) || rows.has(target.name)) {
+        setWarning('開始リンクの対象を一意に特定できません');
+        return;
+      }
+      rows.add(target.name);
+      const activeKey = getActiveRecordingKeyById(key);
+      if (activeKey !== undefined) {
+        const due = getDueAutomaticRecordingEnd(
+          activeRecordingsRef.current[activeKey], time, duration ?? undefined,
+        );
+        if (due === null) {
+          // Never relabel another phase's running marker. Reject the
+          // complete switch before closing any owner or writing a label.
+          if (initial.has(key)) {
+            setWarning('前の補助コードが記録中です。終了後に切り替えてください');
+            return;
+          }
+          continue;
+        }
+        expired.set(activeKey, due);
+      }
+      if ((activeRecordingsRef.current[target.name] && activeKey !== target.name) ||
+          (target.button.recordingMode && duration != null && time >= duration)) {
+        setWarning('開始リンクの対象を記録できません');
+        return;
+      }
+      pending.push(target);
+    }
+    const stops = plan.exclusive.map(getActiveRecordingKeyById);
+    // All targets are known before the first mutation. Resolve every
+    // transition from one clock reading, even when Capture is advancing.
+    for (const key of stops) if (key !== undefined) completeRecording(key, undefined, time);
+    for (const [key, end] of expired) completeRecording(key, undefined, end);
+    for (const {name, button} of pending) {
+      const team = classifyActionName(name, teamNames).team ?? '';
+      handleActionClick(team, {action: name, types: [], results: []}, name,
+        button.color, button.id, button.leadTimeSeconds, button.lagTimeSeconds,
+        button.recordingMode, button.extendOnRepeat, {time, isolated: true});
+      const values = initial.get(button.id);
+      if (values && getActiveRecordingKeyById(button.id) === name)
+        updateLabelSelections(prev => ({...prev, [name]: {...prev[name], ...values}}));
+    }
+  }, [activeMode, canvasScope, getCurrentTime, getCodingDuration, getActiveRecordingKeyById,
+    customLayout, teamContext, updateLabelSelections,
+    completeRecording, getActionButtonById, unavailable, activeRecordingsRef, teamNames,
+    handleActionClick, setWarning]);
 
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove', codeGuard?: string, activationRules?: ActivationRules) => {
@@ -458,6 +554,11 @@ export const useCodePanelInteractions = ({
         return;
       }
       if (button.type === 'action') {
+        const plan = linkLayout ? independentStarts(linkLayout, button.id) : undefined;
+        if (plan === null || plan?.targets.length) {
+          pressStartGroup(button.id, plan);
+          return;
+        }
         const buttonName = runtimeButtonName(button, teamContext);
         if (!button.nativeOrigin && containsUnresolvedTeamPlaceholder(buttonName)) {
           setWarning(null);
@@ -504,7 +605,7 @@ export const useCodePanelInteractions = ({
       }
     },
     [
-      recordingRoutes, interrupt,
+      recordingRoutes, interrupt, linkLayout, pressStartGroup,
       applyRecordingRoute,
       activeActions,
       activeMode,

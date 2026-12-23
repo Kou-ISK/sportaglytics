@@ -100,3 +100,107 @@ test('invalid documents never disclose values or stack traces', () => {
     assert.equal(result.stderr, 'STCW_AUDIT_REJECTED\n');
   }
 });
+
+test('separates the first blocked operand from later opaque state reads without printing identifiers', () => {
+  const target = { ...native(1, 'k', 40), scriptIdentifier: 'target',
+    scriptSource: [
+      '$n="Pick " + #"' + marker + '" + "!"',
+      'IF (BUTTON #"origin" STATE=1, RENAME $n)',
+      'IF (BUTTON #"origin" STATE=1, BUTTON COLOR #"palette")',
+    ].join('\n') };
+  const data = payload([target, { ...native(2, 'd', 2), scriptIdentifier: 'origin' },
+    { ...native(3, 's', 1, 1), scriptIdentifier: marker },
+    { ...native(4, 'g', 5, 1), scriptIdentifier: 'palette' }]);
+  const pending = audit(data).conditionalCodes;
+  assert.equal(pending.parsedPairs, 1);
+  assert.equal(pending.colorRead, 1);
+  data.layout.nativeDraft.links.push({ref: 11, kind: 910, from: 2, to: 3, unresolved: false});
+  const report = audit(data);
+  assert.equal(report.code.script, 1);
+  assert.deepEqual(report.conditionalCodes, {
+    parsedPairs: 1, waiting: 0, blocked: 1, nameRead: 1, stateRead: 0,
+    colorRead: 0, other: 0, linkedStateReads: 2, linkedStateSources: 1,
+  });
+  data.layout.buttons.push({
+    ...native(5, 'x', 7), scriptIdentifier: 'other', scriptSource: target.scriptSource,
+  });
+  const both = audit(data).conditionalCodes;
+  assert.equal(both.linkedStateReads, 4);
+  assert.equal(both.linkedStateSources, 1);
+});
+
+test('reads two inert titles without guessing a role and isolates four blocked state operands', () => {
+  const target = { ...native(1, 's', 1), scriptIdentifier: 'receiver',
+    scriptSource: [
+      '$x="On " + #"left" + "!"',
+      '$y="On " + #"right" + "!"',
+      '', 'IF (BUTTON #"alpha" STATE=1, RENAME $x)',
+      'IF (BUTTON #"alpha" STATE=1, BUTTON COLOR #"gold")',
+      '', 'IF (BUTTON #"beta" STATE=1, RENAME $y)',
+      'IF (BUTTON #"beta" STATE=1, BUTTON COLOR #"blue")', '', '',
+    ].join('\r\n') };
+  const data = payload([target, { ...native(2, 'a', 0), scriptIdentifier: 'alpha' },
+    { ...native(3, 'd', 2), scriptIdentifier: 'beta' }]);
+  for (const [i, id] of ['left','right','gold','blue'].entries()) {
+    const input = { ...native(i + 4, 'j', 38, 30 + i), scriptIdentifier:id };
+    delete input.nativeOrigin.shortcut;
+    if (!i) input.scriptSource='BUTTON COLOR (10,20,30,50)';
+    if (i >= 2) {
+      delete input.nativeOrigin.secondaryName;
+      input.nativeOrigin.appearance = { fill: {r:0,g:0,b:1,a:1} };
+    }
+    data.layout.buttons.push(input);
+  }
+  const ok = audit(data);
+  assert.equal(ok.conditionalCodes.waiting, 1);
+  assert.equal(ok.conditionalCodes.blocked, 0);
+  assert.equal(ok.unassigned, 4);
+  data.layout.nativeDraft.links.push({ref: 20, from: 2, to: 3, kind: 77, unresolved:false});
+  const off = audit(data);
+  assert.equal(off.code.nativeLink, 2);
+  assert.equal(off.code.script, 1);
+  assert.deepEqual(off.conditionalCodes, {
+    parsedPairs: 1, waiting: 0, blocked: 1, nameRead: 0, stateRead: 1,
+    colorRead: 0, other: 0, linkedStateReads: 4, linkedStateSources: 2,
+  });
+});
+
+test('counts dormant Lag separately from missing timing and unparsed window defaults', () => {
+  const items = ['u', 'i', 'o', 'g', 'k'].map((key, i) => {
+    const button = native(i + 1, key, [32, 34, 31, 5, 40][i]);
+    button.nativeOrigin.sourceTiming = {
+      customLeadEnabled: false, customLeadSeconds: 0, lagEnabled: false, lagSeconds: 1, lagReactive: true,
+    };
+    return button;
+  });
+  const data = payload(items);
+  const report = audit(data);
+  assert.equal(report.code.archivedCandidate, 5);
+  assert.deepEqual(report.manualTiming, { dormantReactive: 5, unspecifiedLead: 5, inheritedLead: 0 });
+  for (const lead of [0, .75]) {
+    data.layout.nativeDraft.defaultLeadSeconds = lead;
+    const inherited = audit(data);
+    assert.equal(inherited.code.archivedCandidate, 5);
+    assert.deepEqual(inherited.manualTiming, { dormantReactive: 5, unspecifiedLead: 0, inheritedLead: 5 });
+  }
+  delete data.layout.nativeDraft.defaultLeadSeconds;
+  delete items[0].nativeOrigin.sourceTiming.lagEnabled;
+  items[1].nativeOrigin.sourceTiming.customLeadEnabled = true;
+  data.layout.nativeDraft.omittedWindowFields.push('m_defaultLeadTime');
+  const blocked = audit(data);
+  assert.equal(blocked.code.timing, 4);
+  assert.equal(blocked.code.archivedCandidate, 1);
+  assert.deepEqual(blocked.manualTiming, { dormantReactive: 1, unspecifiedLead: 0, inheritedLead: 0 });
+});
+
+test('reports only bounded storage and output categories, without naming an action', () => {
+  const list = [undefined, 0, 1, 'unreadable', 987654].map((value,i) => {
+    const button = native(i+1, 'c', 8, i === 4 ? 123456 : 3);
+    button.nativeOrigin.actionTypeRaw = value;
+    return button;
+  });
+  const { archiveButtons } = audit(payload(list));
+  assert.deepEqual(archiveButtons.map(b => b.kind + '/' + b.action),
+    ['3/0','3/1','3/absent','3/unreadable','other/other']);
+  assert.ok(archiveButtons.every(b => b.total === 1 && b.archivedKeys === 1 && b.reportSelections === 0));
+});

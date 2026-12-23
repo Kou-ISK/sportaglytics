@@ -137,6 +137,15 @@ function command(
   };
 }
 
+/** Prove that the entire source can only paint a background. Never run
+ * the target, project its color, or make it a provider of live state. */
+export function onlyChangesBackground(source: string, palette: (id: string) => string | undefined) {
+  if (source.length > 16_384 || source.split(/\r\n|\r|\n/).length > 128) return false;
+  const text = source.trim();
+  if (!/^BUTTON[ \t]+COLOR\b/i.test(text) || /[\r\n]/.test(text)) return false;
+  return command(text, () => undefined, palette)?.key === 'color';
+}
+
 // The presentation and the label it identifies are compiled together.
 // The returned fields are ephemeral. Neither output nor a displayed title
 // becomes an anchor for other programs.
@@ -150,11 +159,12 @@ export function readButtonEffects(
   ) => boolean | undefined,
   liveOutput?: WindowRead,
 ): ScriptTextEffects | undefined {
-  const scope = self.decorative ? 'native' : self.textScope;
+  const paintOnly = self.paintOnly && !self.decorative;
+  const scope = self.decorative || paintOnly ? 'native' : self.textScope;
   if (
     !scope ||
     !self.scriptSource ||
-    (!self.decorative && self.skipEvaluation) ||
+    (!self.decorative && !paintOnly && self.skipEvaluation) ||
     (self.scriptIdentifier && index.id.get(self.scriptIdentifier) !== self)
   )
     return;
@@ -181,13 +191,12 @@ export function readButtonEffects(
       !ref?.native ||
       scope !== 'native' ||
       ref === self ||
-      ref.skipEvaluation ||
       ref.scriptSource !== undefined ||
-      ref.textScope !== 'native'
+      (!ref.storedData && (ref.skipEvaluation || ref.textScope !== 'native'))
     )
       return;
 
-    return opaquePaletteColor(ref.paletteFill);
+    return opaquePaletteColor(ref.storedData?.fill ?? ref.paletteFill);
   }
   const stable = (b?: Input | null) =>
     b &&
@@ -207,6 +216,8 @@ export function readButtonEffects(
       (b.scriptIdentifier && index.id.get(b.scriptIdentifier) !== b)
     )
       return;
+    if (scope === 'local' && by === 'id' && !b.native && !b.scriptSource &&
+        typeof b.linkedRecording === 'boolean') return Number(b.linkedRecording);
     // Only an explicit local Toggle may cross an exclusive edge. No
     // native endpoint inherits this privilege from a numeric role.
     if (
@@ -296,7 +307,12 @@ export function readButtonEffects(
         s,
       );
     if (name) {
-      const target = stable(index.id.get(name[1] ?? name[2]));
+      const id = name[1] ?? name[2];
+      if (paintOnly) {
+        const result = textFor?.('button-name', id, 1);
+        if (result?.ok) return result.value;
+      }
+      const target = stable(index.id.get(id));
       if (target?.decorative) readsArtwork = true;
       const value = target?.presentationTitle ?? target?.name;
       return value && valid(value) ? value : undefined;
@@ -518,14 +534,20 @@ export function readButtonEffects(
       writes[action.key] = action.value;
     else Object.assign(result, { [action.key]: action.value });
   }
+  // A display-only receiver may show a value with independent foreground
+  // and background. Never salvage the SHOW from a command with side effects.
+  const displayOutput = self.paintOnly && targets.has('output') &&
+    [...targets].every(key => key === 'output' || key === 'outputColor' || key === 'color');
   if (
+    (paintOnly && !displayOutput) ||
+    (displayOutput && result.output === undefined) ||
     empty.size ||
     used.size !== vars.size ||
     (hidden && !self.decorative) ||
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!readIdentifier &&
+    (!displayOutput && !readIdentifier &&
       !pairedOutput &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&

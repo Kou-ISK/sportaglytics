@@ -135,6 +135,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     performRedo,
     timelineEditable,
     loadRevision,
+    populateCodeRows,
+    bindRecordingNote,
     getDocumentId,
     canEditTimeline,
     selectionRequestId,
@@ -508,6 +510,13 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     [selectedTimelineIdList, timeline],
   );
 
+  const movieBlocked = Boolean(angleSync.snapshot || liveCapture.timelineState);
+  const playCodeWindowMovie = useCallback((items: typeof timeline) => {
+    if (movieBlocked || codingPanelRuntimeRef.current?.isRecording) return false;
+    review.start(items);
+    return true;
+  }, [movieBlocked, review.start]);
+
   const handleCodingWindowHotkeyKeyDown = useCallback(
     (hotkeyId: string): void => {
       combinedHandlers[hotkeyId]?.();
@@ -552,6 +561,14 @@ export const VideoPlayerScreen = (): React.ReactElement => {
               notify({
                 message:
                   '記録中の場面を終了してからタイムラインを切り替えてください。',
+                severity: 'warning',
+              });
+              return;
+            }
+            if (codingPanelRuntimeRef.current?.hasUnsavedWriters) {
+              notify({
+                message:
+                  '追加の記録窓に戻り、編集を保存してからタイムラインを切り替えてください。',
                 severity: 'warning',
               });
               return;
@@ -611,6 +628,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
         recordingTargets={recordingTargets}
+        onMovie={playCodeWindowMovie}
         prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
         codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
@@ -619,10 +637,13 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             ? currentTime
             : null
         }
+        timelineRows={timelineRows}
         timeline={isFileSelected && timelineEditable ? timeline : undefined}
         documentEditable={timelineEditable}
         documentRevision={loadRevision}
         codingDuration={liveCapture.timelineState ? undefined : maxSec}
+        populateCodeRows={populateCodeRows}
+        bindRecordingNote={bindRecordingNote}
         addTimelineData={addTimelineData}
         teamNames={teamNames}
         firstTeamName={firstTeamName}

@@ -15,7 +15,10 @@ import type {
 import { CodingPanelWindowEditPane } from './CodingPanelWindowEditPane';
 import { editShortcutIssues } from './editShortcutIssues';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.restoreAllMocks();
+  cleanup();
+});
 const first: CodeWindowButton = {
   id: 'a',
   name: 'Same',
@@ -70,6 +73,7 @@ function inspect() {
 }
 
 it('edits one inspected binding, including inherited metadata, and can undo the whole change', () => {
+  const errors = vi.spyOn(console, 'error');
   const { capture, change } = inspect();
   expect(capture.textContent).toBe('C');
   fireEvent.click(capture);
@@ -96,6 +100,7 @@ it('edits one inspected binding, including inherited metadata, and can undo the 
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
   expect(change.mock.lastCall![0]).toEqual(layout);
+  expect(errors.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
 });
 
 it.each(['Delete', 'Backspace'])(

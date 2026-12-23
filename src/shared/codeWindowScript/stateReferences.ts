@@ -26,18 +26,39 @@ export function readStateDeclaration(source: string) {
   return { variable: prefix[1], reference: state.reference };
 }
 
-export function readStateTerm(source: string, aliases: ReadonlyMap<string, StateReference>) {
+// Hudl BUTTON STATE has two defined outputs. Only reduce predicates with
+// exactly one matching output. Unknown state never implies "up".
+export function expectedButtonState(operator: string, value: string) {
+  if (value !== '0' && value !== '1') return;
+  if (operator === '=') return value;
+  if (operator === '!=') return value === '1' ? '0' : '1';
+  if (operator === '>' && value === '0') return '1';
+  if (operator === '<' && value === '1') return '0';
+}
+
+export function readStateTerm(
+  source: string, aliases: ReadonlyMap<string, StateReference>,
+  selfNames?: ReadonlyMap<string, string>,
+) {
   const alias = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)/.exec(source);
-  const direct = alias ? undefined : readReference(source);
-  const reference = alias ? aliases.get(alias[1]) : direct?.reference;
-  const rest = alias ? source.slice(alias[0].length) : direct?.rest;
+  // BUTTON $var STATE uses a name, unlike a variable that already
+  // contains a STATE. Only explicit, immutable ($THIS_BUTTON) bindings.
+  const self = selfNames && /^\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\b/i.exec(source);
+  const variable = alias ?? self;
+  const direct = variable ? undefined : readReference(source);
+  const key = self && selfNames?.get(self[1]);
+  const reference: StateReference | undefined = alias ? aliases.get(alias[1])
+    : key ? { by: 'name', key } : direct?.reference;
+  const rest = variable ? source.slice(variable[0].length) : direct?.rest;
   if (!reference || !rest) return;
-  const comparison = /^\s*=\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
+  const comparison = /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
   if (!comparison) return;
+  const expected = expectedButtonState(comparison[1], comparison[2]);
+  if (expected === undefined) return;
   return {
-    variable: alias?.[1],
-    term: { ...reference, recording: comparison[1] === '1' },
-    operator: comparison[2].toLowerCase(),
+    variable: variable?.[1],
+    term: { ...reference, recording: expected === '1' },
+    operator: comparison[3].toLowerCase(),
     rest: rest.slice(comparison[0].length),
   };
 }

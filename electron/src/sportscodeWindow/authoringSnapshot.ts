@@ -1,3 +1,4 @@
+import { nativeFlagKeys, type NativeFlags } from '../../../src/types/settings/nativeArchiveProfile';
 import { inspectArchiveProfile } from './archiveProfile';
 // Main-process data model only: neither a runnable window nor an IPC payload.
 // Source and names may contain private user data. Never log/serialize by default.
@@ -8,7 +9,7 @@ import {
   BUTTON_APPEARANCE_FIELDS,
   createNativeAppearanceReader,
 } from './nativeAppearance';
-import { field, openNativeEnvelope } from './nativeArchive';
+import { field, readWindowSettings, openNativeEnvelope } from './nativeArchive';
 
 export function decodeAuthoringSnapshot(bytes: Buffer) {
   const envelope = openNativeEnvelope(bytes);
@@ -81,6 +82,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     'm_codeButtonType',
     'm_applyLabelBeforeDeactivations',
     ...Object.values(timingKeys),
+    ...nativeFlagKeys.map(key=>'m_'+key),
     ...BUTTON_APPEARANCE_FIELDS,
   ];
   const omittedButtonFields = new Set<string>();
@@ -109,6 +111,18 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     omittedButtonFields.add('m_hotkey');
     return null;
   }
+  // Keep the unsupported-field diagnostic for all general execution paths
+  // (including older readers). Record the literal separately for stored names.
+  function scriptFlag(script?: Map<string, number>): boolean | 'unreadable' | undefined {
+    const ref = script?.get('script_regular_expression');
+    if (ref === undefined) return;
+    try {
+      return p.boolean(ref);
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+      return 'unreadable';
+    }
+  }
   const buttons = a.group('m_codeButtons', 2048).map((ref) => {
     demand(!keys.has(ref), 'ボタンのオブジェクトが重複しています。');
     keys.add(ref);
@@ -122,8 +136,35 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
         if (key !== '$class' && key !== 'script_code')
           omittedScriptFields.add(key);
     const kind = p.integer(field(b, 'm_codeButtonType'));
+    // Retain the original observation per button. Leave the field in
+    // omittedButtonFields: no enum semantics have been established.
+    const action = b.get('m_actionType');
+    let actionTypeRaw: number | 'unreadable' | undefined;
+    if (action !== undefined) {
+      try {
+        actionTypeRaw = p.integer(action);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        actionTypeRaw = 'unreadable';
+      }
+    }
     const timing = b.get('m_applyLabelBeforeDeactivations');
+    const flags: NativeFlags = {};
+    for (const key of nativeFlagKeys) {
+      const fieldName = 'm_' + key;
+      const ref = b.get(fieldName);
+      if (ref === undefined) continue;
+      try {
+        flags[key] = p.boolean(ref);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        flags[key] = 'unreadable';
+        omittedButtonFields.add(fieldName);
+      }
+    }
     return {
+      ...flags,
+      ...(actionTypeRaw === undefined ? {} : { actionTypeRaw }),
       ref,
       kind,
       role:
@@ -135,6 +176,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       primaryName: text(field(b, 'm_primaryName'))!,
       secondaryName: text(b.get('m_secondaryName')),
       identifier: text(b.get('m_identifier')),
+      scriptRegularExpression: scriptFlag(script),
       source: text(script?.get('script_code'), 1_048_576),
       shortcut: readShortcut(b.get('m_hotkey')),
       sourceTiming: observeTiming(b),
@@ -162,14 +204,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
       unresolved: !keys.has(from) || !keys.has(to),
     };
   });
-  const omittedWindowFields = new Set(
-    [...a.top.keys()].filter(
-      (k) =>
-        !['m_codeButtons', 'm_codeButtonLinks', 'm_backgroundColor'].includes(
-          k,
-        ),
-    ),
-  );
+  const { omittedWindowFields, ...settings } = readWindowSettings(a);
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
   const archiveProfile = inspectArchiveProfile(envelope);
   if ((omittedWindowFields.size || omittedButtonFields.size ||
@@ -178,6 +213,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   return {
     archiveProfile,
     canvasAppearance,
+    ...settings,
     format: 'native-authoring-snapshot-v1' as const,
     runnable: false as const,
     buttons,

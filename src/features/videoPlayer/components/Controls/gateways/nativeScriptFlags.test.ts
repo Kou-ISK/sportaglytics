@@ -1,0 +1,234 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
+import { reconcileNativeDraft } from '../../../../../../electron/src/sportscodeWindow/reconcileNativeDraft';
+import { isCodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
+import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
+import { linkedStateReads } from '../domain/linkedStateNotice';
+import { resolveCodeWindowKeys } from '../../../app/codeWindowKeyBindings';
+import {
+  createCodeWindowFilePayload,
+  isCodeWindowFilePayload,
+} from './codeWindowRuntimeFileGateway';
+
+const open = (name = 'flagged-title') =>
+  makeNativeDraft(
+    Buffer.from(
+      readFileSync(
+        'electron/src/sportscodeWindow/' + name + '.synthetic.b64',
+        'utf8',
+      ),
+      'base64',
+    ),
+    'Synthetic',
+  ).layout;
+const reload = (value: unknown) => {
+  const file: unknown = JSON.parse(JSON.stringify(value));
+  if (!isCodeWindowFilePayload(file)) throw new Error('Rejected working file');
+  return file.layout;
+};
+const flags = (layout: ReturnType<typeof open>) =>
+  layout.buttons.map((b) => b.nativeOrigin?.scriptRegularExpression);
+
+it('keeps direct booleans distinct from absent, integer zero and a UID pointing to false', () => {
+  const raw = open('mixed-flags');
+  const observed = [
+    true,
+    undefined,
+    'unreadable',
+    'unreadable',
+    false,
+    false,
+    false,
+  ];
+  expect(flags(raw)).toEqual(observed);
+  const restored = reload(createCodeWindowFilePayload(raw));
+  expect(flags(restored)).toEqual(observed);
+  const [target, first, second] = restored.buttons;
+  const view = resolveRecordingLayout(restored, [first.id]);
+  for (const b of [target, second]) {
+    expect(view.unavailable.has(b.id)).toBe(true);
+    expect(view.nativeIssues.get(b.id)).toContain('スクリプト設定');
+  }
+  const invalid = structuredClone(restored);
+  expect(
+    isCodeWindowFilePayload({
+      version: 4,
+      layout: {
+        ...invalid,
+        buttons: invalid.buttons.map((b) => ({
+          ...b,
+          nativeOrigin: { ...b.nativeOrigin, scriptRegularExpression: 0 },
+        })),
+      },
+    }),
+  ).toBe(false);
+});
+
+it('reads saved names separately from images and leaves the unknown data controls inert', () => {
+  const raw = open();
+  expect(raw.nativeDraft?.omittedScriptFields).toEqual([
+    'script_regular_expression',
+  ]);
+  expect(flags(raw)).toEqual(Array(7).fill(false));
+  expect(
+    isCodingPanelWindowCommand({
+      type: 'save-layout',
+      layout: raw,
+      saveAs: true,
+    }),
+  ).toBe(true);
+  const edited = reload(createCodeWindowFilePayload(raw));
+  edited.buttons[4].name = 'West';
+  const cold = reload(createCodeWindowFilePayload(edited));
+  expect(flags(cold)).toEqual(flags(raw));
+  for (const layout of [raw, cold]) {
+    const [target, first, second, south, north] = layout.buttons;
+    for (const b of [south, north]) {
+      expect(b.nativeOrigin?.appearance?.image).toBeDefined();
+      expect(b.nativeOrigin?.sourceTiming).toMatchObject({
+        lagReactive: true,
+        lagEnabled: false,
+      });
+    }
+    const view = resolveRecordingLayout(layout, [first.id]);
+    expect(view.statuses.get(target.id)).toMatchObject({
+      status: 'resolved',
+      effects: {
+        rename: layout === raw ? 'View North!' : 'View West!',
+        color: 'rgb(255, 204, 0)',
+      },
+    });
+    expect(
+      resolveRecordingLayout(layout, [second.id]).statuses.get(target.id),
+    ).toMatchObject({ status: 'resolved', effects: { rename: 'View South!' } });
+    expect(view.recordingRoutes).toBeUndefined();
+    const keys = [
+      ...resolveCodeWindowKeys(
+        view.layout!.buttons.filter((b) => !view.unavailable.has(b.id)),
+        [],
+      ).groups.values(),
+    ]
+      .flat()
+      .map((b) => b.id);
+    expect(keys.sort()).toEqual([first.id, second.id, target.id].sort());
+    expect(
+      view.unavailable.has(south.id) && view.unavailable.has(north.id),
+    ).toBe(true);
+  }
+});
+
+it('does not infer false on a v4 copy, recovering only matched controls on direct reopen', () => {
+  const raw = open();
+  const saved = { version: 4, layout: structuredClone(raw) };
+  const [target, first] = saved.layout.buttons;
+  for (const b of saved.layout.buttons)
+    delete b.nativeOrigin!.scriptRegularExpression;
+  saved.layout.buttons.reverse();
+  const previous = reload(saved);
+  const original = JSON.stringify(saved);
+  expect(
+    resolveRecordingLayout(previous, [first.id]).unavailable.has(target.id),
+  ).toBe(true);
+  const restored = reload(reconcileNativeDraft(raw, saved));
+  expect(JSON.stringify(saved)).toBe(original);
+  expect(flags(restored)).toEqual(flags(raw));
+  expect(
+    resolveRecordingLayout(restored, [first.id]).unavailable.has(target.id),
+  ).toBe(false);
+  saved.layout.buttons[0].nativeOrigin!.scriptRegularExpression = false;
+  saved.layout.buttons[0].id = 'different';
+  const different = reload(reconcileNativeDraft(raw, saved));
+  expect(
+    resolveRecordingLayout(different, [first.id]).unavailable.has(target.id),
+  ).toBe(true);
+  const mixed = open('mixed-flags');
+  for (const b of mixed.buttons)
+    b.nativeOrigin!.scriptRegularExpression = false;
+  expect(
+    flags(
+      reload(
+        reconcileNativeDraft(open('mixed-flags'), {
+          version: 4,
+          layout: mixed,
+        }),
+      ),
+    ),
+  ).toEqual(flags(open('mixed-flags')));
+});
+
+it('leaves raw links and the four dependent state reads blocked after successful name reads', () => {
+  const raw = open();
+  const [target, first, second] = raw.buttons;
+  raw.nativeDraft!.links.push({
+    ref: 300,
+    from: first.nativeOrigin!.ref,
+    to: second.nativeOrigin!.ref,
+    kind: 81,
+    unresolved: false,
+  });
+  for (const doc of [raw, reload(createCodeWindowFilePayload(raw))]) {
+    const view = resolveRecordingLayout(doc, [first.id]);
+    expect(view.statuses.get(target.id)).toMatchObject({
+      status: 'blocked',
+      issue: { line: 4, identifier: 'northRun' },
+    });
+    expect(
+      linkedStateReads(doc, view.statuses)
+        .get(target.id)
+        ?.map((r) => r.line),
+    ).toEqual([4, 5, 7, 8]);
+    for (const b of [target, first, second])
+      expect(view.unavailable.has(b.id)).toBe(true);
+  }
+});
+
+it.each([
+  'missing',
+  'true',
+  'other',
+  'link',
+  'image',
+  'state',
+  'extra',
+  'push',
+])('cannot turn stored observations into additional behavior (%s)', (fault) => {
+  const raw = open();
+  const [target, first, , image, name, swatch] = raw.buttons;
+  if (fault === 'missing') delete swatch.nativeOrigin!.scriptRegularExpression;
+  if (fault === 'true') name.nativeOrigin!.scriptRegularExpression = true;
+  if (fault === 'other') raw.nativeDraft!.omittedScriptFields.push('extra');
+  if (fault === 'link') raw.nativeDraft!.omittedLinkFields.push('extra');
+  if (fault === 'image') {
+    image.nativeOrigin!.appearance!.fill = { r: 0, g: 1, b: 0, a: 1 };
+    target.scriptSource = target.scriptSource!.replace(
+      'COLOR #"gold"',
+      'COLOR #"southLabel"',
+    );
+  }
+  if (fault === 'state')
+    target.scriptSource = target.scriptSource!.replaceAll(
+      'BUTTON #"northRun"',
+      'BUTTON #"northLabel"',
+    );
+  if (fault === 'extra') name.scriptSource += '\nRENAME "Altered"';
+  if (fault === 'push') name.scriptSource = 'PUSH BUTTON DOWN "northRun"';
+  const view = resolveRecordingLayout(raw, [first.id]);
+  expect(view.unavailable.has(target.id)).toBe(true);
+  expect(view.waiting.has(target.id)).toBe(false);
+  expect(view.recordingRoutes).toBeUndefined();
+});
+
+it('does not recover a shortcut from an unmatched legacy button in a flagged archive', () => {
+  const raw = open('mixed-flags');
+  const saved = { version: 4, layout: structuredClone(raw) };
+  const code = saved.layout.buttons[2];
+  delete code.nativeOrigin!.scriptRegularExpression;
+  code.id = 'reassigned-id';
+  const reopened = reload(reconcileNativeDraft(raw, saved));
+  const view = resolveRecordingLayout(reopened, []);
+  expect(view.unavailable.has(code.id)).toBe(true);
+  expect(reopened.buttons[2].nativeOrigin?.scriptRegularExpression).toBe(
+    'unreadable',
+  );
+});

@@ -295,7 +295,7 @@ export async function verifyDirectRecordingKeys({
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
-  await verifyNativeButtonTiming({root, openFile, timeline, main, readTimeline, until});
+  await verifyNativeButtonTiming({desktop, root, openFile, timeline, main, readTimeline, until});
   const { reactiveClip, batch } = await verifyNativeRecordingFields({desktop, root, openFile, timeline, main, readTimeline, until, record});
   const clicks = await verifyUnassignedNativeClicks({desktop, root, openFile, record, readTimeline});
   return { ...clicks, reactiveClip, batch };

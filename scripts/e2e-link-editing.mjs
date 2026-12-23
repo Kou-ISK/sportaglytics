@@ -1,0 +1,513 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from 'playwright/test';
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { primaryModifier } from './e2e-platform.mjs';
+
+async function enterNote(page, phase, row, text) {
+  const dialog = page.getByRole('dialog', {
+    name: '記録' + phase + '時のメモ',
+  });
+  await expect(dialog.getByText(row, { exact: true })).toBeVisible();
+  const field = dialog.getByRole('textbox');
+  await field.fill(text);
+  await field.press('Enter');
+  await dialog.waitFor({ state: 'detached' });
+}
+
+// Local authoring. No archived link number participates in this test.
+export async function linkEditing({
+  desktop,
+  root,
+  openFile,
+  timeline,
+  until,
+  disk,
+  cold = false,
+}) {
+  const source = join(root, 'Unlinked.stcw');
+  const file = join(root, 'Linked.stcw');
+  const buttons = [
+    { id: 'origin', name: 'Trigger', hotkey: 'k' },
+    {
+      id: 'receiver',
+      name: 'Receiver',
+      hotkey: 'h',
+      leadTimeSeconds: 1,
+      lagTimeSeconds: 1,
+      scriptIdentifier: 'R',
+    },
+    { id: 'end', name: 'Finish', hotkey: 'u' },
+    { id: 'other', name: 'Next' },
+    {
+      id: 'note',
+      type: 'label',
+      name: 'Phase',
+      hotkey: 'g',
+      labelValue: 'Old',
+      scriptSource:
+        'IF (BUTTON #"R" STATE = 1, RENAME "In play", RENAME "Idle")',
+    },
+  ].map((b, i) => ({
+    type: 'action',
+    x: 20 + (i % 2) * 180,
+    y: 15 + Math.floor(i / 2) * 68,
+    width: 150,
+    height: 48,
+    ...b,
+  }));
+  const original = JSON.stringify({
+    version: 3,
+    layout: {
+      id: 'editable',
+      name: 'Editable',
+      canvasWidth: 420,
+      canvasHeight: 250,
+      buttons,
+    },
+  });
+  if (!cold) await writeFile(source, original);
+  const annotated = join(root, 'Annotated.stcw');
+  if (cold) {
+    const legacy = await openFile(file);
+    await expect(
+      legacy.locator('[data-code-window-button="origin"]'),
+    ).toContainText('Trigger');
+    await legacy.close();
+  }
+  const page = await openFile(cold ? annotated : source);
+  const button = (id) => page.locator('[data-code-window-button="' + id + '"]');
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  if (!cold) {
+    await click('編集');
+    await button('origin').waitFor();
+    const drag = async (from, to, mod, cancel = false) => {
+      await button(from).hover();
+      await page.keyboard.down('Control');
+      if (mod) await page.keyboard.down(mod);
+      await page.mouse.down();
+      await button(to).hover();
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+      if (mod) await page.keyboard.up(mod);
+      await page.keyboard.up('Control');
+    };
+    await drag('origin', 'other', 'Alt', true);
+    await drag('origin', 'receiver', 'Alt');
+    await drag('end', 'receiver', 'Shift');
+    await drag('end', 'other');
+    const paths = page.locator('svg g line[stroke="transparent"]');
+    await expect(paths).toHaveCount(3);
+    await page.keyboard.press(primaryModifier + '+z');
+    await expect(paths).toHaveCount(2);
+    await page.keyboard.press(primaryModifier + '+Shift+z');
+    await expect(paths).toHaveCount(3);
+    // Use the actual Inspector and search. Remove the drag-created start,
+    // recreate it as a stop, then change it to an independent start.
+    await button('origin').dblclick();
+    const inspector = page.getByRole('dialog', { name: 'ボタン Inspector' });
+    const expand = () =>
+      inspector.locator('summary').filter({ hasText: 'リンク設定' }).click();
+    await expand();
+    await inspector.getByRole('button', { name: '解除', exact: true }).click();
+    await expect(paths).toHaveCount(2);
+    const choose = async (name, option) => {
+      await inspector
+        .getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') })
+        .click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    };
+    await choose('リンク先コード', '2 番・Receiver #R');
+    await choose('追加する動作', '停止');
+    await inspector.getByRole('button', { name: '追加', exact: true }).click();
+    await choose('動作・2 番', '起動');
+    await inspector.getByText('起動・Trigger → Receiver（2 番へ）').waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'detached' });
+    await click('リンク表示・すべて（選択分に切替）');
+    await expect(paths).toHaveCount(1);
+    await click('リンク表示・選択分（非表示に切替）');
+    await expect(paths).toHaveCount(0);
+    await click('リンク表示・なし（すべてに切替）');
+    await expect(paths).toHaveCount(3);
+    await click('ボタンを検索・置換');
+    const find = page.getByRole('dialog', { name: 'ボタンを検索・置換' });
+    await find.getByRole('combobox', { name: '検索対象' }).click();
+    await page
+      .getByRole('option', { name: 'リンクと状態参照', exact: true })
+      .click();
+    await find.getByLabel('検索する文字').fill('起動・Trigger');
+    await find.getByRole('button', { name: '参照を開く・Receiver #R' }).click();
+    await expand();
+    await inspector.getByText('起動・Trigger → Receiver（1 番へ）').waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'detached' });
+    const palette = join(root, 'Paint.CWcode2SC');
+    const bytes = Buffer.from(
+      await readFile(
+        new URL(
+          '../electron/src/sportscodeWindow/state-text.synthetic.b64',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+      'base64',
+    );
+    await writeFile(palette, bytes);
+    await desktop.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, palette);
+    await button('origin').dblclick();
+    await inspector
+      .getByRole('button', { name: 'Sportscode の配色を選ぶ…' })
+      .click();
+    const colors = inspector.getByRole('combobox', { name: '配色の見本' });
+    const option = colors.locator('option').filter({ hasText: '#009900' });
+    await expect(option).toHaveCount(1);
+    await colors.selectOption(await option.getAttribute('value'));
+    await inspector
+      .getByRole('checkbox', { name: '幅と高さも合わせる' })
+      .check();
+    await inspector
+      .getByRole('button', { name: '選択した1個に配色を適用' })
+      .click();
+    await inspector.waitFor({ state: 'detached' });
+    await expect(button('origin')).toHaveCSS('width', '40px');
+    await page.getByRole('button', { name: '編集', exact: true }).focus();
+    await page.keyboard.press(primaryModifier + '+z');
+    await expect(button('origin')).toHaveCSS('width', '150px');
+    await page.keyboard.press(primaryModifier + '+Shift+z');
+    await expect(button('origin')).toHaveCSS('width', '40px');
+    assert.deepEqual(await readFile(palette), bytes);
+    console.log(
+      'PASS native palette chooser, size and Undo/Redo, source preserved',
+    );
+    await desktop.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, file);
+    await click('別名保存');
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(file, 'utf8').catch(() => '{}')).version,
+      )
+      .toBe(7);
+    for (const [id, phase] of [
+      ['origin', '開始'],
+      ['receiver', '終了'],
+    ]) {
+      await button(id).hover();
+      const hit = await button(id).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return !!el
+          .querySelector('button')
+          ?.contains(
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+          );
+      });
+      assert.equal(hit, false, 'center of ' + id + ' must open its Inspector');
+      await button(id).dblclick();
+      await expect(button(id)).toHaveCount(1);
+      await expect(inspector).toBeVisible();
+      await choose('自動メモ入力', '記録' + phase + '時');
+      await page.keyboard.press('Escape');
+      await inspector.waitFor({ state: 'detached' });
+    }
+    await desktop.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, annotated);
+    await click('別名保存');
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(annotated, 'utf8').catch(() => '{}'))
+            .version,
+      )
+      .toBe(9);
+  }
+  const before = await readFile(file, 'utf8');
+  const annotatedBefore = await readFile(annotated, 'utf8');
+  const { layout } = JSON.parse(annotatedBefore);
+  assert.deepEqual(
+    layout.buttons.slice(0, 2).map((b) => b.notePrompt),
+    ['activation', 'deactivation'],
+  );
+  assert.equal(JSON.parse(before).version, 7);
+  assert.deepEqual(layout.buttons[0], {
+    ...buttons[0],
+    notePrompt: 'activation',
+    color: '#009900',
+    width: 40,
+    height: 24,
+  });
+  assert.deepEqual(layout.buttonLinks, JSON.parse(before).layout.buttonLinks);
+  assert.deepEqual(
+    layout.buttons.map((b) => [b.id, b.x, b.y]),
+    buttons.map((b) => [b.id, b.x, b.y]),
+  );
+  assert.deepEqual(
+    layout.buttonLinks.map((l) => [l.type, l.fromButtonId, l.toButtonId]),
+    [
+      ['deactivate', 'end', 'receiver'],
+      ['exclusive', 'end', 'other'],
+      ['start', 'origin', 'receiver'],
+    ],
+  );
+  if (cold) {
+    const baseline = (await disk()).instances;
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async (t) => {
+      await timeline.evaluate(
+        (time) =>
+          window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }),
+        t,
+      );
+      await until(
+        () =>
+          video.evaluate(
+            (v, t) =>
+              v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.04,
+            t,
+          ),
+        'paused at ' + t,
+      );
+    };
+    const on = (id) =>
+      expect(button(id)).toHaveAttribute('data-code-window-recording', 'true');
+    await click('コード');
+    await expect(button('note')).toContainText('Idle');
+    await seek(3);
+    await focusShortcutWindow(desktop, timeline, until);
+    await timeline.keyboard.press('k');
+    await on('origin');
+    await on('receiver');
+    await focusShortcutWindow(desktop, page, until);
+    await enterNote(page, '開始', 'Trigger', 'start memo');
+    await expect(button('note')).toContainText('In play');
+    await seek(4);
+    await button('origin').click();
+    await expect(button('origin')).not.toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    await on('receiver');
+    await focusShortcutWindow(desktop, page, until);
+    await page.keyboard.press('g');
+    await seek(6);
+    await button('end').click();
+    await on('end');
+    await enterNote(page, '終了', 'Receiver', 'linked memo');
+    await expect(button('note')).toContainText('Idle');
+    await seek(8);
+    await button('other').click();
+    await on('other');
+    await expect(button('end')).not.toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    await seek(9);
+    await button('other').click();
+    await expect
+      .poll(async () => (await disk()).instances.length)
+      .toBe(baseline.length + 4);
+    const saved = (await disk()).instances;
+    assert.deepEqual(saved.slice(0, -4), baseline);
+    for (const [i, [name, start, end]] of [
+      ['Trigger', 3, 4],
+      ['Receiver', 2, 7],
+      ['Finish', 6, 8],
+      ['Next', 8, 9],
+    ].entries()) {
+      const row = saved[baseline.length + i];
+      assert.equal(row.actionName, name);
+      assert.equal(row.memo ?? '', ['start memo', 'linked memo', '', ''][i]);
+      assert.ok(
+        Math.abs(row.startTime - start) < 0.05 &&
+          Math.abs(row.endTime - end) < 0.05,
+      );
+      assert.deepEqual(
+        row.labels ?? [],
+        i === 1 ? [{ group: 'Phase', name: 'In play' }] : [],
+      );
+    }
+    console.log(
+      'PASS STCW gesture links: v7 → cold v9 notes, key start, independent stop, state label, lead/lag, exclusion',
+    );
+  }
+  await page.close();
+  assert.equal(await readFile(source, 'utf8'), original);
+  assert.equal(await readFile(file, 'utf8'), before);
+  assert.equal(await readFile(annotated, 'utf8'), annotatedBefore);
+}
+
+// Keep the review frame paused. Re-open the same saved local file for a
+// Capture pass, using the opposite input for each transition.
+export async function clockLinks({
+  desktop,
+  root,
+  openFile,
+  readTimeline,
+  until,
+  seekReview,
+  clockButton,
+  capture,
+  timeline,
+}) {
+  const file = join(root, 'Clock routes.stcw');
+  const buttons = [
+    { id: 'a', name: 'Clock origin', notePrompt: 'activation', hotkey: 'u' },
+    {
+      id: 'b',
+      name: 'Clock receiver',
+      notePrompt: 'deactivation',
+      scriptIdentifier: 'Receiver',
+      leadTimeSeconds: 1,
+      lagTimeSeconds: 1,
+    },
+    { id: 'c', name: 'Clock stop', hotkey: 'k' },
+    {
+      id: 'l',
+      name: 'Zone',
+      type: 'label',
+      hotkey: 'g',
+      labelValue: 'Stale',
+      scriptSource:
+        'IF (BUTTON #"Receiver" STATE = 1, RENAME "Live", RENAME "Idle")',
+    },
+  ].map((b, i) => ({
+    type: 'action',
+    x: 15,
+    y: 12 + i * 55,
+    width: 180,
+    height: 40,
+    ...b,
+  }));
+  const bytes = JSON.stringify({
+    version: 9,
+    layout: {
+      id: 'links',
+      name: 'Routes',
+      canvasWidth: 300,
+      canvasHeight: 240,
+      buttons,
+      buttonLinks: [
+        { id: 'one', type: 'start', fromButtonId: 'a', toButtonId: 'b' },
+        { id: 'two', type: 'deactivate', fromButtonId: 'c', toButtonId: 'b' },
+      ],
+    },
+  });
+  await writeFile(file, bytes);
+  const results = [];
+  for (const live of [false, true]) {
+    const previous = (await readTimeline()).instances;
+    const page = await openFile(file);
+    const selector = clockButton(page);
+    await expect(selector).toHaveAttribute('aria-pressed', 'false');
+    if (live) {
+      await selector.click();
+      await expect(selector).toHaveAttribute('aria-pressed', 'true');
+    }
+    const frozen = await timeline.evaluate(
+      () => globalThis.nativeClock.currentTime,
+    );
+    const button = (id) =>
+      page.locator('[data-code-window-button="' + id + '"]');
+    let last = (await capture()).elapsedSeconds;
+    const fire = async (id, key, on, t) => {
+      if (live)
+        await until(
+          async () => (await capture()).elapsedSeconds >= last + 0.55,
+          'next Capture sample',
+        );
+      else await seekReview(t);
+      const before = live ? (await capture()).elapsedSeconds - 0.5 : t - 0.05;
+      if (key) {
+        await focusShortcutWindow(desktop, page, until);
+        await page.keyboard.press(key);
+      } else await button(id).click();
+      await until(
+        () =>
+          button(id).evaluate(
+            (node, x) => (node.dataset.codeWindowRecording === 'true') === x,
+            on,
+          ),
+        'clock ' + id + ' ' + on,
+      );
+      last = (await capture()).elapsedSeconds;
+      return [before, live ? last + 0.1 : t + 0.05];
+    };
+    await expect(button('l')).toContainText('Idle');
+    const opened = await fire('a', live ? 'u' : null, true, 3);
+    const notes = live
+      ? ['live open', 'live close', '']
+      : ['review open', 'review close', ''];
+    await enterNote(page, '開始', 'Clock origin', notes[0]);
+    await expect(button('l')).toContainText('Live');
+    const closed = await fire('a', live ? null : 'u', false, 4);
+    await expect(button('b')).toHaveAttribute(
+      'data-code-window-recording',
+      'true',
+    );
+    if (live) await button('l').click();
+    else {
+      await focusShortcutWindow(desktop, page, until);
+      await page.keyboard.press('g');
+    }
+    const stop = await fire('c', live ? 'k' : null, true, 6);
+    await enterNote(page, '終了', 'Clock receiver', notes[1]);
+    await expect(button('l')).toContainText('Idle');
+    const end = await fire('c', live ? null : 'k', false, 8);
+    await until(
+      async () =>
+        (await readTimeline())?.instances.length === previous.length + 3,
+      'three clock intervals',
+    );
+    const rows = (await readTimeline()).instances;
+    const fresh = rows.slice(-3);
+    assert.deepEqual(rows.slice(0, -3), previous);
+    for (const [i, [lo, hi]] of [
+      [opened, closed],
+      [opened, stop],
+      [stop, end],
+    ].entries()) {
+      const row = fresh[i];
+      assert.equal(row.memo ?? '', notes[i]);
+      assert.equal(row.actionName, buttons[i].name);
+      const adjustment = i === 1 ? 1 : 0;
+      assert.ok(
+        row.startTime + adjustment >= lo[0] &&
+          row.startTime + adjustment <= lo[1],
+      );
+      assert.ok(
+        row.endTime - adjustment >= hi[0] && row.endTime - adjustment <= hi[1],
+      );
+      assert.deepEqual(
+        row.labels ?? [],
+        adjustment ? [{ group: 'Zone', name: 'Live' }] : [],
+      );
+    }
+    assert.ok(Math.abs(fresh[0].startTime - fresh[1].startTime - 1) < 0.001);
+    assert.ok(Math.abs(fresh[1].endTime - fresh[2].startTime - 1) < 0.001);
+    results.push(...fresh);
+    if (live) {
+      assert.equal(
+        await timeline.evaluate(() => globalThis.nativeClock.currentTime),
+        frozen,
+      );
+      await selector.click();
+      await expect(selector).toHaveAttribute('aria-pressed', 'false');
+    }
+    await page.close();
+    assert.equal(await readFile(file, 'utf8'), bytes);
+    console.log(
+      'PASS STCW v9 automatic notes, links, state, label and complementary key/click',
+      live ? 'Capture' : 'review',
+    );
+  }
+  return results;
+}

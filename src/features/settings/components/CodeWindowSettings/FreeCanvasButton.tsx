@@ -73,27 +73,32 @@ export const FreeCanvasButton = ({
     >
       {isSelected && (
         <>
-          <IconButton
-            size="small"
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete();
-            }}
-            sx={{
-              position: 'absolute',
-              top: 2,
-              right: 2,
-              p: 0.25,
-              color: 'inherit',
-              opacity: 0.7,
-              '&:hover': { opacity: 1 },
-            }}
-          >
-            <DeleteIcon sx={{ fontSize: 14 }} />
-          </IconButton>
+          {/* Keep the center available for double-click inspection even on
+              small archived frames. Delete remains available in Inspector. */}
+          {(button.width >= 52 || button.height >= 52) && (
+            <IconButton
+              aria-label="選択ボタンを削除"
+              size="small"
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete();
+              }}
+              sx={{
+                position: 'absolute',
+                top: 2,
+                right: 2,
+                p: 0.25,
+                color: 'inherit',
+                opacity: 0.7,
+                '&:hover': { opacity: 1 },
+              }}
+            >
+              <DeleteIcon sx={{ fontSize: 14 }} />
+            </IconButton>
+          )}
           {!native && (
             <Tooltip
-              title="Control/Option/Shift + 右ドラッグでリンクを作成"
+              title="ドラッグ時に Control で排他、Control+Option で開始、Control+Shift で停止"
               placement="top"
             >
               <Box
@@ -120,6 +125,7 @@ export const FreeCanvasButton = ({
               bottom: 0,
               right: 0,
               width: 12,
+              maxWidth: '40%',
               height: 12,
               cursor: 'se-resize',
               '&::after': {

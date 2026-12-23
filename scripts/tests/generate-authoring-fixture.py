@@ -10,7 +10,11 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False):
+    flags = variant in ("flagged-title", "mixed-flags")
+    mixed = variant == "mixed-flags"
+    if flags:
+        variant = "writer-data"
     outer = plistlib.loads(RAW)
     objects = outer["$objects"]
     slot = objects[outer["$top"]["root"].data]["973rbp[ag"].data
@@ -768,7 +772,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 edges.append(plistlib.UID(ref))
         inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
                          "m_codeButtonLinks": add({"NS.objects": edges})}
-    if variant in ("push-pair", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
+    if variant in ("writer-choice", "zone-labels", "period-labels", "push-pair", "writer-palette", "writer-data", "writer-exit", "writer-state", "push-timing", "push-group", "push-clock", "push-name", "push-fork", "push-switch", "push-handoff", "guarded-flow", "document-output", "Play", "Review", "Joint", "Stats"):
         # The effect lives on the destination. Deliberately save it before
         # its trigger, with no numerical link and no title matching the ID.
         items = []
@@ -785,6 +789,171 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         )
         groups = {4: "Review", 5: "Play", 7: "Play"}
         leads = {0: .25}
+        if variant == "zone-labels":
+            controls = (
+                ("zind", "Waiting", "g", 5,
+                 '$area = BUTTON NAME "sector"\n'
+                 '$cut = START INSTANCES WHERE ROW = "Zone boundary" LIMIT -1,1\n'
+                 '$n = COUNT INSTANCES WHERE ROW = "Zone tally" AND START TIME >= $cut\n'
+                 '$next = $n + 1\n$caption = $next + ". " + $area\n'
+                 '$kind = BUTTON NAME "display"\n'
+                 '$cnt = COUNT INSTANCES WHERE ROW = "Zone boundary"\n'
+                 '$tmp = $kind + " " + $cnt\n$kind = BUTTON NAME "display"\n'
+                 'RENAME $caption\nRENAME GROUP $kind'),
+                ("display", "Current", "", 0,
+                 '$l = COUNT "Inside" WHERE ROW = "Zone boundary"\n'
+                 '$r = COUNT "Outside" WHERE ROW = "Zone boundary"\n'
+                 '$near = BUTTON NAME "left" + " " + $l\n'
+                 '$far = BUTTON NAME "right" + " " + $r\n'
+                 'IF (BUTTON #\'left\' STATE=1, RENAME $near)\n'
+                 'IF (BUTTON #"right" STATE=1, RENAME $far)'),
+                ("sector", "Wing", "", 0, None),
+                ("left", "Inbound", "h", 4, None),
+                ("right", "Outbound", "k", 40, None),
+                ("mark", "Zone boundary", "s", 1, None),
+                ("step", "Zone tally", "m", 46, None),
+                ("inside", "Inside", "f", 3, None),
+                ("intersection", "Paired", "", 0,
+                 '$matched = COUNT "Side":"Inside" AND "Inbound 1":"2. Wing" WHERE ROW = "Inbound"\nSHOW $matched'),
+            )
+            groups = {0: "Initial", 1: "Data", 2: "Data", 7: "Side", 8: "Data"}
+            leads = {}
+        if variant == "period-labels":
+            head = ('$begin = START INSTANCES WHERE ROW = "Boundary mark" LIMIT 0,1\n'
+                    '$steps = COUNT INSTANCES WHERE ROW = "Pulse row"\n'
+                    '$title = "Opening " + (2 + $steps)\n')
+            controls = (
+                ("mark", "Boundary mark", "s", 1, None),
+                ("step", "Pulse row", "m", 46, None),
+                ("event", "Tagged play", "d", 2, None),
+                ("all", "Waiting", "j", 38, head +
+                 '$unused = COUNT INSTANCES WHERE ROW = "Boundary mark"\n'
+                 'IF ($begin > 0, RENAME $title)'),
+                ("part", "Waiting", "o", 31, head +
+                 '$last = START INSTANCES WHERE ROW = "Boundary mark" LIMIT -1,-1\n'
+                 '$after = COUNT INSTANCES WHERE ROW = "Pulse row" AND START TIME > $last\n'
+                 '$late = "Closing " + (21 + $after)\n'
+                 '$steps = COUNT INSTANCES WHERE ROW = "Boundary mark"\n'
+                 'IF ($begin = $last, RENAME $title)\n'
+                 'IF ($last > $begin, RENAME $late)'),
+            )
+            groups = {3: "All pulses", 4: "Current period"}
+            leads = {}
+        if variant in ("writer-palette", "writer-data"):
+            # State, caption, and palette come from independent identifiers.
+            # No numeric edge is needed to read the state of a label writer.
+            controls = (
+                ("turn", "", "d", 2,
+                 '$left="View " + #"northLabel" + "!"\n'
+                 '$right="View " + #"southLabel" + "!"\n\n'
+                 'IF (BUTTON #"northRun" STATE=1, RENAME $left)\n'
+                 'IF (BUTTON #"southRun" STATE=1, RENAME $right)\n\n'
+                 'IF (BUTTON #"southRun" STATE=1, BUTTON COLOR #"blue")\n'
+                 'IF (BUTTON #"northRun" STATE=1, BUTTON COLOR #"gold")'),
+                ("northRun", "First run", "s", 1,
+                 '$value="First"\nIF (BUTTON #"northRun" STATE=1, ADD LABEL "Run":$value WITH ID "run1")'),
+                ("southRun", "Second run", "m", 46, None),
+                ("southLabel", "South", "j", 38, None),
+                ("northLabel", "North", "o", 31, None),
+                ("blue", "Tint", "i", 34, None),
+                ("gold", "Tint", "l", 37, None),
+            )
+            groups = {3: "Sector", 4: "Sector", 5: "Color", 6: "Color"}
+            leads = {0: 2.}
+        if variant == "writer-choice":
+            controls = (
+                ("manual", "Pending", "o", 31,
+                 '$tag=""\n$group=""\n'
+                 'IF (BUTTON #"side" STATE=1, $tag="Wide, left", $tag="Inside")\n'
+                 'IF (BUTTON "Direction" STATE=1, $group="Review wide", $group="Review narrow")\n'
+                 'RENAME $tag\nRENAME GROUP $group'),
+                ("write", "Event result", "d", 2,
+                 '$state=BUTTON #"side" STATE\n'
+                 'IF ($state=1, $kind="Wide, left", $kind="Inside")\n'
+                 'IF (BUTTON #"hold" STATE=1 OR BUTTON "Phase run" STATE=0, EXIT)\n'
+                 'IF (BUTTON #"write" STATE=1, ADD LABEL "Observed":$kind WITH ID "one")'),
+                ("side", "Direction", "m", 46, None),
+                ("hold", "Lock", "j", 38, None),
+                ("run", "Phase run", "s", 1, None),
+            )
+            if conditional:
+                controls = (
+                    (*controls[0][:4],
+                     '$tag=""\n$group=""\n$first="Wide"\n$base="Review"\n'
+                     'IF (BUTTON #"side" STATE=1 OR BUTTON #"backup" STATE=1, $tag=$first+", left", $tag="In"+"side")\n'
+                     'IF (BUTTON "Direction" STATE=1 AND BUTTON #"backup" STATE=0, $group=$base+" wide", $group=$base+" narrow")\n'
+                     'RENAME $tag\nRENAME GROUP $group'),
+                    (*controls[1][:4],
+                     '$state=BUTTON #"side" STATE\n$first="Wide"\n'
+                     'IF ($state=1 OR BUTTON #"backup" STATE=1, $kind=$first+", left", $kind="In"+"side")\n'
+                     'IF (BUTTON #"hold" STATE=1 OR BUTTON "Phase run" STATE=0, EXIT)\n'
+                     'IF (BUTTON #"write" STATE=1, ADD LABEL "Observed":$kind WITH ID "one")'),
+                    *controls[2:], ("backup", "Substitute", "b", 11, None),
+                    ("lamp", "Indicator", "x", 7, 'SHOW "Tracking"\nIF (BUTTON #"side" STATE=0, OUTPUT COLOR (0,0,100), OUTPUT COLOR (100,0,0))'),
+                )
+            groups = {0: "Choice"}
+            leads = {1: .25}
+        if variant == "writer-exit":
+            # Identity reads point to a script that writes labels but cannot rename.
+            controls = (
+                ("report", "Audit", "o", 31, 'RENAME BUTTON NAME "source" + " / " + CODE ID "Lead"'),
+                ("mark", "Mark", "d", 2,
+                 '$from=BUTTON NAME "source"\n$ref=CODE ID "Lead"\n'
+                 '$owner=$THIS_BUTTON + " / " + $BUTTON_ID\n$locked=BUTTON #"hold" STATE\n'
+                 'IF ($locked=1, EXIT)\nIF (BUTTON "Lead" STATE=0, EXIT)\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "From":$from WITH ID "p1")\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL "Ref":$ref WITH ID "p2")\n'
+                 'IF (BUTTON #"mark" STATE=1 AND BUTTON #"session" STATE=1, ADD LABEL $owner WITH ID "p3")'),
+                ("hold", "Hold", "j", 38, None),
+                ("session", "Session", "s", 1, None),
+                ("source", "Lead", "m", 46,
+                 '$entry="Entry"\nIF (BUTTON #"source" STATE=1, ADD LABEL "Start":$entry WITH ID "entry")'),
+            )
+            groups = {0: "Panel"}
+            leads = {1: .25}
+        if variant == "writer-state":
+            # Reverse dependencies in the archive. Only explicit scripts
+            # connect the controls, never numeric links or display order.
+            controls = (
+                ("outcome", "Finish", "d", 2,
+                 '$v="Kept"\n$check = BUTTON "Decision" STATE\n'
+                 'IF (BUTTON #"outcome" STATE=1 AND $check=1 AND BUTTON #"origin_1" STATE=1, ADD LABEL "Outcome":$v WITH ID "finish")'),
+                ("reader", "Decision", "g", 5,
+                 '$a="Inside"\n$b="Outside"\n'
+                 'IF (BUTTON #"reader" STATE=1 AND BUTTON #"origin_1" STATE=1, ADD LABEL "Choice":$a WITH ID "call")\n'
+                 'IF (BUTTON #"reader" STATE=1 AND BUTTON #"origin_1" STATE=0, ADD LABEL "Choice":$b WITH ID "call")'),
+                ("origin_1", "Build up", "l", 37,
+                 '$own=($this_button)\n$word="Open"\n'
+                 'IF (BUTTON $own STATE=1, BUTTON COLOR #"green")\n'
+                 'IF (BUTTON $own STATE=1, SHOW $word)\n'
+                 'IF (BUTTON $own STATE=1 AND BUTTON #"phase" STATE=1, ADD LABEL "Flow":$word WITH ID "flow")'),
+                ("phase", "Phase", "u", 32, None),
+                ("restart", "Restart", "k", 40, None),
+                ("common", "Live play", "i", 34,
+                 '$r=BUTTON "Restart" STATE\n'
+                 'IF (BUTTON #"phase" STATE=1, PUSH BUTTON DOWN)\nIF ($r=1, PUSH BUTTON DOWN)'),
+                ("fast", "Quick", "o", 31, 'IF (BUTTON #"restart" STATE=1, PUSH BUTTON DOWN)'),
+                ("status", "Status", "x", 7, 'SHOW BUTTON #"reader" STATE'),
+                ("green", "Accent", "b", 11, None),
+            )
+            groups = {5: "Kind", 6: "Pace", 7: "Display", 8: "Palette"}
+            leads = {0: .25, 4: .5}
+        if variant == "push-timing":
+            # A transition ends the original possession. Acquisition is an
+            # event in its own right, with no instruction starting a new phase.
+            controls = (
+                ("owner", "A possession", "u", 32, 'IF (BUTTON #"gain_1" STATE=1, PUSH BUTTON UP)'),
+                ("event_1", "A PK", "k", 40, None),
+                ("set_2", "A lineout", "l", 37, None),
+                ("gain_1", "B acquisition", "g", 5, None),
+                ("phase", "Penalty", "i", 34, 'IF (BUTTON #"event_1" STATE=1, PUSH BUTTON DOWN)'),
+                ("result", "Retained", "o", 31, 'IF (BUTTON "A lineout" STATE=1, PUSH BUTTON DOWN)'),
+                ("note", "Own throw", "d", 2, '$on = BUTTON #"set_2" STATE\nIF ($on = 1, PUSH BUTTON DOWN)'),
+                ("extra", "Secured", "b", 11, 'IF (BUTTON #"set_2" STATE=1, PUSH BUTTON DOWN)'),
+                ("different", "A PK", "x", 7, None),
+            )
+            groups = {4: "Restart", 5: "Result", 6: "", 7: ""}
+            leads = {1: 2., 2: .25}
         if variant == "push-group":
             controls = (
                 ("angle1", "Lane", "k", 40, 'if (button #"begin7" state = 1, PUSH BUTTON DOWN)'),
@@ -822,16 +991,21 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         if variant == "push-switch":
             controls = (
                 ("lane", "Lane alpha", "k", 40,
-                 '$a = BUTTON #"entry" STATE\n$b = BUTTON "Finish" STATE\n'
+                 '$a = BUTTON #"entry_1" STATE\n$b = BUTTON "Finish" STATE\n'
                  'IF ($a=1,PUSH BUTTON DOWN)\nIF ($b=1,PUSH BUTTON UP)\n'
                  'IF (BUTTON #"aux" STATE=1,PUSH BUTTON DOWN)'),
-                ("entry", "Begin", "u", 32, None),
+                ("entry_1", "Begin", "u", 32, None),
                 ("side", "Lane beta", "l", 37,
-                 'IF (BUTTON #"finish" STATE=1,PUSH BUTTON UP)\nIF (BUTTON "Begin" STATE=1,PUSH BUTTON DOWN)'),
-                ("finish", "Finish", "g", 5, None),
+                 'IF (BUTTON #"finish_2" STATE=1,PUSH BUTTON UP)\nIF (BUTTON "Begin" STATE=1,PUSH BUTTON DOWN)'),
+                ("finish_2", "Finish", "g", 5, None),
                 ("aux", "Repeat", "i", 34, None),
-                ("observe", "Observe", "o", 31,
-                 '$v="Together"\nIF (BUTTON #"observe" STATE=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Check":$v WITH ID "j1")'),
+                ("observe_1", "Observe", "o", 31,
+                 '$v="Together"\n$from = BUTTON NAME "entry_1"\n'
+                 '$pair = $from + " / " + #"finish_2"\n'
+                 '$both = BUTTON #"observe_1" STATE\n'
+                 'IF ($both=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Check":$v WITH ID "j1")\n'
+                 'IF ($both=1 AND BUTTON #"lane" STATE=1 AND BUTTON "Lane beta" STATE=1, ADD LABEL "Route":$pair WITH ID "j2")\n'
+                 'IF ($both=1, SHOW $pair)'),
                 ("meter", "State", "x", 7, 'SHOW BUTTON #"lane" STATE'),
             )
             groups = {6: "Read"}
@@ -986,6 +1160,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 ("side", "East", "i", 34, None),
                 ("base", "Track", "u", 32, None),
                 ("loop", "Blocked", "q", 12, 'RENAME CODE "Blocked"'),
+                ("summary", "Info", "a", 0,
+                 '$from=BUTTON NAME "side" + "/" + CODE ID "TOTAL"\n'
+                 '$to=BUTTON "readout" + "/" + @"caption"\n'
+                 'IF (BUTTON #"base" STATE=1, SHOW $to, SHOW $from)\n'
+                 'IF (BUTTON #"base" STATE=1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))'),
+                ("token", "Identity", "b", 11, 'SHOW $THIS_BUTTON + "/" + $BUTTON_ID + "/" + CODE "TOTAL"'),
             )
             groups = {0: "Review", 2: "Meter", 3: "Other", 4: "Visible", 5: "Side", 7: "Hold"}
             leads = {}
@@ -1050,6 +1230,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "document-output" and identifier in ("summary", "token"):
+                item.pop("m_hotkey")
+                item["m_codeButtonType"] = 998
+            if identifier == "lamp" and conditional:
+                item.pop("m_hotkey")
+                item["m_codeButtonType"] = 999
             if variant == "Play" and identifier in ("missing", "union"):
                 item["m_frame.cg"] = rect(10 if identifier == "missing" else 185, 360, 160, 45)
             if variant == "Play" and identifier == "section":
@@ -1065,11 +1251,66 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             else:
                 item.update(m_hasCustomLeadTime=True, m_customLeadTime=leads.get(i, 0.),
                             m_hasLagTime=False, m_lagTimeIsReactive=False)
+            if variant in ("writer-palette", "writer-data"):
+                if identifier == "turn":
+                    item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+                if identifier in ("blue", "gold"):
+                    rgb = (0, .2, 1) if identifier == "blue" else (1, .8, 0)
+                    item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (*rgb, 1)]})
+            if variant == "zone-labels" and groups.get(i) == "Data":
+                item.pop("m_hotkey")
+                item.pop("m_secondaryName")
+                item.pop("m_applyLabelBeforeDeactivations")
+                item["m_codeButtonType"] = 900 + i
+            if variant == "writer-data":
+                # Arbitrary, deliberately unsupported kinds, with no input routes.
+                if i in groups:
+                    item.pop("m_hotkey")
+                    item.pop("m_secondaryName")
+                    item.pop("m_applyLabelBeforeDeactivations")
+                    item["m_codeButtonType"] = 20 + i
+                if identifier == "northLabel":
+                    script = 'BUTTON COLOR #"blue"'
+                if identifier == "northRun":
+                    script = script.replace('$value="First"', '$value="Via " + #"northLabel"')
+            if variant == "writer-state":
+                if identifier in ("outcome", "restart"):
+                    item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+                if identifier == "green":
+                    item["m_backgroundColor.cw"] = add({"NS.keys": [add(k) for k in "rgba"], "NS.objects": [add(n) for n in (0, .8, .4, 1)]})
+            if variant == "push-timing" and identifier in ("event_1", "set_2"):
+                item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=identifier == "set_2")
             if variant == "guarded-flow" and identifier == "sample":
                 item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
-            if script:
+            if flags:
+                # Data controls with independent art are not palette sources.
+                if identifier in ("northLabel", "southLabel"):
+                    art = {"width": 2, "height": 2,
+                           "data": add({"NS.data": zlib.compress(bytes([90, 150, 220, 255]*4))})}
+                    item.update(m_backgroundCGImage=add({
+                        "NS.keys": [add(k) for k in art],
+                        "NS.objects": [v if isinstance(v, plistlib.UID) else add(v) for v in art.values()],
+                    }), m_buttonOpacity=1., m_applyLabelBeforeDeactivations=False,
+                        m_hasCustomLeadTime=False, m_hasLagTime=False, m_lagTimeIsReactive=True)
+                    script = 'BUTTON COLOR (25, 30, 45)' if identifier == "northLabel" else ""
+                if identifier == "northRun":
+                    script = None
+                settings = {"script_regular_expression": False}
+                if mixed:
+                    if i == 0:
+                        settings["script_regular_expression"] = True
+                    if i == 1:
+                        del settings["script_regular_expression"]
+                    if i == 2:
+                        settings["script_regular_expression"] = 0
+                    if i == 3:
+                        settings["script_regular_expression"] = add(False)
+                if script is not None:
+                    settings["script_code"] = add(script)
+                item["m_scriptData"] = add(settings)
+            elif script:
                 item["m_scriptData"] = add({"script_code": add(script)})
             items.append(add(item))
         if variant == "Play":
@@ -1103,16 +1344,119 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             "m_codeButtons": add({"NS.objects": items}),
             "m_codeButtonLinks": add({"NS.objects": []}),
         }
+    if variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings", "button-guards"):
+        # Synthetic only. Include inherited, custom and explicit-zero lead,
+        # a missing Lag switch and an active Lag with no resolved lead.
+        items = []
+        for i, (title, key, position) in enumerate([
+            ("Passage", "u", 32), ("Advance", "i", 34), ("Instant", "k", 40),
+            ("Unknown", "o", 31), ("Timed", "g", 5),
+            ("Inside", "v", 9), ("Outside", "b", 11),
+        ]):
+            item = {
+                "m_primaryName": add(title), "m_codeButtonType": int(i >= 5),
+                "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),
+                "m_hasCustomLeadTime": i in (1, 2), "m_customLeadTime": .5 if i == 1 else 0.,
+                "m_hasLagTime": i == 4, "m_lagTime": 1., "m_lagTimeIsReactive": True,
+                "m_hotkey": add({"m_keyEvent": add({
+                    "NSKeys": add(key), "NSUnmodKeys": add(key),
+                    "NSKeyCode": position, "NSModifierFlags": 0,
+                })}),
+                "m_scriptData": add({"script_code": add("")}),
+            }
+            if variant == "button-guards" and i != 6:
+                item.update(m_hasCustomLeadTime=True, m_customLeadTime=0.,
+                            m_blockDeactivateAll=i in (0,4), m_blockLabels=i == 1,
+                            m_blockLabelsUnlessLastDown=i == 2, m_frameIsLocked=i in (0,5),
+                            m_populateTimeline=i in (0,1,2), m_showLiveTranscription=False,
+                            m_showLiveTranscriptionOnActivation=True)
+                if i < 5:
+                    item["m_primaryName"] = add("Guard " + title)
+                if i == 3:
+                    item.update(m_blockLabels=1, m_frameIsLocked="yes", m_populateTimeline=1)
+            if variant == "window-lead" and i < 5:
+                item["m_primaryName"] = add("Window " + title)
+            if variant in ("join-row", "separate-row", "unknown-settings") and i < 5:
+                item["m_primaryName"] = add(variant + " " + title)
+                if i == 0:
+                    item["m_scriptData"] = add({"script_code": add("SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)")})
+            if variant == "zero-lead":
+                # Five assigned Codes and two unassigned Labels, no custom
+                # padding. The repeat switch and old duration remain stored.
+                item.update(m_hasCustomLeadTime=False, m_customLeadTime=0., m_hasLagTime=False)
+                if i >= 5:
+                    del item["m_hotkey"]
+            elif i == 3:
+                del item["m_hasLagTime"]
+            if i >= 5:
+                item["m_secondaryName"] = add("Zone")
+            items.append(add(item))
+        inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
+                         "m_codeButtonLinks": add({"NS.objects": []})}
+        if variant == "unread-lead":
+            inner["$top"]["m_defaultLeadTime"] = add("unclassified")
+        elif variant in ("zero-lead", "window-lead"):
+            inner["$top"]["m_defaultLeadTime"] = 0.0 if variant == "zero-lead" else 0.75
+        if variant in ("join-row", "separate-row"):
+            inner["$top"].update(m_defaultLeadTime=2.5,
+                                 m_mergeInstancesDuringCoding=variant == "join-row",
+                                 m_isReadOnly=variant == "join-row", m_windowOpacity=0.625,
+                                 m_backgroundImageFillType=3 if variant == "join-row" else 1,
+                                 m_linkVisibilityMode=1 if variant == "join-row" else 0,
+                                 m_showIPadGuides=variant == "join-row")
+        elif variant == "unknown-settings":
+            inner["$top"].update(m_mergeInstancesDuringCoding=1,
+                                 m_isReadOnly=add(True), m_windowOpacity="60%",
+                                 m_backgroundImageFillType=add(3),
+                                 m_linkVisibilityMode=1.0, m_showIPadGuides=0)
+    if variant == "movie-observations":
+        # Independently authored. Deliberately pair identical commands with
+        # inconsistent type bytes. There is no numeric role oracle here.
+        choice = '(label "Outside" or label "Inside") where row = $row'
+        pair = '$row = BUTTON NAME "source"\nSHOW COUNT '+choice+'\nSHOW '+choice
+        conjunction = ('$side = "Outside"\n$play = "Inside"\n$pos = "Guard Passage"\n'
+                       '$hits = $side AND $play WHERE ROW = $pos\nSHOW $hits\nSHOW COUNT $hits')
+        items = []
+        for i, (title, kind, action, source) in enumerate([
+                ('Guard Passage', 2, 0, ''), ('Review choices', 3, 1, pair),
+                ('Review both', 4, None, conjunction), ('No match', 3, 0, pair+'\nEXIT'),
+                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, '')]):
+            item = {
+                "m_primaryName": add(title), "m_codeButtonType": kind,
+                "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),
+                "m_scriptData": add({"script_code": add(source), "script_regular_expression": False}),
+            }
+            if i == 0:
+                item["m_identifier"] = add("source")
+            if action is not None:
+                item["m_actionType"] = action
+            items.append(add(item))
+        inner["$top"] = {"m_codeButtons": add({"NS.objects": items}),
+                         "m_codeButtonLinks": add({"NS.objects": []})}
     if variant == "empty-oversize":
         first["m_primaryName"] = add("")
         first["m_frame.cg"] = rect(0, 9, 0, 2)
         second["m_frame.cg"] = rect(50000, 19, 20, 9)
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
+    if comparison:
+        # Keep equality controls. Emit different spellings only in our own
+        # fixture scripts, before the inner archive is encoded.
+        for member in members:
+            if isinstance(member, dict) and "script_code" in member:
+                n = member["script_code"].data
+                source = members[n]
+                members[n] = (source.replace("state = 1", "state != 0")
+                              .replace("state = 0", "state < 1")
+                              .replace("STATE = 1", "STATE > 0")
+                              .replace("STATE=1", "STATE>0"))
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
+    if variant in ("zero-lead", "movie-observations"):
+        objects[slot] = zlib.compress(objects[slot])
     return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
 
 
+(FOLDER / "movie-observations.synthetic.b64").write_text(fixture("movie-observations") + "\n")
 (FOLDER / "authoring.synthetic.b64").write_text(fixture("standard") + "\n")
 (FOLDER / "appearance.synthetic.b64").write_text(fixture("appearance") + "\n")
 (FOLDER / "appearance-keyed-font.synthetic.b64").write_text(fixture("appearance-keyed-font") + "\n")
@@ -1126,6 +1470,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "unassigned-recording.synthetic.b64").write_text(fixture("label-recording", unassigned=True) + "\n")
 
+for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-row", "separate-row", "unknown-settings", "button-guards"):
+    (FOLDER / (variant + ".synthetic.b64")).write_text(fixture(variant) + "\n")
+
 (FOLDER / "timed-recording.synthetic.b64").write_text(fixture("label-recording", timed=True) + "\n")
 (FOLDER / "reactive-recording.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True) + "\n")
 (FOLDER / "script-fields.synthetic.b64").write_text(fixture("label-recording", scripted_fields=True) + "\n")
@@ -1136,6 +1483,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
 
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
+(FOLDER / "comparison-state.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True, comparison=True) + "\n")
 (FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
@@ -1149,6 +1497,17 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
+for case in ("flagged-title", "mixed-flags"):
+    (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
+(FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
+(FOLDER / "zone-labels.synthetic.b64").write_text(fixture("zone-labels") + "\n")
+(FOLDER / "period-labels.synthetic.b64").write_text(fixture("period-labels") + "\n")
+(FOLDER / "writer-palette.synthetic.b64").write_text(fixture("writer-palette") + "\n")
+(FOLDER / "writer-choice.synthetic.b64").write_text(fixture("writer-choice") + "\n")
+(FOLDER / "writer-branches.synthetic.b64").write_text(fixture("writer-choice", conditional=True) + "\n")
+(FOLDER / "writer-exit.synthetic.b64").write_text(fixture("writer-exit") + "\n")
+(FOLDER / "writer-state.synthetic.b64").write_text(fixture("writer-state") + "\n")
+(FOLDER / "push-timing.synthetic.b64").write_text(fixture("push-timing") + "\n")
 (FOLDER / "push-group.synthetic.b64").write_text(fixture("push-group") + "\n")
 (FOLDER / "push-pair.synthetic.b64").write_text(fixture("push-pair") + "\n")
 

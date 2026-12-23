@@ -30,7 +30,7 @@ export interface CodeWindowButton {
   copiedRecordingKey?: CopiedRecordingKey;
   copiedShortcutEvent?: NativeShortcut;
   id: string;
-  type: 'action' | 'label' | 'native' | 'toggle';
+  type: 'action' | 'label' | 'native' | 'toggle' | 'inactive' | 'movie';
   nativeOrigin?: NativeButtonOrigin;
   name: string;
   /** Optional script lookup ID, distinct from this button's stable runtime ID. */
@@ -39,6 +39,8 @@ export interface CodeWindowButton {
   scriptSource?: string;
   /** Show the existing local SHOW result on the coding canvas; off by default. */
   showScriptOutput?: boolean;
+  /** Explicit Report preview preferences, independent of nativeOrigin. */
+  reportChartView?: import('./reportChartView').ReportChartView;
   labelValue?: string;
   labelTargetMode?: 'linked';
   x: number;
@@ -57,6 +59,8 @@ export interface CodeWindowButton {
   /** Seconds to include before an action button is activated. */
   leadTimeSeconds?: number;
   /** In single-click mode this is the duration after activation, not stop padding. */
+  /** Explicit STCW Code behaviour. Missing keeps manual Live Notes. */
+  notePrompt?: 'activation' | 'deactivation';
   recordingMode?: 'single-click';
   extendOnRepeat?: boolean;
   /** Seconds to include after manual stop or single-click activation. */
@@ -67,7 +71,7 @@ export interface ButtonLink {
   id: string;
   fromButtonId: string;
   toButtonId: string;
-  type: 'exclusive' | 'deactivate' | 'activate' | 'sequence';
+  type: 'exclusive' | 'deactivate' | 'activate' | 'start' | 'sequence';
 }
 
 export interface ActionLink {

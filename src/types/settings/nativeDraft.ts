@@ -1,4 +1,4 @@
-import { isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
+import { nativeFlagKeys, type NativeFlags, isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
 import { isNativeShortcut, type NativeShortcut } from './nativeShortcut';
 import {
   isNativeButtonAppearance,
@@ -25,9 +25,11 @@ export interface NativeButtonTiming {
   lagSeconds?: number;
   lagReactive?: boolean;
 }
-export interface NativeButtonOrigin {
+export interface NativeButtonOrigin extends NativeFlags {
   ref: number;
   kind: number;
+  /** Direct archive integer only. Never selects a button role or a command. */
+  actionTypeRaw?: number | 'unreadable';
   role: 'code' | 'label' | 'unsupported';
   secondaryName?: string;
   frame?: NativeRect;
@@ -35,6 +37,8 @@ export interface NativeButtonOrigin {
   shortcut?: NativeShortcut;
   /** On archives with unreadable hotkeys, distinguish affected buttons from known unassigned ones. */
   shortcutReadStatus?: 'unassigned' | 'unreadable';
+  /** Direct plist boolean only. Missing in legacy drafts. Never a request to evaluate a pattern. */
+  scriptRegularExpression?: boolean | 'unreadable';
   sourceTiming?: NativeButtonTiming;
   appearance?: NativeButtonAppearance;
 }
@@ -49,6 +53,16 @@ export interface NativeDraft {
     kind: number;
     unresolved: boolean;
   }[];
+  /** Direct m_defaultLeadTime in seconds. Absence does not mean zero. */
+  defaultLeadSeconds?: number;
+  /** Inner $top only. No inferred defaults or numeric booleans. */
+  mergeInstancesDuringCoding?: boolean;
+  isReadOnly?: boolean | 'unreadable';
+  /** Unscaled observation. Never used as a CSS or OS opacity. */
+  windowOpacityRaw?: number;
+  linkVisibilityModeRaw?: number;
+  backgroundImageFillTypeRaw?: number;
+  showIPadGuidesRaw?: boolean;
   omittedWindowFields: string[];
   omittedButtonFields: string[];
   omittedScriptFields: string[];
@@ -90,6 +104,12 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.shortcutReadStatus === undefined ||
       (v.shortcut === undefined &&
         (v.shortcutReadStatus === 'unassigned' || v.shortcutReadStatus === 'unreadable'))) &&
+    (v.actionTypeRaw === undefined || v.actionTypeRaw === 'unreadable' ||
+      (typeof v.actionTypeRaw === 'number' && Number.isSafeInteger(v.actionTypeRaw) && v.actionTypeRaw >= 0)) &&
+    (v.scriptRegularExpression === undefined ||
+      typeof v.scriptRegularExpression === 'boolean' ||
+      v.scriptRegularExpression === 'unreadable') &&
+    nativeFlagKeys.every(key=>v[key]===undefined || typeof v[key]==='boolean' || v[key]==='unreadable') &&
     (v.sourceTiming === undefined || isNativeButtonTiming(v.sourceTiming)) &&
     (v.appearance === undefined || isNativeButtonAppearance(v.appearance)) &&
     (v.frame === undefined ||
@@ -103,6 +123,14 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
     v.format === 'sportscode-edit-only-v1' &&
     (v.archiveProfile === undefined || isNativeArchiveProfile(v.archiveProfile)) &&
     (v.appearance === undefined || isNativeCanvasAppearance(v.appearance)) &&
+    (v.defaultLeadSeconds === undefined ||
+      (finite(v.defaultLeadSeconds) && v.defaultLeadSeconds >= 0)) &&
+    (v.mergeInstancesDuringCoding === undefined || typeof v.mergeInstancesDuringCoding === 'boolean') &&
+    (v.isReadOnly === undefined || typeof v.isReadOnly === 'boolean' || v.isReadOnly === 'unreadable') &&
+    (v.windowOpacityRaw === undefined || finite(v.windowOpacityRaw)) &&
+    (v.linkVisibilityModeRaw === undefined || integer(v.linkVisibilityModeRaw)) &&
+    (v.backgroundImageFillTypeRaw === undefined || integer(v.backgroundImageFillTypeRaw)) &&
+    (v.showIPadGuidesRaw === undefined || typeof v.showIPadGuidesRaw === 'boolean') &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&

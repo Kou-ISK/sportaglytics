@@ -1,3 +1,4 @@
+import {populateRows} from '../../shared/populateRows';
 import {
   useCallback,
   useLayoutEffect,
@@ -11,6 +12,8 @@ import type {
   TimelineData,
   TimelineDocument,
 } from '../../../../types/timeline/core';
+import { appendRecordingNote as appendNote } from '../../shared/appendRecordingNote';
+import { appendRecording } from '../../shared/appendRecording';
 import { ensureTimelineRows } from '../../shared/timelineRows';
 import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
 import { ulid } from 'ulid';
@@ -29,9 +32,12 @@ export interface RecordingTargets {
   bind: (name: string) =>
     | {
         name: string;
+        timelineRows: TimelineDocument['rows'];
         timeline: TimelineData[];
+        populateCodeRows?: (names:string[])=>void;
+        bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
         addTimelineData: (
-          ...args: Parameters<TimelineEditingHandlers['addTimelineData']>
+          ...args: [...Parameters<TimelineEditingHandlers['addTimelineData']>, mergeOverlaps?: boolean]
         ) => string | undefined;
         onApplyLabels: (
           ids: string[],
@@ -54,9 +60,11 @@ export function useRecordingTargets(
   const lease = getDocumentId();
   const collection = collectionRef.current;
   const [revision, notify] = useReducer((v: number) => v + 1, 0);
+  const historyEpoch = useRef(new Map<string, number>());
   const undo = useRef<Step[]>([]);
   const redo = useRef<Step[]>([]);
   useLayoutEffect(() => {
+    historyEpoch.current.clear();
     undo.current = [];
     redo.current = [];
   }, [lease]);
@@ -88,6 +96,7 @@ export function useRecordingTargets(
         const step = [...source.current].reverse().find((s) => s.name === name);
         if (!step || before !== (change === 'undo' ? step.after : step.before))
           return false;
+        historyEpoch.current.set(name, (historyEpoch.current.get(name) ?? 0) + 1);
         after = change === 'undo' ? step.before : step.after;
         source.current = source.current.filter((item) => item !== step);
         dest.current = [...dest.current, step].slice(-MAX_STEPS);
@@ -117,6 +126,7 @@ export function useRecordingTargets(
           if (!entry || name === collection.active) return;
           return {
             name,
+            timelineRows: entry.document.rows,
             timeline: entry.document.instances,
             history: {
               canUndo: undo.current.some(
@@ -127,13 +137,35 @@ export function useRecordingTargets(
               ),
             },
             move: (direction) => edit(name, direction),
+            populateCodeRows(names) {
+              edit(name, doc=>{
+                const rows=populateRows(doc.rows,names);
+                return rows===doc.rows?doc:{...doc,rows};
+              });
+            },
+            bindRecordingNote(id, row) {
+              const epoch = historyEpoch.current.get(name);
+              return (text) => {
+                if (epoch !== historyEpoch.current.get(name)) return false;
+                let applied = false;
+                return edit(name, (doc) => {
+                  const instances = appendNote(doc.instances, id, row, text);
+                  if (!instances) return doc;
+                  applied = true;
+                  return { ...doc, instances };
+                }) && applied;
+              };
+            },
             addTimelineData(...args) {
               let id: string | undefined;
               edit(name, (doc) => {
                 args[7] ??= doc.rows.find((row) => row.name === args[0])?.color;
-                const item = appendTimelineData(doc.instances, ulid(), ...args);
-                id = item.id;
-                const instances = [...doc.instances, item];
+                const [action, start, end, memo, type, result, labels, color, merge] = args;
+                const item = appendTimelineData(doc.instances, ulid(), action, start, end,
+                  memo, type, result, labels, color);
+                const recorded = appendRecording(doc.instances, item, merge);
+                id = recorded.id;
+                const { instances } = recorded;
                 const rows = ensureTimelineRows(doc.rows, instances);
                 return { ...doc, instances, rows };
               });

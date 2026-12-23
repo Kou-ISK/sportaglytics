@@ -97,7 +97,7 @@ export function LinkedLabelWindow({
     >
       <Typography variant="subtitle2">
         {linkedLabels.layout.name}（記録窓「{customLayout.name}」）
-        {linkedLabels.reference && <> 参照「{linkedLabels.reference.name}」</>}
+        {linkedLabels.reference && <> 参照「{[linkedLabels.reference, ...(linkedLabels.reference.additional ?? [])].map(v=>v.name).join('、')}」</>}
         {payload.recordingTarget && <> 記録先「{payload.recordingTarget.name}」</>}
       </Typography>
       <Typography role="status" variant="body2">

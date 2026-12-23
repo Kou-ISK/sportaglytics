@@ -1,4 +1,5 @@
-import { isWindowValues, type WindowValues } from '../../shared/codeWindowScript/windowValues';
+import { isReportChartView } from '../settings/reportChartView';
+import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
 import { isLabelNavigation, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelStep } from './labelNavigation';
@@ -28,7 +29,14 @@ export type ActiveCodeGuard = { buttonId: string; guard: string };
 
 /** Transient, bound to one activation. Never serialized into a Code Window. */
 export type PendingLiveNote = { id: string; text: string };
+export type CodeNoteRequest = {id:string; name:string; when:'activation'|'deactivation'};
 export const MAX_LIVE_NOTE_LENGTH = 4096;
+
+/** Computed by the owner of the current timeline, never loaded from a document. */
+export type PeriodReading = { buttonId: string; count: number } & (
+  | { later: boolean; phaseCounts?: never }
+  | { phaseCounts: [number, number]; later?: never }
+);
 
 export type ButtonCount = {
   buttonId: string;
@@ -41,28 +49,39 @@ export type ButtonCount = {
 };
 
 export interface LinkedLabelDocument {
-  reference?: WindowValues;
+  reference?: WindowReferences;
   batch?: string;
   token: string;
   layout: CodeWindowLayout;
 }
 
+// The limit belongs to this app's per-package set of recording surfaces.
+export const MAX_EXTRA_WRITERS = 3;
+export interface WriterSummary {
+  view: string;
+  title: string;
+  target?: string;
+  pending: boolean;
+  hidden: boolean;
+}
 export interface CodingPanelWindowSyncPayload {
-  /** Second controller in the same package. Its view changes on each reopen. */
+  /** Additional controller in the same package. Its view changes on each reopen. */
   writerView?: string;
   timelineRevision?: number;
   destinations?: {lease:string;active:string;names:string[]};
   recordingTarget?: {name:string;canUndo:boolean;canRedo:boolean};
 
-  otherWriter?: { view: string; title: string; target?:string; pending: boolean; hidden: boolean };
+  writers?: WriterSummary[];
   linkedLabels?: LinkedLabelDocument;
   linkedView?: true;
+  periodLabels?: PeriodReading[];
   instanceCounts?: ButtonCount[];
   labelNavigation?: LabelNavigation;
   captureClock?: { sessionId: string; enabled: boolean; ready: boolean };
   documentEditable?: boolean;
   /** Ephemeral identity of pending Codes owned by this canvas. */
   activeCodeBatch?: string;
+  codeNoteRequest?: CodeNoteRequest;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
   teamNames: string[];
@@ -91,13 +110,13 @@ export type FinishActiveCodes = {
 };
 
 export type WriterInput = Extract<PanelCommand,{type:
-  'custom-button-click' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
+  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'answer-code-note' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
 }>;
 
 export type CodingPanelWindowCommand =
   | PanelCommand
   | {type:'prepare-capture-pair';documentId:string;sessionId:string}
-  | { type: 'open-writer'; documentId: string; target?: {name:string;lease:string} }
+  | { type: 'open-writer'; documentId: string; resume?: string; target?: {name:string;lease:string} }
   | { type: 'writer-reader'; view:string; input: Extract<PanelCommand,{type:'linked-label'|'close-linked-labels'|'request-sync'}> }
   | { type: 'writer-closed'; view: string }
   | { type: 'writer-input'; view: string; input: WriterInput };
@@ -110,23 +129,25 @@ type PanelCommand =
   | { type: 'linked-label'; token: string; batch: string; buttonId: string }
   | { type: 'end-label-navigation' }
   | FinishActiveCodes
+  | { type:'answer-code-note'; documentId:string; note:PendingLiveNote }
   | { type: 'set-live-note'; documentId: string; batch: string; note: PendingLiveNote }
   | { type: 'capture-clock'; sessionId: string; documentId: string; enabled: boolean }
   | { type: 'request-sync' }
   | { type: 'open-label-report' }
   | { type: 'document-mode'; documentId: string; mode: 'code' | 'label' | 'edit' | 'report' }
   | { type: 'set-mode'; mode: 'code' | 'label' }
-  | { type: 'layout-updated'; layout: CodeWindowLayout }
+  | { type: 'layout-updated'; documentId?:string; layout: CodeWindowLayout }
   | {
       type: 'save-layout';
+      documentId?: string;
       layout: CodeWindowLayout;
       saveAs: boolean;
       filePath?: string;
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string }
-  | { type: 'remove-selected-label'; buttonId: string; documentId?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -187,7 +208,7 @@ const isHotkeyConfig = (value: unknown): value is HotkeyConfig => {
   );
 };
 
-const isButtonLink = (value: unknown): boolean => {
+export const isButtonLink = (value: unknown): boolean => {
   if (!isPlainObject(value)) return false;
   return (
     isString(value.id) &&
@@ -196,17 +217,24 @@ const isButtonLink = (value: unknown): boolean => {
     (value.type === 'exclusive' ||
       value.type === 'deactivate' ||
       value.type === 'activate' ||
+      value.type === 'start' ||
       value.type === 'sequence')
   );
 };
+
+export function validNoteSetting(value: Record<string,unknown>) {
+  return value.notePrompt === undefined || (value.type === 'action' && value.nativeOrigin === undefined &&
+    (value.notePrompt === 'activation' || value.notePrompt === 'deactivation'));
+}
 
 const isCodeWindowButton = (value: unknown): boolean => {
   if (!isPlainObject(value)) return false;
   return (
     isString(value.id) &&
+    validNoteSetting(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
-        (value.type === 'toggle' && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
+        ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
         value.nativeOrigin === undefined)) &&
     isString(value.name) &&
     isFiniteNumber(value.x) &&
@@ -216,6 +244,8 @@ const isCodeWindowButton = (value: unknown): boolean => {
     validCopiedShortcut(value) &&
     (value.scriptIdentifier === undefined ||
       isString(value.scriptIdentifier)) &&
+    (value.reportChartView === undefined ||
+      (isString(value.scriptSource) && isReportChartView(value.reportChartView))) &&
     (value.scriptSource === undefined || isString(value.scriptSource))
   );
 };
@@ -292,6 +322,21 @@ const isTimelineLabel = (value: unknown): value is SCLabel => {
 const isBatchId = (value: unknown): boolean =>
   isString(value) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 
+function isPeriodReadings(value: unknown): value is PeriodReading[] {
+  if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isPlainObject(item) || !isString(item.buttonId) || seen.has(item.buttonId) ||
+        (item.phaseCounts === undefined ? typeof item.later !== 'boolean' :
+          item.later !== undefined || !Array.isArray(item.phaseCounts) || item.phaseCounts.length !== 2 ||
+          ![item.phaseCounts[0], item.phaseCounts[1]].every(n => Number.isSafeInteger(n) && n >= 0)) ||
+        typeof item.count !== 'number' ||
+        !Number.isSafeInteger(item.count) || item.count < 0) return false;
+    seen.add(item.buttonId);
+  }
+  return true;
+}
+
 function isButtonCounts(value: unknown): value is ButtonCount[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
@@ -319,25 +364,34 @@ export const isCodingPanelWindowSyncPayload = (
   return (
     (value.timelineRevision === undefined || (typeof value.timelineRevision === "number" && Number.isSafeInteger(value.timelineRevision) && value.timelineRevision >= 0)) &&
     (value.writerView === undefined || (isBatchId(value.writerView) &&
-      value.otherWriter === undefined && value.destinations === undefined && value.activeMode === 'code' &&
-      value.codeWindowResumeMode === 'code' && isString(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
+      value.writers === undefined && value.destinations === undefined && value.activeMode === 'code' &&
+      (value.codeWindowResumeMode === 'code' || value.codeWindowResumeMode === 'edit' || value.codeWindowResumeMode === 'report') && isBatchId(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
     (value.destinations === undefined || (isPlainObject(value.destinations) && isString(value.destinations.lease) &&
       isString(value.destinations.active) && Array.isArray(value.destinations.names) && value.destinations.names.length<=256 &&
       value.destinations.names.every(isTargetName) && value.destinations.names.includes(value.destinations.active))) &&
     (value.recordingTarget===undefined || (value.writerView!==undefined && isPlainObject(value.recordingTarget) &&
       isTargetName(value.recordingTarget.name) && typeof value.recordingTarget.canUndo==='boolean' && typeof value.recordingTarget.canRedo==='boolean')) &&
-    (value.otherWriter === undefined || (isPlainObject(value.otherWriter) && isBatchId(value.otherWriter.view) &&
-      isString(value.otherWriter.title) && (value.otherWriter.target===undefined || isTargetName(value.otherWriter.target)) && typeof value.otherWriter.pending === 'boolean' && typeof value.otherWriter.hidden === 'boolean')) &&
+    (value.writers === undefined || (Array.isArray(value.writers) &&
+      value.writers.length > 0 && value.writers.length <= MAX_EXTRA_WRITERS &&
+      value.writers.every((w: unknown) => isPlainObject(w) && isBatchId(w.view) &&
+        isString(w.title) && (w.target === undefined || isTargetName(w.target)) &&
+        typeof w.pending === 'boolean' && typeof w.hidden === 'boolean') &&
+      new Set(value.writers.map(w => w.view)).size === value.writers.length)) &&
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
-      (value.linkedLabels.reference === undefined || isWindowValues(value.linkedLabels.reference)) &&
+      (value.linkedLabels.reference === undefined || validReferences(value.linkedLabels.reference, MAX_EXTRA_WRITERS)) &&
       (value.linkedLabels.batch === undefined || (isBatchId(value.linkedLabels.batch) &&
         value.linkedLabels.reference !== undefined && isBatchId(value.activeCodeBatch))) &&
       isBatchId(value.linkedLabels.token) && isCodeWindowLayout(value.linkedLabels.layout) &&
       isCodeWindowLayout(value.customLayout) &&
       compatibleLabelPair(value.customLayout, value.linkedLabels.layout) && value.activeMode === 'code' && isString(value.codeWindowDocumentId))) &&
     (value.labelNavigation === undefined || isLabelNavigation(value.labelNavigation)) &&
+    (value.periodLabels === undefined || isPeriodReadings(value.periodLabels)) &&
     (value.instanceCounts === undefined || isButtonCounts(value.instanceCounts)) &&
+    (value.codeNoteRequest === undefined ||
+      (isPlainObject(value.codeNoteRequest) && isBatchId(value.codeNoteRequest.id) &&
+        isString(value.codeNoteRequest.name) &&
+        (value.codeNoteRequest.when === 'activation' || value.codeNoteRequest.when === 'deactivation'))) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
@@ -380,11 +434,22 @@ export const isCodingPanelWindowSyncPayload = (
 const isTargetName=(value:unknown):boolean=>isString(value)&&value.length<=255&&!!value.trim();
 
 export function isWriterInput(value: unknown): value is WriterInput {
-  return isPlainObject(value) &&
-    (value.type === 'request-sync' || value.type === 'capture-clock' || value.type==='writer-history' || value.type==='open-linked-labels' ||
-     value.type === 'finish-active-codes' || value.type === 'set-live-note' ||
-     (value.type === 'custom-button-click' && !!value.documentId)) &&
-    isCodingPanelWindowCommand(value);
+  return (
+    isPlainObject(value) &&
+    (value.type === 'request-sync' ||
+      value.type === 'capture-clock' ||
+      value.type === 'writer-history' ||
+      value.type === 'open-linked-labels' ||
+      value.type === 'finish-active-codes' ||
+      value.type === 'answer-code-note' ||
+      value.type === 'set-live-note' ||
+      (value.type === 'custom-button-click' && !!value.documentId) ||
+      (isBatchId(value.documentId) &&
+        (value.type === 'layout-updated' ||
+          (value.type === 'save-layout' && value.filePath === undefined) ||
+          (value.type === 'document-mode' && value.mode !== 'label')))) &&
+    isCodingPanelWindowCommand(value)
+  );
 }
 
 export const isCodingPanelWindowCommand = (
@@ -399,6 +464,7 @@ export const isCodingPanelWindowCommand = (
   if(value.type==='prepare-capture-pair')return isString(value.documentId)&&!!value.documentId&&isString(value.sessionId)&&!!value.sessionId;
   if (value.type==='writer-history') return isBatchId(value.documentId) && (value.direction==='undo'||value.direction==='redo');
   if (value.type === 'open-writer') return isString(value.documentId) && !!value.documentId &&
+    (value.resume === undefined || (isBatchId(value.resume) && value.target === undefined)) &&
     (value.target===undefined || (isPlainObject(value.target) && isString(value.target.lease) && isTargetName(value.target.name)));
   if (value.type === 'request-sync' || value.type === 'open-label-report') {
     return true;
@@ -411,6 +477,9 @@ export const isCodingPanelWindowCommand = (
   if (value.type === 'label-step') return isLabelStep(value);
   if (value.type === 'end-label-navigation') return true;
 
+  if (value.type === 'answer-code-note') {
+    return isString(value.documentId) && !!value.documentId && isPendingLiveNote(value.note);
+  }
   if (value.type === 'set-live-note') {
     return isString(value.documentId) && value.documentId.length > 0 &&
       isBatchId(value.batch) && isPendingLiveNote(value.note);
@@ -435,11 +504,15 @@ export const isCodingPanelWindowCommand = (
   }
 
   if (value.type === 'layout-updated') {
-    return isCodeWindowLayout(value.layout);
+    return (
+      (value.documentId === undefined || isString(value.documentId)) &&
+      isCodeWindowLayout(value.layout)
+    );
   }
 
   if (value.type === 'save-layout') {
     return (
+      (value.documentId === undefined || isString(value.documentId)) &&
       isCodeWindowLayout(value.layout) &&
       typeof value.saveAs === 'boolean' &&
       (value.filePath === undefined || isString(value.filePath))
@@ -454,7 +527,10 @@ export const isCodingPanelWindowCommand = (
     value.type === 'custom-button-click' ||
     value.type === 'remove-selected-label'
   ) {
-    return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId));
+    return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
+      (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1042)) &&
+      (value.periodGroup === undefined || (isString(value.periodTitle) &&
+        isString(value.periodGroup) && value.periodGroup.length <= 1042));
   }
 
   if (value.type === 'action-click') {

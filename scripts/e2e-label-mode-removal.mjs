@@ -1,5 +1,7 @@
+import { linkEditing } from './e2e-link-editing.mjs';
+import { phaseEvents } from './e2e-phase-events.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
-import { pairedRecording } from './e2e-paired-recording.mjs';
+import { pairedRecording,verifyWriterCopy } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
@@ -40,6 +42,7 @@ const source = {
 for (const [id, startTime, actionName] of [
   ['middle', 5.5, 'Carry'], ['other', 6, 'Building'], ['last', 10, 'Carry'],
 ]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: [...others, { group: 'Check', name: 'Pass' }] });
+source.instances.find(x=>x.id==='middle').labels.push({group:'East',name:'50'},{group:'North',name:'34'});
 source.instances.sort((a, b) => a.startTime - b.startTime);
 
 const layout = JSON.stringify({
@@ -212,7 +215,7 @@ try {
     await page.getByRole('button', { name: 'ラベル', exact: true }).click();
     return page;
   };
-  const native = await openArchivedFields({ desktop, root, openFile, name: 'state-text' });
+  const native = await openArchivedFields({ desktop, root, openFile, name: 'comparison-state' });
   const panel = native.page;
   const status = panel.getByRole('status', { name: 'ラベル対象の場面' });
   const video = main.locator('#video_0_html5_api');
@@ -278,6 +281,7 @@ try {
   });
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
+  await linkEditing({desktop,root,openFile,disk,until,timeline});
   await desktop.close();
   desktop = undefined;
 
@@ -298,6 +302,7 @@ try {
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
+  await linkEditing({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   const afterPair = await pairedRecording({desktop,root,openFile,disk,until,timeline:cold});
   await desktop.close();
   desktop = undefined;
@@ -306,6 +311,15 @@ try {
     await reopened.getByTestId('timeline-instance-' + item.id).waitFor();
   assert.deepEqual((await disk()).instances,afterPair);
   console.log('PASS cold paired recording: interval IDs, labels and timestamps');
+  main=await desktop.firstWindow();
+  await verifyWriterCopy({desktop,root,openFile,until,timeline:reopened,disk});
+  assert.deepEqual((await disk()).instances,afterPair);
+  const events = await phaseEvents({desktop,root,openFile,timeline:reopened,until,disk});
+  await desktop.close();
+  desktop = undefined;
+  const phaseCold = await openMatch();
+  main = await desktop.firstWindow();
+  await phaseEvents({desktop,root,openFile,timeline:phaseCold,until,disk,cold:events});
   await desktop.close();
   desktop = undefined;
   const base = await disk();

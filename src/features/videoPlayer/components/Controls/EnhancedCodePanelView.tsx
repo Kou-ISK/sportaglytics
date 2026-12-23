@@ -1,4 +1,4 @@
-import type { ActiveCodeGuard, ButtonCount } from '../../../../types/ipc/codingPanelWindow';
+import type { ActiveCodeGuard, ButtonCount, PeriodReading } from '../../../../types/ipc/codingPanelWindow';
 import React from 'react';
 import { Alert, Box, IconButton, Tooltip } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -18,11 +18,13 @@ export interface EnhancedCodePanelViewProps {
   documentEditable?: boolean;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
+  recordingProjection?: React.ComponentProps<typeof CustomCodeLayout>['recordingProjection'];
   teamContext: TeamContext;
   activeRecordings: Record<string, { startTime: number }>;
   activeCanvasButtonIds?: string[];
   primaryAction: string | null;
   instanceCounts?: ButtonCount[];
+  periodLabels?: PeriodReading[];
   activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
@@ -58,10 +60,12 @@ export const EnhancedCodePanelView = ({
   documentEditable = true,
   activeMode,
   customLayout,
+  recordingProjection,
   teamContext,
   activeRecordings,
   activeCanvasButtonIds,
   instanceCounts,
+  periodLabels,
   activeCodeGuards,
   primaryAction,
   activeLabelButtons,
@@ -132,7 +136,18 @@ export const EnhancedCodePanelView = ({
         )}
       </Box>
 
-      {statusMessage && (
+      {/* A warning is delivered asynchronously from the recording owner.
+          Keep the next native button under the pointer while it arrives
+          or clears, including long script diagnostics in a narrow window. */}
+      {customLayout?.nativeDraft ? (
+        <Box sx={{ flex: '0 0 3.5rem', overflowY: 'auto', mb: 1 }}>
+          {statusMessage && (
+            <Alert severity="warning" sx={{ py: 0, overflowWrap: 'anywhere' }}>
+              {statusMessage}
+            </Alert>
+          )}
+        </Box>
+      ) : statusMessage && (
         <Alert severity="warning" sx={{ mb: 1, py: 0 }}>
           {statusMessage}
         </Alert>
@@ -149,9 +164,11 @@ export const EnhancedCodePanelView = ({
           <CustomCodeLayout
             labelMode={activeMode === 'label'}
             layout={customLayout}
+            recordingProjection={recordingProjection}
             teamContext={teamContext}
             activeButtonIds={activeCanvasButtonIds ?? []}
             instanceCounts={instanceCounts}
+            periodLabels={periodLabels}
             activeCodeGuards={activeCodeGuards}
             activeLabelButtons={activeLabelButtons}
             isRecording={isRecording}

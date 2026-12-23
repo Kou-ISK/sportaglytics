@@ -119,7 +119,7 @@ const parseCommand = (
   let cursor = 0;
   const command = rest[0];
   const renameGroup =
-    name === 'rename' && command?.kind === 'word' && command.text === 'group';
+    kind === 'word' && name === 'rename' && command?.kind === 'word' && command.text === 'group';
   if (renameGroup) cursor++;
   if (assignment !== undefined && isReservedVariable(assignment))
     return failure(line, 'unsupported');
@@ -171,6 +171,34 @@ const parseCommand = (
   return { ok: true, value: { kind: renameGroup ? 'renameGroup' : name, line, value } };
 };
 
+// Validate both branches before evaluating either. Only immutable text
+// operands are allowed here, never an output or another conditional slot.
+function textChoice(yes: Statement, no: Statement, read: (name:string)=>string|undefined) {
+  if (yes.kind !== 'assign' || no.kind !== 'assign' || yes.name !== no.name) return;
+  function render(atoms:Atom[]) {
+    let value='';
+    for (const atom of atoms) {
+      const piece = atom.kind === 'literal' ? atom.value :
+        atom.kind === 'variable' ? read(atom.name) : undefined;
+      if (piece === undefined || value.length + piece.length > MAX_VALUE) return;
+      value+=piece;
+    }
+    return value.trim() ? value : undefined;
+  }
+  const left=render(yes.value), right=render(no.value);
+  if (left && right) return {variable:yes.name,yes:left,no:right};
+}
+
+export function readTextChoice(body:string, read:(name:string)=>string|undefined) {
+  const tokens = tokenize(body, 1);
+  if (!tokens.ok) return;
+  const split = tokens.value.findIndex(t => t.kind === ',');
+  if (split < 0) return;
+  const yes = parseCommand(tokens.value.slice(0, split), 1, true);
+  const no = parseCommand(tokens.value.slice(split + 1), 1, true);
+  if (yes.ok && no.ok) return textChoice(yes.value, no.value, read);
+}
+
 // Read exactly one percentage tuple or ID, leaving any IF separator for
 // the caller. Never interpolate script tokens or accept a CSS expression.
 export const colorOperand = (source: string): { fill: ColorOperand; rest: string } | undefined => {
@@ -200,7 +228,7 @@ function pairedSource(when: Condition) {
   const seen = new Set<string>();
   let source: string | undefined;
   for (const { by, key, recording } of when.terms) {
-    if (by !== 'id' || !/^[A-Za-z0-9]+$/.test(key) || seen.has(key)) return;
+    if (by !== 'id' || !/^[A-Za-z0-9_]+$/.test(key) || seen.has(key)) return;
     seen.add(key);
     if (recording) {
       if (source !== undefined) return;
@@ -266,11 +294,13 @@ export const compileCodeWindowTextProgram = (
   allowState: boolean | 'native' = false,
   forCode = false,
   localSwitches?: ReadonlySet<string>,
+  nativeLabelChoice = false,
 ): ScriptResult<readonly Statement[]> => {
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
   if (lines.length > MAX_LINES) return failure(MAX_LINES + 1, 'limit');
   const statements: Statement[] = [];
+  const selections = new Map<string, number>();
   const aliases = new Map<string, StateReference>();
   const declared = new Set<string>();
   const unused = new Map<string, number>();
@@ -348,8 +378,14 @@ export const compileCodeWindowTextProgram = (
       }
     }
     if (allowState === 'native' && when) {
-      const previous = statements[statements.length - 1];
+      // A Code may list both names first and then both palette writes.
+      // Match a preceding RENAME by its complete guard. validatePairs
+      // still rejects unmatched, competing and non-title commands.
       const color = colorOperand(body);
+      const previous = forCode && color && !color.rest
+        ? statements.find(row => row.kind === 'rename' && row.when &&
+            !row.pairedColor && sameGuard(row.when, when!))
+        : statements[statements.length - 1];
       if (color && !color.rest &&
           previous?.kind === 'rename' && !previous.pairedColor &&
           previous.when && sameGuard(previous.when, when)) {
@@ -379,15 +415,41 @@ export const compileCodeWindowTextProgram = (
     if (!yes.ok) return yes;
     const no = parseCommand(lexed.value.slice(split + 1), line, true);
     if (!no.ok) return no;
-    if (
+    const choice = nativeLabelChoice && allowState === 'native' && !forCode &&
+      textChoice(yes.value, no.value, name => {
+        const definitions = statements.filter(s => s.kind === 'assign' &&
+          s.name.toUpperCase() === name.toUpperCase());
+        const def = definitions[0];
+        if (definitions.length !== 1 || def.kind !== 'assign' || def.when ||
+            def.name !== name || def.value.some(a=>a.kind!=='literal')) return;
+        return def.value.map(a=>a.kind==='literal'?a.value:'').join('');
+      });
+    if (choice) {
+      const writers = statements.filter(s => s.kind === 'assign' &&
+        s.name.toUpperCase() === choice.variable.toUpperCase());
+      const initial = writers[0];
+      if (writers.length !== 1 || initial.kind !== 'assign' || initial.when ||
+          initial.name !== choice.variable || initial.value.length !== 1 ||
+          initial.value[0].kind !== 'literal' || initial.value[0].value !== '')
+        return failure(line, 'unsupported');
+      selections.set(choice.variable, line);
+    }
+    if (!choice && (
       (yes.value.kind !== 'rename' && yes.value.kind !== 'renameGroup') ||
       yes.value.kind !== no.value.kind
-    )
+    ))
       return failure(line, 'unsupported');
     statements.push(
       { ...yes.value, when: { ...when, branch: true } },
       { ...no.value, when: { ...when, branch: false } },
     );
+  }
+  for (const [name, line] of selections) {
+    if (!statements.some(s => s.line > line && !s.when &&
+        (s.kind === 'rename' || s.kind === 'renameGroup') &&
+        s.value.some(atom => atom.kind === 'variable' && atom.name === name)) ||
+        statements.some(s => s.line > line && s.kind === 'assign' &&
+          s.name.toUpperCase() === name.toUpperCase())) return failure(line, 'unsupported');
   }
   for (const line of unused.values()) return failure(line, 'unsupported');
   if (statements.some(s => s.kind === 'rename' && s.pairedColor))
@@ -418,10 +480,14 @@ export function compileNativeCodeTitle(source: string) {
 }
 
 export interface ScriptButtonName {
+  /** Verified immutable native name. A name alone grants neither STATE nor color. */
+  storedName?: true;
   paletteFill?: NativeRgba;
   recording?: boolean;
   /** Verified renamed Code. Only the stable ID can observe this transition. */
   idRecording?: boolean;
+  /** Only ID reads in local programs may observe an authored start. */
+  linkedRecording?: boolean;
   native?: boolean;
   identifier?: string;
   name: string;
@@ -459,15 +525,18 @@ export const evaluateCodeWindowTextProgram = (
   const readsOutput = program.some(s => s.value.some(atom => 'id' in atom && atom.kind !== 'button-name'));
   const palette = new Map<string, NativeRgba>();
   const states = new Map<string, boolean>();
+  const storedNames = new Set<string>();
   const names = new Map<string, string | null>();
   const byName = new Map<string, ScriptButtonName | null>();
   const readsNames = program.some(s => s.when?.terms.some(term => term.by === 'name'));
   for (const button of currentWindow) {
     if (readsNames) byName.set(button.name, byName.has(button.name) ? null : button);
     if (!button.identifier) continue;
+    if (native && button.native && button.storedName)
+      storedNames.add(button.identifier);
     if (native && button.native && button.paletteFill)
       palette.set(button.identifier, button.paletteFill);
-    const state = button.recording ?? (native ? button.idRecording : undefined);
+    const state = button.recording ?? (native ? button.idRecording : button.linkedRecording);
     if (Boolean(button.native) === native && typeof state === 'boolean')
       // Keep the activation branch visible until a manual or timed Code ends.
       // This projection has no effect on the live state seen by labels.
@@ -570,7 +639,7 @@ export const evaluateCodeWindowTextProgram = (
           return failure(statement.line, 'missing-id', atom.id);
         if (name === null)
           return failure(statement.line, 'ambiguous-id', atom.id);
-        if (guardedCode && (!name.trim() || (!states.has(atom.id) && !palette.has(atom.id))))
+        if (guardedCode && (!name.trim() || (!states.has(atom.id) && !palette.has(atom.id) && !storedNames.has(atom.id))))
           return failure(statement.line, 'unsupported', atom.id);
         value += name;
       }

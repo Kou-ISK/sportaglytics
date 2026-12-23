@@ -1,3 +1,4 @@
+import { startSession, type RecordingPolicy } from '../domain/recordingGuards';
 import { applyActivationLabels } from '../domain/activationLabels';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import { useCallback } from 'react';
@@ -12,7 +13,14 @@ import type { LabelSelectionsMap } from './useLabelSelections';
 import { findRelatedLinks, resolveLinkEffects } from './codePanelLinkRules';
 import type { EffectiveLink } from '../effectiveLinks';
 
+// A press may drive downstream labels. A directed DOWN targeting a
+// running code must never extend or toggle it.
+type ActivationSample = { time: number; isolated: boolean; press?: true };
+
 interface UseActionButtonInteractionsParams {
+  onCodeOpened?: (name:string, session:ActiveRecordingSession)=>void;
+  getRecordingPolicy?: (id: string) => RecordingPolicy;
+  getNotePrompt?: (id:string)=>ActiveRecordingSession['notePrompt'];
   activeMode: 'code' | 'label';
   canvasScope?: string;
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
@@ -45,6 +53,7 @@ const normalizePaddingSeconds = (value: number | undefined): number => {
 
 export const useActionButtonInteractions = ({
   activeMode,
+  onCodeOpened, getRecordingPolicy, getNotePrompt,
   canvasScope,
   activeRecordingsRef,
   effectiveLinks,
@@ -71,10 +80,10 @@ export const useActionButtonInteractions = ({
     lagTimeSeconds?: number,
     recordingMode?: 'single-click',
     extendOnRepeat?: boolean,
-    explicitActivation?: { time: number; isolated: boolean },
+    sample?: ActivationSample,
     codeGuard?: string,
     activationRules?: ActivationRules,
-  ) => void;
+  ) => true | undefined;
 } => {
   const handleActionClick = useCallback(
     (
@@ -87,7 +96,7 @@ export const useActionButtonInteractions = ({
       lagTimeSeconds?: number,
       recordingMode?: 'single-click',
       extendOnRepeat?: boolean,
-      explicitActivation?: { time: number; isolated: boolean },
+      sample?: ActivationSample,
       codeGuard?: string,
       activationRules?: ActivationRules,
     ) => {
@@ -96,14 +105,14 @@ export const useActionButtonInteractions = ({
       }
 
       if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
-          explicitActivation || codeGuard)) return;
+          sample || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
-      const time = explicitActivation?.time ?? getCurrentTime();
+      const time = sample?.time ?? getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
-      const duration = activationRules ? getCodingDuration?.() ?? undefined : undefined;
-      if (activationRules && recordingMode && duration !== undefined && time >= duration) return;
+      const duration = activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
+      if (recordingMode && duration !== undefined && time >= duration) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
       const source =
@@ -113,11 +122,12 @@ export const useActionButtonInteractions = ({
       const activeKey = source
         ? findSourceRecordingKey(activeRecordingsRef.current, source)
         : resolveRecordingKey(clickedButtonName);
-      if (explicitActivation && activeKey) return;
+      if (sample && !sample.press && activeKey) return;
       if (activeKey) {
         const active = activeRecordingsRef.current[activeKey];
         if (!active?.automatic) {
-          completeRecording(activeKey);
+          if (sample?.press) completeRecording(activeKey, undefined, time);
+          else completeRecording(activeKey);
           return;
         }
         const next = repeatAutomaticRecording(active, time);
@@ -132,14 +142,14 @@ export const useActionButtonInteractions = ({
       // The row map is still keyed by its activation-time name. Never replace
       // another in-flight session that happens to own that exact name.
       if (activeRecordingsRef.current[clickedButtonName]) {
-        if (!explicitActivation)
+        if (!sample || sample.press)
           setWarning('この名前のコードはすでに記録中です');
         return;
       }
 
       // A local settings link matched by display name cannot supply missing
       // archive behavior. Isolated edges also never infer a chain order.
-      const isolated = explicitActivation?.isolated ||
+      const isolated = sample?.isolated ||
         (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
         isolated ? [] : effectiveLinks,
@@ -183,10 +193,15 @@ export const useActionButtonInteractions = ({
       });
 
       const lag = normalizePaddingSeconds(lagTimeSeconds);
+      const note = source ? {id:crypto.randomUUID(),text:''} : undefined;
+      const policy = buttonId ? getRecordingPolicy?.(buttonId) : undefined;
+      const notePrompt = buttonId ? getNotePrompt?.(buttonId) : undefined;
       setActiveRecordings((prev) => {
         const opened: ActiveRecordingSession = {
+          ...policy,
           source,
-          ...(source ? { liveNote: { id: crypto.randomUUID(), text: '' } } : {}),
+          ...(note ? { liveNote: note } : {}),
+          ...(notePrompt ? { notePrompt } : {}),
           teamName,
           startTime: time,
           leadTimeSeconds: normalizePaddingSeconds(leadTimeSeconds),
@@ -203,16 +218,20 @@ export const useActionButtonInteractions = ({
           activateTargets,
           activateTargetColors: targetColors,
         };
-        const next = { ...prev, [clickedButtonName]: opened };
+        const next = startSession(prev, clickedButtonName, opened);
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
         return activationRules && source && isImportedButton
           ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton, duration)
           : next;
       });
+      if (note && notePrompt === 'activation') {
+        const opened = Object.values(activeRecordingsRef.current).find(s => s.liveNote?.id === note.id);
+        if (opened) onCodeOpened?.(clickedButtonName, opened);
+      }
       updateLabelSelections((prev) => ({
         ...prev,
-        [clickedButtonName]: prev[clickedButtonName] ?? {},
+        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} : prev[clickedButtonName] ?? {},
       }));
 
       setWarning(null);
@@ -220,9 +239,11 @@ export const useActionButtonInteractions = ({
         ...recentActionsRef.current.slice(-10),
         action.action,
       ];
+      return true as const;
     },
     [
       activeMode,
+      onCodeOpened, getRecordingPolicy, getNotePrompt,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

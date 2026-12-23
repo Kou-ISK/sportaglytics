@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Button, Box } from '@mui/material';
-import type { CodingPanelWindowSyncPayload } from '../../../types/ipc/codingPanelWindow';
+import {
+  MAX_EXTRA_WRITERS,
+  type CodingPanelWindowSyncPayload,
+} from '../../../types/ipc/codingPanelWindow';
 import { canSendLabelState } from '../../../types/settings/linkedLabelPair';
 import { sendCodingPanelWindowCommand as send } from '../components/Controls/gateways/codingPanelWindowGateway';
 
@@ -18,7 +21,7 @@ export function WriterActions({
   const {
     codeWindowDocumentId: documentId,
     writerView,
-    otherWriter,
+    writers,
     destinations,
     recordingTarget,
   } = payload;
@@ -26,6 +29,7 @@ export function WriterActions({
   const focus = () => surface.current?.focus({ preventScroll: true });
   const disabled = !payload.documentEditable;
   const style = { whiteSpace: 'nowrap', flexShrink: 0 };
+  const room = (writers?.length ?? 0) < MAX_EXTRA_WRITERS;
   const visible = destinations?.active;
   const selected = destinations?.names.includes(selection)
     ? selection
@@ -48,7 +52,7 @@ export function WriterActions({
           </Button>
         )}
       {!writerView &&
-        !otherWriter &&
+        !writers &&
         !destinations &&
         payload.captureClock &&
         (confirm === payload.captureClock.sessionId ? (
@@ -94,7 +98,7 @@ export function WriterActions({
             収録に記録先を追加
           </Button>
         ))}
-      {!writerView && !otherWriter && destinations && (
+      {!writerView && room && destinations && (
         <Box
           component="label"
           sx={{
@@ -122,7 +126,7 @@ export function WriterActions({
           </select>
         </Box>
       )}
-      {!writerView && (
+      {!writerView && room && (
         <Button
           size="small"
           sx={style}
@@ -133,22 +137,40 @@ export function WriterActions({
               type: 'open-writer',
               documentId,
               target:
-                !otherWriter && destinations && selected
+                room && destinations && selected
                   ? { name: selected, lease: destinations.lease }
                   : undefined,
             });
           }}
         >
-          {otherWriter
-            ? '記録窓に戻る' + (otherWriter.pending ? '（記録中）' : '')
-            : '記録窓を追加'}
+          記録窓を追加
         </Button>
       )}
-      {otherWriter?.target && (
-        <Box component="span" sx={{ ...style, fontSize: 12 }}>
-          追加窓 → {otherWriter.target}
-        </Box>
-      )}
+      {!writerView &&
+        writers?.map((writer, index) => (
+          <React.Fragment key={writer.view}>
+            <Button
+              size="small"
+              sx={style}
+              disabled={disabled}
+              onClick={() => {
+                focus();
+                send({ type: 'open-writer', documentId, resume: writer.view });
+              }}
+            >
+              {'記録窓に戻る' +
+                (writer.pending ? '（記録中）' : '') +
+                (writers.length > 1
+                  ? ' · ' + (index + 2) + ' ' + writer.title
+                  : '')}
+            </Button>
+            {writer.target && (
+              <Box component="span" sx={{ ...style, fontSize: 12 }}>
+                追加窓 → {writer.target}
+              </Box>
+            )}
+          </React.Fragment>
+        ))}
       {recordingTarget && (
         <>
           <strong>記録先「{recordingTarget.name}」（非表示）</strong>

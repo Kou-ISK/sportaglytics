@@ -27,15 +27,20 @@ export interface CodeWindowScriptInput {
   textScope?: TextScope;
   /** Unclassified, unlinked image with no input route. Never grants a role. */
   decorative?: boolean;
+  paintOnly?: boolean;
   presentationTitle?: string;
   allowInstanceCount?: boolean;
   stateLabel?: boolean;
   localSwitch?: boolean;
+  /** A validated local start endpoint, readable by ID only. */
+  linkedRecording?: boolean;
   nativeCode?: { allowActivationLabel?: boolean; activeGuard?: string; recording?: boolean };
   recording?: boolean;
   native?: boolean;
   /** A projected native label stores the value in its authored primary name. */
   nativeLabelValueAnchor?: boolean;
+  /** A read-only name and optional unmodified stored fill, never a role. */
+  storedData?: { fill?: ScriptButtonName['paletteFill'] };
   paletteFill?: ScriptButtonName['paletteFill'];
 }
 
@@ -77,7 +82,7 @@ export const resolveCodeWindowNames = (
     if ((query?.tally || query?.outputRule) && !trusted) return;
     return query;
   });
-  const switches = new Set(buttons.flatMap(b => b.localSwitch && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
+  const switches = new Set(buttons.flatMap(b => (b.localSwitch || b.linkedRecording !== undefined) && !b.native && b.scriptIdentifier ? [b.scriptIdentifier] : []));
   const programs = buttons.map(
     ({ scriptSource, skipEvaluation, stateLabel, native, nativeCode }, i) => {
       if (highlights.has(i)) return undefined;
@@ -87,6 +92,7 @@ export const resolveCodeWindowNames = (
         scriptSource,
         stateLabel && native ? 'native' : stateLabel,
         false, stateLabel && !native ? switches : undefined,
+        buttons[i].textScope === 'native' && !!buttons[i].nativeLabelValueAnchor,
       );
     },
   );
@@ -127,17 +133,22 @@ export const resolveCodeWindowNames = (
       return {
         name,
         identifier: scriptIdentifier,
+        linkedRecording: buttons[i].linkedRecording,
         recording: highlights.get(i)?.ok
           ? buttons[i].nativeCode?.recording
           : buttons[i].recording,
-        paletteFill: scriptSource === undefined && !buttons[i].skipEvaluation
-          ? buttons[i].paletteFill
+        storedName: buttons[i].storedData || (scriptSource === undefined && !buttons[i].skipEvaluation &&
+          buttons[i].native && buttons[i].nativeLabelValueAnchor && buttons[i].textScope === 'native')
+          ? true as const : undefined,
+        paletteFill: scriptSource === undefined
+          ? buttons[i].storedData?.fill ?? (!buttons[i].skipEvaluation ? buttons[i].paletteFill : undefined)
           : undefined,
         native: buttons[i].native,
       };
     },
   );
-  const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index);
+  const verifiedWriters = new Set<CodeWindowScriptInput>();
+  const { forButton: textFor, staticOutputs } = bindButtonText(buttons, programs, index, verifiedWriters);
   // Resolve in bounded, document-wide passes, never in canvas order.
   // A title can consume static inputs, a guarded Code can read that Code's
   // ID, and a label can observe both. No recursion or computed name lookup.
@@ -164,6 +175,10 @@ export const resolveCodeWindowNames = (
           operand.kind === 'button-name' &&
           counts.get(operand.id) === 1 &&
           unstableNames.has(operand.id) &&
+          // A validated conditional title consumes the immutable name
+          // directly. Never broaden textScope for a flagged document.
+          !(button.native && button.nativeCode && index.id.get(operand.id)?.storedData &&
+            program.value.some(row => row.kind === 'rename' && row.pairedColor)) &&
           // The static pass can certify an immutable title even when
           // its separate SHOW output depends on another static button.
           !read?.('button-name', operand.id, statement.line).ok
@@ -187,7 +202,7 @@ export const resolveCodeWindowNames = (
     buttons, snapshot, programs, index.id, evaluate,
   );
   // A verified projected title can supply recording state by stable ID
-  // only. Never resolve a computed name, depend on another label writer,
+  // only. Never resolve a computed name, use an unverified label writer,
   // or turn an unavailable source into a match for STATE = 0.
   const controls = new Map<string, string>();
   const named = new Map<string, string>();
@@ -207,22 +222,52 @@ export const resolveCodeWindowNames = (
     if (button.textScope === 'native' && index.name.get(button.name) === button)
       named.set(button.name, button.id);
   });
-  const activations = buttons.map(button =>
-    eligible(button) && button.scriptSource
-      ? bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
-          textFor(button), button.textScope === 'native' ? {
-            self: index.name.get(button.name) === button ? button.name : undefined,
-            controls: named, index: index.name,
-            palette(id) {
-              const ref = index.id.get(id);
-              if (ref?.native && ref.textScope === 'native' && !ref.skipEvaluation &&
-                  ref.scriptSource === undefined) return opaquePaletteColor(ref.paletteFill);
-            },
-          } : undefined)
-      : undefined,
-  );
+  const bindWriter = (button: CodeWindowScriptInput) => {
+    if (!eligible(button) || !button.scriptSource) return;
+    return bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
+      textFor(button), button.textScope === 'native' ? {
+        self: index.name.get(button.name) === button ? button.name : undefined,
+        controls: named, index: index.name,
+        palette(id) {
+          const ref = index.id.get(id);
+          if (ref?.native && ref.scriptSource === undefined) {
+            if (ref.storedData) return opaquePaletteColor(ref.storedData.fill);
+            if (ref.textScope === 'native' && !ref.skipEvaluation) return opaquePaletteColor(ref.paletteFill);
+          }
+        },
+      } : undefined);
+  };
+  const activations = buttons.map(bindWriter);
+  // Expose stable identity and the recording bit of a checked writer. Bind each
+  // layer against the preceding layer, never against a guessed idle state.
+  // A cycle has no certified root. No write is replayed by binding a peer.
+  let layer = buttons.flatMap((b, i) => activations[i]?.ok ? [b] : []);
+  for (let depth = 1; depth < 8 && layer.length; depth++) {
+    for (const writer of layer) {
+      if (writer.textScope !== 'native' || typeof writer.nativeCode?.recording !== 'boolean') continue;
+      verifiedWriters.add(writer);
+      if (writer.scriptIdentifier) controls.set(writer.scriptIdentifier, writer.id);
+      if (index.name.get(writer.name) === writer) named.set(writer.name, writer.id);
+    }
+    layer = [];
+    activations.forEach((result, i) => {
+      if (!result || result.ok || buttons[i].textScope !== 'native') return;
+      const { code, identifier } = result.issue;
+      if (!identifier || !(code === 'unsupported' && (controls.has(identifier) || named.has(identifier)) ||
+          code === 'unavailable-name' && named.has(identifier))) return;
+      activations[i] = bindWriter(buttons[i]);
+      if (activations[i]?.ok) layer.push(buttons[i]);
+    });
+  }
   const labelSnapshot = observed.map((item, i) => activations[i]?.ok
     ? { ...item, recording: buttons[i].nativeCode?.recording }
+    : item);
+  // A validated ADD LABEL Code can supply a state bit to a conditional
+  // recording title. This terminal pass cannot feed back into the writer
+  // graph, expose an opaque endpoint or execute a second activation.
+  const titleInputs = codes.map((item, i) => activations[i]?.ok &&
+    buttons[i].textScope === 'native' && buttons[i].nativeCode
+    ? { ...item, idRecording: buttons[i].nativeCode?.recording }
     : item);
   const states = new Map(buttons.map((b, i) => [b, labelSnapshot[i]]));
   const statuses = new Map(
@@ -268,6 +313,9 @@ export const resolveCodeWindowNames = (
       if (!program.ok)
         return [button.id, { status: 'blocked', issue: program.issue }];
       const title = titles.get(i);
+      if (button.nativeCode && button.textScope === 'native' &&
+          program.value.some(s => s.kind === 'rename' && s.pairedColor))
+        return evaluate(button, i, titleInputs);
       if (title) return [button.id, title];
       return evaluate(button, i, button.native && button.stateLabel ? labelSnapshot : button.nativeCode ? codes : snapshot);
     }),
@@ -276,8 +324,8 @@ export const resolveCodeWindowNames = (
   // Bind combined display/label programs only after all authored references
   // have been sealed. Their results cannot feed any other program.
   for (const button of buttons) {
-    if (!button.scriptSource || (!button.decorative && statuses.get(button.id)?.status !== 'blocked')) continue;
-    const effects = readButtonEffects(button, index, textFor(button), (ref, by) => {
+    if (!button.scriptSource || (!button.decorative && !button.paintOnly && statuses.get(button.id)?.status !== 'blocked')) continue;
+    const effects = readButtonEffects(button, index, textFor(button, true), (ref, by) => {
       const verified = states.get(ref);
       return verified?.recording ?? (by === 'id' ? verified?.idRecording : undefined);
     }, context?.source ? undefined : liveOutput);

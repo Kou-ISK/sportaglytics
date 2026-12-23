@@ -45,6 +45,9 @@ it('restores a shared start, alternate start and shared stop by saved identity',
     status: 'resolved', effects: { activationRules: [{
       label: { group: 'Check', name: 'Together', trackingId: 'j1' },
       requires: [{ buttonId: id('k') }, { byName: true, buttonId: id('l') }],
+    }, {
+      label: { group: 'Route', name: 'Begin / Finish', trackingId: 'j2' },
+      requires: [{ buttonId: id('k') }, { byName: true, buttonId: id('l') }],
     }] },
   });
   expect(view.output.get(id('x'))).toBe('0');
@@ -72,7 +75,7 @@ it('will not bind a shared receiver to an unsafe trigger, even indirectly', () =
 it('rejects an entire program on unresolved, duplicated or conflicting conditions', () => {
   for (const line of [
     'IF (BUTTON "Begin" STATE=1, PUSH BUTTON UP)', 'IF (BUTTON #"absent" STATE=1, PUSH BUTTON UP)',
-    'IF (BUTTON #"observe" STATE=0, PUSH BUTTON DOWN)', 'UNKNOWN',
+    'IF (BUTTON #"observe_1" STATE=0, PUSH BUTTON DOWN)', 'UNKNOWN',
     'IF (BUTTON "Observe" STATE=1,PUSH BUTTON UP WITH DELAY 2)',
   ]) {
     const { layout, key } = draft();
@@ -82,4 +85,26 @@ it('rejects an entire program on unresolved, duplicated or conflicting condition
     expect(view.recordingRoutes?.has(key('i').id)).not.toBe(true);
     expect(view.recordingRoutes?.get(key('u').id)).toMatchObject({ targetId: key('l').id });
   }
+});
+
+it('rebinds composed labels after saving a new input name and refuses a broken reference as a whole', () => {
+  const {layout, key} = draft();
+  key('u').name = 'New entry';
+  key('l').scriptSource = key('l').scriptSource!.replace('"Begin"', '"New entry"');
+  const reloaded = JSON.parse(JSON.stringify(layout));
+  const active = [key('k').id, key('l').id, key('o').id];
+  const view = resolveRecordingLayout(reloaded, active);
+  expect(view.statuses.get(key('o').id)).toMatchObject({
+    status: 'resolved', effects: {
+      presentation: {output: 'New entry / Finish'},
+      activationRules: [
+        {label: {name: 'Together'}}, {label: {name:'New entry / Finish'}},
+      ],
+    },
+  });
+  key('o').scriptSource = key('o').scriptSource!.replace('entry_1','entry1');
+  const blocked = resolveRecordingLayout(layout, active);
+  expect(blocked.unavailable.has(key('o').id)).toBe(true);
+  expect(blocked.statuses.get(key('o').id)).toMatchObject({status:'blocked'});
+  expect(blocked.recordingRoutes?.get(key('u').id)).toMatchObject({effect:'activate'});
 });

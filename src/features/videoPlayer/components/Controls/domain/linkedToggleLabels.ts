@@ -36,7 +36,7 @@ export function localSignals(
         duplicates.has(b.id) ||
         !b.id ||
         b.nativeOrigin ||
-        b.scriptSource?.trim() ||
+        (b.scriptSource?.trim() && !peers.has(b.id)) ||
         b.copiedRecordingKey ||
         b.copiedShortcutEvent ||
         (b.scriptIdentifier && index.id.get(b.scriptIdentifier) !== b)

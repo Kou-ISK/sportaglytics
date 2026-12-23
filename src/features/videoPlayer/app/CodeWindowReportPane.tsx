@@ -36,7 +36,7 @@ export function CodeWindowReportPane({
   editable: boolean;
 }): ReactElement {
   const [source, setSource] = useState<TimelineWindowSyncPayload>();
-  const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string }>();
+  const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string; view?: import('../../../types/settings/reportChartView').ReportChartView }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
     const stop = subscribeTimelineWindowSync(setSource);
@@ -52,16 +52,18 @@ export function CodeWindowReportPane({
       ? collectInstanceCounts(scripted, source.timeline, {
           team1Name: source.teamNames[0] ?? '',
           team2Name: source.teamNames[1] ?? '',
-        }, true)
+        }, true, source.rows)
       : [], [scripted, source, editable]);
   const metrics = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
-      ? collectReportMetrics(scripted, source.timeline)
+      ? collectReportMetrics(scripted, source.timeline, false, source.rows)
       : [], [scripted, source, editable]);
   const slices = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
       ? collectReportSlices(scripted, source.timeline)
       : [], [scripted, source, editable]);
+  // Timeline availability and permission to author the window are separate.
+  const readOnly = Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });
@@ -97,10 +99,10 @@ export function CodeWindowReportPane({
               : '未接続'}
           </Typography>
         )}
-        <Button onClick={() => setEdit(!edit)}>
+        <Button disabled={readOnly} onClick={() => setEdit(!edit)}>
           {edit ? '割当を閉じる' : '割当を編集'}
         </Button>
-        {edit && (
+        {!readOnly && edit && (
           <Button
             disabled={cards.length >= 64}
             onClick={() =>
@@ -139,7 +141,7 @@ export function CodeWindowReportPane({
             <ReportRateCard
               key={card.id}
               card={card}
-              edit={edit}
+              edit={!readOnly && edit}
               source={source}
               update={(c) =>
                 change(cards.map((old) => (old.id === c.id ? c : old)))
@@ -159,6 +161,12 @@ export function CodeWindowReportPane({
           {Array.from(scripted.filters ?? [], ([id,filter]) => (
             <ReportFilterCard key={JSON.stringify([layout.id,id,filter])} buttonId={id} filter={filter} source={source}/>
           ))}
+          {Array.from(scripted.rowNames ?? [], ([id, position]) => (
+            <Stack component="section" key={id} aria-label={layout.buttons.find(b=>b.id===id)?.name || '行名'}>
+              <Typography>{layout.buttons.find(b=>b.id===id)?.name} · {position} 行目</Typography>
+              <Typography component="output">{source.rows[position-1]?.name ?? '該当行なし'}</Typography>
+            </Stack>
+          ))}
           {counts.map(result => (
             <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
           ))}
@@ -167,18 +175,19 @@ export function CodeWindowReportPane({
               key={'metric:' + result.buttonId}
               result={result}
               source={source}
-              onEdit={!scripted.metrics?.has(result.buttonId) ? undefined : () => {
+              onEdit={readOnly || !scripted.metrics?.has(result.buttonId) ? undefined : () => {
                 const text = layout.buttons.find(b => b.id === result.buttonId)?.scriptSource;
                 if (text) setEditing({
                   id: result.buttonId,
                   documentId: source.documentId,
                   timeline: source.frontTimelineName,
                   source: text,
+                  view: result.chartView,
                 });
               }}
             />
           ))}
-          {editing && (
+          {!readOnly && editing && (
             <ReportFormulaEditor
               initial={editing}
               layout={layout}
@@ -193,7 +202,7 @@ export function CodeWindowReportPane({
           {slices.map(result => (
             <ReportSliceCard key={'slice:' + result.filter.buttonId} result={result} source={source} />
           ))}
-          {!scripted.filters?.size && !cards.length && !counts.length && !metrics.length && !slices.length && (
+          {!scripted.rowNames?.size && !scripted.filters?.size && !cards.length && !counts.length && !metrics.length && !slices.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

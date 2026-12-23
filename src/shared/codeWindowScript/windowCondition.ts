@@ -1,3 +1,5 @@
+import { expectedButtonState } from './stateReferences';
+
 // Conditions reference explicitly open documents. Parse the entire
 // prefix, including separators, before resolving any recording state.
 type Anchor = { window: string; key: string };
@@ -21,7 +23,7 @@ export function windowGuard(
   const keys = new Set<string>();
   while (condition.terms.length < 8) {
     const match =
-      /^(?:button\s+(?:"([^"]+)"|'([^']+)')\s+state\s+in\s+window\s+(?:"([^"]+)"|'([^']+)')|\$([a-z_][a-z0-9_]*))\s*=\s*([01])\s*(and\b|or\b|,)\s*/i.exec(
+      /^(?:button\s+(?:"([^"]+)"|'([^']+)')\s+state\s+in\s+window\s+(?:"([^"]+)"|'([^']+)')|\$([a-z_][a-z0-9_]*))\s*(!=|=|<|>)\s*([01])\s*(and\b|or\b|,)\s*/i.exec(
         rest,
       );
     if (!match) return;
@@ -38,9 +40,11 @@ export function windowGuard(
     )
       return;
     keys.add(JSON.stringify([anchor.window, anchor.key]));
-    condition.terms.push({ ...anchor, variable, expected: match[6] });
+    const expected = expectedButtonState(match[6], match[7]);
+    if (expected === undefined) return;
+    condition.terms.push({ ...anchor, variable, expected });
     rest = rest.slice(match[0].length);
-    const next = match[7].toLowerCase();
+    const next = match[8].toLowerCase();
     if (next === ',') return { condition, body: rest };
     if (next !== 'and' && next !== 'or') return;
     if (condition.operator && condition.operator !== next) return;

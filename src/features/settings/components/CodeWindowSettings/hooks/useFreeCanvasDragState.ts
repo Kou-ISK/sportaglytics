@@ -5,7 +5,7 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 
 export type FreeCanvasDragMode = 'move' | 'resize' | 'link' | null;
-export type FreeCanvasLinkType = 'exclusive' | 'lead' | 'deactivate';
+export type FreeCanvasLinkType = 'exclusive' | 'start' | 'stop' | 'lead' | 'deactivate';
 
 interface UseFreeCanvasDragStateParams {
   layout: CodeWindowLayout;

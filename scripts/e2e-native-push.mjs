@@ -141,7 +141,7 @@ export async function verifyPushGroup({ controls, desktop, readTimeline, until, 
 }
 
 
-async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }) {
+export async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }, captureStep = .35) {
   const { page, button, layout } = controls;
   const before = (await readTimeline()).instances;
   assert.deepEqual(layout.nativeDraft.links, []);
@@ -151,7 +151,7 @@ async function pushSession({ controls, desktop, readTimeline, until, capture, se
   let last = capture ? (await capture()).elapsedSeconds : 0;
   const press = async (step, id, on, keyboard) => {
     const position = at - 3 + step * .375;
-    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + .35, 'group Capture clock');
+    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + captureStep, 'group Capture clock');
     else await seek(position);
     const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
     if (keyboard) {
@@ -236,7 +236,9 @@ export async function verifySharedPush(options) {
   const repeat = await press(3, 'i', true, !keyboard);
   const repeated = await press(4, 'i', false, keyboard);
   const mark = await press(5, 'o', true, keyboard);
+  await expect(button('o').locator('output')).toHaveText('Begin / Finish');
   const marked = await press(6, 'o', false, !keyboard);
+  await expect(button('o').locator('output')).toHaveCount(0);
   const stop = await press(7, 'g', true, !keyboard);
   await wait('k', false);
   await wait('l', false);
@@ -249,7 +251,10 @@ export async function verifySharedPush(options) {
   assert.deepEqual(saved.filter(item => !fresh.includes(item)), before);
   assert.equal(new Set(fresh.map(item => item.id)).size, 6);
   const get = name => fresh.find(c => c.actionName === name);
-  const tagged = [{ group: 'Check', name: 'Together' }];
+  const tagged = [
+    { group: 'Check', name: 'Together' },
+    { group: 'Route', name: 'Begin / Finish' },
+  ];
   for (const [name, from, to, lead, labels] of [
     ['Begin', begin, exit, 0, []], ['Lane alpha', begin, stop, .25, tagged],
     ['Lane beta', begin, stop, .5, tagged], ['Repeat', repeat, repeated, 0, []],
@@ -266,7 +271,7 @@ export async function verifySharedPush(options) {
     }
   }
   await controls.unchanged();
-  console.log('PASS shared PUSH: guarded stop, two starts, two ends, six rows, tracked labels and intact source',
+  console.log('PASS shared PUSH: guarded stop, two starts, two ends, six rows, composed and tracked labels and intact source',
     capture ? 'Capture' : 'playhead ' + at);
   return fresh;
 }
@@ -279,10 +284,21 @@ export async function verifyDocumentOutput(options) {
   const keyboard = !!capture || at > 4;
   await expect(button('v').locator('[data-code-window-title]')).toHaveText('East attack play check');
   await expect(button('q')).toHaveAttribute('title', /スクリプト/);
+  const display = controls.page.locator('[data-code-window-button]').filter({
+    has: controls.page.locator('[data-code-window-title]', { hasText: /^Info$/ }),
+  });
+  await expect(controls.page.locator('output').filter({ hasText: 'Identity/token/' }))
+    .toHaveText('Identity/token/East attack play');
+  await expect(display.locator('output')).toHaveText('East/channel');
+  await expect(display).toHaveCSS('background-color', 'rgb(0, 0, 255)');
   const track = await press(0, 'u', true, keyboard);
+  await expect(display.locator('output')).toHaveText('East attack play/East attack');
+  await expect(display).toHaveCSS('background-color', 'rgb(255, 0, 0)');
   await press(1, 'v', false, !keyboard);
   await press(2, 'q', false, true);
   const tracked = await press(3, 'u', false, !keyboard);
+  await expect(display.locator('output')).toHaveText('East/channel');
+  await expect(display).toHaveCSS('background-color', 'rgb(0, 0, 255)');
   const mark = await press(4, 'o', true, !keyboard);
   const marked = await press(5, 'o', false, keyboard);
   await until(async () => (await readTimeline())?.instances.length === before.length + 2,

@@ -9,6 +9,7 @@ export interface ButtonBasicTabProps {
   availableLabelGroups: LabelGroup[];
   currentLabelGroup?: LabelGroup;
   shortcutIssue?: string;
+  linked?: boolean;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
   onChange: (field: keyof CodeWindowButton, value: unknown) => void;
   onInsertPlaceholder: (placeholder: string) => void;

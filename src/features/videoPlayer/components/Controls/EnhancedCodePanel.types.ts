@@ -10,10 +10,14 @@ export interface EnhancedCodePanelProps {
   /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;
   documentEditable?: boolean;
+  timelineRows?: readonly import('../../../../types/timeline/core').TimelineRow[];
   timeline?: readonly import('../../../../types/timeline/core').TimelineData[];
+  onMovie?: (items: import('../../../../types/timeline/core').TimelineData[]) => boolean;
   documentRevision?: number;
   prepareCapturePair?:(packagePath:string)=>boolean;
   recordingTargets?: import('../../app/hooks/useRecordingTargets').RecordingTargets;
+  populateCodeRows?: (names:string[])=>void;
+  bindRecordingNote?: (id: string, row: string) => (text: string) => boolean;
   addTimelineData: (
     actionName: string,
     startTime: number,
@@ -23,6 +27,7 @@ export interface EnhancedCodePanelProps {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
+    mergeOverlaps?: boolean,
   ) => void | string;
   teamNames: string[];
   firstTeamName?: string;
@@ -48,6 +53,7 @@ export interface EnhancedCodePanelProps {
 
 export interface EnhancedCodePanelHandle {
   isRecording?: boolean;
+  hasUnsavedWriters?: boolean;
   triggerAction: (
     teamName: string,
     actionName: string,

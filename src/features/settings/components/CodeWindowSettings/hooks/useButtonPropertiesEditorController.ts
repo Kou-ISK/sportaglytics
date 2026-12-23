@@ -11,6 +11,7 @@ export const useButtonPropertiesEditorController = ({
   availableLabelGroups,
   scriptPreview,
   shortcutIssue,
+  linked,
   canvasWidth = 800,
   canvasHeight = 600,
 }: ButtonPropertiesEditorProps): ButtonPropertiesEditorViewProps => {
@@ -43,7 +44,9 @@ export const useButtonPropertiesEditorController = ({
         });
         return;
       }
-      onUpdate({ ...button, [field]: value });
+      onUpdate({ ...button, [field]: value,
+        ...(field === 'type' && value !== 'action' ? {notePrompt:undefined} : {}),
+      });
     },
     [button, onUpdate],
   );
@@ -117,6 +120,7 @@ export const useButtonPropertiesEditorController = ({
     availableLabelGroups,
     scriptPreview,
     shortcutIssue,
+    linked,
     canvasWidth,
     canvasHeight,
     localColor,

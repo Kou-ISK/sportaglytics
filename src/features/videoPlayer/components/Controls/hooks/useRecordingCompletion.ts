@@ -12,6 +12,7 @@ type AddTimelineData = (
   actionResult?: string,
   labels?: Array<{ name: string; group: string }>,
   color?: string,
+  mergeOverlaps?: boolean,
 ) => void | string;
 
 export type CompleteRecording = (
@@ -25,6 +26,8 @@ interface UseRecordingCompletionParams {
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   getCodingDuration: () => number | null;
   addTimelineData: AddTimelineData;
+  onClosed?: (name:string,session:ActiveRecordingSession,id?:string)=>void;
+  mergeOverlaps?: boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   getCurrentTime: () => number | null;
   labelSelectionsRef: React.MutableRefObject<LabelSelectionsMap>;
@@ -42,6 +45,8 @@ interface UseRecordingCompletionParams {
 
 export const useRecordingCompletion = ({
   addTimelineData,
+  onClosed,
+  mergeOverlaps,
   lastRecorded,
   activeRecordingsRef,
   getCodingDuration,
@@ -84,6 +89,7 @@ export const useRecordingCompletion = ({
         (name) => name !== actionName,
       );
       if (disposition === 'cancel') {
+        onClosed?.(actionName,session);
         if (lastRecorded) lastRecorded.current = null;
         return;
       }
@@ -105,7 +111,7 @@ export const useRecordingCompletion = ({
 
       const labelsMap = {
         ...(pendingLabels ?? {}),
-        ...(labelsPatch ?? {}),
+        ...(session.labelGate==='blocked' ? {} : labelsPatch),
       };
       const labels = Object.entries(labelsMap).map(([group, name]) => ({
         name,
@@ -131,12 +137,14 @@ export const useRecordingCompletion = ({
         undefined,
         labels.length > 0 ? labels : undefined,
         session.color,
+        ...(mergeOverlaps && session.source ? [true] : []),
       );
 
+      onClosed?.(actionName,session,typeof id === 'string' ? id : undefined);
       if (lastRecorded) {
         lastRecorded.current =
           typeof id === 'string' &&
-          session.source &&
+          session.source && session.labelGate!=='blocked' &&
           !session.activateTargets.length
             ? { scope: session.source.scope, id }
             : null;
@@ -153,12 +161,15 @@ export const useRecordingCompletion = ({
           undefined,
           undefined,
           session.activateTargetColors[targetName],
+          ...(mergeOverlaps && session.source ? [true] : []),
         );
       });
     },
     [
       activeRecordingsRef,
       addTimelineData,
+      onClosed,
+      mergeOverlaps,
       lastRecorded,
       getCodingDuration,
       getCurrentTime,

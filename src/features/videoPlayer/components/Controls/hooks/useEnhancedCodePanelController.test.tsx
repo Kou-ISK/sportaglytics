@@ -712,3 +712,174 @@ it('applies a tracking ID once per open native interval, never to a local Code o
     ['Other', 1, 4, undefined], ['Row', 4, 5, undefined],
   ]);
 });
+
+it('keeps automatic note tickets bound through expiry, concurrent closes, cancellation and replacement', () => {
+  const add = vi.fn().mockReturnValueOnce('merged').mockReturnValueOnce('closed');
+  const append = vi.fn((_id:string,_row:string,_text:string) => true);
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [],
+        addTimelineData: add, bindRecordingNote: (id,row)=>text=>append(id,row,text),
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    const base = { x:0,y:0,width:80,height:32 };
+    act(()=>state.command({type:'layout-updated',layout:{
+      id:'match', name:'Match',canvasWidth:300,canvasHeight:60, buttons:[
+        {...base,id:'L', name:'Left', type:'action',notePrompt:'activation',
+          recordingMode:'single-click',lagTimeSeconds:3,extendOnRepeat:true},
+        {...base,id:'R', x:90,name:'Right',type:'action',notePrompt:'deactivation'},
+      ],
+    }}));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (buttonId:string) => act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    const reply = (id:string,text:string,owner=documentId) => act(()=>state.command({
+      type:'answer-code-note',documentId:owner,note:{id,text},
+    }));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    click('L');
+    const first = snapshot().codeNoteRequest;
+    expect(first).toMatchObject({name:'Left',when:'activation'});
+    click('R');
+    hook.rerender({time:4,revision:1});
+    click('L');
+    expect(snapshot().codeNoteRequest).toEqual(first);
+    hook.rerender({time:8,revision:1});
+    expect(add.mock.calls[0].slice(0,4)).toEqual(['Left',3,7,'']);
+    click('R');
+    expect(snapshot().codeNoteRequest).toEqual(first);
+    reply(first.id,'wrong','other');
+    expect(append).not.toHaveBeenCalled();
+    reply(first.id,'fixed');
+    reply(first.id,'twice');
+    const second = snapshot().codeNoteRequest;
+    expect(second).toMatchObject({name:'Right',when:'deactivation'});
+    reply(second.id,'linked');
+    expect(append.mock.calls).toEqual([['merged','Left','fixed'],['closed','Right','linked']]);
+    expect(snapshot().codeNoteRequest).toBeUndefined();
+    click('L');
+    click('R');
+    const canceled=snapshot().codeNoteRequest.id;
+    act(()=>state.command({type:'finish-active-codes',documentId,batch:snapshot().activeCodeBatch,action:'cancel'}));
+    expect(snapshot().codeNoteRequest).toBeUndefined();
+    click('L');
+    reply(canceled,'stale');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('');
+    reply(snapshot().codeNoteRequest.id,'retained');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('retained');
+    hook.rerender({time:9,revision:2});
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('populates on mode entry, respects per-session protections through expiry and prevents last-label fallback', () => {
+  const add = vi.fn(() => 'saved');
+  const apply = vi.fn();
+  const populate = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) =>
+        useEnhancedCodePanelController({
+          codingTime: time,
+          documentRevision: revision,
+          teamNames: [],
+          addTimelineData: add,
+          onApplyLabels: apply,
+          populateCodeRows: populate,
+        }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    act(() =>
+      state.command({
+        type: 'layout-updated',
+        layout: {
+          id: 'flags',
+          name: 'Controls',
+          canvasWidth: 320,
+          canvasHeight: 140,
+          nativeDraft: {
+            format: 'sportscode-edit-only-v1',
+            offsetX: 0, offsetY: 0, fallbackRefs: [],
+            links: [],
+            omittedLinkFields: [],
+            omittedScriptFields: [],
+            omittedButtonFields: [],
+            omittedWindowFields: [],
+          },
+          buttons: ['Timed', 'Label'].map((name, i) => ({
+            id: name,
+            name,
+            type: 'native',
+            x: i * 100,
+            y: 0,
+            width: 80,
+            height: 40,
+            nativeOrigin: {
+              ref: i + 1,
+              role: i ? 'label' : 'code',
+              kind: i,
+              blockLabels: true,
+              blockDeactivateAll: true,
+              populateTimeline: true,
+              secondaryName: i ? 'Side' : '',
+              sourceTiming: {
+                lagEnabled: !i,
+                lagSeconds: 1,
+                lagReactive: false,
+                customLeadEnabled: true,
+                customLeadSeconds: 0,
+              },
+            },
+          })),
+        },
+      }),
+    );
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const mode = (mode: 'edit' | 'code') =>
+      act(() => state.command({ type: 'document-mode', documentId, mode }));
+    const click = (buttonId: string) =>
+      act(() =>
+        state.command({ type: 'custom-button-click', buttonId, documentId }),
+      );
+    expect(populate).not.toHaveBeenCalled();
+    act(() => state.command({type:'request-sync'}));
+    mode('code');
+    expect(populate).toHaveBeenCalledWith(['Timed']);
+    click('Timed');
+    click('Label');
+    act(() =>
+      state.command({
+        type: 'finish-active-codes',
+        documentId,
+        batch: snapshot().activeCodeBatch,
+        action: 'close',
+      }),
+    );
+    expect(snapshot().isRecording).toBe(true);
+    hook.rerender({ time: 4.25, revision: 1 });
+    expect(snapshot().isRecording).toBe(false);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0].slice(0, 3)).toEqual(['Timed', 3, 4]);
+    expect(add.mock.calls[0].at(6)).toBeUndefined();
+    click('Label');
+    expect(apply).not.toHaveBeenCalled();
+    expect(populate).toHaveBeenCalledTimes(1);
+    mode('edit');
+    mode('code');
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'end-label-navigation' }));
+    hook.rerender({ time: 5, revision: 2 });
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'request-sync' }));
+    expect(populate).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,3 +1,4 @@
+import {populateRows} from '../../shared/populateRows';
 import { applyLabelsToTimelineSelection } from '../utils/applyLabelsToTimelineSelection';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
@@ -16,9 +17,11 @@ import {
   moveTimelineRowInList,
   pasteTimelineItemsInRow,
 } from '../../shared/timelineRows';
+import { appendRecordingNote } from '../../shared/appendRecordingNote';
+import { appendRecording } from '../../shared/appendRecording';
 import { useTimelineRangeEditing } from './useTimelineRangeEditing';
 import type { TimelineRangeEditing } from './useTimelineRangeEditing';
-import { useTimelineEditing } from './useTimelineEditing';
+import { appendTimelineData, useTimelineEditing } from './useTimelineEditing';
 import { useTimelineHistory } from './useTimelineHistory';
 import { useTimelinePersistence } from './useTimelinePersistence';
 import type { TimelinePersistenceFeedback } from './useTimelinePersistence';
@@ -33,6 +36,8 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
   persistenceFeedback: TimelinePersistenceFeedback | null;
   timelineEditable: boolean;
   loadRevision: number;
+  populateCodeRows: (names:string[])=>void;
+  bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
   getDocumentId: () => string;
   canEditTimeline: () => boolean;
   selectionRequestId: string | null;
@@ -65,6 +70,7 @@ interface UseTimelineSessionControllerResult extends TimelineRangeEditing {
     actionResult?: string,
     labels?: Array<{ name: string; group: string }>,
     color?: string,
+    mergeOverlaps?: boolean,
   ) => string | undefined;
   applyTimelineLabels: (
     ids: string[],
@@ -223,25 +229,80 @@ export const useTimelineSessionController =
       [canEditTimeline, setTimeline],
     );
 
+    // Undo of a merge can restore an older interval with exactly the same ID.
+    const historyEpoch = useRef(0);
+    const bindRecordingNote = useCallback((id: string, row: string) => {
+      const epoch = historyEpoch.current;
+      const owner = getDocumentId();
+      return (text: string) => {
+        if (!canEditTimeline() || owner !== getDocumentId() || historyEpoch.current !== epoch) return false;
+        const next = appendRecordingNote(timelineRef.current, id, row, text);
+        if (!next) return false;
+        setTimeline(next);
+        return true;
+      };
+    }, [canEditTimeline, getDocumentId, setTimeline]);
+
+    // History owns the exact array identity. Tie only the rows created at
+    // entry to that step; never replace the rest of the user's row list.
+    const rowSteps = useRef(new WeakMap<TimelineData[], TimelineRow[]>());
+    const populateCodeRows = useCallback((names:string[])=>{
+      if(!canEditTimeline())return;
+      let added:TimelineRow[]=[];
+      setTimelineRows(current=>{
+        const next=populateRows(current,names);
+        added=next.slice(current.length);
+        return next;
+      });
+      if(!added.length)return;
+      const snapshot=timelineRef.current.slice();
+      rowSteps.current.set(snapshot,added);
+      setTimeline(snapshot);
+    },[canEditTimeline,setTimeline,setTimelineRows]);
+
     const performUndo = useCallback(
       () => {
         if (!canEditTimeline()) return null;
+        const added=rowSteps.current.get(timelineRef.current);
         const next = undoHistory();
+        if (next && added) {
+          const used = new Set(next.map((item) => item.actionName.trim()));
+          const original = new Set(added);
+          setTimelineRows((rows) =>
+            rows.filter((r) => !original.has(r) || used.has(r.name)),
+          );
+        }
         // A second panel can finish an interval before React commits history.
-        if (next) timelineRef.current = next;
+        if (next) {
+          historyEpoch.current++;
+          timelineRef.current = next;
+        }
         return next;
       },
-      [canEditTimeline, undoHistory],
+      [canEditTimeline, undoHistory, setTimelineRows],
     );
     const performRedo = useCallback(
       () => {
         if (!canEditTimeline()) return null;
         const next = redoHistory();
+        const added = next && rowSteps.current.get(next);
+        if (added)
+          setTimelineRows((rows) => {
+            const ids = new Set(rows.map((r) => r.id));
+            const names = new Set(rows.map((r) => r.name.trim()));
+            return [
+              ...rows,
+              ...added.filter((r) => !ids.has(r.id) && !names.has(r.name)),
+            ];
+          });
         // A second panel can finish an interval before React commits history.
-        if (next) timelineRef.current = next;
+        if (next) {
+          historyEpoch.current++;
+          timelineRef.current = next;
+        }
         return next;
       },
-      [canEditTimeline, redoHistory],
+      [canEditTimeline, redoHistory, setTimelineRows],
     );
     const editing = useTimelineEditing(setTimeline);
     const rangeEditing = useTimelineRangeEditing(
@@ -409,6 +470,14 @@ export const useTimelineSessionController =
           (row) => row.name === actionName,
         )?.color;
         if (!canEditTimeline()) return;
+        if (args[8] === true) {
+          const current = timelineRef.current;
+          const entry = appendTimelineData(current, ulid(), actionName, startTime,
+            endTime, memo, actionType, actionResult, labels, color ?? rowColor);
+          const result = appendRecording(current, entry, true);
+          setTimeline(result.instances);
+          return result.id;
+        }
         return editing.addTimelineData(
           actionName,
           startTime,
@@ -420,7 +489,7 @@ export const useTimelineSessionController =
           color ?? rowColor,
         );
       },
-      [canEditTimeline, editing, timelineRows],
+      [canEditTimeline, editing, timelineRows, setTimeline],
     );
 
     const addTimelineDatas = useCallback(
@@ -442,6 +511,8 @@ export const useTimelineSessionController =
 
     return {
       persistenceFeedback,
+      populateCodeRows,
+      bindRecordingNote,
       timelineEditable,
       loadRevision,
       getDocumentId,

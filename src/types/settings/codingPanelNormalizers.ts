@@ -1,3 +1,4 @@
+import { isReportChartView } from './reportChartView';
 import { isCodeWindowReport } from './codeWindowReport';
 import { isCopiedRecordingKey, isNativeShortcut, validCopiedShortcut } from './nativeShortcut';
 import { isNativeButtonOrigin, isNativeDraft } from './nativeDraft';
@@ -70,6 +71,7 @@ const normalizeButtonLinkType = (
   return value === 'exclusive' ||
     value === 'deactivate' ||
     value === 'activate' ||
+    value === 'start' ||
     value === 'sequence'
     ? value
     : undefined;
@@ -97,7 +99,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   const type =
     value.type === 'action' ||
     value.type === 'label' ||
-    value.type === 'toggle' ||
+    value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie' ||
     (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
       ? value.type
       : undefined;
@@ -144,8 +146,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   if (
     typeof value.scriptSource === 'string' &&
     (value.scriptSource.length > 0 || type === 'native')
-  )
+  ) {
     normalized.scriptSource = value.scriptSource;
+    if (isReportChartView(value.reportChartView))
+      normalized.reportChartView = { ...value.reportChartView };
+  }
 
   if (type !== 'native' && value.showScriptOutput === true) {
     normalized.showScriptOutput = true;
@@ -180,11 +185,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const hotkey = asNonEmptyString(value.hotkey);
-  if (hotkey && type !== 'native') {
+  if (hotkey && type !== 'native' && type !== 'inactive' && type !== 'movie') {
     normalized.hotkey = normalizePortableShortcut(hotkey);
   }
 
-  if (type !== 'native' && !hotkey && validCopiedShortcut(value)) {
+  if (type !== 'native' && type !== 'inactive' && type !== 'movie' && !hotkey && validCopiedShortcut(value)) {
     if (isCopiedRecordingKey(value.copiedRecordingKey))
       normalized.copiedRecordingKey = value.copiedRecordingKey;
     else if (isNativeShortcut(value.copiedShortcutEvent))
@@ -218,6 +223,8 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   if (type === 'action') {
+    if (value.notePrompt === 'activation' || value.notePrompt === 'deactivation')
+      normalized.notePrompt = value.notePrompt;
     if (value.recordingMode === 'single-click') {
       normalized.recordingMode = 'single-click';
       if (value.extendOnRepeat === true) normalized.extendOnRepeat = true;

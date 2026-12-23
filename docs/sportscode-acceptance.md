@@ -2,6 +2,18 @@
 
 対象ファイルを渡したときの挙動と、Sportaglytics が保存したコピーの挙動を別々に記録する。PR では、アプリ版、OS、入口、用いた合成データ、期待値、実測値、原本の変更有無を残す。Hudl で作ったファイルの確認は許可された Mac 上で行い、私物のテンプレート・映像はそこに置いたままにする。
 
+## リンクの設定と原本の保存値を分ける
+
+[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) のボタン操作と [タイマーの例](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US) では、同じ記録先に対して異なる起点から開始と終了を指示できる。[Action を介する公式例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US) には同じ形の経路が二つある。Code から Action を起動して同じ三つの Code に向かうが、片方の Action は三つとも開始し、もう片方は三つとも停止する。中継点の入辺数・出辺数、端点の種類、向きだけでは両者を入れ替えても区別できない。リンクの表示方法も同一文書内の二種類の動作を識別できない。
+
+判別にはこのように効果だけが異なる経路を含む一つの保存文書と、どの中継点がどちらの動作かを識別できる設定の対応が有用。原本で内外のクラス・版・端点・辺レコードを対照し、起動と停止で変わる属性を特定する。排他や付与順は別の比較が必要。[12.3.0 での編集保存後の後方互換の境界](https://www.hudl.com/releases/sportscode) からも、文書内の版番号だけで製品版や型表は復元できない。
+
+| 対象 | 操作と合格条件 | 証拠の境界 |
+| --- | --- | --- |
+| 編集可能な STCW の通常コード | ドラッグで作った起動を Inspector で解除し停止として追加、起動へ変更。別の起点からの停止と排他は維持。検索から相手側へ移動し別名保存。再起動後に割当キーで開始、クリックで終了し、ラベル・区間を照合 | 合成の `scripts/e2e-link-editing.mjs`。明示的な STCW リンク。旧形式の区間コピーは変換しない |
+| 純正の数値リンク | 検索と Inspector に保存順と値、同定できる相手だけを表示。線の表示変更は記録に影響しない | 動作判定には同一構造の保存標本と、各操作・発火順を対応付けた資料が必要。ウィンドウの表示値はリンクの種類を示さない |
+| 原本の表示情報 | 内側の `m_linkVisibilityMode`、`m_backgroundImageFillType` は直接の整数、`m_showIPadGuides` は直接の真偽値だけを記録。旧コピー再開時も原本から再取得し、未解釈の印は残す | `importDraft.test.ts` の明示ゼロ・偽、他の値、欠落、型違いの合成アーカイブ。表示倍率や列挙値の意味は未確定。上記の編集用フィルターには適用しない |
+
 ## コードウィンドウの完了判定
 
 対象は Sportscode からローカルで直接開いて使う操作。2026-12-21 時点の公開ヘルプと #645 の統合版（fde0ce11）を基準に、今回の追加分も含めて判定する。下表の「部分」は検証できる形に制限がある。「保留」は仕様、保存値、実測のどこかが未確定。純正形式への逆書き出しとアカウントを使うクラウド機能は対象外。
@@ -10,23 +22,56 @@
 
 | 入口・根拠 | 実装と検証の単位 | 終了に必要な残件 |
 | --- | --- | --- |
-| [ボタン5種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) | Code の区間、Label の付与を実装。Inactive は未判定の静的表示で代替する場合あり。Action の Toggle は明示 STCW、Make Movie は既知の選択式で Report の再生操作。Chart は限定した系列の表示 | Inactive と参照元の識別、Action の両用途と Chart の保存型対応。棒、積み上げ棒、縦棒、積み上げ縦棒、円、ヒートマップの外観と操作は全種未照合 |
-| [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 明示リンクと分類済みの合成辺で方向、複数コードの切替、ラベル限定を検査。旧公開図の17辺と現在の数値分類は別 | 5割当と依存4参照。現在の編集用 JSON に正規化前の保存クラスと意味の識別子がない。同じ構造の原本における設定・向き・発火結果の対応が必要。押下と停止前付与の順番も確認する |
+| [ボタン5種類](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) | Code の区間、Label の付与を実装。明示 STCW では Inactive の見出し・背景、Action Toggle の色と状態、Make Movie のクリック再生、Chart の系列・軸・ヒートマップと根拠再生に対応。純正の不明型は静的表示または既知の式の Report 確認に限定 | Inactive と参照元の識別、Action の両用途と Chart の保存型対応。棒、積み上げ棒、縦棒、積み上げ縦棒、円、ヒートマップの外観と操作は全種未照合 |
+| [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | [編集で作る明示的な開始・停止・排他](sportscode-code-window-operations.md#20項目のうち今回扱う操作と残る判定)と、分類済み合成辺の方向、複数コードの切替、ラベル限定を区別。旧公開図の17辺と現在の数値分類は別 | 5割当と依存4参照。編集用 JSON と原本の端点が一致しても、内部文書版と保存クラスだけでは保存時の製品版と数値の意味を識別できない。同じ構造の原本における設定・向き・発火結果の対応が必要。押下と停止前付与の順番も確認する |
 | [モード](https://support.hudl.com/s/article/code-window-modes-sportscode)・[録画設定](sportscode-timer-controls.md) | Edit、Code、Label、Report と Capture の各入口。手動、リード、固定長、再押下、遅延、取消、確定、追いかけと収録時計は個別の区間で検証 | 純正の既定時間継承、0秒、開始順と停止順が逆の最終ラベル先、時計とキャンセル境界。本人の旧警告は同一 ID で照合する |
 | [キー設定](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)・[キー操作](https://support.hudl.com/s/article/keyboard-shortcuts-sportscode) | 保存キーと表示を分離。窓別のクリック・キー、コード停止、重複、リピート、テキスト入力、模擬 IME、Space と矢印を検査 | 物理 JIS・配列差・テンキー・実 IME、本人の全割当。候補の Space / Return、アプリでの保存、その直後の Space を分ける |
 | [複数アングルのキー優先順](https://support.hudl.com/s/article/enable-hotkeys-for-multi-angle-playback-sportscode) | 合成 CWcode2SC を直接開き、コードとラベルの保存キーにアングル切替を重ねる。映像・Timeline・浮動窓で記録、保存した区間・グループ・値を照合。作業文書を開き直し選択場面に適用。3窓の単体試験では一押し一操作、既存操作間の優先順、配列不一致を確認 | 実配列・実 IME、純正原本と実際の複数映像での照合は未確認。手動キーと明示コピーは従来のアプリ規則を維持 |
-| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | 開いた2枚の記録窓の状態を合わせて判定。名前・ID・出力・確定件数を区別し、連動ラベルを開いた側へ付与。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 同じ試合で開いた記録窓2枚まで。自動探索、参照元の遠隔操作、任意の数式、純正での再評価順は未対応 |
+| [別窓の状態](https://support.hudl.com/s/article/state-in-window)・[出力](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) | 開いた複数の記録窓の状態を合わせて判定。名前・ID・出力・確定件数を区別し、連動ラベルを開いた側へ付与。通常・追いかけ・Capture・再起動で同じ値と区間を検査 | 同じ試合で開いた記録窓4枚まで。自動探索、参照元の遠隔操作、任意の数式、純正での再評価順は未対応 |
 | 保存と再開 | 合成ネイティブ文書と既存 STCW を開き、作業保存、別名保存後に別プロセスで両窓を開き直す。式と原本バイトを維持し、確定済みラベルだけを保存。実行中状態を復元しない | 本人の編集文書と正規に保存された各世代の照合、フォント・重なり、手動 Finder 入口。既定を変更しない |
 
-### 二つの記録窓から確定する
+### ポゼッション中のイベントを残す
+
+`push-timing.synthetic.b64` はリポジトリの合成アーカイブから生成する。数値リンクは0件。[PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) と [UP](https://support.hudl.com/s/article/push-button-up-sportscode) の例2を使い、[タイマー設定](sportscode-timer-controls.md#自動終了するコードからラベルを付ける)と組み合わせる。次の4区間は利用者の運用上の期待値。純正アプリで同じ操作順を実測したものではない。
+
+| 操作 | ディスク上の合格条件 |
+| --- | --- |
+| 別 ID の同名コードを先に単独で操作 | 手動区間だけを保存し、後続の4件と区別。ラベルなし |
+| A 保持 → A PK → A ラインアウト保持 → B 獲得 | PK とラインアウトは独立した区間。B 獲得の開始時刻が A 保持の終了時刻と一致。定義にない B 保持の生成なし |
+| PK を再押下、B 獲得後にラインアウトを再押下 | PK は押下の2秒前から3秒後まで。ラインアウトは0.25秒前から再押下の3秒後まで。保持側に両イベントのグループ付きラベルとグループなし2件を保存。獲得側に遡及付与なし |
+
+`scripts/e2e-native-possession.mjs` を録画済みと収録中の既存 `--state-text` で共用する。追いかけと Capture、保存した STCW の再開後にボタンと割当キーを入れ替えて確認し、元バイトを照合する。別プロセスで Capture の4件を ID ごとに再確認する。物理入力・実 IME・純正サンプルの合格には数えない。
+
+### 複数の記録窓から確定する
 
 [Code と Capture](https://support.hudl.com/s/article/code-window-modes-sportscode?language=en_US)、[ボタンのキー](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)、[表示タイムラインの選択](https://support.hudl.com/s/article/change-timelines-within-a-package-sportscode) を個別の基準とする。以下の並行記録、競合の解決方法、閉じた窓の扱いは Sportaglytics で明示して選ぶ機能。Hudl の窓間優先順、同時書き込み、純正数値リンクの意味は未確認。
 
 | 入口 | 合成データでの判定条件 | 対象外・必要な実測 |
 | --- | --- | --- |
-| コード → 記録窓を追加 → 別の STCW または対応する CWcode2SC | 主窓・追加窓に同じ ID、行名、キーを設定。入力した窓だけで開始。Timeline と映像からは主窓。排他切替、ラベル、取消は窓内だけ。追加窓は Code 専用 | 記録窓同士をまたぐ開始・終了・排他、追加窓での編集・Report、3枚目の記録窓。5割当と4状態参照は保存世代・方向・意味が一致する純正対照が必要 |
+| コード → 記録窓を追加 → 別の STCW または対応する CWcode2SC | 主窓・追加窓に同じ ID、行名、キーを設定。入力した窓だけで開始。Timeline と映像からは主窓。排他切替、ラベル、取消は窓内だけ。追加窓も Code・編集・Report を切り替えられる | 記録窓同士をまたぐ開始・終了・排他、追加窓での選択場面の Label モード、5枚目以降の記録窓。5割当と4状態参照は保存世代・方向・意味が一致する純正対照が必要 |
 | 同じ表示タイムライン、別試合の別タイムライン | 1〜6秒と2〜4秒を重ね、4〜8秒へ排他切替。別試合の3〜5秒を隔離。確定順で Undo/Redo、同じ ID・時刻・ラベルで再起動。合成 keyed archive は保存キーで開始し改名後の行とラベルを保存、原本バイト一致 | 非表示の記録先は次表で別に確認。純正生成ファイル・物理キー・日本語 IME は別途実機確認 |
 | 追加窓を閉じる → 記録窓に戻る | 未確定の間は同一プロセスで記録を続ける。再表示後は古い窓の入力を拒否。保存中の閉じる取消で両時計を維持。録画元が変われば元の最終有効サンプルで終了 | 追いかけ2〜8秒と Capture 41〜44秒の同時記録は制御した時計の試験。実映像の同時入力、未確定状態のコールド復元は合格に含めない |
+
+#### 追加窓が複数あるときの判定
+
+| 操作 | 従来 | 今回の対象と検査 | 残り |
+| --- | --- | --- | --- |
+| コード → 記録窓を追加 → 別文書を選択 | 主窓＋追加1枚。次はその窓に戻るだけ | 主窓＋追加3枚まで。閉じた未確定の窓を含めて数える。同じパスの二重登録を防ぎ、戻る先を個別に選ぶ。合成 STCW 3枚で同じキーを押し、3枚目を閉じて再表示し、2.5〜3秒と固有ラベルを他の2区間と分けて保存。別プロセスで全行を比較（e2e-paired-recording.mjs、e2e-label-mode-removal.mjs） | セッションをまたいで窓配置や未確定区間は復元しない。非表示の同じタイムラインへの追加窓は1枚まで |
+| 連動ラベルから別名の2窓の条件を同時に読む | ラベルを開いた側と別の1枚 | 参照窓2枚の状態が一致した時だけ、開いた側の区間に付与。同名4枚目は曖昧な参照を無効化。無関係な窓の操作は押下を無効化しない（CodingPanelRuntime.test.tsx） | 窓名は完全一致。参照先の再帰探索、別試合、自動での窓間リンク操作は対象外 |
+| 追いかけ中に追加窓の Capture で記録 | 2窓で独立 | 主窓2〜8秒、追加窓41〜45秒と2〜7秒。記録中の1枚を閉じ、旧入力元を拒否してから新しい窓で終了（同テスト、制御時計） | 実入力機器、純正生成ファイル、物理キー・IME と両 OS の正式試験は別判定 |
+
+保存済み文書やボタン定義に窓番号を追加しない。命令が指定した窓名と値だけを解決し、入力には試合・窓・文書の照合を使う。追加窓は同じ Code・編集・Report の画面と文書処理を使用し、他の窓のファイルパスは指定できない。窓数・保存先保護・初期モードの選択は本アプリの運用であり、純正の同時記録動作と照合した結果ではない。
+
+#### 追加の文書を編集して使い続ける
+
+| 操作 | 従来 | 今回の判定と検証 |
+| --- | --- | --- |
+| 別文書を追加 → 編集 → コード | 開いたときのレイアウトのみ使用 | 追加窓で名称を編集し、キー・表示・リンクを含む同一文書で記録する。他窓の未確定区間は維持し、自窓の記録中には編集・Report への切替を止める |
+| 別名保存 → Report の変更を保存 → 別プロセスで再読込 | 追加窓の保存なし | 別名保存した文書に次の変更を保存。元文書不変、排他の端点と各キー、式と配置を照合。再開後は両窓で Report を開き、追加窓の集計名と1/3を確認。コードに戻り、保存したキーで状態を切り替え、5〜7秒に式が決めたラベルを記録してから Undo で元の区間集合に戻す。合成3文書を使う e2e-paired-recording.mjs |
+| 複数の Report から根拠を参照 | 購読先と集計対象を試合ごとに1個だけ保持 | 購読と対象を窓ごとに分離。同じ場面 ID でも別時刻を返し、切断時に残った購読を保つ（useTimelineWindowIntegration.test.tsx） |
+| キャンセル → 追加窓を閉じる → 戻る | 編集機能なし | 保存せず閉じた窓に同一試合・同一プロセスで戻れる。保存まで表示タイムライン切替を止める。別窓の使用中パスとその同一ファイルへの保存を拒否。永続化には明示保存が必要（CodingPanelRuntime.test.tsx、codeWindowSave.test.ts） |
+
+追加窓での Label モードには、選択中の場面と移動順を窓ごとに識別する必要がある。選択した場面への修正は主窓から、記録中のラベルはそれぞれの窓から行う。純正の未同定の数値リンク、原本への逆書き込み、物理入力・IME は検証対象外。
 
 ### 別のタイムラインへ記録する
 
@@ -40,9 +85,9 @@
 
 旧標本の17辺と現行の編集用 STCW に対する判定は維持する。5割当・4状態参照には同じ保存世代でクラス、方向、種類、対応する操作を結びつける原本と一次情報が必要。別窓の出力参照が成立しても数値リンクを実行しない。#640 初回の書き出し後停止は再現条件未確定。以後の再開成功は原因解明と別に扱う。
 
-### 二つの窓を参照するラベル
+### 複数の窓を参照するラベル
 
-[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US)、[CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US)、[CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) の窓名・保存名・識別子・出力の区別を採用。下記は文書化された参照命令を組み合わせた試験。2窓の上限、明示的な接続、記録先の固定は本アプリの運用条件。
+[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US)、[CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US)、[CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) の窓名・保存名・識別子・出力の区別を採用。下記は文書化された参照命令を組み合わせた試験。記録窓4枚の上限、明示的な接続、記録先の固定は本アプリの運用条件。
 
 | 操作 | 判定 | 証拠と残件 |
 | --- | --- | --- |
@@ -52,31 +97,65 @@
 
 [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) の対象は統計ウィンドウ。[起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)、[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)、[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) の窓間の端点・実行順を識別できる保存例は未確認。数値による新しい接続、別窓を対象にした PUSH、コード窓同士の自動同期は行わない。旧図17辺、編集用 STCW の5割当・4状態参照についても同じ境界を適用する。
 
+### 複数のコードから自動でラベルを付ける
+
+合成 `writer-state.synthetic.b64` は9ボタン、保存された数値リンクは0本。生成元は `scripts/tests/generate-authoring-fixture.py`、Base64 ファイルの SHA-256 は `031b71954279b6e03f81cb9e535caf9804128a4781fbf5c76bae23c9f9cce0a5`。プロファイルを持つ圧縮アーカイブを読み取り、スクリプトと記録設定から操作を組み立てる。公開タグ・前候補との比較には同じバイト列を使う。各ソースの `makeNativeDraft` の結果を JSON で往復し、`phase`、`origin_1`、`reader` の内部 ID を記録中として `resolveScriptedLayout(layout, true, ids)` を評価した。これは読み取りと操作可否の比較で、配布済みアプリの起動試験は含まない。
+
+| 比較したソース | 操作不可 | 即時 PUSH の操作元 | 条件付き自動付与と状態表示 |
+| --- | ---: | ---: | --- |
+| v0.44.1 (`f1691f94`) | 6 | 0 | 3コード、2ラベルと状態表示を解決できない |
+| `b829b286` | 6 | 0 | 単独の開始元に対する時間指定とラベル付与は可能。共有ラベルや自己名変数を含むこの組は止まる |
+| `9f5230f0` | 0 | 2 | 3コードに計4条件を解決。記録中の参照先の状態を1と表示 |
+
+- [自己名と色の公式例](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting)から自己名を変数で読む記法を採用。例の Action Toggle の保存型は判定せず、本検査では記録可能と判定済みの Code を使う。[状態](https://support.hudl.com/s/article/state?language=en_US)は一意な保存名または宣言 ID から読む。[グループ別ラベル](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US)の付与は操作元の開始時に行い、状態を読むだけで他ボタンを押し直さない。
+- [PUSH BUTTON DOWN の例2](https://support.hudl.com/s/article/push-button-down-sportscode)の条件を、同じ静的ラベル上で異なる開始元ごとに記述する。手動コードと時間指定コードを別々に開始し、各区間で共通ラベルを1個ずつ確認する。遅延・UP・停止前適用・未分類リンクの混在時にはこの解釈をしない。同時発火順は判定外。
+- 実アプリの `verifyWriterState` は `Phase` → `Build up` → `Decision` → `Finish` で4区間を作る。`Build up` を停止後、`Restart` と2回目の `Decision` を記録する。1回目と2回目の選択結果、別区間での同じ追跡 ID の再利用、全6区間の長さ・ラベル、既存区間の不変、状態表示の復帰を確認する。録画済み・追いかけでは再生位置、Capture では静止した映像とは別の録画時計を使う。作業コピーでの操作と別プロセスでの保存結果照合を分ける。
+- `nativeWriterState.test.ts` では宣言順を反転し、循環、同名、未知の式、不明な記録設定、未分類のリンク等の対照も確認。参照の検証は最大8層。未解決の状態を停止中とは扱わない。
+
+[リリースノート](https://www.hudl.com/releases/sportscode)の12.3.0は編集後に旧版で開けなくなる境界を示す。内部文書版から保存した製品ビルドやリンクの種類を導く対応表は確認できない。公開デモの設定図と同時に配布された未変換文書、または版と構造を特定した公式のフィールド定義で、向き・種類・停止前適用と端点を照合する必要がある。編集用ファイルと元の参照番号の一致で確認できるのは対応関係まで。未同定5割当と依存する4参照の判定は維持する。
+
+### ゾーンの記録から Report での照合まで
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) のうち、ゾーン用ラベル・局面を表示するボタン・2組のラベルを指定する集計の例が対象。以下は公式手順から切り出した条件。合成アーカイブは対応する行名、宣言 ID、キーを変えて作った。純正保存標本の代用にはしない。
+
+- [LIMIT](https://support.hudl.com/s/article/limit-sportscode?topic=Glossary) で直近の境界を選び、開始時刻が境界と同じか後の確定場面を数えて1を加える。タイマー例の「境界より後」と区別する。先頭0秒も有効。境界なし、時刻欠落、局面が両方オンまたは両方オフなら記録しない。
+- 唯一の有効な局面に対応するコード名と、境界行での指定ラベルの[延べ件数](https://support.hudl.com/s/article/count-sportscode?topic=Glossary)をグループ名に使う。途中で連結した文字列は最終代入に使われない。独立した通常 Code と入力を持たない参照先だけを読み、未知のボタン種別を Action に変換しない。グループと値は共に浮動窓からの操作時に確認する。
+- Report の例は指定行の同じ場面に2組がそろうことを要求する。別グループの同名ラベルや別の場面を混ぜない。両条件が成立した場面で対象ラベルが重複するときは、積算規則を決めず算出不可にする。
+- 合成試験は直接開く、クリックと割当キー、追いかけと Capture、編集コピー再開、Report の対象場面を検査する。公式のリンクによる境界の自動生成、Action Toggle の保存型、命令間の一般的な評価順は対象外。
+- 明示した STCW による組合せ試験は `scripts/e2e-phase-events.mjs`。録画済みの合成映像を使い、局面切替時の補助行、ゾーン時の別の補助行、前後半別の集計、該当場面の再生、別名保存と再起動を照合する。両方の先取りは公式例の 0.5 秒。固定長の終了を決める 0.25 秒、切替時に前区間が重なれば操作全体を拒否する扱い、局面なしでゾーンを無効にする扱いはこの STCW の検証条件。純正の同時発火順や保存値の意味は判定しない。
+- [Create a Heat Map](https://support.hudl.com/s/article/create-a-heat-map) では Chart に X・Y のラベルグループを指定する。軸範囲と分割数だけではラベルの対応、原点、上下方向、点の形状、フィールドを復元できない。他の種別にも chart 情報があるため、存在だけで役割を決めない。設定画面と同世代の保存標本で両軸、四隅と中心の入力、描画位置が対応するまで、純正値を明示設定のカテゴリ別集計に置換しない。原本を維持し、未解析属性の値を編集用コピーから復元できるとは扱わない。
+- 合成 STCW の時計切替は `scripts/e2e-live-capture.mjs --phase-clocks` で検査する。標準の連続再生計測後に、収録中の追いかけで局面を切り替え、同じ文書で Capture を選び、再生位置を10秒に保ったまま繰り返す。補助記録を含む12区間を再起動後にも照合する。純正アプリの時計精度は判定しない。
+- 現行の[リンク操作例](https://support.hudl.com/s/article/links-code-action-buttons)と[製品の機能比較](https://www.hudl.com/products/sportscode/tiers)は動作の説明に使えるが、同じ世代の未変換文書、辺の端点・向き・値と設定図が対になった公開例は今回も確認できていない。これらを対応付けるまでは、リンクに依存する STATE を含め実行しない。
+- [Code Game Phase](https://support.hudl.com/s/article/game-phase?language=en_US) は排他コードとラベル起動を説明し、[Action を使う例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) は開始と停止を区別する。作成操作に対応した同じ保存世代の未変換アーカイブ、端点の型と向き、設定図または出力結果を照合する必要がある。記事の案内だけでは文書の保存世代を確定できない。過去の有向辺の色や値の分布を判定に使わない。
+
+[必須32項目の操作別判定と、要照合20項目の次の判別手順](sportscode-code-window-operations.md)
+
 ### 公式用語集と実行範囲
 
 [Hudl の公開用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US) の索引90項目を次の表で各1回分類する。表記は見出し。記号や項目名の一致を命令の実装とは数えない。索引には見出しや別ウィンドウ用の語も含まれる。特に [名前付き PUSH BUTTON](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary) は統計ウィンドウ向けで、連動ラベル窓から他のコードを開始する根拠には使わない。未対応語の独立した実行は許可せず、対応済みの部分だけを抜き出して記録しない。
 
 分類は本アプリでの移行優先度。**必須**はボタンそのものの操作、条件、表示、**関連**はタイムライン・Report 等を使う集計や参照、**範囲外**は統計ウィンドウの操作と見出し。関連も対応する文書では受入が必要。件数は実装率を表さない。**部分**の判定は対応する構文・役割・入力が揃う場合に限定し、命令が混在する未対応プログラムを部分実行しない。
 
-必須32項目はすべて部分対応。関連42項目は部分対応20、保留22。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
+必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応21、保留21。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
 
 | 語彙 | 優先度 | 判定 | 保存データに対する条件 |
 | --- | --- | --- | --- |
 | `BUTTON`、`@BUTTON_ID`、`BUTTON NAME`、`CODE`、`CODE ID`、`$THIS_BUTTON` | 必須 | 部分 | 保存名、ID、出力値、自己を区別。固定名の宣言で集計を組み立てる。動的に計算した ID は検索しない。 |
-| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 必須 | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示的に開いた2枚の記録窓まで。 |
+| `BUTTON STATE`、`IN WINDOW`、`STATE`、`STATE IN WINDOW` | 必須 | 部分 | 値が確定した状態を 0/1 として読む。別窓は同一試合で明示的に開いた複数の記録窓まで。 |
 | `AND`、`IF`、`NOT`、`OR` | 必須 | 部分 | 条件は実装済みの各文型に限定。NOT は集計の単独 NOT と AND NOT。別窓は AND または OR の同種条件。 |
 | `ADD LABEL`、`ADD LABEL_IN_GROUP`、`"group":"label"` | 必須 | 部分 | 記録開始時の既知のグループ・値・ID 付き付与。引用文字列の全用途に適用しない。 |
 | `RENAME`、`RENAME GROUP`、`SHOW` | 必須 | 部分 | 保存した式から値、グループ、表示を計算。複数の書き込み順を推定しない。 |
 | `BUTTON COLOR`、`BUTTON OPACITY` | 必須 | 部分 | 確認済みの静的パレット、条件付きの色・不透明度。全体の透明度と背景色の透明度を分離。 |
 | `PUSH BUTTON DOWN`、`PUSH BUTTON DOWN WITH DELAY`、`PUSH BUTTON UP`、`PUSH BUTTON UP WITH DELAY` | 必須 | 部分 | 明示した起動・停止と秒指定の受け手。無制限の遅延連鎖や競合は止める。 |
-| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 関連 | 部分 | 現在のタイムラインの確定場面を行、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
+| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 関連 | 部分 | 現在のタイムラインの確定場面を行名・行番号、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
 | `END TIME`、`INSTANCE[X]`、`LENGTH`、`LIMIT`、`START TIME` | 関連 | 部分 | 開始・終了秒、長さ、位置と範囲は検証した組合せだけ。 |
 | `CHART`、`ROUND`、`TIMER`、`TIMER 2` | 関連 | 部分 | Report の限定したデータ系列・丸め・時間書式。型番号だけで Chart と判定しない。 |
 | `"group"."label"`、`LABEL IN GROUP` | 関連 | 部分 | 同じラベル上の属性一致、または単一の数値に対する範囲指定で場面を数える。 |
 | `LABEL`、`LABEL IN`、`LABELS`、`LABELS IN` | 関連 | 部分 | 確定場面内のラベル延べ数。対象行と先頭からの範囲、単一の変数への代入に限定。 |
 | `OUTPUT COLOR` | 必須 | 部分 | 同じ行のラベル別場面数の比較、または表示式で出力だけを着色。 |
 | `$BUTTON_ID`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`EXIT`、`TEXT COLOR` | 必須 | 部分 | 下記の表示プログラム。静的な ID、前後関係、条件終了、タイトル色を読み取る。 |
-| `Row_Name`、`NOT OPEN`、`OPEN` | 関連 | 保留 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)と[タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
+| `Row_Name` | 関連 | 部分 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)で現在の行名を Report に表示。任意タイムライン指定と変数式は未対応。 |
+| `NOT OPEN`、`OPEN` | 関連 | 保留 | [タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
 | `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`NUMBER`、`NUMBER COUNT`、`STRING`、`TIME`、`UNIQUE`、`UNIQUE STRING` | 関連 | 保留 | [数値ラベル](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary)、[重複の扱い](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)、文字変換と時刻。UNIQUE STRING は適用先も未確認。 |
 | `END`、`FROM`、`IN`、`INDEX OF`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 関連 | 保留 | [時間範囲](https://support.hudl.com/s/article/range-sportscode?topic=Glossary)、[先頭時刻](https://support.hudl.com/s/article/start-sportscode?topic=Glossary)、重なり。単独の意味と既存複合命令内での使用を区別。 |
 | `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |
@@ -99,9 +178,9 @@
 | `BUTTON NAME` | ID から保存名を読み、名前変更と再開で再計算 | 照合　同一評価中の改名結果を他ボタンが読む順序 |
 | `CODE` | 保存名で一意に決まる静的出力を取得 | 実装済　明示した窓の動的な文字列と自窓の静的出力を合成。切断・循環・件数の文字列化を拒否 |
 | `CODE ID` | 保存名から宣言 ID を取得。欠落・重複は拒否 | 照合　同名コード間の純正選択規則 |
-| `$THIS_BUTTON` | 自身の保存名を表示式、自己行の場面・ラベル・時間集計で読む | 照合　同時に改名する式では評価時点が未確定 |
-| `BUTTON STATE` | 名前・ID・宣言済み変数で開始と停止を観測 | 一部　開始順の入替・再開・取消と手動付与時点を検査。1命令内の中間状態の参照は仕様照合待ち |
-| `IN WINDOW` | 明示した別窓に限り ID・値を解決。閉じると参照を失う | 一部　同名再接続と切断を検査。記録窓は2枚まで、連動ラベル窓は別。3枚目の記録窓は未実装 |
+| `$THIS_BUTTON` | 自身の保存名を表示式、自己行の場面・ラベル・時間集計で読む。自己名を保存した変数で記録状態も確認 | 照合　同時に改名する式では評価時点が未確定 |
+| `BUTTON STATE` | 名前・ID・宣言済み変数で開始と停止を観測。自動付与コード同士でも他ボタンの書き込みを再実行せず状態を読む | 一部　開始順の入替・再開・取消と手動付与時点を検査。1命令内の中間状態の参照は仕様照合待ち |
+| `IN WINDOW` | 明示した別窓に限り ID・値を解決。閉じると参照を失う | 一部　同名再接続と切断を検査。記録窓は4枚まで、連動ラベル窓は別。自動探索と窓間操作は対象外 |
 | `STATE` | 記録中・停止中を判定。明示 STCW の排他スイッチと、解決済み自動ラベル付き Code にも対応 | 照合　未同定 Action の保存型。未知は0扱いしない |
 | `STATE IN WINDOW` | 対象窓で再検査してラベルを反映 | 照合　別試合の同名窓、他窓への制御権と順序 |
 | `AND` | すべての状態項が成立した時だけ指定値を採用 | 照合　OR 混在時の優先順位。括弧なしの混在を拒否 |
@@ -110,7 +189,7 @@
 | `OR` | いずれかの状態が成立すれば採用。未解決の他項を短絡で飛ばさない | 実装済　2記録窓の OR と条件付き表示を同じ入力から判定。不明な窓は停止中としない |
 | `ADD LABEL` | 既知の自己起動時に開いた区間へ追跡 ID ごとに1件 | 照合　自己起動以外で再評価する時点。取消後は再利用しない |
 | `ADD LABEL_IN_GROUP` | 同じ付与にグループを保持。起動後の状態を条件付き表示にも渡す | 実装済　異なる追跡 ID の書き込みと自己状態による表示・色をまとめて検査。欠落時は全体を拒否 |
-| `"group":"label"` | 組を単位に保持。別グループの同名値と分離 | 照合　検索の単独 SHOW COUNT は延べ数に対応。変数を使わない付与や複合式は未確認 |
+| `"group":"label"` | 組を単位に保持。別グループの同名値と分離 | 照合　単独 SHOW COUNT は延べ数、2組の AND は指定行の重複なしの例に対応。直接付与と重複時の扱いは未確認 |
 | `RENAME` | 条件付きのラベル値と表示を同じ判定から確定。原名を変更しない | 照合　複数代入の優先順、改名後の自己参照 |
 | `RENAME GROUP` | グループを値と独立に指定。キー・クリックで同一の組を保存 | 実装済　両窓の状態と参照先の保存名からグループを決め、値・表示と同時に適用 |
 | `SHOW` | 条件付き表示・保存値の連結。条件待ちで表示を消す | 一部　同一状態の0と1で排他的な2行は対応。同時に複数行が真になるときの表示順は未確認 |
@@ -124,24 +203,82 @@
 | `$BUTTON_ID` | ボタンの宣言 ID。内部 ID で代用しない | 照合　未割当のときに純正が返す値 |
 | `MOVE BUTTON BACK` | 条件が閉じると入力候補を外し、背面の表示を保つ | 照合　同時に背面移動する複数ボタンの順序 |
 | `MOVE BUTTON FRONT` | 条件が開いたラベルを前面に置き、クリックと保存キーの効果を一致させる | 照合　同時に前面へ移動する場合の優先順 |
-| `EXIT` | 表示と改名前の条件判定で早期終了。後続行の構文も検査 | 照合　副作用・改名を含む途中終了で既に行った書き込みの扱い |
+| `EXIT` | 表示・改名や初回のラベル付与より前の条件判定で早期終了。後続行の構文も検査 | 照合　副作用・改名を含む途中終了で既に行った書き込みの扱い |
 | `TEXT COLOR` | タイトル色と出力色を分離。順序が曖昧な成分は同値のものだけ | 照合　公式の色成分の記載差を異なる成分の保存例で確認 |
 
 #### 要照合20項目の根拠と判定条件
 
-#647 時点の20語を下の9組に集約した。操作に必要な入力が揃う場合と、複数の記述が競合する場合を分ける。左列の語数は順に4、2、2、2、1、3、1、3、2。確認には設定と結果を同時に示す公開資料でも足りる。ライセンス取得や特定数の文書を要件にしない。
+照合は語全体の判定。基本操作の成功と、同時成立や特殊な入力での純正の選択規則を分ける。下表の例は原典の操作を短く書き直した判別例であり、純正機での実測値ではない。P1 は誤記録の防止、P2 は操作順や時計、P3 は表示と入力の比較。設定と結果が同時に分かる公開資料でも判定できる。ライセンス取得や特定数の文書は条件にしない。
 
-| 該当語 | 公開資料・既存記録から確定できる範囲 | 不足する一次証拠と判定方法 |
+| Hudl 原典 | 入力と出力の例・開発版で扱う範囲 | 残る判別例と必要な証拠 |
 | --- | --- | --- |
-| BUTTON NAME / CODE ID / $THIS_BUTTON / $BUTTON_ID | [別ボタンの名前](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary)は宣言 ID で、[逆引き](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) は一意の保存名で読む。自分の ID は内部 UID で埋めない | 同じ評価で改名する A、その保存名と同名の B、無 ID の C で一度の変更前後に4値を表示する例。重複時の選択、変更前後どちらの値が返るかは静的な文書だけでは決まらない |
-| STATE / STATE IN WINDOW | [状態](https://support.hudl.com/s/article/state?language=en_US)は確認済みの端点だけ。2つの記録窓で同名の入力を窓名と保存名の組で分離。閉じた窓を0にしない | 旧標本4件の構造と編集 STCW v4 の差は[下表](#原本の構造と再開時の照合)参照。5割当に対し保存世代を識別するクラス・設定と m_type、両端、方向、停止前適用を結ぶ同世代の仕様または未変換原本と設定図が必要。2コードの改名・色の4参照はその後で確認。別試合同名の優先順も不明 |
-| AND / NOT | [NOT 例1](https://support.hudl.com/s/article/not-sportscode?topic=Glossary)は指定値のない**場面**。無ラベルも含む。[OR 例2](https://support.hudl.com/s/article/or-sportscode?language=en_US) のような同種の列と、複数の AND 条件を処理 | A が真、B と C が偽で A OR B AND C の結果が分かる例と、STATE 自体を否定する実構文が必要。ラベル検索の NOT からは推定しない |
-| ADD LABEL / "group":"label" | [追跡 ID ごとの初回付与](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US)。同じ ID の候補は互いに同時成立しないと証明できた場合に限る。選択後は同じ区間の既存値を維持 | 別の起動元の状態だけが変わるとき再付与するか。直接リテラルを付与する命令の例が必要。グループ別の検索は下記の延べ数と場面数に分離 |
-| RENAME | [グループ改名の複数行](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting)と[状態別改名](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US)を参照。競合しない値・グループ・表示を同時に反映 | 2本とも成立する改名の行順を逆にした対照と、その後に自分の名前を読む結果。優先行の推定はしない |
-| BUTTON OPACITY / MOVE BUTTON BACK / MOVE BUTTON FRONT | [不透明度の例](https://support.hudl.com/s/article/button-opacity-glossary-sportscode)を参照。表示専用画像の0と、入力可能なボタンの正の値を区別。同じボタンの排他的な前後・不透明度の指定を適用 | 同位置の2個を同時に前面または背面に動かし、クリックと割当キーの対象を比較する。透明度0の入力権、同順位の重なりは未確認 |
-| EXIT | [後続行の中断](https://support.hudl.com/s/article/exit-sportscode?topic=Glossary)を最初の改名より前の条件付き EXIT にも適用。先行した表示を維持。未対応行は中断箇所の後も検査 | 改名・ラベル付与や他ボタン操作の後に中断した場合に何が残るか。改名後の中断を含む文書を部分実行しない |
-| PUSH BUTTON DOWN / PUSH BUTTON UP / PUSH BUTTON UP WITH DELAY | [起動と停止](https://support.hudl.com/s/article/run-timer-count-instances)、[遅延終了](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?language=en_US)の指定秒は既知 | 同じ受け手へ2つの起点とリンクが作用した時の押下・解除順、停止予約後に手動再開した別区間への影響。旧図の緑17辺からは決まらない |
-| PUSH BUTTON DOWN WITH DELAY / TEXT COLOR | [遅延開始](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode)の単位のみ既知。[文字色](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary)では2、3成分を交換しても変わらない値を受理 | 3秒の遅延中に停止、2倍、期限を越すシーク、逆再生を個別に行い、実経過・再生位置・収録時刻と発火の有無を比較する。[現行の時計](sportscode-timer-controls.md#遅延と連鎖)は本アプリの保護動作。色は第2成分だけ100の保存式と表示色の組が必要 |
+| [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) | 宣言 ID → ボタン名。不変の名前と、ゾーン例で明示された局面名を使用 | P1 同じ評価で改名する参照先の変更前と変更後、どちらが表示されるか |
+| [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?language=en_US) | 保存名 → 宣言 ID。自動付与元にも対応。重複・欠落は拒否 | P1 同名の2ボタンの順を逆転したときの ID かエラー表示 |
+| [$THIS_BUTTON](https://support.hudl.com/s/article/code-report-events?language=en_US) | 自分の名前 → 表示・付与する文字列。改名しない記録元の定義を読む | P1 自身の改名の前後にこの変数を評価する一連の式と出力 |
+| [$BUTTON_ID](https://support.hudl.com/s/article/button-id-sportscode?topic=Glossary) | 自身の宣言 ID → 表示・付与。内部 UID で埋めない | P1 ID 空欄のまま表示した結果と、その値を使ったラベルの有無 |
+| [STATE](https://support.hudl.com/s/article/state?language=en_US) | 押下・解除 → 1・0。記録コードの状態を後続の付与を止める条件にも使用 | P1 Action Toggle の保存クラス、設定画面と押すたびの表示。数値だけでは対応付け不能 |
+| [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | コード名と窓名 → 指定窓の状態。閉じた窓は未解決 | P1 別試合で同名の窓を開いた場合の選択先、同時操作の評価順 |
+| [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。付与前の EXIT でも同種の複数条件を判定 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
+| [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
+| [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。自己起動時に別コードの状態から二択の値も選択 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
+| ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
+| [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
+| [EXIT](https://support.hudl.com/s/article/exit-sportscode?language=en_US) | 真 → 後続行を中断。自動付与前の他コードの状態を単独、AND 列、OR 列で判定 | P1 改名、書込、他ボタン操作を行った後の中断で何が残るか。後続の未知行も含め部分実行しない |
+| [PUSH BUTTON DOWN](https://support.hudl.com/s/article/push-button-down-sportscode) | 条件成立 → 受け手を起動。重複開始を抑制 | P1 リンクでも同じ受け手を動かす場合の順序が分かる設定と開始位置 |
+| [PUSH BUTTON UP](https://support.hudl.com/s/article/push-button-up-sportscode) | 条件成立 → 対応する記録を停止。同名の別区間を維持 | P1 2起点が同じ受け手を共有する場合、片方ずつ解除したときの終了位置 |
+| [PUSH BUTTON DOWN WITH DELAY](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode) | 3秒指定 → 遅延開始。取消・再起動で予約を破棄 | P2 一時停止、2倍速、期限を越すシーク、逆再生を別々に行い経過時間と開始位置を比較 |
+| [PUSH BUTTON UP WITH DELAY](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?language=en_US) | 秒指定 → 予約した区間を終了 | P2 期限前の再停止や手動再開で新旧どちらの終了時刻が変わるか |
+| [BUTTON OPACITY](https://support.hudl.com/s/article/button-opacity-glossary-sportscode) | 状態 → 不透明度。0 は入力を持たない表示用画像だけ | P3 不透明度0の操作ボタンと背面ボタンでクリック・割当キーの受け手を比較 |
+| [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) | 条件成立 → 背面へ。条件で隠す対象を入力候補から外す | P3 2枚同時に背面へ動かす前後の積層と実際のクリック先 |
+| [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) | 条件成立 → 前面へ。対象ラベルをクリック・キーで選択 | P3 2枚同時に前面へ動かす前後の積層と実際のクリック先 |
+| [TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) | 100,0,0 → 赤いタイトル。出力色とは独立 | P3 第2・第3成分が異なる設定と描画を同時に示す例。記述差が影響する値は保留 |
+
+**照合中でも実行できる組み合わせ**
+
+[操作例と式](sportscode-timer-controls.md#記録を残して自動ラベルだけを止める)の合成文書 `writer-exit.synthetic.b64` は5ボタン、数値リンクなし。同じバイトを各版の `makeNativeDraft` で読み、JSON 再読込を経て `resolveScriptedLayout` に Session、Lead、Mark の記録状態を渡したソース比較。配布アプリの実測とは区別する。
+
+| ソース | 使用不可のボタン | Lead / Mark の自動付与規則数 | 手動ラベルの名前 |
+| --- | --- | --- | --- |
+| v0.44.1 (`f1691f94`) | 3 | 0 / 0 | 解決不可 |
+| `9f5230f0` | 2 | 1 / 0 | 解決不可 |
+| 本候補 | 0 | 1 / 3 | Lead / source |
+
+
+- `resolveNames.ts` と `buttonText.ts` は、記録状態を参照でき、改名しないと確認できた自動付与元の名前と宣言 ID だけを後続に渡す。表示出力や書込動作を転送しない。依存は最大8層。未分類のリンクや循環から仮の停止状態を作らない。
+- `activationLabel.ts` は他コードの単一状態による先頭の EXIT を、自己起動時の各書込に必要な逆条件として扱う。[タイマー例](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US)のように PUSH の後で EXIT する場合の再評価順はここから導かない。
+- `nativeWriterExit.test.ts` は3状態の8通りと再読込、12種の拒否条件を検査。`e2e-native-writer-exit.mjs` は合成アーカイブで、未開始・抑止中・許可の順に同じ記録元を操作し、6区間の時刻と記録先、追跡値、手動ラベルを照合する。公式ファイルの実測と区別する。
+- 原本と編集コピーで端点が一致しても、5割当に必要な保存世代と種類・方向・停止前適用の対応は未確定。[原本の構造](#原本の構造と再開時の照合)に加え、同じ形式の未変換標本に対応するリンク設定画面、または保存仕様が必要。2コードの改名・色の4参照はその対応を確かめてから判定する。
+
+**名前・記録状態・色を別の ID から読むコード**
+
+[合成文書の式と使用条件](sportscode-timer-controls.md#記録名と背景色を別々のボタンから読む)は BUTTON NAME、STATE、RENAME、BUTTON COLOR を組み合わせる。配布アプリや純正実機との比較とは区別する。
+
+- `writer-palette.synthetic.b64` を製品の読込経路に渡し、名前だけの静的ラベル、自動付与する記録元、先に2つの改名を書いた場合を個別に比較。前候補 `070f765c` では順に代入行、記録条件、色指定で停止。今回の範囲で3例とその組合せを解決。既に動く色見本の名前参照は維持し、未分類リンクを持つ記録元は引き続き拒否する。
+- `nativePaletteWriter.test.ts` が保存再読込、改名、並べ替え、状態の競合、リンクに依存する4参照、未使用側の不正な式を検査。`e2e-native-writer-palette.mjs` は直接開いた合成文書で両方の条件を順に成立させ、クリックと割当キー、2秒前から3秒後までの対象区間、付与先、既存行と原本の保持を照合する。純正の非アクティブボタンを推定していない。
+
+**操作と保存値の区別**
+
+`writer-data.synthetic.b64` は未知の種別を4種類使った合成原本。数値に役割を割り当てず、操作元の2コードと記録先の1コードだけが入力を受ける。[保存値の条件](sportscode-timer-controls.md#操作できないボタンの保存値を参照する)を満たす場合に限り `m_identifier` から `m_primaryName` と不透明な単色を別々に読む。表示用命令から記録権限は得られない。
+
+| 合成原本の入力 | 21452ec2 の監査 | 今回の受入条件 |
+| --- | --- | --- |
+| リンクなし | 候補1、スクリプトで停止2 | 候補2、条件待ち1。起動時に指定先だけへラベルを付与。クリックと保存キーで両方の名前、色、開始前2秒と終了まで3秒、保存・再開を確認 |
+| 両方の記録元に未分類リンク | 名前の読取行で停止 | 記録状態の行で停止。参照先2つ、4参照。未分類の2割当とそれに依存する1割当を無効のまま維持 |
+
+`nativeStoredData.test.ts` で保存名の変更、順序反転、未知の命令、参照の重複・循環、読めない割当、不適切な色見本を検査する。匿名監査は `scripts/tests/audit-stcw.mjs`、実アプリの合成ファイルは `verifyWriterPalette`。同時改名時の評価順や純正リンクの型の確証には使わない。
+
+Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --capture-expired-control`。通常の10ラベル完全一致を通過した後に限り同じ操作を繰り返し、最後の3操作だけ自動終了と保存を確認してから送る。先の7ラベルと既存区間の不変を再起動後も確認する。過去の失敗時に入力が届いた正確な時刻は、この対照では特定できない。
+
+**画像を含む参照先と保存フラグ**
+
+`flagged-title.synthetic.b64` は全ボタンに直接の偽値を持つ合成アーカイブです。画像付きの2つの名前と、独立した2つの単色を参照します。画像の一方に背景色の命令があっても、画像の表示や色を操作に変換しません。`verifyWriterPalette` で原本を直接開き、両方の切替、クリックと保存キー、2秒前から終了までの区間、保存・再開を確認します。対照の `mixed-flags.synthetic.b64` には真、欠落、整数、参照、偽を入れています。`nativeScriptFlags.test.ts` で旧作業ファイルの再照合、異なる ID、保存値の混在、4つの未確定状態参照の停止を確認します。[受入の境界](sportscode-timer-controls.md#原本で読めた真偽値と旧作業文書)は保存世代や未分類ボタンの役割の認定には使いません。
+
+**次に照合する資料と入口**
+
+- **定義を読んだ結果**　名前・ID・論理演算・改名・EXIT は、公式のスクリプト例またはデモで、該当する行の全順序と操作前後の出力が両方分かるものを使う。表示例だけから同時成立時の優先順位を作らない。
+- **記録結果**　付与・状態・PUSH は、設定と同じ操作のタイムラインを追える公開実演で、開始と終了の位置・追跡 ID ごとの値を比較する。遅延は再生位置と経過時間が分かれる一時停止やシーク場面が必要。動作の説明だけでは未分類の保存値を実行可能にしない。
+- **入力と描画**　前後関係・透明度と色は設定画面とクリック先・表示結果を対にする。部分対応の SHOW と OUTPUT COLOR も、複数条件が同時に成立する実例の出力欄を確認する。物理キーと IME は本人環境での入力確認まで分ける。
+- **複数窓**　IN WINDOW は明示的に開いた主窓と追加3窓で一意の名前を参照する。BUTTON STATE の命令間の状態を示す公式例、異なる窓をまたぐリンク端点・実行順の保存例が必要。
 
 **操作の合格条件**　合成 Play の開始・停止で同一ボタンの重なりと名称を切り替える。終了後のキーで旧場面に追記しない。Joint は同名の別窓を区別し、記録先のグループを変更する。guarded-flow は同じ追跡 ID を3条件で共有し、固定時間内の前後と期限後の値を区間別に確認する。無印の数値リンクは扱わない。
 
@@ -159,7 +296,7 @@
 | [第3回](https://note.hudl.jp/n/na5fe44e6359b)・[TIMER](https://support.hudl.com/s/article/timer?topic=Glossary) | 自己行の LENGTH を変数に取り、TIMER の精度0で時分秒を表示する | 未確定区間を進行中に加算するかは未確認。確定済み区間だけを使う |
 | [第4回](https://note.hudl.jp/n/n136d1d401fea)・[LENGTH](https://support.hudl.com/s/article/length-sportscode?topic=Glossary) | 2個の保存 ID から行を特定する。自身の時間を2行の合計で割って百分率にし整数に丸める。もう一方は同じ順で分子を替えた式または式なし。Report は同じ計算から両行の根拠場面を表示する | 0秒同士は「分母なし」。任意の計算式・同名2行・競合する代入は受け付けない。時間表示は別窓の数値出力として流さない |
 | [Hudl Japan 第5回](https://note.hudl.jp/n/n066fc175b6a2) | 3行の式で同じ保存 ID のコードを2回指定し、指定ラベル延べ数をその行の確定場面数で割って整数％にする。静的なラベル ID または文字列を指定できる。Report では分母全件と該当場面を分けて選択 | 重複付与で100%を超えることがある。場面は1回ずつ渡す。0件時の「分母なし」は本アプリの表示。別行の参照、動的改名の値、任意式には適用しない。自作 Stats の録画済み分析で未付与区間をクリック開始・キー終了して 1/1→1/2、Report の分子と分母で件数・区間を照合。追いかけ・Capture・別プロセス再開で割合と取消を検査し、Captureで追加した未付与区間のID・時刻・ラベルを再照合。純正生成原本・ネイティブアプリ未照合 |
-| [コロン](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary)・[ピリオド](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US) | 同じラベル上でグループと値の両方が一致するものを、前者は延べ数、後者は場面数で数える。空の値はそのグループ内の全ラベル。どちらも根拠の各場面を一度だけ選ぶ | コロンは SHOW COUNT 単独の例。ADD LABEL の直接リテラルや複合検索への拡張は未確認 |
+| [コロン](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary)・[ピリオド](https://support.hudl.com/s/article/group-label-1-sportscode?language=en_US) | 同じラベル上でグループと値の両方が一致するものを、前者は延べ数、後者は場面数で数える。空の値はそのグループ内の全ラベル。どちらも根拠の各場面を一度だけ選ぶ | コロンは単独と上記2組の AND の例。ADD LABEL の直接リテラルと他の複合検索は未確認 |
 
 **実行と保存**　`Stats.synthetic.b64` は自作アーカイブ。録画済み、追いかけ、Capture の先行操作で作った区間をディスクから読み、コード上の表示を検算する。キーとクリックで開始し、全取消で状態が戻り、確定結果を変えないことを確認する。別名保存・再起動では元の設定と元バイトを比較し、新たなタイムラインから再計算する。時間をコード上に表示する場合と Report の計算結果に同じ評価器を使用する。検査は `recordingStats.test.ts` と `scripts/e2e-native-recording-stats.mjs`。原本の「スタッツを表示」チェック状態の保存属性は未同定で、本アプリでは既存の純正集計と同じ表示規則を使う。Hudl 純正保存文書での画面一致・物理キー・実 IME は未確認。
 
@@ -257,7 +394,7 @@
 | [開始前秒数](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[終了時間](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) | 明示値の手動・固定長と再押下。手動コードの複数開始で個別リードを確認 | 文書既定を継承する条件、遅延命令を一時停止・シーク・取消時に扱う時計、複数停止直後のラベル対象 |
 | [起動](https://support.hudl.com/s/article/create-an-activation-link-sportscode)・[停止](https://support.hudl.com/s/article/create-a-deactivation-link-sportscode)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode) | 個別に意味を確定した辺の試験と、文書にある明示命令の実行を区別。旧マニュアルの色と公開17辺は下記の照合記録に限定 | 未確定の5リンクと依存する4参照。原本の内外のクラス・型、端点、設定、発火結果を同じ保存形式で対応付ける必要あり |
 | [STATE](https://support.hudl.com/s/article/state?language=en_US) と [PUSH](sportscode-timer-controls.md#同じ開始操作から複数の記録を扱う) | `push-group` 合成原本の直接オープン、クリック・保存キー、開始・停止・複数グループ、件数、再開。既存の1対1も維持 | 異種の連鎖、順序依存の書き込み。純正保存の同一例との比較は未実施 |
-| [開始・終了を別のコードで操作](sportscode-timer-controls.md#開始と終了を別のコードで操作する) | 合成 push-switch の直接オープン → 操作元3件、受け手2件をクリック・割当キーで操作 → 競合拒否・状態表示・条件ラベル → 6区間・原本・別名保存・再開。録画済み、追いかけ、Capture の経路を Mac と Windows の試験に含める | 明示された即時命令を組み合わせる。両条件成立時の拒否は誤記録防止策。純正保存例との比較、実物のキーと IME は別途必要 |
+| [開始・終了を別のコードで操作](sportscode-timer-controls.md#開始と終了を別のコードで操作する) | 合成 push-switch の直接オープン → 操作元3件、受け手2件をクリック・割当キーで操作 → 競合拒否・状態表示・条件ラベル → 6区間・原本・別名保存・再開。保存 ID の区切りを保ち、2ボタンの名前を結合した表示値と同じ Route が3区間だけに付くこと、追いかけと Capture で別の区間 ID・同じラベルになることを照合。録画済み、追いかけ、Capture の経路を Mac と Windows の試験に含める | 明示された即時命令を組み合わせる。両条件成立時の拒否は誤記録防止策。純正保存例との比較、実物のキーと IME は別途必要 |
 | [保存名による状態表示と連動](sportscode-timer-controls.md#保存名で状態を読む) | 合成 push-name を直接開く。クリック・保存キー、0/1、開始・停止・ラベル、追いかけと Capture、作業保存・再開、元バイトの検査 | 公式の名前参照と ID 指定の命令例を組み合わせた試験。純正同条件の保存例、未分類の5リンクと依存する4参照、個別スクリプトの動作は未確認 |
 | [自動ラベルと複数の状態](sportscode-timer-controls.md#複数の状態と時間指定を組み合わせる) | 合成 guarded-flow の直接オープン、改名したコードの ID・固定時間と停止条件を使った同時付与、追いかけ・収録、終了後のグループなしラベル、作業保存・再開。映像終端と期限は単体で照合 | 純正アプリでの再評価の順序と同条件の保存標本は未確認。未分類リンクを使う条件と数値の自動解釈は保留 |
 | [改名コードから時間指定・ラベル](sportscode-timer-controls.md#改名したコードと時間指定の連動) | 合成 guarded-flow の直接オープン、クリックと保存キー、両方オンの抑止、固定区間中の切替とラベル、保存・再開 | 純正での同時評価順、未分類リンクに依存する状態、複数の条件付きコードを経由する参照、実物の物理入力は未確認 |
@@ -268,11 +405,26 @@
 
 ### Chart の確認範囲
 
+| 操作と根拠 | 明示した作業文書の受入 | 純正からの直接読込で残ること |
+|---|---|---|
+| [Heat Map](https://support.hudl.com/s/article/create-a-heat-map) | X・Y に異なるラベルグループを指定し、件数系列ごとに該当場面の交点を表示。式の第4引数が同じ変数ならセルから再生する。重複値は1件、欠落・複数値は除外数に含める | 作業文書で指定した座標は0から各上限までを等分割し、原点からの距離を各軸に使う。純正の軸の保存属性、原点・向きの列挙値、複数値の扱い、配色規則は未照合。除外は本アプリの安全策 |
+| [積み上げ横棒](https://support.hudl.com/s/article/create-a-stacked-bar-chart-sportscode)・[縦棒](https://support.hudl.com/s/article/create-a-stacked-column-chart-sportscode) | X・Y の軸名、目盛、共通の縮尺。件数はグループの値ごとに棒を分け、色の区分と系列ボタンで同じ場面を再生できる | 作業文書の指定。純正の軸・グループの自動復元とレイアウトは未確認 |
+| [Inactive・Make Movie](https://support.hudl.com/s/article/button-types-sportscode?language=en_US&topic=Code_Window_Basics) | 静的な見出しと背景はクリックやキーで記録しない。別の明示ボタンで同じ行の場面集合を SHOW COUNT と SHOW に与え、記録を終えた後にコード画面と Report から映像を確認 | 個々の型番号は未解明。動画のファイル生成や任意のスクリプトの実行は含まない |
+| [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) | 明示 Toggle が自分の状態と一意な静的色を読む2行の式。既存の排他とラベルの条件を維持し、オンのときだけ色を変える。状態は保存しない | 純正 Toggle の型と Inactive 内のラベル付与プログラムは対象外。生リンクの分類は変更しない |
+
+合成試験は `e2e-report-authoring.mjs` の作業コピー再起動、5.5〜6.5秒のセルと積み上げ区分、`e2e-paired-recording.mjs` の主窓・追加窓のクリック再生、切替キーとラベル、元文書の保存内容を確認する。`chartCells.test.ts` は同名別グループ、複数値、対象時刻、重複ID、不正なリンクを区別する。これらは実際の純正ファイルや物理キーによる合格証拠には含めない。
+
 | 資料・条件 | 実行する操作と合成試験 | 境界 |
 | --- | --- | --- |
-| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行の全場面または単一ラベルの選択を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
-| [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | Report の横棒で表示。純正 Chart の保存型、積み上げ、円、軸、配置、色の動的参照は未確認。生の型には操作やキーの権限を追加しない |
-| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
+| [Column](https://support.hudl.com/s/article/create-a-column-chart-sportscode) と [Column / Pie](https://support.hudl.com/s/article/columns-pie-charts?topic=Common_Workflows_Scripting) | 行を指定して場面集合を変数に束縛し、宣言後の CHART で件数・系列名・RGB を表示。4番目の場面変数は同じ変数のみ。1〜32系列を記述順に表示し、訂正と Undo に追従する | 別変数の映像、重複宣言、未知命令の混在は式全体を拒否。映像は各入力の根拠確認として提供 |
+| [Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) | 2行を同一ラベルで絞り、各場面を一度ずつ秒数に加算。共通の合計で割って100倍し、ROUND 後の2系列を表示。色は数値指定または一意で独立した静的な純正色参照。テストでは 6秒と2秒から75%と25%、削除後は67%と33%、両方空なら分母なし | 既定は横棒。作業文書の表示設定と純正 Chart の保存型、軸、配置、色の動的参照は別に扱う。生の型には操作やキーの権限を追加しない |
+| [Action Toggle](https://support.hudl.com/s/article/button-types-sportscode) と [STATE](https://support.hudl.com/s/article/state?language=en_US) | 編集で明示した単独または排他スイッチを Code でオン・オフ。ラベルの単一IDの STATE = 1 と同じ種類の RENAME または RENAME GROUP の二分岐。スイッチは行を作らず、区間はコードの時計を使う | STCW v6 の追加。純正 Toggle の保存値は未同定。空名、下記の押下色以外の自身の命令、起動・停止リンクとの組合せを許可しない。未分類の5割当と依存する4参照を有効化しない |
+
+**件数グラフから映像へ**　[COUNT](https://support.hudl.com/s/article/count-sportscode?topic=Glossary) と [START TIME](https://support.hudl.com/s/article/start-time-sportscode?topic=Glossary) で確認できる条件を既存の場面選択と共有する。正の行指定に限定し、同一の選択変数を集計と再生に使う。複数ラベル、行と時刻の絞り込み、グループの有無、一意な静的 ID の照合は合成文書での組み合わせ検査。期間を割合にする式は従来範囲を維持。グラフに新たなボタン実行権限は与えない。
+
+[棒](https://support.hudl.com/s/article/create-a-bar-chart-sportscode)・[積み上げ](https://support.hudl.com/s/article/create-a-stacked-column-chart-sportscode)・[円とドーナツ](https://support.hudl.com/s/article/create-a-pie-donut-chart-sportscode)を参考にした[明示的な表示指定](code-window-settings.md#グラフの形式と再生する場面を確認する)は、作業文書のボタンに任意の `reportChartView` を保存する。既定の表示では追加しない。純正アーカイブの種別や属性から生成せず、元の `nativeOrigin` と `nativeDraft` を維持する。軸・凡例の位置や純正での丸め規則は比較待ち。集計結果と再生先は保存しない。未認識の指定は表示設定として受理しない。
+
+**試験の境界**　`e2e-report-authoring` は編集・試算・別名保存・再起動後に、合成の場面を円弧と系列名からそれぞれ再生する。`ReportMetricIdentity.test` は別の時間表示コードが先にある文書で試算の映像を区別する。[Toolkit](https://www.hudl.com/sportscode-toolkit/scripts-and-graphs) の配布案内だけでは保存形式・リンク番号・適用順を判定できない。配布物は未検査で、合成試験は純正原本での結果を示さない。
 
 公式記事は式と操作の根拠。絞り込みには別の合成文書 `filter-labels.synthetic.b64`（SHA-256 `60b52bc2ee14c106c79167026503929297bd102e6127511df5867ae8c67c6170`）を使う。合成の `instance-count.synthetic.b64` は `scripts/tests/generate-authoring-fixture.py` の公開用合成データから生成。SHA-256 は b64 ファイルで `d31af698746b368fafa3efb826667b6ea543bdbd26a7c6f52cefb5cb447e5cbf`。純正の保存標本との照合には保存版、Chart ID、式、設定、入力行、表示が同時に分かる資料が必要。
 
@@ -282,7 +434,7 @@
 
 | 操作 | 自動検証の入口と期待結果 | 未確認・保留 |
 | --- | --- | --- |
-| [Code Window の検索と置換（12.2.38 と 12.2.39）](https://www.hudl.com/releases/sportscode) | 編集で固定コード名、ラベル値とグループを検索・置換。合成 batch-names を直接開く → 保存リンクの相手を Inspector で確認 → Undo → 作業保存 → クリックと割当キーで記録 → 再起動後、区間・グループ・原本バイトを比較。state-text は停止中の STATE 参照元・参照先を単体確認 | 置換は固定文字の一致のみ。ID、スクリプト、リンク先、条件で決まる表示名は一括変更しない。リンクの保存順、状態参照行と実行方向を分離。現行世代を識別できる標本がないため、旧式の公開2標本の緑の17辺を現在の数値型の根拠にしない。本人の編集文書の5割当・4参照、物理キー・IME、純正アプリの結果比較は別途必要 |
+| [Code Window の検索と置換（12.2.38 と 12.2.39）](https://www.hudl.com/releases/sportscode) | 編集で固定コード名、ラベル値とグループ、IDと文書内の名前・出力参照、改名・表示の固定文字を検索・置換。合成 batch-names を直接開く → 保存リンクの相手を Inspector で確認 → Undo → 作業保存 → クリックと割当キーで記録 → 再起動後、区間・グループ・原本バイトを比較。state-text は停止中の STATE 参照元・参照先を単体確認 | IDの同時参照更新は自社の保護策。条件式、リンク先、任意の命令、別文書の書き換えは対象外。リンクの保存順、状態参照行と実行方向を分離。現行世代を識別できる標本がないため、旧式の公開2標本の緑の17辺を現在の数値型の根拠にしない。本人の編集文書の5割当・4参照、物理キー・IME、純正アプリの結果比較は別途必要 |
 | [保存名](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) と [出力](https://support.hudl.com/s/article/button-sportscode?topic=Glossary) を別の ID から取得 | 合成 batch-names を直接開き、CSV の変更をプレビューして取り消し、再適用と作業保存。出力を参照するコード・グループ・ラベルをクリックと保存キーで記録。再起動後に原本を開き直し、記録と原本バイトを比較。自動ラベルの変更もプレビュー | 純正製品で作られた同一構成の実物は未確認。別窓の受入条件は下記 |
 | [CODE](https://support.hudl.com/s/article/code-sportscode?language=en_US&topic=Glossary) と [CODE ID](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) で名前から出力と ID を取得 | 合成 document-output の TOTAL を読む公式例を含む。保存した ID と名前を混在させ、録画済み・追いかけ・Capture で手動と自動のラベル、区間、保存再開、原本バイトを比較。循環・曖昧な名前は保留。別文書は次の行で判定 | 固定文字列の出力のみ。純正実機の複合動作や個人の5割当・4状態参照を証明しない |
 | [BUTTON](https://support.hudl.com/s/article/button-sportscode?topic=Glossary)、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary)、[CODE](https://support.hudl.com/s/article/code-sportscode?topic=Glossary)、[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | 合成 Play と Review の単体検査に加え、実アプリで Play、Assist、Joint を使用。ファイルメニューから開き、記録状態による動的出力を同じ窓と別窓で中継。両窓に同じ保存キー。別窓の Space とクリック、記録済み・追いかけ・Capture、停止後の入力、再起動後の ID・時刻・8組のラベル（うち1組は2窓の条件）、原本バイトを比較。未確定の状態は 0 として扱わない | 公式命令の組合せを検査。ラベル窓を明示選択する入口と最大8段の制限は自社仕様。別試合、循環参照、別窓からのコード開始、純正リンク5割当と依存4参照の型判定、純正製品の実測、物理キー・実 IME は対象外 |
@@ -314,6 +466,7 @@
 | --- | --- | --- |
 | ファイルを開く | 通常の開く、ドロップ、OS の明示的なアプリ選択を別々に試す。開く前後のバイトを照合し、作業文書から再開する | 対応する構造は下表参照。編集済みの .stcw は実務フローの確認用。純正アーカイブの証拠には使わない |
 | [記録中のメモ](https://support.hudl.com/s/article/live-notes-while-coding-sportscode) | コード開始 → Control + = → 入力 → Enter → コードを閉じてメモを確認。入力中の Space と割当文字はテキスト。取消・再開始・別の場面には引き継がない | 合成 state-text を通常・追いかけ・Capture で使用し、Capture は再起動後も ID・区間・メモ・ラベルを照合。複数同時の明示選択は独自操作。実物の物理キー、IME、純正の自動入力設定は未確認 |
+| [コード開始時・終了時のメモ](https://support.hudl.com/s/article/add-notes-on-activation-or-deactivation-sportscode) | Inspector で各コードに設定 → 別名保存 → 再起動 → キー・クリック・リンク停止 → Enter → 対象区間の時刻・ラベル・メモを照合 | 明示 STCW v9。合成の `e2e-link-editing.mjs` を録画済み、追いかけ、Capture で使用。固定長の入力中終了・同時終了・取消・結合・Undo・追加窓・変換中のキーは単体試験。待ち順と取消方針は本アプリの仕様。純正保存フィールド、純正実機の発火順、物理入力と実 IME は未確認 |
 | 集計式を試して保存 | [Calculate Time & Length](https://support.hudl.com/s/article/calculate-time-length?topic=Common_Workflows_Scripting) の Building 例を原文で入力。合成 CWcode2SC → 時間カード → 試算・取消・未知命令拒否 → 1件 6〜7 秒を再生 → 式を適用 → 別名保存 → 新プロセスで .stcw の式と映像を再確認。元の試合と純正バイトを保持（e2e-report-authoring） | 公式の式を用いた自社画面。純正アプリでの操作比較、私物、未分類リンクは未検証 |
 | 順番を絞って場面を修正 | [INSTANCE](https://support.hudl.com/s/article/instancesx-sportscode?language=en_US)・[LIMIT](https://support.hudl.com/s/article/limit-sportscode?topic=Glossary)・[条件付き上限](https://support.hudl.com/s/article/limit-instances-based-conditions?topic=Common_Workflows_Scripting)・[末尾](https://support.hudl.com/s/article/show-the-last-number-actions-sportscode)・[ラベルモード](https://support.hudl.com/s/article/label-mode-sportscode) | 部分対応。合成アーカイブで抽出→元場面に移動→ラベル付け→更新・保存→コールド再生を scripts/e2e-report-return.mjs で確認。場面の確認・選択 UI は Sportaglytics の補助。純正 UI の再現、同時刻の順位、追加入力順や負の一般形、未解明リンクの動作は未確認。 |
 | Report で時間と比率を確認 | [保持率の計算部分](https://support.hudl.com/s/article/percentage-ball-possession-bar-sportscode)・[時間](https://support.hudl.com/s/article/calculate-time-length?topic=Common_Workflows_Scripting)・[平均](https://support.hudl.com/s/article/scripted-building-blocks-average-instance-length?topic=Common_Workflows_Scripting)・[件数合算](https://support.hudl.com/s/article/run-timer-count-instances?language=en_US) | 部分対応。合成 CWcode2SC の直接オープン、選択中の Timeline で場面の削除と取消、集計更新、元バイト保持と STCW 別名保存、再起動後の映像確認を scripts/e2e-report-metrics.mjs で検査。純正アプリでの同一ファイル比較、重複区間や端数の完全一致、チャート描画、Toggle、複合リンクは対象外。 |
@@ -433,6 +586,13 @@
 | --- | --- | --- |
 | m_codeButtons、m_codeButtonType、m_identifier、名前、フレーム | アーカイブ参照、スクリプト ID、表示名を分け、元の配置・文字・外観を保持する。実行するコード／ラベルは Code モード用に投影する | 未知のボタン種別は無効。フォントや重なりの全組合せは未照合 |
 | m_hotkey → m_keyEvent、m_showHotkey | [割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode) と表示を分離。クリックと保存キーで同じボタンの最終区間・ラベルを比較。未割当にはキーを生成しない | 配列差・重複・IME・別窓は [記録キーの境界](native-recording-shortcuts.md) を参照。物理キーボード全種は未確認 |
+| [記録時の重複結合](https://support.hudl.com/s/article/merge-overlapping-instances-sportscode?language=en_US&topic=Manipulate_Video_Files) | 合成アーカイブの内側 `$top.m_mergeInstancesDuringCoding` が直接の真偽値 true の場合だけ、確定時に新規区間と同じ行で重なる連続部分を結合。既存のうち最も早い ID、手動結合のメモ・ラベル規則を使う。表示中・非表示のタイムラインと Undo/Redo を検査。合成 `join-row` と `separate-row` で Lead、クリック・キー、集計と再開を比較 | false、欠落、不正値では既存どおり別区間。不正値は未解釈と記録。XML 取込、単に接する区間、無関係な重複は対象外。公式は記録時の設定を説明。保存型、境界、残す ID・メモの純正実測は未確認 |
+| [読み取り専用](https://www.hudl.com/releases/sportscode)（12.2.48） | 内側 `$top.m_isReadOnly` の直接の true で編集と作業文書の保存を抑止。Code での試合への記録、Report 閲覧は維持。false と欠落では従来の権限に従う。不正値は警告し保護。いずれも原本再読込で作業文書の古い観測を更新し、勝手に書き戻さない | 公式で編集抑止を確認。別名保存の抑止は本アプリの保護方針。合成標本での型照合であり、純正実物・別世代は未確認 |
+| [窓の不透明度](https://www.hudl.com/blog/hudl-sportscode-update-august-2020) | 内側 `$top.m_windowOpacity` の直接の有限値を `windowOpacityRaw` として保存し、再開時に保持 | 保存単位・適用対象と全画面時の条件を確定できず、未解釈リストに残す。ボタンの不透明度とは分け、描画に未適用 |
+| 警告後のラベル記録 | 合成 `state-text` の記録中に未解釈の状態参照をクリック。警告の表示と解除で次のラベルの中心を動かさず、元の座標で押せることを確認。Capture では1.5秒の期限内に13入力、全6クリックの宛先、保存済みの全10ラベルを照合 | 本アプリの入力保護。未解釈のリンクを実行しない。合成入力と物理キー・実IMEは別検査 |
+| Capture 時刻の有効期限 | 直前の取得開始から500msで入力可能表示を取り下げ、次の有効な応答で復帰。応答待ちを疑似時刻にせず、遅延 PUSH の強制実行や自動再送をしない | 自アプリの時計保護。遅延応答と表示の不一致は制御時計で再現。過去のキー待ちとの因果は未確定 |
+| ウィンドウ既定 Lead（[旧公式マニュアル](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=45)） | 内側の `$top.m_defaultLeadTime` に直接保存された有限・非負の秒数を `nativeDraft.defaultLeadSeconds` に保持。個別指定が明示 false のときだけ継承し、個別の明示0秒も優先。合成 zero-lead は圧縮原本から5キーの候補、旧作業文書、2〜4秒と別名保存を検査。window-lead は0.75秒の開始補正、個別0.5秒、1秒の自動終了を録画済み・追いかけ・Capture・再開で照合 | UID・真偽値・負数・非有限値を秒と解釈しない。単独の旧コピーの未解析値は解除しない。原本からの再読込時だけ解決できた項目の旧警告を取り除く。アーカイブの版やリンク番号の根拠にはしない。合成試験と純正実測を分ける |
+| [Lag と再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode)・[個別 Lead](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode)・[旧版の既定値](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=45) | Lag が明示 false なら延長・期限を設けず手動終了。合成 dormant-lag 原本を開き、1秒を越えた後のラベル、クリックと割当キー、個別0.5秒、作業文書、追いかけ・Capture・再起動を照合。unread-lead は既定値の未解読と明示0秒を区別 | 個別 Lead が無効で既定値の記載もないときは押下位置を使用する旨を表示。純正での既定秒数や保存上の省略規則は不明。記載のある未解読の m_defaultLeadTime の継承、自動終了での Lead 不明、延長指定だけがあり Lag の有効・無効が欠ける場合は停止。作業コピーの値は書き換えない |
 | m_hasCustomLeadTime、m_customLeadTime、m_hasLagTime、m_lagTime、m_lagTimeIsReactive | 明示された個別リードと正のラグを既存の自動終了処理に渡す。[再押下](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode) 有効時は終了前に再度押すと同じ区間を延長する。[旧マニュアル](https://static.hudl.com/craft/SportsCodeManual-2.pdf) は補助資料。4秒開始、リード1.25、ラグ1.5、5秒再押下で開始2.75、終了は無効5.5／有効6.5を合成回帰にする | 再押下位置からの再計時は本実装の検証値。現行 Hudl の端数丸め・同時刻境界は実測なし。継承値不明の自動終了・矛盾は無効 |
 | m_scriptData、script_code、m_primaryName、m_secondaryName | [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode) と [RENAME GROUP](https://support.hudl.com/s/article/rename-group-sportscode) を含む対応文字列プログラムの全体が解決した後に記録名とグループを検証。空の初期値を明示的に補う合成入力を追加 | 未知命令、未解決・重複 ID、最終値が空の動作を実行しない。条件・任意のスクリプト実行は対象外 |
 | m_codeButtonLinks、m_fromButton、m_toButton、m_type、m_applyLabelBeforeDeactivations | [公式比較](https://www.hudl.com/products/sportscode/tiers) の排他を基準に、ローカルの A→B→A は切替時の区間、ラベルとコードの排他は指定コードだけへの付与を検査。最初の排他リンクを新規作成したラベルには対象限定を設定 | 純正の数値型は未同定。方向・順序フラグを保存し、関連ボタンを無効化。旧 .stcw のリンクは自動移行しない。ローカルの開始リンクでの区間複製は純正の独立起動と別。連鎖・停止順は未達 |
@@ -590,6 +750,8 @@ Linux で Sportaglytics `dd974196` の `python3 scripts/inspect-sportscode-windo
 [プレー種別の記事](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) は方向ラベルから種別ラベルへの起動を説明する。9辺ともスクリプトなし。[パスの記事](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes) の上段4個は対応する中段の識別子を各1件参照する。下段中央の緑は保存名が PLAYER 3 でも y=124 の UID 138 で、[Inspector 図](https://static.hudl.com/craft/Inspector.png) と同様に4件の参照、状態による改名と START の件数条件を持つ。図の START と同名の灰色コード（y=164、UID 110）は接続されない。中段4個は個別リード10秒・ラグ5秒、再押下延長なし。TO と FROM の順序差をリンク数値だけで説明できない。
 
 緑17辺は保存方向と図の矢印が一致。紫3辺は端点だけ一致し、操作方向や排他効果の実測ではない。4標本とも内外の NSKeyedArchiver の `$version` は 100000、外側のクラスは共通で、不透明な16バイト値の意味は未確認。作成・最終保存した製品版を一意に判別できず、記事年、標本名、ハッシュ、配置、数値で製品のリンク実行を有効にしない。
+
+[Action を介した起動と停止](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting)では、開始と停止を担うコードと、これを仲介する2つの Action を分けている。上表で緑の9辺はラベル間、8辺はコードからラベル、紫の3辺はコード間で、該当する仲介役を比較できない。停止前適用の真偽もリンクの起動・停止を表す属性には使えない。現在の保存形式の照合には、同じ外側クラス・文書版・内部レコード構造の原本と、どの辺で誰が開始・停止するかを判別できる同一例の設定図または操作結果が必要。公式手順だけで現行の数値や状態参照を解禁しない。
 
 ### 図から検証した動作と形式識別の限界
 
@@ -792,6 +954,8 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 
 ### 編集コピーのオフライン監査
 
+`manualTiming` は Code モードのキー候補の内訳。手動終了で延長設定が残る候補を `dormantReactive`、個別 Lead が無効で既定値が不明な候補を `unspecifiedLead`、既定値を継承した候補を `inheritedLead` として数える。複数に該当する候補があるため合計しない。これらは静的判定で、実機入力と開始時刻の純正一致を示さない。
+
 承認済みの作業コピーがある Mac 上で、同じ版のソースと導入済みの esbuild を使用する。リポジトリ直下から実行する。追加の依存・アプリ起動・外部通信は不要。下の `STCW_COPY` は作業コピーを指すローカルのシェル変数で、監査プロセスにはパスを渡さない。
 
 ```sh
@@ -807,6 +971,8 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 ```
 
 標準入力の UTF-8 JSON をメモリ上だけで処理し、32 MiB 超、4096 ボタン超、不正な文書、重複する内部 ID は `STCW_AUDIT_REJECTED` で終了する。成功時は固定項目の整数 JSON 1行。Apple 用の既定設定は `appleDefaults=1` で確認する。`buttons` は `assignments`、`unassigned`、`unreadable`、`indeterminate` の合計。割当ごとに各モードで代表理由を1件だけ数え、`code` と `label` の各合計はそれぞれ `assignments` と一致する。Label でコード用の候補は `otherMode` となる。
+
+`conditionalCodes` は、キー割当があり、自身が未分類リンクの端点ではない純正コードを別に集計する。`parsedPairs` は条件付きの改名と色の組を構文として読めたボタン数。そのうち条件待ちが `waiting`、実行不能が `blocked`。最初に止まった行を代入、改名条件、色、その他の順に `nameRead`、`stateRead`、`colorRead`、`other` に分ける。行の分類だけで原因を断定しない。`linkedStateReads` は別途検出した未分類リンクへの状態参照数、`linkedStateSources` はその参照先の重複を除いた数。先行する行が失敗した場合も含むため、割当ごとの代表理由には加算しない。
 
 `archivedCandidate` と `manualCandidate` は候補であり、実際の記録結果を保証しない。特に手動キーの物理位置と OS 予約は、保存文字列だけでは判定できない。Cocoa 由来の物理位置込みの組み合わせ数と手動アクセラレータ数は別集計する。重複件数は該当するボタン数で、集計対象は解釈できた割当。未対応リンクなどで現在候補外の割当も含む。個別のアクションプリセットや利用者設定は読み込まない。待機状態と競合、不明な種類、リンク、録画時間、解釈できない命令は実行可能な件数に含めない。
 
@@ -865,3 +1031,37 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | B 自身の開始と A の記録中を条件とする書き込み | A→B では両区間に付与。B→A では付与しない。A の後発開始で B の命令を再実行しない | このアプリでの開始時評価を固定した比較。純正の再評価時点や複数命令の発火順は未確認 |
 
 `classifiedRecordingEdges.test.tsx` は合成作業文書の再読込後に分類を試験側だけで与え、録画済み・追いかけ・収録時計で画面のボタン、合成キー、保存要求を比較する。`e2e-multi-clip-coding.mjs` の実アプリ操作はローカル設定に限定する。純正の保存形式、現行世代の数値、実機キーの証明には使わない。
+
+### コードボタンの制約と行の事前作成
+
+[旧公式マニュアル p.46](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=46) の記録操作と、[リリースノート](https://www.hudl.com/releases/sportscode) の Populate code in Timeline、[位置固定の手順](https://support.hudl.com/s/article/lock-position-of-a-button-sportscode) を、許可済み原本で確認された直接の真偽値と照合した。実行試験は合成アーカイブ。現在の純正アプリとの比較、実キーボードと日本語変換は別途確認する。
+
+| 直接保存された属性 | 操作と境界 | 回帰試験 |
+|---|---|---|
+| m_populateTimeline | コード／Capture に入った時に解決できるコードだけを記録先に追加。既存行の ID と色を保ち、重複追加と架空の区間を作らない。入力不能なコードや後から条件が成立した名前は自動生成しない | useTimelineSessionController の表示先と別タイムライン、Undo/Redo、保存。verifyButtonGuards の初回押下前の行 |
+| m_blockDeactivateAll | 一括確定から除外。取消、個別終了、時間満了や記録停止時の後処理は従来どおり | verifyButtonGuards と useEnhancedCodePanelController の期限・直前のラベル |
+| m_blockLabels / m_blockLabelsUnlessLastDown | 禁止を優先。区間ごとに受け付け、同じ記録窓で次の開始後は以前のラベルだけ維持。条件参照用の記録状態は残す。複数窓間の最終押下順、同時に起動する純正リンクの順序は未照合 | verifyButtonGuards の三つの重なる区間、activationLabels、useLabelButtonInteractions の期限境界 |
+| m_frameIsLocked | 保存済みの左上位置を保持。位置固定のままリサイズ・名前編集可 | buttonGuards の複数同時編集 |
+| m_applyLabelBeforeDeactivations | 従来の属性保持を継続。実行順が不明の辺は起動しない | 既存の nativePushGroups・nativeTimedPush |
+| m_showLiveTranscription / m_showLiveTranscriptionOnActivation | 自動メモを有効にしない。音声認識の有効化も行わない | buttonGuards |
+
+上の新規5属性は直接の真偽値だけを読む。欠落は従来動作を維持し、型不正は読み取り不能として保持する。制限が不明な場合は全確定・ラベル付与・移動を許可せず、不明な自動作成は行わない。直接の再オープンで照合するのは同一 ID・参照・種別・役割のボタンだけ。切り離した既存 STCW から失われた設定を推定しない。純正のリンク数値とスクリプトの解決条件は変更しない。
+
+### ボタン種別と映像結果の照合
+
+[Hudl のボタン説明](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)は役割の違いを説明する。純正アーカイブの `m_codeButtonType` と `m_actionType` の組に対応する列挙表は未確認。前者は既存の Code と Label だけを分類し、後者は直接の整数を原本由来情報として保持する。0、欠落、型不明を区別する。実行への適用は未対応のため、診断の未適用フィールドにも残す。旧コピーは原本との照合時に限り、同じ ID・参照・種別の値を復元する。
+
+| 根拠 | 自動で処理する範囲 | 実行を保留する範囲 |
+| --- | --- | --- |
+| [2022 年のボックススコア](https://www.hudl.com/blog/building-a-basketball-box-score-using-hudl-sportscode) | BUTTON NAME による一意な静的行名、同じ行での LABEL の OR、同じ対象の SHOW COUNT と SHOW。重複ラベルは場面ごとに集約 | 名前の競合、動的な改名、未知のリンクに依存する項目 |
+| [旧版のプレー種別の教材](https://www.hudl.com/blog/sportscode-building-blocks-scripted-video-analysis-with-sportscode-elite) | 二つのラベルと一つの行を変数で指定。同一区間の積集合を集計し Report から再生。合成した文法例で確認 | Basic Pick and Roll の既存調査には、図と保存値の個別対応がない。旧版の図や配布ファイルの名前から動作を推定しない |
+| 種類未確定の純正入力 | 対応する式の全行が一致する場合に Report に結果を提示。直接のキーやクリックから実行しない | Inactive、Action の Toggle と Make Movie、Chart を識別するには、同世代で各設定の保存前後と操作の対応が分かる標本か形式仕様が必要 |
+| 明示 STCW の Make Movie | コード画面で件数を表示し、クリックで同一の場面を再生。別窓の状態信号や記録には使わない | 保存値が不明な純正ボタンを STCW の役割に読み替えない |
+
+`movie-observations.synthetic.b64` はリポジトリ内の合成データから生成した形式対照。実標本の再配布を含まない。通常の開く操作、Report の再生、別名保存後の再開と入力バイト不変を `e2e-native-recording-fields.mjs`、明示した STCW の再起動後の主窓・追加窓を `e2e-paired-recording.mjs` で確認する。監査 CLI の `archiveButtons` は保存値別の集計で、型の同定やキー発火実績を示さない。
+
+### 配色の再利用と小さいボタンの編集
+
+[Hudl Buttons](https://www.hudl.com/sportscode-toolkit/buttons) の別文書への再利用を参考にした部分対応。見本の保存色と有効な寸法のみをローカルのコード・ラベルへ適用する。配布 ZIP は未検証。自作バイナリを使う buttonPalette.test.ts と e2e-link-editing.mjs で確認する。原本を開き直す経路は reconcileArchivedControls.test.ts で作業コピーの編集と原本の観測値を区別する。
+
+m_type の履歴を照合した。scripts/check-hudl-public-edges.py は旧教材の図で緑の有向17辺と紫の方向なし3辺を照合する。合成データ生成時に設定した数値は独立の証拠にならない。別世代の実行には、対象の保存形式を識別できる属性と、同形式の各リンク設定を端点・方向・発火結果まで対応付けた記録が必要。配色や端点の組だけでは判定しない。

@@ -30,7 +30,8 @@ export function bindButtonText(
   buttons: readonly Input[],
   programs: readonly (Program | undefined)[],
   index: Index,
-): { forButton: (button: Input) => TextReader | undefined; staticOutputs: ReadonlyMap<Input,string> } {
+  verifiedWriters?: ReadonlySet<Input>,
+): { forButton: (button: Input, display?: boolean) => TextReader | undefined; staticOutputs: ReadonlyMap<Input,string> } {
   const outputs = new Map<Input, string>();
   const eligible = (button: Input) =>
     button.textScope &&
@@ -38,14 +39,26 @@ export function bindButtonText(
     (!button.scriptIdentifier || index.id.get(button.scriptIdentifier) === button) &&
     safe(button.name);
 
-  const forButton = (button: Input): TextReader | undefined => {
-    const scope = button.textScope;
-    if (!scope || button.skipEvaluation) return;
+  const forButton = (button: Input, display = false): TextReader | undefined => {
+    // Only the final paint pass can opt in. Never admit this reader
+    // to eligible(), the output graph, or the verified writers.
+    const passive = display && button.paintOnly && button.native;
+    const scope = passive ? 'native' : button.textScope;
+    if (!scope || (button.skipEvaluation && !passive)) return;
     return (kind, key, line) => {
+      if (kind === 'button-name' && scope === 'native' && button.native) {
+        const data = index.id.get(key);
+        if (data?.native && data !== button && data.storedData && safe(data.name))
+          return { ok: true, value: data.name };
+      }
       const named = kind === 'code-output' || kind === 'code-id';
       const target = (named ? index.name : index.id).get(key);
+      // A fully checked ADD LABEL program cannot change its authored name
+      // or ID. It can still change SHOW. Never expose that live output here.
+      const identity = (kind === 'button-name' || kind === 'code-id') &&
+        scope === 'native' && button.native && target && verifiedWriters?.has(target);
       if (target && target !== button && target.textScope === scope &&
-          eligible(target) && (!target.scriptSource?.trim() || outputs.has(target))) {
+          eligible(target) && (!target.scriptSource?.trim() || outputs.has(target) || identity)) {
         const value = kind === 'code-id' ? target.scriptIdentifier
           : kind === 'button-name' ? target.name : outputs.get(target);
         if (value && safe(value)) return { ok: true, value };
@@ -75,6 +88,10 @@ export function bindButtonText(
       for (const atom of statement.value) {
         if (atom.kind !== 'button-name') continue;
         const anchor = index.id.get(atom.id);
+        if (button.textScope === 'native' && button.native && anchor?.native && anchor.storedData) {
+          anchors.set(atom.id, { identifier: atom.id, name: anchor.name });
+          continue;
+        }
         if (!anchor || !eligible(anchor) || anchor.scriptSource?.trim() ||
             anchor.textScope !== button.textScope) return;
         anchors.set(atom.id, { identifier: atom.id, name: anchor.name });

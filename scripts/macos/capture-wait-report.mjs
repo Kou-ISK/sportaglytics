@@ -71,3 +71,30 @@ export function isCapturePipelineDetail(line) {
   return typeof line === 'string' && line.length < 320 &&
     /^DETAIL capture-pipeline empty=(audio|video|pipeline|unknown) reason=(DEMUXER_UNDERFLOW|DECODER_UNDERFLOW|unknown) audio_ms=(unknown|-?\d{1,4}) video_ms=(unknown|-?\d{1,4}) pipeline_ms=(unknown|-?\d{1,4}) frame_gap_ms=(unknown|\d{1,5}) callback_ms=(unknown|-?\d{1,5}) append_age_ms=(unknown|\d{1,5}) long_task_ms=(unknown|\d{1,5})$/.test(line);
 }
+
+// All clocks below are from the same renderer. A range observed when the
+// event handler runs cannot establish what the decoder had at event time.
+export function captureWaitReport({waits, trace, transitions}) {
+  return waits.slice(0, 8).map(wait => {
+    const range = wait.ranges.find(([start,end]) => start <= wait.time && wait.time < end);
+    const before = trace.filter(s => s.wallMs < wait.eventMs).at(-1);
+    const after = trace.find(s => s.wallMs > wait.handledMs);
+    const events = transitions.filter(e => e.eventMs > wait.eventMs);
+    const resume = events.find(e => e.event === 'playing');
+    const seek = events.find(e => e.event === 'seeking');
+    const ms = n => Number.isFinite(n) ? Math.round(n) : null;
+    const frames = before?.sameSource && wait.sameSource && after?.sameSource &&
+      !events.some(e => e.eventMs <= after.wallMs && e.event === 'emptied') &&
+      after.totalVideoFrames >= before.totalVideoFrames && after.droppedVideoFrames >= before.droppedVideoFrames;
+    return {
+      time:wait.time, seeking:wait.seeking, ready:wait.readyState,
+      dispatchMs:ms(wait.handledMs - wait.eventMs),
+      contiguousMs:range ? ms((range[1] - wait.time)*1000) : 0,
+      producerMs:ms((wait.producer?.availableEnd - wait.time)*1000),
+      playingMs:ms(resume?.eventMs - wait.eventMs), seekingMs:ms(seek?.eventMs - wait.eventMs),
+      sampleMs:frames ? ms(after.wallMs - before.wallMs) : null,
+      frames:frames ? after.totalVideoFrames - before.totalVideoFrames : null,
+      drops:frames ? after.droppedVideoFrames - before.droppedVideoFrames : null,
+    };
+  });
+}
