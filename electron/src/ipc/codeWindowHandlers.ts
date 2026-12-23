@@ -4,6 +4,8 @@ import { extname, resolve } from 'node:path';
 import { saveCodeWindowRevision } from '../sportscodeWindow/workingRevision';
 import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
+import { readNativeDraft } from '../sportscodeWindow/readInspection';
+import { getInspectionWorkerPath } from '../sportscodeWindow/workerPath';
 import { importSportscodeDraft } from '../sportscodeWindow/importDraft';
 
 interface RegisterCodeWindowHandlersOptions {
@@ -116,13 +118,17 @@ export const registerCodeWindowHandlers = ({
     },
   );
 
-  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown, activeWorkingPath?: unknown) => {
+  ipcMain.handle('code-window:load-file', async (event, filePath?: unknown, activeWorkingPath?: unknown, purpose?: unknown) => {
     const senderWindow = getValidatedEventSenderWindow(event);
     if (!senderWindow) {
       throw new Error('Invalid code window load sender');
     }
 
     try {
+      // Palette requests must always use this window's file picker. Inspect
+      // the source without creating or registering a working revision.
+      if (purpose !== undefined && (purpose !== 'palette' || filePath !== undefined ||
+          activeWorkingPath !== undefined)) return null;
       let targetPath = toOptionalString(filePath);
       if (!targetPath) {
         // The receiver of the new document owns all native dialogs, including
@@ -132,7 +138,7 @@ export const registerCodeWindowHandlers = ({
           filters: [
             {
               name: 'Sportaglytics / Sportscode コードウィンドウ',
-              extensions: ['stcw', 'CWcode2SC'],
+              extensions: purpose === 'palette' ? ['CWcode2SC'] : ['stcw', 'CWcode2SC'],
             },
           ],
         });
@@ -143,6 +149,13 @@ export const registerCodeWindowHandlers = ({
         )
           return null;
         targetPath = result.filePaths[0];
+        if (purpose === 'palette') {
+          if (!isNativeCodeWindowPath(targetPath)) return null;
+          const {result: codeWindow} = await readNativeDraft(
+            await fs.realpath(targetPath), getInspectionWorkerPath(), 'Palette',
+          );
+          return senderWindow.isDestroyed() ? null : { codeWindow, filePath: targetPath };
+        }
         if (isNativeCodeWindowPath(targetPath)) {
           const draft = await importSportscodeDraft(
             senderWindow,

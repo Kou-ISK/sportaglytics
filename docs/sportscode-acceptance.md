@@ -1058,3 +1058,9 @@ Hudl の説明では、[起動](https://support.hudl.com/s/article/create-an-act
 | 明示 STCW の Make Movie | コード画面で件数を表示し、クリックで同一の場面を再生。別窓の状態信号や記録には使わない | 保存値が不明な純正ボタンを STCW の役割に読み替えない |
 
 `movie-observations.synthetic.b64` はリポジトリ内の合成データから生成した形式対照。実標本の再配布を含まない。通常の開く操作、Report の再生、別名保存後の再開と入力バイト不変を `e2e-native-recording-fields.mjs`、明示した STCW の再起動後の主窓・追加窓を `e2e-paired-recording.mjs` で確認する。監査 CLI の `archiveButtons` は保存値別の集計で、型の同定やキー発火実績を示さない。
+
+### 配色の再利用と小さいボタンの編集
+
+[Hudl Buttons](https://www.hudl.com/sportscode-toolkit/buttons) の別文書への再利用を参考にした部分対応。見本の保存色と有効な寸法のみをローカルのコード・ラベルへ適用する。配布 ZIP は未検証。自作バイナリを使う buttonPalette.test.ts と e2e-link-editing.mjs で確認する。原本を開き直す経路は reconcileArchivedControls.test.ts で作業コピーの編集と原本の観測値を区別する。
+
+m_type の履歴を照合した。scripts/check-hudl-public-edges.py は旧教材の図で緑の有向17辺と紫の方向なし3辺を照合する。合成データ生成時に設定した数値は独立の証拠にならない。別世代の実行には、対象の保存形式を識別できる属性と、同形式の各リンク設定を端点・方向・発火結果まで対応付けた記録が必要。配色や端点の組だけでは判定しない。

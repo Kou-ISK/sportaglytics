@@ -1,3 +1,4 @@
+import { PaletteTransfer } from './PaletteTransfer';
 import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
@@ -449,6 +450,15 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton &&
+            (selectedButton.type === 'action' || selectedButton.type === 'label') && (
+            <PaletteTransfer
+              key={JSON.stringify([layout.id,selectedButton.id])}
+              layout={layout}
+              ids={editedButtonIds}
+              apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
+            />
+          )}
           {layout && selectedButton?.type === 'native' && (
             <NativeRecordingCopyAction
               key={selectedButton.id}

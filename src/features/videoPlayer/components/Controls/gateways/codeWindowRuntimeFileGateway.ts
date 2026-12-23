@@ -189,6 +189,16 @@ export const loadRuntimeCodeWindowFile = async (
   }
 };
 
+export async function choosePaletteSource(): Promise<CodeWindowLayout | null> {
+  try {
+    const file = await getCodeWindowApi()?.loadFile?.(undefined, undefined, 'palette');
+    return file && isCodeWindowFilePayload(file.codeWindow) && file.codeWindow.layout.nativeDraft
+      ? file.codeWindow.layout : null;
+  } catch {
+    return null;
+  }
+}
+
 export const chooseRuntimeCodeWindowFile =
   async (activeWorkingPath?: string): Promise<RuntimeCodeWindowFile | null> => {
     const api = getCodeWindowApi();

@@ -144,6 +144,49 @@ export async function linkEditing({
     await inspector.getByText('起動・Trigger → Receiver（1 番へ）').waitFor();
     await page.keyboard.press('Escape');
     await inspector.waitFor({ state: 'detached' });
+    const palette = join(root, 'Paint.CWcode2SC');
+    const bytes = Buffer.from(
+      await readFile(
+        new URL(
+          '../electron/src/sportscodeWindow/state-text.synthetic.b64',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+      'base64',
+    );
+    await writeFile(palette, bytes);
+    await desktop.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, palette);
+    await button('origin').dblclick();
+    await inspector
+      .getByRole('button', { name: 'Sportscode の配色を選ぶ…' })
+      .click();
+    const colors = inspector.getByRole('combobox', { name: '配色の見本' });
+    const option = colors.locator('option').filter({ hasText: '#009900' });
+    await expect(option).toHaveCount(1);
+    await colors.selectOption(await option.getAttribute('value'));
+    await inspector
+      .getByRole('checkbox', { name: '幅と高さも合わせる' })
+      .check();
+    await inspector
+      .getByRole('button', { name: '選択した1個に配色を適用' })
+      .click();
+    await inspector.waitFor({ state: 'detached' });
+    await expect(button('origin')).toHaveCSS('width', '40px');
+    await page.getByRole('button', { name: '編集', exact: true }).focus();
+    await page.keyboard.press(primaryModifier + '+z');
+    await expect(button('origin')).toHaveCSS('width', '150px');
+    await page.keyboard.press(primaryModifier + '+Shift+z');
+    await expect(button('origin')).toHaveCSS('width', '40px');
+    assert.deepEqual(await readFile(palette), bytes);
+    console.log(
+      'PASS native palette chooser, size and Undo/Redo, source preserved',
+    );
     await desktop.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, file);
@@ -158,7 +201,19 @@ export async function linkEditing({
       ['origin', '開始'],
       ['receiver', '終了'],
     ]) {
+      await button(id).hover();
+      const hit = await button(id).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return !!el
+          .querySelector('button')
+          ?.contains(
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+          );
+      });
+      assert.equal(hit, false, 'center of ' + id + ' must open its Inspector');
       await button(id).dblclick();
+      await expect(button(id)).toHaveCount(1);
+      await expect(inspector).toBeVisible();
       await choose('自動メモ入力', '記録' + phase + '時');
       await page.keyboard.press('Escape');
       await inspector.waitFor({ state: 'detached' });
@@ -183,6 +238,13 @@ export async function linkEditing({
     ['activation', 'deactivation'],
   );
   assert.equal(JSON.parse(before).version, 7);
+  assert.deepEqual(layout.buttons[0], {
+    ...buttons[0],
+    notePrompt: 'activation',
+    color: '#009900',
+    width: 40,
+    height: 24,
+  });
   assert.deepEqual(layout.buttonLinks, JSON.parse(before).layout.buttonLinks);
   assert.deepEqual(
     layout.buttons.map((b) => [b.id, b.x, b.y]),

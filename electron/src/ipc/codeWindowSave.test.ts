@@ -33,7 +33,7 @@ type Save = (
   protectedPaths?: string[],
 ) => Promise<string | null>;
 let save: Save;
-let load: (event: unknown, path?: unknown, activeWorkingPath?: string) => Promise<unknown>;
+let load: (event: unknown, path?: unknown, activeWorkingPath?: string, purpose?:string) => Promise<unknown>;
 const payload = { version: 1, layout: { name: 'Synthetic' } };
 const original = Buffer.from('synthetic original');
 beforeAll(() => {
@@ -166,4 +166,14 @@ it('rejects Save As onto another open document or its filesystem alias before wr
   expect(
     await save({}, payload, path.join(dir, 'New.stcw'), [used]),
   ).toBeTruthy();
+});
+
+it('only inspects a palette via a native file selected by its owner, never a direct path or a working copy', async () => {
+  await expect(load({}, 'x.CWcode2SC', undefined, 'palette')).resolves.toBeNull();
+  await expect(load({}, undefined, 'other', 'palette')).resolves.toBeNull();
+  expect(mocks.open).not.toHaveBeenCalled();
+  mocks.open.mockResolvedValueOnce({canceled:false,filePaths:['x.stcw']});
+  await expect(load({},undefined,undefined,'palette')).resolves.toBeNull();
+  expect(mocks.open).toHaveBeenCalledTimes(1);
+  expect(mocks.draft).not.toHaveBeenCalled();
 });
