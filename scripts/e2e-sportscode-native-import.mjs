@@ -1,6 +1,7 @@
 import { verifyNativeWorkingPackage } from './e2e-native-working-package.mjs';
 import {
   reopenTimelineExport,
+  verifyTimelineReplacement,
   verifySelectedTimelineExport,
 } from './e2e-export-selected-sctimeline.mjs';
 import { openMatrix, useActionAxes } from './e2e-front-timeline-matrix.mjs';
@@ -568,6 +569,7 @@ try {
         .document,
       document,
     );
+    await verifyTimelineReplacement(app, next, path.join(root, 'Second.SCTimeline'), copiedTimeline, savedSet);
     await quit();
     app = await launch();
     await reopenTimelineExport(

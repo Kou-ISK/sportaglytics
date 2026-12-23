@@ -118,3 +118,53 @@ describe('timelineImportExportService', () => {
     expect(result.message).toContain('SCTimeline形式');
   });
 });
+
+it.each([
+  { startTime: -1 },
+  { endTime: 0 },
+  { labels: [{ name: 'A', group: 1 }] },
+  { labels: [null] },
+  { notes: 5 },
+  { uniqueId: '' },
+])('rejects invalid SCTimeline fields before replacement %j', (fields) => {
+  const doc = convertToSCTimeline(sampleTimeline);
+  Object.assign(doc.timeline.rows[0].instances[0], fields);
+  expect(() => parseTimelineImportContent(JSON.stringify(doc))).toThrow();
+});
+
+it('rejects duplicate IDs across imported SCTimeline rows', () => {
+  const doc = convertToSCTimeline(sampleTimeline);
+  doc.timeline.rows.push({
+    ...doc.timeline.rows[0],
+    name: 'Other',
+    uniqueId: 'other',
+    rowNum: 2,
+  });
+  expect(() => parseTimelineImportContent(JSON.stringify(doc))).toThrow();
+});
+
+it('validates even empty rows and never replaces clips with a rows-only SCTimeline', () => {
+  for (const rows of [
+    [],
+    [{ instances: [] }],
+    [{ name: 'Empty', instances: [] }],
+  ]) {
+    expect(() =>
+      parseTimelineImportContent(JSON.stringify({ timeline: { rows } })),
+    ).toThrow();
+  }
+  const doc = convertToSCTimeline(sampleTimeline);
+  const extra = {
+    ...doc.timeline.rows[0],
+    name: ' ',
+    uniqueId: 'empty',
+    rowNum: 2,
+    instances: [],
+  };
+  doc.timeline.rows.push(extra);
+  expect(() => parseTimelineImportContent(JSON.stringify(doc))).toThrow();
+  extra.name = 'Empty';
+  expect(parseTimelineImportContent(JSON.stringify(doc)).timeline).toEqual(
+    sampleTimeline,
+  );
+});

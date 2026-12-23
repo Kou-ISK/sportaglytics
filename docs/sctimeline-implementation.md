@@ -30,3 +30,13 @@ XMLは起動画面の専用操作で、明示的に選んだ映像と秒数補�
 Rendererの`Setup/SportscodeImport/domain`がXMLを解析し、Hookが入力・確認・取消を管理し、Viewはpropsだけで描画します。Gatewayと専用IPCがbounded XML読取・hash確認・動画copy/probe・容量確認・完成renameを担当します。Mainはsenderとrequest、version 2文書、原本hash・映像範囲を検証します。XML parser自体はRenderer側です。
 
 設計判断は[ADR 0009](adr/0009-timeline-import-export-interoperability.md)、検証入口は[Testing](testing.md#パッケージ互換と保存保護)を参照してください。
+
+## 開いている試合への取り込み
+
+「ファイル」→「インポート」→「SCTimeline（JSON）」は、選択中の文書の場面一覧を置き換える。ダイアログ表示後または読み取り中に対象文書が変わった場合、編集中の行や場面が更新された場合、編集不能になった場合、古い読み取り結果を適用しない。場面が0件の SCTimeline、空の行名、時刻逆転、重複した場面 ID、ラベル名・グループやノートの型異常も置き換え前に拒否する。従来の交換用 JSON では行のメタデータが省略されることがあるため、元の行定義を使う。空行や行色も移行する場合は新規プロジェクトの読み込みを使う。
+
+| 入口 | 検査内容 | 残る境界 |
+| --- | --- | --- |
+| 既存試合へのインポート | useTimelineExportImport.test.ts の切替・変更・閉鎖と timelineImportExportService.test.ts の不正データ。e2e-sportscode-native-import.mjs --retain-timelines の実メニューから不正入力を拒否し、同名のグループなし／あり両ラベルとメモを選択文書だけに保存 | ファイル選択は自動化。純正アプリでの比較は未実施 |
+| .SCVideo を開く、複数映像・タイムラインを切替、書き出して再開 | 同じ試験の合成2映像・2文書で行順、空行、ID、時刻、メモ、ラベル、再生、原本のバイト列を照合 | 未同定の分割映像間の時差や空白はファイル名・更新時刻から補わない |
+| 旧 plist とその他の属性 | parseSportscodeLegacyTimeline では時刻差0の確認済み構造に限定。非空の旧ラベル配列は拒否 | 旧ラベルの構造、独立したマーカーの種別・時刻基準と識別子は対応標本が必要。JSON の場面タグだけで移行成功としない |

@@ -122,3 +122,59 @@ export async function reopenTimelineExport(
     'Exported SCTimeline: reimported the actual file through the new-project chooser, retained the empty row, exact labeled clips and intervals; decoded the selected movie.',
   );
 }
+
+export async function verifyTimelineReplacement(
+  app,
+  page,
+  input,
+  savedPath,
+  before,
+) {
+  const original = await fs.readFile(input);
+  const windowId = await (await app.browserWindow(page)).evaluate((w) => w.id);
+  const imported = JSON.parse(original);
+  const clip = imported.timeline.rows[0].instances[0];
+  const filePath = path.join(path.dirname(input), 'Review.SCTimeline');
+  const load = async () => {
+    await fs.writeFile(filePath, JSON.stringify(imported));
+    await app.evaluate(
+      ({ BrowserWindow, Menu, dialog }, { filePath, windowId }) => {
+        const submenu = Menu.getApplicationMenu()
+          .items.flatMap((item) => item.submenu?.items ?? [])
+          .find((item) => item.label === 'インポート')?.submenu;
+        const action = submenu?.items.find(
+          (item) => item.label === 'SCTimeline（JSON）',
+        );
+        if (!action) throw Error('Missing SCTimeline import');
+        const previous = dialog.showOpenDialog;
+        dialog.showOpenDialog = async () => {
+          dialog.showOpenDialog = previous;
+          return { canceled: false, filePaths: [filePath] };
+        };
+        action.click(action, BrowserWindow.fromId(windowId));
+      },
+      { filePath, windowId },
+    );
+  };
+  clip.labels = [{ name: 'Left', group: 3 }];
+  await load();
+  await page
+    .getByText(/インポートに失敗しました/)
+    .first()
+    .waitFor({ timeout: 5000 });
+  const read = async () => JSON.parse(await fs.readFile(savedPath, 'utf8'));
+  assert.deepEqual(await read(), before);
+  clip.labels = [{ name: 'Left' }, { name: 'Left', group: 'Zone' }];
+  clip.notes = 'Review memo';
+  await load();
+  const expected = structuredClone(before);
+  const target = expected.timelines.find((t) => t.name === expected.active)
+    .document.instances[0];
+  target.labels = clip.labels;
+  target.memo = clip.notes;
+  await expect.poll(read).toEqual(expected);
+  assert.deepEqual(await fs.readFile(input), original);
+  console.log(
+    'PASS File import: invalid label rejected, valid memo and labels saved on selected timeline only',
+  );
+}

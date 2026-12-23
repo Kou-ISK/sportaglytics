@@ -1,3 +1,4 @@
+import { validateTimelineDocumentData } from '../../../../shared/timeline/timelineValidation';
 import type {
   TimelineData,
   TimelineRow,
@@ -84,26 +85,39 @@ export const buildTimelineExportPlan = (
 export const parseTimelineImportContent = (
   content: string,
 ): TimelineImportResult => {
-  try {
+  const parsed: unknown = JSON.parse(content);
+  if (!hasSctimelineRows(parsed)) {
     const timeline = importFromJSON(content);
     return {
       timeline,
       message: `タイムラインをインポートしました（${timeline.length}件）`,
     };
-  } catch (jsonError: unknown) {
-    try {
-      const parsed = JSON.parse(content) as unknown;
-      if (!hasSctimelineRows(parsed)) {
-        throw jsonError;
-      }
-
-      const timeline = convertFromSCTimeline(parsed);
-      return {
-        timeline,
-        message: `SCTimeline形式のタイムラインをインポートしました（${timeline.length}件）`,
-      };
-    } catch {
-      throw jsonError;
+  }
+  // The menu also accepts older exchange documents without row metadata.
+  // Keep that path, but validate every clip before replacing the selection.
+  for (const row of parsed.timeline.rows) {
+    if (
+      !row ||
+      typeof row.name !== 'string' ||
+      !row.name.trim() ||
+      !Array.isArray(row.instances) ||
+      row.instances.some(
+        (clip) =>
+          !clip || (clip.labels !== undefined && !Array.isArray(clip.labels)),
+      )
+    ) {
+      throw new Error('SCTimeline の場面またはラベル一覧が不正です。');
     }
   }
+  const timeline = convertFromSCTimeline(parsed);
+  if (!timeline.length) {
+    throw new Error(
+      '場面のない SCTimeline は新規プロジェクトから開いてください。',
+    );
+  }
+  validateTimelineDocumentData(timeline);
+  return {
+    timeline,
+    message: `SCTimeline形式のタイムラインをインポートしました（${timeline.length}件）`,
+  };
 };
