@@ -404,7 +404,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           <ul>{shortcutIssues.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>
       )}
-      {windowMode === 'report' && draftLayout ? (
+      {/* Do not mount either editor until the user has chosen a draft.
+          Even one new change would replace the recovery slot for this path. */}
+      {pendingRecovery && editing ? null : windowMode === 'report' && draftLayout ? (
         <CodeWindowReportPane onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane

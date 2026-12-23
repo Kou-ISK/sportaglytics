@@ -565,7 +565,16 @@ try {
     active=desktop.windows().find(p=>p.url().includes('coding-panel')) ?? await desktop.waitForEvent('window',{
       predicate:async p=>{await p.waitForLoadState('domcontentloaded');return p.url().includes('coding-panel');}
     });
-    await active.getByRole('button',{name:'編集を復元',exact:true}).click({timeout:12000});
+    const recover=active.getByRole('button',{name:'編集を復元',exact:true});
+    await recover.waitFor({timeout:12000});
+    for(const mode of ['編集','Report','編集']){
+      await active.getByRole('button',{name:mode,exact:true}).click();
+      await recover.waitFor({timeout:3000});
+      assert.equal(await active.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).count(),0);
+      assert.equal(await active.getByRole('button',{name:'割当を編集'}).count(),0);
+      assert.equal(await active.getByRole('button',{name:'保存',exact:true}).isDisabled(),true);
+    }
+    await recover.click();
     await active.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).click();
     await active.getByRole('option',{name:'1. Persistent native edit',exact:true}).click();
     assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
