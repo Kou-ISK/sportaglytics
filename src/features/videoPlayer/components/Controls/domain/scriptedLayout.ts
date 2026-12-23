@@ -28,6 +28,7 @@ type ScriptedLayout = {
   nativeIssues: ReadonlyMap<string, string>;
   pushRoutes?: ReadonlyMap<string, PushRoute>;
   linkedStates?: ReadonlyMap<string, string>;
+  rowNames?: ReadonlyMap<string,number>;
   reportOnly?: ReturnType<typeof reportSelections>['selections'];
   slices?: ReturnType<typeof reportSelections>['slices'];
   filters?: ReturnType<typeof bindReportFilters>;
@@ -206,7 +207,7 @@ export const resolveScriptedLayout = (
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
-  const { selections: reportOnly, metrics, slices } = reportSelections(source, names, blockedReference, countColors, stored);
+  const { selections: reportOnly, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
   const filters = bindReportFilters(source, names, blockedReference);
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -414,6 +415,7 @@ export const resolveScriptedLayout = (
     },
     statuses,
     filters,
+    rowNames,
     reportOnly,
     slices,
     metrics,

@@ -185,6 +185,74 @@ it.each(['omittedScriptFields', 'omittedLinkFields'] as const)(
     layout.buttons = [code(1, 'SHOW COUNT LABELS'), code(2)];
     const model = resolveRecordingLayout(layout);
     expect(model.unavailable.has('1')).toBe(true);
-    expect(collectInstanceCounts(model, [], context).map((r) => r.buttonId)).toEqual(['2']);
+    expect(
+      collectInstanceCounts(model, [], context).map((r) => r.buttonId),
+    ).toEqual(['2']);
   },
 );
+
+it('resolves numeric row predicates as presentation only, separately from quoted titles', () => {
+  const titles = [
+    '= 2',
+    '!= 2',
+    '< 2',
+    '<= 2',
+    '> 2',
+    '>= 2',
+    '<= 3',
+    '= 0',
+    '= 1.5',
+    '= 9007199254740992',
+    '= 2 AND ROW = 1',
+  ];
+  const programs = [
+    ...titles.map((token) => 'show count instances where row ' + token),
+    'show ROW_NAME (3)',
+    'show ROW_NAME (3)\nPUSH BUTTON DOWN "X"',
+    '$t = instances where row = 2\nSHOW COUNT $t\nSHOW $t',
+    'show count instances where row = "2"\nshow instances where row = "2"',
+  ];
+  const buttons = programs.map(
+    (scriptSource, i): CodeWindowButton => ({
+      id: String(i),
+      name: 'Result ' + i,
+      x: 0,
+      y: 0,
+      width: 90,
+      height: 50,
+      type: i >= 13 ? 'movie' : 'inactive',
+      scriptSource,
+    }),
+  );
+  const model = resolveRecordingLayout({
+    id: 'ordered',
+    name: 'Order',
+    buttons,
+    canvasWidth: 350,
+    canvasHeight: 350,
+  });
+  const items = ['2', 'B', 'B', 'Other'].map((actionName) => ({
+    actionName,
+    startTime: 0,
+    endTime: 1,
+    labels: [],
+  }));
+  const rows = ['Empty', 'B', '2'].map((name) => ({ name }));
+  expect([...model.rowNames!]).toEqual([['11', 3]]);
+  const results = collectInstanceCounts(model, items, context, true, rows);
+  expect(results.map((r) => [r.buttonId, r.count])).toEqual([
+    ['0', 2],
+    ['1', 1],
+    ['2', 0],
+    ['3', 2],
+    ['4', 1],
+    ['5', 3],
+    ['6', 3],
+    ['13', 2],
+    ['14', 1],
+  ]);
+  expect(liveButtonCounts(results)).toEqual([]);
+  expect(
+    collectInstanceCounts(model, items, context, true).map((r) => r.buttonId),
+  ).toEqual(['14']);
+});

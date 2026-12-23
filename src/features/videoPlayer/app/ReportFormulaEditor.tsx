@@ -85,7 +85,7 @@ export function ReportFormulaEditor({
     // Report metric. Its first result may belong to a different button.
     const result = collectReportMetrics(
       { ...projection, metrics: new Map([[initial.id, metric]]) },
-      source.timeline,
+      source.timeline, false, source.rows,
     ).find((item) => item.buttonId === initial.id);
     if (!result) return;
     const chart = !!metric.chart;

@@ -10,6 +10,7 @@ export interface EnhancedCodePanelProps {
   /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;
   documentEditable?: boolean;
+  timelineRows?: readonly import('../../../../types/timeline/core').TimelineRow[];
   timeline?: readonly import('../../../../types/timeline/core').TimelineData[];
   onMovie?: (items: import('../../../../types/timeline/core').TimelineData[]) => boolean;
   documentRevision?: number;

@@ -136,7 +136,7 @@
 
 分類は本アプリでの移行優先度。**必須**はボタンそのものの操作、条件、表示、**関連**はタイムライン・Report 等を使う集計や参照、**範囲外**は統計ウィンドウの操作と見出し。関連も対応する文書では受入が必要。件数は実装率を表さない。**部分**の判定は対応する構文・役割・入力が揃う場合に限定し、命令が混在する未対応プログラムを部分実行しない。
 
-必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応20、保留22。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
+必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応21、保留21。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
 
 | 語彙 | 優先度 | 判定 | 保存データに対する条件 |
 | --- | --- | --- | --- |
@@ -147,14 +147,15 @@
 | `RENAME`、`RENAME GROUP`、`SHOW` | 必須 | 部分 | 保存した式から値、グループ、表示を計算。複数の書き込み順を推定しない。 |
 | `BUTTON COLOR`、`BUTTON OPACITY` | 必須 | 部分 | 確認済みの静的パレット、条件付きの色・不透明度。全体の透明度と背景色の透明度を分離。 |
 | `PUSH BUTTON DOWN`、`PUSH BUTTON DOWN WITH DELAY`、`PUSH BUTTON UP`、`PUSH BUTTON UP WITH DELAY` | 必須 | 部分 | 明示した起動・停止と秒指定の受け手。無制限の遅延連鎖や競合は止める。 |
-| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 関連 | 部分 | 現在のタイムラインの確定場面を行、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
+| `COUNT`、`GROUP`、`INSTANCES`、`ROW`、`WHERE` | 関連 | 部分 | 現在のタイムラインの確定場面を行名・行番号、ラベル、グループで絞り込む。条件の再利用は同じ選択集合に限定。 |
 | `END TIME`、`INSTANCE[X]`、`LENGTH`、`LIMIT`、`START TIME` | 関連 | 部分 | 開始・終了秒、長さ、位置と範囲は検証した組合せだけ。 |
 | `CHART`、`ROUND`、`TIMER`、`TIMER 2` | 関連 | 部分 | Report の限定したデータ系列・丸め・時間書式。型番号だけで Chart と判定しない。 |
 | `"group"."label"`、`LABEL IN GROUP` | 関連 | 部分 | 同じラベル上の属性一致、または単一の数値に対する範囲指定で場面を数える。 |
 | `LABEL`、`LABEL IN`、`LABELS`、`LABELS IN` | 関連 | 部分 | 確定場面内のラベル延べ数。対象行と先頭からの範囲、単一の変数への代入に限定。 |
 | `OUTPUT COLOR` | 必須 | 部分 | 同じ行のラベル別場面数の比較、または表示式で出力だけを着色。 |
 | `$BUTTON_ID`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`EXIT`、`TEXT COLOR` | 必須 | 部分 | 下記の表示プログラム。静的な ID、前後関係、条件終了、タイトル色を読み取る。 |
-| `Row_Name`、`NOT OPEN`、`OPEN` | 関連 | 保留 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)と[タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
+| `Row_Name` | 関連 | 部分 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)で現在の行名を Report に表示。任意タイムライン指定と変数式は未対応。 |
+| `NOT OPEN`、`OPEN` | 関連 | 保留 | [タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
 | `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`NUMBER`、`NUMBER COUNT`、`STRING`、`TIME`、`UNIQUE`、`UNIQUE STRING` | 関連 | 保留 | [数値ラベル](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary)、[重複の扱い](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)、文字変換と時刻。UNIQUE STRING は適用先も未確認。 |
 | `END`、`FROM`、`IN`、`INDEX OF`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 関連 | 保留 | [時間範囲](https://support.hudl.com/s/article/range-sportscode?topic=Glossary)、[先頭時刻](https://support.hudl.com/s/article/start-sportscode?topic=Glossary)、重なり。単独の意味と既存複合命令内での使用を区別。 |
 | `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |

@@ -306,3 +306,43 @@ it('keeps plain strings and local or nonliteral aliases out of imported scene se
     parseReportChart('$x = "Pass"\nCHART (COUNT $x, "A", COLOR (100,0,0), $x)'),
   ).toBeUndefined();
 });
+
+it('rebinds archived chart rows after reorder including empty rows and keeps the exact evidence', () => {
+  const { layout } = archive();
+  const b = layout.buttons.find((item) =>
+    item.scriptSource?.includes('CHART ('),
+  )!;
+  b.scriptSource = [
+    '$a = instances where row >= 3 and end time <= 2',
+    '$b = instances where group = "X" and row = 2',
+    'CHART (COUNT $a, "Later", COLOR (100,0,0), $a)',
+    'CHART (COUNT $b, "Earlier", COLOR (0,0,0), $b)',
+  ].join('\n');
+  const model = resolveRecordingLayout(JSON.parse(JSON.stringify(layout)));
+  expect(model.unavailable.has(b.id)).toBe(true);
+  const items = [sample('Three', 1), sample('Two', 3), sample('Orphan', 1)];
+  const inputs = (names: string[]) =>
+    collectReportMetrics(
+      model,
+      items,
+      false,
+      names.map((name) => ({ name })),
+    )
+      .find((r) => r.buttonId === b.id)
+      ?.inputs.map((input) => [
+        input.count,
+        items
+          .filter((scene) => matchesCount(scene, input))
+          .map((item) => item.id),
+      ]);
+  expect(inputs(['Empty', 'Two', 'Three'])).toEqual([
+    [1, ['Three']],
+    [1, ['Two']],
+  ]);
+  expect(inputs(['Empty', 'Three', 'Two'])).toEqual([
+    [0, []],
+    [1, ['Three']],
+  ]);
+  expect(inputs(['Empty', 'Two', 'Two'])).toBeUndefined();
+  expect(inputs([])).toBeUndefined();
+});

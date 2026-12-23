@@ -447,6 +447,7 @@ it('directs a capture-clock writer into its chosen timeline while the foreground
     name: 'Other',
     bindRecordingNote,
     timeline: [],
+    timelineRows: [],
     addTimelineData: hidden,
     onApplyLabels: vi.fn(() => true),
     history: { canUndo: true, canRedo: false },

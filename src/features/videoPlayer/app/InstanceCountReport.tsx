@@ -115,7 +115,8 @@ export function ReportEvidence({
   const send = (action: 'play' | 'playlist') =>
     sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
-  const row =
+  const row = result.rowPosition
+    ? `行番号 ${result.rowPosition.comparison} ${result.rowPosition.position}` :
     result.row === undefined
       ? 'すべての行'
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');

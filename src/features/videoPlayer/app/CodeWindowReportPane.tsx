@@ -52,11 +52,11 @@ export function CodeWindowReportPane({
       ? collectInstanceCounts(scripted, source.timeline, {
           team1Name: source.teamNames[0] ?? '',
           team2Name: source.teamNames[1] ?? '',
-        }, true)
+        }, true, source.rows)
       : [], [scripted, source, editable]);
   const metrics = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
-      ? collectReportMetrics(scripted, source.timeline)
+      ? collectReportMetrics(scripted, source.timeline, false, source.rows)
       : [], [scripted, source, editable]);
   const slices = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
@@ -161,6 +161,12 @@ export function CodeWindowReportPane({
           {Array.from(scripted.filters ?? [], ([id,filter]) => (
             <ReportFilterCard key={JSON.stringify([layout.id,id,filter])} buttonId={id} filter={filter} source={source}/>
           ))}
+          {Array.from(scripted.rowNames ?? [], ([id, position]) => (
+            <Stack component="section" key={id} aria-label={layout.buttons.find(b=>b.id===id)?.name || '行名'}>
+              <Typography>{layout.buttons.find(b=>b.id===id)?.name} · {position} 行目</Typography>
+              <Typography component="output">{source.rows[position-1]?.name ?? '該当行なし'}</Typography>
+            </Stack>
+          ))}
           {counts.map(result => (
             <InstanceCountReport key={'count:' + result.buttonId} result={result} source={source} />
           ))}
@@ -196,7 +202,7 @@ export function CodeWindowReportPane({
           {slices.map(result => (
             <ReportSliceCard key={'slice:' + result.filter.buttonId} result={result} source={source} />
           ))}
-          {!scripted.filters?.size && !cards.length && !counts.length && !metrics.length && !slices.length && (
+          {!scripted.rowNames?.size && !scripted.filters?.size && !cards.length && !counts.length && !metrics.length && !slices.length && (
             <Typography>このコードウィンドウには集計がありません。</Typography>
           )}
         </Box>

@@ -82,7 +82,7 @@ export const useEnhancedCodePanelController = ({
   codingDiscontinuity,
   captureSource,
   codingDuration,
-  timeline, onMovie,
+  timeline, timelineRows, onMovie,
   recordingTargets,
   prepareCapturePair,
   documentEditable = true,
@@ -223,7 +223,7 @@ export const useEnhancedCodePanelController = ({
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
     if (!timeline || !documentEditable) return;
-    const results = collectInstanceCounts(scripted, timeline, teamContext, 'canvas');
+    const results = collectInstanceCounts(scripted, timeline, teamContext, 'canvas', timelineRows);
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
     // Movie and event totals are presentation only and never enter cross-window signals.
@@ -233,7 +233,7 @@ export const useEnhancedCodePanelController = ({
       signals: counts,
       canvas: previews.length ? [...counts, ...previews] : counts,
     };
-  }, [documentEditable, scripted, teamContext, timeline]);
+  }, [documentEditable, scripted, teamContext, timeline, timelineRows]);
 
   useEffect(() => {
     onActiveLayoutChange?.(customLayout);
@@ -395,7 +395,7 @@ export const useEnhancedCodePanelController = ({
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
             !timeline || !scripted.reportOnly?.has(button.id)) return;
-        const result = collectInstanceCounts(scripted, timeline, teamContext, true)
+        const result = collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
           .find(entry => entry.buttonId === button.id && entry.reportOnly);
         if (!result || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
           setWarning('再生する場面数を Report で確認してください。');
@@ -488,7 +488,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, switchesCurrent, recordingIds, documentEditable, timeline, teamContext, onMovie,
+      flip, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

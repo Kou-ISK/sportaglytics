@@ -27,8 +27,9 @@ export function parseCountSelection(
   names?: CountNames,
   aliases?: ReadonlyMap<string, string>,
   sets = true,
+  ordered = false,
 ): InstanceCount | undefined {
-  return readSelection(source, names, true, aliases, sets);
+  return readSelection(source, names, true, aliases, sets, ordered);
 }
 
 function readSelection(
@@ -37,6 +38,7 @@ function readSelection(
   allowGroup: boolean,
   aliases?: ReadonlyMap<string, string>,
   sets = false,
+  ordered = false,
 ): InstanceCount | undefined {
   const tokens: string[] = [];
   const lexer =
@@ -113,6 +115,29 @@ function readSelection(
     } else labels = { left };
   }
   let result: InstanceCount = { kind: 'all' };
+  // An unquoted integer is a position in the document, never a row title.
+  // Only opt in for consumers with an authoritative timeline row snapshot.
+  function position(): InstanceCount['rowPosition'] {
+    const comparison = tokens[i];
+    const value = tokens[i + 1];
+    if (
+      !ordered ||
+      !/^[1-9]\d*$/.test(value) ||
+      !Number.isSafeInteger(Number(value))
+    )
+      return;
+    if (
+      comparison !== '=' &&
+      comparison !== '!=' &&
+      comparison !== '<' &&
+      comparison !== '>' &&
+      comparison !== '<=' &&
+      comparison !== '>='
+    )
+      return;
+    i += 2;
+    return { comparison, position: Number(value) };
+  }
   const times: TimeCondition[] = [];
   if (eat('WHERE')) {
     if (allowGroup && eat('GROUP')) {
@@ -125,17 +150,27 @@ function readSelection(
       const group = name('literal');
       if (!group) return;
       if (eat('AND')) {
-        if (!eat('ROW') || !eat('=')) return;
-        const row = name('literal');
-        if (!row) return;
-        result = { kind: 'row', row };
+        if (!eat('ROW')) return;
+        const ordinal = position();
+        if (ordinal) result.rowPosition = ordinal;
+        else {
+          if (!eat('=')) return;
+          const row = name('literal');
+          if (!row) return;
+          result = { kind: 'row', row };
+        }
       }
       if (i !== tokens.length) return;
       return { ...result, labels, group: { name: group, absent } };
     }
     do {
       if (eat('ROW')) {
-        if (result.kind !== 'all') return;
+        if (result.kind !== 'all' || result.rowPosition) return;
+        const ordinal = position();
+        if (ordinal) {
+          result.rowPosition = ordinal;
+          continue;
+        }
         const exclude = eat('!=');
         if (!exclude && !eat('=')) return;
         if (eat('(')) {

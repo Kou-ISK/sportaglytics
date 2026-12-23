@@ -94,7 +94,21 @@ Hudl の [IF](https://support.hudl.com/s/article/if-sportscode) は真偽で実�
 | Code / Capture | 記録位置と収録時計を使い分ける。追いかけも含め従来の明示した記録設定を維持 | 実際の入力機器・純正アプリとの時刻比較 |
 | Label | 選択場面を扱い、Code の開始は行わない。Report の選択条件をラベル付与先に流用しない | 複数の最終アクティブ候補がある場合の純正順序 |
 | Action / Inactive | 明示した Movie の同一集合による件数・場面と、表示専用の2組のイベント集計を分離。Report では記録しない | 保存された数値のみからの Toggle・Movie・Inactive の自動分類 |
-| Chart / Report | 行をまたぐ条件、除外行、グループ、時刻から系列を作り、同じ変数を明示した系列の場面を再生。reportChart.test.ts、e2e-report-authoring.mjs | 純正の外観・保存型全般、数値による行順、複数タイムラインを合算した系列 |
+| Chart / Report | 行をまたぐ条件、除外行、グループ、時刻から系列を作り、同じ変数を明示した系列の場面を再生。reportChart.test.ts、e2e-report-authoring.mjs | 純正の外観・保存型全般、複数タイムラインを合算した系列 |
 | キー・リンク | 手動の型付き連動と純正の未分類端点を区別。今回の集計変更は未分類の記録や状態参照を許可しない | 純正の型・向きの同世代照合、物理キーと日本語変換 |
 
 [CHART](https://support.hudl.com/s/article/chart?language=en_US)、[ROW](https://support.hudl.com/s/article/row-sportscode?language=en_US)、[GROUP](https://support.hudl.com/s/article/group-sportscode?language=en_US) の組合せを自作データで照合する。色や表示設定から操作種別は決めない。表示用の既知4項目は読み取りに成功した場合だけ集計から切り離し、値と未解釈の印を残す。正規表現フラグだけが未解釈リストにある文書では全純正ボタンの明示 false を要求する。不明な設定があれば新しい解釈を行わない。
+
+## 現在のタイムラインの行順を使う操作
+
+[ROW](https://support.hudl.com/s/article/row-sportscode?topic=Glossary) の先頭3行の件数と [Find Row Name](https://support.hudl.com/s/article/find-row-name) の3行目の表示は同じ行一覧を参照する。確定した場面の発生順や名前順で番号を振らない。先頭を1として空行も数え、引用した数字は行名として扱う。これは集計と映像参照に限定した対応で、数値条件から記録権限は発生しない。
+
+| 操作 | 対応の境界 | 今後必要な確認・実装 |
+| --- | --- | --- |
+| Code / Label | 既存の記録、ラベル制限、明示した連動を維持。行番号による Report の変更は記録先を変更しない | 未分類の保存リンクの端点・方向と操作結果を同世代の資料で照合。依存する条件から状態を捏造しない |
+| Inactive / 純正の表示専用候補 | 単独の SHOW ROW_NAME (n) と SHOW COUNT の行番号条件。操作キーを持たない独立した対象に限る | 動的な行番号、指定タイムライン、他命令への文字列受け渡し。未知の保存種別に記録・キー操作を許可しない |
+| Action / Movie | 明示した Movie は同じ集合を数えて再生。現在の行順で再評価し、行一覧がない場合や行名重複時は数値条件を停止 | 純正 Action の保存型、他文書への切替と出力連鎖、複数命令の副作用順。任意の命令実行はしない |
+| Report / Chart | 件数系列は数値行の6比較、ラベル・時刻またはグループとの組合せ、同一変数で指定した根拠映像に対応。存在しない行の場面は不等比較でも含めない | LENGTH、LIMIT、複数タイムラインを横断する式には適用しない。純正 Chart の種別・座標・外観は別判定 |
+| 編集と保存 | 式の試算、適用、別名保存、別プロセスで再読込。式を保持して行順を再解決する | Sportscode への書き戻しは対象外。純正生成文書での同等性、Finder と物理入力・IME は別の受入 |
+
+自作の `instanceCounts.test.ts`、`reportChart.test.ts` と `e2e-report-authoring.mjs` が対照。後者では行順と時系列が異なるタイムラインから、再開後に第2行の早い場面（5.5–6.5秒）と第3行（6–7秒）を別々に再生する。実ファイルに対する合格数には加算しない。

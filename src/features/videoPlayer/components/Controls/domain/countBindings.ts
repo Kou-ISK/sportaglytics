@@ -15,7 +15,7 @@ import {
   parseReportMetric,
   type ReportMetric,
 } from '../../../../../shared/codeWindowScript/reportMetric';
-import type { CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
+import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
   parseInstanceCount,
   parseReportSelection,
@@ -132,6 +132,18 @@ function movieTitles(
   return titles;
 }
 
+// Display-only outputs must consume the entire program. In particular, a
+// ROW_NAME result is a string, not a playable set or a recording instruction.
+function readRowOutput(source:string, id:string, names:Map<string,number>) {
+  const line = source.trim();
+  const name = /^SHOW[ \t]+ROW_NAME[ \t]*\([ \t]*([1-9]\d*)[ \t]*\)$/i.exec(line);
+  if (name && Number.isSafeInteger(Number(name[1]))) names.set(id,Number(name[1]));
+  const count = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i.exec(line);
+  if (!count || line.length > 16384) return;
+  const query = parseCountSelection(count[1],undefined,undefined,true,true);
+  if (query?.rowPosition) return query;
+}
+
 /** Extract an explicitly paired selection from an isolated archived script.
  * This is Report data only. Even a matching script never grants a role. */
 export function reportSelections(
@@ -141,6 +153,7 @@ export function reportSelections(
   countColors?: CountSources,
   stored?: (button: CodeWindowButton) => unknown,
 ): {
+  rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
@@ -153,6 +166,7 @@ export function reportSelections(
        draft.omittedScriptFields[0] === 'script_regular_expression' &&
        layout.buttons.every(b => b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false)));
   const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
+  const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, ReportSlice>();
   const metrics = new Map<string, ReportMetric>();
@@ -163,7 +177,7 @@ export function reportSelections(
     // without acquiring any input, recording, or cross-window authority.
     if (button.type === 'inactive' && !origin && !button.hotkey &&
         !button.copiedRecordingKey && !button.copiedShortcutEvent) {
-      const events = parseEventReport(button.scriptSource);
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
       if (events) results.set(button.id, events);
       continue;
     }
@@ -210,7 +224,7 @@ export function reportSelections(
         literalArchive && literalScript(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
-      const events = parseEventReport(button.scriptSource);
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
       if (events) {
         results.set(button.id, events);
         continue;
@@ -231,7 +245,7 @@ export function reportSelections(
       if (metric) metrics.set(button.id, metric);
     }
   }
-  return { selections: results, metrics, slices };
+  return { selections: results, metrics, slices, rowNames };
 }
 
 // Older drafts lack this flag. Preserve their existing literal grammar,

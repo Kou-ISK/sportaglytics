@@ -65,7 +65,7 @@ export function parseReportChart(
     // evidence player share the predicate. Keep duration formulas narrower.
     const query =
       unit === 'count'
-        ? parseCountSelection(value, names)
+        ? parseCountSelection(value, names, undefined, true, true)
         : parseSelection(value);
     if (
       !query ||
@@ -73,6 +73,7 @@ export function parseReportChart(
       (query.kind === 'all' &&
         !query.labels?.operator &&
         !query.group &&
+        !query.rowPosition &&
         !query.times &&
         !/^instances$/i.test(value.trim())) ||
       (unit === 'seconds' &&

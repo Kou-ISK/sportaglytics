@@ -30,6 +30,10 @@ export type InstanceCount = (
   | { kind: 'self' }
   | { kind: 'row'; row: string; exclude?: true }
 ) & {
+  rowPosition?: {
+    comparison: TimeCondition['comparison'] | '!=';
+    position: number;
+  };
   labels?: LabelCondition;
   times?: TimeCondition[];
   group?: GroupCondition;
@@ -147,6 +151,10 @@ export function parseReportSelection(
     )
       return;
     const result = parseSelection(count, names);
+    if (!result && sets) {
+      const numeric = parseCountSelection(count, names, undefined, true, true);
+      if (numeric?.rowPosition) return numeric;
+    }
     return result?.kind === 'row' ? result : undefined;
   }
   const selection = binding(lines[lines.length - 3]);
@@ -160,7 +168,9 @@ export function parseReportSelection(
   if (!aliases) return;
   const result =
     parseSelection(selection.value, names, aliases) ??
-    (sets && !aliases.size ? parseCountSelection(selection.value) : undefined);
+    (sets && !aliases.size
+      ? parseCountSelection(selection.value, undefined, undefined, true, true)
+      : undefined);
   // A Report can select across the front timeline. Never substitute the
   // output button's display name for an implicit Code row.
   if (result?.kind === 'row' && !result.group) return result;
@@ -169,7 +179,10 @@ export function parseReportSelection(
     result &&
     result.kind !== 'self' &&
     !aliases.size &&
-    (result.labels?.operator || result.group || result.times)
+    (result.labels?.operator ||
+      result.group ||
+      result.times ||
+      result.rowPosition)
   )
     return result;
 }
@@ -181,10 +194,27 @@ export function parseEventReport(source: string): InstanceCount | undefined {
   if (lines.length !== 2) return;
   const variable = binding(lines[0]);
   if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
-  const match = /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(variable.value);
-  if (!match || match[1] === match[3] ||
-      match.slice(1).some(t => !t.trim() || t.length > 1024 || /[\x00-\x1f]/.test(t))) return;
-  return { kind: 'row', row: match[5], tally: { kind: 'intersection', pairs: [
-    { group: match[1], name: match[2] }, { group: match[3], name: match[4] },
-  ] } };
+  const match =
+    /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
+      variable.value,
+    );
+  if (
+    !match ||
+    match[1] === match[3] ||
+    match
+      .slice(1)
+      .some((t) => !t.trim() || t.length > 1024 || /[\x00-\x1f]/.test(t))
+  )
+    return;
+  return {
+    kind: 'row',
+    row: match[5],
+    tally: {
+      kind: 'intersection',
+      pairs: [
+        { group: match[1], name: match[2] },
+        { group: match[3], name: match[4] },
+      ],
+    },
+  };
 }

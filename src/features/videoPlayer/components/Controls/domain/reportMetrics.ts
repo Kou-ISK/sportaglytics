@@ -1,3 +1,4 @@
+import { rowPositions, type RowList } from './instanceCounts';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import {
@@ -23,6 +24,7 @@ export function collectReportMetrics(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly TimelineData[],
   liveOnly = false,
+  timelineRows?: RowList,
 ): ReportMetricResult[] {
   const programs = new Map(liveOnly ? undefined : scripted.metrics);
   for (const [id, status] of scripted.statuses) {
@@ -34,6 +36,7 @@ export function collectReportMetrics(
       programs.set(id, status.effects.durationMetric);
   }
   if (!programs.size) return [];
+  const rowOrder = rowPositions(timelineRows);
   const rows = new Map<string, TimelineData[]>();
   for (const item of timeline) {
     const group = rows.get(item.actionName);
@@ -58,8 +61,9 @@ export function collectReportMetrics(
         : (rows.get(query.row) ?? []);
     let count = 0;
     let seconds = 0;
+    const predicate = { ...query, rowOrder };
     for (const item of items) {
-      if (!matchesCount(item, query)) continue;
+      if (!matchesCount(item, predicate)) continue;
       count++;
       // A label value can occur twice (including across groups). We
       // cannot infer per-occurrence durations from this timeline format.
@@ -81,7 +85,14 @@ export function collectReportMetrics(
   const results: ReportMetricResult[] = [];
   for (const button of scripted.layout?.buttons ?? []) {
     const program = programs.get(button.id);
-    if (!program) continue;
+    if (
+      !program ||
+      (!rowOrder &&
+        program.operations.some(
+          (op) => op.kind === 'measure' && op.query.rowPosition,
+        ))
+    )
+      continue;
     const name =
       button.name.trim() || button.scriptIdentifier || '集計 ' + button.id;
     const inputs: Input[] = [];
@@ -101,6 +112,10 @@ export function collectReportMetrics(
         exclude,
         times,
         labels,
+        ...(op.query.rowPosition && {
+          rowPosition: op.query.rowPosition,
+          rowOrder,
+        }),
         ...(op.query.group ? { group: op.query.group } : {}),
         seconds: Number.isFinite(seconds) ? seconds : undefined,
       });

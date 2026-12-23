@@ -35,6 +35,7 @@ const ExtraWriter = forwardRef<WriterPort, ExtraProps>(
         // foreground document, even for a timer finishing during a switch.
         ...(session.target
           ? {
+              timelineRows: destination?.timelineRows,
               timeline: destination?.timeline,
               addTimelineData:
                 destination?.addTimelineData ?? (() => undefined),

@@ -32,6 +32,7 @@ export interface RecordingTargets {
   bind: (name: string) =>
     | {
         name: string;
+        timelineRows: TimelineDocument['rows'];
         timeline: TimelineData[];
         populateCodeRows?: (names:string[])=>void;
         bindRecordingNote: (id: string, row: string) => (text: string) => boolean;
@@ -125,6 +126,7 @@ export function useRecordingTargets(
           if (!entry || name === collection.active) return;
           return {
             name,
+            timelineRows: entry.document.rows,
             timeline: entry.document.instances,
             history: {
               canUndo: undo.current.some(
