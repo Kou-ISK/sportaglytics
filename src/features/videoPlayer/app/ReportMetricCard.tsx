@@ -1,3 +1,4 @@
+import { detached } from './useReportPackages';
 import { Button, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
@@ -33,7 +34,11 @@ export function ReportMetricCard({
         source={source}
         result={result}
         linked={result.linkedSeries}
-        onPlay={(i) => playChartSeries(source, result.inputs[i])}
+        onPlay={
+          detached(source) && !source.playable
+            ? undefined
+            : (i) => playChartSeries(source, result.inputs[i])
+        }
       />
       {onEdit && <Button onClick={onEdit}>式を編集</Button>}
       <details>

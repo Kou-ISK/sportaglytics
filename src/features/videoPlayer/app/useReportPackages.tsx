@@ -1,14 +1,6 @@
+import { ReportScenePlayer } from './ReportScenePlayer';
 import { useMemo, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  Stack,
-  TextField,
-} from '@mui/material';
+import { Alert, Button, MenuItem, Stack, TextField } from '@mui/material';
 import type { ReportPackage } from '../../../types/ipc/reportPackage';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { TimelineData } from '../../../types/timeline/core';
@@ -22,89 +14,6 @@ export function detached(
   source: TimelineWindowSyncPayload,
 ): source is Snapshot {
   return 'preview' in source && typeof source.preview === 'function';
-}
-
-function ScenePlayer({
-  movie,
-  scenes,
-  title,
-  close,
-}: {
-  movie: string;
-  scenes: TimelineData[];
-  title: string;
-  close: () => void;
-}) {
-  const [index, setIndex] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const scene = scenes[index];
-  return (
-    <Dialog open onClose={close} fullWidth>
-      <DialogTitle>
-        試合の場面を再生 · {title} · {index + 1}/{scenes.length} · {scene.actionName}
-      </DialogTitle>
-      <DialogContent>
-        {failed ? (
-          <Alert severity="error">この場面の映像を再生できません。</Alert>
-        ) : (
-          <video
-            key={index}
-            width="100%"
-            controls
-            src={movie}
-            onError={() => setFailed(true)}
-            onLoadedMetadata={(e) => {
-              const video = e.currentTarget;
-              if (
-                !(
-                  scene.startTime < scene.endTime &&
-                  scene.endTime <= video.duration + 0.05
-                )
-              ) {
-                setFailed(true);
-                return;
-              }
-              video.currentTime = scene.startTime;
-              void video.play().catch(() => {
-                if (video.isConnected) setFailed(true);
-              });
-            }}
-            onTimeUpdate={(e) => {
-              const video = e.currentTarget;
-              if (video.currentTime >= scene.endTime && !video.paused) {
-                video.pause();
-                if (index + 1 < scenes.length) setIndex(index + 1);
-              }
-            }}
-            onEnded={() => {
-              if (index + 1 < scenes.length) setIndex(index + 1);
-            }}
-          />
-        )}
-        <Stack direction="row">
-          <Button
-            disabled={!index}
-            onClick={() => {
-              setFailed(false);
-              setIndex(index - 1);
-            }}
-          >
-            前の場面
-          </Button>
-          <Button
-            disabled={index + 1 === scenes.length}
-            onClick={() => {
-              setFailed(false);
-              setIndex(index + 1);
-            }}
-          >
-            次の場面
-          </Button>
-          <Button onClick={close}>閉じる</Button>
-        </Stack>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 export function useReportPackages() {
@@ -150,9 +59,9 @@ export function useReportPackages() {
       videoSources: [],
       hotkeys: [],
       updatedAt: 0,
-      playable: !!pkg.movie,
+      playable: pkg.angles.length > 0,
       preview(ids) {
-        if (!pkg.movie || !ids.length) return;
+        if (!pkg.angles.length || !ids.length) return;
         const items = ids.flatMap((id) => lookup.get(id) ?? []);
         if (items.length === ids.length) setScenes(items);
       },
@@ -222,12 +131,13 @@ export function useReportPackages() {
         {current && (
           <Alert severity="info">
             保存時点の集計です。参照先は読み取り専用です。
-            {!current.pkg.movie && 'この映像構成は集計のみ対応しています。'}
+            {!current.pkg.angles.length &&
+              'この映像構成は集計のみ対応しています。'}
           </Alert>
         )}
-        {current?.pkg.movie && !!scenes.length && (
-          <ScenePlayer
-            movie={current.pkg.movie}
+        {current && current.pkg.angles.length > 0 && !!scenes.length && (
+          <ReportScenePlayer
+            angles={current.pkg.angles}
             title={current.title}
             scenes={scenes}
             close={() => setScenes([])}

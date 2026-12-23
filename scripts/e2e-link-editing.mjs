@@ -118,6 +118,8 @@ export async function linkEditing({
         .getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') })
         .click();
       await page.getByRole('option', { name: option, exact: true }).click();
+      // The closing Select portal still owns Escape until it unmounts.
+      await page.getByRole('listbox', { includeHidden: true }).waitFor({ state: 'detached' });
     };
     await choose('リンク先コード', '2 番・Receiver #R');
     await choose('追加する動作', '停止');

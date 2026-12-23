@@ -8,7 +8,8 @@ import { resolveSwitches } from '../../../../../shared/codeWindowScript/toggleEd
 import { bindNativePush, type PushRoute } from './nativePush';
 import { linkedStateNotices } from './linkedStateNotice';
 import { bindCountColorSources } from './countColorBindings';
-import { isLiteralArchive, bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
+import { parseInstanceCount } from '../../../../../shared/codeWindowScript/instanceCount';
+import { reportWindowFields, isLiteralArchive, bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
@@ -209,7 +210,7 @@ export const resolveScriptedLayout = (
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
-  const { selections: reportOnly, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
+  const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
   const filters = bindReportFilters(source, names, blockedReference);
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -278,6 +279,24 @@ export const resolveScriptedLayout = (
     names,
     context,
   ));
+  // Display-only archive fields can disqualify a Code from recording.
+  // A complete literal query can still be evaluated on a detached snapshot.
+  // Do not change its blocked status, key routing or script bindings.
+  const reportOnly = new Map(selections);
+  if (literal && source.nativeDraft && reportWindowFields(source.nativeDraft)) {
+    for (const button of source.buttons) {
+      if (button.type !== 'native' || button.nativeOrigin?.role !== 'code' ||
+          !isNativeButtonOrigin(button.nativeOrigin) ||
+          button.nativeOrigin.scriptRegularExpression !== false ||
+          !button.scriptSource || blockedReference(button) ||
+          statuses.get(button.id)?.status !== 'blocked' ||
+          reportOnly.has(button.id) || metrics.has(button.id) || slices.has(button.id)) continue;
+      const query = parseInstanceCount(button.scriptSource);
+      if (query?.kind === 'row' && (query.outputRule ||
+          query.labels?.operator === 'not'))
+        reportOnly.set(button.id, query);
+    }
+  }
   // Do not expose timeline-derived names to other scripts as static anchors.
   const readings = new Map(periodLabels.map(row => [row.buttonId, row]));
   for (const button of source.buttons) {

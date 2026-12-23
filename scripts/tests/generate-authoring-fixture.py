@@ -1466,7 +1466,7 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             identifier = members[button["m_identifier"].data] if "m_identifier" in button else ""
             if identifier not in ("option0", "option1", "option2", "dynamic_filter",
                                    "row_ref", "carry_ref", "tag_ref") and title not in (
-                                       "Share", "Pass graph", "Review", "LastRow"):
+                                       "Share", "Pass graph", "Review", "LastRow", "Against passes"):
                 continue
             script = button.get("m_scriptData")
             source = members[script.data]["script_code"] if script else add("")

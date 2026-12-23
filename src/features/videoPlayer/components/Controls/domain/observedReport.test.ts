@@ -123,7 +123,13 @@ it('restores the original canvas only when the old document explicitly missed it
 });
 
 it('does not silently change a range or duration to another ID or read an unsupported command mode', () => {
-  for (const name of ['Share', 'LastRow', 'Pass graph', 'Review']) {
+  for (const name of [
+    'Share',
+    'LastRow',
+    'Pass graph',
+    'Review',
+    'Against passes',
+  ]) {
     const { layout } = source();
     const target = layout.buttons.find((b) => b.name === name)!;
     target.nativeOrigin!.scriptRegularExpression = 'unreadable';
@@ -140,4 +146,32 @@ it('does not silently change a range or duration to another ID or read an unsupp
   expect(
     view.metrics?.has(layout.buttons.find((b) => b.name === 'Share')!.id),
   ).toBe(false);
+});
+
+it('isolates complete literal report reads without granting a native press or accepting a partial program', () => {
+  const { layout } = source();
+  const target = layout.buttons.find((b) => b.name === 'Against passes')!;
+  const read = () => {
+    const view = resolveRecordingLayout(layout);
+    expect(view.unavailable.has(target.id)).toBe(true);
+    return view.reportOnly?.get(target.id);
+  };
+  expect(read()?.outputRule?.other).toBe('Pass');
+  target.scriptSource = 'SHOW COUNT NOT "Pass" WHERE ROW = "Scrum"';
+  expect(read()?.labels?.operator).toBe('not');
+  target.scriptSource += '\nPUSH BUTTON DOWN #"row_ref"';
+  expect(read()).toBeUndefined();
+  target.scriptSource = 'SHOW COUNT "Won" AND NOT "Pass" WHERE ROW = "Scrum"';
+  const direct = resolveRecordingLayout(layout);
+  expect(direct.reportOnly?.has(target.id)).toBe(false);
+  expect(direct.statuses.get(target.id)?.status).toBe('resolved');
+  target.scriptSource = 'SHOW COUNT NOT "Pass" WHERE ROW = "Scrum"';
+  layout.nativeDraft!.links.push({
+    ref: 8000,
+    from: target.nativeOrigin!.ref,
+    to: layout.buttons[0].nativeOrigin!.ref,
+    kind: 77,
+    unresolved: true,
+  });
+  expect(read()).toBeUndefined();
 });

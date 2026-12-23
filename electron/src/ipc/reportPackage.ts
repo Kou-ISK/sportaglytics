@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readReportAngles } from './reportAngles';
 import { MAX_PACKAGE_JSON_BYTES } from '../../../src/shared/packageJsonLimits';
 import { readTimelineCollection } from '../../../src/shared/timeline/timelineCollection';
 import { validateTimelineDocumentData } from '../../../src/shared/timeline/timelineValidation';
@@ -63,32 +63,8 @@ export async function readReportPackages(
     const teams = [config.team1Name, config.team2Name].map((t) =>
       typeof t === 'string' ? t : '',
     );
-    const first = Array.isArray(config.angles) ? config.angles[0] : null;
-    let movie = null;
-    // Only the first local angle has an unshifted package clock. Never seek
-    // a split, offset or external source as though it were a continuous movie.
-    if (
-      isPlainObject(first) &&
-      first.sourceKind === 'local' &&
-      (config.primaryAngleId === undefined ||
-        config.primaryAngleId === first.id) &&
-      Array.isArray(first.clips) &&
-      first.clips.length === 1
-    ) {
-      const clip: unknown = first.clips[0];
-      if (
-        isPlainObject(clip) &&
-        clip.sourceKind === 'local' &&
-        clip.timelineStartSeconds === 0 &&
-        clip.gapBeforeSeconds === 0 &&
-        typeof clip.relativePath === 'string' &&
-        clip.relativePath === first.relativePath &&
-        /^videos[\\/].+\.(mp4|m4v|mov|webm)$/i.test(clip.relativePath)
-      ) {
-        movie = pathToFileURL(await member(clip.relativePath)).href;
-      }
-    }
-    result.push({ title: path.basename(root), timelines, teams, movie });
+    const angles = await readReportAngles(config, member);
+    result.push({ title: path.basename(root), timelines, teams, angles });
   }
   return result;
 }

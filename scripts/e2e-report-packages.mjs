@@ -4,16 +4,68 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 export async function verifyReportPackages({ desktop, panel, root, saved }) {
-  const main=await desktop.firstWindow();
-  const paused=()=>main.locator('#video_0_html5_api').evaluate(v=>v.paused);
+  const main = await desktop.firstWindow();
+  const paused = () =>
+    main.locator('#video_0_html5_api').evaluate((v) => v.paused);
   const paths = [];
   const snapshots = [];
   for (const title of ['First', 'Second']) {
     const path = join(root, title + '.stpkg');
     await fs.cp(join(root, 'Synthetic.stpkg'), path, { recursive: true });
+    if (title === 'Second') {
+      const file = join(path, '.metadata/config.json');
+      const data = JSON.parse(await fs.readFile(file, 'utf8'));
+      const [primary] = data.angles;
+      const [clip] = primary.clips;
+      const clips = [];
+      for (const start of [1, 4, 7]) {
+        for (const resume of [false, true]) {
+          const id = (resume ? 'resume' : 'start') + start;
+          const relativePath = 'videos/' + id + '.mp4';
+          await fs.copyFile(
+            join(path, clip.relativePath),
+            join(path, relativePath),
+          );
+          clips.push({
+            ...clip,
+            relativePath,
+            id,
+            timelineStartSeconds: start + (resume ? 1.3 : 0),
+            durationSeconds: 0.7,
+            gapBeforeSeconds: resume ? 0.6 : 1,
+          });
+        }
+      }
+      data.angles = [
+        { ...primary, id: 'side', role: 'secondary', name: 'Near' },
+        {
+          ...primary,
+          name: 'Wide',
+          clips,
+          relativePath: clips[0].relativePath,
+        },
+      ];
+      data.syncData = {
+        isAnalyzed: true,
+        syncOffset: 2,
+        angleOffsets: [0, 1.25],
+      };
+      await fs.writeFile(file, JSON.stringify(data));
+    }
     const snapshot = JSON.stringify({
       ...saved,
-      instances: saved.instances.map((scene) => ({ ...scene, memo: title })),
+      instances: saved.instances.map((scene) => ({
+        ...scene,
+        memo: title,
+        labels:
+          title === 'Second' &&
+          scene.actionName === 'Scrum' &&
+          scene.startTime !== 4
+            ? scene.labels.filter(
+                (label) => label.name !== 'Pass' && label.name !== 'Won',
+              )
+            : scene.labels,
+      })),
     });
     await fs.writeFile(join(path, 'timeline.json'), snapshot);
     paths.push(path);
@@ -29,18 +81,34 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
     name: '参照する試合とタイムライン',
   });
   await expect(selector).toContainText('First.stpkg');
-  assert.equal(await paused(),true);
+  assert.equal(await paused(), true);
   await panel.getByText(/保存時点の集計です/).click();
   await panel.keyboard.press('Space');
-  await panel.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
-  assert.equal(await paused(),true);
+  await panel.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+      ),
+  );
+  assert.equal(await paused(), true);
   for (const title of ['First', 'Second']) {
     if (title === 'Second') {
       await selector.click();
       await panel.getByRole('option', { name: /Second\.stpkg/ }).click();
     }
     const review = panel.getByRole('region', { name: 'Review', exact: true });
-    await expect(review).toContainText('行「Scrum」 · 2件');
+    const secondary = title === 'Second';
+    await expect(review).toContainText(
+      secondary ? '行「Scrum」 · 1件' : '行「Scrum」 · 2件',
+    );
+    const comparison = panel
+      .getByRole('region', { name: 'Against passes', exact: true })
+      .locator('output');
+    await expect(comparison).toHaveText(secondary ? '1' : '3');
+    await expect(comparison).toHaveCSS(
+      'color',
+      secondary ? 'rgb(255, 0, 0)' : 'rgb(0, 255, 0)',
+    );
     await expect(
       panel.getByRole('button', { name: '割当を編集' }),
     ).toBeDisabled();
@@ -61,7 +129,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
       .click();
     const dialog = panel.getByRole('dialog', { name: '試合の場面を再生' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(title+'.stpkg');
+    await expect(dialog).toContainText(title + '.stpkg');
     await expect(dialog.locator('video')).toBeVisible();
     await expect
       .poll(() =>
@@ -78,9 +146,60 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
       .toBe(true);
     await click(dialog, '閉じる');
     await expect(dialog).toHaveCount(0);
+    if (title === 'Second') {
+      await review
+        .getByRole('button', { name: 'この場面だけ再生' })
+        .first()
+        .click();
+      await expect(dialog).toContainText('1/1');
+      const start = Number((await dialog.innerText()).match(/(\d+)\.00〜/)[1]);
+      const video = dialog.locator('video');
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('/start' + start + '[.]mp4$'),
+      );
+      await expect(dialog.getByText(/映像なし/)).toBeVisible();
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('/resume' + start + '[.]mp4$'),
+      );
+      await expect(video).toBeVisible();
+      await expect(dialog).toContainText('再生終了');
+      await click(dialog, '場面の先頭から');
+      await click(dialog, '一時停止');
+      await dialog.getByRole('combobox', { name: '参照アングル' }).click();
+      await panel.getByRole('option', { name: /Near/ }).click();
+      await expect(video).toBeVisible();
+      const offset = await video.evaluate((v) =>
+        v.paused ? v.currentTime : -1,
+      );
+      assert.ok(
+        offset >= start + 1.25 && offset < start + 1.95,
+        String(offset),
+      );
+      await click(dialog, '再生を続ける');
+      await expect(dialog).toContainText('再生終了');
+      await click(dialog, '閉じる');
+      await expect(dialog).toHaveCount(0);
+      const chart = panel.getByRole('region', {
+        name: 'Pass graph',
+        exact: true,
+      });
+      await expect(chart.locator('output')).toHaveText(['1件', '2件']);
+      await click(chart, 'From set の場面を再生');
+      await expect(dialog).toContainText('1/1');
+      await expect(dialog).toContainText('4.00〜6.00');
+      await expect(video).toHaveAttribute(
+        'src',
+        /Second[.]stpkg\/videos\/start4[.]mp4$/,
+      );
+      await click(dialog, '閉じる');
+      await expect(dialog).toHaveCount(0);
+      assert.equal(await paused(), true);
+    }
   }
   await click(panel, '参照を終了');
-  await panel.getByRole('button',{name:'Report',exact:true}).click();
+  await panel.getByRole('button', { name: 'Report', exact: true }).click();
   await panel.keyboard.press('Space');
   await expect.poll(paused).toBe(false);
   await panel.keyboard.press('Space');
