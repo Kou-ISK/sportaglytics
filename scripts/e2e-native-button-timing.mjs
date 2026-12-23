@@ -146,6 +146,15 @@ async function verifyLegacyLead(options) {
   await verifyWindowLead(options); // switch to an unrelated document
   delete nativeDraft.defaultLeadSeconds;
   nativeDraft.omittedWindowFields.push('m_defaultLeadTime');
+  const key = codes[0].nativeOrigin.shortcut.keys;
+  const origins = structuredClone(buttons.map(b => b.nativeOrigin));
+  // The first v4 reader stored these field names, not the per-button values.
+  nativeDraft.omittedButtonFields.push('m_hotkey', 'm_hasCustomLeadTime',
+    'm_customLeadTime', 'm_hasLagTime', 'm_lagTime', 'm_lagTimeIsReactive');
+  for (const b of buttons) {
+    delete b.nativeOrigin.shortcut;
+    delete b.nativeOrigin.sourceTiming;
+  }
   codes[0].name = 'Saved interval';
   const legacy = JSON.stringify(saved);
   await fs.writeFile(working, legacy);
@@ -162,8 +171,9 @@ async function verifyLegacyLead(options) {
   };
   await seek(2);
   await focusShortcutWindow(desktop, page, until);
-  await page.keyboard.press(codes[0].nativeOrigin.shortcut.keys);
+  await page.keyboard.press(key);
   await until(async () => (await button.getAttribute('data-code-window-recording')) === 'true', 'inherited zero start');
+  await control(page, buttons.find(b => b.nativeOrigin.role === 'label')).click();
   await seek(4);
   assert.deepEqual(await activeNames(desktop, main, page), ['Saved interval']);
   await button.click();
@@ -171,6 +181,7 @@ async function verifyLegacyLead(options) {
   const after = (await readTimeline()).instances;
   const row = after.find(r => !before.some(b => b.id === r.id));
   assert.equal(row.actionName, 'Saved interval');
+  assert.deepEqual(row.labels, [{group:'Zone',name:'Inside'}]);
   assert.ok(Math.abs(row.startTime - 2) < .04 && Math.abs(row.endTime - 4) < .04);
   assert.deepEqual(after.filter(r => r.id !== row.id), before);
   assert.equal(await fs.readFile(working, 'utf8'), legacy);
@@ -185,6 +196,8 @@ async function verifyLegacyLead(options) {
   assert.equal(written.layout.nativeDraft.defaultLeadSeconds, 0);
   assert.deepEqual(written.layout.nativeDraft.omittedWindowFields, []);
   assert.equal(written.layout.buttons[0].name, 'Saved interval');
+  assert.deepEqual(written.layout.nativeDraft.omittedButtonFields, []);
+  assert.deepEqual(written.layout.buttons.map(b => b.nativeOrigin), origins);
   assert.deepEqual(await fs.readFile(source), bytes);
   assert.equal(await fs.readFile(working, 'utf8'), legacy);
   console.log('PASS archived zero lead: 5 assigned codes, legacy edit, key/click 2..4, Save As, untouched originals');
