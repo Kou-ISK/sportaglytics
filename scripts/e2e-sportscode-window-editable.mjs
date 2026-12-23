@@ -5,7 +5,7 @@ import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
 import { verifyPointerSavePlayback } from './e2e-workspace-key-focus.mjs';
 import assert from 'node:assert/strict';
-import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
+import { deliverNativeWindow, verifySiblingHandoff } from './e2e-native-sibling.mjs';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -524,22 +524,9 @@ try {
   const useInstalledHandoff =
     (process.platform === 'win32' && process.env.E2E_WINDOWS_REAL_HANDOFF === '1') ||
     (process.platform === 'darwin' && Boolean(process.env.E2E_APP_PATH));
-  const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
-  await desktop.evaluate(
-    ({ app }, { originalPath, useInstalledHandoff }) => {
-      if (useInstalledHandoff) return;
-      if (process.platform === 'darwin') {
-        app.emit('open-file', { preventDefault() {} }, originalPath);
-      } else {
-        app.emit('second-instance', {}, [process.execPath, originalPath]);
-      }
-    },
-    { originalPath, useInstalledHandoff },
+  const importedWindow = await deliverNativeWindow(
+    desktop, originalPath, join(root, 'profile'), useInstalledHandoff,
   );
-  if (useInstalledHandoff) {
-    deliverFixtureToRunningApp(originalPath, join(root, 'profile'));
-  }
-  const importedWindow = await openedFromOs;
   await assertAppearance(importedWindow);
   assert.equal((await dialogs()).open, beforeExternal.open);
   assert.deepEqual((await dialogs()).warnings.slice(beforeExternal.warnings.length),
@@ -597,6 +584,9 @@ try {
   await restoredCode.close();
   assert.deepEqual(await fs.readFile(originalPath),original);
   console.log('Native file: general File Open, Save and cold re-open from the same original preserved edits');
+  if (!expanded || process.argv.includes('--finder-sibling')) {
+    await verifySiblingHandoff(desktop, root, originalPath, original, useInstalledHandoff);
+  }
   const droppedWindow = desktop.waitForEvent('window', {predicate: async p => {
     await p.waitForLoadState('domcontentloaded'); return p.url().includes('coding-panel');
   }});
