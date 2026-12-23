@@ -66,7 +66,10 @@ export async function verifySelectedTimelineExport(
           startTime,
           endTime,
           memo,
-          labels,
+          labels: labels.map((label) => ({
+            ...label,
+            group: label.group ?? '',
+          })),
         })),
     })),
   );
@@ -120,5 +123,88 @@ export async function reopenTimelineExport(
   assert.deepEqual(await fs.readFile(file), bytes);
   console.log(
     'Exported SCTimeline: reimported the actual file through the new-project chooser, retained the empty row, exact labeled clips and intervals; decoded the selected movie.',
+  );
+}
+
+export async function verifyTimelineReplacement(
+  app,
+  page,
+  input,
+  savedPath,
+  before,
+) {
+  const original = await fs.readFile(input);
+  const imported = JSON.parse(original);
+  const clip = imported.timeline.rows[0].instances[0];
+  const filePath = path.join(path.dirname(input), 'Review.SCTimeline');
+  const load = async () => {
+    await fs.writeFile(filePath, JSON.stringify(imported));
+    await importIntoActiveTimeline(app, page, filePath);
+  };
+  clip.labels = [{ name: 'Left', group: 3 }];
+  await load();
+  await page
+    .getByText(/インポートに失敗しました/)
+    .first()
+    .waitFor({ timeout: 5000 });
+  const read = async () => JSON.parse(await fs.readFile(savedPath, 'utf8'));
+  assert.deepEqual(await read(), before);
+  clip.labels = [{ name: 'Left' }, { name: 'Left', group: 'Zone' }];
+  clip.notes = 'Review memo';
+  // Restore the raw ID shared by the two original documents.
+  clip.uniqueId = 'instance';
+  await load();
+  const expected = structuredClone(before);
+  const target = expected.timelines.find((t) => t.name === expected.active)
+    .document.instances[0];
+  target.labels = clip.labels;
+  target.memo = clip.notes;
+  assert.equal(
+    target.id,
+    'st-multi:' + JSON.stringify([before.active, clip.uniqueId]),
+  );
+  await expect.poll(read).toEqual(expected);
+  assert.deepEqual(await fs.readFile(input), original);
+  console.log(
+    'PASS File import: invalid label rejected, valid memo and labels saved on selected timeline only',
+  );
+  return expected;
+}
+
+async function importIntoActiveTimeline(app, page, filePath) {
+  const windowId = await (await app.browserWindow(page)).evaluate((w) => w.id);
+  await app.evaluate(
+    ({ BrowserWindow, Menu, dialog }, { filePath, windowId }) => {
+      const submenu = Menu.getApplicationMenu()
+        .items.flatMap((item) => item.submenu?.items ?? [])
+        .find((item) => item.label === 'インポート')?.submenu;
+      const action = submenu?.items.find(
+        (item) => item.label === 'SCTimeline（JSON）',
+      );
+      if (!action) throw Error('Missing SCTimeline import');
+      const previous = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => {
+        dialog.showOpenDialog = previous;
+        return { canceled: false, filePaths: [filePath] };
+      };
+      action.click(action, BrowserWindow.fromId(windowId));
+    },
+    { filePath, windowId },
+  );
+}
+
+export async function verifyRawTimelineReimport(
+  app,
+  page,
+  file,
+  savedPath,
+  expected,
+) {
+  await importIntoActiveTimeline(app, page, file);
+  await expect
+    .poll(async () => JSON.parse(await fs.readFile(savedPath, 'utf8')))
+    .toEqual(expected);
+  console.log(
+    'PASS reimport from untouched sibling-ID fixture: both original scoped IDs preserved',
   );
 }
