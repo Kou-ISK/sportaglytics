@@ -109,6 +109,18 @@ export function reconcileNativeDraft(
     const refreshed = { ...origin };
     delete refreshed.actionTypeRaw;
     if (matches) {
+      // Immutable observations can be absent or stale in earlier working
+      // files. Restore whole records, never combine two Cocoa events or
+      // two sets of start/stop controls. Local edits live on the button.
+      for (const key of [
+        'sourceTiming',
+        'shortcut',
+        'shortcutReadStatus',
+        'applyLabelBeforeDeactivations',
+      ] as const) {
+        delete refreshed[key];
+        if (raw[key] !== undefined) refreshed[key] = raw[key];
+      }
       if (raw.actionTypeRaw !== undefined) refreshed.actionTypeRaw = raw.actionTypeRaw;
       for (const key of nativeFlagKeys) delete refreshed[key];
       Object.assign(refreshed, nativeFlagsOf(raw));
