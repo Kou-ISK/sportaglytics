@@ -557,8 +557,21 @@ try {
   await importedWindow.getByRole('option', {name:'1. Same name', exact:true}).click();
   await importedWindow.getByRole('textbox', {name:'ボタン名（自由入力）',exact:true}).fill('Persistent native edit');
   await importedWindow.keyboard.press('Escape');
-  const active = await reopenActiveDraft(desktop, importedWindow, open);
+  let active = await reopenActiveDraft(desktop, importedWindow, open);
   assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
+  if(process.argv.includes('--recovery')){
+    await desktop.close();
+    desktop = await electron.launch(getElectronLaunchOptions(join(root,'profile'),[originalPath]));
+    active=desktop.windows().find(p=>p.url().includes('coding-panel')) ?? await desktop.waitForEvent('window',{
+      predicate:async p=>{await p.waitForLoadState('domcontentloaded');return p.url().includes('coding-panel');}
+    });
+    await active.getByRole('button',{name:'編集を復元',exact:true}).click({timeout:12000});
+    await active.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).click();
+    await active.getByRole('option',{name:'1. Persistent native edit',exact:true}).click();
+    assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
+    await active.keyboard.press('Escape');
+    console.log('PASS local recovery after process exit, explicit restore, no automatic source write');
+  }
   await active.getByRole('button', {name:'保存',exact:true}).click();
   await until(async () => JSON.parse(await fs.readFile(importedPath,'utf8')).layout.buttons[0].name === 'Persistent native edit','normal Save updated only working document');
   await active.close();

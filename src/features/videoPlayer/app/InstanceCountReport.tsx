@@ -1,3 +1,4 @@
+import {detached} from './useReportPackages';
 import {
   labelPercent,
   measureLabels,
@@ -200,13 +201,13 @@ export function ReportEvidence({
       ))}
       <Stack direction="row" flexWrap="wrap">
         <Button
-          disabled={!result.count || result.count > MAX_ANALYSIS_REVIEW_IDS}
+          disabled={(detached(source)&&!source.playable)||!result.count || result.count > MAX_ANALYSIS_REVIEW_IDS}
           onClick={() => send('play')}
         >
           場面を再生
         </Button>
         {!preview && (
-          <Button disabled={!result.count} onClick={() => send('playlist')}>
+          <Button disabled={detached(source)||!result.count} onClick={() => send('playlist')}>
             プレイリストに追加
           </Button>
         )}
@@ -236,6 +237,10 @@ export function sendEvidence(
     (action === 'play' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
   )
     return;
+  if(detached(source)){
+    if(action==='play')source.preview(ids);
+    return;
+  }
   sendTimelineWindowCommand({
     type: 'report-evidence',
     documentId: source.documentId,

@@ -1,3 +1,4 @@
+import {clearRecovery,recoverCanvas} from '../components/Controls/gateways/codeWindowRecovery';
 import { WriterActions } from './WriterActions';
 import { LinkedLabelWindow } from './LinkedLabelWindow';
 import { LiveNoteAction } from './LiveNoteAction';
@@ -64,6 +65,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 };
 
 function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null}): React.ReactElement {
+  const [detached,setDetached]=useState(false);
+  const [recovery,setRecovery]=useState<{key:string;path:string;layout:CodeWindowLayout}>();
   const [windowMode, setWindowMode] = useState<CodingPanelWindowMode>('code');
   useFrontTimelineFindShortcut(
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
@@ -84,6 +87,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     const documentId = payload.codeWindowDocumentId ?? payload.codeWindowFilePath;
     const documentChanged = syncedDocumentRef.current !== documentId;
     if (documentChanged) {
+      const path=payload.codeWindowFilePath;
+      const snapshot=path&&payload.customLayout?recoverCanvas(path,payload.customLayout):undefined;
+      setRecovery(snapshot&&path&&documentId?{key:documentId,path,layout:snapshot}:undefined);
       setDraftLayout(payload.customLayout);
       const requested = payload.codeWindowResumeMode ??
         (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
@@ -168,9 +174,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
 
   const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
   const availableKeys = useMemo(
-    () => payload?.writerView ? workspaceKeys.filter(isCanvasTransport) : windowMode === 'code' || windowMode === 'label'
+    () => detached && windowMode==='report' ? [] : payload?.writerView ? workspaceKeys.filter(isCanvasTransport) : windowMode === 'code' || windowMode === 'label'
       ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
-    [windowMode, workspaceKeys, payload?.writerView],
+    [windowMode, workspaceKeys, payload?.writerView, detached],
   );
 
   const edges = useMemo(
@@ -229,6 +235,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const handleDraftLayoutChange = useCallback(
     (layout: CodeWindowLayout): void => {
       if (readOnly) return;
+      setRecovery(undefined);
       setDraftLayout(layout);
       sendCodingPanelWindowCommand({
         type: 'layout-updated',
@@ -278,6 +285,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   // Sibling subtrees must not share a React key. A document change drops
   // pending edits and diagnostics, even when the files share layout IDs.
   const documentKey = payload.codeWindowDocumentId ?? payload.codeWindowFilePath ?? '';
+  const pendingRecovery = recovery && recovery.key===documentKey && recovery.path===payload.codeWindowFilePath;
   const teamContext: TeamContext = {
     team1Name: payload.teamNames[0] || '',
     team2Name: payload.teamNames[1] || '',
@@ -305,13 +313,19 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
         {payload.isRecording && ' 記録中です。確定または取消後に編集・Reportを使えます。'}
       </Box>}
+      {pendingRecovery && recovery && !detached &&
+       !readOnly && !payload.isRecording && (windowMode==='edit'||windowMode==='report') &&
+       <Alert severity="info">前回の未保存の編集があります。
+         <Button onClick={()=>handleDraftLayoutChange(recovery.layout)}>編集を復元</Button>
+         <Button onClick={()=>{if(clearRecovery(recovery.path))setRecovery(undefined);}}>復旧用コピーを破棄</Button>
+       </Alert>}
       <CodingPanelWindowToolbar
         recordingView={Boolean(payload.writerView)}
         readOnly={readOnly}
         modeLocked={Boolean(payload.writerView && (payload.isRecording || !payload.documentEditable))}
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
-        canSave={Boolean(!readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
+        canSave={Boolean(!detached && !pendingRecovery && !readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
@@ -391,7 +405,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         </details>
       )}
       {windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}

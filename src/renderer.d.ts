@@ -137,6 +137,7 @@ export interface IElectronAPI {
   resolveDroppedVideoFilePath: (file: File) => string;
   resolveDroppedPackagePath: (file: File) => string;
   openDirectory: () => Promise<string>;
+  chooseReportPackages?: () => Promise<import('./types/ipc/reportPackage').ReportPackage[]>;
   selectPackagePath: () => Promise<string>;
   selectSportscodeBundle: (
     selected?: string,

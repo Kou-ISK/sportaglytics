@@ -1,3 +1,4 @@
+import {detached} from './useReportPackages';
 import { Button, Stack, Typography } from '@mui/material';
 import { useState, type ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
@@ -51,7 +52,7 @@ export function ReportReturn({
                 次へ
               </Button>
               <Button
-                disabled={!source.reportCanLocate}
+                disabled={detached(source)||!source.reportCanLocate}
                 onClick={() =>
                   sendTimelineWindowCommand({
                     type: 'report-evidence',
@@ -67,7 +68,7 @@ export function ReportReturn({
               </Button>
             </Stack>
             <Typography variant="caption">
-              {source.reportCanLocate
+              {detached(source)?'参照中の試合は変更できません。':source.reportCanLocate
                 ? '選択後、ラベルモードで修正できます。'
                 : '表示中のタイムラインで、再生・収録・同期操作を停止してから選択してください。'}
             </Typography>

@@ -1,4 +1,5 @@
-import { app } from 'electron';
+import {readReportPackages} from './reportPackage';
+import { app, dialog } from 'electron';
 import { openXmlWorkingPackage } from './sportscodeWorkingPackage';
 import path from 'node:path';
 import { selectSportscodeBundle } from './sportscodeBundleDialog';
@@ -30,6 +31,17 @@ export const registerPackageHandlers = (): void => {
   }
   isRegistered = true;
   registerPackageOpenHandlers();
+  registerHandleWithAliases('report:choose-packages',[],async(event,...args)=>{
+    const owner=getValidatedEventSenderWindow(event);
+    if(!owner||args.length||new URL(event.sender.getURL()).hash!=='#/coding-panel') throw Error('Invalid report request');
+    const selection=await dialog.showOpenDialog(owner,{
+      title:'Report 用の試合を選択（読み取り専用）',
+      properties:process.platform==='darwin'?['openFile','openDirectory','multiSelections']:['openDirectory','multiSelections'],
+    });
+    if(selection.canceled)return [];
+    try{return await readReportPackages(selection.filePaths);}
+    catch{throw Error('Invalid report package selection');}
+  });
 
   registerHandleWithAliases(
     'sportscode:select-bundle',

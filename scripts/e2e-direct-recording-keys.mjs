@@ -221,6 +221,20 @@ export async function verifyDirectRecordingKeys({
   await main.waitForFunction(() => !document.querySelector('#video_0_html5_api').paused);
   await page.keyboard.press('Space');
   await main.waitForFunction(() => document.querySelector('#video_0_html5_api').paused);
+  if(process.argv.includes('--fullscreen-code')){
+    await focusShortcutWindow(desktop, main, until);
+    await movie.hover();
+    await main.getByRole('button',{name:'全画面表示',exact:true}).first().click();
+    await main.waitForFunction(()=>Boolean(document.fullscreenElement));
+    await main.keyboard.press('Space');
+    await main.waitForFunction(()=>!document.querySelector('#video_0_html5_api').paused);
+    await main.keyboard.press('Space');
+    await main.waitForFunction(()=>document.querySelector('#video_0_html5_api').paused);
+    await record(main, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
+    assert.equal(await main.evaluate(()=>!!document.fullscreenElement),true);
+    await main.evaluate(()=>document.exitFullscreen());
+    console.log('PASS fullscreen pointer, Space and recorded code/label shortcuts');
+  }
   for (const surface of [main, timeline]) {
     await record(surface, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
   }
