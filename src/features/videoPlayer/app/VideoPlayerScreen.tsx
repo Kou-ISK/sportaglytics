@@ -394,7 +394,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onSetSyncMode: changeSyncMode,
   });
 
-  useTimelineExportImport({ timeline, rows: timelineRows, setTimeline, getDocumentId, canEditTimeline });
+  useTimelineExportImport({
+    timeline, rows: timelineRows, collection, setTimeline, getDocumentId, canEditTimeline,
+  });
   useRawTimelineCsvExport({ timeline, teamNames });
 
   const { handleAddToPlaylist } = usePlaylistIntegration({

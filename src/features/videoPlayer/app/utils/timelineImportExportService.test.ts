@@ -5,6 +5,7 @@ import { convertToSCTimeline } from '../../../../utils/scTimelineConverter';
 import {
   buildTimelineExportPlan,
   parseTimelineImportContent,
+  prepareTimelineReplacement,
 } from './timelineImportExportService';
 
 const sampleTimeline: TimelineData[] = [
@@ -167,4 +168,50 @@ it('validates even empty rows and never replaces clips with a rows-only SCTimeli
   expect(parseTimelineImportContent(JSON.stringify(doc)).timeline).toEqual(
     sampleTimeline,
   );
+});
+
+it('checks combined UTF-8 save size before replacing an otherwise valid document', () => {
+  const clip = { ...sampleTimeline[0], memo: '録'.repeat(3_000_000) };
+  expect(prepareTimelineReplacement([clip], [])).toEqual([clip]);
+  const hidden = { ...clip, id: 'other' };
+  expect(() =>
+    prepareTimelineReplacement([clip], [], {
+      version: 3,
+      active: 'A',
+      timelines: [
+        { name: 'A', document: { version: 2, rows: [], instances: [] } },
+        { name: 'B', document: { version: 2, rows: [], instances: [hidden] } },
+      ],
+    }),
+  ).toThrow(/サイズ/);
+});
+
+it('preserves already scoped clip IDs on either original reimport, even with an empty sibling', () => {
+  const [raw] = sampleTimeline;
+  for (const active of ['A', 'B']) {
+    const scoped = {
+      ...raw,
+      id: 'st-multi:' + JSON.stringify([active, raw.id]),
+    };
+    const collection = {
+      version: 3 as const,
+      active,
+      timelines: ['A', 'B'].map((name) => ({
+        name,
+        document: { version: 2 as const, rows: [], instances: [] },
+      })),
+    };
+    expect(prepareTimelineReplacement([raw], [], collection, [scoped])).toEqual(
+      [scoped],
+    );
+    expect(
+      prepareTimelineReplacement([scoped], [], collection, [scoped]),
+    ).toEqual([scoped]);
+    expect(
+      prepareTimelineReplacement([raw], [], collection, [raw, scoped]),
+    ).toEqual([raw]);
+    expect(() =>
+      prepareTimelineReplacement([raw, scoped], [], collection, [scoped]),
+    ).toThrow(/重複/);
+  }
 });

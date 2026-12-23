@@ -5,7 +5,11 @@ import {
   isWithinPackageJsonSizeLimit,
 } from '../../../src/shared/packageJsonLimits';
 import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
-import type { TimelineCollection } from '../../../src/shared/timeline/timelineCollection';
+import {
+  scopedTimelineInstanceId,
+  timelineInstancePrefix,
+  type TimelineCollection,
+} from '../../../src/shared/timeline/timelineCollection';
 import { listNativeSportscodePackageTimelines } from './sportscodeNativeProbe';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
 
@@ -48,11 +52,13 @@ export async function readSportscodeTimelineCollection(
       seen.add(id);
     }
   }
-  const prefix = 'st-multi:';
   for (const { name, document } of collection.timelines) {
     for (const item of document.instances) {
-      if (duplicates.has(item.id) || item.id.startsWith(prefix)) {
-        item.id = prefix + JSON.stringify([name, item.id]);
+      if (
+        duplicates.has(item.id) ||
+        item.id.startsWith(timelineInstancePrefix)
+      ) {
+        item.id = scopedTimelineInstanceId(name, item.id);
       }
     }
   }

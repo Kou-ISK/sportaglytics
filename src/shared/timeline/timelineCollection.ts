@@ -52,3 +52,9 @@ export function withActiveDocument(
     ),
   };
 }
+
+export const timelineInstancePrefix = 'st-multi:';
+
+export function scopedTimelineInstanceId(name: string, id: string) {
+  return timelineInstancePrefix + JSON.stringify([name, id]);
+}

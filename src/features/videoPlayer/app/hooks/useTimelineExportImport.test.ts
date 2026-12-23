@@ -32,7 +32,9 @@ const source = JSON.stringify({
   },
 });
 
-function setup() {
+function setup(
+  collection?: import('../../../../shared/timeline/timelineCollection').TimelineCollection,
+) {
   let dispatch!: () => Promise<void>;
   const read = vi.fn(async () => source);
   Object.defineProperty(window, 'electronAPI', {
@@ -47,6 +49,7 @@ function setup() {
     },
   });
   const params = {
+    collection,
     timeline: [],
     rows: [],
     getDocumentId: () => 'one',
@@ -91,3 +94,56 @@ it.each(['switch', 'edit', 'readonly', 'close'])(
     expect(notify.success).not.toHaveBeenCalled();
   },
 );
+
+function duplicatedSource() {
+  const clip = {
+    id: 'same',
+    actionName: 'Other',
+    startTime: 3,
+    endTime: 4,
+    memo: 'hidden',
+  };
+  return {
+    version: 3 as const,
+    active: 'Review',
+    timelines: [
+      {
+        name: 'Review',
+        document: { version: 2 as const, rows: [], instances: [] },
+      },
+      {
+        name: 'Other',
+        document: { version: 2 as const, rows: [], instances: [clip] },
+      },
+    ],
+  };
+}
+
+it('scopes imported IDs only on collision, and keeps the hidden timeline intact', async () => {
+  const collection = duplicatedSource();
+  const snapshot = structuredClone(collection);
+  const { dispatch, params, read } = setup(collection);
+  const doc = JSON.parse(source);
+  const list = doc.timeline.rows[0].instances;
+  list.push({ ...list[0], uniqueId: 'unused' });
+  read.mockResolvedValue(JSON.stringify(doc));
+  await dispatch();
+  const [a, b] = params.setTimeline.mock.calls[0][0];
+  expect(a.id).toBe('st-multi:["Review","same"]');
+  expect(b.id).toBe('unused');
+  expect(collection).toEqual(snapshot);
+  list[0].uniqueId = a.id;
+  read.mockResolvedValue(JSON.stringify(doc));
+  await dispatch();
+  expect(params.setTimeline.mock.calls[1][0]).toEqual([a, b]);
+});
+
+it('does not replace a timeline if the scoped ID would also collide', async () => {
+  const collection = duplicatedSource();
+  const other = collection.timelines[1].document.instances;
+  other.push({ ...other[0], id: 'st-multi:["Review","same"]' });
+  const { dispatch, params } = setup(collection);
+  await dispatch();
+  expect(params.setTimeline).not.toHaveBeenCalled();
+  expect(notify.error).toHaveBeenCalled();
+});

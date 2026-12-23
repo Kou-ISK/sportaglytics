@@ -1,3 +1,10 @@
+import { isWithinPackageJsonSizeLimit } from '../../../../shared/packageJsonLimits';
+import {
+  scopedTimelineInstanceId,
+  withActiveDocument,
+  type TimelineCollection,
+} from '../../../../shared/timeline/timelineCollection';
+import { ensureTimelineRows } from '../../shared/timelineRows';
 import { validateTimelineDocumentData } from '../../../../shared/timeline/timelineValidation';
 import type {
   TimelineData,
@@ -121,3 +128,48 @@ export const parseTimelineImportContent = (
     message: `SCTimeline形式のタイムラインをインポートしました（${timeline.length}件）`,
   };
 };
+
+// Unlike first open, a replacement must never re-key an existing sibling:
+// playlists may already refer to its clips. Keep already-exported IDs stable.
+export function prepareTimelineReplacement(
+  timeline: TimelineData[],
+  rows: TimelineRow[],
+  collection?: TimelineCollection,
+  current: readonly TimelineData[] = [],
+): TimelineData[] {
+  const activeIds = new Set(current.map((clip) => clip.id));
+  const occupied = new Set<string>();
+  if (collection) {
+    for (const entry of collection.timelines) {
+      if (entry.name === collection.active) continue;
+      for (const clip of entry.document.instances) occupied.add(clip.id);
+    }
+  }
+  const instances = collection
+    ? timeline.map((clip) => {
+        // Initial multi-document open scopes BOTH sides of a collision.
+        // Reimporting the original must not detach existing playlist refs.
+        const conflict = occupied.has(clip.id);
+        if (!conflict && activeIds.has(clip.id)) return clip;
+        const id = scopedTimelineInstanceId(collection.active, clip.id);
+        if (!conflict && !activeIds.has(id)) return clip;
+        if (occupied.has(id))
+          throw new Error('別のタイムラインと場面IDが重複しています。');
+        return { ...clip, id };
+      })
+    : timeline;
+  const document = {
+    version: 2 as const,
+    rows: ensureTimelineRows(rows, instances),
+    instances,
+  };
+  validateTimelineDocumentData(document);
+  const saved = collection
+    ? withActiveDocument(collection, document)
+    : document;
+  if (!isWithinPackageJsonSizeLimit(JSON.stringify(saved)))
+    throw new Error(
+      '取り込み後のタイムラインが保存できるサイズを超えています。',
+    );
+  return instances;
+}

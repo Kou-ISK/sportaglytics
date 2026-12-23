@@ -1,3 +1,4 @@
+import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   TimelineData,
@@ -14,12 +15,14 @@ import {
 import {
   buildTimelineExportPlan,
   parseTimelineImportContent,
+  prepareTimelineReplacement,
 } from '../utils/timelineImportExportService';
 import { useNotification } from '../../../../contexts/NotificationContext';
 
 interface UseTimelineExportImportParams {
   timeline: TimelineData[];
   rows: TimelineRow[];
+  collection?: TimelineCollection;
   getDocumentId: () => string;
   canEditTimeline: () => boolean;
   setTimeline: (timeline: TimelineData[]) => void;
@@ -28,24 +31,39 @@ interface UseTimelineExportImportParams {
 export const useTimelineExportImport = ({
   timeline,
   rows,
+  collection,
   setTimeline,
   getDocumentId,
   canEditTimeline,
 }: UseTimelineExportImportParams): void => {
   const { success, error: showError } = useNotification();
   const documentRef = useRef({ timeline, rows });
-  const destination = useRef({ getDocumentId, canEditTimeline, setTimeline });
+  const destination = useRef({
+    getDocumentId,
+    canEditTimeline,
+    setTimeline,
+    timeline,
+    rows,
+    collection,
+  });
   const revision = useRef(0);
   const documentId = getDocumentId();
   useLayoutEffect(() => {
-    destination.current = { getDocumentId, canEditTimeline, setTimeline };
+    destination.current = {
+      getDocumentId,
+      canEditTimeline,
+      setTimeline,
+      timeline,
+      rows,
+      collection,
+    };
   });
   useLayoutEffect(() => {
     // Also invalidate a pending read on A → B → A, or edit → undo.
     return () => {
       revision.current++;
     };
-  }, [documentId, timeline, rows]);
+  }, [documentId, timeline, rows, collection]);
   const successRef = useRef(success);
   const showErrorRef = useRef(showError);
 
@@ -133,7 +151,15 @@ export const useTimelineExportImport = ({
         }
 
         const imported = parseTimelineImportContent(content);
-        destination.current.setTimeline(imported.timeline);
+        const target = destination.current;
+        target.setTimeline(
+          prepareTimelineReplacement(
+            imported.timeline,
+            target.rows,
+            target.collection,
+            target.timeline,
+          ),
+        );
         successRef.current(imported.message);
       } catch (error: unknown) {
         console.error('Import error:', error);

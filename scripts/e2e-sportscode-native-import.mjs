@@ -2,6 +2,7 @@ import { verifyNativeWorkingPackage } from './e2e-native-working-package.mjs';
 import {
   reopenTimelineExport,
   verifyTimelineReplacement,
+  verifyRawTimelineReimport,
   verifySelectedTimelineExport,
 } from './e2e-export-selected-sctimeline.mjs';
 import { openMatrix, useActionAxes } from './e2e-front-timeline-matrix.mjs';
@@ -569,7 +570,17 @@ try {
         .document,
       document,
     );
-    await verifyTimelineReplacement(app, next, path.join(root, 'Second.SCTimeline'), copiedTimeline, savedSet);
+    const replaced = await verifyTimelineReplacement(app, next, path.join(root, 'Second.SCTimeline'), copiedTimeline, savedSet);
+    await quit();
+    app = await launch([expected]);
+    const afterReplacement = await app.firstWindow();
+    await assertPlaybackAdvances(afterReplacement, 'reopen after menu import');
+    assert.deepEqual(JSON.parse(await fs.readFile(copiedTimeline, 'utf8')), replaced);
+    await verifySelectedTimelineExport(
+      app, afterReplacement, path.join(root, 'Edited.SCTimeline'),
+      replaced.timelines.find(t => t.name === replaced.active).document,
+    );
+    await verifyRawTimelineReimport(app, afterReplacement, unselectedTimeline, copiedTimeline, savedSet);
     await quit();
     app = await launch();
     await reopenTimelineExport(
