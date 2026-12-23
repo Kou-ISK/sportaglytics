@@ -143,6 +143,13 @@ export function reconcileNativeDraft(
   if (draft.defaultLeadSeconds !== undefined) decoded.add('m_defaultLeadTime');
   if (typeof draft.isReadOnly === 'boolean') decoded.add('m_isReadOnly');
   if (typeof draft.mergeInstancesDuringCoding === 'boolean') decoded.add('m_mergeInstancesDuringCoding');
+  const recoverCanvas =
+    layout.id === source.id &&
+    stored.appearance === undefined &&
+    omissionsOnOpen.includes('m_backgroundColor') &&
+    !draft.omittedWindowFields.includes('m_backgroundColor') &&
+    draft.appearance?.fill !== undefined;
+  if (recoverCanvas) decoded.add('m_backgroundColor');
   const omittedWindowFields = omissionsOnOpen.filter(name => !decoded.has(name));
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
@@ -153,6 +160,7 @@ export function reconcileNativeDraft(
       buttons,
       nativeDraft: {
         ...stored,
+        ...(recoverCanvas ? { appearance: draft.appearance } : {}),
         defaultLeadSeconds: draft.defaultLeadSeconds,
         mergeInstancesDuringCoding: draft.mergeInstancesDuringCoding,
         isReadOnly: draft.isReadOnly,

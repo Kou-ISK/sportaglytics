@@ -10,7 +10,7 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False, observed_report=False):
     empty = variant in ("empty-push", "empty-palette")
     if empty:
         variant = "push-switch" if variant == "empty-push" else "flagged-title"
@@ -1447,6 +1447,28 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         second["m_frame.cg"] = rect(50000, 19, 20, 9)
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
+    if observed_report:
+        # A reduced original, not a saved working document. Keep a row, choices,
+        # an ID-based filter, a paired video query, duration and series.
+        top = inner["$top"]
+        top.update(m_windowOpacity=1., m_linkVisibilityMode=0,
+                   m_backgroundImageFillType=3, m_showIPadGuides=False)
+        keep = []
+        for ref in buttons["NS.objects"]:
+            button = members[ref.data]
+            title = members[button["m_primaryName"].data]
+            identifier = members[button["m_identifier"].data] if "m_identifier" in button else ""
+            if identifier not in ("option0", "option1", "option2", "dynamic_filter",
+                                   "row_ref", "carry_ref", "tag_ref") and title not in (
+                                       "Share", "Pass graph", "Review", "LastRow"):
+                continue
+            script = button.get("m_scriptData")
+            source = members[script.data]["script_code"] if script else add("")
+            button["m_scriptData"] = add({"script_regular_expression": False, "script_code": source})
+            button["m_frame.cg"] = rect(len(keep)%3*182, len(keep)//3*60, 180, 55)
+            keep.append(ref)
+        buttons["NS.objects"] = keep
+        top["m_codeButtonLinks"] = add({"NS.objects": []})
     if comparison:
         # Keep equality controls. Emit different spellings only in our own
         # fixture scripts, before the inner archive is encoded.
@@ -1492,6 +1514,7 @@ for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
 (FOLDER / "comparison-state.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True, comparison=True) + "\n")
+(FOLDER / "observed-report.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True, observed_report=True) + "\n")
 (FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")

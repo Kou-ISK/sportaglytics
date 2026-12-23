@@ -260,3 +260,16 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 - 合成アーカイブでの受入は、編集名を残してキーで開始、未割当ラベルをクリック、コードをクリックして終了、区間・ラベル・別名保存内容・原本と旧コピーの不変を確認する。連動と色の対照は recoveredObservations.test.ts に置く。
 - #657 の df6a63ae での Mac 静的監査は原本10件・832ボタン・71割当のうち通常候補25、純正リンク保留45、依存する式1、録画時間の停止0。原本のバイト列は不変。今回の再照合後の実機操作は未検証。
 - リンクの確定には、同じ保存形式で両端と方向・種別が分かる Inspector の設定または公式図と、その設定に対応する保存レコードが必要。文書版と端点の一致だけでは動作を識別できない。依存する式の4参照は2個の状態源が確定するまで停止を維持する。
+
+## 統合候補の操作範囲と未達
+
+判定は必須32項目の A 0 / B 6 / C 5 / D 21 を維持する。次の操作は匿名の自作アーカイブで検証する。[Filter Labels](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US&topic=Common_Workflows_Scripting) のラベル選択と行指定の集計、[CHART](https://support.hudl.com/s/article/chart?topic=Glossary) の系列に対応する映像を別に確認する。純正アプリの同一バージョンとの比較は未実施。
+
+| 操作 | 対応範囲 | 未対応・確認待ち |
+| --- | --- | --- |
+| 原本から旧 v4 の編集を再開 | キー、時間、配色に加え、同一文書で未読だった背景色を再取得。保存済みの背景色やユーザー編集を維持 | 原本がない旧コピーからの欠落値の推定 |
+| 参照 ID を使う Report | 読み取れた表示設定4種が残る文書と、純正ボタン全件で直接 false の式フラグだけが残る文書を対象に、チャートと同じ条件で絞り込みを許可。映像・時間・範囲指定も静的な行・ラベル ID を照合 | 未読の窓設定やリンク、欠損混在、重複 ID、動的な選択名では絞り込みを有効にしない。ボタン種別やリンク型の推定、任意の式評価は行わない |
+| Code → Report → 映像 → 別名保存 → 再起動 | observed-report.synthetic.b64 を直接開く。未分類の表示ボタンはクリックと割当キーで記録しない。該当なし、指定行2場面、全行5場面を区別。4〜6秒の再生、比率75%、各系列2件、保存後の再現と試合不変を確認 | Report の一時的な選択を純正 Toggle 状態として保存しない。実入力、物理 IME、実原本での発火は別判定 |
+| 録画・状態・窓間の連動 | 既知の明示設定と従来の実行条件を維持。絞り込み用の参照 ID は記録やキー処理に供給しない | B の6項目は保存値や挙動の証拠待ち。C は状態への NOT の作用域、複数 SHOW と OUTPUT COLOR の競合、IN WINDOW と STATE IN WINDOW の同名窓選択の5項目。純正の競合解決を推測しない |
+
+再現用の入口は observedReport.test.ts、recoveredObservations.test.ts、scripts/e2e-label-mode-removal.mjs、scripts/e2e-sportscode-window-editable.mjs。正式な OS 検査は統合ツリーで別途必要。

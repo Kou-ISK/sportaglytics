@@ -1,6 +1,6 @@
 import { authorTime, reopenTime } from './e2e-report-authoring.mjs';
 import { correctFromReport, checkReportRanges } from './e2e-report-return.mjs';
-import { checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
+import { verifyLabelChoices, checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
 import { verifyFilteredReport } from './e2e-filtered-report.mjs';
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
@@ -110,6 +110,25 @@ export async function verifyInstanceCounts({
     await reopenTime({ desktop, openFile, root, disk, saved });
   }
   assert.deepEqual(await disk(), saved);
+  const observed = await openArchivedFields({
+    desktop, root, openFile, name: 'observed-report', reopenCopy: cold, copyName: 'Observation.stcw',
+  });
+  const panel = observed.page;
+  await panel.getByRole('button', { name: 'コード', exact: true }).click();
+  await observed.button('b').click();
+  await press(panel, 'b');
+  await expect(observed.button('b')).not.toHaveAttribute('data-code-window-recording', 'true');
+  await panel.getByRole('button', { name: 'Report', exact: true }).click();
+  const card = name => panel.getByRole('region',{ name, exact:true });
+  await expect(card('Share').locator('output')).toHaveText('75%');
+  await expect(card('Pass graph').locator('output')).toHaveText(['2件','2件']);
+  await expect(card('Review')).toContainText('行「Scrum」 · 2件');
+  await verifyLabelChoices(desktop, panel);
+  if (!cold) await observed.saveCopy(until);
+  await observed.unchanged();
+  await panel.close();
+  assert.deepEqual(await disk(), saved);
+  console.log('PASS observed archive: inert shortcut, filter playback, chart, duration, timeline unchanged', cold ? 'cold copy' : 'original');
   console.log('PASS native SHOW COUNT INSTANCES', cold ? 'cold' : 'click/key', added.map(c => c.startTime));
   return saved;
 }

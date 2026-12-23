@@ -1,3 +1,9 @@
+import {
+  literalScript,
+  isLiteralArchive,
+  nativeReportNames,
+  reportWindowFields,
+} from './countBindings';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
@@ -20,11 +26,15 @@ export function bindReportFilters(
   if (
     draft &&
     (draft.omittedLinkFields.length ||
-      draft.omittedScriptFields.length ||
-      draft.omittedWindowFields.length ||
+      !isLiteralArchive(layout) ||
+      !reportWindowFields(draft) ||
       draft.omittedButtonFields.length)
   )
     return result;
+  // Use the same immutable ID scope as the paired movie query and Chart.
+  // The extra IDs never flow back into recording scripts or key dispatch.
+  const scope = draft ? nativeReportNames(layout, names, true) : names;
+  if (!scope) return result;
   const index = stateIndex(layout.buttons).id;
   const peers = toggleEdges(layout);
   for (const button of layout.buttons) {
@@ -40,15 +50,15 @@ export function bindReportFilters(
       draft
         ? button.type !== 'native' ||
           !isNativeButtonOrigin(button.nativeOrigin) ||
-          button.nativeOrigin.role !== 'unsupported'
+          button.nativeOrigin.role !== 'unsupported' ||
+          !literalScript(button)
         : button.type !== 'action' || button.nativeOrigin
     )
       continue;
     const choices: string[] = [];
     const filter = parseReportFilter(
       button.scriptSource,
-      (id) =>
-        draft && !names.aliasIds?.has(id) ? undefined : names.row.get(id),
+      (id) => scope.row.get(id),
       (id) => {
         const b = index.get(id);
         if (!b || (b.scriptSource?.trim() && !peers.has(b.id))) return;
@@ -57,7 +67,8 @@ export function bindReportFilters(
             blocked(b) ||
             b.type !== 'native' ||
             !isNativeButtonOrigin(b.nativeOrigin) ||
-            b.nativeOrigin.role !== 'unsupported'
+            b.nativeOrigin.role !== 'unsupported' ||
+            !literalScript(b)
           )
             return;
         } else {
