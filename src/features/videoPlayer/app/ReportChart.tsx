@@ -1,3 +1,4 @@
+import { CoordinateOptions } from './CoordinateOptions';
 import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { ReportMetricResult } from '../components/Controls/domain/reportMetrics';
@@ -131,6 +132,12 @@ export function ChartOptions({
         <>
           {axis('xAxis', 'X軸のラベルグループ', true)}
           {axis('yAxis', 'Y軸のラベルグループ', true)}
+          <CoordinateOptions grid={view.grid} change={grid=>{
+            const next={...view};
+            if(grid) next.grid=grid;
+            else delete next.grid;
+            change(next);
+          }}/>
         </>
       )}
       {view && stacked(view.style) && (

@@ -166,3 +166,74 @@ it('only enables a whole self highlight with a unique inert palette and an expli
     false,
   );
 });
+
+it('bins numeric axes, retains empty cells and uses the exact input IDs at boundaries', () => {
+  const grid = {
+    xMax: 100,
+    yMax: 68,
+    columns: 2,
+    rows: 2,
+    origin: 'bottomRight',
+  } as const;
+  const view = { ...heat, grid };
+  const points = [
+    ['0', '0'],
+    ['49.95', '34'],
+    ['50', '34'],
+    ['100', '68'],
+    ['100.1', '10'],
+    ['', '2'],
+    ['0', '12m'],
+    ['-1', '2'],
+  ].map(([x, y], i) => ({
+    ...sample,
+    id: String(i),
+    labels: [
+      { group: 'X', name: x },
+      { group: 'Y', name: y },
+    ],
+  }));
+  const bins = chartCells(points, [input], view)!;
+  expect(bins.columns).toEqual(['[50, 100]', '[0, 50)']);
+  expect(bins.rows).toEqual(['[34, 68]', '[0, 34)']);
+  expect(bins.read(0, bins.columns[0], bins.rows[0])).toEqual(
+    points.slice(2, 4),
+  );
+  expect(bins.read(0, bins.columns[1], bins.rows[1])).toEqual([points[0]]);
+  expect(bins.read(0, bins.columns[0], bins.rows[1])).toEqual([]);
+  expect(bins.omitted).toEqual([4]);
+  expect(isReportChartView(view)).toBe(true);
+  for (const bad of [
+    { rows: 33 },
+    { columns: 0 },
+    { xMax: '100' },
+    { yMax: NaN },
+    { origin: 1 },
+    { type: 5 },
+  ])
+    expect(isReportChartView({ ...view, grid: { ...grid, ...bad } })).toBe(
+      false,
+    );
+  expect(isReportChartView({ ...view, style: 'stackedBar' })).toBe(false);
+  expect(
+    chartCells(points, [input, input], {
+      ...view,
+      grid: { ...grid, columns: 32, rows: 32 },
+    }),
+  ).toBeUndefined();
+});
+
+it('puts a decimal on the displayed boundary into the higher cell', () => {
+  const point = {
+    ...sample,
+    labels: [
+      { group: 'X', name: '4.1' },
+      { group: 'Y', name: '1' },
+    ],
+  };
+  const bins = chartCells([point], [input], {
+    ...heat,
+    grid: { xMax: 123, yMax: 10, columns: 30, rows: 1, origin: 'topLeft' },
+  })!;
+  expect(bins.read(0, '[4.1, 8.2)', '[0, 10]')).toEqual([point]);
+});

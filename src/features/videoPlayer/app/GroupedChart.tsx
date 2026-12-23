@@ -52,6 +52,7 @@ export function GroupedChart({
         {heat
           ? 'ヒートマップ · X軸 ' + view.xAxis + ' ／ Y軸 ' + view.yAxis
           : '積み上げ · ' + view.categoryGroup}
+        {view.grid && ' · 数値座標（範囲外・非数値も除外）'}
         {' · 各軸で値がない場面と複数の異なる値を持つ場面は除外します。'}
       </Typography>
       {!columns.length && (

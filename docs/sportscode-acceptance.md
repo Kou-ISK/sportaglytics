@@ -124,6 +124,8 @@
 - 合成試験は直接開く、クリックと割当キー、追いかけと Capture、編集コピー再開、Report の対象場面を検査する。公式のリンクによる境界の自動生成、Action Toggle の保存型、命令間の一般的な評価順は対象外。
 - 明示した STCW による組合せ試験は `scripts/e2e-phase-events.mjs`。録画済みの合成映像を使い、局面切替時の補助行、ゾーン時の別の補助行、前後半別の集計、該当場面の再生、別名保存と再起動を照合する。両方の先取りは公式例の 0.5 秒。固定長の終了を決める 0.25 秒、切替時に前区間が重なれば操作全体を拒否する扱い、局面なしでゾーンを無効にする扱いはこの STCW の検証条件。純正の同時発火順や保存値の意味は判定しない。
 - [Create a Heat Map](https://support.hudl.com/s/article/create-a-heat-map) では Chart に X・Y のラベルグループを指定する。軸範囲と分割数だけではラベルの対応、原点、上下方向、点の形状、フィールドを復元できない。他の種別にも chart 情報があるため、存在だけで役割を決めない。設定画面と同世代の保存標本で両軸、四隅と中心の入力、描画位置が対応するまで、純正値を明示設定のカテゴリ別集計に置換しない。原本を維持し、未解析属性の値を編集用コピーから復元できるとは扱わない。
+- 合成 STCW の時計切替は `scripts/e2e-live-capture.mjs --phase-clocks` で検査する。標準の連続再生計測後に、収録中の追いかけで局面を切り替え、同じ文書で Capture を選び、再生位置を10秒に保ったまま繰り返す。補助記録を含む12区間を再起動後にも照合する。純正アプリの時計精度は判定しない。
+- 現行の[リンク操作例](https://support.hudl.com/s/article/links-code-action-buttons)と[製品の機能比較](https://www.hudl.com/products/sportscode/tiers)は動作の説明に使えるが、同じ世代の未変換文書、辺の端点・向き・値と設定図が対になった公開例は今回も確認できていない。これらを対応付けるまでは、リンクに依存する STATE を含め実行しない。
 - [Code Game Phase](https://support.hudl.com/s/article/game-phase?language=en_US) は排他コードとラベル起動を説明し、[Action を使う例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US&topic=Common_Workflows_Scripting) は開始と停止を区別する。作成操作に対応した同じ保存世代の未変換アーカイブ、端点の型と向き、設定図または出力結果を照合する必要がある。記事の案内だけでは文書の保存世代を確定できない。過去の有向辺の色や値の分布を判定に使わない。
 
 [必須32項目の操作別判定と、要照合20項目の次の判別手順](sportscode-code-window-operations.md)
@@ -404,7 +406,7 @@ Capture の追加対照は `node scripts/e2e-live-capture.mjs --native-recording
 
 | 操作と根拠 | 明示した作業文書の受入 | 純正からの直接読込で残ること |
 |---|---|---|
-| [Heat Map](https://support.hudl.com/s/article/create-a-heat-map) | X・Y に異なるラベルグループを指定し、件数系列ごとに該当場面の交点を表示。式の第4引数が同じ変数ならセルから再生する。重複値は1件、欠落・複数値は除外数に含める | 軸の保存属性、座標の解釈、複数値の扱い、配色規則は未照合。除外は本アプリの安全策 |
+| [Heat Map](https://support.hudl.com/s/article/create-a-heat-map) | X・Y に異なるラベルグループを指定し、件数系列ごとに該当場面の交点を表示。式の第4引数が同じ変数ならセルから再生する。重複値は1件、欠落・複数値は除外数に含める | 作業文書で指定した座標は0から各上限までを等分割し、原点からの距離を各軸に使う。純正の軸の保存属性、原点・向きの列挙値、複数値の扱い、配色規則は未照合。除外は本アプリの安全策 |
 | [積み上げ横棒](https://support.hudl.com/s/article/create-a-stacked-bar-chart-sportscode)・[縦棒](https://support.hudl.com/s/article/create-a-stacked-column-chart-sportscode) | X・Y の軸名、目盛、共通の縮尺。件数はグループの値ごとに棒を分け、色の区分と系列ボタンで同じ場面を再生できる | 作業文書の指定。純正の軸・グループの自動復元とレイアウトは未確認 |
 | [Inactive・Make Movie](https://support.hudl.com/s/article/button-types-sportscode?language=en_US&topic=Code_Window_Basics) | 静的な見出しと背景はクリックやキーで記録しない。別の明示ボタンで同じ行の場面集合を SHOW COUNT と SHOW に与え、記録を終えた後にコード画面と Report から映像を確認 | 個々の型番号は未解明。動画のファイル生成や任意のスクリプトの実行は含まない |
 | [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) | 明示 Toggle が自分の状態と一意な静的色を読む2行の式。既存の排他とラベルの条件を維持し、オンのときだけ色を変える。状態は保存しない | 純正 Toggle の型と Inactive 内のラベル付与プログラムは対象外。生リンクの分類は変更しない |

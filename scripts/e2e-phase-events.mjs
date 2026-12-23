@@ -246,3 +246,138 @@ export async function phaseEvents({
   );
   return final;
 }
+
+// Run only after the unchanged continuous playback sample. The same STCW
+// is used on both clocks, with the review playhead frozen for the second pass.
+export async function phaseClocks({
+  desktop,
+  main,
+  timeline,
+  root,
+  pkg,
+  seek,
+}) {
+  const source = join(root, 'Clock events.stcw');
+  const bytes = eventFile();
+  await writeFile(source, bytes);
+  const disk = async () =>
+    JSON.parse(await readFile(join(pkg, 'timeline.json'), 'utf8')).instances;
+  const until = (fn, message) =>
+    expect.poll(fn, { message, timeout: 10000 }).toBe(true);
+  await focusShortcutWindow(desktop, main, until);
+  const opened = desktop.waitForEvent('window', { timeout: 15000 });
+  await desktop.evaluate(({ dialog, Menu }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+    Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click();
+  }, source);
+  const page = await opened;
+  await page.getByRole('button', { name: 'コード', exact: true }).click();
+  const button = (id) => page.locator('[data-code-window-button="' + id + '"]');
+  const toggle = page.getByRole('button', {
+    name: 'Capture（収録時刻で記録）',
+  });
+  const press = async (k) => {
+    await focusShortcutWindow(desktop, timeline, until);
+    await timeline.keyboard.press(k);
+  };
+  const active = (id) =>
+    expect(button(id)).toHaveAttribute('data-code-window-recording', 'true');
+  const read = async () => {
+    try {
+      return await disk();
+    } catch (e) {
+      if (e instanceof SyntaxError) return [];
+      throw e;
+    }
+  };
+  const initial = await disk();
+  let prior = initial;
+  for (const live of [false, true]) {
+    if (live) await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', String(live));
+    const move = async (t) => {
+      if (!live) await seek(t);
+    };
+    await move(2);
+    await button('zone').click();
+    for (let i = 0; i < 2; i++) {
+      const time = 3 + i * 4;
+      await move(time);
+      if (i) await press('d');
+      else await button('code0').click();
+      await active('code' + i);
+      await move(time + 1);
+      const rowCount = async (name, n) =>
+        expect
+          .poll(
+            async () =>
+              (await read())
+                .slice(prior.length)
+                .filter((x) => x.actionName === name).length,
+          )
+          .toBe(n);
+      await rowCount('Switch marker', i + 1);
+      if (i) await press('j');
+      else await button('half0').click();
+      if (i) await button('zone').click();
+      else await press('g');
+      await move(time + 2);
+      await rowCount('Zone marker', i + 1);
+    }
+    await move(10);
+    await button('code1').click();
+    await expect.poll(async () => (await read()).length).toBe(prior.length + 6);
+    const saved = await disk();
+    assert.deepEqual(saved.slice(0, prior.length), prior);
+    const rows = saved.slice(prior.length);
+    const find = (name) =>
+      rows
+        .filter((x) => x.actionName === name)
+        .sort((a, b) => a.startTime - b.startTime);
+    for (const [i, name] of phases.entries()) {
+      const [phase] = find(name),
+        marker = find('Switch marker')[i],
+        zone = find('Zone marker')[i];
+      assert.deepEqual(phase.labels.map((l) => [l.group, l.name]).sort(), [
+        ['Place', 'Zone 1'],
+        ['Time', halves[i]],
+      ]);
+      assert.deepEqual(marker.labels, [{ group: 'Phase', name }]);
+      assert.ok(Math.abs(marker.startTime + 0.5 - phase.startTime) < 0.001);
+      for (const item of [marker, zone])
+        assert.ok(Math.abs(item.endTime - item.startTime - 0.75) < 0.001);
+      assert.ok(
+        zone.startTime + 0.5 > phase.startTime &&
+          zone.endTime <= phase.endTime + 0.001,
+      );
+      if (!live) {
+        assert.ok(Math.abs(phase.startTime - (3 + 4 * i)) < 0.02);
+        assert.ok(Math.abs(phase.endTime - (i ? 10 : 7)) < 0.02);
+      } else assert.ok(phase.startTime > 20);
+    }
+    assert.equal(find('Attack')[0].endTime, find('Defense')[0].startTime);
+    for (const { id, expected } of cards)
+      await expect(button(id).locator('output')).toHaveText(
+        String(expected * (live ? 2 : 1)),
+      );
+    if (live)
+      assert.ok(
+        Math.abs(
+          (await timeline.evaluate(() => globalThis.captureClock.currentTime)) -
+            10,
+        ) < 0.02,
+      );
+    console.log(
+      'PASS phase events',
+      live ? 'Capture' : 'delayed',
+      rows.map((x) => [x.actionName, x.startTime, x.endTime]),
+    );
+    prior = saved;
+  }
+  await page.close();
+  assert.equal(await readFile(source, 'utf8'), bytes);
+  return prior.slice(initial.length);
+}

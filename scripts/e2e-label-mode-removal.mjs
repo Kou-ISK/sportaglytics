@@ -42,6 +42,7 @@ const source = {
 for (const [id, startTime, actionName] of [
   ['middle', 5.5, 'Carry'], ['other', 6, 'Building'], ['last', 10, 'Carry'],
 ]) source.instances.push({ id, actionName, memo: id, startTime, endTime: startTime + 1, labels: [...others, { group: 'Check', name: 'Pass' }] });
+source.instances.find(x=>x.id==='middle').labels.push({group:'East',name:'50'},{group:'North',name:'34'});
 source.instances.sort((a, b) => a.startTime - b.startTime);
 
 const layout = JSON.stringify({

@@ -141,7 +141,7 @@ let app = await electron.launch(
 observeElectronErrors(app);
 app.context().setDefaultTimeout(15000);
 let capture;
-let nativeInterval;
+let nativeInterval, phaseRows;
 let main;
 let timeline;
 const waitForCapture = async (predicate, timeout = 60000) => {
@@ -753,6 +753,11 @@ try {
   console.log(
     'Live Code Window persisted a cross-segment instance on the standard Timeline clock',
   );
+  if(process.argv.includes('--phase-clocks')){
+    await code.close();
+    const {phaseClocks}=await import('./e2e-phase-events.mjs');
+    phaseRows=await phaseClocks({desktop:app,main,timeline,root,pkg,seek});
+  }
   if (process.argv.includes('--native-recording-fields')) {
     const { verifyCaptureNativeWindow } = await import('./e2e-capture-native-window.mjs');
     checkpoint('native-delayed-review');
@@ -1018,6 +1023,13 @@ try {
   console.log(
     'Saved capture reopened with its coded interval and playable source',
   );
+  if(phaseRows){
+    const saved=JSON.parse(await fs.readFile(path.join(pkg,'timeline.json'),'utf8'));
+    const rows=saved.version===3?saved.timelines.find(t=>t.name===saved.active).document.instances:saved.instances;
+    assert.equal(new Set(phaseRows.map(r=>r.id)).size,12);
+    for(const event of phaseRows)assert.deepEqual(rows.find(r=>r.id===event.id),event);
+    console.log('PASS cold capture phase events, 12 intervals, exact labels, times and IDs');
+  }
   if (process.argv.includes('--native-recording-fields')) {
     checkpoint('native-cold-reopen');
     assert.ok(nativeInterval, 'missing delayed-live interval');

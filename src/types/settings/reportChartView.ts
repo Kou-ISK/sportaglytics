@@ -1,3 +1,4 @@
+import { sameGrid, validGrid, type CoordinateGrid } from './coordinateGrid';
 /** Local, visual-only overrides. Never interpret archive types or script roles here. */
 export const chartStyles = [
   'bar',
@@ -16,6 +17,7 @@ export type ReportChartView = {
   xAxis?: string;
   yAxis?: string;
   categoryGroup?: string;
+  grid?: CoordinateGrid;
 };
 export function stacked(style: ReportChartView['style']) {
   return style === 'stackedBar' || style === 'stackedColumn';
@@ -26,7 +28,8 @@ export function sameChartView(a?: ReportChartView, b?: ReportChartView) {
     a?.labels === b?.labels &&
     a?.xAxis === b?.xAxis &&
     a?.yAxis === b?.yAxis &&
-    a?.categoryGroup === b?.categoryGroup
+    a?.categoryGroup === b?.categoryGroup &&
+    sameGrid(a?.grid, b?.grid)
   );
 }
 export function isReportChartView(value: unknown): value is ReportChartView {
@@ -48,6 +51,7 @@ export function isReportChartView(value: unknown): value is ReportChartView {
     ([key, field]) =>
       key === 'style' ||
       key === 'labels' ||
+      (key === 'grid' && heat && !!view.grid && validGrid(view.grid)) ||
       (typeof field === 'string' &&
         field.length <= 128 &&
         !!field.trim() &&

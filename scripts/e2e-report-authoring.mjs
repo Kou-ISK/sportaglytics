@@ -132,14 +132,41 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
 export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   const file = join(root, 'Building.stcw');
   const original = await readFile(file);
-  const heat = await openFile(join(root,'Grid.stcw'));
+  let heat = await openFile(join(root,'Grid.stcw'));
   await click(heat,'Report');
-  const grid = heat.getByRole('region',{name:'Pass graph',exact:true});
+  let grid = heat.getByRole('region',{name:'Pass graph',exact:true});
   await review(await desktop.firstWindow(),grid.getByRole('button',{name:'From phase · Pass / Won · 1件を再生'}),1,[5.5,6.5]);
   await click(grid,'式を編集');
-  const trial=heat.getByRole('dialog',{name:'集計式を編集'});
+  let trial=heat.getByRole('dialog',{name:'集計式を編集'});
   await click(trial,'試算する');
-  const style=trial.getByRole('combobox',{name:'グラフ形式'});
+  let style=trial.getByRole('combobox',{name:'グラフ形式'});
+  await trial.getByRole('combobox',{name:'X軸のラベルグループ'}).selectOption('East');
+  await trial.getByRole('combobox',{name:'Y軸のラベルグループ'}).selectOption('North');
+  await trial.getByRole('combobox',{name:'座標の原点'}).selectOption('bottomLeft');
+  await expect(trial.getByRole('button',{name:'式を適用'})).toBeDisabled();
+  for(const [name,v] of [['X上限','100'],['Y上限','68'],['列数','2'],['行数','2']])
+    await trial.getByRole('textbox',{name,exact:true}).fill(v);
+  await click(trial,'式を適用');
+  const spatial=join(root,'CoordinateGrid.stcw');
+  await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath})},spatial);
+  await click(heat,'別名保存');
+  await expect.poll(async()=>(await read(spatial).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').reportChartView.grid)
+    .toEqual({xMax:100,yMax:68,columns:2,rows:2,origin:'bottomLeft'});
+  await heat.close();
+  const mapped=await openFile(spatial);
+  await click(mapped,'Report');
+  const table=mapped.getByRole('table',{name:'From phase のヒートマップ'});
+  await expect(table.getByRole('row').nth(1)).toContainText('[34, 68]');
+  await review(await desktop.firstWindow(),table.getByRole('button',{name:'From phase · [50, 100] / [34, 68] · 1件を再生'}),1,[5.5,6.5]);
+  await mapped.close();
+  console.log('PASS spatial heat map edit, save, reopen, exact boundary and scene');
+  heat=await openFile(join(root,'Grid.stcw'));
+  await click(heat,'Report');
+  grid=heat.getByRole('region',{name:'Pass graph',exact:true});
+  await click(grid,'式を編集');
+  trial=heat.getByRole('dialog',{name:'集計式を編集'});
+  await click(trial,'試算する');
+  style=trial.getByRole('combobox',{name:'グラフ形式'});
   await style.selectOption('stackedBar');
   await trial.getByRole('textbox',{name:'X軸名'}).fill('Plays');
   await trial.getByRole('textbox',{name:'Y軸名'}).fill('Quality');
