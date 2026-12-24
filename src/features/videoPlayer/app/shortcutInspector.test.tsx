@@ -87,10 +87,10 @@ it('edits one inspected binding, including inherited metadata, and can undo the 
   const [a, b] = change.mock.lastCall![0].buttons;
   expect(a).toEqual(first);
   expect(b).toEqual({ ...second, hotkey: 'F5', copiedRecordingKey: undefined });
-  expect(screen.getByRole('alert').textContent).toContain('重複');
+  expect(inspector.getByRole('alert').textContent).toContain('重複');
   fireEvent.click(capture);
   fireEvent.keyDown(capture, { key: ' ', code: 'Space' });
-  expect(screen.getByRole('alert').textContent).toContain('Play');
+  expect(inspector.getByRole('alert').textContent).toContain('Play');
   fireEvent.click(capture);
   fireEvent.keyDown(capture, {
     key: 'F7',
@@ -98,7 +98,7 @@ it('edits one inspected binding, including inherited metadata, and can undo the 
     altKey: true,
     shiftKey: true,
   });
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(inspector.queryByRole('alert')).toBeNull();
   expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Alt+Shift+F7');
   fireEvent.click(inspector.getByLabelText('閉じる', { selector: 'button' }));
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true });

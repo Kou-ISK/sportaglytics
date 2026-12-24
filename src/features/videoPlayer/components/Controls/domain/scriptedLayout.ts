@@ -194,7 +194,13 @@ export const resolveScriptedLayout = (
         ? 'local' : undefined;
     const draft = source.nativeDraft;
     const projected = direct.get(button.id);
-    if (!draft || !completeProgram ||
+    // Older working copies can hold a per-surface flag without an archive
+    // omission. A passive display flag must not remove all existing text
+    // providers. New archive bindings still require the complete program.
+    if (!draft || draft.omittedLinkFields.length ||
+        (draft.omittedScriptFields.length && !completeProgram) ||
+        (button.nativeOrigin?.scriptRegularExpression !== undefined &&
+          button.nativeOrigin.scriptRegularExpression !== false) ||
         !projected || !isNativeButtonOrigin(button.nativeOrigin) ||
         !validStateRole(button, projected.type === 'action' ? 'code' : 'label')) return;
     if (projected.type === 'label' && !projected.name.trim() &&
