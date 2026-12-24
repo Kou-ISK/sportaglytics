@@ -42,12 +42,51 @@ async function checkTextInput(page, isPaused) {
 
 // The click/key roles are reversed on Capture. The paused review clock must
 // never determine the start, extension or automatic end on that path.
-export async function verifyConditionalTiming({ controls, desktop, until, readTimeline, seek, isPaused, at, capture }) {
+export async function verifyConditionalTiming(options) {
+  const { controls: { page }, desktop, until, capture } = options;
+  if (!capture) return exerciseTimers(options);
+
+  // These contacts have a real three-second deadline. Focus the recording
+  // window once and observe delivery there, as for the timed label gesture.
+  // Do not spend part of the live interval refocusing an already focused
+  // Electron window via several main-process round trips per keystroke.
+  await focusShortcutWindow(desktop, page, until);
+  const receipt = await page.evaluateHandle(() => {
+    const events = [];
+    const start = performance.now();
+    const observe = event => {
+      if (event.isTrusted)
+        events.push([event.type, Math.round(performance.now() - start), document.hasFocus()]);
+    };
+    document.addEventListener('click', observe, true);
+    document.addEventListener('keydown', observe, true);
+    return () => {
+      document.removeEventListener('click', observe, true);
+      document.removeEventListener('keydown', observe, true);
+      return events;
+    };
+  });
+  let rows;
+  let events;
+  try {
+    rows = await exerciseTimers(options);
+  } finally {
+    events = await receipt.evaluate(read => read()).catch(() => null);
+    await receipt.dispose().catch(() => {});
+    console.log('Capture timer input (type, elapsed ms, focus)', JSON.stringify(events));
+  }
+  assert.deepEqual(events?.map(([type]) => type),
+    ['keydown', 'click', 'keydown', 'keydown', 'click', 'click', 'keydown']);
+  assert.ok(events.every(([, , focused]) => focused), 'each timer input had document focus');
+  return rows;
+}
+
+async function exerciseTimers({ controls, desktop, until, readTimeline, seek, isPaused, at, capture }) {
   const { page, button } = controls;
   const before = (await readTimeline()).instances;
   const press = async (key, pointer) => {
     if (pointer) return button(key).click();
-    await focusShortcutWindow(desktop, page, until);
+    if (!capture) await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press(key);
   };
   const active = (key, expected) => until(() => button(key).evaluate((node, expected) =>
@@ -101,6 +140,7 @@ export async function verifyConditionalTiming({ controls, desktop, until, readTi
     await press('p', Boolean(capture));
   });
   const stop = await time(1.875, () => press('i', Boolean(capture)));
+  if (capture) console.log('Capture timer windows (seconds)', JSON.stringify({start, opened, repeated, stop}));
   await active('i', false);
   await highlight(false);
   await titles(true);
