@@ -70,7 +70,10 @@ function inspect() {
   fireEvent.contextMenu(b);
   // Locate the actual inspector controls without computing the accessible
   // name of every canvas, toolbar and hidden tab button for each edit.
-  const inspector = within(screen.getByRole('dialog', { name: 'ボタン Inspector' }));
+  const dialog = screen.getByRole('dialog', { name: 'ボタン Inspector' });
+  const title = dialog.getAttribute('aria-labelledby');
+  expect(dialog.querySelectorAll('[id="' + title + '"]')).toHaveLength(1);
+  const inspector = within(dialog);
   const capture = inspector.getByLabelText('ホットキーを設定', { selector: 'button' });
   return { capture, change, inspector };
 }

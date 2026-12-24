@@ -367,6 +367,7 @@ export const CodingPanelWindowEditPane = ({
         }}
       >
         <DialogTitle
+          id={inspectorTitleId + '-header'}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -376,7 +377,7 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
+            <Typography component="span" id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
