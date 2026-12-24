@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { clickTimedButton, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 // Actual Code Window commands only. Both bindings live on the receiver.
 // A single clock sample must account for both sides of each transition.
@@ -146,10 +146,11 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
   const before = (await readTimeline()).instances;
   assert.deepEqual(layout.nativeDraft.links, []);
   assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
-  const wait = (id, on) => until(() => button(id).evaluate((node, expected) =>
-    (node.dataset.codeWindowRecording === 'true') === expected, on), 'group ' + id + ' ' + on);
+  const wait = (id, on) => until(() => button(id).evaluateAll((nodes, expected) =>
+    nodes.length === 1 && (nodes[0].dataset.codeWindowRecording === 'true') === expected, on),
+    'group ' + id + ' ' + on);
   let last = capture ? (await capture()).elapsedSeconds : 0;
-  const press = async (step, id, on, keyboard) => {
+  const press = async (step, id, on, keyboard, timedPointer = false) => {
     const position = at - 3 + step * .375;
     // Acquire focus during the inter-command interval. Keep the complete
     // post-acknowledgement spacing, and timestamp the actual gesture after
@@ -166,6 +167,7 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
     }
     const low = capture ? sent - .5 : position - .04;
     if (keyboard) await page.keyboard.press(id);
+    else if (capture && timedPointer) await clickTimedButton(page, button(id));
     else await button(id).click();
     await wait(id, on);
     last = capture ? (await capture()).elapsedSeconds : position;

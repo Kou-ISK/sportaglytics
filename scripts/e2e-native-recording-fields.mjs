@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { workingDocument } from './e2e-native-working-path.mjs';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { clickTimedButton as clickTimedLabel, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 export async function verifyNativeRecordingFields({
   desktop,
@@ -308,23 +308,6 @@ async function useStateReference(controls, desktop, until, expected, pointer, fo
 // The capture fixture has 1.5 s of real time. Don't spend two animation
 // frames per click waiting for the static buttons to settle. Hit-test each
 // target immediately before a real pointer event, including after scrolling.
-async function clickTimedLabel(page, locator, title) {
-  const point = await locator.evaluateAll((matches, expected) => {
-    const [node] = matches;
-    if (matches.length !== 1 || !document.hasFocus() ||
-        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
-    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
-    const rect = node.getBoundingClientRect();
-    const x = Math.floor(rect.left + rect.width / 2);
-    const y = Math.floor(rect.top + rect.height / 2);
-    if (node.closest(':disabled, [aria-disabled="true"]') ||
-        !node.contains(document.elementFromPoint(x, y))) return null;
-    return {x, y};
-  }, title);
-  assert.ok(point, 'timed label must be unique, focused, enabled and unobscured');
-  await page.mouse.click(point.x, point.y);
-}
-
 export async function applyStateLabels(controls, desktop, until, pointer = false, afterJump) {
   const { button, page } = controls;
   const click = locator => pointer ? clickTimedLabel(page, locator) : locator.click();
