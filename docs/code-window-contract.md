@@ -21,3 +21,13 @@ Sportscode 原本は読取専用。STCW に作業状態を保存する。原本�
 - source-label は独立に対象範囲まで分類した場合だけ使える内部契約。テストから渡す分類は入力ファイルにも保存しない。原本の数字だけからこの経路へ入ることはない。グループ競合、停止前の指定、同時記録、部分的な証明を classifiedRecordingEdges.test.tsx で区別する。
 - 自作 archive は scripts/tests/generate-authoring-fixture.py の versioned 系。nativeScriptFlags.test.ts で直値と UID、異常型、作業コピーの再読込、混在フラグを試す。実アプリは既存の e2e-sportscode-window-editable.mjs --expanded-keys --state-text と e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=references に --versioned-controls を追加して、同じ操作のまま入力だけを切り替える。録画中もタイムラインの位置と収録時計を混同しない。
 - 32項目の内訳は A 0、B 6、C 5、D 21 を維持する。B は保存値や効果の照合、C は未確定の操作規則、D は実装済み範囲に対する実ファイル・純正比較・実機の追加検証が残る。合成結果だけでは A に移さない。
+
+## 通常式を明示した文書の通し判定
+
+| 操作 | 同じ保存値を利用する場所 | 合否を分ける条件 |
+|---|---|---|
+| [名前参照](https://support.hudl.com/s/article/button-name-sportscode)とコード記録 | 静的な行・ラベル ID の束縛、ラベル件数、自己行の割合、窓をまたぐ表示 | 通常式が全件で明示され、未解析の窓・ボタン欄がない文書にも同じ ID 規則を適用。重複、未確認リンク、混在する式を代替値で実行しない |
+| [画像の前面移動](https://support.hudl.com/s/article/move-button-front-sportscode)・[不透明度](https://support.hudl.com/s/article/button-opacity-glossary-sportscode) | 同じ式判定を画像の表示用命令に適用 | 画像の役割を推定しない。入力を持たない画像に限定し、作業コピー上の追加キーも検査。画像自体は記録不可 |
+| 編集・再開 | 合成 Play / Stats と、同じアーカイブに版・全ボタンの明示 false を加えた対照 | 表示・選択・集計・記録可否を保存前後で比較。原本の拡張子や題名に分岐しない。実アプリでは --versioned-controls でこの対照を選ぶ |
+
+公開教材は操作の根拠であり、合成入力で変えた設定が特定製品の版を指す証拠には用いない。実機間の表示順、同名窓の選択、複数同時出力、リンクの数値対応の判定は維持する。

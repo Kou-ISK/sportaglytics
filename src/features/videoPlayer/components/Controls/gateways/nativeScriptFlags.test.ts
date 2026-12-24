@@ -375,3 +375,40 @@ it('resolves stored names and IDs separately through aliases without resolving d
   other.scriptIdentifier = 'X';
   expect(reads()).toBeUndefined();
 });
+
+it.each(['Play', 'Stats'])('keeps literal aliases scoped to the complete %s archive', (name) => {
+  const raw = open('versioned-' + name);
+  const original = JSON.stringify(raw);
+  const find = (key: string) => raw.buttons.find(b => b.scriptIdentifier === key)!;
+  const reader = find(name === 'Play' ? 'score' : 'tagCount');
+  const id = find(name === 'Play' ? 'player1' : 'result');
+  const art = name === 'Play' ? find('art0') : undefined;
+  for (const doc of [raw, reload(createCodeWindowFilePayload(raw))]) {
+    const view = resolveRecordingLayout(doc);
+    expect(view.unavailable.has(reader.id)).toBe(false);
+    if (art) {
+      expect(view.unavailable.has(art.id)).toBe(true);
+      expect(view.statuses.get(art.id)?.status).toBe('resolved');
+    }
+  }
+  for (const fault of ['omitted', 'other', 'frame', 'missing', 'regex', 'link', 'duplicate']) {
+    const copy = structuredClone(raw);
+    const target = copy.buttons.find(b => b.id === id.id)!;
+    const draft = copy.nativeDraft!;
+    if (fault === 'omitted') draft.omittedWindowFields.push('unknown');
+    if (fault === 'other') draft.omittedScriptFields.push('unknown');
+    if (fault === 'frame') draft.omittedButtonFields.push('unknown');
+    if (fault === 'missing') delete target.nativeOrigin!.scriptRegularExpression;
+    if (fault === 'regex') target.nativeOrigin!.scriptRegularExpression = true;
+    if (fault === 'link') draft.links.push({
+      ref: 903, kind: 1, from: target.nativeOrigin!.ref,
+      to: reader.nativeOrigin!.ref, unresolved: false,
+    });
+    if (fault === 'duplicate') copy.buttons.find(b => b.id !== target.id && b.id !== reader.id)!
+      .scriptIdentifier = target.scriptIdentifier;
+    const view = resolveRecordingLayout(copy);
+    expect(view.unavailable.has(reader.id), fault).toBe(true);
+    if (art) expect(view.unavailable.has(art.id), fault).toBe(true);
+  }
+  expect(JSON.stringify(raw)).toBe(original);
+});

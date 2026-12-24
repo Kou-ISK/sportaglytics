@@ -1588,7 +1588,7 @@ def profiled():
 
 (FOLDER / "archive-profile.synthetic.b64").write_text(profiled() + "\n")
 
-for name in ("push-group", "push-pair", "push-clock", "writer-choice"):
+for name in ("push-group", "push-pair", "push-clock", "writer-choice", "Play", "Stats"):
     (FOLDER / ("versioned-" + name + ".synthetic.b64")).write_text(fixture("versioned-" + name) + "\n")
 (FOLDER / "versioned-writer-branches.synthetic.b64").write_text(
     fixture("versioned-writer-choice", conditional=True) + "\n"

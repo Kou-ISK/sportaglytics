@@ -41,3 +41,14 @@ export function literalRecordingProgram(layout: CodeWindowLayout): boolean {
   return !flagged || layout.buttons.every(b =>
     b.type !== 'native' || b.nativeOrigin?.scriptRegularExpression === false);
 }
+
+/** The input grammar must be the same for recording, static ID bindings and
+ * picture layers. Legacy documents with no flag keep their existing scope.
+ * For the explicit variant require the whole document, not just the reader,
+ * to be accounted for before granting any new reference. */
+export function nativeBindingScope(layout: CodeWindowLayout): boolean {
+  const draft = layout.nativeDraft;
+  if (!draft || !literalRecordingProgram(layout)) return false;
+  return !draft.omittedScriptFields.length ||
+    (!draft.omittedButtonFields.length && !draft.omittedWindowFields.length);
+}

@@ -1,3 +1,4 @@
+import { nativeBindingScope } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
@@ -59,6 +60,7 @@ export function bindCountNames(
 ): CountNames {
   const seen = new Set<string>();
   const aliasIds = new Set<string>();
+  const allowAliases = nativeBindingScope(layout);
   const row = new Map<string, string>();
   const label = new Map<string, string>();
   for (const button of layout.buttons) {
@@ -84,8 +86,7 @@ export function bindCountNames(
         button.name.length > 4096
       )
         continue;
-      if (layout.nativeDraft && !layout.nativeDraft.omittedLinkFields.length &&
-          !layout.nativeDraft.omittedScriptFields.length) aliasIds.add(id);
+      if (allowAliases) aliasIds.add(id);
       if (origin.role === 'code') row.set(id, button.name);
       if (origin.role === 'label') label.set(id, button.name);
     } else if (!origin) {
@@ -259,7 +260,7 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
   for (const button of layout.buttons) {
-    // Only a read-only Report may use an archive ID when the only
+    // A read-only Report may also use an archive ID when the only
     // omission is the explicitly false regex flag on every native button.
     // bindCountNames already rejected duplicate, linked and dynamic IDs.
     if (literal && button.type === 'native' && button.scriptIdentifier &&

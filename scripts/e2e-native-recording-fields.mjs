@@ -113,7 +113,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   // Exercise both archive representations through the same operations.
   // The original filename and working-copy path must not select behavior.
   if (process.argv.includes('--versioned-controls') &&
-      ['push-group', 'push-pair', 'writer-branches'].includes(fixture)) {
+      ['push-group', 'push-pair', 'writer-branches', 'Play', 'Stats'].includes(fixture)) {
     fixture = 'versioned-' + fixture;
   }
   if (process.argv.includes('--empty-controls')) {

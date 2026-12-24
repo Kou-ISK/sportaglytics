@@ -1,4 +1,4 @@
-import { executionSource, literalRecordingProgram } from './nativeProgram';
+import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
@@ -168,9 +168,7 @@ export const resolveScriptedLayout = (
   const recordingProgram = enableNativeRecording && literalRecordingProgram(source);
   // Permit state and label bindings on fully decoded literal programs.
   // Unknown display fields never confer text authority on a Report button.
-  const completeProgram = recordingProgram && source.nativeDraft &&
-    !source.nativeDraft.omittedButtonFields.length &&
-    !source.nativeDraft.omittedWindowFields.length;
+  const completeProgram = enableNativeRecording && nativeBindingScope(source);
   const nativeCode = (button: CodeWindowButton) => {
     const candidate = direct.get(button.id);
     if (button.type !== 'native' ||
@@ -196,7 +194,7 @@ export const resolveScriptedLayout = (
         ? 'local' : undefined;
     const draft = source.nativeDraft;
     const projected = direct.get(button.id);
-    if (!draft || (draft.omittedScriptFields.length && !completeProgram) || draft.omittedLinkFields.length ||
+    if (!draft || !completeProgram ||
         !projected || !isNativeButtonOrigin(button.nativeOrigin) ||
         !validStateRole(button, projected.type === 'action' ? 'code' : 'label')) return;
     if (projected.type === 'label' && !projected.name.trim() &&
@@ -239,9 +237,8 @@ export const resolveScriptedLayout = (
         (button.nativeOrigin.scriptRegularExpression === undefined ||
           button.nativeOrigin.scriptRegularExpression === false) &&
         isNativeButtonOrigin(button.nativeOrigin)),
-      decorative: !!(enableNativeRecording && source.nativeDraft &&
-        !source.nativeDraft.omittedScriptFields.length &&
-        !source.nativeDraft.omittedLinkFields.length &&
+      decorative: !!(completeProgram && source.nativeDraft &&
+        !button.copiedRecordingKey && !button.copiedShortcutEvent &&
         !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
         !blockedReference(button) && button.type === 'native' &&
         button.nativeOrigin?.role === 'unsupported' &&

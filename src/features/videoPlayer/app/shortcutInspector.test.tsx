@@ -68,13 +68,16 @@ function inspect() {
   fireEvent.mouseDown(b, { button: 0, shiftKey: true });
   fireEvent.mouseUp(document);
   fireEvent.contextMenu(b);
-  const capture = screen.getByRole('button', { name: 'ホットキーを設定' });
-  return { capture, change };
+  // Locate the actual inspector controls without computing the accessible
+  // name of every canvas, toolbar and hidden tab button for each edit.
+  const inspector = within(screen.getByRole('dialog', { name: 'ボタン Inspector' }));
+  const capture = inspector.getByLabelText('ホットキーを設定', { selector: 'button' });
+  return { capture, change, inspector };
 }
 
 it('edits one inspected binding, including inherited metadata, and can undo the whole change', () => {
   const errors = vi.spyOn(console, 'error');
-  const { capture, change } = inspect();
+  const { capture, change, inspector } = inspect();
   expect(capture.textContent).toBe('C');
   fireEvent.click(capture);
   fireEvent.keyDown(capture, { key: 'F5', code: 'F5' });
@@ -94,7 +97,7 @@ it('edits one inspected binding, including inherited metadata, and can undo the 
   });
   expect(screen.queryByRole('alert')).toBeNull();
   expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Alt+Shift+F7');
-  fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+  fireEvent.click(inspector.getByLabelText('閉じる', { selector: 'button' }));
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
   expect(change.mock.lastCall![0].buttons[1].hotkey).toBe('Space');
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true });

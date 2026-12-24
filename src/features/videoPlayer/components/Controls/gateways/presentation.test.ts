@@ -8,10 +8,10 @@ import {
 } from './codeWindowRuntimeFileGateway';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
-const open = () =>
+const open = (prefix = '') =>
   makeNativeDraft(
     Buffer.from(
-      readFileSync('electron/src/sportscodeWindow/Play.synthetic.b64', 'utf8'),
+      readFileSync('electron/src/sportscodeWindow/' + prefix + 'Play.synthetic.b64', 'utf8'),
       'base64',
     ),
     'Neutral',
@@ -31,8 +31,8 @@ function show(model: ReturnType<typeof resolveRecordingLayout>, key: string) {
   return state?.status === 'resolved' ? state.effects.presentation : undefined;
 }
 
-it('reprojects the saved source, image selection, input roles and live styles without persisting transient layers', () => {
-  const original = open();
+it.each(['', 'versioned-'])('%sreprojects the saved source, image selection, input roles and live styles without persisting transient layers', (prefix) => {
+  const original = open(prefix);
   const before = structuredClone(original);
   for (const doc of [original, restore(original)]) {
     const snapshot = structuredClone(doc);
