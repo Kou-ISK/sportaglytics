@@ -611,6 +611,9 @@ export async function verifyCaptureNativeWindow({
         return events;
       };
     });
+    // Resolve the accessible locator before the 1.5 s gesture. Require
+    // the same live button to be disabled on the frame with the labels.
+    const clockLock = stateText ? await toggle.elementHandle() : undefined;
     const sample = await capture();
     assert.equal(sample.id, initial.id);
     assert.equal(sample.phase, 'recording');
@@ -619,9 +622,12 @@ export async function verifyCaptureNativeWindow({
     const started = performance.now();
     try {
       await button('c').click();
-      await until(() => toggle.isDisabled(), 'clock locked while tagging');
-      if (stateText) await applyStateLabels(controls, desktop, until, true);
-      else await focusShortcutWindow(desktop, page, until);
+      if (stateText) {
+        await applyStateLabels({ ...controls, clockLock }, desktop, until, true);
+      } else {
+        await until(() => toggle.isDisabled(), 'clock locked while tagging');
+        await focusShortcutWindow(desktop, page, until);
+      }
       await page.keyboard.press('Shift+C');
     } catch (error) {
       // Sample only after a failure. Don't add IPC in the 1.5 s input window.
@@ -641,6 +647,7 @@ export async function verifyCaptureNativeWindow({
     }
     const inputMs = performance.now() - started;
     const confirmation = await capture();
+    await clockLock?.dispose();
     assert.equal(confirmation.id, initial.id);
     assert.equal(confirmation.phase, 'recording');
     const stop = confirmation.elapsedSeconds;

@@ -237,7 +237,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   };
 }
 
-export async function checkStateOpacity({ page, layout }, until, active) {
+export async function checkStateOpacity({ page, layout, clockLock }, until, active) {
   // Capture keeps advancing while Playwright checks the UI. Require all
   // colors, titles, opacity and pending keys on the SAME rendered frame.
   const wanted = [
@@ -254,7 +254,10 @@ export async function checkStateOpacity({ page, layout }, until, active) {
     assert.equal(matches[0].hotkey, undefined);
     return { id: matches[0].id, title, fill, opacity, invalid: key === 'n' };
   });
-  await until(() => page.evaluate(({ wanted, active }) => {
+  await until(() => page.evaluate(({ wanted, active, clockLock }) => {
+    if (clockLock !== undefined && (!clockLock.isConnected ||
+        !(clockLock instanceof HTMLButtonElement) || !clockLock.disabled ||
+        clockLock.getAttribute('aria-pressed') !== 'true')) return false;
     const buttons = [...document.querySelectorAll('[data-code-window-button]')];
     if (active) {
       const waiting = [...document.querySelectorAll('details')].filter(el =>
@@ -272,7 +275,7 @@ export async function checkStateOpacity({ page, layout }, until, active) {
       return el.querySelector('[data-code-window-title]')?.textContent === title &&
         (!fill || style.backgroundColor === fill) && (!opacity || style.opacity === opacity);
     });
-  }, { wanted, active }), 'native label titles, palettes, opacity and pending shortcuts ' + active);
+  }, { wanted, active, clockLock }), 'native label titles, palettes, opacity, pending shortcuts and Capture lock ' + active);
 }
 
 // The same archived chord labels two different rows from independent
