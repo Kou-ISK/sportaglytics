@@ -151,23 +151,25 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
   let last = capture ? (await capture()).elapsedSeconds : 0;
   const press = async (step, id, on, keyboard) => {
     const position = at - 3 + step * .375;
-    // The operator's cadence is between gestures. Waiting the full interval
-    // again after each acknowledgement and focus round-trip could push a
-    // reactive second press past its actual three-second expiry.
+    // Acquire focus during the inter-command interval. Keep the complete
+    // post-acknowledgement spacing, and timestamp the actual gesture after
+    // focus transfer. Do not add another round trip after the clock is due.
     if (!capture) await seek(position);
     if (keyboard) await focusShortcutWindow(desktop, page, until);
+    let sent = position;
     if (capture) {
-      const due = last + captureStep;
       await until(async () => {
-        last = (await capture()).elapsedSeconds;
-        return last >= due;
+        sent = (await capture()).elapsedSeconds;
+        return sent >= last + captureStep;
       }, 'group Capture clock');
+      if (captureStep > .6) assert.ok(sent - .5 > last + .1, 'disjoint command windows');
     }
-    const low = capture ? last - .5 : position - .04;
+    const low = capture ? sent - .5 : position - .04;
     if (keyboard) await page.keyboard.press(id);
     else await button(id).click();
     await wait(id, on);
-    return [low, capture ? (await capture()).elapsedSeconds + .1 : position + .04];
+    last = capture ? (await capture()).elapsedSeconds : position;
+    return [low, last + (capture ? .1 : .04)];
   };
   return { page, button, before, wait, press };
 }

@@ -178,7 +178,7 @@ it('keeps owner, frame and package checks identical for both capture views', asy
   expect(request(event, 'unknown')).toBeNull();
   expect(() => request({ sender, senderFrame: {} }, 'coding-clock')).toThrow('Invalid capture sender');
   const pkg = { packagePath: '/synthetic.stpkg' };
-  const other = { sender: { mainFrame: sender.mainFrame }, senderFrame: sender.mainFrame };
+  const other = { sender: { ...sender }, senderFrame: sender.mainFrame };
   mocks.byPath.mockReturnValue(pkg);
   mocks.bySender.mockReturnValue({ ...pkg });
   expect(request(other, 'coding-clock')).toBeNull();
