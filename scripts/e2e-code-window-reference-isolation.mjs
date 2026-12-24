@@ -242,6 +242,44 @@ try {
     ['Drive', []],
     ['Drive', [['Timeout', 'Both Fast phase']]],
   ]);
+  const count = reader.button('c').locator('output');
+  const grouped = reader.button('z');
+  await expect(count).toHaveCount(0);
+  await expect(grouped.locator('output')).toHaveCount(0);
+  await seek(7);
+  await press(controls, 'u');
+  await expect(count).toHaveText('0');
+  await expect(count).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(grouped.locator('output')).toHaveText('Single');
+  await grouped.click();
+  assert.deepEqual((await finish(8, 3))[2], ['Drive', [['Drive', 'Solo']]]);
+  await expect(count).toHaveCount(0);
+  await seek(9);
+  await press(controls, 'u');
+  await expect(count).toHaveText('0');
+  await press(live, 'u');
+  await expect(count).toHaveCSS('color', 'rgb(0, 255, 0)');
+  await expect(count).toHaveText('2');
+  await expect(grouped.locator('output')).toHaveText('Joint');
+  // A later group choice could overwrite an erroneous label from the
+  // read-only counter. Commit that negative control in its own interval.
+  await press(reader, 'c');
+  assert.deepEqual((await finish(9.75, 4))[3], ['Drive', []]);
+  await expect(count).toHaveCount(0);
+  await seek(10);
+  await press(controls, 'u');
+  await expect(grouped.locator('output')).toHaveText('Joint');
+  await press(reader, 'z');
+  const final = await finish(11, 5);
+  assert.deepEqual(final[4], ['Drive', [['Drive', 'Pair']]]);
+  await expect(count).toHaveCount(0);
+  await expect(grouped.locator('output')).toHaveCount(0);
+  await live.page
+    .getByRole('button', { name: '記録中のコードをすべて取り消す' })
+    .click();
+  console.log(
+    'PASS conditional counters, complementary output colors, EXIT and linked group by click and key',
+  );
   for (const f of [controls, reader, inactive, live]) await f.unchanged();
   console.log(
     'PASS retired writer first interval 0 labels, same key after explicit selection 1 label, four originals intact',

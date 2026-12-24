@@ -160,10 +160,10 @@ export const resolveCodeWindowNames = (
     const program = programs[i];
     if (!program?.ok)
       return [button.id, { status: 'blocked', issue: { code: 'unsupported', line: 1 } }];
-    // NOT must never turn a missing, mixed-origin or unclassified operand
+    // An expanded guard must never turn a missing, mixed-origin or unclassified operand
     // into an off state. Keep the two already validated local ID routes.
     for (const row of program.value) {
-      if (!row.when?.localNot) continue;
+      if (!row.when?.scopedLocal) continue;
       for (const term of row.when.terms) {
         const ref = index.id.get(term.key);
         if (!ref || ref === button || ref.native || ref.skipEvaluation ||

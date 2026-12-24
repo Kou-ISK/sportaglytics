@@ -15,7 +15,7 @@ type Condition = {
   operator?: 'and' | 'or';
   /** Present only for a validated pair of mutually exclusive writes. */
   branch?: boolean;
-  localNot?: true;
+  scopedLocal?: true;
 };
 
 export function opaquePaletteColor(fill: unknown): string | undefined {
@@ -102,7 +102,7 @@ export const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   return { ok: true, value: tokens };
 };
 
-const parseCommand = (
+export const parseCommand = (
   tokens: Token[],
   line: number,
   conditional: boolean,
@@ -188,16 +188,6 @@ function textChoice(yes: Statement, no: Statement, read: (name:string)=>string|u
   }
   const left=render(yes.value), right=render(no.value);
   if (left && right) return {variable:yes.name,yes:left,no:right};
-}
-
-export function readTextChoice(body:string, read:(name:string)=>string|undefined) {
-  const tokens = tokenize(body, 1);
-  if (!tokens.ok) return;
-  const split = tokens.value.findIndex(t => t.kind === ',');
-  if (split < 0) return;
-  const yes = parseCommand(tokens.value.slice(0, split), 1, true);
-  const no = parseCommand(tokens.value.slice(split + 1), 1, true);
-  if (yes.ok && no.ok) return textChoice(yes.value, no.value, read);
 }
 
 // Read exactly one percentage tuple or ID, leaving any IF separator for
@@ -353,9 +343,9 @@ export const compileCodeWindowTextProgram = (
         if (when.operator && operator !== when.operator) return failure(line, 'unsupported');
         when.operator = operator === 'and' ? 'and' : 'or';
       }
-      if (requiresNot && !negated) return failure(line, 'unsupported');
-      if (negated) {
-        when.localNot = true;
+      if (requiresNot && !localNot) return failure(line, 'unsupported');
+      if (localNot && (negated || requiresNot)) {
+        when.scopedLocal = true;
         if (new Set(when.terms.map(t => t.key)).size !== when.terms.length)
           return failure(line, 'unsupported');
       }
@@ -424,7 +414,14 @@ export const compileCodeWindowTextProgram = (
     }
     const switchBranch = when?.terms.length === 1 && when.terms[0].by === 'id' &&
       localSwitches?.has(when.terms[0].key);
-    if (!when || (allowState !== 'native' && !switchBranch)) return failure(line, 'unsupported');
+    if (!when || (allowState !== 'native' && !switchBranch && !localNot)) return failure(line, 'unsupported');
+    // Both branches must bind to the same explicit local input set, even
+    // when no term is negated. Do not widen the unscoped legacy grammar.
+    if (localNot && !switchBranch) {
+      if (new Set(when.terms.map(t => t.key)).size !== when.terms.length)
+        return failure(line, 'unsupported');
+      when.scopedLocal = true;
+    }
     const yes = parseCommand(lexed.value.slice(0, split), line, true);
     if (!yes.ok) return yes;
     const no = parseCommand(lexed.value.slice(split + 1), line, true);
@@ -582,7 +579,7 @@ export const evaluateCodeWindowTextProgram = (
   for (const statement of program) {
     let enabled = !statement.when;
     if (statement.when) {
-      if (native && statement.when.localNot) return failure(statement.line, 'unsupported');
+      if (native && statement.when.scopedLocal) return failure(statement.line, 'unsupported');
       if (statement.kind !== 'opacity' && statement.kind !== 'color') stateProgram = true;
       // Check every operand, including a logically short-circuited one.
       // An unknown or ineligible code is never equivalent to STATE = 0.

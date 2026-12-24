@@ -1164,7 +1164,26 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                      'IF ($running=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
                     ("tagsRelay", "Label tally", "a", 0, 'SHOW BUTTON "tags" IN WINDOW "Play"'),
                 )
-                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay"})
+                controls += (
+                    ("conditionalCount", "Current", "c", 8,
+                     '$main = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                     '$assist = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     '$total = BUTTON "tags" IN WINDOW "Play"\n'
+                     'IF ($main=0, EXIT)\n'
+                     'IF ($assist=1, SHOW $total, SHOW CODE "Score" IN WINDOW "Assist")\n'
+                     'IF ($assist=1 AND $main=1, OUTPUT COLOR (0,100,0))\n'
+                     'IF ($assist=0 OR $main=0, OUTPUT COLOR (100,0,0))'),
+                    ("contextLabel", "Unavailable", "z", 6,
+                     '$main = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                     '$assist = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     'IF ($main=0, EXIT)\n'
+                     'IF ($assist=1, RENAME "Pair", RENAME "Solo")\n'
+                     'RENAME GROUP BUTTON NAME "start" IN WINDOW "Play"\n'
+                     'IF ($assist=1 OR $main=0, SHOW "Joint")\n'
+                     'IF ($main=1 AND $assist=0, SHOW "Single")'),
+                )
+                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay",
+                               16: "Status", 17: "Context"})
         if variant == "document-output":
             # Authored names, script IDs, visible text and keys differ.
             # The reader precedes the provider in the archive.
@@ -1248,6 +1267,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "writer-choice" and conditional and versioned and identifier == "write":
+                # Reuse the same state in the choice and each write. The
+                # tracking ID and expected timeline stay identical.
+                script = script.rsplit("\n", 1)[0] + (
+                    '\nIF (BUTTON #"write" STATE=1 AND $state=0, ADD LABEL "Observed":$kind WITH ID "one")'
+                    '\nIF (BUTTON #"write" STATE=1 AND $state=1, ADD LABEL "Observed":$kind WITH ID "one")')
             if variant == "document-output" and identifier in ("summary", "token", "relay"):
                 item.pop("m_hotkey")
                 item["m_codeButtonType"] = 998

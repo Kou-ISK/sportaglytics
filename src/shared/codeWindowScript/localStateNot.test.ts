@@ -212,3 +212,84 @@ it('uses one local snapshot for a two-way status display and its independently s
   }
   expect(resolve(script, [])?.status).toBe('blocked');
 });
+
+it('uses the same scoped state vocabulary for direct, aliased and negated label programs', () => {
+  for (const a of [true, false])
+    for (const b of [true, false]) {
+      for (const comparison of [
+        '$held=0',
+        'NOT ($held=1)',
+        'BUTTON #"B" STATE!=1',
+      ]) {
+        const predicate = 'BUTTON #"A" STATE=1 AND ' + comparison;
+        const script = [
+          ...(comparison.includes('$') ? ['$held=BUTTON #"B" STATE'] : []),
+          'IF (' + predicate + ', RENAME "Fast", RENAME "Set")',
+          'IF (' + predicate + ', RENAME GROUP "Wide", RENAME GROUP "Narrow")',
+        ].join('\n');
+        expect(resolve(script, [code('A', a), code('B', b)])).toMatchObject({
+          status: 'resolved',
+          effects: {
+            rename: a && !b ? 'Fast' : 'Set',
+            renameGroup: a && !b ? 'Wide' : 'Narrow',
+          },
+        });
+        for (const invalid of [
+          { native: true },
+          { textScope: undefined },
+          { skipEvaluation: true },
+          { recording: undefined },
+        ])
+          expect(
+            resolve(script, [code('A', a), { ...code('B', b), ...invalid }])
+              ?.status,
+          ).toBe('blocked');
+      }
+    }
+});
+
+it('applies an early stop to both the local label and its status, and validates all dormant branches', () => {
+  const program = [
+    '$ready=BUTTON #"A" STATE',
+    '$held=BUTTON #"B" STATE',
+    'IF ($ready=0, EXIT)',
+    'IF ($held=1, RENAME "Pair", RENAME "Solo")',
+    'IF ($held=1, RENAME GROUP "Match", RENAME GROUP "Practice")',
+    'IF ($held=1, SHOW "Two", SHOW "One")',
+    'IF ($held=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))',
+  ].join('\n');
+  for (const b of [false, true]) {
+    expect(resolve(program, [code('A', false), code('B', b)])).toMatchObject({
+      status: 'resolved',
+      effects: {
+        rename: '',
+        inactiveState: { writesGroup: true, writesValue: true },
+      },
+    });
+    for (const text of [
+      program,
+      program
+        .replace('IF ($ready=0, EXIT)', '')
+        .replace('$ready=BUTTON #"A" STATE', ''),
+    ])
+      expect(resolve(text, [code('A', true), code('B', b)])).toMatchObject({
+        status: 'resolved',
+        effects: {
+          rename: b ? 'Pair' : 'Solo',
+          renameGroup: b ? 'Match' : 'Practice',
+          presentation: {
+            output: b ? 'Two' : 'One',
+            outputColor: b ? 'rgb(0, 255, 0)' : 'rgb(255, 0, 0)',
+          },
+        },
+      });
+    for (const bad of [
+      program + '\nUNKNOWN',
+      program.replace('100,0,0', '101,0,0'),
+      program.replace('SHOW "One"', 'RENAME "One"'),
+    ])
+      expect(resolve(bad, [code('A', false), code('B', b)])?.status).toBe(
+        'blocked',
+      );
+  }
+});

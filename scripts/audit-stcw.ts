@@ -1,5 +1,6 @@
 // Standalone, offline, stdin only. Never print input, parser diagnostics,
 // binding IDs, issue messages or caught errors. See docs/sportscode-acceptance.md.
+import { linkObservations } from './cw-link-observations';
 import { compileNativeCodeTitle } from '../src/shared/codeWindowScript/textProgram';
 import { linkedStateReads } from '../src/features/videoPlayer/components/Controls/domain/linkedStateNotice';
 import { normalizeAppSettings } from '../src/types/settings/normalizers';
@@ -42,6 +43,7 @@ function audit(input: unknown) {
   const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), workspace);
   const manualIssues = new Set(bindings.issues.map(i => i.id));
   const authored = new Map(layout.buttons.map(b => [b.id, b]));
+  const blockedAssignments = new Set<string>();
   const linkedTargets = new Set<string>();
   const linked = linkedStateReads(layout, projection.statuses);
   // Keep these counters separate from shortcut ownership. They overlap:
@@ -150,6 +152,7 @@ function audit(input: unknown) {
       return duplicateArchived.has(key) ? 'duplicate' : 'unavailable';
     };
     const reason = classify();
+    if (reason === 'nativeLink') blockedAssignments.add(id);
     summary.code[reason]++;
     const raw = authored.get(id);
     if (origin?.role === 'code' && raw?.type === 'native' &&
@@ -187,7 +190,7 @@ function audit(input: unknown) {
     summary.label[candidate && button.type !== 'label' ? 'otherMode' : reason]++;
   }
   conditionalCodes.linkedStateSources = linkedTargets.size;
-  return summary;
+  return { ...summary, linkObservations: linkObservations(layout, blockedAssignments, linkedTargets) };
 }
 
 async function main() {

@@ -1,5 +1,5 @@
 import { fields, colorCommand } from './commandFields';
-import { exclusiveWrites, isReservedVariable } from './stateReferences';
+import { isReservedVariable } from './stateReferences';
 import { windowGuard, type WindowCondition } from './windowCondition';
 import type { ScriptTextEffects } from './textProgram';
 import { tokenize } from './textProgram';
@@ -33,7 +33,7 @@ type Atom =
   | { type: 'literal' | 'variable'; value: string }
   | { type: 'reference'; field: ReadField; key: string; window?: string };
 interface Line {
-  type: 'assign' | 'outputColor' | 'show' | 'rename' | 'renameGroup';
+  type: 'assign' | 'exit' | 'outputColor' | 'show' | 'rename' | 'renameGroup';
   variable?: string;
   condition?: WindowCondition;
   atoms: Atom[];
@@ -136,6 +136,8 @@ function parseLine(
 ): Line | undefined {
   const guard = windowGuard(text, declarations, allowStateNot);
   if (!guard) return parseCommand(text);
+  if (/^exit$/i.test(guard.body.trim()))
+    return { type: 'exit', condition: guard.condition, atoms: [] };
   const arms = fields(guard.body, 1);
   if (!arms || arms.length > 2) return;
   const yes = parseCommand(arms[0]);
@@ -143,6 +145,30 @@ function parseLine(
   const no = arms.length === 2 ? parseCommand(arms[1]) : undefined;
   if (arms.length === 2 && no?.type !== yes.type) return;
   return { ...yes, condition: guard.condition, alternative: no?.atoms };
+}
+
+// Simultaneous writes have no documented ordering. An OR has one
+// alternative per term; an AND has one alternative containing all terms.
+// Compare each pair independently, without expanding a global truth table.
+function partitions(line: Line) {
+  if (!line.condition || line.alternative) return [[]];
+  const { terms, operator } = line.condition;
+  return operator === 'or' ? terms.map((t) => [t]) : [terms];
+}
+
+function disjoint(left: Line, right: Line): boolean {
+  return partitions(left).every((a) =>
+    partitions(right).every((b) =>
+      a.some((x) =>
+        b.some(
+          (y) =>
+            x.window === y.window &&
+            x.key === y.key &&
+            x.expected !== y.expected,
+        ),
+      ),
+    ),
+  );
 }
 
 export function parseOutputPath(
@@ -156,7 +182,7 @@ export function parseOutputPath(
   const result: Line[] = [];
   const declarations = new Map<string, { key: string; window: string }>();
   const writes = new Set<string>();
-  const reserve = exclusiveWrites<string, string>();
+  let exit = false;
   const defined = new Set<string>();
   const used = new Set<string>();
   for (const raw of lines) {
@@ -175,6 +201,7 @@ export function parseOutputPath(
     if (line.variable) {
       if (
         writes.size ||
+        exit ||
         isReservedVariable(line.variable) ||
         [...defined].some(
           (v) => v.toUpperCase() === line.variable?.toUpperCase(),
@@ -190,23 +217,16 @@ export function parseOutputPath(
         atom.window
       )
         declarations.set(line.variable, { key: atom.key, window: atom.window });
+    } else if (line.type === 'exit') {
+      if (exit || writes.size) return;
+      exit = true;
     } else {
-      // A button name alone cannot prove exclusivity across windows.
-      const facts = new Map<string, boolean>();
       if (
-        !line.alternative &&
-        line.condition &&
-        line.condition.operator !== 'or'
-      ) {
-        for (const term of line.condition.terms)
-          facts.set(
-            JSON.stringify([term.window, term.key]),
-            term.expected === '1',
-          );
-      }
-      if (
-        (!allowPartitions && writes.has(line.type)) ||
-        !reserve(line.type, facts)
+        writes.has(line.type) &&
+        (!allowPartitions ||
+          result.some(
+            (prev) => prev.type === line.type && !disjoint(prev, line),
+          ))
       )
         return;
       writes.add(line.type);
@@ -229,6 +249,7 @@ export function parseOutputPath(
   if (
     writes.has('show') &&
     (writes.has('rename') || writes.has('renameGroup')) &&
+    !exit &&
     !result.some((l) => l.condition && l.type === 'rename')
   )
     return;
@@ -267,57 +288,74 @@ export function linkedCountDisplay(
   program: Line[],
   source?: OutputWindow,
 ): ScriptTextEffects | undefined {
-  const lines = program.filter(
-    (l) =>
-      l.type !== 'outputColor' &&
-      !(
-        l.type === 'assign' &&
-        l.atoms.length === 1 &&
-        l.atoms[0].type === 'reference' &&
-        l.atoms[0].field === 'state'
-      ),
-  );
-  if (
-    !source ||
-    !lines.length ||
-    lines.length > 2 ||
-    lines.some((l) => l.atoms.length !== 1)
-  )
-    return;
-  const last = lines[lines.length - 1];
-  if (last?.type !== 'show' || last.condition) return;
-  if (
-    lines.length === 2 &&
-    (lines[0].type !== 'assign' ||
-      last.atoms[0].type !== 'variable' ||
-      last.atoms[0].value !== lines[0].variable)
-  )
-    return;
-  const ref = lines[0].atoms[0];
-  if (
-    ref.type !== 'reference' ||
-    !ref.window ||
-    (ref.field !== 'output' && ref.field !== 'named-output')
-  )
-    return;
-  const count = selectSource(source, ref.window)?.count?.(ref.field, ref.key);
-  if (count === undefined || !Number.isSafeInteger(count) || count < 0) return;
-  const effects: ScriptTextEffects = {
-    show: String(count),
-    displayState: true,
-  };
+  if (!source) return;
+  const counts = new Map<string, number>();
+  let stopped = false;
+  let selected: number | undefined;
+  let color: string | undefined;
+  function countOf(atoms: Atom[]): number | undefined {
+    if (atoms.length !== 1) return;
+    const [a] = atoms;
+    if (a.type === 'variable') return counts.get(a.value);
+    if (
+      a.type !== 'reference' ||
+      !a.window ||
+      (a.field !== 'output' && a.field !== 'named-output')
+    )
+      return;
+    const count = selectSource(source, a.window)?.count?.(a.field, a.key);
+    return count !== undefined && Number.isSafeInteger(count) && count >= 0
+      ? count
+      : undefined;
+  }
   for (const line of program) {
-    if (line.type !== 'outputColor') continue;
     const enabled = line.condition
       ? evaluateGuard(line.condition, source)
       : true;
     if (enabled === undefined) return;
-    const atom = (enabled ? line.atoms : line.alternative)?.[0];
-    if (!atom) continue;
-    if (effects.presentation || atom.type !== 'literal') return;
-    effects.presentation = { outputColor: atom.value };
+    if (line.type === 'exit') {
+      stopped = enabled;
+      continue;
+    }
+    if (line.type === 'outputColor') {
+      const atom = (enabled ? line.atoms : line.alternative)?.[0];
+      if (!atom) continue;
+      if (color !== undefined || atom.type !== 'literal') return;
+      color = atom.value;
+      continue;
+    }
+    if (line.type !== 'assign' && line.type !== 'show') return;
+    const atom = line.atoms[0];
+    if (
+      line.type === 'assign' &&
+      line.atoms.length === 1 &&
+      atom.type === 'reference' &&
+      atom.field === 'state' &&
+      atom.window
+    ) {
+      const value = selectSource(source, atom.window)?.read('state', atom.key);
+      if (value !== '0' && value !== '1') return;
+      continue;
+    }
+    const yes = countOf(line.atoms);
+    const no = line.alternative && countOf(line.alternative);
+    if (yes === undefined || (line.alternative && no === undefined)) return;
+    if (line.type === 'assign') {
+      if (!line.variable) return;
+      counts.set(line.variable, yes);
+      continue;
+    }
+    const current = enabled ? yes : no;
+    if (current === undefined) continue;
+    if (selected !== undefined) return;
+    selected = current;
   }
-  return effects;
+  if (selected === undefined || stopped) return;
+  return {
+    show: String(selected),
+    displayState: true,
+    ...(color ? { presentation: { outputColor: color } } : {}),
+  };
 }
 
 export function evaluatePath(
@@ -329,11 +367,12 @@ export function evaluatePath(
   const variables = new Map<string, Signal>();
   let referenced = false;
   let localOrigin: string | undefined;
+  let stopped = false;
   const terminal = lines.some(
     (l) => l.type === 'rename' || l.type === 'renameGroup',
   );
   let waiting = false;
-  const targets = new Set<Line['type']>();
+  const targets = new Set<'rename' | 'renameGroup' | 'show'>();
   for (const line of lines) {
     let enabled = true;
     if (line.condition) {
@@ -341,6 +380,10 @@ export function evaluatePath(
       if (selected === undefined) return;
       enabled = selected;
       referenced = true;
+    }
+    if (line.type === 'exit') {
+      stopped = enabled;
+      continue;
     }
     // Validate both arms against the same snapshot. A missing source
     // invalidates the whole program even when its branch is not selected.
@@ -356,7 +399,9 @@ export function evaluatePath(
           // No lookup by projected name, arithmetic or implicit coercion.
           if (!atom.window) {
             const key = JSON.stringify([atom.field, atom.key]);
-            if (localOrigin && localOrigin !== key) return;
+            // Multiple immutable operands are safe in a scoped reader:
+            // only completed providers from the preceding layer are visible.
+            if (!source && localOrigin && localOrigin !== key) return;
             localOrigin = key;
           }
           referenced = true;
@@ -397,10 +442,8 @@ export function evaluatePath(
   // writable. A mixed terminal is not a relay, even when it displays text.
   const show = targets.has('show');
   if (terminal && show && !source) return;
-  for (const key of targets)
-    if (key !== 'assign' && key !== 'outputColor' && effects[key] === undefined)
-      waiting = true;
-  if (waiting)
+  for (const key of targets) if (effects[key] === undefined) waiting = true;
+  if (waiting || stopped)
     return {
       effects: {
         stateDependent: true,

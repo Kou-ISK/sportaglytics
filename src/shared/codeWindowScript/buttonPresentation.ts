@@ -489,6 +489,11 @@ export function readButtonEffects(
   }
   // A display-only receiver may show a value with independent foreground
   // and background. Never salvage the SHOW from a command with side effects.
+  // A local label may paint its status alongside a conditional name.
+  // Require the complete field set, even after a leading EXIT, so a closed
+  // guard never falls back to the stored label.
+  const localStatus = scope === 'local' && !self.native && self.stateLabel &&
+    targets.has('rename') && targets.has('output') && targets.has('outputColor');
   const displayOutput = self.paintOnly && targets.has('output') &&
     [...targets].every(key => key === 'output' || key === 'outputColor' || key === 'color');
   if (
@@ -500,7 +505,7 @@ export function readButtonEffects(
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!displayOutput && !readIdentifier &&
+    (!displayOutput && !localStatus && !readIdentifier &&
       !pairedOutput &&
       !(self.stateLabel && scope === 'local' && !self.native && targets.size === 2 && targets.has('outputColor') && targets.has('output') && result.output !== undefined) &&
       !targets.has('layer') &&
@@ -514,13 +519,13 @@ export function readButtonEffects(
     return liveRef || pending ? undefined : { presentation: result };
   // An absent branch must not silently record an old caption/group.
   // No self-referential titles or new legacy recording programs.
-  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native'))
+  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native' && !localStatus))
     return;
   if (
     pending ||
     // For a newly supported partition, require the displayed value
     // as well as both label fields. Preserve the old single-pair path.
-    ((partitioned || targets.has('exit')) &&
+    ((partitioned || localStatus || targets.has('exit')) &&
       targets.has('output') &&
       result.output === undefined) ||
     (writesValue && !writes.rename) ||
