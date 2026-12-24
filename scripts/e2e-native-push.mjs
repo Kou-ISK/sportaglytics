@@ -146,10 +146,25 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
   const before = (await readTimeline()).instances;
   assert.deepEqual(layout.nativeDraft.links, []);
   assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
-  const wait = (id, on) => until(() => button(id).evaluateAll((nodes, expected) =>
-    nodes.length === 1 && (nodes[0].dataset.codeWindowRecording === 'true') === expected, on),
-    'group ' + id + ' ' + on);
-  let last = capture ? (await capture()).elapsedSeconds : 0;
+  const session = capture ? await capture() : null;
+  let last = session?.elapsedSeconds ?? 0;
+  const wait = (id, on, acknowledge = false) => until(async () => {
+    // Sample at the visible response, not after another trip through the
+    // test driver and the hidden playback renderer. Require the same owner.
+    const result = await button(id).evaluateAll(async (nodes, { on, clock }) => {
+      if (nodes.length !== 1 || (nodes[0].dataset.codeWindowRecording === 'true') !== on) return false;
+      return clock ? await window.electronAPI.liveCapture.getCodingClock() : true;
+    }, { on, clock: acknowledge && !!session });
+    if (result === false) return false;
+    if (acknowledge && session) {
+      assert.equal(result?.id, session.id);
+      assert.equal(result?.packagePath, session.packagePath);
+      assert.equal(result?.phase, 'recording');
+      assert.ok(result.elapsedSeconds >= last);
+      last = result.elapsedSeconds;
+    }
+    return true;
+  }, 'group ' + id + ' ' + on);
   const press = async (step, id, on, keyboard, timedPointer = false) => {
     const position = at - 3 + step * .375;
     // Acquire focus during the inter-command interval. Keep the complete
@@ -173,9 +188,9 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
     if (keyboard) await page.keyboard.press(id);
     else if (point) await page.mouse.click(point.x, point.y);
     else await button(id).click();
-    await wait(id, on);
-    last = capture ? (await capture()).elapsedSeconds : position;
-    return [low, last + (capture ? .1 : .04)];
+    await wait(id, on, true);
+    if (capture) assert.ok(last >= sent, 'acknowledgement follows gesture');
+    return [low, capture ? last + .1 : position + .04];
   };
   return { page, button, before, wait, press };
 }
