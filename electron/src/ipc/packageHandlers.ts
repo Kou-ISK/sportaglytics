@@ -1,3 +1,4 @@
+import { reportFolder } from './reportFolder';
 import {readReportPackages} from './reportPackage';
 import { app, dialog } from 'electron';
 import { openXmlWorkingPackage } from './sportscodeWorkingPackage';
@@ -33,14 +34,15 @@ export const registerPackageHandlers = (): void => {
   registerPackageOpenHandlers();
   registerHandleWithAliases('report:choose-packages',[],async(event,...args)=>{
     const owner=getValidatedEventSenderWindow(event);
-    if(!owner||args.length||new URL(event.sender.getURL()).hash!=='#/coding-panel') throw Error('Invalid report request');
+    const folder = args.length === 1 && args[0] === 'folder';
+    if(!owner||(args.length && !folder)||new URL(event.sender.getURL()).hash!=='#/coding-panel') throw Error('Invalid report request');
     const selection=await dialog.showOpenDialog(owner,{
-      title:'Report 用の試合を選択（読み取り専用）',
-      properties:process.platform==='darwin'?['openFile','openDirectory','multiSelections']:['openDirectory','multiSelections'],
+      title:folder ? '直下の全試合を読み取り専用で参照（最大16件・ドットで始まる名前を除く）' : 'Report 用の試合を選択（読み取り専用）',
+      properties:folder ? ['openDirectory'] : process.platform==='darwin'?['openFile','openDirectory','multiSelections']:['openDirectory','multiSelections'],
     });
     if(selection.canceled)return [];
     try{
-      return await readReportPackages(selection.filePaths, async (title, clock) => {
+      return await readReportPackages(folder ? await reportFolder(selection.filePaths) : selection.filePaths, async (title, clock) => {
         const {response} = await dialog.showMessageBox(owner, {
           type: 'question',
           message: 'Report で分割映像を撮影日時で参照しますか？',

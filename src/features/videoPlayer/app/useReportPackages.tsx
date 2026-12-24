@@ -1,3 +1,5 @@
+import { ReportComparison } from './ReportComparison';
+import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { ReportScenePlayer } from './ReportScenePlayer';
 import { useMemo, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, TextField } from '@mui/material';
@@ -16,7 +18,7 @@ export function detached(
   return 'preview' in source && typeof source.preview === 'function';
 }
 
-export function useReportPackages() {
+export function useReportPackages(scripted: ReturnType<typeof resolveRecordingLayout>) {
   const [packages, setPackages] = useState<ReportPackage[]>([]);
   const [choice, setChoice] = useState(-1);
   const [busy, setBusy] = useState(false);
@@ -71,12 +73,12 @@ export function useReportPackages() {
     setScenes([]);
     setChoice(n);
   };
-  async function pick() {
+  async function pick(mode?: 'folder') {
     if (busy) return;
     setBusy(true);
     setFailed(false);
     try {
-      const picked = await window.electronAPI?.chooseReportPackages?.();
+      const picked = await window.electronAPI?.chooseReportPackages?.(mode);
       if (!picked) throw Error();
       if (picked.length) {
         setPackages(picked);
@@ -93,8 +95,11 @@ export function useReportPackages() {
     controls: (
       <>
         <Stack direction="row" flexWrap="wrap" gap={1}>
-          <Button onClick={pick} disabled={busy}>
+          <Button onClick={() => pick()} disabled={busy}>
             別の試合を選択（複数可）
+          </Button>
+          <Button onClick={() => pick('folder')} disabled={busy}>
+            フォルダー直下の試合を参照
           </Button>
           {!!packages.length && (
             <>
@@ -123,9 +128,12 @@ export function useReportPackages() {
             </>
           )}
         </Stack>
+        {current && options.length > 1 && (
+          <ReportComparison options={options} scripted={scripted} select={select} choice={choice} />
+        )}
         {failed && (
           <Alert severity="error">
-            読み込めません。保存済みの .stpkg または .SCVideo を16試合以内で選択してください。
+            読み込めません。.stpkg または .SCVideo を16試合以内で選択してください。フォルダーは直下4096項目以内、ドットで始まる名前を除きます。
           </Alert>
         )}
         {current && (

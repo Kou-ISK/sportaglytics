@@ -159,6 +159,12 @@ export function collectInstanceCounts(
         : undefined);
     if (!query || (query.rowPosition && !rowOrder)) continue;
     const name = runtimeButtonName(button, context);
+    if (includeReport === true && query.kind === 'self' && !button.nativeOrigin &&
+      ((!context.team1Name.trim() && (/^Team1\s/.test(button.name) || button.name.includes('${Team1}'))) ||
+       (!context.team2Name.trim() && (/^Team2\s/.test(button.name) || button.name.includes('${Team2}'))))) {
+      results.push({ buttonId: button.id, name, count: 0, issue: '参照先のチーム名が未設定です' });
+      continue;
+    }
     const row =
       query.kind === 'self'
         ? name

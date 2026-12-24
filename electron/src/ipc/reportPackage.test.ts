@@ -355,3 +355,28 @@ it('bounds a repeated multibyte row name before expanding native instances', asy
   await writeFile(file, JSON.stringify(doc));
   await expect(readReportPackages([game])).rejects.toThrow('変換結果のサイズ');
 });
+
+it('limits folder selection to visible direct packages and rejects overflow atomically', async () => {
+  const { reportFolder } = await import('./reportFolder');
+  await mkdir(path.join(root,'nested','Other.stpkg'),{recursive:true});
+  await mkdir(path.join(root,'.hidden.SCVideo'));
+  await expect(reportFolder([root])).rejects.toThrow();
+  const names = ['B.stpkg','A.SCVideo'].map(name=>path.join(root,name));
+  for(const name of names) await mkdir(name);
+  const {realpath} = await import('node:fs/promises');
+  expect(await reportFolder([root])).toEqual(await Promise.all([...names].reverse().map(name => realpath(name))));
+  await expect(reportFolder(names)).rejects.toThrow();
+  await expect(reportFolder([names[0]])).rejects.toThrow();
+  for(let n=0;n<14;n++) await mkdir(path.join(root,n+'.stpkg'));
+  expect(await reportFolder([root])).toHaveLength(16);
+  await mkdir(path.join(root,'overflow.SCVideo'));
+  await expect(reportFolder([root])).rejects.toThrow();
+});
+
+it('rejects indirect folder members without reading their contents', async () => {
+  const { reportFolder } = await import('./reportFolder');
+  const { symlink } = await import('node:fs/promises');
+  await mkdir(path.join(root,'source'));
+  await symlink(path.join(root,'source'),path.join(root,'alias.SCVideo'),'junction');
+  await expect(reportFolder([root])).rejects.toThrow();
+});

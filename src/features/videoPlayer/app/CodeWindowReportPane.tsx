@@ -39,7 +39,8 @@ export function CodeWindowReportPane({
   onDetached?: (active:boolean)=>void;
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
-  const remote=useReportPackages();
+  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+  const remote=useReportPackages(scripted);
   const detached=!!remote.source;
   useEffect(()=>{
     onDetached?.(detached);
@@ -57,7 +58,7 @@ export function CodeWindowReportPane({
       sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
     };
   }, []);
-  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+
   const counts = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
       ? collectInstanceCounts(scripted, source.timeline, {

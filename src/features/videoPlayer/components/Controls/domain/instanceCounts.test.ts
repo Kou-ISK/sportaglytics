@@ -265,3 +265,17 @@ it('excludes every negative label from the counted scenes and their movie eviden
     actionName:'A', labels:values.map(name => ({name,group:'Result'})),
   }, filter))).toEqual([false,true,false,false,false]);
 });
+
+it('keeps native self rows literal and marks unbound local team rows unavailable in Reports', () => {
+  const name = '${Team1} Scrum';
+  const scripted = resolveRecordingLayout({ ...fixture, buttons: [
+    { ...fixture.buttons[0], name },
+    { ...fixture.buttons[0], name, id:'local', type:'action', nativeOrigin:undefined },
+  ]});
+  const [literal, local] = collectInstanceCounts(scripted,
+    [{ actionName:name }],
+    { team1Name:'', team2Name:'' }, true);
+  expect(literal.count).toBe(1);
+  expect(local.issue).toContain('チーム名');
+  expect(collectInstanceCounts(scripted, [], context, true)[1].issue).toBeUndefined();
+});
