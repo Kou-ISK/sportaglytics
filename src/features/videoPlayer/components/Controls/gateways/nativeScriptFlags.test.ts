@@ -408,7 +408,14 @@ it.each(['Play', 'Stats'])('keeps literal aliases scoped to the complete %s arch
       .scriptIdentifier = target.scriptIdentifier;
     const view = resolveRecordingLayout(copy);
     expect(view.unavailable.has(reader.id), fault).toBe(true);
-    if (art) expect(view.unavailable.has(art.id), fault).toBe(true);
+    if (art) {
+      expect(view.unavailable.has(art.id), fault).toBe(true);
+      if (fault !== 'link' && fault !== 'duplicate') {
+        const status = view.statuses.get(art.id);
+        expect(status?.status === 'resolved' ? status.effects.presentation : undefined, fault)
+          .toBeUndefined();
+      }
+    }
   }
   expect(JSON.stringify(raw)).toBe(original);
 });
