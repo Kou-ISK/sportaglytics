@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { clickTimedButton, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 export async function verifyDiagnosticFocus(page, desktop, until, isPaused) {
   await focusShortcutWindow(desktop, page, until);
@@ -56,7 +56,8 @@ export async function verifyConditionalTiming(options) {
     const start = performance.now();
     const observe = event => {
       if (event.isTrusted)
-        events.push([event.type, Math.round(performance.now() - start), document.hasFocus()]);
+        events.push([event.type, performance.now() - start, document.hasFocus(),
+          event.type === 'click' ? event.target.closest('[data-code-window-button]')?.dataset.codeWindowButton : null]);
     };
     document.addEventListener('click', observe, true);
     document.addEventListener('keydown', observe, true);
@@ -73,11 +74,15 @@ export async function verifyConditionalTiming(options) {
   } finally {
     events = await receipt.evaluate(read => read()).catch(() => null);
     await receipt.dispose().catch(() => {});
-    console.log('Capture timer input (type, elapsed ms, focus)', JSON.stringify(events));
+    console.log('Capture timer input (type, elapsed ms, focus, synthetic target)', JSON.stringify(events));
   }
   assert.deepEqual(events?.map(([type]) => type),
     ['keydown', 'click', 'keydown', 'keydown', 'click', 'click', 'keydown']);
   assert.ok(events.every(([, , focused]) => focused), 'each timer input had document focus');
+  const id = key => options.controls.layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key).id;
+  assert.deepEqual(events.filter(([type]) => type === 'click').map(e => e[3]), ['o', 'p', 'i'].map(id));
+  assert.ok(events[5][1] - events[1][1] < 3000, 'guard must stop inside the original fixed interval');
+  assert.ok(events[6][1] - events[4][1] < 3000, 'stale input must arrive while the extension is active');
   return rows;
 }
 
@@ -85,6 +90,7 @@ async function exerciseTimers({ controls, desktop, until, readTimeline, seek, is
   const { page, button } = controls;
   const before = (await readTimeline()).instances;
   const press = async (key, pointer) => {
+    if (pointer && capture) return clickTimedButton(page, button(key));
     if (pointer) return button(key).click();
     if (!capture) await focusShortcutWindow(desktop, page, until);
     await page.keyboard.press(key);
@@ -141,9 +147,23 @@ async function exerciseTimers({ controls, desktop, until, readTimeline, seek, is
   });
   const stop = await time(1.875, () => press('i', Boolean(capture)));
   if (capture) console.log('Capture timer windows (seconds)', JSON.stringify({start, opened, repeated, stop}));
-  await active('i', false);
-  await highlight(false);
-  await titles(true);
+  // The fixed timer keeps running throughout these assertions. Verify that
+  // both latched results coexist with the released guard in ONE actual frame.
+  const ids = ['i', 'o', 'p'].map(key =>
+    controls.layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key).id);
+  await until(() => page.locator('[data-code-window-button]').evaluateAll((nodes, ids) => {
+    const [guard, fixed, extended] = ids.map(id => {
+      const matches = nodes.filter(node => node.dataset.codeWindowButton === id);
+      return matches.length === 1 ? matches[0] : undefined;
+    });
+    const latched = (node, name, color) => node?.dataset.codeWindowRecording === 'true' &&
+      node.querySelector('[data-code-window-title]')?.textContent === name &&
+      getComputedStyle(node).backgroundColor === color;
+    return !!guard && guard.dataset.codeWindowRecording !== 'true' &&
+      getComputedStyle(guard).backgroundColor === 'rgb(102, 51, 0)' &&
+      latched(fixed, 'Fixed Pitch.', 'rgb(0, 204, 102)') &&
+      latched(extended, 'Extend Pitch.', 'rgb(102, 51, 0)');
+  }, ids), 'released guard and both running timer titles and palettes');
   await advance(repeated, .7);
   await time(2.5, () => press('p', !capture)); // stale condition must not extend the deadline
   await active('p', true);
