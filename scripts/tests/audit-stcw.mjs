@@ -232,3 +232,25 @@ test('separates raw directions, repeated groups and key counts without disclosin
   assert.equal(update.linkObservations.badEdges,1);
   assert.equal(update.code.nativeLink,5);
 });
+
+test('counts passive outputs without treating them as clips, keys or executable roles', () => {
+  const data = payload([
+    'SHOW COUNT INSTANCES WHERE ROW = "' + marker + '"',
+    '$label="ok"\n$r="row"\n$n=count $label where row=$r\nshow $n',
+    '$r="row"\n$n=count instances where row=$r\nshow $n',
+  ].map((scriptSource, i) => {
+    const button = native(i + 1, 's', 1, 96);
+    delete button.nativeOrigin.shortcut;
+    button.nativeOrigin.scriptRegularExpression = false;
+    return { ...button, scriptSource };
+  }));
+  data.layout.nativeDraft.omittedScriptFields = ['script_regular_expression'];
+  data.layout.nativeDraft.omittedButtonFields = ['m_actionType'];
+  data.layout.nativeDraft.omittedWindowFields = ['m_windowOpacity'];
+  const result = audit(data);
+  assert.equal(result.passiveRowCounts, 3);
+  assert.equal(result.assignments, 0);
+  assert.equal(result.archiveButtons[0].reportSelections, 0);
+  data.layout.nativeDraft.omittedButtonFields.push('m_hotkey');
+  assert.equal(audit(data).passiveRowCounts, 0);
+});

@@ -587,7 +587,23 @@ export async function verifyReactiveInterval({
         assert.ok(matches.length);
         const page = outputs.page;
         const region = name => page.getByRole('region', { name, exact: true });
+        const total = before.filter(item => item.actionName === 'Guard Passage').length;
+        const displays = [['Total', total], ['Tagged', matches.length], ['Second total', total]];
+        await page.getByRole('button', { name: 'コード', exact: true }).click();
+        for (const [name, count] of displays) {
+          const entry = outputs.layout.buttons.find(button => button.name === name);
+          assert.equal(entry.type, 'native');
+          const surface = page.locator('[data-code-window-button="' + entry.id + '"]');
+          await expect(surface.locator('output')).toHaveText(String(count));
+          await surface.click();
+          await expect(surface).not.toHaveAttribute('data-code-window-recording', 'true');
+        }
         await page.getByRole('button', { name: 'Report', exact: true }).click();
+        for (const [name, count] of displays) {
+          await expect(region(name).locator('output')).toHaveText('行「Guard Passage」 · ' + count + '件');
+          await expect(region(name).getByRole('button')).toHaveCount(0);
+        }
+        console.log('PASS three count-only surfaces, Code and Report', fromCopy ? 'copy' : 'archive');
         const choices = region('Review choices');
         await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
         await expect(choices).toContainText('純正ボタンの操作は無効');
@@ -595,6 +611,19 @@ export async function verifyReactiveInterval({
         await expect(region('No match')).toHaveCount(0);
         await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
           matches.length, [matches[0].startTime, matches[0].endTime]);
+        const selected = before.filter(item => item.actionName !== 'Advance' &&
+          item.labels?.some(label => label.group === 'Zone') &&
+          item.labels.some(label => label.name === 'Outside') &&
+          !item.labels.some(label => label.name === 'Inside' || label.name === 'Void'));
+        assert.ok(selected.length);
+        const filtered = region('Other');
+        await expect(filtered).toContainText('行「Advance」を除く · ' + selected.length + '件');
+        await expect(filtered).toContainText('ラベル「Outside」 から除外 「Inside」「Void」');
+        await expect(filtered).toContainText('同じ場面にグループ「Zone」あり');
+        await expect(filtered).toContainText('純正ボタンの操作は無効');
+        await review(await desktop.firstWindow(), filtered.getByRole('button', {name:'場面を再生'}),
+          selected.length, [selected[0].startTime, selected[0].endTime]);
+        console.log('PASS grouped AND NOT, excluded row and matching playback', fromCopy ? 'copy' : 'archive');
         assert.deepEqual((await readTimeline()).instances, before);
         if (!fromCopy) await outputs.saveCopy(until);
         await outputs.unchanged();

@@ -1,6 +1,6 @@
 import type { CountColor } from './countColor';
 import { binding, linesOf, type InstanceCount } from './instanceCount';
-import { parseSelection, type CountNames } from './instanceSelection';
+import { parseCountSelection, parseSelection, type CountNames } from './instanceSelection';
 
 type Unit = 'count' | 'seconds' | 'ratio' | 'percent';
 export type Measurement = {
@@ -62,6 +62,7 @@ function boundLength(
 export function parseReportMetric(
   source: string,
   names: CountNames,
+  sets = true,
 ): ReportMetric | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 32) return;
@@ -93,7 +94,11 @@ export function parseReportMetric(
     const measure = /^(LENGTH|COUNT)[ \t]+(.+)$/i.exec(expression);
     if (measure) {
       const seconds = measure[1].toUpperCase() === 'LENGTH';
-      const query = parseSelection(measure[2], names);
+      // Keep duration and ID expressions on their previous grammar. Only
+      // COUNT may compose complete literal label sets and GROUP filters.
+      const query = parseSelection(measure[2], names) ??
+        (!seconds && sets ? parseCountSelection(measure[2]) : undefined);
+      if (query?.labels?.operator === 'not') return;
       if (query?.kind !== 'row' || (seconds && query.labels)) return;
       return emit({
         kind: 'measure',

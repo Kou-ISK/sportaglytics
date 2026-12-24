@@ -1,3 +1,4 @@
+import { parseCountSelection } from './instanceSelection';
 import { isReservedVariable } from './stateReferences';
 import type { InstanceCount } from './instanceCount';
 
@@ -104,12 +105,22 @@ function percentColor(text: string): string | undefined {
 // bindings and a closed IF. The branches can never change the recording.
 export function parseCountComparison(
   lines: string[],
+  sets = true,
 ): InstanceCount | undefined {
   if (lines.length !== 4 || lines[3].length > 512) return;
-  const assignment =
-    /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*COUNT[ \t]+"([^"\\\x00-\x1f]+)"[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*"([^"\\\x00-\x1f]+)"$/i;
-  const first = assignment.exec(lines[0]);
-  const second = assignment.exec(lines[1]);
+  const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*COUNT[ \t]+(.+)$/i;
+  const read = (line: string) => {
+    const match = assignment.exec(line);
+    if (!match || isReservedVariable(match[1])) return;
+    // Partial archives retain only the original double-quoted row example.
+    if (!sets && !/^"[^"]+"[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*"[^"]+"$/i.test(match[2])) return;
+    const query = parseCountSelection(match[2]);
+    if (query?.kind !== 'row' || query.times || !query.labels ||
+        (query.labels.operator && query.labels.operator !== 'and not')) return;
+    return { variable: match[1], query, label: query.labels.left };
+  };
+  const first = read(lines[0]);
+  const second = read(lines[1]);
   const name = /^SHOW[ \t]+(\$\w+)$/i.exec(lines[2])?.[1];
   const rule =
     /^IF[ \t]*\([ \t]*(\$\w+)[ \t]*>[ \t]*(\$\w+)[ \t]*,[ \t]*(OUTPUT[ \t]+COLOR[ \t]*\([\d, \t]+\))[ \t]*,[ \t]*(OUTPUT[ \t]+COLOR[ \t]*\([\d, \t]+\))[ \t]*\)$/i.exec(
@@ -120,26 +131,21 @@ export function parseCountComparison(
     !second ||
     !name ||
     !rule ||
-    first[1].toUpperCase() === second[1].toUpperCase() ||
-    [first, second].some(
-      (m) =>
-        isReservedVariable(m[1]) ||
-        !literal(m[2]) ||
-        !literal(m[3]),
-    ) ||
-    first[3] !== second[3] ||
+    first.variable.toUpperCase() === second.variable.toUpperCase() ||
     name !== rule[1]
   )
     return;
-  const [shown, other] = name === first[1] ? [first, second] : [second, first];
-  if (shown[1] !== name || other[1] !== rule[2]) return;
+  const [shown, other] = name === first.variable ? [first, second] : [second, first];
+  if (shown.variable !== name || other.variable !== rule[2]) return;
+  // The compared selection must differ only in its primary label. Require
+  // identical row, exclusion direction, group and AND NOT operands.
+  const alternative = { ...shown.query, labels: { ...shown.query.labels, left: other.label } };
+  if (JSON.stringify(alternative) !== JSON.stringify(other.query)) return;
   const above = percentColor(rule[3]);
   const otherwise = percentColor(rule[4]);
   if (above && otherwise)
     return {
-      kind: 'row',
-      row: shown[3],
-      labels: { left: shown[2] },
-      outputRule: { other: other[2], above, otherwise },
+      ...shown.query,
+      outputRule: { other: other.label, above, otherwise },
     };
 }

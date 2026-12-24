@@ -19,6 +19,7 @@ import {
 import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
   parseInstanceCount,
+  parsePassiveRowCount,
   parseReportSelection,
   parseEventReport,
   type InstanceCount,
@@ -222,7 +223,8 @@ export function reportSelections(
         literalArchive && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
-      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames)
+        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource) : undefined);
       if (events) {
         results.set(button.id, events);
         continue;
@@ -242,7 +244,7 @@ export function reportSelections(
     );
     if (selection) results.set(button.id, selection);
     else {
-      const metric = parseReportMetric(button.scriptSource, scope);
+      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive);
       if (metric) metrics.set(button.id, metric);
     }
   }

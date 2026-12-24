@@ -139,8 +139,11 @@ function readSelection(
   const times: TimeCondition[] = [];
   if (eat('WHERE')) {
     if (allowGroup && eat('GROUP')) {
-      if (aliases?.size || labels?.operator || tokens[0].startsWith('#'))
-        return;
+      // GROUP tests the whole scene independently of its label set. Keep
+      // the extended literal grammar out of partial archives and ID lookups.
+      if (aliases?.size || labels?.operator === 'not' ||
+          (labels?.operator && !sets) ||
+          tokens.some(token => token.startsWith('#') || token.startsWith('$'))) return;
       const absent = eat('!=');
       // Only the label-specific negative example unambiguously says
       // the group must be absent from the whole instance.
@@ -152,10 +155,11 @@ function readSelection(
         const ordinal = position();
         if (ordinal) result.rowPosition = ordinal;
         else {
-          if (!eat('=')) return;
+          const exclude = sets && eat('!=');
+          if (!exclude && !eat('=')) return;
           const row = name('literal');
           if (!row) return;
-          result = { kind: 'row', row };
+          result = { kind: 'row', row, ...(exclude ? { exclude: true } : {}) };
         }
       }
       if (i !== tokens.length) return;

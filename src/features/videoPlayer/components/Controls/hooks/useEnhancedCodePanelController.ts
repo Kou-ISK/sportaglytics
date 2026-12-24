@@ -227,7 +227,7 @@ export const useEnhancedCodePanelController = ({
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
     // Movie and event totals are presentation only and never enter cross-window signals.
-    const previews = results.filter(r => (r.authoredMovie || r.authoredEvent) && !r.issue)
+    const previews = results.filter(r => (r.authoredMovie || r.authoredEvent || r.displayOnly) && !r.issue)
       .map(({buttonId, count}) => ({buttonId, count}));
     if (results.length || counts.length) return {
       signals: counts,

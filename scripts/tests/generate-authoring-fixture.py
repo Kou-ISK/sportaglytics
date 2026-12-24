@@ -1459,6 +1459,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
     if variant == "movie-observations":
         # Independently authored. Deliberately pair identical commands with
         # inconsistent type bytes. There is no numeric role oracle here.
+        filtered = ('"Outside" AND NOT "Inside" AND NOT "Void" '
+                    'WHERE GROUP = "Zone" AND ROW != "Advance"')
+        report = 'SHOW COUNT ' + filtered + '\nSHOW ' + filtered
         choice = '(label "Outside" or label "Inside") where row = $row'
         pair = '$row = BUTTON NAME "source"\nSHOW COUNT '+choice+'\nSHOW '+choice
         conjunction = ('$side = "Outside"\n$play = "Inside"\n$pos = "Guard Passage"\n'
@@ -1467,7 +1470,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         for i, (title, kind, action, source) in enumerate([
                 ('Guard Passage', 2, 0, ''), ('Review choices', 3, 1, pair),
                 ('Review both', 4, None, conjunction), ('No match', 3, 0, pair+'\nEXIT'),
-                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, '')]):
+                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, report),
+                ('Total', 99, None, 'SHOW COUNT INSTANCES WHERE ROW = "Guard Passage"'),
+                ('Tagged', 3, 1, '$line = "Guard Passage"\n$item = "Outside"\n'
+                 '$result = COUNT $item WHERE ROW = $line\nSHOW $result'),
+                ('Second total', 4, 0, '$row = "Guard Passage"\n'
+                 '$hits = COUNT INSTANCES WHERE ROW = $row\nSHOW $hits')]):
             item = {
                 "m_primaryName": add(title), "m_codeButtonType": kind,
                 "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),

@@ -358,7 +358,9 @@ export const resolveScriptedLayout = (
       return inert;
     }
     if (enableNativeRecording && reportOnly.has(sourceButton.id)) {
-      nativeIssues.set(sourceButton.id, 'Report で集計と該当場面を確認できます。純正ボタンの操作とキーは無効です。');
+      nativeIssues.set(sourceButton.id, reportOnly.get(sourceButton.id)?.displayOnly
+        ? '件数表示のみです。純正ボタンの操作とキーは無効です。'
+        : 'Report で集計と該当場面を確認できます。純正ボタンの操作とキーは無効です。');
     }
     const candidate = direct.get(sourceButton.id);
     const inactive = status?.status === 'resolved' && status.effects.inactiveState;

@@ -35,6 +35,7 @@ export type CountResult = Filter & {
   name: string;
   count: number;
   reportOnly?: boolean;
+  displayOnly?: true;
   authoredMovie?: boolean;
   authoredEvent?: boolean;
   tally?: LabelMeasure;
@@ -148,9 +149,10 @@ export function collectInstanceCounts(
     const status = scripted.statuses.get(button.id);
     const movie = button.type === 'movie' && !button.nativeOrigin;
     const event = button.type === 'inactive' && !button.nativeOrigin;
+    const report = scripted.reportOnly?.get(button.id);
     const selection =
-      includeReport === true || (includeReport === 'canvas' && (movie || event))
-        ? scripted.reportOnly?.get(button.id)
+      includeReport === true || (includeReport === 'canvas' && (movie || event || report?.displayOnly))
+        ? report
         : undefined;
     const query =
       selection ??
@@ -224,7 +226,7 @@ export function collectInstanceCounts(
     const rule = query.outputRule;
     const comparison = rule && {
       name: rule.other,
-      count: countScenes({ ...filter, labels: { left: rule.other } }),
+      count: countScenes({ ...filter, labels: { ...filter.labels, left: rule.other } }),
     };
     results.push({
       buttonId: button.id,
@@ -240,6 +242,7 @@ export function collectInstanceCounts(
             stats.count > comparison.count ? rule.above : rule.otherwise,
         }),
       reportOnly: !!selection,
+      ...(selection?.displayOnly && { displayOnly: true as const }),
       ...(selection && movie && { authoredMovie: true }),
       ...(selection && event && { authoredEvent: true }),
     });
@@ -260,9 +263,10 @@ export function liveButtonCounts(
       labelRateBase,
       outputColor,
       issue,
+      displayOnly,
       reportOnly,
     }) =>
-      issue || reportOnly
+      issue || displayOnly || reportOnly
         ? []
         : [
             {

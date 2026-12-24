@@ -72,7 +72,9 @@ export function InstanceCountReport({
                 buttonId: result.buttonId,
                 name: result.name,
                 row: result.row,
-                labels: { left: result.comparison.name },
+                exclude: result.exclude,
+                group: result.group,
+                labels: { ...result.labels, left: result.comparison.name },
                 count: result.comparison.count,
               }}
             />
@@ -123,6 +125,14 @@ export function ReportEvidence({
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
   if (result.issue)
     return <Typography role="status">算出不可 · {result.issue}</Typography>;
+  if (result.displayOnly)
+    return (
+      <Stack>
+        <Typography component="output">{row} · {result.count}件</Typography>
+        {labels && <Typography>ラベル「{labels.left}」</Typography>}
+        <Typography variant="caption">件数表示のみ · 純正ボタンの操作は無効</Typography>
+      </Stack>
+    );
   return (
     <Stack spacing={0.5}>
       {tally?.kind === 'occurrences' && (

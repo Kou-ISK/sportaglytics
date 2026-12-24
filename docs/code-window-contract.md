@@ -119,3 +119,38 @@ IF ($on=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))
 - directions は種別 / 起点の役割 / 終点の役割 / 終点ラベルの停止前指定で集計。repeatedEdges は同じ向きと型の重複数、multipleKindsOnPair は同一の有向端点対に複数の型がある組数。
 - components は辺をたどってつながる範囲の型の組。これは純正の排他グループを表すものではない。assignments と dependentSources は役割 / 入る型 / 出る型 / 連結成分の型で、割当と状態参照元をそれぞれ一度だけ数える。破損辺は badEdges に分ける。表の行や参照順を変えても同じ集計となる。
 - 追加で必要なのは、同じ保存構造に対応する方向・種類・適用条件を説明した公式仕様、または端点と操作前後を対応付けられる公開標本。条件式は状態の利用者であり、その状態を作ったリンク種別の独立証拠には使えない。B6を検証済みへ移動しない。
+
+## C5　行の除外と件数の表示
+
+[COUNT の例5〜8](https://support.hudl.com/s/article/count-sportscode?language=en_US&topic=Glossary)、[ROW](https://support.hudl.com/s/article/row-sportscode?language=en_US)、[GROUP](https://support.hudl.com/s/article/group-sportscode?topic=Glossary) に沿って、確定した場面を単位に数える。同じ場面で同じラベルが繰り返されても1件。行名は引用した文字列と完全一致で照合し、`ROW != "A"` はその行だけを除く。ラベル名とグループ名は同じ場面の中でそれぞれ照合する。例えば次の式は、行 A 以外でグループ Play があり、Pass を含み、Lost も Void もない場面を数える。
+
+```text
+$clips = "Pass" AND NOT "Lost" AND NOT "Void" WHERE GROUP = "Play" AND ROW != "A"
+SHOW COUNT $clips
+SHOW $clips
+```
+
+- 通常式を確認した文書では、同じ選択変数か、同一のリテラル条件を繰り返した SHOW COUNT と SHOW の組を Report で確認できる。再生とプレイリストには集計と同じ場面を渡す。読み込んだボタンの役割やクリック動作はこの組から決めない。
+- AND、OR、AND NOT の連結は同種だけを扱う。行名を指定した複数の COUNT による計算でも、入力ごとの条件と該当場面を保持する。OUTPUT COLOR の二つの件数を比較する場合、行・除外方向・グループ・AND NOT の各条件が一致し、比較対象の先頭ラベルだけを替える式に限る。それぞれの根拠場面を別に確認する。これらの組み合わせは本アプリで検査する範囲であり、純正アプリでの完全な再現は未確認。
+- 役割未同定でも、純正側の通常式フラグが明示的に false で、リンク・キー割り当てがなく、命令やキーの解釈に未解決の項目がない表示は、次の三形式の件数だけをコード画面と Report に表示できる。別窓の参照値、記録、ラベル付与、再生やプレイリストの操作は許可しない。文書内の未解釈の外観情報は保持する。
+
+```text
+SHOW COUNT INSTANCES WHERE ROW = "A"
+```
+
+```text
+$line = "A"
+$total = COUNT INSTANCES WHERE ROW = $line
+SHOW $total
+```
+
+```text
+$tag = "Pass"
+$line = "A"
+$total = COUNT $tag WHERE ROW = $line
+SHOW $total
+```
+
+文字列の代入は順不同で、集計より前に置く。未使用の宣言、予約変数、再代入、参照先不明、追加命令は受け付けない。監査の `passiveRowCounts` はこの表示専用の数で、映像の選択式と区別する。合成文書の検査は `movie-observations.synthetic.b64` と `e2e-native-recording-fields.mjs` で、直接開く操作、保存した作業版の再開、元のバイト列、数値と操作の有無を照合する。
+
+純正の状態条件での単項 NOT の適用範囲、複数の表示が競合したときの優先順、同名の窓やボタンの暗黙選択は未確認。集合の除外条件や数値の保存値から推測しない。

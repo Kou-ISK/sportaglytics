@@ -44,21 +44,29 @@ it('isolates paired results across draft save/reopen without using an unknown ro
       pair.nativeOrigin!.kind = kind;
       pair.nativeOrigin!.actionTypeRaw = 0;
       const projection = resolveRecordingLayout(source);
-      expect(projection.unavailable.size).toBe(7);
+      expect(projection.unavailable.size).toBe(10);
       expect(
         projection.layout!.buttons.every(
           (b) => b.type === 'native' && !b.hotkey,
         ),
       ).toBe(true);
-      expect(
-        collectInstanceCounts(projection, scenes, context, 'canvas'),
-      ).toEqual([]);
+      const canvas = collectInstanceCounts(projection, scenes, context, 'canvas');
+      expect(canvas.map(c => [c.buttonId, c.displayOnly, c.count])).toEqual([
+        [source.buttons[7].id, true, 3], [source.buttons[8].id, true, 2], [source.buttons[9].id, true, 3],
+      ]);
+      expect(liveButtonCounts(canvas)).toEqual([]);
+      expect(collectInstanceCounts(projection, scenes, context)).toEqual([]);
       const results = collectInstanceCounts(projection, scenes, context, true);
       expect(results).toMatchObject([
         { buttonId: pair.id, count: 2 },
         { buttonId: both.id, count: 1 },
+        { buttonId: source.buttons[6].id, count: 2, row: 'Advance', exclude: true },
+        ...canvas,
       ]);
       expect(liveButtonCounts(results)).toEqual([]);
+      expect(scenes.filter((s) => matchesCount(s, results[2]))).toEqual([
+        scenes[0], scenes[2],
+      ]);
       expect(scenes.filter((s) => matchesCount(s, results[1]))).toEqual([
         scenes[1],
       ]);
@@ -129,4 +137,30 @@ it('makes a local movie visible on the canvas without granting any writer signal
     collectInstanceCounts(projection, [], context, 'canvas')[0].count,
   ).toBe(0);
   expect(projection.unavailable.has(pair.id)).toBe(true);
+});
+
+it('requires a literal, unlinked, unassigned source for each passive total', () => {
+  const draft = open();
+  const target = draft.buttons[7];
+  const view = () => resolveRecordingLayout(draft).reportOnly?.get(target.id);
+  draft.nativeDraft!.omittedWindowFields.push('unknown');
+  draft.nativeDraft!.omittedButtonFields.push('m_actionType');
+  expect(view()).toMatchObject({displayOnly: true});
+  for (const fault of ['mixed', 'missing', 'flag', 'linked', 'manual', 'archived', 'opaque', 'key', 'copy']) {
+    const layout = structuredClone(draft);
+    const surface = layout.buttons[7];
+    const origin = surface.nativeOrigin!;
+    if (fault === 'mixed') delete layout.buttons[0].nativeOrigin!.scriptRegularExpression;
+    if (fault === 'missing') delete origin.scriptRegularExpression;
+    if (fault === 'flag') origin.scriptRegularExpression = true;
+    if (fault === 'linked') layout.nativeDraft!.links.push({
+      ref: 7777, from: origin.ref, to: layout.buttons[2].nativeOrigin!.ref, kind: 555, unresolved: true,
+    });
+    if (fault === 'manual') surface.hotkey = 'Q';
+    if (fault === 'archived') origin.shortcut = { keys:'g', unmodifiedKeys:'g', keyCode:5, modifierFlags:0 };
+    if (fault === 'opaque') origin.shortcutReadStatus = 'unreadable';
+    if (fault === 'key') layout.nativeDraft!.omittedButtonFields.push('m_hotkey');
+    if (fault === 'copy') surface.copiedRecordingKey = 'C';
+    expect(resolveRecordingLayout(layout).reportOnly?.has(surface.id), fault).toBe(false);
+  }
 });

@@ -54,6 +54,7 @@ function audit(input: unknown) {
   };
   // Fixed categories only. Do not disclose IDs, script text or arbitrary
   // numeric payloads. The buckets describe storage, not executable roles.
+  let passiveRowCounts = 0;
   const observations = new Map<string, {
     kind: string; action: string; total: number; scripts: number; links: number;
     archivedKeys: number; reportSelections: number;
@@ -73,13 +74,14 @@ function audit(input: unknown) {
     if (button.scriptSource?.trim()) bucket.scripts++;
     if (blockedRefs.has(origin.ref)) bucket.links++;
     if (origin.shortcut) bucket.archivedKeys++;
-    if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
+    if (projection.reportOnly?.get(button.id)?.displayOnly) passiveRowCounts++;
+    else if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
     observations.set(key, bucket);
   }
   const summary = {
     archiveButtons: [...observations.values()].sort((a,b) =>
       a.kind.localeCompare(b.kind) || a.action.localeCompare(b.action)),
-    conditionalCodes,
+    conditionalCodes, passiveRowCounts,
     manualTiming: { dormantReactive: 0, unspecifiedLead: 0, inheritedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
     buttons: buttons.length, unassigned: 0, unreadable: 0, indeterminate: 0,

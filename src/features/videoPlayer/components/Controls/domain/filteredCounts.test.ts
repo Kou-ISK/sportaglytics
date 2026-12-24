@@ -259,3 +259,23 @@ it('matches a label and group on different tags of the same scene once, even aft
     ),
   ).toEqual(['Excluded', 'Other row']);
 });
+
+it('recomputes both OUTPUT COLOR counts on edits without dropping the common exclusions', () => {
+  const raw = layout();
+  const filter = ' AND NOT "Void" AND NOT "Offside" WHERE GROUP="Play" AND ROW != "First"';
+  raw.buttons[3].scriptSource = [
+    '$miss = COUNT "Miss"' + filter,
+    '$made = COUNT "Made"' + filter,
+    'SHOW $made',
+    'IF ($made > $miss, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))',
+  ].join('\n');
+  const projection = resolveRecordingLayout(raw);
+  const rows = ['Miss', 'Miss', 'Miss', 'Made', 'Made', 'Miss'].map((name, i) => ({
+    actionName: i === 0 ? 'First' : 'Other',
+    labels: [{ name }, { name: i === 1 ? 'Offside' : 'Ok', group: i === 2 ? 'Other' : 'Play' }],
+  }));
+  const read = () => collectInstanceCounts(projection, rows, context)[0];
+  expect(read()).toMatchObject({ count: 2, comparison: { name: 'Miss', count: 1 }, outputColor: '#00ff00' });
+  rows[3].labels.push({ name: 'Void' });
+  expect(read()).toMatchObject({ count: 1, comparison: { count: 1 }, outputColor: '#ff0000' });
+});
