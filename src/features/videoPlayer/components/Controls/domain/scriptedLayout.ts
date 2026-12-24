@@ -1,4 +1,4 @@
-import { executionSource } from './nativeProgram';
+import { executionSource, literalRecordingProgram } from './nativeProgram';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
@@ -165,6 +165,12 @@ export const resolveScriptedLayout = (
     return origin?.role === role && isNativeButtonOrigin({ ref: origin.ref, kind: origin.kind, role });
   };
   const guards = new Map(activeCodeGuards.map(({ buttonId, guard }) => [buttonId, guard]));
+  const recordingProgram = enableNativeRecording && literalRecordingProgram(source);
+  // Permit state and label bindings on fully decoded literal programs.
+  // Unknown display fields never confer text authority on a Report button.
+  const completeProgram = recordingProgram && source.nativeDraft &&
+    !source.nativeDraft.omittedButtonFields.length &&
+    !source.nativeDraft.omittedWindowFields.length;
   const nativeCode = (button: CodeWindowButton) => {
     const candidate = direct.get(button.id);
     if (button.type !== 'native' ||
@@ -172,8 +178,7 @@ export const resolveScriptedLayout = (
         ambiguous.has(button.id) || connected.has(button.id) ||
         !validStateRole(button, 'code')) return;
     return {
-      allowActivationLabel: source.nativeDraft?.omittedScriptFields.length === 0 &&
-        source.nativeDraft.omittedLinkFields.length === 0 &&
+      allowActivationLabel: recordingProgram &&
         !!button.name.trim() && isNativeButtonOrigin(button.nativeOrigin),
       activeGuard: active.has(button.id) ? guards.get(button.id) : undefined,
       recording: active.has(button.id),
@@ -191,7 +196,7 @@ export const resolveScriptedLayout = (
         ? 'local' : undefined;
     const draft = source.nativeDraft;
     const projected = direct.get(button.id);
-    if (!draft || draft.omittedScriptFields.length || draft.omittedLinkFields.length ||
+    if (!draft || (draft.omittedScriptFields.length && !completeProgram) || draft.omittedLinkFields.length ||
         !projected || !isNativeButtonOrigin(button.nativeOrigin) ||
         !validStateRole(button, projected.type === 'action' ? 'code' : 'label')) return;
     if (projected.type === 'label' && !projected.name.trim() &&

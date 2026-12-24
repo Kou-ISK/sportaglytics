@@ -11,6 +11,9 @@ RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
 def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False, observed_report=False):
+    versioned = variant.startswith("versioned-")
+    if versioned:
+        variant = variant[len("versioned-"):]
     empty = variant in ("empty-push", "empty-palette")
     if empty:
         variant = "push-switch" if variant == "empty-push" else "flagged-title"
@@ -1486,8 +1489,17 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               .replace("state = 0", "state < 1")
                               .replace("STATE = 1", "STATE > 0")
                               .replace("STATE=1", "STATE>0"))
+    if versioned:
+        # Synthetic generation metadata only. No binding from version to effect.
+        version = {"push-pair": add("2.0"), "push-clock": 7}.get(variant, "1.0.1")
+        inner["$top"]["m_documentVersion"] = version
+        for ref in members[inner["$top"]["m_codeButtons"].data]["NS.objects"]:
+            row = members[ref.data]
+            if "m_scriptData" not in row:
+                row["m_scriptData"] = add({})
+            members[row["m_scriptData"].data]["script_regular_expression"] = False
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
-    if variant in ("zero-lead", "movie-observations"):
+    if variant in ("zero-lead", "movie-observations") or (versioned and variant == "push-pair"):
         objects[slot] = zlib.compress(objects[slot])
     return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
 
@@ -1575,3 +1587,9 @@ def profiled():
 
 
 (FOLDER / "archive-profile.synthetic.b64").write_text(profiled() + "\n")
+
+for name in ("push-group", "push-pair", "push-clock", "writer-choice"):
+    (FOLDER / ("versioned-" + name + ".synthetic.b64")).write_text(fixture("versioned-" + name) + "\n")
+(FOLDER / "versioned-writer-branches.synthetic.b64").write_text(
+    fixture("versioned-writer-choice", conditional=True) + "\n"
+)

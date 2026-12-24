@@ -390,7 +390,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           </span>
         </Box>
       )}
-      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} />
+      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} profile={payload?.customLayout?.nativeDraft?.archiveProfile} />
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
         <details data-code-diagnostic key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>

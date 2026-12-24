@@ -1,4 +1,5 @@
 import {
+  stateIndex,
   readStateDeclaration,
   readStateTerm,
   type StateReference,
@@ -22,21 +23,15 @@ export function linkedStateReads(
   const endpoints = new Set(
     source.nativeDraft.links.flatMap((l) => [l.from, l.to]),
   );
-  const unique = new Map<string, string | undefined>();
+  const index = stateIndex(source.buttons);
+  const ids = new Set<string>();
+  const collisions = new Set<string>();
   for (const button of source.buttons) {
-    const id = button.scriptIdentifier;
-    if (!id) continue;
-    unique.set(
-      id,
-      !unique.has(id) &&
-        button.type === 'native' &&
-        button.nativeOrigin?.role === 'code' &&
-        endpoints.has(button.nativeOrigin.ref)
-        ? button.id
-        : undefined,
-    );
+    if (ids.has(button.id)) collisions.add(button.id);
+    ids.add(button.id);
   }
   for (const button of source.buttons) {
+    if (collisions.has(button.id)) continue;
     const script = button.scriptSource;
     if (
       button.type !== 'native' ||
@@ -68,8 +63,10 @@ export function linkedStateReads(
       for (let n = 0; n < 32; n++) {
         const term = readStateTerm(rest, aliases);
         if (!term) return;
-        const target = term.term.by === 'id' && unique.get(term.term.key);
-        if (target) targets.add(target);
+        const target = index[term.term.by].get(term.term.key);
+        if (target?.type === 'native' && target.nativeOrigin?.role === 'code' &&
+            endpoints.has(target.nativeOrigin.ref) && !collisions.has(target.id))
+          targets.add(target.id);
         if (term.operator === ',') {
           for (const targetId of targets) reads.push({ line: i + 1, targetId });
           return;

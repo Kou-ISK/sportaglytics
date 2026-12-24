@@ -140,6 +140,7 @@ export function reconcileNativeDraft(
   // of a decoded number (including 0) can clear the old omission marker.
   const omissionsOnOpen = omissions(draft.omittedWindowFields, stored.omittedWindowFields);
   const decoded = new Set<string>();
+  if (draft.archiveProfile.documentVersion) decoded.add('m_documentVersion');
   if (draft.defaultLeadSeconds !== undefined) decoded.add('m_defaultLeadTime');
   if (typeof draft.isReadOnly === 'boolean') decoded.add('m_isReadOnly');
   if (typeof draft.mergeInstancesDuringCoding === 'boolean') decoded.add('m_mergeInstancesDuringCoding');

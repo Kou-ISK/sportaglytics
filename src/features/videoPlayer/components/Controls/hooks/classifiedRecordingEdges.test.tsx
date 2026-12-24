@@ -1044,11 +1044,12 @@ it.each(['recorded', 'delayed', 'capture'])(
   },
 );
 
-it.each(['recorded', 'delayed', 'capture'])(
-  'starts and stops independent PUSH receivers and applies separate label groups on %s',
-  async (mode) => {
+it.each(['recorded', 'delayed', 'capture'].flatMap(mode =>
+  ['push-group', 'versioned-push-group'].map(file => ({mode, file}))))(
+  'starts and stops independent PUSH receivers and applies separate label groups on $mode / $file',
+  async ({mode, file}) => {
     vi.useFakeTimers();
-    const layout = readPair('push-group');
+    const layout = readPair(file);
     const original = JSON.stringify(layout);
     const { fire, active, write, capture } = mount(layout, undefined, mode);
     await capture();
@@ -1502,5 +1503,48 @@ it.each(['recorded', 'delayed', 'capture'])(
     expect(write.mock.calls.map(call=>call.slice(0,3))).toEqual([
       ['Row A',base+3,base+4], ['Row B',base+2,base+7], ['Row C',base+6,base+8],
     ]);
+  },
+);
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'keeps independently classified source labels off a concurrent Code on %s',
+  async mode => {
+    vi.useFakeTimers();
+    const layout = readPair('versioned-push-group');
+    const get = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+    const source = get('tag8');
+    const targets = [get('how'), get('who')];
+    const edges = targets.map((target, i) => {
+      delete target.scriptSource;
+      return { ref: 20000+i, from: source.nativeOrigin!.ref, to: target.nativeOrigin!.ref,
+        kind: 700+i, unresolved: false };
+    });
+    layout.nativeDraft!.links = edges;
+    const proof = new Map<Sample['link'], ClassifiedEdge>(edges.map(edge => [edge, {
+      edgeRef: edge.ref, edgeKind: edge.kind, fromKind: 0, toKind: 1,
+      from: edge.from, to: edge.to, source: 'code', target: 'source-label', effect: 'activate',
+    }]));
+    const blocked = () => recording.resolveRecordingLayout(layout, [], proof).unavailable.has(source.id);
+    expect(recording.resolveRecordingLayout(layout).unavailable.has(source.id)).toBe(true);
+    const second = proof.get(edges[1])!;
+    proof.delete(edges[1]);
+    expect(blocked()).toBe(true);
+    proof.set(edges[1], second);
+    const old = targets[1].nativeOrigin!.secondaryName;
+    targets[1].nativeOrigin!.secondaryName = targets[0].nativeOrigin!.secondaryName;
+    expect(blocked()).toBe(true);
+    targets[1].nativeOrigin!.secondaryName = old;
+    expect(blocked()).toBe(false);
+    const { fire, capture, write } = mount(layout, proof, mode);
+    await capture();
+    await fire('angle1', 1, false);
+    await fire('tag8', 2, true);
+    await fire('tag8', 3, false);
+    await fire('angle1', 4, true);
+    expect(write.mock.calls.map(c => c[0])).toEqual(['Decision', 'Lane']);
+    expect(write.mock.calls[0][6]).toEqual(expect.arrayContaining([
+      { group: 'Side', name: 'Left' }, { group: 'Place', name: 'Inside' },
+    ]));
+    expect(write.mock.calls[1][6] ?? []).toEqual([]);
   },
 );

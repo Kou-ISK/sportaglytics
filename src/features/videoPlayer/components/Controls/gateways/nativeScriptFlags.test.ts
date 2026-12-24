@@ -312,3 +312,66 @@ it('uses saved fills with dormant flags but never derives input or state from th
     ).toBe(true);
   }
 });
+
+it.each([['push-group','1.0.1'], ['push-pair','2.0'], ['writer-choice','1.0.1']] as const)(
+  'preserves the decoded version and recording program of %s across a legacy reopen',
+  (name, version) => {
+    const source = open('versioned-' + name);
+    const plain = open(name);
+    const saved = reload(createCodeWindowFilePayload(source));
+    const draft = saved.nativeDraft!;
+    expect(draft.archiveProfile?.documentVersion).toBe(version);
+    expect(draft.omittedWindowFields).not.toContain('m_documentVersion');
+    delete draft.archiveProfile!.documentVersion;
+    draft.omittedWindowFields.push('m_documentVersion');
+    const old = createCodeWindowFilePayload(saved);
+    expect(reload(old).nativeDraft?.archiveProfile?.documentVersion).toBeUndefined();
+    const reopened = reload(reconcileNativeDraft(source,old));
+    expect(reopened.nativeDraft?.archiveProfile?.documentVersion).toBe(version);
+    expect(reopened.nativeDraft?.omittedWindowFields).not.toContain('m_documentVersion');
+    const projection = (layout:typeof source) => {
+      const ids = layout.buttons.filter(b => ['hold','run','side'].includes(b.scriptIdentifier ?? '')).map(b => b.id);
+      const {recordingRoutes,unavailable,statuses} = resolveRecordingLayout(layout,ids);
+      return {recordingRoutes,unavailable,statuses};
+    };
+    const expected = projection(plain);
+    if (name !== 'writer-choice') expect(expected.recordingRoutes?.size).toBeGreaterThan(0);
+    else expect(expected.unavailable.size).toBe(0);
+    expect(projection(source)).toEqual(expected);
+    expect(projection(reopened)).toEqual(expected);
+  },
+);
+
+it('rejects unknown fields, mixed literal modes, malformed versions and partial identity', () => {
+  const invalid = open('versioned-push-clock');
+  expect(invalid.nativeDraft?.archiveProfile?.documentVersion).toBeNull();
+  expect(invalid.nativeDraft?.omittedWindowFields).toContain('m_documentVersion');
+  expect(resolveRecordingLayout(invalid).recordingRoutes?.size ?? 0).toBe(0);
+  for (const flag of [true,undefined,'unreadable'] as const) {
+    const copy = open('versioned-push-group');
+    copy.buttons[0].nativeOrigin!.scriptRegularExpression = flag;
+    expect(resolveRecordingLayout(copy).recordingRoutes?.size ?? 0).toBe(0);
+  }
+  const copy = open('versioned-push-group');
+  copy.nativeDraft!.omittedScriptFields.push('unread');
+  expect(resolveRecordingLayout(copy).recordingRoutes?.size ?? 0).toBe(0);
+});
+
+it('resolves stored names and IDs separately through aliases without resolving duplicate names', () => {
+  const doc = open('versioned-push-group');
+  const [first,second,writer,other] = doc.buttons;
+  first.name = 'X';
+  second.name = 'Y';
+  first.scriptIdentifier = 'Y';
+  second.scriptIdentifier = 'X';
+  doc.nativeDraft!.links = [{ ref: 7000, from:first.nativeOrigin!.ref,
+    to:second.nativeOrigin!.ref, kind:8000, unresolved:false }];
+  writer.scriptSource = '$var = BUTTON "X" STATE\nIF ($var=1, EXIT)\nIF (BUTTON #"X" STATE=0, EXIT)';
+  const reads = () => linkedStateReads(doc, resolveRecordingLayout(doc).statuses)
+    .get(writer.id)?.map(r=>r.targetId);
+  expect(reads()).toEqual([first.id,second.id]);
+  other.name = 'X';
+  expect(reads()).toEqual([second.id]);
+  other.scriptIdentifier = 'X';
+  expect(reads()).toBeUndefined();
+});

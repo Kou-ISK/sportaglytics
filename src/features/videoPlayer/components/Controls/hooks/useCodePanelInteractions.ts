@@ -365,6 +365,7 @@ export const useCodePanelInteractions = ({
         const duration = getCodingDuration?.() ?? undefined;
         const keys = Object.entries(activeRecordingsRef.current)
           .filter(([, session]) => session.source?.scope === canvasScope &&
+            (!('sourceOnly' in route) || session.source.buttonId === id) &&
             isImportedButton(session.source.buttonId) && acceptsRecordingLabel(session, at, duration))
           .map(([key]) => key);
         if (!keys.length) {

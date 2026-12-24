@@ -1,4 +1,4 @@
-import { executionSource } from './nativeProgram';
+import { executionSource, literalRecordingProgram } from './nativeProgram';
 import { linkedLabel } from './linkedLabel';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
@@ -42,8 +42,7 @@ export function bindNativePush(
     !direct.size ||
     draft.omittedWindowFields.length ||
     draft.omittedButtonFields.length ||
-    draft.omittedLinkFields.length ||
-    draft.omittedScriptFields.length
+    !literalRecordingProgram(layout)
   )
     return { routes, targets };
 

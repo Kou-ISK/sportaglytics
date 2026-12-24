@@ -1,4 +1,4 @@
-import { executionSource } from './nativeProgram';
+import { executionSource, literalRecordingProgram } from './nativeProgram';
 import type { PushRoute } from './nativePush';
 import { linkedLabel } from './linkedLabel';
 import {
@@ -26,6 +26,8 @@ type Effect = 'activate' | 'deactivate' | 'exclusive';
 export type ClassifiedEdge = {
   // The caller must bind its interpretation to the observed record, not
   // to an integer that could be reused in a different document.
+  // Separate evidence for the delivery scope, never inferred from a label endpoint.
+  target?: 'source-label';
   edgeRef: number;
   edgeKind: number;
   fromKind: number;
@@ -38,6 +40,8 @@ export type ClassifiedEdge = {
 
 export type RecordingRoute =
   | PushRoute
+  | { source: 'code'; effect: 'activate-label'; sourceOnly: true;
+      targetId: string; additionalTargetIds: readonly string[] }
   | {
       source: 'code' | 'action-toggle';
       effect: 'activate' | 'deactivate';
@@ -132,7 +136,14 @@ function resolveComponent(
   const routes = new Map<string, RecordingRoute>();
   const pairs = new Set<string>();
   // Only independently classified Label fans. No inferred reverse edge,
-  // numeric lookup, chains, fan-out or mixed effect ordering.
+  // numeric lookup, chains or mixed effect ordering.
+  const codeLabels = rows.length <= 32 && rows.every(({link}) => {
+    const op = meanings.get(link);
+    return op?.source === 'code' && op.effect === 'activate' &&
+      op.target === 'source-label' && link.from === rows[0].link.from;
+  });
+  const slots = new Set<string>();
+  const targets: string[] = [];
   const labelFan = rows.every(({ link }) => {
     const op = meanings.get(link);
     return (
@@ -144,7 +155,7 @@ function resolveComponent(
   for (const { link, from, to, issues } of rows) {
     const op = meanings.get(link);
     if (
-      !op ||
+      !op || (op.target !== undefined && !codeLabels) ||
       issues.length ||
       !from ||
       !to ||
@@ -161,10 +172,19 @@ function resolveComponent(
     )
       return;
     const a = buttons.get(from.id) ?? endpoint(from, op.source, draft);
-    const b = buttons.get(to.id) ?? endpoint(to, labelFan ? 'label' : 'code', draft);
+    const b = buttons.get(to.id) ?? endpoint(to, (labelFan || codeLabels) ? 'label' : 'code', draft);
     if (!a || !b) return;
     buttons.set(a.id, a);
     buttons.set(b.id, b);
+    if (codeLabels) {
+      const label = linkedLabel(b);
+      if (!label || a.type !== 'action' || a.id === b.id) return;
+      const slot = label.group ? 'group:' + label.group : 'value:' + label.name;
+      if (slots.has(slot)) return;
+      slots.add(slot);
+      targets.push(b.id);
+      continue;
+    }
     if (labelFan) {
       if (
         !linkedLabel(a) ||
@@ -208,6 +228,15 @@ function resolveComponent(
       Math.min(link.from, link.to) + ':' + Math.max(link.from, link.to);
     if (pairs.has(key)) return;
     pairs.add(key);
+  }
+  if (codeLabels) {
+    const start = rows[0]?.from;
+    const [targetId, ...additionalTargetIds] = targets;
+    if (!start || !targetId) return;
+    routes.set(start.id, {
+      source: 'code', effect: 'activate-label', sourceOnly: true, targetId, additionalTargetIds,
+    });
+    return { buttons, routes };
   }
   if (labelFan) return { buttons, routes };
   // No transitive inference: A-B plus B-C is not proof of A-C.
@@ -255,8 +284,7 @@ export function resolveRecordingLayout(
     !original.layout ||
     !draft ||
     !classified?.size ||
-    draft.omittedLinkFields.length ||
-    draft.omittedScriptFields.length ||
+    !literalRecordingProgram(layout) ||
     draft.omittedButtonFields.length ||
     draft.omittedWindowFields.length
   )

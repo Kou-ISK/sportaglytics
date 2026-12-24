@@ -1,3 +1,4 @@
+import type { NativeArchiveProfile } from '../../../types/settings/nativeArchiveProfile';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
@@ -10,12 +11,13 @@ function endpoint(ref: number, button?: CodeWindowButton): string {
   if (!button) return '#' + ref + '（特定不可）';
   const flag = button.nativeOrigin?.applyLabelBeforeDeactivations;
   const order = flag === undefined ? '未記載' : flag ? 'オン' : 'オフ';
-  return `#${ref} ${button.name || '名称なし'}（ID ${button.id}、停止前にラベルを適用 ${order}）`;
+  return `#${ref} ${button.name || '名称なし'}（ID ${button.id}、停止前にラベルを適用 ${order}、保存種別 ${button.nativeOrigin?.kind ?? '不明'}、キー ${button.nativeOrigin?.shortcut?.keys || '—'}）`;
 }
 
 export function NativeLinkEvidenceView({
-  rows,
+  rows, profile,
 }: {
+  profile?: NativeArchiveProfile;
   rows: NativeLinkEvidence[];
 }): ReactElement | null {
   const [open, setOpen] = useState(false);
@@ -30,6 +32,8 @@ export function NativeLinkEvidenceView({
       {open && (
         <>
           <Typography variant="body2">
+            {profile && <>文書版 {profile.documentVersion === null ? '不正' : profile.documentVersion ?? '未確認'}
+              （{profile.payload}、製品バージョンは不明）<br /></>}
             矢印はファイル内の参照順です。動作や実行順は未確認のため、両端のクリックとキー操作を無効にしています。
           </Typography>
           {rows.length > pageSize && (

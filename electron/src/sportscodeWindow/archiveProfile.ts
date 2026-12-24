@@ -2,6 +2,7 @@ import {
   MAX_ARCHIVE_SHAPES,
   MAX_PROFILE_CHARS,
   validClassName,
+  validDocumentVersion,
   validFieldShape,
   type ArchiveShape,
   type NativeArchiveProfile,
@@ -130,7 +131,16 @@ export function inspectArchiveProfile({
   // A family applies only to the container. It says nothing about
   // a particular application's class semantics or the meaning of an edge.
   const envelope = issues.size === 0 ? 'nested-keyed-100000' : 'unclassified';
-  if (readWindowSettings(inner).omittedWindowFields.size) issues.add('field');
+  const unknown = readWindowSettings(inner).omittedWindowFields;
+  const versionRef = inner.top.get('m_documentVersion');
+  const documentVersion = versionRef === undefined ? undefined : optional(() => {
+    const index = inner.plist.markerFamily(versionRef) === 8 ? inner.deref(versionRef) : versionRef;
+    const value = inner.plist.text(index, 32);
+    demand(validDocumentVersion(value), '文書版を識別できません。');
+    return value;
+  }, 'version', null);
+  if (documentVersion) unknown.delete('m_documentVersion');
+  if (unknown.size) issues.add('field');
   const refs = new Set<number>();
   const buttonRefs = new Set<number>();
   const p = inner.plist;
@@ -194,6 +204,7 @@ export function inspectArchiveProfile({
     payload: compressed ? 'zlib' : 'raw',
     outerVersion,
     innerVersion,
+    ...(documentVersion !== undefined && { documentVersion }),
     shapes: [...shapes.values()],
     issues: [...issues],
   };
