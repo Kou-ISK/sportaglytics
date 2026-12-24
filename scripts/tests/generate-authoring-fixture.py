@@ -1155,8 +1155,13 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                      'IF ($held=1, SHOW CODE "Result" IN WINDOW "Play" + " / " + BUTTON "relay" IN WINDOW "Assist")'),
                     ("reference", "Identifier", "k", 40,
                      '$id = CODE ID "Drive" IN WINDOW "Assist"\nSHOW $id'),
-                    ("monitor", "Partner score", "m", 46, 'SHOW CODE "Score" IN WINDOW "Assist"'),
-                    ("idle", "Running", "r", 15, 'SHOW BUTTON "Drive" STATE IN WINDOW "Assist"'),
+                    ("monitor", "Partner score", "m", 46,
+                     'SHOW CODE "Score" IN WINDOW "Assist"\n'
+                     'IF (BUTTON "Drive" STATE IN WINDOW "Assist"=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
+                    ("idle", "Running", "r", 15,
+                     '$running = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     'IF ($running=1, SHOW "1", SHOW "0")\n'
+                     'IF ($running=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
                     ("tagsRelay", "Label tally", "a", 0, 'SHOW BUTTON "tags" IN WINDOW "Play"'),
                 )
                 groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay"})

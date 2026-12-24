@@ -505,9 +505,9 @@ export const useEnhancedCodePanelController = ({
   const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning);
-  const {conflict, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
+  const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
     group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
-    layout:sessionFilePath ? sessionLayout : null, scope:canvasScope,
+    layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
     active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts?.signals,
     recordings:activeRecordings, latest:activeRecordingsRef, switchesCurrent,
@@ -540,11 +540,12 @@ export const useEnhancedCodePanelController = ({
     [projection,reference,activeCodeBatch]);
 
   const conflictMessage = conflict && keyboardMode === 'code' && activeMode === 'code'
-    ? `「${conflict}」と同名の窓があるため参照できません。参照先を1枚だけ残してください。`
+    ? `「${conflict}」と同名の窓があるため参照できません。参照先を選ぶか、重複した窓を閉じてください。`
     : null;
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
+      referenceBadge,
       timelineRevision: documentRevision,
       destinations,
       recordingTarget:bound && {name:bound.name,...bound.history},
@@ -579,7 +580,7 @@ export const useEnhancedCodePanelController = ({
       codeWindowResumeMode: peer ? keyboardMode : documentMode?.scope === canvasScope ? documentMode?.mode : undefined,
     }),
     [
-      documentRevision, peer, destinations, bound, writers, linkedLabels, keyboardMode, labelNavigation, labelSession,
+      documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
       activeCodeBatch, prompt,
       instanceCounts,
       sessionId,
@@ -663,6 +664,12 @@ export const useEnhancedCodePanelController = ({
         if(!bound || !documentEditable || command.documentId!==canvasScope ||
             Object.keys(activeRecordingsRef.current).length)return;
         if(bound.move(command.direction))lastRecorded.current=null;
+        return;
+      }
+      if (command.type === 'select-label-source') {
+        if (command.documentId === canvasScope && keyboardMode === 'code' && activeMode === 'code' &&
+            documentEditable && reader && linkedCurrent.current === reader && reader.token === command.token)
+          chooseSource(command.name, command.id);
         return;
       }
       if (command.type === 'open-linked-labels') {
@@ -882,7 +889,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      peer,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, setWriterOpen, instanceCounts,
+      peer,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
       activeCodeBatch, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,

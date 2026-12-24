@@ -653,3 +653,66 @@ it('keeps repeated window writes blocked for older local STCW documents', () => 
     '\nIF (BUTTON "Drive" STATE IN WINDOW "Play"=0, RENAME "Off")';
   expect(view().unavailable.has(mark.id)).toBe(true);
 });
+
+it('reopens two-way text, group and paint expressions as a single scoped label and never substitutes a stale title', () => {
+  const writer = reopen(open('Play'));
+  const peer = { ...reopen(open('Play')), name: 'Assist' };
+  const reader = open('Joint');
+  const target = button(reader, 'group');
+  const expr = [
+    '$live=BUTTON "Drive" STATE IN WINDOW "Play"',
+    '$phase=BUTTON "Drive" STATE IN WINDOW "Assist"',
+    'IF ($live=1, RENAME "First, " + CODE ID "Drive" IN WINDOW "Assist", RENAME "Rest")',
+    'IF ($phase=1, RENAME GROUP BUTTON NAME "start" IN WINDOW "Play", RENAME GROUP BUTTON NAME "break" IN WINDOW "Assist")',
+    'IF ($live=1 OR $phase=1, SHOW "Active", SHOW "Idle")',
+    'IF ($live=1 AND $phase=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))',
+  ].join('\n');
+  target.scriptSource = expr;
+  const view = (a:boolean,b:boolean, connected = true) => projectLinkedLabels(
+    writer,reopen(reader),a?[button(writer,'start').id]:[],[],[],
+    connected ? requestedValues(reader.buttons, writerSignals(peer,b?[button(peer,'start').id]:[])!) : undefined,
+  )!;
+  for(const a of [false,true]) for(const b of [true,false]){
+    const v = view(a,b);
+    expect(v.unavailable.has(target.id)).toBe(false);
+    expect(button(v.layout!,'group')).toMatchObject({name:b?'Drive':'Timeout',labelValue:a?'First, start':'Rest'});
+    expect(v.output.get(target.id)).toBe(a||b?'Active':'Idle');
+    expect(v.statuses.get(target.id)).toMatchObject({status:'resolved',effects:{presentation:{outputColor:a&&b?'rgb(0, 255, 0)':'rgb(255, 0, 0)'}}});
+    expect(view(a,b,false).unavailable.has(target.id)).toBe(true);
+  }
+  for(const bad of [
+    expr.replace('NAME "break"', 'NAME "absent"'),
+    expr.replace('RENAME "Rest"', 'SHOW "Rest"'),
+    expr.replace('100,0,0','101,0,0'),
+    expr.replace('IF ($phase=1','IF (NOT ($phase=0)'),
+    expr+'\nIF ($live=1, SHOW "Conflict")',
+    expr+'\nIF ($live=1, OUTPUT COLOR (0,0,100))',
+  ]){
+    target.scriptSource=bad;
+    expect(view(true,true).unavailable.has(target.id),bad).toBe(true);
+    expect(view(true,true).output.has(target.id)).toBe(false);
+  }
+});
+
+it('lets an explicit STCW label negate an external state without treating a disconnected writer as off', () => {
+  const writer=open('Play'), reader=open('Review');
+  const start=button(writer,'start'), label=button(reader,'group');
+  delete writer.nativeDraft;
+  delete reader.nativeDraft;
+  writer.buttons=[{...start,type:'action',nativeOrigin:undefined}];
+  const peer={...writer,name:'Team'};
+  reader.buttons=[{...label,type:'label',nativeOrigin:undefined,labelValue:'Stored',scriptSource:[
+    '$held=BUTTON "Drive" STATE IN WINDOW "Team"',
+    'IF(NOT ($held=1),RENAME "Off",RENAME "On")',
+    'IF(NOT ($held=0),SHOW "Recording",SHOW "Ready")',
+    'IF(NOT ($held=0),OUTPUT COLOR(10,20,30),OUTPUT COLOR(0,0,0))',
+  ].join('\n')}];
+  const read=(active?:boolean)=>projectLinkedLabels(writer,reader,[start.id],[],[],
+    active===undefined?undefined:requestedValues(reader.buttons,writerSignals(peer,active?[start.id]:[])!))!;
+  for(const active of [false,true,false]){
+    expect(read(active).layout!.buttons[0].labelValue).toBe(active?'On':'Off');
+    expect(read(active).output.get(label.id)).toBe(active?'Recording':'Ready');
+  }
+  expect(read().unavailable.has(label.id)).toBe(true);
+  expect(read().output.has(label.id)).toBe(false);
+});

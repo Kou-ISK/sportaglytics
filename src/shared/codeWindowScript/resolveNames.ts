@@ -94,6 +94,7 @@ export const resolveCodeWindowNames = (
         stateLabel && native ? 'native' : stateLabel,
         false, stateLabel && !native ? switches : undefined,
         buttons[i].textScope === 'native' && !!buttons[i].nativeLabelValueAnchor,
+        !native && buttons[i].textScope === 'local' && stateLabel === true,
       );
     },
   );
@@ -159,6 +160,21 @@ export const resolveCodeWindowNames = (
     const program = programs[i];
     if (!program?.ok)
       return [button.id, { status: 'blocked', issue: { code: 'unsupported', line: 1 } }];
+    // NOT must never turn a missing, mixed-origin or unclassified operand
+    // into an off state. Keep the two already validated local ID routes.
+    for (const row of program.value) {
+      if (!row.when?.localNot) continue;
+      for (const term of row.when.terms) {
+        const ref = index.id.get(term.key);
+        if (!ref || ref === button || ref.native || ref.skipEvaluation ||
+            (ref.textScope !== 'local' && !(ref.localSwitch && !ref.scriptSource) &&
+              !(typeof ref.linkedRecording === 'boolean' && !ref.scriptSource)))
+          return [button.id, { status: 'blocked', issue: {
+            code: !ref ? (ref === null ? 'ambiguous-id' : 'missing-id') : 'unsupported',
+            line: row.line, identifier: term.key,
+          } }];
+      }
+    }
     const read = textFor(button);
     const evaluation = evaluateCodeWindowTextProgram(
       program.value,

@@ -74,7 +74,13 @@ export function projectSwitchLabels(
   const output = new Map<string, string>();
   const nativeIssues = new Map<string, string>();
   const buttons = reader.buttons.map((b) => {
-    const path = b.scriptSource && parseOutputPath(b.scriptSource);
+    const path =
+      b.scriptSource &&
+      parseOutputPath(
+        b.scriptSource,
+        false,
+        b.type === 'label' && !b.nativeOrigin,
+      );
     const effect = path && evaluatePath(path, () => undefined, source)?.effects;
     if (
       !blocked.has(b.id) &&

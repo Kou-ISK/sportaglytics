@@ -36,30 +36,59 @@ export function expectedButtonState(operator: string, value: string) {
   if (operator === '<' && value === '1') return '0';
 }
 
+// Explicit STCW extension. Parse the operand with the caller's existing
+// namespace rules, never by replacing text inside a quoted name or ID.
+export function stateOperandStart(source: string, allowStateNot: boolean) {
+  const prefix = allowStateNot && /^\s*not\s*\(\s*/i.exec(source);
+  return prefix
+    ? { operand: source.slice(prefix[0].length), negated: true }
+    : { operand: source, negated: false };
+}
+
+export function stateComparisonSuffix(source: string, negated: boolean) {
+  // The close parenthesis belongs to this comparison, not to IF. This
+  // excludes nested NOT, NOT of a composite and unbalanced comparisons.
+  const match = (negated
+    ? /^\s*(!=|=|<|>)\s*([01])\s*\)\s*(or\b|and\b|,)/i
+    : /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,)/i
+  ).exec(source);
+  if (!match) return;
+  const expected = expectedButtonState(match[1], match[2]);
+  if (expected === undefined) return;
+  // Flip only a valid comparison's expected bit. The original reference
+  // must still resolve to an eligible boolean in the document snapshot.
+  return {
+    expected: negated ? (expected === '1' ? '0' : '1') : expected,
+    operator: match[3].toLowerCase(),
+    rest: source.slice(match[0].length),
+  };
+}
+
 export function readStateTerm(
   source: string, aliases: ReadonlyMap<string, StateReference>,
   selfNames?: ReadonlyMap<string, string>,
+  allowStateNot = false,
 ) {
-  const alias = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)/.exec(source);
+  const { operand, negated } = stateOperandStart(source, allowStateNot);
+  const alias = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)/.exec(operand);
   // BUTTON $var STATE uses a name, unlike a variable that already
   // contains a STATE. Only explicit, immutable ($THIS_BUTTON) bindings.
-  const self = selfNames && /^\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\b/i.exec(source);
+  const self = selfNames && /^\s*button\s+\$([A-Za-z_][A-Za-z0-9_]*)\s+state\b/i.exec(operand);
   const variable = alias ?? self;
-  const direct = variable ? undefined : readReference(source);
+  const direct = variable ? undefined : readReference(operand);
   const key = self && selfNames?.get(self[1]);
   const reference: StateReference | undefined = alias ? aliases.get(alias[1])
     : key ? { by: 'name', key } : direct?.reference;
-  const rest = variable ? source.slice(variable[0].length) : direct?.rest;
+  const rest = variable ? operand.slice(variable[0].length) : direct?.rest;
   if (!reference || !rest) return;
-  const comparison = /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,)/i.exec(rest);
+  const comparison = stateComparisonSuffix(rest, negated);
   if (!comparison) return;
-  const expected = expectedButtonState(comparison[1], comparison[2]);
-  if (expected === undefined) return;
   return {
     variable: variable?.[1],
-    term: { ...reference, recording: expected === '1' },
-    operator: comparison[3].toLowerCase(),
-    rest: rest.slice(comparison[0].length),
+    term: { ...reference, recording: comparison.expected === '1' },
+    negated,
+    operator: comparison.operator,
+    rest: comparison.rest,
   };
 }
 

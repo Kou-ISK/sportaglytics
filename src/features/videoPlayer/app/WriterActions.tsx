@@ -51,6 +51,47 @@ export function WriterActions({
             連動ラベルを開く
           </Button>
         )}
+      {payload.referenceBadge && (
+        <Box
+          component="span"
+          title="同名の記録窓を区別するための一時番号"
+          sx={{ ...style, fontSize: 12 }}
+        >
+          窓番号 {payload.referenceBadge}
+        </Box>
+      )}
+      {payload.linkedLabels?.choices?.map(({ name, selected, options }) => (
+        <Box key={name} component="label" sx={{ ...style, fontSize: 12 }}>
+          参照先「{name}」
+          <select
+            aria-label={'参照先「' + name + '」'}
+            disabled={disabled}
+            style={{ maxWidth: 210 }}
+            value={selected ?? ''}
+            onChange={(event) => {
+              if (!payload.linkedLabels) return;
+              const id = event.currentTarget.value;
+              focus();
+              send({
+                type: 'select-label-source',
+                documentId,
+                token: payload.linkedLabels.token,
+                name,
+                id,
+              });
+            }}
+          >
+            <option disabled value="">
+              参照する記録窓を選択
+            </option>
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.title}
+              </option>
+            ))}
+          </select>
+        </Box>
+      ))}
       {!writerView &&
         !writers &&
         !destinations &&

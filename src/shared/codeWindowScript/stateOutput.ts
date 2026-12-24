@@ -123,7 +123,7 @@ export function bindStateOutputs(
       // Display-only terminal. Exclude from the text relay and input sets.
       statuses.set(b.id, {
         status: 'resolved',
-        effects: { show: count, displayState: true },
+        effects: count,
       });
     } else pending.set(b, path);
   });

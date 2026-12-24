@@ -1,3 +1,5 @@
+import { mkdtemp } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
@@ -115,6 +117,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     String(baseline),
   );
   await expect(partner).toHaveText('0');
+  await expect(partner).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(reader.button('m').locator('output')).toHaveCSS('color', 'rgb(255, 0, 0)');
   if (capture) {
     await assist.page
       .getByRole('button', { name: 'Capture（収録時刻で記録）' })
@@ -182,6 +186,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     'true',
   );
   await expect(partner).toHaveText('1');
+  await expect(partner).toHaveCSS('color', 'rgb(0, 255, 0)');
+  await expect(reader.button('m').locator('output')).toHaveCSS('color', 'rgb(0, 255, 0)');
   await title(reader.button('j'), 'Both Fast phase');
   await expect(reader.button('j').locator('output')).toHaveText('Fast phase / Fast phase');
   await focus(reader.page);
@@ -191,6 +197,8 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     .getByRole('button', { name: '記録中のコードをすべて取り消す' })
     .click();
   await expect(partner).toHaveText('0');
+  await expect(partner).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(reader.button('m').locator('output')).toHaveCSS('color', 'rgb(255, 0, 0)');
   await title(reader.button('j'), '');
   await expect(reader.button('j').locator('output')).toHaveCount(0);
   await assist.page.close();
@@ -206,9 +214,47 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     });
     await expect(next.button('u')).toBeVisible();
     await expect(partner).toHaveText('0');
+    await expect(partner).toHaveCSS('color', 'rgb(255, 0, 0)');
     await expect(reader.button('j').locator('output')).toHaveCount(0);
-    await next.page.close();
+    // Two independent copies have matching filenames, titles, and button
+    // IDs. Select by the badge shown on each live writer, never by order.
+    await focus(controls.page);
+    const twin = await openArchivedFields({
+      desktop, root: await mkdtemp(join(root, 'alternate-')),
+      name: 'Assist', fixture:'Play',
+      openFile: path => openFile(path, '記録窓を追加'),
+    });
+    const picker = controls.page.getByRole('combobox', {name:'参照先「Assist」'});
+    const select = async (w) => {
+      const badge = await w.page.getByTitle('同名の記録窓を区別するための一時番号').textContent();
+      const id = badge.split(' ').pop();
+      assert.match(id, /^[a-f0-9]{8}$/);
+      await focus(controls.page);
+      await picker.selectOption(await picker.locator('option').filter({hasText:id}).getAttribute('value'));
+    };
+    await expect(picker).toHaveValue('');
     await expect(partner).toHaveCount(0);
+    await focus(twin.page);
+    await twin.page.keyboard.press('u');
+    await expect(twin.button('u')).toHaveAttribute('data-code-window-recording','true');
+    await select(twin);
+    await expect(partner).toHaveText('1');
+    await select(next);
+    await expect(partner).toHaveText('0');
+    await next.page.close();
+    await expect(picker).toHaveValue('');
+    await expect(partner).toHaveCount(0);
+    await title(reader.button('j'), '');
+    await focus(reader.page);
+    await reader.page.keyboard.press('j');
+    await select(twin);
+    await expect(partner).toHaveText('1');
+    await twin.page.getByRole('button', {name:'記録中のコードをすべて取り消す'}).click();
+    await expect(partner).toHaveText('0');
+    await twin.page.close();
+    await expect(partner).toHaveCount(0);
+    await twin.unchanged();
+    console.log('PASS duplicate writer selection, retired source and inert key');
     await next.unchanged();
     console.log('PASS named writer reconnect, idle and disconnected states');
   }

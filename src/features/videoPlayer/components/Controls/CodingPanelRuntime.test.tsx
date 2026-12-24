@@ -719,7 +719,44 @@ it('evaluates a label across two independently named writers, rejecting duplicat
     t.send(press());
   });
   expect(t.first().labelSelections).toEqual({ Row: {} });
+  const choices = () => label().choices![0];
+  const select = (id: string) => ({
+    type: 'select-label-source' as const,
+    documentId,
+    token: label().token,
+    name: 'Third',
+    id,
+  });
+  expect(choices().options).toHaveLength(2);
+  expect(isCodingPanelWindowSyncPayload(t.first())).toBe(true);
+  expect(isCodingPanelWindowCommand(select('path.stcw'))).toBe(false);
+  const option = (fileName: string) => choices().options.find(o=>o.title.startsWith(fileName+' · '))!;
+  const selected = option('third.stcw');
+  expect(selected.title.endsWith(t.view(third.view).referenceBadge!)).toBe(true);
+  const duplicate = option('duplicate.stcw');
+  act(() => t.send(select(crypto.randomUUID())));
+  expect(label().reference?.additional).toBeUndefined();
+  act(() => t.send(select(selected.id)));
+  const fromThird = press();
+  expect(choices().selected).toBe(selected.id);
+  expect(label().reference?.additional?.[0].entries[0].value).toBe('1');
+  act(() => {
+    t.send(select(duplicate.id));
+    t.send(fromThird);
+  });
+  expect(label().reference?.additional?.[0].entries[0].value).toBe('0');
+  expect(t.first().labelSelections).toEqual({Row:{}});
+  act(() => click(fourth.view, 'phase'));
+  expect(choices().selected).toBe(duplicate.id);
+  expect(label().reference?.additional?.[0].entries[0].value).toBe('1');
+  const fromFourth = press();
+  act(() => click(fourth.view, 'phase'));
   act(() => t.send({ type: 'writer-closed', view: fourth.view }));
+  expect(label().reference?.additional).toBeUndefined();
+  expect(choices().selected).toBeUndefined();
+  act(() => { t.send(select(duplicate.id)); t.send(fromFourth); });
+  expect(t.first().labelSelections).toEqual({Row:{}});
+  act(() => t.send(select(selected.id)));
   expect(t.first().statusMessage ?? '').not.toContain('「Third」と同名');
   expect(label().reference?.additional).toHaveLength(1);
   act(() => t.send(stale));
