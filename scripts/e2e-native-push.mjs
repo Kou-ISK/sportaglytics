@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
-import { clickTimedButton, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { timedButtonPoint, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 // Actual Code Window commands only. Both bindings live on the receiver.
 // A single clock sample must account for both sides of each transition.
@@ -157,6 +157,10 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
     // focus transfer. Do not add another round trip after the clock is due.
     if (!capture) await seek(position);
     if (keyboard) await focusShortcutWindow(desktop, page, until);
+    // The possession test also verifies the actual trusted click target,
+    // focus and active state at delivery. Prepare its coordinates during
+    // the mandatory gap, not between the clock reading and the gesture.
+    const point = capture && timedPointer ? await timedButtonPoint(button(id)) : null;
     let sent = position;
     if (capture) {
       await until(async () => {
@@ -167,7 +171,7 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
     }
     const low = capture ? sent - .5 : position - .04;
     if (keyboard) await page.keyboard.press(id);
-    else if (capture && timedPointer) await clickTimedButton(page, button(id));
+    else if (point) await page.mouse.click(point.x, point.y);
     else await button(id).click();
     await wait(id, on);
     last = capture ? (await capture()).elapsedSeconds : position;

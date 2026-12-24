@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 
-export async function clickTimedButton(page, locator, title) {
+export async function timedButtonPoint(locator, title) {
   const point = await locator.evaluateAll((matches, expected) => {
     const [node] = matches;
     if (matches.length !== 1 || !document.hasFocus() ||
@@ -17,6 +17,11 @@ export async function clickTimedButton(page, locator, title) {
     return {x, y};
   }, title);
   assert.ok(point, 'timed button must be unique, focused, enabled and unobscured');
+  return point;
+}
+
+export async function clickTimedButton(page, locator, title) {
+  const point = await timedButtonPoint(locator, title);
   await page.mouse.click(point.x, point.y);
 }
 
