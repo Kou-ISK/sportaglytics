@@ -56,8 +56,8 @@ export async function verifyCaptureNativeWindow({
     assert.equal(saved.active,'メイン');
     return saved.timelines.find(entry => entry.name === saved.active).document;
   };
-  const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getState());
-  const initial = await capture();
+  const initial = await main.evaluate(() => window.electronAPI.liveCapture.getState());
+  const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getCodingClock());
   const stateText = process.argv.includes('--state-text');
   const exerciseClock = process.argv.includes('--capture-clock');
   const clockButton = (page) => page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
@@ -290,6 +290,17 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
+    const tick = await capture();
+    assert.equal(tick.id, initial.id);
+    assert.equal(tick.packagePath, initial.packagePath);
+    assert.equal(tick.phase, 'recording');
+    assert.equal(tick.inputs.length, initial.inputs.length);
+    assert.ok(tick.elapsedSeconds >= initial.elapsedSeconds);
+    assert.ok(!('mediaAngles' in tick));
+    const fullBytes = Buffer.byteLength(JSON.stringify(initial));
+    const clockBytes = Buffer.byteLength(JSON.stringify(tick));
+    assert.ok(clockBytes < fullBytes);
+    console.log('Capture IPC snapshot and clock bytes', fullBytes, clockBytes);
     const guardRows = [];
     const settingsRows = [];
     let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;

@@ -141,3 +141,36 @@ it('withdraws ready before a slow reply and recovers without replaying input', a
     else Reflect.deleteProperty(window, 'electronAPI');
   }
 });
+
+it('uses one clock sample and deadline even between an IPC reply and the next render', async () => {
+  vi.useFakeTimers();
+  const api = Object.getOwnPropertyDescriptor(window, 'electronAPI');
+  const getState = vi.fn().mockResolvedValue(owner);
+  const getCodingClock = vi.fn().mockResolvedValueOnce(owner)
+    .mockResolvedValueOnce({ ...owner, elapsedSeconds: 20.2 }).mockResolvedValue(null);
+  Object.defineProperty(window, 'electronAPI', {
+    configurable: true, value: { liveCapture: { getState, getCodingClock } },
+  });
+  const hook = renderHook(() => useCaptureCodingClock(owner, 'A', 1, 3));
+  try {
+    await act(async () => { hook.result.current.select(hook.result.current.identity); });
+    const read = hook.result.current.getCurrentTime;
+    expect(read()).toBe(20);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+      expect(read()).toBe(20.2);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+      expect(read()).toBeNull();
+    });
+    expect(hook.result.current.last.current).toBe(20.2);
+    expect(getState).not.toHaveBeenCalled();
+    expect(getCodingClock).toHaveBeenCalledTimes(3);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+    if (api) Object.defineProperty(window, 'electronAPI', api);
+    else Reflect.deleteProperty(window, 'electronAPI');
+  }
+});

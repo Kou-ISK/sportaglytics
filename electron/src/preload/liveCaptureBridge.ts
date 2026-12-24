@@ -16,6 +16,7 @@ export const createLiveCaptureBridge = (ipc: IpcRenderer): ILiveCaptureAPI => ({
   retry: (id, inputId) => ipc.invoke(channels.retry, id, inputId),
   stop: (id) => ipc.invoke(channels.stop, id),
   getState: () => ipc.invoke(channels.request),
+  getCodingClock: () => ipc.invoke(channels.request, 'coding-clock'),
   onState: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

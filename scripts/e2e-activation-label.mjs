@@ -47,6 +47,21 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   const now = async () => (await capture()).elapsedSeconds;
   const start = capture ? await now() : at - 3;
   let previous = start - 0.5;
+  // Retain only synthetic event timing and routing flags. No key text or document content.
+  const trace = capture && await marker.evaluateHandle(el => {
+    const events = [];
+    const observe = e => events.push({
+      type: e.type, focused: document.hasFocus(), shift: e.shiftKey, repeat: e.repeat,
+      handled: e.defaultPrevented, active: el.dataset.codeWindowRecording === 'true',
+      status: document.querySelector('[aria-label="記録の基準時刻"]')?.textContent,
+      at: Math.round(e.timeStamp), handledAt: Math.round(performance.now()),
+    });
+    for (const type of ['keydown', 'keyup', 'click']) window.addEventListener(type, observe);
+    return () => {
+      for (const type of ['keydown', 'keyup', 'click']) window.removeEventListener(type, observe);
+      return events;
+    };
+  });
   const act = async (step, item, key, on) => {
     const time = start + step * 0.5;
     if (capture) await until(async () => (await now()) >= Math.max(time, previous + 0.25), 'advancing tracked clock');
@@ -54,7 +69,20 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
     const lo = capture ? await now() - 0.5 : time - 0.04;
     if (key) await press(key);
     else await item.click();
-    await waitFor(item, on);
+    try {
+      await waitFor(item, on);
+    } catch (error) {
+      if (trace) {
+        const tick = await capture().catch(() => null);
+        const rows = (await readTimeline().catch(() => null))?.instances;
+        console.error('Tracked transition failure', JSON.stringify({
+          step, on, lo, elapsed: tick?.elapsedSeconds, phase: tick?.phase,
+          fresh: rows?.filter(c => !before.some(x => x.id === c.id)).map(c => [c.startTime, c.endTime]),
+          events: await trace.evaluate(read => read()).catch(() => null),
+        }));
+      }
+      throw error;
+    }
     if (capture) previous = await now();
     return [lo, capture ? previous + 0.1 : time + 0.04];
   };
@@ -95,6 +123,12 @@ export async function verifyActivationLabel({ controls, desktop, until, readTime
   await reviewTitle(/条件待ち/);
   await press('Shift+K');
   const lateEnd = await act(11, parent, null, false);
+  if (trace) {
+    const events = await trace.evaluate(read => read());
+    console.log('Capture tracking gestures', events.length, 'max dispatch ms',
+      Math.max(...events.map(e => e.handledAt - e.at)));
+    await trace.dispose();
+  }
   await reviewTitle(/条件待ち/);
   await press('Shift+K');
   await until(async () => (await readTimeline()).instances.length === before.length + 6,

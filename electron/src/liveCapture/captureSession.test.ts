@@ -95,6 +95,14 @@ describe('capture durability and lifecycle', () => {
     const canonical = await fs.realpath(path.join(root, 'real', 'sample.stpkg'));
     expect(capture.packagePath).toBe(canonical);
     expect(capture.snapshot.packagePath).toBe(canonical);
+    const clock = capture.codingClock;
+    expect(clock).toEqual({
+      id: capture.id, packagePath: canonical, phase: 'recording',
+      elapsedSeconds: expect.any(Number),
+      inputs: capture.snapshot.inputs.map(({ phase, segmentCount }) => ({ phase, segmentCount })),
+    });
+    clock.inputs[0].segmentCount = 123;
+    expect(capture.codingClock.inputs[0].segmentCount).toBe(0);
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({
       id: capture.id, packagePath: canonical, phase: 'recording',
     }));

@@ -250,15 +250,16 @@ export const registerLiveCaptureHandlers = (options: {
   ipcMain.handle(channels.stop, async (event, id: unknown) => {
     await ownedSession(event, id).stop();
   });
-  ipcMain.handle(channels.request, (event) => {
+  ipcMain.handle(channels.request, (event, view?: unknown) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw new Error('Invalid capture sender');
-    if (isOwner(event)) return current?.snapshot ?? null;
-    const session = getPackageSessionForSender(event.sender);
-    return session?.packagePath &&
-      current &&
-      getPackageSessionForPackagePath(current.packagePath) === session
-      ? current.snapshot
-      : null;
+    if (!current) return null;
+    if (!isOwner(event)) {
+      const session = getPackageSessionForSender(event.sender);
+      if (!session?.packagePath || getPackageSessionForPackagePath(current.packagePath) !== session)
+        return null;
+    }
+    if (view === 'coding-clock') return current.codingClock;
+    return view === undefined ? current.snapshot : null;
   });
 };
