@@ -17,7 +17,7 @@ function local(
   );
 }
 
-function plainCode(
+export function plainCode(
   button: CodeWindowButton | undefined,
 ): button is CodeWindowButton {
   return (

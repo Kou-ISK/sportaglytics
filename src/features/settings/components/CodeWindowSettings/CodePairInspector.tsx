@@ -1,5 +1,6 @@
+import { isTransitionEffect } from '../../../../types/settings/transitionLabels';
 import { duplicateStartName } from './hooks/freeCanvasDragOperations';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -20,6 +21,7 @@ import {
   editableEffects,
   editCodePair,
   inspectorCodes,
+  inspectorLabels,
   type EditableEffect,
 } from './codeWindowLinks';
 
@@ -36,10 +38,12 @@ export function CodePairInspector({
   onInspect,
   commit,
 }: Props) {
+  const summary = useRef<HTMLElement>(null);
   const [target, setTarget] = useState('');
   const [effect, setEffect] = useState<EditableEffect>('start');
   const [failure, setFailure] = useState('');
   const codes = inspectorCodes(layout);
+  const labels = inspectorLabels(layout);
   const positions = new Map(layout.buttons.map((b, i) => [b, i + 1]));
   const unique = new Map<string, CodeWindowButton | null>();
   for (const b of layout.buttons) unique.set(b.id, unique.has(b.id) ? null : b);
@@ -71,23 +75,42 @@ export function CodePairInspector({
           ? '同じ行を同時に開始できません。異なるコード名を選んでください。'
           : '変更できません。リンクの組み合わせと記録設定を確認してください。',
     );
-    if (ok) setTarget('');
+    if (ok) {
+      setTarget('');
+      // Removing a link or adding the last possible peer unmounts the
+      // focused control. Keep Escape and Tab within the current Inspector.
+      if (next === null || (!link && peers.length === 1))
+        summary.current?.focus({ preventScroll: true });
+    }
   }
-  const options = Object.entries(editableEffects).map(([id, label]) => (
-    <MenuItem key={id} value={id}>
-      {label}
-    </MenuItem>
-  ));
+  const options = (labelTarget: boolean) =>
+    Object.entries(editableEffects)
+      .filter(([id]) => isTransitionEffect(id) === labelTarget)
+      .map(([id, label]) => (
+        <MenuItem key={id} value={id}>
+          {label}
+        </MenuItem>
+      ));
   const linked = new Set(
     related.flatMap((l) => [l.fromButtonId, l.toButtonId]),
   );
   const peers = layout.buttons.filter(
-    (b) => b !== button && codes.get(b.id) === b && !linked.has(b.id),
+    (b) =>
+      b !== button &&
+      (codes.get(b.id) === b || labels.get(b.id) === b) &&
+      !linked.has(b.id),
   );
-  const peer = codes.get(target);
+  const peer = codes.get(target) ?? labels.get(target);
+  const labelTarget = peer?.type === 'label';
+  const selectedEffect =
+    labelTarget === isTransitionEffect(effect)
+      ? effect
+      : labelTarget
+        ? 'label-before'
+        : 'start';
   return (
     <Box component="details" sx={{ mb: 1 }}>
-      <summary>リンク設定（{related.length + native.length}）</summary>
+      <summary ref={summary}>リンク設定（{related.length + native.length}）</summary>
       <Stack spacing={1} sx={{ pt: 1 }}>
         {native.map(({ link, from, to, issues }, i) => {
           const other = from === button ? to : from;
@@ -127,7 +150,9 @@ export function CodePairInspector({
               </Button>
               {editable &&
                 button === from &&
-                codes.get(to.id) === to &&
+                (codes.get(to.id) === to ||
+                  (isTransitionEffect(link.type) &&
+                    labels.get(to.id) === to)) &&
                 link.type !== 'activate' &&
                 link.type !== 'sequence' && (
                   <Stack direction="row" spacing={1}>
@@ -141,7 +166,7 @@ export function CodePairInspector({
                         change(other, e.target.value as EditableEffect, link)
                       }
                     >
-                      {options}
+                      {options(to.type === 'label')}
                     </TextField>
                     <Button
                       size="small"
@@ -157,12 +182,12 @@ export function CodePairInspector({
         {editable && peers.length > 0 && (
           <>
             <Typography variant="caption">
-              このコードから別のコードへの操作を追加します。排他は双方向です。
+              排他は双方向です。終了時のラベルは、このコードの起動で停止・排他になる1区間に付きます。
             </Typography>
             <TextField
               select
               size="small"
-              label="リンク先コード"
+              label="リンク先コード / ラベル"
               value={peer && peers.includes(peer) ? target : ''}
               onChange={(e) => {
                 setFailure('');
@@ -172,6 +197,7 @@ export function CodePairInspector({
               {peers.map((b) => (
                 <MenuItem key={b.id} value={b.id}>
                   {positions.get(b)} 番・{b.name || '（無題）'}
+                  {b.type === 'label' && ' / ' + b.labelValue}
                   {b.scriptIdentifier && ' #' + b.scriptIdentifier}
                 </MenuItem>
               ))}
@@ -182,17 +208,17 @@ export function CodePairInspector({
                 fullWidth
                 size="small"
                 label="追加する動作"
-                value={effect}
+                value={selectedEffect}
                 onChange={(e) => {
                   setFailure('');
                   setEffect(e.target.value as EditableEffect);
                 }}
               >
-                {options}
+                {options(labelTarget)}
               </TextField>
               <Button
                 disabled={!peer || !peers.includes(peer)}
-                onClick={() => peer && change(peer, effect)}
+                onClick={() => peer && change(peer, selectedEffect)}
               >
                 追加
               </Button>

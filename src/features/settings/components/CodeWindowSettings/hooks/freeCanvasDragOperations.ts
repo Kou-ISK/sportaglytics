@@ -1,4 +1,5 @@
 import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
+import { validTransitionLabels, type TransitionEffect } from '../../../../../types/settings/transitionLabels';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import type {
   CodeWindowButton,
@@ -120,7 +121,7 @@ export const addLayoutLink = ({
   layout: CodeWindowLayout;
   fromButtonId: string;
   toButtonId: string;
-  linkType: 'exclusive' | 'start' | 'activate' | 'deactivate';
+  linkType: 'exclusive' | 'start' | 'activate' | 'deactivate' | TransitionEffect;
 }) => {
   if (
     layout.buttons.some(
@@ -173,7 +174,7 @@ export const addLayoutLink = ({
       : layout.buttons,
     buttonLinks: [...(layout.buttonLinks || []), newLink],
   };
-  return validIndependentStarts(next) ? next : null;
+  return validIndependentStarts(next) && validTransitionLabels(next) ? next : null;
 };
 
 export const removeButtonAndRelatedLinks = ({

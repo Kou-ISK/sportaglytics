@@ -23,6 +23,8 @@ const getLinkColor = (type: string, isSelected: boolean) => {
       return '#7b1fa2';
     case 'deactivate':
       return '#d32f2f';
+    case 'label-before':
+    case 'label-after':
     case 'start':
     case 'activate':
       return '#388e3c';
@@ -39,6 +41,8 @@ const getMarkerEnd = (type: string, isSelected: boolean) => {
   switch (type) {
     case 'deactivate':
       return 'url(#arrowhead-deactivate)';
+    case 'label-before':
+    case 'label-after':
     case 'start':
     case 'activate':
       return 'url(#arrowhead-activate)';

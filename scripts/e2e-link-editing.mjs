@@ -520,3 +520,74 @@ export async function clockLinks({
   }
   return results;
 }
+
+// Inspector → Save As → cold open. No native raw kind is used as a link.
+export async function orderedLabels({desktop, root, openFile, timeline, until, disk, cold = false}) {
+  const input = join(root, 'Handoff.stcw');
+  const output = join(root, 'Handoff saved.stcw');
+  const buttons = [
+    {id:'left',name:'Previous'},
+    {id:'right',name:'Visitor',hotkey:'k',scriptIdentifier:'destination'},
+    {id:'target',type:'label',name:'To',labelValue:'Old',scriptSource:'RENAME #"destination"'},
+    {id:'mark',type:'label',name:'Phase',labelValue:'Received'},
+  ].map((button,i)=>({type:'action',x:20,y:12+i*56,width:140,height:40,...button}));
+  const bytes = JSON.stringify({version:3,layout:{id:'handoff',name:'Handoff',canvasWidth:350,canvasHeight:260,buttons,
+    buttonLinks:[{id:'pair',type:'exclusive',fromButtonId:'left',toButtonId:'right'}]}});
+  if(!cold) await writeFile(input,bytes);
+  const page = await openFile(cold ? output : input);
+  const button = id=>page.locator('[data-code-window-button="'+id+'"]');
+  const click = name=>page.getByRole('button',{name,exact:true}).click();
+  if (!cold) {
+    await click('編集');
+    await button('right').dblclick();
+    const inspector = page.getByRole('dialog',{name:'ボタン Inspector'});
+    await inspector.locator('summary').filter({hasText:'リンク設定'}).click();
+    const choose = async (name,option)=>{
+      await inspector.getByRole('combobox',{name}).click();
+      await page.getByRole('option',{name:option,exact:true}).click();
+      await page.getByRole('listbox',{includeHidden:true}).waitFor({state:'detached'});
+    };
+    for (const [label,effect] of [['3 番・To / Old','終了する区間にラベルを付ける'],['4 番・Phase / Received','開始する区間にラベルを付ける']]) {
+      await choose(/^リンク先コード/,label);
+      await choose(/^追加する動作/,effect);
+      await inspector.getByRole('button',{name:'追加',exact:true}).click();
+      await expect(inspector.getByRole('button',{name:new RegExp('^'+effect+'・')})).toHaveCount(1);
+    }
+    await expect(inspector.locator('summary').filter({hasText:'リンク設定'})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({state:'detached'});
+    await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});},output);
+    await click('別名保存');
+    await expect.poll(async()=>JSON.parse(await readFile(output,'utf8').catch(()=>'{}')).version).toBe(10);
+  } else {
+    const saved = await readFile(output,'utf8');
+    const baseline = (await disk()).instances;
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async t=>{
+      await timeline.evaluate(time=>window.electronAPI.timelineWindow.sendCommand({type:'seek',time}),t);
+      await until(()=>video.evaluate((v,time)=>v.paused&&!v.seeking&&Math.abs(v.currentTime-time)<0.04,t),'paused '+t);
+    };
+    await click('コード');
+    await seek(2);
+    await button('left').click();
+    await expect(button('left')).toHaveAttribute('data-code-window-recording','true');
+    await seek(5);
+    await focusShortcutWindow(desktop,timeline,until);
+    await timeline.keyboard.press('k');
+    await expect(button('right')).toHaveAttribute('data-code-window-recording','true');
+    await seek(8);
+    await button('right').click();
+    await expect.poll(async()=>(await disk()).instances.length).toBe(baseline.length+2);
+    const rows=(await disk()).instances;
+    assert.deepEqual(rows.slice(0,-2),baseline);
+    for(const [row,action,from,to,group,name] of [[rows.at(-2),'Previous',2,5,'To','Visitor'],[rows.at(-1),'Visitor',5,8,'Phase','Received']]){
+      assert.equal(row.actionName,action);
+      assert.ok(Math.abs(row.startTime-from)<0.05 && Math.abs(row.endTime-to)<0.05);
+      assert.deepEqual(row.labels,[{group,name}]);
+    }
+    assert.equal(await readFile(output,'utf8'),saved);
+    console.log('PASS ordered labels: Inspector, v10 cold open, timeline shortcut, click and both intervals');
+  }
+  await page.close();
+  assert.equal(await readFile(input,'utf8'),bytes);
+}

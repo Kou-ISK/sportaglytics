@@ -1,3 +1,4 @@
+import { transitionLabels } from '../domain/transitionLabels';
 import { recordingPolicy } from '../domain/recordingGuards';
 import { independentStarts, type StartPlan } from '../../../../../types/settings/independentStarts';
 import { acceptsRecordingLabel, getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
@@ -583,6 +584,11 @@ export const useCodePanelInteractions = ({
             groups: [],
           } as ActionDefinition);
 
+        const labels = transitionLabels(linkLayout, customLayout, button.id, teamContext, unavailable);
+        if (labels === null) {
+          setWarning('切替時のラベルを確定できません。リンクとグループを確認してください。');
+          return;
+        }
         handleActionClick(
           teamName,
           effectiveAction,
@@ -596,6 +602,7 @@ export const useCodePanelInteractions = ({
           undefined,
           codeGuard,
           activationRules,
+          labels,
         );
         return;
       }
@@ -606,7 +613,7 @@ export const useCodePanelInteractions = ({
       }
     },
     [
-      recordingRoutes, interrupt, linkLayout, pressStartGroup,
+      recordingRoutes, interrupt, linkLayout, pressStartGroup, customLayout, unavailable,
       applyRecordingRoute,
       activeActions,
       activeMode,

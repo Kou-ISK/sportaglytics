@@ -7,7 +7,8 @@ import {
   findSourceRecordingKey,
   type ActiveRecordingSession,
 } from './useActiveRecordings';
-import { repeatAutomaticRecording } from '../domain/automaticRecording';
+import type { TransitionLabels } from '../domain/transitionLabels';
+import { acceptsRecordingLabel, repeatAutomaticRecording } from '../domain/automaticRecording';
 import type { CompleteRecording } from './useRecordingCompletion';
 import type { LabelSelectionsMap } from './useLabelSelections';
 import { findRelatedLinks, resolveLinkEffects } from './codePanelLinkRules';
@@ -83,6 +84,7 @@ export const useActionButtonInteractions = ({
     sample?: ActivationSample,
     codeGuard?: string,
     activationRules?: ActivationRules,
+    labels?: TransitionLabels,
   ) => true | undefined;
 } => {
   const handleActionClick = useCallback(
@@ -99,6 +101,7 @@ export const useActionButtonInteractions = ({
       sample?: ActivationSample,
       codeGuard?: string,
       activationRules?: ActivationRules,
+      labels?: TransitionLabels,
     ) => {
       if (activeMode === 'label') {
         return;
@@ -111,7 +114,7 @@ export const useActionButtonInteractions = ({
       // Link effects belong to the source button's activation edge only.
       const time = sample?.time ?? getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
-      const duration = activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
+      const duration = labels || activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
       if (recordingMode && duration !== undefined && time >= duration) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
@@ -152,7 +155,9 @@ export const useActionButtonInteractions = ({
       const isolated = sample?.isolated ||
         (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
-        isolated ? [] : effectiveLinks,
+        // Explicit handoffs never accept a name-only global rule. Such a
+        // rule could consume a recipient before its scoped ID is checked.
+        isolated ? [] : labels ? effectiveLinks.filter(l => l.fromId && l.toId) : effectiveLinks,
         clickedButtonName,
         isSameActionName,
         buttonId,
@@ -164,7 +169,9 @@ export const useActionButtonInteractions = ({
         buttonId,
       );
 
+      if (labels && (!source || isolated)) return;
       const stopped = new Set<string>();
+      const recipients: string[] = [];
       for (const { name, buttonId: linkedId } of [
         ...effects.exclusiveTargets,
         ...effects.deactivateTargets,
@@ -179,8 +186,24 @@ export const useActionButtonInteractions = ({
               })
             : resolveRecordingKey(name);
         if (!targetKey || stopped.has(targetKey)) continue;
+        if (!labels) {
+          stopped.add(targetKey);
+          completeRecording(targetKey, undefined, time);
+          continue;
+        }
+        if (linkedId) {
+          const prior = activeRecordingsRef.current[targetKey];
+          if (prior && prior.startTime <= time && acceptsRecordingLabel(prior, time, duration))
+            recipients.push(targetKey);
+        }
         stopped.add(targetKey);
-        completeRecording(targetKey, undefined, time);
+      }
+      if (labels && Object.keys(labels.before).length && recipients.length > 1) {
+        setWarning('切替前のラベル対象が複数あります。先に記録を終了してください。');
+        return;
+      }
+      if (labels) for (const key of stopped) {
+        completeRecording(key, key === recipients[0] ? labels.before : undefined, time);
       }
 
       setPrimaryAction(clickedButtonName);
@@ -231,7 +254,8 @@ export const useActionButtonInteractions = ({
       }
       updateLabelSelections((prev) => ({
         ...prev,
-        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} : prev[clickedButtonName] ?? {},
+        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} :
+            { ...prev[clickedButtonName], ...labels?.after },
       }));
 
       setWarning(null);

@@ -227,6 +227,7 @@ export const isButtonLink = (value: unknown): boolean => {
       value.type === 'deactivate' ||
       value.type === 'activate' ||
       value.type === 'start' ||
+      value.type === 'label-before' || value.type === 'label-after' ||
       value.type === 'sequence')
   );
 };

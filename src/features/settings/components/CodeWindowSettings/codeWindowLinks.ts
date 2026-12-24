@@ -3,6 +3,11 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../types/settings/coreTypes';
+import {
+  isTransitionEffect,
+  localTransitionLabel,
+  validTransitionLabels,
+} from '../../../../types/settings/transitionLabels';
 import { validIndependentStarts } from '../../../../types/settings/independentStarts';
 import {
   addLayoutLink,
@@ -10,6 +15,8 @@ import {
 } from './hooks/freeCanvasDragOperations';
 
 export const editableEffects = {
+  'label-before': '終了する区間にラベルを付ける',
+  'label-after': '開始する区間にラベルを付ける',
   start: '起動',
   deactivate: '停止',
   exclusive: '排他',
@@ -59,7 +66,20 @@ export function inspectorCodes(layout: CodeWindowLayout) {
   return codes;
 }
 
-// Only edit an explicit local code pair. Never promote an archive ref,
+export function inspectorLabels(
+  layout: CodeWindowLayout,
+): Map<string, CodeWindowButton> {
+  const buttons = new Map<string, CodeWindowButton>();
+  const seen = new Set<string>();
+  for (const button of layout.buttons) {
+    if (!button.id || seen.has(button.id)) buttons.delete(button.id);
+    else if (localTransitionLabel(button)) buttons.set(button.id, button);
+    seen.add(button.id);
+  }
+  return buttons;
+}
+
+// Only edit explicit local endpoints. Never promote an archive ref,
 // a legacy interval-copy link or an ID copied from a different layout.
 export function editCodePair(
   layout: CodeWindowLayout,
@@ -73,7 +93,11 @@ export function editCodePair(
     layout.nativeDraft?.isReadOnly ||
     from === to ||
     codes.get(from.id) !== from ||
-    codes.get(to.id) !== to
+    (isTransitionEffect(existing?.type) ||
+    (!existing && isTransitionEffect(effect))
+      ? inspectorLabels(layout).get(to.id) !== to ||
+        (effect !== null && !isTransitionEffect(effect))
+      : codes.get(to.id) !== to || isTransitionEffect(effect))
   )
     return null;
   if (effect === 'start' && duplicateStartName(layout, from.id, to.id))
@@ -113,5 +137,7 @@ export function editCodePair(
       ? links.map((l) => (l === existing ? { ...l, type: effect } : l))
       : links.filter((l) => l !== existing),
   };
-  return validIndependentStarts(next) ? next : null;
+  return validIndependentStarts(next) && validTransitionLabels(next)
+    ? next
+    : null;
 }

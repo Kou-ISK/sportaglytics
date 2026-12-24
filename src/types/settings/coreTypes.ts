@@ -71,7 +71,7 @@ export interface ButtonLink {
   id: string;
   fromButtonId: string;
   toButtonId: string;
-  type: 'exclusive' | 'deactivate' | 'activate' | 'start' | 'sequence';
+  type: 'exclusive' | 'deactivate' | 'activate' | 'start' | 'sequence' | 'label-before' | 'label-after';
 }
 
 export interface ActionLink {
