@@ -69,9 +69,9 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
   // Focus once per timed sequence. Re-focusing the same window before both
   // the label and Escape/Tab can itself outlast a real three-second code.
   const timedPointer = id => capture ? clickTimedButton(page, button(id)) : button(id).click();
-  const endGesture = async (receipt, shortcut) => {
-    if (!capture) return key(shortcut);
-    await page.keyboard.press(shortcut);
+  const endGesture = shortcut => capture ? page.keyboard.press(shortcut) : key(shortcut);
+  const verifyDelivery = async (receipt, shortcut) => {
+    if (!capture) return;
     const events = await receipt.evaluate(read => read());
     await receipt.dispose();
     console.log('Capture bulk input', shortcut, JSON.stringify(events));
@@ -157,14 +157,17 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     await summary.click();
   }
   if (pointer) await cancel.click();
-  else await endGesture(cancelled.receipt, 'Escape');
+  else await endGesture('Escape');
+  await verifyDelivery(cancelled.receipt, 'Escape');
   await check('iop', false);
   await close.waitFor({ state: 'detached' });
   assert.deepEqual((await readTimeline()).instances, before);
 
   const { first, others, receipt } = await begin(false);
   if (capture) await until(async () => (await now()) > others[1] + .6, 'advance before Tab');
-  const end = await clock(1.5, () => pointer ? close.click() : endGesture(receipt, 'Tab'));
+  const end = await clock(1.5, () => pointer ? close.click() : endGesture('Tab'));
+  // Inspection time is outside the allowed interval for the saved end.
+  await verifyDelivery(receipt, 'Tab');
   await check('iop', false);
   await until(async () => (await readTimeline())?.instances.length === before.length + 3,
     'three closed codes saved together');
