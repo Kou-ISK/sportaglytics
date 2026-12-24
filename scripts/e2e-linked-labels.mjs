@@ -234,10 +234,15 @@ export async function verifyLinkedLabels(options, openArchivedFields) {
     };
     await expect(picker).toHaveValue('');
     await expect(partner).toHaveCount(0);
+    // The opener receives the new reference before the additional window
+    // has mounted. Establish the visible Code surface and initial value
+    // before sending the first key to the new document.
+    await expect(twin.button('u')).toBeVisible();
+    await select(twin);
+    await expect(partner).toHaveText('0');
     await focus(twin.page);
     await twin.page.keyboard.press('u');
     await expect(twin.button('u')).toHaveAttribute('data-code-window-recording','true');
-    await select(twin);
     await expect(partner).toHaveText('1');
     await select(next);
     await expect(partner).toHaveText('0');

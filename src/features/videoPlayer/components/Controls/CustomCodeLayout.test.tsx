@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectLinkedLabels } from './domain/linkedLabelWindow';
 import React from 'react';
 import {
   cleanup,
@@ -589,4 +590,37 @@ it('renders label totals as a percentage without changing the clicked recording 
   rerender(view(8));
   expect(output().textContent).toBe('未接続');
   expect(onButtonClick).toHaveBeenCalledTimes(1);
+});
+
+it('clears a linked label on disconnect instead of restoring its nonempty authored value', () => {
+  const click = vi.fn();
+  const writer: CodeWindowLayout = {
+    id:'writer', name:'Writer', canvasWidth:400, canvasHeight:100,
+    buttons:[button('record')],
+  };
+  const reader: CodeWindowLayout = {
+    ...writer, id:'reader', name:'Reader',
+    buttons:[button('mark',{
+      type:'label', name:'Group', labelValue:'Placeholder',hotkey:'z',
+      scriptSource:'IF (BUTTON "Live" STATE IN WINDOW "Peer"=1, RENAME "Ready", RENAME "Idle")',
+    })],
+  };
+  const canvas = (connected:boolean) => <CustomCodeLayout
+    layout={reader}
+    linkedProjection={projectLinkedLabels(writer,reader,['record'],[],[],connected ? {
+      name:'Peer',entries:[{field:'state',key:'Live',value:'1'}],
+    } : undefined)}
+    teamContext={{team1Name:'',team2Name:''}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording selectedTimelineLabels={[]}
+    layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={click}
+  />;
+  const {container,rerender}=render(canvas(true));
+  fireEvent.click(screen.getByText('Ready'));
+  expect(click).toHaveBeenCalledTimes(1);
+  rerender(canvas(false));
+  const surface=container.querySelector('[data-code-window-button="mark"]')!;
+  expect(surface.textContent).not.toMatch(/Ready|Idle|Placeholder/);
+  fireEvent.click(surface);
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(reader.buttons[0].labelValue).toBe('Placeholder');
 });

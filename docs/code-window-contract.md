@@ -71,3 +71,5 @@ IF ($on=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))
 4. 連動ラベルには RENAME と RENAME GROUP を指定できる。押下時に記録先が動作中か、参照窓と表示世代がまだ有効かを再検査する。STCW のラベルでは明示的な NOT ($on=1) も使用できる。純正の未知の命令順や数値を補うものではない。
 
 試験入口は localStateNot.test.ts、linkedLabels.test.ts、CodingPanelRuntime.test.tsx と e2e-linked-labels.mjs。Joint.synthetic.b64 は generate-authoring-fixture.py の自作文書。ラベルの受付と表示のみの出力を区別し、同名窓の識別・閉鎖後のキー・切替・取消・原本不変・再開を検査する。B 6、C 5、D 21 の本来の純正照合条件は維持する。
+
+閉鎖後の負例は scripts/e2e-code-window-reference-isolation.mjs --versioned-controls で確認する。既に同じタグがあると上書きに気付けないため、未付与の区間で同名窓の選択解除後にキーを押して保存し、次の区間で残った窓を明示選択して同じキーを押す。最初のラベルは0件、次は指定したグループと値が1件。接続が切れたラベルは診断を残し、元の保存名を記録候補として表示しない。
