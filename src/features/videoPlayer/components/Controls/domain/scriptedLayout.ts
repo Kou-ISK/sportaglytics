@@ -1,5 +1,6 @@
+import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
-import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
+import { validIndependentStarts, validRecordingCode } from '../../../../../types/settings/independentStarts';
 import { zoneEffects, zonePlans } from './zoneLabels';
 import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
 import { bindNativeStoredData } from './nativeStoredData';
@@ -216,6 +217,7 @@ export const resolveScriptedLayout = (
     source, blockedReference, direct, button => textScope(button) === 'native',
   );
   const literal = enableNativeRecording && isLiteralArchive(source);
+  const authored = authoredProgram(source);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
@@ -255,8 +257,10 @@ export const resolveScriptedLayout = (
       scriptSource: button.type==='inactive' || button.type==='movie' || toggleReady(button)
         ? undefined : executionSource(button, source.nativeDraft),
       // PUSH is fully compiled to a press route. It has no text effects.
-      skipEvaluation: button.type === 'native' && (!direct.has(button.id) || push.targets.has(button.id)),
-      pushStateSource: push.targets.has(button.id) && direct.get(button.id)?.type === 'action',
+      skipEvaluation: push.targets.has(button.id) || (button.type === 'native' && !direct.has(button.id)),
+      authoredCode: authored && validRecordingCode(button) && !blockedReference(button) &&
+        !!button.id.trim() && !!button.name.trim() ? { recording: active.has(button.id) } : undefined,
+      pushStateSource: push.targets.has(button.id) && (direct.get(button.id) ?? button).type === 'action',
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
       nativeCode: nativeCode(button),

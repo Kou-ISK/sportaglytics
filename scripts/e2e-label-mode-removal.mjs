@@ -1,4 +1,4 @@
-import { linkEditing, orderedLabels } from './e2e-link-editing.mjs';
+import { authoredScripts, linkEditing, orderedLabels } from './e2e-link-editing.mjs';
 import { phaseEvents } from './e2e-phase-events.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
 import { pairedRecording,verifyWriterCopy } from './e2e-paired-recording.mjs';
@@ -283,6 +283,7 @@ try {
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
   await linkEditing({desktop,root,openFile,disk,until,timeline});
   await orderedLabels({desktop,root,openFile,disk,until,timeline});
+  await authoredScripts({desktop,root,openFile,disk,until,timeline});
   await desktop.close();
   desktop = undefined;
 
@@ -305,6 +306,7 @@ try {
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await linkEditing({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await orderedLabels({desktop,root,openFile,disk,until,timeline:cold,cold:true});
+  await authoredScripts({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   const afterPair = await pairedRecording({desktop,root,openFile,disk,until,timeline:cold});
   await desktop.close();
   desktop = undefined;

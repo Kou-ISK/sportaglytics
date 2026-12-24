@@ -6,6 +6,7 @@ import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import type { EffectiveLink } from '../effectiveLinks';
 import { useActiveRecordings } from './useActiveRecordings';
 import { useCodePanelInteractions } from './useCodePanelInteractions';
+import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useLabelSelections } from './useLabelSelections';
 import { useRecordingCompletion } from './useRecordingCompletion';
 
@@ -20,6 +21,7 @@ function scenario(
   effectiveLinks: EffectiveLink[] = [],
   buttons = [start, timer],
   buttonLinks: import('../../../../../types/settings/coreTypes').ButtonLink[] = [],
+  authoredTeam?: string,
 ) {
   let now = 4;
   const saved = vi.fn();
@@ -37,13 +39,19 @@ function scenario(
         getCodingDuration: () => 30,
         addTimelineData: saved,
       });
+      const layout = { id:'window', name:'Window', canvasWidth:400, canvasHeight:300, buttons, buttonLinks };
+      const authored = authoredTeam === undefined ? undefined : resolveRecordingLayout(layout);
       const panel = useCodePanelInteractions({
+        linkLayout: authored && layout,
+        recordingRoutes: authored?.recordingRoutes,
+        unavailable: authored?.unavailable,
+        pushClock: { current: now, revision: 1, layout, capture: false, usable: true },
         ...recording,
         ...labels,
         activeMode: 'code',
         activeActions: [],
         teamNames: [],
-        teamContext: { team1Name: '', team2Name: '' },
+        teamContext: { team1Name: authoredTeam ?? '', team2Name: '' },
         selectedIds: [],
         customLayout: {
           id: 'window',
@@ -453,4 +461,25 @@ describe('explicit Code to Label handoff', () => {
     expect(Object.keys(run.active()).sort()).toEqual(['Other','Source']);
     expect(run.intervals()).toEqual([]);
   });
+});
+
+it('checks resolved team names before immediate and delayed starts and before applying a label', () => {
+  const source = {...code('owner','${Team1} Goal'),scriptIdentifier:'kick'};
+  const scriptSource = 'IF (BUTTON #"kick" STATE=1, PUSH BUTTON DOWN)';
+  for (const suffix of ['', ' WITH DELAY 2']) {
+    const receiver = {...code('peer','Japan Goal'), scriptSource:scriptSource.replace('DOWN','DOWN'+suffix)};
+    const run = scenario([], [source, receiver], [], 'Japan');
+    run.press(2,source);
+    expect(run.active()).toEqual({});
+  }
+  const label = {...code('label','${Team1} Side'),type:'label' as const,labelValue:'Left',scriptSource};
+  const conflict = {...label,id:'duplicate',name:'Japan Side'};
+  const denied = scenario([], [source,label,conflict], [], 'Japan');
+  denied.press(2,source);
+  expect(denied.active()).toEqual({});
+  const run = scenario([], [source,label], [], 'Japan');
+  run.press(2,source);
+  run.press(5,source);
+  expect(run.intervals()).toEqual([['Japan Goal',2,5]]);
+  expect(run.labels()).toEqual([[{group:'Japan Side',name:'Left'}]]);
 });

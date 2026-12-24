@@ -20,10 +20,15 @@ function local(
 export function plainCode(
   button: CodeWindowButton | undefined,
 ): button is CodeWindowButton {
+  return validRecordingCode(button) && !button.scriptSource?.trim();
+}
+
+export function validRecordingCode(
+  button: CodeWindowButton | undefined,
+): button is CodeWindowButton {
   return (
     local(button) &&
     button.type === 'action' &&
-    !button.scriptSource?.trim() &&
     [button.leadTimeSeconds, button.lagTimeSeconds].every(
       (s) => s === undefined || (Number.isFinite(s) && s >= 0),
     ) &&

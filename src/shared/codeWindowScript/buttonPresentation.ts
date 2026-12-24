@@ -508,6 +508,7 @@ export function readButtonEffects(
     (!displayOutput && !localStatus && !readIdentifier &&
       !pairedOutput &&
       !(self.stateLabel && scope === 'local' && !self.native && targets.size === 2 && targets.has('outputColor') && targets.has('output') && result.output !== undefined) &&
+      !(scope === 'local' && targets.size === 1 && targets.has('opacity') && result.opacity !== undefined) &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&
       !targets.has('exit'))

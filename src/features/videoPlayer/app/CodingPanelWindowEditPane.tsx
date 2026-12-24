@@ -111,7 +111,16 @@ export const CodingPanelWindowEditPane = ({
           {describeScriptBlock(projected, selectedButton.id)}
         </Alert>
       );
-    if (status?.status !== 'resolved') return undefined;
+    if (status?.status !== 'resolved') {
+      const triggered = projected.pushRoutes?.size && layout.buttons.some(b => {
+        const route = projected.pushRoutes?.get(b.id);
+        if (!route) return false;
+        if (route.effect === 'sequence') return route.steps.some(step => step.targetId === inspectedButtonId);
+        if (route.effect === 'handoff') return [...route.startIds, ...route.stopIds].includes(inspectedButtonId);
+        return route.targetId === inspectedButtonId || route.additionalTargetIds?.includes(inspectedButtonId);
+      });
+      return triggered ? <Alert severity="info">参照先コードの記録開始時にこのボタンが連動します。</Alert> : undefined;
+    }
     const { rename, renameGroup, instanceCount, durationMetric, presentation, activationRules, color, opacity } = status.effects;
     const show = presentation?.output ?? status.effects.show;
     const label = projected.layout?.buttons.find(b => b.id === selectedButton.id)?.type === 'label';

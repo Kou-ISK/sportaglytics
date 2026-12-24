@@ -26,6 +26,7 @@ interface UseActionButtonInteractionsParams {
   canvasScope?: string;
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   effectiveLinks: EffectiveLink[];
+  acceptsProgram?: (id: string) => boolean;
   isImportedButton?: (id: string) => boolean;
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
@@ -59,6 +60,7 @@ export const useActionButtonInteractions = ({
   activeRecordingsRef,
   effectiveLinks,
   isImportedButton,
+  acceptsProgram = isImportedButton,
   isSameActionName,
   resolveRecordingKey,
   getCurrentTime,
@@ -107,7 +109,7 @@ export const useActionButtonInteractions = ({
         return;
       }
 
-      if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
+      if (activationRules && (!canvasScope || !buttonId || !acceptsProgram?.(buttonId) ||
           sample || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
@@ -152,7 +154,7 @@ export const useActionButtonInteractions = ({
 
       // A local settings link matched by display name cannot supply missing
       // archive behavior. Isolated edges also never infer a chain order.
-      const isolated = sample?.isolated ||
+      const isolated = sample?.isolated || !!activationRules ||
         (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
         // Explicit handoffs never accept a name-only global rule. Such a
@@ -244,8 +246,8 @@ export const useActionButtonInteractions = ({
         const next = startSession(prev, clickedButtonName, opened);
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
-        return activationRules && source && isImportedButton
-          ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton, duration)
+        return activationRules && source && acceptsProgram
+          ? applyActivationLabels(next, source.scope, time, activationRules, acceptsProgram, duration)
           : next;
       });
       if (note && notePrompt === 'activation') {
@@ -276,7 +278,7 @@ export const useActionButtonInteractions = ({
       getCurrentTime,
       getCodingDuration,
       isSameActionName,
-      isImportedButton,
+      isImportedButton, acceptsProgram,
       recentActionsRef,
       resolveRecordingKey,
       setActiveRecordings,

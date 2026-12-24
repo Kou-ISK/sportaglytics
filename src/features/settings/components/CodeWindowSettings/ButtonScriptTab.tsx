@@ -86,10 +86,22 @@ export const ButtonScriptTab: React.FC<Props> = ({
         <>
           名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
           <br />
-          コードの件数表示例：<code>SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)</code>
+          コードの件数表示例：
+          <code>SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)</code>
           <br />
-          Sportscode
-          の全命令には対応していません。
+          別のコードの開始に連動する例：
+          <code>{'IF (BUTTON #"start" STATE=1, PUSH BUTTON DOWN)'}</code>
+          <br />
+          自作の窓ではリンクのないボタンに設定します。開始時のラベルはコード自身の
+          ID で指定します。
+          <br />
+          <code style={{ whiteSpace: 'pre-wrap' }}>
+            {
+              '$v="左"\nIF (BUTTON #"mark" STATE=1, ADD LABEL "位置":$v WITH ID "side")'
+            }
+          </code>
+          <br />
+          Sportscode の全命令には対応していません。
         </>
       )}
     </Typography>

@@ -6,6 +6,7 @@ import { usePushSequence, type PushClock } from './usePushSequence';
 import { linkedLabel } from '../domain/linkedLabel';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
+import { authoredProgram } from '../domain/authoredProgram';
 import type { RecordingRoute } from '../domain/nativeRecordingEdges';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCallback } from 'react';
@@ -136,6 +137,10 @@ export const useCodePanelInteractions = ({
     (id: string) => Boolean(customLayout?.buttons.find((button) => button.id === id)?.nativeOrigin),
     [customLayout],
   );
+  const local = authoredProgram(linkLayout);
+  const acceptsProgram = useCallback((id: string) => local
+    ? customLayout?.buttons.some(b => b.id === id && b.type === 'action' && !b.nativeOrigin) === true
+    : isImportedButton(id), [local, customLayout, isImportedButton]);
   const getRecordingPolicy = useCallback((id: string) =>
     recordingPolicy(customLayout?.buttons.find(b => b.id === id)?.nativeOrigin), [customLayout]);
   const getNotePrompt = useCallback((id:string) => {
@@ -146,7 +151,7 @@ export const useCodePanelInteractions = ({
   const { handleActionClick } = useActionButtonInteractions({
     onCodeOpened, getNotePrompt, getRecordingPolicy,
     getCodingDuration,
-    isImportedButton,
+    isImportedButton, acceptsProgram,
     activeRecordingsRef,
     activeMode,
     canvasScope,
@@ -325,7 +330,7 @@ export const useCodePanelInteractions = ({
   );
 
   const { interrupt, press } = usePushSequence({
-    clock: pushClock, scope: canvasScope, sessions: activeRecordingsRef,
+    clock: pushClock, local, scope: canvasScope, sessions: activeRecordingsRef,
     keyOf: getActiveRecordingKeyById, resolve: getActionButtonById,
     unavailable, currentTime: getCurrentTime, start: handleActionClick,
     complete: completeRecording, warn: setWarning,
@@ -340,17 +345,24 @@ export const useCodePanelInteractions = ({
       if (route.effect === 'sequence') return press(id, route);
       const extra = 'additionalTargetIds' in route ? route.additionalTargetIds ?? [] : [];
       if (route.effect === 'activate-label') {
-        const labels = [];
+        const labels: {group:string; name:string}[] = [];
         for (const targetId of [route.targetId, ...extra]) {
-          const target = linkedLabel(customLayout?.buttons.find(b => b.id === targetId));
-          if (!target || unavailable?.has(targetId)) return;
+          const receiver = customLayout?.buttons.find(b => b.id === targetId);
+          const target = linkedLabel(receiver, local);
+          if (!receiver || !target || unavailable?.has(targetId)) return;
+          if (local) {
+            const group = runtimeButtonName(receiver, teamContext);
+            if (!group.trim() || containsUnresolvedTeamPlaceholder(group) ||
+                labels.some(item => item.group === group)) return;
+            target.group = group;
+          }
           labels.push(target);
         }
         const at = getCurrentTime();
         if (at === null || !Number.isFinite(at)) return;
         if (route.source === 'code') {
           const from = getActionButtonById(id);
-          if (!from?.button.nativeOrigin) return;
+          if (!from || !acceptsProgram(id)) return;
           // Use the ordinary press transition, including automatic expiry
           // and reactive repeat. Only a fresh start may deliver these labels.
           const source = from.button;
@@ -367,7 +379,7 @@ export const useCodePanelInteractions = ({
         const keys = Object.entries(activeRecordingsRef.current)
           .filter(([, session]) => session.source?.scope === canvasScope &&
             (!('sourceOnly' in route) || session.source.buttonId === id) &&
-            isImportedButton(session.source.buttonId) && acceptsRecordingLabel(session, at, duration))
+            acceptsProgram(session.source.buttonId) && acceptsRecordingLabel(session, at, duration))
           .map(([key]) => key);
         if (!keys.length) {
           setWarning('このラベルの対象となる記録中のコードがありません');
@@ -384,7 +396,7 @@ export const useCodePanelInteractions = ({
           ? route.peers : [route.targetId, ...extra];
       const targets = ids.map(getActionButtonById);
       if (!targets.length || targets.some((target, index) =>
-        !target?.button.nativeOrigin || unavailable?.has(ids[index]))) return;
+        !target || !acceptsProgram(ids[index]) || unavailable?.has(ids[index]))) return;
       const time = getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
       // Preflight the complete set before closing any row. The two sets
@@ -408,10 +420,16 @@ export const useCodePanelInteractions = ({
         return;
       }
       const from = getActionButtonById(id);
-      if (!from?.button.nativeOrigin) return;
+      if (!from || !acceptsProgram(id)) return;
       const sourceKey = getActiveRecordingKeyById(id);
       if (sourceKey !== undefined) {
         if (route.source === 'code') completeRecording(sourceKey, undefined, time);
+        return;
+      }
+      // Distinct template titles can resolve to the same team row.
+      // Reject before the stop phase of a handoff, not half way through it.
+      if (local && new Set([from.name, ...targets.map(target => target?.name)]).size !== targets.length + 1) {
+        setWarning('連動するコードの名前が重複しています');
         return;
       }
       // Two opposite IF arms on the same receiver have no established
@@ -445,7 +463,7 @@ export const useCodePanelInteractions = ({
     },
     [activeMode, canvasScope, unavailable, getActionButtonById, getCurrentTime, getCodingDuration, press,
       getActiveRecordingKeyById, completeRecording, activeRecordingsRef, setWarning,
-      handleActionClick, updateLabelSelections, customLayout, isImportedButton, setActiveRecordings],
+      handleActionClick, updateLabelSelections, customLayout, teamContext, local, acceptsProgram, setActiveRecordings],
   );
 
   // Validate the stored graph before projection can remove an unavailable
