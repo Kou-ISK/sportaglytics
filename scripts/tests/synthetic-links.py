@@ -51,6 +51,11 @@ def document(case):
             setbutton(3,'$a = "First"\n$b = "Second"\nIF (BUTTON #"code0" STATE = 1, RENAME $a)\nIF (BUTTON #"code1" STATE = 1, RENAME $b)',m_applyLabelBeforeDeactivations=False)
             links=[(2,3,1)]
             if case!='conflict':links.append((0,1,0))
+    if case=='negated':
+        objects[refs[0].data]['m_identifier']=add('origin')
+        row=objects[refs[3].data]
+        row['m_primaryName']=add('Original')
+        objects[row['m_scriptData'].data]['script_code']=add('$yes = "Before"\n$no = "Wrong"\nIF (NOT (BUTTON #"origin" STATE = 0), RENAME $yes, RENAME $no)')
     if case=='direction':
         links=[(2,0,2),(2,1,1)]
     if case=='relay':
@@ -97,6 +102,6 @@ def document(case):
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

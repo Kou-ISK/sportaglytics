@@ -154,7 +154,7 @@ export const CustomCodeLayout = ({
         // as if it were the label about to be recorded.
         const disconnectedLabel = linkedProjection && scripted.unavailable.has(button.id) &&
           original.scriptSource && parseOutputPath(
-            original.scriptSource, true, original.type === 'label' && !original.nativeOrigin,
+            original.scriptSource, true, (original.type === 'label' && !original.nativeOrigin) || original.type === 'native',
           )?.some(line => line.type === 'rename' || line.type === 'renameGroup');
         const presentation = script?.status === 'resolved' &&
           (!blocked || linkedProjection || scripted.waiting.has(button.id)) ? script.effects.presentation : undefined;

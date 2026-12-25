@@ -306,7 +306,7 @@ export function readButtonEffects(
     const seen = new Set<Input>();
     const matches: boolean[] = [];
     for (let n = 0; n < 32; n++) {
-      const parsed = readStateTerm(rest, aliases, undefined, scope === 'local' && !self.native);
+      const parsed = readStateTerm(rest, aliases, undefined, scope === 'native' || (scope === 'local' && !self.native));
       if (!parsed) return;
       const { term, variable } = parsed;
       const ref = index[term.by].get(term.key);

@@ -6,7 +6,7 @@ import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 import { readNativeDraft } from '../sportscodeWindow/readInspection';
 import { getInspectionWorkerPath } from '../sportscodeWindow/workerPath';
-import { importSportscodeDraft, recheckWorkingDraft } from '../sportscodeWindow/importDraft';
+import { importSportscodeDraft, loadWorkingDraft } from '../sportscodeWindow/importDraft';
 
 interface RegisterCodeWindowHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -179,11 +179,9 @@ export const registerCodeWindowHandlers = ({
 
       if (!isCodeWindowPath(targetPath)) return null;
       const content = await fs.readFile(targetPath, 'utf-8');
-      const codeWindow = JSON.parse(content) as unknown;
-      const verified = isPlainObject(codeWindow) && isPlainObject(codeWindow.layout) &&
-        isPlainObject(codeWindow.layout.nativeDraft) &&
-        await recheckWorkingDraft(senderWindow,targetPath,content,activePaths);
-      if(senderWindow.isDestroyed())return null;
+      const loaded = await loadWorkingDraft(senderWindow,targetPath,content,activePaths);
+      if (!loaded || senderWindow.isDestroyed()) return null;
+      const {codeWindow, verifiedFamily: verified} = loaded;
       return { codeWindow, filePath: targetPath, ...(verified?{verifiedFamily:true as const}:{}) };
     } catch (error) {
       console.error('Failed to load code window file:', error);

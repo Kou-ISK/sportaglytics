@@ -176,7 +176,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         mode: string | undefined;
       const conditions: { id: string; down: boolean }[] = [];
       for (;;) {
-        const term = readStateTerm(rest, new Map());
+        const term = readStateTerm(rest, new Map(), undefined, true);
         if (!term || term.term.by !== 'id' || conditions.length >= 32) return;
         const ref = index.id.get(term.term.key);
         if (!ref || ref.nativeOrigin?.role !== 'code' || !bases.has(ref.id))

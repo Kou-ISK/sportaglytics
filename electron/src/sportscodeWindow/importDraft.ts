@@ -5,7 +5,14 @@ import {
 import { rememberWorkingRevision } from './workingRevision';
 import { isDeepStrictEqual } from 'node:util';
 import { app, dialog, type BrowserWindow } from 'electron';
-import { workingOrigin, workingPath, rememberOrigin } from './workingOrigin';
+import {
+  managedLocation,
+  workingOrigin,
+  workingPath,
+  rememberOrigin,
+  rememberLayout,
+  matchesReceipt,
+} from './workingOrigin';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { basename, extname, dirname } from 'node:path';
 import { readNativeDraft } from './readInspection';
@@ -49,10 +56,13 @@ export async function importSportscodeDraft(
     if (parent.isDestroyed()) return null;
     if (!inUse(filePath, activeWorkingPath))
       rememberWorkingRevision(parent, filePath, contents);
-    if (verifiedFamily && matchesOriginal(result.layout, codeWindow)) {
-      // Failure to retain the reference must not prevent direct opening.
-      // Without it a later standalone STCW open cannot enable inference.
+    if (result.layout.nativeDraft?.archiveProfile || verifiedFamily) {
       await rememberOrigin(home, canonical).catch(() => undefined);
+      await rememberLayout(filePath, normalized(result.layout)).catch(
+        () => undefined,
+      );
+    }
+    if (verifiedFamily && matchesOriginal(result.layout, codeWindow)) {
       return { codeWindow, filePath, verifiedFamily: true as const };
     }
     return { codeWindow, filePath };
@@ -80,44 +90,87 @@ function matchesOriginal(original: Layout, doc: unknown) {
     doc.version !== 4
   )
     return false;
-  const strip = (layout: Layout) =>
-    JSON.parse(
-      JSON.stringify({
-        ...layout,
-        name: null,
-        buttons: layout.buttons.map((b) => ({ ...b, name: null })),
-      }),
-    );
   return isDeepStrictEqual(strip(original), strip(doc.layout as Layout));
 }
 
-// Only called on opening an app-managed working document. Compare the exact
-// saved graph and recording inputs. A detached file never carries approval.
-export async function recheckWorkingDraft(
+function strip(layout: Layout) {
+  return JSON.parse(
+    JSON.stringify({
+      ...layout,
+      name: null,
+      buttons: layout.buttons.map((b) => ({ ...b, name: null })),
+    }),
+  );
+}
+
+function normalized(layout: Layout) {
+  // Serialization can reorder fields on an otherwise identical save.
+  // Preserve array order (notably the edge list) and every non-title value.
+  return JSON.stringify(strip(layout), (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return value;
+    return Object.fromEntries(
+      Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+  });
+}
+
+// A false verifiedFamily means ordinary STCW or an inert draft. Refuse the entire
+// open, including unlinked recording. Never infer from a receipt alone.
+export async function loadWorkingDraft(
   parent: BrowserWindow,
   file: string,
   contents: string,
   active?: string | string[],
 ) {
+  const home = app.getPath('userData');
+  let managed = false;
   try {
-    const origin = await workingOrigin(app.getPath('userData'), file);
-    if (!origin) return false;
-    const { source, digest } = origin;
-    const raw = await readNativeDraft(
-      source,
-      getInspectionWorkerPath(),
-      basename(source, extname(source)),
-    );
-    if (
-      parent.isDestroyed() ||
-      !raw.verifiedFamily ||
-      raw.digest !== digest ||
-      !matchesOriginal(raw.result.layout, JSON.parse(contents))
-    )
-      return false;
+    managed = await managedLocation(home, file);
+    const saved: unknown = JSON.parse(contents);
+    if (!managed) return { codeWindow: saved, verifiedFamily: false };
+    let codeWindow = saved;
+    const origin = await workingOrigin(home, file).catch(() => undefined);
+    const raw =
+      origin &&
+      (await readNativeDraft(
+        origin.source,
+        getInspectionWorkerPath(),
+        basename(origin.source, extname(origin.source)),
+      ).catch(() => undefined));
+    if (parent.isDestroyed()) return null;
+    let verified = false;
+    if (raw && raw.digest === origin?.digest) {
+      // Validate the immutable edge list even when inference is disabled.
+      codeWindow = reconcileNativeDraft(raw.result.layout, saved);
+      verified =
+        !!raw.verifiedFamily && matchesOriginal(raw.result.layout, codeWindow);
+      if (raw.result.layout.nativeDraft?.archiveProfile)
+        await rememberLayout(file, normalized(raw.result.layout)).catch(
+          () => undefined,
+        );
+    } else if (
+      !saved ||
+      typeof saved !== 'object' ||
+      !('version' in saved) ||
+      saved.version !== 4 ||
+      !('layout' in saved) ||
+      !(await matchesReceipt(home, file, normalized(saved.layout as Layout)))
+    ) {
+      throw new NativeLinkConflict();
+    }
+    if (parent.isDestroyed()) return null;
     if (!inUse(file, active)) rememberWorkingRevision(parent, file, contents);
-    return true;
-  } catch {
-    return false;
+    return { codeWindow, verifiedFamily: verified };
+  } catch (error) {
+    if (!managed) throw error;
+    if (!parent.isDestroyed())
+      await dialog.showMessageBox(parent, {
+        type: 'warning',
+        message: '作業文書の記録設定を確認できませんでした。',
+        detail:
+          '原本と作業文書のリンク情報が一致しないか、照合に必要な情報がありません。誤記録を防ぐため開きませんでした。原本と作業文書を保持しています。原本が参照できる状態で、原本から開き直してください。',
+      });
+    return null;
   }
 }

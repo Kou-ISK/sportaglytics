@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { importSportscodeDraft, recheckWorkingDraft } from './importDraft';
+import { importSportscodeDraft, loadWorkingDraft } from './importDraft';
+
+const recheckWorkingDraft = async (
+  ...args: Parameters<typeof loadWorkingDraft>
+) => (await loadWorkingDraft(...args))?.verifiedFamily ?? null;
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
@@ -144,6 +148,14 @@ it('rebuilds the profile in memory without replacing a legacy edit and stops if 
   };
   expect(await reopen()).toMatchObject({
     layout: { nativeDraft: { archiveProfile: { outerVersion: 100000 } } },
+  });
+  expect(
+    await loadWorkingDraft(parent, file, JSON.stringify(saved)),
+  ).toMatchObject({
+    verifiedFamily: false,
+    codeWindow: {
+      layout: { nativeDraft: { archiveProfile: { outerVersion: 100000 } } },
+    },
   });
   const edge = stored.links[0];
   for (const change of [
@@ -389,4 +401,53 @@ it('keeps the stale-save guard when an occupied additional window is selected ag
   expect(await recheckWorkingDraft(parent, file, saved, active)).toBe(true);
   expect(await saveCodeWindowRevision(parent, file, '{}')).toBe(false);
   expect(await fs.readFile(file, 'utf8')).toBe(saved);
+});
+
+it('blocks missing, malformed or contradictory managed links and never overwrites edits', async () => {
+  const { makeNativeDraft } = await import('./nativeDraft');
+  const raw = Buffer.from(
+    await fs.readFile(join(__dirname, 'archive-profile.synthetic.b64'), 'utf8'),
+    'base64',
+  );
+  await fs.writeFile(source, raw);
+  const result = makeNativeDraft(raw, 'Original');
+  const digest = createHash('sha256').update(raw).digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+  const first = await importSportscodeDraft(parent, source);
+  const file = first!.filePath;
+  const text = await fs.readFile(file, 'utf8');
+  const native = result.layout.nativeDraft!;
+  for (const offline of [false, true]) {
+    if (offline) await fs.rename(source, source + '.offline');
+    for (const broken of [
+      '{',
+      '{}',
+      ...[
+        undefined,
+        {},
+        { ...native, links: [] },
+        { ...native, links: null },
+        { ...native, links: native.links.slice(1) },
+        {
+          ...native,
+          links: native.links.map((l) => ({ ...l, from: l.to, to: l.from })),
+        },
+      ].map((nativeDraft) =>
+        JSON.stringify({
+          ...result,
+          layout: { ...result.layout, nativeDraft },
+        }),
+      ),
+    ]) {
+      await fs.writeFile(file, broken);
+      expect(await recheckWorkingDraft(parent, file, broken)).toBeNull();
+      expect(mocks.message.mock.lastCall?.[1].detail).toContain('誤記録を防ぐ');
+      expect(await fs.readFile(file, 'utf8')).toBe(broken);
+    }
+    await fs.writeFile(file, text);
+    expect(await recheckWorkingDraft(parent, file, text)).toBe(!offline);
+  }
+  await fs.rename(source + '.offline', source);
+  expect(await recheckWorkingDraft(parent, file, text)).toBe(true);
+  expect(await fs.readFile(source)).toEqual(raw);
 });

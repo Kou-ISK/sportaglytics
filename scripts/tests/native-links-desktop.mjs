@@ -188,6 +188,20 @@ export async function directDesktop({
       Math.abs(renamed.endTime - 5) < 0.05,
   );
   await stop();
+  // A missing graph previously fell through to standalone recording.
+  const intact = await fs.readFile(saved, 'utf8');
+  const broken = JSON.parse(intact);
+  broken.layout.nativeDraft.links = [];
+  const damaged = JSON.stringify(broken);
+  await fs.writeFile(saved, damaged);
+  await openWindow(saved, true);
+  await stop();
+  assert.equal(await fs.readFile(saved, 'utf8'), damaged);
+  assert.equal((await readTimeline()).instances.length, 7);
+  await fs.writeFile(saved, intact);
+  view = await openWindow(source);
+  await ready();
+  await stop();
   // Losing the original must not silently retain guessed recording actions.
   await fs.rename(source, source + '.away');
   view = await openWindow(saved);
@@ -196,6 +210,6 @@ export async function directDesktop({
   await fs.rename(source + '.away', source);
   assert.deepEqual(await fs.readFile(source), raw);
   console.log(
-    'PASS direct raw, Space, click/key, before/after labels, lead, rename, disk, fresh process, exclusion, unchanged bytes',
+    'PASS direct raw, scoped NOT, managed recovery, Space, click/key, before/after labels, lead, rename, disk, fresh process, exclusion, unchanged bytes',
   );
 }

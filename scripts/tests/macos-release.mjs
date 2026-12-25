@@ -1771,6 +1771,27 @@ test('capture wait report does not infer underflow from recovery or expose unrel
     /empty=unknown reason=unknown audio_ms=unknown/);
 });
 
+test('buffering diagnosis separates coincident tracks, recoveries and later stalls', async () => {
+  const { pendingUnderflows, capturePipelineTiming } = await import('../macos/capture-wait-report.mjs');
+  const wait = { eventMs: 5000 };
+  const audio = { track: 'audio', state: 'BUFFERING_HAVE_NOTHING', rendererMs: 4988.1, reason: 'DECODER_UNDERFLOW' };
+  const video = { ...audio, track: 'video', rendererMs: 4988.16, reason: 'DEMUXER_UNDERFLOW' };
+  const media = { source: 'primary', events: [
+    video, { ...audio, rendererMs: 5000.1 }, audio,
+    { ...video, track: 'pipeline', rendererMs: 3999 },
+  ] };
+  assert.deepEqual(pendingUnderflows(wait, media), [
+    { track: 'audio', reason: 'DECODER_UNDERFLOW', ageUs: 11900 },
+    { track: 'video', reason: 'DEMUXER_UNDERFLOW', ageUs: 11840 },
+  ]);
+  const traces = { mse: [], frames: [], tasks: [] };
+  assert.match(capturePipelineTiming(wait, traces, media), /empty=audio reason=DECODER_UNDERFLOW/);
+  media.events.push({ ...audio, state: 'BUFFERING_HAVE_ENOUGH', rendererMs: 4999 });
+  assert.match(capturePipelineTiming(wait, traces, media), /empty=video reason=DEMUXER_UNDERFLOW/);
+  assert.deepEqual(pendingUnderflows({ eventMs: 9000 }, media), []);
+  assert.deepEqual(pendingUnderflows(wait, { ...media, source: 'unattributed' }), []);
+});
+
 test('Capture correlates the first non-seek wait with its contiguous range and later seek separately', async () => {
   const { captureWaitReport } = await import('../macos/capture-wait-report.mjs');
   const wait = {time:14.754227, seeking:false, readyState:2, eventMs:1000, handledMs:1005,

@@ -680,11 +680,15 @@ it('reopens two-way text, group and paint expressions as a single scoped label a
     expect(v.statuses.get(target.id)).toMatchObject({status:'resolved',effects:{presentation:{outputColor:a&&b?'rgb(0, 255, 0)':'rgb(255, 0, 0)'}}});
     expect(view(a,b,false).unavailable.has(target.id)).toBe(true);
   }
+  target.scriptSource = expr.replace('IF ($phase=1','IF (NOT ($phase=0)');
+  expect(button(view(true,true).layout!,'group').name).toBe('Drive');
+  expect(button(view(true,false).layout!,'group').name).toBe('Timeout');
+  expect(view(true,true,false).unavailable.has(target.id)).toBe(true);
   for(const bad of [
     expr.replace('NAME "break"', 'NAME "absent"'),
     expr.replace('RENAME "Rest"', 'SHOW "Rest"'),
     expr.replace('100,0,0','101,0,0'),
-    expr.replace('IF ($phase=1','IF (NOT ($phase=0)'),
+    expr.replace('IF ($phase=1','IF (NOT ($phase=0 OR $live=0)'),
     expr+'\nIF ($live=1, SHOW "Conflict")',
     expr+'\nIF ($live=1, OUTPUT COLOR (0,0,100))',
   ]){

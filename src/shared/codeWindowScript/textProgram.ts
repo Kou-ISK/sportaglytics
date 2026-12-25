@@ -327,7 +327,7 @@ export const compileCodeWindowTextProgram = (
       if (!body.endsWith(')')) return failure(line, 'unsupported');
       body = body.slice(0, -1);
       while (true) {
-        const parsed = readStateTerm(body, aliases, undefined, localNot);
+        const parsed = readStateTerm(body, aliases, undefined, localNot || allowState === 'native');
         if (!parsed) return failure(line, 'unsupported');
         if (when.terms.length >= MAX_TERMS) return failure(line, 'limit');
         const { term, operator, variable } = parsed;

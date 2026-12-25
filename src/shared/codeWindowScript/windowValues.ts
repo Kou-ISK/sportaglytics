@@ -132,7 +132,7 @@ function visitWindowReads(
     for (const line of parseOutputPath(
       button.scriptSource,
       true,
-      button.type === 'label' && !button.nativeOrigin,
+      (button.type === 'label' && !button.nativeOrigin) || button.type === 'native',
     ) ?? []) {
       for (const term of line.condition?.terms ?? [])
         include(term.window, 'state', term.key);

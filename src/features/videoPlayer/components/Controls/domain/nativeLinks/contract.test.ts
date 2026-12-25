@@ -93,7 +93,7 @@ it('rejects unknown shapes and preserves title-independent timing and label orde
     assert.throws(() => load(name), name);
   }
   let earlier: string[] | undefined;
-  for (const name of ['normal', 'renamed']) {
+  for (const name of ['normal', 'renamed', 'negated']) {
     const session = load(name);
     const [a, b, third] = session.controls;
     if (earlier)
@@ -117,7 +117,7 @@ it('rejects unknown shapes and preserves title-independent timing and label orde
       assert.equal(next.start, 12);
       assert.deepEqual(next.labels, [{ group: 'Group', value: 'After' }]);
       assert.equal(event.start, 7);
-      assert.equal(next.name, name === 'normal' ? 'B' : 'Changed');
+      assert.equal(next.name, name === 'renamed' ? 'Changed' : 'B');
       assert.ok(press(a, 15).ok);
       assert.equal(trial.snapshot().find((x) => x.id === b.id)?.end, 15);
       assert.ok(press(b, 17).ok);

@@ -36,7 +36,8 @@ export function expectedButtonState(operator: string, value: string) {
   if (operator === '<' && value === '1') return '0';
 }
 
-// Explicit STCW extension. Parse the operand with the caller's existing
+// Hudl STATE permits NOT, AND and OR. Restrict NOT to one explicitly
+// parenthesized comparison. Parse the operand with the caller's existing
 // namespace rules, never by replacing text inside a quoted name or ID.
 export function stateOperandStart(source: string, allowStateNot: boolean) {
   const prefix = allowStateNot && /^\s*not\s*\(\s*/i.exec(source);

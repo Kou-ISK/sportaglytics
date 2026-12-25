@@ -182,11 +182,14 @@ export async function observeMedia(page) {
       await session.detach().catch(() => {});
       const active = [...players.values()].filter((p) => p.events.length);
       const primary = active.filter((p) => p.primary);
-      const nearby = ({ events }) => Number.isFinite(waitMs)
-        ? events.filter(e => Number.isFinite(e.rendererMs))
-          .sort((a, b) => Math.abs(a.rendererMs - waitMs) - Math.abs(b.rendererMs - waitMs))
-          .slice(0, 12).sort((a, b) => a.rendererMs - b.rendererMs)
-        : events.slice(-12);
+      const instants = [waitMs].flat().filter(Number.isFinite).slice(0, 8);
+      const nearby = ({ events }) => {
+        if (!instants.length) return events.slice(-12);
+        // The per-player ring already bounds the output to 128 states.
+        return events.filter(e => Number.isFinite(e.rendererMs) &&
+          instants.some(at => Math.abs(e.rendererMs - at) <= 1000))
+          .sort((a, b) => a.rendererMs - b.rendererMs);
+      };
       return primary.length === 1
         ? { source: 'primary', events: nearby(primary[0]) }
         : {

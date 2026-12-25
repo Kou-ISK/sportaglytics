@@ -121,7 +121,7 @@ export function projectSwitchLabels(
       parseOutputPath(
         b.scriptSource,
         false,
-        b.type === 'label' && !b.nativeOrigin,
+        (b.type === 'label' && !b.nativeOrigin) || (b.type === 'native' && b.nativeOrigin?.role === 'label'),
       );
     const effect = path && evaluatePath(path, () => undefined, source)?.effects;
     if (

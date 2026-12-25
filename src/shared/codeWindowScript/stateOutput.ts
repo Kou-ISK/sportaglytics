@@ -116,7 +116,7 @@ export function bindStateOutputs(
       status.issue.code !== 'unsupported'
     )
       return;
-    const path = parseOutputPath(b.scriptSource, true);
+    const path = parseOutputPath(b.scriptSource, true, true);
     if (!path) return;
     const count = linkedCountDisplay(path, context?.source);
     if (count !== undefined) {

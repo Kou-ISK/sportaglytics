@@ -249,6 +249,7 @@ export const resolveCodeWindowNames = (
     if (!eligible(button) || !button.scriptSource) return;
     return bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
       textFor(button), localWriter(button) || button.textScope === 'native' ? {
+        nativeState: button.native === true && button.textScope === 'native',
         self: index.name.get(button.name) === button ? button.name : undefined,
         controls: named, index: index.name,
         palette(id) {

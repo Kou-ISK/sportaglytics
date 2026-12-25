@@ -61,7 +61,7 @@ export function linkedStateReads(
       let rest = condition[1];
       const targets = new Set<string>();
       for (let n = 0; n < 32; n++) {
-        const term = readStateTerm(rest, aliases);
+        const term = readStateTerm(rest, aliases, undefined, true);
         if (!term) return;
         const target = index[term.term.by].get(term.term.key);
         if (target?.type === 'native' && target.nativeOrigin?.role === 'code' &&

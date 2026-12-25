@@ -1,6 +1,6 @@
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
 import { captureReturnEvidence, showCaptureWindow, traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
-import { captureWaitReport, captureWaitTiming, capturePipelineTiming } from './macos/capture-wait-report.mjs';
+import { captureWaitReport, captureWaitTiming, capturePipelineTiming, pendingUnderflows } from './macos/capture-wait-report.mjs';
 import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { captureFixtures } from './macos/capture-fixtures.mjs';
@@ -560,7 +560,8 @@ try {
   // Only the explicit --delay-local-fragment scenario holds a response.
   if (traceFragments) await main.evaluate(() => globalThis.armFragmentObservation());
   checkpoint('playback');
-  await delay(25000);
+  const longPlayback = process.argv.includes('--long-playback');
+  await delay(longPlayback ? 120000 : 25000);
   checkpoint('record-end');
   await operation('stop');
   await code.keyboard.press('q');
@@ -608,7 +609,11 @@ try {
     const wait = playback.waits.find(event => !event.seeking);
     console.log('Local fragment timing (renderer ms, media s):',
       JSON.stringify(fragmentEvidence(fragments, wait)));
-    const media = await finishMedia(wait?.eventMs);
+    const stalled = playback.waits.filter(e => !e.seeking).slice(0, 8);
+    const media = await finishMedia(stalled.map(e => e.eventMs));
+    if (stalled.length) console.log('Outstanding buffering by wait:', JSON.stringify(
+      stalled.map(e => ({ time: e.time, pending: pendingUnderflows(e, media) })),
+    ));
     console.log('Media buffering:', JSON.stringify(media));
     if (wait) pipelineDetail = capturePipelineTiming(wait, fragments, media);
     // Read the passive listener after both the playback and media samples.
@@ -652,7 +657,7 @@ try {
   }
   checkpoint('clock');
   assert.ok(
-    liveEnd - liveStart > 20,
+    liveEnd - liveStart > (longPlayback ? 115 : 20),
     'package clock advances while coding is focused',
   );
   checkpoint('source');
@@ -700,7 +705,7 @@ try {
   }
   checkpoint('video-progress');
   assert.ok(
-    playback.playedSeconds > 20,
+    playback.playedSeconds > (longPlayback ? 115 : 20),
     'the video advances while its window is hidden',
   );
   assert.equal(playback.error, undefined);

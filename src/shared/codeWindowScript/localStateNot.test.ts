@@ -166,10 +166,14 @@ it('rejects incomplete, colliding or ineligible inputs even when an OR is alread
     ).toBe('blocked');
 });
 
-it('does not opt in raw, unscoped, activation or PUSH programs', () => {
+it('admits native state comparisons without granting missing or unscoped states', () => {
   const native = { ...target, native: true, textScope: 'native' as const };
   expect(
-    resolve(label, [{ ...code('B', false), native: true }], native)?.status,
+    resolve(
+      label,
+      [{ ...code('B', false), native: true, recording: undefined }],
+      native,
+    )?.status,
   ).toBe('blocked');
   expect(
     resolve(label, [code('B', false)], { ...target, textScope: undefined })
@@ -179,9 +183,15 @@ it('does not opt in raw, unscoped, activation or PUSH programs', () => {
   expect(
     compileCodeWindowTextProgram(label, 'native', false, undefined, true, true)
       .ok,
-  ).toBe(false);
+  ).toBe(true);
   expect(
     readPushProgram('IF (NOT (BUTTON #"B" STATE=0), PUSH BUTTON DOWN)'),
+  ).toBeUndefined();
+  expect(
+    readPushProgram('IF (NOT (BUTTON #"B" STATE=0), PUSH BUTTON DOWN)', true),
+  ).toEqual(readPushProgram('IF (BUTTON #"B" STATE=1, PUSH BUTTON DOWN)'));
+  expect(
+    readPushProgram('IF (NOT (BUTTON #"B" STATE=1), PUSH BUTTON DOWN)', true),
   ).toBeUndefined();
   expect(
     bindActivationLabels(
@@ -291,5 +301,52 @@ it('applies an early stop to both the local label and its status, and validates 
       expect(resolve(bad, [code('A', false), code('B', b)])?.status).toBe(
         'blocked',
       );
+  }
+});
+
+it('inverts one native STATE comparison after binding and never negates unknown state', () => {
+  const receiver = {
+    ...target,
+    native: true,
+    textScope: 'native' as const,
+    nativeLabelValueAnchor: true,
+  };
+  const writer = (recording?: boolean) => ({
+    ...code('B', false),
+    recording,
+    name: 'Gate',
+    native: true,
+    textScope: 'native' as const,
+    nativeCode: { recording },
+  });
+  for (const condition of [
+    'NOT (BUTTON #"B" STATE = 1)',
+    'NOT (BUTTON "Gate" STATE != 0)',
+    'NOT (BUTTON #"B" STATE > 0)',
+  ]) {
+    const script = 'IF (' + condition + ', RENAME "Off", RENAME "On")';
+    for (const active of [false, true]) {
+      expect(resolve(script, [writer(active)], receiver)).toMatchObject({
+        status: 'resolved',
+        effects: { rename: active ? 'On' : 'Off' },
+      });
+    }
+    for (const absent of [
+      [],
+      [writer()],
+      [writer(false), { ...writer(true), id: 'second' }],
+    ]) {
+      expect(resolve(script, absent, receiver)?.status).toBe('blocked');
+    }
+  }
+  for (const term of [
+    'NOT BUTTON "Gate" STATE=1',
+    'NOT (BUTTON "Gate" STATE=2)',
+    'NOT (BUTTON "Gate" STATE=0 OR BUTTON "Gate" STATE=1)',
+  ]) {
+    expect(
+      resolve('IF (' + term + ', RENAME "No")', [writer(false)], receiver)
+        ?.status,
+    ).toBe('blocked');
   }
 });

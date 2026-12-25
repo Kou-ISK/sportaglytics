@@ -20,7 +20,7 @@ const timelinePath = path.join(pkg, 'timeline.json');
 const readTimeline = async () =>
   JSON.parse(await fs.readFile(timelinePath, 'utf8'));
 let app;
-async function openWindow(file) {
+async function openWindow(file, expectRefusal = false) {
   app = await electron.launch(
     getElectronLaunchOptions(path.join(root, 'profile'), [pkg]),
   );
@@ -59,7 +59,12 @@ async function openWindow(file) {
         globalThis.__shortcutChooserCount++;
         return { canceled: false, filePaths: [paths.file] };
       };
-      dialog.showMessageBox = async () => ({ response: 1 });
+      globalThis.__workingWarning = false;
+      dialog.showMessageBox = async (_owner, options) => {
+        if (options?.type === 'warning' && options.detail?.includes('誤記録を防ぐ'))
+          globalThis.__workingWarning = true;
+        return { response: 1 };
+      };
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.saved });
       const item = Menu.getApplicationMenu()?.getMenuItemById('open-code-window-file');
       if (!item?.enabled) throw new Error('Code Window file menu unavailable');
@@ -68,6 +73,11 @@ async function openWindow(file) {
     // The window event can precede navigation. Checking the hash only once
     // after DOMContentLoaded can observe the initial blank document.
     const panels = () => routed('#/coding-panel').filter(page => !existing.has(page));
+    if (expectRefusal) {
+      await expect.poll(() => app.evaluate(() => globalThis.__workingWarning)).toBe(true);
+      assert.equal(panels().length, 0);
+      return;
+    }
     const remaining = deadline - performance.now();
     assert.ok(remaining > 0, 'Code Window menu dispatch exceeded 15 seconds');
     await expect.poll(() => panels().length, {
@@ -83,7 +93,8 @@ async function openWindow(file) {
     console.error('Shortcut display open failed', {
       chooserCount: await app.evaluate(() => globalThis.__shortcutChooserCount),
       routesAtCreation, panels: routed('#/coding-panel').length,
-      workingCopy: await fs.access(await workingDocument(app, source)).then(() => true, () => false),
+      workingCopy: await workingDocument(app, source).then(path => fs.access(path)).then(() => true, () => false),
+      warning: await app.evaluate(() => globalThis.__workingWarning),
     });
     throw error;
   } finally {
@@ -126,7 +137,7 @@ async function stop() {
 try {
   const direct = process.argv.includes('--direct-links');
   if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
-  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'normal')) : Buffer.from(
+  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',

@@ -24,6 +24,7 @@ vi.mock('./windowSenderGuards', () => ({
 }));
 vi.mock('../sportscodeWindow/importDraft', () => ({
   importSportscodeDraft: mocks.draft,
+  loadWorkingDraft: async (_owner: unknown, _file: string, text: string) => ({codeWindow:JSON.parse(text)}),
 }));
 let dir: string;
 type Save = (

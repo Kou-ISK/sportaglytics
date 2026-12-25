@@ -70,3 +70,45 @@ export async function workingOrigin(home: string, file: string) {
     return;
   return { source, digest };
 }
+
+// Classify the path independently of the document. The nativeDraft block can
+// itself be missing. Recognize canonical aliases but never grant them trust.
+export async function managedLocation(home: string, file: string) {
+  const root = await realpath(home);
+  const actual = await realpath(file);
+  const inside = (base: string, path: string) => {
+    const parts = relative(archive(base), path).split(sep);
+    return (
+      parts.length === 3 &&
+      digestPattern.test(parts[0]) &&
+      digestPattern.test(parts[1]) &&
+      parts[2].toLowerCase() === 'codewindow.stcw'
+    );
+  };
+  return inside(home, file) || inside(root, actual);
+}
+
+// A local receipt permits the unmodified graph to be displayed *inertly*
+// when the source is offline. It never grants permission to infer links.
+function receipt(file: string) {
+  return file + '.layout';
+}
+export async function rememberLayout(file: string, normalized: string) {
+  await writeFreshDraft(receipt(file), sha(normalized));
+}
+export async function matchesReceipt(
+  home: string,
+  file: string,
+  normalized: string,
+) {
+  const entry = receipt(file);
+  const info = await lstat(entry);
+  if (
+    !info.isFile() ||
+    info.size !== 64 ||
+    (await realpath(entry)) !==
+      join(await realpath(home), relative(home, entry))
+  )
+    return false;
+  return (await readFile(entry, 'utf8')) === sha(normalized);
+}

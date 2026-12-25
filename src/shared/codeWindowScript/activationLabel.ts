@@ -34,12 +34,12 @@ const invert = (term: StateCheck): StateCheck => ({ ...term, recording: !term.re
 // the first false term selects exactly one continuation. No general boolean
 // expansion, mixed precedence or evaluation of a dormant command.
 function readPredicate(
-  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
+  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean,
 ) {
   const terms: StateCheck[] = [];
   let operator: string | undefined;
   while (terms.length < 31) {
-    const next = readStateTerm(body, aliases);
+    const next = readStateTerm(body, aliases, undefined, nativeState);
     if (!next) return;
     terms.push(next.term);
     if (next.variable) used.add(next.variable);
@@ -65,7 +65,7 @@ function readPredicate(
 function readGuard(
   text: string, identifier: string,
   aliases: ReadonlyMap<string, StateReference>, selfNames: ReadonlyMap<string, string>,
-  used: Set<string>, selfName?: string,
+  used: Set<string>, nativeState: boolean, selfName?: string,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
@@ -73,7 +73,7 @@ function readGuard(
   let self = false;
   const peers: StateCheck[] = [];
   for (let i = 0; i < 32; i++) {
-    const read = readStateTerm(rest, aliases, selfNames);
+    const read = readStateTerm(rest, aliases, selfNames, nativeState);
     if (!read || read.operator === 'or') return;
     const { term, variable } = read;
     if (variable) used.add(variable);
@@ -98,6 +98,7 @@ export function bindActivationLabels(
   counts: ReadonlyMap<string, number>,
   readText?: TextReader,
   names?: {
+    nativeState?: boolean;
     self?: string;
     controls: ReadonlyMap<string, string>;
     index: ReadonlyMap<string, unknown>;
@@ -182,7 +183,7 @@ export function bindActivationLabels(
     const prefix = names && /^if\s*\(\s*/i.exec(text);
     if (prefix && /,\s*exit\s*\)$/i.test(text)) {
       if (rules.length || Object.keys(feedback).length) return;
-      const predicate = readPredicate(text.slice(prefix[0].length), aliases, used);
+      const predicate = readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
       if (!predicate || !/^\s*exit\s*\)$/i.test(predicate.rest)) return;
       const next = predicate.no;
       if (paths.length * next.length > 32) return;
@@ -190,7 +191,7 @@ export function bindActivationLabels(
       if (paths.some(path => path.length >= 32)) return;
       continue;
     }
-    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used);
+    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
     if (first && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
       if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
       const line = index + 1;
@@ -216,7 +217,7 @@ export function bindActivationLabels(
       ]);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
+    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self);
     if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.

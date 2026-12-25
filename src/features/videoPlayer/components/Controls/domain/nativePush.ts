@@ -55,7 +55,7 @@ export function bindNativePush(
   const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || (!local && button.type !== 'native')) continue;
-    const program = readPushProgram(button.scriptSource);
+    const program = readPushProgram(button.scriptSource, !local);
     if (!program) continue;
     const triggers = new Map<CodeWindowButton, boolean>();
     for (const { reference, down } of program) {
