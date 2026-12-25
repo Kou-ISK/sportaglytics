@@ -123,6 +123,8 @@ const useTimelineWindowControllerState = () => {
       endTime: number,
     ): void => send({ type: 'update-range', id, startTime, endTime }),
     updateTimelineItem: onUpdateItem,
+    onStripContents: (ids: string[]): void =>
+      send({ type: 'strip-contents', documentId: snapshot.documentId, ids }),
     bulkUpdateTimelineItems: onBulkUpdateItems,
     splitTimelineItem: (id: string, time: number): void =>
       send({ type: 'split-item', id, time }),

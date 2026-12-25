@@ -1,6 +1,7 @@
 import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
 import {
+  Button,
   Divider,
   FormControl,
   FormControlLabel,
@@ -100,6 +101,37 @@ export const ButtonBasicTab = ({
                 ? '表示'
                 : '非表示'}
           </Typography>
+        )}
+        {(role === 'code' || role === 'label') && (
+          <>
+            <Divider sx={{ my: 2 }} />
+            <ButtonHotkeyField
+              key={button.id}
+              button={button}
+              issue={shortcutIssue}
+              onAssign={(key) => onChange('workingShortcut', {
+                key: key ?? null,
+                show: !!key && (button.workingShortcut?.show ?? button.nativeOrigin?.appearance?.showHotkey ?? true),
+              })}
+            />
+            {button.workingShortcut && (
+              <>
+                {button.workingShortcut.key && (
+                  <FormControlLabel
+                    control={<Switch checked={button.workingShortcut.show}
+                      onChange={(_, show) => onChange('workingShortcut', { ...button.workingShortcut, show })} />}
+                    label="作業用キーをボタンに表示"
+                  />
+                )}
+                <Button size="small" onClick={() => onChange('workingShortcut', undefined)}>
+                  原本のキー設定に戻す
+                </Button>
+              </>
+            )}
+            <Typography variant="caption" display="block">
+              キーの変更と解除は作業文書（STCW v11）に保存します。未対応の動作はキーを変更しても使えません。
+            </Typography>
+          </>
         )}
         {timing && <NativeRecordingTimingView timing={timing} />}
       </>

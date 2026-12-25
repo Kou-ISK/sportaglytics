@@ -7,6 +7,7 @@ export interface TimelineData {
   startTime: number;
   endTime: number;
   memo: string;
+  reviewFlags?: string[];
   labels?: SCLabel[];
   color?: string;
   provenance?: TimelineProvenance;

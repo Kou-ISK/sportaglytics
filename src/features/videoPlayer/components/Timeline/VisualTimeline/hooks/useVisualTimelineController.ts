@@ -15,6 +15,7 @@ import { useTimelineSeek } from './useTimelineSeek';
 import { useTimelineViewport } from './useTimelineViewport';
 
 export const useVisualTimelineController = ({
+  documentId,
   timeline,
   rows,
   labelNavigation,
@@ -30,6 +31,7 @@ export const useVisualTimelineController = ({
   onUpdateMemo,
   onUpdateTimeRange,
   onUpdateTimelineItem,
+  onStripContents,
   bulkUpdateTimelineItems,
   onDuplicateTimelineItem,
   onSplitTimelineItem,
@@ -117,6 +119,10 @@ export const useVisualTimelineController = ({
     onUpdateTimeRange,
     onDuplicateTimelineItem,
   });
+
+  React.useLayoutEffect(() => {
+    handleCloseContextMenu();
+  }, [documentId, handleCloseContextMenu]);
 
   const handleTimelineItemClick = useCallback(
     (event: React.MouseEvent, id: string): void => {
@@ -375,6 +381,10 @@ export const useVisualTimelineController = ({
   );
 
   const dialogsProps = {
+    onStripContents: onStripContents && contextMenu &&
+      selectedIds.includes(contextMenu.itemId)
+      ? () => onStripContents(selectedIds)
+      : undefined,
     onSplit: onSplitTimelineItem ? rangeCommands.split : undefined,
     onMerge: onMergeTimelineItems ? rangeCommands.merge : undefined,
     canSplit: rangeCommands.canSplit,

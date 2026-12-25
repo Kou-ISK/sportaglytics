@@ -1,3 +1,4 @@
+import { readFlagPreferences } from './reviewFlags';
 import { normalizePortableShortcut } from '../../utils/platformShortcut';
 import type { AppSettings, HotkeyConfig, ThemeMode } from './coreTypes';
 import { DEFAULT_SETTINGS } from './defaults';
@@ -107,8 +108,10 @@ const normalizeAiAnalysis = (
 
 export const normalizeAppSettings = (value: unknown): AppSettings => {
   const settings = isPlainObject(value) ? value : {};
+  const reviewFlags = readFlagPreferences(settings.reviewFlags);
 
   return {
+    ...(reviewFlags && { reviewFlags }),
     themeMode: normalizeThemeMode(settings.themeMode),
     hotkeys: normalizeHotkeys(settings.hotkeys),
     language: asNonEmptyString(settings.language) ?? DEFAULT_SETTINGS.language,

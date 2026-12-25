@@ -49,6 +49,7 @@ export const TimelineReviewResultsView = ({
                         : label.name,
                     )
                     .join(' · '),
+                  item.reviewFlags?.join(' · '),
                   item.memo || 'ノートなし',
                 ]
                   .filter(Boolean)
@@ -86,6 +87,7 @@ export const TimelineReviewResultsView = ({
                   noWrap
                   sx={{ fontWeight: 600 }}
                 >
+                  {item.reviewFlags?.length ? '⚑ ' + item.reviewFlags.join(' · ') + ' ' : ''}
                   {item.actionName}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" noWrap>

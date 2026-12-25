@@ -1,3 +1,4 @@
+import { ReviewFlagBar } from './components/ReviewFlagBar';
 import { useLabelRowNavigation } from './hooks/useLabelRowNavigation';
 import { formatSource } from '../../../shared/media/videoSource';
 import { getAngleOffset } from '../../../shared/media/mediaTimeline';
@@ -142,7 +143,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     selectionRequestId,
     applySelectionRequest,
   } = useVideoPlayerScreenController(viewMode === 'dual');
+  const reviewDocumentId = getDocumentId();
   const review = useInstanceReview({
+    documentId: reviewDocumentId,
     clock: currentTime,
     playing: isVideoPlaying,
     seek: handleCurrentTime,
@@ -160,6 +163,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             const item = byId.get(id);
             return item ? [item] : [];
           }),
+          // The analysis IPC contains IDs only, without a document lease.
         );
       }),
     [review.start, timeline],
@@ -497,7 +501,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onUndo: performUndo,
     onRedo: performRedo,
     onReviewInstances: (items) => {
-      if (!angleSync.snapshot) review.start(items);
+      if (!angleSync.snapshot) review.start(items, timeline);
     },
     onAddToPlaylist: (items, source) => void handleAddToPlaylist(items, source),
   });
@@ -515,9 +519,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   const movieBlocked = Boolean(angleSync.snapshot || liveCapture.timelineState);
   const playCodeWindowMovie = useCallback((items: typeof timeline) => {
     if (movieBlocked || codingPanelRuntimeRef.current?.isRecording) return false;
-    review.start(items);
+    review.start(items, timeline);
     return true;
-  }, [movieBlocked, review.start]);
+  }, [movieBlocked, review.start, timeline]);
 
   const handleCodingWindowHotkeyKeyDown = useCallback(
     (hotkeyId: string): void => {
@@ -591,6 +595,15 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             映像レビュー {review.active.index + 1} /{' '}
             {review.active.items.length}
           </Typography>
+          <ReviewFlagBar
+            prefs={settings.reviewFlags}
+            timeline={timeline}
+            setTimeline={setTimeline}
+            currentClip={review.currentClip}
+            editable={() => !movieBlocked && timelineEditable && canEditTimeline() &&
+              !codingPanelRuntimeRef.current?.isRecording && reviewDocumentId === getDocumentId()}
+            reserved={combinedHotkeys}
+          />
           <Button size="small" onClick={review.stop}>
             レビューを終了
           </Button>
@@ -669,7 +682,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         teamNames={teamNames}
         onReviewInstances={(items) => {
           if (!angleSync.snapshot) {
-            review.start(items);
+            review.start(items, timeline);
             setAnalysisOpen(false);
           }
         }}

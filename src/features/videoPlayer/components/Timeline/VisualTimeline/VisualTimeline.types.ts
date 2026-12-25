@@ -28,6 +28,7 @@ export interface VisualTimelineProps {
     id: string,
     updates: Partial<Omit<TimelineData, 'id'>>,
   ) => void;
+  onStripContents?: (ids: string[]) => void;
   bulkUpdateTimelineItems?: (
     ids: string[],
     updates: Partial<Omit<TimelineData, 'id'>>,

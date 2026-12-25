@@ -94,6 +94,9 @@ export const TimelineLaneItem: React.FC<TimelineLaneItemProps> = ({
               {label.group ? `${label.group}: ${label.name}` : label.name}
             </Typography>
           ))}
+          {item.reviewFlags?.map((flag) => (
+            <Typography variant="caption" key={'flag:' + flag}>⚑ {flag}</Typography>
+          ))}
           {item.memo && (
             <Typography variant="caption">備考: {item.memo}</Typography>
           )}
@@ -105,7 +108,7 @@ export const TimelineLaneItem: React.FC<TimelineLaneItemProps> = ({
         data-timeline-item-id={item.id}
         role="button"
         tabIndex={0}
-        aria-label={`${item.actionName} ${formatTime(item.startTime)}〜${formatTime(item.endTime)}${labelText ? ` ${labelText}` : ''}`}
+        aria-label={`${item.reviewFlags?.length ? 'フラグ ' + item.reviewFlags.join('、') + ' ' : ''}${item.actionName} ${formatTime(item.startTime)}〜${formatTime(item.endTime)}${labelText ? ` ${labelText}` : ''}`}
         aria-pressed={isSelected}
         onMouseDownCapture={() => {
           suppressEdgeClick.current = false;
@@ -247,6 +250,7 @@ export const TimelineLaneItem: React.FC<TimelineLaneItemProps> = ({
               zIndex: theme.custom.zIndex.timelineItem,
             }}
           >
+            {item.reviewFlags?.length ? '⚑ ' : ''}
             {labelText ||
               `${formatTime(item.startTime)} - ${formatTime(item.endTime)}`}
           </Typography>

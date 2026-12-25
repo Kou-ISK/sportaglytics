@@ -1,3 +1,4 @@
+import { isFlagList } from '../timeline/reviewFlags';
 import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
 import { isFindDraft, type FindDraft } from './findDraft';
@@ -134,6 +135,7 @@ export type TimelineWindowCommand =
       requestId: string;
       ids: string[];
     }
+  | { type: 'strip-contents'; documentId: string; ids: string[] }
   | { type: 'delete-items'; documentId: string; ids: string[] }
   | { type: 'split-item'; id: string; time: number }
   | { type: 'merge-items'; ids: string[] }
@@ -278,6 +280,7 @@ const isTimelineItem = (value: unknown): value is TimelineData =>
   isNumber(value.startTime) &&
   isNumber(value.endTime) &&
   isString(value.memo) &&
+  (value.reviewFlags === undefined || isFlagList(value.reviewFlags)) &&
   (value.labels === undefined ||
     (Array.isArray(value.labels) && value.labels.every(isTimelineLabel))) &&
   (value.color === undefined || isString(value.color)) &&
@@ -445,6 +448,7 @@ export const isTimelineWindowCommand = (
         isStringArray(value.ids) &&
         (value.labelRows === undefined || (!value.ids.length && isLabelRows(value.labelRows)))
       );
+    case 'strip-contents':
     case 'delete-items':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&

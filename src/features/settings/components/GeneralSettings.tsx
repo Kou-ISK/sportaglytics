@@ -1,3 +1,5 @@
+import {ReviewFlagSettings,flagSettingIssues} from './ReviewFlagSettings';
+import type {FlagPreferences} from '../../../types/settings/reviewFlags';
 import React, { useState, forwardRef, useImperativeHandle } from 'react';
 import {
   Box,
@@ -31,7 +33,10 @@ export const GeneralSettings = forwardRef<
     settings.themeMode,
   );
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const hasUnsavedChanges = themeMode !== savedThemeMode;
+  const [flags,setFlags]=useState<FlagPreferences>(settings.reviewFlags ?? {enabled:false,flags:[]});
+  const [savedFlags,setSavedFlags]=useState(flags);
+  const issues=flagSettingIssues(flags,settings.hotkeys);
+  const hasUnsavedChanges = themeMode !== savedThemeMode || flags!==savedFlags;
 
   useImperativeHandle(ref, () => ({
     hasUnsavedChanges: () => hasUnsavedChanges,
@@ -40,6 +45,7 @@ export const GeneralSettings = forwardRef<
   const handleSave = async (): Promise<void> => {
     const newSettings: AppSettings = {
       ...settings,
+      ...(flags!==savedFlags && {reviewFlags:flags}),
       themeMode,
     };
 
@@ -47,6 +53,7 @@ export const GeneralSettings = forwardRef<
     if (success) {
       // 保存成功時に savedThemeMode を更新
       setSavedThemeMode(themeMode);
+      setSavedFlags(flags);
 
       // Context にも反映してリアルタイムで切り替わる
       setContextThemeMode(themeMode);
@@ -86,6 +93,7 @@ export const GeneralSettings = forwardRef<
           </RadioGroup>
         </FormControl>
       </Paper>
+      <ReviewFlagSettings value={flags} issues={issues} change={setFlags} />
 
       <Typography variant="body2" color="text.secondary">
         映像にノートなどのテキストを含めるかは、書き出しのたびに確認します。
@@ -101,7 +109,7 @@ export const GeneralSettings = forwardRef<
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={!hasUnsavedChanges}
+          disabled={!hasUnsavedChanges || (flags!==savedFlags && issues.some(Boolean))}
         >
           変更を保存
         </Button>

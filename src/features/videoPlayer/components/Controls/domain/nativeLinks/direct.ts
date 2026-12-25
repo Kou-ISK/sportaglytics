@@ -1,3 +1,4 @@
+import { recordingIdentity } from '../../../../../../types/settings/workingShortcut';
 // Only a fresh main-process comparison can authorize inference. A serialized layout,
 // even one containing a valid-looking archive profile, is never an attestation.
 import { inspectedSession, type Row } from './session';
@@ -20,7 +21,7 @@ export function sameRecordingInputs(
     JSON.stringify({
       ...layout,
       name: null,
-      buttons: layout.buttons.map((b) => ({ ...b, name: null })),
+      buttons: layout.buttons.map(recordingIdentity),
     });
   return inputs(original) === inputs(current);
 }

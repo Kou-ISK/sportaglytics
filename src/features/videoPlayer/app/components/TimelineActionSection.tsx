@@ -51,6 +51,7 @@ interface TimelineActionSectionProps {
     id: string,
     updates: Partial<Omit<TimelineData, 'id'>>,
   ) => void;
+  onStripContents?: (ids: string[]) => void;
   bulkUpdateTimelineItems: (
     ids: string[],
     updates: Partial<Omit<TimelineData, 'id'>>,
@@ -117,6 +118,7 @@ export const TimelineActionSection = ({
   updateMemo,
   updateTimelineRange,
   updateTimelineItem,
+  onStripContents,
   bulkUpdateTimelineItems,
   duplicateTimelineItem,
   splitTimelineItem,
@@ -230,6 +232,7 @@ export const TimelineActionSection = ({
             onUpdateMemo={updateMemo}
             onUpdateTimeRange={updateTimelineRange}
             onUpdateTimelineItem={updateTimelineItem}
+            onStripContents={onStripContents}
             bulkUpdateTimelineItems={bulkUpdateTimelineItems}
             onDuplicateTimelineItem={duplicateTimelineItem}
             onSplitTimelineItem={splitTimelineItem}

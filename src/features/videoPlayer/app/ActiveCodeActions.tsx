@@ -24,6 +24,10 @@ export function claimed(key: 'Escape' | 'Tab' | '=', payload: CodingPanelWindowS
   const event = { key, code, ctrlKey: key === '=', metaKey: false, altKey: false, shiftKey };
   if (findMatchingHotkey(event, payload.hotkeys.filter(h => !h.disabled))) return true;
   return payload.customLayout?.buttons.some(button => {
+    if (button.workingShortcut) {
+      const key = button.workingShortcut.key;
+      return !!key && matchesHotkeyEvent(event, parseElectronKey(key));
+    }
     if (button.hotkey && matchesHotkeyEvent(event, parseElectronKey(button.hotkey))) return true;
     const saved = button.nativeOrigin?.shortcut ?? button.copiedShortcutEvent;
     if (!saved) return button.nativeOrigin?.shortcutReadStatus === 'unreadable';

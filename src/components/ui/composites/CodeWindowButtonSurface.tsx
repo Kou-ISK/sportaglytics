@@ -1,4 +1,4 @@
-import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
+import { workingKeyLabel } from '../../../types/settings/workingShortcut';
 import { formatShortcutLabel } from '../../../utils/platformShortcut';
 import { copiedShortcutLabel } from '../../../types/settings/archivedRecordingShortcut';
 import React from 'react';
@@ -83,10 +83,10 @@ export const CodeWindowButtonSurface = ({
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const nativeKey = button.type === 'native';
   const badgeLabel = nativeKey
-    ? nativeShortcutLabel(button.nativeOrigin?.shortcut)
+    ? workingKeyLabel(button)
     : shortcutLabel;
   const showBadge = nativeKey
-    ? Boolean(native?.showHotkey && badgeLabel)
+    ? Boolean((button.workingShortcut?.show ?? native?.showHotkey) && badgeLabel)
     : showHotkey;
   const keyStyle = native?.hotkeyText;
   const keyFontFamily = useNativeCodeWindowFont(keyStyle?.fontName);

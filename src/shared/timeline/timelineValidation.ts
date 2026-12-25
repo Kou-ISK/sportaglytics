@@ -1,3 +1,4 @@
+import { isFlagList } from '../../types/timeline/reviewFlags';
 import { parseTimelineProvenance } from './timelineProvenance';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,6 +26,7 @@ export const validateTimelineDocumentData = (value: unknown): void => {
       !isTime(item.startTime) ||
       !isTime(item.endTime) ||
       item.endTime < item.startTime ||
+      (item.reviewFlags !== undefined && !isFlagList(item.reviewFlags)) ||
       (item.memo !== undefined && typeof item.memo !== 'string') ||
       (item.color !== undefined && typeof item.color !== 'string') ||
       (item.labels !== undefined &&

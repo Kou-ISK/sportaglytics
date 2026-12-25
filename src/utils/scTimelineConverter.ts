@@ -1,3 +1,4 @@
+import { isFlagList } from '../types/timeline/reviewFlags';
 import type { TimelineData, TimelineRow } from '../types/timeline/core';
 import type {
   SCTimelineFile,
@@ -247,6 +248,7 @@ export const normalizeTimelineData = (
       typeof raw.endTime === 'number' && Number.isFinite(raw.endTime)
         ? raw.endTime
         : 0,
+    ...(isFlagList(raw.reviewFlags) && { reviewFlags: [...raw.reviewFlags] }),
     memo: typeof raw.memo === 'string' ? raw.memo : '',
     // A versioned document can omit labels. Editing another instance after
     // reopening must not materialize an empty array on untouched instances.

@@ -1,3 +1,4 @@
+import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
 import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
@@ -243,6 +244,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     validNoteSetting(value) &&
+    validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&

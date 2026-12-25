@@ -16,7 +16,7 @@ interface UseHotkeyBindingsParams {
   teamNames: string[];
   settingsHotkeys: HotkeyConfig[];
   activeActions: ActionDefinition[];
-  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'labelValue'|'hotkey'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
+  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'labelValue'|'hotkey'|'workingShortcut'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
   codeWindowScope?: string;
   codeWindowLabelsOnly?: boolean;
   timelineActionRef: RefObject<EnhancedCodePanelHandle | null>;
@@ -216,7 +216,7 @@ export const useHotkeyBindings = ({
     const blocked = new Set(issues.map(issue => issue.id));
     // Keep even non-executable manual chords in the collision check.
     // A shifted digit and a separate symbol can coincide on just one layout.
-    for (const { button } of manuals) {
+    for (const { button, key } of manuals) {
       const conflictOnly = blocked.has(button.id) ||
         (codeWindowLabelsOnly && button.type !== 'label');
       bindings.push({
@@ -224,7 +224,7 @@ export const useHotkeyBindings = ({
         config: {
           id: idFor(button.id),
           label: button.name || button.labelValue || button.id,
-          key: button.hotkey!,
+          key,
           ...(conflictOnly && { recordingConflictOnly: true }),
         },
       });

@@ -8,8 +8,8 @@ Sportscode 原本は読取専用。STCW に作業状態を保存する。原本�
 |ボタンと表示|kind、位置、色、名前、ID、表示式|Code と Label を投影。未知役割は自動記録しない|表示と入力許可を分ける。Toggle、Chart 等の未同定番号は保持のみ|
 |入力|割当のキーと修飾、所属窓|同じ押下経路にクリックとキーを渡す|重複・キーリピート・入力欄・IME・通常 Space・窓間移動。物理入力は実機でのみ判定|
 |時間と記録|個別または窓既定 Lead、Lag、再押下、全停止除外|録画済み・追いかけの再生位置と Capture 時計を区別して一回だけ採時|手動/固定長/延長/無効値、取消、保存再開、独立した同名区間。遅延時の逆再生・シーク規則は未照合|
-|リンクとラベル|辺と両端の参照・種別、停止前フラグ、付与制限|全辺が証明された成分のみ評価。ラベルを付ける範囲も証明が必要|混在/衝突/欠落を拒否。同時記録の他区間を保護。保存数値から自動分類する証拠は未入手|
-|状態・スクリプト|名前と ID、STATE 変数、PUSH、通常式フラグ|曖昧な参照を拒否し、状態不明を解除済みとみなさない。明示的な通常式の記録処理と表示計算を分離|条件付きラベル・連鎖・停止・循環・失効、空文字と不明値、再開後の再束縛。NOT の範囲、複数出力優先、同名窓選択は保留|
+|リンクとラベル|辺と両端の参照・種別、停止前フラグ、付与制限|全辺が証明された成分のみ評価。ラベルを付ける範囲も証明が必要|混在/衝突/欠落を拒否。同時記録の他区間を保護。自動解釈は原本と再照合した2構造のみに限定。純正アプリとの同一性は未確認|
+|状態・スクリプト|名前と ID、STATE 変数、PUSH、通常式フラグ|曖昧な参照を拒否し、状態不明を解除済みとみなさない。明示的な通常式の記録処理と表示計算を分離|条件付きラベル・連鎖・停止・循環・失効、空文字と不明値、再開後の再束縛。複合式全体の NOT、複数出力優先、同名窓選択は保留|
 |複数窓と保存|所有窓、タイムライン、安定ID、編集済み名前|区間・ラベル・Undo 履歴を所有者で分離|同時記録と窓閉鎖、編集後の原本再開、既存 STCW、元バイト保持。Report 拡張は対象外|
 
 [Hudl 用語集](https://support.hudl.com/s/topic/0TOVY0000000MoY4AU/glossary?language=en_US)と[起動リンク](https://support.hudl.com/s/article/create-an-activation-link-sportscode)は操作の資料。[旧 Passing Matrix](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)の停止前適用例は他世代の保存値の証明にはならない。必要なのは同世代で設定画面と保存辺を端点ごとに対応付けられる原本または公式スキーマ。直接・圧縮の違い、画面上の近さ、型の出現頻度だけで動作を決めない。合成文書に注入した意味は製品の自動分類に使わない。
@@ -18,7 +18,7 @@ Sportscode 原本は読取専用。STCW に作業状態を保存する。原本�
 
 - 通常式フラグが全ボタンで明示的に無効、または従来どおりフィールド自体のない文書のみ、保存された PUSH を解釈する。部分欠落、別の未解析命令、未確認リンクでの代用は禁止。直接開く際に旧コピーで失われた版を原本から復元する。旧コピー単独では補完しない。
 - 参照元名と ID は [BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の読み取り単位で区別する。変数経由でも端点を追えることを検査し、衝突を理由に別のボタンへ振り替えない。[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) の窓名選択は同名解決を保証しない。[OUTPUT COLOR](https://support.hudl.com/s/article/output-color-sportscode?topic=Glossary) の単一出力例から複数出力の優先則を推測しない。
-- source-label は独立に対象範囲まで分類した場合だけ使える内部契約。テストから渡す分類は入力ファイルにも保存しない。原本の数字だけからこの経路へ入ることはない。グループ競合、停止前の指定、同時記録、部分的な証明を classifiedRecordingEdges.test.tsx で区別する。
+- source-label は独立に対象範囲まで分類した場合だけ使える内部契約。テストから渡す分類は入力ファイルにも保存しない。原本の数値だけでは実行しない。別経路の bindDirect では後述の構造照合を必須にする。グループ競合、停止前の指定、同時記録、部分的な証明を classifiedRecordingEdges.test.tsx で区別する。
 - 自作 archive は scripts/tests/generate-authoring-fixture.py の versioned 系。nativeScriptFlags.test.ts で直値と UID、異常型、作業コピーの再読込、混在フラグを試す。実アプリは既存の e2e-sportscode-window-editable.mjs --expanded-keys --state-text と e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=references に --versioned-controls を追加して、同じ操作のまま入力だけを切り替える。録画中もタイムラインの位置と収録時計を混同しない。
 - 32項目の内訳は A 0、B 6、C 5、D 21 を維持する。B は保存値や効果の照合、C は未確定の操作規則、D は実装済み範囲に対する実ファイル・純正比較・実機の追加検証が残る。合成結果だけでは A に移さない。
 
@@ -46,7 +46,7 @@ Sportscode 原本は読取専用。STCW に作業状態を保存する。原本�
 |4|他のコードを止める PUSH BUTTON UP|可|条件付|なし|停止先に指定。同時に成立する反対の操作を拒否|
 |5|ボタンを薄くする BUTTON OPACITY|可|条件付|なし|例は35%。操作ボタンを完全透明にして押す設定は対象外|
 |6|タイトル文字色を変える TEXT COLOR|可|条件付|なし|文字色と出力色は別。未知の色指定は不採用|
-|7|状態比較を反転する NOT|可|不可|なし|自作ラベルの括弧付き状態比較。純正の集合差は別途対応|
+|7|状態比較を反転する NOT|可|条件付|なし|括弧に入れた単一の対応比較。未解決を反転しない。集合の除外とは別の処理|
 |8|文字・件数を表示する SHOW|可|条件付|なし|一つの表示結果。二つの競合する書込の勝者を決めない|
 |9|表示値に色を付ける OUTPUT COLOR|可|条件付|なし|SHOW と条件分岐を組合せる。競合色を合成しない|
 |10|別窓の値を読む IN WINDOW|可|条件付|なし|連動ラベル窓から一意の窓を指定。同名窓の暗黙選択なし|
@@ -175,6 +175,10 @@ IF ($on=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))
 
 ## 保存形状とリンクの判別範囲
 
+直接開く際の対象は recordingProfile.ts でクラス・フィールド・端点などを照合した原本に限る。内側の非圧縮 1.0.1 と、文書版のない圧縮構造で判定が異なる。数字だけの変換表は使わない。後者ではラベル終点への制限・ラベル間の関係・解除をコード間の連動と分ける。制限先がすべてラベルを拒否する場合は下流への発火も止める。これは保存構造と操作資料からの推論であり、純正製品で全組合せを比較した結果ではない。
+
+本人が作業コピーの入力を変更したときは、名前と検査済みの workingShortcut だけを原本照合の比較から除く。Cocoa のキー、ID、時間、辺、スクリプト、配置は比較に残る。作業コピーの JSON から直接リンク実行の権限を復元しない。再開に原本を使えない場合は推定リンクを停止する。
+
 [旧標本の対応表](sportscode-acceptance.md)では、図の緑17辺が保存種別1、紫3辺が0。種別1でもラベル間とコードからラベルの両方があり、停止前指定は真偽両方。内外の 100000 はアーカイバの識別情報。後の文書の内部版 1.0.1 や圧縮方式と併せても製品の保存ビルドや命令表は決まらない。以前の原本集計では別資料の種別0にもコード同士、コードからラベル、ラベル同士が共存した。端点の形だけでは起動・停止・排他・付与制限を一意に導けない。同じ文書の編集コピーとの一致は来歴の証拠に限る。
 
 既存のオフラインの audit-stcw.ts に linkObservations を追加した。入力する作業コピーを一件ずつ分離し、次の結果を比較する。スクリプト本体、名前、ID、キー文字、ファイルパスを返さない。アプリ側からの参照は禁止。
@@ -232,3 +236,17 @@ SHOW $total
 |保存・再開|明示的な `label-before` / `label-after` を使った作業文書のみ STCW v10。従来の版を暗黙移行しない|e2e-label-mode-removal の Inspector、別名保存、別プロセスで開く、キーとクリック、保存済みの2区間を照合|
 
 この組み合わせはローカルの通常コードと通常ラベルに限定する。独立起動と同時に作用する順序、旧例の複数人の状態から FROM を動的に決める一連の処理、すでに終了していた場面への遡及はここから推論しない。純正由来の端点を作業リンクに変換しない。保存世代別に両端と実際の操作を対応付けた文書や仕様が必要であり、C5 の状態否定・競合出力・同名参照の条件にも変更はない。
+
+## 映像を作成して区間を再確認する操作
+
+この表は上の32操作に続くローカルの確認手順。対象は Code Window の抽出映像と現在の試合タイムライン。全製品の全機能の宣言ではない。
+
+|操作と一次資料|対応範囲、保存、判定|試験|
+|---|---|---|
+|[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) と [Code モード](https://support.hudl.com/s/article/code-mode-sportscode?language=en_US)|Code は区間、Label は付与、Inactive は見出し。Action の Toggle は状態を変更し、Make Movie は同じ集計結果の区間を順に再生する。Chart は集計を表示。未確認の純正の役割・系列を数値から補完しない|e2e-paired-recording.mjs、useInstanceReview.test|
+|[割当の編集](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US)|原本のイベントを保持し、作業文書で再割当・解除・表示切替・復元。キー変更時だけ STCW v11 を必要とする。ラベルとコードを区別し、未解釈の式と未知の辺は停止する|NativeWorkingShortcut.test、native-links-desktop.mjs|
+|[フラグを有効化](https://support.hudl.com/s/article/enable-and-set-up-flags-sportscode) と [名前・キー](https://support.hudl.com/s/article/flagging-with-the-hudl-remote-sportscode?language=en_US)|設定 → 一般で有効化し、フラグを追加、名前と任意のキーを保存する。設定はアプリ内に保持。重複、IME、入力欄、押し続けによる誤操作を避ける。実物のリモコンは対象外|ReviewFlagSettings.test、useReviewFlags.test|
+|[抽出映像への付与](https://support.hudl.com/s/article/flag-an-instance-sportscode)|プレイヤーで対象の区間に入ってから設定キーまたはクリックで付与。既存キーの割当を優先。付与済みなら追加せず、個別の削除はチップの削除ボタン。停止後もタイムラインに旗を表示。Find で flag: または flag:名前 と入力してその区間を再生する|review-flags-desktop.mjs、useReviewFlags.test|
+|[区間の内容を消去](https://support.hudl.com/s/article/strip-instance-contents-sportscode?language=en_US)|選択した区間を右クリックしてラベル、メモ、フラグをまとめて消去。行、区間、時刻、由来を維持。文書の一致を Main と所有画面で検査し、選択が欠ける場合は処理しない|useTimelineWindowIntegration.test、useReviewFlags.test|
+
+フラグの保存先は Sportaglytics タイムラインの reviewFlags。登録名を変更・削除しても、既存の区間に付けた名前は維持する。ラベル集計には混ぜない。現在の文書との対応を確かめられない分析結果、非表示タイムライン、別試合 Report、収録中、同期調整中は付与しない。これはローカルでの編集条件であり、純正のファイル内でのフラグ表現、Organizer や Sorter への配送、実機比較を確認したものではない。純正の保存値から識別できないフラグや未解釈のコードを作業設定から逆算しない。

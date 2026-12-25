@@ -502,6 +502,14 @@ export const useTimelineWindowIntegration = (
             command.ids,
           );
           break;
+        case 'strip-contents': {
+          if (!current.canEditTimeline() || command.documentId !== current.getDocumentId()) break;
+          const ids = new Set(command.ids);
+          if (!ids.size || ids.size !== command.ids.length ||
+              current.timeline.filter(item => ids.has(item.id)).length !== ids.size) break;
+          current.onBulkUpdateItems(command.ids, { labels: [], memo: '', reviewFlags: [] });
+          break;
+        }
         case 'delete-items':
           if (
             !current.canEditTimeline() ||

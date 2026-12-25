@@ -424,6 +424,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}
+          verifiedLayout={direct?.session.layout}
           recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}

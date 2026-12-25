@@ -1,3 +1,4 @@
+import { archivedKey } from '../../../types/settings/workingShortcut';
 import { resolveArchivedShortcut } from '../../../types/settings/archivedRecordingShortcut';
 import { recordingKeyForShortcut } from '../../../types/settings/nativeShortcut';
 import type {
@@ -57,9 +58,9 @@ export function previewLocalRecordingCopy(
   const sameRole =
     source.nativeOrigin.role === (target === 'action' ? 'code' : 'label');
   const copiedRecordingKey = sameRole
-    ? recordingKeyForShortcut(source.nativeOrigin.shortcut)
+    ? recordingKeyForShortcut(archivedKey(source))
     : undefined;
-  const shortcut = sameRole ? source.nativeOrigin.shortcut : undefined;
+  const shortcut = sameRole ? archivedKey(source) : undefined;
   const resolution = shortcut && resolveArchivedShortcut(shortcut);
   const button: CodeWindowButton = {
     ...(!copiedRecordingKey && shortcut ? { copiedShortcutEvent: { ...shortcut } } : {}),

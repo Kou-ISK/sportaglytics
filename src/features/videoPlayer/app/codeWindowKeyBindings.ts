@@ -1,5 +1,5 @@
+import { archivedKey, workingKeyLabel } from '../../../types/settings/workingShortcut';
 import { angleIndexForHotkey } from '../../../shared/media/angleView';
-import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
 import { describeScriptBlock, type resolveScriptedLayout } from '../components/Controls/domain/scriptedLayout';
 import {
   findMatchingHotkey,
@@ -28,6 +28,7 @@ type BindingButton = Pick<
   | 'name'
   | 'labelValue'
   | 'type'
+  | 'workingShortcut'
   | 'hotkey'
   | 'nativeOrigin'
   | 'copiedShortcutEvent'
@@ -50,11 +51,11 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
   const issues: { id: string; message: string }[] = [];
   const platform = getKeyboardPlatform();
   const manuals = (buttons ?? [])
-    .filter((b) => b.type !== 'native' && b.hotkey)
-    .map((button) => ({
-      button,
-      chord: parseElectronKey(button.hotkey!, platform),
-    }));
+    .flatMap((button) => {
+      const key = button.nativeOrigin ? button.workingShortcut?.key : button.hotkey;
+      return button.type !== 'native' && key
+        ? [{ button, key, chord: parseElectronKey(key, platform) }] : [];
+    });
   const manualCounts = new Map<string, number>();
   for (const { chord } of manuals) {
     const id = JSON.stringify(chord);
@@ -79,9 +80,9 @@ export function resolveCodeWindowKeys<B extends BindingButton>(
     }
   }
   for (const button of buttons ?? []) {
-    if (button.type === 'native' || button.hotkey) continue;
+    if (button.type === 'native' || button.hotkey || button.workingShortcut) continue;
     const event =
-      button.nativeOrigin?.shortcut ??
+      archivedKey(button) ??
       button.copiedShortcutEvent ??
       (button.copiedRecordingKey &&
         legacyRecordingEvent(button.copiedRecordingKey));
@@ -162,7 +163,7 @@ export function nativeShortcutNotices(
   const waiting: { id: string; message: string }[] = [];
   const issues: typeof waiting = [];
   const pending = buttons.filter(b =>
-    b.nativeOrigin?.shortcut && projection.waiting.has(b.id));
+    (b.workingShortcut?.key || archivedKey(b)) && projection.waiting.has(b.id));
   const conflicts = new Map<string, string>();
   if (pending.length) {
     const candidates = [
@@ -174,8 +175,8 @@ export function nativeShortcutNotices(
   }
   for (const button of buttons) {
     const { id, nativeOrigin } = button;
-    if (!nativeOrigin?.shortcut || !projection.unavailable.has(id)) continue;
-    const key = nativeShortcutLabel(nativeOrigin.shortcut);
+    if (!nativeOrigin || !(button.workingShortcut?.key || archivedKey(button)) || !projection.unavailable.has(id)) continue;
+    const key = workingKeyLabel(button);
     const name = button.name.trim() || button.scriptIdentifier?.trim() || id;
     const title = key ? name + '（' + key + '）' : name;
     const conflict = conflicts.get(id);

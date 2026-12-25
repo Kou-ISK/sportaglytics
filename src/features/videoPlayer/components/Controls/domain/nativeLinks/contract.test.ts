@@ -353,3 +353,21 @@ it('does not take ownership of unrelated scripts or detached and changed working
     undefined,
   );
 });
+
+it('accepts working key edits only over the exact validated graph and source shortcut', () => {
+  for (const sample of ['normal', 'negated']) {
+    const {layout}=load(sample);
+    const edited=structuredClone(layout);
+    const first=edited.buttons[0];
+    first.workingShortcut={key:'Shift+U',show:true};
+    assert.ok(bindDirect(layout,edited)?.controlled.has(first.id));
+    first.workingShortcut={key:null,show:false};
+    assert.ok(bindDirect(layout,edited)?.controlled.has(first.id));
+    assert.equal(bindDirect(undefined,edited),undefined);
+    const noEdges=structuredClone(edited);
+    noEdges.nativeDraft!.links=[];
+    assert.equal(bindDirect(layout,noEdges),undefined);
+    delete first.nativeOrigin!.shortcut;
+    assert.equal(bindDirect(layout,edited),undefined);
+  }
+});

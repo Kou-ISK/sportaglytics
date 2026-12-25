@@ -27,6 +27,7 @@ export const searchTimeline = (
   query: string,
   clauses: FindTerm[][] = [],
 ): TimelineData[] => {
+  const flag = normalize(query).match(/^flag:(.*)$/u)?.[1].trim();
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   return timeline
     .filter((item) => {
@@ -44,11 +45,14 @@ export const searchTimeline = (
         )
       )
         return false;
+      if (flag !== undefined)
+        return item.reviewFlags?.some((name) => !flag || normalize(name) === flag) ?? false;
       if (!terms.length) return true;
       const text = normalize(
         [
           item.actionName,
           item.memo,
+          ...(item.reviewFlags ?? []),
           ...(item.labels ?? []).flatMap((label) => [label.group, label.name]),
         ].join(' '),
       );

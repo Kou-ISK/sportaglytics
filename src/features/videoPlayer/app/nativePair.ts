@@ -1,3 +1,4 @@
+import { archivedKey } from '../../../types/settings/workingShortcut';
 import {
   inspectNativeLinks,
   type NativeLinkEvidence,
@@ -175,7 +176,7 @@ export function previewNativePair(
   const occupied = new Set<string>();
   for (const b of layout.buttons) {
     if (members.includes(b)) continue;
-    const saved = b.nativeOrigin?.shortcut ?? b.copiedShortcutEvent;
+    const saved = archivedKey(b) ?? b.copiedShortcutEvent;
     const event = saved && resolveArchivedShortcut(saved);
     if (event && 'chord' in event) occupied.add(positionId(event.chord));
   }
@@ -205,7 +206,7 @@ export function previewNativePair(
       return {
         reason: '開始前時間を読み取れる手動終了コードのみ追加できます。',
       };
-    const saved = origin?.shortcut;
+    const saved = archivedKey(b);
     const event = saved && resolveArchivedShortcut(saved);
     if (
       origin?.shortcutReadStatus === 'unreadable' ||

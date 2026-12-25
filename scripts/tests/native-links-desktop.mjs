@@ -151,6 +151,14 @@ export async function directDesktop({
   await title.fill('Revised');
   await view.code.keyboard.press('Space');
   await title.fill('Revised');
+  const field = view.code.getByRole('button', { name: 'ホットキーを設定', exact: true });
+  await field.click();
+  await field.press('Delete');
+  await field.press('Delete');
+  await expect(field).toContainText('未設定');
+  await field.click();
+  await field.press('Shift+U');
+  await expect(field).toContainText(/U/);
   await view.code.keyboard.press('Escape');
   await view.code.getByRole('button', { name: '保存', exact: true }).click();
   await expect
@@ -160,17 +168,25 @@ export async function directDesktop({
     (await file()).layout.nativeDraft.links,
     original.layout.nativeDraft.links,
   );
+  const edited = await file();
+  assert.equal(edited.version, 11);
+  assert.equal(edited.layout.buttons[0].workingShortcut.key, 'Shift+U');
+  assert.deepEqual(edited.layout.buttons[0].nativeOrigin, original.layout.buttons[0].nativeOrigin);
   await stop();
   view = await openWindow(source);
   await ready();
   await check();
+  await space();
   await stop();
   view = await openWindow(saved);
   await ready();
   await check();
   await seek(3);
-  await canvas(0).click();
+  await view.code.keyboard.press('Shift+U');
   await canvas(0).locator('svg').first().waitFor();
+  await seek(4);
+  // The archived key must not stop the active instance at four.
+  await view.code.keyboard.press('a');
   await seek(5);
   await view.code.keyboard.press('b');
   await canvas(1).locator('svg').first().waitFor();

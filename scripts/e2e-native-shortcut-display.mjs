@@ -202,6 +202,14 @@ try {
       labels: [],
     })),
   };
+  if (process.argv.includes('--review-flags')) {
+    initial.instances[0].endTime=6;
+    initial.instances[1].startTime=6;
+    initial.instances[1].endTime=9;
+    await fs.writeFile(timelinePath, JSON.stringify(initial));
+    const {reviewFlagsDesktop}=await import('./tests/review-flags-desktop.mjs');
+    await reviewFlagsDesktop({root,initial,openWindow,stop,readTimeline,windows:()=>app.windows()});
+  } else {
   await fs.writeFile(timelinePath, JSON.stringify(initial));
   let view = await openWindow(source);
   saved = await workingDocument(app, source);
@@ -333,13 +341,15 @@ try {
     'Native shortcut display, cold reopen, focused/IME input, code recording and selected-instance label mode passed.',
   );
   }
+  }
 } finally {
   await stop().catch(() => {});
   await fs.rm(root, { recursive: true, force: true });
 }
 
 // Exercise ordinary opens in a separate disposable profile for each graph.
-if (!process.argv.includes('--direct-links')) {
+if (!process.argv.includes('--direct-links') && !process.argv.includes('--review-flags')) {
+  execFileSync(process.execPath,[process.argv[1],'--review-flags'],{stdio:'inherit'});
   for (const args of [[], ['--blocked-scope'], ['--unsupported-profile']]) {
     execFileSync(process.execPath, [process.argv[1], '--direct-links', ...args], {
       stdio: 'inherit',

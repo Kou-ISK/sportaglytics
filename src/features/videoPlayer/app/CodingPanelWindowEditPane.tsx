@@ -41,6 +41,7 @@ import { editShortcutIssues } from './editShortcutIssues';
 import { ShortcutIssueList } from './ShortcutIssueList';
 
 interface CodingPanelWindowEditPaneProps {
+  verifiedLayout?: CodeWindowLayout;
   workspaceKeys?: HotkeyConfig[];
   recording?: boolean;
   layout: CodeWindowLayout | null;
@@ -49,6 +50,7 @@ interface CodingPanelWindowEditPaneProps {
 
 export const CodingPanelWindowEditPane = ({
   layout,
+  verifiedLayout,
   workspaceKeys,
   recording,
   onLayoutChange: commitLayout,
@@ -56,8 +58,8 @@ export const CodingPanelWindowEditPane = ({
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
     commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const issues = useMemo(
-    () => editShortcutIssues(layout, workspaceKeys),
-    [layout, workspaceKeys],
+    () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
+    [layout, workspaceKeys, verifiedLayout],
   );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
@@ -205,6 +207,7 @@ export const CodingPanelWindowEditPane = ({
 
       // Binding ownership and its archived provenance must change atomically.
       const bindingEdited =
+        selectedButton.workingShortcut !== updatedButton.workingShortcut ||
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;

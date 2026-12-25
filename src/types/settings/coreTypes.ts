@@ -52,6 +52,7 @@ export interface CodeWindowButton {
   textAlign?: 'left' | 'center' | 'right';
   borderRadius?: number;
   hotkey?: string;
+  workingShortcut?: import('./workingShortcut').WorkingShortcut;
   showHotkey?: boolean;
   team?: 'team1' | 'team2' | 'shared';
   groupId?: string;
@@ -172,6 +173,7 @@ export interface AIAnalysisSettings {
 }
 
 export interface AppSettings {
+  reviewFlags?: import('./reviewFlags').FlagPreferences;
   themeMode: ThemeMode;
   hotkeys: HotkeyConfig[];
   language: string;

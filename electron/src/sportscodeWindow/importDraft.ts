@@ -1,3 +1,4 @@
+import { recordingIdentity } from '../../../src/types/settings/workingShortcut';
 import {
   reconcileNativeDraft,
   NativeLinkConflict,
@@ -87,7 +88,7 @@ function matchesOriginal(original: Layout, doc: unknown) {
     typeof doc !== 'object' ||
     !('layout' in doc) ||
     !('version' in doc) ||
-    doc.version !== 4
+    (doc.version !== 4 && doc.version !== 11)
   )
     return false;
   return isDeepStrictEqual(strip(original), strip(doc.layout as Layout));
@@ -98,14 +99,14 @@ function strip(layout: Layout) {
     JSON.stringify({
       ...layout,
       name: null,
-      buttons: layout.buttons.map((b) => ({ ...b, name: null })),
+      buttons: layout.buttons.map(recordingIdentity),
     }),
   );
 }
 
 function normalized(layout: Layout) {
   // Serialization can reorder fields on an otherwise identical save.
-  // Preserve array order (notably the edge list) and every non-title value.
+  // Preserve array order (notably the edge list) and every recording input.
   return JSON.stringify(strip(layout), (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return value;
@@ -153,7 +154,7 @@ export async function loadWorkingDraft(
       !saved ||
       typeof saved !== 'object' ||
       !('version' in saved) ||
-      saved.version !== 4 ||
+      (saved.version !== 4 && saved.version !== 11) ||
       !('layout' in saved) ||
       !(await matchesReceipt(home, file, normalized(saved.layout as Layout)))
     ) {
