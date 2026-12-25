@@ -22,7 +22,7 @@ export const createCodeWindowBridge = (
       },
       loadFile: async (
         filePath?: string,
-        activeWorkingPath?: string,
+        activeWorkingPath?: string|string[],
         purpose?: 'palette',
       ): Promise<{
         codeWindow: unknown;

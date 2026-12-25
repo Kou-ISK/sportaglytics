@@ -12,7 +12,7 @@ function inspect(): void {
       bytes.byteOffset,
       bytes.byteLength,
     );
-    if (typeof draftName === 'string' && workerData.testLinkProfile === true) {
+    if (typeof draftName === 'string') {
       try {
         const layout = readFamily(buffer, draftName);
         parentPort.postMessage({

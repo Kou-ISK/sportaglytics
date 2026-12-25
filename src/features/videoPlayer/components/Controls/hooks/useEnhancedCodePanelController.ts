@@ -535,9 +535,13 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
+  const otherOpenFiles = useCallback(
+    () => peer?.binding.protectedFiles() ?? [...runtime.additionalFiles.current],
+    [peer, runtime.additionalFiles],
+  );
   const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
-      canvasScope, documentRevision, sessionFilePath, setWarning);
+      canvasScope, documentRevision, sessionFilePath, setWarning, otherOpenFiles);
   const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
     group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,

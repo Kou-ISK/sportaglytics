@@ -1,4 +1,4 @@
-// Native link trial. Authorization is process-local. A serialized layout,
+// Only a fresh main-process comparison can authorize inference. A serialized layout,
 // even one containing a valid-looking archive profile, is never an attestation.
 import { inspectedSession, type Row } from './session';
 import type { CodeWindowLayout } from '../../../../../../types/settings/coreTypes';
@@ -36,7 +36,13 @@ export function bindDirect(
     !sameRecordingInputs(original, layout)
   )
     return;
-  const session = inspectedSession(layout);
+  let session: Session;
+  try {
+    session = inspectedSession(layout);
+  } catch {
+    // A malformed or incompatible graph must never enable partial inference.
+    return;
+  }
   const linked = new Set(
     session.controls.filter((c) => c.linked).map((c) => c.id),
   );

@@ -13,7 +13,6 @@ async function readNativeWindow<T>(
   path: string,
   workerPath: string,
   draftName?: string,
-  testLinkProfile = false,
 ): Promise<{ result: T; digest: string; verifiedFamily?: true }> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   let buffer: Buffer;
@@ -43,7 +42,7 @@ async function readNativeWindow<T>(
   }
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerPath, {
-      workerData: { bytes: buffer, draftName, testLinkProfile },
+      workerData: { bytes: buffer, draftName },
       resourceLimits: { maxOldGenerationSizeMb: 128 },
     });
     const timer = setTimeout(() => {
@@ -80,11 +79,9 @@ export const readNativeDraft = (
   path: string,
   workerPath: string,
   name: string,
-  testLinkProfile = false,
 ) =>
   readNativeWindow<ReturnType<typeof import('./nativeDraft').makeNativeDraft>>(
     path,
     workerPath,
     name,
-    testLinkProfile,
   );

@@ -40,7 +40,7 @@ export function useRuntimeCodeWindowDocument(
     activeFile.current = path;
     setSessionFilePathState(path);
   }, []);
-  const [verified, setVerified]=useState<CodeWindowLayout>();
+  const [verified, setVerified]=useState<CodeWindowLayout|undefined>(()=>peer?.file.verifiedFamily ? peer.file.layout:undefined);
   const [canvasGeneration, setCanvasGeneration] = useState(0);
   const saveLayoutInFlightRef = useRef(false);
 
@@ -69,7 +69,9 @@ export function useRuntimeCodeWindowDocument(
   const open = useCallback(
     async (path?: string) => {
       const request = ++latestRequest.current;
-      const active = activeFile.current ?? undefined;
+      const active = additionalFiles.current.size
+        ? [...(activeFile.current ? [activeFile.current] : []), ...additionalFiles.current]
+        : activeFile.current ?? undefined;
       // Always go through the validated reader. For a native source its
       // working path includes the digest, so a changed original is distinct.
       const file =
@@ -91,7 +93,7 @@ export function useRuntimeCodeWindowDocument(
         (path === undefined ? !file.nativeSource : /\.stcw$/i.test(path)) &&
         !Object.keys(recordings.current).length;
       if(file.filePath===activeFile.current && !explicitReport){
-        // Keep unsaved edits. An STCW cannot keep a previous raw approval.
+        // Keep unsaved edits. Revalidation is owned by the main process.
         if (!Object.keys(recordings.current).length) setVerified(file.verifiedFamily?file.layout:undefined);
       }else{
         if (!canReplace()) return;

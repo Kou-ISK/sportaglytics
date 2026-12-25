@@ -125,9 +125,8 @@ async function stop() {
 }
 try {
   const direct = process.argv.includes('--direct-links');
-  if (direct) process.env.SPORTAGLYTICS_TEST_NATIVE_LINKS='1';
   if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
-  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--blocked-scope')?'groupBlocked':'normal')) : Buffer.from(
+  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'normal')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',
@@ -328,11 +327,9 @@ try {
   await fs.rm(root, { recursive: true, force: true });
 }
 
-// Retain the default checks above. On the source build, exercise a separate
-// disposable match/profile for each synthetic link graph. Never pass the
-// opt-in to a packaged app or to other scenarios.
-if (!process.env.E2E_APP_PATH && !process.argv.includes('--direct-links')) {
-  for (const args of [[], ['--blocked-scope']]) {
+// Exercise ordinary opens in a separate disposable profile for each graph.
+if (!process.argv.includes('--direct-links')) {
+  for (const args of [[], ['--blocked-scope'], ['--unsupported-profile']]) {
     execFileSync(process.execPath, [process.argv[1], '--direct-links', ...args], {
       stdio: 'inherit',
     });

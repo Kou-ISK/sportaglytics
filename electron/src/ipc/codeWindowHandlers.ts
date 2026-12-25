@@ -6,7 +6,7 @@ import { isPlainObject, toOptionalString } from './ipcPayloadGuards';
 import { getValidatedEventSenderWindow } from './windowSenderGuards';
 import { readNativeDraft } from '../sportscodeWindow/readInspection';
 import { getInspectionWorkerPath } from '../sportscodeWindow/workerPath';
-import { importSportscodeDraft } from '../sportscodeWindow/importDraft';
+import { importSportscodeDraft, recheckWorkingDraft } from '../sportscodeWindow/importDraft';
 
 interface RegisterCodeWindowHandlersOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -129,6 +129,9 @@ export const registerCodeWindowHandlers = ({
       // the source without creating or registering a working revision.
       if (purpose !== undefined && (purpose !== 'palette' || filePath !== undefined ||
           activeWorkingPath !== undefined)) return null;
+      if (Array.isArray(activeWorkingPath) && (activeWorkingPath.length>4 ||
+          !activeWorkingPath.every(p=>typeof p==='string' && p))) return null;
+      const activePaths=Array.isArray(activeWorkingPath) ? activeWorkingPath : toOptionalString(activeWorkingPath);
       let targetPath = toOptionalString(filePath);
       if (!targetPath) {
         // The receiver of the new document owns all native dialogs, including
@@ -160,7 +163,7 @@ export const registerCodeWindowHandlers = ({
           const draft = await importSportscodeDraft(
             senderWindow,
             targetPath,
-            toOptionalString(activeWorkingPath),
+            activePaths,
           );
           return draft && { ...draft, nativeSource: true };
         }
@@ -171,13 +174,17 @@ export const registerCodeWindowHandlers = ({
         // the exact one-time document delivered to this window by the OS.
         if (pendingDocuments.get(senderWindow)?.path !== targetPath) return null;
         pendingDocuments.delete(senderWindow);
-        return await importSportscodeDraft(senderWindow, targetPath, toOptionalString(activeWorkingPath));
+        return await importSportscodeDraft(senderWindow, targetPath, activePaths);
       }
 
       if (!isCodeWindowPath(targetPath)) return null;
       const content = await fs.readFile(targetPath, 'utf-8');
       const codeWindow = JSON.parse(content) as unknown;
-      return { codeWindow, filePath: targetPath };
+      const verified = isPlainObject(codeWindow) && isPlainObject(codeWindow.layout) &&
+        isPlainObject(codeWindow.layout.nativeDraft) &&
+        await recheckWorkingDraft(senderWindow,targetPath,content,activePaths);
+      if(senderWindow.isDestroyed())return null;
+      return { codeWindow, filePath: targetPath, ...(verified?{verifiedFamily:true as const}:{}) };
     } catch (error) {
       console.error('Failed to load code window file:', error);
       return null;

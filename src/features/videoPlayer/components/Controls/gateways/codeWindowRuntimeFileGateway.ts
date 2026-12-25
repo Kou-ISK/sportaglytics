@@ -172,7 +172,7 @@ export const isCodeWindowFilePayload = (
 };
 
 export const loadRuntimeCodeWindowFile = async (
-  filePath: string, activeWorkingPath?: string,
+  filePath: string, activeWorkingPath?: string|string[],
 ): Promise<RuntimeCodeWindowFile | null> => {
   const api = getCodeWindowApi();
   if (!api?.loadFile) {
@@ -206,7 +206,7 @@ export async function choosePaletteSource(): Promise<CodeWindowLayout | null> {
 }
 
 export const chooseRuntimeCodeWindowFile =
-  async (activeWorkingPath?: string): Promise<RuntimeCodeWindowFile | null> => {
+  async (activeWorkingPath?: string|string[]): Promise<RuntimeCodeWindowFile | null> => {
     const api = getCodeWindowApi();
     if (!api?.loadFile) {
       return null;

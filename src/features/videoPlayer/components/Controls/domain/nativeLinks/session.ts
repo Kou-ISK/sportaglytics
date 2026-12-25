@@ -1,4 +1,4 @@
-// Pure event planning for structural link trials. No I/O.
+// Pure event planning for structurally checked link profiles. No I/O.
 import { compileEffects, delay } from './program';
 
 import { resolveScriptedLayout } from '../scriptedLayout';

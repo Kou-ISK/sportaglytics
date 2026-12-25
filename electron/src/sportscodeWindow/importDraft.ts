@@ -5,42 +5,33 @@ import {
 import { rememberWorkingRevision } from './workingRevision';
 import { isDeepStrictEqual } from 'node:util';
 import { app, dialog, type BrowserWindow } from 'electron';
-import { createHash } from 'node:crypto';
+import { workingOrigin, workingPath, rememberOrigin } from './workingOrigin';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, dirname } from 'node:path';
 import { readNativeDraft } from './readInspection';
 import { getInspectionWorkerPath } from './workerPath';
 import { writeFreshDraft } from './writeFreshDraft';
 
+function inUse(file: string, active?: string | string[]) {
+  return Array.isArray(active) ? active.includes(file) : active === file;
+}
 export async function importSportscodeDraft(
   parent: BrowserWindow,
   sourcePath: string,
-  activeWorkingPath?: string,
+  activeWorkingPath?: string | string[],
 ) {
   try {
     const canonical = await realpath(sourcePath);
     const name = basename(canonical, extname(canonical));
-    // Inferred links are limited to isolated, explicitly opted-in tests.
-    // No setting, renderer IPC, persisted payload or packaged app enables them.
-    const trial =
-      app.isPackaged === false &&
-      process.env.NODE_ENV === 'test' &&
-      process.env.SPORTAGLYTICS_TEST_NATIVE_LINKS === '1';
     const { result, digest, verifiedFamily } = await readNativeDraft(
       canonical,
       getInspectionWorkerPath(),
       name,
-      trial,
     );
     if (parent.isDestroyed()) return null;
-    const directory = join(
-      app.getPath('userData'),
-      'native-code-windows',
-      createHash('sha256').update(canonical).digest('hex'),
-      digest,
-    );
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const filePath = join(directory, 'CodeWindow.stcw');
+    const home = app.getPath('userData');
+    const filePath = workingPath(home, canonical, digest);
+    await mkdir(dirname(filePath), { recursive: true, mode: 0o700 });
     try {
       await writeFreshDraft(filePath, JSON.stringify(result, null, 2));
     } catch (error) {
@@ -56,32 +47,13 @@ export async function importSportscodeDraft(
       JSON.parse(contents),
     );
     if (parent.isDestroyed()) return null;
-    if (filePath !== activeWorkingPath)
+    if (!inUse(filePath, activeWorkingPath))
       rememberWorkingRevision(parent, filePath, contents);
-    // Re-read the raw archive on every open. A working file may change
-    // display names but cannot attest to its own link profile.
-    if (
-      trial &&
-      verifiedFamily &&
-      codeWindow &&
-      typeof codeWindow === 'object' &&
-      'layout' in codeWindow
-    ) {
-      const strip = (layout: typeof result.layout) =>
-        JSON.parse(
-          JSON.stringify({
-            ...layout,
-            name: null,
-            buttons: layout.buttons.map((b) => ({ ...b, name: null })),
-          }),
-        );
-      if (
-        isDeepStrictEqual(
-          strip(result.layout),
-          strip(codeWindow.layout as typeof result.layout),
-        )
-      )
-        return { codeWindow, filePath, verifiedFamily: true };
+    if (verifiedFamily && matchesOriginal(result.layout, codeWindow)) {
+      // Failure to retain the reference must not prevent direct opening.
+      // Without it a later standalone STCW open cannot enable inference.
+      await rememberOrigin(home, canonical).catch(() => undefined);
+      return { codeWindow, filePath, verifiedFamily: true as const };
     }
     return { codeWindow, filePath };
   } catch (error) {
@@ -95,5 +67,57 @@ export async function importSportscodeDraft(
             : '原本または保存済みの作業文書を読み込めません。原本と以前の作業は保持されています。',
       });
     return null;
+  }
+}
+
+type Layout = Awaited<ReturnType<typeof readNativeDraft>>['result']['layout'];
+function matchesOriginal(original: Layout, doc: unknown) {
+  if (
+    !doc ||
+    typeof doc !== 'object' ||
+    !('layout' in doc) ||
+    !('version' in doc) ||
+    doc.version !== 4
+  )
+    return false;
+  const strip = (layout: Layout) =>
+    JSON.parse(
+      JSON.stringify({
+        ...layout,
+        name: null,
+        buttons: layout.buttons.map((b) => ({ ...b, name: null })),
+      }),
+    );
+  return isDeepStrictEqual(strip(original), strip(doc.layout as Layout));
+}
+
+// Only called on opening an app-managed working document. Compare the exact
+// saved graph and recording inputs. A detached file never carries approval.
+export async function recheckWorkingDraft(
+  parent: BrowserWindow,
+  file: string,
+  contents: string,
+  active?: string | string[],
+) {
+  try {
+    const origin = await workingOrigin(app.getPath('userData'), file);
+    if (!origin) return false;
+    const { source, digest } = origin;
+    const raw = await readNativeDraft(
+      source,
+      getInspectionWorkerPath(),
+      basename(source, extname(source)),
+    );
+    if (
+      parent.isDestroyed() ||
+      !raw.verifiedFamily ||
+      raw.digest !== digest ||
+      !matchesOriginal(raw.result.layout, JSON.parse(contents))
+    )
+      return false;
+    if (!inUse(file, active)) rememberWorkingRevision(parent, file, contents);
+    return true;
+  } catch {
+    return false;
   }
 }

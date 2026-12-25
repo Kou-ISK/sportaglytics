@@ -24,6 +24,20 @@ export async function directDesktop({
       .waitFor();
     await canvas(0).waitFor();
   };
+  if (process.argv.includes('--unsupported-profile')) {
+    await view.code.getByText(/確認できない純正リンクは停止中/).waitFor();
+    await view.code
+      .getByRole('button', { name: 'コード', exact: true })
+      .click();
+    await canvas(0).waitFor();
+    await view.code.keyboard.press('a');
+    await view.code.keyboard.press('b');
+    await stop();
+    assert.equal((await readTimeline()).instances.length, 2);
+    assert.deepEqual(await fs.readFile(source), raw);
+    console.log('PASS unknown version remains inactive');
+    return;
+  }
   await ready();
   const seek = async (time) => {
     const timeline = windows().find((p) => p.url().endsWith('#/timeline'));
@@ -150,6 +164,10 @@ export async function directDesktop({
   view = await openWindow(source);
   await ready();
   await check();
+  await stop();
+  view = await openWindow(saved);
+  await ready();
+  await check();
   await seek(3);
   await canvas(0).click();
   await canvas(0).locator('svg').first().waitFor();
@@ -170,6 +188,12 @@ export async function directDesktop({
       Math.abs(renamed.endTime - 5) < 0.05,
   );
   await stop();
+  // Losing the original must not silently retain guessed recording actions.
+  await fs.rename(source, source + '.away');
+  view = await openWindow(saved);
+  await view.code.getByText(/確認できない純正リンクは停止中/).waitFor();
+  await stop();
+  await fs.rename(source + '.away', source);
   assert.deepEqual(await fs.readFile(source), raw);
   console.log(
     'PASS direct raw, Space, click/key, before/after labels, lead, rename, disk, fresh process, exclusion, unchanged bytes',

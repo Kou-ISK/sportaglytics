@@ -353,9 +353,13 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
           Sportscode のコードウィンドウです。
           {payload.customLayout.nativeDraft.links.length>0 && (direct
-            ? ' 検証モード。コードモードの連動は保存構造からの推定で、操作はタイムラインに記録されます。'
-            : ' 確認できない純正リンクは停止中です。')}
+            ? ' コードモードの連動は保存構造からの推定です。操作はタイムラインに記録されます。'
+            : ' 原本の形式・接続先・保存内容を照合できないため、確認できない純正リンクは停止中です。')}
           {!!direct?.session.rejected && ' 連動先またはラベルの付与条件に矛盾があるボタンは停止しています。'}
+          {direct && windowMode==='code' && payload.customLayout.buttons.some(
+            b=>direct.controlled.has(b.id) && b.scriptSource?.trim() &&
+              !direct.session.bridges.has(b.id) && playable.unavailable.has(b.id)
+          ) && ' 条件が未成立、または解釈できないスクリプトの操作は停止しています。'}
           {readOnly
             ? (payload.customLayout.nativeDraft.isReadOnly === 'unreadable'
               ? '読み取り専用の設定を確認できないため、編集と保存を停止しています。'
@@ -399,7 +403,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           </span>
         </Box>
       )}
-      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} profile={payload?.customLayout?.nativeDraft?.archiveProfile} />
+      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} session={direct?.session} profile={payload?.customLayout?.nativeDraft?.archiveProfile} />
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
         <details data-code-diagnostic key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
