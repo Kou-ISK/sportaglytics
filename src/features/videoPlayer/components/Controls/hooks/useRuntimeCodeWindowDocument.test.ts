@@ -45,6 +45,7 @@ function setup() {
         announced = null;
         return claimed;
       },
+      saveFile: async()=>"/copy.stcw",
       loadFile,
     },
   });
@@ -172,4 +173,24 @@ it('protects sibling writers on both saves when copying a template and keeps the
   expect(result.current.sessionLayout).toBeNull();
   expect(result.current.activeFile.current).toBeNull();
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('現在の文書'));
+});
+
+it('revalidates the same path without losing edits and drops approval on Save As',async()=>{
+ const {layout,deliver,loadFile,first,result,response,notify}=setup();
+ await notify();
+ const original={...response(first),verifiedFamily:true as const};
+ const edited={...layout,name:'Changed'};
+ act(()=>result.current.setSessionLayout(edited));
+ loadFile.mockResolvedValueOnce(original);
+ await deliver(first);
+ expect(result.current.verified).toEqual(layout);
+ expect(result.current.sessionLayout).toBe(edited);
+ await deliver(first);
+ expect(result.current.verified).toBeUndefined();
+ loadFile.mockResolvedValueOnce(original);
+ await deliver(first);
+ expect(result.current.verified).toEqual(layout);
+ await act(async()=>result.current.saveLayout({type:'save-layout',layout:edited,saveAs:true}));
+ expect(result.current.sessionFilePath).toBe('/copy.stcw');
+ expect(result.current.verified).toBeUndefined();
 });

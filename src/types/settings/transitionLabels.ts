@@ -1,4 +1,4 @@
-import { plainCode } from './independentStarts';
+import { plainCode, isolatedKeyedPair } from './independentStarts';
 import type {
   ButtonLink,
   CodeWindowButton,
@@ -40,9 +40,12 @@ export function validTransitionLabels(layout: CodeWindowLayout): boolean {
     const label = buttons.get(link.toButtonId);
     if (
       !from ||
-      !plainCode(from) ||
       !label ||
-      !localTransitionLabel(label) ||
+      !(
+        (plainCode(from) && localTransitionLabel(label)) ||
+        (link.type === 'label-after' &&
+          isolatedKeyedPair(layout, from, label, true))
+      ) ||
       !label.name.trim() ||
       typeof label.labelValue !== 'string' ||
       !label.labelValue.trim()

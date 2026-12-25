@@ -33,6 +33,7 @@ import {
 } from '../components/Controls/domain/scriptedLayout';
 import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
+import { NativePairAction } from './NativePairAction';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
@@ -467,6 +468,19 @@ export const CodingPanelWindowEditPane = ({
               layout={layout}
               ids={editedButtonIds}
               apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
+            />
+          )}
+          {layout && !recording && selectedButton?.type === 'native' && (
+            <NativePairAction
+              key={JSON.stringify(['pair', layout.id, selectedButton.id])}
+              layout={layout}
+              source={selectedButton}
+              workspaceKeys={workspaceKeys}
+              onCreate={(next, id) => {
+                if (!commitEdit(next)) return;
+                setSelectedButtonIds([id]);
+                setInspectedButtonId(null);
+              }}
             />
           )}
           {layout && selectedButton?.type === 'native' && (

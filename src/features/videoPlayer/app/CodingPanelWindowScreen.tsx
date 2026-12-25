@@ -4,6 +4,7 @@ import { LinkedLabelWindow } from './LinkedLabelWindow';
 import { LiveNoteAction } from './LiveNoteAction';
 import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
 import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
+import {bindDirect,presentDirect} from '../components/Controls/domain/nativeLinks/direct';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
 import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
@@ -92,7 +93,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       setRecovery(snapshot&&path&&documentId?{key:documentId,path,layout:snapshot}:undefined);
       setDraftLayout(payload.customLayout);
       const requested = payload.codeWindowResumeMode ??
-        (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
+        (payload.customLayout?.report ? 'report' : payload.inferredNativeLinks?'code':payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
       const mode = readOnly && requested === 'edit' ? 'code' : requested;
       setWindowMode(mode);
       if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
@@ -183,9 +184,13 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
     [payload?.customLayout],
   );
+  // Display only. The recording owner independently verifies every event.
+  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
+    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
   const playable = useMemo(
-    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels],
+    () => presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
+      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -347,6 +352,10 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
           Sportscode のコードウィンドウです。
+          {payload.customLayout.nativeDraft.links.length>0 && (direct
+            ? ' 検証モード。コードモードの連動は保存構造からの推定で、操作はタイムラインに記録されます。'
+            : ' 確認できない純正リンクは停止中です。')}
+          {!!direct?.session.rejected && ' 連動先またはラベルの付与条件に矛盾があるボタンは停止しています。'}
           {readOnly
             ? (payload.customLayout.nativeDraft.isReadOnly === 'unreadable'
               ? '読み取り専用の設定を確認できないため、編集と保存を停止しています。'

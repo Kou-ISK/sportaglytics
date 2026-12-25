@@ -1,3 +1,4 @@
+import {bindDirect,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import {usePopulateCodeRows} from './usePopulateCodeRows';
 import { useRecordingNotes } from './useRecordingNotes';
@@ -151,6 +152,7 @@ export const useEnhancedCodePanelController = ({
   const {setSessionLayout, canvasGeneration, saveLayout} = runtime;
   const { sessionLayout, sessionFilePath } = runtime;
   const rawLayout = sessionLayout ?? settingsLayout;
+  const direct=useMemo(()=>bindDirect(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
 
   // Opening another file creates a new runtime identity, even for copied
   // templates with shared layout/button IDs. Editing or Save As keeps it.
@@ -181,7 +183,7 @@ export const useEnhancedCodePanelController = ({
           : 'code'
         : rawLayout?.report
           ? 'report'
-          : rawLayout?.nativeDraft?.isReadOnly
+          : direct || rawLayout?.nativeDraft?.isReadOnly
             ? 'code'
             : rawLayout?.nativeDraft
               ? 'edit'
@@ -216,9 +218,13 @@ export const useEnhancedCodePanelController = ({
     () => documentEditable ? periodReadings(rawLayout, timeline) : undefined,
     [documentEditable, rawLayout, timeline],
   );
+  const inference=keyboardMode==='code'?direct:undefined;
+  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
+    [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
-    () => resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels),
-    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels],
+    () => presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels),
+      inference,activeCanvasButtonIds,activeRecordings),
+    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings],
   );
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
@@ -389,6 +395,32 @@ export const useEnhancedCodePanelController = ({
         setWarning('収録時刻が確認できず、直前の入力は記録していません。記録状態を確認してください。');
         return;
       }
+      if (inference?.controlled.has(button.id)) {
+        if (operation || activeMode!=='code' || !documentEditable || !canvasScope ||
+            (enabled ? !matches : codingDiscontinuity)) return;
+        const time=getCurrentTime();
+        const plan=time===null||scripted.unavailable.has(button.id)||
+          (pending.releases.size && time<pending.last) ? undefined :
+          planDirect(inference.session,{scope:canvasScope,id:button.id,time,
+            duration:getCodingDuration(),sessions:activeRecordingsRef.current,labels:labelSelectionsRef.current},pending.releases);
+        if (!plan||time===null){
+          setWarning('原本の連動先・時刻・記録状態を確定できないため、操作を停止しました。');
+          return;
+        }
+        pending.last=time;
+        pending.releases=plan.pending;
+        setWarning(null);
+        setActiveRecordings(active=>withChanges(active,plan.prior));
+        updateLabelSelections(labels=>withGroups(labels,plan.prior));
+        for(const row of plan.prior)if(row.end!==undefined)completeRecording(row.name,undefined,row.end);
+        if(plan.added.length){
+          setActiveRecordings(active=>withChanges(active,plan.added,plan.opening));
+          updateLabelSelections(labels=>withGroups(labels,plan.added));
+          setPrimaryAction(plan.added[plan.added.length-1].name);
+          recentActionsRef.current=[...recentActionsRef.current,...plan.added.map(row=>row.name)].slice(-11);
+        }
+        return;
+      }
       if (button.type === 'native' || button.type === 'inactive') return;
       if (button.type === 'movie') {
         // Explicit STCW user gesture only. Never feed a movie into the
@@ -495,6 +527,7 @@ export const useEnhancedCodePanelController = ({
       setWarning,
       customLayout,
       handleResolvedButtonClick,
+      inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
       rawLayout,
       getCodingDuration,
       enabled,
@@ -545,6 +578,7 @@ export const useEnhancedCodePanelController = ({
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
+      inferredNativeLinks:direct?true:undefined,
       referenceBadge,
       timelineRevision: documentRevision,
       destinations,
@@ -581,7 +615,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,
+      activeCodeBatch, prompt,direct,
       instanceCounts,
       sessionId,
       enabled,

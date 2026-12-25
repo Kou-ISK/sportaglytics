@@ -1,0 +1,355 @@
+import { strict as assert } from 'node:assert';
+import { ledger, inspectedSession } from './session';
+import { beforeAll, afterAll, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { readFamily } from '../../../../../../../electron/src/sportscodeWindow/recordingProfile';
+import { bindDirect, planDirect } from './direct';
+import { readFileSync } from 'node:fs';
+const dir = mkdtempSync(join(tmpdir(), 'links-test-'));
+beforeAll(() => {
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    'scripts/tests/synthetic-links.py',
+    dir,
+  ]);
+});
+afterAll(() => rmSync(dir, { force: true, recursive: true }));
+const load = (name: string) =>
+  inspectedSession(readFamily(readFileSync(join(dir, name)), 'Draft'));
+it('orders bridge operations and rejects cyclic and contradictory effects', () => {
+  const controls = new Map([
+    ['On Bridge', 'bridge'],
+    ['Off Bridge', 'bridge'],
+    ['Start', 'code'],
+    ['Stop', 'code'],
+    ['a', 'code'],
+    ['b', 'code'],
+    ['c', 'code'],
+  ] as const);
+  const graph: Parameters<typeof ledger>[0] = [
+    { from: 'Start', to: 'On Bridge', kind: 'on' },
+    { from: 'Stop', to: 'Off Bridge', kind: 'on' },
+  ];
+  for (const to of ['a', 'b', 'c']) {
+    graph.push(
+      { from: 'On Bridge', to, kind: 'on' },
+      { from: 'Off Bridge', to, kind: 'off' },
+    );
+  }
+  const lookup: Parameters<typeof ledger>[1] = () => (id) => {
+    for (const [name, kind] of controls) if (id === name) return { name, kind };
+  };
+  for (const edges of [graph, [...graph].reverse()]) {
+    const l = ledger(edges, lookup, new Map());
+    const open = () =>
+      l
+        .snapshot()
+        .filter((x) => x.end === undefined)
+        .map((x) => x.id)
+        .sort();
+    assert.ok(l.press('Stop', 1).ok);
+    assert.deepEqual(open(), ['Stop']);
+    assert.ok(l.press('Stop', 2).ok);
+    assert.deepEqual(open(), []);
+    assert.ok(l.press('Start', 3).ok);
+    assert.deepEqual(open(), ['Start', 'a', 'b', 'c']);
+    assert.ok(l.press('Stop', 6).ok);
+    assert.deepEqual(open(), ['Start', 'Stop']);
+    assert.equal(
+      l.snapshot().filter((x) => x.start === 3 && x.end === 6).length,
+      3,
+    );
+  }
+  for (const [to, kind] of [
+    ['Start', 'on'],
+    ['a', 'off'],
+  ] as const) {
+    const l = ledger(
+      [...graph, { from: 'On Bridge', to, kind }],
+      lookup,
+      new Map(),
+    );
+    assert.equal(l.press('Start', 1).ok, false);
+    assert.deepEqual(l.snapshot(), []);
+  }
+});
+it('rejects unknown shapes and preserves title-independent timing and label order', () => {
+  for (const name of [
+    'version',
+    'unknown',
+    'wrapper',
+    'class',
+    'duplicate',
+    'regex',
+    'extra',
+    'self',
+    'reversed',
+    'json',
+    'compressed',
+  ]) {
+    assert.throws(() => load(name), name);
+  }
+  let earlier: string[] | undefined;
+  for (const name of ['normal', 'renamed']) {
+    const session = load(name);
+    const [a, b, third] = session.controls;
+    if (earlier)
+      assert.deepEqual(
+        earlier,
+        session.controls.map((c) => c.id),
+      );
+    earlier = session.controls.map((c) => c.id);
+    assert.equal(session.edges.length, 5);
+    for (const key of [true, false]) {
+      const trial = session.create();
+      const press = (c: typeof a, t: number) =>
+        key ? trial.key(c.chord!, t) : trial.press(c.id, t);
+      assert.ok(press(a, 8).ok);
+      assert.ok(press(third, 12).ok);
+      const [old, next, event] = [a, b, third].map(
+        (c) => trial.snapshot().find((x) => x.id === c.id)!,
+      );
+      assert.equal(old.end, 12);
+      assert.deepEqual(old.labels, [{ group: 'Group', value: 'Before' }]);
+      assert.equal(next.start, 12);
+      assert.deepEqual(next.labels, [{ group: 'Group', value: 'After' }]);
+      assert.equal(event.start, 7);
+      assert.equal(next.name, name === 'normal' ? 'B' : 'Changed');
+      assert.ok(press(a, 15).ok);
+      assert.equal(trial.snapshot().find((x) => x.id === b.id)?.end, 15);
+      assert.ok(press(b, 17).ok);
+      assert.equal(
+        trial.snapshot().filter((x) => x.id === a.id && x.end === 15).length,
+        0,
+      );
+      assert.equal(
+        trial.snapshot().filter((x) => x.id === a.id && x.end === 17).length,
+        1,
+      );
+    }
+  }
+  for (const name of ['cycle', 'unsupported']) {
+    const session = load(name),
+      trial = session.create();
+    assert.equal(trial.press(session.controls[2].id, 5).ok, false);
+    assert.deepEqual(trial.snapshot(), []);
+  }
+});
+it('checks fixed length and directed stop without reverse or duplicate dispatch', () => {
+  for (const extend of [true, false]) {
+    const l = ledger(
+      [],
+      () => () => ({ kind: 'code', name: 'Sample', lead: 2, lag: 3, extend }),
+      new Map(),
+    );
+    l.press('test', 1);
+    l.press('test', 2);
+    l.advance(8);
+    assert.deepEqual(
+      l.snapshot().map((r) => [r.start, r.end]),
+      [[0, extend ? 5 : 4]],
+    );
+    assert.equal(l.advance(4).ok, false);
+  }
+
+  // Remove the exclusive edge so it cannot mask a reversed stop link.
+  {
+    const session = load('direction');
+    const [a, b, x] = session.controls;
+    const l = session.create();
+    assert.ok(l.press(a.id, 10).ok);
+    assert.ok(l.key(x.chord!, 13).ok);
+    assert.deepEqual(
+      l
+        .snapshot()
+        .filter((r) => r.end === undefined)
+        .map((r) => r.id),
+      [x.id, b.id],
+    );
+    assert.ok(l.key(a.chord!, 15).ok);
+    assert.deepEqual(
+      l
+        .snapshot()
+        .filter((r) => r.end === undefined)
+        .map((r) => r.id),
+      [x.id, b.id, a.id],
+    );
+  }
+  {
+    const session = load('relay'),
+      l = session.create();
+    assert.equal(l.press(session.controls[2].id, 5).ok, false);
+    assert.deepEqual(l.snapshot(), []);
+  }
+  {
+    const session = load('collision'),
+      l = session.create();
+    assert.equal(l.key(session.controls[0].chord!, 5).ok, false);
+    assert.deepEqual(l.snapshot(), []);
+  }
+});
+it('resolves only complete rules and expires relays on the recording clock', () => {
+  for (const name of ['rules', 'retitled', 'badRules', 'conflict']) {
+    const s = load(name);
+    const [a, b, code] = s.controls,
+      l = s.create();
+    assert.ok(!l.key(code.chord!, 0).ok);
+    assert.deepEqual(l.snapshot(), []);
+    assert.ok(l.key(a.chord!, 1).ok);
+    if (name === 'conflict') assert.ok(l.press(b.id, 1.5).ok);
+    const prior = l.snapshot();
+    const result = l.key(code.chord!, 2);
+    if (name === 'badRules' || name === 'conflict') {
+      assert.equal(result.ok, false);
+      assert.deepEqual(l.snapshot(), prior);
+      continue;
+    }
+    assert.ok(result.ok);
+    assert.equal(s.get([])(code.id)?.layer, 'back');
+    assert.equal(s.get([a.id])(code.id)?.layer, 'front');
+    assert.equal(
+      result.rows[1].name,
+      name === 'rules' ? 'Phase Old!' : 'Phase New!',
+    );
+    assert.deepEqual(result.rows[1].labels, [
+      { group: 'Group', value: 'First' },
+    ]);
+    assert.ok(l.press(code.id, 3).ok);
+    assert.ok(l.press(b.id, 4).ok);
+    assert.ok(l.press(code.id, 5).ok);
+    assert.equal(l.snapshot().at(-1)!.labels[0].value, 'Second');
+  }
+  for (const name of ['delay', 'badDelay']) {
+    const s = load(name);
+    const [start, , target, label, bridge] = s.controls;
+    for (const at of [4.999, 5, 6]) {
+      const l = s.create();
+      assert.ok(l.key(start.chord!, 0).ok);
+      const result = l.press(label.id, at);
+      if (at >= 5 || name === 'badDelay') {
+        assert.equal(result.ok, false);
+        assert.equal(l.pending().size, 0);
+        assert.equal(l.snapshot().length, 1);
+        continue;
+      }
+      assert.ok(result.ok);
+      assert.equal(result.rows[1].id, target.id);
+      assert.equal(l.pending().get(bridge.id), at + 3);
+      assert.equal(l.press(label.id, at).ok, false);
+      assert.ok(l.advance(at + 3).ok);
+      assert.equal(l.pending().size, 0);
+      assert.equal(l.snapshot()[0].end, 5);
+      assert.equal(l.snapshot()[1].end, undefined);
+    }
+  }
+});
+it('checks target restrictions and preserves labels after a reset', () => {
+  for (const reason of [
+    'Incomplete',
+    'Version',
+    'Swap',
+    'NoPair',
+    'Extra',
+    'Mismatch',
+    'Role',
+    'Script',
+    'Reverse',
+    'Contradiction',
+  ]) {
+    assert.throws(() => load('group' + reason), reason);
+  }
+  for (const variant of ['group', 'groupPair']) {
+    const session = load(variant);
+    const [a, b, reset, label, , peer] = session.controls;
+    for (const [first, second] of [
+      [a, peer],
+      [peer, a],
+    ]) {
+      const run = session.create();
+      assert.ok(run.press(first.id, 1).ok);
+      assert.ok(run.press(second.id, 2).ok);
+      assert.ok(run.press(label.id, 3).ok);
+      const start = run.snapshot();
+      assert.deepEqual(
+        start.map((r) => [r.id, r.end]),
+        [
+          [first.id, 2],
+          [second.id, undefined],
+          [b.id, undefined],
+        ],
+      );
+      assert.deepEqual(
+        start.map((r) => r.labels),
+        [
+          [],
+          variant === 'group' ? [{ group: 'Scope', value: 'Before' }] : [],
+          [],
+        ],
+      );
+      assert.ok(run.key(reset.chord!, 10).ok);
+      assert.deepEqual(
+        run.snapshot().slice(0, 3),
+        start.map((r) => ({ ...r, end: r.end ?? 10 })),
+      );
+      assert.ok(run.press(first.id, 11).ok);
+      assert.equal(run.snapshot()[3].end, undefined);
+      assert.ok(run.advance(14).ok);
+      assert.equal(run.snapshot()[3].end, 14);
+      assert.equal(run.snapshot()[4].end, undefined);
+    }
+  }
+  console.log(
+    'compressed scoped labels, paired labels, reset direction, persistence and counterexamples passed',
+  );
+  {
+    const s = load('groupBlocked');
+    const l = s.create();
+    assert.ok(l.press(s.controls[0].id, 1).ok);
+    const before = l.snapshot();
+    assert.equal(l.press(s.controls[3].id, 2).ok, false);
+    assert.deepEqual(l.snapshot(), before);
+  }
+});
+it('does not take ownership of unrelated scripts or detached and changed working files', () => {
+  const { layout } = load('direction');
+  assert.equal(bindDirect(undefined, layout), undefined);
+  for (const scriptSource of ['PUSH BUTTON DOWN #"main"', 'ADD LABEL "Try"']) {
+    const changed = structuredClone(layout);
+    const spare = changed.buttons[4];
+    spare.scriptSource = scriptSource;
+    assert.equal(bindDirect(layout, changed), undefined);
+    assert.ok(!bindDirect(changed, changed)!.controlled.has(spare.id));
+  }
+  const renamed = structuredClone(layout);
+  renamed.buttons[0].name = 'Renamed';
+  const direct = bindDirect(layout, renamed)!;
+  const plan = planDirect(
+    direct.session,
+    {
+      scope: 'one',
+      time: 1,
+      id: renamed.buttons[0].id,
+      sessions: {},
+      labels: {},
+    },
+    new Map(),
+  );
+  assert.equal(plan?.opening.Renamed.source?.buttonId, layout.buttons[0].id);
+  assert.equal(
+    planDirect(
+      direct.session,
+      {
+        scope: 'other',
+        time: 2,
+        id: layout.buttons[2].id,
+        sessions: plan!.opening,
+        labels: {},
+      },
+      new Map(),
+    ),
+    undefined,
+  );
+});

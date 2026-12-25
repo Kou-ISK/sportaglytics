@@ -1,3 +1,4 @@
+import { isNativeShortcut } from './nativeShortcut';
 import type { CodeWindowButton, CodeWindowLayout } from './coreTypes';
 
 export type StartPlan = {
@@ -39,6 +40,51 @@ export function validRecordingCode(
   );
 }
 
+// An explicit local start may carry Cocoa keys in a working copy. Only
+// admit two independent manual controls with one local edge. Neither native
+// endpoints nor implicit transitive starts can enter through this path.
+export function isolatedKeyedPair(
+  layout: CodeWindowLayout,
+  source: CodeWindowButton,
+  target: CodeWindowButton,
+  labelTarget = false,
+): boolean {
+  if (
+    !layout.nativeDraft ||
+    source.id === target.id ||
+    (!labelTarget && source.name === target.name) ||
+    (labelTarget &&
+      (target.type !== 'label' || target.labelTargetMode !== undefined)) ||
+    !(source.copiedShortcutEvent || target.copiedShortcutEvent)
+  )
+    return false;
+  for (const b of [source, target]) {
+    if (
+      b.nativeOrigin ||
+      b.hotkey ||
+      b.scriptSource ||
+      b.scriptIdentifier ||
+      b.copiedRecordingKey ||
+      b.recordingMode !== undefined ||
+      b.lagTimeSeconds !== undefined ||
+      b.extendOnRepeat !== undefined ||
+      b.notePrompt !== undefined ||
+      (b.copiedShortcutEvent !== undefined &&
+        !isNativeShortcut(b.copiedShortcutEvent)) ||
+      (labelTarget && b === target
+        ? b.leadTimeSeconds !== undefined
+        : !plainCode({ ...b, copiedShortcutEvent: undefined }))
+    )
+      return false;
+  }
+  const ids = new Set([source.id, target.id]);
+  return (
+    layout.buttonLinks?.filter(
+      (l) => ids.has(l.fromButtonId) || ids.has(l.toButtonId),
+    ).length === 1
+  );
+}
+
 // Compile explicit STCW edges only. "activate" on a Code still means
 // copy-on-completion. Neither a native integer nor a name opts into start.
 export function independentStarts(
@@ -55,6 +101,10 @@ export function independentStarts(
   for (const button of layout.buttons)
     buttons.set(button.id, buttons.has(button.id) ? undefined : button);
   const owner = buttons.get(source);
+  const receiver =
+    outgoing.length === 1 ? buttons.get(outgoing[0].toButtonId) : undefined;
+  if (owner && receiver && isolatedKeyedPair(layout, owner, receiver))
+    return { ...plan, targets: [receiver.id] };
   if (!plainCode(owner) || owner.recordingMode) return null;
   const ids = new Set([source]);
   const labels: CodeWindowButton[] = [];

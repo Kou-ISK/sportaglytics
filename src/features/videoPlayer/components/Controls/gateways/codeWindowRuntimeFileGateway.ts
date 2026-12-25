@@ -21,6 +21,7 @@ export interface RuntimeCodeWindowFile {
   layout: CodeWindowLayout;
   filePath: string;
   nativeSource?: boolean;
+  verifiedFamily?:true;
 }
 
 const getCodeWindowApi = () => globalThis.window.electronAPI?.codeWindow;
@@ -186,6 +187,7 @@ export const loadRuntimeCodeWindowFile = async (
     return {
       layout: result.codeWindow.layout,
       filePath: result.filePath,
+      ...(result.verifiedFamily===true?{verifiedFamily:true as const}:{}),
     };
   } catch (error: unknown) {
     console.debug('[codeWindowRuntimeFileGateway] load failed', error);
@@ -219,6 +221,7 @@ export const chooseRuntimeCodeWindowFile =
         layout: result.codeWindow.layout,
         filePath: result.filePath,
         nativeSource: result.nativeSource,
+        ...(result.verifiedFamily===true?{verifiedFamily:true as const}:{}),
       };
     } catch (error: unknown) {
       console.debug('[codeWindowRuntimeFileGateway] choose failed', error);

@@ -5,13 +5,16 @@ import { Worker } from 'node:worker_threads';
 import { MAX_CODE_WINDOW_BYTES } from './inspection';
 import type { Inspection } from './inspection';
 
-type Reply<T> = { ok: true; result: T } | { ok: false; reason: string };
+type Reply<T> =
+  | { ok: true; result: T; verifiedFamily?: true }
+  | { ok: false; reason: string };
 /** No network, writable handles, or renderer-supplied paths; the caller supplies a selected native file. */
 async function readNativeWindow<T>(
   path: string,
   workerPath: string,
   draftName?: string,
-): Promise<{ result: T; digest: string }> {
+  testLinkProfile = false,
+): Promise<{ result: T; digest: string; verifiedFamily?: true }> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   let buffer: Buffer;
   try {
@@ -40,7 +43,7 @@ async function readNativeWindow<T>(
   }
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerPath, {
-      workerData: { bytes: buffer, draftName },
+      workerData: { bytes: buffer, draftName, testLinkProfile },
       resourceLimits: { maxOldGenerationSizeMb: 128 },
     });
     const timer = setTimeout(() => {
@@ -52,6 +55,9 @@ async function readNativeWindow<T>(
       if (reply.ok)
         resolve({
           result: reply.result,
+          ...(reply.verifiedFamily === true
+            ? { verifiedFamily: true as const }
+            : {}),
           digest: createHash('sha256').update(buffer).digest('hex'),
         });
       else reject(new Error(reply.reason));
@@ -74,9 +80,11 @@ export const readNativeDraft = (
   path: string,
   workerPath: string,
   name: string,
+  testLinkProfile = false,
 ) =>
   readNativeWindow<ReturnType<typeof import('./nativeDraft').makeNativeDraft>>(
     path,
     workerPath,
     name,
+    testLinkProfile,
   );

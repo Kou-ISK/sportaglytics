@@ -8,10 +8,11 @@ import { importSportscodeDraft } from './importDraft';
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   userData: vi.fn(),
+  packaged: false,
   message: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { getPath: mocks.userData },
+  app: { getPath: mocks.userData, get isPackaged(){return mocks.packaged;} },
   dialog: { showMessageBox: mocks.message },
 }));
 vi.mock('./readInspection', () => ({ readNativeDraft: mocks.read }));
@@ -252,3 +253,35 @@ it.each([
   expect(await fs.readFile(first!.filePath, 'utf8')).toBe(stored);
   expect(await fs.readFile(source)).toEqual(bytes);
 });
+
+it.each([
+  [true, 'test', '1', false],
+  [false, 'production', '1', false],
+  [false, 'test', '0', false],
+  [false, 'test', '1', true],
+] as const)(
+  'requires an explicit non-packaged test run (%s / %s / %s)',
+  async (packaged, env, flag, expected) => {
+    mocks.packaged = packaged;
+    vi.stubEnv('NODE_ENV', env);
+    vi.stubEnv('SPORTAGLYTICS_TEST_NATIVE_LINKS', flag);
+    try {
+      const result = { version: 4, layout: { ...draft.layout, buttons: [] } };
+      mocks.read.mockResolvedValue({
+        result,
+        digest: 'synthetic',
+        verifiedFamily: true,
+      });
+      const opened = await importSportscodeDraft(parent, source);
+      expect(opened).not.toBeNull();
+      expect(mocks.read.mock.calls[0][3]).toBe(expected);
+      expect(opened?.verifiedFamily === true).toBe(expected);
+      expect(await fs.readFile(opened!.filePath, 'utf8')).not.toContain(
+        'verifiedFamily',
+      );
+    } finally {
+      mocks.packaged = false;
+      vi.unstubAllEnvs();
+    }
+  },
+);

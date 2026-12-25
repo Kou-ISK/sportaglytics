@@ -1,15 +1,30 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { inspectSportscodeWindow } from './inspection';
 import { UnsupportedWindow } from './binaryPropertyList';
+import { readFamily } from './recordingProfile';
 import { makeNativeDraft } from './nativeDraft';
 const { bytes, draftName } = workerData ?? {};
-if (parentPort && bytes instanceof Uint8Array) {
+function inspect(): void {
+  if (!parentPort || !(bytes instanceof Uint8Array)) return;
   try {
     const buffer = Buffer.from(
       bytes.buffer,
       bytes.byteOffset,
       bytes.byteLength,
     );
+    if (typeof draftName === 'string' && workerData.testLinkProfile === true) {
+      try {
+        const layout = readFamily(buffer, draftName);
+        parentPort.postMessage({
+          ok: true,
+          result: { version: 4, layout },
+          verifiedFamily: !!layout.nativeDraft?.links.length,
+        });
+        return;
+      } catch {
+        // A different profile may still be opened with the normal safety rules.
+      }
+    }
     parentPort.postMessage({
       ok: true,
       result:
@@ -27,3 +42,5 @@ if (parentPort && bytes instanceof Uint8Array) {
     });
   }
 }
+
+inspect();

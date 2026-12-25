@@ -40,6 +40,7 @@ export function useRuntimeCodeWindowDocument(
     activeFile.current = path;
     setSessionFilePathState(path);
   }, []);
+  const [verified, setVerified]=useState<CodeWindowLayout>();
   const [canvasGeneration, setCanvasGeneration] = useState(0);
   const saveLayoutInFlightRef = useRef(false);
 
@@ -89,11 +90,15 @@ export function useRuntimeCodeWindowDocument(
         file.layout.report &&
         (path === undefined ? !file.nativeSource : /\.stcw$/i.test(path)) &&
         !Object.keys(recordings.current).length;
-      if (file.filePath !== activeFile.current || explicitReport) {
+      if(file.filePath===activeFile.current && !explicitReport){
+        // Keep unsaved edits. An STCW cannot keep a previous raw approval.
+        if (!Object.keys(recordings.current).length) setVerified(file.verifiedFamily?file.layout:undefined);
+      }else{
         if (!canReplace()) return;
         setCanvasGeneration((previous) => previous + 1);
         baseline.current=file.layout;
         latestEdit.current=null;
+        setVerified(file.verifiedFamily ? file.layout : undefined);
         setSessionLayout(file.layout);
         setSessionFilePath(file.filePath);
       }
@@ -160,6 +165,7 @@ export function useRuntimeCodeWindowDocument(
       setCanvasGeneration((previous) => previous + 1);
       baseline.current=namedLayout;
       latestEdit.current=null;
+      setVerified(undefined);
       setSessionLayout(namedLayout);
       setSessionFilePath(savedPath);
       await openCodingPanelWindow();
@@ -201,6 +207,7 @@ export function useRuntimeCodeWindowDocument(
             binding.saved({ filePath: savedPath, layout: command.layout });
             if (binding.revision === revision) binding.dirty = false;
           }
+          if (savedPath!==owner) setVerified(undefined);
           baseline.current=command.layout;
           setSessionFilePath(savedPath);
           const newer=latestEdit.current;
@@ -224,6 +231,7 @@ export function useRuntimeCodeWindowDocument(
   return {
     activeFile,
     additionalFiles,
+    verified,
     sessionLayout,
     setSessionLayout:commitEdit,
     sessionFilePath,

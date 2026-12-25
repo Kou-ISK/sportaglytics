@@ -96,6 +96,7 @@ export interface CodingPanelWindowSyncPayload {
   firstTeamName?: string;
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
+  inferredNativeLinks?:boolean;
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -440,6 +441,7 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.inferredNativeLinks === undefined || typeof value.inferredNativeLinks === "boolean") &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
     (value.activeCodeGuards === undefined ||
