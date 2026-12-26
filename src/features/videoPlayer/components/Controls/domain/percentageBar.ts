@@ -131,8 +131,13 @@ function cell(
     if (archivedColor) {
       // A transparent swatch is meaningful to other count displays, but it
       // does not establish a visible on/off palette for this bar.
-      if (target?.nativeOrigin?.appearance?.fill?.a !== 1) return;
-      return archivedColor(id);
+      const fill = target?.nativeOrigin?.appearance?.fill;
+      if (fill?.a !== 1 || !archivedColor(id)) return;
+      // Detached panels deliberately accept only six-digit hex. The palette
+      // resolver checked opacity, uniqueness and the absence of commands.
+      return '#' + [fill.r, fill.g, fill.b]
+        .map(channel => Math.round(channel * 255).toString(16).padStart(2, '0'))
+        .join('');
     }
     if (
       target &&

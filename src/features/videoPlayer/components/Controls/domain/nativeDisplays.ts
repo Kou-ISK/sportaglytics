@@ -14,7 +14,8 @@ export function nativeDisplays(
 ) {
   const draft = layout.nativeDraft;
   if (!draft || !layout.buttons.some(b => b.nativeOrigin?.role === 'unsupported' &&
-      b.scriptSource && /\b(?:add\s+label|number|length)\b/i.test(b.scriptSource))) return;
+      b.scriptSource && (b.nativeOrigin.appearance?.showOutput === true ||
+        /\b(?:add\s+label|number|length)\b/i.test(b.scriptSource)))) return;
   if (!literalRecordingProgram(layout) || !reportWindowFields(draft) ||
       draft.omittedButtonFields.includes('m_hotkey') || layout.splitByTeam) return;
   const counts = new Map<string, number>();

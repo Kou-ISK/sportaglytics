@@ -28,6 +28,7 @@ import { percentageBar } from './percentageBar';
 type ScriptedLayout = {
   passive?: ReturnType<typeof passiveLabels>;
   percentage?: ReturnType<typeof percentageBar>;
+  metricDisplays?: ReadonlySet<string>;
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
@@ -351,7 +352,17 @@ export const resolveScriptedLayout = (
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
+  const metricDisplays = new Set<string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    const metric = metrics.get(sourceButton.id);
+    if (metric && !metric.chart && !metric.countColor &&
+        !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
+        !reportOnly.has(sourceButton.id) &&
+        (sourceButton.type === 'inactive' ||
+          (displays?.surfaces.has(sourceButton.id) &&
+           sourceButton.nativeOrigin?.appearance?.showOutput === true))) {
+      metricDisplays.add(sourceButton.id);
+    }
     if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
       unavailable.add(sourceButton.id);
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
@@ -432,6 +443,8 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
+      if (metricDisplays.has(button.id))
+        nativeIssues.set(button.id, '集計を表示します。純正ボタンの操作とキーは無効です。');
       const hint = displays?.hints.get(button.id);
       if (hint) nativeIssues.set(button.id, hint);
       if (percentage.cells.has(button.id) || percentage.metrics.has(button.id))
@@ -489,6 +502,7 @@ export const resolveScriptedLayout = (
     slices,
     passive,
     percentage,
+    metricDisplays,
     metrics,
     nativeIssues,
     pushRoutes: push.routes.size ? push.routes : undefined,

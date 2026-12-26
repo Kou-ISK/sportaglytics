@@ -411,7 +411,7 @@ it('reads passive calculations from an archive and a saved copy without granting
     assert.equal(current.metrics?.get(graph)?.chart?.[0].fill,'rgb(255, 0, 0)');
     const preview=percentagePreviews(current,entries);
     assert.deepEqual(preview.map(p=>p.durationOutput??p.outputColor),
-      ['60%','40%','rgb(255, 0, 0)','rgb(0, 0, 255)']);
+      ['60%','40%','#ff0000','#0000ff']);
     for(const id of [watch,...preview.map(x=>x.buttonId)])assert.ok(current.unavailable.has(id));
     assert.equal(JSON.stringify(doc),original);
   }

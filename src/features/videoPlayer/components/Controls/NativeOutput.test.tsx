@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { CustomCodeLayout } from './CustomCodeLayout';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
-import { percentagePreviews } from './domain/reportMetrics';
+import { scalarPreviews, percentagePreviews } from './domain/reportMetrics';
 
 afterEach(cleanup);
 
@@ -26,10 +26,13 @@ it('paints the actual native percentage cells, resets stale colors and grants no
     const press = vi.fn();
     const projected = resolveRecordingLayout(layout);
     const draw = (times: number[]) => {
-      const previews = percentagePreviews(projected, times.map((endTime, i) => ({
+      const rows = times.map((endTime, i) => ({
         id: String(i), actionName: i ? 'Second' : 'First',
         startTime: 0, endTime, labels: [], memo: '',
-      })));
+      }));
+      const previews = [...percentagePreviews(projected, rows), ...scalarPreviews(projected, rows)];
+      for (const preview of previews)
+        if (preview.outputColor) expect(preview.outputColor).toMatch(/^#[a-f0-9]{6}$/);
       return <CustomCodeLayout layout={layout} instanceCounts={previews}
         teamContext={{ team1Name: '', team2Name: '' }} activeButtonIds={[]}
         activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
@@ -40,11 +43,14 @@ it('paints the actual native percentage cells, resets stale colors and grants no
       '[data-code-window-button="' + id(key) + '"]',
     )!;
     const color = (key: string) => getComputedStyle(cell(key)).backgroundColor;
+    expect(cell('seconds').querySelector('output')?.textContent).toBe('6.00');
+    fireEvent.click(cell('seconds'));
     expect(color('cell59')).toBe('rgb(255, 0, 0)');
     expect(color('cell61')).toBe('rgb(0, 0, 255)');
     fireEvent.click(cell('cell59'));
     expect(press).not.toHaveBeenCalled();
     rerender(draw([4, 6]));
+    expect(cell('seconds').querySelector('output')?.textContent).toBe('4.00');
     expect(color('cell59')).toBe('rgb(0, 0, 255)');
     rerender(draw([]));
     expect(color('cell59')).toBe('rgb(0, 255, 0)');

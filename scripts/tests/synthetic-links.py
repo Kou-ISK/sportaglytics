@@ -104,6 +104,8 @@ def document(case):
         display('Phase','watch', '$v="Yes"\nIF (BUTTON #"source" STATE = 1, ADD LABEL "Phase":$v WITH ID "on")')
         for name, key, var in [('First','left','a'),('Second','right','b')]:
             display(name,key,'$a=LENGTH INSTANCES WHERE ROW = #"left"\n$b=LENGTH INSTANCES WHERE ROW = #"right"\n$t=$a+$b\n$f=$'+var+'/$t\n$r=ROUND($f*100,0)\nSHOW $r')
+        display('Duration','seconds','$t = LENGTH INSTANCES WHERE ROW = "First"\nSHOW DECIMAL($t,2)')
+        objects[refs[-1].data]['m_showOutput']=True
         display('Sun','lit','',(1.,0.,0.,1.))
         display('Summary','graph','$a="Won" where row="Set"\nCHART(count $a,"Won",color #"lit",$a)')
         display('Sky','dim','',(0.,0.,1.,1.))

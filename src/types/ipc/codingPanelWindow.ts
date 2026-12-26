@@ -45,6 +45,8 @@ export type ButtonCount = {
   outputColor?: string;
   /** Display only. The evidence count is never a substitute for this output. */
   durationOutput?: string;
+  /** Owner-generated scalar display, never a recording or evidence count. */
+  metricOutput?: string;
   /** Denominator for a display-only label percentage. Count is occurrences. */
   labelRateBase?: number;
 };
@@ -372,12 +374,21 @@ function isPeriodReadings(value: unknown): value is PeriodReading[] {
   return true;
 }
 
+export function isMetricOutput(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 40 &&
+    /^(?:算出不可|分母なし|-?\d{1,16}(?:\.\d{1,6})?(?:%| 秒|件)?|\d{1,13}(?::[0-5]\d){1,2}(?:\.\d{1,6})?)$/.test(value);
+}
+
 function isButtonCounts(value: unknown): value is ButtonCount[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.metricOutput !== undefined &&
+          (!isMetricOutput(item.metricOutput) || item.count !== 0 ||
+           item.labelRateBase !== undefined || item.durationOutput !== undefined ||
+           item.outputColor !== undefined)) ||
         (item.labelRateBase !== undefined &&
           (item.outputColor !== undefined || item.durationOutput !== undefined ||
            typeof item.labelRateBase !== 'number' || !Number.isSafeInteger(item.labelRateBase) ||

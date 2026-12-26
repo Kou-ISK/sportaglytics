@@ -81,12 +81,16 @@ export const CustomCodeLayout = ({
   onButtonClick,
 }: CustomCodeLayoutProps) => {
   const counts = useMemo(
-    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined && item.metricOutput === undefined).map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
   const labelRates = useMemo(
     () => new Map(instanceCounts?.map(({ buttonId, count, labelRateBase }) =>
       [buttonId, labelRateBase === undefined ? undefined : labelPercent(count, labelRateBase)])),
+    [instanceCounts],
+  );
+  const scalarOutputs = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, metricOutput }) => [buttonId, metricOutput])),
     [instanceCounts],
   );
   const durations = useMemo(
@@ -190,7 +194,9 @@ export const CustomCodeLayout = ({
             scriptFill={cellFill ?? (button.type === 'inactive'
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
-            scriptOutput={scripted.percentage?.metrics.has(button.id)
+            scriptOutput={scripted.metricDisplays?.has(button.id)
+              ? scalarOutputs.get(button.id) ?? '未接続'
+              : scripted.percentage?.metrics.has(button.id)
               ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'
               : scripted.reportOnly?.get(button.id)?.displayOnly
               ? counts.get(button.id)?.toString() ?? '未接続'
