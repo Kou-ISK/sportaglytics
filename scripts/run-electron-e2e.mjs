@@ -1,4 +1,4 @@
-import { lastDocumentStep } from './e2e-document-lifecycle.mjs';
+import { documentTimings, lastDocumentStep } from './e2e-document-lifecycle.mjs';
 import { findPlaylistCheckpoint } from './macos/find-playlist-checkpoint.mjs';
 import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
 import { scrumCheckpoint } from './macos/scrum-report-checkpoint.mjs';
@@ -40,7 +40,7 @@ for (const scenario of scenarios) {
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
   const observeDocument = reportPhases &&
-    ['package-reopen', 'playlist-references-angles'].includes(scenario);
+    ['package-reopen', 'playlist-references-angles', 'paint-export'].includes(scenario);
   if (observeDocument) args.push('--report-document-phases');
   const observeReview = reportPhases && scenario === 'ux-review';
   if (observeReview) args.push('--report-scrum-phases', '--report-find-phases');
@@ -65,6 +65,10 @@ for (const scenario of scenarios) {
       env: process.env,
     },
   );
+  if (observeDocument) {
+    for (const timing of documentTimings(result.output?.[3]))
+      writeSync(3, 'DETAIL ' + phaseLabel + ' ' + script + ' ' + timing + '\n');
+  }
   if (result.error || result.status !== 0) {
     const line = String(result.output?.[4] ?? '');
     if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
