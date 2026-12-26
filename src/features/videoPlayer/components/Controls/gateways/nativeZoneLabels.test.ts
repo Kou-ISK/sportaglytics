@@ -30,6 +30,7 @@ it('uses the latest marker including zero, counts ties and label occurrences, re
   const doc = open();
   const saved = JSON.stringify(createCodeWindowFilePayload(doc));
   const rows = [tick(3), {...mark(2),labels:[inside,inside]}, tick(2), tick(1), mark(0)];
+  expect(current(doc,[tick(14),mark(12),tick(5),mark(2),tick(8)],'left')).toEqual(['Inbound 2','2. Wing']);
   expect(current(doc,rows,'left')).toEqual(['Inbound 3','3. Wing']);
   expect(current(doc,rows,'right')).toEqual(['Outbound 0','3. Wing']);
   expect(current(doc,rows,'left','right')).toBeUndefined();

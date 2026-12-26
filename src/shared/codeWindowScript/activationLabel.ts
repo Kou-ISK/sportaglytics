@@ -65,7 +65,7 @@ function readPredicate(
 function readGuard(
   text: string, identifier: string,
   aliases: ReadonlyMap<string, StateReference>, selfNames: ReadonlyMap<string, string>,
-  used: Set<string>, nativeState: boolean, selfName?: string,
+  used: Set<string>, nativeState: boolean, selfName?: string, passive = false,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
@@ -85,7 +85,10 @@ function readGuard(
       peers.push(term);
     }
     rest = read.rest;
-    if (read.operator === ',') return self ? { peers, rest } : undefined;
+    if (read.operator === ',') {
+      if (passive) return !self && peers.length && peers.every(t => t.recording) ? {peers,rest} : undefined;
+      return self ? { peers, rest } : undefined;
+    }
   }
 }
 
@@ -99,6 +102,7 @@ export function bindActivationLabels(
   readText?: TextReader,
   names?: {
     nativeState?: boolean;
+    passive?: boolean;
     self?: string;
     controls: ReadonlyMap<string, string>;
     index: ReadonlyMap<string, unknown>;
@@ -217,7 +221,7 @@ export function bindActivationLabels(
       ]);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self);
+    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self, names?.passive);
     if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.

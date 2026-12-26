@@ -350,3 +350,11 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 - scripts/e2e-report-packages.mjs は合成した3試合4タイムラインを個別選択とフォルダーで読み、同じ区間IDでも件数と再生元を区別する。純正アプリでの観測を示すものではない。
 
 純正リンクは、保存世代を識別できる未変換文書と同じ端点の設定画面または公式保存仕様が必要。起動・停止・排他の向きと発火条件に対応しない数値分布だけでは、状態参照を含む実行可否を変更しない。
+
+### 条件によるラベル付与と複数試合の比較
+
+- [Hudl の Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) にある Time の例に合わせ、ローカル STCW の Inactive の Script で、ラベル値を変数に格納し、一意なボタン ID の STATE が 1 なら ADD LABEL … WITH ID を実行できる。単独条件と、同じ文書内の正の条件を AND で結んだ式が対象。区間を開始した時と Action Toggle をオンにした時に評価する。Inactive 自体はクリックしても区間を作らない。
+- 書き込み先はその窓で記録中の通常コード。無効、期限到達、ラベル拒否、別の記録窓、コピー由来のコードは対象外。同じ追跡 ID は同一区間につき最初の値を保持する。独立式と既存の開始処理の追跡 ID が重なると独立式を停止する。再開時は押下状態を復元せず、確定したラベルを通常のタイムラインから読む。純正の未同定種別にこの役割を割り当てない。
+- 同じ記事の局面別連番は既存の START / LIMIT の対応式を使用。局面開始が 2 秒と 12 秒、イベントが 5・8・14 秒なら、最新局面の対象は 14 秒の 1 件で次番号は 2。両局面同時または未選択なら付与しない。
+- [Hudl の複数試合からの集計とグラフ](https://www.hudl.com/blog/hudl-pro-suite-update-sportscode-xml) に対応する範囲は、Report → 別の試合を選択 → 試合別の件数を比較。通常の件数式を合算し、設定済みのラベル割合カードはタイムラインごとの分子と分母を足してから割合を計算する。6/8 と 1/4 は合計 7/12。グラフから分子の映像を、分母ボタンから母集団を参照する。各タイムラインは独立した集計対象で、同じ試合で重なる時間も別々に数える。未解決の行やラベルがある場合は合計を表示しない。映像なしのデータは集計だけに使用する。
+- 確認先は passiveLabels.test.ts、nativeZoneLabels.test.ts、ReportPool.test.tsx、e2e-action-toggle.mjs、e2e-report-packages.mjs。未同定の純正 Chart 種別、軸の方向、グリッド、系列の割り当ては自動復元の対象外。既存の明示式で復元可能な系列だけを表示する。

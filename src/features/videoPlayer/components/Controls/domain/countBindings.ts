@@ -233,7 +233,8 @@ export function reportSelections(
     // Use the same filtered ID pool for the movie, duration and range.
     // Never use a dynamic or linked title as a fallback for an absent ID.
     const scope = local ? names : reportNames ?? { row: new Map(), label: new Map() };
-    const slice = parseReportSlice(button.scriptSource, scope);
+    const extended = local || !!(literalArchive && draft && reportWindowFields(draft));
+    const slice = parseReportSlice(button.scriptSource, scope, extended);
     if (slice) {
       slices.set(button.id, slice);
       continue;
@@ -244,7 +245,7 @@ export function reportSelections(
     );
     if (selection) results.set(button.id, selection);
     else {
-      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive);
+      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive, extended);
       if (metric) metrics.set(button.id, metric);
     }
   }

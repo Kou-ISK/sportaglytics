@@ -206,7 +206,7 @@ export function ReportEvidence({
       )}
       {result.times?.map(({ field, comparison, seconds }, index) => (
         <Typography variant="body2" key={index}>
-          {field === 'startTime' ? '開始' : '終了'} {comparison} {seconds} 秒
+          {field === 'startTime' ? '開始' : field === 'duration' ? '長さ' : '終了'} {comparison} {seconds} 秒
         </Typography>
       ))}
       <Stack direction="row" flexWrap="wrap">

@@ -272,6 +272,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await panel.getByRole('option', {name:/· Review$/}).click();
   const rows = table.getByRole('button');
   await expect(rows).toHaveCount(4);
+  await expect(table).toContainText("全タイムライン合計 6件");
   await expect(rows).toHaveText([/First.*2件/, /Away.*1件/, /Home.*2件/, /Second.*1件/]);
   await rows.nth(1).click();
   await expect(selector).toContainText('Away.SCTimeline');

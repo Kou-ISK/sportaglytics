@@ -261,3 +261,53 @@ it('uses one row exclusion and GROUP filter for each displayed count and its evi
   raw.nativeDraft!.omittedScriptFields.push('unknown');
   expect(read()).toEqual([]);
 });
+
+it('uses the selected timeline, true time bounds and simultaneous duration through native Report and reopening',()=>{
+  const raw=layout();
+  raw.buttons= [raw.buttons[0], ...[
+    'SHOW END instances',
+    '$time = END "Result" where row = #"x"\nSHOW $time',
+    '$var = START "Result"\nSHOW ROUND($var,1)',
+    '$var = OVERLAP_LENGTH instances\nSHOW ROUND($var,1)',
+    'SHOW DECIMAL(LENGTH instances where row = #"x", 2)',
+  ].map((source,i)=>button(2+i,'Output '+i,source))];
+  const rows=[scene('a',3,4),scene('b',2,9),scene('c',1,5,'Other'),scene('d',8,11,'Other'),scene('e',11,12,'Other')];
+  const before=structuredClone(rows);
+  const read=(source:CodeWindowLayout, clips=rows)=>{
+    const projection=resolveRecordingLayout(source);
+    for (const b of source.buttons.slice(1)) expect(projection.unavailable.has(b.id)).toBe(true);
+    return collectReportMetrics(projection,clips).map(r=>r.display);
+  };
+  // Two or more scenes on [2,5) and [8,9). Never sum pairwise overlaps.
+  expect(read(raw)).toEqual(['12 秒','9 秒','1 秒','4 秒','8.00']);
+  expect(read(JSON.parse(JSON.stringify(raw)), rows.slice(0,3))).toEqual(['9 秒','9 秒','1 秒','3 秒','8.00']);
+  expect(read(raw,[])).toEqual(['-1','-1','算出不可','0 秒','0.00']);
+  expect(read(raw,[scene('bad',3,2)])).toEqual(Array(5).fill('算出不可'));
+  expect(rows).toEqual(before);
+  raw.nativeDraft!.omittedLinkFields.push('unknown');
+  expect(read(raw)).toEqual([]);
+});
+
+it('returns only original clips from the row chosen in both OVERLAP outputs',()=>{
+  const raw=layout();
+  const query='$pair = overlap ("Result" where row = "First", instances where row = "Other")\nshow $pair where row = "Other"\n$n = count $pair where row = "Other"\nshow $n';
+  raw.buttons[1].scriptSource=query;
+  const rows=[scene('last',5,7,'Other'),scene('a',2,5),scene('b',2,3),scene('first',0,2,'Other'),scene('hit',1,4,'Other'),scene('empty',3,3,'Other')];
+  const read=()=>collectReportSlices(resolveRecordingLayout(raw),rows);
+  expect(read()[0].items).toEqual([rows[4]]);
+  expect(read()[0].display).toBe('1件');
+  rows[1].endTime=6;
+  expect(read()[0].items.map(i=>i.id)).toEqual(['hit','last']);
+  for (const invalid of [query+'\nEXIT',query.replace('count $pair','count $other'),query.replace('show $pair where row = "Other"','show $pair where row = "First"'),query.replaceAll('"Other"','"First"')]){
+    raw.buttons[1].scriptSource=invalid;
+    expect(read()).toEqual([]);
+  }
+});
+
+it('preserves exact decimal endpoint differences across directed rounding boundaries',()=>{
+ const raw=layout();
+ raw.buttons=[raw.buttons[0],...['DECIMAL','FLOOR','CEILING'].map((method,i)=>button(i+2,'Value '+i,'SHOW '+method+'(LENGTH instances where row = #"x", 2)'))];
+ const read=(start:number,end:number)=>collectReportMetrics(resolveRecordingLayout(raw),[scene('c',start,end)]).map(r=>r.display);
+ expect(read(1.1,1.4)).toEqual(['0.30','0.3 秒','0.3 秒']);
+ expect(read(1.1,1.400001)).toEqual(['0.30','0.3 秒','0.31 秒']);
+});

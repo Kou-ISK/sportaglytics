@@ -1,3 +1,4 @@
+import {applyPassiveLabels} from '../domain/passiveLabels';
 import {bindDirect,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import {usePopulateCodeRows} from './usePopulateCodeRows';
@@ -9,7 +10,7 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
-import { liveDurationOutputs } from '../domain/reportMetrics';
+import { liveDurationOutputs, percentagePreviews } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
 import { collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
@@ -201,7 +202,7 @@ export const useEnhancedCodePanelController = ({
       codingTime,
       !documentEditable,
     );
-  const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
+  const { switches, flip, current: switchesCurrent, snapshot: heldSwitches } = useDocumentSwitches(
     rawLayout, canvasScope, documentRevision, keyboardMode === 'code', sessionId, enabled,
   );
   const activeCanvasButtonIds = useMemo(
@@ -235,7 +236,8 @@ export const useEnhancedCodePanelController = ({
     // Movie and event totals are presentation only and never enter cross-window signals.
     const previews = results.filter(r => (r.authoredMovie || r.authoredEvent || r.displayOnly) && !r.issue)
       .map(({buttonId, count}) => ({buttonId, count}));
-    if (results.length || counts.length) return {
+    previews.push(...percentagePreviews(scripted,timeline));
+    if (results.length || counts.length || previews.length) return {
       signals: counts,
       canvas: previews.length ? [...counts, ...previews] : counts,
     };
@@ -295,6 +297,18 @@ export const useEnhancedCodePanelController = ({
     scope:canvasScope, revision:documentRevision,
     activeRecordingsRef, setActiveRecordings, bindRecordingNote, setWarning,
   });
+  const writePassive = useCallback((time:number)=>{
+    const plan=scripted.passive;
+    if (!canvasScope || !plan || !documentEditable || keyboardMode!=='code')return;
+    const held=heldSwitches(), duration=getCodingDuration() ?? undefined;
+    setActiveRecordings(prev=>applyPassiveLabels(plan,prev,canvasScope,time,held,scripted.unavailable,duration));
+  },[canvasScope,scripted,documentEditable,keyboardMode,heldSwitches,getCodingDuration,setActiveRecordings]);
+  const labelOnOpen = useCallback((...args:Parameters<typeof onOpen>)=>{
+    const session=args[1];
+    if (session.source && session.source.scope===canvasScope && scripted.passive?.codes.has(session.source.buttonId))
+      writePassive(session.startTime);
+    onOpen(...args);
+  },[canvasScope,scripted.passive,writePassive,onOpen]);
   const completeRecording = useRecordingCompletion({
     onClosed:onClose,
     activeRecordingsRef,
@@ -342,7 +356,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
-    onCodeOpened:onOpen,
+    onCodeOpened:labelOnOpen,
     getCodingDuration,
     pushClock: {
       current,
@@ -444,7 +458,11 @@ export const useEnhancedCodePanelController = ({
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
-        flip(button.id);
+        const held=flip(button.id);
+        if (held?.includes(button.id) && scripted.passive) {
+          const time=getCurrentTime();
+          if(time!==null)writePassive(time);
+        }
         return;
       }
       // Reject stale activations while the canvas is in Edit or Report mode.
@@ -520,7 +538,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
+      flip, writePassive, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

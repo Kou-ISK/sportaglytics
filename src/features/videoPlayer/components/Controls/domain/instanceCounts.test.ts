@@ -279,3 +279,32 @@ it('keeps native self rows literal and marks unbound local team rows unavailable
   expect(local.issue).toContain('チーム名');
   expect(collectInstanceCounts(scripted, [], context, true)[1].issue).toBeUndefined();
 });
+
+it('filters by instance length for both a held count and the scenes in the corresponding Movie',()=>{
+  const expression='"Hit" WHERE ROW = "Event" AND TIME > 14 AND TIME < 24';
+  const read=resolveRecordingLayout({...fixture,buttons:[
+    code(1,'$n = COUNT '+expression+'\nSHOW $n'),
+    {...code(2,'$hits = '+expression+'\nSHOW COUNT $hits\nSHOW $hits'),type:'movie',nativeOrigin:undefined},
+  ]});
+  const scenes=[14,15,24,25,-1].map(length=>({actionName:'Event',labels:[{name:'Hit'}],startTime:100,endTime:100+length}));
+  const results=collectInstanceCounts(read,scenes,context,true);
+  expect(results.map(r=>r.count)).toEqual([1,1]);
+  for(const result of results) {
+    expect(scenes.filter(s=>matchesCount(s,result))).toEqual([scenes[1]]);
+    expect(matchesCount({actionName:'Event',labels:[{name:'Hit'}]},result)).toBe(false);
+  }
+});
+
+it.each([['>=',1],['=',1],['<',0],['>',0],['<=',1]] as const)(
+  'compares decimal clip durations at TIME %s without subtractive rounding',
+  (operator,expected)=>{
+    const read=resolveRecordingLayout({...fixture,buttons:[
+      code(1,'$n = COUNT "Hit" WHERE ROW = "Event" AND TIME '+operator+' 0.3\nSHOW $n'),
+    ]});
+    const scene={actionName:'Event',labels:[{name:'Hit'}],startTime:1.1,endTime:1.4};
+    const [result]=collectInstanceCounts(read,[scene],context,true);
+    expect(result.issue).toBeUndefined();
+    expect(result.count).toBe(expected);
+    expect(matchesCount(scene,result)).toBe(Boolean(expected));
+  },
+);

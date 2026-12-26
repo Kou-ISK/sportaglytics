@@ -27,6 +27,7 @@ export function applyActivationLabels(
   rules: ActivationRules,
   imported: (id: string) => boolean,
   duration?: number,
+  held: readonly string[] = [],
 ): Record<string, ActiveRecordingSession> {
   const targets = Object.entries(sessions).filter(([, session]) =>
     session.source?.scope === scope && imported(session.source.buttonId) &&
@@ -34,6 +35,7 @@ export function applyActivationLabels(
   // The automatic completion effect may still be pending. The interval
   // is already closed at its deadline, both as a condition and as a target.
   const open = new Set(targets.map(([, session]) => session.source?.buttonId));
+  for(const id of held) open.add(id);
   const writes = rules.filter(rule => !rule.requires ||
     rule.requires.every(ref => open.has(ref.buttonId) === ref.recording));
   if (!writes.length) return sessions;

@@ -1,3 +1,4 @@
+import { combine, directedPrecision, shift } from './reportNumbers';
 import { countBand } from './countColor';
 import type { ReportMetric, Measurement } from './reportMetric';
 
@@ -13,7 +14,7 @@ function clock(
   format: NonNullable<ReportMetric['format']>,
 ): string {
   const scale = 10 ** format.digits;
-  const ticks = Math.round(seconds * scale);
+  const ticks = Math.round(shift(seconds, format.digits));
   const whole = Math.floor(ticks / scale);
   const mm = Math.floor(whole / 60);
   const pair = (value: number): string => String(value).padStart(2, '0');
@@ -37,11 +38,31 @@ export function evaluateMetric(
   for (const op of program.operations) {
     let value;
     switch (op.kind) {
+      case 'literal':
+        value = op.value;
+        break;
+      case 'abs':
+        value = Math.abs(values[op.input]);
+        break;
+      case 'floor':
+      case 'ceiling':
+        value = directedPrecision(
+          values[op.input],
+          op.digits,
+          op.kind === 'ceiling',
+        );
+        break;
       case 'measure':
         value = measure(op);
+        // END alone defines a sentinel for the empty set. Never feed it
+        // into a duration, an average or a clock as a real timestamp.
+        if (op.statistic === 'end' && value === -1)
+          return program.operations.length === 1 && !program.format
+            ? { value: -1, display: '-1' }
+            : invalid;
         break;
       case 'sum':
-        value = values[op.left] + values[op.right];
+        value = combine(values[op.left], values[op.right], 'sum');
         break;
       case 'divide':
         if (values[op.right] === 0) {
@@ -50,28 +71,35 @@ export function evaluateMetric(
             ? { ...zero, fill: program.countColor.neutral }
             : zero;
         }
-        value = values[op.left] / values[op.right];
+        value = combine(values[op.left], values[op.right], 'divide');
         break;
       case 'percent':
-        value = values[op.input] * 100;
+        value = shift(values[op.input], 2);
         break;
       case 'round': {
-        const factor = 10 ** op.digits;
-        value = Math.round(values[op.input] * factor) / factor;
+        value = shift(
+          Math.round(shift(values[op.input], op.digits)),
+          -op.digits,
+        );
         break;
       }
     }
     if (
       value === undefined ||
       !Number.isFinite(value) ||
-      value < 0 ||
-      value > Number.MAX_SAFE_INTEGER
+      (value < 0 && op.unit !== 'number') ||
+      Math.abs(value) > Number.MAX_SAFE_INTEGER
     )
       return invalid;
     values.push(value);
   }
   const value = values[values.length - 1];
   if (value === undefined) return invalid;
+  if (program.fixedDigits !== undefined) {
+    const op = program.operations[values.length - 1];
+    if (op.kind !== 'floor' || values[op.input] < 0) return invalid;
+    return { value: null, display: value.toFixed(program.fixedDigits) };
+  }
   if (program.chart) {
     const points = program.chart.map(({ name, fill, index }) => {
       const value = values[index];
@@ -98,7 +126,7 @@ export function evaluateMetric(
     };
   }
   if (program.format) {
-    if (!Number.isSafeInteger(Math.round(value * 10 ** program.format.digits)))
+    if (!Number.isSafeInteger(Math.round(shift(value, program.format.digits))))
       return invalid;
     return { value, display: clock(value, program.format) };
   }

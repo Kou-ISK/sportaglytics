@@ -1,3 +1,4 @@
+import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
@@ -12,7 +13,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: ReportSlice['range'],
+  range: Exclude<ReportSlice['range'], { kind: 'overlap' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'index') {
@@ -64,6 +65,32 @@ export function collectReportSlices(
           ? ordered
           : ordered.filter((scene) => matchesCount(scene, filter));
       cache.set(key, candidates);
+    }
+    if (range.kind === 'overlap') {
+      const other = ordered.filter((item) => matchesCount(item, range.other));
+      const issue =
+        invalid ||
+        !candidates.every(validInterval) ||
+        !other.every(validInterval)
+          ? '場面の識別子と区間を確認してください'
+          : undefined;
+      const items = issue ? [] : intersectingScenes(candidates, other);
+      const label = range.other.labels?.left;
+      const description =
+        '行「' +
+        range.other.row +
+        '」' +
+        (label ? 'の「' + label + '」' : '') +
+        'と重なる場面';
+      filter.count = items.length;
+      results.push({
+        filter,
+        items,
+        description,
+        display: issue ? '算出不可' : items.length + '件',
+        issue,
+      });
+      continue;
     }
     const [start, take, description] = bounds(range, candidates.length);
     const end = start + take;

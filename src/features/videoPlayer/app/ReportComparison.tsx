@@ -5,7 +5,11 @@ import { normalizeTimelineData } from '../../../utils/scTimelineConverter';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
 import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 
+import { ReportPool } from './ReportPool';
+import type { TimelineData } from '../../../types/timeline/core';
+
 type Props = {
+  preview: (index: number, items: TimelineData[]) => void;
   options: {
     pkg: ReportPackage;
     t: ReportPackage['timelines'][number];
@@ -23,7 +27,16 @@ export function ReportComparison(props: Props): ReactElement {
       <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? '試合別の件数を閉じる' : '試合別の件数を比較'}
       </Button>
-      {expanded && <ComparisonRows {...props} />}
+      {expanded && (
+        <>
+          <ComparisonRows {...props} />
+          <ReportPool
+            options={props.options}
+            cards={props.scripted.layout?.report?.cards ?? []}
+            preview={props.preview}
+          />
+        </>
+      )}
     </Stack>
   );
 }
@@ -87,6 +100,12 @@ function ComparisonRows({
           </MenuItem>
         ))}
       </TextField>
+      {rows.every((value) => value !== undefined) && (
+        <Typography>
+          全タイムライン合計{' '}
+          {rows.reduce<number>((sum, value) => sum + (value ?? 0), 0)}件
+        </Typography>
+      )}
       {options.map(({ title }, index) => {
         const value = rows[index];
         return (

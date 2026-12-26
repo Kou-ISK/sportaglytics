@@ -184,8 +184,10 @@ export const CustomCodeLayout = ({
             scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
-            scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
-            scriptOutput={scripted.reportOnly?.get(button.id)?.displayOnly
+            scriptFill={button.type==='inactive'?(scripted.percentage?.cells.has(button.id) ? colors.get(button.id) ?? buttonColor : buttonColor):rate?.fill ?? presentation?.color ?? visual?.color}
+            scriptOutput={scripted.percentage?.metrics.has(button.id)
+              ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'
+              : scripted.reportOnly?.get(button.id)?.displayOnly
               ? counts.get(button.id)?.toString() ?? '未接続'
               : canReview || (button.type === 'inactive' && scripted.reportOnly?.has(button.id)) ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
               !native &&

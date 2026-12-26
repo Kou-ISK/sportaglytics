@@ -250,9 +250,9 @@ export const useActionButtonInteractions = ({
           ? applyActivationLabels(next, source.scope, time, activationRules, acceptsProgram, duration)
           : next;
       });
-      if (note && notePrompt === 'activation') {
+      if (note && onCodeOpened) {
         const opened = Object.values(activeRecordingsRef.current).find(s => s.liveNote?.id === note.id);
-        if (opened) onCodeOpened?.(clickedButtonName, opened);
+        if (opened) onCodeOpened(clickedButtonName, opened);
       }
       updateLabelSelections((prev) => ({
         ...prev,
