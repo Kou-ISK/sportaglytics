@@ -208,3 +208,25 @@ SHOW $total
 |[区間の内容を消去](https://support.hudl.com/s/article/strip-instance-contents-sportscode?language=en_US)|選択した区間を右クリックしてラベル、メモ、フラグをまとめて消去。行、区間、時刻、由来を維持。文書の一致を Main と所有画面で検査し、選択が欠ける場合は処理しない|useTimelineWindowIntegration.test、useReviewFlags.test|
 
 フラグの保存先は Sportaglytics タイムラインの reviewFlags。登録名を変更・削除しても、既存の区間に付けた名前は維持する。ラベル集計には混ぜない。現在の文書との対応を確かめられない分析結果、非表示タイムライン、別試合 Report、収録中、同期調整中は付与しない。これはローカルでの編集条件であり、純正のファイル内でのフラグ表現、Organizer や Sorter への配送、実機比較を確認したものではない。純正の保存値から識別できないフラグや未解釈のコードを作業設定から逆算しない。
+
+## 次版の追加受入条件
+
+前掲の32操作と実ファイル件数は先行候補の検査範囲です。ここで追加した操作の純正アプリとの比較、物理キーと実IME、既存原本の再検証、署名済み配布物の検査は別に判定します。検査には自作のアーカイブと作業文書を使用します。
+
+|操作・公式資料|利用可能な操作と保存条件|対象外・追加証拠|判定に使う試験|
+|---|---|---|---|
+|[Action と Toggle](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US)|1.0.1 の照合済み構造、明示的な通常式、非連動、対になる条件と SHOW・SHOW COUNT 全文を要求。入力面の選択は一時状態。選択が1件のとき表示名と行内件数を切り替え、動画は該当ラベルの全行から再生。記録しない。|3/0・3/1 だけで判定しない。複数成立時の後勝ち、未分類の排他、任意の別ボタン操作は保留。|NativeOutput、observedReport|
+|[Inactive と条件ラベル](https://support.hudl.com/s/article/code-report-events?language=en_US)、[追跡ID](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US)|原本を読み直して一致したリンクなしの通常式で、ID付きの独立した表示面が完全な条件付き ADD LABEL を持つ場合。正の状態条件が揃った時、同一文書の受入可能な開区間にIDごとに一度。表示面クリックでは記録しない。|保存値2だけ、発火元不明、消失ID、追跡IDの衝突、単独の未照合作業コピーは書込不可。以前調べた実ファイルの表示面にこの書込例はなく、合成検査のみ。|nativeLinks/contract、passiveLabels|
+|[Chart](https://support.hudl.com/s/article/chart?language=en_US)、[Heat Map](https://support.hudl.com/s/article/create-a-heat-map)|CHART 式の系列名・値・色・指定された根拠を利用。作業文書でヒートマップと原点を選んだときのみ、そのボタンの保存済み0起点の数値範囲と行列数を引き継ぐ。軸グループは明示指定。|全種別に chart が存在し得る。種類、原点、フィールド、点の形の列挙値には同じ版の設定画面と保存前後の対が必要。式なしで軸や系列は作らない。|observedGrid、reportMetrics、ReportFormulaEditor|
+|[OPEN](https://support.hudl.com/s/article/open-sportscode?topic=Glossary)、[FROM](https://support.hudl.com/s/article/from-sportscode?topic=Glossary)、[UNIQUE](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)|Report の IF ("名前" OPEN, SHOW "文字列")、SHOW COUNT INSTANCES FROM ALL TIMELINES と任意の行名指定。現在の試合で読み込んだタイムラインを各一回、前面は未保存編集を含める。UNIQUE は異なる2行で、表示と件数の行が一致する正長の元場面を時刻順に返す。|外部試合・アングルは全体数に加えない。時点のみの場面と端点接触の純正挙動、任意の入れ子、意味が衝突する出力は未確定。|openReport、reportMetrics|
+|[遅延開始](https://support.hudl.com/s/article/apply-delay-events?topic=Common_Workflows_Scripting)、[遅延終了](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?topic=Glossary)|異なる対象の開始・停止は発火時刻で整列。正の小数秒は6桁まで。祖先の取消、区間の再開、シークで古い予約を無効化。|反対方向の同時刻、同一対象の多重予約や循環に仮の優先順位を付けない。|nativePushGroups、usePushBranches|
+|[別窓 PUSH](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary)|統計窓用命令。作業文書の主窓 Report で独立した Inactive に PUSH BUTTON "名前" DOWN または UP と IN WINDOW "窓名" を明示し、操作ボタンを押す。同一試合・単一タイムラインの追加記録窓のみ。ラベルは記録中の DOWN に限定。|Code 式から勝手に起動しない。閉じた窓、同名、未指定の前面窓、別時計の暗黙選択、リンクやスクリプトを含む対象は使わない。既存の読取参照は同名時に明示選択。|useStatisticalPush、CodingPanelRuntime|
+
+
+#### 時間帯の切替と自動ラベル
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) の時間帯の例では、選択面が自分の状態を読み、表示色を変えます。別の表示面がその ID を読み、追跡 ID 付きのラベルを追加します。両方の式がそろったときだけ、前述の照合済み非連動文書でこの組み合わせを扱います。参照する色は一意の静的な不透明色に限定します。
+
+- 同じ時間帯を再度オンにしても同一区間への追記は一回。ラベル拒否、別窓、終了済み区間には書きません。選択ボタン自体は区間を開きません。
+- 未照合のコピー、未解釈命令、重複 ID、パレットの欠落、反対の動作設定では自動化しません。名前や時間帯の数に依存しません。
+- NativeOutput の合成アーカイブで検査。Step ごとの状態や保存番号の意味を純正実機で確認したものではありません。

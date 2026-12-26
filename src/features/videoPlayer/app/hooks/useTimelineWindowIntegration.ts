@@ -1,3 +1,4 @@
+import { summarizeOpen } from '../../../../shared/timeline/openReport';
 import { canLocate, locateReportScene } from './locateReportScene';
 import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
@@ -243,6 +244,10 @@ export const useTimelineWindowIntegration = (
     if (!reportTargets.current.size || !active.current) return;
     const payload = payloadRef.current;
     if (payload.documentId !== paramsRef.current.getDocumentId()) return;
+    const owner = paramsRef.current;
+    const openReport = owner.timelineEditable && !payload.persistence
+      ? summarizeOpen(owner.frontTimelineName, owner.timeline, owner.reportCollection)
+      : undefined;
     for(const reportView of reportTargets.current.keys()){
       const source = resolveReportSource(reportView);
       syncTimelineWindow({
@@ -250,6 +255,7 @@ export const useTimelineWindowIntegration = (
         ...payload,
         syncVersion: syncVersion.current,
         reportOnly: true,
+        openReport,
         reportCanLocate: canLocate(paramsRef.current, source.name),
         frontTimelineName: source.name,
         timeline: source.timeline,

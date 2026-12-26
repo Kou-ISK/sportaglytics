@@ -25,13 +25,13 @@ export function ReportSliceCard({
       }}
     >
       <Typography variant="subtitle2">{result.filter.name}</Typography>
-      <Typography variant="body2">開始時刻順 · {result.description}</Typography>
+      <Typography variant="body2">{!result.summary && '開始時刻順 · '}{result.description}</Typography>
       <Typography component="output" variant="h6">
         {result.display}
       </Typography>
       {result.issue ? (
         <Typography>{result.issue}</Typography>
-      ) : (
+      ) : result.summary ? null : (
         <ReportEvidence
           result={result.filter}
           source={source}

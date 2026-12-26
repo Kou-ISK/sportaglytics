@@ -148,3 +148,21 @@ it('schedules a delayed sibling alongside the immediate start while preserving u
   expect(view.recordingRoutes?.get(button('close4').id)?.effect).toBe('deactivate');
   expect(view.recordingRoutes?.get(button('tag8').id)?.effect).toBe('activate-label');
 });
+
+it('orders independent delayed UP/DOWN by the numeric deadline, never by archive order',()=>{
+ const {layout,button}=draft();
+ const early=button('angle1');
+ const late=button('angle2');
+ early.scriptSource=early.scriptSource!.replace('DOWN','DOWN WITH DELAY 0.25');
+ const source=late.scriptSource!;
+ const select=(value:string)=>{
+   late.scriptSource=source.replace('DOWN','UP WITH DELAY '+value);
+   return resolveRecordingLayout(layout).recordingRoutes?.get(button('begin7').id);
+ };
+ expect(select('3.0')).toMatchObject({effect:'sequence',steps:[
+   {targetId:early.id,down:true,seconds:0.25},{targetId:late.id,down:false,seconds:3},
+ ]});
+ expect(select('0.250')).toBeUndefined();
+ for(const s of ['0','0.000','-1','1e4','86400.1','0.0000001'])
+   expect(select(s)).toBeUndefined();
+});

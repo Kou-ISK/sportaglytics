@@ -9,9 +9,13 @@ import { usePushSequence } from './usePushSequence';
 
 afterEach(cleanup);
 
-function setup(capture = false) {
+function setup(capture = false, fractional = false) {
   const bytes = Buffer.from(readFileSync('electron/src/sportscodeWindow/push-fork.synthetic.b64', 'utf8'), 'base64');
   const { layout } = makeNativeDraft(bytes, 'Synthetic');
+  if (fractional) {
+    const early = layout.buttons.find(b => b.name === 'Early')!;
+    early.scriptSource = early.scriptSource!.replace(/delay\s+2\b/i, 'DELAY 1.5');
+  }
   const { recordingRoutes, unavailable, waiting } = resolveRecordingLayout(layout);
   const rows: Record<string, ActiveRecordingSession> = {};
   const sessions = { current: rows };
@@ -142,4 +146,18 @@ it('recovering display metadata alone cannot newly authorize legacy PUSH', () =>
   layout.nativeDraft!.omittedButtonFields.pop();
   layout.buttons[0].nativeOrigin!.appearance = { showOutput: false };
   expect(resolveRecordingLayout(layout).recordingRoutes?.size ?? 0).toBe(previous);
+});
+
+it.each([false, true])('applies a fractional stop only at its deadline (capture %s)', capture => {
+  const { rows, open, fire, advance, closed } = setup(capture, true);
+  open('Early', 1);
+  open('Late', 1);
+  fire('exit');
+  advance(6.499);
+  expect(closed).not.toHaveBeenCalled();
+  advance(6.7);
+  expect(closed.mock.calls).toEqual([['Early', undefined, 6.5]]);
+  expect(rows.Late.startTime).toBe(1);
+  advance(9);
+  expect(closed.mock.calls.map(c => [c[0], c[2]])).toEqual([['Early', 6.5], ['Late', 8]]);
 });

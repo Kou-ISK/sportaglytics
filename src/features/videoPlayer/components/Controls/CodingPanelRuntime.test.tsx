@@ -898,3 +898,35 @@ it('keeps a cancelled edit with its original owner, and adopts only its chosen w
   expect(t.second().isRecording).toBe(false);
   expect(t.invalid).toEqual([]);
 });
+
+it('delivers explicit Report DOWN/UP to the named live writer once, never to the sender or a closed window', async()=>{
+ const t=await setup();
+ const documentId=t.first().codeWindowDocumentId!;
+ const stats:CodeWindowLayout={...layout,buttons:['DOWN','UP'].map((op,i)=>({
+   id:op,name:op,type:'inactive',x:i*48,y:0,width:44,height:30,
+   scriptSource:'PUSH BUTTON "Row" '+op+' IN WINDOW "Second"',
+ }))};
+ act(()=>t.send({type:'layout-updated',layout:stats,documentId}));
+ act(()=>t.send({type:'document-mode',documentId,mode:'report'}));
+ const ticket=(id:string)=>t.first().statisticalPush?.find(item=>item.id===id)?.ticket;
+ const press=(token:string)=>{
+   const event={type:'statistical-push' as const,documentId,ticket:token};
+   expect(isCodingPanelWindowCommand(event)).toBe(true);
+   act(()=>t.send(event));
+ };
+ const first=ticket('DOWN');
+ expect(first).toBeTruthy();
+ expect(ticket('UP')).toBeUndefined();
+ press(first!);
+ expect(t.second().isRecording).toBe(true);
+ press(first!);
+ expect(t.write).not.toHaveBeenCalled();
+ t.at(7);
+ press(ticket('UP')!);
+ expect(t.write.mock.calls.map(c=>c.slice(0,3))).toEqual([['Row',2,7]]);
+ const token=ticket('DOWN')!;
+ act(()=>t.send({type:'writer-closed',view:t.second().writerView!}));
+ press(token);
+ expect(t.ref.current?.isRecording).toBe(false);
+ expect(t.invalid).toEqual([]);
+});

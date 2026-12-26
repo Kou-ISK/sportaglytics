@@ -332,3 +332,32 @@ it('returns a position within the subset and only the first matching original sc
   field.nativeOrigin!.scriptRegularExpression=true;
   expect(read()).toBeUndefined();
 });
+
+it('UNIQUE selects non-overlapping originals on the named side and cannot silently switch sides',()=>{
+  const raw=layout();
+  const query='$u = UNIQUE(instances where row = "First",instances where row = "Other")\nshow $u where row = "First"\n$n = count $u where row = "First"\nshow $n';
+  raw.buttons[1].scriptSource=query;
+  const rows=[scene('c',9,11),scene('a',0,3),scene('b',2,8,'Other'),scene('x',8,8)];
+  const read=()=>collectReportSlices(resolveRecordingLayout(raw),rows);
+  expect(read()[0].items).toEqual([rows[0]]);
+  expect(read()[0].items[0]).toBe(rows[0]);
+  rows[0].id='a';
+  expect(read()[0].issue).toBeTruthy();
+  raw.buttons[1].scriptSource=query.replace('count $u where row = "First"','count $u where row = "Other"');
+  expect(read()).toEqual([]);
+});
+
+it('OPEN and FROM read only an explicit player summary, not the selected report tab',()=>{
+  const raw=layout();
+  const read=(script:string)=>{
+    raw.buttons[1].scriptSource=script;
+    const view=resolveRecordingLayout(raw);
+    return collectReportSlices(view,[],{names:['Alpha','Beta'],rows:[['First',2],['Other',1]],total:3});
+  };
+  expect(read('if ("Beta" OPEN, show "Yes")')[0]).toMatchObject({display:'Yes',summary:true,items:[]});
+  expect(read('if ("Closed" OPEN, show "Yes")')).toEqual([]);
+  expect(read('SHOW COUNT INSTANCES FROM ALL TIMELINES WHERE ROW = "First"')[0].display).toBe('2件');
+  expect(read('SHOW COUNT INSTANCES FROM ALL TIMELINES')[0].display).toBe('3件');
+  expect(collectReportSlices(resolveRecordingLayout(raw),[])[0].issue).toBeTruthy();
+  expect(read('SHOW COUNT INSTANCES FROM ALL TIMELINES\nEXIT')).toEqual([]);
+});

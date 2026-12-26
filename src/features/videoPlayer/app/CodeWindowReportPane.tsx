@@ -1,3 +1,5 @@
+import { reportCommands } from '../components/Controls/domain/statisticalPush';
+import {sendCodingPanelWindowCommand} from '../components/Controls/gateways/codingPanelWindowGateway';
 import {useReportPackages} from './useReportPackages';
 import { ReportFilterCard } from './ReportFilterCard';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
@@ -31,11 +33,15 @@ export function CodeWindowReportPane({
   layout,
   onChange,
   editable: ownerReady,
+  statistical,
+  ownerId,
   onDetached,
 }: {
   layout: CodeWindowLayout;
   onChange: (layout: CodeWindowLayout) => void;
   editable: boolean;
+  statistical?: import('../../../types/ipc/codingPanelWindow').CodingPanelWindowSyncPayload['statisticalPush'];
+  ownerId?:string;
   onDetached?: (active:boolean)=>void;
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
@@ -72,8 +78,8 @@ export function CodeWindowReportPane({
       : [], [scripted, source, editable]);
   const slices = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
-      ? collectReportSlices(scripted, source.timeline)
-      : [], [scripted, source, editable]);
+      ? collectReportSlices(scripted, source.timeline, detached ? undefined : source.openReport)
+      : [], [scripted, source, editable, detached]);
   // Timeline availability and permission to author the window are separate.
   const readOnly = !!remote.source || Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
@@ -82,6 +88,13 @@ export function CodeWindowReportPane({
   return (
     <Stack sx={{ overflow: 'auto', p: 1.5 }} spacing={1}>
       {remote.controls}
+      {ownerId && editable && !detached && !edit && !editing && source && !source.persistence &&
+        !source.reportSources && statistical && reportCommands(layout).map(({id,op})=>{
+          const ticket=statistical.find(item=>item.id===id && item.window===op.window && item.name===op.name && item.down===op.down)?.ticket;
+          return <Button key={id} disabled={!ticket} onClick={()=>{
+            if(ticket)sendCodingPanelWindowCommand({type:'statistical-push',documentId:ownerId,ticket});
+          }}>{op.window} · {op.name} · {op.down?'DOWN':'UP'}{ticket?'':'（対象・状態を確認）'}</Button>;
+        })}
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
         {source?.reportSources ? (
           <TextField

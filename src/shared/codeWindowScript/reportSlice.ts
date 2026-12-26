@@ -1,10 +1,12 @@
+import { readOpenOutput, type OpenOutput } from './openOutput';
 import { binding, linesOf, type InstanceCount } from './instanceCount';
 import { parseSelection, type CountNames } from './instanceSelection';
 
 export type ReportSlice = {
   query: Exclude<InstanceCount, { kind: 'self' }>;
   range:
-    | { kind: 'overlap'; other: Extract<InstanceCount, { kind: 'row' }> }
+    | OpenOutput
+    | { kind: 'overlap'; unique?: true; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
     | { kind: 'firstLabel'; label: string; offset: number; take?: number }
     | { kind: 'limit'; offset: number; take: number };
@@ -18,7 +20,9 @@ function overlap(lines: string[], names: CountNames): ReportSlice | undefined {
   const count = binding(lines[2]);
   if (!pair || !count || count.name.toUpperCase() === pair.name.toUpperCase())
     return;
-  const args = /^OVERLAP[ \t]*\((.+)\)$/i.exec(pair.value)?.[1];
+  const operator = /^(OVERLAP|UNIQUE)[ \t]*\((.+)\)$/i.exec(pair.value);
+  const args = operator?.[2];
+  const mode = operator?.[1].toUpperCase() === 'UNIQUE' ? { unique: true as const } : {};
   const row = /^SHOW[ \t]+(\$\w+)[ \t]+(WHERE[ \t]+ROW[ \t]*=[ \t]*.+)$/i.exec(
     lines[1],
   );
@@ -48,9 +52,9 @@ function overlap(lines: string[], names: CountNames): ReportSlice | undefined {
   const right = one(args.slice(separator[0].index + 1));
   if (!left || !right || left.row === right.row) return;
   if (left.row === target.row)
-    return { query: left, range: { kind: 'overlap', other: right } };
+    return { query: left, range: { kind: 'overlap', ...mode, other: right } };
   if (right.row === target.row)
-    return { query: right, range: { kind: 'overlap', other: left } };
+    return { query: right, range: { kind: 'overlap', ...mode, other: left } };
 }
 
 // INDEX OF is a one-based position inside the requested set, not
@@ -111,6 +115,10 @@ export function parseReportSlice(
   extended = true,
 ): ReportSlice | undefined {
   const lines = linesOf(source);
+  if (extended && lines.length === 1) {
+    const range = readOpenOutput(lines[0]);
+    if (range) return {query:{kind:'all'},range};
+  }
   if (extended && lines.length <= 2) {
     const position = firstLabel(lines, names);
     if (position) return position;

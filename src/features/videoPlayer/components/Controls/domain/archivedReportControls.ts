@@ -57,9 +57,9 @@ export function archivedReportControls(layout: CodeWindowLayout) {
         ((names || o.autoloadRenamesRaw !== undefined) && o.autoloadRenamesRaw !== false)) return;
     refs.add(o.ref);
   }
-  return (b: CodeWindowButton, slot: 0 | 1): boolean => {
+  return (b: CodeWindowButton, slot: 0 | 1, surface: 2 | 3 = 3): boolean => {
     const o = b.nativeOrigin;
-    return !!o && o.role === 'unsupported' && o.kind === 3 && o.actionTypeRaw === slot &&
+    return !!o && o.role === 'unsupported' && o.kind === surface && o.actionTypeRaw === slot &&
       o.chartRaw !== 'unreadable' && surfaces.has(o.ref) && scripts.has(o.ref) &&
       !b.hotkey && !b.copiedShortcutEvent && !b.copiedRecordingKey && !b.workingShortcut &&
       !o.shortcut && o.shortcutReadStatus !== 'unreadable' &&

@@ -125,8 +125,10 @@ export const CustomCodeLayout = ({
       {(scripted.layout ?? layout).buttons.map((button, index) => {
         const original = layout.buttons[index];
         const resolvedButtonName = runtimeButtonName(button, teamContext);
+        const filterSwitch = !labelMode && button.type==='native' && scripted.actions?.switches.has(button.id);
+        const filterMovie = !labelMode && button.type==='native' && scripted.actions?.movies.get(button.id);
         const isActive =
-          (button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
+          (filterSwitch || button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
         const isLabelSelected =
           button.type === 'label' &&
           (activeLabelButtons[button.id] ||
@@ -149,7 +151,7 @@ export const CustomCodeLayout = ({
             : resolvedButtonName;
         const passive=button.type==='inactive'||button.type==='movie';
         const archivePreview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
-        const canReview=(archivePreview || button.type==='movie') && !labelMode && scripted.reportOnly?.has(button.id);
+        const canReview=!!filterMovie || (archivePreview || button.type==='movie') && !labelMode && scripted.reportOnly?.has(button.id);
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
@@ -192,7 +194,7 @@ export const CustomCodeLayout = ({
             scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
-            scriptFill={cellFill ?? (button.type === 'inactive'
+            scriptFill={(filterSwitch && isActive ? scripted.passive?.toggles?.get(button.id) : undefined) ?? cellFill ?? (button.type === 'inactive'
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
             scriptOutput={scripted.metricDisplays?.has(button.id)
@@ -212,6 +214,8 @@ export const CustomCodeLayout = ({
                 : undefined)
             }
             displayText={
+              filterSwitch ? (isActive ? '● ' : '○ ') + displayText :
+              filterMovie ? '▶ ' + filterMovie.title :
               archivePreview && canReview ? '▶ ' + displayText :
               passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
               disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
@@ -238,10 +242,10 @@ export const CustomCodeLayout = ({
             }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
-            isRecording={button.type !== 'toggle' && isRecording && isActive}
-            cursor={(native && !canReview) || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
+            isRecording={!filterSwitch && button.type !== 'toggle' && isRecording && isActive}
+            cursor={(native && !canReview && !filterSwitch) || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              (native && !canReview) || disconnectedLabel || (passive && !canReview)
+              (native && !canReview && !filterSwitch) || disconnectedLabel || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

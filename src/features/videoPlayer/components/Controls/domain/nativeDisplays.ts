@@ -1,16 +1,20 @@
+import { readHighlight } from '../../../../../shared/codeWindowScript/activeCodeColor';
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { literalRecordingProgram } from './nativeProgram';
 import { reportWindowFields } from './countBindings';
+import { archivedReportControls } from './archivedReportControls';
+import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import { bindActivationLabels } from '../../../../../shared/codeWindowScript/activationLabel';
 
-// Only expose passive *reads*. A script that matches an Inactive example is
-// not proof of its button role. Never route a press or produce a label here.
+// Presentation does not grant a press. A separate, narrow, whole-program
+// check below is required for automatic labels.
 export function nativeDisplays(
   layout: CodeWindowLayout,
   blocked: (button: CodeWindowButton) => boolean,
   direct: ReadonlyMap<string, CodeWindowButton>,
   active: ReadonlySet<string>,
+  palette?: (id: string) => string | undefined,
 ) {
   const draft = layout.nativeDraft;
   if (!draft || !layout.buttons.some(b => b.nativeOrigin?.role === 'unsupported' &&
@@ -43,6 +47,30 @@ export function nativeDisplays(
         active.has(b.id)) continue;
     surfaces.add(b.id);
   }
+  const accepted = archivedReportControls(layout);
+  // Code & Report Events: an independent, palette-backed self-highlight
+  // and a separate positive ADD LABEL reader must agree on the same ID.
+  // The slot number and STATE syntax in isolation grant no press.
+  const candidates = new Map<string, string>();
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const b of layout.buttons) {
+    if (names.has(b.name)) duplicates.add(b.name);
+    names.add(b.name);
+  }
+  for (const b of layout.buttons) {
+    const id = b.scriptIdentifier;
+    if (!id || counts.get(id) !== 1 || !b.name.trim() || duplicates.has(b.name) ||
+        !b.scriptSource || !accepted?.(b, 1) || blocked(b) ||
+        b.nativeOrigin?.appearance?.image) continue;
+    const highlight = readHighlight(b.scriptSource);
+    if (!highlight || highlight.idle) continue;
+    const fill = palette?.(highlight.active.id);
+    if (!fill || fill === 'transparent') continue;
+    candidates.set(b.id, fill);
+    controls.set(id, b.id);
+  }
+  const programs = new Map<string, ActivationRules>();
   for (const b of layout.buttons) {
     if (!surfaces.has(b.id) || !b.scriptSource ||
         (b.scriptIdentifier ? counts.get(b.scriptIdentifier) !== 1 : !b.name?.trim())) continue;
@@ -53,10 +81,44 @@ export function nativeDisplays(
     if (!result?.ok || result.feedback || !result.value.length ||
         result.value.some(rule => !rule.requires?.length ||
           rule.requires.some(ref => ref.byName || !ref.recording))) continue;
+    if (b.scriptIdentifier?.trim() && accepted?.(b,0,2) && !b.workingShortcut)
+      programs.set(b.id,result.value);
     const matches = result.value.filter(rule =>
       rule.requires?.every(ref => active.has(ref.buttonId)));
     hints.set(b.id, 'ラベル条件 ' + matches.length + '/' + result.value.length +
       ' 件が一致。純正ボタンの種類を確認できないため自動付与は停止しています。');
   }
-  return { surfaces, hints };
+  function automatic(reserved: ReadonlySet<string>) {
+    // Code & Report Events and ADD LABEL_IN_GROUP. Require a complete
+    // literal observer, explicit positive Code IDs and an intact family.
+    // No linked/unresolved participants or competing writes.
+    if (!programs.size || !draft || draft.links.length || layout.buttonLinks?.length ||
+        new Set(layout.buttons.map(b => b.id)).size !== layout.buttons.length) return;
+    const codes = new Set<string>();
+    for (const b of layout.buttons) {
+      if (b.nativeOrigin?.role === 'code') {
+        if (blocked(b) || direct.get(b.id)?.type !== 'action' || b.scriptSource ||
+            b.copiedRecordingKey || b.copiedShortcutEvent || b.workingShortcut) return;
+        codes.add(b.id);
+      }
+      if (b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource) && !programs.has(b.id)) return;
+    }
+    if (!codes.size) return;
+    const ids = new Set(reserved);
+    const toggles = new Map<string, string>();
+    for (const rules of programs.values()) {
+      for (const rule of rules) {
+        if (ids.has(rule.label.trackingId)) return;
+        for (const ref of rule.requires ?? []) {
+          if (codes.has(ref.buttonId)) continue;
+          const fill = candidates.get(ref.buttonId);
+          if (!fill || rule.requires?.length !== 1 || toggles.has(ref.buttonId)) return;
+          toggles.set(ref.buttonId, fill);
+        }
+        ids.add(rule.label.trackingId);
+      }
+    }
+    return {codes, programs, toggles};
+  }
+  return { surfaces, hints, automatic };
 }

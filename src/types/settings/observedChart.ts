@@ -43,3 +43,13 @@ export function observedChartDetails(value: unknown): string | undefined {
   add('Y 上限', value.heatMapYMax);
   return 'グラフ保存値（参考） ' + values.join(' ／ ') + '。番号は描画や入力に適用しません。';
 }
+
+// Applied only after explicit Heat Map and origin selection. Never assign
+// enum semantics, synthesize group names, or take another chart's bounds.
+export function observedGrid(value:unknown) {
+  if (!validChartRecord(value) || value.heatMapXMin!==0 || value.heatMapYMin!==0) return;
+  const {heatMapXMax:xMax,heatMapYMax:yMax,heatMapRows:rows,heatMapColumns:columns}=value;
+  if (xMax===undefined||yMax===undefined||rows===undefined||columns===undefined||
+    ![xMax,yMax,rows,columns].every(n=>Number.isSafeInteger(n)&&n>0)||rows>32||columns>32)return;
+  return {xMax,yMax,rows,columns};
+}

@@ -98,11 +98,23 @@ it('leaves cycles, branches with uncertain ordering, and unusable intermediate c
   }
 });
 
+it('resolves an explicit fractional stop without truncating the deadline', () => {
+  const { layout, find } = source();
+  find('stopMe').scriptSource = 'IF (BUTTON #"A" STATE=1,PUSH BUTTON UP WITH DELAY 1.5)';
+  const view = resolveRecordingLayout(layout);
+  expect(view.recordingRoutes?.get(find('A').id)).toEqual({
+    source: 'code', effect: 'sequence',
+    steps: [{parentId: find('A').id, targetId: find('stopMe').id, seconds: 1.5, down: false}],
+  });
+});
+
 it('rejects partial, computed, unbounded and ambiguous delay values', () => {
   for (const bad of [
     '',
     '0',
-    '1.5',
+    '1.5.0',
+    '1.5000001',
+    '1.',
     '-3',
     '2 + 1',
     '86401',

@@ -554,3 +554,21 @@ it('keeps observed chart attributes distinct from read-only movie and filter ges
   }
   assert.deepEqual(readFileSync(join(dir,'preview')),bytes);
 });
+
+it('binds literal passive labels only with a fresh unlinked profile and no conflicting writes',()=>{
+ const layout=readFamily(readFileSync(join(dir,'displays')), 'Draft');
+ const watch=layout.buttons.find(b=>b.scriptIdentifier==='watch')!;
+ const source=layout.buttons.find(b=>b.scriptIdentifier==='source')!;
+ const read=()=>resolveRecordingLayout(layout,[source.id],undefined,[],[],true);
+ assert.equal(resolveRecordingLayout(layout).passive,undefined);
+ const active=read();
+ assert.ok(active.unavailable.has(watch.id));
+ assert.ok(active.passive?.codes.has(source.id));
+ assert.equal(active.passive?.programs.get(watch.id)?.[0].label.name,'Yes');
+ const script=watch.scriptSource!;
+ watch.scriptSource=script+'\nEXIT';
+ assert.equal(read().passive,undefined);
+ watch.scriptSource=script;
+ layout.buttons.find(b=>b.scriptIdentifier==='lit')!.scriptSource=script;
+ assert.equal(read().passive,undefined);
+});

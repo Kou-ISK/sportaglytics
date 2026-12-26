@@ -42,10 +42,10 @@ export function delay(b: Button) {
     return;
   const lines = statements(b);
   if (lines?.length !== 1) return;
-  const match = /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+([1-9]\d{0,4})$/i.exec(
+  const match = /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+((?:0|[1-9]\d{0,4})(?:\.\d{1,6})?)$/i.exec(
     lines[0],
   );
-  if (match && Number(match[1]) <= 86400) return Number(match[1]);
+  if (match && Number(match[1]) > 0 && Number(match[1]) <= 86400) return Number(match[1]);
 }
 export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
   const index = stateIndex(layout.buttons);

@@ -264,6 +264,7 @@ export function resolveRecordingLayout(
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
   periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
+  verifiedObserver = false,
 ): Projection {
   const { pushRoutes, ...projection } = resolveScriptedLayout(
     layout,
@@ -272,6 +273,7 @@ export function resolveRecordingLayout(
     activeCodeGuards,
     undefined,
     periodLabels,
+    verifiedObserver,
   );
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.

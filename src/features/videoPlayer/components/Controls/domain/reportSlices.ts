@@ -1,3 +1,4 @@
+import type { OpenReport } from '../../../../../shared/timeline/openReport';
 import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
@@ -5,6 +6,7 @@ import type { resolveRecordingLayout } from './nativeRecordingEdges';
 import { matchesCount, type CountResult } from './instanceCounts';
 
 export type SliceResult = {
+  summary?: true;
   filter: CountResult;
   items: TimelineData[];
   description: string;
@@ -13,7 +15,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: Exclude<ReportSlice['range'], { kind: 'overlap' }>,
+  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'firstLabel') {
@@ -50,6 +52,7 @@ function bounds(
 export function collectReportSlices(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly TimelineData[],
+  open?: OpenReport,
 ): SliceResult[] {
   if (!scripted.slices?.size) return [];
   const ordered = [...timeline].sort((a, b) => a.startTime - b.startTime);
@@ -57,6 +60,7 @@ export function collectReportSlices(
     ordered.some((x) => !Number.isFinite(x.startTime) || !x.id) ||
     new Set(ordered.map((x) => x.id)).size !== ordered.length;
   const results: SliceResult[] = [];
+  const totals = new Map(open?.rows);
   const cache = new Map<string, TimelineData[]>();
   for (const button of scripted.layout?.buttons ?? []) {
     const program = scripted.slices.get(button.id);
@@ -71,6 +75,17 @@ export function collectReportSlices(
       count: 0,
       reportOnly: true,
     };
+    if (range.kind === 'open' || range.kind === 'fromAll') {
+      const description = range.kind === 'open' ? 'タイムライン「' + range.name + '」'
+        : '開いている全タイムライン' + (range.row ? ' · ' + range.row : '');
+      const unavailable = !open || (range.kind === 'open' && !open.names.length);
+      if (!unavailable && range.kind === 'open' && !open.names.includes(range.name)) continue;
+      const display = unavailable ? '算出不可' : range.kind === 'open' ? range.output
+        : (range.row ? totals.get(range.row) ?? 0 : open.total) + '件';
+      results.push({filter,description,display,summary:true,items:[],
+        issue:unavailable ? '開いている試合のタイムラインで確認してください' : undefined});
+      continue;
+    }
     const key = JSON.stringify(query);
     let candidates = cache.get(key);
     if (!candidates) {
@@ -88,14 +103,18 @@ export function collectReportSlices(
         !other.every(validInterval)
           ? '場面の識別子と区間を確認してください'
           : undefined;
-      const items = issue ? [] : intersectingScenes(candidates, other);
+      const common = issue ? [] : intersectingScenes(candidates, other);
+      const matched = new Set(common);
+      const items = !range.unique || issue ? common : candidates.filter(
+        item => item.endTime > item.startTime && !matched.has(item),
+      );
       const label = range.other.labels?.left;
       const description =
         '行「' +
         range.other.row +
         '」' +
         (label ? 'の「' + label + '」' : '') +
-        'と重なる場面';
+        (range.unique ? 'と重ならない場面' : 'と重なる場面');
       filter.count = items.length;
       results.push({
         filter,

@@ -21,7 +21,9 @@ import { writerSignals } from '../domain/linkedLabelWindow';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import type { ActiveRecordingSession } from './useActiveRecordings';
 
+type Press = (op:import('../domain/statisticalPush').StatPush,commit:boolean)=>boolean;
 interface Publication {
+  push?: Press;
   owner: string;
   caption: string;
   layout: CodeWindowLayout;
@@ -58,6 +60,7 @@ const absent = () => undefined;
 const noop = () => absent;
 
 interface WriterState {
+  push?: Press;
   group?: WriterGroup;
   writerKey?: string;
   hidden?: boolean;
@@ -79,6 +82,7 @@ interface WriterState {
 
 export function useWriterReferences({
   group,
+  push,
   writerKey,
   hidden,
   revision,
@@ -159,6 +163,7 @@ export function useWriterReferences({
     return {
       owner,
       caption,
+      push:ready?push:undefined,
       layout,
       revision,
       current() {
@@ -188,6 +193,7 @@ export function useWriterReferences({
     };
   }, [
     group,
+    push,
     owner,
     caption,
     visible,

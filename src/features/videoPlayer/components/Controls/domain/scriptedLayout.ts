@@ -1,5 +1,6 @@
+import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
-import {passiveLabels} from './passiveLabels';
+import {passiveLabels, type PassivePlan} from './passiveLabels';
 import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
 import { validIndependentStarts, validRecordingCode } from '../../../../../types/settings/independentStarts';
@@ -26,7 +27,8 @@ import type {
 import { percentageBar } from './percentageBar';
 
 type ScriptedLayout = {
-  passive?: ReturnType<typeof passiveLabels>;
+  actions?: ReturnType<typeof archiveActions>;
+  passive?: PassivePlan;
   percentage?: ReturnType<typeof percentageBar>;
   clipPreviews?: ReadonlySet<string>;
   metricDisplays?: ReadonlySet<string>;
@@ -99,6 +101,7 @@ export const resolveScriptedLayout = (
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
+  verifiedObserver = false,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -230,9 +233,10 @@ export const resolveScriptedLayout = (
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, names, blockedReference, countColors, stored);
-  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active) : undefined;
+  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color) : undefined;
   const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
   const filters = bindReportFilters(source, names, blockedReference);
+  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active) : undefined;
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -349,7 +353,12 @@ export const resolveScriptedLayout = (
     for (const rule of result.effects.activationRules ?? [])
       reserved.add(rule.label.trackingId);
   }
-  const passive = authored ? passiveLabels(source, switches, reserved) : undefined;
+  const passive: PassivePlan = authored ? passiveLabels(source, switches, reserved) : verifiedObserver ? displays?.automatic(reserved) : undefined;
+  const actions = passive?.toggles?.size
+    ? filtersOnly ?? { switches: new Set<string>(), movies: new Map() }
+    : filtersOnly;
+  if (actions && passive?.toggles)
+    for (const id of passive.toggles.keys()) actions.switches.add(id);
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
@@ -387,7 +396,7 @@ export const resolveScriptedLayout = (
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
-      nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
+      nativeIssues.set(sourceButton.id, actions?.movies.has(sourceButton.id) ? '選択した条件の場面を再生します。記録は行いません。' : 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
       unavailable.add(sourceButton.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
       return inert;
@@ -448,7 +457,10 @@ export const resolveScriptedLayout = (
         nativeIssues.set(button.id, '集計を表示します。純正ボタンの操作とキーは無効です。');
       if (clipPreviews.has(button.id))
         nativeIssues.set(button.id, 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。');
-      const hint = displays?.hints.get(button.id);
+      if (actions?.switches.has(button.id)) nativeIssues.set(button.id, passive?.toggles?.has(button.id)
+        ? '記録用のラベル条件を切り替えます。オンにすると記録中の対象にも適用します。'
+        : '表示条件を切り替えます。条件を一つ選ぶと該当場面を確認できます。');
+      const hint = passive?.programs.has(button.id) ? '条件成立時に記録中のコードへラベルを一度だけ追加します。' : displays?.hints.get(button.id);
       if (hint) nativeIssues.set(button.id, hint);
       if (percentage.cells.has(button.id) || percentage.metrics.has(button.id))
         nativeIssues.set(button.id, '時間の割合を表示します。純正ボタンの操作とキーは無効です。');
@@ -500,6 +512,7 @@ export const resolveScriptedLayout = (
     },
     statuses,
     filters,
+    actions,
     rowNames,
     reportOnly,
     slices,
