@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import { exerciseFractionalClipExport } from './e2e-fractional-clip-export.mjs';
 import { verifyOrganizerOverlayPixels } from './e2e-organizer-overlay-pixels.mjs';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ const output = path.join(dir, 'output');
 await fs.mkdir(output);
 await fs.mkdir(path.join(packagePath, '.metadata'), { recursive: true });
 await fs.mkdir(path.join(packagePath, 'videos'));
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-v',
   'error',
   '-f',

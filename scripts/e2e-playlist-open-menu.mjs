@@ -1,8 +1,8 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
@@ -13,7 +13,7 @@ const root = await fs.mkdtemp(
   path.join(os.tmpdir(), 'sportaglytics-playlist-open-'),
 );
 const movie = path.join(root, 'sample.mp4');
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-v',
   'error',
   '-f',
