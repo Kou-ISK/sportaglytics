@@ -971,7 +971,9 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  await writeFile(join(root, 'scripts', 'e2e-link-editing.mjs'),
+    "export function run() { throw Error('fixture-private-link'); }");
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -988,6 +990,10 @@ test('source and signed suites publish only their own registered scenario result
       ...(script === 'capture-gaps' ? [
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART gap-natural open\\nSTART gap-short-audio bounds\\nSTART gap-drift private\\nSTART gap-private play\\n');",
+      ] : []),
+      ...(script === 'label-mode-removal' ? [
+        "import { run } from './e2e-link-editing.mjs';",
+        "if (process.env.FIXTURE_FAILURE === '1') run();",
       ] : []),
       ...(script === 'code-window-report' ? [
         "if (process.env.FIXTURE_FAILURE === '1') throw Error('fixture-private-error');",
@@ -1020,6 +1026,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
         ...(failure && name === 'ux-review' ? [`LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
+        ...(failure && name === 'label-mode-removal' ? [`LAST ${label} label-mode-removal line=5`, `LAST ${label} link-editing line=1`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
         ...(failure && name === 'timeline-close' ? [`LAST ${label} START close-open`, `LAST ${label} TIMEOUT close-quit`] : []),
