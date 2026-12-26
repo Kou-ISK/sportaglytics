@@ -1,3 +1,4 @@
+import { lifecycleStep } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 // Real Canvas -> shared export service -> validated Electron IPC -> FFmpeg.
 // All footage and annotations are synthetic; no private media is required.
@@ -58,6 +59,7 @@ const bundled = await build({
   globalName: 'PaintExportFixture',
   platform: 'browser',
 });
+lifecycleStep('paint-launch');
 const app = await electron.launch(
   getElectronLaunchOptions(path.join(work, 'profile')),
 );
@@ -65,7 +67,10 @@ let diagnostics = '';
 app.process().stderr?.on('data', (data) => {
   diagnostics = (diagnostics + data.toString()).slice(-12000);
 });
-const probe = (file) =>
+// Each finished export has a distinct immutable path. Sample a decoded
+// frame once per timestamp, preserving every pixel and audio assertion.
+// Never reuse an input across replacement files or scenarios.
+const inspect = (file) =>
   JSON.parse(
     execFileSync(
       ffprobePath,
@@ -73,29 +78,41 @@ const probe = (file) =>
       { encoding: 'utf8' },
     ),
   );
+const probes = new Map();
+const frames = new Map();
+const probe = (file) => {
+  if (!probes.has(file)) probes.set(file, inspect(file));
+  return probes.get(file);
+};
 const pixel = (file, time, x, y) => {
   const info = probe(file).streams.find(
     (stream) => stream.codec_type === 'video',
   );
-  const frame = execFileSync(
-    ffmpegPath,
-    [
-      '-v',
-      'error',
-      '-ss',
-      String(time),
-      '-i',
-      file,
-      '-frames:v',
-      '1',
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'rgb24',
-      '-',
-    ],
-    { maxBuffer: 8 * 1024 * 1024 },
-  );
+  const key = JSON.stringify([file, time]);
+  let frame = frames.get(key);
+  if (!frame) {
+    frame = execFileSync(
+      ffmpegPath,
+      [
+        '-v',
+        'error',
+        '-ss',
+        String(time),
+        '-i',
+        file,
+        '-frames:v',
+        '1',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        '-',
+      ],
+      { maxBuffer: 8 * 1024 * 1024 },
+    );
+    assert.equal(frame.length, info.width * info.height * 3);
+    frames.set(key, frame);
+  }
   const offset = (y * info.width + x) * 3;
   return [...frame.subarray(offset, offset + 3)];
 };
@@ -137,6 +154,7 @@ try {
   await page.waitForFunction(() =>
     Boolean(window.electronAPI?.exportClipsWithOverlay),
   );
+  lifecycleStep('paint-ready');
   await page.addScriptTag({ content: bundled.outputFiles[0].text });
   const exportCase = async (name, angleOption, staticOnly = false, meeting = false) => {
     const result = await page.evaluate(
@@ -290,7 +308,9 @@ try {
     );
     assert.ok(result.success, result.message);
   };
+  lifecycleStep('paint-tracked');
   await exportCase('tracked', 'allAngles');
+  lifecycleStep('samples-tracked');
   let files = await fs.readdir(output);
   const primary = path.join(
     output,
@@ -385,7 +405,9 @@ try {
     'Paint tracking, trim, foreground, freeze, angle selection and audio passed',
   );
 
+  lifecycleStep('paint-dual');
   await exportCase('dual', 'multi');
+  lifecycleStep('samples-dual');
   files = await fs.readdir(output);
   const dual = path.join(
     output,
@@ -406,7 +428,9 @@ try {
   );
   console.log('Paint mixed-resolution dual export passed');
 
+  lifecycleStep('paint-static');
   await exportCase('static', 'single', true);
+  lifecycleStep('samples-static');
   files = await fs.readdir(output);
   const still = path.join(
     output,
@@ -417,7 +441,9 @@ try {
   expectColor(still, 2, 175, 30, [0, 128, 0], 'between freeze frames');
   expectColor(still, 3.5, 175, 30, [0, 166, 77], 'second freeze frame');
   console.log('Paint static multi-frame and row export passed');
+  lifecycleStep('paint-meeting');
   await exportCase('meeting-paint', 'single', true, true);
+  lifecycleStep('samples-meeting');
   const combinedName = (await fs.readdir(output)).find((file) => file.startsWith('meeting-paint') && file.endsWith('.mp4'));
   assert.ok(combinedName);
   const combined = path.join(output, combinedName);
@@ -460,10 +486,12 @@ try {
       { recursive: true },
     );
   }
+  lifecycleStep('paint-checked');
 } catch (error) {
   console.error(diagnostics);
   throw error;
 } finally {
   await app.close().catch(() => undefined);
+  lifecycleStep('paint-closed');
   await fs.rm(work, { recursive: true, force: true });
 }
