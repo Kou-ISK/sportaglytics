@@ -4,9 +4,9 @@ import type {CodeWindowButton,CodeWindowLayout} from '../../../../../types/setti
 // automatically in the Code input window. These are literal arguments.
 export function statisticalPush(text:string){
  if(text.length>4096 || /[\\\x00-\x1f]/.test(text))return;
- const m=/^PUSH +BUTTON +"([^"]+)" +(UP|DOWN) +IN +WINDOW +"([^"]+)"$/i.exec(text.trim());
- if(!m||!m[1].trim()||!m[3].trim()||m[1].trim()!==m[1]||m[3].trim()!==m[3])return;
- return {name:m[1],down:m[2].toUpperCase()==='DOWN',window:m[3]};
+ const m=/^PUSH +BUTTON +"([^"]+)" +(UP|DOWN)(?: +IN +WINDOW +"([^"]+)")?$/i.exec(text.trim());
+ if(!m||!m[1].trim()||m[1].trim()!==m[1]||(m[3]!==undefined&&(!m[3].trim()||m[3].trim()!==m[3])))return;
+ return {name:m[1],down:m[2].toUpperCase()==='DOWN',window:m[3] || undefined};
 }
 export type StatPush = NonNullable<ReturnType<typeof statisticalPush>>;
 

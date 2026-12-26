@@ -44,7 +44,7 @@ export const createCodingPanelWindowBridge = (
       ipcRenderer.send(CODING_PANEL_WINDOW_CHANNELS.syncToWindow, payload);
     },
     sendCommand: (command: CodingPanelWindowCommand) => {
-      if (!isCodingPanelWindowCommand(command)) {
+      if (!isCodingPanelWindowCommand(command) || command.type === 'writer-foreground') {
         console.warn('Invalid coding panel command rejected in preload');
         return;
       }

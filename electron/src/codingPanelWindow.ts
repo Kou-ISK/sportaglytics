@@ -141,6 +141,16 @@ function deliverWriter(session: PackageSession, state: CodingSessionState, paylo
     const transport = readerTransport(command => sendCodingPanelCommand(session, command));
     slot = {window, view, transport};
     state.writers.set(view,slot);
+    // Report takes focus when the user clicks a command. Remember the
+    // preceding input window in this package, never a renderer claim.
+    const foreground = (active: boolean) => {
+      if (state.writers.get(view)?.window === window)
+        sendCodingPanelCommand(session, {type:'writer-foreground',view,active});
+    };
+    window.on('focus', () => foreground(true));
+    window.on('minimize', () => foreground(false));
+    window.on('hide', () => foreground(false));
+    if (window.isFocused()) foreground(true);
     window.on('blur', transport.release);
     window.on('closed', () => {
       transport.release();
@@ -344,7 +354,7 @@ export const registerCodingPanelWindowHandlers = (): void => {
       const session = resolveSenderSession(event.sender);
       if (!session || !isCodingPanelWindowCommand(command)) return;
       const { reader, codingPanelWindow, writers, primaryDocument } = getState(session);
-      if (command.type === 'writer-input' || command.type === 'writer-closed' || command.type==='writer-reader') return;
+      if (command.type === 'writer-foreground' || command.type === 'writer-input' || command.type === 'writer-closed' || command.type==='writer-reader') return;
       for (const writer of writers.values()) {
         if(writer.reader && isEventFromWindow(event,writer.reader.window)){
           if(command.type==='request-sync' || (command.type==='linked-label' &&

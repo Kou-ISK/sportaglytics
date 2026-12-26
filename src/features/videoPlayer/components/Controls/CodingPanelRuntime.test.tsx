@@ -930,3 +930,42 @@ it('delivers explicit Report DOWN/UP to the named live writer once, never to the
  expect(t.ref.current?.isRecording).toBe(false);
  expect(t.invalid).toEqual([]);
 });
+
+it('addresses same-title input windows by badge, and sends unqualified PUSH to the last focused live input',async()=>{
+ const t=await setup();
+ const documentId=t.first().codeWindowDocumentId!;
+ t.loadFile.mockResolvedValueOnce({...file,filePath:'/fixture/alternate.stcw',
+   codeWindow:{version:6,layout:{...layout,name:'Second'}}});
+ await act(async()=>t.send({type:'open-writer',documentId}));
+ const [one,two]=t.first().writers!;
+ const stats:CodeWindowLayout={...layout,buttons:['DOWN IN WINDOW "Second"','UP'].map((op,i)=>({
+   id:String(i),name:op,type:'inactive',x:i*48,y:0,width:44,height:30,
+   scriptSource:'PUSH BUTTON "Row" '+op,
+ }))};
+ act(()=>t.send({type:'layout-updated',layout:stats,documentId}));
+ act(()=>t.send({type:'document-mode',documentId,mode:'report'}));
+ const ops=()=>t.first().statisticalPush!;
+ const focus=(view:string,active=true)=>act(()=>t.send({type:'writer-foreground',view,active}));
+ const press=(ticket:string)=>act(()=>t.send({type:'statistical-push',documentId,ticket}));
+ const choices=ops()[0].choices!;
+ expect(choices).toHaveLength(2);
+ expect(ops()[0].ticket).toBeUndefined();
+ press(choices.find(c=>c.badge===t.view(two.view).referenceBadge)!.ticket!);
+ expect(t.view(one.view).isRecording).toBe(false);
+ expect(t.view(two.view).isRecording).toBe(true);
+ t.at(7);
+ expect(ops()[1].ticket).toBeUndefined();
+ focus(two.view);
+ const token=ops()[1].ticket!;
+ expect(token).toBeTruthy();
+ focus(one.view);
+ press(token);
+ expect(t.write).not.toHaveBeenCalled();
+ focus(two.view);
+ focus(two.view,false);
+ expect(ops()[1].ticket).toBeUndefined();
+ focus(two.view);
+ press(ops()[1].ticket!);
+ expect(t.write.mock.calls.map(c=>c.slice(0,3))).toEqual([['Row',2,7]]);
+ expect(t.invalid).toEqual([]);
+});
