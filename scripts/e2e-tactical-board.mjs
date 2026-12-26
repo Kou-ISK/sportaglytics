@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -17,7 +18,7 @@ const work = await fs.mkdtemp(path.join(os.tmpdir(), 'sportaglytics-board-'));
 const bundle = path.join(work, 'tactics.stpl');
 await fs.mkdir(bundle);
 const source = path.join(work, 'pitch.mp4');
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-v',
   'error',
   '-f',

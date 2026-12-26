@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -20,7 +21,7 @@ const launch = (args = []) =>
 try {
   const sources = ['A', 'C', 'D'].map((name, index) => {
     const dest = path.join(dir, `${name}.mp4`);
-    execFileSync(ffmpegPath, [
+    generateVideoInput(ffmpegPath, [
       '-v',
       'error',
       '-f',
