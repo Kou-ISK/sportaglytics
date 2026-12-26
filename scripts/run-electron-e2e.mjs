@@ -1,3 +1,4 @@
+import { lastDocumentStep } from './e2e-document-lifecycle.mjs';
 import { findPlaylistCheckpoint } from './macos/find-playlist-checkpoint.mjs';
 import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
 import { scrumCheckpoint } from './macos/scrum-report-checkpoint.mjs';
@@ -38,6 +39,9 @@ for (const scenario of scenarios) {
   mark('START', scenario);
   console.log(`Running Electron E2E: ${scenario}`);
   const [script, ...args] = scenario.split(' ');
+  const observeDocument = reportPhases &&
+    ['package-reopen', 'playlist-references-angles'].includes(scenario);
+  if (observeDocument) args.push('--report-document-phases');
   const observeReview = reportPhases && scenario === 'ux-review';
   if (observeReview) args.push('--report-scrum-phases', '--report-find-phases');
   const observeClose = reportPhases && scenario === 'timeline-close';
@@ -56,7 +60,7 @@ for (const scenario of scenarios) {
     [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
     {
       stdio: reportPhases
-        ? ['inherit', 'inherit', 'inherit', observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+        ? ['inherit', 'inherit', 'inherit', observeDocument || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
         : 'inherit',
       env: process.env,
     },
@@ -65,6 +69,8 @@ for (const scenario of scenarios) {
     const line = String(result.output?.[4] ?? '');
     if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
       writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
+    const documentStep = observeDocument && lastDocumentStep(result.output?.[3]);
+    if (documentStep) writeSync(3, `LAST ${phaseLabel} ${script} ${documentStep}\n`);
     const handoff = observeReview && findPlaylistCheckpoint(result.output?.[3]);
     if (handoff) writeSync(3, `LAST ${phaseLabel} ${handoff}\n`);
     const scrum = observeReview && scrumCheckpoint(result.output?.[3]);

@@ -1,3 +1,4 @@
+import { finishFirstRun, lifecycleStep } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -96,10 +97,9 @@ app.context().setDefaultTimeout(15000);
 let page;
 try {
   const main = await app.firstWindow();
-  await main.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
-  await main.reload();
+  lifecycleStep('first-run');
+  await finishFirstRun(main);
+  lifecycleStep('launcher-ready');
   await app.evaluate(({ dialog }, directory) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,
@@ -111,6 +111,7 @@ try {
     });
   }, output);
   const open = async () => {
+    lifecycleStep('playlist-open');
     const pending = app.waitForEvent('window');
     await main.evaluate(
       (file) => window.electronAPI.playlist.loadPlaylistFile(file),
