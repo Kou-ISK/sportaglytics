@@ -66,6 +66,7 @@ it('reads two duration outputs and updates all passive color thresholds without 
   const projected = resolveRecordingLayout(JSON.parse(JSON.stringify(doc)));
   const collect = (a: number, b: number) =>
     percentagePreviews(projected, [row('North', a), row('South', b)]);
+  expect(collect(57,143)[0].durationOutput).toBe('29%');
   const result = collect(6, 4);
   expect(result.slice(0, 2).map((p) => p.durationOutput)).toEqual([
     '60%',

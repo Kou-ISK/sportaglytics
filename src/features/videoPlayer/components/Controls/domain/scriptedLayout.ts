@@ -355,6 +355,8 @@ export const resolveScriptedLayout = (
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
         ? (passive?.programs.has(sourceButton.id) ? '条件が成立したとき、記録中のコードにラベルを一度だけ追加します。'
           : percentage.cells.has(sourceButton.id)||percentage.metrics.has(sourceButton.id) ? '時間の割合を表示します。記録は行いません。'
+          : metrics.has(sourceButton.id)||slices.has(sourceButton.id) ? 'Report で集計結果を確認できます。記録は行いません。'
+          : reportOnly.get(sourceButton.id)?.displayOnly ? '件数の表示専用です。'
           : reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
           : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
         : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');

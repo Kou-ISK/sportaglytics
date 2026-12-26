@@ -16,6 +16,20 @@ function bounds(
   range: Exclude<ReportSlice['range'], { kind: 'overlap' }>,
   size: number,
 ): [number, number, string] {
+  if (range.kind === 'firstLabel') {
+    const scope = range.take === undefined ? '末尾まで' : range.take + '件';
+    return [
+      range.offset,
+      range.take ?? size,
+      range.offset +
+        1 +
+        '件目から' +
+        scope +
+        'で「' +
+        range.label +
+        '」が最初に現れる位置',
+    ];
+  }
   if (range.kind === 'index') {
     const i = range.index;
     return [
@@ -98,12 +112,24 @@ export function collectReportSlices(
       position > 0 &&
       position < candidates.length &&
       candidates[position - 1].startTime === candidates[position].startTime;
-    const items = start < 0 ? [] : candidates.slice(start, end);
+    let items = start < 0 ? [] : candidates.slice(start, end);
     let issue: string | undefined;
     if (invalid) issue = '場面の識別子または開始時刻を確認してください';
     else if (tie(start) || tie(end))
       issue = '開始時刻が同じ場面があり、対象を特定できません';
     let display = items.length + '件';
+    if (range.kind === 'firstLabel') {
+      const pos = items.findIndex((item) =>
+        item.labels?.some((label) => label.name === range.label),
+      );
+      // Do not break ties by storage order. When two scenes at the
+      // first match share a start, even the evidence ID can be ambiguous.
+      if (pos >= 0 && (tie(start + pos) || tie(start + pos + 1)))
+        issue = '最初の一致と同じ開始時刻の場面があります';
+      if (!items.every(validInterval)) issue = '場面の区間を確認してください';
+      display = String(pos + 1);
+      items = pos < 0 ? [] : [items[pos]];
+    }
     if (range.kind === 'index') {
       const clip = items[0];
       if (!clip) display = '該当なし';

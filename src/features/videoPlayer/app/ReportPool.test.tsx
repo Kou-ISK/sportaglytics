@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
+import { CombinedChart } from './CombinedChart';
+import { aggregateChart } from '../components/Controls/domain/aggregateChart';
+import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReportCard } from '../../../types/settings/codeWindowReport';
@@ -75,4 +79,125 @@ it('rejects ambiguous identity or unknown vocabulary; keeps non-video timelines 
   expect(poolRates([a, sample(0, 4, 40)], card)).toBeUndefined();
   b.t.document.instances[1].id = '0';
   expect(poolRates([a, b], card)).toBeUndefined();
+});
+
+const swatch = {
+  type: 'inactive' as const,
+  id: 'paint',
+  scriptIdentifier: 'paint',
+  name: 'Tint',
+  color: '#235abc',
+  x: 10,
+  y: 12,
+  width: 60,
+  height: 25,
+};
+function chartDoc(source: string): CodeWindowLayout {
+  return {
+    id: 'single',
+    name: 'stats',
+    canvasHeight: 300,
+    canvasWidth: 400,
+    buttons: [
+      { ...swatch },
+      {
+        ...swatch,
+        scriptIdentifier: 'chart',
+        id: 'plot',
+        name: 'Graph',
+        scriptSource: source,
+      },
+    ],
+  };
+}
+const wins =
+  '$a="Won" where row="Set"\nCHART(count $a,"Won",color #"paint",$a)';
+
+it('binds one authored static swatch, never granting its chart an action', () => {
+  const doc = chartDoc(wins);
+  const view = resolveRecordingLayout(structuredClone(doc));
+  expect(view.unavailable.has('plot')).toBe(true);
+  expect(view.metrics?.get('plot')?.chart?.[0].fill).toBe('#235abc');
+  for (const replacement of [
+    { ...swatch, scriptSource: 'SHOW 5' },
+    { ...swatch, hotkey: 'a' },
+    { ...swatch, color: 'not a color' },
+    { ...swatch, type: 'action' as const },
+  ]) {
+    doc.buttons[0] = replacement;
+    expect(resolveRecordingLayout(doc).metrics?.has('plot')).toBe(false);
+  }
+  doc.buttons[0] = { ...swatch };
+  doc.buttons.push({ ...swatch, id: 'other' });
+  expect(resolveRecordingLayout(doc).metrics?.has('plot')).toBe(false);
+});
+it('replays each linked count using its own document despite repeated scene IDs', () => {
+  const options = [sample(6, 8, 0), sample(1, 4, 40), sample(1, 2, 90, false)];
+  const before = JSON.stringify(options);
+  const preview = vi.fn();
+  const scripted = resolveRecordingLayout(chartDoc(wins));
+  render(
+    <CombinedChart options={options} scripted={scripted} preview={preview} />,
+  );
+  expect(screen.getByText(/全タイムライン合計 · Won 8件/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Match 40 · 1 · Won/ }));
+  expect(preview).toHaveBeenCalledWith(1, [
+    expect.objectContaining({ id: '0', startTime: 40 }),
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: /Match 90 · 1 · Won/ }));
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(options)).toBe(before);
+  options[2].t.document.instances[1].id = '0';
+  expect(aggregateChart(scripted, 'plot', options)).toBeUndefined();
+});
+it('uses aggregate raw durations for percentage plots, preserving unlinked sections', () => {
+  const plot = [
+    '$a=LENGTH INSTANCES AND "Won" WHERE ROW="Set"',
+    '$b=LENGTH INSTANCES AND "Won" WHERE ROW="Other"',
+    '$d=$a+$b',
+    '$x=$a/$d*100',
+    '$i=ROUND($x,1)',
+    '$y=$b/$d*100',
+    '$j=ROUND($y,1)',
+    'CHART($i,"A",COLOR (0,0,100))',
+    'CHART($j,"B",COLOR (0,100,0))',
+  ].join('\n');
+  const model = resolveRecordingLayout(chartDoc(plot));
+  const options = [sample(8, 8, 0), sample(4, 4, 40)];
+  for (const [i, option] of options.entries())
+    option.t.document.instances.slice(i ? 1 : 6).forEach((x) => {
+      x.actionName = 'Other';
+    });
+  const result = aggregateChart(model, 'plot', options);
+  expect(result?.value.display).toBe('A 58.3% / B 41.7%');
+  expect(result?.clips(1, 1)).toBeUndefined();
+  for (const x of options[1].t.document.instances) x.actionName = 'Other';
+  expect(aggregateChart(model, 'plot', options)).toBeUndefined();
+});
+
+it('rejects a time, scene ID or package identity that normalization could conceal', () => {
+  const model = resolveRecordingLayout(chartDoc(wins));
+  const a = sample(1, 2, 0);
+  const b = sample(2, 2, 20);
+  for (const invalid of [
+    { ...a, t: b.t },
+    sample(1, 2, NaN),
+    (() => {
+      const x = sample(1, 2, 0);
+      x.t.document.instances[0].id = ' ';
+      return x;
+    })(),
+  ]) {
+    expect(aggregateChart(model, 'plot', [b, invalid])).toBeUndefined();
+    expect(poolRates([b, invalid], card)).toBeUndefined();
+  }
+});
+
+it('never pools row positions across unrelated documents, even with the same order', () => {
+  const view = resolveRecordingLayout(chartDoc(wins.replace('"Set"', '3')));
+  expect(view.metrics?.get('plot')?.chart?.length).toBe(1);
+  const options = [sample(1, 2, 0), sample(1, 2, 20)];
+  for (const { t } of options)
+    t.document.rows = [{ id: 'row', name: 'Set', color: '#112233' }];
+  expect(aggregateChart(view, 'plot', options)).toBeUndefined();
 });

@@ -6,6 +6,7 @@ export type ReportSlice = {
   range:
     | { kind: 'overlap'; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
+    | { kind: 'firstLabel'; label: string; offset: number; take?: number }
     | { kind: 'limit'; offset: number; take: number };
 };
 
@@ -52,6 +53,56 @@ function overlap(lines: string[], names: CountNames): ReportSlice | undefined {
     return { query: right, range: { kind: 'overlap', other: left } };
 }
 
+// INDEX OF is a one-based position inside the requested set, not
+// the source ID or the offset in the entire timeline. LIMIT 1,-1 in
+// Hudl's example excludes the first scene and keeps the rest.
+function firstLabel(
+  lines: string[],
+  names: CountNames,
+): ReportSlice | undefined {
+  if (!lines.length || lines.length > 2) return;
+  const variable = lines.length === 2 ? binding(lines[0]) : undefined;
+  const output = /^SHOW[ \t]+(.+)$/i.exec(lines[lines.length - 1])?.[1];
+  if (!output || (lines.length === 2 && variable?.name !== output)) return;
+  const parts =
+    /^INDEX[ \t]+OF[ \t]+(#?"[^"]+"|#?'[^']+')[ \t]+IN[ \t]+(INSTANCES\b.+|INSTANCES)$/i.exec(
+      variable?.value ?? output,
+    );
+  if (!parts) return;
+  const target = parseSelection(parts[1], names);
+  if (target?.kind !== 'all' || !target.labels || target.labels.operator)
+    return;
+  const limit = /[ \t]+LIMIT[ \t]+(\d+)(?:[ \t]*,[ \t]*(-?\d+))?$/i.exec(
+    parts[2],
+  );
+  const query = parseSelection(parts[2].slice(0, limit?.index).trim(), names);
+  if (
+    !query ||
+    query.kind === 'self' ||
+    query.labels ||
+    query.times ||
+    (query.kind === 'row' && query.exclude)
+  )
+    return;
+  const offset = limit?.[2] ? Number(limit[1]) : 0;
+  const take =
+    !limit || limit[2] === '-1' ? undefined : Number(limit[2] ?? limit[1]);
+  if (
+    !Number.isSafeInteger(offset + (take ?? 0)) ||
+    (take !== undefined && take < 1)
+  )
+    return;
+  return {
+    query,
+    range: {
+      kind: 'firstLabel',
+      label: target.labels.left,
+      offset,
+      ...(take !== undefined ? { take } : {}),
+    },
+  };
+}
+
 // Read complete report programs only. An ordinal never becomes a recording
 // role, seek, edit, or a request to open a movie without the user's action.
 export function parseReportSlice(
@@ -60,6 +111,10 @@ export function parseReportSlice(
   extended = true,
 ): ReportSlice | undefined {
   const lines = linesOf(source);
+  if (extended && lines.length <= 2) {
+    const position = firstLabel(lines, names);
+    if (position) return position;
+  }
   if (extended && lines.length === 4) return overlap(lines, names);
   if (lines.length < 2 || lines.length > 3) return;
   const variable = binding(lines[0]);

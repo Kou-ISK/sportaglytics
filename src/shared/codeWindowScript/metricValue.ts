@@ -1,4 +1,4 @@
-import { directedPrecision } from './reportNumbers';
+import { combine, directedPrecision, shift } from './reportNumbers';
 import { countBand } from './countColor';
 import type { ReportMetric, Measurement } from './reportMetric';
 
@@ -14,7 +14,7 @@ function clock(
   format: NonNullable<ReportMetric['format']>,
 ): string {
   const scale = 10 ** format.digits;
-  const ticks = Math.round(seconds * scale);
+  const ticks = Math.round(shift(seconds, format.digits));
   const whole = Math.floor(ticks / scale);
   const mm = Math.floor(whole / 60);
   const pair = (value: number): string => String(value).padStart(2, '0');
@@ -62,7 +62,7 @@ export function evaluateMetric(
             : invalid;
         break;
       case 'sum':
-        value = values[op.left] + values[op.right];
+        value = combine(values[op.left], values[op.right], 'sum');
         break;
       case 'divide':
         if (values[op.right] === 0) {
@@ -71,14 +71,16 @@ export function evaluateMetric(
             ? { ...zero, fill: program.countColor.neutral }
             : zero;
         }
-        value = values[op.left] / values[op.right];
+        value = combine(values[op.left], values[op.right], 'divide');
         break;
       case 'percent':
-        value = values[op.input] * 100;
+        value = shift(values[op.input], 2);
         break;
       case 'round': {
-        const factor = 10 ** op.digits;
-        value = Math.round(values[op.input] * factor) / factor;
+        value = shift(
+          Math.round(shift(values[op.input], op.digits)),
+          -op.digits,
+        );
         break;
       }
     }
@@ -124,7 +126,7 @@ export function evaluateMetric(
     };
   }
   if (program.format) {
-    if (!Number.isSafeInteger(Math.round(value * 10 ** program.format.digits)))
+    if (!Number.isSafeInteger(Math.round(shift(value, program.format.digits))))
       return invalid;
     return { value, display: clock(value, program.format) };
   }
