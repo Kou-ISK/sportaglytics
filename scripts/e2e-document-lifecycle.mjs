@@ -4,12 +4,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Use the real first-run flow. firstWindow() can still be navigating to the
 // signed renderer, so writing storage and reloading it here races app startup.
 export async function finishFirstRun(main) {
+  // A BrowserWindow is announced before the app has committed its first
+  // document. Require both the actual launcher and the preload API before
+  // interacting with the tutorial. Never seed storage, reload, or retry.
+  lifecycleStep('launcher-document');
+  await main.waitForURL(url => url.protocol !== 'about:' && !url.hash,
+    { waitUntil: 'domcontentloaded' });
+  await main.bringToFront();
+  lifecycleStep('launcher-mount');
+  await main.waitForFunction(() =>
+    Boolean(document.querySelector('main[aria-label="分析を開始"]') &&
+      window.electronAPI?.playlist?.loadPlaylistFile),
+  );
+  lifecycleStep('tutorial-click');
   const skip = main.getByRole('button', { name: 'スキップ', exact: true });
   await skip.click();
+  lifecycleStep('tutorial-close');
   await skip.waitFor({ state: 'hidden' });
+  lifecycleStep('tutorial-persist');
   await main.waitForFunction(
     () => localStorage.getItem('sportaglytics-onboarding-completed') === 'true',
   );
+  lifecycleStep('launcher-focus');
   await main.getByRole('main', { name: '分析を開始' }).waitFor();
 }
 
@@ -34,7 +50,7 @@ export async function waitForPackageTimeline(app) {
 
 export function lifecycleStep(step) {
   if (process.argv.includes('--report-document-phases')) {
-    writeSync(3, step + '\n');
+    writeSync(3, step + '\n' + 'CLOCK ' + step + ' ms=' + Math.round(performance.now()) + '\n');
   }
 }
 
@@ -44,6 +60,17 @@ export function lastDocumentStep(output) {
     .split(/\r?\n/)
     .reverse()
     .find((line) =>
-      /^(first-run|launcher-ready|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
+      /^(first-run|launcher-(document|mount|focus|ready)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
     );
+}
+
+// Monotonic milliseconds since this scenario's process started. Only forward
+// bounded clock readings for fixed stages, including successful operations.
+export function documentTimings(output) {
+  return String(output ?? '')
+    .split(/\r?\n/)
+    .filter((line) =>
+      /^CLOCK (first-run|launcher-(document|mount|focus|ready)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
+    )
+    .slice(0, 16);
 }
