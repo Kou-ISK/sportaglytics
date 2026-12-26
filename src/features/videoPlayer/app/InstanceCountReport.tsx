@@ -130,7 +130,7 @@ export function ReportEvidence({
       <Stack>
         <Typography component="output">{row} · {result.count}件</Typography>
         {labels && <Typography>ラベル「{labels.left}」</Typography>}
-        <Typography variant="caption">件数表示のみ · 純正ボタンの操作は無効</Typography>
+        <Typography variant="caption">{result.authoredEvent ? '件数表示のみ' : '件数表示のみ · 純正ボタンの操作は無効'}</Typography>
       </Stack>
     );
   return (

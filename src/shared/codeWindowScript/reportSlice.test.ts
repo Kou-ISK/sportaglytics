@@ -47,3 +47,34 @@ it.each([
 ])('rejects unknown or partial program %#', (input) => {
   expect(read('$v = ' + input + '\nSHOW $v')).toBeUndefined();
 });
+
+it('reads the complete INDEX OF command, restricting the unbounded LIMIT to that operation', () => {
+  expect(
+    read('show index of "LIMIT" in instances where row = "A" limit 1,-1'),
+  ).toEqual({
+    query: { kind: 'row', row: 'A' },
+    range: { kind: 'firstLabel', label: 'LIMIT', offset: 1 },
+  });
+  expect(
+    read(
+      '$x = INDEX OF #"tag" IN INSTANCES WHERE ROW = #"code" LIMIT 2,4\nSHOW $x',
+    ),
+  ).toEqual({
+    query: { kind: 'row', row: 'Variable' },
+    range: { kind: 'firstLabel', label: 'Shot', offset: 2, take: 4 },
+  });
+  for (const s of [
+    'SHOW INDEX OF #"unknown" IN INSTANCES',
+    'SHOW INDEX OF "two" IN "other"',
+    'SHOW INDEX OF "A" IN INSTANCES LIMIT -1,-1',
+    'SHOW INDEX OF "A" IN INSTANCES LIMIT 1,-2',
+    'SHOW INDEX OF "A" IN INSTANCES LIMIT 0',
+    'SHOW INDEX OF "A" IN INSTANCES LIMIT 9007199254740991,2',
+    '$x=INDEX OF "A" IN INSTANCES\nSHOW $other',
+    'SHOW INDEX OF "A" IN INSTANCES\nPUSH BUTTON DOWN "X"',
+  ])
+    expect(read(s), s).toBeUndefined();
+  expect(
+    parseReportSlice('show index of "X" in instances', names, false),
+  ).toBeUndefined();
+});

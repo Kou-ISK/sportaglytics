@@ -169,6 +169,7 @@ export function reconcileNativeDraft(
         linkVisibilityModeRaw: draft.linkVisibilityModeRaw,
         backgroundImageFillTypeRaw: draft.backgroundImageFillTypeRaw,
         showIPadGuidesRaw: draft.showIPadGuidesRaw,
+        rememberedWindowFrameRaw: draft.rememberedWindowFrameRaw,
         omittedWindowFields,
         omittedScriptFields: omissions(
           draft.omittedScriptFields,

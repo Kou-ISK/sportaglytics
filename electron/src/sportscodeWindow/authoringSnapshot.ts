@@ -205,6 +205,19 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     };
   });
   const { omittedWindowFields, ...settings } = readWindowSettings(a);
+  // This optional dictionary is independent of button frames and the
+  // canvas origin. Never use archived screen coordinates for OS placement.
+  let rememberedWindowFrameRaw: ReturnType<typeof frame>;
+  const windowFrame = a.top.get('m_rememberedWindowFrame');
+  if (windowFrame !== undefined) {
+    try {
+      const dict = p.dict(a.deref(windowFrame));
+      if ([...dict.keys()].every(key => ['NS.keys', 'NS.objects', '$class'].includes(key)))
+        rememberedWindowFrameRaw = frame(windowFrame);
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+    }
+  }
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
   const archiveProfile = inspectArchiveProfile(envelope);
   if (archiveProfile.documentVersion) omittedWindowFields.delete('m_documentVersion');
@@ -214,6 +227,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   return {
     archiveProfile,
     canvasAppearance,
+    rememberedWindowFrameRaw,
     ...settings,
     format: 'native-authoring-snapshot-v1' as const,
     runnable: false as const,

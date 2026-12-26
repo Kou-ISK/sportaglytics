@@ -2,17 +2,15 @@ import { useMemo, useState } from 'react';
 import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { evaluateLabelRate } from '../../../shared/codeWindowReport/labelRate';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
-import type { ReportPackage } from '../../../types/ipc/reportPackage';
+import {
+  scopedScenes,
+  type ChartSource as Source,
+} from '../components/Controls/domain/aggregateChart';
 import type { ReportCard } from '../../../types/settings/codeWindowReport';
 import type { TimelineData } from '../../../types/timeline/core';
-import { normalizeTimelineData } from '../../../utils/scTimelineConverter';
+
 import { ReportChart } from './ReportChart';
 
-type Source = {
-  pkg: ReportPackage;
-  t: ReportPackage['timelines'][number];
-  title: string;
-};
 const percent = new Intl.NumberFormat('ja-JP', {
   style: 'percent',
   maximumFractionDigits: 1,
@@ -21,14 +19,8 @@ export function poolRates(options: Source[], card: ReportCard) {
   // The option owns its package and timeline. Never join by title, row position,
   // or instance ID across two documents, including inside the same package.
   const rows = options.map(({ pkg, t, title }, index) => {
-    const items = t.document.instances.map((item) =>
-      normalizeTimelineData(item, 'preserve'),
-    );
-    if (
-      items.some((x) => !x.id) ||
-      new Set(items.map((x) => x.id)).size !== items.length
-    )
-      return;
+    const items = scopedScenes({ pkg, t, title });
+    if (!items) return;
     const result = evaluateLabelRate(
       items,
       card.definition,

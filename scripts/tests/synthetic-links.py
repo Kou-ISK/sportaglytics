@@ -88,6 +88,38 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
+    if case in ('displays','badFrame'):
+        links=[]
+        def display(name, identifier, code, fill=None):
+            row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
+                     m_identifier=add(identifier), m_actionType=0)
+            row['$class']=btn
+            row['m_scriptData']=add({'$class':script,'script_code':add(code),
+                                     'script_regular_expression':False})
+            if fill:
+                row['m_backgroundColor.cw']=add({'NS.keys':[add(k) for k in 'rgba'],
+                                                'NS.objects':[add(n) for n in fill]})
+            refs.append(add(row))
+        objects[refs[0].data]['m_identifier']=add('source')
+        display('Phase','watch', '$v="Yes"\nIF (BUTTON #"source" STATE = 1, ADD LABEL "Phase":$v WITH ID "on")')
+        for name, key, var in [('First','left','a'),('Second','right','b')]:
+            display(name,key,'$a=LENGTH INSTANCES WHERE ROW = #"left"\n$b=LENGTH INSTANCES WHERE ROW = #"right"\n$t=$a+$b\n$f=$'+var+'/$t\n$r=ROUND($f*100,0)\nSHOW $r')
+        display('Duration','seconds','$t = LENGTH INSTANCES WHERE ROW = "First"\nSHOW DECIMAL($t,2)')
+        objects[refs[-1].data]['m_showOutput']=True
+        display('Sun','lit','',(1.,0.,0.,1.))
+        display('Summary','graph','$a="Won" where row="Set"\nCHART(count $a,"Won",color #"lit",$a)')
+        display('Sky','dim','',(0.,0.,1.,1.))
+        for title in ('59','61'):
+            display(title,'cell'+title,'$n=NUMBER($this_button)\n$m=$n+1\n$p=@"left"\n$q=@"right"\nIF($m <= $p, BUTTON COLOR #"lit", BUTTON COLOR #"dim")')
+    if case=='output':
+        objects[refs[0].data].update(m_showOutput=False, m_defaultOutput=add(''))
+        label=objects[refs[3].data]
+        label.update(m_showTitle=False,m_showOutput=True,m_defaultOutput=add('Zone 名'))
+        label['m_outputStringAttributes.cw']=add({'NS.keys':[add('NSUnderline')],
+                                                 'NS.objects':[add(1)]})
+    if case=='badOutput':
+        objects[refs[0].data].update(m_showOutput=1,m_defaultOutput=add(3))
+        objects[refs[1].data].update(m_defaultOutput=add('X'*4097))
     data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
     if case=='extra':objects[data[-1].data]['m_unknown']=False
     def group(items):return add({'$class':seq,'NS.objects':items})
@@ -96,12 +128,17 @@ def document(case):
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
+    if case in ('displays','badFrame'):
+        del top['m_backgroundColor']
+        top['m_rememberedWindowFrame']=add({
+            'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
+            'NS.objects':[add(n) for n in (320.,4.,-8.,-1. if case=='badFrame' else 120.)]})
     raw=encode(top,objects)
     objects=['$null']
     root=add({"a8p73;'mfv;":False,"973rbp[ag":add(zlib.compress(raw) if case=='compressed' or grouped else raw),"=[as.]f.g":add(bytes(16)),"$class":cls('other' if case=='wrapper' else 'x38101746')})
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

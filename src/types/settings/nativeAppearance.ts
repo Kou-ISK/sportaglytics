@@ -21,6 +21,9 @@ export interface NativeButtonAppearance {
   borderWidth?: number;
   opacity?: number;
   name?: NativeTextAppearance;
+  showOutput?: boolean;
+  defaultOutput?: string;
+  outputText?: NativeTextAppearance;
   showHotkey?: boolean;
   hotkeyText?: NativeTextAppearance;
   showTitle?: boolean;
@@ -65,6 +68,10 @@ export const isNativeButtonAppearance = (
   maybe(v.showHotkey, bool) &&
   maybe(v.hotkeyText, isNativeTextAppearance) &&
   maybe(v.showTitle, bool) &&
+  maybe(v.showOutput, bool) &&
+  maybe(v.outputText, isNativeTextAppearance) &&
+  (v.defaultOutput === undefined ||
+    (typeof v.defaultOutput === 'string' && v.defaultOutput.length <= 4096)) &&
   maybe(v.showIdentifiers, bool) &&
   maybe(v.wrapText, bool);
 export const isNativeCanvasAppearance = (

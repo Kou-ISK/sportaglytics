@@ -30,6 +30,9 @@ export const BUTTON_APPEARANCE_FIELDS = [
   'm_hotkeyStringAttributes.cw',
   'm_showHotkey',
   'm_showTitle',
+  'm_showOutput',
+  'm_defaultOutput',
+  'm_outputStringAttributes.cw',
   'm_showIdentifiers',
   'm_wrapText',
 ] as const;
@@ -46,6 +49,8 @@ export function createNativeAppearanceReader(a: Archive): {
   readCanvas: (omitted: Set<string>) => NativeCanvasAppearance | undefined;
 } {
   const p = a.plist;
+  // A repeated UID still occupies space on every button of the JSON copy.
+  let remainingOutput = 1_048_576;
   let remainingPixels = NATIVE_LAYOUT_BITMAP_MAX_PIXELS;
   let remainingEncoded = NATIVE_LAYOUT_BITMAP_MAX_BASE64;
   const dictionary = (ref: number, max: number): Fields => {
@@ -185,6 +190,13 @@ export function createNativeAppearanceReader(a: Archive): {
     const readStyle = (fieldName: string) =>
       optional(b, fieldName, omitted, (ref) => readText(ref, fieldName));
     const name = readStyle('m_nameStringAttributes.cw');
+    const outputText = readStyle('m_outputStringAttributes.cw');
+    const showOutput = optional(b, 'm_showOutput', omitted, (r) => p.boolean(r));
+    const defaultOutput = optional(b, 'm_defaultOutput', omitted, (ref) => {
+      const text = p.text(a.deref(ref), Math.min(4096, remainingOutput));
+      remainingOutput -= text.length;
+      return text;
+    });
     const hotkeyText = readStyle('m_hotkeyStringAttributes.cw');
     const showHotkey = optional(b, 'm_showHotkey', omitted, (r) =>
       p.boolean(r),
@@ -201,6 +213,9 @@ export function createNativeAppearanceReader(a: Archive): {
       ...(borderWidth !== undefined ? { borderWidth } : {}),
       ...(opacity !== undefined ? { opacity } : {}),
       ...(name ? { name } : {}),
+      ...(outputText ? { outputText } : {}),
+      ...(showOutput !== undefined ? { showOutput } : {}),
+      ...(defaultOutput !== undefined ? { defaultOutput } : {}),
       ...(hotkeyText ? { hotkeyText } : {}),
       ...(showHotkey !== undefined ? { showHotkey } : {}),
       ...(showTitle !== undefined ? { showTitle } : {}),

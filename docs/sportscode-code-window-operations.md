@@ -358,3 +358,29 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 - 同じ記事の局面別連番は既存の START / LIMIT の対応式を使用。局面開始が 2 秒と 12 秒、イベントが 5・8・14 秒なら、最新局面の対象は 14 秒の 1 件で次番号は 2。両局面同時または未選択なら付与しない。
 - [Hudl の複数試合からの集計とグラフ](https://www.hudl.com/blog/hudl-pro-suite-update-sportscode-xml) に対応する範囲は、Report → 別の試合を選択 → 試合別の件数を比較。通常の件数式を合算し、設定済みのラベル割合カードはタイムラインごとの分子と分母を足してから割合を計算する。6/8 と 1/4 は合計 7/12。グラフから分子の映像を、分母ボタンから母集団を参照する。各タイムラインは独立した集計対象で、同じ試合で重なる時間も別々に数える。未解決の行やラベルがある場合は合計を表示しない。映像なしのデータは集計だけに使用する。
 - 確認先は passiveLabels.test.ts、nativeZoneLabels.test.ts、ReportPool.test.tsx、e2e-action-toggle.mjs、e2e-report-packages.mjs。未同定の純正 Chart 種別、軸の方向、グリッド、系列の割り当ては自動復元の対象外。既存の明示式で復元可能な系列だけを表示する。
+
+### 複数試合のチャートと個別場面の確認
+
+- Report で別の試合を複数選択し「試合別の件数を比較」を開くと、集計可能な [CHART](https://support.hudl.com/s/article/chart?language=en_US) を選べる。対象は件数系列と2行の時間割合。タイムラインごとに条件を評価し、元の件数と秒数を合計してから割合を計算する。時刻や場面 ID の一致だけで試合を結合しない。行番号で指定した系列、グループ付き系列、ヒートマップは個別表示のまま。
+- 第4引数が集計対象の集合と一致した系列だけに、参照先別の再生ボタンを表示する。映像がない試合のデータも集計に含む。行が特定できない場合や1タイムライン内に ID 重複がある場合は合算しない。
+- 明示した Inactive ボタンは単色の参照先や Report の式に利用できる。入力や記録の権限は与えない。純正の種類不明ボタンは、読み取り可能な式の結果と保存されたボタンの役割を区別する。
+- [INDEX OF](https://support.hudl.com/s/article/index-of?language=en_US) の左辺はラベル、右辺は全場面または指定行に限定。例えば `SHOW INDEX OF "Won" IN INSTANCES WHERE ROW = "Set" LIMIT 1,-1` は先頭1件を除いて最初に一致する位置を返し、その1場面だけを確認できる。開始時刻が同じで対象が決まらない場合は再生しない。
+- 確認先は ReportPool.test.tsx、reportMetrics.test.ts、reportMetric.test.ts、e2e-report-packages.mjs。小数の合算・丸めは有限の十進精度で表現できる入力を対象にする。純正アプリでの比較は未実施。
+
+### 純正由来の表示式と記録の境界
+
+[Hudl の割合バー](https://support.hudl.com/s/article/percentage-ball-possession-bar-sportscode?language=en_US)に沿って、2行の時間合計、割合、整数への丸め、セル名と出力値の比較、保存色の参照をまとめて評価する。純正由来では未分類の保存形状 2/0 のうち、式がリテラルと明示され、キーやリンクがない表示面に限定する。色は一意なIDで参照する不透明な固定色だけが対象。式や参照先を特定できなければ該当セルを描画しない。
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) の条件付き ADD LABEL WITH ID は、純正由来の未分類表示面では直接記録できるコードの状態条件の一致数を示す。ボタン種別の対応は未確定で、自動付与とキー操作は無効のまま。明示的に作成した Inactive の自動付与と区別する。[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)の説明だけでは Action や Chart の保存番号は確定できない。CHART 式の合算と、純正 Chart の種類や外観の復元も別の検証項目となる。
+
+### タイトルと出力欄
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) のゾーンラベルと
+[Change Button Color using Scripted Variables](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US)
+の Show Output を参考に、出力欄とタイトルを別に描画する。
+
+- 純正の直接保存された真偽値 `m_showOutput` が false なら出力欄を隠す。true でスクリプトが空なら文字列 `m_defaultOutput` を表示する。未解釈の式の代わりに保存文字列を計算結果として出さない。指定のない従来文書は従来どおり計算結果を表示する。
+- `m_outputStringAttributes.cw` は既存の文字色、フォント、サイズ、下線の読取範囲に限る。保存文字列はボタン名、記録値、スクリプトの入力やボタン種別の決定には使わない。対応する原本を再び開くと、照合できた旧作業コピーの未読属性を補う。
+- 表示設定とクリック・キーの分離を合成アーカイブと描画試験で確認する。純正アプリの表示位置やフォントの完全一致は未確認。
+
+録画画面と独立したコードウィンドウでは、対応する出力専用の集計式を現在のタイムラインで計算する。例えば [DECIMAL](https://support.hudl.com/s/article/decimal-sportscode?language=en_US) による小数部末尾の 0 は文字列のまま保持する。純正由来の受動表示は出力表示が明示された、割当・未解決リンクのない対応形に限る。画面間で渡す値は検証した数値表示と不透明色だけに限り、クリックや記録状態の参照には使わない。

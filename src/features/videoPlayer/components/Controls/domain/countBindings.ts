@@ -1,3 +1,4 @@
+import { chartPalette } from './countColorBindings';
 import { nativeBindingScope } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
@@ -11,7 +12,7 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
-import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import { isNativeButtonOrigin, isRememberedFrame } from '../../../../../types/settings/nativeDraft';
 import {
   parseReportMetric,
   type ReportMetric,
@@ -161,6 +162,7 @@ export function reportSelections(
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
   const draft = layout.nativeDraft;
+  const palette=chartPalette(layout, blocked);
   const movieNames = movieTitles(layout, names, blocked, stored);
   const literalArchive = draft && isLiteralArchive(layout);
   const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
@@ -177,6 +179,17 @@ export function reportSelections(
         !button.copiedRecordingKey && !button.copiedShortcutEvent) {
       const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
       if (events) results.set(button.id, events);
+      else if (!draft && !button.workingShortcut) {
+        // A local Inactive button may carry a complete report expression.
+        // Its results never become state, key bindings or a movie action.
+        const script=button.scriptSource;
+        const count=parsePassiveRowCount(script);
+        const slice=parseReportSlice(script,names);
+        const metric=parseReportChart(script,palette,names)??parseReportMetric(script,names);
+        if(count)results.set(button.id,count);
+        else if(slice)slices.set(button.id,slice);
+        else if(metric)metrics.set(button.id,metric);
+      }
       continue;
     }
     if (button.type === 'movie' && !origin) {
@@ -210,7 +223,7 @@ export function reportSelections(
         literalArchive && countColors && reportWindowFields(draft))) {
       const chart = parseReportChart(
         button.scriptSource,
-        local ? undefined : countColors,
+        local ? palette : countColors,
         // Never let a local addition supply a native script's ID.
         local && layout.nativeDraft ? undefined : reportNames,
       );
@@ -283,6 +296,7 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
 export function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
   return draft.omittedWindowFields.every((key) => {
     switch (key) {
+      case 'm_rememberedWindowFrame': return isRememberedFrame(draft.rememberedWindowFrameRaw);
       case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);
       case 'm_linkVisibilityMode': return Number.isInteger(draft.linkVisibilityModeRaw);
       case 'm_backgroundImageFillType': return Number.isInteger(draft.backgroundImageFillTypeRaw);

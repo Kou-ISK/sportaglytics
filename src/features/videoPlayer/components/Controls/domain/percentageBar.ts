@@ -97,6 +97,7 @@ function cell(
   button: CodeWindowButton,
   lookup: Lookup,
   metrics: ReadonlyMap<string, ReportMetric>,
+  archivedColor?: (id: string) => string | undefined,
 ): Cell | undefined {
   const lines = linesOf(button.scriptSource ?? '');
   const vars = bindings(lines, 4);
@@ -127,6 +128,17 @@ function cell(
     y = ref(b.value);
   const color = (id: string) => {
     const target = lookup(id);
+    if (archivedColor) {
+      // A transparent swatch is meaningful to other count displays, but it
+      // does not establish a visible on/off palette for this bar.
+      const fill = target?.nativeOrigin?.appearance?.fill;
+      if (fill?.a !== 1 || !archivedColor(id)) return;
+      // Detached panels deliberately accept only six-digit hex. The palette
+      // resolver checked opacity, uniqueness and the absence of commands.
+      return '#' + [fill.r, fill.g, fill.b]
+        .map(channel => Math.round(channel * 255).toString(16).padStart(2, '0'))
+        .join('');
+    }
     if (
       target &&
       !target.scriptSource?.trim() &&
@@ -150,14 +162,15 @@ function cell(
 export function percentageBar(
   layout: CodeWindowLayout,
   blocked: (button: CodeWindowButton) => boolean,
+  surfaces?: ReadonlySet<string>,
+  archivedColor?: (id: string) => string | undefined,
 ) {
   const metrics = new Map<string, ReportMetric>(),
     cells = new Map<string, Cell>();
-  if (!layout.nativeDraft) {
+  if (!layout.nativeDraft || (surfaces && archivedColor)) {
     const ids = new Map<string, CodeWindowButton | undefined>();
     const passive = (b: CodeWindowButton) =>
-      b.type === 'inactive' &&
-      !b.nativeOrigin &&
+      (layout.nativeDraft ? surfaces?.has(b.id) : b.type === 'inactive' && !b.nativeOrigin) &&
       !b.hotkey &&
       !b.copiedRecordingKey &&
       !b.copiedShortcutEvent &&
@@ -174,7 +187,7 @@ export function percentageBar(
     }
     if (metrics.size)
       for (const b of scripted) {
-        const bar = cell(b, lookup, metrics);
+        const bar = cell(b, lookup, metrics, layout.nativeDraft ? archivedColor : undefined);
         if (bar) cells.set(b.id, bar);
       }
   }

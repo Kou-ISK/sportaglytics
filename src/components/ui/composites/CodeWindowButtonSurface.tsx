@@ -70,6 +70,15 @@ export const CodeWindowButtonSurface = ({
       isNativeButtonBitmap(nativeImage) ? nativeImage.pngBase64 : undefined,
     [nativeImage],
   );
+  // The output line is presentation only. An unbound script must not
+  // masquerade as a successful calculation through a stored default.
+  const outputStyle = native?.outputText;
+  const outputFont = useNativeCodeWindowFont(outputStyle?.fontName);
+  const output = native?.showOutput === false
+    ? undefined
+    : scriptOutput ?? (native?.showOutput === true && !button.scriptSource
+      ? native.defaultOutput || undefined
+      : undefined);
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
   const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
   const localKey = button.hotkey ?? copiedShortcutLabel(button);
@@ -230,32 +239,34 @@ export const CodeWindowButtonSurface = ({
             textDecoration: native?.name?.underline ? 'underline' : undefined,
             minWidth: 0,
             ...(showHotkey && { lineHeight: 1.15 }),
-            ...(scriptOutput !== undefined &&
+            ...(output !== undefined &&
               !overflowingNativeTitle && { maxWidth: '50%' }),
           }}
         >
           {displayText}
         </Box>
       )}
-      {scriptOutput !== undefined && (
+      {output !== undefined && (
         <Box
           component="output"
           aria-label="SHOW 出力"
           aria-live="off"
           sx={{
-            color: scriptOutputColor,
+            color: scriptOutputColor ?? nativeCodeWindowColor(outputStyle?.color),
+            ...(outputFont && { fontFamily: outputFont }),
+            textDecoration: outputStyle?.underline ? 'underline' : undefined,
             minWidth: 0,
             ml: 0.5,
             pl: 0.5,
             borderInlineStart: '1px solid currentColor',
-            fontSize: '0.82em',
+            fontSize: outputStyle?.fontSize ?? '0.82em',
             lineHeight: 1.15,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
           }}
         >
-          {scriptOutput}
+          {output}
         </Box>
       )}
       {showBadge && (

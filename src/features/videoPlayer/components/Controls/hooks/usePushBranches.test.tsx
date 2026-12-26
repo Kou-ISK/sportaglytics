@@ -128,3 +128,18 @@ it.each(['seek', 'reverse', 'root', 'capture'])('isolates branch clocks on %s', 
   expect(!!rows.Phase).toBe(reason === 'capture');
   expect(rows.Wide.startTime).toBe(5);
 });
+
+it('recovering display metadata alone cannot newly authorize legacy PUSH', () => {
+  const bytes = Buffer.from(
+    readFileSync('electron/src/sportscodeWindow/push-fork.synthetic.b64', 'utf8'),
+    'base64',
+  );
+  const { layout } = makeNativeDraft(bytes, 'Generated');
+  expect(resolveRecordingLayout(layout).recordingRoutes?.size).toBeGreaterThan(0);
+  layout.nativeDraft!.omittedButtonFields.push('m_showOutput');
+  const previous = resolveRecordingLayout(layout).recordingRoutes?.size ?? 0;
+  expect(previous).toBe(0);
+  layout.nativeDraft!.omittedButtonFields.pop();
+  layout.buttons[0].nativeOrigin!.appearance = { showOutput: false };
+  expect(resolveRecordingLayout(layout).recordingRoutes?.size ?? 0).toBe(previous);
+});

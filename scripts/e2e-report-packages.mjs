@@ -274,6 +274,13 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await expect(rows).toHaveCount(4);
   await expect(table).toContainText("全タイムライン合計 6件");
   await expect(rows).toHaveText([/First.*2件/, /Away.*1件/, /Home.*2件/, /Second.*1件/]);
+  const aggregate = panel.getByRole('group', {name:'チャートの合算'});
+  await expect(aggregate).toContainText('全タイムライン合計 · From set 6件 / From phase 8件');
+  await aggregate.getByRole('button', { name:/Second.*1 · From set の場面/ }).click();
+  const fromChart = panel.getByRole('dialog');
+  await expect(fromChart.locator('video')).toHaveAttribute('src',/Second[.]stpkg\/videos\/start4[.]mp4$/);
+  await click(fromChart,'閉じる');
+  await expect(fromChart).toHaveCount(0);
   await rows.nth(1).click();
   await expect(selector).toContainText('Away.SCTimeline');
   const card = panel.getByRole('region', {name:'Review', exact:true});

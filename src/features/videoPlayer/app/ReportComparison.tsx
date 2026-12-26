@@ -1,6 +1,7 @@
+import { CombinedChart } from './CombinedChart';
 import { useMemo, useState, type ReactElement } from 'react';
 import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import type { ReportPackage } from '../../../types/ipc/reportPackage';
+import type { ChartSource } from '../components/Controls/domain/aggregateChart';
 import { normalizeTimelineData } from '../../../utils/scTimelineConverter';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
 import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
@@ -10,11 +11,7 @@ import type { TimelineData } from '../../../types/timeline/core';
 
 type Props = {
   preview: (index: number, items: TimelineData[]) => void;
-  options: {
-    pkg: ReportPackage;
-    t: ReportPackage['timelines'][number];
-    title: string;
-  }[];
+  options: ChartSource[];
   scripted: ReturnType<typeof resolveRecordingLayout>;
   choice: number;
   select: (index: number) => void;
@@ -30,6 +27,7 @@ export function ReportComparison(props: Props): ReactElement {
       {expanded && (
         <>
           <ComparisonRows {...props} />
+          <CombinedChart {...props} />
           <ReportPool
             options={props.options}
             cards={props.scripted.layout?.report?.cards ?? []}

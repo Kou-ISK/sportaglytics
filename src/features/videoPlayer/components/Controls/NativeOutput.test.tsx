@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
+import { CustomCodeLayout } from './CustomCodeLayout';
+import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
+import { scalarPreviews, percentagePreviews } from './domain/reportMetrics';
+
+afterEach(cleanup);
+
+it('paints the actual native percentage cells, resets stale colors and grants no presses', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'display-test-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const { layout } = makeNativeDraft(readFileSync(join(dir, 'displays')), 'Test');
+    const id = (key: string) => layout.buttons.find(b => b.scriptIdentifier === key)!.id;
+    const first = layout.buttons.find(b => b.id === id('cell59'))!;
+    first.nativeOrigin!.appearance = { fill: { r: 0, g: 1, b: 0, a: 1 } };
+    const press = vi.fn();
+    const projected = resolveRecordingLayout(layout);
+    const draw = (times: number[]) => {
+      const rows = times.map((endTime, i) => ({
+        id: String(i), actionName: i ? 'Second' : 'First',
+        startTime: 0, endTime, labels: [], memo: '',
+      }));
+      const previews = [...percentagePreviews(projected, rows), ...scalarPreviews(projected, rows)];
+      for (const preview of previews)
+        if (preview.outputColor) expect(preview.outputColor).toMatch(/^#[a-f0-9]{6}$/);
+      return <CustomCodeLayout layout={layout} instanceCounts={previews}
+        teamContext={{ team1Name: '', team2Name: '' }} activeButtonIds={[]}
+        activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+        layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press} />;
+    };
+    const { container, rerender } = render(draw([6, 4]));
+    const cell = (key: string) => container.querySelector<HTMLElement>(
+      '[data-code-window-button="' + id(key) + '"]',
+    )!;
+    const color = (key: string) => getComputedStyle(cell(key)).backgroundColor;
+    expect(cell('seconds').querySelector('output')?.textContent).toBe('6.00');
+    fireEvent.click(cell('seconds'));
+    expect(color('cell59')).toBe('rgb(255, 0, 0)');
+    expect(color('cell61')).toBe('rgb(0, 0, 255)');
+    fireEvent.click(cell('cell59'));
+    expect(press).not.toHaveBeenCalled();
+    rerender(draw([4, 6]));
+    expect(cell('seconds').querySelector('output')?.textContent).toBe('4.00');
+    expect(color('cell59')).toBe('rgb(0, 0, 255)');
+    rerender(draw([]));
+    expect(color('cell59')).toBe('rgb(0, 255, 0)');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

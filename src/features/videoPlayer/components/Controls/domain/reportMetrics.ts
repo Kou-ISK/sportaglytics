@@ -1,6 +1,7 @@
 import { durationSum } from './temporalResults';
 import { simultaneousSeconds, validInterval } from './temporalResults';
 import { rowPositions, type RowList } from './instanceCounts';
+import { isMetricOutput } from '../../../../../types/ipc/codingPanelWindow';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import {
@@ -185,6 +186,25 @@ export function liveDurationOutputs(
         ]
       : [];
   });
+}
+
+// Only evaluate display programs against the owner's current timeline.
+// Do not expose the preview to @ references, commands or recording counts.
+export function scalarPreviews(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+  timelineRows?: RowList,
+): ButtonCount[] {
+  const ids = scripted.metricDisplays;
+  if (!ids?.size) return [];
+  const metrics = new Map([...scripted.metrics ?? []].filter(([id]) => ids.has(id)));
+  return collectReportMetrics(
+    { ...scripted, metrics, percentage: undefined, statuses: new Map() },
+    timeline, false, timelineRows,
+  ).map(({ buttonId, display }) => ({
+    buttonId, count: 0,
+    metricOutput: isMetricOutput(display) ? display : '算出不可',
+  }));
 }
 
 // Inactive percent outputs are local canvas display data. Do not append

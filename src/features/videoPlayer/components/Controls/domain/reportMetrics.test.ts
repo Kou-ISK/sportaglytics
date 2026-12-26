@@ -311,3 +311,24 @@ it('preserves exact decimal endpoint differences across directed rounding bounda
  expect(read(1.1,1.4)).toEqual(['0.30','0.3 秒','0.3 秒']);
  expect(read(1.1,1.400001)).toEqual(['0.30','0.3 秒','0.31 秒']);
 });
+
+it('returns a position within the subset and only the first matching original scene for review',()=>{
+  const raw=layout();
+  const field=raw.buttons[1];
+  field.scriptSource='$place = INDEX OF "Result" IN INSTANCES WHERE ROW = #"x" LIMIT 1,-1\nSHOW $place';
+  const selected=scene('chosen',13,15);
+  const clips=[scene('last',16,20),scene('other',7,9,'Other'),selected,
+    scene('skipped',2,5),{...scene('earlier',6,8),labels:[]}];
+  const read=()=>collectReportSlices(resolveRecordingLayout(structuredClone(raw)),clips)[0];
+  expect(read()).toMatchObject({display:'2',items:[selected],filter:{count:1}});
+  expect(read().items[0]).toBe(selected);
+  clips.push(scene('tie',13,14));
+  expect(read()).toMatchObject({display:'算出不可',items:[]});
+  clips.pop();
+  field.scriptSource='SHOW INDEX OF "Missing" IN INSTANCES';
+  expect(read()).toMatchObject({display:'0',items:[]});
+  field.scriptSource='SHOW INDEX OF "Result" IN INSTANCES LIMIT 1';
+  expect(read()).toMatchObject({display:'1',items:[{id:'skipped'}]});
+  field.nativeOrigin!.scriptRegularExpression=true;
+  expect(read()).toBeUndefined();
+});
