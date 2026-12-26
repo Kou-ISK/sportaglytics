@@ -172,3 +172,20 @@ it('never treats text as numeric input or interprets partial programs', () => {
     expect(parseReportMetric(source, names)).toBeUndefined();
   expect(parseReportMetric('SHOW CEILING(1,2)', names, false)).toBeUndefined();
 });
+
+it('retains decimal boundaries across arithmetic and presentation', () => {
+  const prefix = share.split('\r\n').slice(0, 3).join('\n') + '\n';
+  expect(run(prefix + 'SHOW CEILING($total,2)', [0.1, 0.2]).display).toBe(
+    '0.3 秒',
+  );
+  expect(run(prefix + 'SHOW CEILING($total,2)', [0.100001, 0.2]).display).toBe(
+    '0.31 秒',
+  );
+  expect(run(prefix + 'SHOW DECIMAL($total,2)', [0.7, 0.1]).display).toBe(
+    '0.80',
+  );
+  expect(run(share, [143, 57]).display).toBe('29%');
+  expect(run(share, [1.43, 0.57]).display).toBe('29%');
+  expect(run(share, [143.00001, 57]).display).toBe('28%');
+  expect(run('SHOW ROUND(1.005,2)', []).display).toBe('1.01');
+});
