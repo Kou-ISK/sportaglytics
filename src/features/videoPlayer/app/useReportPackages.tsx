@@ -129,7 +129,11 @@ export function useReportPackages(scripted: ReturnType<typeof resolveRecordingLa
           )}
         </Stack>
         {current && options.length > 1 && (
-          <ReportComparison options={options} scripted={scripted} select={select} choice={choice} />
+          <ReportComparison preview={(index,items)=>{
+            if (!options[index]?.pkg.angles.length || !items.length) return;
+            setChoice(index);
+            setScenes(items);
+          }} options={options} scripted={scripted} select={select} choice={choice} />
         )}
         {failed && (
           <Alert severity="error">

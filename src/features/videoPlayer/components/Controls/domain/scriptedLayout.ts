@@ -1,3 +1,4 @@
+import {passiveLabels} from './passiveLabels';
 import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
 import { validIndependentStarts, validRecordingCode } from '../../../../../types/settings/independentStarts';
@@ -24,6 +25,7 @@ import type {
 import { percentageBar } from './percentageBar';
 
 type ScriptedLayout = {
+  passive?: ReturnType<typeof passiveLabels>;
   percentage?: ReturnType<typeof percentageBar>;
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
@@ -337,6 +339,13 @@ export const resolveScriptedLayout = (
       if (effects) statuses.set(id, { status: 'resolved', effects });
     }
   }
+  const reserved = new Set<string>();
+  for (const result of statuses.values()) {
+    if (result.status !== 'resolved') continue;
+    for (const rule of result.effects.activationRules ?? [])
+      reserved.add(rule.label.trackingId);
+  }
+  const passive = authored ? passiveLabels(source, switches, reserved) : undefined;
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
@@ -344,7 +353,8 @@ export const resolveScriptedLayout = (
     if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
       unavailable.add(sourceButton.id);
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
-        ? (percentage.cells.has(sourceButton.id)||percentage.metrics.has(sourceButton.id) ? '時間の割合を表示します。記録は行いません。'
+        ? (passive?.programs.has(sourceButton.id) ? '条件が成立したとき、記録中のコードにラベルを一度だけ追加します。'
+          : percentage.cells.has(sourceButton.id)||percentage.metrics.has(sourceButton.id) ? '時間の割合を表示します。記録は行いません。'
           : reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
           : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
         : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
@@ -469,6 +479,7 @@ export const resolveScriptedLayout = (
     rowNames,
     reportOnly,
     slices,
+    passive,
     percentage,
     metrics,
     nativeIssues,

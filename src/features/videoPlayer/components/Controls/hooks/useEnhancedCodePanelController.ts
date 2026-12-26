@@ -1,3 +1,4 @@
+import {applyPassiveLabels} from '../domain/passiveLabels';
 import {bindDirect,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import {usePopulateCodeRows} from './usePopulateCodeRows';
@@ -201,7 +202,7 @@ export const useEnhancedCodePanelController = ({
       codingTime,
       !documentEditable,
     );
-  const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
+  const { switches, flip, current: switchesCurrent, snapshot: heldSwitches } = useDocumentSwitches(
     rawLayout, canvasScope, documentRevision, keyboardMode === 'code', sessionId, enabled,
   );
   const activeCanvasButtonIds = useMemo(
@@ -296,6 +297,18 @@ export const useEnhancedCodePanelController = ({
     scope:canvasScope, revision:documentRevision,
     activeRecordingsRef, setActiveRecordings, bindRecordingNote, setWarning,
   });
+  const writePassive = useCallback((time:number)=>{
+    const plan=scripted.passive;
+    if (!canvasScope || !plan || !documentEditable || keyboardMode!=='code')return;
+    const held=heldSwitches(), duration=getCodingDuration() ?? undefined;
+    setActiveRecordings(prev=>applyPassiveLabels(plan,prev,canvasScope,time,held,scripted.unavailable,duration));
+  },[canvasScope,scripted,documentEditable,keyboardMode,heldSwitches,getCodingDuration,setActiveRecordings]);
+  const labelOnOpen = useCallback((...args:Parameters<typeof onOpen>)=>{
+    const session=args[1];
+    if (session.source && session.source.scope===canvasScope && scripted.passive?.codes.has(session.source.buttonId))
+      writePassive(session.startTime);
+    onOpen(...args);
+  },[canvasScope,scripted.passive,writePassive,onOpen]);
   const completeRecording = useRecordingCompletion({
     onClosed:onClose,
     activeRecordingsRef,
@@ -343,7 +356,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
-    onCodeOpened:onOpen,
+    onCodeOpened:labelOnOpen,
     getCodingDuration,
     pushClock: {
       current,
@@ -445,7 +458,11 @@ export const useEnhancedCodePanelController = ({
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
-        flip(button.id);
+        const held=flip(button.id);
+        if (held?.includes(button.id) && scripted.passive) {
+          const time=getCurrentTime();
+          if(time!==null)writePassive(time);
+        }
         return;
       }
       // Reject stale activations while the canvas is in Edit or Report mode.
@@ -521,7 +538,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
+      flip, writePassive, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,

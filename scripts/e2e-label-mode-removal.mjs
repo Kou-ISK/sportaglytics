@@ -280,6 +280,7 @@ try {
     desktop, root, openFile, timeline, until, at, disk, previous: finalDocument,
   });
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
+  await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline,passive:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
   await linkEditing({desktop,root,openFile,disk,until,timeline});
   await orderedLabels({desktop,root,openFile,disk,until,timeline});
@@ -303,6 +304,7 @@ try {
   });
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
+  await checkToggle({desktop,root,openFile,disk,saved:await disk(),until,timeline:cold,cold:true,passive:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await linkEditing({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await orderedLabels({desktop,root,openFile,disk,until,timeline:cold,cold:true});

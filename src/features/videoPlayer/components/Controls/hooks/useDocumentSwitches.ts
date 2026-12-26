@@ -25,7 +25,9 @@ export function useDocumentSwitches(
     if (!peers) return;
     latest.current = changeSwitch(latest.current, id, peers);
     setSwitches(latest.current);
+    return latest.current;
   }, [layout]);
   const current = useCallback(() => latest.current === switches, [switches]);
-  return { switches, flip, current };
+  const snapshot = useCallback(() => latest.current, []);
+  return { switches, flip, current, snapshot };
 }

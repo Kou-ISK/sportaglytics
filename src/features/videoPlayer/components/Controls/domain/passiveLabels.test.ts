@@ -1,0 +1,164 @@
+import { expect, it } from 'vitest';
+import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
+import type { ActiveRecordingSession } from '../hooks/useActiveRecordings';
+import { resolveRecordingLayout } from './nativeRecordingEdges';
+import { applyPassiveLabels } from './passiveLabels';
+
+const source =
+  '$v="Pass"\nIF(BUTTON #"period" STATE = 1 AND BUTTON #"player" STATE = 1, ADD LABEL "Live":$v WITH ID "tag")';
+const frame = { x: 0, y: 0, width: 50, height: 24 };
+function layout(scriptSource = source): CodeWindowLayout {
+  return {
+    id: 'doc',
+    name: 'Test',
+    canvasWidth: 550,
+    canvasHeight: 300,
+    buttons: [
+      {
+        ...frame,
+        id: 'switch',
+        name: 'Period',
+        type: 'toggle',
+        scriptIdentifier: 'period',
+      },
+      {
+        ...frame,
+        id: 'code',
+        name: 'Player',
+        type: 'action',
+        scriptIdentifier: 'player',
+      },
+      { ...frame, id: 'other', name: 'Other', type: 'action' },
+      {
+        ...frame,
+        id: 'passive',
+        name: 'Observer',
+        type: 'inactive',
+        scriptSource,
+      },
+    ],
+  };
+}
+function session(buttonId: string, scope = 'current'): ActiveRecordingSession {
+  return {
+    source: { scope, buttonId },
+    teamName: '',
+    startTime: 1,
+    leadTimeSeconds: 0,
+    lagTimeSeconds: 0,
+    activateTargets: [],
+    activateTargetColors: {},
+  };
+}
+it('labels once per eligible interval, regardless of switch/code order; excludes foreign clocks and blocked labels', () => {
+  const { passive, unavailable } = resolveRecordingLayout(layout());
+  expect(passive?.programs.has('passive')).toBe(true);
+  expect(unavailable.has('passive')).toBe(true);
+  const sessions = {
+    a: session('code'),
+    b: session('other'),
+    other: session('other', 'another'),
+    closed: {
+      ...session('other'),
+      automatic: { duration: 1, deadline: 2, extendOnRepeat: false },
+    },
+    blocked: { ...session('other'), labelGate: 'blocked' as const },
+  };
+  const apply = (
+    open: Record<string, ActiveRecordingSession>,
+    held = ['switch'],
+  ) => applyPassiveLabels(passive, open, 'current', 2, held, unavailable);
+  expect(apply(sessions, [])).toBe(sessions);
+  const first = apply(sessions);
+  const second = apply({ ...first, c: session('other') });
+  for (const key of ['a', 'b', 'c'])
+    expect(second[key].trackedLabels).toEqual([
+      { group: 'Live', name: 'Pass', trackingId: 'tag' },
+    ]);
+  for (const key of ['other', 'closed', 'blocked'])
+    expect(second[key].trackedLabels).toBeUndefined();
+  expect(
+    apply({ ...sessions, a: sessions.closed }).b.trackedLabels,
+  ).toBeUndefined();
+  expect(sessions.a.trackedLabels).toBeUndefined();
+});
+it('rejects incomplete references, disabled scripts, ambiguous IDs and duplicate tracking writers', () => {
+  for (const script of [
+    source.replace('period', 'missing'),
+    source.replace('= 1', '= 0'),
+    source + '\nPUSH BUTTON DOWN #"player"',
+  ]) {
+    expect(resolveRecordingLayout(layout(script)).passive).toBeUndefined();
+  }
+  for (const i of [0, 1, 3]) {
+    const doc = layout();
+    doc.buttons.push({ ...doc.buttons[i], id: 'copy' });
+    expect(resolveRecordingLayout(doc).passive).toBeUndefined();
+  }
+});
+
+it('binds the eight independently tracked Time slots by ID in a saved inactive program', () => {
+  const doc = layout();
+  const slots = Array.from({ length: 8 }, (_, n) => 'Q' + (n + 1));
+  const observer = doc.buttons[3];
+  observer.scriptIdentifier = 'AT1';
+  observer.scriptSource = [
+    ...slots.map((id) => '$' + id + ' = "Period ' + id + '"'),
+    ...slots.map(
+      (id) =>
+        "if (button #'" +
+        id +
+        '\' state = 1, ADD LABEL "Time":$' +
+        id +
+        ' WITH ID "slot' +
+        id +
+        '")',
+    ),
+  ].join('\n');
+  doc.buttons.push(
+    ...slots.map((id) => ({
+      ...frame,
+      id,
+      type: 'toggle' as const,
+      name: 'Period ' + id,
+      scriptIdentifier: id,
+    })),
+  );
+  const restored = resolveRecordingLayout(JSON.parse(JSON.stringify(doc)));
+  const result = applyPassiveLabels(
+    restored.passive,
+    { target: session('code') },
+    'current',
+    4,
+    ['Q2', 'Q7'],
+    restored.unavailable,
+  );
+  expect(result.target.trackedLabels?.map((t) => t.name)).toEqual([
+    'Period Q2',
+    'Period Q7',
+  ]);
+});
+
+it('keeps active writer priority on a shared tracker', () => {
+  const doc = layout();
+  doc.buttons.push({
+    ...frame,
+    id: 'live',
+    type: 'action',
+    name: 'Live',
+    scriptIdentifier: 'own',
+    scriptSource:
+      '$v="Defined"\nIF (BUTTON #"own" STATE = 1, ADD LABEL "Result":$v WITH ID "tag")',
+  });
+  const view = resolveRecordingLayout(doc);
+  expect(view.statuses.get('live')).toMatchObject({
+    status: 'resolved',
+    effects: { activationRules: [{ label: { trackingId: 'tag' } }] },
+  });
+  expect(view.passive).toBeUndefined();
+  doc.buttons[4].scriptSource = doc.buttons[4].scriptSource?.replace(
+    '"tag"',
+    '"unique"',
+  );
+  expect(resolveRecordingLayout(doc).passive).toBeDefined();
+});
