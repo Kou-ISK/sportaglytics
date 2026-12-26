@@ -1,3 +1,4 @@
+import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
 import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
@@ -15,7 +16,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' }>,
+  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' | 'named' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'firstLabel') {
@@ -60,6 +61,7 @@ export function collectReportSlices(
     ordered.some((x) => !Number.isFinite(x.startTime) || !x.id) ||
     new Set(ordered.map((x) => x.id)).size !== ordered.length;
   const results: SliceResult[] = [];
+  const named = new Map(open?.named?.map(([q, count]) => [namedKey(q), count]));
   const totals = new Map(open?.rows);
   const cache = new Map<string, TimelineData[]>();
   for (const button of scripted.layout?.buttons ?? []) {
@@ -75,6 +77,15 @@ export function collectReportSlices(
       count: 0,
       reportOnly: true,
     };
+    if (range.kind === 'named') {
+      const q = range.request;
+      const count = named.get(namedKey(q));
+      const description = q.timelines.map(n => '「' + n + '」').join('・') +
+        ' · ' + q.row + (q.label ? ' · ' + q.label : '');
+      results.push({filter,description,display:count === undefined ? '算出不可' : count + '件',
+        summary:true,items:[],issue:count === undefined ? '指定したタイムラインを同じ試合で開いてください' : undefined});
+      continue;
+    }
     if (range.kind === 'open' || range.kind === 'fromAll') {
       const description = range.kind === 'open' ? 'タイムライン「' + range.name + '」'
         : '開いている全タイムライン' + (range.row ? ' · ' + range.row : '');

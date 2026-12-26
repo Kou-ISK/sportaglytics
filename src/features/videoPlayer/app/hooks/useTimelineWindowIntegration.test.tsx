@@ -611,3 +611,40 @@ it('strips only a complete selection on the still editable originating timeline'
   expect(params.onBulkUpdateItems).toHaveBeenCalledTimes(1);
   f.unmount();
 });
+
+it('counts only requested timelines and sends no scene data for an offscreen aggregate', () => {
+  const f = make();
+  const base = { id:'same',actionName:'Set',startTime:0,endTime:2,memo:'' };
+  const active = {...base, labels:[{name:'OK',group:'A'},{name:'OK',group:'B'}]};
+  const other = {...active, memo:'not returned'};
+  const params = {
+    ...f.params, frontTimelineName:'One', timeline:[active],
+    reportCollection:{version:3 as const,active:'One',timelines:['One','Two','Three'].map(name=>({
+      name,document:{version:2 as const, instances:[name==='One'?base:other],rows:[]},
+    }))},
+  };
+  f.rerender(params);
+  const documentId = params.getDocumentId();
+  const q = {timelines:['One','Two'],row:'Set',label:'OK'};
+  const zero = {...q,label:'Unknown'};
+  const missing = {...q,timelines:['One','Missing']};
+  const receive = (command:TimelineWindowCommand) => act(()=>bus.receive(command));
+  const request = {type:'report-count-queries' as const, reportView:3, documentId, queries:[q,zero,missing]};
+  receive({type:'report-subscribe',active:true,reportView:3});
+  receive({type:'report-subscribe',active:true,reportView:5});
+  const last = () => vi.mocked(syncTimelineWindow).mock.calls.slice(-2).map(([p])=>p.openReport);
+  receive({...request,documentId:'foreign'});
+  expect(last()[0]?.named).toBeUndefined();
+  receive(request);
+  expect(last()[0]?.named).toEqual([[q,2],[zero,0]]);
+  expect(last()[1]?.named).toBeUndefined();
+  expect(JSON.stringify(last())).not.toContain('not returned');
+  expect(last()[0]?.total).toBe(3);
+  f.rerender({...params,timeline:[{...active,labels:[]}]});
+  expect(last()[0]?.named).toEqual([[q,1],[zero,0]]);
+  receive({type:'report-subscribe',active:false,reportView:3});
+  receive(request);
+  receive({type:'report-subscribe',active:true,reportView:3});
+  expect(last()[1]?.named).toBeUndefined();
+  f.unmount();
+});

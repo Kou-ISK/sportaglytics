@@ -412,6 +412,7 @@ export const registerTimelineWindowHandlers = (
     const state = getState(session);
     if (
       command.type === 'report-subscribe' ||
+      command.type === 'report-count-queries' ||
       command.type === 'report-evidence' ||
       command.type === 'report-switch-source'
     ) {

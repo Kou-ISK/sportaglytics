@@ -361,3 +361,33 @@ it('OPEN and FROM read only an explicit player summary, not the selected report 
   expect(collectReportSlices(resolveRecordingLayout(raw),[])[0].issue).toBeTruthy();
   expect(read('SHOW COUNT INSTANCES FROM ALL TIMELINES\nEXIT')).toEqual([]);
 });
+
+it('restores named FROM counts for complete native scripts with a matched, read-only summary', () => {
+  const doc = layout();
+  const label = {timelines:['One, A','Two'], row:'First', label:'Success'};
+  const group = 'FROM "One, A", "Two" WHERE ROW = "First"';
+  const open = {names:['One, A','Two','Extra'],rows:[['First',8] as [string,number]],total:8,
+    named:[[label,3] as [typeof label,number]]};
+  const read = (text:string) => {
+    doc.buttons[1].scriptSource = text;
+    const saved = JSON.parse(JSON.stringify(doc));
+    const view = resolveRecordingLayout(saved);
+    expect(view.unavailable.has('button-2')).toBe(true);
+    return collectReportSlices(view,[scene('a',0,1)],open);
+  };
+  const query = 'count "Success" ' + group;
+  expect(read('$result = ' + query + '\nshow $result')[0]).toMatchObject({
+    display:'3件', items:[], summary:true,
+  });
+  expect(read('show ' + query)[0].display).toBe('3件');
+  expect(read('show ' + query.replace('Two','Missing'))[0].issue).toBeTruthy();
+  expect(read('show ' + query.replace('Success','Other'))[0].issue).toBeTruthy();
+  expect(read('$r = count instances from all timelines\nshow $r')[0].display).toBe('8件');
+  for (const script of [
+    'show ' + query.replace('Two','One, A'),
+    'show ' + query.replace('Two',''),
+    '$r = ' + query + '\nshow $other',
+    'show ' + query + '\nPUSH BUTTON DOWN',
+    'show ' + query + ' limit 0,2',
+  ]) expect(read(script)).toEqual([]);
+});

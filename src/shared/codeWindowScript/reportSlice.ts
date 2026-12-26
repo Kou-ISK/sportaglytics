@@ -120,6 +120,14 @@ export function parseReportSlice(
     if (range) return {query:{kind:'all'},range};
   }
   if (extended && lines.length <= 2) {
+    if (lines.length === 2) {
+      const assignment = binding(lines[0]);
+      if (assignment && /^show\s+(\$\w+)$/i.exec(lines[1])?.[1] === assignment.name) {
+        const range = readOpenOutput('SHOW ' + assignment.value);
+        if (range?.kind === 'named' || range?.kind === 'fromAll')
+          return {query:{kind:'all'},range};
+      }
+    }
     const position = firstLabel(lines, names);
     if (position) return position;
   }
