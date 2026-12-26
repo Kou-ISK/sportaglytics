@@ -415,7 +415,7 @@ it('reads passive calculations from an archive and a saved copy without granting
     for(const id of [watch,...preview.map(x=>x.buttonId)])assert.ok(current.unavailable.has(id));
     assert.equal(JSON.stringify(doc),original);
   }
-  for(const fault of ['duplicate','extra','linked','key','opaque','otherRole','mixed','expression','partial']){
+  for(const fault of ['duplicate','extra','linked','key','opaque','clear','partialFill','otherRole','mixed','expression','partial']){
     const copy=structuredClone(layout);
     const b=copy.buttons.find(x=>x.scriptIdentifier==='lit')!;
     if(fault==='duplicate')copy.buttons.push({...b,id:'other'});
@@ -423,6 +423,8 @@ it('reads passive calculations from an archive and a saved copy without granting
     if(fault==='key')b.hotkey='k';
     if(fault==='linked')copy.nativeDraft!.links.push({from:b.nativeOrigin!.ref,to:0,ref:12345,kind:0,unresolved:true});
     if(fault==='otherRole')b.nativeOrigin!.kind=777;
+    if(fault==='clear'||fault==='partialFill')
+      b.nativeOrigin!.appearance!.fill!.a=fault==='clear'?0:0.5;
     if(fault==='opaque')b.nativeOrigin!.actionTypeRaw='unreadable';
     if(fault==='mixed')b.type='inactive';
     if(fault==='expression')b.nativeOrigin!.scriptRegularExpression=true;

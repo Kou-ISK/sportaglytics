@@ -128,7 +128,12 @@ function cell(
     y = ref(b.value);
   const color = (id: string) => {
     const target = lookup(id);
-    if (archivedColor) return target && archivedColor(id);
+    if (archivedColor) {
+      // A transparent swatch is meaningful to other count displays, but it
+      // does not establish a visible on/off palette for this bar.
+      if (target?.nativeOrigin?.appearance?.fill?.a !== 1) return;
+      return archivedColor(id);
+    }
     if (
       target &&
       !target.scriptSource?.trim() &&
