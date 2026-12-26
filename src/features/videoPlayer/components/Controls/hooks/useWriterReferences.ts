@@ -36,9 +36,22 @@ interface Publication {
 // cannot cause a publisher to evaluate a second window's script.
 export function createWriterGroup() {
   let sources = new Map<string, Publication>();
+  let foreground: { key: string } | undefined;
+  const observers = new Set<() => void>();
   const listeners = new Set<() => void>();
   return {
     read: () => sources,
+    foreground: () => foreground,
+    // A -> B -> A must invalidate pending commands for the first A.
+    focus(key?: string) {
+      if (key === foreground?.key) return;
+      foreground = key ? { key } : undefined;
+      for (const fn of observers) fn();
+    },
+    observeFocus(fn: () => void) {
+      observers.add(fn);
+      return () => { observers.delete(fn); };
+    },
     subscribe(fn: () => void) {
       listeners.add(fn);
       return () => {

@@ -249,3 +249,18 @@ it('restricts detached scalar previews to inert numeric readings, separate from 
   for (const extra of [{ count: 1 }, { labelRateBase: 1 }, { outputColor: '#ffaa00' }, { durationOutput: '50%' }])
     expect(accepts('1.25', extra)).toBe(false);
 });
+
+it('requires distinct destination badges and forbids an implicit default on an ambiguous Report command', () => {
+  const ticket = 'aaaaaaaa-1111-2222-3333-444444444444';
+  const base = {id:'example',name:'Play',down:true,window:'Writer'};
+  const choices = [{badge:'aaaaaaaa',ticket}, {badge:'bbbbbbbb'}];
+  const accepts = (op:unknown) =>
+    isCodingPanelWindowSyncPayload({...syncPayload,statisticalPush:[op]});
+  expect(accepts({...base,choices})).toBe(true);
+  expect(accepts({...base,choices,ticket})).toBe(false);
+  expect(accepts({...base,choices:[choices[0],{badge:'AAAAAAAA'}]})).toBe(false);
+  expect(accepts({...base,window:undefined,ticket})).toBe(false);
+  expect(accepts({...base,window:undefined,ticket,destination:'Writer · aaaaaaaa'})).toBe(true);
+  expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:true})).toBe(true);
+  expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:'false'})).toBe(false);
+});

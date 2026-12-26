@@ -1009,9 +1009,18 @@ export const useEnhancedCodePanelController = ({
   );
 
   useCodingPanelCommands(command => {
+    if (command.type === 'writer-foreground') {
+      const active = additional.sessions.find(s => s.view === command.view && !s.hidden);
+      if (active && (command.active || registry?.foreground()?.key === active.token))
+        registry?.focus(command.active ? active.token : undefined);
+      return;
+    }
     if (command.type==='writer-closed') {
       const closed = additional.sessions.find(s => s.view === command.view);
-      if (closed) registry?.publish(closed.token);
+      if (closed && registry) {
+        if (registry.foreground()?.key === closed.token) registry.focus();
+        registry.publish(closed.token);
+      }
 
     }
     if (!additional.route(command)) handleCodingPanelWindowCommand(command);

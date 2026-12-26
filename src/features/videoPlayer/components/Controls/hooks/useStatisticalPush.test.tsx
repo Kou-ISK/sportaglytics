@@ -24,7 +24,7 @@ it('applies named DOWN and UP idempotently and never requests UP on labels',()=>
  expect(read(end.replace('Attack','Won'),['go'])).toBeUndefined();
  expect(read(command.replace('Attack','Won'),['go'])?.id).toBe('tag');
  expect(statisticalPush(command+'\nEXIT')).toBeUndefined();
- expect(statisticalPush('PUSH BUTTON "Attack" DOWN')).toBeUndefined();
+ expect(statisticalPush('PUSH BUTTON "Attack" DOWN')?.window).toBeUndefined();
  const doubled={...layout,buttons:[...layout.buttons,{...layout.buttons[0],id:'alias'}]};
  expect(pushRecipient(statisticalPush(command)!,doubled,doubled,[],new Set())).toBeUndefined();
 });
@@ -50,4 +50,44 @@ it('isolates duplicate names, recording epochs and replaced writers and never fi
  expect(action().actions[0].ticket).toBeUndefined();
  expect(fire).toHaveBeenCalledTimes(1);
  f.unmount();
+});
+
+it('resolves the front input only through an observed package focus, invalidating A-B-A and stale tickets', () => {
+  const group = createWriterGroup();
+  const fire = vi.fn();
+  const publish = (owner: string) => group.publish(owner, {
+    owner, caption: 'same', layout, revision: 1,
+    values: () => undefined, current: () => true,
+    push: (op, commit) => { if (commit) fire(owner, op.window); return true; },
+  });
+  publish('aaaaaaaa');
+  publish('bbbbbbbb');
+  const scriptSource = 'PUSH BUTTON "Attack" DOWN';
+  expect(statisticalPush(scriptSource)).toEqual({name:'Attack', window:undefined, down:true});
+  for (const invalid of [' IN WINDOW ""',' IN WINDOW "  "',' UP',' IN WINDOW',';'])
+    expect(statisticalPush(scriptSource+invalid)).toBeUndefined();
+  const book = {...report, buttons:[{...report.buttons[0],scriptSource}, {...report.buttons[0],id:'named'}]};
+  const {result, unmount} = renderHook(() => useStatisticalPush(book, 1, group));
+  const read = () => result.current!;
+  expect(read().actions[0].ticket).toBeUndefined();
+  const named = read().actions[1];
+  expect(named.ticket).toBeUndefined();
+  expect(named.choices?.map(c=>c.badge)).toEqual(['aaaaaaaa','bbbbbbbb']);
+  expect(read().run(named.choices![1].ticket!)).toBe(true);
+  expect(fire).toHaveBeenCalledWith('bbbbbbbb','Record');
+  act(() => group.focus('aaaaaaaa'));
+  const old = read();
+  expect(old.actions[0].destination).toContain('aaaaaaaa');
+  act(() => {group.focus('bbbbbbbb');group.focus('aaaaaaaa');});
+  expect(old.run(old.actions[0].ticket!)).toBe(false);
+  expect(read().run(read().actions[0].ticket!)).toBe(true);
+  expect(fire).toHaveBeenLastCalledWith('aaaaaaaa','Record');
+  const pending = read();
+  act(() => group.publish('aaaaaaaa'));
+  expect(pending.run(pending.actions[1].choices![0].ticket!)).toBe(false);
+  expect(read().actions[0].ticket).toBeUndefined();
+  act(() => group.focus());
+  expect(read().actions[0].ticket).toBeUndefined();
+  expect(fire).toHaveBeenCalledTimes(2);
+  unmount();
 });

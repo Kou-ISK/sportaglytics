@@ -90,10 +90,18 @@ export function CodeWindowReportPane({
       {remote.controls}
       {ownerId && editable && !detached && !edit && !editing && source && !source.persistence &&
         !source.reportSources && statistical && reportCommands(layout).map(({id,op})=>{
-          const ticket=statistical.find(item=>item.id===id && item.window===op.window && item.name===op.name && item.down===op.down)?.ticket;
-          return <Button key={id} disabled={!ticket} onClick={()=>{
-            if(ticket)sendCodingPanelWindowCommand({type:'statistical-push',documentId:ownerId,ticket});
-          }}>{op.window} · {op.name} · {op.down?'DOWN':'UP'}{ticket?'':'（対象・状態を確認）'}</Button>;
+          const action = statistical.find(item => item.id === id && item.window === op.window &&
+            item.name === op.name && item.down === op.down);
+          const send = (target: string, ticket?: string) => (
+            <Button key={target} disabled={!ticket} onClick={() => {
+              if (ticket) sendCodingPanelWindowCommand({type:'statistical-push', documentId:ownerId, ticket});
+            }}>{target} · {op.name} · {op.down ? 'DOWN' : 'UP'}{ticket ? '' : '（対象・状態を確認）'}</Button>
+          );
+          return <Stack key={id}>
+            {action?.choices ? action.choices.map(choice =>
+              send(op.window + ' · 窓番号 ' + choice.badge, choice.ticket)
+            ) : send(op.window ?? ('前面の記録窓 · ' + (action?.destination ?? '未選択')), action?.ticket)}
+          </Stack>;
         })}
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
         {source?.reportSources ? (

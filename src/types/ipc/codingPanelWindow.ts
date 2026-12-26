@@ -66,6 +66,16 @@ export interface LinkedLabelDocument {
 }
 
 // The limit belongs to this app's per-package set of recording surfaces.
+export interface StatisticalOperation {
+  id: string;
+  window?: string;
+  name: string;
+  down: boolean;
+  ticket?: string;
+  destination?: string;
+  choices?: { badge: string; ticket?: string }[];
+}
+
 export const MAX_EXTRA_WRITERS = 3;
 export interface WriterSummary {
   view: string;
@@ -101,7 +111,7 @@ export interface CodingPanelWindowSyncPayload {
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   inferredNativeLinks?:boolean;
   observerReady?:true;
-  statisticalPush?:{id:string;window:string;name:string;down:boolean;ticket?:string}[];
+  statisticalPush?: StatisticalOperation[];
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -133,6 +143,7 @@ export type CodingPanelWindowCommand =
   | { type: 'open-writer'; documentId: string; resume?: string; target?: {name:string;lease:string} }
   | { type: 'writer-reader'; view:string; input: Extract<PanelCommand,{type:'linked-label'|'close-linked-labels'|'request-sync'}> }
   | { type: 'writer-closed'; view: string }
+  | { type: 'writer-foreground'; view: string; active: boolean }
   | { type: 'writer-input'; view: string; input: WriterInput };
 
 type PanelCommand =
@@ -344,6 +355,24 @@ function isSourceName(value: unknown): value is string {
   return isString(value) && !!value.trim() && value.length <= 4096;
 }
 
+function validStatOperation(v: unknown): boolean {
+  if (!isPlainObject(v) || !isString(v.id) || !isSourceName(v.name) ||
+      typeof v.down !== 'boolean' || (v.window !== undefined && !isSourceName(v.window)) ||
+      (v.destination !== undefined && !isSourceName(v.destination))) return false;
+  if (v.choices === undefined)
+    return v.ticket === undefined || (isBatchId(v.ticket) && !!(v.window ?? v.destination));
+  if (!v.window || v.ticket !== undefined || v.destination !== undefined ||
+      !Array.isArray(v.choices) || v.choices.length < 2 || v.choices.length > MAX_EXTRA_WRITERS)
+    return false;
+  const badges = new Set<string>();
+  return v.choices.every(option => {
+    if (!isPlainObject(option) || !isString(option.badge) || !/^[0-9a-f]{8}$/i.test(option.badge) ||
+        badges.has(option.badge.toLowerCase()) || (option.ticket !== undefined && !isBatchId(option.ticket))) return false;
+    badges.add(option.badge.toLowerCase());
+    return true;
+  });
+}
+
 function validSourceChoices(value: unknown): boolean {
   if (!Array.isArray(value) || value.length > MAX_EXTRA_WRITERS + 1) return false;
   const names = new Set<string>();
@@ -460,8 +489,7 @@ export const isCodingPanelWindowSyncPayload = (
     (value.observerReady === undefined || value.observerReady === true) &&
     (value.statisticalPush === undefined ||
       (!value.writerView && Array.isArray(value.statisticalPush) && value.statisticalPush.length<=64 &&
-       value.statisticalPush.every(v=>isPlainObject(v)&&isString(v.id)&&isSourceName(v.window)&&isSourceName(v.name)&&typeof v.down==="boolean"&&
-       (v.ticket===undefined||isBatchId(v.ticket))))) &&
+       value.statisticalPush.every(validStatOperation))) &&
     (value.inferredNativeLinks === undefined || typeof value.inferredNativeLinks === "boolean") &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
@@ -516,6 +544,7 @@ export const isCodingPanelWindowCommand = (
   if (!isPlainObject(value) || !isString(value.type)) return false;
 
   if (value.type === 'writer-input') return isBatchId(value.view) && isWriterInput(value.input);
+  if (value.type === 'writer-foreground') return isBatchId(value.view) && typeof value.active === 'boolean';
   if (value.type === 'writer-closed') return isBatchId(value.view);
   if (value.type==='writer-reader') return isBatchId(value.view) && isPlainObject(value.input) &&
     (value.input.type==='linked-label'||value.input.type==='close-linked-labels'||value.input.type==='request-sync') && isCodingPanelWindowCommand(value.input);
