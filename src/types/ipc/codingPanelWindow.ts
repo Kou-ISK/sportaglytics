@@ -100,6 +100,8 @@ export interface CodingPanelWindowSyncPayload {
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   inferredNativeLinks?:boolean;
+  observerReady?:true;
+  statisticalPush?:{id:string;window:string;name:string;down:boolean;ticket?:string}[];
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -134,6 +136,7 @@ export type CodingPanelWindowCommand =
   | { type: 'writer-input'; view: string; input: WriterInput };
 
 type PanelCommand =
+  | { type:'statistical-push'; documentId:string; ticket:string }
   | {type:'writer-history';documentId:string;direction:'undo'|'redo'}
   | LabelStep
   | { type: 'select-label-source'; documentId: string; token: string; name: string; id: string }
@@ -454,6 +457,11 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.observerReady === undefined || value.observerReady === true) &&
+    (value.statisticalPush === undefined ||
+      (!value.writerView && Array.isArray(value.statisticalPush) && value.statisticalPush.length<=64 &&
+       value.statisticalPush.every(v=>isPlainObject(v)&&isString(v.id)&&isSourceName(v.window)&&isSourceName(v.name)&&typeof v.down==="boolean"&&
+       (v.ticket===undefined||isBatchId(v.ticket))))) &&
     (value.inferredNativeLinks === undefined || typeof value.inferredNativeLinks === "boolean") &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
@@ -512,6 +520,7 @@ export const isCodingPanelWindowCommand = (
   if (value.type==='writer-reader') return isBatchId(value.view) && isPlainObject(value.input) &&
     (value.input.type==='linked-label'||value.input.type==='close-linked-labels'||value.input.type==='request-sync') && isCodingPanelWindowCommand(value.input);
   if(value.type==='prepare-capture-pair')return isString(value.documentId)&&!!value.documentId&&isString(value.sessionId)&&!!value.sessionId;
+  if (value.type==='statistical-push')return isString(value.documentId)&&!!value.documentId&&isBatchId(value.ticket);
   if (value.type==='writer-history') return isBatchId(value.documentId) && (value.direction==='undo'||value.direction==='redo');
   if (value.type === 'open-writer') return isString(value.documentId) && !!value.documentId &&
     (value.resume === undefined || (isBatchId(value.resume) && value.target === undefined)) &&

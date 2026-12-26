@@ -384,3 +384,16 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 - 表示設定とクリック・キーの分離を合成アーカイブと描画試験で確認する。純正アプリの表示位置やフォントの完全一致は未確認。
 
 録画画面と独立したコードウィンドウでは、対応する出力専用の集計式を現在のタイムラインで計算する。例えば [DECIMAL](https://support.hudl.com/s/article/decimal-sportscode?language=en_US) による小数部末尾の 0 は文字列のまま保持する。純正由来の受動表示は出力表示が明示された、割当・未解決リンクのない対応形に限る。画面間で渡す値は検証した数値表示と不透明色だけに限り、クリックや記録状態の参照には使わない。
+
+### 純正由来の映像確認と操作範囲
+
+[Button Types](https://support.hudl.com/s/article/button-types-sportscode?language=en_US) が説明する Make Movie と Toggle は異なる操作です。保存番号だけで役割を決めません。以下は [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) の期間別イベントと [Filter Labels](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US) に基づく限定対応です。
+
+| 操作 | 対応条件 | 検査と制限 |
+| --- | --- | --- |
+| コード画面から該当映像を確認 | 非圧縮の文書版 1.0.1 で既知のクラス・属性を持ち、録画、キー、リンクと独立した表示面が対象。保存値 3/0 に加え、件数と映像が同じ場面集合を指定する完結した式が必要。変数で件数を出し、同じ行・グループ・値・任意の期間ラベルを SHOW する形も対象 | NativeOutput.test.tsx で Code のクリック、Label の抑止、同じ場面内の別グループ・別期間・重複を照合。収録・記録・同期調整中は再生しない。単なる件数表示からは再生できない |
+| Report で条件を選ぶ | 既知のフィルター式がスクリプトを持たない 3/1 の選択肢を一意に参照する場合。元のボタン名の自動読込が宣言された文書では、明示的に無効と確認できる場合に限る | nativeLinks/contract.test.ts で対象行と選択肢を確認。選択は一時的で、記録状態や他の式の STATE を変更しない。参照先 URL を取得しない |
+| ラベル条件を確認 | 見出し側の ID が省略されても保存名があり、条件側のコード ID を一意に解決できる場合は一致数を表示 | 記録開始時の既知の Code 自身の式、自作 Inactive、原本照合済みの独立した条件式が対象。条件一致の表示だけでは書き込まない。適用条件と拒否条件は [受入表](code-window-contract.md) を参照 |
+| グラフの保存設定を確認 | 読み取れる chart の整数、座標範囲、向きだけを参考表示。元のボタン ID と参照が一致した場合に作業コピーへ復元 | chart は別種のボタンにも保存される。番号から系列・座標系や外観を生成しない。明示された CHART 式の集計とは独立 |
+
+上記の保存属性と操作の組合せは合成アーカイブで検査します。製品版の番号表や純正アプリでの動作比較は未確認です。

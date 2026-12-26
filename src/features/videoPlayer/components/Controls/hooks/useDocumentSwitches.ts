@@ -20,8 +20,8 @@ export function useDocumentSwitches(
     setSwitches(latest.current);
   }, [layout, scope, revision, coding, session, capture]);
 
-  const flip = useCallback((id: string) => {
-    const peers = layout && toggleEdges(layout).get(id);
+  const flip = useCallback((id: string, filters?: ReadonlySet<string>) => {
+    const peers = filters?.has(id) ? new Set<string>() : layout && toggleEdges(layout).get(id);
     if (!peers) return;
     latest.current = changeSwitch(latest.current, id, peers);
     setSwitches(latest.current);

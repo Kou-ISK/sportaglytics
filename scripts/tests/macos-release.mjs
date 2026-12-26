@@ -1,3 +1,4 @@
+import './capture-focus.mjs';
 import './document-lifecycle.mjs';
 import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
 import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
@@ -559,6 +560,7 @@ const expectedWorkerPaths = [
   'build/electron/src/sportscodeWindow/nativeBitmap.js',
   'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/electron/src/sportscodeWindow/observedChart.js',
   'build/electron/src/sportscodeWindow/recordingProfile.js',
   'build/src/shared/codeWindowScript/literalRecordingProgram.js',
   'build/src/shared/codeWindowScript/nativeLinkEvidence.js',
@@ -567,6 +569,7 @@ const expectedWorkerPaths = [
   'build/src/types/settings/nativeAppearance.js',
   'build/src/types/settings/nativeArchiveProfile.js',
   'build/src/types/settings/nativeBitmap.js',
+  'build/src/types/settings/observedChart.js',
 ];
 const workerNames = expectedWorkerPaths.map((path) => basename(path));
 

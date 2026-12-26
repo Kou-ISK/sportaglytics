@@ -155,6 +155,7 @@ export function ReportFormulaEditor({
             <Stack spacing={1}>
               {trial.chart && (
                 <ChartOptions
+                  observed={original?.nativeOrigin?.chartRaw}
                   view={view}
                   change={change}
                   counts={trial.counts}

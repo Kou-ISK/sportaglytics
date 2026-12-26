@@ -1,3 +1,4 @@
+import { archivedReportControls } from './archivedReportControls';
 import { chartPalette } from './countColorBindings';
 import { nativeBindingScope } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
@@ -156,12 +157,15 @@ export function reportSelections(
   countColors?: CountSources,
   stored?: (button: CodeWindowButton) => unknown,
 ): {
+  clipPreviews: ReadonlySet<string>;
   rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, ReportSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
   const draft = layout.nativeDraft;
+  const observed = draft && reportWindowFields(draft) ? archivedReportControls(layout) : undefined;
+  const clipPreviews = new Set<string>();
   const palette=chartPalette(layout, blocked);
   const movieNames = movieTitles(layout, names, blocked, stored);
   const literalArchive = draft && isLiteralArchive(layout);
@@ -256,13 +260,21 @@ export function reportSelections(
       parseReportSelection(button.scriptSource, scope, !!literalArchive)
       ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
     );
-    if (selection) results.set(button.id, selection);
-    else {
+    if (selection) {
+      results.set(button.id, selection);
+      // Only a matching pair of SHOW COUNT and SHOW, never a standalone
+      // count, a guessed switch, or an unparsed command. Reuses the very
+      // same ID set as the Report, with no state or writer privileges.
+      if (observed?.(button, 0) && !blocked(button) && selection.kind === 'row' &&
+          !selection.rowPosition && !selection.exclude && !selection.displayOnly &&
+          !selection.tally && !selection.labelRate && !selection.outputRule)
+        clipPreviews.add(button.id);
+    } else {
       const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive, extended);
       if (metric) metrics.set(button.id, metric);
     }
   }
-  return { selections: results, metrics, slices, rowNames };
+  return { selections: results, metrics, slices, rowNames, clipPreviews };
 }
 
 // Older drafts lack this flag. Preserve their existing literal grammar,

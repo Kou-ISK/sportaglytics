@@ -80,8 +80,12 @@ export function passiveLabels(
   return { codes, programs };
 }
 
+export type PassivePlan = (NonNullable<ReturnType<typeof passiveLabels>> & {
+  toggles?: ReadonlyMap<string, string>;
+}) | undefined;
+
 export function applyPassiveLabels(
-  plan: ReturnType<typeof passiveLabels>,
+  plan: PassivePlan,
   sessions: Record<string, ActiveRecordingSession>,
   scope: string,
   time: number,
@@ -93,7 +97,7 @@ export function applyPassiveLabels(
   const rules = [...plan.programs.values()]
     .filter((program) =>
       program.every((rule) =>
-        rule.requires?.every((ref) => !blocked.has(ref.buttonId)),
+        rule.requires?.every((ref) => !blocked.has(ref.buttonId) || plan.toggles?.has(ref.buttonId)),
       ),
     )
     .flat();

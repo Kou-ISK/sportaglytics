@@ -188,9 +188,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
     ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
   const playable = useMemo(
-    () => presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
+    () => presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady),
       windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,windowMode,direct,payload?.activeRecordings],
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -420,7 +420,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       {/* Do not mount either editor until the user has chosen a draft.
           Even one new change would replace the recovery slot for this path. */}
       {pendingRecovery && editing ? null : windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane statistical={payload.statisticalPush} ownerId={payload.codeWindowDocumentId} onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}

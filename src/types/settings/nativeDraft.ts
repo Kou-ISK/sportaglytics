@@ -1,3 +1,4 @@
+import { validChartRecord, type ObservedChart } from './observedChart';
 import { nativeFlagKeys, type NativeFlags, isNativeArchiveProfile, type NativeArchiveProfile } from './nativeArchiveProfile';
 import { isNativeShortcut, type NativeShortcut } from './nativeShortcut';
 import {
@@ -30,6 +31,9 @@ export interface NativeButtonOrigin extends NativeFlags {
   kind: number;
   /** Direct archive integer only. Never selects a button role or a command. */
   actionTypeRaw?: number | 'unreadable';
+  chartRaw?: ObservedChart | 'unreadable';
+  /** Direct scalar only. No external name lists or URLs are resolved. */
+  autoloadRenamesRaw?: boolean | 'unreadable';
   role: 'code' | 'label' | 'unsupported';
   secondaryName?: string;
   frame?: NativeRect;
@@ -106,6 +110,9 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
     (v.shortcutReadStatus === undefined ||
       (v.shortcut === undefined &&
         (v.shortcutReadStatus === 'unassigned' || v.shortcutReadStatus === 'unreadable'))) &&
+    (v.autoloadRenamesRaw === undefined || v.autoloadRenamesRaw === 'unreadable' ||
+      typeof v.autoloadRenamesRaw === 'boolean') &&
+    (v.chartRaw === undefined || v.chartRaw === 'unreadable' || validChartRecord(v.chartRaw)) &&
     (v.actionTypeRaw === undefined || v.actionTypeRaw === 'unreadable' ||
       (typeof v.actionTypeRaw === 'number' && Number.isSafeInteger(v.actionTypeRaw) && v.actionTypeRaw >= 0)) &&
     (v.scriptRegularExpression === undefined ||

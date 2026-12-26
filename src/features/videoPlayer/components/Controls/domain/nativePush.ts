@@ -52,11 +52,19 @@ export function bindNativePush(
   const index = stateIndex(layout.buttons);
   const byId = index.id;
   const plans = new Map<CodeWindowButton, PushMember[]>();
+  const invalidTimers = new Set<CodeWindowButton>();
   const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || (!local && button.type !== 'native')) continue;
-    const program = readPushProgram(button.scriptSource, !local);
-    if (!program) continue;
+    const timers = new Set<CodeWindowButton>();
+    const program = readPushProgram(button.scriptSource, !local, ref => {
+      const trigger = index[ref.by].get(ref.key);
+      if (trigger) timers.add(trigger);
+    });
+    if (!program) {
+      for (const trigger of timers) invalidTimers.add(trigger);
+      continue;
+    }
     const triggers = new Map<CodeWindowButton, boolean>();
     for (const { reference, down } of program) {
       const trigger = index[reference.by].get(reference.key);
@@ -67,7 +75,10 @@ export function bindNativePush(
     }
     // Missing or aliased controls block the entire receiver. Do not
     // accidentally reduce a two-way control to a start-only button.
-    if (triggers.size !== program.length) continue;
+    if (triggers.size !== program.length) {
+      for (const trigger of timers) invalidTimers.add(trigger);
+      continue;
+    }
     sources.set(button, triggers);
     for (const [trigger, down] of triggers) {
       const group = plans.get(trigger) ?? [];
@@ -76,6 +87,7 @@ export function bindNativePush(
     }
   }
   function eligible(button: CodeWindowButton) {
+    if (invalidTimers.has(button)) return false;
     if (local)
       return !blocked(button) && !!button.id.trim() && !!button.name.trim() &&
         (button.type === 'label' || validRecordingCode(button)) && !button.labelTargetMode;

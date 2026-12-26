@@ -23,10 +23,12 @@ const titles = {
 const modes = { value: '値', share: '割合', both: '値と割合' };
 export function ChartOptions({
   view,
+  observed,
   counts,
   groups,
   change,
 }: {
+  observed?: unknown;
   view?: ReportChartView;
   counts: boolean;
   groups: string[];
@@ -132,7 +134,7 @@ export function ChartOptions({
         <>
           {axis('xAxis', 'X軸のラベルグループ', true)}
           {axis('yAxis', 'Y軸のラベルグループ', true)}
-          <CoordinateOptions grid={view.grid} change={grid=>{
+          <CoordinateOptions observed={observed} grid={view.grid} change={grid=>{
             const next={...view};
             if(grid) next.grid=grid;
             else delete next.grid;

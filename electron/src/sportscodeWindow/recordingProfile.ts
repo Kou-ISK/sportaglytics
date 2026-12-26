@@ -74,7 +74,9 @@ export function readFamily(
               f,
               compressed
                 ? windowFields.replace(' m_documentVersion:8>5', '')
-                : windowFields,
+                : !d.links.length && !f.includes('m_backgroundColor:8>d')
+                  ? windowFields.replace('m_backgroundColor:8>d ', '')
+                  : windowFields,
             ) &&
             f.length === inner.top.size
           );

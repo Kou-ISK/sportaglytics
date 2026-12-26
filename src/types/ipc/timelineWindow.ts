@@ -1,3 +1,4 @@
+import { validOpenReport, type OpenReport } from '../../shared/timeline/openReport';
 import { isFlagList } from '../timeline/reviewFlags';
 import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
@@ -56,6 +57,7 @@ export interface TimelineWindowSyncPayload {
   findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
+  openReport?: OpenReport;
   reportView?: number;
   reportCanLocate?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
@@ -342,6 +344,7 @@ export const isTimelineWindowSyncPayload = (
       Number.isSafeInteger(value.reportView) &&
       Number(value.reportView) > 0)) &&
   (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
+  (value.openReport === undefined || (value.reportOnly === true && validOpenReport(value.openReport))) &&
   (value.reportSources === undefined ||
     (isObject(value.reportSources) &&
       isStringArray(value.reportSources.names) &&

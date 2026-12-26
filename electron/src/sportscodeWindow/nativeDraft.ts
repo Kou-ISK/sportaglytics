@@ -63,6 +63,8 @@ export function makeNativeDraft(
         secondaryName,
         applyLabelBeforeDeactivations,
         ...nativeFlagsOf(b),
+        ...(b.autoloadRenamesRaw === undefined ? {} : { autoloadRenamesRaw: b.autoloadRenamesRaw }),
+        ...(b.chartRaw === undefined ? {} : { chartRaw: b.chartRaw }),
         ...(b.actionTypeRaw !== undefined ? { actionTypeRaw: b.actionTypeRaw } : {}),
         ...(b.scriptRegularExpression !== undefined
           ? { scriptRegularExpression: b.scriptRegularExpression } : {}),

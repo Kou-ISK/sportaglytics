@@ -23,7 +23,7 @@ export type LabelCondition =
   | { left: string; operator: 'and not'; right: string; more?: string[] }
   | { left: string; operator: 'and' | 'or'; right: string; more?: string[] };
 
-export type GroupCondition = { name: string; absent: boolean };
+export type GroupCondition = { name: string; absent: boolean; value?: string };
 
 export type InstanceCount = (
   | { kind: 'all' }

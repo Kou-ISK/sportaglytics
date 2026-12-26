@@ -18,7 +18,9 @@ function inspect(): void {
         parentPort.postMessage({
           ok: true,
           result: { version: 4, layout },
-          verifiedFamily: !!layout.nativeDraft?.links.length,
+          verifiedFamily: !!layout.nativeDraft?.links.length ||
+            layout.buttons.some(b => b.nativeOrigin?.kind === 2 &&
+              b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource)),
         });
         return;
       } catch {

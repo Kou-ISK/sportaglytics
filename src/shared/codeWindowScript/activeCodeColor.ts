@@ -8,7 +8,7 @@ type Highlight = { active: ColorRef; idle?: ColorRef };
 
 /** Hudl Count Events & Possession and Time Label. Consume the entire
  * program. The variable is immutable and cannot be used as script text. */
-function readHighlight(source: string): Highlight | undefined {
+export function readHighlight(source: string): Highlight | undefined {
   if (source.length > 16_384) return;
   const raw = source.split(/\r\n|\n|\r/);
   if (raw.length > 128) return;

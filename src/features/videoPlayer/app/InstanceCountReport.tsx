@@ -170,13 +170,13 @@ export function ReportEvidence({
       <Typography>
         {row} · {result.count}件
       </Typography>
-      {result.authoredMovie && (
+      {(result.authoredMovie || result.archivePreview) && (
         <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
       )}
       {result.authoredEvent && (
         <Typography variant="caption">表示専用の集計 · 対象場面はここから再生できます</Typography>
       )}
-      {result.reportOnly && !result.authoredMovie && !result.authoredEvent && (
+      {result.reportOnly && !result.authoredMovie && !result.archivePreview && !result.authoredEvent && (
         <Typography variant="caption">
           Report 専用 · 純正ボタンの操作は無効
         </Typography>
@@ -201,6 +201,7 @@ export function ReportEvidence({
       {result.group && (
         <Typography variant="body2">
           同じ場面にグループ「{result.group.name}」
+          {result.group.value !== undefined && <>のラベル「{result.group.value}」</>}
           {result.group.absent ? 'なし' : 'あり'}
         </Typography>
       )}

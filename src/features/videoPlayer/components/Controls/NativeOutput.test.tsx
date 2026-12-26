@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
+import { collectInstanceCounts, matchesCount } from './domain/instanceCounts';
 import { CustomCodeLayout } from './CustomCodeLayout';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { scalarPreviews, percentagePreviews } from './domain/reportMetrics';
@@ -56,5 +57,149 @@ it('paints the actual native percentage cells, resets stale colors and grants no
     expect(color('cell59')).toBe('rgb(0, 255, 0)');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('opens only the paired event selection from Code and keeps Label and opaque surfaces inert', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'archive-preview-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const { layout } = makeNativeDraft(readFileSync(join(dir, 'preview')), 'Test');
+    const entry = layout.buttons.find(b => b.scriptIdentifier === 'paired')!;
+    const grid = layout.buttons.find(b => b.scriptIdentifier === 'bounds')!;
+    const teamContext = { team1Name: '', team2Name: '' };
+    const create = (actionName: string, ...pairs: string[][]) => ({
+      actionName, labels: pairs.map(([group, name]) => ({ group, name })),
+    });
+    const rows = [
+      create('Score', ['Origin','Cross'], ['Period','Early'], ['Origin','Cross']),
+      create('Score', ['Origin','Other'], ['Other','Cross'], ['Period','Early']),
+      create('Score', ['Origin','Cross'], ['Period','Late']),
+      create('Attempt', ['Origin','Cross'], ['Period','Early']),
+    ];
+    const press = vi.fn();
+    const draw = (labelMode: boolean) => (
+      <CustomCodeLayout layout={layout} teamContext={teamContext}
+        activeButtonIds={[]} activeLabelButtons={{}} isRecording={false}
+        selectedTimelineLabels={[]} labelMode={labelMode}
+        layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press} />
+    );
+    const { container, rerender } = render(draw(false));
+    const click = (id: string) => fireEvent.click(container.querySelector<HTMLElement>(
+      '[data-code-window-button="' + id + '"]',
+    )!);
+    click(grid.id);
+    click(entry.id);
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press.mock.calls[0][0].id).toBe(entry.id);
+    rerender(draw(true));
+    click(entry.id);
+    expect(press).toHaveBeenCalledTimes(1);
+    for (const period of ['', ' and "Early"']) {
+      const selector = '"Origin":"Cross"' + period + ' where row = "Score"';
+      entry.scriptSource = '$n = count ' + selector + '\nshow $n\nshow ' + selector;
+      const read = () => collectInstanceCounts(resolveRecordingLayout(layout), rows, teamContext, true)
+        .find(r => r.buttonId === entry.id && r.archivePreview);
+      const result = read()!;
+      const expected = period ? [rows[0]] : [rows[0], rows[2]];
+      expect(result.count).toBe(expected.length);
+      expect(rows.filter(s => matchesCount(s, result))).toEqual(expected);
+      entry.scriptSource = entry.scriptSource.replace('Cross', 'Other');
+      expect(read()).toBeUndefined();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('routes only a complete native filter table and one active selection, retaining the row count and broader movie',async()=>{
+  const {filterPreview}=await import('./domain/archiveActions');
+  const dir=mkdtempSync(join(tmpdir(),'choice-'));
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const {layout}=makeNativeDraft(readFileSync(join(dir,'preview')),'Synthetic');
+    const id=(s:string)=>layout.buttons.find(b=>b.scriptIdentifier===s)!.id;
+    const choice=id('result1'), output=id('result'), other=id('result2');
+    const press=vi.fn();
+    const draw=(active:string[])=> <CustomCodeLayout layout={layout} teamContext={{team1Name:'',team2Name:''}}
+     activeButtonIds={active} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+     layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press}/>;
+    const {container,rerender}=render(draw([]));
+    const click=(id:string)=>fireEvent.click(container.querySelector<HTMLElement>('[data-code-window-button="'+id+'"]')!);
+    click(output);
+    click(choice);
+    expect(press).toHaveBeenCalledTimes(1);
+    rerender(draw([choice]));
+    click(output);
+    expect(press.mock.calls[1][0].id).toBe(output);
+    const view=resolveRecordingLayout(layout,[choice]);
+    const timeline=['A','B'].map(actionName=>({actionName,id:actionName,memo:'',startTime:0,endTime:4,labels:[{name:'Won'}]}));
+    expect(filterPreview(view.actions,output,timeline)).toMatchObject({row:{count:1},movie:{count:2}});
+    expect(view.unavailable.has(choice)).toBe(true);
+    rerender(draw([choice,other]));
+    click(output);
+    expect(press).toHaveBeenCalledTimes(2);
+    layout.buttons.find(b=>b.id===choice)!.scriptSource='EXIT';
+    expect(resolveRecordingLayout(layout).actions?.switches.size??0).toBe(0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+it('requires an authenticated Time reader plus palette-backed switches and preserves each active target', async () => {
+  const { applyPassiveLabels } = await import('./domain/passiveLabels');
+  const dir = mkdtempSync(join(tmpdir(), 'time-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const bytes = readFileSync(join(dir, 'periods'));
+    const { layout } = makeNativeDraft(bytes, 'Synthetic');
+    const get = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+    const first = get('p1'), second = get('p2'), watch = get('stage');
+    const read = () => resolveRecordingLayout(layout, [first.id], undefined, [], [], true);
+    const view = read();
+    expect(resolveRecordingLayout(layout).actions?.switches.has(first.id)).toBeFalsy();
+    expect(view.actions?.switches.has(first.id)).toBe(true);
+    expect(view.passive?.toggles?.size).toBe(2);
+    expect(view.unavailable.has(first.id)).toBe(true);
+    expect(view.passive?.codes.has(first.id)).toBe(false);
+    const press = vi.fn();
+    const { container } = render(
+      <CustomCodeLayout layout={layout} teamContext={{team1Name:'',team2Name:''}}
+        activeButtonIds={[first.id]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+        layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press} recordingProjection={view}/>
+    );
+    for (const b of [first, watch])
+      fireEvent.click(container.querySelector<HTMLElement>('[data-code-window-button="'+b.id+'"]')!);
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press.mock.calls[0][0].id).toBe(first.id);
+    const row = (buttonId: string, scope='own') => ({
+      source: {scope,buttonId}, teamName:'',startTime:1,leadTimeSeconds:0,lagTimeSeconds:0,
+      activateTargets:[],activateTargetColors:{},
+    });
+    const a = get('source').id;
+    const b = layout.buttons.find(b => b.name === 'B')!.id;
+    const sessions = {a:row(a),b:row(b),c:row(a,'foreign'),d:{...row(b),labelGate:'blocked' as const}};
+    const apply = (state: Parameters<typeof applyPassiveLabels>[1], held: string[]) =>
+      applyPassiveLabels(view.passive,state,'own',2,held,view.unavailable);
+    const both = apply(apply(sessions,[first.id]),[first.id,second.id]);
+    for (const key of ['a','b'])
+      expect(both[key].trackedLabels?.filter(t=>t.group==='Stage').map(t=>t.name)).toEqual(['Early','Late']);
+    expect(both.c.trackedLabels).toBeUndefined();
+    expect(both.d.trackedLabels).toBeUndefined();
+    expect(apply(both,[first.id]).a.trackedLabels).toEqual(both.a.trackedLabels);
+    const highlight = first.scriptSource!;
+    first.scriptSource = highlight + '\nEXIT';
+    expect(read().passive).toBeUndefined();
+    first.scriptSource = highlight;
+    first.nativeOrigin!.actionTypeRaw = 0;
+    expect(read().passive).toBeUndefined();
+    first.nativeOrigin!.actionTypeRaw = 1;
+    get('lit').scriptIdentifier = 'absent';
+    expect(read().passive).toBeUndefined();
+    expect(readFileSync(join(dir,'periods'))).toEqual(bytes);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
   }
 });
