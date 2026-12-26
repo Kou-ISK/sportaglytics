@@ -9,7 +9,7 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
-import { liveDurationOutputs } from '../domain/reportMetrics';
+import { liveDurationOutputs, percentagePreviews } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
 import { collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
@@ -235,7 +235,8 @@ export const useEnhancedCodePanelController = ({
     // Movie and event totals are presentation only and never enter cross-window signals.
     const previews = results.filter(r => (r.authoredMovie || r.authoredEvent || r.displayOnly) && !r.issue)
       .map(({buttonId, count}) => ({buttonId, count}));
-    if (results.length || counts.length) return {
+    previews.push(...percentagePreviews(scripted,timeline));
+    if (results.length || counts.length || previews.length) return {
       signals: counts,
       canvas: previews.length ? [...counts, ...previews] : counts,
     };

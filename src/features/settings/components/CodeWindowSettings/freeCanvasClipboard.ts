@@ -41,7 +41,7 @@ export const copyCodeWindowSelection = (
 ): CopiedCodeWindowSelection | null => {
   const requestedIds = new Set(selectedButtonIds);
   const buttons = layout.buttons
-    .filter((button) => button.type !== 'native' && requestedIds.has(button.id))
+    .filter((button) => button.type !== 'native' && !button.nativeOrigin && requestedIds.has(button.id))
     .map(cloneButton);
   const selectedIdSet = new Set(buttons.map((button) => button.id));
   if (buttons.length === 0) return null;
@@ -114,6 +114,12 @@ export const pasteCodeWindowSelection = (
     // Script IDs identify the original reference target. Copy the script as
     // authored, but do not add a second target or change which button it reads.
     delete pasted.scriptIdentifier;
+    // A duplicate must not steal the original button's input or obtain an
+    // archived shortcut through a newly generated local identifier.
+    delete pasted.hotkey;
+    delete pasted.copiedRecordingKey;
+    delete pasted.copiedShortcutEvent;
+    delete pasted.workingShortcut;
     return pasted;
   });
 

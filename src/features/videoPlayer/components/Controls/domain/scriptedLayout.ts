@@ -21,7 +21,10 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 
+import { percentageBar } from './percentageBar';
+
 type ScriptedLayout = {
+  percentage?: ReturnType<typeof percentageBar>;
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
@@ -222,6 +225,7 @@ export const resolveScriptedLayout = (
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
+  const percentage = percentageBar(source, blockedReference);
   const filters = bindReportFilters(source, names, blockedReference);
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -340,7 +344,8 @@ export const resolveScriptedLayout = (
     if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
       unavailable.add(sourceButton.id);
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
-        ? (reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
+        ? (percentage.cells.has(sourceButton.id)||percentage.metrics.has(sourceButton.id) ? '時間の割合を表示します。記録は行いません。'
+          : reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
           : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
         : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
       return {...sourceButton,hotkey:undefined};
@@ -464,6 +469,7 @@ export const resolveScriptedLayout = (
     rowNames,
     reportOnly,
     slices,
+    percentage,
     metrics,
     nativeIssues,
     pushRoutes: push.routes.size ? push.routes : undefined,

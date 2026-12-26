@@ -12,7 +12,7 @@ import {
 } from './instanceSelection';
 
 export type TimeCondition = {
-  field: 'startTime' | 'endTime';
+  field: 'startTime' | 'endTime' | 'duration';
   comparison: '>' | '>=' | '<' | '<=' | '=';
   seconds: number;
 };

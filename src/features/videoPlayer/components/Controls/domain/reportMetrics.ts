@@ -1,3 +1,5 @@
+import { durationSum } from './temporalResults';
+import { simultaneousSeconds, validInterval } from './temporalResults';
 import { rowPositions, type RowList } from './instanceCounts';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
 import type { TimelineData } from '../../../../../types/timeline/core';
@@ -27,6 +29,9 @@ export function collectReportMetrics(
   timelineRows?: RowList,
 ): ReportMetricResult[] {
   const programs = new Map(liveOnly ? undefined : scripted.metrics);
+  if (!liveOnly)
+    for (const [id, program] of scripted.percentage?.metrics ?? [])
+      programs.set(id, program);
   for (const [id, status] of scripted.statuses) {
     if (
       status.status === 'resolved' &&
@@ -48,9 +53,12 @@ export function collectReportMetrics(
     query,
     unit,
     instanceDuration,
+    statistic,
   }: Measurement): { count: number; seconds: number } => {
     const durationLabel =
-      unit === 'seconds' && !instanceDuration ? query.labels?.left : undefined;
+      unit === 'seconds' && !instanceDuration && !statistic
+        ? query.labels?.left
+        : undefined;
     const key =
       (durationLabel ? 'label-duration:' : '') + JSON.stringify(query);
     const previous = cache.get(key);
@@ -60,7 +68,7 @@ export function collectReportMetrics(
         ? timeline
         : (rows.get(query.row) ?? []);
     let count = 0;
-    let seconds = 0;
+    const duration = durationSum();
     const predicate = { ...query, rowOrder };
     for (const item of items) {
       if (!matchesCount(item, predicate)) continue;
@@ -72,16 +80,37 @@ export function collectReportMetrics(
         item.labels?.filter((label) => label.name === durationLabel).length !==
           1
       ) {
-        seconds = NaN;
+        duration.add(NaN, NaN);
         continue;
       }
-      const span = item.endTime - item.startTime;
-      seconds += span >= 0 ? span : NaN;
+      duration.add(item.startTime, item.endTime);
     }
-    const result = { count, seconds };
+    const result = { count, seconds: duration.value() };
     cache.set(key, result);
     return result;
   };
+  const stats = new Map<string, number>();
+  function measure(term: Measurement): number {
+    const { statistic, query } = term;
+    if (!statistic) return totals(term)[term.unit];
+    const key = statistic + JSON.stringify(query);
+    const cached = stats.get(key);
+    if (cached !== undefined) return cached;
+    const selected =
+      query.kind === 'row' ? (rows.get(query.row) ?? []) : timeline;
+    const matching = selected.filter((item) => matchesCount(item, query));
+    let result: number;
+    if (!matching.every(validInterval)) result = NaN;
+    else if (statistic === 'overlap') result = simultaneousSeconds(matching);
+    else if (statistic === 'start')
+      result = matching.reduce(
+        (n, item) => Math.min(n, item.startTime),
+        Infinity,
+      );
+    else result = matching.reduce((n, item) => Math.max(n, item.endTime), -1);
+    stats.set(key, result);
+    return result;
+  }
   const results: ReportMetricResult[] = [];
   for (const button of scripted.layout?.buttons ?? []) {
     const program = programs.get(button.id);
@@ -117,10 +146,11 @@ export function collectReportMetrics(
           rowOrder,
         }),
         ...(op.query.group ? { group: op.query.group } : {}),
-        seconds: Number.isFinite(seconds) ? seconds : undefined,
+        seconds:
+          !op.statistic && Number.isFinite(seconds) ? seconds : undefined,
       });
     }
-    const result = evaluateMetric(program, (term) => totals(term)[term.unit]);
+    const result = evaluateMetric(program, measure);
     results.push({
       buttonId: button.id,
       name,
@@ -155,4 +185,34 @@ export function liveDurationOutputs(
         ]
       : [];
   });
+}
+
+// Inactive percent outputs are local canvas display data. Do not append
+// them to ButtonCount signals sent to other recording windows.
+export function percentagePreviews(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+): ButtonCount[] {
+  const bar = scripted.percentage;
+  if (!bar?.metrics.size) return [];
+  const values = new Map<string, number>();
+  const previews: ButtonCount[] = [];
+  const outputs = collectReportMetrics(
+    { ...scripted, metrics: new Map(), statuses: new Map() },
+    timeline,
+  );
+  for (const { buttonId, display, value } of outputs) {
+    if (value !== null) values.set(buttonId, value);
+    previews.push({ buttonId, count: 0, durationOutput: display });
+  }
+  for (const [buttonId, cell] of bar.cells) {
+    const value = values.get(cell.input);
+    if (value !== undefined)
+      previews.push({
+        buttonId,
+        count: 0,
+        outputColor: cell.threshold <= value ? cell.on : cell.off,
+      });
+  }
+  return previews;
 }

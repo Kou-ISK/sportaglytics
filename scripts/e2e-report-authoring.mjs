@@ -104,6 +104,25 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect(rate.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color','rgb(0, 153, 0)');
   await expect.poll(disk).toEqual(saved);
   await click(card, '式を編集');
+  // The two recordings made by this run need not land on an exact frame.
+  // Sum disjoint cells independently of the production sweep.
+  const boundaries = saved.instances.flatMap(i => [i.startTime,i.endTime]).sort((a,b)=>a-b);
+  const together = boundaries.slice(1).reduce((total, end,i)=>{
+    const start = boundaries[i];
+    const count = saved.instances.filter(scene=>scene.startTime<=start && scene.endTime>=end).length;
+    return count >= 2 ? total + end - start : total;
+  },0);
+  assert.ok(together>2.8 && together<3.1);
+  for (const [program, expected] of [
+    ['SHOW END INSTANCES', '11 秒'],
+    ['$t = START INSTANCES\nSHOW DECIMAL($t,2)', '1.00'],
+    ['$t = OVERLAP_LENGTH INSTANCES\nSHOW ROUND($t,1)', Math.round(together*10)/10 + ' 秒'],
+    ['SHOW CEILING(LENGTH INSTANCES WHERE ROW = "Building",2)', '1 秒'],
+  ]) {
+    await text.fill(program);
+    await click(dialog,'試算する');
+    await expect(dialog.locator('output')).toHaveText(expected);
+  }
   await text.fill(formula);
   await click(dialog, '試算する');
   await expect(dialog.locator('output')).toHaveText('0:00:01');

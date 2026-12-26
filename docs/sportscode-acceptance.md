@@ -136,7 +136,7 @@
 
 分類は本アプリでの移行優先度。**必須**はボタンそのものの操作、条件、表示、**関連**はタイムライン・Report 等を使う集計や参照、**範囲外**は統計ウィンドウの操作と見出し。関連も対応する文書では受入が必要。件数は実装率を表さない。**部分**の判定は対応する構文・役割・入力が揃う場合に限定し、命令が混在する未対応プログラムを部分実行しない。
 
-必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応21、保留21。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
+必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応31、保留11。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
 
 | 語彙 | 優先度 | 判定 | 保存データに対する条件 |
 | --- | --- | --- | --- |
@@ -156,8 +156,11 @@
 | `$BUTTON_ID`、`MOVE BUTTON BACK`、`MOVE BUTTON FRONT`、`EXIT`、`TEXT COLOR` | 必須 | 部分 | 下記の表示プログラム。静的な ID、前後関係、条件終了、タイトル色を読み取る。 |
 | `Row_Name` | 関連 | 部分 | [先頭行からの番号](https://support.hudl.com/s/article/row-name-sportscode?language=en_US)で現在の行名を Report に表示。任意タイムライン指定と変数式は未対応。 |
 | `NOT OPEN`、`OPEN` | 関連 | 保留 | [タイムラインの開閉判定](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary)。複数試合・同名・非表示時の参照先を明示して検証する。 |
-| `ABS`、`CEILING`、`DECIMAL`、`FLOOR`、`HH:MM:SS`、`NUMBER`、`NUMBER COUNT`、`STRING`、`TIME`、`UNIQUE`、`UNIQUE STRING` | 関連 | 保留 | [数値ラベル](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary)、[重複の扱い](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)、文字変換と時刻。UNIQUE STRING は適用先も未確認。 |
-| `END`、`FROM`、`IN`、`INDEX OF`、`OVERLAP`、`OVERLAP_LENGTH`、`Range`、`START` | 関連 | 保留 | [時間範囲](https://support.hudl.com/s/article/range-sportscode?topic=Glossary)、[先頭時刻](https://support.hudl.com/s/article/start-sportscode?topic=Glossary)、重なり。単独の意味と既存複合命令内での使用を区別。 |
+| `ABS`、`CEILING`、`DECIMAL`、`FLOOR` | 関連 | 部分 | [ABS](https://support.hudl.com/s/article/abs-sportscode?topic=Glossary) の符号付きリテラルと積、[切り上げ](https://support.hudl.com/s/article/ceiling-sportscode?topic=Glossary)・[切り下げ](https://support.hudl.com/s/article/floor-sportscode?topic=Glossary)と非負値の[固定桁文字列](https://support.hudl.com/s/article/decimal-sportscode?topic=Glossary)。桁は -6〜6。 |
+| `NUMBER` | 関連 | 部分 | [割合バー](https://support.hudl.com/s/article/percentage-ball-possession-bar-sportscode?language=en_US)の固定数値名と表示専用配色。 |
+| `TIME`、`START`、`END` | 関連 | 部分 | [区間の長さ](https://support.hudl.com/s/article/time-sportscode?topic=Glossary)による絞り込み、[最初の開始](https://support.hudl.com/s/article/start-sportscode?topic=Glossary)・[最後の終了](https://support.hudl.com/s/article/end-sportscode?topic=Glossary)。該当なしの終了は -1、開始は算出不可。 |
+| `OVERLAP`、`OVERLAP_LENGTH` | 関連 | 部分 | [2行から指定した側の元区間を抽出](https://support.hudl.com/s/article/use-overlap-command?language=en_US&topic=Common_Workflows_Scripting)。正の重なりだけを対象にし、端点だけの接触は純正比較待ち。[同時に2件以上ある時間](https://support.hudl.com/s/article/overlap-length-sportscode?language=en_US)は三重以上でも一度だけ計上。 |
+| `HH:MM:SS`、`NUMBER COUNT`、`STRING`、`UNIQUE`、`UNIQUE STRING`、`FROM`、`IN`、`INDEX OF`、`Range` | 関連 | 保留 | 型変換、重複、集計対象と外部の統計窓参照は別途照合。 |
 | `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |
 | `SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`PUSH BUTTON` | 範囲外 | 統計窓 | 統計窓側からの[出力](https://support.hudl.com/s/article/send?topic=Glossary)、[背景色](https://support.hudl.com/s/article/send-button-color)、[文字色](https://support.hudl.com/s/article/send-text-color?language=en_US)、[押下](https://support.hudl.com/s/article/push-button?topic=Glossary)。Code Window 同士を操作する許可には使わない。 |
 | `CELL`、`CELL_STRING`、`$COLUMN`、`$ROW` | 範囲外 | 統計窓 | [セル](https://support.hudl.com/s/article/cell-sportscode)、[文字列](https://support.hudl.com/s/article/cell-string?language=en_US)、[列](https://support.hudl.com/s/article/column?language=en_US)、[行](https://support.hudl.com/s/article/row?language=en_US)の参照。 |

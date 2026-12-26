@@ -237,3 +237,34 @@ it('distinguishes an imported label tally from a count of clips in Edit', () => 
   expect(preview).toContain('ラベル延べ数');
   expect(preview).toContain('Drive');
 });
+
+it('copies a selection through Inspector and pastes at a canvas position without taking over IDs or hotkeys', async () => {
+  const buttons: CodeWindowButton[]=[
+    {id:'one',type:'action',name:'One',scriptIdentifier:'anchor',hotkey:'a',x:10,y:20,width:80,height:30},
+    {id:'two',type:'action',name:'Two',x:100,y:20,width:80,height:30},
+  ];
+  const initial:import('../../../types/settings/coreTypes').CodeWindowLayout={
+    id:'test',name:'Set',canvasWidth:500,canvasHeight:300,buttons,
+    buttonLinks:[{id:'edge',fromButtonId:'one',toButtonId:'two',type:'exclusive'}],
+  };
+  const changed=vi.fn();
+  function Canvas(){
+    const [layout,change]=React.useState(initial);
+    return <CodingPanelWindowEditPane layout={layout} onLayoutChange={next=>{changed(next);change(next)}}/>;
+  }
+  const {container}=render(<Canvas/>);
+  const first=container.querySelector('[data-code-window-button="one"]')!;
+  const canvas=first.parentElement!;
+  fireEvent.keyDown(window,{key:'a',metaKey:true});
+  fireEvent.contextMenu(first);
+  fireEvent.click(screen.getByRole('button',{name:'コピー'}));
+  fireEvent.contextMenu(canvas,{clientX:204,clientY:127});
+  fireEvent.click(await screen.findByRole('menuitem',{name:'ここに貼り付け'}));
+  const next = changed.mock.lastCall?.[0] as typeof initial;
+  expect(next.buttons.slice(0,2)).toEqual(buttons);
+  expect(next.buttons[2]).toMatchObject({x:200,y:130});
+  expect(next.buttons[3]).toMatchObject({x:290,y:130});
+  expect(next.buttons[2].hotkey).toBeUndefined();
+  expect(next.buttons[2].scriptIdentifier).toBeUndefined();
+  expect(next.buttonLinks?.[1]).toMatchObject({fromButtonId:next.buttons[2].id,toButtonId:next.buttons[3].id,type:'exclusive'});
+});

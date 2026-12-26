@@ -3,6 +3,7 @@ import { preserveLockedPositions } from '../../../types/settings/lockedPosition'
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Alert,
+  Button,
   Box,
   Dialog,
   DialogContent,
@@ -63,6 +64,7 @@ export const CodingPanelWindowEditPane = ({
   );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
+  const copyButtons = React.useRef<((ids: string[]) => boolean) | null>(null);
   const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(
     null,
   );
@@ -352,6 +354,8 @@ export const CodingPanelWindowEditPane = ({
       >
         {layout && (
           <FreeCanvasEditor
+            key={layout.id}
+            copyButtonsRef={copyButtons}
             layout={layout}
             onLayoutChange={onLayoutChange}
             selectedButtonIds={selectedButtonIds}
@@ -399,6 +403,12 @@ export const CodingPanelWindowEditPane = ({
               </Typography>
             )}
           </Stack>
+          {layout && !recording && !layout.nativeDraft?.isReadOnly &&
+            selectedButton && selectedButton.type !== 'native' && !selectedButton.nativeOrigin && (
+              <Button size="small" onClick={() => {
+                if (copyButtons.current?.(editedButtonIds)) handleCloseInspector();
+              }}>コピー</Button>
+            )}
           <IconButton
             aria-label="閉じる"
             onClick={handleCloseInspector}

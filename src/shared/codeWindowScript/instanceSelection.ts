@@ -188,7 +188,9 @@ function readSelection(
           ? 'startTime'
           : eat('END')
             ? 'endTime'
-            : undefined;
+            : allowGroup && sets && result.kind === 'row' && !result.exclude && !aliases?.size
+              ? 'duration'
+              : undefined;
         if (!field || !eat('TIME') || times.length >= 4) return;
         const comparison = tokens[i++];
         if (

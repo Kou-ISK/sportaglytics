@@ -50,19 +50,31 @@ function timeMatches(
   scene: Scene,
   { field, comparison, seconds }: TimeCondition,
 ): boolean {
-  const value = scene[field];
+  // TIME is the span of this instance, not a timestamp on the movie.
+  const value = field === 'duration'
+    ? scene.startTime !== undefined && scene.endTime !== undefined &&
+      scene.startTime >= 0 && scene.endTime >= scene.startTime
+      ? scene.endTime - scene.startTime
+      : undefined
+    : scene[field];
   if (value === undefined || !Number.isFinite(value)) return false;
+  // Subtracting timestamps can introduce error at the magnitude of
+  // the source timestamps, even for a short duration.
+  const error = field === 'duration'
+    ? Number.EPSILON * Math.max(Math.abs(scene.startTime ?? 0), Math.abs(scene.endTime ?? 0), seconds)
+    : 0;
+  const actual = Math.abs(value - seconds) <= error ? seconds : value;
   switch (comparison) {
     case '<':
-      return value < seconds;
+      return actual < seconds;
     case '>':
-      return value > seconds;
+      return actual > seconds;
     case '<=':
-      return value <= seconds;
+      return actual <= seconds;
     case '>=':
-      return value >= seconds;
+      return actual >= seconds;
     case '=':
-      return value === seconds;
+      return actual === seconds;
   }
 }
 

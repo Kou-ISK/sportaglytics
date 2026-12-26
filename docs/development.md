@@ -616,3 +616,7 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 `pnpm run e2e:prepare` 後に `node scripts/e2e-native-shortcut-display.mjs --direct-links` を隔離環境で実行する。合成原本でキーの解除・再割当、改名、保存、原本と管理コピーからの起動、旧キーの不発火、排他、リンク欠落時の拒否を確認する。テスト入力は物理キーや日本語変換の実測に含めない。
 
 映像レビューの変更時は ReviewFlagSettings、useReviewFlags、useTimelineWindowIntegration を確認する。ビルド後に node scripts/e2e-native-shortcut-display.mjs --review-flags で、使い捨てプロファイルからの Make Movie、キーボード・クリック、区間への保存、プロセス再起動を検査する。通常の同スクリプトにも含まれる。
+
+### 時間集計の検査
+
+`percentageBar.test.ts` では2行の長さが6秒と4秒なら50セル中30セルが点灯し、時間ゼロや曖昧なIDでは着色しないことを調べる。関連する `reportMetrics.test.ts` では三重の重なりを一度だけ加算し、行ごとの抽出が開始・終了と元IDを変えないことを確認する。小数の境界は `instanceCounts.test.ts` でも検査する。Electron の `e2e-label-mode-removal.mjs` は Report の入力欄を使って保存と別プロセス再開を検査する。これらの試験は合成文書を使用する。

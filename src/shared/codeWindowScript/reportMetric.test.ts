@@ -126,3 +126,49 @@ it.each([
     expect(parseReportMetric(source, names)).toBeUndefined();
   },
 );
+
+it('distinguishes numeric rounding, absolute values and fixed-width strings', () => {
+  for (const [source, display] of [
+    ['FLOOR(34.235,2)', '34.23'],
+    ['FLOOR(3423.456,-2)', '3400'],
+    ['CEILING(34.23001,2)', '34.24'],
+    ['CEILING(3423.456,-2)', '3500'],
+    ['DECIMAL(3423.456,-2)', '3400'],
+    ['DECIMAL(34.235,2)', '34.23'],
+    ['FLOOR(0.29,2)', '0.29'],
+    ['CEILING(1.1,2)', '1.1'],
+    ['ABS(-5*2)', '10'],
+    ['ROUND(2.49,0)', '2'],
+  ])
+    expect(run('show ' + source, []).display).toBe(display);
+  const duration = '$t = LENGTH INSTANCES WHERE ROW = "One"\n';
+  expect(run(duration + '$s = DECIMAL($t,3)\nSHOW $s', [2.1])).toEqual({
+    value: null,
+    display: '2.100',
+  });
+  expect(run(duration + 'SHOW CEILING($t,2)', [2.011]).display).toBe('2.02 秒');
+  expect(run(duration + 'SHOW FLOOR($t,2)', [2.019]).display).toBe('2.01 秒');
+  expect(
+    run(
+      '$a = LENGTH INSTANCES WHERE ROW = "A"\n$b = LENGTH INSTANCES WHERE ROW = "B"\n$c = $a+$b\n$d = ($a/$c)*100\n$e = ROUND($d,0) + "%"\nSHOW $e',
+      [2, 1],
+    ).display,
+  ).toBe('67%');
+});
+
+it('never treats text as numeric input or interprets partial programs', () => {
+  for (const source of [
+    'SHOW DECIMAL(2,1)\nEXIT',
+    'SHOW FLOOR(3,1.5)',
+    'SHOW CEILING(1e4,0)',
+    '$d = DECIMAL(2,1)\nSHOW ROUND($d,0)',
+    'SHOW ABS(-2*3*4)',
+    'SHOW ABS(UNKNOWN())',
+    'SHOW FLOOR($missing,2)',
+    'SHOW END instances\nUNKNOWN',
+    'SHOW OVERLAP_LENGTH instances WHERE ROW = "First"',
+    '$t = END instances\nSHOW TIMER($t,2)\nSHOW INSTANCES WHERE ROW = "other"',
+  ])
+    expect(parseReportMetric(source, names)).toBeUndefined();
+  expect(parseReportMetric('SHOW CEILING(1,2)', names, false)).toBeUndefined();
+});
