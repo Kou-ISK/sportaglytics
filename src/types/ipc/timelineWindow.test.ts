@@ -228,3 +228,21 @@ it('requires bounded source versions and explicit document/operation identity fo
     true,
   );
 });
+
+it('only accepts bounded, distinct literal queries for the subscribing document', () => {
+  const documentId = '00000000-0000-4000-8000-000000000001:1';
+  const q = {timelines:['One','Two'], row:'Phase', label:'Pass'};
+  const accept = (queries: unknown[]) =>
+    isTimelineWindowCommand({type:'report-count-queries', documentId, queries});
+  expect(accept([q])).toBe(true);
+  expect(accept([])).toBe(true);
+  expect(accept([q,q])).toBe(false);
+  expect(accept(new Array(1))).toBe(false);
+  expect(accept([{...q, timelines:new Array(1)}])).toBe(false);
+  expect(accept([{...q, timelines:['A','A']}])).toBe(false);
+  expect(accept([{...q, row:'  '}])).toBe(false);
+  expect(accept([{...q, label:13}])).toBe(false);
+  expect(accept([{...q, hidden:true}])).toBe(false);
+  expect(accept(Array.from({length:33},(_,n)=>({...q,row:String(n)})))).toBe(false);
+  expect(isTimelineWindowCommand({type:'report-count-queries', queries:[q]})).toBe(false);
+});

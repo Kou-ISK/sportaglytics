@@ -1,0 +1,86 @@
+import type { TimelineData } from '../../types/timeline/core';
+import type { TimelineCollection } from './timelineCollection';
+
+export interface NamedCount {
+  timelines: string[];
+  row: string;
+  label?: string;
+}
+
+function title(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= 256 && v.trim() === v &&
+    v.length !== 0 && !/[\x00-\x1f"\\]/.test(v);
+}
+
+export function validNamedCount(v: unknown): v is NamedCount {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const { timelines, row, label } = v as NamedCount;
+  return Object.keys(v).every(k => ['timelines', 'row', 'label'].includes(k)) &&
+    title(row) && (label === undefined || title(label)) && Array.isArray(timelines) &&
+    timelines.length >= 1 && timelines.length <= 16 &&
+    [...timelines].every(title) && new Set(timelines).size === timelines.length;
+}
+
+export function namedKey(q: NamedCount) {
+  return JSON.stringify([q.timelines, q.row, q.label]);
+}
+
+export function validNamedQueries(v: unknown): v is NamedCount[] {
+  return Array.isArray(v) && v.length <= 32 && [...v].every(validNamedCount) &&
+    new Set(v.map(namedKey)).size === v.length;
+}
+
+export type NamedResult = [NamedCount, number];
+
+// Called only after summarizeOpen has checked names, ownership and per-timeline
+// ID uniqueness. Return only requested aggregate counts to the subscribing view.
+export function namedCounts(
+  front: string | undefined, current: readonly TimelineData[],
+  collection: TimelineCollection | undefined, queries: NamedCount[],
+): NamedResult[] {
+  if (!front || !validNamedQueries(queries)) return [];
+  const sources = new Map<string, readonly TimelineData[]>();
+  for (const t of collection?.timelines ?? []) sources.set(t.name, t.document.instances);
+  sources.set(front, current);
+  const results: NamedResult[] = [];
+  const groups = new Map<string, Map<string, NamedResult[]>>();
+  for (const query of queries) {
+    if (!query.timelines.every(name => sources.has(name))) continue;
+    const counter: NamedResult = [query, 0];
+    results.push(counter);
+    for (const name of query.timelines) {
+      const byRow = groups.get(name) ?? new Map<string, NamedResult[]>();
+      groups.set(name, byRow);
+      const row = byRow.get(query.row) ?? [];
+      row.push(counter);
+      byRow.set(query.row, row);
+    }
+  }
+  for (const [name, byRow] of groups) {
+    for (const item of sources.get(name)!) {
+      const targets = byRow.get(item.actionName);
+      if (!targets) continue;
+      const labels = new Set(item.labels?.map(l => l.name));
+      for (const result of targets) {
+        const label = result[0].label;
+        if (label === undefined || labels.has(label)) result[1]++;
+      }
+    }
+  }
+  return results;
+}
+
+export function validNamedResults(v: unknown, names: string[], rows: Map<string, number>) {
+  if (!Array.isArray(v) || v.length > 32) return false;
+  const keys = new Set<string>();
+  for (const entry of v) {
+    if (!Array.isArray(entry) || entry.length !== 2) return false;
+    const [q, count] = entry;
+    if (!validNamedCount(q) || !q.timelines.every(n => names.includes(n)) ||
+        !Number.isSafeInteger(count) || count < 0 || count > (rows.get(q.row) ?? 0)) return false;
+    const key = namedKey(q);
+    if (keys.has(key)) return false;
+    keys.add(key);
+  }
+  return true;
+}

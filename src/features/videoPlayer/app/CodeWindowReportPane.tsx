@@ -1,3 +1,4 @@
+import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
 import { reportCommands } from '../components/Controls/domain/statisticalPush';
 import {sendCodingPanelWindowCommand} from '../components/Controls/gateways/codingPanelWindowGateway';
 import {useReportPackages} from './useReportPackages';
@@ -64,6 +65,25 @@ export function CodeWindowReportPane({
       sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
     };
   }, []);
+
+  // Depend on the request values, never the changing playback payload.
+  const requestKey = useMemo(() => {
+    const selected = new Map<string, NamedCount>();
+    for (const {range} of scripted.slices?.values() ?? []) {
+      if (range.kind === 'named') selected.set(namedKey(range.request), range.request);
+    }
+    const queries = [...selected.values()];
+    return queries.length && validNamedQueries(queries) ? JSON.stringify(queries) : '';
+  }, [scripted]);
+  const reportId = !detached && editable ? owner?.documentId : undefined;
+  useEffect(() => {
+    if (!requestKey || !reportId) return;
+    const send = (queries: NamedCount[]) => sendTimelineWindowCommand({
+      type:'report-count-queries', documentId:reportId, queries,
+    });
+    send(JSON.parse(requestKey));
+    return () => send([]);
+  }, [requestKey, reportId]);
 
   const counts = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'

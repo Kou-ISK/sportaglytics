@@ -1,3 +1,4 @@
+import { validNamedResults, type NamedResult } from './namedCounts';
 import type { TimelineCollection } from './timelineCollection';
 import type { TimelineData } from '../../types/timeline/core';
 
@@ -8,6 +9,7 @@ export interface OpenReport {
   names: string[];
   rows: [string, number][];
   total: number;
+  named?: NamedResult[];
 }
 export function summarizeOpen(
   name: string | undefined,
@@ -40,7 +42,7 @@ export function summarizeOpen(
 
 export function validOpenReport(value: unknown): value is OpenReport {
   if (!value || typeof value !== 'object') return false;
-  const { names, rows, total } = value as OpenReport;
+  const { names, rows, total, named } = value as OpenReport;
   if (!Array.isArray(names) || names.length > 256 ||
     names.some(n => typeof n !== 'string' || !n.trim()) ||
     new Set(names).size !== names.length || !Number.isSafeInteger(total) ||
@@ -53,5 +55,5 @@ export function validOpenReport(value: unknown): value is OpenReport {
     seen.add(entry[0]);
     sum += entry[1];
   }
-  return sum === total;
+  return sum === total && (named === undefined || validNamedResults(named, names, new Map(rows)));
 }
