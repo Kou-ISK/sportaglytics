@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import { authoredScripts, linkEditing, orderedLabels } from './e2e-link-editing.mjs';
 import { phaseEvents } from './e2e-phase-events.mjs';
 import { recordOffscreen, reopenOffscreen } from './e2e-recording-destination.mjs';
@@ -5,7 +6,6 @@ import { pairedRecording,verifyWriterCopy } from './e2e-paired-recording.mjs';
 import { checkToggle, checkSwitchPair } from "./e2e-action-toggle.mjs";
 import { verifyInstanceCounts } from './e2e-native-instance-counts.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,7 +104,7 @@ try {
   await fs.mkdir(join(match, 'videos'), { recursive: true });
   await fs.mkdir(join(match, '.metadata'));
   const relativePath = 'videos/test.mp4';
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-hide_banner',
     '-loglevel',
     'error',

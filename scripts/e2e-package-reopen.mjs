@@ -1,8 +1,9 @@
+import { finishFirstRun, lifecycleStep, waitForPackageTimeline } from './e2e-document-lifecycle.mjs';
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
@@ -14,7 +15,7 @@ const workPath = await fs.mkdtemp(
 const packagePath = path.join(workPath, '再開 #50%.stpkg');
 await fs.mkdir(path.join(packagePath, '.metadata'), { recursive: true });
 await fs.mkdir(path.join(packagePath, 'videos'));
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-hide_banner',
   '-loglevel',
   'error',
@@ -118,10 +119,9 @@ const waitForVideo = async (page) => {
 let assertionFailed = false;
 try {
   const first = await app.firstWindow();
-  await first.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
-  await first.reload();
+  lifecycleStep('first-run');
+  await finishFirstRun(first);
+  lifecycleStep('launcher-ready');
   await first.evaluate(() => {
     globalThis.reopenRequestId = null;
     window.electronAPI.onPackageOpenProgress((progress) => {
@@ -195,6 +195,7 @@ try {
   );
 
   // Keep an independent window so this lifecycle also runs on Windows without quitting.
+  await waitForPackageTimeline(app);
   const keeperPagePromise = app.waitForEvent('window');
   const keeperId = await app.evaluate(async ({ BrowserWindow }) => {
     const keeper = new BrowserWindow({
@@ -240,12 +241,15 @@ try {
     );
     let current = reopened;
     for (const method of ['recent', 'drop', 'dialog']) {
+      await waitForPackageTimeline(app);
+      lifecycleStep('timeline-ready');
+      lifecycleStep('close-' + method);
       const closed = current.waitForEvent('close');
       await (
         await app.browserWindow(current)
       ).evaluate((window) => window.close());
       await closed;
-      await app.evaluate(async ({ BrowserWindow }) => {
+      const remaining = await app.evaluate(async ({ BrowserWindow }) => {
         const deadline = Date.now() + 5000;
         while (
           BrowserWindow.getAllWindows().length > 0 &&
@@ -253,9 +257,16 @@ try {
         ) {
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
-        if (BrowserWindow.getAllWindows().length)
-          throw new Error('Owned windows did not close');
+        return BrowserWindow.getAllWindows().map(({ webContents }) => {
+          if (webContents.isLoading()) return 'loading';
+          const url = webContents.getURL();
+          if (url.endsWith('#/timeline')) return 'timeline';
+          return url && !url.includes('#') ? 'main' : 'other';
+        });
       });
+      for (const kind of remaining) lifecycleStep('remaining-' + kind);
+      assert.deepEqual(remaining, [], 'Owned windows did not close');
+      lifecycleStep('no-windows');
       const launcherPromise = waitForMainWindow();
       await app.evaluate(({ app: application }) =>
         application.emit('activate'),

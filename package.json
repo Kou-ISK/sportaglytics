@@ -153,7 +153,7 @@
       "minimatch@9": "11.0.10",
       "minimatch@10": "11.0.10",
       "minimatch@11": "11.0.10",
-      "wait-on>axios": "1.21.0",
+      "wait-on>axios": "1.22.0",
       "axios>follow-redirects": "1.16.2",
       "source-map-js": "1.2.2",
       "@electron/get@3.1.0>global-agent": "4.1.3",

@@ -1,3 +1,4 @@
+import './document-lifecycle.mjs';
 import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
 import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
 import assert from 'node:assert/strict';
@@ -1809,4 +1810,52 @@ test('Capture correlates the first non-seek wait with its contiguous range and l
   assert.equal(second.frames,null);
   transitions.push({event:'emptied',eventMs:1230});
   assert.equal(captureWaitReport({waits:[wait],trace,transitions})[0].frames,null);
+});
+
+test('release inputs keep source bytes per recipe, scenario and occurrence for the signed app', async () => {
+  const { videoInputs } = await import('../macos/release-video-input.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'release-video-'));
+  const scenario = 'e2e-synthetic.mjs';
+  const args = ['-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=3', '-c:v', 'h264_videotoolbox'];
+  const { mkdirSync, writeFileSync, readdirSync } = await import('node:fs');
+  const output = (folder) => {
+    mkdirSync(join(root,folder));
+    return join(root,folder,'映像 #1.mp4');
+  };
+  const never = () => assert.fail('signed suite must not regenerate a fixture');
+  try {
+    let count = 0;
+    const encode = (tool, argv) => {
+      assert.equal(tool,'ffmpeg');
+      writeFileSync(argv.at(-1),'sample-'+(++count));
+    };
+    const create = videoInputs({mode:'create',root,scenario,run:encode});
+    const signed = (name=scenario) => videoInputs({mode:'reuse',root,scenario:name,run:never});
+    const consume = signed();
+    for (const i of [1,2]) {
+      const src=output('source'+i);
+      create('ffmpeg',[...args,src]);
+      await writeFile(src,'mutated by a scenario');
+      const dest=output('signed'+i);
+      consume('ffmpeg',[...args,dest]);
+      assert.equal(await readFile(dest,'utf8'),'sample-'+i);
+    }
+    const other=output('other');
+    assert.throws(()=>signed('e2e-other.mjs')('ffmpeg',[...args,other]));
+    assert.throws(()=>signed()('ffmpeg',[...args,'-y',other]));
+    assert.throws(()=>signed()('ffmpeg',['-i','source.mp4','-c:v','h264_videotoolbox',other]));
+    assert.throws(()=>consume('ffmpeg',[...args,other]));
+    await writeFile(other,'keep existing');
+    assert.throws(()=>signed()('ffmpeg',[...args,other]),{code:'EEXIST'});
+    assert.equal(await readFile(other,'utf8'),'keep existing');
+    const dir=join(root,'release-video-inputs');
+    for(const item of readdirSync(dir).filter(name=>name.endsWith('.mp4')))
+      await writeFile(join(dir,item),'damaged');
+    assert.throws(()=>signed()('ffmpeg',[...args,output('signed-bad')]),{name:'AssertionError'});
+    assert.throws(()=>videoInputs({mode:'create',root,scenario,run:()=>{throw Error('encode failed');}})('ffmpeg',[...args,output('failed')]),/encode failed/);
+    videoInputs({run:encode})('ffmpeg',[...args,output('ordinary')]);
+    assert.equal(count,3);
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
 });

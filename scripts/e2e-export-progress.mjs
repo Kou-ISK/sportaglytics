@@ -1,10 +1,10 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 
 const { ffmpegPath } = await import('./media-tool-paths.mjs');
@@ -16,7 +16,7 @@ const sourcePath = path.join(workPath, 'source.mp4');
 const outputPath = path.join(workPath, 'output');
 await fs.mkdir(outputPath);
 
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-hide_banner',
   '-loglevel',
   'error',

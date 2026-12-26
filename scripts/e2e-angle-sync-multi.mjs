@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import {
   getSyncTimeline,
   getTimelineWindow,
@@ -6,7 +7,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
@@ -19,7 +19,7 @@ let angleCount;
 const screenshotDir = process.env.E2E_SCREENSHOT_DIR || 'output/playwright';
 try {
   const source = path.join(dir, 'variable-frames.mp4');
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-v',
     'error',
     '-f',
