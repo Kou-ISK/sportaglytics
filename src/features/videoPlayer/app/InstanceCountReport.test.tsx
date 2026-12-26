@@ -236,10 +236,10 @@ it('distinguishes the number of repeats from the number of qualifying scenes', (
     row: 'A',
     reportOnly: true,
     displayOnly: true as const,
-    labels: { left: 'Mark', exactOccurrences: 5 },
+    labels: { left: 'Mark', frequency: { comparison: '=' as const, times: 5 } },
   };
   render(<InstanceCountReport result={result} source={source} />);
-  expect(screen.getByText('ラベル「Mark」がちょうど5回ある区間')).toBeTruthy();
+  expect(screen.getByText('ラベル「Mark」がちょうど5回の区間')).toBeTruthy();
   expect(screen.getByText('行「A」 · 2件')).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });

@@ -346,3 +346,29 @@ it('rebinds archived chart rows after reorder including empty rows and keeps the
   expect(inputs(['Empty', 'Two', 'Two'])).toBeUndefined();
   expect(inputs([])).toBeUndefined();
 });
+
+it('keeps the same scene identities for the two sides of a repeat-count boundary', () => {
+  const { layout } = archive();
+  const graph = layout.buttons.find(b => b.name === 'Pass graph')!;
+  graph.scriptSource = [
+    '$a = INSTANCES ("Move" < 4 AND "Finish") WHERE ROW = "Phase"',
+    '$b = INSTANCES ("Move" >= 4 AND "Finish") WHERE ROW = "Phase"',
+    'CHART (COUNT $a, "Few", COLOR (20,40,60), $a)',
+    'CHART (COUNT $b, "Many", COLOR (60,40,20), $b)',
+  ].join('\n');
+  const input = [0,3,4,5,2,3].map((n,i) => ({
+    ...sample(i === 5 ? 'Another' : 'Phase', 3),
+    id: String(i),
+    labels: [
+      ...Array.from({ length: n }, () => ({ name: 'Move' })),
+      ...(i === 4 ? [] : [{ name: 'Finish' }]),
+    ],
+  }));
+  const model = resolveRecordingLayout(layout);
+  const result = collectReportMetrics(model, input).find(r => r.buttonId === graph.id)!;
+  expect(result.points?.map(p => p.value)).toEqual([2,2]);
+  expect(result.inputs.map(filter => input.filter(scene => matchesCount(scene,filter)).map(s => s.id)))
+    .toEqual([['0','1'],['2','3']]);
+  expect(model.unavailable.has(graph.id)).toBe(true);
+  expect(parseReportChart(graph.scriptSource.replace('60), $a', '60), $b'))).toBeUndefined();
+});

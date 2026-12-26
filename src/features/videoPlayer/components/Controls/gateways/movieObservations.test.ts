@@ -193,3 +193,21 @@ it('counts instances with exactly N label occurrences without arming the display
   display.hotkey = 'Q';
   expect(resolveRecordingLayout(layout).reportOnly?.has(display.id)).toBe(false);
 });
+
+it('preserves the required second label when the same selection drives a count and a movie', () => {
+  const layout = open();
+  const target = layout.buttons[1];
+  const selection = 'instances ("Outside" < 3 and "Inside") where row = "Guard Passage"';
+  target.scriptSource = '$set = ' + selection + '\nshow count $set\nshow $set';
+  const read = () => collectInstanceCounts(resolveRecordingLayout(layout), scenes, context, true)
+    .find(row => row.buttonId === target.id);
+  const output = read()!;
+  expect(output.count).toBe(1);
+  expect(scenes.filter(scene => matchesCount(scene,output))).toEqual([scenes[1]]);
+  expect(liveButtonCounts([output])).toEqual([]);
+  target.scriptSource = 'SHOW COUNT ' + selection + '\nSHOW ' + selection.replace('< 3','< 2');
+  expect(read()).toBeUndefined();
+  target.scriptSource = 'SHOW COUNT ' + selection + '\nSHOW ' + selection;
+  target.nativeOrigin!.scriptRegularExpression = true;
+  expect(read()).toBeUndefined();
+});

@@ -118,6 +118,12 @@ export function ReportEvidence({
   const send = (action: 'play' | 'playlist') =>
     sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
+  const frequency = labels && !labels.operator ? labels.frequency : undefined;
+  const qualifier = frequency && (
+    (frequency.comparison === '=' ? 'がちょうど' + frequency.times + '回' :
+      'が' + frequency.times + (frequency.comparison === '<' ? '回未満' : '回以上')) +
+    (frequency.requires ? 'かつ「' + frequency.requires + '」がある' : 'の') + '区間'
+  );
   const row = result.rowPosition
     ? `行番号 ${result.rowPosition.comparison} ${result.rowPosition.position}` :
     result.row === undefined
@@ -131,9 +137,7 @@ export function ReportEvidence({
         <Typography component="output">{row} · {result.count}件</Typography>
         {labels && (
           <Typography>
-            ラベル「{labels.left}」
-            {!labels.operator && labels.exactOccurrences !== undefined &&
-              `がちょうど${labels.exactOccurrences}回ある区間`}
+            ラベル「{labels.left}」{qualifier}
           </Typography>
         )}
         <Typography variant="caption">{result.authoredEvent ? '件数表示のみ' : '件数表示のみ · 純正ボタンの操作は無効'}</Typography>
@@ -189,7 +193,7 @@ export function ReportEvidence({
       )}
       {labels && (
         <Typography variant="body2">
-          ラベル「{labels.left}」{labels.operator === 'not' && ' なし'}
+          ラベル「{labels.left}」{qualifier}{labels.operator === 'not' && ' なし'}
           {labels.operator === 'and not' &&
             ' から除外 「' + [labels.right, ...(labels.more ?? [])].join('」「') + '」'}
           {(labels.operator === 'and' || labels.operator === 'or') &&
