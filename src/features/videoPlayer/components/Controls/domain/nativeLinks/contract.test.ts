@@ -94,7 +94,7 @@ it('rejects unknown shapes and preserves title-independent timing and label orde
     assert.throws(() => load(name), name);
   }
   let earlier: string[] | undefined;
-  for (const name of ['normal', 'renamed', 'negated']) {
+  for (const name of ['normal', 'renamed', 'negated', 'output']) {
     const session = load(name);
     const [a, b, third] = session.controls;
     if (earlier)
@@ -432,4 +432,47 @@ it('reads passive calculations from an archive and a saved copy without granting
     assert.equal(resolveRecordingLayout(copy).percentage?.cells.size,0,fault);
   }
   assert.deepEqual(readFileSync(join(dir,'displays')),bytes);
+});
+
+it('keeps archived output separate from title, recording label and working edits', async () => {
+  const { makeNativeDraft } = await import('../../../../../../../electron/src/sportscodeWindow/nativeDraft');
+  const { reconcileNativeDraft } = await import('../../../../../../../electron/src/sportscodeWindow/reconcileNativeDraft');
+  const { createCodeWindowFilePayload, isCodeWindowFilePayload } =
+    await import('../../gateways/codeWindowRuntimeFileGateway');
+  const bytes = readFileSync(join(dir, 'output'));
+  const { layout } = makeNativeDraft(bytes, 'Output');
+  const saved = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if (!isCodeWindowFilePayload(saved)) throw Error('Invalid round trip');
+  const old = structuredClone(saved);
+  old.layout.nativeDraft!.omittedButtonFields.push(
+    'm_showOutput', 'm_defaultOutput', 'm_outputStringAttributes.cw',
+  );
+  old.layout.buttons[3].name = 'Edited';
+  for (const b of old.layout.buttons) {
+    const style = b.nativeOrigin?.appearance;
+    if (style) {
+      delete style.defaultOutput;
+      delete style.showOutput;
+      delete style.outputText;
+    }
+  }
+  const reopened = reconcileNativeDraft(layout, old);
+  if (!isCodeWindowFilePayload(reopened)) throw Error('Invalid working copy');
+  assert.equal(reopened.layout.buttons[3].name, 'Edited');
+  for (const doc of [layout, saved.layout, reopened.layout]) {
+    const appearance = doc.buttons.map(b => b.nativeOrigin?.appearance);
+    assert.equal(appearance[0]?.showOutput, false);
+    assert.equal(appearance[0]?.defaultOutput, '');
+    assert.equal(appearance[1]?.showOutput, undefined);
+    assert.equal(appearance[3]?.showOutput, true);
+    assert.equal(appearance[3]?.showTitle, false);
+    assert.equal(appearance[3]?.defaultOutput, 'Zone 名');
+    assert.equal(appearance[3]?.outputText?.underline, true);
+  }
+  assert.deepEqual(readFileSync(join(dir, 'output')), bytes);
+  const bad = makeNativeDraft(readFileSync(join(dir, 'badOutput')), 'Invalid').layout;
+  for (const field of ['m_showOutput', 'm_defaultOutput'])
+    assert.ok(bad.nativeDraft?.omittedButtonFields.includes(field));
+  assert.equal(bad.buttons[0].nativeOrigin?.appearance?.showOutput, undefined);
+  assert.equal(bad.buttons[1].nativeOrigin?.appearance?.defaultOutput, undefined);
 });

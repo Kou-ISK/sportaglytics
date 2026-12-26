@@ -109,6 +109,15 @@ def document(case):
         display('Sky','dim','',(0.,0.,1.,1.))
         for title in ('59','61'):
             display(title,'cell'+title,'$n=NUMBER($this_button)\n$m=$n+1\n$p=@"left"\n$q=@"right"\nIF($m <= $p, BUTTON COLOR #"lit", BUTTON COLOR #"dim")')
+    if case=='output':
+        objects[refs[0].data].update(m_showOutput=False, m_defaultOutput=add(''))
+        label=objects[refs[3].data]
+        label.update(m_showTitle=False,m_showOutput=True,m_defaultOutput=add('Zone 名'))
+        label['m_outputStringAttributes.cw']=add({'NS.keys':[add('NSUnderline')],
+                                                 'NS.objects':[add(1)]})
+    if case=='badOutput':
+        objects[refs[0].data].update(m_showOutput=1,m_defaultOutput=add(3))
+        objects[refs[1].data].update(m_defaultOutput=add('X'*4097))
     data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
     if case=='extra':objects[data[-1].data]['m_unknown']=False
     def group(items):return add({'$class':seq,'NS.objects':items})
@@ -128,6 +137,6 @@ def document(case):
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

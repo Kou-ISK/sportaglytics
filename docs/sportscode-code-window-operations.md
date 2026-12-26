@@ -370,3 +370,13 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 [Hudl の割合バー](https://support.hudl.com/s/article/percentage-ball-possession-bar-sportscode?language=en_US)に沿って、2行の時間合計、割合、整数への丸め、セル名と出力値の比較、保存色の参照をまとめて評価する。純正由来では未分類の保存形状 2/0 のうち、式がリテラルと明示され、キーやリンクがない表示面に限定する。色は一意なIDで参照する不透明な固定色だけが対象。式や参照先を特定できなければ該当セルを描画しない。
 
 [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) の条件付き ADD LABEL WITH ID は、純正由来の未分類表示面では直接記録できるコードの状態条件の一致数を示す。ボタン種別の対応は未確定で、自動付与とキー操作は無効のまま。明示的に作成した Inactive の自動付与と区別する。[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)の説明だけでは Action や Chart の保存番号は確定できない。CHART 式の合算と、純正 Chart の種類や外観の復元も別の検証項目となる。
+
+### タイトルと出力欄
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) のゾーンラベルと
+[Change Button Color using Scripted Variables](https://support.hudl.com/s/article/dynamically-change-button-color-using-scripted-variables-sportscode?language=en_US)
+の Show Output を参考に、出力欄とタイトルを別に描画する。
+
+- 純正の直接保存された真偽値 `m_showOutput` が false なら出力欄を隠す。true でスクリプトが空なら文字列 `m_defaultOutput` を表示する。未解釈の式の代わりに保存文字列を計算結果として出さない。指定のない従来文書は従来どおり計算結果を表示する。
+- `m_outputStringAttributes.cw` は既存の文字色、フォント、サイズ、下線の読取範囲に限る。保存文字列はボタン名、記録値、スクリプトの入力やボタン種別の決定には使わない。対応する原本を再び開くと、照合できた旧作業コピーの未読属性を補う。
+- 表示設定とクリック・キーの分離を合成アーカイブと描画試験で確認する。純正アプリの表示位置やフォントの完全一致は未確認。
