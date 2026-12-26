@@ -113,21 +113,34 @@ export async function linkEditing({
     await expand();
     await inspector.getByRole('button', { name: '解除', exact: true }).click();
     await expect(paths).toHaveCount(2);
-    const choose = async (name, option) => {
-      await inspector
-        .getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') })
-        .click();
-      await page.getByRole('option', { name: option, exact: true }).click();
-      // The closing Select portal still owns Escape until it unmounts.
-      await page.getByRole('listbox', { includeHidden: true }).waitFor({ state: 'detached' });
+    // A MUI Select commits its value before the portal releases pointer
+    // events. Do not send the next input to the disappearing menu.
+    const select = async (combo, option) => {
+      await combo.click();
+      const menu = page.getByRole('listbox', { includeHidden: true });
+      await menu.getByRole('option', { name: option, exact: true }).click();
+      await menu.waitFor({ state: 'detached' });
+      await expect(combo).toHaveAttribute('aria-expanded', 'false');
+      await expect(combo).toHaveText(option);
+    };
+    const choose = (name, option) => select(
+      inspector.getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') }),
+      option,
+    );
+    const closeInspector = async (phase) => {
+      // Observe the real keyboard owner. Never force focus or repeat Escape.
+      await expect.poll(() => inspector.evaluate(el =>
+        el.ownerDocument.hasFocus() && el.contains(el.ownerDocument.activeElement)
+      ), { message: 'Inspector regained keyboard focus after ' + phase }).toBe(true);
+      await page.keyboard.press('Escape');
+      await inspector.waitFor({ state: 'detached' });
     };
     await choose('リンク先コード', '2 番・Receiver #R');
     await choose('追加する動作', '停止');
     await inspector.getByRole('button', { name: '追加', exact: true }).click();
     await choose('動作・2 番', '起動');
     await inspector.getByText('起動・Trigger → Receiver（2 番へ）').waitFor();
-    await page.keyboard.press('Escape');
-    await inspector.waitFor({ state: 'detached' });
+    await closeInspector('link change');
     await click('リンク表示・すべて（選択分に切替）');
     await expect(paths).toHaveCount(1);
     await click('リンク表示・選択分（非表示に切替）');
@@ -136,16 +149,12 @@ export async function linkEditing({
     await expect(paths).toHaveCount(3);
     await click('ボタンを検索・置換');
     const find = page.getByRole('dialog', { name: 'ボタンを検索・置換' });
-    await find.getByRole('combobox', { name: '検索対象' }).click();
-    await page
-      .getByRole('option', { name: 'リンクと状態参照', exact: true })
-      .click();
+    await select(find.getByRole('combobox', { name: '検索対象' }), 'リンクと状態参照');
     await find.getByLabel('検索する文字').fill('起動・Trigger');
     await find.getByRole('button', { name: '参照を開く・Receiver #R' }).click();
     await expand();
     await inspector.getByText('起動・Trigger → Receiver（1 番へ）').waitFor();
-    await page.keyboard.press('Escape');
-    await inspector.waitFor({ state: 'detached' });
+    await closeInspector('reference lookup');
     const palette = join(root, 'Paint.CWcode2SC');
     const bytes = Buffer.from(
       await readFile(
@@ -218,14 +227,7 @@ export async function linkEditing({
       await expect(inspector).toBeVisible();
       const choice = '記録' + phase + '時';
       await choose('自動メモ入力', choice);
-      // An unmounted Select list is not proof that the Inspector has focus.
-      // Observe the real return of focus without setting it or retrying Escape.
-      await expect(inspector.getByRole('combobox', { name: /^自動メモ入力/ })).toHaveText(choice);
-      await expect.poll(() => inspector.evaluate(el =>
-        el.ownerDocument.hasFocus() && el.contains(el.ownerDocument.activeElement)
-      ), { message: 'Inspector regained keyboard focus after ' + phase }).toBe(true);
-      await page.keyboard.press('Escape');
-      await inspector.waitFor({ state: 'detached' });
+      await closeInspector(phase);
     }
     await desktop.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
