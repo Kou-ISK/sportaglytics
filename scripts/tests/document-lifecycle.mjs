@@ -4,7 +4,7 @@ import {
   finishFirstRun,
   lastDocumentStep,
   waitForPackageTimeline,
-} from './e2e-document-lifecycle.mjs';
+} from '../e2e-document-lifecycle.mjs';
 
 test('fresh launcher is ready only after tutorial dismissal and persistence', async () => {
   const events = [];
