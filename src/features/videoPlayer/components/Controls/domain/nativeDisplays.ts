@@ -45,9 +45,9 @@ export function nativeDisplays(
   }
   for (const b of layout.buttons) {
     if (!surfaces.has(b.id) || !b.scriptSource ||
-        !b.scriptIdentifier || counts.get(b.scriptIdentifier) !== 1) continue;
+        (b.scriptIdentifier ? counts.get(b.scriptIdentifier) !== 1 : !b.name?.trim())) continue;
     const result = bindActivationLabels(
-      b.scriptSource, b.scriptIdentifier, controls, counts, undefined,
+      b.scriptSource, b.scriptIdentifier ?? '', controls, counts, undefined,
       { controls: new Map(), index: new Map(), self: b.name, passive: true },
     );
     if (!result?.ok || result.feedback || !result.value.length ||

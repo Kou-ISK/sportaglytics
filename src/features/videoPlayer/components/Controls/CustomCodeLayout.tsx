@@ -148,7 +148,8 @@ export const CustomCodeLayout = ({
             ? button.labelValue
             : resolvedButtonName;
         const passive=button.type==='inactive'||button.type==='movie';
-        const canReview=button.type==='movie' && !labelMode && scripted.reportOnly?.has(button.id);
+        const archivePreview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
+        const canReview=(archivePreview || button.type==='movie') && !labelMode && scripted.reportOnly?.has(button.id);
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
@@ -211,6 +212,7 @@ export const CustomCodeLayout = ({
                 : undefined)
             }
             displayText={
+              archivePreview && canReview ? '▶ ' + displayText :
               passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
               disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
               scripted.unavailable.has(button.id))
@@ -237,9 +239,9 @@ export const CustomCodeLayout = ({
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
             isRecording={button.type !== 'toggle' && isRecording && isActive}
-            cursor={native || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
+            cursor={(native && !canReview) || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              native || disconnectedLabel || (passive && !canReview)
+              (native && !canReview) || disconnectedLabel || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

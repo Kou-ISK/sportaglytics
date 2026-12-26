@@ -111,6 +111,11 @@ export function reconcileNativeDraft(
       raw.role === origin.role;
     const refreshed = { ...origin };
     delete refreshed.actionTypeRaw;
+    delete refreshed.chartRaw;
+    delete refreshed.autoloadRenamesRaw;
+    if (matches && raw.autoloadRenamesRaw !== undefined)
+      refreshed.autoloadRenamesRaw = raw.autoloadRenamesRaw;
+    if (matches && raw.chartRaw !== undefined) refreshed.chartRaw = raw.chartRaw;
     if (matches) {
       // Immutable observations can be absent or stale in earlier working
       // files. Restore whole records, never combine two Cocoa events or

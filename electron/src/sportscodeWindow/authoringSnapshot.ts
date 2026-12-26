@@ -1,3 +1,4 @@
+import { observeChart } from './observedChart';
 import { nativeFlagKeys, type NativeFlags } from '../../../src/types/settings/nativeArchiveProfile';
 import { inspectArchiveProfile } from './archiveProfile';
 // Main-process data model only: neither a runnable window nor an IPC payload.
@@ -138,6 +139,17 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     const kind = p.integer(field(b, 'm_codeButtonType'));
     // Retain the original observation per button. Leave the field in
     // omittedButtonFields: no enum semantics have been established.
+    const autoload = b.get('m_autoloadRenames');
+    let autoloadRenamesRaw: boolean | 'unreadable' | undefined;
+    if (autoload !== undefined) {
+      try {
+        autoloadRenamesRaw = p.boolean(autoload);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        autoloadRenamesRaw = 'unreadable';
+      }
+    }
+    const chartRaw = observeChart(a, b.get('chart'));
     const action = b.get('m_actionType');
     let actionTypeRaw: number | 'unreadable' | undefined;
     if (action !== undefined) {
@@ -164,6 +176,8 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     }
     return {
       ...flags,
+      ...(autoloadRenamesRaw === undefined ? {} : { autoloadRenamesRaw }),
+      ...(chartRaw === undefined ? {} : { chartRaw }),
       ...(actionTypeRaw === undefined ? {} : { actionTypeRaw }),
       ref,
       kind,

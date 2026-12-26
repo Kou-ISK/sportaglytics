@@ -37,6 +37,7 @@ export type CountResult = Filter & {
   reportOnly?: boolean;
   displayOnly?: true;
   authoredMovie?: boolean;
+  archivePreview?: boolean;
   authoredEvent?: boolean;
   tally?: LabelMeasure;
   occurrences?: number;
@@ -118,7 +119,8 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
   const group = filter.group;
   if (group) {
     const present =
-      scene.labels?.some((label) => label.group === group.name) ?? false;
+      scene.labels?.some((label) => label.group === group.name &&
+        (group.value === undefined || label.name === group.value)) ?? false;
     if (present === group.absent) return false;
   }
   const condition = filter.labels;
@@ -159,11 +161,12 @@ export function collectInstanceCounts(
   let rows: Map<string, Scene[]> | undefined;
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
+    const archivePreview = scripted.clipPreviews?.has(button.id);
     const movie = button.type === 'movie' && !button.nativeOrigin;
     const event = button.type === 'inactive' && !button.nativeOrigin;
     const report = scripted.reportOnly?.get(button.id);
     const selection =
-      includeReport === true || (includeReport === 'canvas' && (movie || event || report?.displayOnly))
+      includeReport === true || (includeReport === 'canvas' && (movie || archivePreview || event || report?.displayOnly))
         ? report
         : undefined;
     const query =
@@ -255,6 +258,7 @@ export function collectInstanceCounts(
         }),
       reportOnly: !!selection,
       ...(selection?.displayOnly && { displayOnly: true as const }),
+      ...(selection && archivePreview && { archivePreview: true }),
       ...(selection && movie && { authoredMovie: true }),
       ...(selection && event && { authoredEvent: true }),
     });

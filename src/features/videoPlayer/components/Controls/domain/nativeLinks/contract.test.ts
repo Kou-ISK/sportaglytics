@@ -405,6 +405,12 @@ it('reads passive calculations from an archive and a saved copy without granting
     assert.match(base.nativeIssues.get(watch)??'', /0\/1/);
     assert.match(current.nativeIssues.get(watch)??'', /1\/1/);
     assert.equal(current.passive,undefined);
+    const unnamedId = structuredClone(doc);
+    delete unnamedId.buttons.find(b => b.id === watch)!.scriptIdentifier;
+    const hint = resolveRecordingLayout(unnamedId, [source]);
+    assert.match(hint.nativeIssues.get(watch) ?? '', /1\/1/);
+    assert.ok(hint.unavailable.has(watch));
+    assert.equal(hint.passive, undefined);
     const graph=lookup('graph').id;
     assert.ok(current.unavailable.has(graph));
     assert.equal(current.metrics?.get(graph)?.chart?.[0].linked,true);
@@ -475,4 +481,76 @@ it('keeps archived output separate from title, recording label and working edits
     assert.ok(bad.nativeDraft?.omittedButtonFields.includes(field));
   assert.equal(bad.buttons[0].nativeOrigin?.appearance?.showOutput, undefined);
   assert.equal(bad.buttons[1].nativeOrigin?.appearance?.defaultOutput, undefined);
+});
+
+it('keeps observed chart attributes distinct from read-only movie and filter gestures across reopen', async () => {
+  const { makeNativeDraft } = await import('../../../../../../../electron/src/sportscodeWindow/nativeDraft');
+  const { reconcileNativeDraft } = await import('../../../../../../../electron/src/sportscodeWindow/reconcileNativeDraft');
+  const { createCodeWindowFilePayload, isCodeWindowFilePayload } = await import('../../gateways/codeWindowRuntimeFileGateway');
+  const { collectInstanceCounts, liveButtonCounts, matchesCount } = await import('../instanceCounts');
+  const { observedChartDetails, validChartRecord } = await import('../../../../../../types/settings/observedChart');
+  const bytes = readFileSync(join(dir,'preview'));
+  const raw = makeNativeDraft(bytes,'Untouched').layout;
+  const packet: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(raw)));
+  if (!isCodeWindowFilePayload(packet)) throw Error('save');
+  const old = structuredClone(packet);
+  old.layout.buttons.reverse();
+  for (const b of old.layout.buttons) {
+    delete b.nativeOrigin!.chartRaw;
+    delete b.nativeOrigin!.autoloadRenamesRaw;
+  }
+  assert.equal(resolveRecordingLayout(old.layout).clipPreviews?.size, 0);
+  const restored = reconcileNativeDraft(raw, old);
+  if (!isCodeWindowFilePayload(restored)) throw Error('restore');
+  const scenes = ['B','A','A'].map((actionName,i)=>({
+    actionName, labels:[{group:'Outcome',name:i === 2 ? 'Lost' : 'Won'}],
+  }));
+  const ctx = { team1Name:'', team2Name:'' };
+  for (const layout of [raw, packet.layout, restored.layout]) {
+    const get = (id:string) => layout.buttons.find(b=>b.scriptIdentifier===id)!;
+    const grid = get('bounds');
+    const pair = get('paired');
+    assert.equal(pair.nativeOrigin!.autoloadRenamesRaw, false);
+    const record = grid.nativeOrigin!.chartRaw;
+    assert.ok(validChartRecord(record));
+    assert.equal(record.heatMapOrigin,7);
+    assert.equal(record.heatMapFieldIsPortrait,false);
+    assert.match(observedChartDetails(record)!, /横向き.*行 6.*列 7.*X 下限 0.*Y 上限 45/);
+    assert.equal(validChartRecord({...record,type:true}),false);
+    assert.equal(validChartRecord({...record,heatMapYMin:NaN}),false);
+    assert.equal(layout.buttons.find(b=>b.name==='Event')?.nativeOrigin?.chartRaw,'unreadable');
+    assert.equal(layout.buttons.find(b=>b.name==='B')?.nativeOrigin?.role,'code');
+    const p = resolveRecordingLayout(layout);
+    assert.ok(p.unavailable.has(grid.id));
+    assert.ok(p.unavailable.has(pair.id));
+    assert.deepEqual([...(p.clipPreviews ?? [])],[pair.id]);
+    const query = p.filters?.get(get('result').id);
+    assert.equal(query?.row,'A');
+    assert.deepEqual(query.choices.map(v=>v.label),['Won','Lost']);
+    const clips = collectInstanceCounts(p, scenes, ctx, 'canvas').filter(c=>c.archivePreview);
+    assert.equal(clips.length,1);
+    assert.equal(clips[0].count,1);
+    assert.deepEqual(scenes.filter(s=>matchesCount(s,clips[0])),[scenes[1]]);
+    assert.deepEqual(liveButtonCounts(clips),[]);
+    assert.equal(p.passive,undefined);
+    assert.equal(p.recordingRoutes?.has(pair.id) ?? false,false);
+  }
+  for (const fault of ['toggle','script','key','links','version','unknown','regex','renames','invalidRename','wrapper']) {
+    const layout = structuredClone(raw);
+    const pair = layout.buttons.find(b=>b.scriptIdentifier==='paired')!;
+    if(fault==='wrapper')layout.nativeDraft!.archiveProfile!.shapes.find(s=>s.role==='wrapper')!.classes[0]='Other';
+    if(fault==='renames')pair.nativeOrigin!.autoloadRenamesRaw=true;
+    if(fault==='invalidRename')pair.nativeOrigin!.autoloadRenamesRaw='unreadable';
+    if(fault==='toggle')pair.nativeOrigin!.actionTypeRaw=1;
+    if(fault==='script')pair.scriptSource+='\nPUSH BUTTON UP';
+    if(fault==='key')pair.hotkey='x';
+    if(fault==='version')layout.nativeDraft!.archiveProfile!.documentVersion='9.1.1';
+    if(fault==='unknown')layout.nativeDraft!.omittedButtonFields.push('unknown');
+    if(fault==='regex')pair.nativeOrigin!.scriptRegularExpression=true;
+    if(fault==='links')layout.nativeDraft!.links.push({ref:900,kind:1,from:pair.nativeOrigin!.ref,to:layout.buttons[1].nativeOrigin!.ref,unresolved:false});
+    const projected=resolveRecordingLayout(layout);
+    assert.equal(projected.clipPreviews?.size,0,fault);
+    assert.ok(projected.unavailable.has(pair.id),fault);
+  }
+  assert.deepEqual(readFileSync(join(dir,'preview')),bytes);
 });

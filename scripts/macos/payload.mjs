@@ -35,6 +35,7 @@ const inspectorWorkerFiles = [
   'build/electron/src/sportscodeWindow/nativeBitmap.js',
   'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/electron/src/sportscodeWindow/observedChart.js',
   'build/electron/src/sportscodeWindow/recordingProfile.js',
   'build/src/shared/codeWindowScript/literalRecordingProgram.js',
   'build/src/shared/codeWindowScript/nativeLinkEvidence.js',
@@ -43,6 +44,7 @@ const inspectorWorkerFiles = [
   'build/src/types/settings/nativeAppearance.js',
   'build/src/types/settings/nativeArchiveProfile.js',
   'build/src/types/settings/nativeBitmap.js',
+  'build/src/types/settings/observedChart.js',
 ];
 const unpackedPrefix = 'app.asar.unpacked/';
 

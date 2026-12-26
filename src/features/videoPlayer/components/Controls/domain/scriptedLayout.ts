@@ -28,6 +28,7 @@ import { percentageBar } from './percentageBar';
 type ScriptedLayout = {
   passive?: ReturnType<typeof passiveLabels>;
   percentage?: ReturnType<typeof percentageBar>;
+  clipPreviews?: ReadonlySet<string>;
   metricDisplays?: ReadonlySet<string>;
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
@@ -228,7 +229,7 @@ export const resolveScriptedLayout = (
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
-  const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
+  const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, names, blockedReference, countColors, stored);
   const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active) : undefined;
   const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
   const filters = bindReportFilters(source, names, blockedReference);
@@ -445,6 +446,8 @@ export const resolveScriptedLayout = (
     if (button.type === 'native') {
       if (metricDisplays.has(button.id))
         nativeIssues.set(button.id, '集計を表示します。純正ボタンの操作とキーは無効です。');
+      if (clipPreviews.has(button.id))
+        nativeIssues.set(button.id, 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。');
       const hint = displays?.hints.get(button.id);
       if (hint) nativeIssues.set(button.id, hint);
       if (percentage.cells.has(button.id) || percentage.metrics.has(button.id))
@@ -503,6 +506,7 @@ export const resolveScriptedLayout = (
     passive,
     percentage,
     metricDisplays,
+    clipPreviews,
     metrics,
     nativeIssues,
     pushRoutes: push.routes.size ? push.routes : undefined,

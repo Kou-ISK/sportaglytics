@@ -8,6 +8,22 @@ export function parseMovieOutput(
 ): InstanceCount | undefined {
   const lines = linesOf(source);
   if (lines.length !== 3 && lines.length !== 6) return;
+  // Code & Report Events, Make Movie by period. The literal selection
+  // for SHOW must be identical to the one counted, including the row.
+  const assignment = lines.length === 3 && binding(lines[0]);
+  if (assignment && /^count[ \t]/i.test(assignment.value)) {
+    const expr = assignment.value.replace(/^count[ \t]+/i, '');
+    if (/^show[ \t]+(\$\w+)$/i.exec(lines[1])?.[1] !== assignment.name ||
+        /^show[ \t]+(.+)$/i.exec(lines[2])?.[1] !== expr) return;
+    const pair = /^"([^"\\]+)"\s*:\s*"([^"\\]+)"(?:\s+and\s+"([^"\\]+)")?\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(expr);
+    if (!pair || pair.slice(1).some(text => text !== undefined &&
+      (!text.trim() || text.length > 1024 || /[\x00-\x1f]/.test(text)))) return;
+    return {
+      kind: 'row', row: pair[4],
+      group: { name: pair[1], value: pair[2], absent: false },
+      ...(pair[3] && { labels: { left: pair[3] } }),
+    };
+  }
   const first = lines.at(-2)!;
   const last = lines.at(-1)!;
   const count = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;

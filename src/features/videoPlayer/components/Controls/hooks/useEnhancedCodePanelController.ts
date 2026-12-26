@@ -234,7 +234,7 @@ export const useEnhancedCodePanelController = ({
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
     // Movie and event totals are presentation only and never enter cross-window signals.
-    const previews = results.filter(r => (r.authoredMovie || r.authoredEvent || r.displayOnly) && !r.issue)
+    const previews = results.filter(r => (r.authoredMovie || r.archivePreview || r.authoredEvent || r.displayOnly) && !r.issue)
       .map(({buttonId, count}) => ({buttonId, count}));
     previews.push(...percentagePreviews(scripted,timeline));
     previews.push(...scalarPreviews(scripted, timeline, timelineRows));
@@ -436,15 +436,15 @@ export const useEnhancedCodePanelController = ({
         }
         return;
       }
-      if (button.type === 'native' || button.type === 'inactive') return;
-      if (button.type === 'movie') {
-        // Explicit STCW user gesture only. Never feed a movie into the
+      const preview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
+      if (button.type === 'movie' || preview) {
+        // A deliberate review gesture only. Never feed a movie into the
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
             !timeline || !scripted.reportOnly?.has(button.id)) return;
         const result = collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
           .find(entry => entry.buttonId === button.id && entry.reportOnly);
-        if (!result || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
+        if (!result || result.issue || (preview && !result.archivePreview) || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
           setWarning('再生する場面数を Report で確認してください。');
           return;
         }
@@ -456,6 +456,7 @@ export const useEnhancedCodePanelController = ({
         else setWarning(null);
         return;
       }
+      if (button.type === 'native' || button.type === 'inactive') return;
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
