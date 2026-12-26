@@ -1,6 +1,6 @@
 import type { TextReader } from './buttonText';
 import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
-import { compileCodeWindowTextProgram, readTextChoice, type ScriptResult } from './textProgram';
+import { compileCodeWindowTextProgram, parseCommand, tokenize, type ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
 export interface ActivationLabel {
@@ -34,12 +34,12 @@ const invert = (term: StateCheck): StateCheck => ({ ...term, recording: !term.re
 // the first false term selects exactly one continuation. No general boolean
 // expansion, mixed precedence or evaluation of a dormant command.
 function readPredicate(
-  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>,
+  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean,
 ) {
   const terms: StateCheck[] = [];
   let operator: string | undefined;
   while (terms.length < 31) {
-    const next = readStateTerm(body, aliases);
+    const next = readStateTerm(body, aliases, undefined, nativeState);
     if (!next) return;
     terms.push(next.term);
     if (next.variable) used.add(next.variable);
@@ -65,7 +65,7 @@ function readPredicate(
 function readGuard(
   text: string, identifier: string,
   aliases: ReadonlyMap<string, StateReference>, selfNames: ReadonlyMap<string, string>,
-  used: Set<string>, selfName?: string,
+  used: Set<string>, nativeState: boolean, selfName?: string,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
@@ -73,7 +73,7 @@ function readGuard(
   let self = false;
   const peers: StateCheck[] = [];
   for (let i = 0; i < 32; i++) {
-    const read = readStateTerm(rest, aliases, selfNames);
+    const read = readStateTerm(rest, aliases, selfNames, nativeState);
     if (!read || read.operator === 'or') return;
     const { term, variable } = read;
     if (variable) used.add(variable);
@@ -98,6 +98,7 @@ export function bindActivationLabels(
   counts: ReadonlyMap<string, number>,
   readText?: TextReader,
   names?: {
+    nativeState?: boolean;
     self?: string;
     controls: ReadonlyMap<string, string>;
     index: ReadonlyMap<string, unknown>;
@@ -118,6 +119,35 @@ export function bindActivationLabels(
   const choices = new Map<string, { name:string; condition:StateCheck[] }[]>();
   const reserve = exclusiveWrites<string, string>();
   const feedback: ButtonPresentation = {};
+  // Resolve both arms against exactly the same immutable inputs as plain
+  // assignments. A conditional value never becomes an input to another.
+  type Command = Extract<ReturnType<typeof parseCommand>, { ok: true }>['value'];
+  const render = (assignment: Command, line: number): ScriptResult<string> | undefined => {
+    let value = '';
+    for (const atom of assignment.value) {
+      if (atom.kind === 'literal') value += atom.value;
+      else if (atom.kind === 'this-button') {
+        if (!names?.self || !validText(names.self)) return;
+        value += names.self;
+      } else if (atom.kind === 'variable' && atom.name.toUpperCase() === 'BUTTON_ID') {
+        if (!names || !identifier) return;
+        value += identifier;
+      } else if (atom.kind === 'variable') {
+        const input = constants.get(atom.name);
+        if (input === undefined) return;
+        used.add(atom.name);
+        value += input;
+      } else {
+        if (!readText) return;
+        const result = readText(atom.kind, atom.id, line);
+        if (!result.ok) return result;
+        value += result.value;
+      }
+      if (value.length > 4096) return;
+    }
+    if (!validText(value)) return;
+    return { ok: true, value };
+  };
   for (const [index, raw] of lines.entries()) {
     const text = raw.trim();
     if (!text || text.startsWith('//')) continue;
@@ -145,36 +175,15 @@ export function bindActivationLabels(
       if (!parsed.ok || parsed.value.length !== 1) return;
       const assignment = parsed.value[0];
       if (assignment.kind !== 'assign' || assignment.when || assignment.name !== variable) return;
-      let value = '';
-      for (const atom of assignment.value) {
-        if (atom.kind === 'literal') value += atom.value;
-        else if (atom.kind === 'this-button') {
-          if (!names?.self || !validText(names.self)) return;
-          value += names.self;
-        } else if (atom.kind === 'variable' && atom.name.toUpperCase() === 'BUTTON_ID') {
-          if (!names || !identifier) return;
-          value += identifier;
-        } else if (atom.kind === 'variable') {
-          const input = constants.get(atom.name);
-          if (input === undefined) return;
-          used.add(atom.name);
-          value += input;
-        } else {
-          if (!readText) return;
-          const result = readText(atom.kind, atom.id, index + 1);
-          if (!result.ok) return result;
-          value += result.value;
-        }
-        if (value.length > 4096) return;
-      }
-      if (!validText(value)) return;
-      constants.set(variable, value);
+      const result = render(assignment, index + 1);
+      if (!result?.ok) return result;
+      constants.set(variable, result.value);
       continue;
     }
     const prefix = names && /^if\s*\(\s*/i.exec(text);
     if (prefix && /,\s*exit\s*\)$/i.test(text)) {
       if (rules.length || Object.keys(feedback).length) return;
-      const predicate = readPredicate(text.slice(prefix[0].length), aliases, used);
+      const predicate = readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
       if (!predicate || !/^\s*exit\s*\)$/i.test(predicate.rest)) return;
       const next = predicate.no;
       if (paths.length * next.length > 32) return;
@@ -182,24 +191,33 @@ export function bindActivationLabels(
       if (paths.some(path => path.length >= 32)) return;
       continue;
     }
-    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used);
+    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
     if (first && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
       if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
-      const choice = readTextChoice(first.rest.slice(0, -1).trim(), name => {
-        used.add(name);
-        return constants.get(name);
-      });
-      if (!choice || !validText(choice.yes) || !validText(choice.no)) return;
-      const key = choice.variable.toUpperCase();
+      const line = index + 1;
+      const body = tokenize(first.rest.slice(0, -1), line);
+      if (!body.ok) return;
+      const split = body.value.findIndex(token => token.kind === ',');
+      if (split < 0) return;
+      const yes = parseCommand(body.value.slice(0, split), line, true);
+      const no = parseCommand(body.value.slice(split + 1), line, true);
+      if (!yes.ok || !no.ok || yes.value.kind !== 'assign' || no.value.kind !== 'assign' ||
+          yes.value.name !== no.value.name) return;
+      const variable = yes.value.name;
+      const key = variable.toUpperCase();
       if (declared.has(key) || isReservedVariable(key)) return;
+      const left = render(yes.value, line);
+      if (!left?.ok) return left;
+      const right = render(no.value, line);
+      if (!right?.ok) return right;
       declared.add(key);
-      choices.set(choice.variable, [
-        ...first.yes.map(condition=>({name:choice.yes,condition})),
-        ...first.no.map(condition=>({name:choice.no,condition})),
+      choices.set(variable, [
+        ...first.yes.map(condition => ({ name: left.value, condition })),
+        ...first.no.map(condition => ({ name: right.value, condition })),
       ]);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.self);
+    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self);
     if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.
@@ -231,35 +249,52 @@ export function bindActivationLabels(
     used.add(write[3]);
     const variants = choice ?? [{ name: name!, condition: [] }];
     if (rules.length + variants.length * paths.length > 32) return;
+    const before = rules.length;
     for (const path of paths) for (const variant of variants) {
       const peers = [...path, ...guard.peers, ...variant.condition];
       if (peers.length >= 32) return;
       const label = { group, name: variant.name, trackingId: write[5] };
       const requires: Requirement[] = [];
-      const seen = new Set<string>();
-      for (const { by, key, recording } of peers) {
+      const seen = new Map<string, StateCheck>();
+      const choiceInputs = new Set<string>();
+      let compatible = true;
+      for (const [position, term] of peers.entries()) {
+        const { by, key, recording } = term;
         if (key === (by === 'id' ? identifier : names?.self) ||
             (by === 'id' && !/^[A-Za-z0-9_]+$/.test(key))) return;
         const byName = by === 'name';
         const buttonId = byName ? names?.controls.get(key) : controls.get(key);
         const count = counts.get(key);
-        if (!buttonId || (!byName && count !== 1)) {
+        const named = byName ? names?.index.get(key) : undefined;
+        if (!buttonId || (byName ? named === null || named === undefined : count !== 1)) {
           const code = byName
             ? !names?.index.has(key) ? 'missing-name' :
-              names.index.get(key) === null ? 'ambiguous-name' : 'unavailable-name'
+              named === null ? 'ambiguous-name' : 'unavailable-name'
             : !count ? 'missing-id' : count > 1 ? 'ambiguous-id' : 'unsupported';
           return { ok: false, issue: { line: index + 1, identifier: key, code } };
         }
-        // A saved name and an ID can resolve to the very same endpoint.
-        if (seen.has(buttonId)) return;
-        seen.add(buttonId);
+        // Join the value choice to its guarded write on the same snapshot.
+        // Only the exact same read across the two may overlap. An alias of
+        // a different namespace or a repeated term within either is unsafe.
+        const inChoice = position >= path.length + guard.peers.length;
+        const prior = seen.get(buttonId);
+        if (prior) {
+          if (!inChoice || choiceInputs.has(buttonId) || prior.by !== by || prior.key !== key) return;
+          if (prior.recording !== recording) compatible = false;
+        }
+        if (inChoice) choiceInputs.add(buttonId);
+        if (prior) continue;
+        seen.set(buttonId, term);
         requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
       }
+      // Validate even the remaining terms of a contradictory path first.
+      if (!compatible) continue;
       // Mutually exclusive variants may share a per-instance tracking ID.
       // Two simultaneously eligible writes still invalidate the program.
       if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
       rules.push(requires.length ? { label, requires } : { label });
     }
+    if (before === rules.length) return;
   }
   if (!rules.length || used.size !== declared.size) return;
   return Object.keys(feedback).length ? {ok: true, value: rules, feedback} : { ok: true, value: rules };

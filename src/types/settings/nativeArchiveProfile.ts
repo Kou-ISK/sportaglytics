@@ -36,6 +36,8 @@ export interface NativeArchiveProfile {
   payload: 'raw' | 'zlib';
   outerVersion: number | null;
   innerVersion: number | null;
+  /** Absent in legacy copies. Null indicates an unreadable value. */
+  documentVersion?: string | null;
   shapes: ArchiveShape[];
   issues: ProfileIssue[];
 }
@@ -53,12 +55,17 @@ const record = (x: unknown): x is Record<string, unknown> =>
 const version = (x: unknown) =>
   x === null || (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0);
 
+export const validDocumentVersion = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}$/.test(value);
+
 export function isNativeArchiveProfile(x: unknown): x is NativeArchiveProfile {
   let size = 0,
     refs = 0;
   return (
     record(x) &&
-    Object.keys(x).length === 7 &&
+    Object.keys(x).length === (Object.prototype.hasOwnProperty.call(x, 'documentVersion') ? 8 : 7) &&
+    (!Object.prototype.hasOwnProperty.call(x, 'documentVersion') || x.documentVersion === null ||
+      validDocumentVersion(x.documentVersion)) &&
     (x.envelope === 'unclassified' ||
       (x.envelope === 'nested-keyed-100000' &&
         x.outerVersion === 100000 &&

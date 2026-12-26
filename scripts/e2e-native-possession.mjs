@@ -28,11 +28,40 @@ export async function verifyPossession(options) {
   await wait('k', false);
   await wait('u', true);
 
+  // Timestamp actual trusted input, not the arrival of the renderer reply.
+  // Separate a late stimulus from incorrect reactivation or a missing save.
+  const delivery = capture && await controls.button('l').evaluateHandle(node => {
+    const events = [];
+    const observe = event => {
+      if (!event.isTrusted) return;
+      events.push({
+        type: event.type, at: event.timeStamp, received: performance.now(),
+        focus: document.hasFocus(), hit: node.contains(event.target),
+        recording: node.dataset.codeWindowRecording === 'true',
+      });
+    };
+    window.addEventListener('keydown', observe, true);
+    window.addEventListener('click', observe, true);
+    return () => {
+      window.removeEventListener('keydown', observe, true);
+      window.removeEventListener('click', observe, true);
+      return events;
+    };
+  });
   const lineout = await press(12, 'l', true, keyboard);
   const gain = await press(13, 'g', true, keyboard);
   await wait('u', false);
   // The later acquisition cannot inherit a label via a timer extension.
-  const extension = await press(14, 'l', true, !keyboard);
+  const extension = await press(14, 'l', true, !keyboard, true);
+  if (delivery) {
+    const events = await delivery.evaluate(read => read());
+    await delivery.dispose();
+    console.log('Capture possession gestures', JSON.stringify(events));
+    assert.deepEqual(events.map(e => e.type), ['keydown', 'keydown', 'click']);
+    assert.ok(events.every(e => e.focus));
+    assert.ok(events[2].hit && events[2].recording, 'pointer must hit the still-active Code');
+    assert.ok(events[2].received - events[0].received < 3000, 'extension must arrive during Lag');
+  }
   const exit = await press(15, 'g', false, !keyboard);
   if (!capture) await seek(at + 5.5);
   await wait('l', false);

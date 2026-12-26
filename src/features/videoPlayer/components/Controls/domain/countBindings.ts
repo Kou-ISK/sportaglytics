@@ -1,3 +1,4 @@
+import { nativeBindingScope } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
@@ -18,6 +19,7 @@ import {
 import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
   parseInstanceCount,
+  parsePassiveRowCount,
   parseReportSelection,
   parseEventReport,
   type InstanceCount,
@@ -59,6 +61,7 @@ export function bindCountNames(
 ): CountNames {
   const seen = new Set<string>();
   const aliasIds = new Set<string>();
+  const allowAliases = nativeBindingScope(layout);
   const row = new Map<string, string>();
   const label = new Map<string, string>();
   for (const button of layout.buttons) {
@@ -84,8 +87,7 @@ export function bindCountNames(
         button.name.length > 4096
       )
         continue;
-      if (layout.nativeDraft && !layout.nativeDraft.omittedLinkFields.length &&
-          !layout.nativeDraft.omittedScriptFields.length) aliasIds.add(id);
+      if (allowAliases) aliasIds.add(id);
       if (origin.role === 'code') row.set(id, button.name);
       if (origin.role === 'label') label.set(id, button.name);
     } else if (!origin) {
@@ -196,6 +198,7 @@ export function reportSelections(
         }))
     )
       continue;
+    if (!local && !literalScript(button)) continue;
     if (!local && countColors && origin?.role === 'unsupported') {
       const rate = parseCountColor(button.scriptSource, countColors);
       if (rate) {
@@ -203,7 +206,7 @@ export function reportSelections(
         continue;
       }
     }
-    if (local || (origin?.role === 'unsupported' && literalScript(button) &&
+    if (local || (origin?.role === 'unsupported' &&
         literalArchive && countColors && reportWindowFields(draft))) {
       const chart = parseReportChart(
         button.scriptSource,
@@ -217,27 +220,31 @@ export function reportSelections(
       }
     }
     if (button.type === 'native' && origin?.role === 'unsupported' &&
-        literalArchive && literalScript(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        literalArchive && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
-      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
+      const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames)
+        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource) : undefined);
       if (events) {
         results.set(button.id, events);
         continue;
       }
     }
-    const slice = parseReportSlice(button.scriptSource, names);
+    // Use the same filtered ID pool for the movie, duration and range.
+    // Never use a dynamic or linked title as a fallback for an absent ID.
+    const scope = local ? names : reportNames ?? { row: new Map(), label: new Map() };
+    const slice = parseReportSlice(button.scriptSource, scope);
     if (slice) {
       slices.set(button.id, slice);
       continue;
     }
-    const selection = !local && literalScript(button) && (
-      parseReportSelection(button.scriptSource, reportNames ?? { row: new Map(), label: new Map() }, !!literalArchive)
+    const selection = !local && (
+      parseReportSelection(button.scriptSource, scope, !!literalArchive)
       ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
     );
     if (selection) results.set(button.id, selection);
     else {
-      const metric = parseReportMetric(button.scriptSource, names);
+      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive);
       if (metric) metrics.set(button.id, metric);
     }
   }
@@ -246,16 +253,16 @@ export function reportSelections(
 
 // Older drafts lack this flag. Preserve their existing literal grammar,
 // but never reinterpret explicit regex mode or a malformed declaration.
-function literalScript(button: CodeWindowButton): boolean {
+export function literalScript(button: CodeWindowButton): boolean {
   const flag = button.nativeOrigin?.scriptRegularExpression;
   return flag === undefined || flag === false;
 }
 
-function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
+export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
   for (const button of layout.buttons) {
-    // Only a read-only Report may use an archive ID when the only
+    // A read-only Report may also use an archive ID when the only
     // omission is the explicitly false regex flag on every native button.
     // bindCountNames already rejected duplicate, linked and dynamic IDs.
     if (literal && button.type === 'native' && button.scriptIdentifier &&
@@ -270,9 +277,9 @@ function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal:
 }
 
 // A stored presentation value is not a command. Keep its omission marker
-// for the renderer and all recording paths. Only the read-only chart can
+// for the renderer and all recording paths. Only read-only Report queries can
 // ignore it, and only if the raw reader actually recovered the primitive.
-function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
+export function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
   return draft.omittedWindowFields.every((key) => {
     switch (key) {
       case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);

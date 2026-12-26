@@ -70,6 +70,7 @@ export const listNativeSportscodePackageTimelines = async (source: string) => {
 export const inspectNativeSportscodePackage = async (
   source: string,
   selectedTimeline?: string,
+  report?: { read: typeof readMetadata },
 ) => {
   const root = await readNativePackageRoot(source);
   const files = await list(root);
@@ -89,10 +90,11 @@ export const inspectNativeSportscodePackage = async (
   const timelinePath = path.join(root, timelineName);
   if ((await fs.realpath(timelinePath)) !== timelinePath)
     throw new Error('選択したタイムラインがパッケージ直下にありません。');
-  const timelineText = await readMetadata(timelinePath, MAX_TIMELINE_BYTES);
+  const read = report?.read ?? readMetadata;
+  const timelineText = await read(timelinePath, MAX_TIMELINE_BYTES);
   const document = convertSportscodeNativeTimeline(timelineText);
   const videoDirectory = path.join(root, 'Video');
-  const videoText = await readMetadata(
+  const videoText = await read(
     path.join(videoDirectory, 'video.json'),
     MAX_METADATA_BYTES,
   );
@@ -105,77 +107,98 @@ export const inspectNativeSportscodePackage = async (
   if (!streams.length || streams.some((x) => !x.directory))
     throw new Error('Sportscode の映像ストリームが見つかりません。');
 
-  const inspectedStreams = await Promise.all(
-    streams.map(async (stream) => {
-      const directory = path.join(videoDirectory, stream.name);
-      const manifestText = await readMetadata(
-        path.join(directory, 'stream.json'),
-        MAX_METADATA_BYTES,
-      );
-      const manifest: unknown = JSON.parse(manifestText);
-      const metadata = record(manifest);
-      if (typeof metadata.id !== 'string' || typeof metadata.name !== 'string')
-        throw new Error('Sportscode のストリーム識別子や名称が不正です。');
-      const entries = await list(directory);
-      const files = entries
-        .filter((entry) => entry.file && MOVIE_EXTENSION.test(entry.name))
-        .map((entry) => entry.name)
-        .sort();
+  const inspectStream = async (stream: (typeof streams)[number]) => {
+    const directory = path.join(videoDirectory, stream.name);
+    const manifestText = await read(
+      path.join(directory, 'stream.json'),
+      MAX_METADATA_BYTES,
+    );
+    const manifest: unknown = JSON.parse(manifestText);
+    const metadata = record(manifest);
+    if (typeof metadata.id !== 'string' || typeof metadata.name !== 'string')
+      throw new Error('Sportscode のストリーム識別子や名称が不正です。');
+    const entries = await list(directory);
+    const files = entries
+      .filter((entry) => entry.file && MOVIE_EXTENSION.test(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+    if (
+      metadata.isAudioMuted !== undefined &&
+      typeof metadata.isAudioMuted !== 'boolean'
+    )
+      throw new Error('Sportscode の映像音声設定が不正です。');
+    const segments = metadata.segments;
+    if (segments !== undefined && !Array.isArray(segments))
+      throw new Error('Sportscode の映像区間情報が不正です。');
+    const declared = (segments ?? []).map((segment: unknown) => {
+      const { fileName, offset } = record(segment);
+      // Report can still count a timeline with offline media. An entry
+      // that exists but is indirect or not a movie remains invalid.
       if (
-        metadata.isAudioMuted !== undefined &&
-        typeof metadata.isAudioMuted !== 'boolean'
+        report &&
+        typeof fileName === 'string' &&
+        MOVIE_EXTENSION.test(fileName) &&
+        !/[\\/:]/.test(fileName) &&
+        !fileName.includes('\0') &&
+        typeof offset === 'number' &&
+        Number.isFinite(offset) &&
+        !entries.some((entry) => entry.name === fileName)
       )
-        throw new Error('Sportscode の映像音声設定が不正です。');
-      const segments = metadata.segments;
-      if (segments !== undefined && !Array.isArray(segments))
-        throw new Error('Sportscode の映像区間情報が不正です。');
-      const declared = (segments ?? []).map((segment: unknown) => {
-        const { fileName, offset } = record(segment);
-        if (
-          streams.length === 1 &&
-          Array.isArray(segments) &&
-          segments.length === 1 &&
-          metadata.isAudioMuted !== true &&
-          files.length === 0 &&
-          typeof fileName === 'string' &&
-          MOVIE_EXTENSION.test(fileName) &&
-          !/[/\\]/.test(fileName) &&
-          offset === 0 &&
-          !entries.some((entry) => entry.name === fileName)
-        )
-          throw new NativeSportscodeMediaMissing(
-            '宣言された映像ファイルがありません。',
-          );
-        if (
-          typeof fileName !== 'string' ||
-          fileName.includes('/') ||
-          fileName.includes('\\') ||
-          !files.includes(fileName) ||
-          typeof offset !== 'number' ||
-          !Number.isFinite(offset)
-        )
-          throw new Error('パッケージ内の映像区間を確認できません。');
         return { basename: fileName, offset };
-      });
       if (
-        new Set(declared.map((entry) => entry.basename)).size !==
-        declared.length
+        !report &&
+        streams.length === 1 &&
+        Array.isArray(segments) &&
+        segments.length === 1 &&
+        metadata.isAudioMuted !== true &&
+        files.length === 0 &&
+        typeof fileName === 'string' &&
+        MOVIE_EXTENSION.test(fileName) &&
+        !/[/\\]/.test(fileName) &&
+        offset === 0 &&
+        !entries.some((entry) => entry.name === fileName)
       )
-        throw new Error('Sportscode の映像区間が重複しています。');
-      return {
-        stream: {
-          folder: stream.name,
-          name: metadata.name,
-          files,
-          declared,
-          ...(typeof metadata.isAudioMuted === 'boolean'
-            ? { sourceAudioMuted: metadata.isAudioMuted }
-            : {}),
-        },
-        manifestText,
-      };
-    }),
-  );
+        throw new NativeSportscodeMediaMissing(
+          '宣言された映像ファイルがありません。',
+        );
+      if (
+        typeof fileName !== 'string' ||
+        (report && fileName.includes(':')) ||
+        fileName.includes('/') ||
+        fileName.includes('\\') ||
+        !files.includes(fileName) ||
+        typeof offset !== 'number' ||
+        !Number.isFinite(offset)
+      )
+        throw new Error('パッケージ内の映像区間を確認できません。');
+      return { basename: fileName, offset };
+    });
+    if (
+      new Set(declared.map((entry) => entry.basename)).size !== declared.length
+    )
+      throw new Error('Sportscode の映像区間が重複しています。');
+    return {
+      stream: {
+        folder: stream.name,
+        name: metadata.name,
+        files,
+        declared,
+        ...(typeof metadata.isAudioMuted === 'boolean'
+          ? { sourceAudioMuted: metadata.isAudioMuted }
+          : {}),
+      },
+      manifestText,
+    };
+  };
+  // Report shares one bounded reader across all selected games. Reserve the
+  // next manifest only once the previous read has been charged.
+  const inspectedStreams: Awaited<ReturnType<typeof inspectStream>>[] = [];
+  if (report) {
+    for (const stream of streams)
+      inspectedStreams.push(await inspectStream(stream));
+  } else {
+    inspectedStreams.push(...(await Promise.all(streams.map(inspectStream))));
+  }
   const mediaMetadata = [
     videoText,
     ...inspectedStreams.map(({ manifestText }) => manifestText),

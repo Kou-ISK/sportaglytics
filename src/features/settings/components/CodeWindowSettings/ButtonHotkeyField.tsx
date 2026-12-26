@@ -1,3 +1,4 @@
+import { workingKeyLabel } from '../../../../types/settings/workingShortcut';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -18,7 +19,8 @@ import {
 } from '../../../../utils/platformShortcut';
 
 interface ButtonHotkeyFieldProps {
-  button: CodeWindowButton;
+  button: Pick<CodeWindowButton, 'type' | 'hotkey' | 'nativeOrigin' | 'workingShortcut' | 'copiedRecordingKey' | 'copiedShortcutEvent'>;
+  hint?: string;
   issue?: string;
   onAssign: (value: string | undefined) => void;
 }
@@ -27,13 +29,14 @@ type Capture = 'idle' | 'listening' | 'Delete' | 'Backspace';
 
 export function ButtonHotkeyField({
   button,
+  hint,
   issue,
   onAssign,
 }: ButtonHotkeyFieldProps): React.ReactElement {
   const [capture, setCapture] = useState<Capture>('idle');
   const active = capture !== 'idle';
   const platform = getKeyboardPlatform();
-  const label = button.hotkey
+  const label = button.type === 'native' ? workingKeyLabel(button, platform) : button.hotkey
     ? formatShortcutLabel(button.hotkey, platform)
     : copiedShortcutLabel(button);
   const confirmClear = capture === 'Delete' || capture === 'Backspace';
@@ -84,7 +87,7 @@ export function ButtonHotkeyField({
         color="text.secondary"
         sx={{ display: 'block', mb: 1 }}
       >
-        このボタンだけに設定します。解除は Delete を2回、キャンセルは Esc。
+        {hint ?? 'このボタンだけに設定します。解除は Delete を2回、キャンセルは Esc。'}
       </Typography>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         <Box

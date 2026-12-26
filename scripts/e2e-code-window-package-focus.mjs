@@ -3,6 +3,28 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 
+export async function timedButtonPoint(locator, title) {
+  const point = await locator.evaluateAll((matches, expected) => {
+    const [node] = matches;
+    if (matches.length !== 1 || !document.hasFocus() ||
+        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
+    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    const rect = node.getBoundingClientRect();
+    const x = Math.floor(rect.left + rect.width / 2);
+    const y = Math.floor(rect.top + rect.height / 2);
+    if (node.closest(':disabled, [aria-disabled="true"]') ||
+        !node.contains(document.elementFromPoint(x, y))) return null;
+    return {x, y};
+  }, title);
+  assert.ok(point, 'timed button must be unique, focused, enabled and unobscured');
+  return point;
+}
+
+export async function clickTimedButton(page, locator, title) {
+  const point = await timedButtonPoint(locator, title);
+  await page.mouse.click(point.x, point.y);
+}
+
 // A renderer can be selected in Playwright while another detached window
 // still receives keyboard input from the OS.
 export async function focusShortcutWindow(desktop, page, until) {

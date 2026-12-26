@@ -24,6 +24,14 @@ describe('useHotkeyBindings reverse playback', () => {
         activeActions: [],
         codeWindowButtons: [
           { type: 'native', id: 'native', name: 'Inert', hotkey: 'Q' },
+          { type: 'action', id: 'edited', name: 'Edit', nativeOrigin: {
+            role: 'code', kind: 0, ref: 9,
+            shortcut: {keys:'k', unmodifiedKeys:'k', keyCode:40, modifierFlags:0},
+          }, workingShortcut:{key:'Shift+U',show:true} },
+          { type: 'label', id: 'cleared', name: 'Clear', nativeOrigin: {
+            role: 'label', kind: 1, ref: 10,
+            shortcut: {keys:'j', unmodifiedKeys:'j', keyCode:38, modifierFlags:0},
+          }, workingShortcut:{key:null,show:false} },
           { type: 'action', id: 'regular', name: 'Regular', hotkey: 'W' },
         ],
         timelineActionRef: createRef<EnhancedCodePanelHandle | null>(),
@@ -69,6 +77,8 @@ describe('useHotkeyBindings reverse playback', () => {
     expect(
       result.current.combinedHandlers['codewindow-native'],
     ).toBeUndefined();
+    expect(result.current.combinedHotkeys.filter(k=>k.id==='codewindow-edited').map(k=>k.key)).toEqual(['Shift+U']);
+    expect(result.current.combinedHotkeys.some(k=>k.id==='codewindow-cleared')).toBe(false);
     expect(stopReversePlayback).toHaveBeenCalledTimes(1);
     expect(finishReversePlayback).toHaveBeenCalledTimes(1);
   });

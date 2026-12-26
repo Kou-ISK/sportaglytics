@@ -24,6 +24,7 @@ interface TimelineDialogsProps extends ClipExportTextOptionsProps {
   onCloseContextMenu: () => void;
   onContextMenuEdit: () => void;
   onContextMenuDelete: () => void;
+  onStripContents?: () => void;
   onContextMenuJumpTo: () => void;
   onContextMenuDuplicate: () => void;
   onSplit?: () => void;
@@ -70,6 +71,7 @@ export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
   onCloseContextMenu,
   onContextMenuEdit,
   onContextMenuDelete,
+  onStripContents,
   onContextMenuJumpTo,
   onContextMenuDuplicate,
   onSplit,
@@ -137,6 +139,7 @@ export const TimelineDialogs: React.FC<TimelineDialogsProps> = ({
         onClose={onCloseContextMenu}
         onEdit={onContextMenuEdit}
         onDelete={onContextMenuDelete}
+        onStripContents={onStripContents}
         onJumpTo={onContextMenuJumpTo}
         onDuplicate={onContextMenuDuplicate}
         onSplit={onSplit}

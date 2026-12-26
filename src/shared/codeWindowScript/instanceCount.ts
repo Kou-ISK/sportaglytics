@@ -39,6 +39,8 @@ export type InstanceCount = (
   group?: GroupCondition;
   tally?: LabelMeasure;
   labelRate?: true;
+  /** A literal count on an inert surface, never a movie or signal. */
+  displayOnly?: true;
   outputRule?: CountOutputRule;
 };
 
@@ -88,6 +90,46 @@ function bindNames(
   return ids;
 }
 
+/** Unclassified surfaces may display these numbers only. Do not use this
+ * parser to authorize a Code, movie, hotkey or cross-window output. */
+export function parsePassiveRowCount(source: string): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (lines.length === 1) {
+    const expression = showCount.exec(lines[0])?.[1];
+    if (!expression || !/^INSTANCES[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(?:"[^"]+"|'[^']+')$/i.test(expression)) return;
+    const query = parseCountSelection(expression);
+    if (query?.kind === 'row') return { ...query, displayOnly: true };
+    return;
+  }
+  if (lines.length !== 3 && lines.length !== 4) return;
+  const output = showVariable.exec(lines.pop()!)?.[1];
+  const count = binding(lines.pop()!);
+  if (!count || output !== count.name) return;
+  const match = /^COUNT[ \t]+(INSTANCES|\$\w+)[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(\$\w+)$/i.exec(count.value);
+  if (!match) return;
+  const label = match[1].startsWith('$') ? match[1] : undefined;
+  const row = match[2];
+  // A literal can look like a command. Keep it as data, never re-lex it.
+  const pending = new Set(label ? [row, label] : [row]);
+  if (label === row || pending.size !== lines.length) return;
+  const seen = new Set([count.name.toUpperCase()]);
+  const values = new Map<string, string>();
+  for (const line of lines) {
+    const entry = binding(line);
+    if (!entry || !pending.delete(entry.name) || seen.has(entry.name.toUpperCase())) return;
+    seen.add(entry.name.toUpperCase());
+    const literal = /^(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/.exec(entry.value);
+    const value = literal?.[1] ?? literal?.[2];
+    if (!value?.trim() || value.length > 4096) return;
+    values.set(entry.name, value);
+  }
+  if (pending.size) return;
+  return {
+    kind: 'row', row: values.get(row)!, displayOnly: true,
+    ...(label && { labels: { left: values.get(label)! } }),
+  };
+}
+
 /** A complete count-only program on an eligible recording Code. */
 export function parseInstanceCount(
   source: string,
@@ -96,7 +138,7 @@ export function parseInstanceCount(
 ): InstanceCount | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 5) return;
-  const comparison = parseCountComparison(lines);
+  const comparison = parseCountComparison(lines, sets);
   if (comparison) return comparison;
   const show = lines.pop()!;
   if (lines.length === 1) {
@@ -112,7 +154,9 @@ export function parseInstanceCount(
     // Don't interpret a bare string, scalar or unrelated identifier as a set.
     if (sets && set && showCount.exec(show)?.[1] === set.name) {
       const query = parseCountSelection(set.value);
-      if (query?.labels?.operator) return query;
+      if (query && query.kind !== 'self' &&
+          (query.labels?.operator || query.group || (query.labels && query.kind === 'row')))
+        return query;
     }
   }
   const result = showVariable.exec(show)?.[1];
@@ -144,18 +188,19 @@ export function parseReportSelection(
   if (!count) return;
   const last = lines[lines.length - 1];
   if (lines.length === 2) {
-    // The paired literal-row example displays precisely the same set.
-    if (
-      !/^INSTANCES[ \t]+WHERE[ \t]/i.test(count) ||
-      /^SHOW[ \t]+(.+)$/i.exec(last)?.[1] !== count
-    )
-      return;
-    const result = parseSelection(count, names);
-    if (!result && sets) {
-      const numeric = parseCountSelection(count, names, undefined, true, true);
-      if (numeric?.rowPosition) return numeric;
+    // Keep the original ID-aware row form. Additional literal forms must
+    // repeat the complete selection, including exclusions, in SHOW.
+    if (/^SHOW[ \t]+(.+)$/i.exec(last)?.[1] !== count) return;
+    if (/^INSTANCES[ \t]+WHERE[ \t]/i.test(count)) {
+      const existing = parseSelection(count, names);
+      if (existing?.kind === 'row') return existing;
     }
-    return result?.kind === 'row' ? result : undefined;
+    if (!sets) return;
+    const filter = parseCountSelection(count, undefined, undefined, true, true);
+    if (filter && filter.kind !== 'self' && (filter.rowPosition || filter.group ||
+        (filter.kind === 'row' && filter.labels && filter.labels.operator !== 'not')))
+      return filter;
+    return;
   }
   const selection = binding(lines[lines.length - 3]);
   if (

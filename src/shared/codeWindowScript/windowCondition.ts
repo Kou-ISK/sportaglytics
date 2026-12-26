@@ -1,4 +1,4 @@
-import { expectedButtonState } from './stateReferences';
+import { stateComparisonSuffix, stateOperandStart } from './stateReferences';
 
 // Conditions reference explicitly open documents. Parse the entire
 // prefix, including separators, before resolving any recording state.
@@ -15,6 +15,7 @@ export interface WindowCondition {
 export function windowGuard(
   line: string,
   declarations: ReadonlyMap<string, Anchor>,
+  allowStateNot = false,
 ): { condition: WindowCondition; body: string } | undefined {
   const start = /^if\s*\(\s*/i.exec(line);
   if (!start || !line.endsWith(')')) return;
@@ -22,9 +23,10 @@ export function windowGuard(
   const condition: WindowCondition = { terms: [] };
   const keys = new Set<string>();
   while (condition.terms.length < 8) {
+    const { operand, negated } = stateOperandStart(rest, allowStateNot);
     const match =
-      /^(?:button\s+(?:"([^"]+)"|'([^']+)')\s+state\s+in\s+window\s+(?:"([^"]+)"|'([^']+)')|\$([a-z_][a-z0-9_]*))\s*(!=|=|<|>)\s*([01])\s*(and\b|or\b|,)\s*/i.exec(
-        rest,
+      /^(?:button\s+(?:"([^"]+)"|'([^']+)')\s+state\s+in\s+window\s+(?:"([^"]+)"|'([^']+)')|\$([a-z_][a-z0-9_]*))/i.exec(
+        operand,
       );
     if (!match) return;
     const variable = match[5];
@@ -40,11 +42,18 @@ export function windowGuard(
     )
       return;
     keys.add(JSON.stringify([anchor.window, anchor.key]));
-    const expected = expectedButtonState(match[6], match[7]);
-    if (expected === undefined) return;
-    condition.terms.push({ ...anchor, variable, expected });
-    rest = rest.slice(match[0].length);
-    const next = match[8].toLowerCase();
+    const comparison = stateComparisonSuffix(
+      operand.slice(match[0].length),
+      negated,
+    );
+    if (!comparison) return;
+    condition.terms.push({
+      ...anchor,
+      variable,
+      expected: comparison.expected,
+    });
+    rest = comparison.rest.trimStart();
+    const next = comparison.operator;
     if (next === ',') return { condition, body: rest };
     if (next !== 'and' && next !== 'or') return;
     if (condition.operator && condition.operator !== next) return;

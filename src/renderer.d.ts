@@ -137,6 +137,7 @@ export interface IElectronAPI {
   resolveDroppedVideoFilePath: (file: File) => string;
   resolveDroppedPackagePath: (file: File) => string;
   openDirectory: () => Promise<string>;
+  chooseReportPackages?: (mode?: 'folder') => Promise<import('./types/ipc/reportPackage').ReportPackage[]>;
   selectPackagePath: () => Promise<string>;
   selectSportscodeBundle: (
     selected?: string,
@@ -353,8 +354,8 @@ export interface IElectronAPI {
       protectedPaths?:string[],
     ) => Promise<string | null>;
     loadFile: (
-      filePath?: string, activeWorkingPath?: string, purpose?: 'palette',
-    ) => Promise<{ codeWindow: unknown; filePath: string; nativeSource?: boolean } | null>;
+      filePath?: string, activeWorkingPath?: string|string[], purpose?: 'palette',
+    ) => Promise<{ codeWindow: unknown; filePath: string; nativeSource?: boolean; verifiedFamily?: true } | null>;
     onExternalOpen: (callback: (filePath: string) => void) => () => void;
     peekExternalOpen: () => Promise<string | null>;
     consumeExternalOpen: (expectedPath?: string) => Promise<string | null>;

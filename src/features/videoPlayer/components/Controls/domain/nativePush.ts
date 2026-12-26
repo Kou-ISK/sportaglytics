@@ -1,3 +1,6 @@
+import { validRecordingCode } from '../../../../../types/settings/independentStarts';
+import { authoredProgram } from './authoredProgram';
+import { executionSource, literalRecordingProgram } from './nativeProgram';
 import { linkedLabel } from './linkedLabel';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
@@ -36,14 +39,14 @@ export function bindNativePush(
   const routes = new Map<string, PushRoute>();
   const targets = new Set<string>();
   const draft = layout.nativeDraft;
-  if (
+  const local = authoredProgram(layout);
+  if (!local && (
     !draft ||
     !direct.size ||
     draft.omittedWindowFields.length ||
     draft.omittedButtonFields.length ||
-    draft.omittedLinkFields.length ||
-    draft.omittedScriptFields.length
-  )
+    !literalRecordingProgram(layout)
+  ))
     return { routes, targets };
 
   const index = stateIndex(layout.buttons);
@@ -51,8 +54,8 @@ export function bindNativePush(
   const plans = new Map<CodeWindowButton, PushMember[]>();
   const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
-    if (button.type !== 'native' || !button.scriptSource) continue;
-    const program = readPushProgram(button.scriptSource);
+    if (!button.scriptSource || (!local && button.type !== 'native')) continue;
+    const program = readPushProgram(button.scriptSource, !local);
     if (!program) continue;
     const triggers = new Map<CodeWindowButton, boolean>();
     for (const { reference, down } of program) {
@@ -73,6 +76,9 @@ export function bindNativePush(
     }
   }
   function eligible(button: CodeWindowButton) {
+    if (local)
+      return !blocked(button) && !!button.id.trim() && !!button.name.trim() &&
+        (button.type === 'label' || validRecordingCode(button)) && !button.labelTargetMode;
     return (
       button.type === 'native' &&
       !blocked(button) &&
@@ -87,12 +93,12 @@ export function bindNativePush(
   function code(button: CodeWindowButton) {
     return (
       eligible(button) &&
-      button.nativeOrigin?.role === 'code' &&
-      direct.get(button.id)?.type === 'action'
+      (local ? button.type === 'action' :
+        button.nativeOrigin?.role === 'code' && direct.get(button.id)?.type === 'action')
     );
   }
   function manual(button: CodeWindowButton) {
-    return code(button) && direct.get(button.id)?.recordingMode === undefined;
+    return code(button) && (local ? button : direct.get(button.id))?.recordingMode === undefined;
   }
   // Every receiver must independently describe the same operation.
   // No ordering is needed if the rows (or label groups) are disjoint.
@@ -103,7 +109,7 @@ export function bindNativePush(
   ): ImmediateRoute | undefined {
     if (
       !code(source) ||
-      (source.scriptSource !== undefined && !selfCounts.has(source.id)) ||
+      (executionSource(source, draft) !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
@@ -117,7 +123,7 @@ export function bindNativePush(
       const id = button.scriptIdentifier;
       if ((id && byId.get(id) !== button) || plans.has(button)) return;
       const label =
-        down && eligible(button) && linkedLabel(direct.get(button.id));
+        down && eligible(button) && linkedLabel(local ? button : direct.get(button.id), local);
       const next = label ? 'activate-label' : down ? 'activate' : 'deactivate';
       if (effect && effect !== next) return;
       if (label) {
@@ -147,7 +153,7 @@ export function bindNativePush(
   function sequence(root: CodeWindowButton) {
     if (
       !manual(root) ||
-      (root.scriptSource !== undefined && !selfCounts.has(root.id))
+      (executionSource(root, draft) !== undefined && !selfCounts.has(root.id))
     ) return;
     const tree = compilePushTree(root, plans, button =>
       sources.get(button)?.size === 1 &&

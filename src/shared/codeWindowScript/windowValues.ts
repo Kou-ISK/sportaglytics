@@ -93,8 +93,14 @@ export function readWindowValues(values: WindowValues): OutputWindow {
   };
 }
 
+type ReaderButton = {
+  scriptSource?: string;
+  type?: string;
+  nativeOrigin?: unknown;
+};
+
 export function requestedValues(
-  reader: readonly { scriptSource?: string }[],
+  reader: readonly ReaderButton[],
   source: OutputWindow,
 ): WindowValues | undefined {
   const entries: WindowValues['entries'] = [];
@@ -118,15 +124,19 @@ export function requestedValues(
 }
 
 function visitWindowReads(
-  reader: readonly { scriptSource?: string }[],
+  reader: readonly ReaderButton[],
   include: (window: string | undefined, field: ReadField, key: string) => void,
 ) {
   for (const button of reader) {
     if (!button.scriptSource) continue;
-    for (const line of parseOutputPath(button.scriptSource, true) ?? []) {
+    for (const line of parseOutputPath(
+      button.scriptSource,
+      true,
+      (button.type === 'label' && !button.nativeOrigin) || button.type === 'native',
+    ) ?? []) {
       for (const term of line.condition?.terms ?? [])
         include(term.window, 'state', term.key);
-      for (const atom of line.atoms) {
+      for (const atom of [...line.atoms, ...(line.alternative ?? [])]) {
         if (atom.type === 'reference')
           include(atom.window, atom.field, atom.key);
       }
@@ -134,7 +144,7 @@ function visitWindowReads(
   }
 }
 
-export function requestedWindows(reader: readonly { scriptSource?: string }[]) {
+export function requestedWindows(reader: readonly ReaderButton[]) {
   const names = new Set<string>();
   visitWindowReads(reader, (name) => {
     if (name) names.add(name);

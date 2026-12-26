@@ -40,6 +40,31 @@ export function captureWaitTiming(wait, transitions, trace, operations = []) {
   );
 }
 
+// Correlate per-track changes using creation times. A later shortage or
+// one already recovered before the wait must not replace the first observed
+// outstanding event. Correlation alone does not establish the root cause.
+export function pendingUnderflows(wait, media) {
+  if (media.source !== 'primary' || !Number.isFinite(wait.eventMs)) return [];
+  const pending = new Map();
+  const ordered = media.events.filter(e =>
+    Number.isFinite(e.rendererMs) && e.rendererMs <= wait.eventMs &&
+    wait.eventMs - e.rendererMs <= 1000 &&
+    ['audio', 'video', 'pipeline'].includes(e.track))
+    .sort((a, b) => a.rendererMs - b.rendererMs);
+  for (const event of ordered) {
+    if (event.state === 'BUFFERING_HAVE_ENOUGH') pending.delete(event.track);
+    else if (event.state === 'BUFFERING_HAVE_NOTHING' && !pending.has(event.track)) {
+      pending.set(event.track, {
+        track: event.track,
+        reason: ['DEMUXER_UNDERFLOW', 'DECODER_UNDERFLOW'].includes(event.reason)
+          ? event.reason : 'unknown',
+        ageUs: Math.round((wait.eventMs - event.rendererMs) * 1000),
+      });
+    }
+  }
+  return [...pending.values()];
+}
+
 // Exact primary player only. A HAVE_ENOUGH near waiting does not prove an
 // earlier underflow. Keep its timing separate from explicit HAVE_NOTHING.
 export function capturePipelineTiming(wait, fragments, media) {
@@ -52,10 +77,9 @@ export function capturePipelineTiming(wait, fragments, media) {
     Math.abs(a.rendererMs - at) - Math.abs(b.rendererMs - at))[0];
   const enough = track => bounded(nearest(events.filter(e =>
     e.track === track && e.state === 'BUFFERING_HAVE_ENOUGH'))?.rendererMs - at);
-  const empty = nearest(events.filter(e => e.state === 'BUFFERING_HAVE_NOTHING'));
-  const track = ['audio', 'video', 'pipeline'].includes(empty?.track) ? empty.track : 'unknown';
-  const reason = ['DEMUXER_UNDERFLOW', 'DECODER_UNDERFLOW'].includes(empty?.reason)
-    ? empty.reason : 'unknown';
+  const [empty] = pendingUnderflows(wait, media);
+  const track = empty?.track ?? 'unknown';
+  const reason = empty?.reason ?? 'unknown';
   const previous = fragments.frames.findLast(f => f.at <= at);
   const next = fragments.frames.find(f => f.at > at);
   const append = fragments.mse.findLast(e => e.phase === 'updateend' && e.at <= at);

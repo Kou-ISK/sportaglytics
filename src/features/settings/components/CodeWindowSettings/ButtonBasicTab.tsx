@@ -1,6 +1,7 @@
 import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
 import {
+  Button,
   Divider,
   FormControl,
   FormControlLabel,
@@ -30,6 +31,23 @@ export const ButtonBasicTab = ({
   onInsertPlaceholder,
   onNumberChange,
 }: ButtonBasicTabProps) => {
+  const notePrompt = React.useRef<HTMLDivElement>(null);
+  const restorePromptFocus = () => {
+    // Menu exit and dialog focus restoration can race in a floating window.
+    // Only recover lost focus, never displace another control or window.
+    const field = notePrompt.current;
+    if (!field) return;
+    const doc = field.ownerDocument;
+    doc.defaultView?.requestAnimationFrame(() => {
+      if (
+        field.isConnected && doc.hasFocus() && doc.activeElement === doc.body &&
+        field.closest('[role="dialog"]') && !field.closest('[aria-hidden="true"]')
+      ) {
+        field.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
+      }
+    });
+  };
+
   if (button.type === 'native') {
     const role = button.nativeOrigin?.role;
     const timing =
@@ -83,6 +101,37 @@ export const ButtonBasicTab = ({
                 ? '表示'
                 : '非表示'}
           </Typography>
+        )}
+        {(role === 'code' || role === 'label') && (
+          <>
+            <Divider sx={{ my: 2 }} />
+            <ButtonHotkeyField
+              key={button.id}
+              button={button}
+              issue={shortcutIssue}
+              onAssign={(key) => onChange('workingShortcut', {
+                key: key ?? null,
+                show: !!key && (button.workingShortcut?.show ?? button.nativeOrigin?.appearance?.showHotkey ?? true),
+              })}
+            />
+            {button.workingShortcut && (
+              <>
+                {button.workingShortcut.key && (
+                  <FormControlLabel
+                    control={<Switch checked={button.workingShortcut.show}
+                      onChange={(_, show) => onChange('workingShortcut', { ...button.workingShortcut, show })} />}
+                    label="作業用キーをボタンに表示"
+                  />
+                )}
+                <Button size="small" onClick={() => onChange('workingShortcut', undefined)}>
+                  原本のキー設定に戻す
+                </Button>
+              </>
+            )}
+            <Typography variant="caption" display="block">
+              キーの変更と解除は作業文書（STCW v11）に保存します。未対応の動作はキーを変更しても使えません。
+            </Typography>
+          </>
         )}
         {timing && <NativeRecordingTimingView timing={timing} />}
       </>
@@ -166,6 +215,10 @@ export const ButtonBasicTab = ({
 
           <Divider sx={{ my: 2 }} />
           <TextField select fullWidth size="small" label="自動メモ入力"
+            ref={notePrompt}
+            slotProps={{
+              select: { MenuProps: { slotProps: { transition: { onExited: restorePromptFocus } } } },
+            }}
             value={button.notePrompt ?? 'off'}
             onChange={event => onChange('notePrompt', event.target.value === 'off' ? undefined : event.target.value)}
             helperText="Enter で入力を終えて記録を続けます。">

@@ -1,3 +1,4 @@
+import { fields, colorCommand } from './commandFields';
 import type { TextReader } from './buttonText';
 import { opaquePaletteColor, type ScriptTextEffects } from './textProgram';
 import type { WindowRead } from './outputPath';
@@ -38,31 +39,6 @@ type Value = string | number | null;
 type Index = ReturnType<typeof stateIndex<Input>>;
 const valid = (s: string) =>
   !!s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
-
-// Split IF fields without turning quoted commas or a percentage tuple
-// into another command. Each operand must still match its entire grammar.
-function fields(text: string) {
-  let quote = '',
-    start = 0,
-    depth = 0;
-  const result: string[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (quote === c) quote = '';
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === '(' && ++depth > 5) return;
-    else if (c === ')' && --depth < 0) return;
-    else if (c === ',' && !depth) {
-      if (result.length >= 2) return;
-      result.push(text.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  result.push(text.slice(start).trim());
-  if (!depth && !quote && result.length >= 2 && result.every(Boolean))
-    return result;
-}
 
 function command(
   text: string,
@@ -111,30 +87,7 @@ function command(
     const fill = palette(swatch[2]);
     return fill ? { key: 'color', value: fill } : undefined;
   }
-  const color = /^(BUTTON|TEXT|OUTPUT)[ \t]+COLOR[ \t]*\(([\d, \t]+)\)$/i.exec(
-    text,
-  );
-  if (!color) return;
-  const target = color[1].toUpperCase();
-  const parts = color[2].split(',').map((p) => p.trim());
-  if (parts.length !== 3 && (parts.length !== 4 || target === 'OUTPUT')) return;
-  if (!parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 100)) return;
-  const [r, g, b, a = 100] = parts.map(Number);
-  // TEXT COLOR publishes R,B,G whereas OUTPUT COLOR specifies R,G,B.
-  // Only accept title colors invariant to that discrepancy.
-  if (target === 'TEXT' && g !== b) return;
-  const rgb = [r, g, b].map((n) => Math.round((n * 255) / 100)).join(', ');
-  const value =
-    a === 100 ? 'rgb(' + rgb + ')' : 'rgba(' + rgb + ', ' + a / 100 + ')';
-  return {
-    key:
-      target === 'TEXT'
-        ? 'titleColor'
-        : target === 'BUTTON'
-          ? 'color'
-          : 'outputColor',
-    value,
-  };
+  return colorCommand(text);
 }
 
 /** Prove that the entire source can only paint a background. Never run
@@ -353,7 +306,7 @@ export function readButtonEffects(
     const seen = new Set<Input>();
     const matches: boolean[] = [];
     for (let n = 0; n < 32; n++) {
-      const parsed = readStateTerm(rest, aliases);
+      const parsed = readStateTerm(rest, aliases, undefined, scope === 'native' || (scope === 'local' && !self.native));
       if (!parsed) return;
       const { term, variable } = parsed;
       const ref = index[term.by].get(term.key);
@@ -536,6 +489,11 @@ export function readButtonEffects(
   }
   // A display-only receiver may show a value with independent foreground
   // and background. Never salvage the SHOW from a command with side effects.
+  // A local label may paint its status alongside a conditional name.
+  // Require the complete field set, even after a leading EXIT, so a closed
+  // guard never falls back to the stored label.
+  const localStatus = scope === 'local' && !self.native && self.stateLabel &&
+    targets.has('rename') && targets.has('output') && targets.has('outputColor');
   const displayOutput = self.paintOnly && targets.has('output') &&
     [...targets].every(key => key === 'output' || key === 'outputColor' || key === 'color');
   if (
@@ -547,8 +505,10 @@ export function readButtonEffects(
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!displayOutput && !readIdentifier &&
+    (!displayOutput && !localStatus && !readIdentifier &&
       !pairedOutput &&
+      !(self.stateLabel && scope === 'local' && !self.native && targets.size === 2 && targets.has('outputColor') && targets.has('output') && result.output !== undefined) &&
+      !(scope === 'local' && targets.size === 1 && targets.has('opacity') && result.opacity !== undefined) &&
       !targets.has('layer') &&
       !targets.has('titleColor') &&
       !targets.has('exit'))
@@ -560,13 +520,13 @@ export function readButtonEffects(
     return liveRef || pending ? undefined : { presentation: result };
   // An absent branch must not silently record an old caption/group.
   // No self-referential titles or new legacy recording programs.
-  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native'))
+  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native' && !localStatus))
     return;
   if (
     pending ||
     // For a newly supported partition, require the displayed value
     // as well as both label fields. Preserve the old single-pair path.
-    ((partitioned || targets.has('exit')) &&
+    ((partitioned || localStatus || targets.has('exit')) &&
       targets.has('output') &&
       result.output === undefined) ||
     (writesValue && !writes.rename) ||

@@ -118,6 +118,8 @@ export async function linkEditing({
         .getByRole('combobox', { name: new RegExp('^' + name + '(?: |$)') })
         .click();
       await page.getByRole('option', { name: option, exact: true }).click();
+      // The closing Select portal still owns Escape until it unmounts.
+      await page.getByRole('listbox', { includeHidden: true }).waitFor({ state: 'detached' });
     };
     await choose('リンク先コード', '2 番・Receiver #R');
     await choose('追加する動作', '停止');
@@ -214,7 +216,14 @@ export async function linkEditing({
       await button(id).dblclick();
       await expect(button(id)).toHaveCount(1);
       await expect(inspector).toBeVisible();
-      await choose('自動メモ入力', '記録' + phase + '時');
+      const choice = '記録' + phase + '時';
+      await choose('自動メモ入力', choice);
+      // An unmounted Select list is not proof that the Inspector has focus.
+      // Observe the real return of focus without setting it or retrying Escape.
+      await expect(inspector.getByRole('combobox', { name: /^自動メモ入力/ })).toHaveText(choice);
+      await expect.poll(() => inspector.evaluate(el =>
+        el.ownerDocument.hasFocus() && el.contains(el.ownerDocument.activeElement)
+      ), { message: 'Inspector regained keyboard focus after ' + phase }).toBe(true);
       await page.keyboard.press('Escape');
       await inspector.waitFor({ state: 'detached' });
     }
@@ -510,4 +519,157 @@ export async function clockLinks({
     );
   }
   return results;
+}
+
+// Inspector → Save As → cold open. No native raw kind is used as a link.
+export async function orderedLabels({desktop, root, openFile, timeline, until, disk, cold = false}) {
+  const input = join(root, 'Handoff.stcw');
+  const output = join(root, 'Handoff saved.stcw');
+  const buttons = [
+    {id:'left',name:'Previous'},
+    {id:'right',name:'Visitor',hotkey:'k',scriptIdentifier:'destination'},
+    {id:'target',type:'label',name:'To',labelValue:'Old',scriptSource:'RENAME #"destination"'},
+    {id:'mark',type:'label',name:'Phase',labelValue:'Received'},
+  ].map((button,i)=>({type:'action',x:20,y:12+i*56,width:140,height:40,...button}));
+  const bytes = JSON.stringify({version:3,layout:{id:'handoff',name:'Handoff',canvasWidth:350,canvasHeight:260,buttons,
+    buttonLinks:[{id:'pair',type:'exclusive',fromButtonId:'left',toButtonId:'right'}]}});
+  if(!cold) await writeFile(input,bytes);
+  const page = await openFile(cold ? output : input);
+  const button = id=>page.locator('[data-code-window-button="'+id+'"]');
+  const click = name=>page.getByRole('button',{name,exact:true}).click();
+  if (!cold) {
+    await click('編集');
+    await button('right').dblclick();
+    const inspector = page.getByRole('dialog',{name:'ボタン Inspector'});
+    await inspector.locator('summary').filter({hasText:'リンク設定'}).click();
+    const choose = async (name,option)=>{
+      await inspector.getByRole('combobox',{name}).click();
+      await page.getByRole('option',{name:option,exact:true}).click();
+      await page.getByRole('listbox',{includeHidden:true}).waitFor({state:'detached'});
+    };
+    for (const [label,effect] of [['3 番・To / Old','終了する区間にラベルを付ける'],['4 番・Phase / Received','開始する区間にラベルを付ける']]) {
+      await choose(/^リンク先コード/,label);
+      await choose(/^追加する動作/,effect);
+      await inspector.getByRole('button',{name:'追加',exact:true}).click();
+      await expect(inspector.getByRole('button',{name:new RegExp('^'+effect+'・')})).toHaveCount(1);
+    }
+    await expect(inspector.locator('summary').filter({hasText:'リンク設定'})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({state:'detached'});
+    await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});},output);
+    await click('別名保存');
+    await expect.poll(async()=>JSON.parse(await readFile(output,'utf8').catch(()=>'{}')).version).toBe(10);
+  } else {
+    const saved = await readFile(output,'utf8');
+    const baseline = (await disk()).instances;
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async t=>{
+      await timeline.evaluate(time=>window.electronAPI.timelineWindow.sendCommand({type:'seek',time}),t);
+      await until(()=>video.evaluate((v,time)=>v.paused&&!v.seeking&&Math.abs(v.currentTime-time)<0.04,t),'paused '+t);
+    };
+    await click('コード');
+    await seek(2);
+    await button('left').click();
+    await expect(button('left')).toHaveAttribute('data-code-window-recording','true');
+    await seek(5);
+    await focusShortcutWindow(desktop,timeline,until);
+    await timeline.keyboard.press('k');
+    await expect(button('right')).toHaveAttribute('data-code-window-recording','true');
+    await seek(8);
+    await button('right').click();
+    await expect.poll(async()=>(await disk()).instances.length).toBe(baseline.length+2);
+    const rows=(await disk()).instances;
+    assert.deepEqual(rows.slice(0,-2),baseline);
+    for(const [row,action,from,to,group,name] of [[rows.at(-2),'Previous',2,5,'To','Visitor'],[rows.at(-1),'Visitor',5,8,'Phase','Received']]){
+      assert.equal(row.actionName,action);
+      assert.ok(Math.abs(row.startTime-from)<0.05 && Math.abs(row.endTime-to)<0.05);
+      assert.deepEqual(row.labels,[{group,name}]);
+    }
+    assert.equal(await readFile(output,'utf8'),saved);
+    console.log('PASS ordered labels: Inspector, v10 cold open, timeline shortcut, click and both intervals');
+  }
+  await page.close();
+  assert.equal(await readFile(input,'utf8'),bytes);
+}
+
+// A user-authored window, without any archive header or privileged metadata.
+export async function authoredScripts({desktop, root, openFile, timeline, until, disk, cold = false}) {
+  const input = join(root,'Local programs.stcw');
+  const output = join(root,'Local programs saved.stcw');
+  const buttons = [
+    {id:'start',name:'Break',hotkey:'k'},
+    {id:'follow',name:'Support'},
+    {id:'writer',name:'Signal',hotkey:'j'},
+    {id:'finish',name:'Boundary'},
+  ].map((b,i)=>({type:'action',x:12,y:12+i*54,width:180,height:40,...b}));
+  const bytes = JSON.stringify({version:3,layout:{id:'local',name:'Local programs',canvasWidth:360,canvasHeight:264,buttons}});
+  if (!cold) await writeFile(input,bytes);
+  const page = await openFile(cold ? output : input);
+  const button = id=>page.locator('[data-code-window-button="'+id+'"]');
+  const mode = name=>page.getByRole('button',{name,exact:true}).click();
+  const programs = [
+    '',
+    'IF (BUTTON #"start" STATE=1, PUSH BUTTON DOWN)\nIF (BUTTON #"finish" STATE=1, PUSH BUTTON UP)',
+    '$v="Left"\nIF (BUTTON #"writer" STATE=1 AND BUTTON #"follow" STATE=1, ADD LABEL "Wing":$v WITH ID "side")',
+    '',
+  ];
+  if (!cold) {
+    await mode('編集');
+    for (const i of [0,3,1,2]) {
+      await button(buttons[i].id).dblclick();
+      const inspector = page.getByRole('dialog',{name:'ボタン Inspector'});
+      await inspector.getByRole('tab',{name:/Script/}).click();
+      await inspector.getByRole('textbox',{name:'ボタンID',exact:true}).fill(buttons[i].id);
+      if (programs[i]) await inspector.getByRole('textbox',{name:'スクリプト',exact:true}).fill(programs[i]);
+      if (i===1) await expect(inspector.getByText(/このボタンが連動/)).toBeVisible();
+      if (i===2) await expect(inspector.getByText(/開始時のラベル条件/)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await inspector.waitFor({state:'detached'});
+    }
+    await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});},output);
+    await mode('別名保存');
+    await expect.poll(async()=>JSON.parse(await readFile(output,'utf8').catch(()=>'{}')).layout?.buttons.map(b=>b.scriptSource??'')).toEqual(programs);
+  } else {
+    const saved = await readFile(output,'utf8');
+    const before = (await disk()).instances;
+    const video = (await desktop.firstWindow()).locator('#video_0_html5_api');
+    const seek = async time=>{
+      await timeline.evaluate(t=>window.electronAPI.timelineWindow.sendCommand({type:'seek',time:t}),time);
+      await until(()=>video.evaluate((v,t)=>v.paused&&!v.seeking&&Math.abs(v.currentTime-t)<0.04,time),'program clock '+time);
+    };
+    const key = async value=>{
+      await focusShortcutWindow(desktop,timeline,until);
+      await timeline.keyboard.press(value);
+    };
+    const active = id=>expect(button(id)).toHaveAttribute('data-code-window-recording','true');
+    await mode('コード');
+    await seek(1);
+    await key('k');
+    await active('start');
+    await active('follow');
+    await seek(2);
+    await key('j');
+    await active('writer');
+    await seek(3);
+    await button('writer').click();
+    await button('start').click();
+    await seek(5);
+    await button('finish').click();
+    await active('finish');
+    await seek(7);
+    await button('finish').click();
+    await expect.poll(async()=>(await disk()).instances.length).toBe(before.length+4);
+    const rows = (await disk()).instances;
+    assert.deepEqual(rows.slice(0,before.length),before);
+    for (const [name,from,to] of [['Break',1,3],['Signal',2,3],['Support',1,5],['Boundary',5,7]]) {
+      const found = rows.slice(before.length).filter(r=>r.actionName===name);
+      assert.equal(found.length,1,name);
+      assert.ok(Math.abs(found[0].startTime-from)<0.05 && Math.abs(found[0].endTime-to)<0.05,name);
+      assert.deepEqual((found[0].labels??[]).map(l=>[l.group,l.name]),name==='Boundary'?[]:[['Wing','Left']]);
+    }
+    assert.equal(await readFile(output,'utf8'),saved);
+    console.log('PASS authored Script inspector, restart, PUSH DOWN/UP, ADD LABEL, key/click and four saved intervals');
+  }
+  await page.close();
+  assert.equal(await readFile(input,'utf8'),bytes);
 }

@@ -1,3 +1,4 @@
+import {useReportPackages} from './useReportPackages';
 import { ReportFilterCard } from './ReportFilterCard';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
@@ -29,13 +30,24 @@ import { ReportRateCard } from './ReportRateCard';
 export function CodeWindowReportPane({
   layout,
   onChange,
-  editable,
+  editable: ownerReady,
+  onDetached,
 }: {
   layout: CodeWindowLayout;
   onChange: (layout: CodeWindowLayout) => void;
   editable: boolean;
+  onDetached?: (active:boolean)=>void;
 }): ReactElement {
-  const [source, setSource] = useState<TimelineWindowSyncPayload>();
+  const [owner, setSource] = useState<TimelineWindowSyncPayload>();
+  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+  const remote=useReportPackages(scripted);
+  const detached=!!remote.source;
+  useEffect(()=>{
+    onDetached?.(detached);
+    return ()=>onDetached?.(false);
+  },[onDetached,detached]);
+  const source=remote.source??owner;
+  const editable=!!remote.source||ownerReady;
   const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string; view?: import('../../../types/settings/reportChartView').ReportChartView }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
@@ -46,7 +58,7 @@ export function CodeWindowReportPane({
       sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
     };
   }, []);
-  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+
   const counts = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
       ? collectInstanceCounts(scripted, source.timeline, {
@@ -63,12 +75,13 @@ export function CodeWindowReportPane({
       ? collectReportSlices(scripted, source.timeline)
       : [], [scripted, source, editable]);
   // Timeline availability and permission to author the window are separate.
-  const readOnly = Boolean(layout.nativeDraft?.isReadOnly);
+  const readOnly = !!remote.source || Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });
   return (
     <Stack sx={{ overflow: 'auto', p: 1.5 }} spacing={1}>
+      {remote.controls}
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
         {source?.reportSources ? (
           <TextField

@@ -1,3 +1,4 @@
+import { checkpointCanvas,clearRecovery } from '../gateways/codeWindowRecovery';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -39,8 +40,18 @@ export function useRuntimeCodeWindowDocument(
     activeFile.current = path;
     setSessionFilePathState(path);
   }, []);
+  const [verified, setVerified]=useState<CodeWindowLayout|undefined>(()=>peer?.file.verifiedFamily ? peer.file.layout:undefined);
   const [canvasGeneration, setCanvasGeneration] = useState(0);
   const saveLayoutInFlightRef = useRef(false);
+
+  const baseline = useRef<CodeWindowLayout|null>(peer?.file.layout??null);
+  const latestEdit = useRef<CodeWindowLayout|null>(null);
+  const commitEdit = useCallback((layout:CodeWindowLayout)=>{
+    latestEdit.current=layout;
+    setSessionLayout(layout);
+    if(activeFile.current&&baseline.current&&!checkpointCanvas(activeFile.current,baseline.current,layout))
+      warn('復旧用コピーを自動保存できません。手動で保存してください。');
+  },[warn]);
 
   const latestRequest = useRef(0);
 
@@ -58,7 +69,9 @@ export function useRuntimeCodeWindowDocument(
   const open = useCallback(
     async (path?: string) => {
       const request = ++latestRequest.current;
-      const active = activeFile.current ?? undefined;
+      const active = additionalFiles.current.size
+        ? [...(activeFile.current ? [activeFile.current] : []), ...additionalFiles.current]
+        : activeFile.current ?? undefined;
       // Always go through the validated reader. For a native source its
       // working path includes the digest, so a changed original is distinct.
       const file =
@@ -79,9 +92,15 @@ export function useRuntimeCodeWindowDocument(
         file.layout.report &&
         (path === undefined ? !file.nativeSource : /\.stcw$/i.test(path)) &&
         !Object.keys(recordings.current).length;
-      if (file.filePath !== activeFile.current || explicitReport) {
+      if(file.filePath===activeFile.current && !explicitReport){
+        // Keep unsaved edits. Revalidation is owned by the main process.
+        if (!Object.keys(recordings.current).length) setVerified(file.verifiedFamily?file.layout:undefined);
+      }else{
         if (!canReplace()) return;
         setCanvasGeneration((previous) => previous + 1);
+        baseline.current=file.layout;
+        latestEdit.current=null;
+        setVerified(file.verifiedFamily ? file.layout : undefined);
         setSessionLayout(file.layout);
         setSessionFilePath(file.filePath);
       }
@@ -146,6 +165,9 @@ export function useRuntimeCodeWindowDocument(
       }
       if (request !== latestRequest.current || !canReplace()) return;
       setCanvasGeneration((previous) => previous + 1);
+      baseline.current=namedLayout;
+      latestEdit.current=null;
+      setVerified(undefined);
       setSessionLayout(namedLayout);
       setSessionFilePath(savedPath);
       await openCodingPanelWindow();
@@ -167,6 +189,8 @@ export function useRuntimeCodeWindowDocument(
       if (saveLayoutInFlightRef.current) return;
       saveLayoutInFlightRef.current = true;
       const owner = activeFile.current;
+      const savedEdit=latestEdit.current;
+      const opening=baseline.current;
       const binding = peer?.binding;
       const revision = binding?.revision;
       if (binding) binding.dirty = true;
@@ -180,13 +204,20 @@ export function useRuntimeCodeWindowDocument(
           command.saveAs ? undefined : (owner ?? sessionFilePath ?? undefined),
           excluded,
         );
-        if (savedPath && activeFile.current === owner) {
+        if (savedPath && activeFile.current === owner && opening===baseline.current) {
           if (binding) {
             binding.saved({ filePath: savedPath, layout: command.layout });
             if (binding.revision === revision) binding.dirty = false;
           }
+          if (savedPath!==owner) setVerified(undefined);
+          baseline.current=command.layout;
           setSessionFilePath(savedPath);
-          warn(null);
+          const newer=latestEdit.current;
+          const ok=newer&&newer!==savedEdit
+            ? checkpointCanvas(savedPath,command.layout,newer)
+            : clearRecovery(savedPath);
+          if(ok&&owner&&owner!==savedPath)clearRecovery(owner);
+          warn(ok?null:'復旧用コピーの更新に失敗しました。編集中の内容を手動で保存してください。');
         } else if (!savedPath && activeFile.current === owner) {
           warn(
             '保存していません。編集内容はこの試合のウィンドウに残っています。',
@@ -202,8 +233,9 @@ export function useRuntimeCodeWindowDocument(
   return {
     activeFile,
     additionalFiles,
+    verified,
     sessionLayout,
-    setSessionLayout,
+    setSessionLayout:commitEdit,
     sessionFilePath,
     canvasGeneration,
     saveLayout,

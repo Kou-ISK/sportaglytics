@@ -204,3 +204,53 @@ test('reports only bounded storage and output categories, without naming an acti
     ['3/0','3/1','3/absent','3/unreadable','other/other']);
   assert.ok(archiveButtons.every(b => b.total === 1 && b.archivedKeys === 1 && b.reportSelections === 0));
 });
+
+test('separates raw directions, repeated groups and key counts without disclosing identifiers', () => {
+  const data = payload([native(1,'d',2),native(2,'c',8,1),native(3,'g',5),native(4,'s',1),native(5,'m',46,1)]);
+  for (const i of [1,4]) data.layout.buttons[i].nativeOrigin.applyLabelBeforeDeactivations = true;
+  const draft = data.layout.nativeDraft;
+  draft.links = [[1,2,0],[1,2,1],[1,2,1],[3,1,2],[4,5,0]].map(([from,to,kind],i) =>
+    ({ref: 10+i, from,to,kind,unresolved:false}));
+  const { linkObservations: summary, code } = audit(data);
+  assert.equal(code.nativeLink, 5);
+  assert.equal(summary.document, 'noProfile');
+  assert.deepEqual(summary.components, { '0+1+2':1, '0':1 });
+  assert.deepEqual(summary.directions, {
+    '0/code/label/before':2, '1/code/label/before':2, '2/code/code/-':1,
+  });
+  assert.equal(summary.multipleKindsOnPair,1);
+  assert.equal(summary.repeatedEdges,1);
+  assert.equal(summary.assignments['code/2/0+1/0+1+2'],1);
+  assert.equal(Object.values(summary.assignments).reduce((a,b)=>a+b,0),code.nativeLink);
+  draft.links.reverse();
+  data.layout.buttons.reverse();
+  assert.deepEqual(audit(data).linkObservations,summary);
+  draft.links[1].kind = 987654;
+  draft.links[2].unresolved = true;
+  const update = audit(data);
+  assert.ok(!JSON.stringify(update).includes('987654'));
+  assert.equal(update.linkObservations.badEdges,1);
+  assert.equal(update.code.nativeLink,5);
+});
+
+test('counts passive outputs without treating them as clips, keys or executable roles', () => {
+  const data = payload([
+    'SHOW COUNT INSTANCES WHERE ROW = "' + marker + '"',
+    '$label="ok"\n$r="row"\n$n=count $label where row=$r\nshow $n',
+    '$r="row"\n$n=count instances where row=$r\nshow $n',
+  ].map((scriptSource, i) => {
+    const button = native(i + 1, 's', 1, 96);
+    delete button.nativeOrigin.shortcut;
+    button.nativeOrigin.scriptRegularExpression = false;
+    return { ...button, scriptSource };
+  }));
+  data.layout.nativeDraft.omittedScriptFields = ['script_regular_expression'];
+  data.layout.nativeDraft.omittedButtonFields = ['m_actionType'];
+  data.layout.nativeDraft.omittedWindowFields = ['m_windowOpacity'];
+  const result = audit(data);
+  assert.equal(result.passiveRowCounts, 3);
+  assert.equal(result.assignments, 0);
+  assert.equal(result.archiveButtons[0].reportSelections, 0);
+  data.layout.nativeDraft.omittedButtonFields.push('m_hotkey');
+  assert.equal(audit(data).passiveRowCounts, 0);
+});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { clickTimedButton, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 // Use the original archive (or its saved copy), never a fabricated IPC command.
 // Both laps start the same manual, fixed and reactivatable codes. Only the
@@ -66,6 +66,21 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     await until(() => note.evaluate(el => el.getAttribute('data-pending-note')==='true'), 'owner accepted live note');
     assert.deepEqual((await readTimeline()).instances,before);
   };
+  // Focus once per timed sequence. Re-focusing the same window before both
+  // the label and Escape/Tab can itself outlast a real three-second code.
+  const timedPointer = id => capture ? clickTimedButton(page, button(id)) : button(id).click();
+  const endGesture = shortcut => capture ? page.keyboard.press(shortcut) : key(shortcut);
+  const verifyDelivery = async (receipt, shortcut) => {
+    if (!capture) return;
+    const events = await receipt.evaluate(read => read());
+    await receipt.dispose();
+    console.log('Capture bulk input', shortcut, JSON.stringify(events));
+    const id = key => controls.layout.buttons.find(b => b.nativeOrigin?.shortcut?.keys === key).id;
+    const targets = shortcut === 'Escape' ? ['o', id('p'), 'g', 'Escape'] : ['o', id('g'), id('p'), 'Tab'];
+    assert.deepEqual(events.map(e => e.target), targets);
+    assert.ok(events.every(e => e.focus));
+    assert.ok(events.at(-1).at - events[0].at < 3000, 'bulk input must precede automatic completion');
+  };
   const begin = async (cancelLap) => {
     const first = await clock(0, async () => {
       if (capture) await key('i');
@@ -75,13 +90,33 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
       assert.match(await cancel.innerText(), /Esc/i);
     });
     await enterNote(cancelLap);
+    if (capture) await focusShortcutWindow(desktop, page, until);
+    const receipt = capture && await page.evaluateHandle(() => {
+      const events = [];
+      const observe = event => {
+        if (!event.isTrusted) return;
+        const target = event.type === 'click'
+          ? event.target.closest('[data-code-window-button]')?.dataset.codeWindowButton
+          : ['o', 'g', 'Escape', 'Tab'].includes(event.key) ? event.key : 'other';
+        events.push({target, focus: document.hasFocus(), at: performance.now()});
+      };
+      for (const type of ['click', 'keydown']) window.addEventListener(type, observe, true);
+      return () => {
+        for (const type of ['click', 'keydown']) window.removeEventListener(type, observe, true);
+        return events;
+      };
+    });
     const others = await clock(.5, async () => {
-      await key('o');
+      if (capture) await page.keyboard.press('o');
+      else await key('o');
       await check('o', true);
-      if (!cancelLap) await button('g').click();
-      await button('p').click();
+      if (!cancelLap) await timedPointer('g');
+      await timedPointer('p');
       await check('p', true);
-      if (cancelLap) await key('g');
+      if (cancelLap) {
+        if (capture) await page.keyboard.press('g');
+        else await key('g');
+      }
     });
     if (!capture && !cancelLap) {
       await note.click();
@@ -97,9 +132,9 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
       await dialog.waitFor({state:'detached'});
       await check('iop', true);
     }
-    return { first, others };
+    return { first, others, receipt };
   };
-  await begin(true);
+  const cancelled = await begin(true);
   if (!capture) {
     const field = await page.evaluateHandle(() => {
       const el = document.createElement('input');
@@ -122,14 +157,17 @@ export async function verifyActiveCodeActions({ controls, desktop, until, readTi
     await summary.click();
   }
   if (pointer) await cancel.click();
-  else await key('Escape');
+  else await endGesture('Escape');
+  await verifyDelivery(cancelled.receipt, 'Escape');
   await check('iop', false);
   await close.waitFor({ state: 'detached' });
   assert.deepEqual((await readTimeline()).instances, before);
 
-  const { first, others } = await begin(false);
+  const { first, others, receipt } = await begin(false);
   if (capture) await until(async () => (await now()) > others[1] + .6, 'advance before Tab');
-  const end = await clock(1.5, () => pointer ? close.click() : key('Tab'));
+  const end = await clock(1.5, () => pointer ? close.click() : endGesture('Tab'));
+  // Inspection time is outside the allowed interval for the saved end.
+  await verifyDelivery(receipt, 'Tab');
   await check('iop', false);
   await until(async () => (await readTimeline())?.instances.length === before.length + 3,
     'three closed codes saved together');

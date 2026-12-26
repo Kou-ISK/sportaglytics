@@ -25,6 +25,8 @@ export interface CodeWindowScriptInput {
   skipEvaluation?: boolean;
   /** Only a fully bound PUSH receiver may provide its state while skipping text evaluation. */
   pushStateSource?: boolean;
+  /** Only for a standalone, non-imported Code in a wholly local document. */
+  authoredCode?: { recording: boolean };
   textScope?: TextScope;
   /** Unclassified, unlinked image with no input route. Never grants a role. */
   decorative?: boolean;
@@ -94,6 +96,7 @@ export const resolveCodeWindowNames = (
         stateLabel && native ? 'native' : stateLabel,
         false, stateLabel && !native ? switches : undefined,
         buttons[i].textScope === 'native' && !!buttons[i].nativeLabelValueAnchor,
+        !native && buttons[i].textScope === 'local' && stateLabel === true,
       );
     },
   );
@@ -159,6 +162,21 @@ export const resolveCodeWindowNames = (
     const program = programs[i];
     if (!program?.ok)
       return [button.id, { status: 'blocked', issue: { code: 'unsupported', line: 1 } }];
+    // An expanded guard must never turn a missing, mixed-origin or unclassified operand
+    // into an off state. Keep the two already validated local ID routes.
+    for (const row of program.value) {
+      if (!row.when?.scopedLocal) continue;
+      for (const term of row.when.terms) {
+        const ref = index.id.get(term.key);
+        if (!ref || ref === button || ref.native || ref.skipEvaluation ||
+            (ref.textScope !== 'local' && !(ref.localSwitch && !ref.scriptSource) &&
+              !(typeof ref.linkedRecording === 'boolean' && !ref.scriptSource)))
+          return [button.id, { status: 'blocked', issue: {
+            code: !ref ? (ref === null ? 'ambiguous-id' : 'missing-id') : 'unsupported',
+            line: row.line, identifier: term.key,
+          } }];
+      }
+    }
     const read = textFor(button);
     const evaluation = evaluateCodeWindowTextProgram(
       program.value,
@@ -207,26 +225,31 @@ export const resolveCodeWindowNames = (
   // or turn an unavailable source into a match for STATE = 0.
   const controls = new Map<string, string>();
   const named = new Map<string, string>();
+  const localWriter = (b: CodeWindowScriptInput) =>
+    !!b.authoredCode && !b.native && b.textScope === 'local';
+  const canWrite = (b: CodeWindowScriptInput) =>
+    localWriter(b) || (b.native && b.nativeCode?.allowActivationLabel);
   const eligible = (b: CodeWindowScriptInput) =>
-    b.native && !b.skipEvaluation && b.nativeCode?.allowActivationLabel &&
+    !b.skipEvaluation && canWrite(b) &&
     (!b.scriptIdentifier || index.id.get(b.scriptIdentifier) === b);
   buttons.forEach((button, i) => {
     if (observed[i].idRecording !== undefined && button.scriptIdentifier) {
       controls.set(button.scriptIdentifier, button.id);
       return;
     }
-    const receiver = button.pushStateSource && button.native && button.nativeCode?.allowActivationLabel &&
-      button.textScope === 'native' && button.skipEvaluation && typeof button.recording === 'boolean';
+    const receiver = button.pushStateSource && canWrite(button) &&
+      (localWriter(button) || button.textScope === 'native') && button.skipEvaluation && typeof button.recording === 'boolean';
     if (!receiver && (!eligible(button) ||
         (button.scriptSource !== undefined && !highlights.get(i)?.ok))) return;
     if (button.scriptIdentifier) controls.set(button.scriptIdentifier, button.id);
-    if (button.textScope === 'native' && index.name.get(button.name) === button)
+    if ((localWriter(button) || button.textScope === 'native') && index.name.get(button.name) === button)
       named.set(button.name, button.id);
   });
   const bindWriter = (button: CodeWindowScriptInput) => {
     if (!eligible(button) || !button.scriptSource) return;
     return bindActivationLabels(button.scriptSource, button.scriptIdentifier ?? '', controls, counts,
-      textFor(button), button.textScope === 'native' ? {
+      textFor(button), localWriter(button) || button.textScope === 'native' ? {
+        nativeState: button.native === true && button.textScope === 'native',
         self: index.name.get(button.name) === button ? button.name : undefined,
         controls: named, index: index.name,
         palette(id) {
@@ -245,14 +268,14 @@ export const resolveCodeWindowNames = (
   let layer = buttons.flatMap((b, i) => activations[i]?.ok ? [b] : []);
   for (let depth = 1; depth < 8 && layer.length; depth++) {
     for (const writer of layer) {
-      if (writer.textScope !== 'native' || typeof writer.nativeCode?.recording !== 'boolean') continue;
+      if (!localWriter(writer) && (writer.textScope !== 'native' || typeof writer.nativeCode?.recording !== 'boolean')) continue;
       verifiedWriters.add(writer);
       if (writer.scriptIdentifier) controls.set(writer.scriptIdentifier, writer.id);
       if (index.name.get(writer.name) === writer) named.set(writer.name, writer.id);
     }
     layer = [];
     activations.forEach((result, i) => {
-      if (!result || result.ok || buttons[i].textScope !== 'native') return;
+      if (!result || result.ok || (!localWriter(buttons[i]) && buttons[i].textScope !== 'native')) return;
       const { code, identifier } = result.issue;
       if (!identifier || !(code === 'unsupported' && (controls.has(identifier) || named.has(identifier)) ||
           code === 'unavailable-name' && named.has(identifier))) return;
@@ -283,7 +306,7 @@ export const resolveCodeWindowNames = (
       const writes = activations[i];
       if (writes) {
         if (!writes.ok) return [button.id, { status: 'blocked', issue: writes.issue }];
-        const presentation = button.nativeCode?.recording && writes.feedback;
+        const presentation = (button.authoredCode?.recording ?? button.nativeCode?.recording) && writes.feedback;
         return [button.id, { status: 'resolved', effects: {
           activationRules: writes.value, ...(presentation ? { presentation } : {}),
         } }];

@@ -1,3 +1,4 @@
+import { parseOutputPath } from '../../../../shared/codeWindowScript/outputPath';
 import { labelPercent } from './domain/measureLabels';
 import { activationHint } from './domain/activationLabels';
 import { liveCountColor } from './domain/countColorBindings';
@@ -148,6 +149,13 @@ export const CustomCodeLayout = ({
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
+        // A closed or ambiguous reference is unknown, not an inactive
+        // branch. Keep the diagnostic but never show the authored fallback
+        // as if it were the label about to be recorded.
+        const disconnectedLabel = linkedProjection && scripted.unavailable.has(button.id) &&
+          original.scriptSource && parseOutputPath(
+            original.scriptSource, true, (original.type === 'label' && !original.nativeOrigin) || original.type === 'native',
+          )?.some(line => line.type === 'rename' || line.type === 'renameGroup');
         const presentation = script?.status === 'resolved' &&
           (!blocked || linkedProjection || scripted.waiting.has(button.id)) ? script.effects.presentation : undefined;
         const displayOutput = original.type === 'native' || original.showScriptOutput
@@ -177,7 +185,9 @@ export const CustomCodeLayout = ({
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
             scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
-            scriptOutput={canReview || (button.type === 'inactive' && scripted.reportOnly?.has(button.id)) ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
+            scriptOutput={scripted.reportOnly?.get(button.id)?.displayOnly
+              ? counts.get(button.id)?.toString() ?? '未接続'
+              : canReview || (button.type === 'inactive' && scripted.reportOnly?.has(button.id)) ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
               !native &&
               (!blocked || linkedProjection) &&
               (button.showScriptOutput || (original.type === 'native' && (counting || duration))) &&
@@ -189,8 +199,8 @@ export const CustomCodeLayout = ({
             }
             displayText={
               passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
-              script?.status === 'resolved' && script.effects.stateDependent &&
-              scripted.unavailable.has(button.id)
+              disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
+              scripted.unavailable.has(button.id))
                 ? ''
                 : original.type === 'native' && (native || blocked)
                 ? original.name ||
@@ -214,9 +224,9 @@ export const CustomCodeLayout = ({
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
             isRecording={button.type !== 'toggle' && isRecording && isActive}
-            cursor={native || (passive && !canReview) ? 'default' : undefined}
+            cursor={native || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              native || (passive && !canReview)
+              native || disconnectedLabel || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

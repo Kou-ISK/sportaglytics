@@ -56,8 +56,8 @@ export async function verifyCaptureNativeWindow({
     assert.equal(saved.active,'メイン');
     return saved.timelines.find(entry => entry.name === saved.active).document;
   };
-  const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getState());
-  const initial = await capture();
+  const initial = await main.evaluate(() => window.electronAPI.liveCapture.getState());
+  const capture = () => main.evaluate(() => window.electronAPI.liveCapture.getCodingClock());
   const stateText = process.argv.includes('--state-text');
   const exerciseClock = process.argv.includes('--capture-clock');
   const clockButton = (page) => page.getByRole('button', { name: 'Capture（収録時刻で記録）' });
@@ -290,6 +290,17 @@ export async function verifyCaptureNativeWindow({
   }
   if (!previous && exerciseClock) {
     console.log('START native Capture clock on a paused review frame');
+    const tick = await capture();
+    assert.equal(tick.id, initial.id);
+    assert.equal(tick.packagePath, initial.packagePath);
+    assert.equal(tick.phase, 'recording');
+    assert.equal(tick.inputs.length, initial.inputs.length);
+    assert.ok(tick.elapsedSeconds >= initial.elapsedSeconds);
+    assert.ok(!('mediaAngles' in tick));
+    const fullBytes = Buffer.byteLength(JSON.stringify(initial));
+    const clockBytes = Buffer.byteLength(JSON.stringify(tick));
+    assert.ok(clockBytes < fullBytes);
+    console.log('Capture IPC snapshot and clock bytes', fullBytes, clockBytes);
     const guardRows = [];
     const settingsRows = [];
     let linkRows, missed, pushed, group, named, reviewRows, sharedRows, possessionRows, writerRows, exitRows, choiceRows, paletteRows, periodRows, zoneRows, manualRows, boundaryRows, linkedRow, outputRows, flowRows, forkRows, clockRows;
@@ -611,6 +622,9 @@ export async function verifyCaptureNativeWindow({
         return events;
       };
     });
+    // Resolve the accessible locator before the 1.5 s gesture. Require
+    // the same live button to be disabled on the frame with the labels.
+    const clockLock = stateText ? await toggle.elementHandle() : undefined;
     const sample = await capture();
     assert.equal(sample.id, initial.id);
     assert.equal(sample.phase, 'recording');
@@ -619,9 +633,12 @@ export async function verifyCaptureNativeWindow({
     const started = performance.now();
     try {
       await button('c').click();
-      await until(() => toggle.isDisabled(), 'clock locked while tagging');
-      if (stateText) await applyStateLabels(controls, desktop, until, true);
-      else await focusShortcutWindow(desktop, page, until);
+      if (stateText) {
+        await applyStateLabels({ ...controls, clockLock }, desktop, until, true);
+      } else {
+        await until(() => toggle.isDisabled(), 'clock locked while tagging');
+        await focusShortcutWindow(desktop, page, until);
+      }
       await page.keyboard.press('Shift+C');
     } catch (error) {
       // Sample only after a failure. Don't add IPC in the 1.5 s input window.
@@ -641,6 +658,7 @@ export async function verifyCaptureNativeWindow({
     }
     const inputMs = performance.now() - started;
     const confirmation = await capture();
+    await clockLock?.dispose();
     assert.equal(confirmation.id, initial.id);
     assert.equal(confirmation.phase, 'recording');
     const stop = confirmation.elapsedSeconds;

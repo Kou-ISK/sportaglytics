@@ -1,3 +1,4 @@
+import {detached} from './useReportPackages';
 import {
   labelPercent,
   measureLabels,
@@ -71,7 +72,9 @@ export function InstanceCountReport({
                 buttonId: result.buttonId,
                 name: result.name,
                 row: result.row,
-                labels: { left: result.comparison.name },
+                exclude: result.exclude,
+                group: result.group,
+                labels: { ...result.labels, left: result.comparison.name },
                 count: result.comparison.count,
               }}
             />
@@ -122,6 +125,14 @@ export function ReportEvidence({
       : '行「' + result.row + '」' + (result.exclude ? 'を除く' : '');
   if (result.issue)
     return <Typography role="status">算出不可 · {result.issue}</Typography>;
+  if (result.displayOnly)
+    return (
+      <Stack>
+        <Typography component="output">{row} · {result.count}件</Typography>
+        {labels && <Typography>ラベル「{labels.left}」</Typography>}
+        <Typography variant="caption">件数表示のみ · 純正ボタンの操作は無効</Typography>
+      </Stack>
+    );
   return (
     <Stack spacing={0.5}>
       {tally?.kind === 'occurrences' && (
@@ -200,13 +211,13 @@ export function ReportEvidence({
       ))}
       <Stack direction="row" flexWrap="wrap">
         <Button
-          disabled={!result.count || result.count > MAX_ANALYSIS_REVIEW_IDS}
+          disabled={(detached(source)&&!source.playable)||!result.count || result.count > MAX_ANALYSIS_REVIEW_IDS}
           onClick={() => send('play')}
         >
           場面を再生
         </Button>
         {!preview && (
-          <Button disabled={!result.count} onClick={() => send('playlist')}>
+          <Button disabled={detached(source)||!result.count} onClick={() => send('playlist')}>
             プレイリストに追加
           </Button>
         )}
@@ -236,6 +247,10 @@ export function sendEvidence(
     (action === 'play' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
   )
     return;
+  if(detached(source)){
+    if(action==='play')source.preview(ids);
+    return;
+  }
   sendTimelineWindowCommand({
     type: 'report-evidence',
     documentId: source.documentId,

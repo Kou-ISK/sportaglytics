@@ -1,3 +1,4 @@
+import { detached } from './useReportPackages';
 import { Button, Stack, Typography } from '@mui/material';
 import { useState, type ReactElement } from 'react';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
@@ -36,6 +37,13 @@ export function ReportReturn({
               {index + 1} / {count} · {item.actionName} ·{' '}
               {item.startTime.toFixed(2)}〜{item.endTime.toFixed(2)} 秒
             </Typography>
+            {item.labels?.length ? (
+              <Typography variant="body2">
+                {item.labels
+                  .map((l) => (l.group ? l.group + ' / ' + l.name : l.name))
+                  .join(' · ')}
+              </Typography>
+            ) : null}
             {item.memo && <Typography variant="body2">{item.memo}</Typography>}
             <Stack direction="row" flexWrap="wrap">
               <Button
@@ -50,8 +58,16 @@ export function ReportReturn({
               >
                 次へ
               </Button>
+              {detached(source) && (
+                <Button
+                  disabled={!source.playable || item.endTime <= item.startTime}
+                  onClick={() => source.preview([item.id])}
+                >
+                  この場面だけ再生
+                </Button>
+              )}
               <Button
-                disabled={!source.reportCanLocate}
+                disabled={detached(source) || !source.reportCanLocate}
                 onClick={() =>
                   sendTimelineWindowCommand({
                     type: 'report-evidence',
@@ -67,9 +83,11 @@ export function ReportReturn({
               </Button>
             </Stack>
             <Typography variant="caption">
-              {source.reportCanLocate
-                ? '選択後、ラベルモードで修正できます。'
-                : '表示中のタイムラインで、再生・収録・同期操作を停止してから選択してください。'}
+              {detached(source)
+                ? '参照中の試合は変更できません。'
+                : source.reportCanLocate
+                  ? '選択後、ラベルモードで修正できます。'
+                  : '表示中のタイムラインで、再生・収録・同期操作を停止してから選択してください。'}
             </Typography>
           </>
         ))}

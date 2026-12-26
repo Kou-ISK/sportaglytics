@@ -1,3 +1,4 @@
+import {detached} from './useReportPackages';
 import { ReportReturn } from './ReportReturn';
 import { useMemo, useState, type ReactElement } from 'react';
 import {
@@ -78,6 +79,10 @@ export function ReportRateCard({
       (type === 'review-instances' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
     )
       return;
+    if(detached(source)){
+      if(type==='review-instances')source.preview(ids);
+      return;
+    }
     sendTimelineWindowCommand({
       type: 'report-evidence',
       documentId: source.documentId,
@@ -230,7 +235,7 @@ export function ReportRateCard({
         <>
           <Button
             disabled={
-              !result.numerator.length ||
+              (detached(source)&&!source.playable)||!result.numerator.length ||
               result.numerator.length > MAX_ANALYSIS_REVIEW_IDS
             }
             onClick={() => {
@@ -259,14 +264,14 @@ export function ReportRateCard({
           <Stack direction="row" flexWrap="wrap">
             <Button
               disabled={
-                !entries.length || entries.length > MAX_ANALYSIS_REVIEW_IDS
+                (detached(source)&&!source.playable)||!entries.length || entries.length > MAX_ANALYSIS_REVIEW_IDS
               }
               onClick={() => act('review-instances')}
             >
               選んだ場面を再生
             </Button>
             <Button
-              disabled={!entries.length}
+              disabled={detached(source)||!entries.length}
               onClick={() => act('add-to-playlist')}
             >
               プレイリストに追加

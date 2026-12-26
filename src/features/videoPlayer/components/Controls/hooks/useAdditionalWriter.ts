@@ -1,3 +1,4 @@
+import {bindDirect,presentDirect} from '../domain/nativeLinks/direct';
 import { MAX_EXTRA_WRITERS } from '../../../../../types/ipc/codingPanelWindow';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import {
@@ -124,7 +125,8 @@ export function useAdditionalWriter(
       return;
     }
     const attempt = ++request.current;
-    const file = await chooseRuntimeCodeWindowFile(path ?? undefined);
+    const file = await chooseRuntimeCodeWindowFile(occupied.current.size
+      ? [...(path ? [path] : []), ...occupied.current] : path ?? undefined);
     if (
       !file ||
       request.current !== attempt ||
@@ -242,7 +244,8 @@ export function useAdditionalWriter(
 }
 
 function resolveAvailableCode(file: RuntimeCodeWindowFile): boolean {
-  const model = resolveRecordingLayout(file.layout);
+  const model = presentDirect(resolveRecordingLayout(file.layout),
+    bindDirect(file.verifiedFamily ? file.layout : undefined,file.layout),[],{});
   return Boolean(
     model.layout?.buttons.some(
       (b) => b.type === 'action' && !model.unavailable.has(b.id),

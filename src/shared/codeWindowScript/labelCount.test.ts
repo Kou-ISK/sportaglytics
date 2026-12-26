@@ -61,3 +61,17 @@ it.each([
 ])('rejects the complete ambiguous or unsupported program %s', (program) =>
   expect(parse(program)).toBeUndefined(),
 );
+
+it('requires shared filters in both OUTPUT COLOR operands', () => {
+  const script = comparison.replaceAll('where row =', 'AND NOT "Void" WHERE GROUP="Side" AND ROW !=');
+  expect(parse(script)).toMatchObject({
+    row: 'SHOT', exclude: true, labels: { left: 'Made', operator: 'and not', right: 'Void' },
+    group: { name: 'Side', absent: false }, outputRule: { other: 'Miss' },
+  });
+  expect(parse(script, undefined, false)).toBeUndefined();
+  for (const change of [
+    script.replace('Void', 'Offside'), script.replace('Side', 'Other'),
+    script.replace('!=', '='), script.replace('GROUP=', 'GROUP!='),
+    script.replace('AND NOT', 'OR'), script.replace('AND NOT "Void"', ''),
+  ]) expect(parse(change), change).toBeUndefined();
+});

@@ -70,3 +70,49 @@ it('blocks a repeated destination name on both creation and effect change, witho
   expect(editCodePair(old, b, twin, 'start', stop)).toBeNull();
   expect(stop.type).toBe('deactivate');
 });
+
+it('edits ordered labels without changing old endpoint semantics or guessing unsupported references', () => {
+  const label: typeof b = {
+    ...b,
+    type: 'label',
+    name: 'To',
+    labelValue: 'Visitor',
+  };
+  const source = { ...layout, buttons: [a, label, c] };
+  const first = editCodePair(source, a, label, 'label-before')!;
+  expect(first.buttonLinks?.[0].type).toBe('label-before');
+  const changed = editCodePair(
+    first,
+    a,
+    label,
+    'label-after',
+    first.buttonLinks![0],
+  )!;
+  expect(changed.buttonLinks?.[0]).toEqual({
+    ...first.buttonLinks![0],
+    type: 'label-after',
+  });
+  expect(
+    editCodePair(changed, a, label, null, changed.buttonLinks![0])?.buttonLinks,
+  ).toEqual([]);
+  expect(editCodePair(changed, a, c, 'start')).toBeNull();
+  expect(editCodePair(changed, a, c, 'exclusive')).toBeTruthy();
+  expect(editCodePair(source, a, label, 'exclusive')).toBeNull();
+  expect(editCodePair(source, a, c, 'label-before')).toBeNull();
+  for (const patch of [
+    { scriptSource: 'IF (unknown)' },
+    { nativeOrigin: { ref: 2, kind: 1, role: 'label' as const } },
+    { labelTargetMode: 'linked' as const },
+    { labelValue: '' },
+  ]) {
+    const invalid = { ...label, ...patch };
+    expect(
+      editCodePair(
+        { ...layout, buttons: [a, invalid] },
+        a,
+        invalid,
+        'label-before',
+      ),
+    ).toBeNull();
+  }
+});

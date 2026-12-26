@@ -1,3 +1,4 @@
+import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
 import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
 import { compatibleLabelPair } from '../settings/linkedLabelPair';
@@ -48,7 +49,14 @@ export type ButtonCount = {
   labelRateBase?: number;
 };
 
+export interface LabelSourceChoice {
+  name: string;
+  selected?: string;
+  options: { id: string; title: string }[];
+}
+
 export interface LinkedLabelDocument {
+  choices?: LabelSourceChoice[];
   reference?: WindowReferences;
   batch?: string;
   token: string;
@@ -67,6 +75,7 @@ export interface WriterSummary {
 export interface CodingPanelWindowSyncPayload {
   /** Additional controller in the same package. Its view changes on each reopen. */
   writerView?: string;
+  referenceBadge?: string;
   timelineRevision?: number;
   destinations?: {lease:string;active:string;names:string[]};
   recordingTarget?: {name:string;canUndo:boolean;canRedo:boolean};
@@ -88,6 +97,7 @@ export interface CodingPanelWindowSyncPayload {
   firstTeamName?: string;
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
+  inferredNativeLinks?:boolean;
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -110,7 +120,7 @@ export type FinishActiveCodes = {
 };
 
 export type WriterInput = Extract<PanelCommand,{type:
-  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'answer-code-note' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels'
+  'document-mode' | 'layout-updated' | 'save-layout' | 'custom-button-click' | 'answer-code-note' | 'set-live-note' | 'finish-active-codes' | 'request-sync' | 'capture-clock' | 'writer-history' | 'open-linked-labels' | 'select-label-source'
 }>;
 
 export type CodingPanelWindowCommand =
@@ -124,6 +134,7 @@ export type CodingPanelWindowCommand =
 type PanelCommand =
   | {type:'writer-history';documentId:string;direction:'undo'|'redo'}
   | LabelStep
+  | { type: 'select-label-source'; documentId: string; token: string; name: string; id: string }
   | { type: 'open-linked-labels'; documentId: string }
   | { type: 'close-linked-labels'; token: string }
   | { type: 'linked-label'; token: string; batch: string; buttonId: string }
@@ -218,6 +229,7 @@ export const isButtonLink = (value: unknown): boolean => {
       value.type === 'deactivate' ||
       value.type === 'activate' ||
       value.type === 'start' ||
+      value.type === 'label-before' || value.type === 'label-after' ||
       value.type === 'sequence')
   );
 };
@@ -232,6 +244,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     validNoteSetting(value) &&
+    validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
@@ -322,6 +335,28 @@ const isTimelineLabel = (value: unknown): value is SCLabel => {
 const isBatchId = (value: unknown): boolean =>
   isString(value) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 
+function isSourceName(value: unknown): value is string {
+  return isString(value) && !!value.trim() && value.length <= 4096;
+}
+
+function validSourceChoices(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > MAX_EXTRA_WRITERS + 1) return false;
+  const names = new Set<string>();
+  const ids = new Set<string>();
+  return value.every((item: unknown) => {
+    if (!isPlainObject(item) || !isSourceName(item.name) || names.has(item.name) ||
+      !Array.isArray(item.options) || !item.options.length || item.options.length > MAX_EXTRA_WRITERS)
+      return false;
+    names.add(item.name);
+    return item.options.every((o: unknown) => {
+      if (!isPlainObject(o) || !isString(o.id) || !isBatchId(o.id) || ids.has(o.id) ||
+        !isString(o.title) || !o.title.trim() || o.title.length > 255) return false;
+      ids.add(o.id);
+      return true;
+    }) && (item.selected === undefined || item.options.some(o => o.id === item.selected));
+  });
+}
+
 function isPeriodReadings(value: unknown): value is PeriodReading[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
@@ -363,6 +398,7 @@ export const isCodingPanelWindowSyncPayload = (
   if (!isPlainObject(value)) return false;
   return (
     (value.timelineRevision === undefined || (typeof value.timelineRevision === "number" && Number.isSafeInteger(value.timelineRevision) && value.timelineRevision >= 0)) &&
+    (value.referenceBadge === undefined || (isString(value.referenceBadge) && /^[a-f0-9]{8}$/i.test(value.referenceBadge))) &&
     (value.writerView === undefined || (isBatchId(value.writerView) &&
       value.writers === undefined && value.destinations === undefined && value.activeMode === 'code' &&
       (value.codeWindowResumeMode === 'code' || value.codeWindowResumeMode === 'edit' || value.codeWindowResumeMode === 'report') && isBatchId(value.codeWindowDocumentId) && isCodeWindowLayout(value.customLayout))) &&
@@ -379,6 +415,7 @@ export const isCodingPanelWindowSyncPayload = (
       new Set(value.writers.map(w => w.view)).size === value.writers.length)) &&
     (value.linkedView === undefined || (value.linkedView === true && value.linkedLabels !== undefined)) &&
     (value.linkedLabels === undefined || (isPlainObject(value.linkedLabels) &&
+      (value.linkedLabels.choices === undefined || validSourceChoices(value.linkedLabels.choices)) &&
       (value.linkedLabels.reference === undefined || validReferences(value.linkedLabels.reference, MAX_EXTRA_WRITERS)) &&
       (value.linkedLabels.batch === undefined || (isBatchId(value.linkedLabels.batch) &&
         value.linkedLabels.reference !== undefined && isBatchId(value.activeCodeBatch))) &&
@@ -406,6 +443,7 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.inferredNativeLinks === undefined || typeof value.inferredNativeLinks === "boolean") &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
     (value.activeCodeGuards === undefined ||
@@ -439,6 +477,7 @@ export function isWriterInput(value: unknown): value is WriterInput {
     (value.type === 'request-sync' ||
       value.type === 'capture-clock' ||
       value.type === 'writer-history' ||
+      value.type === 'select-label-source' ||
       value.type === 'open-linked-labels' ||
       value.type === 'finish-active-codes' ||
       value.type === 'answer-code-note' ||
@@ -470,6 +509,8 @@ export const isCodingPanelWindowCommand = (
     return true;
   }
 
+  if (value.type === 'select-label-source') return isString(value.documentId) && !!value.documentId &&
+    isBatchId(value.token) && isBatchId(value.id) && isSourceName(value.name);
   if (value.type === 'open-linked-labels') return isString(value.documentId) && !!value.documentId;
   if (value.type === 'close-linked-labels') return isBatchId(value.token);
   if (value.type === 'linked-label') return isBatchId(value.token) && isBatchId(value.batch) &&

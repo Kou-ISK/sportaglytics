@@ -1,3 +1,4 @@
+import { rewriteNativeLabel } from './rewriteNativeLabel';
 import { compileCodeWindowTextProgram } from './textProgram';
 
 export type TextEdit =
@@ -13,6 +14,7 @@ export type TextEdit =
 export function rewriteButtonText(
   source: string,
   edit: TextEdit,
+  nativeLabel = false,
 ): string | null {
   if (source.length > 16_384) return null;
   const quotes = /"([^"\r\n]*)"|'([^'\r\n]*)'/g;
@@ -27,7 +29,7 @@ export function rewriteButtonText(
     if (!relevant) return source;
   }
   const program = compileCodeWindowTextProgram(source);
-  if (!program.ok) return null;
+  if (!program.ok) return nativeLabel ? rewriteNativeLabel(source, edit) : null;
   const lines = source.split(/(\r\n|\r|\n)/);
   let remaining =
     edit.kind === 'literal' ? source.split(edit.needle).length - 1 : 0;

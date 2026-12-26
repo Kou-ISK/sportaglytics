@@ -596,3 +596,9 @@ nativePush が保存された ID と即時の条件式から同じ操作元の�
 ### Code Window の系列と状態
 
 `reportChart` は静的な系列を既存の計算手順と場面選択に変換し、Report と式の試算が同じ結果を使う。未知の純正ボタンに記録権限を付与しない。明示的な Toggle は [ADR 0093](adr/0093-code-window-local-switch.md) に従い、実行中の状態を文書とタイムラインから分離する。
+
+### 原本と作業文書のキー
+
+STCW v11 の作業用キーは workingShortcut で保持する。原本照合の後に記録可能なボタンだけを resolveCodeWindowKeys で割当へ投影し、映像・タイムラインと独立したコード窓に同じ手動キーを渡す。未解釈の式や未知のリンクを入力設定が有効にすることはない。[設定手順](code-window-settings.md#取り込んだコードとラベルのキーを変更する)と[設計判断](adr/0092-native-code-window-archive-provenance.md)を参照。
+
+抽出映像のフラグはアプリ設定とタイムラインを分けて保存する。操作と対応範囲は [Code Window の契約](code-window-contract.md#映像を作成して区間を再確認する操作) を参照。

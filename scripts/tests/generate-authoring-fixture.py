@@ -10,7 +10,13 @@ FIXTURES = FOLDER.parent / "testing/sportscode-window-fixtures.json"
 RAW = base64.b64decode(json.loads(FIXTURES.read_text())["raw"])
 
 
-def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False):
+def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, timed=False, reactive=False, scripted_fields=False, linked_key=False, ungrouped=False, resolved_titles=False, state_text=False, instance_counts=False, batch_names=False, filters=False, comparison=False, conditional=False, observed_report=False):
+    versioned = variant.startswith("versioned-")
+    if versioned:
+        variant = variant[len("versioned-"):]
+    empty = variant in ("empty-push", "empty-palette")
+    if empty:
+        variant = "push-switch" if variant == "empty-push" else "flagged-title"
     flags = variant in ("flagged-title", "mixed-flags")
     mixed = variant == "mixed-flags"
     if flags:
@@ -186,6 +192,10 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     'IF (BUTTON #"event1" STATE=1, ADD LABEL "Side":$side WITH ID "side1")'
                 )}),
             }))
+            if batch_names == 'conditional':
+                text_source("guarded", "Selection",
+                            'IF (BUTTON #"trialKey" STATE = 1, RENAME "Selected", RENAME "Waiting")',
+                            470, 110)
             # Fixed names without script identifiers. Exercise working-copy edits.
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 0, "m_primaryName": add("Drill"), "m_showTitle": True,
@@ -193,6 +203,8 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 "m_hasCustomLeadTime": True, "m_customLeadTime": 0.0,
                 "m_hasLagTime": False, "m_lagTimeIsReactive": False,
             }))
+            if batch_names == 'conditional':
+                members[buttons["NS.objects"][-1].data]["m_identifier"] = add("trialKey")
             buttons["NS.objects"].append(add({
                 "m_codeButtonType": 1, "m_primaryName": add("Inside"), "m_showTitle": True,
                 "m_secondaryName": add("Trial"), "m_frame.cg": rect(160, 150, 140, 28),
@@ -1143,11 +1155,35 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                      'IF ($held=1, SHOW CODE "Result" IN WINDOW "Play" + " / " + BUTTON "relay" IN WINDOW "Assist")'),
                     ("reference", "Identifier", "k", 40,
                      '$id = CODE ID "Drive" IN WINDOW "Assist"\nSHOW $id'),
-                    ("monitor", "Partner score", "m", 46, 'SHOW CODE "Score" IN WINDOW "Assist"'),
-                    ("idle", "Running", "r", 15, 'SHOW BUTTON "Drive" STATE IN WINDOW "Assist"'),
+                    ("monitor", "Partner score", "m", 46,
+                     'SHOW CODE "Score" IN WINDOW "Assist"\n'
+                     'IF (BUTTON "Drive" STATE IN WINDOW "Assist"=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
+                    ("idle", "Running", "r", 15,
+                     '$running = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     'IF ($running=1, SHOW "1", SHOW "0")\n'
+                     'IF ($running=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))'),
                     ("tagsRelay", "Label tally", "a", 0, 'SHOW BUTTON "tags" IN WINDOW "Play"'),
                 )
-                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay"})
+                controls += (
+                    ("conditionalCount", "Current", "c", 8,
+                     '$main = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                     '$assist = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     '$total = BUTTON "tags" IN WINDOW "Play"\n'
+                     'IF ($main=0, EXIT)\n'
+                     'IF ($assist=1, SHOW $total, SHOW CODE "Score" IN WINDOW "Assist")\n'
+                     'IF ($assist=1 AND $main=1, OUTPUT COLOR (0,100,0))\n'
+                     'IF ($assist=0 OR $main=0, OUTPUT COLOR (100,0,0))'),
+                    ("contextLabel", "Unavailable", "z", 6,
+                     '$main = BUTTON "Drive" STATE IN WINDOW "Play"\n'
+                     '$assist = BUTTON "Drive" STATE IN WINDOW "Assist"\n'
+                     'IF ($main=0, EXIT)\n'
+                     'IF ($assist=1, RENAME "Pair", RENAME "Solo")\n'
+                     'RENAME GROUP BUTTON NAME "start" IN WINDOW "Play"\n'
+                     'IF ($assist=1 OR $main=0, SHOW "Joint")\n'
+                     'IF ($main=1 AND $assist=0, SHOW "Single")'),
+                )
+                groups.update({11: "Not used", 12: "ID", 13: "Result", 14: "Live", 15: "Relay",
+                               16: "Status", 17: "Context"})
         if variant == "document-output":
             # Authored names, script IDs, visible text and keys differ.
             # The reader precedes the provider in the archive.
@@ -1231,6 +1267,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                     "NSKeyCode": position, "NSModifierFlags": 0,
                 })}),
             }
+            if variant == "writer-choice" and conditional and versioned and identifier == "write":
+                # Reuse the same state in the choice and each write. The
+                # tracking ID and expected timeline stay identical.
+                script = script.rsplit("\n", 1)[0] + (
+                    '\nIF (BUTTON #"write" STATE=1 AND $state=0, ADD LABEL "Observed":$kind WITH ID "one")'
+                    '\nIF (BUTTON #"write" STATE=1 AND $state=1, ADD LABEL "Observed":$kind WITH ID "one")')
             if variant == "document-output" and identifier in ("summary", "token", "relay"):
                 item.pop("m_hotkey")
                 item["m_codeButtonType"] = 998
@@ -1285,6 +1327,10 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                 item.update(m_hasLagTime=True, m_lagTime=1., m_lagTimeIsReactive=False)
             if variant == "guarded-flow" and identifier == "timer":
                 item.update(m_hasLagTime=True, m_lagTime=3., m_lagTimeIsReactive=False)
+            if empty and identifier in ("gold", "blue"):
+                item.update(m_applyLabelBeforeDeactivations=False,
+                            m_hasCustomLeadTime=False, m_customLeadTime=0.,
+                            m_hasLagTime=False, m_lagTime=1., m_lagTimeIsReactive=True)
             if flags:
                 # Data controls with independent art are not palette sources.
                 if identifier in ("northLabel", "southLabel"):
@@ -1308,11 +1354,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                         settings["script_regular_expression"] = 0
                     if i == 3:
                         settings["script_regular_expression"] = add(False)
-                if script is not None:
-                    settings["script_code"] = add(script)
+                if script is not None or empty:
+                    settings["script_code"] = add(script or "")
                 item["m_scriptData"] = add(settings)
-            elif script:
-                item["m_scriptData"] = add({"script_code": add(script)})
+            elif script or empty:
+                item["m_scriptData"] = add({"script_code": add(script or "")})
             items.append(add(item))
         if variant == "Play":
             # A later sibling overlaps the labelled control exactly. Use
@@ -1413,6 +1459,9 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
     if variant == "movie-observations":
         # Independently authored. Deliberately pair identical commands with
         # inconsistent type bytes. There is no numeric role oracle here.
+        filtered = ('"Outside" AND NOT "Inside" AND NOT "Void" '
+                    'WHERE GROUP = "Zone" AND ROW != "Advance"')
+        report = 'SHOW COUNT ' + filtered + '\nSHOW ' + filtered
         choice = '(label "Outside" or label "Inside") where row = $row'
         pair = '$row = BUTTON NAME "source"\nSHOW COUNT '+choice+'\nSHOW '+choice
         conjunction = ('$side = "Outside"\n$play = "Inside"\n$pos = "Guard Passage"\n'
@@ -1421,7 +1470,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         for i, (title, kind, action, source) in enumerate([
                 ('Guard Passage', 2, 0, ''), ('Review choices', 3, 1, pair),
                 ('Review both', 4, None, conjunction), ('No match', 3, 0, pair+'\nEXIT'),
-                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, '')]):
+                ('Flag', 2, False, ''), ('Indirect', 3, add(1), ''), ('Other', 99, 42, report),
+                ('Total', 99, None, 'SHOW COUNT INSTANCES WHERE ROW = "Guard Passage"'),
+                ('Tagged', 3, 1, '$line = "Guard Passage"\n$item = "Outside"\n'
+                 '$result = COUNT $item WHERE ROW = $line\nSHOW $result'),
+                ('Second total', 4, 0, '$row = "Guard Passage"\n'
+                 '$hits = COUNT INSTANCES WHERE ROW = $row\nSHOW $hits')]):
             item = {
                 "m_primaryName": add(title), "m_codeButtonType": kind,
                 "m_frame.cg": rect(10 + 150 * (i % 3), 10 + 52 * (i // 3), 140, 42),
@@ -1440,6 +1494,28 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
         second["m_frame.cg"] = rect(50000, 19, 20, 9)
     if variant == "negative-width":
         first["m_frame.cg"] = rect(0, 0, -7, 14)
+    if observed_report:
+        # A reduced original, not a saved working document. Keep a row, choices,
+        # an ID-based filter, a paired video query, duration and series.
+        top = inner["$top"]
+        top.update(m_windowOpacity=1., m_linkVisibilityMode=0,
+                   m_backgroundImageFillType=3, m_showIPadGuides=False)
+        keep = []
+        for ref in buttons["NS.objects"]:
+            button = members[ref.data]
+            title = members[button["m_primaryName"].data]
+            identifier = members[button["m_identifier"].data] if "m_identifier" in button else ""
+            if identifier not in ("option0", "option1", "option2", "dynamic_filter",
+                                   "row_ref", "carry_ref", "tag_ref") and title not in (
+                                       "Share", "Pass graph", "Review", "LastRow", "Against passes"):
+                continue
+            script = button.get("m_scriptData")
+            source = members[script.data]["script_code"] if script else add("")
+            button["m_scriptData"] = add({"script_regular_expression": False, "script_code": source})
+            button["m_frame.cg"] = rect(len(keep)%3*182, len(keep)//3*60, 180, 55)
+            keep.append(ref)
+        buttons["NS.objects"] = keep
+        top["m_codeButtonLinks"] = add({"NS.objects": []})
     if comparison:
         # Keep equality controls. Emit different spellings only in our own
         # fixture scripts, before the inner archive is encoded.
@@ -1451,8 +1527,17 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                               .replace("state = 0", "state < 1")
                               .replace("STATE = 1", "STATE > 0")
                               .replace("STATE=1", "STATE>0"))
+    if versioned:
+        # Synthetic generation metadata only. No binding from version to effect.
+        version = {"push-pair": add("2.0"), "push-clock": 7}.get(variant, "1.0.1")
+        inner["$top"]["m_documentVersion"] = version
+        for ref in members[inner["$top"]["m_codeButtons"].data]["NS.objects"]:
+            row = members[ref.data]
+            if "m_scriptData" not in row:
+                row["m_scriptData"] = add({})
+            members[row["m_scriptData"].data]["script_regular_expression"] = False
     objects[slot] = plistlib.dumps(inner, fmt=plistlib.FMT_BINARY)
-    if variant in ("zero-lead", "movie-observations"):
+    if variant in ("zero-lead", "movie-observations") or (versioned and variant == "push-pair"):
         objects[slot] = zlib.compress(objects[slot])
     return base64.b64encode(plistlib.dumps(outer, fmt=plistlib.FMT_BINARY)).decode()
 
@@ -1485,8 +1570,10 @@ for variant in ("dormant-lag", "unread-lead", "zero-lead", "window-lead", "join-
 (FOLDER / "resolved-titles.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, resolved_titles=True) + "\n")
 (FOLDER / "state-text.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True) + "\n")
 (FOLDER / "comparison-state.synthetic.b64").write_text(fixture("label-recording", timed=True, reactive=True, linked_key=True, state_text=True, comparison=True) + "\n")
+(FOLDER / "observed-report.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True, observed_report=True) + "\n")
 (FOLDER / "filter-labels.synthetic.b64").write_text(fixture("label-recording", instance_counts=True, filters=True) + "\n")
 (FOLDER / "instance-count.synthetic.b64").write_text(fixture("label-recording", instance_counts=True) + "\n")
+(FOLDER / "edit-guards.synthetic.b64").write_text(fixture("label-recording", batch_names="conditional") + "\n")
 (FOLDER / "batch-names.synthetic.b64").write_text(fixture("label-recording", batch_names=True) + "\n")
 
 for window in ("Play", "Review", "Joint", "Stats"):
@@ -1498,7 +1585,7 @@ for window in ("Play", "Review", "Joint", "Stats"):
 (FOLDER / "push-name.synthetic.b64").write_text(fixture("push-name") + "\n")
 (FOLDER / "push-fork.synthetic.b64").write_text(fixture("push-fork") + "\n")
 (FOLDER / "push-clock.synthetic.b64").write_text(fixture("push-clock") + "\n")
-for case in ("flagged-title", "mixed-flags"):
+for case in ("flagged-title", "mixed-flags", "empty-push", "empty-palette"):
     (FOLDER / (case + ".synthetic.b64")).write_text(fixture(case) + "\n")
 (FOLDER / "writer-data.synthetic.b64").write_text(fixture("writer-data") + "\n")
 (FOLDER / "zone-labels.synthetic.b64").write_text(fixture("zone-labels") + "\n")
@@ -1538,3 +1625,9 @@ def profiled():
 
 
 (FOLDER / "archive-profile.synthetic.b64").write_text(profiled() + "\n")
+
+for name in ("push-group", "push-pair", "push-clock", "writer-choice", "Play", "Stats"):
+    (FOLDER / ("versioned-" + name + ".synthetic.b64")).write_text(fixture("versioned-" + name) + "\n")
+(FOLDER / "versioned-writer-branches.synthetic.b64").write_text(
+    fixture("versioned-writer-choice", conditional=True) + "\n"
+)

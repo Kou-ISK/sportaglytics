@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { workingDocument } from './e2e-native-working-path.mjs';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { clickTimedButton as clickTimedLabel, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 export async function verifyNativeRecordingFields({
   desktop,
@@ -110,6 +110,16 @@ export async function verifyNativeRecordingFields({
 }
 
 export async function openArchivedFields({ desktop, root, openFile, name, fixture = name, reopenCopy = false, copyName = 'State copy.stcw' }) {
+  // Exercise both archive representations through the same operations.
+  // The original filename and working-copy path must not select behavior.
+  if (process.argv.includes('--versioned-controls') &&
+      ['push-group', 'push-pair', 'writer-branches', 'Play', 'Stats'].includes(fixture)) {
+    fixture = 'versioned-' + fixture;
+  }
+  if (process.argv.includes('--empty-controls')) {
+    if (fixture === 'push-switch') fixture = 'empty-push';
+    if (fixture === 'flagged-title') fixture = 'empty-palette';
+  }
   const source = join(root, name + '.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
@@ -132,6 +142,17 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   const copy = join(root, copyName);
   const page = reopenCopy ? await openFile(copy, copy) : await openFile(source, working);
   const { layout } = JSON.parse(await fs.readFile(working, 'utf8'));
+  if (fixture.startsWith('versioned-')) {
+    assert.equal(layout.nativeDraft.archiveProfile.documentVersion,
+      fixture === 'versioned-push-pair' ? '2.0' : '1.0.1');
+    assert.ok(layout.buttons.every(b => b.nativeOrigin.scriptRegularExpression === false));
+    console.log('PASS archived version and flags', fixture, reopenCopy ? 'copy' : 'original');
+  }
+  if (fixture === 'empty-push' || fixture === 'empty-palette') {
+    const blanks = layout.buttons.filter(b => b.scriptSource === '');
+    assert.equal(blanks.length, fixture === 'empty-push' ? 3 : 5);
+    console.log('PASS preserved empty fields', fixture, blanks.length);
+  }
   const fields = (layout) => layout.buttons.map(({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }) =>
     ({ id, name, color, scriptIdentifier, scriptSource, nativeOrigin }));
   if (reopenCopy) {
@@ -216,7 +237,7 @@ export async function openArchivedFields({ desktop, root, openFile, name, fixtur
   };
 }
 
-export async function checkStateOpacity({ page, layout }, until, active) {
+export async function checkStateOpacity({ page, layout, clockLock }, until, active) {
   // Capture keeps advancing while Playwright checks the UI. Require all
   // colors, titles, opacity and pending keys on the SAME rendered frame.
   const wanted = [
@@ -233,7 +254,10 @@ export async function checkStateOpacity({ page, layout }, until, active) {
     assert.equal(matches[0].hotkey, undefined);
     return { id: matches[0].id, title, fill, opacity, invalid: key === 'n' };
   });
-  await until(() => page.evaluate(({ wanted, active }) => {
+  await until(() => page.evaluate(({ wanted, active, clockLock }) => {
+    if (clockLock !== undefined && (!clockLock.isConnected ||
+        !(clockLock instanceof HTMLButtonElement) || !clockLock.disabled ||
+        clockLock.getAttribute('aria-pressed') !== 'true')) return false;
     const buttons = [...document.querySelectorAll('[data-code-window-button]')];
     if (active) {
       const waiting = [...document.querySelectorAll('details')].filter(el =>
@@ -251,7 +275,7 @@ export async function checkStateOpacity({ page, layout }, until, active) {
       return el.querySelector('[data-code-window-title]')?.textContent === title &&
         (!fill || style.backgroundColor === fill) && (!opacity || style.opacity === opacity);
     });
-  }, { wanted, active }), 'native label titles, palettes, opacity and pending shortcuts ' + active);
+  }, { wanted, active, clockLock }), 'native label titles, palettes, opacity, pending shortcuts and Capture lock ' + active);
 }
 
 // The same archived chord labels two different rows from independent
@@ -284,23 +308,6 @@ async function useStateReference(controls, desktop, until, expected, pointer, fo
 // The capture fixture has 1.5 s of real time. Don't spend two animation
 // frames per click waiting for the static buttons to settle. Hit-test each
 // target immediately before a real pointer event, including after scrolling.
-async function clickTimedLabel(page, locator, title) {
-  const point = await locator.evaluateAll((matches, expected) => {
-    const [node] = matches;
-    if (matches.length !== 1 || !document.hasFocus() ||
-        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
-    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
-    const rect = node.getBoundingClientRect();
-    const x = Math.floor(rect.left + rect.width / 2);
-    const y = Math.floor(rect.top + rect.height / 2);
-    if (node.closest(':disabled, [aria-disabled="true"]') ||
-        !node.contains(document.elementFromPoint(x, y))) return null;
-    return {x, y};
-  }, title);
-  assert.ok(point, 'timed label must be unique, focused, enabled and unobscured');
-  await page.mouse.click(point.x, point.y);
-}
-
 export async function applyStateLabels(controls, desktop, until, pointer = false, afterJump) {
   const { button, page } = controls;
   const click = locator => pointer ? clickTimedLabel(page, locator) : locator.click();
@@ -580,7 +587,23 @@ export async function verifyReactiveInterval({
         assert.ok(matches.length);
         const page = outputs.page;
         const region = name => page.getByRole('region', { name, exact: true });
+        const total = before.filter(item => item.actionName === 'Guard Passage').length;
+        const displays = [['Total', total], ['Tagged', matches.length], ['Second total', total]];
+        await page.getByRole('button', { name: 'コード', exact: true }).click();
+        for (const [name, count] of displays) {
+          const entry = outputs.layout.buttons.find(button => button.name === name);
+          assert.equal(entry.type, 'native');
+          const surface = page.locator('[data-code-window-button="' + entry.id + '"]');
+          await expect(surface.locator('output')).toHaveText(String(count));
+          await surface.click();
+          await expect(surface).not.toHaveAttribute('data-code-window-recording', 'true');
+        }
         await page.getByRole('button', { name: 'Report', exact: true }).click();
+        for (const [name, count] of displays) {
+          await expect(region(name).locator('output')).toHaveText('行「Guard Passage」 · ' + count + '件');
+          await expect(region(name).getByRole('button')).toHaveCount(0);
+        }
+        console.log('PASS three count-only surfaces, Code and Report', fromCopy ? 'copy' : 'archive');
         const choices = region('Review choices');
         await expect(choices).toContainText('行「Guard Passage」 · ' + matches.length + '件');
         await expect(choices).toContainText('純正ボタンの操作は無効');
@@ -588,6 +611,19 @@ export async function verifyReactiveInterval({
         await expect(region('No match')).toHaveCount(0);
         await review(await desktop.firstWindow(), choices.getByRole('button', {name:'場面を再生'}),
           matches.length, [matches[0].startTime, matches[0].endTime]);
+        const selected = before.filter(item => item.actionName !== 'Advance' &&
+          item.labels?.some(label => label.group === 'Zone') &&
+          item.labels.some(label => label.name === 'Outside') &&
+          !item.labels.some(label => label.name === 'Inside' || label.name === 'Void'));
+        assert.ok(selected.length);
+        const filtered = region('Other');
+        await expect(filtered).toContainText('行「Advance」を除く · ' + selected.length + '件');
+        await expect(filtered).toContainText('ラベル「Outside」 から除外 「Inside」「Void」');
+        await expect(filtered).toContainText('同じ場面にグループ「Zone」あり');
+        await expect(filtered).toContainText('純正ボタンの操作は無効');
+        await review(await desktop.firstWindow(), filtered.getByRole('button', {name:'場面を再生'}),
+          selected.length, [selected[0].startTime, selected[0].endTime]);
+        console.log('PASS grouped AND NOT, excluded row and matching playback', fromCopy ? 'copy' : 'archive');
         assert.deepEqual((await readTimeline()).instances, before);
         if (!fromCopy) await outputs.saveCopy(until);
         await outputs.unchanged();

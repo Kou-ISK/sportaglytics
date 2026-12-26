@@ -33,6 +33,7 @@ type Job = {
 };
 type Params = {
   clock?: PushClock;
+  local?: boolean;
   scope?: string;
   sessions: RefObject<Record<string, ActiveRecordingSession>>;
   keyOf: (id: string) => string | undefined;
@@ -49,7 +50,7 @@ type Params = {
 // Only the owner of active recordings can advance a program. Deadlines use
 // the selected coding clock, never a renderer timeout or a saved JSON field.
 export function usePushSequence({
-  clock,
+  clock, local = false,
   scope,
   sessions,
   keyOf,
@@ -108,7 +109,7 @@ export function usePushSequence({
     (id: string, at: number): Owner | undefined => {
       const row = resolve(id);
       if (
-        !row?.button.nativeOrigin ||
+        !row || (local ? row.button.type !== 'action' || !!row.button.nativeOrigin : !row.button.nativeOrigin) ||
         unavailable?.has(id) ||
         keyOf(id) !== undefined
       )
@@ -133,7 +134,7 @@ export function usePushSequence({
       const opened = token(id);
       if (opened) return { id, token: opened };
     },
-    [resolve, unavailable, keyOf, token, sessions, start, warn],
+    [resolve, unavailable, keyOf, token, sessions, start, warn, local],
   );
 
   const advance = useCallback(
@@ -200,10 +201,16 @@ export function usePushSequence({
         return;
       }
       if (!route.steps.length) return;
+      const names = new Set([resolve(id)?.name]);
       for (const step of route.steps) {
         const target = resolve(step.targetId);
-        if (!target?.button.nativeOrigin || unavailable?.has(step.targetId))
+        if (!target || (local ? target.button.type !== 'action' || !!target.button.nativeOrigin : !target.button.nativeOrigin) || unavailable?.has(step.targetId))
           return;
+        if (local && names.has(target.name)) {
+          warn('連動するコードの名前が重複しています');
+          return;
+        }
+        names.add(target.name);
         if (
           step.down &&
           keyOf(step.targetId) === undefined &&
@@ -249,7 +256,7 @@ export function usePushSequence({
       token,
       begin,
       capture,
-      advance,
+      advance, local,
     ],
   );
   return { interrupt, press };

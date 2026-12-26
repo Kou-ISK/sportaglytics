@@ -18,10 +18,10 @@ import {
 } from './codeWindowRuntimeFileGateway';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
-const open = () =>
+const open = (prefix = '') =>
   makeNativeDraft(
     Buffer.from(
-      readFileSync('electron/src/sportscodeWindow/Stats.synthetic.b64', 'utf8'),
+      readFileSync('electron/src/sportscodeWindow/' + prefix + 'Stats.synthetic.b64', 'utf8'),
       'base64',
     ),
     'Neutral',
@@ -64,8 +64,8 @@ const timeline = [
   scene('Open phase', 1, ['Phase', 'First'], ['Phase', 'Second']),
   scene('Mark point', 3),
 ];
-it('opens archived Codes with stable keys, separates matching occurrences and evidence, and resolves paired duration percentages', () => {
-  const source = open();
+it.each(['', 'versioned-'])('%sopens archived Codes with stable keys, separates matching occurrences and evidence, and resolves paired duration percentages', (prefix) => {
+  const source = open(prefix);
   const before = structuredClone(source);
   for (const doc of [source, restore(source)]) {
     const runtime = resolveRecordingLayout(doc, [button(doc, 'elapsed').id]);
@@ -235,8 +235,8 @@ it('keeps the numerator evidence with each mirror and exposes only the raw self 
   }
 });
 
-it('computes the label percentage on its own saved row and never relays a raw numerator', () => {
-  const source = open();
+it.each(['', 'versioned-'])('%scomputes the label percentage on its own saved row and never relays a raw numerator', (prefix) => {
+  const source = open(prefix);
   const before = structuredClone(source);
   for (const doc of [source, restore(source)]) {
     const rate = button(doc, 'flagRate');

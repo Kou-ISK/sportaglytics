@@ -38,3 +38,11 @@ it('initializes visible controls but ignores a disposed subscription', async () 
   expect(current.receive).toHaveBeenCalledExactlyOnceWith(true);
   current.unsubscribe();
 });
+
+it('selects the compact clock on the existing capture request channel', async () => {
+  const invoke = vi.fn().mockResolvedValue(null);
+  const api = createLiveCaptureBridge({ invoke } as unknown as IpcRenderer);
+  await api.getCodingClock?.();
+  await api.getState();
+  expect(invoke.mock.calls).toEqual([[channels.request, 'coding-clock'], [channels.request]]);
+});

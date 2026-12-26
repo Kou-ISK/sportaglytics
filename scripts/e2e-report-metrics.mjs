@@ -53,25 +53,7 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   const { page } = controls;
   await page.getByRole('button', { name: 'Report', exact: true }).click();
   await checkMetricValues(page);
-  const filter = card(page, 'ラベル絞り込み · Scrum');
-  const choice = name => filter.getByRole('button', { name, exact:true });
-  await expect(filter.locator('output')).toHaveCount(0);
-  await choice('Other').click();
-  await expect(filter.locator('output')).toHaveText('Other · 3回');
-  await choice('Absent').click();
-  await expect(choice('Other')).toHaveAttribute('aria-pressed','false');
-  await expect(filter.locator('output')).toHaveText('Absent · 0回');
-  await expect(choice('場面を再生').first()).toBeDisabled();
-  await choice('Pass').click();
-  await expect(filter.locator('output')).toHaveText('Pass · 2回');
-  await expect(filter).toContainText('行「Scrum」 · 2件');
-  await review(await desktop.firstWindow(),choice('場面を再生').first(),2,[4,6]);
-  await filter.locator('summary').click();
-  await expect(filter).toContainText('すべての行 · 5件');
-  await review(await desktop.firstWindow(),choice('場面を再生').last(),5,[4,6]);
-  await choice('Pass').click();
-  await expect(filter.locator('output')).toHaveCount(0);
-  console.log('PASS cold Filter Labels: exclusive, zero, row 2 vs movie 5, playback');
+  await verifyLabelChoices(desktop, page);
   const section = card(page, 'Seconds');
   await section.locator('summary').click();
   await expect(section).toContainText('行「Scrum」 · 3件');
@@ -94,4 +76,26 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   await page.close();
   await expect.poll(disk).toEqual(saved);
   console.log('PASS saved Report: original bytes, cold STCW arithmetic and matching live video');
+}
+
+export async function verifyLabelChoices(desktop, page) {
+  const filter = card(page, 'ラベル絞り込み · Scrum');
+  const choice = name => filter.getByRole('button', { name, exact:true });
+  await expect(filter.locator('output')).toHaveCount(0);
+  await choice('Other').click();
+  await expect(filter.locator('output')).toHaveText('Other · 3回');
+  await choice('Absent').click();
+  await expect(choice('Other')).toHaveAttribute('aria-pressed','false');
+  await expect(filter.locator('output')).toHaveText('Absent · 0回');
+  await expect(choice('場面を再生').first()).toBeDisabled();
+  await choice('Pass').click();
+  await expect(filter.locator('output')).toHaveText('Pass · 2回');
+  await expect(filter).toContainText('行「Scrum」 · 2件');
+  await review(await desktop.firstWindow(),choice('場面を再生').first(),2,[4,6]);
+  await filter.locator('summary').click();
+  await expect(filter).toContainText('すべての行 · 5件');
+  await review(await desktop.firstWindow(),choice('場面を再生').last(),5,[4,6]);
+  await choice('Pass').click();
+  await expect(filter.locator('output')).toHaveCount(0);
+  console.log('PASS Filter Labels: exclusive, zero, row 2 vs movie 5, playback');
 }

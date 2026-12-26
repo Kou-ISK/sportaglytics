@@ -7,7 +7,8 @@ import {
   findSourceRecordingKey,
   type ActiveRecordingSession,
 } from './useActiveRecordings';
-import { repeatAutomaticRecording } from '../domain/automaticRecording';
+import type { TransitionLabels } from '../domain/transitionLabels';
+import { acceptsRecordingLabel, repeatAutomaticRecording } from '../domain/automaticRecording';
 import type { CompleteRecording } from './useRecordingCompletion';
 import type { LabelSelectionsMap } from './useLabelSelections';
 import { findRelatedLinks, resolveLinkEffects } from './codePanelLinkRules';
@@ -25,6 +26,7 @@ interface UseActionButtonInteractionsParams {
   canvasScope?: string;
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   effectiveLinks: EffectiveLink[];
+  acceptsProgram?: (id: string) => boolean;
   isImportedButton?: (id: string) => boolean;
   isSameActionName: (a: string, b: string) => boolean;
   resolveRecordingKey: (name: string) => string | undefined;
@@ -58,6 +60,7 @@ export const useActionButtonInteractions = ({
   activeRecordingsRef,
   effectiveLinks,
   isImportedButton,
+  acceptsProgram = isImportedButton,
   isSameActionName,
   resolveRecordingKey,
   getCurrentTime,
@@ -83,6 +86,7 @@ export const useActionButtonInteractions = ({
     sample?: ActivationSample,
     codeGuard?: string,
     activationRules?: ActivationRules,
+    labels?: TransitionLabels,
   ) => true | undefined;
 } => {
   const handleActionClick = useCallback(
@@ -99,19 +103,20 @@ export const useActionButtonInteractions = ({
       sample?: ActivationSample,
       codeGuard?: string,
       activationRules?: ActivationRules,
+      labels?: TransitionLabels,
     ) => {
       if (activeMode === 'label') {
         return;
       }
 
-      if (activationRules && (!canvasScope || !buttonId || !isImportedButton?.(buttonId) ||
+      if (activationRules && (!canvasScope || !buttonId || !acceptsProgram?.(buttonId) ||
           sample || codeGuard)) return;
       const clickedButtonName = originalButtonName || action.action;
 
       // Link effects belong to the source button's activation edge only.
       const time = sample?.time ?? getCurrentTime();
       if (time === null || !Number.isFinite(time)) return;
-      const duration = activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
+      const duration = labels || activationRules || sample?.press ? getCodingDuration?.() ?? undefined : undefined;
       if (recordingMode && duration !== undefined && time >= duration) return;
       // A directed activation is not a user press and never stops or
       // extends a recording that is already active.
@@ -149,10 +154,12 @@ export const useActionButtonInteractions = ({
 
       // A local settings link matched by display name cannot supply missing
       // archive behavior. Isolated edges also never infer a chain order.
-      const isolated = sample?.isolated ||
+      const isolated = sample?.isolated || !!activationRules ||
         (buttonId && isImportedButton?.(buttonId));
       const relatedLinks = findRelatedLinks(
-        isolated ? [] : effectiveLinks,
+        // Explicit handoffs never accept a name-only global rule. Such a
+        // rule could consume a recipient before its scoped ID is checked.
+        isolated ? [] : labels ? effectiveLinks.filter(l => l.fromId && l.toId) : effectiveLinks,
         clickedButtonName,
         isSameActionName,
         buttonId,
@@ -164,7 +171,9 @@ export const useActionButtonInteractions = ({
         buttonId,
       );
 
+      if (labels && (!source || isolated)) return;
       const stopped = new Set<string>();
+      const recipients: string[] = [];
       for (const { name, buttonId: linkedId } of [
         ...effects.exclusiveTargets,
         ...effects.deactivateTargets,
@@ -179,8 +188,24 @@ export const useActionButtonInteractions = ({
               })
             : resolveRecordingKey(name);
         if (!targetKey || stopped.has(targetKey)) continue;
+        if (!labels) {
+          stopped.add(targetKey);
+          completeRecording(targetKey, undefined, time);
+          continue;
+        }
+        if (linkedId) {
+          const prior = activeRecordingsRef.current[targetKey];
+          if (prior && prior.startTime <= time && acceptsRecordingLabel(prior, time, duration))
+            recipients.push(targetKey);
+        }
         stopped.add(targetKey);
-        completeRecording(targetKey, undefined, time);
+      }
+      if (labels && Object.keys(labels.before).length && recipients.length > 1) {
+        setWarning('切替前のラベル対象が複数あります。先に記録を終了してください。');
+        return;
+      }
+      if (labels) for (const key of stopped) {
+        completeRecording(key, key === recipients[0] ? labels.before : undefined, time);
       }
 
       setPrimaryAction(clickedButtonName);
@@ -221,8 +246,8 @@ export const useActionButtonInteractions = ({
         const next = startSession(prev, clickedButtonName, opened);
         // Only a successful off -> on transition can write. No render,
         // focus, restore or stop event replays the script.
-        return activationRules && source && isImportedButton
-          ? applyActivationLabels(next, source.scope, time, activationRules, isImportedButton, duration)
+        return activationRules && source && acceptsProgram
+          ? applyActivationLabels(next, source.scope, time, activationRules, acceptsProgram, duration)
           : next;
       });
       if (note && notePrompt === 'activation') {
@@ -231,7 +256,8 @@ export const useActionButtonInteractions = ({
       }
       updateLabelSelections((prev) => ({
         ...prev,
-        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} : prev[clickedButtonName] ?? {},
+        [clickedButtonName]: policy?.labelGate === 'blocked' ? {} :
+            { ...prev[clickedButtonName], ...labels?.after },
       }));
 
       setWarning(null);
@@ -252,7 +278,7 @@ export const useActionButtonInteractions = ({
       getCurrentTime,
       getCodingDuration,
       isSameActionName,
-      isImportedButton,
+      isImportedButton, acceptsProgram,
       recentActionsRef,
       resolveRecordingKey,
       setActiveRecordings,

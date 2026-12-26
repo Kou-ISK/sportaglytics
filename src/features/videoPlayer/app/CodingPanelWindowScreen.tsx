@@ -1,8 +1,10 @@
+import {clearRecovery,recoverCanvas} from '../components/Controls/gateways/codeWindowRecovery';
 import { WriterActions } from './WriterActions';
 import { LinkedLabelWindow } from './LinkedLabelWindow';
 import { LiveNoteAction } from './LiveNoteAction';
 import { useFrontTimelineFindShortcut } from '../../../hooks/useFrontTimelineFindShortcut';
 import { ActiveCodeActions, LabelNavigationActions } from './ActiveCodeActions';
+import {bindDirect,presentDirect} from '../components/Controls/domain/nativeLinks/direct';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { NativeLinkEvidenceView } from './NativeLinkEvidenceView';
 import { inspectNativeLinks } from '../../../shared/codeWindowScript/nativeLinkEvidence';
@@ -64,6 +66,8 @@ export const CodingPanelWindowScreen = (): React.ReactElement => {
 };
 
 function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null}): React.ReactElement {
+  const [detached,setDetached]=useState(false);
+  const [recovery,setRecovery]=useState<{key:string;path:string;layout:CodeWindowLayout}>();
   const [windowMode, setWindowMode] = useState<CodingPanelWindowMode>('code');
   useFrontTimelineFindShortcut(
     Boolean(payload) && (windowMode === 'code' || windowMode === 'label'),
@@ -84,9 +88,12 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     const documentId = payload.codeWindowDocumentId ?? payload.codeWindowFilePath;
     const documentChanged = syncedDocumentRef.current !== documentId;
     if (documentChanged) {
+      const path=payload.codeWindowFilePath;
+      const snapshot=path&&payload.customLayout?recoverCanvas(path,payload.customLayout):undefined;
+      setRecovery(snapshot&&path&&documentId?{key:documentId,path,layout:snapshot}:undefined);
       setDraftLayout(payload.customLayout);
       const requested = payload.codeWindowResumeMode ??
-        (payload.customLayout?.report ? 'report' : payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
+        (payload.customLayout?.report ? 'report' : payload.inferredNativeLinks?'code':payload.customLayout?.nativeDraft ? 'edit' : payload.activeMode);
       const mode = readOnly && requested === 'edit' ? 'code' : requested;
       setWindowMode(mode);
       if (payload.codeWindowDocumentId) sendCodingPanelWindowCommand({type:'document-mode', documentId:payload.codeWindowDocumentId, mode});
@@ -168,18 +175,22 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
 
   const workspaceKeys = useMemo(() => payload?.hotkeys.filter(key => !key.id.startsWith('codewindow-')) ?? [], [payload?.hotkeys]);
   const availableKeys = useMemo(
-    () => payload?.writerView ? workspaceKeys.filter(isCanvasTransport) : windowMode === 'code' || windowMode === 'label'
+    () => detached && windowMode==='report' ? [] : payload?.writerView ? workspaceKeys.filter(isCanvasTransport) : windowMode === 'code' || windowMode === 'label'
       ? workspaceKeys : workspaceKeys.filter(isCanvasTransport),
-    [windowMode, workspaceKeys, payload?.writerView],
+    [windowMode, workspaceKeys, payload?.writerView, detached],
   );
 
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
     [payload?.customLayout],
   );
+  // Display only. The recording owner independently verifies every event.
+  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
+    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
   const playable = useMemo(
-    () => resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels],
+    () => presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels),
+      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -229,6 +240,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const handleDraftLayoutChange = useCallback(
     (layout: CodeWindowLayout): void => {
       if (readOnly) return;
+      setRecovery(undefined);
       setDraftLayout(layout);
       sendCodingPanelWindowCommand({
         type: 'layout-updated',
@@ -278,6 +290,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   // Sibling subtrees must not share a React key. A document change drops
   // pending edits and diagnostics, even when the files share layout IDs.
   const documentKey = payload.codeWindowDocumentId ?? payload.codeWindowFilePath ?? '';
+  const pendingRecovery = recovery && recovery.key===documentKey && recovery.path===payload.codeWindowFilePath;
   const teamContext: TeamContext = {
     team1Name: payload.teamNames[0] || '',
     team2Name: payload.teamNames[1] || '',
@@ -305,13 +318,19 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         <strong>追加の記録窓「{payload.customLayout?.name}」</strong>
         {payload.isRecording && ' 記録中です。確定または取消後に編集・Reportを使えます。'}
       </Box>}
+      {pendingRecovery && recovery && !detached &&
+       !readOnly && !payload.isRecording && (windowMode==='edit'||windowMode==='report') &&
+       <Alert severity="info">前回の未保存の編集があります。
+         <Button onClick={()=>handleDraftLayoutChange(recovery.layout)}>編集を復元</Button>
+         <Button onClick={()=>{if(clearRecovery(recovery.path))setRecovery(undefined);}}>復旧用コピーを破棄</Button>
+       </Alert>}
       <CodingPanelWindowToolbar
         recordingView={Boolean(payload.writerView)}
         readOnly={readOnly}
         modeLocked={Boolean(payload.writerView && (payload.isRecording || !payload.documentEditable))}
         mode={windowMode}
         title={draftLayout?.name ?? payload.customLayout?.name ?? 'Code Window'}
-        canSave={Boolean(!readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
+        canSave={Boolean(!detached && !pendingRecovery && !readOnly && draftLayout && (!payload.writerView || payload.documentEditable))}
         recordingActions={windowMode === 'label' && payload.labelNavigation?.cursor ? (
           <LabelNavigationActions payload={payload} surface={keyboardSurface} />
         ) : windowMode === 'code' && (
@@ -333,6 +352,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       {payload.customLayout?.nativeDraft && (
         <Alert severity="info" sx={{ mx: 1.5, mt: 1, py: 0 }}>
           Sportscode のコードウィンドウです。
+          {payload.customLayout.nativeDraft.links.length>0 && (direct
+            ? ' コードモードの連動は保存構造からの推定です。操作はタイムラインに記録されます。'
+            : ' 原本の形式・接続先・保存内容を照合できないため、確認できない純正リンクは停止中です。')}
+          {!!direct?.session.rejected && ' 連動先またはラベルの付与条件に矛盾があるボタンは停止しています。'}
+          {direct && windowMode==='code' && payload.customLayout.buttons.some(
+            b=>direct.controlled.has(b.id) && b.scriptSource?.trim() &&
+              !direct.session.bridges.has(b.id) && playable.unavailable.has(b.id)
+          ) && ' 条件が未成立、または解釈できないスクリプトの操作は停止しています。'}
           {readOnly
             ? (payload.customLayout.nativeDraft.isReadOnly === 'unreadable'
               ? '読み取り専用の設定を確認できないため、編集と保存を停止しています。'
@@ -376,7 +403,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           </span>
         </Box>
       )}
-      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} />
+      <NativeLinkEvidenceView key={'links-' + documentKey} rows={edges} session={direct?.session} profile={payload?.customLayout?.nativeDraft?.archiveProfile} />
       {(windowMode === 'code' || windowMode === 'label') && waiting.length > 0 && (
         <details data-code-diagnostic key="waiting" style={{ marginInline: 12 }}>
           <summary>記録条件待ちのキー割当（{waiting.length}件）</summary>
@@ -390,11 +417,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           <ul>{shortcutIssues.map(({ id, message }) => <li key={id}>{message}</li>)}</ul>
         </details>
       )}
-      {windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+      {/* Do not mount either editor until the user has chosen a draft.
+          Even one new change would replace the recovery slot for this path. */}
+      {pendingRecovery && editing ? null : windowMode === 'report' && draftLayout ? (
+        <CodeWindowReportPane onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}
+          verifiedLayout={direct?.session.layout}
           recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}

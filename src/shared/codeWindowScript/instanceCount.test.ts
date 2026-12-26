@@ -258,3 +258,43 @@ it('pairs front timeline video with the same explicit group, label or time set',
     ).toBeUndefined();
   }
 });
+
+it.each([
+  '"GOAL" WHERE ROW != "Messi"',
+  '"GOAL" AND "FREE KICK" WHERE ROW = "Messi"',
+  '"GOAL" OR "FREE KICK" WHERE ROW != "Messi"',
+  '"GOAL" AND NOT "FREE KICK" WHERE ROW = "Messi"',
+  '"GOAL" AND NOT "FREE KICK" AND NOT "VOID" WHERE GROUP = "Team" AND ROW != "Messi"',
+  '"GOAL" OR "ASSIST" WHERE GROUP != "Review" AND ROW != "Messi"',
+  'INSTANCES WHERE GROUP = "Team" AND ROW != "Messi"',
+])('keeps the entire literal COUNT filter in both paired movie forms: %s', (query) => {
+  const plain = 'SHOW COUNT ' + query;
+  const assigned = '$clips = ' + query + '\nSHOW COUNT $clips';
+  const direct = plain + '\nSHOW ' + query;
+  const expected = parseInstanceCount(plain);
+  expect(expected).toMatchObject({ kind: 'row', row: 'Messi' });
+  expect(parseInstanceCount(assigned)).toEqual(expected);
+  expect(parseReportSelection(direct, names)).toEqual(expected);
+  expect(parseReportSelection(assigned + '\nSHOW $clips', names)).toEqual(expected);
+  expect(parseReportSelection(direct, names, false)).toBeUndefined();
+  expect(parseReportSelection(direct.replace('Messi', 'Other'), names)).toBeUndefined();
+});
+
+it('does not guess the precedence or binding of an unknown GROUP expression', () => {
+  for (const query of [
+    '"Goal" AND NOT "Void" OR "Lost" WHERE GROUP="G"',
+    '"Goal" AND NOT #"tag_1" WHERE GROUP="G"',
+    '"Goal" WHERE GROUP="G" AND ROW != #"row1"',
+    '"Goal" WHERE GROUP="G" AND ROW != "A" AND ROW != "B"',
+    '"Goal" WHERE GROUP="G" AND ROW != ($THIS_BUTTON)',
+    '"Goal" WHERE GROUP="G" AND ROW != ""',
+    '"Goal" WHERE GROUP="G" AND ROW != "A" LIMIT 1',
+  ]) {
+    const plain = 'SHOW COUNT ' + query;
+    expect(parseInstanceCount(plain, names), query).toBeUndefined();
+    expect(parseReportSelection(plain + '\nSHOW ' + query, names), query).toBeUndefined();
+  }
+  const query = '"Goal" AND NOT "Void" WHERE GROUP="G" AND ROW != "A"';
+  expect(parseInstanceCount('SHOW COUNT ' + query, names, false)).toBeUndefined();
+  expect(parseInstanceCount('$x = ' + query + '\nSHOW COUNT $x', names, false)).toBeUndefined();
+});

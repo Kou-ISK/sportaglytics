@@ -1,0 +1,315 @@
+import { expect } from 'playwright/test';
+import fs from 'node:fs/promises';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+export async function verifyReportPackages({ desktop, panel, root, saved }) {
+  const main = await desktop.firstWindow();
+  const paused = () =>
+    main.locator('#video_0_html5_api').evaluate((v) => v.paused);
+  const folder = join(root, 'season');
+  await fs.mkdir(folder);
+  const paths = [];
+  const snapshots = [];
+  for (const title of ['First', 'Second']) {
+    const path = join(folder, title + '.stpkg');
+    await fs.cp(join(root, 'Synthetic.stpkg'), path, { recursive: true });
+    if (title === 'Second') {
+      const file = join(path, '.metadata/config.json');
+      const data = JSON.parse(await fs.readFile(file, 'utf8'));
+      const [primary] = data.angles;
+      const [clip] = primary.clips;
+      const clips = [];
+      for (const start of [1, 4, 7]) {
+        for (const resume of [false, true]) {
+          const id = (resume ? 'resume' : 'start') + start;
+          const relativePath = 'videos/' + id + '.mp4';
+          await fs.copyFile(
+            join(path, clip.relativePath),
+            join(path, relativePath),
+          );
+          clips.push({
+            ...clip,
+            relativePath,
+            id,
+            timelineStartSeconds: start + (resume ? 1.3 : 0),
+            durationSeconds: 0.7,
+            gapBeforeSeconds: resume ? 0.6 : 1,
+          });
+        }
+      }
+      data.angles = [
+        { ...primary, id: 'side', role: 'secondary', name: 'Near' },
+        {
+          ...primary,
+          name: 'Wide',
+          clips,
+          relativePath: clips[0].relativePath,
+        },
+      ];
+      data.syncData = {
+        isAnalyzed: true,
+        syncOffset: 2,
+        angleOffsets: [0, 1.25],
+      };
+      await fs.writeFile(file, JSON.stringify(data));
+    }
+    const snapshot = JSON.stringify({
+      ...saved,
+      instances: saved.instances.map((scene) => ({
+        ...scene,
+        memo: title,
+        labels:
+          title === 'Second' &&
+          scene.actionName === 'Scrum' &&
+          scene.startTime !== 4
+            ? scene.labels.filter(
+                (label) => label.name !== 'Pass' && label.name !== 'Won',
+              )
+            : scene.labels,
+      })),
+    });
+    await fs.writeFile(join(path, 'timeline.json'), snapshot);
+    paths.push(path);
+    snapshots.push(snapshot);
+  }
+  // Two native timelines reuse the same IDs as both working packages.
+  const native = join(folder, 'Native.SCVideo');
+  const stream = join(native, 'Video', 'Stream0000');
+  await fs.mkdir(stream, { recursive: true });
+  await fs.copyFile(
+    join(paths[0], 'videos/test.mp4'),
+    join(stream, 'local.mp4'),
+  );
+  await fs.writeFile(join(native, 'Video/video.json'), '{"id":"game"}');
+  await fs.writeFile(
+    join(stream, 'stream.json'),
+    JSON.stringify({
+      id: 'camera',
+      name: 'Wide',
+      segments: [{ fileName: 'local.mp4', offset: 0 }],
+    }),
+  );
+  const originals = [];
+  for (const [index, snapshot] of snapshots.entries()) {
+    const doc = JSON.parse(snapshot);
+    const title = index ? 'Away' : 'Home';
+    const bytes = JSON.stringify({
+      timeline: {
+        uniqueId: title,
+        rows: doc.rows.map((row, rowNum) => ({
+          rowNum,
+          uniqueId: row.id,
+          name: row.name,
+          color: '#5588aa',
+          instances: doc.instances
+            .filter((item) => item.actionName === row.name)
+            .map((item) => ({
+              uniqueId: item.id,
+              startTime: item.startTime,
+              endTime: item.endTime,
+              notes: title,
+              labels: item.labels ?? [],
+            })),
+        })),
+      },
+    });
+    const file = join(native, title + '.SCTimeline');
+    originals.push({ file, bytes });
+    await fs.writeFile(file, bytes);
+  }
+  await desktop.evaluate(
+    ({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: paths,
+      });
+    },
+    [...paths, native],
+  );
+  const click = (page, name) =>
+    page.getByRole('button', { name, exact: true }).click();
+  await click(panel, '別の試合を選択（複数可）');
+  const selector = panel.getByRole('combobox', {
+    name: '参照する試合とタイムライン',
+  });
+  await expect(selector).toContainText('First.stpkg');
+  assert.equal(await paused(), true);
+  await panel.getByText(/保存時点の集計です/).click();
+  await panel.keyboard.press('Space');
+  await panel.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+      ),
+  );
+  assert.equal(await paused(), true);
+  for (const title of ['First', 'Second', 'Home', 'Away']) {
+    const isNative = title === 'Home' || title === 'Away';
+    const bundle = isNative ? 'Native.SCVideo' : title + '.stpkg';
+    if (title !== 'First') {
+      await selector.click();
+      await panel
+        .getByRole('option', {
+          name: isNative
+            ? new RegExp(title + '[.]SCTimeline')
+            : /Second\.stpkg/,
+        })
+        .click();
+    }
+    const review = panel.getByRole('region', { name: 'Review', exact: true });
+    const secondary = title === 'Second' || title === 'Away';
+    await expect(review).toContainText(
+      secondary ? '行「Scrum」 · 1件' : '行「Scrum」 · 2件',
+    );
+    const comparison = panel
+      .getByRole('region', { name: 'Against passes', exact: true })
+      .locator('output');
+    await expect(comparison).toHaveText(secondary ? '1' : '3');
+    await expect(comparison).toHaveCSS(
+      'color',
+      secondary ? 'rgb(255, 0, 0)' : 'rgb(0, 255, 0)',
+    );
+    await expect(
+      panel.getByRole('button', { name: '割当を編集' }),
+    ).toBeDisabled();
+    await expect(
+      review.getByRole('button', { name: 'プレイリストに追加' }).first(),
+    ).toBeDisabled();
+    await review
+      .getByRole('button', { name: '元の場面を確認' })
+      .first()
+      .click();
+    await expect(review).toContainText(title);
+    await expect(
+      review.getByRole('button', { name: 'タイムラインで選択' }),
+    ).toBeDisabled();
+    await review
+      .getByRole('button', { name: '場面を再生', exact: true })
+      .first()
+      .click();
+    const dialog = panel.getByRole('dialog', { name: '試合の場面を再生' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(bundle);
+    await expect(dialog.locator('video')).toBeVisible();
+    await expect
+      .poll(() =>
+        dialog
+          .locator('video')
+          .evaluate(
+            (v, name) =>
+              v.currentSrc.includes('/' + name + '/') &&
+              !v.paused &&
+              v.currentTime > 0,
+            bundle,
+          ),
+      )
+      .toBe(true);
+    await click(dialog, '閉じる');
+    await expect(dialog).toHaveCount(0);
+    if (title === 'Second') {
+      await review
+        .getByRole('button', { name: 'この場面だけ再生' })
+        .first()
+        .click();
+      await expect(dialog).toContainText('1/1');
+      const start = Number((await dialog.innerText()).match(/(\d+)\.00〜/)[1]);
+      const video = dialog.locator('video');
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('/start' + start + '[.]mp4$'),
+      );
+      await expect(dialog.getByText(/映像なし/)).toBeVisible();
+      await expect(video).toHaveAttribute(
+        'src',
+        new RegExp('/resume' + start + '[.]mp4$'),
+      );
+      await expect(video).toBeVisible();
+      await expect(dialog).toContainText('再生終了');
+      await click(dialog, '場面の先頭から');
+      await click(dialog, '一時停止');
+      await dialog.getByRole('combobox', { name: '参照アングル' }).click();
+      await panel.getByRole('option', { name: /Near/ }).click();
+      await expect(video).toBeVisible();
+      const offset = await video.evaluate((v) =>
+        v.paused ? v.currentTime : -1,
+      );
+      assert.ok(
+        offset >= start + 1.25 && offset < start + 1.95,
+        String(offset),
+      );
+      await click(dialog, '再生を続ける');
+      await expect(dialog).toContainText('再生終了');
+      await click(dialog, '閉じる');
+      await expect(dialog).toHaveCount(0);
+      const chart = panel.getByRole('region', {
+        name: 'Pass graph',
+        exact: true,
+      });
+      await expect(chart.locator('output')).toHaveText(['1件', '2件']);
+      await click(chart, 'From set の場面を再生');
+      await expect(dialog).toContainText('1/1');
+      await expect(dialog).toContainText('4.00〜6.00');
+      await expect(video).toHaveAttribute(
+        'src',
+        /Second[.]stpkg\/videos\/start4[.]mp4$/,
+      );
+      await click(dialog, '閉じる');
+      await expect(dialog).toHaveCount(0);
+      assert.equal(await paused(), true);
+    }
+  }
+  await desktop.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async (_, options) => ({
+      canceled: false, filePaths: options.properties.join() === 'openDirectory' ? [folder] : [],
+    });
+  }, folder);
+  await click(panel, 'フォルダー直下の試合を参照');
+  await expect(selector).toContainText('First.stpkg');
+  await click(panel, '試合別の件数を比較');
+  const table = panel.getByRole('group', {name:'試合別の場面件数'});
+  await table.getByRole('combobox').click();
+  await panel.getByRole('option', {name:/· Review$/}).click();
+  const rows = table.getByRole('button');
+  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveText([/First.*2件/, /Away.*1件/, /Home.*2件/, /Second.*1件/]);
+  await rows.nth(1).click();
+  await expect(selector).toContainText('Away.SCTimeline');
+  const card = panel.getByRole('region', {name:'Review', exact:true});
+  await expect(card).toContainText('行「Scrum」 · 1件');
+  await card.getByRole('button', {name:'場面を再生',exact:true}).first().click();
+  const player = panel.getByRole('dialog', {name:'試合の場面を再生'});
+  await expect(player).toContainText('Away.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
+  await click(player, '閉じる');
+  await expect(player).toHaveCount(0);
+  await desktop.evaluate(({dialog}) => {
+    dialog.showOpenDialog = async () => ({canceled:true,filePaths:[]});
+  });
+  await click(panel, 'フォルダー直下の試合を参照');
+  await expect(panel.getByRole('button',{name:'フォルダー直下の試合を参照'})).toBeEnabled();
+  await expect(selector).toContainText('Away.SCTimeline');
+  console.log('PASS folder reports: four timelines, independent counts, selected media and cancel');
+  for (const { file, bytes } of originals)
+    assert.equal(await fs.readFile(file, 'utf8'), bytes);
+  assert.deepEqual((await fs.readdir(native)).sort(), [
+    'Away.SCTimeline',
+    'Home.SCTimeline',
+    'Video',
+  ]);
+  assert.equal(await paused(), true);
+  await click(panel, '参照を終了');
+  await panel.getByRole('button', { name: 'Report', exact: true }).click();
+  await panel.keyboard.press('Space');
+  await expect.poll(paused).toBe(false);
+  await panel.keyboard.press('Space');
+  await expect.poll(paused).toBe(true);
+  for (const [index, path] of paths.entries())
+    assert.equal(
+      await fs.readFile(join(path, 'timeline.json'), 'utf8'),
+      snapshots[index],
+    );
+  console.log(
+    'PASS detached Reports: same IDs, isolated evidence and playback, no writes',
+  );
+}

@@ -54,6 +54,7 @@ export function inspectionReport(name: string, result: Inspection): string {
       (profile.outerVersion ?? '不明') +
       ' / 内側 ' +
       (profile.innerVersion ?? '不明') +
+      ' / 文書版 ' + esc(profile.documentVersion === null ? '不正' : profile.documentVersion ?? '未記載') +
       '（' +
       esc(profile.payload) +
       ' / ' +

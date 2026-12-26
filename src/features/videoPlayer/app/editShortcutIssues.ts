@@ -1,3 +1,4 @@
+import { bindDirect, presentDirect } from '../components/Controls/domain/nativeLinks/direct';
 import type {
   CodeWindowLayout,
   HotkeyConfig,
@@ -13,10 +14,13 @@ import {
 export function editShortcutIssues(
   layout: CodeWindowLayout | null,
   workspaceKeys?: HotkeyConfig[],
+  verifiedLayout?: CodeWindowLayout,
 ): Map<string, string> {
   const issues = new Map<string, string>();
   if (!layout) return issues;
-  const projected = resolveRecordingLayout(layout);
+  const projected = presentDirect(
+    resolveRecordingLayout(layout), bindDirect(verifiedLayout, layout), [], {},
+  );
   const available = projected.layout?.buttons.filter(
     (b) => !projected.unavailable.has(b.id),
   );

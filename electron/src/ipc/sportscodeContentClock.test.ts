@@ -280,3 +280,44 @@ it('checks even inactive timeline events against the end of the last angle', asy
     text,
   );
 });
+
+it('Report requires explicit clock consent and keeps separate angles, gaps and original timeline time', async () => {
+  const { readReportPackages } = await import('./reportPackage');
+  const cancel = vi.fn(async () => false);
+  const [counts] = await readReportPackages([source], cancel);
+  expect(cancel).toHaveBeenCalledWith('選択 1/1 · ' + JSON.stringify(source), expect.objectContaining({ zeroUTC: '2026-01-31T15:00:00.005Z' }));
+  expect(counts.angles).toEqual([]);
+  const [game] = await readReportPackages([source], async () => true);
+  expect(game.angles.map(a => a.clips.map(c => c.timelineStartSeconds))).toEqual([[0, 6], [1, 8]]);
+  expect(game.timelines[0].document.instances[0].startTime).toBe(12.25);
+  expect(game.angles[1].clips[1].source).toMatch(/Stream0001\/D.mp4$/);
+  dates.D = dates.C;
+  cancel.mockClear();
+  expect((await readReportPackages([source], cancel))[0].angles).toEqual([]);
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+it('separates consent for identically named games and never exposes the parent path in report titles', async () => {
+  const { readReportPackages } = await import('./reportPackage');
+  const other = path.join(root, 'second', 'Pair.SCVideo');
+  await fs.cp(source, other, { recursive: true });
+  const prompts: string[] = [];
+  const results = await readReportPackages([source, other], async title => {
+    prompts.push(title);
+    return prompts.length === 2;
+  });
+  expect(prompts).toEqual(['選択 1/2 · ' + JSON.stringify(source), '選択 2/2 · ' + JSON.stringify(other)]);
+  expect(results.map(game => game.title)).toEqual(['Pair.SCVideo', 'Pair.SCVideo']);
+  expect(results.map(game => game.angles.length)).toEqual([0, 2]);
+});
+
+it('rejects a stale clock when the previous game changes during a later confirmation', async () => {
+  const { readReportPackages } = await import('./reportPackage');
+  const other = path.join(root, 'second', 'Pair.SCVideo');
+  await fs.cp(source, other, { recursive: true });
+  let prompts = 0;
+  await expect(readReportPackages([source, other], async () => {
+    if (++prompts === 2) await fs.writeFile(path.join(source, 'Video/Stream0000/A.mp4'), 'changed synthetic media');
+    return true;
+  })).rejects.toThrow('Report source changed');
+});

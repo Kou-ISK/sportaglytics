@@ -482,6 +482,7 @@ export const registerTimelineWindowHandlers = (
     }
     if (
       (command.type === 'selection-change' ||
+        command.type === 'strip-contents' ||
         command.type === 'delete-items') &&
       !getState(session).syncAdmission.owns(command.documentId)
     )

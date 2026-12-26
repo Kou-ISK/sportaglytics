@@ -1,10 +1,21 @@
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 
-// Only a projected Label can participate. Missing application order is
+// Native links require a projected Label. Missing application order is
 // different from a saved false. Never substitute a display fallback.
 export function linkedLabel(
   button?: CodeWindowButton,
+  local = false,
 ): { group: string; name: string } | undefined {
+  if (
+    local &&
+    button?.type === 'label' &&
+    !button.nativeOrigin &&
+    !button.labelTargetMode &&
+    button.name.trim() &&
+    typeof button.labelValue === 'string' &&
+    button.labelValue.trim()
+  )
+    return { group: button.name, name: button.labelValue };
   const origin = button?.nativeOrigin;
   if (
     button?.type !== 'label' ||

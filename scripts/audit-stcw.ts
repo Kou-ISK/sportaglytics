@@ -1,5 +1,6 @@
 // Standalone, offline, stdin only. Never print input, parser diagnostics,
 // binding IDs, issue messages or caught errors. See docs/sportscode-acceptance.md.
+import { linkObservations } from './cw-link-observations';
 import { compileNativeCodeTitle } from '../src/shared/codeWindowScript/textProgram';
 import { linkedStateReads } from '../src/features/videoPlayer/components/Controls/domain/linkedStateNotice';
 import { normalizeAppSettings } from '../src/types/settings/normalizers';
@@ -42,6 +43,7 @@ function audit(input: unknown) {
   const bindings = resolveCodeWindowKeys(buttons.filter(b => !projection.unavailable.has(b.id)), workspace);
   const manualIssues = new Set(bindings.issues.map(i => i.id));
   const authored = new Map(layout.buttons.map(b => [b.id, b]));
+  const blockedAssignments = new Set<string>();
   const linkedTargets = new Set<string>();
   const linked = linkedStateReads(layout, projection.statuses);
   // Keep these counters separate from shortcut ownership. They overlap:
@@ -52,6 +54,7 @@ function audit(input: unknown) {
   };
   // Fixed categories only. Do not disclose IDs, script text or arbitrary
   // numeric payloads. The buckets describe storage, not executable roles.
+  let passiveRowCounts = 0;
   const observations = new Map<string, {
     kind: string; action: string; total: number; scripts: number; links: number;
     archivedKeys: number; reportSelections: number;
@@ -71,13 +74,14 @@ function audit(input: unknown) {
     if (button.scriptSource?.trim()) bucket.scripts++;
     if (blockedRefs.has(origin.ref)) bucket.links++;
     if (origin.shortcut) bucket.archivedKeys++;
-    if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
+    if (projection.reportOnly?.get(button.id)?.displayOnly) passiveRowCounts++;
+    else if (projection.reportOnly?.has(button.id)) bucket.reportSelections++;
     observations.set(key, bucket);
   }
   const summary = {
     archiveButtons: [...observations.values()].sort((a,b) =>
       a.kind.localeCompare(b.kind) || a.action.localeCompare(b.action)),
-    conditionalCodes,
+    conditionalCodes, passiveRowCounts,
     manualTiming: { dormantReactive: 0, unspecifiedLead: 0, inheritedLead: 0 },
     appleDefaults: Number(usesAppleKeyboard(bindings.platform)),
     buttons: buttons.length, unassigned: 0, unreadable: 0, indeterminate: 0,
@@ -150,6 +154,7 @@ function audit(input: unknown) {
       return duplicateArchived.has(key) ? 'duplicate' : 'unavailable';
     };
     const reason = classify();
+    if (reason === 'nativeLink') blockedAssignments.add(id);
     summary.code[reason]++;
     const raw = authored.get(id);
     if (origin?.role === 'code' && raw?.type === 'native' &&
@@ -187,7 +192,7 @@ function audit(input: unknown) {
     summary.label[candidate && button.type !== 'label' ? 'otherMode' : reason]++;
   }
   conditionalCodes.linkedStateSources = linkedTargets.size;
-  return summary;
+  return { ...summary, linkObservations: linkObservations(layout, blockedAssignments, linkedTargets) };
 }
 
 async function main() {

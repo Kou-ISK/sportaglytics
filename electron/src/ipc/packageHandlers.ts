@@ -1,4 +1,6 @@
-import { app } from 'electron';
+import { reportFolder } from './reportFolder';
+import {readReportPackages} from './reportPackage';
+import { app, dialog } from 'electron';
 import { openXmlWorkingPackage } from './sportscodeWorkingPackage';
 import path from 'node:path';
 import { selectSportscodeBundle } from './sportscodeBundleDialog';
@@ -30,6 +32,35 @@ export const registerPackageHandlers = (): void => {
   }
   isRegistered = true;
   registerPackageOpenHandlers();
+  registerHandleWithAliases('report:choose-packages',[],async(event,...args)=>{
+    const owner=getValidatedEventSenderWindow(event);
+    const folder = args.length === 1 && args[0] === 'folder';
+    if(!owner||(args.length && !folder)||new URL(event.sender.getURL()).hash!=='#/coding-panel') throw Error('Invalid report request');
+    const selection=await dialog.showOpenDialog(owner,{
+      title:folder ? '直下の全試合を読み取り専用で参照（最大16件・ドットで始まる名前を除く）' : 'Report 用の試合を選択（読み取り専用）',
+      properties:folder ? ['openDirectory'] : process.platform==='darwin'?['openFile','openDirectory','multiSelections']:['openDirectory','multiSelections'],
+    });
+    if(selection.canceled)return [];
+    try{
+      return await readReportPackages(folder ? await reportFolder(selection.filePaths) : selection.filePaths, async (title, clock) => {
+        const {response} = await dialog.showMessageBox(owner, {
+          type: 'question',
+          message: 'Report で分割映像を撮影日時で参照しますか？',
+          detail: [
+            title,
+            '元のオフセットは解釈できません。QuickTime コンテンツ作成日時を使用します。各カメラの時計が合い、先頭映像の開始がタイムラインの0秒の場合だけ選択してください。',
+            '0秒 = ' + clock.zeroUTC + '（UTC）',
+            ...clock.intervals,
+          ].join('\n'),
+          buttons: ['集計のみ', '日時で配置して参照'],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        return response === 1;
+      });
+    }
+    catch{throw Error('Invalid report package selection');}
+  });
 
   registerHandleWithAliases(
     'sportscode:select-bundle',

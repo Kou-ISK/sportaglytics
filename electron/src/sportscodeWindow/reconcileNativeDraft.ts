@@ -1,3 +1,4 @@
+import { recoverObservations } from './recoveredObservations';
 import { nativeFlagKeys, nativeFlagsOf } from '../../../src/types/settings/nativeArchiveProfile';
 import type { CodeWindowLayout } from '../../../src/types/settings/coreTypes';
 
@@ -94,6 +95,8 @@ export function reconcileNativeDraft(
   // A detached v4 file has no way to recover a lost boolean. Only a
   // direct reopen can restore it from a matching archived button.
   const flagged = draft.omittedScriptFields.includes('script_regular_expression');
+  const buttonOmissions = omissions(draft.omittedButtonFields, stored.omittedButtonFields);
+  const recovered = recoverObservations(source, layout.buttons, layout.id === source.id ? buttonOmissions : []);
   const buttons = layout.buttons.map((button: unknown) => {
     if (!object(button) || !object(button.nativeOrigin)) return button;
     const origin = button.nativeOrigin;
@@ -121,6 +124,8 @@ export function reconcileNativeDraft(
         delete refreshed[key];
         if (raw[key] !== undefined) refreshed[key] = raw[key];
       }
+      const appearance = recovered.appearances.get(String(button.id));
+      if (appearance) refreshed.appearance = appearance;
       if (raw.actionTypeRaw !== undefined) refreshed.actionTypeRaw = raw.actionTypeRaw;
       for (const key of nativeFlagKeys) delete refreshed[key];
       Object.assign(refreshed, nativeFlagsOf(raw));
@@ -135,9 +140,17 @@ export function reconcileNativeDraft(
   // of a decoded number (including 0) can clear the old omission marker.
   const omissionsOnOpen = omissions(draft.omittedWindowFields, stored.omittedWindowFields);
   const decoded = new Set<string>();
+  if (draft.archiveProfile.documentVersion) decoded.add('m_documentVersion');
   if (draft.defaultLeadSeconds !== undefined) decoded.add('m_defaultLeadTime');
   if (typeof draft.isReadOnly === 'boolean') decoded.add('m_isReadOnly');
   if (typeof draft.mergeInstancesDuringCoding === 'boolean') decoded.add('m_mergeInstancesDuringCoding');
+  const recoverCanvas =
+    layout.id === source.id &&
+    stored.appearance === undefined &&
+    omissionsOnOpen.includes('m_backgroundColor') &&
+    !draft.omittedWindowFields.includes('m_backgroundColor') &&
+    draft.appearance?.fill !== undefined;
+  if (recoverCanvas) decoded.add('m_backgroundColor');
   const omittedWindowFields = omissionsOnOpen.filter(name => !decoded.has(name));
   // Reconstruct the raw observations from the actual bytes on every open,
   // including older drafts without a profile. Do not write until explicit save.
@@ -148,6 +161,7 @@ export function reconcileNativeDraft(
       buttons,
       nativeDraft: {
         ...stored,
+        ...(recoverCanvas ? { appearance: draft.appearance } : {}),
         defaultLeadSeconds: draft.defaultLeadSeconds,
         mergeInstancesDuringCoding: draft.mergeInstancesDuringCoding,
         isReadOnly: draft.isReadOnly,
@@ -160,11 +174,9 @@ export function reconcileNativeDraft(
           draft.omittedScriptFields,
           stored.omittedScriptFields,
         ),
-        omittedButtonFields: omissions(
-          draft.omittedButtonFields,
-          stored.omittedButtonFields,
-        ).filter(field=>draft.omittedButtonFields.includes(field) ||
-          !nativeFlagKeys.some(key=>'m_'+key===field)),
+        omittedButtonFields: buttonOmissions.filter(field =>
+          !recovered.decoded.has(field) && (draft.omittedButtonFields.includes(field) ||
+          !nativeFlagKeys.some(key=>'m_'+key===field))),
         omittedLinkFields: omissions(
           draft.omittedLinkFields,
           stored.omittedLinkFields,

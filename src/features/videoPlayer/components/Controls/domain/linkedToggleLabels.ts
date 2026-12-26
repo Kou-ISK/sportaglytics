@@ -1,3 +1,7 @@
+import { authoredProgram } from './authoredProgram';
+import { bindButtonText } from '../../../../../shared/codeWindowScript/buttonText';
+import { compileCodeWindowTextProgram } from '../../../../../shared/codeWindowScript/textProgram';
+import type { CodeWindowScriptInput } from '../../../../../shared/codeWindowScript/resolveNames';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import {
   evaluatePath,
@@ -27,10 +31,48 @@ export function localSignals(
     if (ids.has(b.id)) duplicates.add(b.id);
     ids.add(b.id);
   }
+  // Publish completed immutable SHOW values only. No recorded state, raw
+  // role, dynamic name, pending program or private output from another window
+  // is made available by this reader. Keep rejected IDs in the alias index.
+  let outputs: ReadonlyMap<string, string> | undefined;
+  function readOutput(id: string): string | undefined {
+    if (!outputs) {
+      if (!authoredProgram(writer) || writer.splitByTeam) return;
+      const inputs: CodeWindowScriptInput[] = writer.buttons.map((b) => ({
+        id: b.id,
+        name: b.name,
+        scriptIdentifier: b.scriptIdentifier,
+        scriptSource: b.scriptSource,
+        textScope:
+          b.id &&
+          !duplicates.has(b.id) &&
+          !connected.has(b.id) &&
+          b.type === 'action' &&
+          (!b.team || b.team === 'shared') &&
+          !b.recordingMode
+            ? 'local'
+            : undefined,
+      }));
+      const programs = inputs.map((b) =>
+        b.textScope && b.scriptSource
+          ? compileCodeWindowTextProgram(b.scriptSource)
+          : undefined,
+      );
+      const bound = bindButtonText(inputs, programs, stateIndex(inputs));
+      outputs = new Map(
+        [...bound.staticOutputs].map(([button, value]) => [button.id, value]),
+      );
+    }
+    return outputs.get(id);
+  }
   return {
     name: writer.name,
     read(field, key) {
-      const b = (field === 'name' ? index.id : index.name).get(key);
+      const b = (
+        field === 'name' || field === 'output' ? index.id : index.name
+      ).get(key);
+      if (field === 'output' || field === 'named-output')
+        return b ? readOutput(b.id) : undefined;
       if (
         !b ||
         duplicates.has(b.id) ||
@@ -74,7 +116,13 @@ export function projectSwitchLabels(
   const output = new Map<string, string>();
   const nativeIssues = new Map<string, string>();
   const buttons = reader.buttons.map((b) => {
-    const path = b.scriptSource && parseOutputPath(b.scriptSource);
+    const path =
+      b.scriptSource &&
+      parseOutputPath(
+        b.scriptSource,
+        false,
+        (b.type === 'label' && !b.nativeOrigin) || (b.type === 'native' && b.nativeOrigin?.role === 'label'),
+      );
     const effect = path && evaluatePath(path, () => undefined, source)?.effects;
     if (
       !blocked.has(b.id) &&

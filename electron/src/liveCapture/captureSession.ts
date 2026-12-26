@@ -7,6 +7,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type {
   CaptureChunk,
+  CaptureClockSnapshot,
   CaptureInput,
   CaptureInputStatus,
   CaptureSnapshot,
@@ -74,6 +75,22 @@ export class CaptureSession {
     return this.destination;
   }
 
+  private clockIdentity() {
+    return {
+      id: this.id,
+      packagePath: this.packagePath,
+      phase: this.phase,
+      elapsedSeconds: (performance.now() - this.startedAt) / 1000,
+    };
+  }
+
+  get codingClock(): CaptureClockSnapshot {
+    return {
+      ...this.clockIdentity(),
+      inputs: this.inputs.map(({ status: { phase, segmentCount } }) => ({ phase, segmentCount })),
+    };
+  }
+
   get snapshot(): CaptureSnapshot {
     const ends = this.inputs.map((input) => {
       const last = input.media.clips[input.media.clips.length - 1];
@@ -87,11 +104,8 @@ export class CaptureSession {
         ? Math.min(...recordingEnds)
         : Math.max(0, ...ends);
     return {
-      id: this.id,
-      packagePath: this.packagePath,
+      ...this.clockIdentity(),
       name: this.request.name,
-      phase: this.phase,
-      elapsedSeconds: (performance.now() - this.startedAt) / 1000,
       availableEndSeconds: liveEnd,
       inputs: this.inputs.map((input) => ({ ...input.status })),
       mediaAngles: this.inputs.map((input) => ({

@@ -4,7 +4,7 @@ type PushClause = { reference: StateReference; down: boolean; seconds: number };
 
 /** Hudl PUSH BUTTON DOWN / UP, example 2. Each whole IF acts on the
  * button carrying the script. No substitutions, loops or partial programs. */
-export function readPushProgram(script: string): readonly PushClause[] | undefined {
+export function readPushProgram(script: string, nativeState = false): readonly PushClause[] | undefined {
   if (script.length > 16_384) return;
   const lines = script.split(/\r\n?|\n/);
   if (lines.length > 128) return;
@@ -25,7 +25,7 @@ export function readPushProgram(script: string): readonly PushClause[] | undefin
     }
     const start = /^if\s*\(/i.exec(line);
     if (!start || clauses.length >= 32) return;
-    const guard = readStateTerm(line.slice(start[0].length), aliases);
+    const guard = readStateTerm(line.slice(start[0].length), aliases, undefined, nativeState);
     if (
       !guard || !guard.term.recording || guard.operator !== ',' ||
       (guard.term.by === 'id' && !/^[a-zA-Z0-9_]+$/.test(guard.term.key))

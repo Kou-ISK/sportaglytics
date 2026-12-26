@@ -15,6 +15,7 @@ type Condition = {
   operator?: 'and' | 'or';
   /** Present only for a validated pair of mutually exclusive writes. */
   branch?: boolean;
+  scopedLocal?: true;
 };
 
 export function opaquePaletteColor(fill: unknown): string | undefined {
@@ -101,7 +102,7 @@ export const tokenize = (text: string, line: number): ScriptResult<Token[]> => {
   return { ok: true, value: tokens };
 };
 
-const parseCommand = (
+export const parseCommand = (
   tokens: Token[],
   line: number,
   conditional: boolean,
@@ -187,16 +188,6 @@ function textChoice(yes: Statement, no: Statement, read: (name:string)=>string|u
   }
   const left=render(yes.value), right=render(no.value);
   if (left && right) return {variable:yes.name,yes:left,no:right};
-}
-
-export function readTextChoice(body:string, read:(name:string)=>string|undefined) {
-  const tokens = tokenize(body, 1);
-  if (!tokens.ok) return;
-  const split = tokens.value.findIndex(t => t.kind === ',');
-  if (split < 0) return;
-  const yes = parseCommand(tokens.value.slice(0, split), 1, true);
-  const no = parseCommand(tokens.value.slice(split + 1), 1, true);
-  if (yes.ok && no.ok) return textChoice(yes.value, no.value, read);
 }
 
 // Read exactly one percentage tuple or ID, leaving any IF separator for
@@ -295,7 +286,9 @@ export const compileCodeWindowTextProgram = (
   forCode = false,
   localSwitches?: ReadonlySet<string>,
   nativeLabelChoice = false,
+  allowStateNot = false,
 ): ScriptResult<readonly Statement[]> => {
+  const localNot = allowStateNot && allowState === true && !forCode;
   if (source.length > MAX_SOURCE) return failure(1, 'limit');
   const lines = source.split(/\r\n|\n|\r/);
   if (lines.length > MAX_LINES) return failure(MAX_LINES + 1, 'limit');
@@ -308,9 +301,9 @@ export const compileCodeWindowTextProgram = (
   for (const [index, text] of lines.entries()) {
     const line = index + 1;
     if (text.trimStart().startsWith('//')) continue;
-    // Only a leading block of immutable native STATE reads is supported.
+    // Only a leading block of immutable STATE reads is supported.
     // Do not enable a script on the strength of an unused declaration.
-    const binding = allowState === 'native' && readStateDeclaration(text);
+    const binding = (allowState === 'native' || localNot) && readStateDeclaration(text);
     if (binding) {
       const { variable, reference } = binding;
       const canonical = variable.toUpperCase();
@@ -328,22 +321,33 @@ export const compileCodeWindowTextProgram = (
     let when: Condition | undefined;
     if (allowState && /^\s*if\s*\(/i.test(text)) {
       when = { terms: [] };
+      let negated = false;
+      let requiresNot = false;
       body = text.trim().replace(/^if\s*\(/i, '');
       if (!body.endsWith(')')) return failure(line, 'unsupported');
       body = body.slice(0, -1);
       while (true) {
-        const parsed = readStateTerm(body, aliases);
+        const parsed = readStateTerm(body, aliases, undefined, localNot || allowState === 'native');
         if (!parsed) return failure(line, 'unsupported');
         if (when.terms.length >= MAX_TERMS) return failure(line, 'limit');
         const { term, operator, variable } = parsed;
-        if (allowState !== 'native' && (term.by !== 'id' || !term.recording || operator === 'and'))
-          return failure(line, 'unsupported');
+        if (allowState !== 'native') {
+          if (term.by !== 'id') return failure(line, 'unsupported');
+          negated ||= parsed.negated;
+          requiresNot ||= !!variable || !term.recording || operator === 'and';
+        }
         if (variable) unused.delete(variable);
         when.terms.push(term);
         body = parsed.rest;
         if (operator === ',') break;
         if (when.operator && operator !== when.operator) return failure(line, 'unsupported');
         when.operator = operator === 'and' ? 'and' : 'or';
+      }
+      if (requiresNot && !localNot) return failure(line, 'unsupported');
+      if (localNot && (negated || requiresNot)) {
+        when.scopedLocal = true;
+        if (new Set(when.terms.map(t => t.key)).size !== when.terms.length)
+          return failure(line, 'unsupported');
       }
     }
     // Native labels only. Keep percentages out of the text grammar and
@@ -410,7 +414,14 @@ export const compileCodeWindowTextProgram = (
     }
     const switchBranch = when?.terms.length === 1 && when.terms[0].by === 'id' &&
       localSwitches?.has(when.terms[0].key);
-    if (!when || (allowState !== 'native' && !switchBranch)) return failure(line, 'unsupported');
+    if (!when || (allowState !== 'native' && !switchBranch && !localNot)) return failure(line, 'unsupported');
+    // Both branches must bind to the same explicit local input set, even
+    // when no term is negated. Do not widen the unscoped legacy grammar.
+    if (localNot && !switchBranch) {
+      if (new Set(when.terms.map(t => t.key)).size !== when.terms.length)
+        return failure(line, 'unsupported');
+      when.scopedLocal = true;
+    }
     const yes = parseCommand(lexed.value.slice(0, split), line, true);
     if (!yes.ok) return yes;
     const no = parseCommand(lexed.value.slice(split + 1), line, true);
@@ -568,6 +579,7 @@ export const evaluateCodeWindowTextProgram = (
   for (const statement of program) {
     let enabled = !statement.when;
     if (statement.when) {
+      if (native && statement.when.scopedLocal) return failure(statement.line, 'unsupported');
       if (statement.kind !== 'opacity' && statement.kind !== 'color') stateProgram = true;
       // Check every operand, including a logically short-circuited one.
       // An unknown or ineligible code is never equivalent to STATE = 0.

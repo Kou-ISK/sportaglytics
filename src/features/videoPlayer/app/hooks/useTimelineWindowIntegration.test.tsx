@@ -328,9 +328,11 @@ it('rejects old document selection and deletion synchronously before the replace
       ids: ['one'],
     });
     bus.receive({ type: 'delete-items', documentId: previous, ids: ['one'] });
+    bus.receive({ type: 'strip-contents', documentId: previous, ids: ['one'] });
   });
   expect(params.onSelectionRequest).not.toHaveBeenCalled();
   expect(params.onDeleteItems).not.toHaveBeenCalled();
+  expect(params.onBulkUpdateItems).not.toHaveBeenCalled();
   f.unmount();
 });
 it('does not emit a delayed open confirmation after owner unmount', async () => {
@@ -589,5 +591,23 @@ it('keeps simultaneous Report targets, evidence and unsubscribe isolated despite
   play(5, 'Other');
   play(3, 'Other');
   expect(params.onReviewInstances).toHaveBeenCalledTimes(3);
+  f.unmount();
+});
+
+it('strips only a complete selection on the still editable originating timeline', () => {
+  const params = makeParams();
+  params.timeline = [{ id:'one',startTime:1,endTime:3,memo:'note',actionName:'Play',reviewFlags:['Check'] }];
+  const f = renderHook(useTimelineWindowIntegration, { initialProps: params });
+  const command = {type:'strip-contents' as const,documentId:params.getDocumentId(),ids:['one']};
+  act(()=> {
+    bus.receive({...command,documentId:command.documentId.replace(':1',':0')});
+    bus.receive({...command,ids:['one','gone']});
+  });
+  expect(params.onBulkUpdateItems).not.toHaveBeenCalled();
+  act(()=>bus.receive(command));
+  expect(params.onBulkUpdateItems).toHaveBeenCalledWith(['one'],{labels:[],reviewFlags:[],memo:''});
+  f.rerender({...params,canEditTimeline:()=>false});
+  act(()=>bus.receive(command));
+  expect(params.onBulkUpdateItems).toHaveBeenCalledTimes(1);
   f.unmount();
 });

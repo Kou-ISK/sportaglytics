@@ -16,6 +16,8 @@ import type { CodingPanelWindowCommand } from '../../../../../types/ipc/codingPa
 import type { CaptureSnapshot } from '../../../../../types/liveCapture';
 import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import { useCodeWindowRecordingKeys } from '../../../app/useCodeWindowRecordingKeys';
+import { nativePairs, previewNativePair } from '../../../app/nativePair';
+import { NativePairAction } from '../../../app/NativePairAction';
 import { CustomCodeLayout } from '../CustomCodeLayout';
 import * as completion from './useAutomaticRecordingCompletion';
 import * as recording from '../domain/nativeRecordingEdges';
@@ -71,7 +73,7 @@ function mount(
       (document, active) => resolve(document, active, proof),
     );
   const byId = (id: string) =>
-    layout.buttons.find((b) => b.scriptIdentifier === id)!;
+    layout.buttons.find((b) => b.scriptIdentifier === id) ?? layout.buttons.find(b => b.id === id)!;
   const session: CaptureSnapshot = {
     id: 'take',
     name: 'Synthetic',
@@ -149,7 +151,7 @@ function mount(
       )!,
     );
   const press = (id: string) => {
-    const key = byId(id).nativeOrigin?.shortcut?.keys ?? byId(id).hotkey!.toLowerCase();
+    const key = byId(id).nativeOrigin?.shortcut?.keys ?? byId(id).copiedShortcutEvent?.keys ?? byId(id).hotkey!.toLowerCase();
     return fireEvent.keyDown(window, {
       key,
       code: 'Key' + key.toUpperCase(),
@@ -1044,11 +1046,12 @@ it.each(['recorded', 'delayed', 'capture'])(
   },
 );
 
-it.each(['recorded', 'delayed', 'capture'])(
-  'starts and stops independent PUSH receivers and applies separate label groups on %s',
-  async (mode) => {
+it.each(['recorded', 'delayed', 'capture'].flatMap(mode =>
+  ['push-group', 'versioned-push-group'].map(file => ({mode, file}))))(
+  'starts and stops independent PUSH receivers and applies separate label groups on $mode / $file',
+  async ({mode, file}) => {
     vi.useFakeTimers();
-    const layout = readPair('push-group');
+    const layout = readPair(file);
     const original = JSON.stringify(layout);
     const { fire, active, write, capture } = mount(layout, undefined, mode);
     await capture();
@@ -1504,3 +1507,411 @@ it.each(['recorded', 'delayed', 'capture'])(
     ]);
   },
 );
+
+it.each(['recorded', 'delayed', 'capture'])(
+  'keeps independently classified source labels off a concurrent Code on %s',
+  async mode => {
+    vi.useFakeTimers();
+    const layout = readPair('versioned-push-group');
+    const get = (id: string) => layout.buttons.find(b => b.scriptIdentifier === id)!;
+    const source = get('tag8');
+    const targets = [get('how'), get('who')];
+    const edges = targets.map((target, i) => {
+      delete target.scriptSource;
+      return { ref: 20000+i, from: source.nativeOrigin!.ref, to: target.nativeOrigin!.ref,
+        kind: 700+i, unresolved: false };
+    });
+    layout.nativeDraft!.links = edges;
+    const proof = new Map<Sample['link'], ClassifiedEdge>(edges.map(edge => [edge, {
+      edgeRef: edge.ref, edgeKind: edge.kind, fromKind: 0, toKind: 1,
+      from: edge.from, to: edge.to, source: 'code', target: 'source-label', effect: 'activate',
+    }]));
+    const blocked = () => recording.resolveRecordingLayout(layout, [], proof).unavailable.has(source.id);
+    expect(recording.resolveRecordingLayout(layout).unavailable.has(source.id)).toBe(true);
+    const second = proof.get(edges[1])!;
+    proof.delete(edges[1]);
+    expect(blocked()).toBe(true);
+    proof.set(edges[1], second);
+    const old = targets[1].nativeOrigin!.secondaryName;
+    targets[1].nativeOrigin!.secondaryName = targets[0].nativeOrigin!.secondaryName;
+    expect(blocked()).toBe(true);
+    targets[1].nativeOrigin!.secondaryName = old;
+    expect(blocked()).toBe(false);
+    const { fire, capture, write } = mount(layout, proof, mode);
+    await capture();
+    await fire('angle1', 1, false);
+    await fire('tag8', 2, true);
+    await fire('tag8', 3, false);
+    await fire('angle1', 4, true);
+    expect(write.mock.calls.map(c => c[0])).toEqual(['Decision', 'Lane']);
+    expect(write.mock.calls[0][6]).toEqual(expect.arrayContaining([
+      { group: 'Side', name: 'Left' }, { group: 'Place', name: 'Inside' },
+    ]));
+    expect(write.mock.calls[1][6] ?? []).toEqual([]);
+  },
+);
+
+// One stored reference, not two activation instructions. The operator authors
+// the pair; the untouched native graph must stay blocked in both directions.
+function possessionPairFixture(kind: number) {
+  const { layout } = comparison('triangle');
+  const [first, second] = layout.buttons;
+  const [edge, other] = layout.nativeDraft!.links;
+  edge.kind = kind;
+  other.kind = 2;
+  layout.nativeDraft!.links = [edge, other];
+  first.nativeOrigin!.sourceTiming = {
+    customLeadEnabled: true,
+    customLeadSeconds: 0.5,
+    lagEnabled: false,
+  };
+  second.nativeOrigin!.sourceTiming = {
+    customLeadEnabled: true,
+    customLeadSeconds: 0,
+    lagEnabled: false,
+  };
+  second.scriptSource = 'RENAME "Do not inherit"';
+  return { layout, first, second, edge };
+}
+
+it('requires explicit confirmation from the inspector, including the other endpoint', async () => {
+  const { layout, second, edge } = possessionPairFixture(0);
+  const create = vi.fn();
+  const pane = render(
+    <NativePairAction layout={layout} source={second} onCreate={create} />,
+  );
+  const pick = async () => {
+    fireEvent.mouseDown(pane.getByRole('combobox'));
+    fireEvent.click(await pane.findByRole('option', { name: /one.*two/ }));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.mouseDown(pane.getByRole('combobox', { name: '動作と向き' }));
+    fireEvent.click(await pane.findByRole('option', { name: /排他：/ }));
+  };
+  await pick();
+  expect(pane.getByText(/ほかの接続（1件）/)).toBeTruthy();
+  fireEvent.click(pane.getByText('ペア作成をやめる'));
+  expect(create).not.toHaveBeenCalled();
+  await pick();
+  fireEvent.click(pane.getByText('選んだ動作で2つを追加'));
+  expect(create).toHaveBeenCalledTimes(1);
+  const updated = create.mock.calls[0][0];
+  expect(updated.nativeDraft.links[0]).toEqual(edge);
+  expect(updated.buttonLinks).toHaveLength(1);
+  expect(updated.buttonLinks[0].type).toBe('exclusive');
+  expect(nativePairs(layout, second)).toHaveLength(2);
+});
+
+it.each([
+  'reverse',
+  'ambiguous',
+  'readOnly',
+  'duplicateKey',
+  'unresolved',
+  'fixed',
+  'duplicateName',
+  'detached',
+  'reserved',
+])('refuses unsafe pair creation: %s', (reason) => {
+  const { layout, first, second, edge } = possessionPairFixture(0);
+  const draft = layout.nativeDraft!;
+  if (reason === 'reverse')
+    draft.links.push({ ...edge, ref: 81, from: edge.to, to: edge.from });
+  if (reason === 'ambiguous') layout.buttons[2].nativeOrigin!.ref = edge.from;
+  if (reason === 'readOnly') draft.isReadOnly = true;
+  if (reason === 'duplicateKey')
+    second.nativeOrigin!.shortcut = first.nativeOrigin!.shortcut;
+  if (reason === 'unresolved') edge.unresolved = true;
+  if (reason === 'fixed')
+    second.nativeOrigin!.sourceTiming = {
+      customLeadEnabled: true,
+      customLeadSeconds: 1,
+      lagEnabled: true,
+      lagSeconds: 2,
+      lagReactive: false,
+    };
+  if (reason === 'duplicateName') second.name = first.name;
+  if (reason === 'reserved')
+    second.nativeOrigin!.shortcut = {
+      keyCode: 49,
+      keys: ' ',
+      unmodifiedKeys: ' ',
+      modifierFlags: 0,
+    };
+  const before = JSON.stringify(layout);
+  const result = previewNativePair(
+    layout,
+    first,
+    reason === 'detached' ? { ...edge } : edge,
+    ['c1', 'c2', 'e'],
+    'exclusive',
+  );
+  expect(result).toHaveProperty('reason');
+  expect(JSON.stringify(layout)).toBe(before);
+});
+
+for (const mode of ['recorded', 'delayed', 'capture']) {
+  it.each([false, true])(
+    'switches a single confirmed pair after reopen on ' +
+      mode +
+      ' (reverse first: %s)',
+    async (reverse) => {
+      vi.useFakeTimers();
+      const { layout, first, second, edge } = possessionPairFixture(
+        reverse ? 77 : 0,
+      );
+      const before = JSON.stringify(layout);
+      const preview = previewNativePair(
+        layout,
+        reverse ? second : first,
+        edge,
+        ['local-a', 'local-b', 'edge'],
+        'exclusive',
+      );
+      if ('reason' in preview) throw Error(preview.reason);
+      const payload = createCodeWindowFilePayload(preview.layout);
+      const saved = JSON.stringify(payload);
+      const restored: unknown = JSON.parse(saved);
+      if (!isCodeWindowFilePayload(restored))
+        throw Error('Not a working document');
+      const doc = restored.layout;
+      expect(doc.buttonLinks).toEqual([
+        {
+          type: 'exclusive',
+          id: 'edge',
+          fromButtonId: 'local-a',
+          toButtonId: 'local-b',
+        },
+      ]);
+      expect(doc.nativeDraft).toEqual(layout.nativeDraft);
+      expect(
+        doc.buttons
+          .slice(-2)
+          .every(
+            (b) => !b.scriptSource && !b.nativeOrigin && !b.scriptIdentifier,
+          ),
+      ).toBe(true);
+      for (const id of [first.id, second.id, layout.buttons[2].id])
+        expect(recording.resolveRecordingLayout(doc).unavailable.has(id)).toBe(
+          true,
+        );
+      expect(
+        previewNativePair(
+          doc,
+          doc.buttons[1],
+          doc.nativeDraft!.links[0],
+          ['x', 'y', 'z'],
+          'exclusive',
+        ),
+      ).toHaveProperty('reason');
+      const { fire, active, write, capture } = mount(doc, undefined, mode);
+      await capture();
+      const t = mode === 'capture' ? 40 : 0;
+      const [a, b] = reverse ? ['local-b', 'local-a'] : ['local-a', 'local-b'];
+      for (const [i, id] of [a, b, a].entries()) {
+        await fire(id, 2 + 2 * i, (i === 1) !== reverse);
+        expect(active()).toEqual([id]);
+      }
+      await fire(a, 8, !reverse);
+      expect(active()).toEqual([]);
+      expect(write.mock.calls.map((c) => c.slice(0, 3))).toEqual(
+        [a, b, a].map((id, i) => [
+          id === 'local-a' ? 'one' : 'two',
+          t + 2 + 2 * i - (id === 'local-a' ? 0.5 : 0),
+          t + 4 + 2 * i,
+        ]),
+      );
+      expect(JSON.stringify(layout)).toBe(before);
+      expect(JSON.stringify(restored)).toBe(saved);
+    },
+  );
+}
+
+function reopenedPair(action: Parameters<typeof previewNativePair>[4]) {
+  const { layout, first, edge } = possessionPairFixture(49);
+  if (
+    action === 'restrict' ||
+    action === 'label-stop' ||
+    action === 'label-after'
+  )
+    edge.to = layout.buttons[3].nativeOrigin!.ref;
+  const result = previewNativePair(
+    layout,
+    first,
+    edge,
+    ['initiator', 'peer', 'pair-link'],
+    action,
+  );
+  if ('reason' in result) throw Error(result.reason);
+  const saved: unknown = JSON.parse(
+    JSON.stringify(createCodeWindowFilePayload(result.layout)),
+  );
+  if (!isCodeWindowFilePayload(saved)) throw Error('Invalid saved pair');
+  expect(saved.layout.nativeDraft).toEqual(layout.nativeDraft);
+  expect(saved.layout.buttonLinks).toHaveLength(1);
+  return saved.layout;
+}
+for (const mode of ['recorded', 'delayed', 'capture']) {
+  it.each([
+    'start',
+    'reverse-start',
+    'deactivate',
+    'reverse-deactivate',
+  ] as const)('directed pair %s on ' + mode, async (action) => {
+    vi.useFakeTimers();
+    const doc = reopenedPair(action);
+    const reverse = action.startsWith('reverse');
+    const owner = reverse ? 'two' : 'one',
+      target = reverse ? 'one' : 'two';
+    const { fire, active, write, capture } = mount(doc, undefined, mode);
+    await capture();
+    const t = mode === 'capture' ? 40 : 0;
+    const row = (name: string, start: number, end: number) => [
+      name,
+      t + start - (name === 'one' ? 0.5 : 0),
+      t + end,
+    ];
+    if (action.endsWith('start')) {
+      await fire('peer', 2, reverse);
+      expect(active()).toEqual(['peer']);
+      await fire('peer', 3, !reverse);
+      await fire('initiator', 4, !reverse);
+      expect([...active()].sort()).toEqual(['initiator', 'peer']);
+      await fire('initiator', 5, reverse);
+      expect(active()).toEqual(['peer']);
+      await fire('peer', 6, reverse);
+      expect(write.mock.calls.map((c) => c.slice(0, 3))).toEqual([
+        row(target, 2, 3),
+        row(owner, 4, 5),
+        row(target, 4, 6),
+      ]);
+    } else {
+      await fire('initiator', 2, reverse);
+      await fire('peer', 3, !reverse);
+      expect([...active()].sort()).toEqual(['initiator', 'peer']);
+      await fire('initiator', 4, !reverse);
+      expect(active()).toEqual(['peer']);
+      await fire('initiator', 5, reverse);
+      expect(active()).toEqual(['initiator']);
+      await fire('initiator', 6, !reverse);
+      expect(write.mock.calls.map((c) => c.slice(0, 3))).toEqual([
+        row(owner, 2, 4),
+        row(target, 3, 5),
+        row(owner, 5, 6),
+      ]);
+    }
+    expect(active()).toEqual([]);
+  });
+  it(
+    'activates a label on the new interval and never the code on manual label press on ' +
+      mode,
+    async () => {
+      vi.useFakeTimers();
+      const doc = reopenedPair('label-after');
+      const { fire, active, write, capture } = mount(doc, undefined, mode);
+      const t = mode === 'capture' ? 40 : 0;
+      await capture();
+      await fire('peer', 1, true);
+      expect(active()).toEqual([]);
+      expect(write).not.toHaveBeenCalled();
+      for (const key of [false, true]) {
+        await fire('initiator', key ? 5 : 2, key);
+        expect(active()).toEqual(['initiator']);
+        await fire('initiator', key ? 7 : 4, !key);
+        expect(active()).toEqual([]);
+      }
+      expect(write.mock.calls.map((c) => [...c.slice(0, 3), c[6]])).toEqual(
+        [2, 5].map((a) => [
+          'one',
+          t + a - 0.5,
+          t + a + 2,
+          [{ group: 'normal group', name: 'normal' }],
+        ]),
+      );
+      doc.buttonLinks!.push({
+        type: 'exclusive',
+        id: 'shadow',
+        fromButtonId: 'peer',
+        toButtonId: 'initiator',
+      });
+      expect(isCodeWindowFilePayload(createCodeWindowFilePayload(doc))).toBe(
+        false,
+      );
+    },
+  );
+  it.each(['restrict', 'label-stop'] as const)(
+    'label pair %s on ' + mode,
+    async (action) => {
+      vi.useFakeTimers();
+      const doc = reopenedPair(action);
+      const { fire, active, write, capture } = mount(doc, undefined, mode);
+      const t = mode === 'capture' ? 40 : 0;
+      await capture();
+      await fire('initiator', 1, false);
+      expect(active()).toEqual([]);
+      expect(write).not.toHaveBeenCalled();
+      await fire('peer', 2, false);
+      await fire('initiator', 3, true);
+      if (action === 'restrict') {
+        expect(active()).toEqual(['peer']);
+        await fire('peer', 4, true);
+      }
+      expect(active()).toEqual([]);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write.mock.calls[0].slice(0, 3)).toEqual([
+        'one',
+        t + 1.5,
+        t + (action === 'restrict' ? 4 : 3),
+      ]);
+      expect(write.mock.calls[0][6]).toEqual([
+        { group: 'normal group', name: 'normal' },
+      ]);
+    },
+  );
+}
+it.each(['chain', 'cycle', 'duplicate'])(
+  'rejects a copied start pair with an implicit %s',
+  (reason) => {
+    const doc = reopenedPair('start');
+    doc.buttons.push({
+      ...doc.buttons.at(-1)!,
+      name: 'third',
+      id: 'third',
+      copiedShortcutEvent: undefined,
+    });
+    doc.buttonLinks!.push({
+      type: 'start',
+      id: 'extra',
+      fromButtonId: reason === 'duplicate' ? 'initiator' : 'peer',
+      toButtonId:
+        reason === 'duplicate'
+          ? 'peer'
+          : reason === 'chain'
+            ? 'third'
+            : 'initiator',
+    });
+    expect(isCodeWindowFilePayload(createCodeWindowFilePayload(doc))).toBe(
+      false,
+    );
+  },
+);
+it('does not reinterpret an activation as a label instruction or vice versa', () => {
+  const { layout, first, edge } = possessionPairFixture(0);
+  const ids = ['x', 'y', 'edge'] as const;
+  expect(
+    previewNativePair(layout, first, edge, ids, 'restrict'),
+  ).toHaveProperty('reason');
+  edge.to = layout.buttons[3].nativeOrigin!.ref;
+  for (const op of [
+    'start',
+    'reverse-start',
+    'exclusive',
+    'deactivate',
+  ] as const)
+    expect(previewNativePair(layout, first, edge, ids, op)).toHaveProperty(
+      'reason',
+    );
+  layout.buttons[3].nativeOrigin!.secondaryName = '';
+  expect(
+    previewNativePair(layout, first, edge, ids, 'label-stop'),
+  ).toHaveProperty('reason');
+});

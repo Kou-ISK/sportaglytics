@@ -1,9 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { CaptureSnapshot } from '../../../../../types/liveCapture';
+import type { CaptureClockSnapshot as Session } from '../../../../../types/liveCapture';
 import { readCaptureClock } from '../gateways/codingPanelWindowGateway';
 import { useCodingTime } from './useCodingTime';
-
-type Session = Pick<CaptureSnapshot, 'id' | 'packagePath' | 'phase' | 'inputs' | 'elapsedSeconds'>;
 
 export function captureSeconds(owner: Session, sample: Session | null): number | null {
   if (!sample || owner.id !== sample.id || owner.packagePath !== sample.packagePath ||
@@ -38,7 +36,9 @@ export function useCaptureCodingClock(
   }, []);
   const [seconds, setSeconds] = useState<number | null>(null);
   const last = useRef<number | null>(null);
-  const validUntil = useRef(0);
+  // A key may arrive after a poll resolves but before React commits the next
+  // display frame. Keep the deadline and the time it authorizes inseparable.
+  const live = useRef<{ selection: string; time: number; validUntil: number } | null>(null);
   const [fresh, setFresh] = useState(false);
   const enabled = Boolean(selection);
   const matches = enabled && !halted && identity === selection;
@@ -54,11 +54,11 @@ export function useCaptureCodingClock(
   useLayoutEffect(() => { source.current = owner; }, [owner]);
 
   useLayoutEffect(() => {
-    validUntil.current = 0;
+    live.current = null;
     if (!selection || matches) last.current = null;
     setSeconds(null);
     setFresh(false);
-    if (!matches) return;
+    if (!matches || !selection) return;
     let closed = false;
     let timer: ReturnType<typeof setTimeout>;
     // A pending read can outlast the previous sample. Withdraw the input
@@ -67,7 +67,7 @@ export function useCaptureCodingClock(
     let expiry: ReturnType<typeof setTimeout>;
     const expire = () => {
       if (closed) return;
-      const remaining = validUntil.current - performance.now();
+      const remaining = (live.current?.validUntil ?? 0) - performance.now();
       if (remaining > 0) expiry = setTimeout(expire, Math.ceil(remaining));
       else setFresh(false);
     };
@@ -78,12 +78,12 @@ export function useCaptureCodingClock(
       clearTimeout(expiry);
       const time = source.current && captureSeconds(source.current, value);
       if (time == null || time < (last.current ?? 0) || performance.now() - started >= 500) {
-        validUntil.current = 0;
+        live.current = null;
         setSeconds(null);
         setFresh(false);
       } else {
         last.current = time;
-        validUntil.current = started + 500;
+        live.current = { selection, time, validUntil: started + 500 };
         setSeconds(time);
         setFresh(true);
         expire();
@@ -94,19 +94,26 @@ export function useCaptureCodingClock(
       // Keep a single request in flight, yield on slow responses and
       // retain the normal backoff after an invalid reading.
       const elapsed = performance.now() - started;
-      const delay = validUntil.current ? Math.max(16, Math.ceil(200 - elapsed)) : 200;
+      const delay = live.current ? Math.max(16, Math.ceil(200 - elapsed)) : 200;
       timer = setTimeout(() => void sample(), delay);
     };
     void sample();
-    return () => { closed = true; clearTimeout(timer); clearTimeout(expiry); };
+    return () => {
+      closed = true;
+      live.current = null;
+      clearTimeout(timer);
+      clearTimeout(expiry);
+    };
   }, [matches, selection]);
 
   const current = frozen ? null : matches ? seconds : enabled ? null : playhead;
   const read = useCodingTime(current);
-  const getCurrentTime = useCallback(
-    () => enabled && performance.now() >= validUntil.current ? null : read(),
-    [enabled, read],
-  );
+  const getCurrentTime = useCallback(() => {
+    if (!enabled) return read();
+    const tick = live.current;
+    return !frozen && matches && tick && tick.selection === selection && performance.now() < tick.validUntil
+      ? tick.time : null;
+  }, [enabled, frozen, matches, read, selection]);
   return {
     enabled, matches, interrupted, sessionId: interrupted ? retained.sessionId : sessionId,
     current, getCurrentTime, select: reset, identity, last,

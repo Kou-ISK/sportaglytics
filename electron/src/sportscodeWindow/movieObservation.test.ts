@@ -22,6 +22,9 @@ it('retains integer observations, distinguishing missing, boolean and indirect f
     'unreadable',
     'unreadable',
     42,
+    undefined,
+    1,
+    0,
   ]);
   expect(
     origins.every((o) => isNativeButtonOrigin(o) && o.role === 'unsupported'),
@@ -46,6 +49,6 @@ it('reconciles observations by identity on direct reopen, never by order or titl
   const opened = reconcileNativeDraft(document.layout, copy) as typeof document;
   expect(
     opened.layout.buttons.reverse().map((b) => b.nativeOrigin!.actionTypeRaw),
-  ).toEqual([0, 1, undefined, 0, 'unreadable', 'unreadable', 42]);
+  ).toEqual([0, 1, undefined, 0, 'unreadable', 'unreadable', 42, undefined, 1, 0]);
   expect(opened.layout.buttons[0].name).toBe('Edited');
 });

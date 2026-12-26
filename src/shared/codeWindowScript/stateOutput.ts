@@ -116,14 +116,14 @@ export function bindStateOutputs(
       status.issue.code !== 'unsupported'
     )
       return;
-    const path = parseOutputPath(b.scriptSource, true);
+    const path = parseOutputPath(b.scriptSource, true, true);
     if (!path) return;
     const count = linkedCountDisplay(path, context?.source);
     if (count !== undefined) {
       // Display-only terminal. Exclude from the text relay and input sets.
       statuses.set(b.id, {
         status: 'resolved',
-        effects: { show: count, displayState: true },
+        effects: count,
       });
     } else pending.set(b, path);
   });

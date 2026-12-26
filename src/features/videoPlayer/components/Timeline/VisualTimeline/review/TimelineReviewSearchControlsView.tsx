@@ -60,6 +60,7 @@ function FindInput({
   return (
     <TextField
       placeholder="行名・ラベル・ノート · Enterで移動"
+      title="flag: で全フラグ、flag:名前 で指定したフラグを検索"
       size="small"
       inputRef={inputRef}
       value={composition ?? query}

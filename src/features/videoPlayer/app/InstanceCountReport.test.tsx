@@ -202,3 +202,28 @@ it('separates the whole row from matching clips for a label percentage', () => {
     source: 'First',
   });
 });
+
+it('retains the group and all exclusions in both OUTPUT COLOR playback actions', () => {
+  vi.mocked(sendTimelineWindowCommand).mockClear();
+  const timeline = ['Miss', 'Miss', 'Miss', 'Miss', 'Made', 'Miss'].map((name, i) => ({
+    ...source.timeline[0], id: 'id-' + i, startTime: i, endTime: i + 1,
+    actionName: i === 0 ? 'Excluded' : 'Other',
+    labels: [{ name }, { name: i === 1 ? 'Void' : i === 2 ? 'Offside' : 'Ok',
+      group: i === 3 ? 'Other' : 'Play' }],
+  }));
+  render(<InstanceCountReport source={{ ...source, timeline }} result={{
+    buttonId: 'test', name: 'Comparison', count: 1, row: 'Excluded', exclude: true,
+    labels: { left: 'Made', operator: 'and not', right: 'Void', more: ['Offside'] },
+    group: { name: 'Play', absent: false }, comparison: { name: 'Miss', count: 1 },
+    outputColor: '#ff0000',
+  }} />);
+  fireEvent.click(screen.getByText(/比較したラベル/));
+  const play = screen.getAllByRole('button', { name: '場面を再生' });
+  fireEvent.click(play[0]);
+  fireEvent.click(play[1]);
+  expect(vi.mocked(sendTimelineWindowCommand).mock.calls.map(([command]) => command))
+    .toEqual([
+      expect.objectContaining({ type: 'report-evidence', action: 'play', ids: ['id-5'] }),
+      expect.objectContaining({ type: 'report-evidence', action: 'play', ids: ['id-4'] }),
+    ]);
+});

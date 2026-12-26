@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from 'playwright/test';
-import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
+import { timedButtonPoint, focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 // Actual Code Window commands only. Both bindings live on the receiver.
 // A single clock sample must account for both sides of each transition.
@@ -146,21 +146,51 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
   const before = (await readTimeline()).instances;
   assert.deepEqual(layout.nativeDraft.links, []);
   assert.equal(layout.nativeDraft.archiveProfile.innerVersion, 100000);
-  const wait = (id, on) => until(() => button(id).evaluate((node, expected) =>
-    (node.dataset.codeWindowRecording === 'true') === expected, on), 'group ' + id + ' ' + on);
-  let last = capture ? (await capture()).elapsedSeconds : 0;
-  const press = async (step, id, on, keyboard) => {
+  const session = capture ? await capture() : null;
+  let last = session?.elapsedSeconds ?? 0;
+  const wait = (id, on, acknowledge = false) => until(async () => {
+    // Sample at the visible response, not after another trip through the
+    // test driver and the hidden playback renderer. Require the same owner.
+    const result = await button(id).evaluateAll(async (nodes, { on, clock }) => {
+      if (nodes.length !== 1 || (nodes[0].dataset.codeWindowRecording === 'true') !== on) return false;
+      return clock ? await window.electronAPI.liveCapture.getCodingClock() : true;
+    }, { on, clock: acknowledge && !!session });
+    if (result === false) return false;
+    if (acknowledge && session) {
+      assert.equal(result?.id, session.id);
+      assert.equal(result?.packagePath, session.packagePath);
+      assert.equal(result?.phase, 'recording');
+      assert.ok(result.elapsedSeconds >= last);
+      last = result.elapsedSeconds;
+    }
+    return true;
+  }, 'group ' + id + ' ' + on);
+  const press = async (step, id, on, keyboard, timedPointer = false) => {
     const position = at - 3 + step * .375;
-    if (capture) await until(async () => (await capture()).elapsedSeconds >= last + captureStep, 'group Capture clock');
-    else await seek(position);
-    const low = capture ? (await capture()).elapsedSeconds - .5 : position - .04;
-    if (keyboard) {
-      await focusShortcutWindow(desktop, page, until);
-      await page.keyboard.press(id);
-    } else await button(id).click();
-    await wait(id, on);
-    last = capture ? (await capture()).elapsedSeconds : position;
-    return [low, last + (capture ? .1 : .04)];
+    // Acquire focus during the inter-command interval. Keep the complete
+    // post-acknowledgement spacing, and timestamp the actual gesture after
+    // focus transfer. Do not add another round trip after the clock is due.
+    if (!capture) await seek(position);
+    if (keyboard) await focusShortcutWindow(desktop, page, until);
+    // The possession test also verifies the actual trusted click target,
+    // focus and active state at delivery. Prepare its coordinates during
+    // the mandatory gap, not between the clock reading and the gesture.
+    const point = capture && timedPointer ? await timedButtonPoint(button(id)) : null;
+    let sent = position;
+    if (capture) {
+      await until(async () => {
+        sent = (await capture()).elapsedSeconds;
+        return sent >= last + captureStep;
+      }, 'group Capture clock');
+      if (captureStep > .6) assert.ok(sent - .5 > last + .1, 'disjoint command windows');
+    }
+    const low = capture ? sent - .5 : position - .04;
+    if (keyboard) await page.keyboard.press(id);
+    else if (point) await page.mouse.click(point.x, point.y);
+    else await button(id).click();
+    await wait(id, on, true);
+    if (capture) assert.ok(last >= sent, 'acknowledgement follows gesture');
+    return [low, capture ? last + .1 : position + .04];
   };
   return { page, button, before, wait, press };
 }

@@ -33,6 +33,7 @@ import {
 } from '../components/Controls/domain/scriptedLayout';
 import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
+import { NativePairAction } from './NativePairAction';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
@@ -40,6 +41,7 @@ import { editShortcutIssues } from './editShortcutIssues';
 import { ShortcutIssueList } from './ShortcutIssueList';
 
 interface CodingPanelWindowEditPaneProps {
+  verifiedLayout?: CodeWindowLayout;
   workspaceKeys?: HotkeyConfig[];
   recording?: boolean;
   layout: CodeWindowLayout | null;
@@ -48,6 +50,7 @@ interface CodingPanelWindowEditPaneProps {
 
 export const CodingPanelWindowEditPane = ({
   layout,
+  verifiedLayout,
   workspaceKeys,
   recording,
   onLayoutChange: commitLayout,
@@ -55,8 +58,8 @@ export const CodingPanelWindowEditPane = ({
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
     commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const issues = useMemo(
-    () => editShortcutIssues(layout, workspaceKeys),
-    [layout, workspaceKeys],
+    () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
+    [layout, workspaceKeys, verifiedLayout],
   );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
@@ -111,7 +114,16 @@ export const CodingPanelWindowEditPane = ({
           {describeScriptBlock(projected, selectedButton.id)}
         </Alert>
       );
-    if (status?.status !== 'resolved') return undefined;
+    if (status?.status !== 'resolved') {
+      const triggered = projected.pushRoutes?.size && layout.buttons.some(b => {
+        const route = projected.pushRoutes?.get(b.id);
+        if (!route) return false;
+        if (route.effect === 'sequence') return route.steps.some(step => step.targetId === inspectedButtonId);
+        if (route.effect === 'handoff') return [...route.startIds, ...route.stopIds].includes(inspectedButtonId);
+        return route.targetId === inspectedButtonId || route.additionalTargetIds?.includes(inspectedButtonId);
+      });
+      return triggered ? <Alert severity="info">参照先コードの記録開始時にこのボタンが連動します。</Alert> : undefined;
+    }
     const { rename, renameGroup, instanceCount, durationMetric, presentation, activationRules, color, opacity } = status.effects;
     const show = presentation?.output ?? status.effects.show;
     const label = projected.layout?.buttons.find(b => b.id === selectedButton.id)?.type === 'label';
@@ -195,6 +207,7 @@ export const CodingPanelWindowEditPane = ({
 
       // Binding ownership and its archived provenance must change atomically.
       const bindingEdited =
+        selectedButton.workingShortcut !== updatedButton.workingShortcut ||
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
@@ -367,6 +380,7 @@ export const CodingPanelWindowEditPane = ({
         }}
       >
         <DialogTitle
+          id={inspectorTitleId + '-header'}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -376,7 +390,7 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
+            <Typography component="span" id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
@@ -457,6 +471,19 @@ export const CodingPanelWindowEditPane = ({
               layout={layout}
               ids={editedButtonIds}
               apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
+            />
+          )}
+          {layout && !recording && selectedButton?.type === 'native' && (
+            <NativePairAction
+              key={JSON.stringify(['pair', layout.id, selectedButton.id])}
+              layout={layout}
+              source={selectedButton}
+              workspaceKeys={workspaceKeys}
+              onCreate={(next, id) => {
+                if (!commitEdit(next)) return;
+                setSelectedButtonIds([id]);
+                setInspectedButtonId(null);
+              }}
             />
           )}
           {layout && selectedButton?.type === 'native' && (

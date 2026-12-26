@@ -10,6 +10,7 @@ export function useLinkedLabels(
   revision: number,
   path: string | null,
   warn: (message: string | null) => void,
+  otherOpenFiles: () => string[],
 ) {
   const [document, setDocument] = useState<LinkedLabelDocument>();
   const request = useRef(0);
@@ -30,7 +31,8 @@ export function useLinkedLabels(
   const open = useCallback(async () => {
     if (!writer || !canSendLabelState(writer) || !scope || !path) return;
     const id = ++request.current;
-    const file = await chooseRuntimeCodeWindowFile(path);
+    const other = otherOpenFiles();
+    const file = await chooseRuntimeCodeWindowFile(other.length ? [path, ...other] : path);
     if (!file || id !== request.current) return;
     if (
       !compatibleLabelPair(writer,file.layout) ||
@@ -48,6 +50,6 @@ export function useLinkedLabels(
     current.current = next;
     setDocument(next);
     warn(null);
-  }, [path, writer, scope, warn]);
+  }, [path, writer, scope, warn, otherOpenFiles]);
   return { document, current, open, close };
 }

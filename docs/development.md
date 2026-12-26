@@ -610,3 +610,9 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 行内インスタンス選択のfocusは`useTimelineInstanceCommands`が閉鎖commitで復帰させます。メニューを閉じる前の即時focusだけではMUIの復元に上書きされるためです。待ち時間や後続timerを追加せず、選択を伴わない閉鎖・新しいメニュー・unmountに保留focusを持ち越しません。実MUI回帰とmacOS行操作E2Eを[検証手順](testing.md)で分けて確認します。
 
 ドラッグ用フレームの変更時は、単一素材の短区間で原本と準備済み表示を同じ合成後の描画で比較する。準備・未生成・範囲外・解放時の原本確定・再ドラッグ・素材変更・再生再開を分けて検査する。[ADR 0086](adr/0086-ephemeral-scrub-previews.md)
+
+### 純正由来ボタンの作業用キー
+
+`pnpm run e2e:prepare` 後に `node scripts/e2e-native-shortcut-display.mjs --direct-links` を隔離環境で実行する。合成原本でキーの解除・再割当、改名、保存、原本と管理コピーからの起動、旧キーの不発火、排他、リンク欠落時の拒否を確認する。テスト入力は物理キーや日本語変換の実測に含めない。
+
+映像レビューの変更時は ReviewFlagSettings、useReviewFlags、useTimelineWindowIntegration を確認する。ビルド後に node scripts/e2e-native-shortcut-display.mjs --review-flags で、使い捨てプロファイルからの Make Movie、キーボード・クリック、区間への保存、プロセス再起動を検査する。通常の同スクリプトにも含まれる。

@@ -3,15 +3,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { importSportscodeDraft } from './importDraft';
+import { importSportscodeDraft, loadWorkingDraft } from './importDraft';
+
+const recheckWorkingDraft = async (
+  ...args: Parameters<typeof loadWorkingDraft>
+) => (await loadWorkingDraft(...args))?.verifiedFamily ?? null;
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   userData: vi.fn(),
+  packaged: false,
   message: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { getPath: mocks.userData },
+  app: {
+    getPath: mocks.userData,
+    get isPackaged() {
+      return mocks.packaged;
+    },
+  },
   dialog: { showMessageBox: mocks.message },
 }));
 vi.mock('./readInspection', () => ({ readNativeDraft: mocks.read }));
@@ -139,6 +149,14 @@ it('rebuilds the profile in memory without replacing a legacy edit and stops if 
   expect(await reopen()).toMatchObject({
     layout: { nativeDraft: { archiveProfile: { outerVersion: 100000 } } },
   });
+  expect(
+    await loadWorkingDraft(parent, file, JSON.stringify(saved)),
+  ).toMatchObject({
+    verifiedFamily: false,
+    codeWindow: {
+      layout: { nativeDraft: { archiveProfile: { outerVersion: 100000 } } },
+    },
+  });
   const edge = stored.links[0];
   for (const change of [
     { kind: 0 },
@@ -173,82 +191,263 @@ it('rebuilds the profile in memory without replacing a legacy edit and stops if 
 
 it.each([
   ['zero-lead', 0],
-  ['window-lead', .75],
+  ['window-lead', 0.75],
   ['unread-lead', undefined],
   ['dormant-lag', undefined],
-] as const)('re-reads the window lead only from the original of %s', async (name, seconds) => {
-  const { makeNativeDraft } = await import('./nativeDraft');
-  const bytes = Buffer.from(await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'), 'base64');
-  await fs.writeFile(source, bytes);
-  const result = makeNativeDraft(bytes, 'Original');
-  mocks.read.mockResolvedValue({ result, digest: createHash('sha256').update(bytes).digest('hex') });
-  const first = await importSportscodeDraft(parent, source);
-  const copy = structuredClone(result);
-  const draft = copy.layout.nativeDraft!;
-  copy.layout.buttons[0].name = 'Edited';
-  draft.omittedWindowFields = ['unknown', 'm_defaultLeadTime'];
-  for (const stale of [undefined, 99]) {
-    draft.defaultLeadSeconds = stale;
-    const originalCopy = JSON.stringify(copy);
-    await fs.writeFile(first!.filePath, originalCopy);
-    const reloaded = await importSportscodeDraft(parent, source);
-    const parsed = JSON.parse(JSON.stringify(reloaded!.codeWindow));
-    expect(parsed.layout.buttons[0].name).toBe('Edited');
-    expect(parsed.layout.nativeDraft.defaultLeadSeconds).toBe(seconds);
-    expect(parsed.layout.nativeDraft.omittedWindowFields).toContain('unknown');
-    expect(parsed.layout.nativeDraft.omittedWindowFields.includes('m_defaultLeadTime'))
-      .toBe(seconds === undefined);
-    expect(await fs.readFile(first!.filePath, 'utf8')).toBe(originalCopy);
-    expect(await fs.readFile(source)).toEqual(bytes);
-  }
-});
+] as const)(
+  're-reads the window lead only from the original of %s',
+  async (name, seconds) => {
+    const { makeNativeDraft } = await import('./nativeDraft');
+    const bytes = Buffer.from(
+      await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'),
+      'base64',
+    );
+    await fs.writeFile(source, bytes);
+    const result = makeNativeDraft(bytes, 'Original');
+    mocks.read.mockResolvedValue({
+      result,
+      digest: createHash('sha256').update(bytes).digest('hex'),
+    });
+    const first = await importSportscodeDraft(parent, source);
+    const copy = structuredClone(result);
+    const draft = copy.layout.nativeDraft!;
+    copy.layout.buttons[0].name = 'Edited';
+    draft.omittedWindowFields = ['unknown', 'm_defaultLeadTime'];
+    for (const stale of [undefined, 99]) {
+      draft.defaultLeadSeconds = stale;
+      const originalCopy = JSON.stringify(copy);
+      await fs.writeFile(first!.filePath, originalCopy);
+      const reloaded = await importSportscodeDraft(parent, source);
+      const parsed = JSON.parse(JSON.stringify(reloaded!.codeWindow));
+      expect(parsed.layout.buttons[0].name).toBe('Edited');
+      expect(parsed.layout.nativeDraft.defaultLeadSeconds).toBe(seconds);
+      expect(parsed.layout.nativeDraft.omittedWindowFields).toContain(
+        'unknown',
+      );
+      expect(
+        parsed.layout.nativeDraft.omittedWindowFields.includes(
+          'm_defaultLeadTime',
+        ),
+      ).toBe(seconds === undefined);
+      expect(await fs.readFile(first!.filePath, 'utf8')).toBe(originalCopy);
+      expect(await fs.readFile(source)).toEqual(bytes);
+    }
+  },
+);
 
 it.each([
-  ['join-row', true, true, .625],
-  ['separate-row', false, false, .625],
+  ['join-row', true, true, 0.625],
+  ['separate-row', false, false, 0.625],
   ['unknown-settings', undefined, 'unreadable', undefined],
   ['zero-lead', undefined, undefined, undefined],
-] as const)('reconciles only typed inner window declarations on %s', async (name, merge, lock, opacity) => {
-  const { makeNativeDraft } = await import('./nativeDraft');
-  const bytes = Buffer.from(await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'), 'base64');
-  await fs.writeFile(source, bytes);
-  const result = makeNativeDraft(bytes, 'Test');
-  mocks.read.mockResolvedValue({ result, digest: createHash('sha256').update(bytes).digest('hex') });
+] as const)(
+  'reconciles only typed inner window declarations on %s',
+  async (name, merge, lock, opacity) => {
+    const { makeNativeDraft } = await import('./nativeDraft');
+    const bytes = Buffer.from(
+      await fs.readFile(join(__dirname, name + '.synthetic.b64'), 'utf8'),
+      'base64',
+    );
+    await fs.writeFile(source, bytes);
+    const result = makeNativeDraft(bytes, 'Test');
+    mocks.read.mockResolvedValue({
+      result,
+      digest: createHash('sha256').update(bytes).digest('hex'),
+    });
+    const first = await importSportscodeDraft(parent, source);
+    const copy = structuredClone(result);
+    const draft = copy.layout.nativeDraft!;
+    expect(draft.mergeInstancesDuringCoding).toBe(merge);
+    expect(draft.isReadOnly).toBe(lock);
+    expect(draft.windowOpacityRaw).toBe(opacity);
+    const checkDisplay = (d: typeof draft) => {
+      expect(d.linkVisibilityModeRaw).toBe(
+        merge === undefined ? undefined : Number(merge),
+      );
+      expect(d.backgroundImageFillTypeRaw).toBe(
+        merge === undefined ? undefined : merge ? 3 : 1,
+      );
+      expect(d.showIPadGuidesRaw).toBe(merge);
+      for (const field of [
+        'm_linkVisibilityMode',
+        'm_backgroundImageFillType',
+        'm_showIPadGuides',
+      ])
+        expect(d.omittedWindowFields.includes(field)).toBe(
+          name !== 'zero-lead',
+        );
+    };
+    checkDisplay(draft);
+    draft.linkVisibilityModeRaw = 13;
+    draft.backgroundImageFillTypeRaw = 99;
+    draft.showIPadGuidesRaw = !merge;
+    const unreadable = ['m_isReadOnly', 'm_mergeInstancesDuringCoding'];
+    expect(
+      draft.omittedWindowFields
+        .filter((field) => unreadable.includes(field))
+        .sort(),
+    ).toEqual(name === 'unknown-settings' ? unreadable : []);
+    draft.omittedWindowFields = [...unreadable, 'unrelated'];
+    draft.mergeInstancesDuringCoding = !merge;
+    draft.isReadOnly = !lock;
+    draft.windowOpacityRaw = 77;
+    const stored = JSON.stringify(copy);
+    await fs.writeFile(first!.filePath, stored);
+    const reopened = await importSportscodeDraft(parent, source);
+    const parsed = JSON.parse(JSON.stringify(reopened!.codeWindow)).layout
+      .nativeDraft;
+    expect(parsed.mergeInstancesDuringCoding).toBe(merge);
+    expect(parsed.isReadOnly).toBe(lock);
+    expect(parsed.windowOpacityRaw).toBe(opacity);
+    checkDisplay(parsed);
+    expect(parsed.omittedWindowFields).toContain('unrelated');
+    for (const field of unreadable)
+      expect(parsed.omittedWindowFields.includes(field)).toBe(
+        merge === undefined,
+      );
+    expect(await fs.readFile(first!.filePath, 'utf8')).toBe(stored);
+    expect(await fs.readFile(source)).toEqual(bytes);
+  },
+);
+
+it.each([true, false])(
+  'requires original validation in normal and packaged opens (packaged=%s)',
+  async (packaged) => {
+    mocks.packaged = packaged;
+    const result = {
+      version: 4,
+      layout: {
+        ...draft.layout,
+        buttons: [{ id: 'one', name: 'One' }],
+        nativeDraft: { links: [{ ref: 2 }] },
+      },
+    };
+    const digest = createHash('sha256').update('original').digest('hex');
+    mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+    const first = await importSportscodeDraft(parent, source);
+    expect(first?.verifiedFamily).toBe(true);
+    const file = first!.filePath;
+    const text = await fs.readFile(file, 'utf8');
+    expect(text).not.toContain('verifiedFamily');
+    expect(text).not.toContain(source);
+    const renamed = text.replace('One', 'Changed');
+    await fs.writeFile(file, renamed);
+    expect(await recheckWorkingDraft(parent, file, renamed)).toBe(true);
+    expect((await importSportscodeDraft(parent, source))?.verifiedFamily).toBe(
+      true,
+    );
+    const detached = join(home, 'CodeWindow.stcw');
+    await fs.writeFile(detached, renamed);
+    expect(await recheckWorkingDraft(parent, detached, renamed)).toBe(false);
+    for (const changed of [
+      renamed.replace('"one"', '"other"'),
+      renamed.replace('"ref": 2', '"ref": 7'),
+      renamed.replace('"version": 4', '"version": 5'),
+    ]) {
+      expect(await recheckWorkingDraft(parent, file, changed)).toBe(false);
+    }
+    mocks.read.mockResolvedValueOnce({ result, digest, verifiedFamily: false });
+    expect(await recheckWorkingDraft(parent, file, renamed)).toBe(false);
+    mocks.read.mockResolvedValueOnce({
+      result,
+      digest: 'f'.repeat(64),
+      verifiedFamily: true,
+    });
+    expect(await recheckWorkingDraft(parent, file, renamed)).toBe(false);
+    await fs.rename(source, source + '.moved');
+    expect(await recheckWorkingDraft(parent, file, renamed)).toBe(false);
+    expect(await fs.readFile(file, 'utf8')).toEqual(renamed);
+    mocks.packaged = false;
+  },
+);
+it('never accepts a receipt pointing to a different source or self-declared JSON', async () => {
+  const result = { version: 4, layout: { ...draft.layout, buttons: [] } };
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
   const first = await importSportscodeDraft(parent, source);
-  const copy = structuredClone(result);
-  const draft = copy.layout.nativeDraft!;
-  expect(draft.mergeInstancesDuringCoding).toBe(merge);
-  expect(draft.isReadOnly).toBe(lock);
-  expect(draft.windowOpacityRaw).toBe(opacity);
-  const checkDisplay = (d: typeof draft) => {
-    expect(d.linkVisibilityModeRaw).toBe(merge === undefined ? undefined : Number(merge));
-    expect(d.backgroundImageFillTypeRaw).toBe(merge === undefined ? undefined : merge ? 3 : 1);
-    expect(d.showIPadGuidesRaw).toBe(merge);
-    for (const field of ['m_linkVisibilityMode','m_backgroundImageFillType','m_showIPadGuides'])
-      expect(d.omittedWindowFields.includes(field)).toBe(name !== 'zero-lead');
-  };
-  checkDisplay(draft);
-  draft.linkVisibilityModeRaw = 13;
-  draft.backgroundImageFillTypeRaw = 99;
-  draft.showIPadGuidesRaw = !merge;
-  const unreadable = ['m_isReadOnly', 'm_mergeInstancesDuringCoding'];
-  expect(draft.omittedWindowFields.filter(field => unreadable.includes(field)).sort())
-    .toEqual(name === 'unknown-settings' ? unreadable : []);
-  draft.omittedWindowFields = [...unreadable, 'unrelated'];
-  draft.mergeInstancesDuringCoding = !merge;
-  draft.isReadOnly = !lock;
-  draft.windowOpacityRaw = 77;
-  const stored = JSON.stringify(copy);
-  await fs.writeFile(first!.filePath, stored);
-  const reopened = await importSportscodeDraft(parent, source);
-  const parsed = JSON.parse(JSON.stringify(reopened!.codeWindow)).layout.nativeDraft;
-  expect(parsed.mergeInstancesDuringCoding).toBe(merge);
-  expect(parsed.isReadOnly).toBe(lock);
-  expect(parsed.windowOpacityRaw).toBe(opacity);
-  checkDisplay(parsed);
-  expect(parsed.omittedWindowFields).toContain('unrelated');
-  for (const field of unreadable)
-    expect(parsed.omittedWindowFields.includes(field)).toBe(merge === undefined);
-  expect(await fs.readFile(first!.filePath, 'utf8')).toBe(stored);
-  expect(await fs.readFile(source)).toEqual(bytes);
+  const file = first!.filePath;
+  const dir = join(mocks.userData(), 'native-code-window-origins');
+  const [ref] = await fs.readdir(dir);
+  await fs.writeFile(join(dir, ref), join(home, 'Other.CWcode2SC'));
+  await fs.copyFile(source, join(home, 'Other.CWcode2SC'));
+  mocks.read.mockClear();
+  expect(
+    await recheckWorkingDraft(
+      parent,
+      file,
+      JSON.stringify({ ...result, verifiedFamily: true }),
+    ),
+  ).toBe(false);
+  expect(mocks.read).not.toHaveBeenCalled();
+  expect(await fs.readFile(source, 'utf8')).toBe('original');
+});
+
+it('keeps the stale-save guard when an occupied additional window is selected again', async () => {
+  const { saveCodeWindowRevision } = await import('./workingRevision');
+  const other = { isDestroyed: () => false } as Electron.BrowserWindow;
+  const result = { version: 4, layout: { ...draft.layout, buttons: [] } };
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+  const first = await importSportscodeDraft(parent, source);
+  const file = first!.filePath;
+  await importSportscodeDraft(other, source);
+  const saved = JSON.stringify({
+    ...result,
+    layout: { ...result.layout, name: 'Latest' },
+  });
+  expect(await saveCodeWindowRevision(other, file, saved)).toBe(true);
+  const active = [join(home, 'Other.stcw'), file];
+  await importSportscodeDraft(parent, source, active);
+  expect(await recheckWorkingDraft(parent, file, saved, active)).toBe(true);
+  expect(await saveCodeWindowRevision(parent, file, '{}')).toBe(false);
+  expect(await fs.readFile(file, 'utf8')).toBe(saved);
+});
+
+it('blocks missing, malformed or contradictory managed links and never overwrites edits', async () => {
+  const { makeNativeDraft } = await import('./nativeDraft');
+  const raw = Buffer.from(
+    await fs.readFile(join(__dirname, 'archive-profile.synthetic.b64'), 'utf8'),
+    'base64',
+  );
+  await fs.writeFile(source, raw);
+  const result = makeNativeDraft(raw, 'Original');
+  const digest = createHash('sha256').update(raw).digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+  const first = await importSportscodeDraft(parent, source);
+  const file = first!.filePath;
+  const text = await fs.readFile(file, 'utf8');
+  const native = result.layout.nativeDraft!;
+  for (const offline of [false, true]) {
+    if (offline) await fs.rename(source, source + '.offline');
+    for (const broken of [
+      '{',
+      '{}',
+      ...[
+        undefined,
+        {},
+        { ...native, links: [] },
+        { ...native, links: null },
+        { ...native, links: native.links.slice(1) },
+        {
+          ...native,
+          links: native.links.map((l) => ({ ...l, from: l.to, to: l.from })),
+        },
+      ].map((nativeDraft) =>
+        JSON.stringify({
+          ...result,
+          layout: { ...result.layout, nativeDraft },
+        }),
+      ),
+    ]) {
+      await fs.writeFile(file, broken);
+      expect(await recheckWorkingDraft(parent, file, broken)).toBeNull();
+      expect(mocks.message.mock.lastCall?.[1].detail).toContain('誤記録を防ぐ');
+      expect(await fs.readFile(file, 'utf8')).toBe(broken);
+    }
+    await fs.writeFile(file, text);
+    expect(await recheckWorkingDraft(parent, file, text)).toBe(!offline);
+  }
+  await fs.rename(source + '.offline', source);
+  expect(await recheckWorkingDraft(parent, file, text)).toBe(true);
+  expect(await fs.readFile(source)).toEqual(raw);
 });

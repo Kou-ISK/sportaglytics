@@ -6,6 +6,7 @@ import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import type { EffectiveLink } from '../effectiveLinks';
 import { useActiveRecordings } from './useActiveRecordings';
 import { useCodePanelInteractions } from './useCodePanelInteractions';
+import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useLabelSelections } from './useLabelSelections';
 import { useRecordingCompletion } from './useRecordingCompletion';
 
@@ -20,6 +21,7 @@ function scenario(
   effectiveLinks: EffectiveLink[] = [],
   buttons = [start, timer],
   buttonLinks: import('../../../../../types/settings/coreTypes').ButtonLink[] = [],
+  authoredTeam?: string,
 ) {
   let now = 4;
   const saved = vi.fn();
@@ -37,13 +39,19 @@ function scenario(
         getCodingDuration: () => 30,
         addTimelineData: saved,
       });
+      const layout = { id:'window', name:'Window', canvasWidth:400, canvasHeight:300, buttons, buttonLinks };
+      const authored = authoredTeam === undefined ? undefined : resolveRecordingLayout(layout);
       const panel = useCodePanelInteractions({
+        linkLayout: authored && layout,
+        recordingRoutes: authored?.recordingRoutes,
+        unavailable: authored?.unavailable,
+        pushClock: { current: now, revision: 1, layout, capture: false, usable: true },
         ...recording,
         ...labels,
         activeMode: 'code',
         activeActions: [],
         teamNames: [],
-        teamContext: { team1Name: '', team2Name: '' },
+        teamContext: { team1Name: authoredTeam ?? '', team2Name: '' },
         selectedIds: [],
         customLayout: {
           id: 'window',
@@ -402,4 +410,76 @@ it('switches only after the shared marker expires and keeps each initial label o
   run.press(6,start);
   expect(run.intervals()).toEqual([['Source',2,4],['Target',1.5,2.25],['Other',4,5],['Target',3.5,4.25]]);
   expect(run.labels()).toEqual([undefined,[{group:'Side',name:'First'}],undefined,[{group:'Side',name:'Second'}]]);
+});
+
+describe('explicit Code to Label handoff', () => {
+  const recipient: CodeWindowButton = { ...code('to', 'TO'), type: 'label', labelValue: 'Visitor' };
+  const marker: CodeWindowButton = { ...code('from', 'Phase'), type: 'label', labelValue: 'Received' };
+  const links = [
+    { id:'switch', type:'exclusive' as const, fromButtonId:start.id,toButtonId:timer.id },
+    { id:'before', type:'label-before' as const, fromButtonId:timer.id,toButtonId:recipient.id },
+    { id:'after', type:'label-after' as const, fromButtonId:timer.id,toButtonId:marker.id },
+  ];
+  const effects: EffectiveLink[] = [{ from:start.name, to:timer.name, fromId:start.id,toId:timer.id,type:'exclusive' }];
+  const buttons = [start,timer,recipient,marker];
+  it('writes only on activation, isolates a concurrent Code and preserves the new interval', () => {
+    const third = code('other','Other');
+    const run = scenario([
+      { from:start.name, to:timer.name, type:'exclusive' },
+      { from:timer.name, to:third.name, type:'deactivate' },
+      { from:timer.name, to:'Phantom', type:'activate' },
+      ...effects,
+    ],[...buttons,third],links);
+    run.press(1,third);
+    run.press(2,start);
+    run.press(6,timer);
+    run.press(7,timer);
+    run.press(9,third);
+    expect(run.intervals()).toEqual([['Source',2,6],['Target',6,7],['Other',1,9]]);
+    expect(run.labels()).toEqual([[{group:'TO',name:'Visitor'}],[{group:'Phase',name:'Received'}],undefined]);
+  });
+  it('does not backfill an expired automatic instance, crossing a scope, or the first interval', () => {
+    const timed = {...start, recordingMode:'single-click' as const, lagTimeSeconds:2};
+    const run = scenario(effects,[timed,timer,recipient,marker],links);
+    run.press(1,timed);
+    run.press(3,timer);
+    run.press(4,timer);
+    run.press(5,timed);
+    run.scope('elsewhere');
+    run.press(6,timer);
+    expect(run.active().Source.source?.scope).toBe('first');
+    run.press(7,timer);
+    expect(run.labels()).toEqual([undefined,...Array(2).fill([{group:'Phase',name:'Received'}])]);
+  });
+  it('rejects ambiguity before closing either owner or opening the next code', () => {
+    const third = code('third','Other');
+    const run = scenario([...effects,{from:timer.name,to:third.name,fromId:timer.id,toId:third.id,type:'deactivate'}],
+      [...buttons,third],[...links,{id:'extra',fromButtonId:timer.id,toButtonId:third.id,type:'deactivate'}]);
+    run.press(2,start);
+    run.press(3,third);
+    run.press(6,timer);
+    expect(Object.keys(run.active()).sort()).toEqual(['Other','Source']);
+    expect(run.intervals()).toEqual([]);
+  });
+});
+
+it('checks resolved team names before immediate and delayed starts and before applying a label', () => {
+  const source = {...code('owner','${Team1} Goal'),scriptIdentifier:'kick'};
+  const scriptSource = 'IF (BUTTON #"kick" STATE=1, PUSH BUTTON DOWN)';
+  for (const suffix of ['', ' WITH DELAY 2']) {
+    const receiver = {...code('peer','Japan Goal'), scriptSource:scriptSource.replace('DOWN','DOWN'+suffix)};
+    const run = scenario([], [source, receiver], [], 'Japan');
+    run.press(2,source);
+    expect(run.active()).toEqual({});
+  }
+  const label = {...code('label','${Team1} Side'),type:'label' as const,labelValue:'Left',scriptSource};
+  const conflict = {...label,id:'duplicate',name:'Japan Side'};
+  const denied = scenario([], [source,label,conflict], [], 'Japan');
+  denied.press(2,source);
+  expect(denied.active()).toEqual({});
+  const run = scenario([], [source,label], [], 'Japan');
+  run.press(2,source);
+  run.press(5,source);
+  expect(run.intervals()).toEqual([['Japan Goal',2,5]]);
+  expect(run.labels()).toEqual([[{group:'Japan Side',name:'Left'}]]);
 });

@@ -1,6 +1,7 @@
 import {
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -14,12 +15,15 @@ import type {
   ActiveCodeGuard,
   ButtonCount,
   LinkedLabelDocument,
+  LabelSourceChoice,
 } from '../../../../../types/ipc/codingPanelWindow';
 import { writerSignals } from '../domain/linkedLabelWindow';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import type { ActiveRecordingSession } from './useActiveRecordings';
 
 interface Publication {
+  owner: string;
+  caption: string;
   layout: CodeWindowLayout;
   revision: number;
   current: () => boolean;
@@ -60,6 +64,7 @@ interface WriterState {
   revision: number;
   layout: CodeWindowLayout | null;
   scope?: string;
+  path?: string;
   enabled: boolean;
   active: string[];
   guards: ActiveCodeGuard[];
@@ -78,6 +83,7 @@ export function useWriterReferences({
   hidden,
   revision,
   layout,
+  path,
   scope,
   enabled,
   active,
@@ -93,6 +99,21 @@ export function useWriterReferences({
   const [open, setOpen] = useState<object>();
   const key = writerKey ?? 'main';
   const visible = writerKey ? !hidden : open;
+  // Session identities never enter a document. A new opening of the same
+  // file is not a continuation of the previous live state.
+  const owner = useMemo(
+    () => crypto.randomUUID(),
+    [scope, revision, visible, path],
+  );
+  const caption = path?.split(/[\\/]/).pop()?.slice(0, 160) ?? '';
+  const [pins, setPins] = useState<{
+    token: string;
+    ids: Map<string, string>;
+  }>();
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    pending.current = false;
+  }, [pins]);
   const watching = reader && visible ? group : undefined;
   // Keep a label's generation tied to the publishers its script actually
   // names. Unrelated windows may be toggled during the same keystroke.
@@ -136,6 +157,8 @@ export function useWriterReferences({
       enabled &&
       Object.values(recordings).every((s) => s.source?.scope === scope);
     return {
+      owner,
+      caption,
       layout,
       revision,
       current() {
@@ -165,6 +188,8 @@ export function useWriterReferences({
     };
   }, [
     group,
+    owner,
+    caption,
     visible,
     scope,
     layout,
@@ -189,43 +214,98 @@ export function useWriterReferences({
 
   const selection = useMemo(() => {
     if (!sources || !reader || !layout) return;
-    const unique = new Map<string, Publication | null>();
+    const groups = new Map<string, Publication[]>();
+    const choices: LabelSourceChoice[] = [];
+    const dependencies: Publication[] = [];
+    const values = [];
+    let conflict: string | undefined;
     for (const source of sources.values()) {
       const name = source.layout.name;
-      // A duplicate owner must invalidate even a local reference to it.
+      // The writer owns recording destinations. A same-name peer cannot
+      // replace that owner, even by explicit selection.
       if (name === layout.name)
         return {
           conflict: name,
           reference: { name, entries: [] },
-          dependencies: [],
+          dependencies,
+          choices,
         };
-      unique.set(name, unique.has(name) ? null : source);
+      const candidates = groups.get(name) ?? [];
+      candidates.push(source);
+      groups.set(name, candidates);
     }
-    const dependencies: Publication[] = [];
-    const values = [];
-    for (const [name, source] of unique) {
-      if (!source || name === reader.layout.name) continue;
+    const selected = pins?.token === reader.token ? pins.ids : undefined;
+    for (const [name, candidates] of groups) {
+      if (name === reader.layout.name) {
+        conflict ??= name;
+        continue;
+      }
+      const pin = selected?.get(name);
+      const source = pin
+        ? candidates.find((p) => p.owner === pin)
+        : candidates.length === 1
+          ? candidates[0]
+          : undefined;
+      if (pin || candidates.length > 1) {
+        choices.push({
+          name,
+          selected: source?.owner,
+          options: candidates.map((p) => ({
+            id: p.owner,
+            title:
+              (p.caption || name.slice(0, 160)) + ' · ' + p.owner.slice(0, 8),
+          })),
+        });
+      }
+      if (!source) {
+        conflict ??= name;
+        continue;
+      }
       const value = source.values(reader.layout);
       if (!value) continue;
       values.push(value);
       dependencies.push(source);
     }
     const [first, ...additional] = values;
-    const conflict = [...unique].find(([name, source]) =>
-      !source || name === reader.layout.name)?.[0];
-    if (!first && !conflict) return;
+    if (!first && !conflict && !choices.length) return;
     return {
       conflict,
+      choices,
       reference: first && additional.length ? { ...first, additional } : first,
       dependencies,
     };
-  }, [sources, reader, layout]);
+  }, [sources, reader, layout, pins]);
   const reference = selection?.reference;
   const linkedLabels = useMemo(
-    () => (reader && reference ? { ...reader, reference } : reader),
-    [reader, reference],
+    () =>
+      reader && selection
+        ? {
+            ...reader,
+            reference,
+            choices: selection.choices.length ? selection.choices : undefined,
+          }
+        : reader,
+    [reader, reference, selection],
   );
   return {
+    chooseSource(name: string, id: string) {
+      if (
+        !reader ||
+        pending.current ||
+        sources !== read() ||
+        !selection?.choices.some(
+          (c) => c.name === name && c.options.some((o) => o.id === id),
+        )
+      )
+        return;
+      const ids = new Map(pins?.token === reader.token ? pins.ids : undefined);
+      ids.set(name, id);
+      // Reject presses from the prior presentation even if React batches
+      // the selection and a keystroke in one render.
+      pending.current = true;
+      setPins({ token: reader.token, ids });
+    },
+    referenceBadge: publication?.owner.slice(0, 8),
     conflict: selection?.conflict,
     writerVisible: Boolean(visible),
     linkedLabels,
@@ -237,6 +317,7 @@ export function useWriterReferences({
       setOpen((previous) => (visible ? (previous ?? {}) : undefined));
     },
     current: () =>
+      !pending.current &&
       sources === read() &&
       (!selection || selection.dependencies.every((p) => p.current())),
   };

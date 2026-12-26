@@ -235,3 +235,29 @@ it('filters before slicing, recalculates the ordinal from the start, and never r
     ),
   ).toEqual(['Ordinal']);
 });
+
+it('uses one row exclusion and GROUP filter for each displayed count and its evidence', () => {
+  const raw = layout();
+  const common = ' WHERE GROUP = "Play" AND ROW != "First"';
+  raw.buttons[1].scriptSource = [
+    '$a = COUNT "Result" AND NOT "Invalid" AND NOT "Offside"' + common,
+    '$b = COUNT "Result"' + common,
+    '$ratio = $a / $b',
+    'SHOW ROUND ($ratio * 100, 0)',
+  ].join('\n');
+  const tagged = (id: string, label: string, group = 'Play', row = 'Other') => ({
+    ...scene(id, 1, 3, row),
+    labels: [{ name: 'Result' }, { name: 'Result' }, { name: label, group }],
+  });
+  const rows = [
+    tagged('a', 'Won'), tagged('b', 'Invalid'), tagged('c', 'Offside'),
+    tagged('d', 'Won', 'Different'), tagged('e', 'Won', 'Play', 'First'),
+  ];
+  const read = () => collectReportMetrics(resolveRecordingLayout(raw), rows);
+  const [metric] = read();
+  expect(metric.display).toBe('33%');
+  expect(metric.inputs.map(input => rows.filter(s => matchesCount(s, input)).map(s => s.id)))
+    .toEqual([['a'], ['a', 'b', 'c']]);
+  raw.nativeDraft!.omittedScriptFields.push('unknown');
+  expect(read()).toEqual([]);
+});

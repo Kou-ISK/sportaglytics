@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   send: vi.fn(),
   lifecycle: vi.fn(),
+  bySender: vi.fn(),
+  byPath: vi.fn(),
   sessions: [] as Array<{
     snapshot: { phase: string };
     stop: ReturnType<typeof vi.fn>;
@@ -26,7 +28,10 @@ vi.mock('../mediaTools', () => ({ getFfmpegPath: () => 'synthetic-ffmpeg' }));
 vi.mock('../windowsH264Capability', () => ({
   ensureWindowsH264Encoder: vi.fn(),
 }));
-vi.mock('../packageSessionRegistry', () => ({}));
+vi.mock('../packageSessionRegistry', () => ({
+  getPackageSessionForSender: mocks.bySender,
+  getPackageSessionForPackagePath: mocks.byPath,
+}));
 vi.mock('./captureWindow', () => ({
   getCaptureWindow: () => ({ webContents: sender, isDestroyed: () => false }),
   hideLiveCaptureWindow: vi.fn(),
@@ -35,6 +40,8 @@ vi.mock('./captureWindow', () => ({
 }));
 vi.mock('./captureSession', () => ({
   CaptureSession: class {
+    packagePath = '/synthetic.stpkg';
+    codingClock = { elapsedSeconds: 70 };
     snapshot = { phase: 'recording' };
     start = vi.fn().mockResolvedValue(undefined);
     stop = vi.fn(async () => {
@@ -160,4 +167,23 @@ it('restricts preview visibility queries to the control window main frame', () =
       undefined,
     ),
   ).toThrow('Invalid capture sender');
+});
+
+it('keeps owner, frame and package checks identical for both capture views', async () => {
+  await start();
+  const request = handlers.get(channels.request)!;
+  const event = { sender, senderFrame: sender.mainFrame };
+  expect(request(event, undefined)).toEqual({ phase: 'recording' });
+  expect(request(event, 'coding-clock')).toEqual({ elapsedSeconds: 70 });
+  expect(request(event, 'unknown')).toBeNull();
+  expect(() => request({ sender, senderFrame: {} }, 'coding-clock')).toThrow('Invalid capture sender');
+  const pkg = { packagePath: '/synthetic.stpkg' };
+  const other = { sender: { ...sender }, senderFrame: sender.mainFrame };
+  mocks.byPath.mockReturnValue(pkg);
+  mocks.bySender.mockReturnValue({ ...pkg });
+  expect(request(other, 'coding-clock')).toBeNull();
+  expect(request(other, undefined)).toBeNull();
+  mocks.bySender.mockReturnValue(pkg);
+  expect(request(other, 'coding-clock')).toEqual({ elapsedSeconds: 70 });
+  expect(request(other, undefined)).toEqual({ phase: 'recording' });
 });

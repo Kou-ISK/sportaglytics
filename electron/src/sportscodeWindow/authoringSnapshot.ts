@@ -207,6 +207,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   const { omittedWindowFields, ...settings } = readWindowSettings(a);
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
   const archiveProfile = inspectArchiveProfile(envelope);
+  if (archiveProfile.documentVersion) omittedWindowFields.delete('m_documentVersion');
   if ((omittedWindowFields.size || omittedButtonFields.size ||
        omittedLinkFields.size || omittedScriptFields.size) &&
       !archiveProfile.issues.includes('field')) archiveProfile.issues.push('field');
