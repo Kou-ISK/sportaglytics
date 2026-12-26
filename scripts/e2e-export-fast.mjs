@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -15,7 +16,7 @@ const pkg = path.join(dir, 'sample.stpkg');
 await fs.mkdir(path.join(pkg, '.metadata'), { recursive: true });
 const sources = ['blue', 'red'].map((color) => {
   const file = path.join(pkg, `${color}.mp4`);
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-v',
     'error',
     '-f',

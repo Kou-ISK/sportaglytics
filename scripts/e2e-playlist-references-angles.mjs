@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -18,7 +19,7 @@ await fs.mkdir(playlist);
 await fs.mkdir(output);
 const sources = ['blue', 'green', 'yellow', 'red'];
 for (const [index, color] of sources.entries()) {
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-v',
     'error',
     '-f',

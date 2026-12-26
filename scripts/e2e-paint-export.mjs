@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 // Real Canvas -> shared export service -> validated Electron IPC -> FFmpeg.
 // All footage and annotations are synthetic; no private media is required.
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ const output = path.join(work, 'exports');
 await fs.mkdir(output);
 const sources = [path.join(work, 'main.mp4'), path.join(work, 'secondary.mp4')];
 for (const [index, source] of sources.entries()) {
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-v',
     'error',
     '-f',

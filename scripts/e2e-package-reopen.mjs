@@ -1,8 +1,8 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
@@ -14,7 +14,7 @@ const workPath = await fs.mkdtemp(
 const packagePath = path.join(workPath, '再開 #50%.stpkg');
 await fs.mkdir(path.join(packagePath, '.metadata'), { recursive: true });
 await fs.mkdir(path.join(packagePath, 'videos'));
-execFileSync(ffmpegPath, [
+generateVideoInput(ffmpegPath, [
   '-hide_banner',
   '-loglevel',
   'error',

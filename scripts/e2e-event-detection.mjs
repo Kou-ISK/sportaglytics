@@ -1,9 +1,9 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import { openTimelineFind } from './e2e-front-timeline-find.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
@@ -16,7 +16,7 @@ const packageName = '試合 #50%';
 const packagePath = path.join(workPath, `${packageName}.stpkg`);
 const sources = ['前半.MP4', '後半.mp4'].map((name) => {
   const output = path.join(workPath, name);
-  execFileSync(ffmpegPath, [
+  generateVideoInput(ffmpegPath, [
     '-hide_banner',
     '-loglevel',
     'error',
