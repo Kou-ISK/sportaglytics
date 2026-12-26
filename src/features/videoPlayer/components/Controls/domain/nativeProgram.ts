@@ -38,5 +38,17 @@ export function nativeBindingScope(layout: CodeWindowLayout): boolean {
   const draft = layout.nativeDraft;
   if (!draft || !literalRecordingProgram(layout)) return false;
   return !draft.omittedScriptFields.length ||
-    (!draft.omittedButtonFields.length && !draft.omittedWindowFields.length);
+    (!hasLegacyRecordingOmissions(layout) && !draft.omittedWindowFields.length);
+}
+
+// Display support must not implicitly opt an archived document into the
+// older whole-document PUSH, reference or classified-edge binders. The
+// separate, profile-checked direct reader has its own eligibility rules.
+export function hasLegacyRecordingOmissions(layout: CodeWindowLayout): boolean {
+  if (layout.nativeDraft?.omittedButtonFields.length) return true;
+  return layout.buttons.some(({ nativeOrigin }) => {
+    const style = nativeOrigin?.appearance;
+    return style?.showOutput !== undefined ||
+      style?.defaultOutput !== undefined || style?.outputText !== undefined;
+  });
 }

@@ -1,6 +1,6 @@
 import { validRecordingCode } from '../../../../../types/settings/independentStarts';
 import { authoredProgram } from './authoredProgram';
-import { executionSource, literalRecordingProgram } from './nativeProgram';
+import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import { linkedLabel } from './linkedLabel';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
@@ -44,7 +44,7 @@ export function bindNativePush(
     !draft ||
     !direct.size ||
     draft.omittedWindowFields.length ||
-    draft.omittedButtonFields.length ||
+    hasLegacyRecordingOmissions(layout) ||
     !literalRecordingProgram(layout)
   ))
     return { routes, targets };

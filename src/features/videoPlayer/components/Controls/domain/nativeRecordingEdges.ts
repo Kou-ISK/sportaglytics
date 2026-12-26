@@ -1,4 +1,4 @@
-import { executionSource, literalRecordingProgram } from './nativeProgram';
+import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import type { PushRoute } from './nativePush';
 import { linkedLabel } from './linkedLabel';
 import {
@@ -285,7 +285,7 @@ export function resolveRecordingLayout(
     !draft ||
     !classified?.size ||
     !literalRecordingProgram(layout) ||
-    draft.omittedButtonFields.length ||
+    hasLegacyRecordingOmissions(layout) ||
     draft.omittedWindowFields.length
   )
     return original;
