@@ -164,3 +164,32 @@ it('requires a literal, unlinked, unassigned source for each passive total', () 
     expect(resolveRecordingLayout(layout).reportOnly?.has(surface.id), fault).toBe(false);
   }
 });
+
+it('counts instances with exactly N label occurrences without arming the display after reopen', () => {
+  const layout = open();
+  const display = layout.buttons[7];
+  display.scriptSource = '$hits = count instances ("Mark" = 5) where row = "Run"\nshow $hits';
+  const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if (!isCodeWindowFilePayload(saved)) throw new Error('save');
+  const cases = [4, 5, 6, 5, 5, 0].map((n, i) => ({
+    actionName: i === 3 ? 'Elsewhere' : 'Run',
+    labels: [
+      ...Array.from({ length: n }, () => ({ name: 'Mark', group: 'Pass' })),
+      { name: 'Marker', group: 'Pass' },
+    ],
+  }));
+  for (const source of [layout, saved.layout]) {
+    const projection = resolveRecordingLayout(source);
+    expect(projection.unavailable.has(display.id)).toBe(true);
+    for (const mode of ['canvas', true] as const) {
+      const results = collectInstanceCounts(projection, cases, context, mode)
+        .filter(row => row.buttonId === display.id);
+      expect(results).toMatchObject([{ count: 2, displayOnly: true, reportOnly: true }]);
+      expect(cases.map(scene => matchesCount(scene, results[0])))
+        .toEqual([false, true, false, false, true, false]);
+      expect(liveButtonCounts(results)).toEqual([]);
+    }
+  }
+  display.hotkey = 'Q';
+  expect(resolveRecordingLayout(layout).reportOnly?.has(display.id)).toBe(false);
+});

@@ -127,7 +127,15 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
   if (!condition) return true;
   const has = (value: string): boolean =>
     !!scene.labels?.some((label) => label.name === value);
-  if (!condition.operator) return has(condition.left);
+  if (!condition.operator) {
+    if (condition.exactOccurrences === undefined) return has(condition.left);
+    let matches = 0;
+    for (const label of scene.labels ?? []) {
+      if (label.name === condition.left && ++matches > condition.exactOccurrences)
+        return false;
+    }
+    return matches === condition.exactOccurrences;
+  }
   if (condition.operator === 'not') return !has(condition.left);
   if (condition.operator === 'and not')
     return has(condition.left) && !has(condition.right) && !condition.more?.some(has);

@@ -18,7 +18,7 @@ export type TimeCondition = {
 };
 
 export type LabelCondition =
-  | { left: string; operator?: undefined }
+  | { left: string; operator?: undefined; exactOccurrences?: number }
   | { left: string; operator: 'not' }
   | { left: string; operator: 'and not'; right: string; more?: string[] }
   | { left: string; operator: 'and' | 'or'; right: string; more?: string[] };
@@ -90,10 +90,28 @@ function bindNames(
   return ids;
 }
 
+// Hudl INSTANCES, example 2. Count qualifying instances, not labels.
+// Keep this grammar on non-interactive displays. A numeric result cannot
+// authorize a recording, a movie, or a label writer.
+function repeatedLabel(lines: string[]): InstanceCount | undefined {
+  if (lines.length !== 1 && lines.length !== 2) return;
+  const variable = lines.length === 2 ? binding(lines[0]) : undefined;
+  if (lines.length === 2 && (!variable || showVariable.exec(lines[1])?.[1] !== variable.name)) return;
+  const expr = variable ? /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1] : showCount.exec(lines[0])?.[1];
+  if (!expr) return;
+  const match = /^INSTANCES[ \t]*\([ \t]*"([^"\\\x00-\x1f]{1,4096})"[ \t]*=[ \t]*([1-9]\d{0,15})[ \t]*\)[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*"([^"\\\x00-\x1f]{1,4096})"$/i.exec(expr);
+  if (!match || !match[1].trim() || !match[3].trim()) return;
+  const exactOccurrences = Number(match[2]);
+  if (!Number.isSafeInteger(exactOccurrences)) return;
+  return { kind: 'row', row: match[3], labels: { left: match[1], exactOccurrences }, displayOnly: true };
+}
+
 /** Unclassified surfaces may display these numbers only. Do not use this
  * parser to authorize a Code, movie, hotkey or cross-window output. */
 export function parsePassiveRowCount(source: string): InstanceCount | undefined {
   const lines = linesOf(source);
+  const repeated = repeatedLabel(lines);
+  if (repeated) return repeated;
   if (lines.length === 1) {
     const expression = showCount.exec(lines[0])?.[1];
     if (!expression || !/^INSTANCES[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(?:"[^"]+"|'[^']+')$/i.test(expression)) return;

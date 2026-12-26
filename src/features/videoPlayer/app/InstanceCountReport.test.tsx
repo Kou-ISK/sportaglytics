@@ -227,3 +227,19 @@ it('retains the group and all exclusions in both OUTPUT COLOR playback actions',
       expect.objectContaining({ type: 'report-evidence', action: 'play', ids: ['id-4'] }),
     ]);
 });
+
+it('distinguishes the number of repeats from the number of qualifying scenes', () => {
+  const result = {
+    buttonId: 'totals',
+    name: 'Summary',
+    count: 2,
+    row: 'A',
+    reportOnly: true,
+    displayOnly: true as const,
+    labels: { left: 'Mark', exactOccurrences: 5 },
+  };
+  render(<InstanceCountReport result={result} source={source} />);
+  expect(screen.getByText('ラベル「Mark」がちょうど5回ある区間')).toBeTruthy();
+  expect(screen.getByText('行「A」 · 2件')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});

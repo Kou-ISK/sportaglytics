@@ -129,7 +129,13 @@ export function ReportEvidence({
     return (
       <Stack>
         <Typography component="output">{row} · {result.count}件</Typography>
-        {labels && <Typography>ラベル「{labels.left}」</Typography>}
+        {labels && (
+          <Typography>
+            ラベル「{labels.left}」
+            {!labels.operator && labels.exactOccurrences !== undefined &&
+              `がちょうど${labels.exactOccurrences}回ある区間`}
+          </Typography>
+        )}
         <Typography variant="caption">{result.authoredEvent ? '件数表示のみ' : '件数表示のみ · 純正ボタンの操作は無効'}</Typography>
       </Stack>
     );
