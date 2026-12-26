@@ -364,3 +364,9 @@ Linux での補助実行は `node scripts/e2e-sportscode-window-editable.mjs --e
 - 明示した Inactive ボタンは単色の参照先や Report の式に利用できる。入力や記録の権限は与えない。純正の種類不明ボタンは、読み取り可能な式の結果と保存されたボタンの役割を区別する。
 - [INDEX OF](https://support.hudl.com/s/article/index-of?language=en_US) の左辺はラベル、右辺は全場面または指定行に限定。例えば `SHOW INDEX OF "Won" IN INSTANCES WHERE ROW = "Set" LIMIT 1,-1` は先頭1件を除いて最初に一致する位置を返し、その1場面だけを確認できる。開始時刻が同じで対象が決まらない場合は再生しない。
 - 確認先は ReportPool.test.tsx、reportMetrics.test.ts、reportMetric.test.ts、e2e-report-packages.mjs。小数の合算・丸めは有限の十進精度で表現できる入力を対象にする。純正アプリでの比較は未実施。
+
+### 純正由来の表示式と記録の境界
+
+[Hudl の割合バー](https://support.hudl.com/s/article/percentage-ball-possession-bar-sportscode?language=en_US)に沿って、2行の時間合計、割合、整数への丸め、セル名と出力値の比較、保存色の参照をまとめて評価する。純正由来では未分類の保存形状 2/0 のうち、式がリテラルと明示され、キーやリンクがない表示面に限定する。色は一意なIDで参照する不透明な固定色だけが対象。式や参照先を特定できなければ該当セルを描画しない。
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) の条件付き ADD LABEL WITH ID は、純正由来の未分類表示面では直接記録できるコードの状態条件の一致数を示す。ボタン種別の対応は未確定で、自動付与とキー操作は無効のまま。明示的に作成した Inactive の自動付与と区別する。[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode?language=en_US)の説明だけでは Action や Chart の保存番号は確定できない。CHART 式の合算と、純正 Chart の種類や外観の復元も別の検証項目となる。

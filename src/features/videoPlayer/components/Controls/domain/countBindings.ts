@@ -12,7 +12,7 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
-import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import { isNativeButtonOrigin, isRememberedFrame } from '../../../../../types/settings/nativeDraft';
 import {
   parseReportMetric,
   type ReportMetric,
@@ -296,6 +296,7 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
 export function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
   return draft.omittedWindowFields.every((key) => {
     switch (key) {
+      case 'm_rememberedWindowFrame': return isRememberedFrame(draft.rememberedWindowFrameRaw);
       case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);
       case 'm_linkVisibilityMode': return Number.isInteger(draft.linkVisibilityModeRaw);
       case 'm_backgroundImageFillType': return Number.isInteger(draft.backgroundImageFillTypeRaw);

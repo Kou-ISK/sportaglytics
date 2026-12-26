@@ -63,6 +63,8 @@ export interface NativeDraft {
   linkVisibilityModeRaw?: number;
   backgroundImageFillTypeRaw?: number;
   showIPadGuidesRaw?: boolean;
+  /** Observation only. Does not control placement or grant recording. */
+  rememberedWindowFrameRaw?: NativeRect;
   omittedWindowFields: string[];
   omittedButtonFields: string[];
   omittedScriptFields: string[];
@@ -117,6 +119,10 @@ export function isNativeButtonOrigin(v: unknown): v is NativeButtonOrigin {
         [v.frame.x, v.frame.y, v.frame.width, v.frame.height].every(finite)))
   );
 }
+export function isRememberedFrame(v: unknown): v is NativeRect {
+  return object(v) && finite(v.x) && finite(v.y) &&
+    finite(v.width) && v.width >= 0 && finite(v.height) && v.height >= 0;
+}
 export function isNativeDraft(v: unknown): v is NativeDraft {
   return (
     object(v) &&
@@ -131,6 +137,7 @@ export function isNativeDraft(v: unknown): v is NativeDraft {
     (v.linkVisibilityModeRaw === undefined || integer(v.linkVisibilityModeRaw)) &&
     (v.backgroundImageFillTypeRaw === undefined || integer(v.backgroundImageFillTypeRaw)) &&
     (v.showIPadGuidesRaw === undefined || typeof v.showIPadGuidesRaw === 'boolean') &&
+    (v.rememberedWindowFrameRaw === undefined || isRememberedFrame(v.rememberedWindowFrameRaw)) &&
     finite(v.offsetX) &&
     finite(v.offsetY) &&
     Array.isArray(v.fallbackRefs) &&

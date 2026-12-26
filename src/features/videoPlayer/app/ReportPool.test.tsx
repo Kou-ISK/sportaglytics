@@ -201,3 +201,36 @@ it('never pools row positions across unrelated documents, even with the same ord
     t.document.rows = [{ id: 'row', name: 'Set', color: '#112233' }];
   expect(aggregateChart(view, 'plot', options)).toBeUndefined();
 });
+
+it('counts a timeline once across camera angles and plays the correct match for each population', () => {
+  const options = [sample(2, 4, 0), sample(1, 4, 40)];
+  const lost = { group: 'Result', name: 'Lost' };
+  for (const { pkg, t } of options) {
+    pkg.angles.push({
+      name: 'Wide',
+      clips: [{ id: 'wide', source: 'wide.mp4', timelineStartSeconds: 0 }],
+      offsetSeconds: 0,
+    });
+    t.document.instances.forEach((item) => {
+      if (!item.labels?.length) item.labels = [lost];
+    });
+  }
+  options[0].t.document.instances[3].labels = [{ group: 'Result', name: 'Unknown' }];
+  const before = JSON.stringify(options);
+  for (const population of ['outcomes', 'row'] as const) {
+    const definition = { ...card.definition, population, eligible: [hit, lost] };
+    const preview = vi.fn();
+    const { unmount } = render(
+      <ReportPool cards={[{ ...card, definition }]} options={options} preview={preview} />,
+    );
+    expect(screen.getByText(population === 'outcomes'
+      ? /全タイムライン合計 3\/7 · 42.9%/
+      : /全タイムライン合計 3\/8 · 37.5%/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Match 40 · 1\/4 の場面/ }));
+    expect(preview).toHaveBeenCalledWith(1, [expect.objectContaining({ id: '0', startTime: 40 })]);
+    fireEvent.click(screen.getByRole('button', { name: /Match 0 の分母/ }));
+    expect(preview.mock.calls[1][1]).toHaveLength(population === 'outcomes' ? 3 : 4);
+    unmount();
+  }
+  expect(JSON.stringify(options)).toBe(before);
+});

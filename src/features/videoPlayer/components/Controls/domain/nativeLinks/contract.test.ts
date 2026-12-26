@@ -1,3 +1,4 @@
+import { resolveRecordingLayout } from '../nativeRecordingEdges';
 import { strict as assert } from 'node:assert';
 import { ledger, inspectedSession } from './session';
 import { beforeAll, afterAll, it } from 'vitest';
@@ -370,4 +371,63 @@ it('accepts working key edits only over the exact validated graph and source sho
     delete first.nativeOrigin!.shortcut;
     assert.equal(bindDirect(layout,edited),undefined);
   }
+});
+
+it('reads passive calculations from an archive and a saved copy without granting an input role', async () => {
+  const {makeNativeDraft}=await import('../../../../../../../electron/src/sportscodeWindow/nativeDraft');
+  const {percentagePreviews}=await import('../reportMetrics');
+  const {createCodeWindowFilePayload,isCodeWindowFilePayload}=await import('../../gateways/codeWindowRuntimeFileGateway');
+  const bytes=readFileSync(join(dir,'displays'));
+  const {layout}=makeNativeDraft(bytes,'Generated');
+  const invalid=makeNativeDraft(readFileSync(join(dir,'badFrame')),'Invalid').layout;
+  assert.equal(invalid.nativeDraft?.rememberedWindowFrameRaw,undefined);
+  assert.equal(resolveRecordingLayout(invalid).percentage?.cells.size,0);
+  const {reconcileNativeDraft}=await import('../../../../../../../electron/src/sportscodeWindow/reconcileNativeDraft');
+  const saved=JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if(!isCodeWindowFilePayload(saved))throw Error('saved shape');
+  const older=structuredClone(saved);
+  delete older.layout.nativeDraft!.rememberedWindowFrameRaw;
+  assert.equal(resolveRecordingLayout(older.layout).percentage?.cells.size,0);
+  const packet=reconcileNativeDraft(layout,older);
+  if(!isCodeWindowFilePayload(packet))throw Error('saved document');
+  const entries=['First','Second'].map((actionName,index)=>({
+    id:String(index),actionName,startTime:0,endTime:index?4:6,labels:[],memo:'',
+  }));
+  for(const doc of [layout,saved.layout,packet.layout]){
+    const lookup=(id:string)=>doc.buttons.find(b=>b.scriptIdentifier===id)!;
+    assert.deepEqual(doc.nativeDraft?.rememberedWindowFrameRaw,{x:-8,y:4,width:320,height:120});
+    assert.ok(doc.nativeDraft?.omittedWindowFields.includes('m_rememberedWindowFrame'));
+    const watch=lookup('watch').id;
+    const source=lookup('source').id;
+    const original=JSON.stringify(doc);
+    const base=resolveRecordingLayout(doc);
+    const current=resolveRecordingLayout(doc,[source]);
+    assert.match(base.nativeIssues.get(watch)??'', /0\/1/);
+    assert.match(current.nativeIssues.get(watch)??'', /1\/1/);
+    assert.equal(current.passive,undefined);
+    const graph=lookup('graph').id;
+    assert.ok(current.unavailable.has(graph));
+    assert.equal(current.metrics?.get(graph)?.chart?.[0].linked,true);
+    assert.equal(current.metrics?.get(graph)?.chart?.[0].fill,'rgb(255, 0, 0)');
+    const preview=percentagePreviews(current,entries);
+    assert.deepEqual(preview.map(p=>p.durationOutput??p.outputColor),
+      ['60%','40%','rgb(255, 0, 0)','rgb(0, 0, 255)']);
+    for(const id of [watch,...preview.map(x=>x.buttonId)])assert.ok(current.unavailable.has(id));
+    assert.equal(JSON.stringify(doc),original);
+  }
+  for(const fault of ['duplicate','extra','linked','key','opaque','otherRole','mixed','expression','partial']){
+    const copy=structuredClone(layout);
+    const b=copy.buttons.find(x=>x.scriptIdentifier==='lit')!;
+    if(fault==='duplicate')copy.buttons.push({...b,id:'other'});
+    if(fault==='extra')b.scriptSource='PUSH BUTTON DOWN #"source"';
+    if(fault==='key')b.hotkey='k';
+    if(fault==='linked')copy.nativeDraft!.links.push({from:b.nativeOrigin!.ref,to:0,ref:12345,kind:0,unresolved:true});
+    if(fault==='otherRole')b.nativeOrigin!.kind=777;
+    if(fault==='opaque')b.nativeOrigin!.actionTypeRaw='unreadable';
+    if(fault==='mixed')b.type='inactive';
+    if(fault==='expression')b.nativeOrigin!.scriptRegularExpression=true;
+    if(fault==='partial')delete b.nativeOrigin!.scriptRegularExpression;
+    assert.equal(resolveRecordingLayout(copy).percentage?.cells.size,0,fault);
+  }
+  assert.deepEqual(readFileSync(join(dir,'displays')),bytes);
 });

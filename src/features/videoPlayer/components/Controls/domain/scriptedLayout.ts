@@ -1,3 +1,4 @@
+import { nativeDisplays } from './nativeDisplays';
 import {passiveLabels} from './passiveLabels';
 import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
@@ -227,7 +228,8 @@ export const resolveScriptedLayout = (
   const names = bindCountNames(source, blockedReference, selfCounts);
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
-  const percentage = percentageBar(source, blockedReference);
+  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active) : undefined;
+  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
   const filters = bindReportFilters(source, names, blockedReference);
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -430,6 +432,10 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
+      const hint = displays?.hints.get(button.id);
+      if (hint) nativeIssues.set(button.id, hint);
+      if (percentage.cells.has(button.id) || percentage.metrics.has(button.id))
+        nativeIssues.set(button.id, '時間の割合を表示します。純正ボタンの操作とキーは無効です。');
       if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
         nativeIssues.set(button.id, status.effects.presentation.output !== undefined ? '出力の表示だけに対応しています。純正ボタンの操作とキーは無効です。' : '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
