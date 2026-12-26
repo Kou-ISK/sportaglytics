@@ -22,9 +22,9 @@ export const FreeCanvasEmptyState = () => {
         sx={{ mt: 1, whiteSpace: 'pre-line' }}
       >
         {`ボタン間のリンク作成:
-Control + 右クリックドラッグ → 排他リンク（赤）
-Option + 右クリックドラッグ → 活性化（緑）
-Shift + 右クリックドラッグ → 非活性化（橙）`}
+Control + ドラッグ → 排他（紫）
+Control + Option + ドラッグ → コードを開始（緑）
+Control + Shift + ドラッグ → コードを停止（赤）`}
       </Typography>
     </Box>
   );

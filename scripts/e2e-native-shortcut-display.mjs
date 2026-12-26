@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
+import { expect } from 'playwright/test';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
@@ -19,7 +20,7 @@ const timelinePath = path.join(pkg, 'timeline.json');
 const readTimeline = async () =>
   JSON.parse(await fs.readFile(timelinePath, 'utf8'));
 let app;
-async function openWindow(file) {
+async function openWindow(file, expectRefusal = false) {
   app = await electron.launch(
     getElectronLaunchOptions(path.join(root, 'profile'), [pkg]),
   );
@@ -29,31 +30,76 @@ async function openWindow(file) {
   await main.waitForFunction(
     () => document.querySelector('#video_0 video')?.readyState >= 2,
   );
-  await app.evaluate(
-    ({ dialog }, paths) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [paths.file],
-      });
-      dialog.showMessageBox = async () => ({ response: 1 });
-      dialog.showSaveDialog = async () => ({
-        canceled: false,
-        filePath: paths.saved,
-      });
-    },
-    { file, saved },
-  );
-  const opened = app.waitForEvent('window', {
-    predicate: async (p) => {
-      await p.waitForLoadState('domcontentloaded');
-      return p.url().includes('#/coding-panel');
-    },
-    timeout: 15000,
-  });
-  await app.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click(),
-  );
-  return { main, code: await opened };
+  // Video readiness can precede package ownership and menu registration.
+  // Wait for the actual match before selecting the menu item once.
+  const routed = (hash) => app.windows().filter(p => !p.isClosed() && p.url().endsWith(hash));
+  await expect.poll(() => routed('#/timeline').length, {
+    timeout: 15000, message: 'match timeline opened',
+  }).toBe(1);
+  await routed('#/timeline')[0].getByTestId('timeline-instance-scene-1')
+    .waitFor({ state: 'visible', timeout: 15000 });
+  const owner = await app.browserWindow(main);
+  try {
+    await owner.evaluate(win => win.focus());
+    await expect.poll(() => owner.evaluate(win => win.isFocused()), {
+      timeout: 5000, message: 'package owns the file menu',
+    }).toBe(true);
+  } finally {
+    await owner.dispose();
+  }
+  const existing = new Set(app.windows());
+  const routesAtCreation = [];
+  const noteRoute = page => routesAtCreation.push(page.url().endsWith('#/coding-panel'));
+  app.on('window', noteRoute);
+  const deadline = performance.now() + 15000;
+  try {
+    await app.evaluate(({ dialog, Menu }, paths) => {
+      globalThis.__shortcutChooserCount = 0;
+      dialog.showOpenDialog = async () => {
+        globalThis.__shortcutChooserCount++;
+        return { canceled: false, filePaths: [paths.file] };
+      };
+      globalThis.__workingWarning = false;
+      dialog.showMessageBox = async (_owner, options) => {
+        if (options?.type === 'warning' && options.detail?.includes('誤記録を防ぐ'))
+          globalThis.__workingWarning = true;
+        return { response: 1 };
+      };
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.saved });
+      const item = Menu.getApplicationMenu()?.getMenuItemById('open-code-window-file');
+      if (!item?.enabled) throw new Error('Code Window file menu unavailable');
+      item.click();
+    }, { file, saved });
+    // The window event can precede navigation. Checking the hash only once
+    // after DOMContentLoaded can observe the initial blank document.
+    const panels = () => routed('#/coding-panel').filter(page => !existing.has(page));
+    if (expectRefusal) {
+      await expect.poll(() => app.evaluate(() => globalThis.__workingWarning)).toBe(true);
+      assert.equal(panels().length, 0);
+      return;
+    }
+    const remaining = deadline - performance.now();
+    assert.ok(remaining > 0, 'Code Window menu dispatch exceeded 15 seconds');
+    await expect.poll(() => panels().length, {
+      timeout: remaining, message: 'new Code Window reached its route',
+    }).toBe(1);
+    const [code] = panels();
+    await code.waitForLoadState('domcontentloaded', { timeout: Math.max(1, deadline - performance.now()) });
+    assert.ok(performance.now() <= deadline, 'Code Window exceeded 15 seconds');
+    assert.equal(await app.evaluate(() => globalThis.__shortcutChooserCount), 1);
+    console.log('Shortcut display opened', { routesAtCreation, freshPanels: panels().length });
+    return { main, code };
+  } catch (error) {
+    console.error('Shortcut display open failed', {
+      chooserCount: await app.evaluate(() => globalThis.__shortcutChooserCount),
+      routesAtCreation, panels: routed('#/coding-panel').length,
+      workingCopy: await workingDocument(app, source).then(path => fs.access(path)).then(() => true, () => false),
+      warning: await app.evaluate(() => globalThis.__workingWarning),
+    });
+    throw error;
+  } finally {
+    app.off('window', noteRoute);
+  }
 }
 async function inspectDisplay(page) {
   const badges = page.locator('[data-code-window-shortcut="source"]');
@@ -89,7 +135,9 @@ async function stop() {
   app = undefined;
 }
 try {
-  const raw = Buffer.from(
+  const direct = process.argv.includes('--direct-links');
+  if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
+  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',
@@ -154,9 +202,21 @@ try {
       labels: [],
     })),
   };
+  if (process.argv.includes('--review-flags')) {
+    initial.instances[0].endTime=6;
+    initial.instances[1].startTime=6;
+    initial.instances[1].endTime=9;
+    await fs.writeFile(timelinePath, JSON.stringify(initial));
+    const {reviewFlagsDesktop}=await import('./tests/review-flags-desktop.mjs');
+    await reviewFlagsDesktop({root,initial,openWindow,stop,readTimeline,windows:()=>app.windows()});
+  } else {
   await fs.writeFile(timelinePath, JSON.stringify(initial));
   let view = await openWindow(source);
   saved = await workingDocument(app, source);
+  if (direct) {
+    const {directDesktop}=await import('./tests/native-links-desktop.mjs');
+    await directDesktop({view,stop,saved,openWindow,source,raw,readTimeline,windows:()=>app.windows()});
+  } else {
   await inspectDisplay(view.code);
   await stop();
   view = await openWindow(source);
@@ -280,7 +340,19 @@ try {
   console.log(
     'Native shortcut display, cold reopen, focused/IME input, code recording and selected-instance label mode passed.',
   );
+  }
+  }
 } finally {
   await stop().catch(() => {});
   await fs.rm(root, { recursive: true, force: true });
+}
+
+// Exercise ordinary opens in a separate disposable profile for each graph.
+if (!process.argv.includes('--direct-links') && !process.argv.includes('--review-flags')) {
+  execFileSync(process.execPath,[process.argv[1],'--review-flags'],{stdio:'inherit'});
+  for (const args of [[], ['--blocked-scope'], ['--unsupported-profile']]) {
+    execFileSync(process.execPath, [process.argv[1], '--direct-links', ...args], {
+      stdio: 'inherit',
+    });
+  }
 }

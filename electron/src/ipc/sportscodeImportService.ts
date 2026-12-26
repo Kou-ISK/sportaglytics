@@ -1,3 +1,10 @@
+import { stageMutedAngles } from './sportscodeMutedAngles';
+import { stageMovieEdits } from './sportscodeStageEdits';
+import {
+  PlacementError,
+  previewContentClock,
+  type ContentPlacement,
+} from './sportscodeContentClock';
 import { convertSportscodeNativeTimeline } from '../../../src/shared/timeline/sportscodeNativeTimeline';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -263,7 +270,7 @@ export const importSportscodePackage = async (
     sourceIsUnchanged: async () =>
       (await readSportscodeXmlSource(request.xmlPath)).sha256 === xml.sha256 &&
       (!retained || (await readCollection())?.hash === retained.hash) &&
-      (!revisionMatches || await revisionMatches()),
+      (!revisionMatches || (await revisionMatches())),
   });
 };
 
@@ -301,21 +308,60 @@ const MAX_NATIVE_ANGLES = 8;
 export const previewNativeSportscodePackage = async (
   source: string,
   timelineName?: string,
+  directOpen = false,
 ) => {
   const snapshot = await inspectNativeSportscodePackage(source, timelineName);
   if (snapshot.streams.length > MAX_NATIVE_ANGLES)
     throw new Error('一度に読み込めるアングルは8つまでです。');
+  // Validate the whole layout before selecting a single movie. A saved offset
+  // is opaque here: only zero is invariant across time units.
+  const unsupported = snapshot.streams.flatMap((stream, index) => {
+    const reasons: string[] = [];
+    if (stream.declared.length === 0) reasons.push('区間の指定なし');
+    if (stream.declared.length > 1)
+      reasons.push(`分割映像${stream.declared.length}区間`);
+    if (stream.declared.some(({ offset }) => offset !== 0))
+      reasons.push('ゼロ以外のオフセット');
+    if (stream.files.length > stream.declared.length)
+      reasons.push('区間に指定されていない映像あり');
+    if (stream.files.length < stream.declared.length)
+      reasons.push('指定された映像が不足');
+    return reasons.length
+      ? [`アングル${index + 1}（${reasons.join('、')}）`]
+      : [];
+  });
+  const fingerprint = fingerprintNativePackage(snapshot);
+  if (unsupported.length) {
+    const reason = unsupported.join('、') + 'の配置を復元できません。';
+    if (directOpen && snapshot.streams.some((s) => s.declared.length > 1)) {
+      try {
+        const { media, clock } = await previewContentClock(snapshot);
+        return {
+          snapshot,
+          media,
+          clock,
+          basename: media[0].basename,
+          videoPath: media[0].file,
+          sourceAudioMuted: media.some((angle) => angle.sourceAudioMuted),
+          fingerprint,
+        };
+      } catch (e) {
+        throw new Error(
+          reason +
+            '撮影日時による配置もできません。' +
+            (e instanceof PlacementError
+              ? e.message
+              : '全映像の日時、順序、長さ、音声設定を確認してください。'),
+        );
+      }
+    }
+    throw new Error(
+      reason + '全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。',
+    );
+  }
   const root = path.dirname(snapshot.timelinePath);
   const media = await Promise.all(
     snapshot.streams.map(async (stream) => {
-      if (
-        stream.files.length !== 1 ||
-        stream.declared.length !== 1 ||
-        stream.declared[0].offset !== 0
-      )
-        throw new Error(
-          '全アングルに開始位置0秒が明示された連続映像が1本ずつ必要です。同期位置が不明な映像や分割映像は読み込めません。',
-        );
       const basename = stream.declared[0].basename;
       const file = path.join(root, 'Video', stream.folder, basename);
       if ((await fs.realpath(file)) !== file)
@@ -336,22 +382,37 @@ export const previewNativeSportscodePackage = async (
     basename: media[0].basename,
     videoPath: media[0].file,
     sourceAudioMuted: media.some((angle) => angle.sourceAudioMuted),
-    fingerprint: fingerprintNativePackage(snapshot),
+    fingerprint,
+    clock: undefined,
   };
 };
 
-/** All angles must specify the same unambiguous start; never infer synchronization. */
+/** The optional content clock comes exclusively from the direct-open dialog in main. */
 export const importNativeSportscodePackage = async (
   request: NativeSportscodeImportRequest,
   workingMediaIsUnchanged?: () => Promise<boolean>,
+  confirmedClockKey?: string,
+  audioChoice?: 'omit-muted-tracks',
 ): Promise<PackageDatas> => {
   if (!isNativeSportscodeImportRequest(request))
     throw new Error('Sportscode読み込みの指定が不正です。');
-  const { snapshot, basename, media, sourceAudioMuted, fingerprint } =
-    await previewNativeSportscodePackage(request.source, request.timelineName);
-  if (request.expectedFingerprint !== fingerprint)
+  const { snapshot, basename, media, sourceAudioMuted, fingerprint, clock } =
+    await previewNativeSportscodePackage(
+      request.source,
+      request.timelineName,
+      confirmedClockKey !== undefined,
+    );
+  if (
+    request.expectedFingerprint !== fingerprint ||
+    clock?.key !== confirmedClockKey
+  )
     throw new Error('パッケージが選択後に変更されました。選び直してください。');
-  if (sourceAudioMuted && request.acceptOriginalAudio !== true)
+  // Only main's direct-open dialog can supply the separate audio choice.
+  // The renderer import request can still explicitly keep all original audio.
+  const silence = audioChoice === 'omit-muted-tracks';
+  if (silence && (!workingMediaIsUnchanged || !sourceAudioMuted || request.acceptOriginalAudio))
+    throw new Error('ミュート対象の作業コピー指定を確認できません。');
+  if (sourceAudioMuted && !silence && request.acceptOriginalAudio !== true)
     throw new Error(
       '元のミュート設定は引き継げません。音声付きでコピーするか確認してください。',
     );
@@ -364,20 +425,34 @@ export const importNativeSportscodePackage = async (
         )
       : undefined;
   const retained = await readCollection();
+  const angles = media.filter((m, i) => i === 0 || media[i - 1].id !== m.id);
   return commitSportscodeCopy({
     directory: request.directory,
     packageName: request.packageName,
     document: snapshot.document,
     collection: retained?.collection,
     sourcePath: snapshot.timelinePath,
+    inspectEdits: !!workingMediaIsUnchanged && !clock,
+    silentAngleIds: silence
+      ? new Set(angles.filter(a => a.sourceAudioMuted).map(a => a.id))
+      : undefined,
     media,
     provenance: {
       format: 'native-scvideo',
       timelineName: path.basename(snapshot.timelinePath),
       packageFingerprint: fingerprint,
       videoName: basename,
-      angleCount: media.length,
-      audioSettings: media.map(({ id, name, sourceAudioMuted }) => ({
+      angleCount: angles.length,
+      ...(clock
+        ? {
+            alignment: {
+              basis: 'confirmed-quicktime-content-date',
+              zeroUTC: clock.zeroUTC,
+            },
+          }
+        : {}),
+      ...(silence ? { workingAudio: audioChoice } : {}),
+      audioSettings: angles.map(({ id, name, sourceAudioMuted }) => ({
         angleId: id,
         name,
         ...(sourceAudioMuted === undefined
@@ -403,6 +478,7 @@ interface SportscodeCopyMedia {
   name: string;
   clipId: string;
   file: string;
+  placement?: ContentPlacement;
 }
 
 interface SportscodeCopyInput {
@@ -412,6 +488,8 @@ interface SportscodeCopyInput {
   sourcePath: string;
   legacyTimelineDurationSeconds?: number;
   media: SportscodeCopyMedia[];
+  inspectEdits?: boolean;
+  silentAngleIds?: Set<string>;
   provenance: Record<string, unknown>;
   collection?: TimelineCollection;
   sourceIsUnchanged: () => Promise<boolean>;
@@ -461,23 +539,46 @@ const commitSportscodeCopy = async (
     path.join(directory, '.sportaglytics-import-'),
   );
   try {
-    const angles: PackageAnglePayload[] = sources.map((source, index) => ({
-      id: source.id,
-      name: source.name,
-      ...(index === 0 ? { role: 'primary' as const } : {}),
-      ...(index === 1 ? { role: 'secondary' as const } : {}),
-      clips: [
-        {
-          id: source.clipId,
-          sourceKind: 'local',
-          source: source.realPath,
-          gapBeforeSeconds: 0,
-        },
-      ],
-    }));
+    const angles: PackageAnglePayload[] = [];
+    for (const source of sources) {
+      if (angles[angles.length - 1]?.id !== source.id)
+        angles.push({
+          id: source.id,
+          name: source.name,
+          role:
+            angles.length === 0
+              ? 'primary'
+              : angles.length === 1
+                ? 'secondary'
+                : undefined,
+          clips: [],
+        });
+      angles[angles.length - 1].clips.push({
+        id: source.clipId,
+        sourceKind: 'local',
+        source: source.realPath,
+        gapBeforeSeconds: 0,
+        ...source.placement,
+      });
+    }
+    const embedded = request.inspectEdits && await stageMovieEdits(staging, angles);
+    if (request.silentAngleIds)
+      await stageMutedAngles(staging, angles, request.silentAngleIds);
+    const timed = Boolean(sources[0].placement) || embedded;
     const result = await createPackage(staging, packageName, angles, {
       actionList: request.document.rows.map((row) => row.name),
-      sportscodeImport: request.provenance,
+      sportscodeImport: embedded
+        ? { ...request.provenance, alignment: { basis: 'quicktime-empty-edits' } }
+        : request.provenance,
+      ...(timed
+        ? {
+            syncData: {
+              syncOffset: 0,
+              angleOffsets: angles.map(() => 0),
+              isAnalyzed: true,
+            },
+          }
+        : {}),
     });
     const documents = request.collection?.timelines.map(
       (entry) => entry.document,
@@ -490,22 +591,60 @@ const commitSportscodeCopy = async (
         ),
       0,
     );
-    if (
-      result.angles.length !== sources.length ||
-      result.angles.some(({ clips }) => {
-        const duration = clips[0]?.durationSeconds;
-        return (
-          clips.length !== 1 ||
-          duration === undefined ||
-          !Number.isFinite(duration) ||
-          duration <= 0 ||
-          lastEventEnd > duration
+    if (timed) {
+      // Validate the materialized copies too, before exposing the staging folder.
+      let end = 0;
+      const primaryEnd = result.angles[0]?.clips[0]?.durationSeconds ?? 0;
+      if (
+        result.angles.length !== angles.length ||
+        result.angles.some((angle, i) => {
+          const expected = angles[i];
+          if (embedded) {
+            const last = angle.clips[angle.clips.length - 1];
+            const through = (last?.timelineStartSeconds ?? 0) + (last?.durationSeconds ?? 0);
+            if (!Number.isFinite(through) || through <= 0 || through < lastEventEnd || through > primaryEnd)
+              return true;
+          }
+          return (
+            angle.id !== expected.id ||
+            angle.clips.length !== expected.clips.length ||
+            angle.clips.some((clip, j) => {
+              const plan = expected.clips[j];
+              if (
+                clip.id !== plan.id ||
+                (plan.durationSeconds !== undefined && clip.durationSeconds !== plan.durationSeconds) ||
+                clip.timelineStartSeconds !== (plan.timelineStartSeconds ?? 0)
+              )
+                return true;
+              end = Math.max(
+                end,
+                (clip.timelineStartSeconds ?? 0) + (clip.durationSeconds ?? 0),
+              );
+              return false;
+            })
+          );
+        }) ||
+        lastEventEnd > end
+      )
+        throw new Error('分割映像の配置または場面の終了時刻を確認できません。');
+    } else {
+      if (
+        result.angles.length !== sources.length ||
+        result.angles.some(({ clips }) => {
+          const duration = clips[0]?.durationSeconds;
+          return (
+            clips.length !== 1 ||
+            duration === undefined ||
+            !Number.isFinite(duration) ||
+            duration <= 0 ||
+            lastEventEnd > duration
+          );
+        })
+      )
+        throw new Error(
+          '映像の長さを確認できないか、場面の時刻がいずれかの映像の長さを超えています。',
         );
-      })
-    )
-      throw new Error(
-        '映像の長さを確認できないか、場面の時刻がいずれかの映像の長さを超えています。',
-      );
+    }
     const primaryDuration = result.angles[0]?.clips[0]?.durationSeconds;
     if (
       request.legacyTimelineDurationSeconds !== undefined &&

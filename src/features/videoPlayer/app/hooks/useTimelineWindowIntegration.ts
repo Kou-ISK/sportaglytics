@@ -1,3 +1,5 @@
+import { canLocate, locateReportScene } from './locateReportScene';
+import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
 import { normalizeTimelineData } from '../../../../utils/scTimelineConverter';
 import type { VideoSeekMode } from '../../../../types/video/seek';
@@ -34,6 +36,9 @@ import {
 } from '../gateways/timelineWindowGateway';
 
 interface UseTimelineWindowIntegrationParams {
+  labelNavigation?: LabelNavigation;
+  onLabelRows?: (request?: LabelRows) => void;
+  onLabelStep?: (step: LabelStep) => void;
   persistenceFeedback?: TimelinePersistenceFeedback | null;
   liveCapture?: CaptureTimelineState;
   onGoLive?: () => void;
@@ -98,7 +103,7 @@ interface UseTimelineWindowIntegrationParams {
   onUndo: () => void;
   onRedo: () => void;
   onReviewInstances?: (items: TimelineData[]) => void;
-  onAddToPlaylist: (items: TimelineData[]) => void;
+  onAddToPlaylist: (items: TimelineData[], sourceTimeline: readonly TimelineData[]) => void;
 }
 
 export const useTimelineWindowIntegration = (
@@ -113,9 +118,11 @@ export const useTimelineWindowIntegration = (
   useLayoutEffect(() => {
     paramsRef.current = params;
   }, [params]);
-  const reportSubscribed = useRef(false);
-  const reportTarget = useRef<{ documentId: string; name: string } | undefined>(
-    undefined,
+  const reportTargets = useRef(
+    new Map<
+      number | undefined,
+      { documentId: string; name: string } | undefined
+    >(),
   );
   const active = useRef(false);
   const syncVersion = useRef(0);
@@ -152,6 +159,7 @@ export const useTimelineWindowIntegration = (
       angleSync: params.angleSync,
       frontTimelineName: params.frontTimelineName,
       documentId,
+      labelNavigation: editable ? params.labelNavigation : undefined,
       selectionRequestId: editable ? params.selectionRequestId : null,
       timeline: editable ? params.timeline : [],
       rows: editable ? params.rows : [],
@@ -169,6 +177,7 @@ export const useTimelineWindowIntegration = (
     [
       documentId,
       editable,
+      params.labelNavigation,
       params.selectionRequestId,
       audioSelections,
       params.persistenceFeedback,
@@ -194,9 +203,9 @@ export const useTimelineWindowIntegration = (
   const lastClockSyncAtRef = useRef(0);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resolveReportSource = useCallback(() => {
+  const resolveReportSource = useCallback((reportView?: number) => {
     const owner = paramsRef.current;
-    const selection = reportTarget.current;
+    const selection = reportTargets.current.get(reportView);
     const collection = owner.reportCollection;
     const name =
       selection?.documentId === owner.getDocumentId() &&
@@ -222,26 +231,32 @@ export const useTimelineWindowIntegration = (
             names: collection.timelines.map((t) => t.name),
             switchable:
               !owner.reportPlaybackBusy &&
-              owner.timelineEditable && !owner.angleSync && !owner.liveCapture,
+              owner.timelineEditable &&
+              !owner.angleSync &&
+              !owner.liveCapture,
           }
         : undefined,
     };
   }, []);
 
   const syncReport = useCallback(() => {
-    if (!reportSubscribed.current || !active.current) return;
+    if (!reportTargets.current.size || !active.current) return;
     const payload = payloadRef.current;
     if (payload.documentId !== paramsRef.current.getDocumentId()) return;
-    const source = resolveReportSource();
-    syncTimelineWindow({
-      ...payload,
-      syncVersion: syncVersion.current,
-      reportOnly: true,
-      frontTimelineName: source.name,
-      timeline: source.timeline,
-      rows: source.rows,
-      reportSources: source.reportSources,
-    });
+    for(const reportView of reportTargets.current.keys()){
+      const source = resolveReportSource(reportView);
+      syncTimelineWindow({
+        reportView,
+        ...payload,
+        syncVersion: syncVersion.current,
+        reportOnly: true,
+        reportCanLocate: canLocate(paramsRef.current, source.name),
+        frontTimelineName: source.name,
+        timeline: source.timeline,
+        rows: source.rows,
+        reportSources: source.reportSources,
+      });
+    }
   }, [resolveReportSource]);
 
   const syncLatest = useCallback((): void => {
@@ -279,6 +294,7 @@ export const useTimelineWindowIntegration = (
   useEffect(() => {
     return subscribeTimelineWindowVisibility((isOpen) => {
       if (isOpen) return;
+      paramsRef.current.onLabelRows?.();
       window.dispatchEvent(new Event('timeline-window-preview-end'));
       const owner = previewOwner.current;
       previewOwner.current = null;
@@ -316,6 +332,7 @@ export const useTimelineWindowIntegration = (
     params.playbackRate,
     params.rows,
     params.selectedIds,
+    params.labelNavigation,
     params.selectionRequestId,
     documentId,
     editable,
@@ -332,6 +349,12 @@ export const useTimelineWindowIntegration = (
       80 - (Date.now() - lastClockSyncAtRef.current),
     );
     if (remaining === 0) {
+      // A new frame may arrive before an overdue timeout gets a turn.
+      // Its immediate update supersedes the pending send of the same clock.
+      if (syncTimerRef.current !== null) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       syncLatestClock();
       return;
     }
@@ -346,6 +369,7 @@ export const useTimelineWindowIntegration = (
   useEffect(
     () => () => {
       if (syncTimerRef.current !== null) clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
     },
     [],
   );
@@ -380,12 +404,19 @@ export const useTimelineWindowIntegration = (
           current.persistenceFeedback?.onRetry();
           break;
         case 'report-subscribe':
-          reportSubscribed.current = command.active;
-          reportTarget.current = undefined;
-          if (command.active) syncLatest();
+          if (command.active) {
+            reportTargets.current.set(
+              command.reportView,
+              command.target
+                ? { documentId: current.getDocumentId(), name: command.target }
+                : undefined,
+            );
+            syncLatest();
+          } else reportTargets.current.delete(command.reportView);
           break;
         case 'report-switch-source':
           if (
+            reportTargets.current.has(command.reportView) &&
             current.canEditTimeline() &&
             !current.angleSync &&
             !current.reportPlaybackBusy &&
@@ -395,10 +426,10 @@ export const useTimelineWindowIntegration = (
               (t) => t.name === command.name,
             )
           ) {
-            reportTarget.current = {
+            reportTargets.current.set(command.reportView, {
               documentId: command.documentId,
               name: command.name,
-            };
+            });
             syncReport();
           }
           break;
@@ -406,23 +437,29 @@ export const useTimelineWindowIntegration = (
           if (
             !current.canEditTimeline() ||
             command.documentId !== current.getDocumentId() ||
-            !reportSubscribed.current
+            !reportTargets.current.has(command.reportView)
           )
             break;
-          const source = resolveReportSource();
+          const source = resolveReportSource(command.reportView);
           if (source.name !== command.source) break;
+          if (command.action === 'locate') {
+            locateReportScene(current,command,syncVersion.current);
+            break;
+          }
           const byId = new Map(source.timeline.map((item) => [item.id, item]));
           const items = command.ids.flatMap((id) => byId.get(id) ?? []);
           if (!items.length || items.length !== command.ids.length) break;
           if (command.action === 'play') current.onReviewInstances?.(items);
           else if (command.action === 'playlist')
-            current.onAddToPlaylist(items);
-          else if (source.name === current.frontTimelineName)
+            current.onAddToPlaylist(items, source.timeline);
+          else if (source.name === current.frontTimelineName) {
+            current.onLabelRows?.();
             current.onSelectionRequest(
               command.documentId,
               crypto.randomUUID(),
               command.ids,
             );
+          }
           break;
         }
         case 'request-sync':
@@ -449,18 +486,30 @@ export const useTimelineWindowIntegration = (
           }
           seek(command);
           break;
+        case 'label-step':
+          current.onLabelStep?.(command);
+          break;
         case 'selection-change':
           if (
             !current.canEditTimeline() ||
             command.documentId !== current.getDocumentId()
           )
             break;
+          current.onLabelRows?.(command.labelRows);
           current.onSelectionRequest(
             command.documentId,
             command.requestId,
             command.ids,
           );
           break;
+        case 'strip-contents': {
+          if (!current.canEditTimeline() || command.documentId !== current.getDocumentId()) break;
+          const ids = new Set(command.ids);
+          if (!ids.size || ids.size !== command.ids.length ||
+              current.timeline.filter(item => ids.has(item.id)).length !== ids.size) break;
+          current.onBulkUpdateItems(command.ids, { labels: [], memo: '', reviewFlags: [] });
+          break;
+        }
         case 'delete-items':
           if (
             !current.canEditTimeline() ||
@@ -543,7 +592,7 @@ export const useTimelineWindowIntegration = (
             .filter((item): item is TimelineData => item !== undefined);
           if (command.type === 'review-instances')
             current.onReviewInstances?.(items);
-          else if (items.length) current.onAddToPlaylist(items);
+          else if (items.length) current.onAddToPlaylist(items, current.timeline);
           break;
         }
         case 'hotkey-key-down':

@@ -1,4 +1,4 @@
-import { nativeShortcutLabel } from '../../../types/settings/nativeShortcut';
+import { workingKeyLabel } from '../../../types/settings/workingShortcut';
 import { formatShortcutLabel } from '../../../utils/platformShortcut';
 import { copiedShortcutLabel } from '../../../types/settings/archivedRecordingShortcut';
 import React from 'react';
@@ -15,6 +15,11 @@ interface CodeWindowButtonSurfaceProps {
   displayText: string;
   hint?: string;
   scriptOutput?: string;
+  scriptOutputColor?: string;
+  scriptLayer?: 'front' | 'back';
+  scriptTitleColor?: string;
+  scriptOpacity?: number;
+  scriptFill?: string;
   buttonColor: string;
   isActive?: boolean;
   isRecording?: boolean;
@@ -33,6 +38,11 @@ export const CodeWindowButtonSurface = ({
   displayText,
   hint,
   scriptOutput,
+  scriptOutputColor,
+  scriptLayer,
+  scriptTitleColor,
+  scriptOpacity,
+  scriptFill,
   buttonColor,
   isActive = false,
   isRecording = false,
@@ -53,7 +63,7 @@ export const CodeWindowButtonSurface = ({
   const marker =
     native?.showIdentifiers &&
     (role === 'code' ? 'diamond' : role === 'label' ? 'circle' : undefined);
-  const fill = nativeCodeWindowColor(native?.fill);
+  const fill = scriptFill ?? nativeCodeWindowColor(native?.fill);
   const nativeImage = native?.image;
   const image = React.useMemo(
     () =>
@@ -73,10 +83,10 @@ export const CodeWindowButtonSurface = ({
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const nativeKey = button.type === 'native';
   const badgeLabel = nativeKey
-    ? nativeShortcutLabel(button.nativeOrigin?.shortcut)
+    ? workingKeyLabel(button)
     : shortcutLabel;
   const showBadge = nativeKey
-    ? Boolean(native?.showHotkey && badgeLabel)
+    ? Boolean((button.workingShortcut?.show ?? native?.showHotkey) && badgeLabel)
     : showHotkey;
   const keyStyle = native?.hotkeyText;
   const keyFontFamily = useNativeCodeWindowFont(keyStyle?.fontName);
@@ -91,6 +101,7 @@ export const CodeWindowButtonSurface = ({
   return (
     <Box
       data-code-window-button={button.id}
+      data-code-window-recording={isRecording && isActive ? true : undefined}
       title={
         showBadge
           ? `${hint ?? displayText} (${badgeLabel})`
@@ -107,6 +118,7 @@ export const CodeWindowButtonSurface = ({
       }
       sx={{
         position: 'absolute',
+        ...(button.type==='inactive' && !onMouseDown && !onClick && !onDoubleClick ? {pointerEvents:'none'} : {}),
         left: button.x,
         top: button.y,
         width: button.width,
@@ -139,7 +151,7 @@ export const CodeWindowButtonSurface = ({
         border: `${native?.borderWidth ?? 1}px solid ${nativeCodeWindowColor(native?.border) ?? buttonColor}`,
         borderRadius: `${button.borderRadius ?? 4}px`,
         cursor,
-        transition: isDragging
+        transition: isDragging || scriptFill
           ? 'none'
           : 'background-color 0.15s, box-shadow 0.15s, transform 0.15s',
         ...(overflowingNativeTitle
@@ -150,15 +162,16 @@ export const CodeWindowButtonSurface = ({
           ? 0.8
           : isSelectedForEditing
             ? 1
-            : (native?.opacity ?? 1),
-        zIndex: isSelectedForEditing ? 10 : 1,
+            : (scriptOpacity ?? native?.opacity ?? 1),
+        zIndex: isSelectedForEditing ? 10 : scriptLayer === 'front' ? 2 : scriptLayer === 'back' ? 0 : 1,
+        ...(scriptOpacity === 0 && !isSelectedForEditing && { visibility: 'hidden' }),
         boxShadow: isSelectedForEditing
           ? '0 0 0 2px var(--mui-palette-primary-main, #1976d2)'
           : undefined,
         outline: isSelectedForEditing ? '1px solid #fff' : undefined,
         outlineOffset: -2,
         '&:hover': {
-          backgroundColor: native
+          backgroundColor: native || scriptFill
             ? fill
             : isActive
               ? buttonColor
@@ -208,6 +221,7 @@ export const CodeWindowButtonSurface = ({
           component="span"
           data-code-window-title
           sx={{
+            color: scriptTitleColor,
             ...(overflowingNativeTitle
               ? { flex: '0 0 auto', pointerEvents: 'none' }
               : { overflow: 'hidden', textOverflow: 'ellipsis' }),
@@ -229,6 +243,7 @@ export const CodeWindowButtonSurface = ({
           aria-label="SHOW 出力"
           aria-live="off"
           sx={{
+            color: scriptOutputColor,
             minWidth: 0,
             ml: 0.5,
             pl: 0.5,

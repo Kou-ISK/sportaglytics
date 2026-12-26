@@ -1,11 +1,20 @@
+import type { ActivationLabel } from '../../../../../shared/codeWindowScript/activationLabel';
+import type { PendingLiveNote } from '../../../../../types/ipc/codingPanelWindow';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-export type RecordingSource = { scope: string; buttonId: string };
+export type RecordingSource = { scope: string; buttonId: string; codeGuard?: string };
 
 export type RecordedCodeInstance = { scope: string; id: string };
 
 export type ActiveRecordingSession = {
   source?: RecordingSource;
+  blockDeactivateAll?: boolean;
+  /** 'last' expires permanently on the next start. Keep previously accepted labels. */
+  labelGate?: 'last' | 'blocked';
+  liveNote?: PendingLiveNote;
+  notePrompt?: 'activation' | 'deactivation';
+  /** Scoped to this interval, never persisted as a script or a tracking ID. */
+  trackedLabels?: readonly ActivationLabel[];
   /** Native labels without a group do not compete for a shared option slot. */
   ungroupedLabels?: readonly string[];
   teamName: string;

@@ -58,6 +58,7 @@ export const Interactive: Story = {
     const [playing, setPlaying] = useState(false);
     const [volume, setVolume] = useState(0.7);
     const [muted, setMuted] = useState(false);
+    const [text, setText] = useState(false);
     const [loop, setLoop] = useState(false);
     return (
       <PlaylistVideoControlsOverlay
@@ -67,6 +68,8 @@ export const Interactive: Story = {
         volume={volume}
         isMuted={muted}
         loopPlaylist={loop}
+        textVisible={text}
+        onToggleText={() => setText(!text)}
         onSeek={(_, value) => {
           if (typeof value === 'number') setTime(value);
         }}

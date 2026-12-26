@@ -1,0 +1,128 @@
+import { expect, it } from 'vitest';
+import { parseReportMetric } from './reportMetric';
+import { evaluateMetric } from './metricValue';
+
+const names = {
+  row: new Map([
+    ['a', 'A'],
+    ['b', 'B'],
+  ]),
+  label: new Map<string, string>(),
+};
+const share = [
+  "$home = length instances where row = #'a'",
+  '$away = length instances where row = #"b"',
+  '$total = $home + $away',
+  '$p = $away / $total',
+  '$percent = ROUND ($p * 100, 0)',
+  'SHOW $percent',
+].join('\r\n');
+
+function run(source: string, inputs: number[]) {
+  const program = parseReportMetric(source, names);
+  if (!program) throw new Error('Missing metric');
+  const values = inputs.slice();
+  return evaluateMetric(program, () => values.shift());
+}
+
+it('uses saved row names, aggregates exact seconds and distinguishes 0 from a missing denominator', () => {
+  const program = parseReportMetric(share, names);
+  expect(program?.operations.slice(0, 2)).toMatchObject([
+    { query: { row: 'A' } },
+    { query: { row: 'B' } },
+  ]);
+  expect(run(share, [1, 2])).toEqual({ value: 67, display: '67%' });
+  expect(run(share, [10, 0])).toEqual({ value: 0, display: '0%' });
+  expect(run(share, [0, 0])).toEqual({ value: null, display: '分母なし' });
+  expect(run(share, [Infinity, 0]).value).toBeNull();
+});
+
+it('converts total seconds without wrapping minutes and rounds across a minute boundary', () => {
+  const value = '$v = LENGTH INSTANCES WHERE ROW = "A"\nSHOW ';
+  expect(run(value + 'TIMER ($v, 2)', [3601.123]).display).toBe('1:00:01.12');
+  expect(run(value + 'TIMER2 ($v,2)', [3601.123]).display).toBe('60:01.12');
+  expect(run(value + 'TIMER2 ($v,2)', [59.999]).display).toBe('01:00.00');
+  expect(run('show length instances where row = "A"', [1.25]).display).toBe(
+    '1.25 秒',
+  );
+  expect(
+    run(value + 'ROUND ($v,2)\nshow instances where row = "A"', [2.896])
+      .display,
+  ).toBe('2.9 秒');
+});
+
+it('uses the raw quotient for means and combines several independent counts exactly once per term', () => {
+  const avg =
+    '$s = LENGTH INSTANCES WHERE ROW = "A"\n$n = COUNT INSTANCES WHERE ROW = "A"\n$mean = round (($s / $n) ,1)\nSHOW TIMER2 ($mean,1)';
+  expect(run(avg, [9.5, 3]).display).toBe('00:03.2');
+  expect(run(avg, [0, 0]).value).toBeNull();
+  const combined = [
+    '$a = count "Pass" and "Won" where row = "A"',
+    '$b = count "Pass" and "Won" where row = "B"',
+    '$c = $a + $b',
+    '$d = count "Shot" where row = "B"',
+    '$e = $c + $d',
+    'SHOW $e',
+  ].join('\n');
+  expect(run(combined, [3, 5, 1]).display).toBe('9件');
+});
+
+it('binds the two Hudl LENGTH examples as read-only measurements', () => {
+  const row = '$var = instances where row = "Test Row 1"\nshow length $var';
+  const label = '$var = length "label 1" where row = "Test Row 2"\nshow $var';
+  expect(parseReportMetric(row, names)?.operations).toEqual([
+    {
+      kind: 'measure',
+      unit: 'seconds',
+      query: { kind: 'row', row: 'Test Row 1' },
+    },
+  ]);
+  expect(parseReportMetric(label, names)?.operations).toEqual([
+    {
+      kind: 'measure',
+      unit: 'seconds',
+      query: { kind: 'row', row: 'Test Row 2', labels: { left: 'label 1' } },
+    },
+  ]);
+  for (const bad of [
+    row + '\nEXIT',
+    row.replace('length $var', 'length $other'),
+    row.replace('instances', 'length instances'),
+    row.replace('instances', '"name"'),
+    label.replace('show', 'show length'),
+    label.replace(' = "Test', ' != "Test'),
+    label.replace('"label 1"', '"a" OR "b"'),
+    label.replace('"label 1"', '#"unknown"'),
+    label.replace('length ', ''),
+    label.replaceAll('$var', '$THIS_BUTTON'),
+  ])
+    expect(parseReportMetric(bad, names)).toBeUndefined();
+});
+
+it.each([
+  share + '\nSHOW $home',
+  share.replace('$p * 100', '$p * 10'),
+  share.replace('$total = $home + $away', '$total = $unknown + $away'),
+  share.replace('$home + $away', '$away'),
+  share.replace('$total =', '$away ='),
+  share.replace('length', 'count'),
+  share.replace('#"b"', '#"missing"'),
+  share.replace('SHOW $percent', 'RENAME $percent'),
+  '$x = LENGTH INSTANCES WHERE ROW = "A"\nSHOW $x\nSHOW INSTANCES WHERE ROW = "B"',
+  '$a = COUNT INSTANCES WHERE ROW = "A"\nSHOW $a',
+  'SHOW COUNT INSTANCES WHERE ROW = "A"',
+  'SHOW LENGTH "Pass" WHERE ROW = "A"',
+  'SHOW LENGTH INSTANCES WHERE ROW = ($THIS_BUTTON)',
+  'SHOW LENGTH INSTANCES WHERE ROW = "A" LIMIT 3',
+  'SHOW LENGTH INSTANCES WHERE ROW = "A"\nEXIT',
+  'SHOW LENGTH INSTANCES WHERE ROW = "A"\nSHOW TIMER ($x, 0)',
+  'SHOW LENGTH INSTANCES WHERE ROW = "A"' + ' '.repeat(16384),
+  '$x = $x + $x\nSHOW $x',
+  '$a = COUNT INSTANCES WHERE ROW = "A"\nSHOW TIMER2 ($a, 0)',
+  '$x = LENGTH INSTANCES WHERE ROW = "A"\nSHOW ROUND ($x,4)',
+])(
+  'does not partially interpret ambiguous, unsupported or existing count-only syntax %#',
+  (source) => {
+    expect(parseReportMetric(source, names)).toBeUndefined();
+  },
+);

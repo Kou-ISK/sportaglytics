@@ -26,3 +26,12 @@ export const getDueAutomaticRecordingEnd = (
     : session.automatic.deadline;
   return position >= end ? end : null;
 };
+
+// Use the event's clock rather than waiting for the next automatic-stop effect.
+export function acceptsRecordingLabel(
+  session: ActiveRecordingSession | undefined, time: number | null, duration?: number,
+): boolean {
+  if (!session || session.labelGate === 'blocked') return false;
+  return !session.automatic || (time !== null && Number.isFinite(time) &&
+    getDueAutomaticRecordingEnd(session, time, duration) === null);
+}

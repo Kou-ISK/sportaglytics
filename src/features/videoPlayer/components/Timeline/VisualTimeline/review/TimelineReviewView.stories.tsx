@@ -63,3 +63,19 @@ export const Compact: Story = { render: () => <Fixture width={720} /> };
 export const SupportedMinimumDock: Story = {
   render: () => <Fixture width={702} height={76} />,
 };
+
+export const GroupedLabels: Story = {
+  render: () => (
+    <Fixture
+      height={420}
+      width={760}
+      data={many.slice(0, 6).map((item, i) => ({
+        ...item,
+        labels: [
+          { group: i % 2 ? '結果' : '評価', name: '成功' },
+          { group: '位置', name: i < 3 ? '前方' : '後方' },
+        ],
+      }))}
+    />
+  ),
+};

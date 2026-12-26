@@ -1,6 +1,6 @@
 import type { TimelineDocument } from '../../types/timeline/core';
 import type { SCLabel } from '../../types/timeline/sportscode';
-import { isWithinPackageJsonSizeLimit } from '../packageJsonLimits';
+import { MAX_PACKAGE_JSON_BYTES, isWithinPackageJsonSizeLimit } from '../packageJsonLimits';
 import { validateTimelineDocumentData } from './timelineValidation';
 
 const MAX_ROWS = 50_000;
@@ -90,7 +90,14 @@ export const convertSportscodeNativeTimeline = (
     })
     .sort((a, b) => a.number - b.number);
 
+  // Normalize once per row before repeating its name in every instance.
+  // Bound expansion before building a potentially oversized JSON string.
+  const encoder = new TextEncoder();
+  let nameBudget = MAX_PACKAGE_JSON_BYTES;
   for (const row of sortedRows) {
+    nameBudget -=
+      encoder.encode(JSON.stringify(row.name)).length * (1 + row.instances.length);
+    if (nameBudget < 0) return bad('変換結果のサイズ');
     document.rows.push({ id: row.id, name: row.name, color: row.color });
     if (row.instances.length + document.instances.length > MAX_INSTANCES) {
       return bad('場面数');

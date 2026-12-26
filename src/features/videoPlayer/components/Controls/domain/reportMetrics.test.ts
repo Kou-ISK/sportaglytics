@@ -1,0 +1,263 @@
+import { collectReportSlices } from './reportSlices';
+import { expect, it } from 'vitest';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../../../types/settings/coreTypes';
+import { resolveRecordingLayout } from './nativeRecordingEdges';
+import { collectReportMetrics } from './reportMetrics';
+import { matchesCount } from './instanceCounts';
+
+const metric =
+  '$t = LENGTH INSTANCES WHERE ROW = #"x"\nSHOW ROUND ($t,2)\nSHOW INSTANCES WHERE ROW = #"x"';
+function button(
+  ref: number,
+  name: string,
+  scriptSource?: string,
+): CodeWindowButton {
+  return {
+    id: 'button-' + ref,
+    name,
+    x: 0,
+    y: 0,
+    width: 90,
+    height: 40,
+    type: 'native',
+    scriptIdentifier: ref === 1 ? 'x' : 'item' + ref,
+    scriptSource,
+    nativeOrigin:
+      ref === 1
+        ? { ref, role: 'code', kind: 0 }
+        : {
+            ref,
+            kind: 777,
+            role: 'unsupported',
+            shortcut: {
+              keys: 'k',
+              unmodifiedKeys: 'k',
+              keyCode: 40,
+              modifierFlags: 0,
+            },
+          },
+  };
+}
+function layout(): CodeWindowLayout {
+  return {
+    id: 'one',
+    name: 'Window',
+    canvasHeight: 200,
+    canvasWidth: 500,
+    buttons: [button(1, 'First'), button(2, 'Duration', metric)],
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1',
+      offsetX: 0,
+      offsetY: 0,
+      fallbackRefs: [],
+      omittedWindowFields: [],
+      omittedButtonFields: [],
+      omittedScriptFields: [],
+      omittedLinkFields: [],
+      links: [],
+    },
+  };
+}
+const scene = (
+  id: string,
+  startTime: number,
+  endTime: number,
+  actionName = 'First',
+) => ({
+  id,
+  actionName,
+  startTime,
+  endTime,
+  memo: 'note',
+  labels: [{ name: 'Result' }],
+});
+it('follows changes to the actual source and the referenced name through a saved layout without granting a native role', () => {
+  const raw = layout();
+  const before = structuredClone(raw);
+  const first = resolveRecordingLayout(raw);
+  expect(first.layout?.buttons[1].type).toBe('native');
+  expect(first.unavailable.has('button-2')).toBe(true);
+  const rows = [scene('a', 2, 3), scene('b', 4, 6), scene('c', 2, 7, 'Other')];
+  const [current] = collectReportMetrics(first, rows);
+  expect(current.display).toBe('3 秒');
+  expect(
+    rows.filter((s) => matchesCount(s, current.inputs[0])).map((s) => s.id),
+  ).toEqual(['a', 'b']);
+  expect(collectReportMetrics(first, [scene('a', 1, 2.5)])[0].display).toBe(
+    '1.5 秒',
+  );
+  expect(collectReportMetrics(first, [])[0].display).toBe('0 秒');
+  expect(collectReportMetrics(first, [scene('a', 7, 4)])[0].value).toBeNull();
+  expect(raw).toEqual(before);
+  const reopened = JSON.parse(JSON.stringify(raw)) as CodeWindowLayout;
+  reopened.buttons[0].name = 'Other';
+  const [changed] = collectReportMetrics(
+    resolveRecordingLayout(reopened),
+    rows,
+  );
+  expect(changed.display).toBe('5 秒');
+  expect(
+    rows.filter((s) => matchesCount(s, changed.inputs[0])).map((s) => s.id),
+  ).toEqual(['c']);
+});
+
+it('uses the same program in a locally authored file and keeps the evidence for each term separate', () => {
+  const raw = layout();
+  raw.buttons.push({
+    ...button(3, 'Total'),
+    type: 'action',
+    nativeOrigin: undefined,
+    scriptSource:
+      '$a = COUNT "Result" WHERE ROW = "First"\n$b = COUNT "Result" WHERE ROW = "Other"\n$t = $a + $b\nSHOW $t',
+  });
+  const projected = resolveRecordingLayout(raw);
+  expect(projected.unavailable.has('button-3')).toBe(true);
+  const rows = [scene('a', 1, 2), scene('b', 2, 7, 'Other')];
+  const [, sum] = collectReportMetrics(projected, rows);
+  expect(sum.display).toBe('2件');
+  expect(
+    sum.inputs.map((q) =>
+      rows.filter((s) => matchesCount(s, q)).map((s) => s.id),
+    ),
+  ).toEqual([['a'], ['b']]);
+});
+
+it('does not use linked, ambiguous, dynamic or partial programs', () => {
+  for (const mutate of [
+    (raw: CodeWindowLayout) =>
+      raw.nativeDraft?.links.push({
+        ref: 7,
+        from: 1,
+        to: 2,
+        kind: 1,
+        unresolved: false,
+      }),
+    (raw: CodeWindowLayout) =>
+      raw.buttons.push({ ...button(4, 'Second'), scriptIdentifier: 'x' }),
+    (raw: CodeWindowLayout) =>
+      (raw.buttons[0].scriptSource = 'RENAME "Changed"'),
+    (raw: CodeWindowLayout) =>
+      (raw.buttons[1].scriptSource = metric + '\nRENAME "Changed"'),
+  ]) {
+    const raw = layout();
+    mutate(raw);
+    expect(
+      collectReportMetrics(resolveRecordingLayout(raw), [scene('a', 1, 2)]),
+    ).toEqual([]);
+  }
+});
+
+it('recomputes LENGTH and its playable set after a label edit without enabling keys', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource =
+    '$v = LENGTH "Result" WHERE ROW = #"x"\nSHOW $v';
+  const runtime = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  expect(runtime.unavailable.has('button-2')).toBe(true);
+  const clips = [
+    scene('a', 1, 2.5),
+    scene('b', 7, 9),
+    scene('c', 3, 5, 'Other'),
+  ];
+  const read = () => collectReportMetrics(runtime, clips)[0];
+  expect(read().display).toBe('3.5 秒');
+  clips[0].labels = [];
+  const current = read();
+  expect(current.display).toBe('2 秒');
+  expect(
+    clips.filter((s) => matchesCount(s, current.inputs[0])).map((s) => s.id),
+  ).toEqual(['b']);
+  clips[1].labels.push({ name: 'Result' });
+  expect(read().display).toBe('算出不可');
+  clips[1].labels = [];
+  expect(read().display).toBe('0 秒');
+});
+
+it('filters before slicing, recalculates the ordinal from the start, and never reorders the source', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource =
+    '$clips = "Result" where row = #"x" limit 1, 1\nshow count $clips\nshow $clips';
+  raw.buttons.push(
+    button(3, 'Ordinal', '$t = LENGTH INSTANCE[-2]\nSHOW $t'),
+    button(4, 'Last', "$r = INSTANCES WHERE ROW = #'x' LIMIT -1,-1\nSHOW $r"),
+  );
+  const runtime = resolveRecordingLayout(raw);
+  expect(runtime.unavailable.has('button-2')).toBe(true);
+  const rows = [
+    scene('d', 11, 12),
+    scene('b', 3, 4, 'Other'),
+    scene('c', 8, 10),
+    scene('a', 1, 2),
+  ];
+  const result = collectReportSlices(runtime, rows);
+  expect(result.map((r) => r.items.map((x) => x.id))).toEqual([
+    ['c'],
+    ['c'],
+    ['d'],
+  ]);
+  expect(result[1].display).toBe('2 秒');
+  expect(rows.map((s) => s.id)).toEqual(['d', 'b', 'c', 'a']);
+  const changed = collectReportSlices(
+    runtime,
+    rows.filter((x) => x.id !== 'c'),
+  );
+  expect(changed.map((r) => r.items.map((x) => x.id))).toEqual([
+    ['d'],
+    ['b'],
+    ['d'],
+  ]);
+  expect(collectReportSlices(runtime, []).map((r) => r.display)).toEqual([
+    '0件',
+    '該当なし',
+    '0件',
+  ]);
+  for (const invalid of [
+    scene('z', 11, 12),
+    scene('d', 12, 13),
+    scene('z', NaN, 13),
+  ]) {
+    const last = collectReportSlices(runtime, [...rows, invalid])[2];
+    expect(last.items).toEqual([]);
+    expect(last.issue).toBeTruthy();
+  }
+  raw.nativeDraft?.links.push({
+    ref: 7,
+    from: 1,
+    to: 2,
+    kind: 1,
+    unresolved: false,
+  });
+  expect(
+    collectReportSlices(resolveRecordingLayout(raw), rows).map(
+      (r) => r.filter.name,
+    ),
+  ).toEqual(['Ordinal']);
+});
+
+it('uses one row exclusion and GROUP filter for each displayed count and its evidence', () => {
+  const raw = layout();
+  const common = ' WHERE GROUP = "Play" AND ROW != "First"';
+  raw.buttons[1].scriptSource = [
+    '$a = COUNT "Result" AND NOT "Invalid" AND NOT "Offside"' + common,
+    '$b = COUNT "Result"' + common,
+    '$ratio = $a / $b',
+    'SHOW ROUND ($ratio * 100, 0)',
+  ].join('\n');
+  const tagged = (id: string, label: string, group = 'Play', row = 'Other') => ({
+    ...scene(id, 1, 3, row),
+    labels: [{ name: 'Result' }, { name: 'Result' }, { name: label, group }],
+  });
+  const rows = [
+    tagged('a', 'Won'), tagged('b', 'Invalid'), tagged('c', 'Offside'),
+    tagged('d', 'Won', 'Different'), tagged('e', 'Won', 'Play', 'First'),
+  ];
+  const read = () => collectReportMetrics(resolveRecordingLayout(raw), rows);
+  const [metric] = read();
+  expect(metric.display).toBe('33%');
+  expect(metric.inputs.map(input => rows.filter(s => matchesCount(s, input)).map(s => s.id)))
+    .toEqual([['a'], ['a', 'b', 'c']]);
+  raw.nativeDraft!.omittedScriptFields.push('unknown');
+  expect(read()).toEqual([]);
+});

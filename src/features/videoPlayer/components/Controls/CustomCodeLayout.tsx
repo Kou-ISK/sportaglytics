@@ -1,3 +1,10 @@
+import { parseOutputPath } from '../../../../shared/codeWindowScript/outputPath';
+import { labelPercent } from './domain/measureLabels';
+import { activationHint } from './domain/activationLabels';
+import { liveCountColor } from './domain/countColorBindings';
+import { nativeTimingHint } from './domain/nativeRecordingButton';
+import type { ActiveCodeGuard, ButtonCount, PeriodReading } from '../../../../types/ipc/codingPanelWindow';
+import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { runtimeButtonName } from './domain/runtimeButtonName';
 import { nativeCodeWindowColor } from '../../../../components/ui/composites/nativeCodeWindowAppearance';
 import {
@@ -8,7 +15,6 @@ import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
   describeScriptBlock,
-  resolveScriptedLayout,
 } from './domain/scriptedLayout';
 import type {
   CodeWindowLayout,
@@ -20,9 +26,15 @@ import { CodeWindowButtonSurface } from '../../../../components/ui/composites/Co
 
 type CustomCodeLayoutProps = {
   layout: CodeWindowLayout;
+  linkedProjection?: ReturnType<typeof resolveRecordingLayout>;
+  // A shared recording projection does not opt into linked-label preview rules.
+  recordingProjection?: ReturnType<typeof resolveRecordingLayout>;
   labelMode?: boolean;
   teamContext: TeamContext;
   activeButtonIds: string[];
+  instanceCounts?: ButtonCount[];
+  periodLabels?: PeriodReading[];
+  activeCodeGuards?: ActiveCodeGuard[];
   activeLabelButtons: Record<string, boolean>;
   isRecording: boolean;
   selectedTimelineLabels: SCLabel[];
@@ -54,22 +66,48 @@ const isMacLabelRemovalClick = (event: React.MouseEvent): boolean =>
 
 export const CustomCodeLayout = ({
   layout,
+  linkedProjection,
+  recordingProjection,
   labelMode,
   teamContext,
   activeButtonIds,
+  instanceCounts,
+  periodLabels,
+  activeCodeGuards,
   activeLabelButtons,
   isRecording,
   selectedTimelineLabels,
   layoutContainerRef,
   onButtonClick,
 }: CustomCodeLayoutProps) => {
-  const scripted = useMemo(() => resolveScriptedLayout(layout, true, activeButtonIds), [layout, activeButtonIds]);
+  const counts = useMemo(
+    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    [instanceCounts],
+  );
+  const labelRates = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, count, labelRateBase }) =>
+      [buttonId, labelRateBase === undefined ? undefined : labelPercent(count, labelRateBase)])),
+    [instanceCounts],
+  );
+  const durations = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, durationOutput }) => [buttonId, durationOutput])),
+    [instanceCounts],
+  );
+  const colors = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, outputColor }) => [buttonId, outputColor])),
+    [instanceCounts],
+  );
+  const scripted = useMemo(
+    () => linkedProjection ?? recordingProjection ?? resolveRecordingLayout(layout, activeButtonIds, undefined, activeCodeGuards, periodLabels),
+    [layout, activeButtonIds, activeCodeGuards, periodLabels, linkedProjection, recordingProjection],
+  );
   return (
     <Box
       ref={layoutContainerRef}
       sx={{
         mb: 2,
         position: 'relative',
+        isolation: 'isolate',
         width: layout.canvasWidth,
         height: layout.canvasHeight,
         flex: '0 0 auto',
@@ -84,7 +122,7 @@ export const CustomCodeLayout = ({
         const original = layout.buttons[index];
         const resolvedButtonName = runtimeButtonName(button, teamContext);
         const isActive =
-          button.type === 'action' && activeButtonIds.includes(button.id);
+          (button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
         const isLabelSelected =
           button.type === 'label' &&
           (activeLabelButtons[button.id] ||
@@ -105,52 +143,90 @@ export const CustomCodeLayout = ({
           button.type === 'label' && button.labelValue
             ? button.labelValue
             : resolvedButtonName;
+        const passive=button.type==='inactive'||button.type==='movie';
+        const canReview=button.type==='movie' && !labelMode && scripted.reportOnly?.has(button.id);
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
-        const preview = scripted.output.get(button.id);
+        const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
+        // A closed or ambiguous reference is unknown, not an inactive
+        // branch. Keep the diagnostic but never show the authored fallback
+        // as if it were the label about to be recorded.
+        const disconnectedLabel = linkedProjection && scripted.unavailable.has(button.id) &&
+          original.scriptSource && parseOutputPath(
+            original.scriptSource, true, (original.type === 'label' && !original.nativeOrigin) || original.type === 'native',
+          )?.some(line => line.type === 'rename' || line.type === 'renameGroup');
+        const presentation = script?.status === 'resolved' &&
+          (!blocked || linkedProjection || scripted.waiting.has(button.id)) ? script.effects.presentation : undefined;
+        const displayOutput = original.type === 'native' || original.showScriptOutput
+          ? presentation?.output : undefined;
+        const activationRules = script?.status === 'resolved' ? script.effects.activationRules : undefined;
+        const counting = script?.status === 'resolved' && script.effects.instanceCount;
+        const rate = liveCountColor(scripted.metrics?.get(button.id), counts);
+        const duration = script?.status === 'resolved' && script.effects.durationMetric;
+        const preview = duration
+          ? durations.get(button.id) ?? '未接続'
+          : counting && counting.labelRate
+          ? labelRates.get(button.id) ?? '未接続'
+          : counting
+          ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
+          : scripted.output.get(button.id);
+        const visual =
+          script?.status === 'resolved' &&
+          ((!blocked && (button.type === 'label' || script.effects.color)) || scripted.waiting.has(button.id))
+            ? script.effects
+            : undefined;
         return (
           <CodeWindowButtonSurface
             key={button.id}
             button={original.type === 'native' ? original : button}
-            scriptOutput={
+            scriptLayer={button.type==='inactive'?'back':presentation?.layer}
+            scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
+            scriptOpacity={presentation?.opacity ?? visual?.opacity}
+            scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
+            scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
+            scriptOutput={scripted.reportOnly?.get(button.id)?.displayOnly
+              ? counts.get(button.id)?.toString() ?? '未接続'
+              : canReview || (button.type === 'inactive' && scripted.reportOnly?.has(button.id)) ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
               !native &&
-              !blocked &&
-              button.showScriptOutput &&
+              (!blocked || linkedProjection) &&
+              (button.showScriptOutput || (original.type === 'native' && (counting || duration))) &&
               preview !== undefined
                 ? preview.trim()
                   ? preview
                   : '（空）'
-                : undefined
+                : undefined)
             }
             displayText={
-              script?.status === 'resolved' && script.effects.stateDependent &&
-              scripted.unavailable.has(button.id)
+              passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
+              disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
+              scripted.unavailable.has(button.id))
                 ? ''
                 : original.type === 'native' && (native || blocked)
                 ? original.name ||
                   (original.nativeOrigin?.appearance ? '' : '（空欄）')
                 : blocked
                   ? '⚠ ' + displayText
-                  : displayText
+                  : button.type === 'toggle' ? (isActive ? '● ' : '○ ') + displayText : displayText
             }
             hint={
-              native
+              native || passive
                 ? scripted.waiting.has(button.id)
                   ? describeScriptBlock(scripted, button.id)
                   : scripted.nativeIssues.get(button.id) ?? 'Sportscode由来（編集・名前参照用）'
                 : blocked
                   ? describeScriptBlock(scripted, button.id)
-                  : preview !== undefined
-                    ? displayText + ' · SHOW: ' + preview
-                    : undefined
+                  : [displayText, timing,
+                      activationRules && activationHint(activationRules, activeButtonIds),
+                      preview !== undefined ? 'SHOW: ' + preview : undefined]
+                      .filter(Boolean).join(' · ')
             }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
-            isRecording={isRecording && isActive}
-            cursor={native ? 'default' : undefined}
+            isRecording={button.type !== 'toggle' && isRecording && isActive}
+            cursor={native || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              native
+              native || disconnectedLabel || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

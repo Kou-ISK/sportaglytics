@@ -101,11 +101,16 @@ export const planBatchRename = (
   table: BatchRenameTable,
   preset: number,
   buttons: readonly BatchButton[],
+  editableNativeIds?: ReadonlySet<string>,
 ): Result<readonly BatchRenameChange[]> => {
   if (!Number.isInteger(preset) || !table.presets[preset])
     return fail('セットを選んでください。');
+  const identities = new Set<string>();
   const byIdentifier = new Map<string, BatchButton | null>();
   for (const button of buttons) {
+    if (identities.has(button.id))
+      return fail('ボタンの内部 ID が重複しています。');
+    identities.add(button.id);
     const id = button.scriptIdentifier;
     if (id) byIdentifier.set(id, byIdentifier.has(id) ? null : button);
   }
@@ -119,8 +124,12 @@ export const planBatchRename = (
     if (target === null)
       return fail(`コードウィンドウのボタンID「${id}」が重複しています。`);
     if (!target) return fail(`ボタンID「${id}」が見つかりません。`);
-    if (target.type === 'native')
-      return fail(`取り込んだ原本のボタン「${id}」は変更できません。`);
+    if (target.type === 'native' && !editableNativeIds?.has(target.id))
+      return fail(
+        `「${id}」は種類・参照・スクリプト・リンクを確認してください。固定名を持つ独立したコードとラベルが対象です。`,
+      );
+    if (target.type === 'native' && after.length > 4096)
+      return fail(`「${id}」の名前は4096文字以内にしてください。`);
     if (after !== target.name)
       value.push({ id: target.id, identifier: id, before: target.name, after });
   }

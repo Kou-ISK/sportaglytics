@@ -34,7 +34,7 @@ function sourceLinkPath(
   return `M ${startX} ${startY} C ${startX} ${bend}, ${endX} ${bend}, ${endX} ${endY}`;
 }
 
-export function NativeDraftLinkPaths({ layout }: { layout: CodeWindowLayout }) {
+export function NativeDraftLinkPaths({ layout, selection }: { layout: CodeWindowLayout; selection?: ReadonlySet<string> }) {
   if (!layout.nativeDraft?.links.length) return null;
   const { rows } = inspectNativeLinks(layout);
   return (
@@ -53,6 +53,7 @@ export function NativeDraftLinkPaths({ layout }: { layout: CodeWindowLayout }) {
       </defs>
       {rows.map(({ link, from, to, issues }) => {
         if (issues.length || !from || !to) return null;
+        if (selection && !selection.has(from.id) && !selection.has(to.id)) return null;
         return (
           <path
             key={link.ref}

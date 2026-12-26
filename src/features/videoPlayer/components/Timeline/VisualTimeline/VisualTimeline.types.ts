@@ -1,3 +1,4 @@
+import type { LabelNavigation, LabelRows, LabelStep } from '../../../../../types/ipc/labelNavigation';
 import type { VideoSeekMode } from '../../../../../types/video/seek';
 import type { ClipExportAudioSelection } from '../../../../../shared/clipExport/clipExportAudio';
 import type { AngleSyncSnapshot } from '../../../../../types/ipc/angleSync';
@@ -17,13 +18,17 @@ export interface VisualTimelineProps {
   onSeekRelative?: (seconds: number) => void;
   onDelete: (ids: string[]) => void;
   selectedIds: string[];
-  onSelectionChange: (ids: string[]) => void;
+  labelNavigation?: LabelNavigation;
+  onLabelRowTab?: (direction: 1 | -1) => boolean;
+  onLabelStep?: (step: LabelStep) => void;
+  onSelectionChange: (ids: string[], labelRows?: LabelRows) => void;
   onUpdateMemo?: (id: string, memo: string) => void;
   onUpdateTimeRange?: (id: string, startTime: number, endTime: number) => void;
   onUpdateTimelineItem?: (
     id: string,
     updates: Partial<Omit<TimelineData, 'id'>>,
   ) => void;
+  onStripContents?: (ids: string[]) => void;
   bulkUpdateTimelineItems?: (
     ids: string[],
     updates: Partial<Omit<TimelineData, 'id'>>,

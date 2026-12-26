@@ -2,6 +2,16 @@ Timelineの下部検索ドック・共通compactフォームの変更と検証�
 
 # 開発ガイド
 
+[純正コード上の自己行集計と時間割合](sportscode-acceptance.md#コード自身の行と2行の確定時間) は下記の録画済み・収録試験に含む。合成 Stats の記録済み区間を検算し、表示と Report、記録取消、作業コピーの再開を確認する。生成元は `scripts/tests/generate-authoring-fixture.py`。
+
+[複数の窓を参照するラベル](sportscode-acceptance.md#複数の窓を参照するラベル) は合成アーカイブを linkedLabels.test.ts で再読込し、CodingPanelRuntime.test.tsx で窓を閉じた直後の押下を検査する。ビルド後に `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と次の収録試験で同一の設定を使用する。
+
+[別のタイムラインへの記録](sportscode-acceptance.md#別のタイムラインへ記録する) は下記の2窓試験に加え、収録では `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock` を使用する。合成データ限定。表示中の履歴と非表示の履歴、同一ターンで確定して閉じる場合と新しい試合を読み込む場合を useTimelineSessionController.test.tsx で区別する。
+
+[複数の記録窓](sportscode-acceptance.md#複数の記録窓から確定する) の境界は CodingPanelRuntime.test.tsx と useTimelineSessionController.test.tsx、実アプリはビルド後の `node scripts/e2e-label-mode-removal.mjs` で確認する。後者は同一試合の3枚目で編集、Report、別名保存、保存を行い、記録中に閉じて再接続する。別プロセスで作業文書の再読込と並行する Report を照合する。さらに合成の別試合を開き、追加窓の記録中に同じキーを別試合で操作し、コールド再開後も書き込み先と区間を照合する。
+
+Toggle と Report の変更では [排他と映像再生の受入表](sportscode-acceptance.md#排他切替から映像に戻るまで) を参照。合成文書の検査は reportFilters.test.ts、classifiedRecordingEdges.test.tsx と、ビルド後の `node scripts/e2e-label-mode-removal.mjs`。後者は別プロセスでのコード窓とラベル窓、Report の場面数、系列別の映像を確認する。
+
 書き出し中止の変更では、進捗ウィンドウから Main の sender/ジョブ認証、子の終了待ち、出力確定と cleanup までを確認します。`exportProgressCancel.test.ts`、`exportHandlersPublication.test.ts`、`exportShutdownCoordinator.test.ts` と `features/exportProgress` の画面テストはそれぞれの境界を検査します。実OS・実媒体の動作は別途確認してください。
 
 ローカル副映像の短い自動補正は、取得済み区間で破棄されなかったフレーム数か着地後の再生時刻が進んだ場合だけ待機を延長します。進行が80 ms止まる、バッファを失う、または補正から250 ms経過したときは共通の待機に戻します。`localDriftSeek.test.ts` と通常ファイルのバッファ待ちE2Eで両方の条件を検査します。
@@ -29,6 +39,8 @@ Timeline reviewを変更する場合は`Workspace/Timeline/Review` storiesと`no
 パッケージ互換を変更するときは、[互換・原本保護の仕様](package-compatibility.md)に従って既知構造と未知versionを分け、検証済みstagingから同じパスへ更新し、更新前の原本をjournal付きバックアップへ残す既存契約を維持してください。拡張子なしの旧フォルダを .stpkg に変更する場合は、同名の保存先を保護し、保存先の読み戻し後に原本を退避してください。Mainのvalidation/staging/backup/復元とRendererのload-gated persistenceを別々に検証します。Sportscode XMLのDomain・Hook・View・Gatewayを分離し、通常TimelineへのJSON置換と混ぜません。`e2e-package-safety.mjs` / `e2e-sportscode-import.mjs`は合成データと独立profileだけを使います。重いbuild/Electron/full suiteは同じ端末で並列に起動しないでください。
 
 ライブキャプチャの開発ではネットワーク有効の同梱FFmpegが必要です。`pnpm run media:build`後に`pnpm run e2e:prepare`、`node scripts/e2e-live-capture.mjs`で模擬カメラと合成IP映像を検証します。実カメラを自動テストで起動しません。[入力・保存契約](live-coding.md)。
+
+Code Window 再開は `node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text` と `node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases` で確認する。合成文書の直接起動、メニュー、起動中の open-file 配送を区別し、再表示後にモードを手で選び直さず記録を完了する。OS 上の Finder の関連付け、物理キー、日本語変換は別の実機試験とする。
 
 ライブ回帰では録画ウィンドウの非表示中・Code Windowのフォーカス中にコードを開始/終了し、タグ保存と映像要素の継続を確認します。連続再生用の録画は`playbackFormat: fragmented-mp4`付きで、既存MP4との互換性は通常再生・書き出し・再オープンでも検証します。
 
@@ -384,6 +396,8 @@ Model training/evaluationのdebuggingはprivate R&D repositoryで行います。
 
 Playlistを開くメニューを変更する際は`node scripts/e2e-playlist-open-menu.mjs`を使います。実メニューのcallbackから`.stpl`のロード・再生、選択取消、不正パッケージ、未保存文書の保持、既存Windowの再利用を確認します。このシナリオは通常のE2EとWindowsインストール後のE2Eにも含めます。
 
+分割映像の同梱保存は下記の環境変数を設定して `pnpm exec vitest run electron/src/playlistWindow/splitEmbedded.integration.test.ts electron/src/playlistWindow/embeddedTimeline.test.ts` で確認します。アプリをビルド後、`node scripts/e2e-sportscode-content-clock.mjs --muted-pair` はタイムラインから参照版へ送り、別名で映像を同梱し、再起動した別プロファイルで開いて再生します。Windows インストール版では従来の `--require-installed` を併用します。
+
 埋め込み保存の変更時は`PLAYLIST_TEST_FFMPEG`と`PLAYLIST_TEST_FFPROBE`にlibx264を含むローカル実行ファイルを指定し、`pnpm exec vitest run electron/src/playlistWindow/accurateEmbedded.integration.test.ts`で合成映像の非キーフレーム区間・音声・再保存を検証します。これはソフトウェアFFmpegの対照であり、配布版のVideoToolboxや実機GUI受入とは区別します。未指定時はこの追加試験をskipします。
 
 macOSのオフライン書き出し設定の変更時は、ハードウェアが利用可能な環境と利用できない環境で、配布版VideoToolboxによる実出力・失敗処理・所要時間を別に確認します。`-allow_sw 1`はソフトウェアの使用を許可しますが、どちらが選ばれたかの証明ではありません。[検証範囲](native-export.md#検証入口と限界)。
@@ -596,3 +610,9 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 行内インスタンス選択のfocusは`useTimelineInstanceCommands`が閉鎖commitで復帰させます。メニューを閉じる前の即時focusだけではMUIの復元に上書きされるためです。待ち時間や後続timerを追加せず、選択を伴わない閉鎖・新しいメニュー・unmountに保留focusを持ち越しません。実MUI回帰とmacOS行操作E2Eを[検証手順](testing.md)で分けて確認します。
 
 ドラッグ用フレームの変更時は、単一素材の短区間で原本と準備済み表示を同じ合成後の描画で比較する。準備・未生成・範囲外・解放時の原本確定・再ドラッグ・素材変更・再生再開を分けて検査する。[ADR 0086](adr/0086-ephemeral-scrub-previews.md)
+
+### 純正由来ボタンの作業用キー
+
+`pnpm run e2e:prepare` 後に `node scripts/e2e-native-shortcut-display.mjs --direct-links` を隔離環境で実行する。合成原本でキーの解除・再割当、改名、保存、原本と管理コピーからの起動、旧キーの不発火、排他、リンク欠落時の拒否を確認する。テスト入力は物理キーや日本語変換の実測に含めない。
+
+映像レビューの変更時は ReviewFlagSettings、useReviewFlags、useTimelineWindowIntegration を確認する。ビルド後に node scripts/e2e-native-shortcut-display.mjs --review-flags で、使い捨てプロファイルからの Make Movie、キーボード・クリック、区間への保存、プロセス再起動を検査する。通常の同スクリプトにも含まれる。

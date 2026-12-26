@@ -28,7 +28,6 @@ import {
 } from './analysisWindow';
 import {
   registerCodingPanelWindowHandlers,
-  openCodingPanelWindow,
   setCodingPanelMainWindowRef,
 } from './codingPanelWindow';
 import {
@@ -263,7 +262,6 @@ const handleFileOpen = (
     void sendAnalysisDashboardFileToWindow(filePath, targetWindow);
   } else if (ext === '.stcw' || ext === '.cwcode2sc') {
     setPendingCodeWindowExternalOpen(filePath, targetWindow);
-    if (ext === '.stcw') void openCodingPanelWindow(targetWindow);
     targetWindow.webContents.send('open-code-window-file', filePath);
   } else if (isExternalPackagePath(filePath)) {
     sendPackageOpenWhenReady(targetWindow, filePath);

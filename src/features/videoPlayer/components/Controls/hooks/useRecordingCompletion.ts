@@ -12,18 +12,22 @@ type AddTimelineData = (
   actionResult?: string,
   labels?: Array<{ name: string; group: string }>,
   color?: string,
+  mergeOverlaps?: boolean,
 ) => void | string;
 
 export type CompleteRecording = (
   actionName: string,
   labelsPatch?: Record<string, string>,
   endOverride?: number,
+  disposition?: 'close' | 'cancel',
 ) => void;
 
 interface UseRecordingCompletionParams {
   activeRecordingsRef: React.RefObject<Record<string, ActiveRecordingSession>>;
   getCodingDuration: () => number | null;
   addTimelineData: AddTimelineData;
+  onClosed?: (name:string,session:ActiveRecordingSession,id?:string)=>void;
+  mergeOverlaps?: boolean;
   lastRecorded?: React.RefObject<RecordedCodeInstance | null>;
   getCurrentTime: () => number | null;
   labelSelectionsRef: React.MutableRefObject<LabelSelectionsMap>;
@@ -41,6 +45,8 @@ interface UseRecordingCompletionParams {
 
 export const useRecordingCompletion = ({
   addTimelineData,
+  onClosed,
+  mergeOverlaps,
   lastRecorded,
   activeRecordingsRef,
   getCodingDuration,
@@ -56,6 +62,7 @@ export const useRecordingCompletion = ({
       actionName: string,
       labelsPatch?: Record<string, string>,
       endOverride?: number,
+      disposition: 'close' | 'cancel' = 'close',
     ) => {
       const prev = activeRecordingsRef.current;
       const session = prev[actionName];
@@ -68,6 +75,24 @@ export const useRecordingCompletion = ({
       const next = { ...prev };
       delete next[actionName];
       setActiveRecordings(next);
+
+      const pendingLabels = labelSelectionsRef.current[actionName];
+      updateLabelSelections((prevLabels) => {
+        const nextLabels = { ...prevLabels };
+        delete nextLabels[actionName];
+        return nextLabels;
+      });
+      setPrimaryAction((prevPrimary) =>
+        prevPrimary === actionName ? null : prevPrimary,
+      );
+      recentActionsRef.current = recentActionsRef.current.filter(
+        (name) => name !== actionName,
+      );
+      if (disposition === 'cancel') {
+        onClosed?.(actionName,session);
+        if (lastRecorded) lastRecorded.current = null;
+        return;
+      }
 
       const range = resolveRecordingRange({
         startTime: session.startTime,
@@ -85,8 +110,8 @@ export const useRecordingCompletion = ({
       });
 
       const labelsMap = {
-        ...(labelSelectionsRef.current[actionName] ?? {}),
-        ...(labelsPatch ?? {}),
+        ...(pendingLabels ?? {}),
+        ...(session.labelGate==='blocked' ? {} : labelsPatch),
       };
       const labels = Object.entries(labelsMap).map(([group, name]) => ({
         name,
@@ -97,22 +122,29 @@ export const useRecordingCompletion = ({
         labels.push({ group: '', name });
       }
 
+      for (const { group, name } of session.trackedLabels ?? []) {
+        if (!labels.some(label => label.group === group && label.name === name))
+          labels.push({ group, name });
+      }
+
       // メインアクションをタイムラインに追加（色付き）
       const id = addTimelineData(
         actionName,
         range.startTime,
         range.endTime,
-        '',
+        session.liveNote?.text ?? '',
         undefined,
         undefined,
         labels.length > 0 ? labels : undefined,
         session.color,
+        ...(mergeOverlaps && session.source ? [true] : []),
       );
 
+      onClosed?.(actionName,session,typeof id === 'string' ? id : undefined);
       if (lastRecorded) {
         lastRecorded.current =
           typeof id === 'string' &&
-          session.source &&
+          session.source && session.labelGate!=='blocked' &&
           !session.activateTargets.length
             ? { scope: session.source.scope, id }
             : null;
@@ -129,24 +161,15 @@ export const useRecordingCompletion = ({
           undefined,
           undefined,
           session.activateTargetColors[targetName],
+          ...(mergeOverlaps && session.source ? [true] : []),
         );
       });
-
-      updateLabelSelections((prevLabels) => {
-        const nextLabels = { ...prevLabels };
-        delete nextLabels[actionName];
-        return nextLabels;
-      });
-      setPrimaryAction((prevPrimary) =>
-        prevPrimary === actionName ? null : prevPrimary,
-      );
-      recentActionsRef.current = recentActionsRef.current.filter(
-        (name) => name !== actionName,
-      );
     },
     [
       activeRecordingsRef,
       addTimelineData,
+      onClosed,
+      mergeOverlaps,
       lastRecorded,
       getCodingDuration,
       getCurrentTime,

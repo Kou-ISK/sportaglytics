@@ -8,6 +8,8 @@ export interface ButtonPropertiesEditorProps {
   onDelete: () => void;
   availableActions: string[];
   availableLabelGroups: LabelGroup[];
+  shortcutIssue?: string;
+  linked?: boolean;
   scriptPreview?: React.ReactNode;
   canvasWidth?: number;
   canvasHeight?: number;
@@ -20,12 +22,8 @@ export interface ButtonPropertiesEditorViewProps extends ButtonPropertiesEditorP
   tabIndex: number;
   currentLabelGroup?: LabelGroup;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
-  capturedHotkey: string;
-  isCapturingHotkey: boolean;
   onTabChange: (value: number) => void;
   setLocalColor: (value: string) => void;
-  setIsCapturingHotkey: (value: boolean) => void;
-  setCapturedHotkey: (value: string) => void;
   onChange: (field: keyof CodeWindowButton, value: unknown) => void;
   onInsertPlaceholder: (placeholder: string) => void;
   onColorChange: (color: string) => void;

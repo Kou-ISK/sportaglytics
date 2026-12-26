@@ -15,6 +15,7 @@ const useTimelineWindowControllerState = () => {
   const {
     snapshot,
     select: onSelectionChange,
+    onLabelRowTab,
     previewTime,
   } = useTimelineWindowSnapshot();
 
@@ -44,7 +45,7 @@ const useTimelineWindowControllerState = () => {
       ]),
     );
   }, [snapshot]);
-  useGlobalHotkeys(snapshot?.hotkeys ?? [], hotkeyHandlers, keyUpHandlers);
+  useGlobalHotkeys(snapshot?.hotkeys ?? [], hotkeyHandlers, keyUpHandlers, 'workspace');
 
   const onAngleSyncCommand = useCallback((command: AngleSyncCommand): void => {
     sendTimelineWindowCommand({ type: 'angle-sync', command });
@@ -105,6 +106,9 @@ const useTimelineWindowControllerState = () => {
     maxSec: snapshot.maxSec,
     currentTime: snapshot.currentTime,
     selectedTimelineIdList: snapshot.selectedIds,
+    labelNavigation: snapshot.labelNavigation,
+    onLabelStep: send,
+    onLabelRowTab: snapshot.labelNavigation ? onLabelRowTab : undefined,
     teamNames: snapshot.teamNames,
     videoList: snapshot.videoSources,
     audioSelections: snapshot.audioSelections,
@@ -119,6 +123,8 @@ const useTimelineWindowControllerState = () => {
       endTime: number,
     ): void => send({ type: 'update-range', id, startTime, endTime }),
     updateTimelineItem: onUpdateItem,
+    onStripContents: (ids: string[]): void =>
+      send({ type: 'strip-contents', documentId: snapshot.documentId, ids }),
     bulkUpdateTimelineItems: onBulkUpdateItems,
     splitTimelineItem: (id: string, time: number): void =>
       send({ type: 'split-item', id, time }),

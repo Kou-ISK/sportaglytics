@@ -109,3 +109,30 @@ it.each(['exclusive', 'deactivate'] as const)(
     expect(completed).toHaveBeenCalledTimes(2);
   },
 );
+
+it('samples a timed writer only on start, never on extension, even after a new peer opens', () => {
+  let now = 1;
+  const { result } = renderHook(() => {
+    const recordings = useActiveRecordings([]);
+    const { handleActionClick } = useActionButtonInteractions({
+      ...recordings, canvasScope: 'current', isImportedButton: () => true,
+      activeMode: 'code', effectiveLinks: [], getCurrentTime: () => now,
+      updateLabelSelections: vi.fn(), setWarning: vi.fn(), completeRecording: vi.fn(),
+      recentActionsRef: useRef<string[]>([]), getButtonColorByName: () => undefined,
+    });
+    return {
+      rows: recordings.activeRecordings,
+      press: (action: string) => handleActionClick('', { action, types: [], results: [] },
+        action, undefined, action, 0, 3, 'single-click', true, undefined, undefined,
+        action === 'tag' ? [{ label: { group: 'Source', name: 'Tag', trackingId: 't' } }] : undefined),
+    };
+  });
+  act(() => result.current.press('tag'));
+  now = 2;
+  act(() => result.current.press('later'));
+  now = 3;
+  act(() => result.current.press('tag'));
+  expect(result.current.rows.tag.automatic?.deadline).toBe(6);
+  expect(result.current.rows.tag.trackedLabels).toHaveLength(1);
+  expect(result.current.rows.later.trackedLabels).toBeUndefined();
+});

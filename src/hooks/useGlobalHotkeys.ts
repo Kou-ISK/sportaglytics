@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { heldPlaybackIds } from '../types/settings/canvasTransport';
+import { observeWorkspaceComposition } from './workspaceComposition';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { HotkeyConfig } from '../types/settings/coreTypes';
 import {
+  parseElectronKey,
   findFallbackKeyUpHotkey,
   findMatchingHotkey,
   shouldYieldWorkspaceKey,
@@ -8,16 +11,16 @@ import {
   sortHotkeysBySpecificity,
 } from './globalHotkeyUtils';
 
-const heldPlaybackIds = new Set([
-  'skip-forward-small',
-  'skip-forward-medium',
-  'skip-forward-large',
-  'skip-forward-xlarge',
-  'reverse-playback-slow',
-  'reverse-playback-2x',
-  'reverse-playback-4x',
-  'reverse-playback-6x',
-]);
+/** On a non-recording canvas only the configured transport accelerators
+ * using Space or horizontal arrows can be used. Never forward an editor
+ * shortcut (such as Undo), Delete, or a recording assignment here. */
+export function isCanvasTransport(hotkey: HotkeyConfig): boolean {
+  if (hotkey.id !== 'play-pause' && !heldPlaybackIds.has(hotkey.id))
+    return false;
+  return [' ', 'arrowleft', 'arrowright'].includes(
+    parseElectronKey(hotkey.key).key,
+  );
+}
 
 /**
  * グローバルホットキーを処理するHook
@@ -27,6 +30,8 @@ export const useGlobalHotkeys = (
   hotkeys: HotkeyConfig[],
   handlers: Record<string, () => void>,
   keyUpHandlers?: Record<string, () => void>,
+  scope: 'default' | 'workspace' = 'default',
+  yieldToLocal?: (event: KeyboardEvent, hotkey: HotkeyConfig) => boolean,
 ): void => {
   // ハンドラーをuseRefで保持し、再レンダリング時にイベントリスナーが再登録されないようにする
   const handlersRef = useRef(handlers);
@@ -35,7 +40,16 @@ export const useGlobalHotkeys = (
   const keyUpHandlersRef = useRef(keyUpHandlers);
   keyUpHandlersRef.current = keyUpHandlers;
 
-  const heldPlayback = useRef<{ id: string; physicalKey: string } | null>(null);
+  useLayoutEffect(
+    () => (scope === 'workspace' ? observeWorkspaceComposition() : undefined),
+    [scope],
+  );
+  const heldPlayback = useRef<{
+    id: string;
+    physicalKey: string;
+    meta: boolean;
+    finish: () => void;
+  } | null>(null);
 
   useEffect(() => {
     const sortedHotkeys = sortHotkeysBySpecificity(hotkeys);
@@ -47,7 +61,7 @@ export const useGlobalHotkeys = (
       }
 
       const hotkey = findMatchingHotkey(event, sortedHotkeys);
-      if (!hotkey) {
+      if (!hotkey || yieldToLocal?.(event, hotkey)) {
         return;
       }
 
@@ -70,6 +84,8 @@ export const useGlobalHotkeys = (
       ) {
         heldPlayback.current = {
           id: hotkey.id,
+          meta: event.metaKey,
+          finish: keyUpHandlersRef.current[hotkey.id],
           physicalKey: event.code || event.key.toLowerCase(),
         };
       }
@@ -80,10 +96,20 @@ export const useGlobalHotkeys = (
     // Capture also works when an editor consumes keyup before it can bubble.
     const captureHeldRelease = (event: KeyboardEvent): void => {
       const held = heldPlayback.current;
-      if (!held || held.physicalKey !== (event.code || event.key.toLowerCase()))
+      if (!held) return;
+      const sameKey =
+        held.physicalKey === (event.code || event.key.toLowerCase());
+      // macOS can swallow the arrow release while Command is held.
+      if (
+        !sameKey &&
+        !(scope === 'workspace' && held.meta && event.key === 'Meta')
+      )
         return;
       heldPlayback.current = null;
-      const finish = keyUpHandlersRef.current?.[held.id];
+      const finish =
+        scope === 'workspace'
+          ? held.finish
+          : keyUpHandlersRef.current?.[held.id];
       if (finish) {
         completedReleases.add(event);
         finish();
@@ -105,6 +131,9 @@ export const useGlobalHotkeys = (
         return;
       }
 
+      // Detached windows share a player. An unrelated modifier release or
+      // a keyup in the newly focused window cannot terminate its shuttle.
+      if (scope === 'workspace') return;
       const matchedHotkey = findMatchingHotkey(event, sortedHotkeys);
       if (matchedHotkey) {
         const keyUpHandler = keyUpHandlersRef.current[matchedHotkey.id];
@@ -141,7 +170,12 @@ export const useGlobalHotkeys = (
     };
 
     const handleBlur = (): void => {
+      const held = heldPlayback.current;
       heldPlayback.current = null;
+      if (scope === 'workspace') {
+        held?.finish();
+        return;
+      }
       const handlers = keyUpHandlersRef.current;
       if (!handlers) return;
       for (const id of heldPlaybackIds) {
@@ -160,5 +194,5 @@ export const useGlobalHotkeys = (
       globalThis.window.removeEventListener('keyup', handleKeyUp);
       globalThis.window.removeEventListener('blur', handleBlur);
     };
-  }, [hotkeys]);
+  }, [hotkeys, scope, yieldToLocal]);
 };

@@ -6,3 +6,5 @@ export {
   buildAvailableActions,
   buildAvailableLabelGroups,
 } from './components/CodeWindowSettings/hooks/codeWindowSettingsDerived';
+export { describeLocalLink } from './components/CodeWindowSettings/codeWindowLinks';
+export { CodePairInspector } from './components/CodeWindowSettings/CodePairInspector';

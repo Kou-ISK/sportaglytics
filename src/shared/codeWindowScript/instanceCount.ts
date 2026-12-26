@@ -1,0 +1,265 @@
+import { isReservedVariable } from './stateReferences';
+import {
+  parseCountComparison,
+  parseLabelMeasure,
+  type LabelMeasure,
+  type CountOutputRule,
+} from './labelCount';
+import {
+  parseCountSelection,
+  parseSelection,
+  type CountNames,
+} from './instanceSelection';
+
+export type TimeCondition = {
+  field: 'startTime' | 'endTime';
+  comparison: '>' | '>=' | '<' | '<=' | '=';
+  seconds: number;
+};
+
+export type LabelCondition =
+  | { left: string; operator?: undefined }
+  | { left: string; operator: 'not' }
+  | { left: string; operator: 'and not'; right: string; more?: string[] }
+  | { left: string; operator: 'and' | 'or'; right: string; more?: string[] };
+
+export type GroupCondition = { name: string; absent: boolean };
+
+export type InstanceCount = (
+  | { kind: 'all' }
+  | { kind: 'self' }
+  | { kind: 'row'; row: string; exclude?: true }
+) & {
+  rowPosition?: {
+    comparison: TimeCondition['comparison'] | '!=';
+    position: number;
+  };
+  labels?: LabelCondition;
+  times?: TimeCondition[];
+  group?: GroupCondition;
+  tally?: LabelMeasure;
+  labelRate?: true;
+  /** A literal count on an inert surface, never a movie or signal. */
+  displayOnly?: true;
+  outputRule?: CountOutputRule;
+};
+
+export function linesOf(source: string): string[] {
+  if (source.length > 16_384) return [];
+  const lines = source.split(/\r\n?|\n/);
+  if (lines.length > 128) return [];
+  return lines.map((line) => line.trim()).filter(Boolean);
+}
+
+// These forms bind only a name and a selection. No expression evaluation,
+// substitution into source text or execution of a partial script.
+const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/;
+const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
+const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
+
+export function binding(
+  line: string,
+): { name: string; value: string } | undefined {
+  const match = assignment.exec(line);
+  if (match && !isReservedVariable(match[1]))
+    return { name: match[1], value: match[2] };
+}
+
+// BUTTON NAME example 2. Resolve a name only in its eventual role. A
+// declared label may not become a row, even if both display the same text.
+function bindNames(
+  lines: string[],
+  result?: string,
+): Map<string, string> | undefined {
+  if (lines.length > 3) return;
+  const ids = new Map<string, string>();
+  const seen = new Set(result ? [result.toUpperCase()] : []);
+  for (const line of lines) {
+    const entry = binding(line);
+    if (!entry || seen.has(entry.name.toUpperCase())) return;
+    const id =
+      /^(?:#|BUTTON[ \t]+NAME[ \t]+)(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/i.exec(
+        entry.value,
+      );
+    if (!id) return;
+    const key = id[1] ?? id[2];
+    if (!key.trim() || key.length > 4096) return;
+    ids.set(entry.name, key);
+    seen.add(entry.name.toUpperCase());
+  }
+  return ids;
+}
+
+/** Unclassified surfaces may display these numbers only. Do not use this
+ * parser to authorize a Code, movie, hotkey or cross-window output. */
+export function parsePassiveRowCount(source: string): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (lines.length === 1) {
+    const expression = showCount.exec(lines[0])?.[1];
+    if (!expression || !/^INSTANCES[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(?:"[^"]+"|'[^']+')$/i.test(expression)) return;
+    const query = parseCountSelection(expression);
+    if (query?.kind === 'row') return { ...query, displayOnly: true };
+    return;
+  }
+  if (lines.length !== 3 && lines.length !== 4) return;
+  const output = showVariable.exec(lines.pop()!)?.[1];
+  const count = binding(lines.pop()!);
+  if (!count || output !== count.name) return;
+  const match = /^COUNT[ \t]+(INSTANCES|\$\w+)[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(\$\w+)$/i.exec(count.value);
+  if (!match) return;
+  const label = match[1].startsWith('$') ? match[1] : undefined;
+  const row = match[2];
+  // A literal can look like a command. Keep it as data, never re-lex it.
+  const pending = new Set(label ? [row, label] : [row]);
+  if (label === row || pending.size !== lines.length) return;
+  const seen = new Set([count.name.toUpperCase()]);
+  const values = new Map<string, string>();
+  for (const line of lines) {
+    const entry = binding(line);
+    if (!entry || !pending.delete(entry.name) || seen.has(entry.name.toUpperCase())) return;
+    seen.add(entry.name.toUpperCase());
+    const literal = /^(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/.exec(entry.value);
+    const value = literal?.[1] ?? literal?.[2];
+    if (!value?.trim() || value.length > 4096) return;
+    values.set(entry.name, value);
+  }
+  if (pending.size) return;
+  return {
+    kind: 'row', row: values.get(row)!, displayOnly: true,
+    ...(label && { labels: { left: values.get(label)! } }),
+  };
+}
+
+/** A complete count-only program on an eligible recording Code. */
+export function parseInstanceCount(
+  source: string,
+  names?: CountNames,
+  sets = true,
+): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (!lines.length || lines.length > 5) return;
+  const comparison = parseCountComparison(lines, sets);
+  if (comparison) return comparison;
+  const show = lines.pop()!;
+  if (lines.length === 1) {
+    const set = binding(lines[0]);
+    if (
+      set &&
+      showCount.exec(show)?.[1] === set.name &&
+      /^LABELS?(?:[ \t]|$)/i.test(set.value)
+    ) {
+      return parseLabelMeasure(set.value);
+    }
+    // The OR glossary gives a selection variable followed by SHOW COUNT.
+    // Don't interpret a bare string, scalar or unrelated identifier as a set.
+    if (sets && set && showCount.exec(show)?.[1] === set.name) {
+      const query = parseCountSelection(set.value);
+      if (query && query.kind !== 'self' &&
+          (query.labels?.operator || query.group || (query.labels && query.kind === 'row')))
+        return query;
+    }
+  }
+  const result = showVariable.exec(show)?.[1];
+  let expression = showCount.exec(show)?.[1];
+  if (result && lines.length) {
+    const variable = binding(lines.pop()!);
+    if (!variable || result !== variable.name) return;
+    expression = /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1];
+  }
+  if (!expression) return;
+  if (!lines.length) {
+    const measure = parseLabelMeasure(expression);
+    if (measure) return measure;
+  }
+  const aliases = bindNames(lines, result);
+  if (aliases) return parseCountSelection(expression, names, aliases, sets);
+}
+
+/** A matched count + clip selection for the read-only Report. Do not
+ * authorize a button, key or a movie action based on this script. */
+export function parseReportSelection(
+  source: string,
+  names: CountNames,
+  sets = true,
+): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (lines.length < 2 || lines.length > 6) return;
+  const count = showCount.exec(lines[lines.length - 2])?.[1];
+  if (!count) return;
+  const last = lines[lines.length - 1];
+  if (lines.length === 2) {
+    // Keep the original ID-aware row form. Additional literal forms must
+    // repeat the complete selection, including exclusions, in SHOW.
+    if (/^SHOW[ \t]+(.+)$/i.exec(last)?.[1] !== count) return;
+    if (/^INSTANCES[ \t]+WHERE[ \t]/i.test(count)) {
+      const existing = parseSelection(count, names);
+      if (existing?.kind === 'row') return existing;
+    }
+    if (!sets) return;
+    const filter = parseCountSelection(count, undefined, undefined, true, true);
+    if (filter && filter.kind !== 'self' && (filter.rowPosition || filter.group ||
+        (filter.kind === 'row' && filter.labels && filter.labels.operator !== 'not')))
+      return filter;
+    return;
+  }
+  const selection = binding(lines[lines.length - 3]);
+  if (
+    !selection ||
+    count !== selection.name ||
+    showVariable.exec(last)?.[1] !== selection.name
+  )
+    return;
+  const aliases = bindNames(lines.slice(0, -3), selection.name);
+  if (!aliases) return;
+  const result =
+    parseSelection(selection.value, names, aliases) ??
+    (sets && !aliases.size
+      ? parseCountSelection(selection.value, undefined, undefined, true, true)
+      : undefined);
+  // A Report can select across the front timeline. Never substitute the
+  // output button's display name for an implicit Code row.
+  if (result?.kind === 'row' && !result.group) return result;
+  if (
+    sets &&
+    result &&
+    result.kind !== 'self' &&
+    !aliases.size &&
+    (result.labels?.operator ||
+      result.group ||
+      result.times ||
+      result.rowPosition)
+  )
+    return result;
+}
+
+// Code & Report Events. The two group/value pairs must occur together
+// in one instance of the specified row. Keep the report read-only.
+export function parseEventReport(source: string): InstanceCount | undefined {
+  const lines = linesOf(source);
+  if (lines.length !== 2) return;
+  const variable = binding(lines[0]);
+  if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
+  const match =
+    /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
+      variable.value,
+    );
+  if (
+    !match ||
+    match[1] === match[3] ||
+    match
+      .slice(1)
+      .some((t) => !t.trim() || t.length > 1024 || /[\x00-\x1f]/.test(t))
+  )
+    return;
+  return {
+    kind: 'row',
+    row: match[5],
+    tally: {
+      kind: 'intersection',
+      pairs: [
+        { group: match[1], name: match[2] },
+        { group: match[3], name: match[4] },
+      ],
+    },
+  };
+}

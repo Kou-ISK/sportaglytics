@@ -1,5 +1,6 @@
+import { inspectArchiveProfile } from './archiveProfile';
 import { demand } from './binaryPropertyList';
-import { field, openNativeArchive } from './nativeArchive';
+import { field, openNativeEnvelope } from './nativeArchive';
 export { MAX_CODE_WINDOW_BYTES } from './nativeArchive';
 import {
   compileCodeWindowTextProgram,
@@ -32,6 +33,7 @@ export interface NameLine {
   matches: number;
 }
 export interface Inspection {
+  archiveProfile?: ReturnType<typeof inspectArchiveProfile>;
   buttons: InspectedButton[];
   links: InspectedLink[];
   references: NameLine[];
@@ -39,7 +41,8 @@ export interface Inspection {
 }
 
 export function inspectSportscodeWindow(data: Buffer): Inspection {
-  const a = openNativeArchive(data),
+  const envelope = openNativeEnvelope(data);
+  const a = envelope.inner,
     p = a.plist;
   const ids = new Map<string, number[]>(),
     keys = new Set<number>();
@@ -127,6 +130,7 @@ export function inspectSportscodeWindow(data: Buffer): Inspection {
     };
   });
   return {
+    archiveProfile: inspectArchiveProfile(envelope),
     buttons,
     links,
     references,

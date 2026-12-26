@@ -20,7 +20,7 @@ import type { TimelineData } from '../../types/timeline/core';
 import { usePlaylistStateActions } from './hooks/usePlaylistStateActions';
 import { usePlaylistWindowBridge } from './hooks/usePlaylistWindowBridge';
 import type { PlayItemCallback, SeekCallback } from './hooks/playlistCallbacks';
-import { buildPlaylistItemsFromTimeline } from './utils/buildPlaylistItemsFromTimeline';
+import { buildPlaylistItemsFromTimeline } from '../../shared/playlist/buildPlaylistItemsFromTimeline';
 
 interface PlaylistContextValue {
   state: PlaylistState;
@@ -70,6 +70,7 @@ interface PlaylistContextValue {
   addTimelineItemsToPlaylistWindow: (
     items: TimelineData[],
     videoSources?: { primary?: string | null; secondary?: string | null },
+    sourceTimeline?: readonly TimelineData[],
   ) => Promise<void>;
   registerSeekCallback: (callback: SeekCallback) => void;
   registerPlayItemCallback: (callback: PlayItemCallback) => void;
@@ -156,9 +157,10 @@ export const PlaylistProvider: React.FC<PlaylistProviderProps> = ({
     async (
       items: TimelineData[],
       videoSources?: { primary?: string | null; secondary?: string | null },
+      sourceTimeline?: readonly TimelineData[],
     ) => {
       await addItemsToPlaylistWindow(
-        buildPlaylistItemsFromTimeline(items, { videoSources }),
+        buildPlaylistItemsFromTimeline(items, { videoSources, sourceTimeline }),
         videoSources,
       );
     },

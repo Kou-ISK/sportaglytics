@@ -1,3 +1,4 @@
+import { watchTransportEvents } from "./e2e-audio-transport.mjs";
 import assert from "node:assert/strict";
 import {
   audioFiles, delay, generateAudioPair, copyUpgradePair, verifyUpgradePair,
@@ -66,83 +67,6 @@ async function createFromWizard(app, page) {
   }
   await page.getByRole("button", { name: "パッケージを作成…" }).click();
   await page.locator("#video_1 video").waitFor();
-}
-
-// Observe actual media events, even if an accidental resume immediately pauses.
-async function watchTransportEvents(page) {
-  await page.evaluate(() => {
-    window.__syncTransportEvents = [];
-    window.__syncTimingTrace = [];
-    const instances = new WeakMap();
-    let nextInstance = 0;
-    const instance = (video) => {
-      if (!instances.has(video)) instances.set(video, ++nextInstance);
-      return instances.get(video);
-    };
-    const trace = (event) => {
-      if (window.__syncTimingTrace.length < 256) {
-        window.__syncTimingTrace.push({ at: performance.now(), ...event });
-      } else if (window.__syncTimingTrace.length === 256) {
-        window.__syncTimingTrace.push({ kind: "overflow" });
-      }
-    };
-    const originalTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
-    if (!originalTime?.configurable || !originalTime.set || !originalTime.get)
-      throw new Error("Cannot observe media time writes");
-    window.__syncMarkRunning = () => trace({ kind: "running" });
-    // Only the actual pending play injected below can qualify. Read both
-    // decoders synchronously before changing the secondary currentTime.
-    const placement = (video, next) => {
-      const pending = window.__syncPendingSecondary;
-      if (!pending || pending.video !== video) return undefined;
-      const { primary } = pending;
-      const primaryTime = originalTime.get.call(primary);
-      const ranges = video.buffered;
-      let buffered = false;
-      for (let i = 0; i < ranges.length; i++) {
-        if (ranges.start(i) <= next && ranges.end(i) > next) buffered = true;
-      }
-      return {
-        primaryTime, primaryReady: primary.readyState,
-        primaryPlaying: !primary.paused && !primary.ended && !primary.error && !primary.seeking,
-        secondaryStable: !video.ended && !video.error && !video.seeking,
-        samePair: primary === document.querySelector("#video_0 video") &&
-          video === document.querySelector("#video_1 video") &&
-          primary.currentSrc === pending.primarySource && video.currentSrc === pending.secondarySource,
-        buffered,
-      };
-    };
-    Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
-      ...originalTime,
-      set(next) {
-        if (this instanceof HTMLVideoElement) trace({
-          kind: "setter",
-          video: this.id,
-          instance: instance(this),
-          pending: placement(this, next),
-          before: originalTime.get.call(this),
-          next,
-          paused: this.paused,
-          ready: this.readyState,
-          stack: new Error().stack?.split("\n").slice(2, 12),
-        });
-        return originalTime.set.call(this, next);
-      },
-    });
-    window.addEventListener("video-seek-start", ({ detail }) =>
-      trace({ kind: "user-seek-event", time: detail?.time })
-    );
-    for (const event of ["play", "pause", "seeking"]) {
-      document.addEventListener(event, ({ target, timeStamp }) => {
-        if (target instanceof HTMLVideoElement) {
-          window.__syncTransportEvents.push(event);
-          trace({ kind: event, video: target.id, time: target.currentTime,
-            instance: instance(target), eventAt: timeStamp,
-            paused: target.paused, ready: target.readyState });
-        }
-      }, true);
-    }
-  });
 }
 
 async function assertTransport(page, playing) {
@@ -545,6 +469,9 @@ try {
     markAudioPhase("seek-attribution");
     assert.equal(firstUnattributedSeek(trace, scenario), -1,
       "all decoder seeks require a distinct preceding correction on the same element");
+    console.log("Secondary correction observations:", JSON.stringify(
+      seekWrites.filter(write => write.correction).map(write => write.correction)
+    ));
     console.log("Audio reanalysis: no transport interruption or global seek;",
       seekWrites.length - placements.size, "bounded secondary drift corrections,",
       placements.size, "verified pending secondary placements");

@@ -90,14 +90,16 @@ export const mergeTimelineItems = (
         ) === index,
     )
     .map((label) => ({ ...label }));
+  const flags = [...new Set(items.flatMap((item) => item.reviewFlags ?? []))];
   const combined: TimelineData = {
     ...first,
+    ...(flags.length > 0 && { reviewFlags: flags }),
     endTime: items.reduce(
       (end, item) => Math.max(end, item.endTime),
       first.endTime,
     ),
     memo: [
-      ...new Set(items.map((item) => item.memo).filter((memo) => memo.trim())),
+      ...new Set(items.map((item) => item.memo ?? '').filter((memo) => memo.trim())),
     ].join('\n\n'),
     labels: labels.length > 0 ? labels : undefined,
     ...(items.some((item) => item.provenance)

@@ -89,7 +89,12 @@ export const SingleVideoPlayerView = ({
             <IconButton
               aria-label={isFullscreen ? '全画面解除' : '全画面表示'}
               size="small"
-              onClick={handleToggleFullscreen}
+              onClick={(event)=>{
+                // Pointer activation should not leave Space bound to this
+                // control. Retain button semantics for Tab and keyboard clicks.
+                if(event.detail>0)event.currentTarget.blur();
+                handleToggleFullscreen();
+              }}
               sx={{
                 bgcolor: (theme) =>
                   alpha(theme.custom.tokens.media.surface, 0.6),

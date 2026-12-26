@@ -177,18 +177,30 @@ export const capturePlaylistSourceGuard = (
   playlist: Playlist,
   base: string,
 ): (() => void) => {
-  const sources = new Map<string, { realPath: string; fingerprint: string }>();
+  const guard = createEmbeddedSourceGuard();
   for (const item of playlist.items) {
     for (const source of [item.videoSource, item.videoSource2]) {
       if (!source) continue;
       const file = path.isAbsolute(source)
         ? source
         : path.resolve(base, source);
-      const realPath = fsSync.realpathSync(file);
-      sources.set(file, { realPath, fingerprint: fingerprint(realPath) });
+      guard.track(file);
     }
   }
-  return () => {
+  return guard.assertCurrent;
+};
+
+export function createEmbeddedSourceGuard(): {
+  track: (file: string) => void;
+  assertCurrent: () => void;
+} {
+  const sources = new Map<string, { realPath: string; fingerprint: string }>();
+  const track = (file: string): void => {
+    if (sources.has(file)) return;
+    const realPath = fsSync.realpathSync(file);
+    sources.set(file, { realPath, fingerprint: fingerprint(realPath) });
+  };
+  const assertCurrent = (): void => {
     for (const [file, value] of sources) {
       if (
         fsSync.realpathSync(file) !== value.realPath ||
@@ -197,4 +209,5 @@ export const capturePlaylistSourceGuard = (
         throw Error('PLAYLIST_MEDIA_SOURCE_CHANGED');
     }
   };
-};
+  return { track, assertCurrent };
+}

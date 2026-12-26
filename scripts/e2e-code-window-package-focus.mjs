@@ -1,6 +1,29 @@
+import { verifyTimelineComposition } from './e2e-timeline-composition.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
+
+export async function timedButtonPoint(locator, title) {
+  const point = await locator.evaluateAll((matches, expected) => {
+    const [node] = matches;
+    if (matches.length !== 1 || !document.hasFocus() ||
+        (expected && node.querySelector('[data-code-window-title]')?.textContent !== expected)) return null;
+    node.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    const rect = node.getBoundingClientRect();
+    const x = Math.floor(rect.left + rect.width / 2);
+    const y = Math.floor(rect.top + rect.height / 2);
+    if (node.closest(':disabled, [aria-disabled="true"]') ||
+        !node.contains(document.elementFromPoint(x, y))) return null;
+    return {x, y};
+  }, title);
+  assert.ok(point, 'timed button must be unique, focused, enabled and unobscured');
+  return point;
+}
+
+export async function clickTimedButton(page, locator, title) {
+  const point = await timedButtonPoint(locator, title);
+  await page.mouse.click(point.x, point.y);
+}
 
 // A renderer can be selected in Playwright while another detached window
 // still receives keyboard input from the OS.
@@ -19,6 +42,7 @@ export async function verifyOtherPackageFocus({
   desktop,
   root,
   main,
+  timeline,
   page,
   action,
   label,
@@ -93,6 +117,16 @@ export async function verifyOtherPackageFocus({
     JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
     expectedOther,
   );
+  if (process.argv.includes('--state-text')) {
+    await focusShortcutWindow(desktop, timeline, until);
+    await verifyTimelineComposition({
+      desktop, main, otherMain, timeline, original, readTimeline, until,
+    });
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(timelineFile, 'utf8')).instances,
+      expectedOther,
+    );
+  }
   // Closing the player starts closing its auxiliary windows. Win32 may still
   // activate the departing timeline until its native window has been destroyed.
   const otherPlayer = await desktop.browserWindow(otherMain);

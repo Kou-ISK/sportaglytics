@@ -142,10 +142,69 @@ it('uses the produced character and position together across layouts and reports
   press('KeyA', 'a');
   press('KeyQ', 'q');
   expect(activate).not.toHaveBeenCalled();
-  expect(result.current.some((issue) => issue.message.includes('配列'))).toBe(
+  expect(result.current.issues.some((issue) => issue.message.includes('配列'))).toBe(
     true,
   );
   press('KeyQ', 'a');
   expect(activate).toHaveBeenCalledWith(button);
-  expect(result.current).toEqual([]);
+  expect(result.current.issues).toEqual([]);
+});
+
+it('shows dynamic manual key collisions and accepts the next unambiguous shortcut', () => {
+  const activate = vi.fn();
+  const buttons = [
+    { ...code, copiedRecordingKey: undefined, hotkey: 'Shift+1' },
+    { ...label, copiedRecordingKey: undefined, hotkey: 'Shift+!' },
+  ];
+  const reserved: [] = [];
+  const { result, unmount } = renderHook(() =>
+    useCodeWindowRecordingKeys(buttons, reserved, activate, false),
+  );
+  const press = (key: string) => act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key, code: 'Digit1', shiftKey: true, cancelable: true,
+    }));
+  });
+  press('!');
+  expect(activate).not.toHaveBeenCalled();
+  expect(result.current.issues[0]?.message).toContain('複数の手動キー');
+  press('1');
+  expect(activate).toHaveBeenCalledExactlyOnceWith(buttons[0]);
+  expect(result.current.issues).toEqual([]);
+  unmount();
+});
+
+it('keeps an explicit local copy ahead of the original without changing legacy camera priority', () => {
+  const activate = vi.fn();
+  const angle = { id: 'toggle-angle3', key: 'C', label: 'Third angle' };
+  const source: CodeWindowButton = {
+    ...code, id: 'original', copiedRecordingKey: undefined,
+    nativeOrigin: { ref: 3, kind: 0, role: 'code',
+      shortcut: { keyCode: 8, keys: 'c', unmodifiedKeys: 'c', modifierFlags: 0 } },
+  };
+  const { result, unmount } = renderHook(() =>
+    useCodeWindowRecordingKeys([source, code], [angle], activate, false),
+  );
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC' }));
+  expect(activate).not.toHaveBeenCalled();
+  expect(result.current.ownsAngle(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC' }), angle)).toBe(false);
+  expect(result.current.issues.find(item => item.id === code.id)?.message).toContain(angle.label);
+  expect(result.current.issues.find(item => item.id === source.id)?.message).toContain('ローカル');
+  unmount();
+});
+
+it('names the actual winner when a camera and a preset both reserve the imported shortcut', () => {
+  const source: CodeWindowButton = {
+    ...code, copiedRecordingKey: undefined,
+    nativeOrigin: { ref: 3, kind: 0, role: 'code',
+      shortcut: { keyCode: 8, keys: 'c', unmodifiedKeys: 'c', modifierFlags: 0 } },
+  };
+  const angle = { id: 'toggle-angle1', key: 'C', label: 'Camera' };
+  const team = { id: 'action-away-pass', key: 'C', label: 'Away' };
+  const { result, unmount } = renderHook(() =>
+    useCodeWindowRecordingKeys([source], [angle, team], vi.fn(), false),
+  );
+  expect(result.current.issues[0].message).toContain('Camera');
+  expect(result.current.issues[0].message).not.toContain('Away');
+  unmount();
 });

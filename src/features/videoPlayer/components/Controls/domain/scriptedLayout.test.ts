@@ -360,3 +360,21 @@ describe('recording state text is scoped to an unambiguous Code Window', () => {
     }
   });
 });
+
+it('resolves local SHOW output as data with both spellings, independent of order and distinct from names', () => {
+  const document = layout(
+    button('consumer', {scriptSource: '$out = BUTTON "p1"\nRENAME $out\nSHOW @"p1"'}),
+    button('name', {scriptSource: 'SHOW #"p1"'}),
+    button('both', {scriptSource: 'SHOW #"p1" + " -> " + @"p1"'}),
+    button('producer', {name:'Original title', scriptIdentifier:'p1', scriptSource: '$v = "Seen: " + #"p2"\nSHOW $v'}),
+    button('static', {scriptIdentifier:'p2',name:'IF(MISSING) + @"p1"'}),
+  );
+  const projected = resolveScriptedLayout(document);
+  const text = 'Seen: IF(MISSING) + @"p1"';
+  expect(projected.output.get('name')).toBe('Original title');
+  expect(projected.output.get('consumer')).toBe(text);
+  expect(projected.output.get('both')).toBe('Original title -> ' + text);
+  expect(projected.layout?.buttons[0].name).toBe(text);
+  document.buttonLinks = [{ id: 'edge', fromButtonId:'static', toButtonId:'producer',type:'activate'}];
+  expect(resolveScriptedLayout(document).unavailable.has('consumer')).toBe(true);
+});

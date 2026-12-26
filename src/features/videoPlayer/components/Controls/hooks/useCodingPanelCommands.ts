@@ -5,6 +5,7 @@ import { subscribeCodingPanelWindowCommand } from '../gateways/codingPanelWindow
 /** Keep IPC connected while the package clock and the active recording change. */
 export const useCodingPanelCommands = (
   handler: (command: CodingPanelWindowCommand) => void,
+  listen = true,
 ): void => {
   const latest = useRef(handler);
   useLayoutEffect(() => {
@@ -12,7 +13,7 @@ export const useCodingPanelCommands = (
   }, [handler]);
   useEffect(
     () =>
-      subscribeCodingPanelWindowCommand((command) => latest.current(command)),
-    [],
+      listen ? subscribeCodingPanelWindowCommand((command) => latest.current(command)) : undefined,
+    [listen],
   );
 };

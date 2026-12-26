@@ -233,7 +233,7 @@ export const useMatrixTabController = ({
       try {
         await onCreateAiPlaylist({
           name: `クロス集計: ${title}`,
-          items: buildAnalysisPlaylistItems(entries),
+          items: buildAnalysisPlaylistItems(entries, timeline),
         });
         notification.success('プレイリストを作成しました。');
       } catch (error) {
@@ -241,7 +241,7 @@ export const useMatrixTabController = ({
         notification.error('プレイリストの作成に失敗しました。');
       }
     },
-    [notification, onCreateAiPlaylist],
+    [notification, onCreateAiPlaylist, timeline],
   );
 
   return {

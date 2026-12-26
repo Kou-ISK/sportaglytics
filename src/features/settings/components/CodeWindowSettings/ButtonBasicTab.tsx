@@ -1,6 +1,7 @@
 import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
 import {
+  Button,
   Divider,
   FormControl,
   FormControlLabel,
@@ -24,14 +25,29 @@ export const ButtonBasicTab = ({
   availableLabelGroups,
   currentLabelGroup,
   nameInputRef,
-  capturedHotkey,
-  isCapturingHotkey,
-  setIsCapturingHotkey,
-  setCapturedHotkey,
+  shortcutIssue,
+  linked,
   onChange,
   onInsertPlaceholder,
   onNumberChange,
 }: ButtonBasicTabProps) => {
+  const notePrompt = React.useRef<HTMLDivElement>(null);
+  const restorePromptFocus = () => {
+    // Menu exit and dialog focus restoration can race in a floating window.
+    // Only recover lost focus, never displace another control or window.
+    const field = notePrompt.current;
+    if (!field) return;
+    const doc = field.ownerDocument;
+    doc.defaultView?.requestAnimationFrame(() => {
+      if (
+        field.isConnected && doc.hasFocus() && doc.activeElement === doc.body &&
+        field.closest('[role="dialog"]') && !field.closest('[aria-hidden="true"]')
+      ) {
+        field.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
+      }
+    });
+  };
+
   if (button.type === 'native') {
     const role = button.nativeOrigin?.role;
     const timing =
@@ -47,6 +63,12 @@ export const ButtonBasicTab = ({
               : '種類未確定'}
           ）
         </Typography>
+        {role === 'unsupported' && button.nativeOrigin && (
+          <Typography variant="caption" color="text.secondary" display="block">
+            保存値 · 種別 {button.nativeOrigin.kind} ／ 動作 {button.nativeOrigin.actionTypeRaw === 'unreadable'
+              ? '読取不可' : button.nativeOrigin.actionTypeRaw ?? '情報なし'}。種類を確定できないため操作とキーは無効です。
+          </Typography>
+        )}
         <TextField
           fullWidth
           size="small"
@@ -62,7 +84,7 @@ export const ButtonBasicTab = ({
           </Typography>
         )}
         <Typography variant="caption" color="text.secondary">
-          名前・配置・スクリプトを編集できます。タグ付け、ショートカット、リンクの動作は引き継ぎません。
+          名前・配置・スクリプトを編集できます。対応するコードとラベルは割当キーでも操作できます。未確認の純正リンクは実行しません。
         </Typography>
         {(button.nativeOrigin?.shortcut ||
           button.nativeOrigin?.appearance?.showHotkey !== undefined) && (
@@ -80,6 +102,37 @@ export const ButtonBasicTab = ({
                 : '非表示'}
           </Typography>
         )}
+        {(role === 'code' || role === 'label') && (
+          <>
+            <Divider sx={{ my: 2 }} />
+            <ButtonHotkeyField
+              key={button.id}
+              button={button}
+              issue={shortcutIssue}
+              onAssign={(key) => onChange('workingShortcut', {
+                key: key ?? null,
+                show: !!key && (button.workingShortcut?.show ?? button.nativeOrigin?.appearance?.showHotkey ?? true),
+              })}
+            />
+            {button.workingShortcut && (
+              <>
+                {button.workingShortcut.key && (
+                  <FormControlLabel
+                    control={<Switch checked={button.workingShortcut.show}
+                      onChange={(_, show) => onChange('workingShortcut', { ...button.workingShortcut, show })} />}
+                    label="作業用キーをボタンに表示"
+                  />
+                )}
+                <Button size="small" onClick={() => onChange('workingShortcut', undefined)}>
+                  原本のキー設定に戻す
+                </Button>
+              </>
+            )}
+            <Typography variant="caption" display="block">
+              キーの変更と解除は作業文書（STCW v11）に保存します。未対応の動作はキーを変更しても使えません。
+            </Typography>
+          </>
+        )}
         {timing && <NativeRecordingTimingView timing={timing} />}
       </>
     );
@@ -95,10 +148,36 @@ export const ButtonBasicTab = ({
         >
           <MenuItem value="action">アクション</MenuItem>
           <MenuItem value="label">ラベル</MenuItem>
+          {!linked && !button.hotkey && !button.copiedRecordingKey && !button.copiedShortcutEvent && [
+            <MenuItem key="inactive" value="inactive">Inactive（見出し・背景）</MenuItem>,
+            <MenuItem key="movie" value="movie">Action Make Movie（場面再生）</MenuItem>,
+          ]}
+          {!button.copiedRecordingKey && !button.copiedShortcutEvent && (
+            <MenuItem value="toggle">Action Toggle（状態切替）</MenuItem>
+          )}
         </Select>
       </FormControl>
 
-      {button.type === 'action' ? (
+      {button.type === 'inactive' || button.type==='movie' ? <>
+        <TextField fullWidth size="small" label="ボタン名（自由入力）"
+          inputRef={nameInputRef} value={button.name} onChange={e=>onChange('name',e.target.value)}/>
+        <Typography variant="caption" display="block" sx={{my:1}}>
+          {button.type==='inactive'?'見出し・背景や2条件の集計を表示します。記録せず、集計の対象場面は Report で確認できます。':
+            'Script で同じ場面集合を SHOW COUNT と SHOW に指定し、コード画面でクリックするか Report で確認します。'}
+          保存には STCW v8 対応版が必要です。
+        </Typography>
+      </> : button.type === 'toggle' ? (
+        <>
+          <TextField fullWidth size="small" label="ボタン名（自由入力）"
+            inputRef={nameInputRef} value={button.name}
+            onChange={e => onChange('name', e.target.value)} />
+          <Typography variant="caption" display="block" sx={{ my: 1 }}>
+            コード画面で押すたびにオン・オフを切り替えます。区間は作りません。
+            Script でボタンIDを設定し、別のラベルの STATE 条件から参照できます。
+            別の Toggle へ右ドラッグすると排他になります。押下時の色は Script で Inactive の色を参照できます。
+          </Typography>
+        </>
+      ) : button.type === 'action' ? (
         <>
           <Typography
             variant="caption"
@@ -135,6 +214,18 @@ export const ButtonBasicTab = ({
           <ButtonPlaceholderChips onInsertPlaceholder={onInsertPlaceholder} />
 
           <Divider sx={{ my: 2 }} />
+          <TextField select fullWidth size="small" label="自動メモ入力"
+            ref={notePrompt}
+            slotProps={{
+              select: { MenuProps: { slotProps: { transition: { onExited: restorePromptFocus } } } },
+            }}
+            value={button.notePrompt ?? 'off'}
+            onChange={event => onChange('notePrompt', event.target.value === 'off' ? undefined : event.target.value)}
+            helperText="Enter で入力を終えて記録を続けます。">
+            <MenuItem value="off">なし（手動のみ）</MenuItem>
+            <MenuItem value="activation">記録開始時</MenuItem>
+            <MenuItem value="deactivation">記録終了時</MenuItem>
+          </TextField>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
             記録範囲
           </Typography>
@@ -333,6 +424,7 @@ export const ButtonBasicTab = ({
 
       <Divider sx={{ my: 2 }} />
 
+      {button.type!=='inactive' && button.type!=='movie' && <>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
         グループID（排他制御用）
       </Typography>
@@ -357,18 +449,10 @@ export const ButtonBasicTab = ({
       <Divider sx={{ my: 2 }} />
 
       <ButtonHotkeyField
-        capturedHotkey={capturedHotkey}
-        isCapturingHotkey={isCapturingHotkey}
-        setIsCapturingHotkey={setIsCapturingHotkey}
-        onAssignEscape={() => {
-          setIsCapturingHotkey(false);
-          setCapturedHotkey('Escape');
-          onChange('hotkey', 'Escape');
-        }}
-        onClear={() => {
-          setCapturedHotkey('');
-          onChange('hotkey', undefined);
-        }}
+        key={button.id}
+        button={button}
+        issue={shortcutIssue}
+        onAssign={(value) => onChange('hotkey', value)}
       />
 
       <FormControlLabel
@@ -381,7 +465,7 @@ export const ButtonBasicTab = ({
         }
         label="ショートカットキーをボタンに表示"
         sx={{ mt: 1 }}
-      />
+      /></>}
     </>
   );
 };

@@ -1,3 +1,17 @@
+import { authoredProgram } from './authoredProgram';
+import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
+import { validIndependentStarts, validRecordingCode } from '../../../../../types/settings/independentStarts';
+import { zoneEffects, zonePlans } from './zoneLabels';
+import { parsePeriodLabel } from '../../../../../shared/codeWindowScript/periodLabel';
+import { bindNativeStoredData } from './nativeStoredData';
+import { bindReportFilters } from './reportFilters';
+import { resolveSwitches } from '../../../../../shared/codeWindowScript/toggleEdges';
+import { bindNativePush, type PushRoute } from './nativePush';
+import { linkedStateNotices } from './linkedStateNotice';
+import { bindCountColorSources } from './countColorBindings';
+import { parseInstanceCount } from '../../../../../shared/codeWindowScript/instanceCount';
+import { reportWindowFields, isLiteralArchive, bindCountNames, reportSelections, selfCountingCodes } from './countBindings';
+import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
 import { inspectNativeLinks } from '../../../../../shared/codeWindowScript/nativeLinkEvidence';
 import { projectNativeRecordingButton } from './nativeRecordingButton';
 import { resolveCodeWindowNames } from '../../../../../shared/codeWindowScript/resolveNames';
@@ -15,6 +29,13 @@ type ScriptedLayout = {
   waiting: ReadonlySet<string>;
   output: ReadonlyMap<string, string>;
   nativeIssues: ReadonlyMap<string, string>;
+  pushRoutes?: ReadonlyMap<string, PushRoute>;
+  linkedStates?: ReadonlyMap<string, string>;
+  rowNames?: ReadonlyMap<string,number>;
+  reportOnly?: ReturnType<typeof reportSelections>['selections'];
+  slices?: ReturnType<typeof reportSelections>['slices'];
+  filters?: ReturnType<typeof bindReportFilters>;
+  metrics?: ReturnType<typeof reportSelections>['metrics'];
 };
 
 const EMPTY_STATUS = new Map<string, ResolvedButtonScript>();
@@ -25,6 +46,9 @@ const issueLabels = {
   limit: '実行上限を超えています',
   syntax: '構文を解釈できません',
   unsupported: '未対応の命令です',
+  'missing-name': '参照先の保存名を持つボタンがありません',
+  'ambiguous-name': '参照先のボタン名が重複しています',
+  'unavailable-name': '保存名で指定したコードの記録状態を確認できません',
   'missing-id': '参照先のボタンIDがありません',
   'ambiguous-id': '参照先のボタンIDが重複しています',
   'undefined-variable': '未定義の変数があります',
@@ -55,7 +79,8 @@ export const describeScriptBlock = (
   const reference = characters.length
     ? `（ID:「${characters.slice(0, 80).join('')}${characters.length > 80 ? '…' : ''}」）`
     : '';
-  return `スクリプト ${line}行目：${issueLabels[code]}${reference}。`;
+  const dependency = scripted.linkedStates?.get(id) ?? '';
+  return `スクリプト ${line}行目：${issueLabels[code]}${reference}。${dependency}`;
 };
 
 /** A projection for coding. Never write it back to the layout or timeline. */
@@ -63,10 +88,13 @@ export const resolveScriptedLayout = (
   source: CodeWindowLayout | null,
   enableNativeRecording = false,
   activeButtonIds: readonly string[] = [],
+  activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
+  context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
+  periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
-      ({ scriptSource, type }) => type === 'native' || scriptSource?.trim(),
+      ({ scriptSource, type }) => type === 'native' || type === 'toggle' || type === 'inactive' || type === 'movie' || scriptSource?.trim(),
     )
   )
     return {
@@ -90,6 +118,7 @@ export const resolveScriptedLayout = (
         button,
         linked,
         hasUnreadableShortcut,
+        source.nativeDraft,
       );
       if (typeof projected === 'string') nativeIssues.set(button.id, projected);
       else direct.set(button.id, projected);
@@ -105,36 +134,242 @@ export const resolveScriptedLayout = (
   const connected = new Set(
     source.buttonLinks?.flatMap((link) => [link.fromButtonId, link.toButtonId]),
   );
-  const statuses = resolveCodeWindowNames(
+  // Expose just the state bit of a validated local direct start. Never
+  // project through a raw link, a legacy copy, or a disabled program.
+  const localStarts = new Set(validIndependentStarts(source) ?
+    source.buttonLinks?.flatMap(link => link.type === 'start'
+      ? [link.fromButtonId, link.toButtonId] : []) : []);
+  // A static palette is data only. Use the same native eligibility and link
+  // gates as recording, then narrow to plain labels with known appearance.
+  const incompleteAppearance = source.nativeDraft?.omittedButtonFields.some(
+    field => ['m_backgroundColor.cw', 'm_backgroundCGImage', 'm_buttonOpacity'].includes(field),
+  );
+  const paletteFill = (button: CodeWindowButton) => {
+    const origin = button.nativeOrigin;
+    if (
+      incompleteAppearance || button.type !== 'native' || direct.get(button.id)?.type !== 'label' ||
+      ambiguous.has(button.id) || connected.has(button.id) || executionSource(button, source.nativeDraft) !== undefined ||
+      !button.scriptIdentifier || !/^[A-Za-z0-9]+$/.test(button.scriptIdentifier) ||
+      !isNativeButtonOrigin(origin) || origin.role !== 'label' ||
+      !button.name.trim() || (origin.secondaryName !== '' && !origin.secondaryName?.trim()) ||
+      active.has(button.id)
+    ) return;
+    const appearance = origin.appearance;
+    if (appearance?.image || (appearance?.opacity ?? 1) !== 1) return;
+    return appearance?.fill;
+  };
+  // Validate just the saved identity against the shared role mapping. Do
+  // not re-decode button bitmaps every time the set of active IDs changes.
+  const validStateRole = (button: CodeWindowButton, role: 'label' | 'code') => {
+    if (button.type !== 'native') return true;
+    const origin = button.nativeOrigin;
+    return origin?.role === role && isNativeButtonOrigin({ ref: origin.ref, kind: origin.kind, role });
+  };
+  const guards = new Map(activeCodeGuards.map(({ buttonId, guard }) => [buttonId, guard]));
+  const recordingProgram = enableNativeRecording && literalRecordingProgram(source);
+  // Permit state and label bindings on fully decoded literal programs.
+  // Unknown display fields never confer text authority on a Report button.
+  const completeProgram = enableNativeRecording && nativeBindingScope(source);
+  const nativeCode = (button: CodeWindowButton) => {
+    const candidate = direct.get(button.id);
+    if (button.type !== 'native' ||
+        candidate?.type !== 'action' ||
+        ambiguous.has(button.id) || connected.has(button.id) ||
+        !validStateRole(button, 'code')) return;
+    return {
+      allowActivationLabel: recordingProgram &&
+        !!button.name.trim() && isNativeButtonOrigin(button.nativeOrigin),
+      activeGuard: active.has(button.id) ? guards.get(button.id) : undefined,
+      recording: active.has(button.id),
+    };
+  };
+  const blockedReference = (button: CodeWindowButton): boolean =>
+    ambiguous.has(button.id) || connected.has(button.id) ||
+    (button.nativeOrigin !== undefined && linked.has(button.nativeOrigin.ref));
+  // Keep imported and locally authored programs in their own namespace.
+  // Even a read-only SHOW must not make an unknown endpoint executable.
+  const textScope = (button: CodeWindowButton): 'native' | 'local' | undefined => {
+    if (blockedReference(button)) return;
+    if (button.type !== 'native')
+      return !button.nativeOrigin && (button.type === 'label' || button.type === 'action')
+        ? 'local' : undefined;
+    const draft = source.nativeDraft;
+    const projected = direct.get(button.id);
+    // Older working copies can hold a per-surface flag without an archive
+    // omission. A passive display flag must not remove all existing text
+    // providers. New archive bindings still require the complete program.
+    if (!draft || draft.omittedLinkFields.length ||
+        (draft.omittedScriptFields.length && !completeProgram) ||
+        (button.nativeOrigin?.scriptRegularExpression !== undefined &&
+          button.nativeOrigin.scriptRegularExpression !== false) ||
+        !projected || !isNativeButtonOrigin(button.nativeOrigin) ||
+        !validStateRole(button, projected.type === 'action' ? 'code' : 'label')) return;
+    if (projected.type === 'label' && !projected.name.trim() &&
+        button.nativeOrigin.secondaryName !== '') return;
+    return 'native';
+  };
+  const stored = enableNativeRecording
+    ? bindNativeStoredData(source, blockedReference, active, paletteFill)
+    : undefined;
+  const {peers:switches,fills} = resolveSwitches(source);
+  const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
+  const selfCounts = selfCountingCodes(
+    source, blockedReference, direct, button => textScope(button) === 'native',
+  );
+  const literal = enableNativeRecording && isLiteralArchive(source);
+  const authored = authoredProgram(source);
+  const push = bindNativePush(source, direct, blockedReference, selfCounts);
+  const names = bindCountNames(source, blockedReference, selfCounts);
+  const countColors = bindCountColorSources(source, blockedReference, selfCounts);
+  const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
+  const filters = bindReportFilters(source, names, blockedReference);
+  const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
       name: button.name,
       scriptIdentifier: button.scriptIdentifier,
-      scriptSource: button.scriptSource,
-      skipEvaluation: button.type === 'native' && !direct.has(button.id),
+      storedData: stored?.(button),
+      paletteFill: paletteFill(button),
+      textScope: textScope(button),
+      presentationTitle: button.type === 'label' ? button.labelValue : undefined,
+      // Some public image examples only describe the picture and code,
+      // not the stored button kind. Permit painting with NO input route.
+      // An output-only script can paint an inert surface. It must never
+      // provide recording text, state or presses, even via another display.
+      paintOnly: !!(literal && source.nativeDraft &&
+        !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
+        button.type === 'native' && button.nativeOrigin?.role === 'unsupported' &&
+        !blockedReference(button) && !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        !button.hotkey && !button.nativeOrigin.shortcut &&
+        button.nativeOrigin.shortcutReadStatus !== 'unreadable' &&
+        (button.nativeOrigin.scriptRegularExpression === undefined ||
+          button.nativeOrigin.scriptRegularExpression === false) &&
+        isNativeButtonOrigin(button.nativeOrigin)),
+      decorative: !!(completeProgram && source.nativeDraft &&
+        !button.copiedRecordingKey && !button.copiedShortcutEvent &&
+        !source.nativeDraft.omittedButtonFields.includes('m_hotkey') &&
+        !blockedReference(button) && button.type === 'native' &&
+        button.nativeOrigin?.role === 'unsupported' &&
+        !button.nativeOrigin.shortcut && !button.hotkey &&
+        button.nativeOrigin.shortcutReadStatus !== 'unreadable' &&
+        button.nativeOrigin.appearance?.image &&
+        isNativeButtonOrigin(button.nativeOrigin)),
+      scriptSource: button.type==='inactive' || button.type==='movie' || toggleReady(button)
+        ? undefined : executionSource(button, source.nativeDraft),
+      // PUSH is fully compiled to a press route. It has no text effects.
+      skipEvaluation: push.targets.has(button.id) || (button.type === 'native' && !direct.has(button.id)),
+      authoredCode: authored && validRecordingCode(button) && !blockedReference(button) &&
+        !!button.id.trim() && !!button.name.trim() ? { recording: active.has(button.id) } : undefined,
+      pushStateSource: push.targets.has(button.id) && (direct.get(button.id) ?? button).type === 'action',
       nativeLabelValueAnchor: direct.get(button.id)?.type === 'label',
       native: button.type === 'native',
+      nativeCode: nativeCode(button),
+      allowInstanceCount:
+        !!button.name.trim() &&
+        !ambiguous.has(button.id) && !connected.has(button.id) &&
+        (button.type === 'native'
+          ? !!nativeCode(button)
+          : button.type === 'action' && !button.nativeOrigin),
+      localSwitch: toggleReady(button),
+      linkedRecording: button.type === 'action' && localStarts.has(button.id) && !ambiguous.has(button.id)
+        ? active.has(button.id) : undefined,
       stateLabel:
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
+        validStateRole(button, 'label') &&
         (direct.get(button.id) ?? button).type === 'label',
-      recording:
+      recording: toggleReady(button) ? active.has(button.id) :
         !ambiguous.has(button.id) &&
         !connected.has(button.id) &&
+        validStateRole(button, 'code') &&
         button.name.trim() &&
-        !button.scriptSource?.trim() &&
+        (!button.scriptSource?.trim() || selfCounts.has(button.id) || push.targets.has(button.id)) &&
         (direct.get(button.id) ?? button).type === 'action'
           ? active.has(button.id)
           : undefined,
     })),
-  );
+    names,
+    context,
+  ));
+  // Display-only archive fields can disqualify a Code from recording.
+  // A complete literal query can still be evaluated on a detached snapshot.
+  // Do not change its blocked status, key routing or script bindings.
+  const reportOnly = new Map(selections);
+  if (literal && source.nativeDraft && reportWindowFields(source.nativeDraft)) {
+    for (const button of source.buttons) {
+      if (button.type !== 'native' || button.nativeOrigin?.role !== 'code' ||
+          !isNativeButtonOrigin(button.nativeOrigin) ||
+          button.nativeOrigin.scriptRegularExpression !== false ||
+          !button.scriptSource || blockedReference(button) ||
+          statuses.get(button.id)?.status !== 'blocked' ||
+          reportOnly.has(button.id) || metrics.has(button.id) || slices.has(button.id)) continue;
+      const query = parseInstanceCount(button.scriptSource);
+      if (query?.kind === 'row' && (query.outputRule ||
+          query.labels?.operator === 'not'))
+        reportOnly.set(button.id, query);
+    }
+  }
+  // Do not expose timeline-derived names to other scripts as static anchors.
+  const readings = new Map(periodLabels.map(row => [row.buttonId, row]));
+  for (const button of source.buttons) {
+    if (!button.scriptSource || direct.get(button.id)?.type !== 'label') continue;
+    const plan = parsePeriodLabel(button.scriptSource);
+    if (!plan || textScope(button) !== 'native') continue;
+    const reading = readings.get(button.id);
+    const part = reading?.later ? plan.later : plan.first;
+    const number = part && reading ? part.offset + reading.count : undefined;
+    statuses.set(button.id, { status: 'resolved', effects:
+      part && Number.isSafeInteger(number)
+        ? { rename: part.prefix + number }
+        : { inactiveState: { writesValue: true, writesGroup: false } },
+    });
+  }
+  if (stored && !source.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
+    for (const [id, plan] of zonePlans(source)) {
+      const target = source.buttons.find(b => b.id === id);
+      if (!target || direct.get(id)?.type !== 'label' || textScope(target) !== 'native') continue;
+      const effects = zoneEffects(plan, readings.get(id), active, blockedReference,
+        !!stored(plan.zone), b => textScope(b) === 'native' && !!nativeCode(b));
+      if (effects) statuses.set(id, { status: 'resolved', effects });
+    }
+  }
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
+      unavailable.add(sourceButton.id);
+      nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
+        ? (reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
+          : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
+        : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
+      return {...sourceButton,hotkey:undefined};
+    }
+    if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
+      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は状態に応じた単色の指定だけに対応しています。');
+      unavailable.add(sourceButton.id);
+      return { ...sourceButton, hotkey: undefined };
+    }
+    if(sourceButton.type==='toggle' && fills.has(sourceButton.id)) {
+      const color=fills.get(sourceButton.id);
+      statuses.set(sourceButton.id,{status:'resolved',effects:active.has(sourceButton.id)?{color}:{}});
+    }
     const status = statuses.get(sourceButton.id);
+    if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
+      nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
+      unavailable.add(sourceButton.id);
+      const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
+      return inert;
+    }
+    if (enableNativeRecording && reportOnly.has(sourceButton.id)) {
+      nativeIssues.set(sourceButton.id, reportOnly.get(sourceButton.id)?.displayOnly
+        ? '件数表示のみです。純正ボタンの操作とキーは無効です。'
+        : 'Report で集計と該当場面を確認できます。純正ボタンの操作とキーは無効です。');
+    }
     const candidate = direct.get(sourceButton.id);
     const inactive = status?.status === 'resolved' && status.effects.inactiveState;
+    if (inactive && candidate?.type === 'action' && inactive.writesValue)
+      waiting.add(candidate.id);
     const label = candidate ?? sourceButton;
     if (
       inactive &&
@@ -178,6 +413,8 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
+      if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
+        nativeIssues.set(button.id, status.effects.presentation.output !== undefined ? '出力の表示だけに対応しています。純正ボタンの操作とキーは無効です。' : '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = button;
       return inert;
@@ -201,10 +438,12 @@ export const resolveScriptedLayout = (
       return button;
     }
     if (show !== undefined) output.set(button.id, show);
-    if (rename === undefined && renameGroup === undefined) return button;
+    if (rename === undefined && renameGroup === undefined)
+      return status.effects.displayState ? { ...button, showScriptOutput: true } : button;
     return button.type === 'label'
       ? {
           ...button,
+          ...(status.effects.displayState ? { showScriptOutput: true } : {}),
           name: renameGroup ?? button.name,
           labelValue: rename ?? button.labelValue,
         }
@@ -221,7 +460,14 @@ export const resolveScriptedLayout = (
       ),
     },
     statuses,
+    filters,
+    rowNames,
+    reportOnly,
+    slices,
+    metrics,
     nativeIssues,
+    pushRoutes: push.routes.size ? push.routes : undefined,
+    linkedStates: linkedStateNotices(source, statuses),
     unavailable,
     waiting,
     output,

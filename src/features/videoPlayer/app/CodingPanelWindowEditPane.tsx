@@ -1,3 +1,5 @@
+import { PaletteTransfer } from './PaletteTransfer';
+import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Alert,
@@ -15,9 +17,11 @@ import CloseIcon from '@mui/icons-material/Close';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
+  HotkeyConfig,
 } from '../../../types/settings/coreTypes';
 import {
   ButtonPropertiesEditor,
+  CodePairInspector,
   buildAvailableActions,
   buildAvailableLabelGroups,
   buildSelectionButtonUpdates,
@@ -27,19 +31,36 @@ import {
   describeScriptBlock,
   resolveScriptedLayout,
 } from '../components/Controls/domain/scriptedLayout';
+import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
+import { NativePairAction } from './NativePairAction';
 import { NativeRecordingCopyAction } from './NativeRecordingCopyAction';
 import { CODING_PANEL_WINDOW_CREATION_ACTIONS_ID } from './CodingPanelWindowToolbar';
 
+import { editShortcutIssues } from './editShortcutIssues';
+import { ShortcutIssueList } from './ShortcutIssueList';
+
 interface CodingPanelWindowEditPaneProps {
+  verifiedLayout?: CodeWindowLayout;
+  workspaceKeys?: HotkeyConfig[];
+  recording?: boolean;
   layout: CodeWindowLayout | null;
   onLayoutChange: (layout: CodeWindowLayout) => void;
 }
 
 export const CodingPanelWindowEditPane = ({
   layout,
-  onLayoutChange,
+  verifiedLayout,
+  workspaceKeys,
+  recording,
+  onLayoutChange: commitLayout,
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
+  const onLayoutChange = useCallback((next:CodeWindowLayout) =>
+    commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
+  const issues = useMemo(
+    () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
+    [layout, workspaceKeys, verifiedLayout],
+  );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
   const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(
@@ -68,11 +89,24 @@ export const CodingPanelWindowEditPane = ({
       !inspectedButtonId ||
       !layout ||
       !selectedButton ||
-      selectedButton.type === 'native' ||
       !selectedButton.scriptSource?.trim()
     )
       return undefined;
-    const projected = resolveScriptedLayout(layout);
+    // Preview the same complete program as Code, with no live state or
+    // event dispatch. Never carry the last recording into Edit.
+    const projected = resolveScriptedLayout(layout, true);
+    if (selectedButton.type==='movie'||selectedButton.type==='inactive')
+      return <Alert severity={projected.reportOnly?.has(selectedButton.id)?'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
+    if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
+      return <Alert severity="info">オンのときに指定した見出しの色を使います。</Alert>;
+    if (projected.metrics?.has(selectedButton.id))
+      return (
+        <Alert severity="info">
+          Report 専用の集計です。記録やキー操作は無効です。Report の「式を編集」で試算と映像確認ができます。
+        </Alert>
+      );
+    if (projected.waiting.has(selectedButton.id))
+      return <Alert severity="info">{describeScriptBlock(projected, selectedButton.id)}</Alert>;
     const status = projected.statuses.get(selectedButton.id);
     if (projected.unavailable.has(selectedButton.id))
       return (
@@ -80,8 +114,20 @@ export const CodingPanelWindowEditPane = ({
           {describeScriptBlock(projected, selectedButton.id)}
         </Alert>
       );
-    if (status?.status !== 'resolved') return undefined;
-    const { rename, renameGroup, show } = status.effects;
+    if (status?.status !== 'resolved') {
+      const triggered = projected.pushRoutes?.size && layout.buttons.some(b => {
+        const route = projected.pushRoutes?.get(b.id);
+        if (!route) return false;
+        if (route.effect === 'sequence') return route.steps.some(step => step.targetId === inspectedButtonId);
+        if (route.effect === 'handoff') return [...route.startIds, ...route.stopIds].includes(inspectedButtonId);
+        return route.targetId === inspectedButtonId || route.additionalTargetIds?.includes(inspectedButtonId);
+      });
+      return triggered ? <Alert severity="info">参照先コードの記録開始時にこのボタンが連動します。</Alert> : undefined;
+    }
+    const { rename, renameGroup, instanceCount, durationMetric, presentation, activationRules, color, opacity } = status.effects;
+    const show = presentation?.output ?? status.effects.show;
+    const label = projected.layout?.buttons.find(b => b.id === selectedButton.id)?.type === 'label';
+    const styled = presentation || color !== undefined || opacity !== undefined;
     return (
       <Box
         aria-label="スクリプトのプレビュー"
@@ -90,7 +136,7 @@ export const CodingPanelWindowEditPane = ({
       >
         {rename !== undefined && (
           <Typography variant="body2">
-            {selectedButton.type === 'label' ? 'ラベル値' : 'ボタン名'}：
+            {label ? 'ラベル値' : 'ボタン名'}：
             {rename}
           </Typography>
         )}
@@ -100,7 +146,34 @@ export const CodingPanelWindowEditPane = ({
         {show !== undefined && (
           <Typography variant="body2">SHOW：{show}</Typography>
         )}
-        {rename === undefined && renameGroup === undefined && show === undefined && (
+        {activationRules && (
+          <Typography variant="body2">開始時のラベル条件 {activationRules.length} 件</Typography>
+        )}
+        {styled && (
+          <Typography variant="body2">
+            未記録時の表示
+            {presentation?.layer && (presentation.layer === 'front' ? '・前面' : '・背面')}
+            {(presentation?.opacity ?? opacity) !== undefined &&
+              '・不透明度 ' + Math.round((presentation?.opacity ?? opacity ?? 1) * 100) + '%'}
+            {(presentation?.color || presentation?.titleColor || presentation?.outputColor || color) && '・色指定あり'}
+          </Typography>
+        )}
+        {durationMetric && (
+          <Typography variant="body2">
+            {durationMetric.format ? 'このコードの確定区間の合計時間' : '2行の確定区間の合計時間に占めるこのコードの割合'}を表示します。
+          </Typography>
+        )}
+        {instanceCount && (
+          <Typography variant="body2">
+            {instanceCount.labelRate
+              ? 'ラベルの延べ数を確定場面数で割った割合'
+              : instanceCount.tally?.kind === 'occurrences'
+              ? '確定した場面のラベル延べ数' : '確定した場面数'}を表示します（{instanceCount.kind === 'all'
+              ? 'すべての行'
+              : instanceCount.kind === 'self' ? 'このコードの行' : '行「' + instanceCount.row + '」'}）。
+          </Typography>
+        )}
+        {!styled && !activationRules && !durationMetric && !instanceCount && rename === undefined && renameGroup === undefined && show === undefined && (
           <Typography variant="body2">
             このスクリプトは変数への代入のみです。
           </Typography>
@@ -132,12 +205,27 @@ export const CodingPanelWindowEditPane = ({
     (updatedButton: CodeWindowButton): void => {
       if (!layout || !selectedButton) return;
 
+      // Binding ownership and its archived provenance must change atomically.
+      const bindingEdited =
+        selectedButton.workingShortcut !== updatedButton.workingShortcut ||
+        selectedButton.hotkey !== updatedButton.hotkey ||
+        selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
+        selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
+      if (bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
+        const buttons = layout.buttons.map((button) =>
+          button.id === selectedButton.id ? updatedButton : button,
+        );
+        (historyCommit.current ?? onLayoutChange)({ ...layout, buttons });
+        return;
+      }
       // IDs and program text belong to the one inspected button.
       const scriptEdited =
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited ? [selectedButton.id] : editedButtonIds;
+      const targets = scriptEdited || selectedButton.type!==updatedButton.type &&
+        [selectedButton.type,updatedButton.type].some(t=>t==='inactive'||t==='movie') || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+        ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
           ? buildSelectionButtonUpdates(selectedButton, updatedButton)
@@ -194,17 +282,30 @@ export const CodingPanelWindowEditPane = ({
     setInspectedButtonId(null);
   }, []);
 
+  function commitEdit(next: CodeWindowLayout) {
+    if (!historyCommit.current) return false;
+    historyCommit.current(next);
+    return true;
+  }
+
   return (
     <>
       {layout && (
-        <CodeWindowBatchRename
-          layout={layout}
-          onApply={(next) => {
-            if (!historyCommit.current) return false;
-            historyCommit.current(next);
-            return true;
-          }}
-        />
+        <>
+          <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
+          <CodeWindowFindReplace
+            layout={layout}
+            recording={recording}
+            onApply={commitEdit}
+            inspect={(button) => {
+              setSelectedButtonIds([button.id]);
+              setInspectedButtonId(button.id);
+            }}
+          />
+        </>
+      )}
+      {layout && (
+        <ShortcutIssueList buttons={layout.buttons} issues={issues} inspect={handleInspectButton} />
       )}
       {nativeButtons.length > 0 && (
         <Box sx={{ px: 1.5, pt: 1 }}>
@@ -279,6 +380,7 @@ export const CodingPanelWindowEditPane = ({
         }}
       >
         <DialogTitle
+          id={inspectorTitleId + '-header'}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -288,12 +390,12 @@ export const CodingPanelWindowEditPane = ({
           }}
         >
           <Stack spacing={0} sx={{ minWidth: 0 }}>
-            <Typography id={inspectorTitleId} variant="subtitle1" noWrap>
+            <Typography component="span" id={inspectorTitleId} variant="subtitle1" noWrap>
               ボタン Inspector
             </Typography>
             {editedButtonIds.length > 1 && (
               <Typography variant="caption" color="text.secondary">
-                {editedButtonIds.length} 個の選択ボタンへ適用
+                {editedButtonIds.length} 個の選択ボタンへ適用（キー・スクリプト・リンク・自動メモは個別）
               </Typography>
             )}
           </Stack>
@@ -362,9 +464,31 @@ export const CodingPanelWindowEditPane = ({
             },
           }}
         >
+          {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton &&
+            (selectedButton.type === 'action' || selectedButton.type === 'label') && (
+            <PaletteTransfer
+              key={JSON.stringify(['palette', layout.id, selectedButton.id])}
+              layout={layout}
+              ids={editedButtonIds}
+              apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
+            />
+          )}
+          {layout && !recording && selectedButton?.type === 'native' && (
+            <NativePairAction
+              key={JSON.stringify(['pair', layout.id, selectedButton.id])}
+              layout={layout}
+              source={selectedButton}
+              workspaceKeys={workspaceKeys}
+              onCreate={(next, id) => {
+                if (!commitEdit(next)) return;
+                setSelectedButtonIds([id]);
+                setInspectedButtonId(null);
+              }}
+            />
+          )}
           {layout && selectedButton?.type === 'native' && (
             <NativeRecordingCopyAction
-              key={selectedButton.id}
+              key={JSON.stringify(['copy', layout.id, selectedButton.id])}
               layout={layout}
               source={selectedButton}
               onCreate={(nextLayout, id) => {
@@ -377,8 +501,19 @@ export const CodingPanelWindowEditPane = ({
               }}
             />
           )}
+          {layout && selectedButton && inspectedButtonId && (
+            <CodePairInspector
+              key={JSON.stringify(['pair', layout.id, inspectedButtonId])}
+              layout={layout}
+              button={selectedButton}
+              onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
+              commit={recording ? undefined : commitEdit}
+            />
+          )}
           <ButtonPropertiesEditor
             button={selectedButton}
+            linked={layout?.buttonLinks?.some(link => link.fromButtonId === selectedButton?.id || link.toButtonId === selectedButton?.id)}
+            shortcutIssue={selectedButton ? issues.get(selectedButton.id) : undefined}
             onUpdate={handleSelectedButtonUpdate}
             onDelete={handleDeleteSelectedButtons}
             availableActions={availableActions}

@@ -1,0 +1,107 @@
+"""Tiny synthetic keyed archives. No owner document needed."""
+import plistlib as p
+from pathlib import Path
+import sys
+import zlib
+
+def encode(top, objects):
+    return p.dumps(dict(zip(('$top','$objects','$version','$archiver'),(top,objects,100000,'NSKeyedArchiver'))),fmt=p.FMT_BINARY)
+
+def document(case):
+    objects=['$null']
+    def add(value):
+        objects.append(value)
+        return p.UID(len(objects)-1)
+    def cls(name,*rest):
+        return add({'$classname':name,'$classes':[name,*rest,'NSObject']})
+    seq=cls('NSArray')
+    btn=cls('CWButton')
+    edge=cls('Other' if case=='class' else 'CWLink')
+    script=cls('script_data_threads_SJ','script_data_SJ')
+    refs=[]
+    for i,name in enumerate(['A','Changed' if case=='renamed' else 'B','Event','Before','After']):
+        source='UNSUPPORTED EXAMPLE' if case=='unsupported' and i==1 else ''
+        row=dict(m_primaryName=add(name),m_secondaryName=add('Group' if i>=3 else ''),m_codeButtonType=int(i>=3),m_actionType=0,
+            m_hasCustomLeadTime=i==2,m_customLeadTime=5.,m_hasLagTime=False,m_lagTime=1.,m_lagTimeIsReactive=True,
+            m_blockLabels=i==2,m_applyLabelBeforeDeactivations=i==3,m_scriptData=add({'$class':script,'script_code':add(source),'script_regular_expression':case=='regex'}))
+        row['$class']=btn
+        if i<3:
+            k=add('abc'[i])
+            row['m_hotkey']=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=[0,11,8][i],NSModifierFlags=0))})
+        refs.append(add(row))
+    links=[(0,1,0),(2,0,2),(2,1,1),(2,3,1),(2,4,1)]
+    if case in ('delay','badDelay','rules','badRules','conflict','retitled'):
+        def setbutton(index,source,**kw):
+            b=objects[refs[index].data]
+            b.update(m_identifier=add('code'+str(index)),**kw)
+            objects[b['m_scriptData'].data]['script_code']=add(source)
+        setbutton(0,'')
+        setbutton(1,'')
+        if case in ('delay','badDelay'):
+            setbutton(2,'IF (BUTTON #"code0" STATE = 1, RENAME $unknown)' if case=='badDelay' else '$n = "Attack"\nIF (BUTTON #"code0" STATE = 1, RENAME $n)')
+            setbutton(3,'',m_applyLabelBeforeDeactivations=False)
+            setbutton(4,'// release\nPUSH BUTTON UP WITH DELAY 3',m_codeButtonType=3,m_actionType=1)
+            objects[refs[0].data].update(m_hasLagTime=True,m_lagTime=5.)
+            links=[(3,4,1),(4,2,1)]
+        else:
+            setbutton(4,'',m_codeButtonType=2,m_secondaryName=add(''),m_primaryName=add('New' if case=='retitled' else 'Old'))
+            command='$source = BUTTON NAME #"code4"\n$name = "Phase " + #"code4" + "!"\nRENAME $name\nIF (BUTTON #"code0" STATE = 1 OR BUTTON #"code1" STATE = 1, MOVE BUTTON FRONT, MOVE BUTTON BACK)'
+            if case=='badRules': command+='\nIF (BUTTON #"code0" STATE = 0, UNKNOWN)'
+            setbutton(2,command,m_blockLabels=False,m_blockLabelsUnlessLastDown=True)
+            setbutton(3,'$a = "First"\n$b = "Second"\nIF (BUTTON #"code0" STATE = 1, RENAME $a)\nIF (BUTTON #"code1" STATE = 1, RENAME $b)',m_applyLabelBeforeDeactivations=False)
+            links=[(2,3,1)]
+            if case!='conflict':links.append((0,1,0))
+    if case=='negated':
+        objects[refs[0].data]['m_identifier']=add('origin')
+        row=objects[refs[3].data]
+        row['m_primaryName']=add('Original')
+        objects[row['m_scriptData'].data]['script_code']=add('$yes = "Before"\n$no = "Wrong"\nIF (NOT (BUTTON #"origin" STATE = 0), RENAME $yes, RENAME $no)')
+    if case=='direction':
+        links=[(2,0,2),(2,1,1)]
+    if case=='relay':
+        row=objects[refs[1].data]
+        row.update(m_codeButtonType=3,m_actionType=1)
+        links=[(2,1,1),(1,0,2)]
+    if case=='collision':
+        objects[refs[1].data]['m_hotkey']=objects[refs[0].data]['m_hotkey']
+    links+=dict(cycle=[(1,2,1)],duplicate=[(0,1,0)],unknown=[(0,2,4)],self=[(1,1,1)],reversed=[(0,3,2)]).get(case,[])
+    grouped=case.startswith('group')
+    if grouped:
+        refs.append(add({**objects[refs[0].data],'m_primaryName':add('Peer')}))
+        del objects[refs[5].data]['m_hotkey']
+        for i,r in enumerate(refs):
+            row=objects[r.data]
+            row.update(m_secondaryName=add('Scope'),m_applyLabelBeforeDeactivations=False,
+                       m_showLiveTranscription=False,m_showLiveTranscriptionOnActivation=True,
+                       m_hasLagTime=i==2, m_lagTime=4.,m_blockLabels=False)
+        links=[(0,5,0),(0,3,0),(5,3,0),(3,1,1),(2,0,2),(2,1,2),(2,5,2),(2,3,2)]
+        if case=='groupBlocked':
+            for i in (0,5):objects[refs[i].data]['m_blockLabels']=True
+        if case=='groupPair':
+            links.extend([(0,4,0),(5,4,0),(4,1,1),(2,4,2),(4,3,0)])
+        if case=='groupIncomplete': links.remove((2,1,2))
+        if case=='groupMismatch':objects[refs[5].data]['m_secondaryName']=add('Other')
+        if case=='groupRole':objects[refs[5].data]['m_codeButtonType']=3
+        if case=='groupScript':objects[objects[refs[3].data]['m_scriptData'].data]['script_code']=add('UNKNOWN')
+        if case=='groupSwap': links=[(a,t,3-k if k else 0)for a,t,k in links]
+        if case=='groupReverse': links.append((1,2,1))
+        if case=='groupExtra':objects[refs[3].data]['chart']=add({})
+        if case=='groupNoPair': links.remove((0,5,0))
+        if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
+    data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
+    if case=='extra':objects[data[-1].data]['m_unknown']=False
+    def group(items):return add({'$class':seq,'NS.objects':items})
+    top=dict(m_codeButtons=group(refs),m_codeButtonLinks=group(data),m_defaultLeadTime=0.,m_documentVersion=add('1.0.2' if case=='version' else '1.0.1'),
+        m_backgroundColor=add({}),m_backgroundImageFillType=1,m_isReadOnly=False,m_linkVisibilityMode=0,m_mergeInstancesDuringCoding=False,m_rememberedWindowFrame=add({}),m_showIPadGuides=False,m_windowOpacity=1.)
+    if grouped:
+        del top['m_documentVersion']
+        if case=='groupVersion':top['m_documentVersion']=0
+    raw=encode(top,objects)
+    objects=['$null']
+    root=add({"a8p73;'mfv;":False,"973rbp[ag":add(zlib.compress(raw) if case=='compressed' or grouped else raw),"=[as.]f.g":add(bytes(16)),"$class":cls('other' if case=='wrapper' else 'x38101746')})
+    return encode(dict(root=root),objects)
+
+folder=Path(sys.argv[1])
+for label in 'negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+    (folder/label).write_bytes(document(label))
+(folder/'json').write_bytes(b'{"version":4}')

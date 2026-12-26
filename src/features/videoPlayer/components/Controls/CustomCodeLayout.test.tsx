@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { projectLinkedLabels } from './domain/linkedLabelWindow';
 import React from 'react';
 import {
   cleanup,
@@ -397,4 +398,229 @@ it('clears a previously resolved title when the same label has an unsupported st
   expect(surface().getAttribute('title')).toContain('未対応の命令');
   expect(screen.queryByText('Previously resolved')).toBeNull();
   expect(screen.queryByText('Unexpected')).toBeNull();
+});
+
+it('renders opacity without making a closed label clickable or retaining its previous text', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'opacity', name: 'Synthetic', canvasWidth: 400, canvasHeight: 200,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0,
+      fallbackRefs: [], links: [], omittedButtonFields: [], omittedScriptFields: [],
+      omittedLinkFields: [], omittedWindowFields: [],
+    },
+    buttons: [
+      ...['x', 'y'].map((id, ref) => button(id, {
+        type: 'native', scriptIdentifier: id,
+        nativeOrigin: { ref: ref + 1, role: 'code', kind: 0 },
+      })),
+      button('dynamic', {
+        type: 'native', name: 'Old',
+        nativeOrigin: { ref: 3, role: 'label', kind: 1, secondaryName: 'Play' },
+        scriptSource: [
+          'IF (button #"x" state = 1, BUTTON COLOR (100,0,0), BUTTON COLOR (0,0,100))',
+          'IF (button #"x" state = 1 OR button #"y" state = 1, button opacity 100, button opacity 15)',
+          'IF (button #"x" state = 1, RENAME "Live")',
+        ].join('\n'),
+      }),
+    ],
+  };
+  const canvas = (active: string[]) => (
+    <CustomCodeLayout
+      layout={layout}
+      teamContext={{ team1Name: '', team2Name: '' }}
+      activeButtonIds={active}
+      activeLabelButtons={{}}
+      isRecording={!!active.length}
+      selectedTimelineLabels={[]}
+      layoutContainerRef={React.createRef()}
+      onButtonClick={onButtonClick}
+    />
+  );
+  const { container, rerender } = render(canvas([]));
+  for (const active of [[], ['x'], ['y'], []]) {
+    rerender(canvas(active));
+    const element = container.querySelector('[data-code-window-button="dynamic"]')!;
+    expect(getComputedStyle(element).backgroundColor)
+      .toBe(active.includes('x') ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)');
+    expect(getComputedStyle(element).opacity).toBe(active.length ? '1' : '0.15');
+    expect(element.querySelector('[data-code-window-title]')?.textContent)
+      .toBe(active.includes('x') ? 'Live' : '');
+    onButtonClick.mockClear();
+    fireEvent.click(element);
+    expect(onButtonClick).toHaveBeenCalledTimes(active.includes('x') ? 1 : 0);
+  }
+});
+
+it('shows committed counts separately from native titles and clears them on disconnect', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'example', name: 'Example', canvasWidth: 250, canvasHeight: 120,
+    buttons: [button('code', {
+      name: 'Pass', type: 'native', nativeOrigin: { ref: 1, kind: 0, role: 'code' },
+      scriptSource: 'SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)',
+    })],
+    nativeDraft: { format:'sportscode-edit-only-v1', offsetX:0,offsetY:0,fallbackRefs:[],
+      omittedWindowFields:[],omittedButtonFields:[],omittedScriptFields:[],omittedLinkFields:[],links:[] },
+  };
+  const view = (count?: number) => <CustomCodeLayout
+    layout={layout} teamContext={{team1Name:'', team2Name:''}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+    layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}
+    instanceCounts={count === undefined ? undefined : [{ buttonId: 'code', count }]} />;
+  const { rerender } = render(view(0));
+  const output = () => screen.getByLabelText('SHOW 出力');
+  expect(output().textContent).toBe('0');
+  fireEvent.click(output());
+  expect(onButtonClick.mock.calls[0][0]).toMatchObject({ id: 'code', type: 'action', name: 'Pass' });
+  rerender(view(3));
+  expect(output().textContent).toBe('3');
+  rerender(view());
+  expect(output().textContent).toBe('未接続');
+  expect(onButtonClick).toHaveBeenCalledTimes(1);
+});
+
+it('switches the front label by the saved selector without rewriting a local label or changing key ownership', () => {
+  const onButtonClick = vi.fn();
+  const anchor = button('anchor', {name:'North',scriptIdentifier:'picker'});
+  const row = (value:string) => button('tag-'+value,{
+    name:'Route',type:'label',labelValue:value,scriptIdentifier:'ref-'+value,
+    showScriptOutput:true,hotkey:value[0],
+    scriptSource: [
+      '$choice=BUTTON NAME "picker"',
+      '$own=$THIS_BUTTON',
+      'IF ($choice = $own, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+      'TEXT COLOR (100,0,0)',
+      'SHOW $BUTTON_ID',
+      'OUTPUT COLOR (0,100,0)'
+    ].join('\n')
+  });
+  const tags = [row('North'),row('South')];
+  const frozen=structuredClone(tags);
+  const draw=(value:string)=> <CustomCodeLayout
+    layout={{id:'local',name:'local',canvasWidth:560,canvasHeight:150,buttons:[{...anchor,name:value},...tags]}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording={false}
+    selectedTimelineLabels={[]} teamContext={{team1Name:'',team2Name:''}}
+    layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}/>;
+  const {container,rerender}=render(draw('North'));
+  for (const selection of ['North','South','North']){
+    rerender(draw(selection));
+    for (const tag of tags) {
+      const element=container.querySelector<HTMLElement>('[data-code-window-button="'+tag.id+'"]')!;
+      const front=tag.labelValue===selection;
+      expect(getComputedStyle(element).zIndex).toBe(front?'2':'0');
+      expect(element.querySelector('output')?.textContent).toBe(tag.scriptIdentifier);
+      if (front) {
+        fireEvent.click(element);
+        expect(onButtonClick.mock.lastCall?.[0]).toMatchObject(tag);
+      }
+    }
+  }
+  expect(onButtonClick).toHaveBeenCalledTimes(3);
+  expect(tags).toEqual(frozen);
+});
+
+it('keeps a waiting STCW label behind its sibling while suppressing stale text and output', () => {
+  const label = button('choice', {
+    type: 'label', labelValue: 'Old', name: 'Original', showScriptOutput:true,
+    scriptSource: [
+      '$on=BUTTON #"A" STATE',
+      'IF ($on=1, MOVE BUTTON FRONT, MOVE BUTTON BACK)',
+      'IF ($on=1, BUTTON OPACITY 100, BUTTON OPACITY 25)',
+      'IF ($on=1, RENAME "Active")',
+      'IF ($on=1, RENAME GROUP "Review")',
+      'SHOW "Value"',
+    ].join('\n'),
+  });
+  const layout = {id:'doc',name:'doc',canvasWidth:400,canvasHeight:80,
+    buttons:[button('first',{scriptIdentifier:'A'}),label]};
+  const draw=(on:boolean)=> <CustomCodeLayout layout={layout} activeButtonIds={on?['first']:[]}
+    activeLabelButtons={{}} selectedTimelineLabels={[]} isRecording={on}
+    teamContext={{team1Name:'',team2Name:''}} layoutContainerRef={React.createRef()} onButtonClick={vi.fn()}/>;
+  const {container,rerender} = render(draw(false));
+  for(const on of [false,true,false]){
+    rerender(draw(on));
+    const entry=container.querySelector<HTMLElement>('[data-code-window-button="choice"]')!;
+    expect(getComputedStyle(entry).zIndex).toBe(on?'2':'0');
+    expect(getComputedStyle(entry).opacity).toBe(on?'1':'0.25');
+    expect(entry.querySelector('[data-code-window-title]')?.textContent).toBe(on?'Active':'');
+    expect(entry.querySelector('output')?.textContent).toBe(on?'Value':undefined);
+  }
+});
+
+it('renders label totals as a percentage without changing the clicked recording identity', () => {
+  const onButtonClick = vi.fn();
+  const layout: CodeWindowLayout = {
+    id: 'sample', name: 'Rates', canvasWidth: 400, canvasHeight: 150,
+    nativeDraft: {
+      format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0, fallbackRefs: [],
+      omittedWindowFields: [], omittedButtonFields: [], omittedScriptFields: [], omittedLinkFields: [], links: [],
+    },
+    buttons: [
+      button('row', {
+        type: 'native', name: 'Attempts', scriptIdentifier: 'try1',
+        nativeOrigin: { ref: 10, kind: 0, role: 'code' },
+        scriptSource: [
+          '$all = count instances where row = #"try1"',
+          '$hits = count label #"yes" where row = #"try1"',
+          'show round ($hits/$all*100,0) + "%"',
+        ].join('\n'),
+      }),
+      button('tag', {
+        type: 'native', name: 'Goal', scriptIdentifier: 'yes',
+        nativeOrigin: { ref: 11, kind: 1, role: 'label', secondaryName: 'Result' },
+      }),
+    ],
+  };
+  const view = (count: number, labelRateBase?: number) => (
+    <CustomCodeLayout layout={layout} teamContext={{team1Name:'', team2Name:''}}
+      activeButtonIds={[]} activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+      layoutContainerRef={React.createRef()} onButtonClick={onButtonClick}
+      instanceCounts={[{buttonId:'row', count, labelRateBase}]} />
+  );
+  const { rerender } = render(view(2, 3));
+  const output = () => screen.getByLabelText('SHOW 出力');
+  expect(output().textContent).toBe('67%');
+  fireEvent.click(output());
+  expect(onButtonClick.mock.calls[0][0]).toMatchObject({ id:'row', name:'Attempts', type:'action' });
+  rerender(view(0, 10));
+  expect(output().textContent).toBe('0%');
+  rerender(view(0, 0));
+  expect(output().textContent).toBe('分母なし');
+  rerender(view(8));
+  expect(output().textContent).toBe('未接続');
+  expect(onButtonClick).toHaveBeenCalledTimes(1);
+});
+
+it('clears a linked label on disconnect instead of restoring its nonempty authored value', () => {
+  const click = vi.fn();
+  const writer: CodeWindowLayout = {
+    id:'writer', name:'Writer', canvasWidth:400, canvasHeight:100,
+    buttons:[button('record')],
+  };
+  const reader: CodeWindowLayout = {
+    ...writer, id:'reader', name:'Reader',
+    buttons:[button('mark',{
+      type:'label', name:'Group', labelValue:'Placeholder',hotkey:'z',
+      scriptSource:'IF (BUTTON "Live" STATE IN WINDOW "Peer"=1, RENAME "Ready", RENAME "Idle")',
+    })],
+  };
+  const canvas = (connected:boolean) => <CustomCodeLayout
+    layout={reader}
+    linkedProjection={projectLinkedLabels(writer,reader,['record'],[],[],connected ? {
+      name:'Peer',entries:[{field:'state',key:'Live',value:'1'}],
+    } : undefined)}
+    teamContext={{team1Name:'',team2Name:''}}
+    activeButtonIds={[]} activeLabelButtons={{}} isRecording selectedTimelineLabels={[]}
+    layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={click}
+  />;
+  const {container,rerender}=render(canvas(true));
+  fireEvent.click(screen.getByText('Ready'));
+  expect(click).toHaveBeenCalledTimes(1);
+  rerender(canvas(false));
+  const surface=container.querySelector('[data-code-window-button="mark"]')!;
+  expect(surface.textContent).not.toMatch(/Ready|Idle|Placeholder/);
+  fireEvent.click(surface);
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(reader.buttons[0].labelValue).toBe('Placeholder');
 });

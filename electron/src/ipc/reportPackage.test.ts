@@ -1,0 +1,382 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { readReportPackages } from './reportPackage';
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'report-'));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+async function make(
+  name: string,
+  relativePath = 'videos/main.mp4',
+  offset = 0,
+) {
+  const folder = path.join(root, name + '.stpkg');
+  await mkdir(path.join(folder, '.metadata'), { recursive: true });
+  await mkdir(path.join(folder, 'videos'));
+  await writeFile(path.join(folder, 'videos/main.mp4'), '');
+  const clip = {
+    sourceKind: 'local',
+    timelineStartSeconds: offset,
+    gapBeforeSeconds: offset,
+    relativePath,
+  };
+  await writeFile(
+    path.join(folder, '.metadata/config.json'),
+    JSON.stringify({
+      angles: [{ sourceKind: 'local', relativePath, clips: [clip] }],
+    }),
+  );
+  const document = {
+    version: 2,
+    rows: [],
+    instances: [{ id: 'same', actionName: name, startTime: 1, endTime: 2 }],
+  };
+  await writeFile(
+    path.join(folder, 'timeline.json'),
+    JSON.stringify({
+      version: 3,
+      active: 'one',
+      timelines: ['one', 'two'].map((name) => ({ name, document })),
+    }),
+  );
+  return folder;
+}
+it('isolates identical IDs, keeps timelines intact and limits incomplete shifted media to counts', async () => {
+  const a = await make('A'),
+    b = await make('B', 'videos/main.mp4', 1);
+  const file = path.join(a, 'timeline.json');
+  const raw = await readFile(file);
+  const result = await readReportPackages([a, b]);
+  expect(
+    result.map((p) =>
+      p.timelines.map((t) => t.document.instances[0].actionName),
+    ),
+  ).toEqual([
+    ['A', 'A'],
+    ['B', 'B'],
+  ]);
+  expect(result[0].angles[0].clips[0].source).toMatch(/^file:/);
+  expect(result[1].angles).toEqual([]);
+  expect(await readFile(file)).toEqual(raw);
+});
+it('refuses duplicate or escaping selections without partial results', async () => {
+  const a = await make('A'),
+    bad = await make('B', 'videos/../../private.mp4');
+  await expect(readReportPackages([a, a])).rejects.toThrow();
+  await expect(readReportPackages([a, bad])).rejects.toThrow();
+  await expect(readReportPackages(Array(17).fill(a))).rejects.toThrow();
+});
+it('binds sync to playback order and withholds ambiguous media without losing evidence', async () => {
+  const root = await make('split');
+  const config = path.join(root, '.metadata/config.json');
+  const media = { relativePath: 'videos/main.mp4', sourceKind: 'local' };
+  const a = { ...media, id: 'a', timelineStartSeconds: 0, durationSeconds: 2 };
+  const b = {
+    ...media,
+    id: 'b',
+    timelineStartSeconds: 3,
+    durationSeconds: 2,
+    gapBeforeSeconds: 1,
+  };
+  const main = { ...media, id: 'main', name: 'wide', clips: [b, a] };
+  const side = { ...media, id: 'side', name: 'near', clips: [a] };
+  const data = {
+    primaryAngleId: 'main',
+    angles: [side, main],
+    syncData: { isAnalyzed: true, syncOffset: 2, angleOffsets: [0, -1.25] },
+  };
+  const read = async (values: unknown) => {
+    await writeFile(config, JSON.stringify(values));
+    return (await readReportPackages([root]))[0];
+  };
+  expect((await read(data)).angles).toMatchObject([
+    { name: 'wide', offsetSeconds: 0, clips: [{ id: 'a' }, { id: 'b' }] },
+    { name: 'near', offsetSeconds: -1.25 },
+  ]);
+  const offline = 'videos/offline.mp4';
+  const missing = {
+    ...side,
+    relativePath: offline,
+    clips: [{ ...a, relativePath: offline }],
+  };
+  expect(
+    (await read({ ...data, angles: [missing, main] })).angles,
+  ).toMatchObject([{ name: 'wide', offsetSeconds: 0 }]);
+  for (const bad of [
+    { gapBeforeSeconds: 0 },
+    { timelineStartSeconds: 1 },
+    { id: 'a' },
+    { durationSeconds: -1 },
+  ]) {
+    const result = await read({
+      ...data,
+      angles: [side, { ...main, clips: [a, { ...b, ...bad }] }],
+    });
+    expect(result.angles).toMatchObject([
+      { name: 'near', offsetSeconds: -1.25 },
+    ]);
+    expect(result.timelines).toHaveLength(2);
+  }
+  for (const invalid of [
+    { angles: [main, main] },
+    { syncData: { isAnalyzed: true } },
+    { secondaryAngleId: 'main' },
+  ]) {
+    expect((await read({ ...data, ...invalid })).angles).toEqual([]);
+  }
+});
+
+async function nativeGame() {
+  const game = path.join(root, 'native.SCVideo');
+  const stream = path.join(game, 'Video', 'Stream0000');
+  await mkdir(stream, { recursive: true });
+  await writeFile(path.join(game, 'Video/video.json'), '{"id":"game"}');
+  await writeFile(path.join(stream, 'a.mp4'), 'local');
+  const manifest = {
+    id: 'stream',
+    name: 'Main',
+    segments: [{ fileName: 'a.mp4', offset: 0 }],
+  };
+  const setStream = (value: unknown) =>
+    writeFile(path.join(stream, 'stream.json'), JSON.stringify(value));
+  await setStream(manifest);
+  const file = path.join(game, 'First.SCTimeline');
+  const data = JSON.stringify({
+    timeline: {
+      uniqueId: 't',
+      packagePath: '/ignored',
+      rows: [
+        {
+          uniqueId: 'r',
+          name: 'Scrum',
+          color: '#abcdef',
+          rowNum: 0,
+          instances: [
+            {
+              uniqueId: 'same',
+              notes: 'Memo',
+              startTime: 1.25,
+              endTime: 2,
+              labels: [{ group: 'Area', name: 'Centre' }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await writeFile(file, data);
+  return { game, file, data, manifest, setStream, stream };
+}
+it('selects native and working games together and scopes repeated native timeline IDs without writing', async () => {
+  const { game, data, file } = await nativeGame();
+  const other = await make('working');
+  const result = await readReportPackages([other, game]);
+  expect(result[1].timelines[0].document.instances[0]).toMatchObject({
+    id: 'same',
+    memo: 'Memo',
+    startTime: 1.25,
+    labels: [{ group: 'Area', name: 'Centre' }],
+  });
+  expect(result[1].angles[0].clips[0].source).toMatch(
+    /native.SCVideo\/Video\/Stream0000\/a.mp4$/,
+  );
+  await writeFile(
+    path.join(game, 'Second.SCTimeline'),
+    data.replace('Memo', 'Other'),
+  );
+  const [snapshot] = await readReportPackages([game]);
+  const items = snapshot.timelines.map((t) => t.document.instances[0]);
+  expect(items[0].id).not.toBe(items[1].id);
+  expect(items.map((i) => i.memo)).toEqual(['Memo', 'Other']);
+  expect(await readFile(file, 'utf8')).toBe(data);
+  expect((await readReportPackages([game]))[0]).toEqual(snapshot);
+});
+it('withholds unconfirmed time and muted media but keeps valid counts', async () => {
+  const { game, manifest, setStream } = await nativeGame();
+  for (const value of [
+    { ...manifest, isAudioMuted: true },
+    { ...manifest, segments: [{ fileName: 'a.mp4', offset: 50 }] },
+  ]) {
+    await setStream(value);
+    expect((await readReportPackages([game]))[0]).toMatchObject({
+      angles: [],
+      timelines: [{ name: 'First.SCTimeline' }],
+    });
+  }
+});
+it('rejects malformed, escaped, repeated and unsupported sources atomically', async () => {
+  const { game, file, manifest, setStream } = await nativeGame();
+  await expect(readReportPackages([game, game])).rejects.toThrow();
+  await expect(readReportPackages([game, root])).rejects.toThrow();
+  await setStream({
+    ...manifest,
+    segments: [{ fileName: '../a.mp4', offset: 0 }],
+  });
+  await expect(readReportPackages([game])).rejects.toThrow();
+  await setStream(manifest);
+  await writeFile(file, '{}');
+  await expect(readReportPackages([game])).rejects.toThrow();
+});
+it.skipIf(process.platform === 'win32')(
+  'does not follow linked native metadata',
+  async () => {
+    const { game, stream } = await nativeGame();
+    const { rename, symlink } = await import('node:fs/promises');
+    const file = path.join(stream, 'stream.json');
+    const outside = path.join(root, 'outside.json');
+    await rename(file, outside);
+    await symlink(outside, file);
+    await expect(readReportPackages([game])).rejects.toThrow();
+  },
+);
+
+it('keeps the report when the native package has timelines alone and never follows packagePath', async () => {
+  const { game } = await nativeGame();
+  await rm(path.join(game, 'Video'), { recursive: true });
+  const [report] = await readReportPackages([game]);
+  expect(report.angles).toEqual([]);
+  expect(report.timelines[0].document.instances[0].memo).toBe('Memo');
+});
+
+it('bounds UTF-8 expanded output across mixed packages independently of input bytes', async () => {
+  const { game, file, data } = await nativeGame();
+  const working = await make('saved');
+  const doc = JSON.parse(data);
+  const row = doc.timeline.rows[0];
+  row.name = '界'.repeat(3000);
+  row.instances = Array.from({ length: 950 }, (_, index) => ({
+    ...row.instances[0],
+    uniqueId: String(index),
+  }));
+  await writeFile(file, JSON.stringify(doc));
+  const local = path.join(working, 'timeline.json');
+  const saved = JSON.parse(await readFile(local, 'utf8')).timelines[0].document;
+  saved.instances[0].memo = 'a'.repeat(8 * 1024 * 1024);
+  await writeFile(local, JSON.stringify(saved));
+  for (const folder of [game, working])
+    expect(await readReportPackages([folder])).toHaveLength(1);
+  for (const order of [
+    [game, working],
+    [working, game],
+  ])
+    await expect(readReportPackages(order)).rejects.toThrow(
+      'Report output limit',
+    );
+});
+it('counts all metadata even when normalization discards fields', async () => {
+  const { game, file, data } = await nativeGame();
+  const working = await make('saved');
+  const padding = 'a'.repeat(8 * 1024 * 1024);
+  await writeFile(file, JSON.stringify({ ...JSON.parse(data), padding }));
+  await writeFile(
+    path.join(working, '.metadata/config.json'),
+    JSON.stringify({ padding }),
+  );
+  await expect(readReportPackages([working, game])).rejects.toThrow(
+    /メタデータ/,
+  );
+});
+it('keeps counts for missing segments, never substitutes an undeclared movie, and leaves direct import strict', async () => {
+  const { game, setStream, manifest } = await nativeGame();
+  const { inspectNativeSportscodePackage } =
+    await import('./sportscodeNativeProbe');
+  await setStream({
+    ...manifest,
+    segments: [{ fileName: 'missing.mp4', offset: 0 }],
+  });
+  const [counts] = await readReportPackages([game]);
+  expect(counts.angles).toEqual([]);
+  expect(counts.timelines[0].document.instances).toHaveLength(1);
+  await expect(inspectNativeSportscodePackage(game)).rejects.toThrow(
+    /映像区間/,
+  );
+  await setStream({
+    ...manifest,
+    segments: [...manifest.segments, { fileName: 'missing.mp4', offset: 1 }],
+  });
+  expect((await readReportPackages([game]))[0].angles).toEqual([]);
+  await setStream({
+    ...manifest,
+    segments: [
+      { fileName: 'missing.mp4', offset: 0 },
+      { fileName: '../missing.mp4', offset: 1 },
+    ],
+  });
+  await expect(readReportPackages([game])).rejects.toThrow();
+});
+it
+  .skipIf(process.platform === 'win32')
+  .each(['Video', 'Video/Stream0000', 'Video/Stream0000/a.mp4'])(
+  'rejects indirect media through %s',
+  async (relative) => {
+    const { game } = await nativeGame();
+    const { rename, symlink } = await import('node:fs/promises');
+    const member = path.join(game, relative),
+      external = path.join(root, 'outside');
+    await rename(member, external);
+    await symlink(external, member);
+    await expect(readReportPackages([game])).rejects.toThrow();
+  },
+);
+
+it('keeps reserved-looking source IDs distinct from generated timeline IDs', async () => {
+  const { game, data } = await nativeGame();
+  const copy = JSON.parse(data);
+  const row = copy.timeline.rows[0];
+  row.instances.push({
+    ...row.instances[0],
+    uniqueId: 'st-multi:["First.SCTimeline","same"]',
+    notes: 'reserved',
+  });
+  await writeFile(path.join(game, 'Second.SCTimeline'), JSON.stringify(copy));
+  const read = async () =>
+    (await readReportPackages([game]))[0].timelines.flatMap((t) =>
+      t.document.instances.map((i) => i.id),
+    );
+  const ids = await read();
+  expect(new Set(ids).size).toBe(3);
+  expect(await read()).toEqual(ids);
+});
+
+it('bounds a repeated multibyte row name before expanding native instances', async () => {
+  const { game, file, data } = await nativeGame();
+  const doc = JSON.parse(data);
+  const row = doc.timeline.rows[0];
+  row.name = '層'.repeat(10000);
+  row.instances = Array.from({ length: 600 }, (_, index) => ({
+    ...row.instances[0],
+    uniqueId: String(index),
+  }));
+  await writeFile(file, JSON.stringify(doc));
+  await expect(readReportPackages([game])).rejects.toThrow('変換結果のサイズ');
+});
+
+it('limits folder selection to visible direct packages and rejects overflow atomically', async () => {
+  const { reportFolder } = await import('./reportFolder');
+  await mkdir(path.join(root,'nested','Other.stpkg'),{recursive:true});
+  await mkdir(path.join(root,'.hidden.SCVideo'));
+  await expect(reportFolder([root])).rejects.toThrow();
+  const names = ['B.stpkg','A.SCVideo'].map(name=>path.join(root,name));
+  for(const name of names) await mkdir(name);
+  const {realpath} = await import('node:fs/promises');
+  expect(await reportFolder([root])).toEqual(await Promise.all([...names].reverse().map(name => realpath(name))));
+  await expect(reportFolder(names)).rejects.toThrow();
+  await expect(reportFolder([names[0]])).rejects.toThrow();
+  for(let n=0;n<14;n++) await mkdir(path.join(root,n+'.stpkg'));
+  expect(await reportFolder([root])).toHaveLength(16);
+  await mkdir(path.join(root,'overflow.SCVideo'));
+  await expect(reportFolder([root])).rejects.toThrow();
+});
+
+it('rejects indirect folder members without reading their contents', async () => {
+  const { reportFolder } = await import('./reportFolder');
+  const { symlink } = await import('node:fs/promises');
+  await mkdir(path.join(root,'source'));
+  await symlink(path.join(root,'source'),path.join(root,'alias.SCVideo'),'junction');
+  await expect(reportFolder([root])).rejects.toThrow();
+});

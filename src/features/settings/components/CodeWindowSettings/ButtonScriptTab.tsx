@@ -1,3 +1,4 @@
+import { applyTextareaEdit } from '../../../../shared/codeWindowScript/textareaEdit';
 import React from 'react';
 import {
   Checkbox,
@@ -18,34 +19,6 @@ interface Props {
       | [field: 'scriptIdentifier' | 'scriptSource', value: string]
       | [field: 'showScriptOutput', value: boolean]
   ) => void;
-}
-
-// Textareas expose LF even for imported CRLF/CR files. Preserve the original
-// bytes outside the edited span and use the existing convention for new lines.
-function applyTextareaEdit(original: string, edited: string): string {
-  if (!original.includes('\r')) return edited;
-  const logical = original.replace(/\r\n?/g, '\n');
-  if (logical === edited) return original;
-  let start = 0;
-  while (start < logical.length && logical[start] === edited[start]) start++;
-  let suffix = 0;
-  while (
-    suffix < Math.min(logical.length, edited.length) - start &&
-    logical[logical.length - 1 - suffix] === edited[edited.length - 1 - suffix]
-  )
-    suffix++;
-  const offset = (n: number): number => {
-    let i = 0;
-    while (n-- > 0) i += original.startsWith('\r\n', i) ? 2 : 1;
-    return i;
-  };
-  const end = offset(logical.length - suffix);
-  const newline = original.match(/\r\n|[\r\n]/)?.[0] ?? '\n';
-  return (
-    original.slice(0, offset(start)) +
-    edited.slice(start, edited.length - suffix).replace(/\n/g, newline) +
-    original.slice(end)
-  );
 }
 
 export const ButtonScriptTab: React.FC<Props> = ({
@@ -87,7 +60,7 @@ export const ButtonScriptTab: React.FC<Props> = ({
       }
       sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace' } }}
     />
-    {!nativeDraft && preview}
+    {preview}
     {!nativeDraft && (
       <FormControlLabel
         control={
@@ -108,13 +81,27 @@ export const ButtonScriptTab: React.FC<Props> = ({
       sx={{ overflowWrap: 'anywhere' }}
     >
       {nativeDraft ? (
-        'Sportscodeから取り込んだスクリプトは保存・編集のみ可能です。このボタンのスクリプトは実行されません。'
+        'コード・ラベルモードで対応する命令だけを扱います。未対応の命令が含まれる場合、このボタンのスクリプトは実行されません。'
       ) : (
         <>
           名前参照の例：<code>{'RENAME #"team" + " スクラム"'}</code>
           <br />
-          対応範囲は名前の参照・組み立てと表示です。Sportscode
-          の全命令には対応していません。
+          コードの件数表示例：
+          <code>SHOW COUNT INSTANCES WHERE ROW = ($THIS_BUTTON)</code>
+          <br />
+          別のコードの開始に連動する例：
+          <code>{'IF (BUTTON #"start" STATE=1, PUSH BUTTON DOWN)'}</code>
+          <br />
+          自作の窓ではリンクのないボタンに設定します。開始時のラベルはコード自身の
+          ID で指定します。
+          <br />
+          <code style={{ whiteSpace: 'pre-wrap' }}>
+            {
+              '$v="左"\nIF (BUTTON #"mark" STATE=1, ADD LABEL "位置":$v WITH ID "side")'
+            }
+          </code>
+          <br />
+          Sportscode の全命令には対応していません。
         </>
       )}
     </Typography>

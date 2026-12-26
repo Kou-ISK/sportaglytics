@@ -27,18 +27,16 @@ export const ButtonPropertiesEditorView: React.FC<
   availableActions,
   availableLabelGroups,
   scriptPreview,
+  shortcutIssue,
+  linked,
   canvasWidth,
   canvasHeight,
   localColor,
   tabIndex,
   currentLabelGroup,
   nameInputRef,
-  capturedHotkey,
-  isCapturingHotkey,
   onTabChange,
   setLocalColor,
-  setIsCapturingHotkey,
-  setCapturedHotkey,
   onChange,
   onInsertPlaceholder,
   onColorChange,
@@ -102,11 +100,9 @@ export const ButtonPropertiesEditorView: React.FC<
           availableActions={availableActions}
           availableLabelGroups={availableLabelGroups}
           currentLabelGroup={currentLabelGroup}
+          shortcutIssue={shortcutIssue}
+          linked={linked}
           nameInputRef={nameInputRef}
-          capturedHotkey={capturedHotkey}
-          isCapturingHotkey={isCapturingHotkey}
-          setIsCapturingHotkey={setIsCapturingHotkey}
-          setCapturedHotkey={setCapturedHotkey}
           onChange={onChange}
           onInsertPlaceholder={onInsertPlaceholder}
           onNumberChange={onNumberChange}

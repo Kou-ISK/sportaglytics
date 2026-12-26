@@ -21,15 +21,19 @@ export const CODING_PANEL_WINDOW_CREATION_ACTIONS_ID =
 
 interface CodingPanelWindowToolbarProps {
   mode: CodingPanelWindowMode;
+  recordingView?: boolean;
+  modeLocked?: boolean;
+  readOnly?: boolean;
   title: string;
   canSave: boolean;
+  recordingActions?: React.ReactNode;
   onOpenReport?: () => void;
   onModeChange: (
     event: React.MouseEvent<HTMLElement>,
     mode: CodingPanelWindowMode | null,
   ) => void;
-  onSave: () => void;
-  onSaveAs: () => void;
+  onSave: React.MouseEventHandler<HTMLButtonElement>;
+  onSaveAs: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 const compactIconButtonSx = {
@@ -40,8 +44,12 @@ const compactIconButtonSx = {
 
 export const CodingPanelWindowToolbar = ({
   mode,
+  recordingView,
+  modeLocked,
+  readOnly,
   title,
   canSave,
+  recordingActions,
   onModeChange,
   onOpenReport,
   onSave,
@@ -54,6 +62,8 @@ export const CodingPanelWindowToolbar = ({
       alignItems="center"
       sx={{
         minHeight: 38,
+        flexShrink: 0,
+        overflowX: 'auto',
         bgcolor: (theme) => theme.custom.tokens.surface.work,
         px: 1,
         py: 0.25,
@@ -82,18 +92,24 @@ export const CodingPanelWindowToolbar = ({
             <PlayArrowIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
-        <Tooltip title="ラベルモード">
-          <ToggleButton value="label" aria-label="ラベル">
-            <LabelIcon fontSize="small" />
-          </ToggleButton>
-        </Tooltip>
+        {!recordingView && (
+          <Tooltip title="ラベルモード">
+            <ToggleButton value="label" aria-label="ラベル">
+              <LabelIcon fontSize="small" />
+            </ToggleButton>
+          </Tooltip>
+        )}
         <Tooltip title="編集モード">
-          <ToggleButton value="edit" aria-label="編集">
+          <ToggleButton disabled={modeLocked || readOnly} value="edit" aria-label="編集">
             <EditIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
         <Tooltip title="Report モード" disableInteractive>
-          <ToggleButton value="report" aria-label="Report">
+          <ToggleButton
+            disabled={modeLocked}
+            value="report"
+            aria-label="Report"
+          >
             <AssessmentIcon fontSize="small" />
           </ToggleButton>
         </Tooltip>
@@ -113,7 +129,10 @@ export const CodingPanelWindowToolbar = ({
         variant="caption"
         color="text.secondary"
         noWrap
-        sx={{ minWidth: 0 }}
+        // The destination selector and both writer actions can fill a narrow
+        // panel. Let the toolbar scroll without collapsing the document name.
+        title={title}
+        sx={{ flexShrink: 0, maxWidth: 'min(25vw, 28ch)' }}
       >
         {title}
       </Typography>
@@ -127,6 +146,7 @@ export const CodingPanelWindowToolbar = ({
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }} />
+      {recordingActions}
       {(mode === 'edit' || mode === 'report') && (
         <>
           <Tooltip title="保存">

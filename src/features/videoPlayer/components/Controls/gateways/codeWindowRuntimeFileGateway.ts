@@ -1,3 +1,8 @@
+import { validWorkingShortcut } from '../../../../../types/settings/workingShortcut';
+import { isTransitionEffect, validTransitionLabels } from '../../../../../types/settings/transitionLabels';
+import { isButtonLink, validNoteSetting } from '../../../../../types/ipc/codingPanelWindow';
+import { isReportChartView } from '../../../../../types/settings/reportChartView';
+import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
 import { isCodeWindowReport } from '../../../../../types/settings/codeWindowReport';
 import { validCopiedShortcut } from '../../../../../types/settings/nativeShortcut';
 import { isNativeBitmapBudget } from '../../../../../types/settings/nativeBitmap';
@@ -9,13 +14,15 @@ import {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   layout: CodeWindowLayout;
 };
 
 export interface RuntimeCodeWindowFile {
   layout: CodeWindowLayout;
   filePath: string;
+  nativeSource?: boolean;
+  verifiedFamily?:true;
 }
 
 const getCodeWindowApi = () => globalThis.window.electronAPI?.codeWindow;
@@ -36,7 +43,7 @@ const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
     allowNative &&
     isNativeButtonOrigin(button.nativeOrigin) &&
     button.hotkey === undefined) ||
-    ((button.type === 'action' || button.type === 'label') &&
+    ((button.type === 'action' || button.type === 'label' || button.type === 'toggle' || button.type === 'inactive' || button.type === 'movie') &&
       button.nativeOrigin === undefined)) &&
   validCopiedShortcut(button) &&
   (allowNative || (button.copiedRecordingKey === undefined && button.copiedShortcutEvent === undefined)) &&
@@ -89,24 +96,57 @@ function validNativeBindings(buttons: unknown[], links: unknown): boolean {
   );
 }
 
+function requiresV8(button: unknown) {
+  if (!isRecord(button)) return false;
+  const view = button.reportChartView;
+  return button.type === 'inactive' || button.type === 'movie' ||
+    (isRecord(view) && (view.style === 'heatMap' || view.xAxis !== undefined ||
+      view.yAxis !== undefined || view.categoryGroup !== undefined));
+}
+
 export const isCodeWindowFilePayload = (
   value: unknown,
 ): value is CodeWindowFilePayload => {
   const native = isRecord(value) && isRecord(value.layout) && value.layout.nativeDraft !== undefined;
+  const links = isRecord(value) && isRecord(value.layout) ? value.layout.buttonLinks : undefined;
+  const transitions = Array.isArray(links) && links.some(l => isRecord(l) && isTransitionEffect(l.type));
+  const starts = Array.isArray(links) && links.some(l => isRecord(l) && l.type === 'start');
   return (
     isRecord(value) &&
+    (value.version === 11 || (value.version === 10) === transitions) &&
+    (value.version === 11 || value.version === 10 || value.version === 9 || value.version === 8 || (value.version === 7) === starts) &&
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4 || value.version === 5) &&
+      value.version === 4 || value.version === 5 || value.version === 6 || value.version === 7 || value.version === 8 || value.version === 9 || value.version === 10 || value.version === 11) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' &&
     Array.isArray(value.layout.buttons) &&
-    (value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
-    (value.version === 4 || (value.version === 5 && value.layout.nativeDraft !== undefined)
+    ((value.version === 11) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.workingShortcut !== undefined)) &&
+    value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingShortcut(b)) &&
+    (value.version >= 10 || (value.version === 9) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.notePrompt !== undefined)) &&
+    value.layout.buttons.every((b:unknown) => !isRecord(b) || validNoteSetting(b)) &&
+    (value.version >= 9 || (value.version === 8) === value.layout.buttons.some(requiresV8)) &&
+    (value.version < 8 || links === undefined || (Array.isArray(links) && links.every(isButtonLink))) &&
+    value.layout.buttons.every((b:unknown)=>!isRecord(b) ||
+      (b.type!=='inactive' && b.type!=='movie') ||
+      (b.hotkey === undefined && b.copiedRecordingKey === undefined &&
+       b.copiedShortcutEvent === undefined && !b.nativeOrigin &&
+       (links === undefined || (Array.isArray(links) && !links.some(l=>isRecord(l) &&
+         (l.fromButtonId===b.id || l.toButtonId===b.id)))))) &&
+    value.layout.buttons.every((button: unknown) => !isRecord(button) || button.reportChartView === undefined ||
+      (typeof value.version === 'number' && value.version >= 3 && typeof button.scriptSource === 'string' && isReportChartView(button.reportChartView))) &&
+    // A local Toggle is explicit. Never reinterpret an unknown legacy type,
+    // a numeric native role or a copy with a stored native shortcut.
+    (value.version >= 8 || starts || (value.version === 6) === value.layout.buttons.some((b: unknown) => isRecord(b) && b.type === 'toggle')) &&
+    value.layout.buttons.every((b: unknown) => !isRecord(b) || b.type !== 'toggle' ||
+      (!b.copiedRecordingKey && !b.copiedShortcutEvent && !b.nativeOrigin)) &&
+    (value.version >= 6 ? value.layout.report === undefined || isCodeWindowReport(value.layout.report) :
+      value.version === 5 ? isCodeWindowReport(value.layout.report) : value.layout.report === undefined) &&
+    (value.version === 4 || (value.version >= 5 && value.layout.nativeDraft !== undefined)
       ? isNativeDraft(value.layout.nativeDraft)
       : value.layout.nativeDraft === undefined) &&
     (value.version >= 3
@@ -119,7 +159,9 @@ export const isCodeWindowFilePayload = (
             value.layout.buttonLinks,
           )) &&
         new Set(value.layout.buttons.map((button: { id: string }) => button.id))
-          .size === value.layout.buttons.length
+          .size === value.layout.buttons.length &&
+        (!transitions || validTransitionLabels(value.layout as unknown as CodeWindowLayout)) &&
+        (!starts || (links.every(isButtonLink) && validIndependentStarts(value.layout as unknown as CodeWindowLayout)))
       : !value.layout.buttons.some(
           (button: unknown) =>
             isRecord(button) &&
@@ -133,7 +175,7 @@ export const isCodeWindowFilePayload = (
 };
 
 export const loadRuntimeCodeWindowFile = async (
-  filePath: string, activeWorkingPath?: string,
+  filePath: string, activeWorkingPath?: string|string[],
 ): Promise<RuntimeCodeWindowFile | null> => {
   const api = getCodeWindowApi();
   if (!api?.loadFile) {
@@ -148,6 +190,7 @@ export const loadRuntimeCodeWindowFile = async (
     return {
       layout: result.codeWindow.layout,
       filePath: result.filePath,
+      ...(result.verifiedFamily===true?{verifiedFamily:true as const}:{}),
     };
   } catch (error: unknown) {
     console.debug('[codeWindowRuntimeFileGateway] load failed', error);
@@ -155,8 +198,18 @@ export const loadRuntimeCodeWindowFile = async (
   }
 };
 
+export async function choosePaletteSource(): Promise<CodeWindowLayout | null> {
+  try {
+    const file = await getCodeWindowApi()?.loadFile?.(undefined, undefined, 'palette');
+    return file && isCodeWindowFilePayload(file.codeWindow) && file.codeWindow.layout.nativeDraft
+      ? file.codeWindow.layout : null;
+  } catch {
+    return null;
+  }
+}
+
 export const chooseRuntimeCodeWindowFile =
-  async (activeWorkingPath?: string): Promise<(RuntimeCodeWindowFile & { nativeSource?: boolean }) | null> => {
+  async (activeWorkingPath?: string|string[]): Promise<RuntimeCodeWindowFile | null> => {
     const api = getCodeWindowApi();
     if (!api?.loadFile) {
       return null;
@@ -171,6 +224,7 @@ export const chooseRuntimeCodeWindowFile =
         layout: result.codeWindow.layout,
         filePath: result.filePath,
         nativeSource: result.nativeSource,
+        ...(result.verifiedFamily===true?{verifiedFamily:true as const}:{}),
       };
     } catch (error: unknown) {
       console.debug('[codeWindowRuntimeFileGateway] choose failed', error);
@@ -188,7 +242,8 @@ export const createCodeWindowFilePayload = (
     Boolean(button.scriptIdentifier || button.scriptSource),
   );
   return {
-    version: layout.report ? 5 :
+    version: layout.buttons.some(b=>b.workingShortcut!==undefined) ? 11 :
+      layout.buttonLinks?.some(l => isTransitionEffect(l.type)) ? 10 : layout.buttons.some(b => b.notePrompt !== undefined) ? 9 : layout.buttons.some(requiresV8) ? 8 : layout.buttonLinks?.some(l => l.type === 'start') ? 7 : layout.buttons.some(b => b.type === 'toggle') ? 6 : layout.report ? 5 :
       layout.nativeDraft ||
       layout.buttons.some(
         (b) => b.type === 'native' || b.nativeOrigin !== undefined,
@@ -228,6 +283,7 @@ export const createCodeWindowFilePayload = (
 export const saveRuntimeCodeWindowFile = async (
   layout: CodeWindowLayout,
   filePath?: string,
+  protectedPaths?: string[],
 ): Promise<string | null> => {
   const api = getCodeWindowApi();
   if (!api?.saveFile) {
@@ -237,7 +293,9 @@ export const saveRuntimeCodeWindowFile = async (
   try {
     const payload = createCodeWindowFilePayload(layout);
     if (!isCodeWindowFilePayload(payload)) return null;
-    return await api.saveFile(payload, filePath);
+    return protectedPaths?.length
+      ? await api.saveFile(payload, filePath, protectedPaths)
+      : await api.saveFile(payload, filePath);
   } catch (error: unknown) {
     console.debug('[codeWindowRuntimeFileGateway] save failed', error);
     return null;

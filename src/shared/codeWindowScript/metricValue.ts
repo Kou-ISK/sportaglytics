@@ -1,0 +1,115 @@
+import { countBand } from './countColor';
+import type { ReportMetric, Measurement } from './reportMetric';
+
+export type MetricValue = {
+  display: string;
+  value: number | null;
+  fill?: string;
+  points?: { name: string; fill: string; value: number; display: string }[];
+};
+
+function clock(
+  seconds: number,
+  format: NonNullable<ReportMetric['format']>,
+): string {
+  const scale = 10 ** format.digits;
+  const ticks = Math.round(seconds * scale);
+  const whole = Math.floor(ticks / scale);
+  const mm = Math.floor(whole / 60);
+  const pair = (value: number): string => String(value).padStart(2, '0');
+  const prefix =
+    format.kind === 'timer'
+      ? String(Math.floor(mm / 60)) + ':' + pair(mm % 60)
+      : pair(mm);
+  const fraction = format.digits
+    ? '.' + String(ticks % scale).padStart(format.digits, '0')
+    : '';
+  return prefix + ':' + pair(whole % 60) + fraction;
+}
+
+/** Undefined inputs and division by zero must never become a successful 0. */
+export function evaluateMetric(
+  program: ReportMetric,
+  measure: (term: Measurement) => number | undefined,
+): MetricValue {
+  const values: number[] = [];
+  const invalid = { display: '算出不可', value: null };
+  for (const op of program.operations) {
+    let value;
+    switch (op.kind) {
+      case 'measure':
+        value = measure(op);
+        break;
+      case 'sum':
+        value = values[op.left] + values[op.right];
+        break;
+      case 'divide':
+        if (values[op.right] === 0) {
+          const zero = { display: '分母なし', value: null };
+          return program.countColor && values[op.left] === 0
+            ? { ...zero, fill: program.countColor.neutral }
+            : zero;
+        }
+        value = values[op.left] / values[op.right];
+        break;
+      case 'percent':
+        value = values[op.input] * 100;
+        break;
+      case 'round': {
+        const factor = 10 ** op.digits;
+        value = Math.round(values[op.input] * factor) / factor;
+        break;
+      }
+    }
+    if (
+      value === undefined ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > Number.MAX_SAFE_INTEGER
+    )
+      return invalid;
+    values.push(value);
+  }
+  const value = values[values.length - 1];
+  if (value === undefined) return invalid;
+  if (program.chart) {
+    const points = program.chart.map(({ name, fill, index }) => {
+      const value = values[index];
+      return {
+        name,
+        fill,
+        value,
+        display:
+          String(value) +
+          (program.operations[index].unit === 'percent' ? '%' : '件'),
+      };
+    });
+    return {
+      value: null,
+      display: points.map((p) => p.name + ' ' + p.display).join(' / '),
+      points,
+    };
+  }
+  if (program.countColor) {
+    return {
+      value,
+      display: value + '%',
+      fill: countBand(program.countColor, values[0], values[1]),
+    };
+  }
+  if (program.format) {
+    if (!Number.isSafeInteger(Math.round(value * 10 ** program.format.digits)))
+      return invalid;
+    return { value, display: clock(value, program.format) };
+  }
+  const { unit } = program.operations[values.length - 1];
+  const suffix =
+    unit === 'percent'
+      ? '%'
+      : unit === 'seconds'
+        ? ' 秒'
+        : unit === 'count'
+          ? '件'
+          : '';
+  return { value, display: String(Number(value.toFixed(6))) + suffix };
+}

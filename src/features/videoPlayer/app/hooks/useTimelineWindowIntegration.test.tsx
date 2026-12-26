@@ -9,7 +9,10 @@ import {
   readTimelineFile,
   writeTimelineFile,
 } from '../gateways/timelineImportExportGateway';
-import { syncTimelineWindow } from '../gateways/timelineWindowGateway';
+import {
+  syncTimelineWindow,
+  syncTimelineWindowClock,
+} from '../gateways/timelineWindowGateway';
 
 vi.mock('../gateways/timelineImportExportGateway', () => ({
   readTimelineFile: vi.fn(),
@@ -25,9 +28,10 @@ const bus = vi.hoisted(() => ({
 vi.mock('../../shared/nativePlayback/nativePlaybackRegistry', () => ({
   getNativePlayback: () => bus.native,
 }));
-vi.mock('./usePlaybackAudioSelections', () => ({
-  usePlaybackAudioSelections: () => [],
-}));
+vi.mock('./usePlaybackAudioSelections', () => {
+  const empty: never[] = [];
+  return { usePlaybackAudioSelections: () => empty };
+});
 vi.mock('../gateways/timelineWindowGateway', () => ({
   openTimelineWindow: vi.fn(async () => {}),
   closeTimelineWindow: vi.fn(async () => {}),
@@ -174,6 +178,100 @@ it('delegates manual relative input to its transport without using the global cl
   f.unmount();
 });
 
+it('supersedes a late clock timer with the latest frame without a duplicate or stale document send', async () => {
+  vi.useFakeTimers();
+  const params = makeParams();
+  const f = renderHook(useTimelineWindowIntegration, { initialProps: params });
+  try {
+    await act(async () => {});
+    vi.mocked(syncTimelineWindowClock).mockClear();
+    f.rerender({ ...params, currentTime: 41 });
+    // A busy renderer gets the next frame before the due timer runs.
+    vi.setSystemTime(Date.now() + 110);
+    f.rerender({ ...params, currentTime: 42 });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(42);
+    act(() => {
+      vi.advanceTimersByTime(90);
+    });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(1);
+    f.rerender({ ...params, currentTime: 43 });
+    f.rerender({ ...params, currentTime: 44 });
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(44);
+    f.rerender({ ...params, currentTime: 45 });
+    f.rerender({ ...params, isFileSelected: false });
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(syncTimelineWindowClock).toHaveBeenCalledTimes(3);
+  } finally {
+    f.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('sends only clock updates after opening a new live document until selection or media changes', async () => {
+  const params = makeParams();
+  let owner = params.getDocumentId();
+  const getDocumentId = () => owner;
+  const liveCapture = {
+    availableEndSeconds: 45,
+    following: true,
+    interrupted: false,
+  };
+  const f = renderHook(
+    (currentTime: number) => {
+      const selection = useTimelineSelection(getDocumentId);
+      useTimelineWindowIntegration({
+        ...params,
+        getDocumentId,
+        currentTime,
+        liveCapture,
+        isPlaying: true,
+        selectedIds: selection.selectedTimelineIdList,
+        selectionRequestId: selection.selectionRequestId,
+        onSelectionRequest: selection.applySelectionRequest,
+      });
+      return selection;
+    },
+    { initialProps: 30 },
+  );
+  await act(async () => {});
+  act(() => f.result.current.setSelectedTimelineIdList(['previous']));
+  owner = owner.replace(/:1$/, ':2');
+  f.rerender(31);
+  expect(vi.mocked(syncTimelineWindow).mock.lastCall?.[0]).toMatchObject({
+    documentId: owner,
+    selectedIds: [],
+    selectionRequestId: null,
+  });
+  vi.mocked(syncTimelineWindow).mockClear();
+  vi.mocked(syncTimelineWindowClock).mockClear();
+  for (const time of [31.1, 31.2, 31.3]) f.rerender(time);
+  await vi.waitFor(() =>
+    expect(
+      vi.mocked(syncTimelineWindowClock).mock.lastCall?.[0].currentTime,
+    ).toBe(31.3),
+  );
+  expect(syncTimelineWindow).not.toHaveBeenCalled();
+  act(() => f.result.current.setSelectedTimelineIdList(['new']));
+  expect(vi.mocked(syncTimelineWindow).mock.lastCall?.[0]).toMatchObject({
+    selectedIds: ['new'],
+    currentTime: 31.3,
+  });
+  const sent = vi.mocked(syncTimelineWindow).mock.calls.length;
+  act(() => bus.receive({ type: 'request-sync' }));
+  expect(syncTimelineWindow).toHaveBeenCalledTimes(sent + 1);
+  f.unmount();
+});
+
 it('publishes selection and its receipt from the same committed owner state', async () => {
   const params = makeParams();
   const requestId = '00000000-0000-4000-8000-000000000002';
@@ -230,9 +328,11 @@ it('rejects old document selection and deletion synchronously before the replace
       ids: ['one'],
     });
     bus.receive({ type: 'delete-items', documentId: previous, ids: ['one'] });
+    bus.receive({ type: 'strip-contents', documentId: previous, ids: ['one'] });
   });
   expect(params.onSelectionRequest).not.toHaveBeenCalled();
   expect(params.onDeleteItems).not.toHaveBeenCalled();
+  expect(params.onBulkUpdateItems).not.toHaveBeenCalled();
   f.unmount();
 });
 it('does not emit a delayed open confirmation after owner unmount', async () => {
@@ -370,6 +470,144 @@ it('sends only matching instances from the active Find document in the requested
       ids: ['two', 'removed', 'one'],
     }),
   );
-  expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one]);
+  expect(f.params.onAddToPlaylist).toHaveBeenCalledWith([two, one], [one, two]);
+  f.unmount();
+});
+
+it('resolves a Report return at the current playback owner and rejects stale, foreign or busy sources',()=>{
+ const f=make();
+ const item={id:'one',actionName:'A',startTime:1.25,endTime:4,memo:'keep'};
+ const params={...f.params,frontTimelineName:'First',timeline:[item]};
+ f.rerender(params);
+ const locate=():Extract<TimelineWindowCommand,{action:'locate'}>=>{
+   const latest=vi.mocked(syncTimelineWindow).mock.calls.at(-1)![0];
+   return {type:'report-evidence',action:'locate',documentId:params.getDocumentId(),source:'First',ids:['one'],syncVersion:latest.syncVersion};
+ };
+ act(()=>bus.receive({type:'report-subscribe',active:true}));
+ const cmd=locate();
+ expect(vi.mocked(syncTimelineWindow).mock.calls.at(-1)![0].reportCanLocate).toBe(true);
+ act(()=>{
+  bus.receive({...cmd,source:'Other'});
+  bus.receive({...cmd,documentId:'foreign'});
+  bus.receive({...cmd,ids:['missing']});
+ });
+ f.rerender({...params,timeline:[{...item,startTime:2}]});
+ act(()=>bus.receive(cmd));
+ for(const blocked of [{isPlaying:true},{reportPlaybackBusy:true},{timeline:[item,item]},{canEditTimeline:()=>false}]){
+   f.rerender({...params,...blocked});
+   act(()=>bus.receive(locate()));
+ }
+ expect(params.onSeek).not.toHaveBeenCalled();
+ expect(params.onSelectionRequest).not.toHaveBeenCalled();
+ f.rerender(params);
+ act(()=>bus.receive(locate()));
+ expect(params.onSeek).toHaveBeenCalledWith(1.25);
+ expect(params.onSelectionRequest).toHaveBeenCalledWith(cmd.documentId,expect.any(String),['one']);
+ act(()=>bus.receive({type:'report-subscribe',active:false}));
+ act(()=>bus.receive(locate()));
+ expect(params.onSeek).toHaveBeenCalledTimes(1);
+ expect(params.onUpdateItem).not.toHaveBeenCalled();
+ f.unmount();
+});
+
+it('keeps simultaneous Report targets, evidence and unsubscribe isolated despite identical scene IDs', () => {
+  const f = make();
+  const item = {
+    id: 'one',
+    actionName: 'A',
+    startTime: 1,
+    endTime: 4,
+    memo: '',
+  };
+  const other = { ...item, startTime: 2 };
+  const params = {
+    ...f.params,
+    frontTimelineName: 'First',
+    timeline: [item],
+    onReviewInstances: vi.fn(),
+    reportCollection: {
+      version: 3 as const,
+      active: 'First',
+      timelines: [
+        {
+          name: 'First',
+          document: { version: 2 as const, instances: [item], rows: [] },
+        },
+        {
+          name: 'Other',
+          document: { version: 2 as const, instances: [other], rows: [] },
+        },
+      ],
+    },
+  };
+  f.rerender(params);
+  const documentId = params.getDocumentId();
+  const receive = (command: TimelineWindowCommand) =>
+    act(() => bus.receive(command));
+  const play = (reportView: number, source: string) =>
+    receive({
+      type: 'report-evidence',
+      action: 'play',
+      ids: ['one'],
+      documentId,
+      source,
+      reportView,
+    });
+  receive({ type: 'report-subscribe', active: true, reportView: 3 });
+  receive({
+    type: 'report-subscribe',
+    active: true,
+    reportView: 5,
+    target: 'Other',
+  });
+  const sources = () =>
+    vi
+      .mocked(syncTimelineWindow)
+      .mock.calls.slice(-2)
+      .map(([p]) => [p.reportView, p.frontTimelineName]);
+  expect(sources()).toEqual([
+    [3, 'First'],
+    [5, 'Other'],
+  ]);
+  play(3, 'Other');
+  play(5, 'First');
+  expect(params.onReviewInstances).not.toHaveBeenCalled();
+  play(5, 'Other');
+  play(3, 'First');
+  expect(
+    params.onReviewInstances.mock.calls.map(([items]) => items[0].startTime),
+  ).toEqual([2, 1]);
+  receive({
+    type: 'report-switch-source',
+    reportView: 3,
+    documentId,
+    name: 'Other',
+  });
+  expect(sources()).toEqual([
+    [3, 'Other'],
+    [5, 'Other'],
+  ]);
+  receive({ type: 'report-subscribe', active: false, reportView: 5 });
+  play(5, 'Other');
+  play(3, 'Other');
+  expect(params.onReviewInstances).toHaveBeenCalledTimes(3);
+  f.unmount();
+});
+
+it('strips only a complete selection on the still editable originating timeline', () => {
+  const params = makeParams();
+  params.timeline = [{ id:'one',startTime:1,endTime:3,memo:'note',actionName:'Play',reviewFlags:['Check'] }];
+  const f = renderHook(useTimelineWindowIntegration, { initialProps: params });
+  const command = {type:'strip-contents' as const,documentId:params.getDocumentId(),ids:['one']};
+  act(()=> {
+    bus.receive({...command,documentId:command.documentId.replace(':1',':0')});
+    bus.receive({...command,ids:['one','gone']});
+  });
+  expect(params.onBulkUpdateItems).not.toHaveBeenCalled();
+  act(()=>bus.receive(command));
+  expect(params.onBulkUpdateItems).toHaveBeenCalledWith(['one'],{labels:[],reviewFlags:[],memo:''});
+  f.rerender({...params,canEditTimeline:()=>false});
+  act(()=>bus.receive(command));
+  expect(params.onBulkUpdateItems).toHaveBeenCalledTimes(1);
   f.unmount();
 });

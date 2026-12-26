@@ -1,3 +1,4 @@
+import base64
 import json
 import subprocess
 import sys
@@ -39,6 +40,164 @@ def fixture(*, zipped=False, mutate=None, wrap=None, suffix=b''):
     if wrap:
         wrap(outer)
     return plist(wrapper, outer)
+
+
+def timer_fixture(edge=None, *, shifted=False, change=None):
+    top = {'m_codeButtons': uid(1), 'm_codeButtonLinks': uid(2)}
+    objects = ['$null', {'NS.objects': []}, {'NS.objects': []}]
+
+    def add(value):
+        objects.append(value)
+        return uid(len(objects) - 1)
+
+    if shifted:
+        add('private padding')
+    title = add('private same display name')
+    key = add({'NSKeys': add('private shortcut')})
+    buttons, refs = {}, {}
+    # Intentionally unrelated synthetic numbers. All four names coincide.
+    for name, kind, before in [('C1', 38, None), ('C2', 38, False),
+                               ('T1', 571, True), ('T2', 571, False)]:
+        button = {'m_primaryName': title, 'm_identifier': add(name),
+                  'm_codeButtonType': kind, 'm_hotkey': key}
+        if before is not None:
+            button['m_applyLabelBeforeDeactivations'] = before
+        buttons[name] = button
+        refs[name] = add(button)
+        objects[1]['NS.objects'].append(refs[name])
+    link = {}
+    if edge:
+        start, end, code = edge
+        link.update(m_fromButton=refs[start], m_toButton=refs[end], m_type=add(code))
+        objects[2]['NS.objects'].append(add(link))
+    if change:
+        change(objects, buttons, link, add)
+    inner = plist(top, objects)
+    return plist({'root': uid(1)}, ['$null', {PAYLOAD: uid(2), "a8p73;'mfv;": False},
+                                   zlib.compress(inner) if shifted else inner])
+
+
+TIMER_FIXTURES = Path(__file__).resolve().parents[2] / 'electron/src/testing/timer-controls.synthetic.json'
+TIMER_EDGES = {'baseline': None, 'codes': ('C1', 'C2', 400), 'first': ('T1', 'C2', 400),
+               'second': ('T2', 'C2', 81), 'reversed': ('C2', 'T2', 81)}
+
+
+def runtime_timer_controls():
+    """Shared with the renderer test. 571 is an opaque synthetic kind, not a Toggle mapping."""
+    def configure(objects, buttons, link, add):
+        title = add('Same row')
+        for name, key, position in [('C1', 'c', 8), ('C2', 'd', 2), ('T1', 'b', 11), ('T2', 'v', 9)]:
+            event = add({'NSKeys': add(key), 'NSUnmodKeys': add(key),
+                         'NSKeyCode': position, 'NSModifierFlags': 0})
+            buttons[name].update(m_primaryName=title, m_hotkey=add({'m_keyEvent': event}),
+                                 m_codeButtonType=0 if name.startswith('C') else 571)
+    def with_label(objects, buttons, link, add):
+        configure(objects, buttons, link, add)
+        event = add({'NSKeys': add('g'), 'NSUnmodKeys': add('g'),
+                     'NSKeyCode': 5, 'NSModifierFlags': 0})
+        script = "if (button #'C1' state = 1, button opacity 100, button opacity 40)"
+        label = {'m_primaryName': add('Pass'), 'm_secondaryName': add('Play'),
+                 'm_identifier': add('L'), 'm_codeButtonType': 1,
+                 'm_hotkey': add({'m_keyEvent': event}),
+                 'm_scriptData': add({'script_code': add(script)})}
+        objects[1]['NS.objects'].append(add(label))
+    return {'opacity': timer_fixture(change=with_label),
+            **{name: timer_fixture(edge, shifted=bool(edge), change=configure)
+            for name, edge in TIMER_EDGES.items()}}
+
+
+class TimerControlTest(unittest.TestCase):
+    def probe(self, baseline, compared, version='12.95.0', extra=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(__file__).resolve().parents[1] / 'inspect-sportscode-window.py'
+            first, second = [Path(tmp) / ('private-' + name + '.CWcode2SC')
+                             for name in ('baseline', 'added')]
+            first.write_bytes(baseline)
+            second.write_bytes(compared)
+            result = subprocess.run([sys.executable, str(entry), str(first),
+                                     '--compare-with', str(second), '--probe-timer-link',
+                                     version, *extra], capture_output=True, text=True)
+            self.assertEqual(first.read_bytes(), baseline)
+            self.assertEqual(second.read_bytes(), compared)
+            for token in (tmp, 'private', 'm_hotkey', 'm_primaryName', 'SHOW', 'script_code'):
+                self.assertNotIn(token, result.stdout + result.stderr)
+            if result.returncode:
+                self.assertEqual(result.stdout, '')
+            return result
+
+    def test_shared_runtime_controls_match_the_zero_edge_archive(self):
+        stored = {k: base64.b64decode(v, validate=True)
+                  for k, v in json.loads(TIMER_FIXTURES.read_text()).items()}
+        self.assertEqual(set(stored), set(TIMER_EDGES) | {'opacity'})
+        for key, generated in runtime_timer_controls().items():
+            # Compressed bytes can differ between zlib implementations.
+            self.assertEqual(subject['open_window_archive'](stored[key]),
+                             subject['open_window_archive'](generated))
+            if key not in ('baseline', 'opacity'):
+                report = subject['inspect_timer_link'](stored['baseline'], stored[key], '0.0.0')
+                self.assertFalse(report['behaviorVerified'])
+                self.assertEqual(report['storedEdge'],
+                                 dict(zip(('from', 'to', 'linkCode'), TIMER_EDGES[key])))
+
+    def test_cli_matches_ids_across_refs_and_preserves_raw_direction(self):
+        baseline = timer_fixture()
+        for edge in [('C1', 'C2', 400), ('T1', 'C2', 400), ('T2', 'C2', 81),
+                     ('C2', 'T2', 81)]:
+            with self.subTest(edge=edge):
+                result = self.probe(baseline, timer_fixture(edge, shifted=True))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), {
+                    'mode': 'synthetic-timer-inspection-only',
+                    'declaredSaveVersion': '12.95.0', 'behaviorVerified': False,
+                    'buttonCodes': {'C1': 38, 'C2': 38, 'T1': 571, 'T2': 571},
+                    'applyBefore': {'C1': None, 'C2': False, 'T1': True, 'T2': False},
+                    'baselineLinks': 0, 'comparedLinks': 1,
+                    'storedEdge': dict(zip(('from', 'to', 'linkCode'), edge)),
+                })
+
+    def test_cli_distinguishes_confounders_without_revealing_fields_or_values(self):
+        for reason, change in [
+            ('button-code-changed', lambda o, b, e, a: b['T1'].update(m_codeButtonType=0)),
+            ('apply-before-changed', lambda o, b, e, a: b['C2'].pop('m_applyLabelBeforeDeactivations')),
+            ('apply-before-changed', lambda o, b, e, a: b['C1'].update(m_applyLabelBeforeDeactivations=False)),
+            ('button-fields-changed', lambda o, b, e, a: b['T2'].update(m_primaryName=a('private edit'))),
+            ('button-fields-changed', lambda o, b, e, a: b['C2'].update(m_hotkey=a({'NSKeys': a('private')}))),
+            ('button-fields-changed', lambda o, b, e, a: b['C1'].update(m_lagTime=0)),
+            ('button-field-uncomparable', lambda o, b, e, a: b['T1'].update(m_hotkey=e['m_fromButton'])),
+        ]:
+            with self.subTest(reason=reason):
+                result = self.probe(timer_fixture(), timer_fixture(('T1', 'C2', 702), change=change))
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr.strip(), 'Confounded timer control: ' + reason)
+
+    def test_rejects_invalid_controls_including_scripted_baseline(self):
+        edge = ('T1', 'C2', 123)
+        bad = [
+            lambda o, b, e, a: b['T2'].update(m_identifier=b['C1']['m_identifier']),
+            lambda o, b, e, a: b['C1'].pop('m_identifier'),
+            lambda o, b, e, a: b['C2'].update(m_applyLabelBeforeDeactivations=0),
+            lambda o, b, e, a: b['T2'].update(m_codeButtonType=True),
+            lambda o, b, e, a: b['C2'].update(m_scriptData=a({'script_code': a('SHOW "private"')})),
+            lambda o, b, e, a: o[1]['NS.objects'].append(e['m_toButton']),
+            lambda o, b, e, a: o[2]['NS.objects'].append(o[2]['NS.objects'][0]),
+            lambda o, b, e, a: e.update(m_toButton=a({})),
+            lambda o, b, e, a: e.update(m_fromButton=uid(9999)),
+            lambda o, b, e, a: e.update(m_type=a(False)),
+            lambda o, b, e, a: e.pop('m_type'),
+            lambda o, b, e, a: e.update(m_private=True),
+        ]
+        baseline = timer_fixture()
+        for data in [baseline, timer_fixture(('C2', 'C2', 0)), b'private',
+                     *(timer_fixture(edge, change=f) for f in bad)]:
+            result = self.probe(baseline, data)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr.strip(), 'Invalid or unsupported synthetic timer control')
+        single = timer_fixture(edge)
+        self.assertEqual(self.probe(timer_fixture(change=bad[4]), single).returncode, 1)
+        self.assertEqual(self.probe(single, single).returncode, 1)
+        self.assertEqual(self.probe(baseline, single, 'private').returncode, 1)
+        self.assertEqual(self.probe(baseline, single, extra=['--link-structure']).returncode, 2)
+        self.assertEqual(self.probe(baseline, single, extra=['private.CWcode2SC']).returncode, 2)
 
 
 class InspectorTest(unittest.TestCase):

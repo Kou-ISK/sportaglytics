@@ -11,7 +11,7 @@ type PlaylistIntegrationParams = {
 };
 
 type PlaylistIntegrationResult = {
-  handleAddToPlaylist: (items: TimelineData[]) => Promise<void>;
+  handleAddToPlaylist: (items: TimelineData[], sourceTimeline: readonly TimelineData[]) => Promise<void>;
 };
 
 export const usePlaylistIntegration = ({
@@ -67,11 +67,11 @@ export const usePlaylistIntegration = ({
   }, [isWindowOpen, playlistState, currentTime, videoList, syncToWindow]);
 
   const handleAddToPlaylist = useCallback(
-    async (items: TimelineData[]) => {
+    async (items: TimelineData[], sourceTimeline: readonly TimelineData[]) => {
       await addTimelineItemsToPlaylistWindow(items, {
         primary: videoList[0],
         secondary: videoList[1],
-      });
+      }, sourceTimeline);
     },
     [addTimelineItemsToPlaylistWindow, videoList],
   );

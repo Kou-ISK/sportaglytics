@@ -56,13 +56,15 @@ const workingLocation = async (
   const readRevision = async () =>
     (await readSportscodeTimelineCollection(source, timelineName, names)).hash;
   const revision = names.length > 1 ? await readRevision() : undefined;
-  const metadata = revision
+  const original = revision
     ? hash([
         revision,
         preview.snapshot.mediaMetadataSha256,
         preview.snapshot.streams,
       ])
     : preview.fingerprint;
+  const clockMetadata = preview.clock ? hash([original, preview.clock.key]) : original;
+  const metadata = preview.sourceAudioMuted ? hash([clockMetadata, 'omit-muted-tracks']) : clockMetadata;
   const identity = await movieIdentities(preview.media);
   return {
     revision, readRevision, timelineName, identity,
@@ -127,12 +129,37 @@ export async function openXmlWorkingPackage(
     await importSportscodePackage(request, unchanged);
   });
 }
+export async function savedNativeWorkingPackage(
+  profile: string,
+  source: string,
+  preview: Preview,
+  names: string[],
+): Promise<string | null> {
+  const { destination } = await workingLocation(
+    profile,
+    source,
+    preview,
+    names,
+  );
+  const stat = await fs
+    .lstat(destination)
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+  if (!stat) return null;
+  if (!stat.isDirectory() || (await fs.realpath(destination)) !== destination)
+    throw new Error('ローカルの作業パッケージを開けません。');
+  return destination;
+}
+
 export const existingSportscodeWorkingSession = async (
   profile: string,
   source: string,
   openPaths?: string[],
 ): Promise<string | null> => {
-  if (!/\.(scvideo|scpkg)$/i.test(source) || openPaths?.length === 0) return null;
+  if (!/\.(scvideo|scpkg)$/i.test(source) || openPaths?.length === 0)
+    return null;
   const workingRoot = path.join(
     await fs.realpath(profile),
     'native-video-packages',
@@ -146,12 +173,18 @@ export const existingSportscodeWorkingSession = async (
     if (/\.scpkg$/i.test(source)) {
       const { destination } = await inspectXmlBundle(profile, source);
       return openPaths?.includes(normalizePackagePath(destination)) &&
-        (await fs.realpath(destination)) === destination ? destination : null;
+        (await fs.realpath(destination)) === destination
+        ? destination
+        : null;
     }
     // Resolve the current original again: its metadata or media may have
     // changed while a working package from an earlier revision is open.
     const { names } = await listNativeSportscodePackageTimelines(source);
-    const preview = await previewNativeSportscodePackage(source, names[0]);
+    const preview = await previewNativeSportscodePackage(
+      source,
+      names[0],
+      true,
+    );
     const canonical = path.dirname(preview.snapshot.timelinePath);
     const { destination } = await workingLocation(
       profile,
@@ -180,7 +213,10 @@ export const openSportscodeWorkingPackage = async (
   source: string,
   preview: Preview,
   names: string[] = [],
+  audioChoice?: 'omit-muted-tracks',
 ): Promise<string> => {
+  if (preview.sourceAudioMuted && !audioChoice)
+    throw new Error('ミュート対象の作業コピーを確認してください。');
   const {
     revision,
     readRevision,
@@ -205,6 +241,8 @@ export const openSportscodeWorkingPackage = async (
           packageName: name,
         },
         mediaIsUnchanged,
+        ...(audioChoice ? [preview.clock?.key, audioChoice] as const :
+          preview.clock ? [preview.clock.key] as const : [] as const),
       );
   });
 };

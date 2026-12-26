@@ -1,3 +1,4 @@
+import { itemVideoSources } from '../../utils/itemVideoSources';
 import { useMemo } from 'react';
 import type { PlaylistItem } from '../../../../types/playlist/core';
 
@@ -31,23 +32,9 @@ export const usePlaylistCurrentItem = ({
       : null;
   }, [currentIndex, items]);
 
-  const currentVideoSource = useMemo(() => {
-    if (!currentItem || currentItem.slide) return null;
-    return (
-      currentItem.videoSource ||
-      (currentItem.mediaReference ? null : videoSources[0]) ||
-      null
-    );
-  }, [currentItem, videoSources]);
-
-  const currentVideoSource2 = useMemo(() => {
-    if (!currentItem || currentItem.slide) return null;
-    return (
-      currentItem.videoSource2 ||
-      (currentItem.mediaReference2 ? null : videoSources[1]) ||
-      null
-    );
-  }, [currentItem, videoSources]);
+  const [currentVideoSource = null, currentVideoSource2 = null] = currentItem
+    ? itemVideoSources(currentItem, videoSources)
+    : [];
 
   const sliderMin = currentItem?.startTime ?? 0;
   const sliderMax = currentItem?.endTime ?? duration;

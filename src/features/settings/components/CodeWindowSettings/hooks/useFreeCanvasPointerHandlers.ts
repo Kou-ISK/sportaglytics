@@ -5,7 +5,6 @@ import type {
 } from '../../../../../types/settings/coreTypes';
 import {
   addLayoutLink,
-  findTargetButton,
   moveSelectedButtons,
   removeButtonAndRelatedLinks,
   resizeButton,
@@ -43,9 +42,10 @@ interface UseFreeCanvasPointerHandlersParams {
 
 const mapLinkType = (
   linkType: FreeCanvasLinkType,
-): 'exclusive' | 'activate' | 'deactivate' => {
+): 'exclusive' | 'activate' | 'start' | 'deactivate' => {
   if (linkType === 'lead') return 'activate';
-  if (linkType === 'deactivate') return 'deactivate';
+  if (linkType === 'stop') return 'deactivate';
+  if (linkType === 'deactivate' || linkType === 'start') return linkType;
   return 'exclusive';
 };
 
@@ -121,18 +121,17 @@ export const useFreeCanvasPointerHandlers = ({
   const handleMouseUp = useCallback(
     (event: React.MouseEvent) => {
       if (dragMode === 'link' && linkStartButton) {
-        const position = getCanvasPosition(event);
-        const targetButton = findTargetButton({
-          layout,
-          sourceButtonId: linkStartButton.id,
-          pointer: position,
-        });
-
-        if (targetButton) {
+        // Use the painted surface, including selection z-order and canvas zoom.
+        // A drag ending on an ineligible overlay must never link through it.
+        const hit = event.target instanceof Element
+          ? event.target.closest('[data-code-window-button]') : null;
+        const targetId = hit?.getAttribute('data-code-window-button');
+        if (hit && targetId && canvasRef.current?.contains(hit) &&
+            (linkType !== 'stop' || layout.buttons.some(b => b.id === targetId && b.type === 'action'))) {
           const nextLayout = addLayoutLink({
             layout,
             fromButtonId: linkStartButton.id,
-            toButtonId: targetButton.id,
+            toButtonId: targetId,
             linkType: mapLinkType(linkType),
           });
           if (nextLayout) {
@@ -151,7 +150,7 @@ export const useFreeCanvasPointerHandlers = ({
     [
       dragMode,
       draggedButton,
-      getCanvasPosition,
+      canvasRef,
       layout,
       linkStartButton,
       linkType,
@@ -196,7 +195,16 @@ export const useFreeCanvasPointerHandlers = ({
     };
 
     window.addEventListener('mouseup', handleGlobalMouseUp);
-    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && dragMode === 'link') resetDragState();
+    };
+    window.addEventListener('blur', handleGlobalMouseUp);
+    window.addEventListener('keydown', cancel);
+    return () => {
+      window.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
+      window.removeEventListener('keydown', cancel);
+    };
   }, [dragMode, resetDragState]);
 
   return {

@@ -6,6 +6,7 @@ import type { CodeWindowButton } from '../../../../../types/settings/coreTypes';
 import type { EffectiveLink } from '../effectiveLinks';
 import { useActiveRecordings } from './useActiveRecordings';
 import { useCodePanelInteractions } from './useCodePanelInteractions';
+import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useLabelSelections } from './useLabelSelections';
 import { useRecordingCompletion } from './useRecordingCompletion';
 
@@ -19,6 +20,8 @@ const timer = code('timer', 'Target');
 function scenario(
   effectiveLinks: EffectiveLink[] = [],
   buttons = [start, timer],
+  buttonLinks: import('../../../../../types/settings/coreTypes').ButtonLink[] = [],
+  authoredTeam?: string,
 ) {
   let now = 4;
   const saved = vi.fn();
@@ -36,20 +39,26 @@ function scenario(
         getCodingDuration: () => 30,
         addTimelineData: saved,
       });
+      const layout = { id:'window', name:'Window', canvasWidth:400, canvasHeight:300, buttons, buttonLinks };
+      const authored = authoredTeam === undefined ? undefined : resolveRecordingLayout(layout);
       const panel = useCodePanelInteractions({
+        linkLayout: authored && layout,
+        recordingRoutes: authored?.recordingRoutes,
+        unavailable: authored?.unavailable,
+        pushClock: { current: now, revision: 1, layout, capture: false, usable: true },
         ...recording,
         ...labels,
         activeMode: 'code',
         activeActions: [],
         teamNames: [],
-        teamContext: { team1Name: '', team2Name: '' },
+        teamContext: { team1Name: authoredTeam ?? '', team2Name: '' },
         selectedIds: [],
         customLayout: {
           id: 'window',
           name: 'Window',
           canvasWidth: 400,
           canvasHeight: 300,
-          buttons,
+          buttons, buttonLinks,
         },
         canvasScope: scope,
         effectiveLinks,
@@ -328,4 +337,149 @@ it('applies authored literals to the native row and group, keeping local placeho
   run.press(5, action);
   expect(run.intervals()).toEqual([['${Team1} Lineout', 2, 5]]);
   expect(run.labels()).toEqual([[{ group: '${Team2} Source', name: 'Left' }]]);
+});
+
+const begin = {id: 'edge', fromButtonId: 'start', toButtonId: 'timer', type: 'start'} as const;
+it('starts both owners at one sample and keeps a receiver independently live across source repeats', () => {
+  const target = {...timer, leadTimeSeconds: 2, lagTimeSeconds: 3};
+  const run = scenario([], [start, target], [begin]);
+  run.press(4, start);
+  expect(run.active().Target.startTime).toBe(4);
+  run.press(5, start);
+  run.press(6, start);
+  run.press(7, start);
+  run.press(8, target);
+  expect(run.intervals()).toEqual([['Source',4,5], ['Source',6,7], ['Target',2,11]]);
+});
+it('rejects an entire start if any receiver is missing, chained, or its row belongs to another ID', () => {
+  const other = code('other', 'Target');
+  for (const links of [[begin, {...begin,toButtonId:'absent'}],
+      [begin, {...begin,fromButtonId:'timer',toButtonId:'start'}]]) {
+    const run = scenario([], [start, timer], links);
+    run.press(2, start);
+    expect(run.active()).toEqual({});
+  }
+  const run = scenario([], [start, timer, other], [begin]);
+  run.press(1, other);
+  run.press(4, start);
+  expect(Object.keys(run.active())).toEqual(['Target']);
+  run.press(5, other);
+  expect(run.intervals()).toEqual([['Target',1,5]]);
+});
+it('does not change legacy copy-on-stop or fire a start in reverse', () => {
+  const run = scenario([{type:'activate', from:'Source', to:'Target',fromId:'start',toId:'timer'}],
+    [start,timer],[{...begin,type:'activate'}]);
+  run.press(3,start);
+  expect(run.active().Target).toBeUndefined();
+  run.press(7,start);
+  expect(run.intervals()).toEqual(expect.arrayContaining([['Source',3,7],['Target',3,7]]));
+  const reverse = scenario([], [start,timer],[begin]);
+  reverse.press(2,timer);
+  expect(reverse.active().Source).toBeUndefined();
+});
+it('settles a timed receiver at its deadline before a new linked start, never on an earlier repeat', () => {
+  const run = scenario([], [start,{...timer,recordingMode:'single-click',lagTimeSeconds:2,extendOnRepeat:true}], [begin]);
+  run.press(4,start);
+  run.press(5,start);
+  run.press(5.25,start);
+  expect(run.active().Target.automatic?.deadline).toBe(6);
+  run.press(5.5,start);
+  run.press(6,start);
+  expect(run.intervals()).toContainEqual(['Target',4,6]);
+  expect(run.active().Target.startTime).toBe(6);
+  expect(run.active().Target.automatic?.deadline).toBe(8);
+});
+
+it('switches only after the shared marker expires and keeps each initial label on its own interval', () => {
+  const other = code('other','Other');
+  const marker: CodeWindowButton = {...timer,recordingMode:'single-click',leadTimeSeconds:.5,lagTimeSeconds:.25};
+  const tag = (id:string,labelValue:string):CodeWindowButton=>({...code(id,'Side'),type:'label',labelTargetMode:'linked',labelValue});
+  const buttons = [start,other,marker,tag('u','First'),tag('v','Second')];
+  const links = [begin,{...begin,id:'two',fromButtonId:'other'},
+    {id:'exclude',type:'exclusive' as const,fromButtonId:'start',toButtonId:'other'},
+    { ...begin,id:'u1',toButtonId:'u' },{...begin,id:'v1',fromButtonId:'other',toButtonId:'v'},
+    ...['u','v'].map(id=>({...begin,id,type:'exclusive' as const,fromButtonId:id}))];
+  const run=scenario([],buttons,links);
+  run.press(2,start);
+  run.press(2.1,other);
+  expect(run.active().Source.startTime).toBe(2);
+  expect(run.active().Other).toBeUndefined();
+  expect(run.intervals()).toEqual([]);
+  run.press(4,other);
+  run.press(5,other);
+  run.press(6,start);
+  expect(run.intervals()).toEqual([['Source',2,4],['Target',1.5,2.25],['Other',4,5],['Target',3.5,4.25]]);
+  expect(run.labels()).toEqual([undefined,[{group:'Side',name:'First'}],undefined,[{group:'Side',name:'Second'}]]);
+});
+
+describe('explicit Code to Label handoff', () => {
+  const recipient: CodeWindowButton = { ...code('to', 'TO'), type: 'label', labelValue: 'Visitor' };
+  const marker: CodeWindowButton = { ...code('from', 'Phase'), type: 'label', labelValue: 'Received' };
+  const links = [
+    { id:'switch', type:'exclusive' as const, fromButtonId:start.id,toButtonId:timer.id },
+    { id:'before', type:'label-before' as const, fromButtonId:timer.id,toButtonId:recipient.id },
+    { id:'after', type:'label-after' as const, fromButtonId:timer.id,toButtonId:marker.id },
+  ];
+  const effects: EffectiveLink[] = [{ from:start.name, to:timer.name, fromId:start.id,toId:timer.id,type:'exclusive' }];
+  const buttons = [start,timer,recipient,marker];
+  it('writes only on activation, isolates a concurrent Code and preserves the new interval', () => {
+    const third = code('other','Other');
+    const run = scenario([
+      { from:start.name, to:timer.name, type:'exclusive' },
+      { from:timer.name, to:third.name, type:'deactivate' },
+      { from:timer.name, to:'Phantom', type:'activate' },
+      ...effects,
+    ],[...buttons,third],links);
+    run.press(1,third);
+    run.press(2,start);
+    run.press(6,timer);
+    run.press(7,timer);
+    run.press(9,third);
+    expect(run.intervals()).toEqual([['Source',2,6],['Target',6,7],['Other',1,9]]);
+    expect(run.labels()).toEqual([[{group:'TO',name:'Visitor'}],[{group:'Phase',name:'Received'}],undefined]);
+  });
+  it('does not backfill an expired automatic instance, crossing a scope, or the first interval', () => {
+    const timed = {...start, recordingMode:'single-click' as const, lagTimeSeconds:2};
+    const run = scenario(effects,[timed,timer,recipient,marker],links);
+    run.press(1,timed);
+    run.press(3,timer);
+    run.press(4,timer);
+    run.press(5,timed);
+    run.scope('elsewhere');
+    run.press(6,timer);
+    expect(run.active().Source.source?.scope).toBe('first');
+    run.press(7,timer);
+    expect(run.labels()).toEqual([undefined,...Array(2).fill([{group:'Phase',name:'Received'}])]);
+  });
+  it('rejects ambiguity before closing either owner or opening the next code', () => {
+    const third = code('third','Other');
+    const run = scenario([...effects,{from:timer.name,to:third.name,fromId:timer.id,toId:third.id,type:'deactivate'}],
+      [...buttons,third],[...links,{id:'extra',fromButtonId:timer.id,toButtonId:third.id,type:'deactivate'}]);
+    run.press(2,start);
+    run.press(3,third);
+    run.press(6,timer);
+    expect(Object.keys(run.active()).sort()).toEqual(['Other','Source']);
+    expect(run.intervals()).toEqual([]);
+  });
+});
+
+it('checks resolved team names before immediate and delayed starts and before applying a label', () => {
+  const source = {...code('owner','${Team1} Goal'),scriptIdentifier:'kick'};
+  const scriptSource = 'IF (BUTTON #"kick" STATE=1, PUSH BUTTON DOWN)';
+  for (const suffix of ['', ' WITH DELAY 2']) {
+    const receiver = {...code('peer','Japan Goal'), scriptSource:scriptSource.replace('DOWN','DOWN'+suffix)};
+    const run = scenario([], [source, receiver], [], 'Japan');
+    run.press(2,source);
+    expect(run.active()).toEqual({});
+  }
+  const label = {...code('label','${Team1} Side'),type:'label' as const,labelValue:'Left',scriptSource};
+  const conflict = {...label,id:'duplicate',name:'Japan Side'};
+  const denied = scenario([], [source,label,conflict], [], 'Japan');
+  denied.press(2,source);
+  expect(denied.active()).toEqual({});
+  const run = scenario([], [source,label], [], 'Japan');
+  run.press(2,source);
+  run.press(5,source);
+  expect(run.intervals()).toEqual([['Japan Goal',2,5]]);
+  expect(run.labels()).toEqual([[{group:'Japan Side',name:'Left'}]]);
 });

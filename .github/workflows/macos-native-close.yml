@@ -30,7 +30,7 @@ jobs:
           version: 9.1.0
       - run: pnpm install --frozen-lockfile
       - name: Verify staged signed media comparison and release gates
-        run: node --test scripts/tests/macos-release.mjs scripts/tests/previous-document-readiness.mjs
+        run: node --test scripts/tests/build-plist.mjs scripts/tests/macos-release.mjs scripts/tests/previous-document-readiness.mjs
       - name: Verify held publication contract before media build
         run: pnpm exec vitest run electron/src/testing/nativeFixtureCompilation.test.ts electron/src/ipc/exportHeldPublish.test.ts
       - name: Build verified host media tools
@@ -122,6 +122,12 @@ jobs:
         run: |
           pnpm run native:build
           node scripts/e2e-multi-clip-playback.mjs
+      - name: Verify split SCVideo direct open, content-clock gaps and export
+        run: node scripts/e2e-sportscode-content-clock.mjs
+      - name: Verify SCVideo mute consent, timeline switch and exported audio
+        run: node scripts/e2e-sportscode-content-clock.mjs --muted-pair
+      - name: Verify automatic SCVideo movie edits without creation dates
+        run: node scripts/e2e-sportscode-content-clock.mjs --movie-edits
       - name: Verify Organizer presentation and MP4 contents on macOS
         run: |
           node scripts/e2e-export-menu.mjs --verify-native-preflight
@@ -150,7 +156,17 @@ jobs:
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 4
         run: node scripts/e2e-sportscode-window-editable.mjs --expanded-keys --state-text
-      - name: Verify native state-text on delayed-live, Capture and reopened footage
+      # Each group must pass the same playback, interruption, export and cold
+      # reopen checks. Windows also runs the unsplit sequence on one timeline.
+      - name: Verify native state-text (references) on delayed-live, Capture and reopened footage
         if: ${{ !cancelled() && steps.application.outcome == 'success' }}
         timeout-minutes: 6
-        run: node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --report-capture-phases 3>&1
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=references --report-capture-phases 3>&1
+      - name: Verify native state-text (writers) on delayed-live, Capture and reopened footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=writers --report-capture-phases 3>&1
+      - name: Verify native state-text (settings) on delayed-live, Capture and reopened footage
+        if: ${{ !cancelled() && steps.application.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/e2e-live-capture.mjs --native-recording-fields --state-text --capture-clock --state-suite=settings --report-capture-phases 3>&1

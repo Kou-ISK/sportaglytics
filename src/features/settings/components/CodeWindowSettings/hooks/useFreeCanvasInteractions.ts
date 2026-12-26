@@ -33,9 +33,9 @@ type RangeSelectionBox = {
 
 const getLinkTypeFromEvent = (
   event: React.MouseEvent,
-): 'exclusive' | 'lead' | 'deactivate' => {
-  if (event.altKey) return 'lead';
-  if (event.shiftKey) return 'deactivate';
+): 'exclusive' | 'start' | 'stop' | 'lead' | 'deactivate' => {
+  if (event.altKey) return event.ctrlKey ? 'start' : 'lead';
+  if (event.shiftKey) return event.ctrlKey ? 'stop' : 'deactivate';
   return 'exclusive';
 };
 
@@ -85,13 +85,18 @@ export const useFreeCanvasInteractions = ({
 
   const handleButtonRightMouseDown = useCallback(
     (event: React.MouseEvent, button: CodeWindowButton) => {
-      if (event.button !== 2 || button.type === 'native') return;
+      if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
       event.preventDefault();
       event.stopPropagation();
 
+      if (button.type === 'native' || button.nativeOrigin ||
+          (event.ctrlKey && (event.metaKey || (event.shiftKey && event.altKey))) ||
+          (button.type === 'toggle' && (event.altKey || event.shiftKey)) ||
+          (event.ctrlKey && (event.altKey || event.shiftKey) && button.type !== 'action')) return;
+      setSelectedLinkId(null);
       dragState.beginLinkDrag(event, button, getLinkTypeFromEvent(event));
     },
-    [dragState],
+    [dragState, setSelectedLinkId],
   );
 
   const handleButtonMouseDown = useCallback(
@@ -102,10 +107,14 @@ export const useFreeCanvasInteractions = ({
     ) => {
       event.preventDefault();
       event.stopPropagation();
+      if (mode === 'move' && event.ctrlKey) {
+        handleButtonRightMouseDown(event, button);
+        return;
+      }
       dragState.beginButtonDrag(event, button, mode);
       setSelectedLinkId(null);
     },
-    [dragState, setSelectedLinkId],
+    [dragState, setSelectedLinkId, handleButtonRightMouseDown],
   );
 
   const getRangeSelectionIds = useCallback(

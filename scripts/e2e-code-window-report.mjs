@@ -1,3 +1,4 @@
+import { review } from './e2e-observe-report.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -124,46 +125,6 @@ async function stop() {
   await app.close();
   app = undefined;
 }
-// A review advances automatically, even while the other window is still
-// acknowledging the click. Observe the first scene before dispatching it.
-async function review(main, trigger, count, interval) {
-  const finish = button(main, 'レビューを終了');
-  await expect(finish).toHaveCount(0);
-  // The first lineout lasts 500 ms. Sample visible frames in the renderer,
-  // independently of locator polling and the other window's click response.
-  await main.evaluate(({ expected, interval }) => {
-    const state = { seen: false, frame: 0 };
-    globalThis.reportObservation = state;
-    const sample = () => {
-      const visible = Array.from(document.querySelectorAll('[role="status"]'))
-        .some((node) => node.textContent.trim() === expected &&
-          node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
-          node.getBoundingClientRect().height > 0);
-      if (visible && (!interval || Array.from(document.querySelectorAll('video')).some(
-        (v) => !v.paused && v.currentTime >= interval[0] && v.currentTime < interval[1],
-      ))) {
-        state.seen = true;
-        return;
-      }
-      state.frame = requestAnimationFrame(sample);
-    };
-    state.frame = requestAnimationFrame(sample);
-  }, { expected: '映像レビュー 1 / ' + count, interval });
-  try {
-    await Promise.all([
-      main.waitForFunction(() => globalThis.reportObservation.seen),
-      trigger.click(),
-    ]);
-    await finish.click();
-    await expect(finish).toHaveCount(0);
-  } finally {
-    await main.evaluate(() => {
-      cancelAnimationFrame(globalThis.reportObservation.frame);
-      delete globalThis.reportObservation;
-    });
-  }
-}
-
 async function reportWindow() {
   const page = await route('#/coding-panel');
   await expect(button(page, 'Report')).toHaveAttribute('aria-pressed', 'true');
@@ -236,11 +197,34 @@ try {
   let page = await newFromStock('ラインアウト成功率', lineCopy);
   await button(page, '100%（10 / 10場面）').waitFor();
   await button(page, '割当を編集').click();
-  await page.getByRole('combobox', { name: '成功条件（すべて）' }).click();
-  await page.getByRole('option', { name: '位置 / 前方', exact: true }).click();
+  const conditions = page.getByRole('combobox', { name: '成功条件（すべて）' });
+  await expect(conditions).toHaveText('結果 / 成功');
+  await conditions.click();
+  const list = page.getByRole('listbox');
+  const front = list.getByRole('option', { name: '位置 / 前方', exact: true });
+  await expect(front).toHaveAttribute('aria-selected', 'false');
+  // The list lives in an animated portal. Wait for its actual presentation,
+  // then require the selection to stick before dismissing the list. Never
+  // retry a toggle or infer a successful edit from the closed menu.
+  await expect.poll(() => front.evaluate(node => {
+    for (let el = node; el; el = el.parentElement) {
+      if (el.getAnimations().some(a => a.playState === 'running' || a.pending)) return false;
+    }
+    return true;
+  })).toBe(true);
+  await front.click();
+  await expect(front).toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option', { name: '結果 / 成功', exact: true }))
+    .toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option', { selected: true })).toHaveCount(2);
   await page.keyboard.press('Escape');
-  await page.getByRole('listbox').waitFor({ state: 'detached' });
-  await review(main, button(page, '50%（5 / 10場面）'), 5, [2, 2.5]);
+  await list.waitFor({ state: 'detached' });
+  await expect(conditions).toHaveText('結果 / 成功、位置 / 前方');
+  await expect(page.getByText(/分子 結果 \/ 成功 かつ 位置 \/ 前方/)).toBeVisible();
+  const lineout = button(page, '50%（5 / 10場面）');
+  await expect(lineout).toBeEnabled();
+  console.log('PASS Report two selected labels, closed picker, exact 5/10');
+  await review(main, lineout, 5, [2, 2.5]);
   await button(page, '保存').click();
   await expect
     .poll(

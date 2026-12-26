@@ -200,3 +200,41 @@ it('saves and reopens the v3 document through the runtime gateway', async () => 
     vi.unstubAllGlobals();
   }
 });
+
+it('reserves v9 for explicit prompts on local recording buttons', () => {
+  for (const notePrompt of ['activation','deactivation'] as const) {
+    const doc=createCodeWindowFilePayload(layout({...button,notePrompt}));
+    expect(doc.version).toBe(9);
+    expect(isCodeWindowFilePayload(JSON.parse(JSON.stringify(doc)))).toBe(true);
+    expect(isCodeWindowFilePayload({...doc,version:1})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:layout({...button,type:'label',notePrompt})})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:layout(button)})).toBe(false);
+    expect(isCodeWindowFilePayload({...doc,layout:{...doc.layout,buttons:[{...button,notePrompt:1}]}})).toBe(false);
+  }
+});
+
+it('requires an explicit v10 transaction for ordered labels and preserves old note versions', () => {
+  const common = {x:0,y:1,width:40,height:25};
+  const target = {...common, id:'l', type:'label' as const,name:'To',labelValue:'Guest',scriptSource:'RENAME #"dest"'};
+  const code = {...common,id:'s',type:'action' as const,name:'New',scriptIdentifier:'dest',notePrompt:'activation' as const};
+  const edge = { id:'leg',fromButtonId:'s',toButtonId:'l', type:'label-before' as const };
+  const layout = {id:'f',name:'Demo',canvasWidth:640,canvasHeight:360,buttons:[code,target],buttonLinks:[edge]};
+  const doc = createCodeWindowFilePayload(layout);
+  expect(doc.version).toBe(10);
+  expect(isCodeWindowFilePayload(JSON.parse(JSON.stringify(doc)))).toBe(true);
+  expect(isCodeWindowFilePayload({...doc,version:9})).toBe(false);
+  expect(createCodeWindowFilePayload({...layout,buttonLinks:[]}).version).toBe(9);
+  for (const bad of [
+    {...layout,buttonLinks:[]},
+    {...layout,buttonLinks:[{...edge,fromButtonId:'l',toButtonId:'s'}]},
+    {...layout,buttonLinks:[edge,{...edge,id:'duplicate'}]},
+    {...layout,buttons:[code,{...target,scriptSource:'RENAME #"unbound"'}]},
+    {...layout,buttons:[code,{...target,labelValue:1}]},
+    {...layout,buttons:[{...code,recordingMode:'single-click',lagTimeSeconds:0},target]},
+    {...layout,buttons:[{...code,recordingMode:'single-click'},target]},
+    {...layout,buttons:[{...code,recordingMode:'other'},target]},
+    {...layout,buttons:[{...code,leadTimeSeconds:-1},target]},
+    {...layout,buttons:[code,target,{...code,id:'p',recordingMode:'single-click'}],
+      buttonLinks:[edge,{id:'pair',type:'exclusive',fromButtonId:'p',toButtonId:'s'}]},
+  ]) expect(isCodeWindowFilePayload({...doc,layout:bad})).toBe(false);
+});

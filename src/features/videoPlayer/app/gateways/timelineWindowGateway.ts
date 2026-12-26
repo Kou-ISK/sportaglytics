@@ -1,6 +1,7 @@
 import type {
   TimelineWindowOpenOptions,
   TimelineFindAction,
+  TimelineFindMessage,
   TimelineWindowCommand,
   TimelineWindowClockPayload,
   TimelineWindowSyncPayload,
@@ -57,5 +58,5 @@ export const closeFindWindow = (): void => window.close();
 export const subscribeFindAction = (
   callback: (action: TimelineFindAction) => void,
 ) => getApi()?.onFindAction?.(callback) ?? (() => {});
-export const sendFindAction = (action: TimelineFindAction) =>
+export const sendFindAction = (action: TimelineFindMessage) =>
   getApi()?.findAction?.(action);

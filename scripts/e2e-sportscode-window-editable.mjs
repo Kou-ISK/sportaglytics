@@ -1,8 +1,11 @@
+import { concurrentLabels, pairedReview, soloLabels, soloReview } from './e2e-activation-label.mjs';
+import { verifyColdBatchNames } from './e2e-native-batch-names.mjs';
 import { workingDocument, reopenActiveDraft } from './e2e-native-working-path.mjs';
 import { verifyColdUnassignedClicks } from './e2e-unassigned-native-clicks.mjs';
 import { verifyDirectRecordingKeys } from './e2e-direct-recording-keys.mjs';
+import { verifyPointerSavePlayback } from './e2e-workspace-key-focus.mjs';
 import assert from 'node:assert/strict';
-import { deliverFixtureToRunningApp } from './e2e-external-open-real.mjs';
+import { deliverNativeWindow, verifySiblingHandoff } from './e2e-native-sibling.mjs';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -11,7 +14,7 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
-import { assignRecordingKeys, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
+import { assignRecordingKeys, verifyRecordingKeyRepair, verifySelectedLabelShortcut, verifyColdImportedLabel } from './e2e-code-window-recording-keys.mjs';
 
 const expanded = process.argv.includes('--expanded-keys');
 const fixture = expanded ? 'expanded-recording' : 'label-recording';
@@ -320,7 +323,7 @@ try {
   await inspector.getByRole('button', { name: 'ラベルボタンを追加', exact: true }).click();
   await inspector.waitFor({ state: 'hidden' });
   await until(async () => (await allButtons.count()) === 10, 'both teams have local code and label buttons');
-  await assignRecordingKeys(code, inspector);
+  await verifyRecordingKeyRepair(code, inspector);
   await code.getByRole('button', { name: '別名保存' }).click();
   await until(
     async () =>
@@ -330,6 +333,8 @@ try {
       ),
     'save edited draft',
   );
+  if (process.argv.includes('--state-text'))
+    await verifyPointerSavePlayback(desktop, code, mainPage, mainPage, until);
 
   const imported = JSON.parse(await fs.readFile(importedPath, 'utf8'));
   const edited = JSON.parse(await fs.readFile(editedPath, 'utf8'));
@@ -455,6 +460,8 @@ try {
   await assignRecordingKeys(nextCode, nextCode.getByRole('dialog', { name: 'ボタン Inspector' }), { letter: 'v', current: 'C', ...(expanded ? {actionKey:'Control+Shift+F6', labelKey:'Shift+Equal'} : {}) });
   await nextCode.getByRole('button', { name: '保存', exact: true }).click();
   await until(async () => JSON.parse(await fs.readFile(editedPath, 'utf8')).layout.buttons.find(b => b.id === localLabel.id)?.hotkey === (expanded ? 'Shift+Plus' : 'Shift+V'), 'changed manual key on disk');
+  if (process.argv.includes('--state-text'))
+    await verifyPointerSavePlayback(desktop, nextCode, mainPage, timeline, until);
   await nextCode.getByRole('button', { name: 'コード', exact: true }).click();
   if (expanded) {
     // Exercise Chromium focus in the active recording window with the same
@@ -517,22 +524,9 @@ try {
   const useInstalledHandoff =
     (process.platform === 'win32' && process.env.E2E_WINDOWS_REAL_HANDOFF === '1') ||
     (process.platform === 'darwin' && Boolean(process.env.E2E_APP_PATH));
-  const openedFromOs = desktop.waitForEvent('window', { timeout: 15000 });
-  await desktop.evaluate(
-    ({ app }, { originalPath, useInstalledHandoff }) => {
-      if (useInstalledHandoff) return;
-      if (process.platform === 'darwin') {
-        app.emit('open-file', { preventDefault() {} }, originalPath);
-      } else {
-        app.emit('second-instance', {}, [process.execPath, originalPath]);
-      }
-    },
-    { originalPath, useInstalledHandoff },
+  const importedWindow = await deliverNativeWindow(
+    desktop, originalPath, join(root, 'profile'), useInstalledHandoff,
   );
-  if (useInstalledHandoff) {
-    deliverFixtureToRunningApp(originalPath, join(root, 'profile'));
-  }
-  const importedWindow = await openedFromOs;
   await assertAppearance(importedWindow);
   assert.equal((await dialogs()).open, beforeExternal.open);
   assert.deepEqual((await dialogs()).warnings.slice(beforeExternal.warnings.length),
@@ -550,8 +544,30 @@ try {
   await importedWindow.getByRole('option', {name:'1. Same name', exact:true}).click();
   await importedWindow.getByRole('textbox', {name:'ボタン名（自由入力）',exact:true}).fill('Persistent native edit');
   await importedWindow.keyboard.press('Escape');
-  const active = await reopenActiveDraft(desktop, importedWindow, open);
+  let active = await reopenActiveDraft(desktop, importedWindow, open);
   assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
+  if(process.argv.includes('--recovery')){
+    await desktop.close();
+    desktop = await electron.launch(getElectronLaunchOptions(join(root,'profile'),[originalPath]));
+    active=desktop.windows().find(p=>p.url().includes('coding-panel')) ?? await desktop.waitForEvent('window',{
+      predicate:async p=>{await p.waitForLoadState('domcontentloaded');return p.url().includes('coding-panel');}
+    });
+    const recover=active.getByRole('button',{name:'編集を復元',exact:true});
+    await recover.waitFor({timeout:12000});
+    for(const mode of ['編集','Report','編集']){
+      await active.getByRole('button',{name:mode,exact:true}).click();
+      await recover.waitFor({timeout:3000});
+      assert.equal(await active.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).count(),0);
+      assert.equal(await active.getByRole('button',{name:'割当を編集'}).count(),0);
+      assert.equal(await active.getByRole('button',{name:'保存',exact:true}).isDisabled(),true);
+    }
+    await recover.click();
+    await active.getByRole('combobox',{name:'取り込んだボタンを選ぶ'}).click();
+    await active.getByRole('option',{name:'1. Persistent native edit',exact:true}).click();
+    assert.deepEqual(JSON.parse(await fs.readFile(importedPath,'utf8')), imported);
+    await active.keyboard.press('Escape');
+    console.log('PASS local recovery after process exit, explicit restore, no automatic source write');
+  }
   await active.getByRole('button', {name:'保存',exact:true}).click();
   await until(async () => JSON.parse(await fs.readFile(importedPath,'utf8')).layout.buttons[0].name === 'Persistent native edit','normal Save updated only working document');
   await active.close();
@@ -568,6 +584,9 @@ try {
   await restoredCode.close();
   assert.deepEqual(await fs.readFile(originalPath),original);
   console.log('Native file: general File Open, Save and cold re-open from the same original preserved edits');
+  if (!expanded || process.argv.includes('--finder-sibling')) {
+    await verifySiblingHandoff(desktop, root, originalPath, original, useInstalledHandoff);
+  }
   const droppedWindow = desktop.waitForEvent('window', {predicate: async p => {
     await p.waitForLoadState('domcontentloaded'); return p.url().includes('coding-panel');
   }});
@@ -607,6 +626,30 @@ try {
     await desktop.close();
     desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [match]));
     await verifyColdUnassignedClicks(desktop, clicks, until, readTimeline);
+    if (clicks.batch) await verifyColdBatchNames(desktop, clicks.batch, readTimeline);
+    if (process.argv.includes('--state-text')) {
+      const copy = join(root, 'State copy.stcw');
+      const bytes = await fs.readFile(copy);
+      const rows = (await readTimeline()).instances;
+      const markers = rows.filter(c => c.actionName === 'Marker');
+      assert.equal(markers.length, 4);
+      markers.sort((a, b) => a.startTime - b.startTime);
+      assert.deepEqual(markers.map(c => c.labels), [concurrentLabels, pairedReview, soloLabels, soloReview]);
+      const resumed = rows.filter(c => c.memo === 'i g');
+      assert.equal(resumed.length, 1);
+      assert.equal(resumed[0].actionName, 'Pitch');
+      assert.deepEqual(resumed[0].labels, [{ group: 'Play', name: 'Pass' }]);
+      await desktop.close();
+      desktop = await electron.launch(getElectronLaunchOptions(join(root, 'profile'), [copy]));
+      const panels = () => desktop.windows().filter(p => p.url().includes('#/coding-panel'));
+      await until(() => panels().length === 1, 'one panel for a cold STCW launch');
+      const panel = panels()[0];
+      await panel.getByRole('combobox', { name: '取り込んだボタンを選ぶ' }).waitFor();
+      assert.equal(await panel.getByRole('button', { name: '編集', exact: true })
+        .getAttribute('aria-pressed'), 'true');
+      assert.deepEqual(await fs.readFile(copy), bytes);
+      console.log('PASS cold STCW in Edit after committed resume');
+    }
   }
   assert.deepEqual(await fs.readFile(originalPath), original);
   console.log('PASS imported shortcuts', importedActionKey, importedLabelKey, 'recording, Save As and cold-open label');

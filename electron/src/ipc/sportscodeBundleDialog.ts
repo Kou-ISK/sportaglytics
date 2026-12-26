@@ -3,6 +3,7 @@ import {
   existingSportscodeWorkingSession,
   inspectXmlBundle,
   openSportscodeWorkingPackage,
+  savedNativeWorkingPackage,
 } from './sportscodeWorkingPackage';
 import type { BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
@@ -77,6 +78,7 @@ export const selectSportscodeBundle = async (
       preview = await previewNativeSportscodePackage(
         packageRoot,
         selectedTimeline,
+        Boolean(selected),
       );
     } catch (error) {
       if (!(error instanceof NativeSportscodeMediaMissing)) throw error;
@@ -110,13 +112,62 @@ export const selectSportscodeBundle = async (
       sourceAudioMuted,
       fingerprint,
     } = preview;
-    const direct = selected && media.length > 0 && !sourceAudioMuted;
+    let direct = Boolean(selected && media.length);
+    if (direct && (preview.clock || sourceAudioMuted)) {
+      const saved = await savedNativeWorkingPackage(
+        app.getPath('userData'),
+        packageRoot,
+        preview,
+        names,
+      );
+      if (saved)
+        return {
+          workingPackagePath: saved,
+          name: path.basename(root).replace(/\.scvideo$/i, ''),
+          xml: null,
+          videoPath: '',
+          videoDisplayName: '',
+        };
+    }
+    if (direct && sourceAudioMuted) {
+      const muted = snapshot.streams.filter(s => s.sourceAudioMuted);
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message: 'ミュート指定のある映像をどう開きますか？',
+        detail: [
+          '無音の作業コピーでは、次のアングルの音声トラックを除外します。再生・書き出し時もこの音声は使えません。原本と他のアングルの音声は変更しません。',
+          ...muted.map(s => s.folder + '  ' + s.name),
+        ].join('\n'),
+        buttons: ['キャンセル', '対象を無音にして開く', ...(preview.clock ? [] : ['元の音声で取り込む…'])],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response === 2 && !preview.clock) direct = false;
+      else if (response !== 1) return null;
+    }
+    if (preview.clock) {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message: '分割映像を撮影日時で配置しますか？',
+        detail: [
+          '元のオフセットは解釈できません。各映像の QuickTime コンテンツ作成日時を撮影開始とみなし、空白を残して作業コピーを作ります。元ファイルと場面の時刻は変更しません。',
+          '各カメラの時計が合っていて、先頭映像の開始がタイムラインの0秒である場合だけ続けてください。',
+          '0秒 = ' + preview.clock.zeroUTC + '（UTC）',
+          ...preview.clock.intervals,
+        ].join('\n'),
+        buttons: ['キャンセル', '日時で配置して開く'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return null;
+    }
     const workingPackagePath = direct
       ? await openSportscodeWorkingPackage(
           app.getPath('userData'),
           packageRoot,
           preview,
           names,
+          sourceAudioMuted ? 'omit-muted-tracks' : undefined,
         )
       : undefined;
     return {
@@ -149,8 +200,11 @@ export const selectSportscodeBundle = async (
   // Preserve the existing explicit picker for multiple or missing candidates.
   // Only a unique pair can enter the stricter direct-open inspection.
   if (selected && xml.length === 1 && movies.length === 1) {
-    const preview = await inspectXmlBundle(app.getPath('userData'), root)
-      .catch(() => { throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED'); });
+    const preview = await inspectXmlBundle(app.getPath('userData'), root).catch(
+      () => {
+        throw new Error('PACKAGE_XML_BUNDLE_UNSUPPORTED');
+      },
+    );
     return {
       xmlRevision: preview.revision,
       name: path.basename(root).replace(/\.scpkg$/i, ''),

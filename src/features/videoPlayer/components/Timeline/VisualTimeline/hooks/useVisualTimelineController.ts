@@ -15,8 +15,12 @@ import { useTimelineSeek } from './useTimelineSeek';
 import { useTimelineViewport } from './useTimelineViewport';
 
 export const useVisualTimelineController = ({
+  documentId,
   timeline,
   rows,
+  labelNavigation,
+  onLabelRowTab,
+  onLabelStep,
   maxSec,
   currentTime,
   onSeek,
@@ -27,6 +31,7 @@ export const useVisualTimelineController = ({
   onUpdateMemo,
   onUpdateTimeRange,
   onUpdateTimelineItem,
+  onStripContents,
   bulkUpdateTimelineItems,
   onDuplicateTimelineItem,
   onSplitTimelineItem,
@@ -77,6 +82,7 @@ export const useVisualTimelineController = ({
   );
   const axisRef = React.useRef<HTMLDivElement>(null);
   const rowInteractions = useTimelineRowInteractions({
+    labelSession: labelNavigation?.session,
     rows,
     onInstanceSelectionChange: onSelectionChange,
     onUpdateRow,
@@ -113,6 +119,10 @@ export const useVisualTimelineController = ({
     onUpdateTimeRange,
     onDuplicateTimelineItem,
   });
+
+  React.useLayoutEffect(() => {
+    handleCloseContextMenu();
+  }, [documentId, handleCloseContextMenu]);
 
   const handleTimelineItemClick = useCallback(
     (event: React.MouseEvent, id: string): void => {
@@ -303,7 +313,31 @@ export const useVisualTimelineController = ({
     scrollContainerRef,
   });
 
+  const cursor = labelNavigation?.cursor;
+  const revealedToken = React.useRef<string | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    const id = cursor?.itemId;
+    if (!container || !id || cursor.token === revealedToken.current ||
+        selectedIds.length !== 1 || selectedIds[0] !== id) return;
+    revealedToken.current = cursor.token;
+    // Delete now targets the selected instance, never the earlier row set.
+    rowInteractions.clearRowSelection();
+    setFocusedItemId(id);
+    const item = container.querySelector<HTMLElement>(
+      `[data-timeline-item-id="${CSS.escape(id)}"]`,
+    );
+    const active = document.activeElement;
+    if (document.hasFocus() && (active === container ||
+        (container.contains(active) && active?.closest('[data-testid^="timeline-row-header-"], [data-timeline-item-id]'))))
+      item?.focus({ preventScroll: true });
+    item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [cursor, rowInteractions, scrollContainerRef, selectedIds, setFocusedItemId]);
+
   useTimelineGlobalShortcuts({
+    labelCursor: cursor,
+    onLabelRowTab,
+    onLabelStep,
     selectedIds,
     timeline,
     scrollContainerRef,
@@ -347,6 +381,10 @@ export const useVisualTimelineController = ({
   );
 
   const dialogsProps = {
+    onStripContents: onStripContents && contextMenu &&
+      selectedIds.includes(contextMenu.itemId)
+      ? () => onStripContents(selectedIds)
+      : undefined,
     onSplit: onSplitTimelineItem ? rangeCommands.split : undefined,
     onMerge: onMergeTimelineItems ? rangeCommands.merge : undefined,
     canSplit: rangeCommands.canSplit,

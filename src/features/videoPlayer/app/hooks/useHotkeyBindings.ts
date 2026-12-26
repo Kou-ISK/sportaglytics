@@ -16,7 +16,7 @@ interface UseHotkeyBindingsParams {
   teamNames: string[];
   settingsHotkeys: HotkeyConfig[];
   activeActions: ActionDefinition[];
-  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'labelValue'|'hotkey'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
+  codeWindowButtons?: Pick<CodeWindowButton, 'id'|'type'|'name'|'labelValue'|'hotkey'|'workingShortcut'|'nativeOrigin'|'copiedShortcutEvent'|'copiedRecordingKey'>[];
   codeWindowScope?: string;
   codeWindowLabelsOnly?: boolean;
   timelineActionRef: RefObject<EnhancedCodePanelHandle | null>;
@@ -214,14 +214,26 @@ export const useHotkeyBindings = ({
     const bindings: { button: typeof codeWindowButtons[number]; config: HotkeyConfig }[] = [];
     const idFor = (id: string) => 'codewindow-' + (codeWindowScope ? JSON.stringify([codeWindowScope, id]) : id);
     const blocked = new Set(issues.map(issue => issue.id));
-    for (const {button} of manuals) {
-      if (blocked.has(button.id)) continue;
-      bindings.push({button, config: { id: idFor(button.id), label: button.name || button.labelValue || button.id, key: button.hotkey! }});
+    // Keep even non-executable manual chords in the collision check.
+    // A shifted digit and a separate symbol can coincide on just one layout.
+    for (const { button, key } of manuals) {
+      const conflictOnly = blocked.has(button.id) ||
+        (codeWindowLabelsOnly && button.type !== 'label');
+      bindings.push({
+        button,
+        config: {
+          id: idFor(button.id),
+          label: button.name || button.labelValue || button.id,
+          key,
+          ...(conflictOnly && { recordingConflictOnly: true }),
+        },
+      });
     }
     for (const [recordingKeyId, [button]] of groups) {
+      if (codeWindowLabelsOnly && button.type !== 'label') continue;
       bindings.push({button, config: { id: idFor(button.id), label: button.name || button.labelValue || button.id, key: signatures.get(recordingKeyId)!, recordingKeyId }});
     }
-    return codeWindowLabelsOnly ? bindings.filter(({button}) => button.type === 'label') : bindings;
+    return bindings;
   }, [codeWindowButtons, settingsHotkeys, actionHotkeys, codeWindowScope, codeWindowLabelsOnly]);
   const codeWindowHotkeys = useMemo(() => codeWindowBindings.map(entry => entry.config), [codeWindowBindings]);
 
@@ -264,6 +276,7 @@ export const useHotkeyBindings = ({
         .replace(/^Team2\s+/, teamNames[1] ? `${teamNames[1]} ` : 'Team2 ');
 
     for (const {button: btn, config} of codeWindowBindings) {
+      if (config.recordingConflictOnly) continue;
       const actionName = btn.nativeOrigin ? btn.name : replacePlaceholder(btn.name);
       if (!btn.nativeOrigin && /\$\{Team[12]\}/.test(actionName)) continue;
       handlers[config.id] = () => {

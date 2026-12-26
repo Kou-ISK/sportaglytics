@@ -39,6 +39,11 @@ export interface CaptureSnapshot {
   message?: string;
 }
 
+// A bounded projection for coding. Do not send every saved media fragment on each poll.
+export type CaptureClockSnapshot = Pick<
+  CaptureSnapshot, 'id' | 'packagePath' | 'phase' | 'elapsedSeconds'
+> & { inputs: Pick<CaptureInputStatus, 'phase' | 'segmentCount'>[] };
+
 export interface CaptureChunk {
   sessionId: string;
   inputId: string;
@@ -63,6 +68,7 @@ export interface ILiveCaptureAPI {
   retry: (sessionId: string, inputId: string) => Promise<void>;
   stop: (sessionId: string) => Promise<void>;
   getState: () => Promise<CaptureSnapshot | null>;
+  getCodingClock?: () => Promise<CaptureClockSnapshot | null>;
   onState: (callback: (state: CaptureSnapshot | null) => void) => () => void;
   onPreviewVisibility: (callback: (visible: boolean) => void) => () => void;
   onStopRequest: (callback: () => void) => () => void;

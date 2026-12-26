@@ -531,3 +531,355 @@ it('never applies state-dependent native labels after same-turn Stop or via loca
   expect(add.mock.calls[2][6]).toEqual([{ group: 'Result', name: 'Won' }]);
   expect(apply).not.toHaveBeenCalled();
 });
+
+it('rejects stale all-Code commands even across same-position restart, mode changes and document reload', () => {
+  const add = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [], addTimelineData: add,
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    act(() => state.command({ type: 'layout-updated', layout: {
+      id: 'match', name: 'Match', canvasWidth: 300, canvasHeight: 60,
+      buttons: ['Left', 'Right'].map((name, index) => ({
+        id: name, type: 'action', name, x: index * 120, y: 0, width: 100, height: 32,
+      })),
+    } }));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const start = (buttonId: string) => act(() =>
+      state.command({ type: 'custom-button-click', documentId, buttonId }));
+    const mode = (mode: 'code' | 'label' | 'edit' | 'report') => act(() =>
+      state.command({ type: 'document-mode', documentId, mode }));
+    const finish = (batch: string, action: 'close' | 'cancel', id = documentId) =>
+      act(() => state.command({ type: 'finish-active-codes', batch, action, documentId: id }));
+    mode('code');
+    start('Left');
+    const original = snapshot().activeCodeBatch;
+    expect(original).toBeTruthy();
+    finish(original, 'cancel', 'other fixture');
+    expect(snapshot().isRecording).toBe(true);
+    finish(original, 'cancel');
+    expect(snapshot().isRecording).toBe(false);
+    start('Left');
+    expect(snapshot().activeCodeBatch).not.toBe(original);
+    finish(original, 'cancel');
+    const first = snapshot().activeCodeBatch;
+    start('Right');
+    finish(first, 'close');
+    expect(Object.keys(snapshot().activeRecordings)).toEqual(['Left', 'Right']);
+    const pair = snapshot().activeCodeBatch;
+    for (const next of ['edit', 'report', 'label'] as const) {
+      mode(next);
+      expect(snapshot().activeCodeBatch).toBeUndefined();
+      finish(pair, 'cancel');
+      expect(snapshot().isRecording).toBe(true);
+    }
+    mode('code');
+    hook.rerender({ time: 6, revision: 1 });
+    finish(pair, 'close');
+    expect(add).not.toHaveBeenCalled();
+    const current = snapshot().activeCodeBatch;
+    finish(current, 'close');
+    finish(current, 'close');
+    expect(add.mock.calls.map(call => call.slice(0, 3))).toEqual([['Left', 3, 6], ['Right', 3, 6]]);
+    start('Right');
+    const previous = snapshot().activeCodeBatch;
+    hook.rerender({ time: 6, revision: 2 });
+    start('Right');
+    finish(previous, 'cancel');
+    expect(snapshot().isRecording).toBe(true);
+    finish(snapshot().activeCodeBatch, 'cancel');
+    expect(snapshot().isRecording).toBe(false);
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('binds live notes to individual active instances across cancellation, fixed deadlines, rename and repeat', () => {
+  const add = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [], addTimelineData: add,
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    const layout = (left: string) => act(()=>state.command({type:'layout-updated',layout:{
+      id:'match', name:'Match',canvasWidth:300,canvasHeight:60, buttons:[
+        {id:'L', name:left, type:'action', x:0,y:0,width:80,height:32},
+        {id:'R', name:'Right', type:'action', x:90,y:0,width:80,height:32,
+          recordingMode:'single-click',lagTimeSeconds:3,extendOnRepeat:true},
+      ],
+    }}));
+    layout('Left');
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (buttonId:string) => act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    const batch = ():string => snapshot().activeCodeBatch;
+    const write = (id:string,text:string,owner=documentId,generation=batch())=>act(()=>state.command({
+      type:'set-live-note',documentId:owner,batch:generation,note:{id,text},
+    }));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    click('L');
+    const first = snapshot().activeRecordings.Left.liveNote.id;
+    write(first,'discard');
+    act(()=>state.command({type:'finish-active-codes',documentId,batch:batch(),action:'cancel'}));
+    click('L');
+    const second = snapshot().activeRecordings.Left.liveNote.id;
+    expect(second).not.toBe(first);
+    write(first,'late');
+    write(second,'other','wrong');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('');
+    click('R');
+    const right = snapshot().activeRecordings.Right.liveNote.id;
+    const old = batch();
+    write(second,'訂正');
+    write(second,'stale',documentId,old);
+    write(right,'keep');
+    layout('Renamed');
+    hook.rerender({time:4,revision:1});
+    click('R');
+    expect(snapshot().activeRecordings.Right.liveNote).toEqual({id:right,text:'keep'});
+    expect(add).not.toHaveBeenCalled();
+    click('L');
+    expect(add.mock.calls[0].slice(0,4)).toEqual(['Left',3,4,'訂正']);
+    hook.rerender({time:8,revision:1});
+    expect(add.mock.calls[1].slice(0,4)).toEqual(['Right',3,7,'keep']);
+    click('R');
+    write(right,'after deadline');
+    expect(snapshot().activeRecordings.Right.liveNote.text).toBe('');
+    const later = snapshot().activeRecordings.Right.liveNote.id;
+    hook.rerender({time:8,revision:2});
+    click('R');
+    write(later,'old match');
+    expect(snapshot().activeRecordings.Right.liveNote.text).toBe('');
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('applies a tracking ID once per open native interval, never to a local Code or a finished row', () => {
+  const add = vi.fn();
+  const onRecordingLayoutChange = vi.fn();
+  const hook = renderHook(({ time }) => useEnhancedCodePanelController({
+    onRecordingLayoutChange, codingTime: time, documentEditable: true, documentRevision: 1, addTimelineData: add, teamNames: [],
+  }), { initialProps: { time: 1 } });
+  const frame = { x: 0, y: 0, width: 80, height: 30 };
+  const code = (ref: number, id: string, value?: string) => ({
+    ...frame, type: 'native' as const, id, name: id, scriptIdentifier: id,
+    nativeOrigin: { ref, kind: 0, role: 'code' as const },
+    scriptSource: value && '$v = "' + value + '"\nIF (button #"' + id + '" STATE=1, ADD LABEL "Group":$v WITH ID "first")',
+  });
+  act(() => state.command({ type: 'layout-updated', layout: {
+    id: 'file', name: 'file', canvasWidth: 360, canvasHeight: 100,
+    nativeDraft: { format: 'sportscode-edit-only-v1', offsetX: 0, offsetY: 0, fallbackRefs: [],
+      links: [], omittedButtonFields: [], omittedWindowFields: [], omittedScriptFields: [], omittedLinkFields: [] },
+    buttons: [code(1, 'Row'), code(2, 'A', 'One'), code(3, 'B', 'Two'),
+      { ...frame, type: 'action', id: 'local', name: 'Other' }],
+  } }));
+  const documentId: string = onRecordingLayoutChange.mock.lastCall![0].scope;
+  const click = (buttonId: string) => act(() => state.command({ type: 'custom-button-click', documentId, buttonId }));
+  const key = (id: string) => act(() => hook.result.current.triggerAction('', 'ignored', id));
+  click('A');
+  key('B');
+  expect(hook.result.current.viewProps.isRecording).toBe(false);
+  act(() => state.command({ type: 'document-mode', documentId, mode: 'code' }));
+  click('local');
+  key('Row');
+  hook.rerender({ time: 2 });
+  click('A');
+  hook.rerender({ time: 3 });
+  key('A');
+  key('B');
+  hook.rerender({ time: 4 });
+  click('B');
+  click('Row');
+  key('local');
+  key('Row');
+  hook.rerender({ time: 5 });
+  key('Row');
+  const one = [{ group: 'Group', name: 'One' }];
+  const two = [{ group: 'Group', name: 'Two' }];
+  expect(add.mock.calls.map(c => [c[0], c[1], c[2], c[6]])).toEqual([
+    ['A', 2, 3, one], ['B', 3, 4, two], ['Row', 1, 4, one],
+    ['Other', 1, 4, undefined], ['Row', 4, 5, undefined],
+  ]);
+});
+
+it('keeps automatic note tickets bound through expiry, concurrent closes, cancellation and replacement', () => {
+  const add = vi.fn().mockReturnValueOnce('merged').mockReturnValueOnce('closed');
+  const append = vi.fn((_id:string,_row:string,_text:string) => true);
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) => useEnhancedCodePanelController({
+        codingTime: time, documentRevision: revision, teamNames: [],
+        addTimelineData: add, bindRecordingNote: (id,row)=>text=>append(id,row,text),
+      }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    const base = { x:0,y:0,width:80,height:32 };
+    act(()=>state.command({type:'layout-updated',layout:{
+      id:'match', name:'Match',canvasWidth:300,canvasHeight:60, buttons:[
+        {...base,id:'L', name:'Left', type:'action',notePrompt:'activation',
+          recordingMode:'single-click',lagTimeSeconds:3,extendOnRepeat:true},
+        {...base,id:'R', x:90,name:'Right',type:'action',notePrompt:'deactivation'},
+      ],
+    }}));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (buttonId:string) => act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    const reply = (id:string,text:string,owner=documentId) => act(()=>state.command({
+      type:'answer-code-note',documentId:owner,note:{id,text},
+    }));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    click('L');
+    const first = snapshot().codeNoteRequest;
+    expect(first).toMatchObject({name:'Left',when:'activation'});
+    click('R');
+    hook.rerender({time:4,revision:1});
+    click('L');
+    expect(snapshot().codeNoteRequest).toEqual(first);
+    hook.rerender({time:8,revision:1});
+    expect(add.mock.calls[0].slice(0,4)).toEqual(['Left',3,7,'']);
+    click('R');
+    expect(snapshot().codeNoteRequest).toEqual(first);
+    reply(first.id,'wrong','other');
+    expect(append).not.toHaveBeenCalled();
+    reply(first.id,'fixed');
+    reply(first.id,'twice');
+    const second = snapshot().codeNoteRequest;
+    expect(second).toMatchObject({name:'Right',when:'deactivation'});
+    reply(second.id,'linked');
+    expect(append.mock.calls).toEqual([['merged','Left','fixed'],['closed','Right','linked']]);
+    expect(snapshot().codeNoteRequest).toBeUndefined();
+    click('L');
+    click('R');
+    const canceled=snapshot().codeNoteRequest.id;
+    act(()=>state.command({type:'finish-active-codes',documentId,batch:snapshot().activeCodeBatch,action:'cancel'}));
+    expect(snapshot().codeNoteRequest).toBeUndefined();
+    click('L');
+    reply(canceled,'stale');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('');
+    reply(snapshot().codeNoteRequest.id,'retained');
+    expect(snapshot().activeRecordings.Left.liveNote.text).toBe('retained');
+    hook.rerender({time:9,revision:2});
+    expect(add).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('populates on mode entry, respects per-session protections through expiry and prevents last-label fallback', () => {
+  const add = vi.fn(() => 'saved');
+  const apply = vi.fn();
+  const populate = vi.fn();
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const hook = renderHook(
+      ({ time, revision }) =>
+        useEnhancedCodePanelController({
+          codingTime: time,
+          documentRevision: revision,
+          teamNames: [],
+          addTimelineData: add,
+          onApplyLabels: apply,
+          populateCodeRows: populate,
+        }),
+      { initialProps: { time: 3, revision: 1 } },
+    );
+    act(() =>
+      state.command({
+        type: 'layout-updated',
+        layout: {
+          id: 'flags',
+          name: 'Controls',
+          canvasWidth: 320,
+          canvasHeight: 140,
+          nativeDraft: {
+            format: 'sportscode-edit-only-v1',
+            offsetX: 0, offsetY: 0, fallbackRefs: [],
+            links: [],
+            omittedLinkFields: [],
+            omittedScriptFields: [],
+            omittedButtonFields: [],
+            omittedWindowFields: [],
+          },
+          buttons: ['Timed', 'Label'].map((name, i) => ({
+            id: name,
+            name,
+            type: 'native',
+            x: i * 100,
+            y: 0,
+            width: 80,
+            height: 40,
+            nativeOrigin: {
+              ref: i + 1,
+              role: i ? 'label' : 'code',
+              kind: i,
+              blockLabels: true,
+              blockDeactivateAll: true,
+              populateTimeline: true,
+              secondaryName: i ? 'Side' : '',
+              sourceTiming: {
+                lagEnabled: !i,
+                lagSeconds: 1,
+                lagReactive: false,
+                customLeadEnabled: true,
+                customLeadSeconds: 0,
+              },
+            },
+          })),
+        },
+      }),
+    );
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const mode = (mode: 'edit' | 'code') =>
+      act(() => state.command({ type: 'document-mode', documentId, mode }));
+    const click = (buttonId: string) =>
+      act(() =>
+        state.command({ type: 'custom-button-click', buttonId, documentId }),
+      );
+    expect(populate).not.toHaveBeenCalled();
+    act(() => state.command({type:'request-sync'}));
+    mode('code');
+    expect(populate).toHaveBeenCalledWith(['Timed']);
+    click('Timed');
+    click('Label');
+    act(() =>
+      state.command({
+        type: 'finish-active-codes',
+        documentId,
+        batch: snapshot().activeCodeBatch,
+        action: 'close',
+      }),
+    );
+    expect(snapshot().isRecording).toBe(true);
+    hook.rerender({ time: 4.25, revision: 1 });
+    expect(snapshot().isRecording).toBe(false);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0].slice(0, 3)).toEqual(['Timed', 3, 4]);
+    expect(add.mock.calls[0].at(6)).toBeUndefined();
+    click('Label');
+    expect(apply).not.toHaveBeenCalled();
+    expect(populate).toHaveBeenCalledTimes(1);
+    mode('edit');
+    mode('code');
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'end-label-navigation' }));
+    hook.rerender({ time: 5, revision: 2 });
+    expect(populate).toHaveBeenCalledTimes(2);
+    act(() => state.command({ type: 'request-sync' }));
+    expect(populate).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

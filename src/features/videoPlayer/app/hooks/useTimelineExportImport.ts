@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   TimelineData,
   TimelineRow,
@@ -14,28 +15,60 @@ import {
 import {
   buildTimelineExportPlan,
   parseTimelineImportContent,
+  prepareTimelineReplacement,
 } from '../utils/timelineImportExportService';
 import { useNotification } from '../../../../contexts/NotificationContext';
 
 interface UseTimelineExportImportParams {
   timeline: TimelineData[];
   rows: TimelineRow[];
+  collection?: TimelineCollection;
+  getDocumentId: () => string;
+  canEditTimeline: () => boolean;
   setTimeline: (timeline: TimelineData[]) => void;
 }
 
 export const useTimelineExportImport = ({
   timeline,
   rows,
+  collection,
   setTimeline,
+  getDocumentId,
+  canEditTimeline,
 }: UseTimelineExportImportParams): void => {
   const { success, error: showError } = useNotification();
   const documentRef = useRef({ timeline, rows });
-  const setTimelineRef = useRef(setTimeline);
+  const destination = useRef({
+    getDocumentId,
+    canEditTimeline,
+    setTimeline,
+    timeline,
+    rows,
+    collection,
+  });
+  const revision = useRef(0);
+  const documentId = getDocumentId();
+  useLayoutEffect(() => {
+    destination.current = {
+      getDocumentId,
+      canEditTimeline,
+      setTimeline,
+      timeline,
+      rows,
+      collection,
+    };
+  });
+  useLayoutEffect(() => {
+    // Also invalidate a pending read on A → B → A, or edit → undo.
+    return () => {
+      revision.current++;
+    };
+  }, [documentId, timeline, rows, collection]);
   const successRef = useRef(success);
   const showErrorRef = useRef(showError);
 
   documentRef.current = { timeline, rows };
-  setTimelineRef.current = setTimeline;
+
   successRef.current = success;
   showErrorRef.current = showError;
 
@@ -89,21 +122,44 @@ export const useTimelineExportImport = ({
       }
     };
 
+    let mounted = true;
     const handleImport = async () => {
+      const request = ++revision.current;
+      const id = destination.current.getDocumentId();
+      const stillCurrent = () => {
+        if (!mounted) return false;
+        if (
+          request === revision.current &&
+          destination.current.getDocumentId() === id &&
+          destination.current.canEditTimeline()
+        )
+          return true;
+        showErrorRef.current(
+          'インポート先が変更されたか、編集できないため取り込みを中止しました。',
+        );
+        return false;
+      };
+      if (!stillCurrent()) return;
       try {
         const filePath = await requestTimelineImportPath();
-        if (!filePath) {
-          return;
-        }
-
+        if (!filePath || !stillCurrent()) return;
         const content = await readTimelineFile(filePath);
+        if (!stillCurrent()) return;
         if (!content) {
           showErrorRef.current('ファイルの読み込みに失敗しました');
           return;
         }
 
         const imported = parseTimelineImportContent(content);
-        setTimelineRef.current(imported.timeline);
+        const target = destination.current;
+        target.setTimeline(
+          prepareTimelineReplacement(
+            imported.timeline,
+            target.rows,
+            target.collection,
+            target.timeline,
+          ),
+        );
         successRef.current(imported.message);
       } catch (error: unknown) {
         console.error('Import error:', error);
@@ -117,6 +173,7 @@ export const useTimelineExportImport = ({
     const unsubscribeImport = subscribeTimelineImportRequest(handleImport);
 
     return () => {
+      mounted = false;
       unsubscribeExport();
       unsubscribeImport();
     };

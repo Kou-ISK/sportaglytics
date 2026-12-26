@@ -10,15 +10,58 @@ const esc = (s: string): string =>
 const label = (s: string): string =>
   esc(s.length > 140 ? s.slice(0, 139) + '…' : s);
 const CAP = 1024;
+function sectionProfile(profile: NonNullable<Inspection['archiveProfile']>) {
+  const rows = profile.shapes
+    .map(
+      (s) =>
+        '<li>' +
+        esc(s.role) +
+        ' ' +
+        esc(s.classes.join(' → ')) +
+        ' ' +
+        esc(s.fields.join(', ')) +
+        (s.refs.length
+          ? ' UID ' +
+            esc(s.refs.slice(0, 64).join(', ')) +
+            (s.refs.length > 64 ? '…' : '')
+          : '') +
+        '</li>',
+    )
+    .join('');
+  return (
+    '<details><summary>原本の構造（参考情報）</summary><p>' +
+    esc(profile.issues.join(', ')) +
+    '</p><ul>' +
+    rows +
+    '</ul></details>'
+  );
+}
 const previewIssue = {
   limit: '上限を超えています',
   syntax: '構文を解釈できません',
   unsupported: 'プレビュー対象外の構文',
+  'missing-name': '参照先の保存名がありません',
+  'ambiguous-name': '参照先のボタン名が重複しています',
+  'unavailable-name': '保存名で指定したコードの記録状態を確認できません',
   'missing-id': '参照先IDがありません',
   'ambiguous-id': '参照先IDが重複しています',
   'undefined-variable': '未定義の変数',
 } as const;
 export function inspectionReport(name: string, result: Inspection): string {
+  const profile = result.archiveProfile;
+  const provenance = profile
+    ? '<p>NSKeyedArchiver 外側 ' +
+      (profile.outerVersion ?? '不明') +
+      ' / 内側 ' +
+      (profile.innerVersion ?? '不明') +
+      ' / 文書版 ' + esc(profile.documentVersion === null ? '不正' : profile.documentVersion ?? '未記載') +
+      '（' +
+      esc(profile.payload) +
+      ' / ' +
+      esc(profile.envelope) +
+      '）。Sportscode の製品版とリンク動作は未判定です。</p>' +
+      sectionProfile(profile)
+    : '';
   const duplicate = new Set(result.duplicateIds);
   const names = new Map(result.buttons.map((b) => [b.key, b.name]));
   const title = (key: number): string =>
@@ -60,6 +103,7 @@ export function inspectionReport(name: string, result: Inspection): string {
     '<h1>' +
     label(name) +
     '</h1><p>読み取り専用の検査です。ボタンの実行・記録・編集はできません。原本と現在のタイムラインは変更されません。</p>' +
+    provenance +
     '<p>スクリプト付き ' +
     result.buttons.filter((b) => b.hasScript).length +
     ' ボタン · 重複ID ' +

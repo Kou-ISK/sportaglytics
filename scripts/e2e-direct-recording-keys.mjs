@@ -1,3 +1,4 @@
+import { verifyWorkspaceFocus } from './e2e-workspace-key-focus.mjs';
 import { verifyNativeRecordingFields } from './e2e-native-recording-fields.mjs';
 import { focusShortcutWindow, verifyOtherPackageFocus } from './e2e-code-window-package-focus.mjs';
 import { workingDocument } from './e2e-native-working-path.mjs';
@@ -20,7 +21,7 @@ export async function verifyDirectRecordingKeys({
 }) {
   const codingPage = () =>
     desktop.windows().find((p) => p.url().includes('coding-panel'));
-  const openFile = async (source, destination) => {
+  const openFile = async (source, destination, inspect) => {
     const previous = codingPage();
     if (previous) await previous.close();
     await desktop.evaluate(
@@ -40,6 +41,7 @@ export async function verifyDirectRecordingKeys({
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
     await open();
     const page = await opened;
+    if (inspect) await inspect(page);
     await page.getByRole('button', { name: 'コード', exact: true }).click();
     return page;
   };
@@ -129,7 +131,38 @@ export async function verifyDirectRecordingKeys({
     ['Set Piece', 'Edited anchor Feed'],
   );
   const native = await workingDocument(desktop, originalPath);
-  const page = await openFile(originalPath, native);
+  const action = 'Control+Shift+F8',
+    label = 'Shift+>';
+  // Only the synthetic test profile is changed. Check that the camera
+  // bindings reached Timeline before the native file is opened.
+  const originalKeys = await main.evaluate(async ([action, label]) => {
+    const settings = await window.electronAPI.loadSettings();
+    const hotkeys = settings.hotkeys;
+    settings.hotkeys = hotkeys.map(key =>
+      key.id === 'toggle-angle1' ? { ...key, key: action } :
+      key.id === 'toggle-angle2' ? { ...key, key: label } : key);
+    if (!await window.electronAPI.saveSettings(settings)) throw Error('Camera shortcut setup failed');
+    return hotkeys;
+  }, [action, label]);
+  await timeline.evaluate(([action, label]) => new Promise((resolve, reject) => {
+    const api = window.electronAPI.timelineWindow;
+    const timeout = setTimeout(() => {
+      off();
+      reject(Error('Expected both camera shortcuts in Timeline'));
+    }, 10000);
+    const off = api.onSync(({hotkeys}) => {
+      if (hotkeys.some(k => k.id === 'toggle-angle1' && k.key === action) &&
+          hotkeys.some(k => k.id === 'toggle-angle2' && k.key === label)) {
+        clearTimeout(timeout);
+        off();
+        resolve();
+      }
+    });
+    api.sendCommand({ type: 'request-sync' });
+  }), [action, label]);
+  const page = await openFile(originalPath, native, process.argv.includes('--state-text')
+    ? page => verifyWorkspaceFocus({desktop,main,timeline,page,until,readTimeline,action,label})
+    : undefined);
   const imported = await read(native);
   assert.equal(imported.layout.buttons.length, 6);
   assert.ok(
@@ -139,8 +172,6 @@ export async function verifyDirectRecordingKeys({
     imported.layout.buttons.filter((b) => b.nativeOrigin.shortcut).length,
     2,
   );
-  const action = 'Control+Shift+F8',
-    label = 'Shift+>';
   const attributes = imported.layout.buttons.map(
     (b) => b.nativeOrigin.shortcut,
   );
@@ -190,10 +221,24 @@ export async function verifyDirectRecordingKeys({
   await main.waitForFunction(() => !document.querySelector('#video_0_html5_api').paused);
   await page.keyboard.press('Space');
   await main.waitForFunction(() => document.querySelector('#video_0_html5_api').paused);
+  if(process.argv.includes('--fullscreen-code')){
+    await focusShortcutWindow(desktop, main, until);
+    await movie.hover();
+    await main.getByRole('button',{name:'全画面表示',exact:true}).first().click();
+    await main.waitForFunction(()=>Boolean(document.fullscreenElement));
+    await main.keyboard.press('Space');
+    await main.waitForFunction(()=>!document.querySelector('#video_0_html5_api').paused);
+    await main.keyboard.press('Space');
+    await main.waitForFunction(()=>document.querySelector('#video_0_html5_api').paused);
+    await record(main, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
+    assert.equal(await main.evaluate(()=>!!document.fullscreenElement),true);
+    await main.evaluate(()=>document.exitFullscreen());
+    console.log('PASS fullscreen pointer, Space and recorded code/label shortcuts');
+  }
   for (const surface of [main, timeline]) {
     await record(surface, action, label, 'Away input Lineout', ['Set Piece','Away input Throw']);
   }
-  await verifyOtherPackageFocus({desktop, root, main, page, action, label, until, readTimeline});
+  await verifyOtherPackageFocus({desktop, root, main, timeline, page, action, label, until, readTimeline});
   const savedInCodeMode = (await readTimeline()).instances;
   await page.getByRole('button', {name:'編集', exact:true}).click();
   for (const surface of [main, timeline]) {
@@ -225,6 +270,11 @@ export async function verifyDirectRecordingKeys({
         .labels.some((l) => l.name === 'Away input Throw'),
     'original label after reopen',
   );
+  assert.equal(await main.evaluate(async hotkeys => {
+    const settings = await window.electronAPI.loadSettings();
+    return window.electronAPI.saveSettings({ ...settings, hotkeys });
+  }, originalKeys), true);
+  console.log('PASS exact imported code and label keys override both camera shortcuts across focus and reopen');
   const duplicate = join(root, 'Duplicate.CWcode2SC');
   const bytes = Buffer.from(
     await fs.readFile(
@@ -259,8 +309,8 @@ export async function verifyDirectRecordingKeys({
   console.log(
     'PASS direct native assigned buttons: multiple modifiers, recording, selection, focus, duplicates, reopen',
   );
-  await verifyNativeButtonTiming({root, openFile, timeline, main, readTimeline, until});
-  const reactiveClip = await verifyNativeRecordingFields({desktop, root, openFile, timeline, main, readTimeline, until, record});
+  await verifyNativeButtonTiming({desktop, root, openFile, timeline, main, readTimeline, until});
+  const { reactiveClip, batch } = await verifyNativeRecordingFields({desktop, root, openFile, timeline, main, readTimeline, until, record});
   const clicks = await verifyUnassignedNativeClicks({desktop, root, openFile, record, readTimeline});
-  return { ...clicks, reactiveClip };
+  return { ...clicks, reactiveClip, batch };
 }

@@ -1,6 +1,8 @@
 import { verifyNativeWorkingPackage } from './e2e-native-working-package.mjs';
 import {
   reopenTimelineExport,
+  verifyTimelineReplacement,
+  verifyRawTimelineReimport,
   verifySelectedTimelineExport,
 } from './e2e-export-selected-sctimeline.mjs';
 import { openMatrix, useActionAxes } from './e2e-front-timeline-matrix.mjs';
@@ -266,6 +268,13 @@ try {
       { source, destination, timeline, useInstalledWindowsHandoff },
     ) => {
       globalThis.__sctimelineChoice = null;
+      const prior = dialog.showMessageBox;
+      dialog.showMessageBox = async (...args) => {
+        const opts = args.at(-1);
+        if (opts.message !== 'ミュート指定のある映像をどう開きますか？') return prior(...args);
+        globalThis.__audioChoice = opts.detail;
+        return { response: opts.buttons.indexOf('元の音声で取り込む…') };
+      };
       dialog.showOpenDialog = async (...args) => {
         const options = args.at(-1);
         const chooseTimeline = options.filters?.some((filter) =>
@@ -301,6 +310,7 @@ try {
     .getByText('2行 / 2場面', { exact: false })
     .waitFor({ timeout: 15000 });
   await dialog.getByText('2アングルの映像', { exact: true }).waitFor();
+  assert.match(await app.evaluate(() => globalThis.__audioChoice), /Stream0001.*サイド映像/);
   const selectedVia = await app.evaluate(() => globalThis.__sctimelineChoice);
   assert.equal(selectedVia?.title, '読み込むSportscodeタイムラインを選択');
   assert.ok(selectedVia.properties.includes('openFile'));
@@ -560,6 +570,17 @@ try {
         .document,
       document,
     );
+    const replaced = await verifyTimelineReplacement(app, next, path.join(root, 'Second.SCTimeline'), copiedTimeline, savedSet);
+    await quit();
+    app = await launch([expected]);
+    const afterReplacement = await app.firstWindow();
+    await assertPlaybackAdvances(afterReplacement, 'reopen after menu import');
+    assert.deepEqual(JSON.parse(await fs.readFile(copiedTimeline, 'utf8')), replaced);
+    await verifySelectedTimelineExport(
+      app, afterReplacement, path.join(root, 'Edited.SCTimeline'),
+      replaced.timelines.find(t => t.name === replaced.active).document,
+    );
+    await verifyRawTimelineReimport(app, afterReplacement, unselectedTimeline, copiedTimeline, savedSet);
     await quit();
     app = await launch();
     await reopenTimelineExport(

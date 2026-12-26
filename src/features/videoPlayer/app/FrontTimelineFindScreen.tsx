@@ -18,8 +18,11 @@ function FindResults({ snapshot }: { snapshot: TimelineWindowSyncPayload }) {
   const review = useTimelineReview(
     snapshot.timeline,
     snapshot.selectedIds,
-    '',
+    snapshot.findDraft?.query ?? '',
     true,
+    snapshot.findDraft?.clauses,
+    (draft) =>
+      sendFindAction({ type: 'draft', documentId: snapshot.documentId, draft }),
   );
   const send = (type: TimelineFindAction['type'], id: string) =>
     sendFindAction({ type, id, documentId: snapshot.documentId });

@@ -14,6 +14,10 @@ describe('timeline window IPC guards', () => {
       action: 'play',
       ids: ['L'],
     };
+    const locate = { ...play, action: 'locate', syncVersion: 7 };
+    expect(isTimelineWindowCommand(locate)).toBe(true);
+    for (const invalid of [{ids:[]},{ids:['a','b']},{ids:['']},{syncVersion:0},{syncVersion:undefined}])
+      expect(isTimelineWindowCommand({...locate,...invalid})).toBe(false);
     expect(isTimelineWindowCommand(play)).toBe(true);
     expect(isTimelineWindowCommand({ ...play, source: undefined })).toBe(false);
     expect(isTimelineWindowCommand({ ...play, documentId: 'old' })).toBe(false);

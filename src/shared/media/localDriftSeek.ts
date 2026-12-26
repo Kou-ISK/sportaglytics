@@ -58,6 +58,27 @@ export function boundedLocalForwardTarget(
     : committed;
 }
 
+/** Recheck a late renderer target only when both clocks already agree on
+ * a small, fully buffered forward move. The projected clock never drives it. */
+export function canCatchUpLocalSecondary(
+  video: HTMLVideoElement,
+  position: number,
+  committed: number,
+  projected: number,
+  tolerance: number,
+): boolean {
+  return (
+    committed - position > tolerance &&
+    committed - position <= MAX_LOCAL_CORRECTION_SECONDS &&
+    projected >= committed && projected - committed <= 0.015 &&
+    Math.abs(video.currentTime - position) <= 0.015 &&
+    committed - video.currentTime <= MAX_LOCAL_CORRECTION_SECONDS &&
+    video.playbackRate === 1 && !video.paused && !video.ended &&
+    !video.error && !video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+    bufferedAcross(video, Math.min(position, video.currentTime), projected)
+  );
+}
+
 export const clearLocalDriftSeek = (video: HTMLVideoElement): void => {
   corrections.delete(video);
 };

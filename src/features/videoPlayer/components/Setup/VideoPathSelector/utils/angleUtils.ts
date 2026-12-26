@@ -1,3 +1,4 @@
+import { angleOrder } from '../../../../../../shared/media/angleOrder';
 import { resolvePackageMediaPath } from '../../../../../../shared/media/packageMediaPath';
 import type {
   MetaData,
@@ -151,8 +152,6 @@ const resolveAnglesFromConfig = (
   packagePath: string,
 ): {
   angles: LoadedAngle[];
-  primaryAngle?: LoadedAngle;
-  secondaryAngle?: LoadedAngle;
 } => {
   const configObj = asConfigObject(config);
   const anglesRaw = Array.isArray(configObj.angles) ? configObj.angles : [];
@@ -195,26 +194,7 @@ const resolveAnglesFromConfig = (
     })
     .filter(Boolean) as LoadedAngle[];
 
-  const primaryAngle =
-    normalizedAngles.find((angle) => angle.id === configObj.primaryAngleId) ||
-    normalizedAngles.find((angle) => angle.role === 'primary') ||
-    normalizedAngles[0];
-
-  const secondaryAngle =
-    normalizedAngles.find(
-      (angle) =>
-        angle.id === configObj.secondaryAngleId &&
-        primaryAngle &&
-        angle.id !== primaryAngle.id,
-    ) ||
-    normalizedAngles.find(
-      (angle) =>
-        angle.role === 'secondary' &&
-        primaryAngle &&
-        angle.id !== primaryAngle.id,
-    );
-
-  return { angles: normalizedAngles, primaryAngle, secondaryAngle };
+  return { angles: normalizedAngles };
 };
 
 export const buildVideoListFromConfig = (
@@ -225,10 +205,7 @@ export const buildVideoListFromConfig = (
   angles: LoadedAngle[];
 } => {
   const configObj = asConfigObject(config);
-  const { angles, primaryAngle, secondaryAngle } = resolveAnglesFromConfig(
-    config,
-    packagePath,
-  );
+  const { angles } = resolveAnglesFromConfig(config, packagePath);
 
   const tightRelative =
     typeof configObj.tightViewPath === 'string' ? configObj.tightViewPath : '';
@@ -266,35 +243,9 @@ export const buildVideoListFromConfig = (
         ]
       : [];
 
-  const resolvedAngles = angles.length ? angles : fallbackAngles;
-
-  const effectivePrimary =
-    angles.length > 0
-      ? primaryAngle || angles[0]
-      : fallbackAngles[0] || undefined;
-
-  const effectiveSecondary =
-    angles.length > 0
-      ? secondaryAngle ||
-        angles.find(
-          (angle) =>
-            angle.id !== effectivePrimary?.id && angle.role === 'secondary',
-        ) ||
-        angles.find((angle) => angle.id !== effectivePrimary?.id)
-      : fallbackAngles[1];
-
-  const orderedAngles = [
-    effectivePrimary,
-    effectiveSecondary,
-    ...resolvedAngles.filter(
-      (angle) =>
-        angle.id !== effectivePrimary?.id &&
-        angle.id !== effectiveSecondary?.id,
-    ),
-  ];
-  const activeAngles = orderedAngles.filter((angle): angle is LoadedAngle =>
-    Boolean(angle),
-  );
+  const activeAngles = angles.length
+    ? angleOrder(angles, configObj.primaryAngleId, configObj.secondaryAngleId)
+    : fallbackAngles;
   const videoList = activeAngles.map((angle) => angle.absolutePath);
 
   return { videoList, angles: activeAngles };

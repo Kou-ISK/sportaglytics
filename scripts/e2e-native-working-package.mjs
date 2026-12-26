@@ -5,6 +5,12 @@ import { _electron as electron } from 'playwright';
 import { expect } from 'playwright/test';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 
+// The hovered timeline instance can also have the memo in its accessible name.
+const actionEditor = (page) =>
+  page.getByRole('dialog', { name: 'アクション編集', exact: true });
+const noteField = (page) =>
+  actionEditor(page).getByRole('textbox', { name: 'ノート', exact: true });
+
 export async function verifyNativeWorkingPackage({
   root,
   source,
@@ -205,7 +211,7 @@ export async function verifyNativeWorkingPackage({
       });
 
       await page.keyboard.press('Enter');
-      await page.getByRole('dialog', { name: 'アクション編集' }).waitFor();
+      await actionEditor(page).waitFor();
       return page;
     }
     async function workingTimeline() {
@@ -271,9 +277,9 @@ export async function verifyNativeWorkingPackage({
       console.log('Rows-only scpkg: Open, rename, preserved order/color, cold Open, unchanged originals');
       return;
     }
-    const memo = 'Working copy on a second launch';
-    await page.getByLabel('ノート').fill(memo);
-    await page.getByRole('button', { name: '保存', exact: true }).click();
+    const memo = 'ノート Working copy on a second launch';
+    await noteField(page).fill(memo);
+    await actionEditor(page).getByRole('button', { name: '保存', exact: true }).click();
     await page.keyboard.press(
       process.platform === 'darwin' ? 'Meta+s' : 'Control+s',
     );
@@ -394,8 +400,8 @@ export async function verifyNativeWorkingPackage({
     for (const entry of ['folder', 'drop']) {
       app = await start();
       page = await openForReview(entry);
-      assert.equal(await page.getByLabel('ノート').inputValue(), memo);
-      await page
+      assert.equal(await noteField(page).inputValue(), memo);
+      await actionEditor(page)
         .getByRole('button', { name: 'キャンセル', exact: true })
         .click();
       if (entry === 'folder') await app.close();

@@ -1,3 +1,5 @@
+import { ReviewFlagBar } from './components/ReviewFlagBar';
+import { useLabelRowNavigation } from './hooks/useLabelRowNavigation';
 import { formatSource } from '../../../shared/media/videoSource';
 import { getAngleOffset } from '../../../shared/media/mediaTimeline';
 import { hasLocalPrimaryClock } from './hooks/packagePlaybackReadiness';
@@ -80,6 +82,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     setCurrentTime,
     setTimelineFilePath,
     collection,
+    recordingTargets,
+    prepareCapturePair,
     switchTimeline,
     metaDataConfigFilePath,
     setMetaDataConfigFilePath,
@@ -132,12 +136,16 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     performRedo,
     timelineEditable,
     loadRevision,
+    populateCodeRows,
+    bindRecordingNote,
     getDocumentId,
     canEditTimeline,
     selectionRequestId,
     applySelectionRequest,
   } = useVideoPlayerScreenController(viewMode === 'dual');
+  const reviewDocumentId = getDocumentId();
   const review = useInstanceReview({
+    documentId: reviewDocumentId,
     clock: currentTime,
     playing: isVideoPlaying,
     seek: handleCurrentTime,
@@ -155,6 +163,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             const item = byId.get(id);
             return item ? [item] : [];
           }),
+          // The analysis IPC contains IDs only, without a document lease.
         );
       }),
     [review.start, timeline],
@@ -231,7 +240,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
   const { activeActions } = useActionPreset();
   const [activeRuntimeCodeWindow, setActiveRuntimeCodeWindow] =
     useState<CodeWindowLayout | null>(null);
-  const [recordingLayout, setRecordingLayout] = useState<{scope?: string; labelMode:boolean; buttons: CodeWindowLayout['buttons']}>();
+  const [recordingLayout, setRecordingLayout] = useState<{labelSession?: string; scope?: string; labelMode:boolean; buttons: CodeWindowLayout['buttons']}>();
   const activeCodeWindow =
     (activeRuntimeCodeWindow ??
       settings.codingPanel?.codeWindows?.find(
@@ -389,7 +398,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onSetSyncMode: changeSyncMode,
   });
 
-  useTimelineExportImport({ timeline, rows: timelineRows, setTimeline });
+  useTimelineExportImport({
+    timeline, rows: timelineRows, collection, setTimeline, getDocumentId, canEditTimeline,
+  });
   useRawTimelineCsvExport({ timeline, teamNames });
 
   const { handleAddToPlaylist } = usePlaylistIntegration({
@@ -418,7 +429,17 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     angleIndexForView(viewMode),
   );
 
+  const labelRows = useLabelRowNavigation({
+    session: isFileSelected && timelineEditable && !angleSync.snapshot && !review.active
+      ? recordingLayout?.labelSession : undefined,
+    getDocumentId, canEditTimeline, rows: timelineRows, timeline, currentTime,
+    selectedIds: selectedTimelineIdList, select: setSelectedTimelineIdList,
+    seek: time => handleCurrentTime(new Event('label-row-seek'), time),
+  });
   useTimelineWindowIntegration({
+    labelNavigation: labelRows.navigation,
+    onLabelRows: labelRows.pick,
+    onLabelStep: labelRows.step,
     frontTimelineName: collection?.active ?? packagePath?.split(/[\\/]/).pop(),
     reportCollection: collection,
     reportPlaybackBusy: Boolean(isVideoPlaying || review.active),
@@ -480,9 +501,9 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     onUndo: performUndo,
     onRedo: performRedo,
     onReviewInstances: (items) => {
-      if (!angleSync.snapshot) review.start(items);
+      if (!angleSync.snapshot) review.start(items, timeline);
     },
-    onAddToPlaylist: (items) => void handleAddToPlaylist(items),
+    onAddToPlaylist: (items, source) => void handleAddToPlaylist(items, source),
   });
 
   const firstTeamName = React.useMemo(
@@ -494,6 +515,13 @@ export const VideoPlayerScreen = (): React.ReactElement => {
     () => getCommonTimelineLabels(timeline, selectedTimelineIdList),
     [selectedTimelineIdList, timeline],
   );
+
+  const movieBlocked = Boolean(angleSync.snapshot || liveCapture.timelineState);
+  const playCodeWindowMovie = useCallback((items: typeof timeline) => {
+    if (movieBlocked || codingPanelRuntimeRef.current?.isRecording) return false;
+    review.start(items, timeline);
+    return true;
+  }, [movieBlocked, review.start, timeline]);
 
   const handleCodingWindowHotkeyKeyDown = useCallback(
     (hotkeyId: string): void => {
@@ -543,6 +571,14 @@ export const VideoPlayerScreen = (): React.ReactElement => {
               });
               return;
             }
+            if (codingPanelRuntimeRef.current?.hasUnsavedWriters) {
+              notify({
+                message:
+                  '追加の記録窓に戻り、編集を保存してからタイムラインを切り替えてください。',
+                severity: 'warning',
+              });
+              return;
+            }
             switchTimeline(event.target.value);
           }}
         >
@@ -559,6 +595,15 @@ export const VideoPlayerScreen = (): React.ReactElement => {
             映像レビュー {review.active.index + 1} /{' '}
             {review.active.items.length}
           </Typography>
+          <ReviewFlagBar
+            prefs={settings.reviewFlags}
+            timeline={timeline}
+            setTimeline={setTimeline}
+            currentClip={review.currentClip}
+            editable={() => !movieBlocked && timelineEditable && canEditTimeline() &&
+              !codingPanelRuntimeRef.current?.isRecording && reviewDocumentId === getDocumentId()}
+            reserved={combinedHotkeys}
+          />
           <Button size="small" onClick={review.stop}>
             レビューを終了
           </Button>
@@ -597,15 +642,23 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       />
       <CodingPanelRuntime
         ref={codingPanelRuntimeRef}
+        recordingTargets={recordingTargets}
+        onMovie={playCodeWindowMovie}
+        prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
+        codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
         codingTime={
           isFileSelected && timelineEditable && !angleSync.snapshot
             ? currentTime
             : null
         }
+        timelineRows={timelineRows}
+        timeline={isFileSelected && timelineEditable ? timeline : undefined}
         documentEditable={timelineEditable}
         documentRevision={loadRevision}
         codingDuration={liveCapture.timelineState ? undefined : maxSec}
+        populateCodeRows={populateCodeRows}
+        bindRecordingNote={bindRecordingNote}
         addTimelineData={addTimelineData}
         teamNames={teamNames}
         firstTeamName={firstTeamName}
@@ -616,6 +669,8 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         onHotkeyKeyDown={handleCodingWindowHotkeyKeyDown}
         onHotkeyKeyUp={handleCodingWindowHotkeyKeyUp}
         onActiveLayoutChange={setActiveRuntimeCodeWindow}
+        labelNavigation={labelRows.navigation}
+        onLabelStep={labelRows.step}
         onRecordingLayoutChange={setRecordingLayout}
       />
       <AnalysisPanel
@@ -627,7 +682,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         teamNames={teamNames}
         onReviewInstances={(items) => {
           if (!angleSync.snapshot) {
-            review.start(items);
+            review.start(items, timeline);
             setAnalysisOpen(false);
           }
         }}

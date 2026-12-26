@@ -15,6 +15,8 @@ import {
   overlappingEmbeddedAudio,
   validateEmbeddedOutput,
 } from './validateEmbeddedOutput';
+import { createEmbeddedTimelines } from './embeddedTimeline';
+import { composeEmbedded } from './composeEmbedded';
 import { rebaseEmbeddedAnnotation } from './embeddedAnnotationTime';
 
 const extractVideoSegment = async (
@@ -64,6 +66,41 @@ export const savePlaylistToPath = async (
   reusableAssets: ReadonlyMap<string, string> = new Map(),
   sourceBase: string = targetPath,
 ): Promise<void> => {
+  const outputs: string[] = [];
+  try {
+    await writePlaylist(
+      targetPath,
+      playlist,
+      event,
+      ffmpegPath,
+      beforeCommit,
+      finalCheck,
+      reusableAssets,
+      sourceBase,
+      outputs,
+    );
+  } catch (error) {
+    // Remove only files reserved under this save's fresh item directories.
+    // Never traverse a directory or remove an accepted or pre-existing asset.
+    for (const output of outputs) {
+      await fs.unlink(output).catch(() => undefined);
+      await fs.rmdir(path.dirname(output)).catch(() => undefined);
+    }
+    throw error;
+  }
+};
+
+const writePlaylist = async (
+  targetPath: string,
+  playlist: Playlist,
+  event: Electron.IpcMainInvokeEvent,
+  ffmpegPath: string,
+  beforeCommit: (() => Promise<void>) | undefined,
+  finalCheck: (() => void) | undefined,
+  reusableAssets: ReadonlyMap<string, string>,
+  sourceBase: string,
+  outputs: string[],
+): Promise<void> => {
   let document = normalizePlaylistDocument(playlist);
   if (document.type === 'reference') {
     document = {
@@ -75,6 +112,7 @@ export const savePlaylistToPath = async (
   await fs.mkdir(targetPath, { recursive: true });
 
   let processedPlaylist = document;
+  const timelines = createEmbeddedTimelines();
 
   if (document.type === 'embedded') {
     if (
@@ -87,6 +125,17 @@ export const savePlaylistToPath = async (
       )
     )
       throw Error('PLAYLIST_INVALID_EMBEDDED_RANGE');
+    // Resolve each package before encoding any item. This includes the
+    // non-leading files that a reference's top-level path does not name.
+    for (const item of document.items) {
+      for (const source of [item.videoSource, item.videoSource2]) {
+        if (!source) continue;
+        await timelines.resolve(path.resolve(sourceBase, source), {
+          start: item.startTime,
+          end: item.endTime,
+        });
+      }
+    }
     const videosDir = path.join(targetPath, 'videos');
     await fs.mkdir(videosDir, { recursive: true });
     const videosStat = await fs.lstat(videosDir);
@@ -109,6 +158,13 @@ export const savePlaylistToPath = async (
 
     const processedItems: Playlist['items'] = [];
     for (const item of document.items) {
+      if (
+        (!item.videoSource && item.mediaReference) ||
+        (!item.videoSource2 && item.mediaReference2)
+      )
+        throw Error(
+          '参照する映像が見つかりません。元パッケージを再接続してください。',
+        );
       let primaryReused = false;
       const processVideo = async (
         sourcePath: string | undefined,
@@ -132,6 +188,7 @@ export const savePlaylistToPath = async (
           }
           const instanceDir = await fs.mkdtemp(path.join(videosDir, 'item-'));
           const name = `angle${isSecondary ? 2 : 1}-${randomUUID()}${path.extname(reusable)}`;
+          outputs.push(path.join(instanceDir, name));
           await fs.copyFile(
             reusable,
             path.join(instanceDir, name),
@@ -149,6 +206,7 @@ export const savePlaylistToPath = async (
         const instanceDir = await fs.mkdtemp(path.join(videosDir, 'item-'));
         const name = `angle${isSecondary ? 2 : 1}-${randomUUID()}.mp4`;
         const destPath = path.join(instanceDir, name);
+        outputs.push(destPath);
         const relativePath = `./videos/${path.basename(instanceDir)}/${name}`;
         const absoluteSourcePath = path.isAbsolute(sourcePath)
           ? sourcePath
@@ -156,26 +214,42 @@ export const savePlaylistToPath = async (
         if (!existsSync(absoluteSourcePath))
           throw Error('PLAYLIST_MEDIA_SOURCE_MISSING');
 
-        const audioIndices = await overlappingEmbeddedAudio(
-          absoluteSourcePath,
-          item.startTime,
-          item.endTime - item.startTime,
-        );
-        await extractVideoSegment(
-          ffmpegPath,
-          absoluteSourcePath,
-          destPath,
-          item.startTime,
-          item.endTime,
-          audioIndices,
-        );
-        await validateEmbeddedOutput(
-          absoluteSourcePath,
-          destPath,
-          item.endTime - item.startTime,
-          false,
-          item.startTime,
-        );
+        const range = await timelines.resolve(absoluteSourcePath, {
+          start: item.startTime,
+          end: item.endTime,
+        });
+        const single =
+          range.segments.length === 1 ? range.segments[0] : undefined;
+        if (single?.sourcePath) {
+          const { sourcePath: file, sourceStart, duration } = single;
+          const audioIndices = await overlappingEmbeddedAudio(
+            file,
+            sourceStart,
+            duration,
+          );
+          await extractVideoSegment(
+            ffmpegPath,
+            file,
+            destPath,
+            sourceStart,
+            sourceStart + duration,
+            audioIndices,
+          );
+          await validateEmbeddedOutput(
+            file,
+            destPath,
+            duration,
+            false,
+            sourceStart,
+          );
+        } else {
+          await composeEmbedded(
+            ffmpegPath,
+            range,
+            destPath,
+            item.endTime - item.startTime,
+          );
+        }
 
         copiedVideos.set(cacheKey, relativePath);
         return relativePath;
@@ -208,19 +282,32 @@ export const savePlaylistToPath = async (
       });
     }
 
-    processedPlaylist = { ...document, items: processedItems };
+    processedPlaylist = {
+      ...document,
+      sourcePackagePath: undefined,
+      items: processedItems,
+    };
   }
 
   const playlistJsonPath = path.join(targetPath, 'playlist.json');
-  const content = JSON.stringify(encodePlaylistFile(processedPlaylist), null, 2);
+  const content = JSON.stringify(
+    encodePlaylistFile(processedPlaylist),
+    null,
+    2,
+  );
   await writeTextFileAtomically(
     playlistJsonPath,
     content,
-    beforeCommit,
-    finalCheck,
+    document.type === 'embedded'
+      ? (beforeCommit ?? (async () => timelines.assertCurrent()))
+      : beforeCommit,
+    document.type === 'embedded'
+      ? () => {
+          timelines.assertCurrent();
+          finalCheck?.();
+        }
+      : finalCheck,
   );
-
-  console.log('[Playlist] Saved package to:', targetPath);
 };
 
 const resolvePackageVideoPath = (

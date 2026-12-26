@@ -99,5 +99,8 @@ export const subscribeCodingPanelWindowSync = (
 };
 
 // The owner process limits this request to the current package session.
-export const readCaptureClock = async () =>
-  (await window.electronAPI?.liveCapture?.getState()) ?? null;
+export const readCaptureClock = async () => {
+  const api = window.electronAPI?.liveCapture;
+  // Only older bridges lack the compact projection. A null reply must stay null.
+  return (await (api?.getCodingClock ? api.getCodingClock() : api?.getState())) ?? null;
+};

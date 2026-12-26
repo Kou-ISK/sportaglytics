@@ -1,8 +1,12 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { shouldIgnoreHotkeyTarget } from '../../../../../../hooks/globalHotkeyUtils';
+import type { LabelNavigation, LabelStep } from '../../../../../../types/ipc/labelNavigation';
 import type { TimelineData } from '../../../../../../types/timeline/core';
 
 interface UseTimelineGlobalShortcutsParams {
+  labelCursor?: LabelNavigation['cursor'];
+  onLabelRowTab?: (direction: 1 | -1) => boolean;
+  onLabelStep?: (step: LabelStep) => void;
   selectedIds: string[];
   timeline: TimelineData[];
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -28,6 +32,9 @@ const isDialogTarget = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && Boolean(target.closest('[role="dialog"]'));
 
 export const useTimelineGlobalShortcuts = ({
+  labelCursor,
+  onLabelRowTab,
+  onLabelStep,
   selectedIds,
   timeline,
   scrollContainerRef,
@@ -48,7 +55,7 @@ export const useTimelineGlobalShortcuts = ({
   onDeleteItems,
   onRequestDeleteRows,
 }: UseTimelineGlobalShortcutsParams): void => {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDownGlobal = (event: KeyboardEvent): void => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       const isTimelineRowHeader = Boolean(
@@ -162,6 +169,24 @@ export const useTimelineGlobalShortcuts = ({
       const isTabActionTarget =
         target === scrollContainerRef.current ||
         Boolean(target?.closest('[data-timeline-item-id]'));
+      if (((labelCursor && onLabelStep) || (isTimelineRowHeader && onLabelRowTab)) && event.key === 'Tab' &&
+          !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const header = target?.closest('[data-testid^="timeline-row-header-"]');
+        const selectedHeader = selectedRowIds.some(id =>
+          header?.getAttribute('data-testid') === 'timeline-row-header-' + id);
+        if ((!isTabActionTarget && !selectedHeader) || event.isComposing ||
+            event.keyCode === 229 || document.querySelector('dialog[open], [aria-modal="true"], [role="menu"]'))
+          return;
+        const direction = event.shiftKey ? -1 : 1;
+        if (selectedHeader && onLabelRowTab) {
+          if (!event.repeat && !onLabelRowTab(direction)) return;
+        } else if (labelCursor && onLabelStep) {
+          if (!event.repeat) onLabelStep({ type: 'label-step', token: labelCursor.token, direction });
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const isTabJump =
         event.key === 'Tab' &&
         !event.metaKey &&
@@ -233,6 +258,9 @@ export const useTimelineGlobalShortcuts = ({
     return () =>
       window.removeEventListener('keydown', handleKeyDownGlobal, true);
   }, [
+    labelCursor,
+    onLabelRowTab,
+    onLabelStep,
     onAddToPlaylist,
     onCopyItems,
     onDeleteItems,

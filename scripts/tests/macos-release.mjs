@@ -548,6 +548,7 @@ test('private candidate and publication require matching RC and exact reviewed m
 });
 
 const expectedWorkerPaths = [
+  'build/electron/src/sportscodeWindow/archiveProfile.js',
   'build/electron/src/sportscodeWindow/authoringSnapshot.js',
   'build/electron/src/sportscodeWindow/binaryPropertyList.js',
   'build/electron/src/sportscodeWindow/inspection.js',
@@ -557,11 +558,53 @@ const expectedWorkerPaths = [
   'build/electron/src/sportscodeWindow/nativeBitmap.js',
   'build/electron/src/sportscodeWindow/nativeBitmapPng.js',
   'build/electron/src/sportscodeWindow/nativeDraft.js',
+  'build/electron/src/sportscodeWindow/recordingProfile.js',
+  'build/src/shared/codeWindowScript/literalRecordingProgram.js',
+  'build/src/shared/codeWindowScript/nativeLinkEvidence.js',
+  'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
+  'build/src/types/settings/nativeArchiveProfile.js',
   'build/src/types/settings/nativeBitmap.js',
 ];
 const workerNames = expectedWorkerPaths.map((path) => basename(path));
+
+// Matching two static lists cannot detect a new transitive require(). Launch
+// the real worker from only the configured unpacked files, outside the tree.
+test('unpacked Sportscode worker opens the shortcut archive without checkout dependencies', { timeout: 15000 }, async (t) => {
+  const { Worker } = await import('node:worker_threads');
+  const { default: ts } = await import('typescript');
+  const root = await fresh(t);
+  const { asarUnpack } = JSON.parse(await readFile('electron-builder.json', 'utf8'));
+  assert.deepEqual([...asarUnpack].sort(), expectedWorkerPaths);
+  for (const path of asarUnpack) {
+    const source = path.slice('build/'.length, -3) + '.ts';
+    const { outputText } = ts.transpileModule(await readFile(source, 'utf8'), {
+      fileName: source,
+      compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+    });
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), outputText);
+  }
+  const bytes = Buffer.from(await readFile('electron/src/testing/native-shortcuts.synthetic.b64', 'utf8'), 'base64');
+  const worker = new Worker(join(root, 'build/electron/src/sportscodeWindow/inspectionWorker.js'), {
+    workerData: { bytes, draftName: 'Bindings' },
+    resourceLimits: { maxOldGenerationSizeMb: 128 },
+  });
+  t.after(() => worker.terminate());
+  const answer = await new Promise((resolve, reject) => {
+    worker.once('error', reject);
+    worker.once('message', resolve);
+    worker.once('exit', () => reject(new Error('Native worker exited without a draft')));
+  });
+  assert.equal(answer.ok, true);
+  assert.equal(answer.result.layout.buttons.length, 3);
+  const profile = answer.result.layout.nativeDraft.archiveProfile;
+  assert.equal(profile.outerVersion, 100000);
+  assert.equal(profile.innerVersion, 100000);
+  assert.ok(profile.shapes.some((shape) => shape.role === 'code'));
+  assert.equal(answer.result.layout.buttons[0].nativeOrigin.shortcut.modifierFlags, 131072);
+});
 
 async function writeWorkerModules(root) {
   for (const path of expectedWorkerPaths) {
@@ -1726,4 +1769,44 @@ test('capture wait report does not infer underflow from recovery or expose unrel
     /empty=audio reason=DECODER_UNDERFLOW/);
   assert.match(capturePipelineTiming(wait, fragments, { source: 'unattributed', events }),
     /empty=unknown reason=unknown audio_ms=unknown/);
+});
+
+test('buffering diagnosis separates coincident tracks, recoveries and later stalls', async () => {
+  const { pendingUnderflows, capturePipelineTiming } = await import('../macos/capture-wait-report.mjs');
+  const wait = { eventMs: 5000 };
+  const audio = { track: 'audio', state: 'BUFFERING_HAVE_NOTHING', rendererMs: 4988.1, reason: 'DECODER_UNDERFLOW' };
+  const video = { ...audio, track: 'video', rendererMs: 4988.16, reason: 'DEMUXER_UNDERFLOW' };
+  const media = { source: 'primary', events: [
+    video, { ...audio, rendererMs: 5000.1 }, audio,
+    { ...video, track: 'pipeline', rendererMs: 3999 },
+  ] };
+  assert.deepEqual(pendingUnderflows(wait, media), [
+    { track: 'audio', reason: 'DECODER_UNDERFLOW', ageUs: 11900 },
+    { track: 'video', reason: 'DEMUXER_UNDERFLOW', ageUs: 11840 },
+  ]);
+  const traces = { mse: [], frames: [], tasks: [] };
+  assert.match(capturePipelineTiming(wait, traces, media), /empty=audio reason=DECODER_UNDERFLOW/);
+  media.events.push({ ...audio, state: 'BUFFERING_HAVE_ENOUGH', rendererMs: 4999 });
+  assert.match(capturePipelineTiming(wait, traces, media), /empty=video reason=DEMUXER_UNDERFLOW/);
+  assert.deepEqual(pendingUnderflows({ eventMs: 9000 }, media), []);
+  assert.deepEqual(pendingUnderflows(wait, { ...media, source: 'unattributed' }), []);
+});
+
+test('Capture correlates the first non-seek wait with its contiguous range and later seek separately', async () => {
+  const { captureWaitReport } = await import('../macos/capture-wait-report.mjs');
+  const wait = {time:14.754227, seeking:false, readyState:2, eventMs:1000, handledMs:1005,
+    sameSource:true, ranges:[[10,20.194375]], producer:{availableEnd:20.021}};
+  const trace = [{wallMs:900,sameSource:true,totalVideoFrames:340,droppedVideoFrames:23},
+    {wallMs:1400,sameSource:true,totalVideoFrames:349,droppedVideoFrames:24}];
+  const transitions = [{event:'playing',eventMs:1206},{event:'seeking',eventMs:1378}];
+  const [first,second] = captureWaitReport({waits:[wait,{...wait,eventMs:1500,handledMs:1500,
+    seeking:true,ranges:[[0,14],[15,22]]}],trace,transitions});
+  assert.deepEqual(first,{time:wait.time,seeking:false,ready:2,dispatchMs:5,contiguousMs:5440,
+    producerMs:5267,playingMs:206,seekingMs:378,sampleMs:500,frames:9,drops:1});
+  assert.equal(second.contiguousMs,0);
+  assert.equal(second.seeking,true);
+  assert.equal(second.playingMs,null);
+  assert.equal(second.frames,null);
+  transitions.push({event:'emptied',eventMs:1230});
+  assert.equal(captureWaitReport({waits:[wait],trace,transitions})[0].frames,null);
 });

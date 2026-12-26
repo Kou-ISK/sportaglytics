@@ -78,6 +78,8 @@ Playlist Sorterの操作と保存順は`pnpm run test:e2e:export-menu`に含み�
 
 ## 公開合成サンプルと限定負荷測定
 
+`python3 scripts/tests/inspect-sportscode-window.py` で[タイマーの保存差分](sportscode-timer-controls.md)を含む読み取り専用 CLI の合成対照を検査する。保存された数値を実行許可には使わない。
+
 Hudl 公開標本の任意検査は `python3 scripts/check-hudl-public-edges.py /path/to/public-samples`。必要な6点と[辺ごとの判定](sportscode-acceptance.md#公開図と保存された個別辺の再照合)を確認する。純正アプリでの動作試験とは区別する。
 
 `pnpm run test:sample`はPython 3とlibx264付きFFmpeg/FFprobeを使い、配布ZIPの全hash・相対パス・MIT告知・20秒H.264の全フレーム復号、同じencoderでの連続生成一致、既存出力の上書き拒否を検査します。Ubuntu quality-checkでPythonとFFmpegを明示的に準備して実行します。通常のアプリはPythonを必要としません。
@@ -421,6 +423,8 @@ Bounded phase/video/seeking/seeked traces use the monotonic clock and DOM media 
 they are not evidence of source sample PTS or displayed frame identity. Truncation is
 reported separately. No product playback tolerance is changed by this accounting.
 
+再生中の同期は、文書切替後に未選択で時刻だけを進める。タイムラインには最新の時計が届き、遅れた送信用タイマーと新しいフレームが競合しても二重送信がなく、文書全体の通知は増えないこと、選択と再同期要求は届くことを確認する（`useTimelineWindowIntegration.test.tsx`）。追加の記録窓では同じ区間中に再送がなくても、ラベルと終了時刻に最新の操作が反映される（`CodingPanelRuntime.test.tsx`）。通知の削減と、実際の収録中にシーク外の再生待ちが0件であることは別々に判定する。
+
 独立タイムラインの選択同期を変更した場合は、`useTimelineSelectionSync.test.tsx`、`useTimelineWindowIntegration.test.tsx`、`useTimelinePersistence.test.tsx` と Main admission の `timelineWindowSync.test.ts` で配送逆転・ABA・document切替・確認期限・unmountを確認します。`test:e2e:timeline-rows` は選択した4件の正確なID、コンテキスト削除、Undo後の同じ4件を検証します。ローカルで実行不能なElectron検査は対応CIの結果を別に記録します。
 
 macOS PR CIでも同じ行操作E2Eを実行します。選択失敗時は合成fixtureに限定した直近100件のfocus・keydown対象/修飾キー・選択IDを記録し、キーの到達とDOM選択変化を調べる手掛かりとします。IPCの送信/ACKやReact内部状態は観測しないため、同期原因は別途調査します。入力本文・映像・パッケージパスは記録せず、選択/削除/Undoの期待値や期限は変更しません。この記録自体は原因確定や製品修正の証拠ではありません。
@@ -443,6 +447,12 @@ macOS PR CIでも同じ行操作E2Eを実行します。選択失敗時は合成
 
 `pnpm run media:build` と `pnpm run e2e:prepare` の後、`node scripts/test-capture-copy-boundaries.mjs` で同じ合成 Matroska を、ビルド済み録画コマンドと映像の [setts](https://ffmpeg.org/ffmpeg-bitstream-filters.html#setts) だけを除いた対照に渡します。端末の H.264 コピーでは、同一プロセスの次のパケットを一つ待ち、前後とも PTS と DTS が一致し、次までの間隔が正の既知 duration より長く 250ms 以下のときだけその間隔を duration に使います。再接続は別プロセスです。映像の再圧縮は行いません。対照で短い映像末尾を再現し、修正後の次区間との接続、全パケットのハッシュ・時刻、音声、長い空白と入力終端を照合します。
 
+`--native-recording-fields` の実行で Code Window を開く前の連続再生に待ちが出たときは、`--trace-native-fragments` を追加すると同じ区間の断片読み込み、MediaSource への追加、フレーム表示、保存パケットの境界を調べられます。このオプション単独では応答を遅らせません。初回ログを残し、計測を加えた試験だけで原因を断定しないでください。
+
 `node scripts/e2e-live-capture.mjs --delay-local-fragment` では計測後に同じ録画の主映像を ffprobe で調べます。境界の正値は空白、負値は重複です。可変レートではパケットの公称 duration と保存ストリーム末尾が異なるため両方を表示します。CDP Media の発生元が確認できないイベントは主映像に帰属させません。診断だけで過去の待ちの原因を断定せず、非シーク時の waiting は引き続き 0 件が必須です。
 
 `scripts/e2e-live-capture.mjs` は録画操作画面が自動的に隠れたときと、利用者が録画中に閉じたときに、プレビューの video が外れ、カメラ・マイクが生きていることを確認します。非表示中の録画データの増加と、タイムラインの「録画の操作」から再表示したときに最初の MediaStream で映像フレームが表示されることを別々に検査します。ウィンドウの表示判定には録画所有者の BrowserWindow を使い、録画のためにバックグラウンド制限を解除した状態の document.visibilityState には依存しません。これは非表示中の余分な描画を取り除く検査です。再生中の待ちとの因果関係は未確定です。
+
+### Find のラベル条件と未保存検索
+
+ビルド後の `node scripts/e2e-label-mode-removal.mjs` は合成した6場面を使い、コードウィンドウからの Cmd/Ctrl+F、別グループの同名値、AND・OR・NOT、メニューでの再表示、クリックとキーによる修正後の再計算、保存と再起動を検証します。同一 ID がある別試合での検索と元試合の再表示、検索のみでの両ファイル不変も確認します。通常の `node scripts/e2e-ux-review.mjs` では自由語・IME の模擬入力・結果の再生とプレイリストも確認します。単体は `pnpm exec vitest run timelineReviewSearch.test.ts useTimelineReview.test.tsx FindCorrection.test.tsx findDraft.test.ts useFrontTimelineFindShortcut.test.ts`、Storybook は Workspace/Timeline/Review の Grouped Labels を使います。

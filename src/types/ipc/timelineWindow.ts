@@ -1,3 +1,7 @@
+import { isFlagList } from '../timeline/reviewFlags';
+import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
+import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
+import { isFindDraft, type FindDraft } from './findDraft';
 import { MAX_ANALYSIS_REVIEW_IDS } from './analysisWindow';
 import type { VideoSeekMode } from '../video/seek';
 import { isClipExportAudioSelections } from '../../shared/clipExport/clipExportAudio';
@@ -48,8 +52,12 @@ export const parseTimelineDocumentId = (
 };
 
 export interface TimelineWindowSyncPayload {
+  labelNavigation?: LabelNavigation;
+  findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
+  reportView?: number;
+  reportCanLocate?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
   documentId: string;
   /** Assigned at committed-state emission by the owner, never from wall time. */
@@ -81,15 +89,36 @@ export interface TimelineWindowClockPayload {
 }
 
 export type TimelineWindowCommand =
+  | LabelStep
   | {
       type: 'report-evidence';
+      reportView?: number;
+      documentId: string;
+      source: string;
+      action: 'locate';
+      ids: [string];
+      syncVersion: number;
+    }
+  | {
+      type: 'report-evidence';
+      reportView?: number;
       documentId: string;
       source: string;
       action: 'select' | 'play' | 'playlist';
       ids: string[];
     }
-  | { type: 'report-subscribe'; active: boolean }
-  | { type: 'report-switch-source'; documentId: string; name: string }
+  | {
+      type: 'report-subscribe';
+      active: boolean;
+      reportView?: number;
+      target?: string;
+    }
+  | {
+      type: 'report-switch-source';
+      reportView?: number;
+      documentId: string;
+      name: string;
+    }
   | { type: 'go-live' }
   | { type: 'show-capture-controls' }
   | { type: 'clip-export-ready'; ready: boolean }
@@ -101,10 +130,12 @@ export type TimelineWindowCommand =
   | { type: 'seek-relative'; seconds: number }
   | {
       type: 'selection-change';
+      labelRows?: LabelRows;
       documentId: string;
       requestId: string;
       ids: string[];
     }
+  | { type: 'strip-contents'; documentId: string; ids: string[] }
   | { type: 'delete-items'; documentId: string; ids: string[] }
   | { type: 'split-item'; id: string; time: number }
   | { type: 'merge-items'; ids: string[] }
@@ -171,9 +202,22 @@ export const isTimelineFindAction = (
   value.id.length <= 4096 &&
   parseTimelineDocumentId(value.documentId) !== null;
 
+export type TimelineFindMessage =
+  | TimelineFindAction
+  | { type: 'draft'; documentId: string; draft: FindDraft };
+
+export const isTimelineFindMessage = (
+  value: unknown,
+): value is TimelineFindMessage =>
+  isTimelineFindAction(value) ||
+  (isObject(value) &&
+    value.type === 'draft' &&
+    parseTimelineDocumentId(value.documentId) !== null &&
+    isFindDraft(value.draft));
+
 export interface ITimelineWindowAPI {
   openFind?: () => Promise<void>;
-  findAction?: (action: TimelineFindAction) => void;
+  findAction?: (action: TimelineFindMessage) => void;
   onFindAction?: (callback: (action: TimelineFindAction) => void) => () => void;
   openWindow: (options?: TimelineWindowOpenOptions) => Promise<void>;
   closeWindow: () => Promise<void>;
@@ -236,6 +280,7 @@ const isTimelineItem = (value: unknown): value is TimelineData =>
   isNumber(value.startTime) &&
   isNumber(value.endTime) &&
   isString(value.memo) &&
+  (value.reviewFlags === undefined || isFlagList(value.reviewFlags)) &&
   (value.labels === undefined ||
     (Array.isArray(value.labels) && value.labels.every(isTimelineLabel))) &&
   (value.color === undefined || isString(value.color)) &&
@@ -252,6 +297,7 @@ const isHotkey = (value: unknown): value is HotkeyConfig =>
   isString(value.id) &&
   isString(value.label) &&
   isString(value.key) &&
+  (value.recordingConflictOnly === undefined || typeof value.recordingConflictOnly === 'boolean') &&
   (value.recordingKeyId === undefined || typeof value.recordingKeyId === 'string') &&
     (value.disabled === undefined || typeof value.disabled === 'boolean');
 
@@ -276,6 +322,8 @@ export const isTimelineWindowSyncPayload = (
   value: unknown,
 ): value is TimelineWindowSyncPayload =>
   isObject(value) &&
+  (value.labelNavigation === undefined ||
+    isLabelNavigation(value.labelNavigation)) &&
   parseTimelineDocumentId(value.documentId) !== null &&
   Number.isSafeInteger(value.syncVersion) &&
   Number(value.syncVersion) > 0 &&
@@ -287,11 +335,18 @@ export const isTimelineWindowSyncPayload = (
       (value.persistence.kind === 'load-error' ||
         value.persistence.kind === 'save-error') &&
       isString(value.persistence.message))) &&
+  (value.reportCanLocate === undefined ||
+    typeof value.reportCanLocate === 'boolean') &&
+  (value.reportView === undefined ||
+    (value.reportOnly === true &&
+      Number.isSafeInteger(value.reportView) &&
+      Number(value.reportView) > 0)) &&
   (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
   (value.reportSources === undefined ||
     (isObject(value.reportSources) &&
       isStringArray(value.reportSources.names) &&
       typeof value.reportSources.switchable === 'boolean')) &&
+  (value.findDraft === undefined || isFindDraft(value.findDraft)) &&
   (value.frontTimelineName === undefined ||
     isString(value.frontTimelineName)) &&
   (value.angleSync === undefined || isAngleSyncSnapshot(value.angleSync)) &&
@@ -331,19 +386,30 @@ export const isTimelineWindowCommand = (
   value: unknown,
 ): value is TimelineWindowCommand => {
   if (!isObject(value) || !isString(value.type)) return false;
+  if (
+    value.reportView !== undefined &&
+    (!Number.isSafeInteger(value.reportView) || Number(value.reportView) <= 0)
+  )
+    return false;
   switch (value.type) {
     case 'report-evidence':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
         isString(value.source) &&
-        (value.action === 'select' ||
+        ((value.action === 'locate' && isStringArray(value.ids) &&
+          value.ids.length === 1 && !!value.ids[0] &&
+          Number.isSafeInteger(value.syncVersion) && Number(value.syncVersion)>0) ||
+          value.action === 'select' ||
           value.action === 'play' ||
           value.action === 'playlist') &&
         isStringArray(value.ids) &&
         (value.action !== 'play' || value.ids.length <= MAX_ANALYSIS_REVIEW_IDS)
       );
     case 'report-subscribe':
-      return typeof value.active === 'boolean';
+      return (
+        typeof value.active === 'boolean' &&
+        (value.target === undefined || isString(value.target))
+      );
     case 'report-switch-source':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
@@ -372,13 +438,17 @@ export const isTimelineWindowCommand = (
       return isNumber(value.seconds);
     case 'open-matrix':
       return parseTimelineDocumentId(value.documentId) !== null;
+    case 'label-step':
+      return isLabelStep(value);
     case 'selection-change':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&
         isString(value.requestId) &&
         parseTimelineDocumentId(`${value.requestId}:0`) !== null &&
-        isStringArray(value.ids)
+        isStringArray(value.ids) &&
+        (value.labelRows === undefined || (!value.ids.length && isLabelRows(value.labelRows)))
       );
+    case 'strip-contents':
     case 'delete-items':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&

@@ -19,6 +19,7 @@ export interface TimelineContextMenuProps {
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onStripContents?: () => void;
   onJumpTo: () => void;
   onDuplicate: () => void;
   onSplit?: () => void;
@@ -34,6 +35,7 @@ export const TimelineContextMenu: React.FC<TimelineContextMenuProps> = ({
   onClose,
   onEdit,
   onDelete,
+  onStripContents,
   onJumpTo,
   onDuplicate,
   onSplit,
@@ -96,6 +98,11 @@ export const TimelineContextMenu: React.FC<TimelineContextMenuProps> = ({
         <ListItemText primary="編集" />
       </MenuItem>
 
+      {onStripContents && (
+        <MenuItem onClick={() => { onStripContents(); onClose(); }}>
+          ラベル・メモ・フラグを消去（{selectedCount}件）
+        </MenuItem>
+      )}
       <MenuItem onClick={handleDuplicate}>
         <ListItemIcon>
           <ContentCopyIcon fontSize="small" />

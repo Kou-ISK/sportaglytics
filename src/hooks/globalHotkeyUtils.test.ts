@@ -135,3 +135,39 @@ it('matches stored text and position together for workspace recording without re
   const manual = {id:'codewindow-manual',key:'Option+É',label:'Manual'};
   expect(findMatchingHotkey(event('e\u0301','KeyE'),[manual])).toBe(manual);
 });
+
+it('rejects an ambiguous recording key even for two different textual accelerators', () => {
+  const shifted = {key:'!',code:'Digit1',ctrlKey:false,altKey:false,metaKey:false,shiftKey:true} as KeyboardEvent;
+  const first = {id:'codewindow-a',key:'Shift+1',label:'Row A'};
+  const other = {id:'codewindow-b',key:'Shift+!',label:'Row B'};
+  expect(findMatchingHotkey(shifted,[first,other])).toBeUndefined();
+  expect(findMatchingHotkey(shifted,[other,first])).toBeUndefined();
+  expect(findMatchingHotkey(shifted,[first])).toBe(first);
+  const angle = {id:'toggle-angle1',key:'Shift+1',label:'Camera'};
+  expect(findMatchingHotkey(shifted,[angle,other])).toBe(angle);
+  expect(findMatchingHotkey(shifted,[other,first,angle])).toBe(angle);
+});
+
+it('gives only an exact archived recording chord priority over angle switching', () => {
+  const event = new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true });
+  const native = { id: 'codewindow-source', key: 'Shift+!', label: 'Source', recordingKeyId: chordId(event) };
+  const angle = { id: 'toggle-angle1', key: 'Shift+1', label: 'Camera' };
+  const transport = { id: 'play-pause', key: 'Shift+1', label: 'Play' };
+  for (const keys of [[angle, native], [native, angle]]) {
+    expect(findMatchingHotkey(event, keys)).toBe(native);
+    expect(findMatchingHotkey(event, [...keys, transport])).toBe(angle);
+    expect(findMatchingHotkey(event, [transport, ...keys])).toBe(transport);
+    expect(findMatchingHotkey(event, [...keys, { ...native, id: 'codewindow-other' }])).toBe(angle);
+  }
+  expect(findMatchingHotkey(event, [angle, { ...native, recordingConflictOnly: true }])).toBe(angle);
+  const other = new KeyboardEvent('keydown', { key: '1', code: 'Digit1', shiftKey: true });
+  expect(findMatchingHotkey(other, [native, angle])).toBe(angle);
+});
+
+it('preserves the first existing camera or team action when no archive owns the chord', () => {
+  const event = new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true });
+  const angle = { id: 'toggle-angle1', key: 'Shift+1', label: 'Camera' };
+  const team = { id: 'action-away-pass', key: 'Shift+1', label: 'Away' };
+  expect(findMatchingHotkey(event, [angle, team])).toBe(angle);
+  expect(findMatchingHotkey(event, [team, angle])).toBe(team);
+});

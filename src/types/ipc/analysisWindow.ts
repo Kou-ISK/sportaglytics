@@ -1,3 +1,4 @@
+import { isFlagList } from '../timeline/reviewFlags';
 import { isTimelineProvenance } from '../timeline/provenance';
 import type { AnalysisView } from '../analysis/view';
 import type { PlaylistItem } from '../playlist/core';
@@ -85,6 +86,7 @@ export const isTimelineData = (value: unknown): value is TimelineData => {
     isFiniteNumber(value.startTime) &&
     isFiniteNumber(value.endTime) &&
     isString(value.memo) &&
+    (value.reviewFlags === undefined || isFlagList(value.reviewFlags)) &&
     isOptional(
       value.labels,
       (candidate): candidate is Array<{ name: string; group?: string }> => {

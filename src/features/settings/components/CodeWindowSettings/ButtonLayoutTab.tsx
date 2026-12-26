@@ -33,13 +33,14 @@ export const ButtonLayoutTab = ({
   return (
     <>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
-        位置 (px)
+        位置 (px){button.nativeOrigin?.frameIsLocked ? '（固定）' : ''}
       </Typography>
 
       <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
         <TextField
           size="small"
           label="X"
+          disabled={Boolean(button.nativeOrigin?.frameIsLocked)}
           type="number"
           value={button.x}
           onChange={(event) => onNumberChange('x', event.target.value, 0, maxX)}
@@ -49,6 +50,7 @@ export const ButtonLayoutTab = ({
         <TextField
           size="small"
           label="Y"
+          disabled={Boolean(button.nativeOrigin?.frameIsLocked)}
           type="number"
           value={button.y}
           onChange={(event) => onNumberChange('y', event.target.value, 0, maxY)}

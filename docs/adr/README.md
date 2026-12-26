@@ -169,3 +169,6 @@ Mac配布時のpublisher自動検出を無効にする判断と、許可リス�
 - [0089 One-click Code Window recording](0089-one-click-code-recording.md) — Accepted
 
 - [0090 Team-neutral package creation and analysis](0090-team-neutral-package-creation.md) — Proposed
+- [0091 Label mode row navigation](0091-label-mode-row-navigation.md) — Proposed
+- [0092 Native Code Window archive provenance](0092-native-code-window-archive-provenance.md) — Proposed
+- [0093 Code Window local switch](0093-code-window-local-switch.md) — Proposed

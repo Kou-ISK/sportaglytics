@@ -12,7 +12,11 @@ const mocks = vi.hoisted(() => ({
   draft: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  dialog: { showSaveDialog: mocks.choose, showOpenDialog: mocks.open },
+  dialog: {
+    showMessageBox: vi.fn(),
+    showSaveDialog: mocks.choose,
+    showOpenDialog: mocks.open,
+  },
   ipcMain: { handle: mocks.register },
 }));
 vi.mock('./windowSenderGuards', () => ({
@@ -20,15 +24,17 @@ vi.mock('./windowSenderGuards', () => ({
 }));
 vi.mock('../sportscodeWindow/importDraft', () => ({
   importSportscodeDraft: mocks.draft,
+  loadWorkingDraft: async (_owner: unknown, _file: string, text: string) => ({codeWindow:JSON.parse(text)}),
 }));
 let dir: string;
 type Save = (
   event: unknown,
   payload: unknown,
   target?: unknown,
+  protectedPaths?: string[],
 ) => Promise<string | null>;
 let save: Save;
-let load: (event: unknown, path?: unknown, activeWorkingPath?: string) => Promise<unknown>;
+let load: (event: unknown, path?: unknown, activeWorkingPath?: string, purpose?:string) => Promise<unknown>;
 const payload = { version: 1, layout: { name: 'Synthetic' } };
 const original = Buffer.from('synthetic original');
 beforeAll(() => {
@@ -146,4 +152,29 @@ it('routes only a native selection from the dialog into the importer, not render
     'CWcode2SC',
   ]);
   expect(mocks.draft.mock.calls[0].slice(1)).toEqual([file, result.filePath]);
+});
+
+it('rejects Save As onto another open document or its filesystem alias before writing', async () => {
+  const used = path.join(dir, 'Busy.stcw');
+  const alias = path.join(dir, 'Alias.stcw');
+  await fs.writeFile(used, original);
+  await fs.link(used, alias);
+  for (const filePath of [used, alias]) {
+    mocks.choose.mockResolvedValueOnce({ canceled: false, filePath });
+    expect(await save({}, payload, undefined, [used])).toBeNull();
+    expect(await fs.readFile(filePath)).toEqual(original);
+  }
+  expect(
+    await save({}, payload, path.join(dir, 'New.stcw'), [used]),
+  ).toBeTruthy();
+});
+
+it('only inspects a palette via a native file selected by its owner, never a direct path or a working copy', async () => {
+  await expect(load({}, 'x.CWcode2SC', undefined, 'palette')).resolves.toBeNull();
+  await expect(load({}, undefined, 'other', 'palette')).resolves.toBeNull();
+  expect(mocks.open).not.toHaveBeenCalled();
+  mocks.open.mockResolvedValueOnce({canceled:false,filePaths:['x.stcw']});
+  await expect(load({},undefined,undefined,'palette')).resolves.toBeNull();
+  expect(mocks.open).toHaveBeenCalledTimes(1);
+  expect(mocks.draft).not.toHaveBeenCalled();
 });

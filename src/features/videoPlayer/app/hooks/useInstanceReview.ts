@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TimelineData } from '../../../../types/timeline/core';
 
 interface InstanceReviewOptions {
+  documentId?: string;
   clock: number;
   playing: boolean;
   seek: (event: Event, time: number) => void;
@@ -12,12 +13,14 @@ interface InstanceReviewOptions {
 }
 
 interface Review {
+  owner?: string;
   items: TimelineData[];
   index: number;
   revision: number;
 }
 
 export function useInstanceReview({
+  documentId,
   clock,
   playing,
   seek,
@@ -50,7 +53,7 @@ export function useInstanceReview({
   );
 
   const start = useCallback(
-    (items: TimelineData[]) => {
+    (items: TimelineData[], foreground?: readonly TimelineData[]) => {
       if (!enabled) return;
       const valid = items.filter(
         ({ startTime, endTime }) =>
@@ -60,9 +63,18 @@ export function useInstanceReview({
           (mediaEnd <= 0 || startTime < mediaEnd) &&
           endTime > startTime,
       );
-      if (valid.length > 0) move({ items: valid, index: 0, revision });
+      // A second writer or Report can review a different timeline with
+      // identical IDs and timestamps. Only original foreground objects qualify.
+      const local = new Set(foreground);
+      if (valid.length > 0)
+        move({
+          items: valid,
+          index: 0,
+          revision,
+          ...(valid.every((item) => local.has(item)) && { owner: documentId }),
+        });
     },
-    [enabled, mediaEnd, move, revision],
+    [documentId, enabled, mediaEnd, move, revision],
   );
 
   useEffect(() => {
@@ -86,5 +98,18 @@ export function useInstanceReview({
     else move({ ...review, index });
   }, [clock, enabled, mediaEnd, move, playing, revision, stop]);
 
-  return { active, start, stop };
+  const currentClip = (): TimelineData | undefined => {
+    if (
+      !enabled ||
+      !active ||
+      !documentId ||
+      active.owner !== documentId ||
+      current.current !== active ||
+      revision !== active.revision
+    )
+      return;
+    const clip = active.items[active.index];
+    return clock >= clip.startTime && clock < clip.endTime ? clip : undefined;
+  };
+  return { active, start, stop, currentClip };
 }

@@ -65,6 +65,7 @@ describe('codingPanelWindow IPC guards', () => {
         ...syncPayload,
         codeWindowFilePath: '/tmp/window.stcw',
         codeWindowDocumentId: '1/window',
+        codeWindowResumeMode: 'code',
       }),
     ).toBe(true);
     expect(
@@ -136,4 +137,101 @@ describe('codingPanelWindow IPC guards', () => {
       }),
     ).toBe(false);
   });
+});
+
+it('binds aggregate Code operations to a document and pending recording generation', () => {
+  const batch = '3f0d4569-06c1-4376-8c94-bb3dad0488e9';
+  const command = { type: 'finish-active-codes', action: 'close', documentId: 'doc', batch };
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, activeCodeBatch: batch })).toBe(true);
+  expect(isCodingPanelWindowCommand(command)).toBe(true);
+  expect(isCodingPanelWindowCommand({ ...command, action: 'cancel' })).toBe(true);
+  for (const invalid of ['', undefined, false, 'not-a-batch', 123]) {
+    expect(isCodingPanelWindowCommand({ ...command, batch: invalid })).toBe(false);
+    if (invalid !== undefined)
+      expect(isCodingPanelWindowSyncPayload({ ...syncPayload, activeCodeBatch: invalid })).toBe(false);
+  }
+  for (const invalid of [{ documentId: '' }, { documentId: null }, { action: 'undo' }])
+    expect(isCodingPanelWindowCommand({ ...command, ...invalid })).toBe(false);
+});
+
+it('accepts only unique nonnegative whole instance counts in owner snapshots', () => {
+  const valid = { buttonId: 'button-1', count: 0 };
+  const accepts = (instanceCounts: unknown) =>
+    isCodingPanelWindowSyncPayload({ ...syncPayload, instanceCounts });
+  expect(accepts([valid])).toBe(true);
+  for (const count of [-1, 1.25, Infinity, '0', null, Number.MAX_SAFE_INTEGER + 1])
+    expect(accepts([{ ...valid, count }])).toBe(false);
+  expect(accepts([{ ...valid, count:3, labelRateBase:2 }])).toBe(true);
+  expect(accepts([{ ...valid, labelRateBase:0 }])).toBe(true);
+  for (const labelRateBase of [-1, 0, null, '1', 1.5, NaN, Number.MAX_SAFE_INTEGER + 1])
+    expect(accepts([{ ...valid, count:1, labelRateBase }])).toBe(false);
+  for (const extra of [{ durationOutput:'80%' }, { outputColor:'#ff0000' }])
+    expect(accepts([{ ...valid, labelRateBase:2, ...extra }])).toBe(false);
+  for (const durationOutput of ['0:00:00', '11:59:59', '0%', '1%', '100%', '算出不可', '分母なし'])
+    expect(accepts([{ ...valid, durationOutput }])).toBe(true);
+  for (const durationOutput of ['0:60:01', '1:00:66', '101%', '00%', '10%\n', 5, null, 'x']) {
+    expect(accepts([{ ...valid, durationOutput }])).toBe(false);
+    expect(accepts([{ ...valid, durationOutput, outputColor:'#ff0000' }])).toBe(false);
+  }
+  expect(accepts([valid, valid])).toBe(false);
+  expect(accepts([null])).toBe(false);
+});
+
+it('validates transient live note identity and single-line text at both IPC boundaries', () => {
+  const note = {id: crypto.randomUUID(), text:'a = 進む'};
+  const base = {type:'set-live-note',documentId:'doc',batch:crypto.randomUUID()};
+  const sync = (liveNote: unknown) => isCodingPanelWindowSyncPayload({
+    ...syncPayload, activeRecordings:{ A:{startTime:12, liveNote} },
+  });
+  expect(isCodingPanelWindowCommand({...base,note})).toBe(true);
+  expect(sync(note)).toBe(true);
+  for (const invalid of [null,{}, {id:'a',text:'b'}, ...[false,'\0','a\nb','\r', 'a'.repeat(4097)].map(text=>({...note,text}))]){
+    expect(isCodingPanelWindowCommand({...base,note:invalid})).toBe(false);
+    expect(sync(invalid)).toBe(false);
+  }
+  expect(isCodingPanelWindowCommand({...base,note,batch:''})).toBe(false);
+  expect(isCodingPanelWindowCommand({...base,note,documentId:''})).toBe(false);
+});
+
+it('accepts only document-scoped resume modes', () => {
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, codeWindowResumeMode: 'code' })).toBe(false);
+  expect(isCodingPanelWindowSyncPayload({
+    ...syncPayload, codeWindowDocumentId: 'doc', codeWindowResumeMode: 'unknown',
+  })).toBe(false);
+});
+
+it('allows explicit switches through editor and sync but never attaches an imported role', () => {
+  const layout = structuredClone(syncPayload.customLayout!);
+  const button = layout.buttons[0];
+  button.type = 'toggle';
+  const command = { type: 'save-layout', layout, saveAs: true };
+  expect(isCodingPanelWindowCommand(command)).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, customLayout: layout })).toBe(true);
+  button.nativeOrigin = { kind: 0, ref: 2, role: 'code' };
+  expect(isCodingPanelWindowCommand(command)).toBe(false);
+});
+
+it('restricts the tally output to a literal RGB color',()=>{
+  for(const outputColor of ['#00ff00',undefined,'url(x)','green','#ff000000',1,null]){
+    expect(isCodingPanelWindowSyncPayload({...syncPayload,instanceCounts:[{buttonId:'button-1',count:2,outputColor}]})).toBe(outputColor===undefined||outputColor==='#00ff00');
+  }
+});
+
+it('accepts one exact period count per button and rejects ambiguous reads', () => {
+  const row = {buttonId:'btn', count:1, later:false};
+  const valid = (...periodLabels: unknown[]) => isCodingPanelWindowSyncPayload({...syncPayload, periodLabels});
+  expect(valid(row)).toBe(true);
+  const counts = {buttonId:'z',count:0,phaseCounts:[2,3]};
+  expect(valid(row,counts)).toBe(true);
+  expect(valid({...counts,later:false})).toBe(false);
+  for (const phaseCounts of [[1],[-1,2],[1.5,0],[1,0,2],['1',2]])
+    expect(valid({...counts,phaseCounts})).toBe(false);
+  expect(valid(row, row)).toBe(false);
+  for (const count of [-1, 1.5, NaN, '2']) expect(valid({...row, count})).toBe(false);
+  expect(valid({...row, later:1})).toBe(false);
+  const click = {type:'custom-button-click', buttonId:'btn'};
+  expect(isCodingPanelWindowCommand({...click, periodTitle:'Round 1'})).toBe(true);
+  expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase'})).toBe(false);
+  expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase',periodTitle:'Area'})).toBe(true);
+  expect(isCodingPanelWindowCommand({...click, periodTitle:17})).toBe(false);
 });

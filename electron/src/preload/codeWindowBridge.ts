@@ -11,18 +11,27 @@ export const createCodeWindowBridge = (
       saveFile: async (
         codeWindow: unknown,
         filePath?: string,
+        protectedPaths?: string[],
       ): Promise<string | null> => {
         return await ipcRenderer.invoke(
           'code-window:save-file',
           codeWindow,
           filePath,
+          ...(protectedPaths?.length ? [protectedPaths] : []),
         );
       },
       loadFile: async (
         filePath?: string,
-        activeWorkingPath?: string,
-      ): Promise<{ codeWindow: unknown; filePath: string; nativeSource?: boolean } | null> => {
-        return activeWorkingPath
+        activeWorkingPath?: string|string[],
+        purpose?: 'palette',
+      ): Promise<{
+        codeWindow: unknown;
+        filePath: string;
+        nativeSource?: boolean;
+      } | null> => {
+        return purpose === 'palette'
+          ? ipcRenderer.invoke('code-window:load-file', undefined, undefined, 'palette')
+          : activeWorkingPath
           ? ipcRenderer.invoke(
               'code-window:load-file',
               filePath,
