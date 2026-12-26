@@ -1,3 +1,4 @@
+import { bindCapturePanel } from "./e2e-capture-focus.mjs";
 import { suites } from './e2e-state-scenarios.mjs';
 import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
@@ -407,6 +408,7 @@ export async function verifyCaptureNativeWindow({
         await periodClock.click();
         await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
         const zones = await openArchivedFields({desktop, root, openFile, name:'zone-labels'});
+        await bindCapturePanel(desktop, zones.page);
         const zoneClock = clockButton(zones.page);
         await expect(zoneClock).toHaveAttribute('aria-pressed', 'false');
         await zoneClock.click();

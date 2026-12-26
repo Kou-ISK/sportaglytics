@@ -1,3 +1,4 @@
+import './capture-focus.mjs';
 import './document-lifecycle.mjs';
 import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
 import { findPlaylistCheckpoint } from '../macos/find-playlist-checkpoint.mjs';
