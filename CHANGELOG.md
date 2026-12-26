@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.45.0]
+## [0.45.1]
 
 ### コードウィンドウを使った分析
 
@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 純正リンクの解釈は保存構造と公開資料に基づく互換実装です。純正アプリとの比較は未実施です。すべての版やボタン種別、任意のスクリプト、純正のグラフやフラグ設定の完全な再現には対応していません。実戦前にコピーを使い、必要な割当と記録先を確認してください。
 - 長時間収録中の追いかけ再生で一時的な再生待ちが起きる場合があります。前版でも観測しており、この版での解消は確認していません。
-- [対応範囲と検証条件](https://github.com/Kou-ISK/sportaglytics/blob/v0.45.0/docs/code-window-contract.md)と[開発中の変更一覧](https://github.com/Kou-ISK/sportaglytics/blob/423751ce4f60a1d07023e952510cf3f7c9c388b6/CHANGELOG.md)を参照してください。
+- [対応範囲と検証条件](https://github.com/Kou-ISK/sportaglytics/blob/v0.45.1/docs/code-window-contract.md)と[開発中の変更一覧](https://github.com/Kou-ISK/sportaglytics/blob/423751ce4f60a1d07023e952510cf3f7c9c388b6/CHANGELOG.md)を参照してください。
 
 ## [0.44.1]
 

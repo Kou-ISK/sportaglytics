@@ -71,8 +71,11 @@ for (const scenario of scenarios) {
   }
   if (result.error || result.status !== 0) {
     const line = String(result.output?.[4] ?? '');
-    if (reportPhases && /^[1-9]\d{0,3}$/.test(line))
-      writeSync(3, `LAST ${phaseLabel} ${script} line=${line}\n`);
+    const frame = /^([1-9]\d{0,3})(?::link-editing:([1-9]\d{0,3}))?$/.exec(line);
+    if (reportPhases && frame && (!frame[2] || script === 'label-mode-removal')) {
+      writeSync(3, `LAST ${phaseLabel} ${script} line=${frame[1]}\n`);
+      if (frame[2]) writeSync(3, `LAST ${phaseLabel} link-editing line=${frame[2]}\n`);
+    }
     const documentStep = observeDocument && lastDocumentStep(result.output?.[3]);
     if (documentStep) writeSync(3, `LAST ${phaseLabel} ${script} ${documentStep}\n`);
     const handoff = observeReview && findPlaylistCheckpoint(result.output?.[3]);
