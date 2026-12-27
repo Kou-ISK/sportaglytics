@@ -1,4 +1,6 @@
-import { isReservedVariable } from './stateReferences';
+import { boundLabelRow } from './labelSets';
+import { binding } from './literalBinding';
+export {binding} from './literalBinding';
 import {
   parseCountComparison,
   parseLabelMeasure,
@@ -47,6 +49,8 @@ export type InstanceCount = (
   labelRate?: true;
   /** A literal count on an inert surface, never a movie or signal. */
   displayOnly?: true;
+  /** Run Timer: the final SHOW names an explicit label without the count's row filter. */
+  movieLabel?: string;
   outputRule?: CountOutputRule;
 };
 
@@ -59,17 +63,8 @@ export function linesOf(source: string): string[] {
 
 // These forms bind only a name and a selection. No expression evaluation,
 // substitution into source text or execution of a partial script.
-const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/;
 const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
 const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
-
-export function binding(
-  line: string,
-): { name: string; value: string } | undefined {
-  const match = assignment.exec(line);
-  if (match && !isReservedVariable(match[1]))
-    return { name: match[1], value: match[2] };
-}
 
 // BUTTON NAME example 2. Resolve a name only in its eventual role. A
 // declared label may not become a row, even if both display the same text.
@@ -148,6 +143,11 @@ export function parsePassiveRowCount(source: string): InstanceCount | undefined 
          !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
       return { ...query, displayOnly: true };
     }
+  }
+  const countExpression = lines.length>=2 && showCount.exec(lines[lines.length-1])?.[1];
+  if (countExpression) {
+    const row=boundLabelRow(lines.slice(0,-1),countExpression);
+    if (row) return {...row,displayOnly:true};
   }
   const selection = passiveRowSelection(lines);
   if (selection) return selection;

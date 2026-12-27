@@ -1,3 +1,4 @@
+import {reserveObserver} from './passiveLabels';
 import { readHighlight } from '../../../../../shared/codeWindowScript/activeCodeColor';
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
@@ -84,7 +85,7 @@ export function nativeDisplays(
     );
     if (!result?.ok || result.feedback || !result.value.length ||
         result.value.some(rule => !rule.requires?.length ||
-          rule.requires.some(ref => ref.byName || !ref.recording))) continue;
+          rule.requires.some(ref => ref.byName || (!ref.recording && !ref.valueInput)))) continue;
     if (b.scriptIdentifier?.trim() && accepted?.(b,0,2) && !b.workingShortcut)
       programs.set(b.id,result.value);
     const matches = result.value.filter(rule =>
@@ -114,9 +115,9 @@ export function nativeDisplays(
     const toggles = new Map<string, string>();
     const joined = new Set<string>();
     for (const rules of programs.values()) {
-      for (const {label, requires} of rules) {
-        if (!requires?.length || ids.has(label.trackingId)) return;
-        ids.add(label.trackingId);
+      if (!reserveObserver(rules,ids,id=>candidates.has(id)))return;
+      for (const {requires} of rules) {
+        if(!requires)return;
         for (const ref of requires) {
           if (codes.has(ref.buttonId)) continue;
           const fill = candidates.get(ref.buttonId);

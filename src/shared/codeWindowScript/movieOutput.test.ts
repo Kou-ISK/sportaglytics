@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { parseMovieOutput } from './movieOutput';
-import { parseInstanceCount } from './instanceCount';
+import { parseInstanceCount, parsePassiveRowCount } from './instanceCount';
 
 const titles = new Map([['a', 'Player name']]);
 const set =
@@ -43,4 +43,28 @@ it('rejects incomplete programs, different sets, extra effects, unknown IDs and 
     play + '\nshow $q',
   ])
     expect(parseMovieOutput(invalid, titles), invalid).toBeUndefined();
+});
+
+it('binds literal label sets to the same scoped movie without interpreting their contents', () => {
+  const vars = '$t=LABEL "Segment"\n$v=LABEL "Mark"\n';
+  const set = '$t AND $v WHERE ROW="Stage"';
+  const program = vars + 'SHOW COUNT ' + set + '\nSHOW ' + set;
+  expect(parseMovieOutput(program, titles)).toEqual({
+    kind: 'row',
+    row: 'Stage',
+    labels: { left: 'Segment', operator: 'and', right: 'Mark' },
+  });
+  expect(parsePassiveRowCount(vars + 'SHOW COUNT ' + set)).toMatchObject({
+    displayOnly: true,
+    row: 'Stage',
+    labels: { operator: 'and' },
+  });
+  for (const bad of [
+    program.replace('Stage', 'Other'),
+    program.replaceAll('$v WHERE', '$t WHERE'),
+    program.replaceAll(' AND ', ' OR '),
+    program.replace('$v=', '$T='),
+    program + '\nEXIT',
+  ])
+    expect(parseMovieOutput(bad, titles)).toBeUndefined();
 });

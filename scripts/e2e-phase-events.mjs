@@ -69,6 +69,17 @@ function eventFile() {
         '$set = "Place":"Zone 1" AND "Time":"Second Half" WHERE ROW = "Defense" LIMIT 1\nSHOW COUNT $set\nSHOW $set',
     },
     {
+      id: 'timer',
+      name: 'Zone movie',
+      type: 'movie',
+      scriptSource: [
+        '$zone = LABEL "Zone 1"',
+        '$period = LABEL "Second Half"',
+        'SHOW COUNT $zone AND $period WHERE ROW = "Defense"',
+        'SHOW $zone',
+      ].join('\n'),
+    },
+    {
       id: 'during',
       name: 'Inside first attack',
       type: 'movie',
@@ -108,7 +119,7 @@ function eventFile() {
       id: 'events',
       name: 'Events',
       canvasWidth: 480,
-      canvasHeight: 300,
+      canvasHeight: 354,
       buttons,
       buttonLinks,
     },
@@ -242,9 +253,16 @@ export async function phaseEvents({
   };
   const markerId = sourceId('Zone marker', 2);
   const defenseId = sourceId('Defense', 5);
+  // The declared label set spans both phases. The count is narrower.
+  await expect(button('timer').locator('output')).toHaveText('1');
+  await review(main, button('timer'), 2, [2, 5], sourceId('Attack', 2));
   await review(main, button('selected'), 1, [5, 8], defenseId);
   await review(main, button('during'), 1, [2, 2.75], markerId);
   await mode('Report');
+  const timer = page.getByRole('region', { name: 'Zone movie', exact: true });
+  await expect(timer).toContainText('行「Defense」 · 1件');
+  await expect(timer).toContainText('全行「Zone 1」 2件');
+  await review(main, timer.getByRole('button',{name:'場面を再生'}), 1, [5,8], defenseId);
   const movie = page.getByRole('region', { name: 'Second zone', exact: true });
   await expect(movie).toContainText('1件');
   await review(main, movie.getByRole('button', { name: '場面を再生' }), 1, [5, 8], defenseId);

@@ -237,3 +237,41 @@ it('puts a decimal on the displayed boundary into the higher cell', () => {
   })!;
   expect(bins.read(0, '[4.1, 8.2)', '[0, 10]')).toEqual([point]);
 });
+
+it('restores signed fractional axes and matches displayed boundaries to the same scenes', () => {
+  const grid = {
+    xMin: 0.1,
+    xMax: 0.5,
+    yMin: -2.5,
+    yMax: 0,
+    columns: 2,
+    rows: 2,
+    origin: 'topRight',
+  } as const;
+  const points = [
+    ['0.3', '-1.25'],
+    ['0.1', '-2.5'],
+    ['0.5', '0'],
+    ['0', '0'],
+    ['0.4', '0.1'],
+  ].map(([x, y], i) => ({
+    ...sample,
+    id: String(i),
+    labels: [
+      { group: 'X', name: x },
+      { group: 'Y', name: y },
+    ],
+  }));
+  const view = JSON.parse(JSON.stringify({ ...heat, grid }));
+  expect(isReportChartView(view)).toBe(true);
+  const bins = chartCells(points, [input], view)!;
+  expect(bins.columns).toEqual(['[0.3, 0.5]', '[0.1, 0.3)']);
+  expect(bins.read(0, bins.columns[0], '[-1.25, 0]')).toEqual([
+    points[0],
+    points[2],
+  ]);
+  expect(bins.read(0, bins.columns[1], '[-2.5, -1.25)')).toEqual([points[1]]);
+  expect(bins.omitted).toEqual([2]);
+  for (const yMin of [null, '0', 2, 0, Infinity])
+    expect(isReportChartView({ ...view, grid: { ...grid, yMin } })).toBe(false);
+});

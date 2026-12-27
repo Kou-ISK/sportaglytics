@@ -6,6 +6,36 @@ import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import type { ActiveRecordingSession } from '../hooks/useActiveRecordings';
 import { applyActivationLabels } from './activationLabels';
 
+// A choice can read verified switches, including their explicit off state.
+// It cannot serve as the positive trigger or grant a switch a press.
+// bindActivationLabels has proved alternatives disjoint within a write.
+export function reserveObserver(
+  rules: ActivationRules,
+  reserved: Set<string>,
+  isSwitch: (id: string) => boolean,
+): boolean {
+  const lines = new Map<string, number>();
+  for (const { label, requires, choiceLine } of rules) {
+    if (
+      !requires?.length ||
+      !requires.some((r) => !r.valueInput && r.recording) ||
+      requires.some(
+        (r) =>
+          r.byName || (r.valueInput ? !isSwitch(r.buttonId) : !r.recording),
+      )
+    )
+      return false;
+    if (reserved.has(label.trackingId)) {
+      if (!choiceLine || lines.get(label.trackingId) !== choiceLine)
+        return false;
+    } else {
+      reserved.add(label.trackingId);
+      if (choiceLine) lines.set(label.trackingId, choiceLine);
+    }
+  }
+  return true;
+}
+
 // An Inactive display has no down edge of its own. Only explicit local
 // controls may drive it. Archived roles and names are never inferred.
 export function passiveLabels(
@@ -67,24 +97,26 @@ export function passiveLabels(
       bound.value.some(
         (r) =>
           !r.requires?.length ||
-          r.requires.some((ref) => !ref.recording || ref.byName),
+          r.requires.some(
+            (ref) => (!ref.valueInput && !ref.recording) || ref.byName,
+          ),
       )
     )
       continue;
-    for (const { label } of bound.value) {
-      if (tracking.has(label.trackingId)) return;
-      tracking.add(label.trackingId);
-    }
+    if (!reserveObserver(bound.value, tracking, (id) => toggles.has(id)))
+      return;
     programs.set(b.id, bound.value);
   }
   if (!programs.size) return;
   return { codes, programs };
 }
 
-export type PassivePlan = (NonNullable<ReturnType<typeof passiveLabels>> & {
-  toggles?: ReadonlyMap<string, string>;
-  idleFills?: ReadonlyMap<string, string>;
-}) | undefined;
+export type PassivePlan =
+  | (NonNullable<ReturnType<typeof passiveLabels>> & {
+      toggles?: ReadonlyMap<string, string>;
+      idleFills?: ReadonlyMap<string, string>;
+    })
+  | undefined;
 
 export function applyPassiveLabels(
   plan: PassivePlan,
@@ -99,7 +131,10 @@ export function applyPassiveLabels(
   const rules = [...plan.programs.values()]
     .filter((program) =>
       program.every((rule) =>
-        rule.requires?.every((ref) => !blocked.has(ref.buttonId) || plan.toggles?.has(ref.buttonId)),
+        rule.requires?.every(
+          (ref) =>
+            !blocked.has(ref.buttonId) || plan.toggles?.has(ref.buttonId),
+        ),
       ),
     )
     .flat();
@@ -112,6 +147,6 @@ export function applyPassiveLabels(
     duration,
     // Only sessions can establish a Code state. A stale switch ID must
     // never satisfy a Code guard in a different projection.
-    held.filter(id => !plan.codes.has(id)),
+    held.filter((id) => !plan.codes.has(id)),
   );
 }

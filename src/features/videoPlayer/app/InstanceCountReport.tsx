@@ -81,6 +81,12 @@ export function InstanceCountReport({
           </details>
         </>
       )}
+      {result.movieSelection && (
+        <details>
+          <summary>映像の対象 · 全行「{result.movieSelection.name}」 {result.movieSelection.count}件</summary>
+          <ReportEvidence result={result.movieSelection} source={source} />
+        </details>
+      )}
       {result.labelRateBase === undefined ? (
         <ReportEvidence result={result} source={source} />
       ) : (
@@ -204,7 +210,10 @@ export function ReportEvidence({
       <Typography>
         {row} · {result.count}件
       </Typography>
-      {(result.authoredMovie || result.archivePreview) && (
+      {result.movieSelection && (result.authoredMovie || result.archivePreview) && (
+        <Typography variant="caption">コード画面では上の集計条件と別に、指定ラベルの全行を再生します。</Typography>
+      )}
+      {!result.movieSelection && (result.authoredMovie || result.archivePreview) && (
         <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
       )}
       {result.authoredEvent && (

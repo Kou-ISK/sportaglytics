@@ -169,33 +169,106 @@ it('normalizes one explicit NOT comparison to a positive state, never an unknown
     resolveRecordingLayout(layout(source.replace(condition, test)));
   const view = read('NOT (BUTTON #"player" STATE = 0)');
   const rows = { a: session('code') };
-  const next = applyPassiveLabels(view.passive, rows, 'current', 2, ['switch'], view.unavailable);
-  expect(next.a.trackedLabels?.map(t => t.name)).toEqual(['Pass']);
+  const next = applyPassiveLabels(
+    view.passive,
+    rows,
+    'current',
+    2,
+    ['switch'],
+    view.unavailable,
+  );
+  expect(next.a.trackedLabels?.map((t) => t.name)).toEqual(['Pass']);
   for (const invalid of [
-    'NOT (BUTTON #"player" STATE = 1)', 'NOT (BUTTON #"unknown" STATE = 0)',
+    'NOT (BUTTON #"player" STATE = 1)',
+    'NOT (BUTTON #"unknown" STATE = 0)',
     'NOT (BUTTON #"player" STATE = 0 OR BUTTON #"period" STATE = 0)',
-  ]) expect(read(invalid).passive).toBeUndefined();
+  ])
+    expect(read(invalid).passive).toBeUndefined();
 });
 
 it('keeps both palette colors and the observer bound to the same authored toggle', () => {
   const model = layout();
   model.buttons.push(
-    {...frame,id:'s1',name:'On',type:'inactive',color:'#ab1122',scriptIdentifier:'lit'},
-    {...frame,id:'s2',name:'Off',type:'inactive',color:'#123456',scriptIdentifier:'dim'},
+    {
+      ...frame,
+      id: 's1',
+      name: 'On',
+      type: 'inactive',
+      color: '#ab1122',
+      scriptIdentifier: 'lit',
+    },
+    {
+      ...frame,
+      id: 's2',
+      name: 'Off',
+      type: 'inactive',
+      color: '#123456',
+      scriptIdentifier: 'dim',
+    },
   );
   const toggle = model.buttons[0];
-  toggle.scriptSource = 'BUTTON COLOR #"dim"\n$own=($THIS_BUTTON)\nIF(BUTTON $own STATE=1,BUTTON COLOR #"lit")';
+  toggle.scriptSource =
+    'BUTTON COLOR #"dim"\n$own=($THIS_BUTTON)\nIF(BUTTON $own STATE=1,BUTTON COLOR #"lit")';
   for (const active of [[], ['switch'], []]) {
     const view = resolveRecordingLayout(model, active);
     expect(view.statuses.get('switch')).toMatchObject({
-      status:'resolved', effects:{color:active.length ? '#ab1122' : '#123456'},
+      status: 'resolved',
+      effects: { color: active.length ? '#ab1122' : '#123456' },
     });
-    const current = {one:session('code')};
-    const result = applyPassiveLabels(view.passive,current,'current',2,active,view.unavailable);
+    const current = { one: session('code') };
+    const result = applyPassiveLabels(
+      view.passive,
+      current,
+      'current',
+      2,
+      active,
+      view.unavailable,
+    );
     expect(result.one.trackedLabels?.length ?? 0).toBe(active.length);
   }
   model.buttons.at(-1)!.hotkey = 'x';
-  const blocked = resolveRecordingLayout(model,['switch']);
+  const blocked = resolveRecordingLayout(model, ['switch']);
   expect(blocked.unavailable.has('switch')).toBe(true);
   expect(blocked.passive).toBeUndefined();
+});
+
+it('selects the value from a verified switch only on a positive code guard and tracks once across switches', () => {
+  const program =
+    'IF(BUTTON #"period" STATE=1,$v="Second",$v="First")\nIF(BUTTON #"player" STATE=1,ADD LABEL "Part":$v WITH ID "tag")';
+  const view = resolveRecordingLayout(
+    JSON.parse(JSON.stringify(layout(program))),
+  );
+  const rows = {
+    a: session('code'),
+    b: session('other'),
+    c: session('code', 'other'),
+  };
+  const apply = (
+    state: Parameters<typeof applyPassiveLabels>[1],
+    held: string[],
+  ) =>
+    applyPassiveLabels(
+      view.passive,
+      state,
+      'current',
+      2,
+      held,
+      view.unavailable,
+    );
+  const on = apply(rows, ['switch']);
+  const off = apply(rows, []);
+  expect(on.a.trackedLabels?.map((t) => t.name)).toEqual(['Second']);
+  expect(apply(off, ['switch']).a.trackedLabels?.map((t) => t.name)).toEqual([
+    'First',
+  ]);
+  expect(on.c.trackedLabels).toBeUndefined();
+  expect(apply({ b: rows.b }, ['switch']).b.trackedLabels).toBeUndefined();
+  for (const bad of [
+    program.replace('period', 'player'),
+    program.replace('player', 'period'),
+    program.replace('period', 'other'),
+    program.replace('=1,ADD', '=0,ADD'),
+    program + '\n' + program.split('\n')[1],
+  ])
+    expect(resolveRecordingLayout(layout(bad)).passive).toBeUndefined();
 });

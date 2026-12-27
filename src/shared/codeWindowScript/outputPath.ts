@@ -159,8 +159,8 @@ function parseLine(
 // Compare each pair independently, without expanding a global truth table.
 function partitions(line: Line) {
   if (!line.condition || line.alternative) return [[]];
-  const { terms, operator } = line.condition;
-  return operator === 'or' ? terms.map((t) => [t]) : [terms];
+  const { terms, paths } = line.condition;
+  return paths.map(path => path.map(index => terms[index]));
 }
 
 function disjoint(left: Line, right: Line): boolean {
@@ -287,9 +287,7 @@ function evaluateGuard(condition: WindowCondition, source?: OutputWindow) {
     if (state !== '0' && state !== '1') return;
     active.push(state === term.expected);
   }
-  return condition.operator === 'or'
-    ? active.some(Boolean)
-    : active.every(Boolean);
+  return condition.paths.some(path => path.every(index => active[index]));
 }
 
 // A numeric counter can be painted but must not become writable text,

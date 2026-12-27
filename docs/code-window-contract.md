@@ -217,7 +217,7 @@ SHOW $total
 |---|---|---|---|
 |[Action と Toggle](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US)|1.0.1 の照合済み構造、明示的な通常式、非連動、対になる条件と SHOW・SHOW COUNT 全文を要求。入力面の選択は一時状態。選択が1件のとき表示名と行内件数を切り替え、動画は該当ラベルの全行から再生。記録しない。|3/0・3/1 だけで判定しない。複数成立時の後勝ち、未分類の排他、任意の別ボタン操作は保留。|NativeOutput、observedReport|
 |[Inactive と条件ラベル](https://support.hudl.com/s/article/code-report-events?language=en_US)、[追跡ID](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US)|原本を読み直して一致したリンクなしの通常式で、ID付きの独立した表示面が完全な条件付き ADD LABEL を持つ場合。正の状態条件が揃った時、同一文書の受入可能な開区間にIDごとに一度。表示面クリックでは記録しない。|保存値2だけ、発火元不明、消失ID、追跡IDの衝突、単独の未照合作業コピーは書込不可。以前調べた実ファイルの表示面にこの書込例はなく、合成検査のみ。|nativeLinks/contract、passiveLabels|
-|[Chart](https://support.hudl.com/s/article/chart?language=en_US)、[Heat Map](https://support.hudl.com/s/article/create-a-heat-map)|CHART 式の系列名・値・色・指定された根拠を利用。作業文書でヒートマップと原点を選んだときのみ、そのボタンの保存済み0起点の数値範囲と行列数を引き継ぐ。軸グループは明示指定。|全種別に chart が存在し得る。種類、原点、フィールド、点の形の列挙値には同じ版の設定画面と保存前後の対が必要。式なしで軸や系列は作らない。|observedGrid、reportMetrics、ReportFormulaEditor|
+|[Chart](https://support.hudl.com/s/article/chart?language=en_US)、[Heat Map](https://support.hudl.com/s/article/create-a-heat-map)|CHART 式の系列名・値・色・指定された根拠を利用。作業文書でヒートマップと原点を選んだときのみ、そのボタンの保存済みの明示的な数値範囲と行列数を引き継ぐ。軸グループは明示指定。|全種別に chart が存在し得る。種類、原点、フィールド、点の形の列挙値には同じ版の設定画面と保存前後の対が必要。式なしで軸や系列は作らない。|observedGrid、reportMetrics、ReportFormulaEditor|
 |[OPEN](https://support.hudl.com/s/article/open-sportscode?topic=Glossary)、[FROM](https://support.hudl.com/s/article/from-sportscode?topic=Glossary)、[UNIQUE](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary)|Report の IF ("名前" OPEN, SHOW "文字列")、SHOW COUNT INSTANCES FROM ALL TIMELINES と任意の行名指定。現在の試合で読み込んだタイムラインを各一回、前面は未保存編集を含める。UNIQUE は異なる2行で、表示と件数の行が一致する正長の元場面を時刻順に返す。|外部試合・アングルは全体数に加えない。時点のみの場面と端点接触の純正挙動、任意の入れ子、意味が衝突する出力は未確定。|openReport、reportMetrics|
 |[遅延開始](https://support.hudl.com/s/article/apply-delay-events?topic=Common_Workflows_Scripting)、[遅延終了](https://support.hudl.com/s/article/push-button-up-with-delay-sportscode?topic=Glossary)|異なる対象の開始・停止は発火時刻で整列。正の小数秒は6桁まで。祖先の取消、区間の再開、シークで古い予約を無効化。|反対方向の同時刻、同一対象の多重予約や循環に仮の優先順位を付けない。|nativePushGroups、usePushBranches|
 |[別窓 PUSH](https://support.hudl.com/s/article/push-button?language=en_US&topic=Glossary)|統計窓用命令。作業文書の主窓 Report で独立した Inactive に PUSH BUTTON "名前" DOWN または UP と IN WINDOW "窓名" を明示し、操作ボタンを押す。同一試合・単一タイムラインの追加記録窓のみ。ラベルは記録中の DOWN に限定。窓名省略時は最後に OS のフォーカスを受けた追加記録窓。同名の宛先は作業文書の窓番号で選ぶ。|Code 式から勝手に起動しない。閉じた前面窓、フォーカス履歴なし、同名窓の暗黙選択、別時計の暗黙選択、リンクやスクリプトを含む対象は使わない。既存の読取参照は同名時に明示選択。|useStatisticalPush、CodingPanelRuntime|
@@ -342,3 +342,17 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 [FROM](https://support.hudl.com/s/article/from-sportscode?topic=Glossary) と [OPEN](https://support.hudl.com/s/article/open-sportscode?topic=Glossary) を組み合わせた読み取り専用の件数です。ラベル名またはグループと値の一組・二組、対象行を指定できます。直接 SHOW する式と、件数を変数に保持して指定窓が開いているときだけ表示する式に同じ対象一覧を使います。
 
 フィルター付き ALL TIMELINES は同じ試合で確認した全タイムライン名に展開します。既存の要求上限（16タイムライン、32条件）を超えた場合は一部だけの合計を表示しません。対象一覧の変更時は以前の合計を流用せず、非表示のタイムラインにも操作権限を付与しません。NamedEventReport と e2e-recording-destination で、複数アングル、同一 ID、表示側と非表示側で別の時間に記録した同じラベル、該当なし、再起動を区別します。合成文書での組み合わせで、純正実機による比較は未実施です。
+
+### Code Window の統合受入表
+
+ここでは一つの作業文書で組み合わせられる機能を示す。上記の過去の件数や命令単位の分類は、全製品の適合率を表さない。公式例の組み合わせと安全のための制限は Sportaglytics の実装判断を含む。保存値や表示名だけで実行権限を増やさない。
+
+|利用者の目的と根拠|読み取りと実行の条件|照合する動作|自動適用しない範囲|
+|---|---|---|---|
+|Action で切替、場面再生。[Button Types](https://support.hudl.com/s/article/button-types-sportscode)、[Run Timer & Count Instances](https://support.hudl.com/s/article/run-timer-count-instances) の Action 1〜4|既知構造の検査と独立した根拠が必要。切替は既存の状態参照と色の対応を維持。映像は同じ対象の件数と SHOW、または時間ラベルを明示した定型の最終 SHOW|NativeOutput、movieOutput、e2e-phase-events。行内の件数と最初のラベルを持つ全行の映像を分離。Code のクリック、Report の根拠、別名保存後の再起動で元 ID と時間を比較|未知の役割や単独の件数から再生やキーを許可しない。最後の SHOW が別の未解決変数なら拒否|
+|Inactive の条件付きラベルと表示。[Code & Report Events](https://support.hudl.com/s/article/code-report-events)|自作または原本照合済みの独立した観測式。付与には肯定の起点が必要。値の条件だけが確認済みの切替のオン・オフを読める|passiveLabels、NativeOutput。条件分岐の両側を事前検査し、同一の書き込みから生じた排他的な選択肢だけが追跡 ID を共有。対象ごとに初回のみ。別窓、ラベル拒否、未確認の切替には書き込まない|切替の証明を値の選択式だけで代用しない。表示名、見た目、未同定のボタン番号から記録を開始しない|
+|Chart の系列と範囲。[割合の例](https://support.hudl.com/s/article/calculate-possession-chart)、[Heat Map](https://support.hudl.com/s/article/create-a-heat-map)|式が示す順序、色、件数と明示的な合計時間に対する割合。2〜15行の同一ラベルの長さを合算してから各系列を丸める。作業文書で Heat Map、ラベルグループ、原点を明示したときだけ保存上下限と分割を利用|reportChart、chartCells、CoordinateOptions、e2e-report-authoring。分母ゼロ、誤った和、負数・小数の境界、旧文書の下限ゼロ、根拠映像を区別|スカラーの件数だけでは系列の再生を有効にしない。種類、向き、原点、点の形の番号には同じ版で各設定だけを変えた保存対が必要|
+|複合条件と競合。[STATE](https://support.hudl.com/s/article/state)|別窓 STATE の条件で同一階層には一種類の論理演算だけを認める。括弧で明示した積と和を最大8参照まで展開。NOT は比較一個のみ|groupedWindow、localStateNot。全入力の確認後、同じ条件経路で表示と書き込みの競合を判定。片側が真でも他方の不明を無視しない|括弧のない混合条件、同時に成立する複数の同じ出力、未定義の遅延命令の勝敗は仮定しない|
+|複数窓・タイムライン。[OPEN](https://support.hudl.com/s/article/open-sportscode)、[FROM](https://support.hudl.com/s/article/from-sportscode)|開いた文書の一意な名前と状態を使用。集計は同一試合の確認済みの対象一覧から要求し、記録先を変更しない|NamedEventReport、groupedWindow、e2e-recording-destination。同名・欠落・閉窓・対象一覧変更、複数アングル、再起動時の ID を区別|同名窓の探索順、非表示の記録先への操作、未確認の窓間リンクは推定しない|
+
+試験の入力は自作アーカイブ、作業文書、合成映像。上の追加条件について、個人原本、純正アプリでの同一操作、物理キー、実際の日本語変換の照合結果を意味しない。
