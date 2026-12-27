@@ -281,3 +281,11 @@ show $n
 [Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループ名と値の条件を [CHART](https://support.hudl.com/s/article/chart?language=en_US) の件数と映像にも使えるようにします。指定行の同じ区間に、指定グループの値と任意の追加ラベルがあるかを調べます。別グループに同名の値があっても代用せず、同じ区間内で局面を重ねて付けても区間は1件です。
 
 表示専用の件数、件数と同じ選択を示す映像、系列と同じ変数に紐づく映像だけが対象です。movieObservations と reportChart で再開、行違い、グループ違い、変数不一致、系列の並べ替えを検査します。これらの組合せは合成文書での互換目標です。保存番号からボタン種別やチャート外観を推定する根拠にはしません。
+
+#### 時間帯の切替と記録中のコードを同時に参照するラベル
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events) の時間帯の切替と、[STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary)、[AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary)、[ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) を組み合わせた合成条件を検査する。
+
+- 単独の条件と自己の色変更を別々に照合できた切替だけを、別の追跡 ID の AND 条件でも参照する。複合条件だけで切替の役割を決定しない。条件が先に書かれていても同じ。明示的な NOT の対象は括弧で囲った単一の状態比較で、結果が押下状態を要求する場合だけ。
+- 同一窓で期限内の区間だけをコード状態として読む。別窓、期限到達、付与禁止の区間には書き込まない。切替の保持一覧に古いコード ID が混入しても記録中とは扱わない。
+- periodObservers と passiveLabels で両方の押下順、同時記録、再読込、重複防止、役割の証拠欠落を判定。純正アプリでの比較や実原本でのこの条件の成立は未確認。

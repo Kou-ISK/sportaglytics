@@ -162,3 +162,17 @@ it('keeps active writer priority on a shared tracker', () => {
   );
   expect(resolveRecordingLayout(doc).passive).toBeDefined();
 });
+
+it('normalizes one explicit NOT comparison to a positive state, never an unknown or an up edge', () => {
+  const condition = 'BUTTON #"player" STATE = 1';
+  const read = (test: string) =>
+    resolveRecordingLayout(layout(source.replace(condition, test)));
+  const view = read('NOT (BUTTON #"player" STATE = 0)');
+  const rows = { a: session('code') };
+  const next = applyPassiveLabels(view.passive, rows, 'current', 2, ['switch'], view.unavailable);
+  expect(next.a.trackedLabels?.map(t => t.name)).toEqual(['Pass']);
+  for (const invalid of [
+    'NOT (BUTTON #"player" STATE = 1)', 'NOT (BUTTON #"unknown" STATE = 0)',
+    'NOT (BUTTON #"player" STATE = 0 OR BUTTON #"period" STATE = 0)',
+  ]) expect(read(invalid).passive).toBeUndefined();
+});

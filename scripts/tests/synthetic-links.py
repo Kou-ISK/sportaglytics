@@ -88,7 +88,7 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('displays','badFrame','preview','periods'):
+    if case in ('displays','badFrame','preview','periods','joinedPeriods','unboundPeriods'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -111,7 +111,7 @@ def document(case):
         display('Sky','dim','',(0.,0.,1.,1.))
         for title in ('59','61'):
             display(title,'cell'+title,'$n=NUMBER($this_button)\n$m=$n+1\n$p=@"left"\n$q=@"right"\nIF($m <= $p, BUTTON COLOR #"lit", BUTTON COLOR #"dim")')
-    if case=='periods':
+    if case in ('periods','joinedPeriods','unboundPeriods'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
             display(name,key,"$mine=($THIS_BUTTON)\nIF(BUTTON $mine STATE=1, BUTTON COLOR #'lit')")
@@ -119,6 +119,13 @@ def document(case):
             lines.append(f'${key}="{name}"')
         for key in ('p1','p2'):
             lines.append(f'IF(BUTTON #"{key}" STATE=1, ADD LABEL "Stage":${key} WITH ID "slot{key}")')
+        if case!='periods':
+            # A conjunctive read precedes the independent switch witnesses.
+            # The negative case has the same palette, but no p1 witness.
+            if case=='unboundPeriods':
+                lines=[line for line in lines if 'p1' not in line]
+            lines[:0]=['$hit="Match"', '$active=BUTTON #"source" STATE',
+                       'IF(NOT (BUTTON #"p1" STATE=0) AND $active=1, ADD LABEL "Detail":$hit WITH ID "match")']
         display('Watch clock','stage','\n'.join(lines))
     if case=='preview':
         def action(title, identifier, source, slot):
@@ -161,7 +168,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('displays','badFrame','preview','periods'):
+    if case in ('displays','badFrame','preview','periods','joinedPeriods','unboundPeriods'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -172,6 +179,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')
