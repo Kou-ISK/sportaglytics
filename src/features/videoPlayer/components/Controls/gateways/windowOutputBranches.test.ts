@@ -143,3 +143,65 @@ it('joins two validated local relays without letting the hidden branch consume i
   label.scriptSource = label.scriptSource.replace('"Other"', '@"contextLabel"');
   expect(run(true, true).unavailable.has(label.id)).toBe(true);
 });
+
+it('binds two-arm IF data before rendering a linked label, its group, and a read-only count', () => {
+  const { reader, run } = inputs();
+  const label = item(reader, 'contextLabel');
+  const counter = item(reader, 'conditionalCount');
+  const prefix = [
+    '$main=BUTTON "Drive" STATE IN WINDOW "Play"',
+    '$peer=BUTTON "Drive" STATE IN WINDOW "Assist"',
+  ];
+  label.scriptSource = [...prefix,
+    'IF ($main=1 AND NOT ($peer=0), $v="Together", $v="Single")',
+    'IF ($main=1, $group=BUTTON NAME "start" IN WINDOW "Play", $group="Off")',
+    'RENAME $v', 'RENAME GROUP $group', 'SHOW "Mode: " + $v',
+  ].join('\n');
+  counter.scriptSource = [...prefix,
+    'IF ($main=1 OR $peer=1, $n=BUTTON "tags" IN WINDOW "Play", $n=CODE "Score" IN WINDOW "Assist")',
+    'SHOW $n',
+    'IF ($main=1, OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))',
+  ].join('\n');
+  const before = JSON.stringify(reader);
+  for (const active of [true,false]) for (const second of [false,true]) {
+    const projected = run(active,second);
+    const name = active && second ? 'Together' : 'Single';
+    expect(projected.unavailable.has(label.id)).toBe(false);
+    expect(item(projected.layout!, 'contextLabel')).toMatchObject({
+      name: active ? 'Drive' : 'Off', labelValue: name,
+    });
+    expect(projected.output.get(label.id)).toBe('Mode: ' + name);
+    expect(projected.unavailable.has(counter.id)).toBe(true);
+    expect(projected.output.get(counter.id)).toBe(active || second ? '0' : '7');
+    expect(projected.statuses.get(counter.id)).toMatchObject({effects:{
+      presentation:{outputColor:active ? 'rgb(0, 255, 0)' : 'rgb(255, 0, 0)'},
+    }});
+    const closed = run(active, second, false);
+    expect(closed.output.has(counter.id)).toBe(false);
+    expect(closed.unavailable.has(label.id)).toBe(true);
+  }
+  expect(JSON.stringify(reader)).toBe(before);
+});
+
+it('never authorizes a partial choice, a dynamic state alias, a cycle, or an unreadable inactive operand', () => {
+  const { reader, run } = inputs();
+  const label = item(reader, 'contextLabel');
+  const prefix = 'IF (BUTTON "Drive" STATE IN WINDOW "Play"=1, $x="Good"';
+  for (const suffix of [
+    ')', ', $X="Other")', ', $y="Other")', ', SHOW "Other")',
+    ', $x=BUTTON NAME "unknown" IN WINDOW "Assist")',
+    ', $x=BUTTON "Drive" STATE IN WINDOW "Assist")',
+    ', $x=@"contextLabel")', ', $x=$x)', ', $x="Other")\n$x="Again"',
+  ]) {
+    label.scriptSource = prefix + suffix + '\nRENAME $x';
+    const projected = run(true,true);
+    expect(projected.unavailable.has(label.id), suffix).toBe(true);
+    expect(projected.output.has(label.id)).toBe(false);
+  }
+  const count = item(reader, 'conditionalCount');
+  count.scriptSource = [
+    'IF (BUTTON "Drive" STATE IN WINDOW "Play"=1, $n=BUTTON "tags" IN WINDOW "Play", $n=CODE "Missing" IN WINDOW "Assist")',
+    'SHOW $n',
+  ].join('\n');
+  expect(run(true, true).output.has(count.id)).toBe(false);
+});

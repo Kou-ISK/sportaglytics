@@ -141,9 +141,16 @@ function parseLine(
   const arms = fields(guard.body, 1);
   if (!arms || arms.length > 2) return;
   const yes = parseCommand(arms[0]);
-  if (!yes || yes.type === 'assign') return;
+  if (!yes) return;
   const no = arms.length === 2 ? parseCommand(arms[1]) : undefined;
   if (arms.length === 2 && no?.type !== yes.type) return;
+  // A selected value is data, not a dynamically chosen state address.
+  // Both arms must initialize the very same fresh variable. Resolve both
+  // inputs even when the current window state only selects one of them.
+  if (yes.type === 'assign' && (!no || !yes.variable ||
+      yes.variable !== no.variable ||
+      [...yes.atoms, ...no.atoms].some(a => a.type === 'reference' && a.field === 'state')))
+    return;
   return { ...yes, condition: guard.condition, alternative: no?.atoms };
 }
 
@@ -182,6 +189,7 @@ export function parseOutputPath(
   const result: Line[] = [];
   const declarations = new Map<string, { key: string; window: string }>();
   const writes = new Set<string>();
+  const choices = new Set<string>();
   let exit = false;
   const defined = new Set<string>();
   const used = new Set<string>();
@@ -209,6 +217,7 @@ export function parseOutputPath(
       )
         return;
       defined.add(line.variable);
+      if (line.condition) choices.add(line.variable);
       const [atom] = line.atoms;
       if (
         line.atoms.length === 1 &&
@@ -250,7 +259,8 @@ export function parseOutputPath(
     writes.has('show') &&
     (writes.has('rename') || writes.has('renameGroup')) &&
     !exit &&
-    !result.some((l) => l.condition && l.type === 'rename')
+    !result.some((l) => l.type === 'rename' && (l.condition ||
+      l.atoms.some(a => a.type === 'variable' && choices.has(a.value))))
   )
     return;
   return result;
@@ -340,12 +350,12 @@ export function linkedCountDisplay(
     const yes = countOf(line.atoms);
     const no = line.alternative && countOf(line.alternative);
     if (yes === undefined || (line.alternative && no === undefined)) return;
+    const current = enabled ? yes : no;
     if (line.type === 'assign') {
-      if (!line.variable) return;
-      counts.set(line.variable, yes);
+      if (!line.variable || current === undefined) return;
+      counts.set(line.variable, current);
       continue;
     }
-    const current = enabled ? yes : no;
     if (current === undefined) continue;
     if (selected !== undefined) return;
     selected = current;
