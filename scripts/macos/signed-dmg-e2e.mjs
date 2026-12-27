@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, writeSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm, rmdir } from 'node:fs/promises';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { scenarios } from '../e2e-scenarios.mjs';
+import { runScenarios } from '../e2e-scenario-runner.mjs';
+import { finishFirstRun } from '../e2e-document-lifecycle.mjs';
 import { getElectronLaunchOptions } from '../e2e-electron-launch.mjs';
 
 export function validateSignedDmgReport(report, { head, version, sha256 }) {
@@ -66,6 +69,28 @@ export async function runSignedDmgE2E({ project, version, head, reportPhases = f
   validateSignedDmgReport(report, { head, version, sha256: originalHash });
 
   mark('PASS signed-image-identity');
+  await runSignedSessions(async (batch) => {
+    if ((await hashFile(dmg)) !== originalHash) throw Error('DMG changed before mount');
+    return mountedSession({ project, version, reportPhases, mark, dmg, originalHash, batch });
+  });
+  console.log(`Signed arm64 application E2E passed for ${version} (${originalHash})`);
+}
+
+// Fixed boundary between playback and editing. The manifest remains the
+// only list. A failed scenario never gets a second attempt or disappears
+// behind a passing session. A failed identity check or cleanup aborts.
+export async function runSignedSessions(runSession) {
+  const boundary = scenarios.indexOf('code-window-menu');
+  if (boundary < 1) throw Error('Missing signed session boundary');
+  const failed = [];
+  for (const batch of [scenarios.slice(0, boundary), scenarios.slice(boundary)]) {
+    failed.push(...await runSession(batch));
+  }
+  if (failed.length) throw Error('Signed application E2E failed: ' + failed.join(', '));
+}
+
+async function mountedSession({ project, version, reportPhases, mark, dmg, originalHash, batch }) {
+  const previous = process.env.E2E_APP_PATH;
   mark('START signed-app-launch');
   const mount = await mkdtemp(join(tmpdir(), 'sportag-signed-dmg-'));
   let profile;
@@ -101,27 +126,26 @@ export async function runSignedDmgE2E({ project, version, head, reportPhases = f
         (await realpath(observed.userData)) !== profilePath ||
         (await realpath(observed.sessionData)) !== profilePath)
       throw Error('Signed application identity or isolated profile does not match');
+    // Cold control on this exact mount, with the same deadline as the
+    // playlist case. The late scenario is still mandatory, in its own app.
+    application.context().setDefaultTimeout(15000);
+    const first = await application.firstWindow();
+    const started = performance.now();
+    await finishFirstRun(first, phase => mark('CLOCK signed-control ' + phase +
+      ' ms=' + Math.round(performance.now() - started)));
     await application.close();
     application = undefined;
     mark('PASS signed-app-launch');
     mark('START signed-scenarios');
-    const args = [join(project, 'scripts/run-electron-e2e.mjs')];
-    if (reportPhases) args.push('--report-signed-phases');
-    const result = spawnSync(process.execPath, args, {
-      cwd: project,
-      env: process.env,
-      // The suite coordinator writes fixed scenario IDs to fd 3. Scenario
-      // processes still inherit only standard input/output/error.
-      stdio: reportPhases ? ['inherit', 'inherit', 'inherit', 3] : 'inherit',
-    });
-    if (result.error || result.status !== 0)
-      throw Error('Signed application E2E failed');
-    mark('PASS signed-scenarios');
+    const failed = runScenarios(batch, { project, reportPhases });
+    mark(failed.length ? 'FAIL signed-scenarios' : 'PASS signed-scenarios');
     mark('START signed-image-rehash');
     if ((await hashFile(dmg)) !== originalHash) throw Error('DMG changed during E2E');
     mark('PASS signed-image-rehash');
-    console.log(`Signed arm64 application E2E passed for ${version} (${originalHash})`);
+    return failed;
   } finally {
+    if (previous === undefined) delete process.env.E2E_APP_PATH;
+    else process.env.E2E_APP_PATH = previous;
     mark('START signed-image-cleanup');
     try {
       if (application) await application.close();
