@@ -176,3 +176,26 @@ it('normalizes one explicit NOT comparison to a positive state, never an unknown
     'NOT (BUTTON #"player" STATE = 0 OR BUTTON #"period" STATE = 0)',
   ]) expect(read(invalid).passive).toBeUndefined();
 });
+
+it('keeps both palette colors and the observer bound to the same authored toggle', () => {
+  const model = layout();
+  model.buttons.push(
+    {...frame,id:'s1',name:'On',type:'inactive',color:'#ab1122',scriptIdentifier:'lit'},
+    {...frame,id:'s2',name:'Off',type:'inactive',color:'#123456',scriptIdentifier:'dim'},
+  );
+  const toggle = model.buttons[0];
+  toggle.scriptSource = 'BUTTON COLOR #"dim"\n$own=($THIS_BUTTON)\nIF(BUTTON $own STATE=1,BUTTON COLOR #"lit")';
+  for (const active of [[], ['switch'], []]) {
+    const view = resolveRecordingLayout(model, active);
+    expect(view.statuses.get('switch')).toMatchObject({
+      status:'resolved', effects:{color:active.length ? '#ab1122' : '#123456'},
+    });
+    const current = {one:session('code')};
+    const result = applyPassiveLabels(view.passive,current,'current',2,active,view.unavailable);
+    expect(result.one.trackedLabels?.length ?? 0).toBe(active.length);
+  }
+  model.buttons.at(-1)!.hotkey = 'x';
+  const blocked = resolveRecordingLayout(model,['switch']);
+  expect(blocked.unavailable.has('switch')).toBe(true);
+  expect(blocked.passive).toBeUndefined();
+});

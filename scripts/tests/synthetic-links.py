@@ -88,7 +88,7 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('displays','badFrame','preview','ranges','periods','joinedPeriods','unboundPeriods'):
+    if case in ('displays','badFrame','preview','ranges','periods','joinedPeriods','unboundPeriods','dualPalette'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -111,10 +111,11 @@ def document(case):
         display('Sky','dim','',(0.,0.,1.,1.))
         for title in ('59','61'):
             display(title,'cell'+title,'$n=NUMBER($this_button)\n$m=$n+1\n$p=@"left"\n$q=@"right"\nIF($m <= $p, BUTTON COLOR #"lit", BUTTON COLOR #"dim")')
-    if case in ('periods','joinedPeriods','unboundPeriods'):
+    if case in ('periods','joinedPeriods','unboundPeriods','dualPalette'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
-            display(name,key,"$mine=($THIS_BUTTON)\nIF(BUTTON $mine STATE=1, BUTTON COLOR #'lit')")
+            idle = 'BUTTON COLOR #"dim"\n' if case=='dualPalette' else ''
+            display(name,key,idle+"$mine=($THIS_BUTTON)\nIF(BUTTON $mine STATE=1, BUTTON COLOR #'lit')")
             objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=1)
             lines.append(f'${key}="{name}"')
         for key in ('p1','p2'):
@@ -177,7 +178,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('displays','badFrame','preview','ranges','periods','joinedPeriods','unboundPeriods'):
+    if case in ('displays','badFrame','preview','ranges','periods','joinedPeriods','unboundPeriods','dualPalette'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -188,6 +189,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'ranges joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'ranges dualPalette joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

@@ -145,3 +145,51 @@ it('plays a two-group selection on an observed movie surface only, including aft
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it('uses resolved colors on the witnessed period switch only, without granting a shortcut', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'switch-colors-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const bytes = readFileSync(join(dir,'dualPalette'));
+    const layout = makeNativeDraft(bytes,'Synthetic').layout;
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const action = doc.buttons.find(b => b.scriptIdentifier === 'p1')!;
+      const id = action.id;
+      const press = vi.fn();
+      expect(resolveRecordingLayout(doc).actions?.switches.has(id) ?? false).toBe(false);
+      const draw = (held:boolean) => {
+        const active = held ? [id] : [];
+        const view = resolveRecordingLayout(doc, active, undefined, [], [], true);
+        expect(view.passive?.programs.size).toBeGreaterThan(0);
+        expect(view.actions?.switches.has(id)).toBe(true);
+        expect(view.unavailable.has(id)).toBe(true);
+        return <CustomCodeLayout layout={doc} recordingProjection={view}
+          teamContext={{team1Name:'',team2Name:''}} activeButtonIds={active}
+          activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+          layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press}/>;
+      };
+      const {container,rerender,unmount} = render(draw(false));
+      const surface = () => container.querySelector<HTMLElement>('[data-code-window-button="'+id+'"]')!;
+      const fill = () => getComputedStyle(surface()).backgroundColor;
+      expect(fill()).toBe('rgb(0, 0, 255)');
+      fireEvent.click(surface());
+      expect(press).toHaveBeenCalledTimes(1);
+      rerender(draw(true));
+      expect(fill()).toBe('rgb(255, 0, 0)');
+      rerender(draw(false));
+      expect(fill()).toBe('rgb(0, 0, 255)');
+      unmount();
+      action.scriptSource = action.scriptSource!.replace('"dim"', '"missing"');
+      const broken = resolveRecordingLayout(doc, [], undefined, [], [], true);
+      expect(broken.actions?.switches.has(id) ?? false).toBe(false);
+      expect(broken.unavailable.has(id)).toBe(true);
+    }
+    expect(readFileSync(join(dir,'dualPalette'))).toEqual(bytes);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

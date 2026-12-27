@@ -83,6 +83,7 @@ export function passiveLabels(
 
 export type PassivePlan = (NonNullable<ReturnType<typeof passiveLabels>> & {
   toggles?: ReadonlyMap<string, string>;
+  idleFills?: ReadonlyMap<string, string>;
 }) | undefined;
 
 export function applyPassiveLabels(

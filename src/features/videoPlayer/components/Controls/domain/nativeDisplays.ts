@@ -52,6 +52,7 @@ export function nativeDisplays(
   // and a separate positive ADD LABEL reader must agree on the same ID.
   // The slot number and STATE syntax in isolation grant no press.
   const candidates = new Map<string, string>();
+  const idleColors = new Map<string, string>();
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const b of layout.buttons) {
@@ -64,10 +65,13 @@ export function nativeDisplays(
         !b.scriptSource || !accepted?.(b, 1) || blocked(b) ||
         b.nativeOrigin?.appearance?.image) continue;
     const highlight = readHighlight(b.scriptSource);
-    if (!highlight || highlight.idle) continue;
+    if (!highlight) continue;
+    const idle = highlight.idle && palette?.(highlight.idle.id);
+    if (highlight.idle && (!idle || idle === 'transparent')) continue;
     const fill = palette?.(highlight.active.id);
     if (!fill || fill === 'transparent') continue;
     candidates.set(b.id, fill);
+    if (idle) idleColors.set(b.id, idle);
     controls.set(id, b.id);
   }
   const programs = new Map<string, ActivationRules>();
@@ -126,7 +130,10 @@ export function nativeDisplays(
       }
     }
     for (const id of joined) if (!toggles.has(id)) return;
-    return {codes, programs, toggles};
+    // An idle color alone never admits an action. Only emit resolved colors
+    // for switches independently witnessed by a complete observer program.
+    const idleFills = new Map([...idleColors].filter(([id]) => toggles.has(id)));
+    return {codes, programs, toggles, idleFills};
   }
   return { surfaces, hints, automatic };
 }
