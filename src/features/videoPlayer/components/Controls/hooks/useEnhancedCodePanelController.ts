@@ -427,6 +427,12 @@ export const useEnhancedCodePanelController = ({
         if (operation || activeMode!=='code' || !documentEditable || !canvasScope ||
             (enabled ? !matches : codingDiscontinuity)) return;
         const time=getCurrentTime();
+        if (time !== null && inference.session.programs.size &&
+            Object.values(activeRecordingsRef.current).some(row =>
+              getDueAutomaticRecordingEnd(row, time, getCodingDuration() ?? undefined) !== null)) {
+          setWarning('記録時間が終了して表示が変わったため、直前の入力は記録していません。');
+          return;
+        }
         const plan=time===null||scripted.unavailable.has(button.id)||
           (pending.releases.size && time<pending.last) ? undefined :
           planDirect(inference.session,{scope:canvasScope,id:button.id,time,
@@ -620,6 +626,7 @@ export const useEnhancedCodePanelController = ({
   const publishPress=useCallback((op:StatPush,commit:boolean)=>pressRef.current(op,commit),[]);
   const stat=useStatisticalPush(!peer&&!recordingTargets&&keyboardMode==='report'&&documentEditable?sessionLayout:null,documentRevision,registry);
   const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
+    direct: inference,
     group: registry, push:peer && !prompt && (enabled?matches:!codingDiscontinuity)?publishPress:undefined, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
@@ -827,7 +834,7 @@ export const useEnhancedCodePanelController = ({
             !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
         );
         if (!sessions.length) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, inference);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -844,6 +851,7 @@ export const useEnhancedCodePanelController = ({
             activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
             instanceCounts?.signals,
             reference,
+            inference,
           );
           const current = live?.layout?.buttons.find((b) => b.id === label.id);
           if (
@@ -977,6 +985,12 @@ export const useEnhancedCodePanelController = ({
         if (button) {
           // A floating window may still show the previous selector. Captions
           // can coincide, so bind the press to the full recording snapshot.
+          // The graph can dispatch state-dependent labels indirectly.
+          // An old press must not migrate to another recording or branch.
+          const observed = rawLayout?.nativeDraft && scripted.passive?.toggles?.has(button.id);
+          if ((inference?.controlled.has(button.id) || observed) &&
+              (command.documentId !== canvasScope || command.switchBatch !== activeCodeBatch ||
+               activeRecordingsRef.current !== activeRecordings || !switchesCurrent())) return;
           if (scripted.dynamic?.switches.has(button.id) &&
               (!activeCodeBatch || command.switchBatch !== activeCodeBatch ||
                command.documentId !== canvasScope)) return;
@@ -1016,9 +1030,9 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
+      inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, scripted.dynamic, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, scripted.dynamic, scripted.passive, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

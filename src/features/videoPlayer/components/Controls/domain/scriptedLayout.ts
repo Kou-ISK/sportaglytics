@@ -237,8 +237,7 @@ export const resolveScriptedLayout = (
   const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, names, blockedReference, countColors, stored);
   const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color) : undefined;
   const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
-  const filters = bindReportFilters(source, names, blockedReference);
-  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active) : undefined;
+
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -356,6 +355,11 @@ export const resolveScriptedLayout = (
       reserved.add(rule.label.trackingId);
   }
   const passive: PassivePlan = authored ? passiveLabels(source, switches, reserved) : verifiedObserver ? displays?.automatic(reserved) : undefined;
+  // A native switch can serve both the observer and a Report filter.
+  // A filter cannot authorize its own scripted selector.
+  const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
+  const filters = bindReportFilters(source, names, blockedReference, witnessed);
+  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active, witnessed) : undefined;
   const dynamic = dynamicSwitches(source, statuses, passive, reserved);
   const captions = dynamic && switchNames(dynamic,active);
   const actions = passive?.toggles?.size

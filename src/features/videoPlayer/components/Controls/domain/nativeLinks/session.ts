@@ -327,7 +327,20 @@ function resolver(
       [...byId.keys()].filter((k) => !p.unavailable.has(k)),
     );
     const down = new Set(active);
-    return (id) => {
+    // A parsed program need not produce a valid result in this snapshot.
+    // In particular, an unresolved source is not a known STATE of zero.
+    const resolved = new Map<string, Control | undefined>();
+    const pending = new Set<string>();
+    function lookup(id: string): Control | undefined {
+      if (resolved.has(id)) return resolved.get(id);
+      if (pending.has(id) || pending.size >= 32) return;
+      pending.add(id);
+      const value = resolve(id);
+      pending.delete(id);
+      resolved.set(id, value);
+      return value;
+    }
+    function resolve(id: string): Control | undefined {
       if (rejected.has(id)) return;
       const raw = original.get(id),
         o = raw?.nativeOrigin;
@@ -342,8 +355,7 @@ function resolver(
         ? effects.read(
             id,
             down,
-            (k) =>
-              !rejected.has(k) && (available.has(k) || effects.programs.has(k)),
+            (k) => lookup(k)?.kind === 'code',
           )
         : undefined;
       if (custom) {
@@ -354,6 +366,7 @@ function resolver(
           if (b.type === 'label') b.labelValue = effectsNow.name;
           else b.name = effectsNow.name;
         }
+        if (effectsNow.group && b.type === 'label') b.name = effectsNow.group;
         color = effectsNow.color;
       } else if (raw.scriptSource?.trim() || !available.has(id)) {
         // Do not drop standalone effects such as ADD LABEL when routing
@@ -399,7 +412,8 @@ function resolver(
           opacity: effectsNow?.opacity,
           before: o.applyLabelBeforeDeactivations,
         };
-    };
+    }
+    return lookup;
   };
 }
 

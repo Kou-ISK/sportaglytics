@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {makeNativeDraft} from '../../../../electron/src/sportscodeWindow/nativeDraft';
 import { afterEach, expect, it, vi } from 'vitest';
 import { namedCounts } from '../../../shared/timeline/namedCounts';
 import { summarizeOpen, validOpenReport } from '../../../shared/timeline/openReport';
@@ -162,4 +167,30 @@ it('uses only confirmed timeline absence for NOT OPEN and withdraws both outputs
   expect(screen.queryByText('2件')).toBeNull();
   expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({...request,queries:[]});
   expect(change).not.toHaveBeenCalled();
+});
+
+it('shows a native observer as a read-only Report filter only for the verified draft', () => {
+  const dir=mkdtempSync(join(tmpdir(),'report-choice-'));
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const {layout}=makeNativeDraft(readFileSync(join(dir,'periodFilter')),'Synthetic');
+    const draft=JSON.parse(JSON.stringify(layout)) as typeof layout;
+    const change=vi.fn();
+    const pane=()=> <CodeWindowReportPane layout={draft} observerSource={layout} onChange={change} editable/>;
+    const {rerender}=render(pane());
+    const timeline=[{...item,actionName:'A', labels:[{name:'Early'}]}];
+    act(()=>reply({
+      documentId:'00000000-0000-4000-8000-000000000001:1',timeline,frontTimelineName:'One',syncVersion:1,
+      selectionRequestId:null,rows:[],maxSec:10,currentTime:1,isPlaying:false,
+      playbackRate:1,selectedIds:[],teamNames:[],videoSources:['wide','tight'],hotkeys:[],updatedAt:0,
+    }));
+    const filter=()=>screen.queryByRole('region',{name:'ラベル絞り込み · A'});
+    const card=within(filter()!);
+    fireEvent.click(card.getByRole('button',{name:'Early'}));
+    expect(card.getByText(/1回/)).toBeTruthy();
+    expect(change).not.toHaveBeenCalled();
+    rerender(<CodeWindowReportPane layout={{...draft,buttons:draft.buttons.map(b=>
+      b.scriptIdentifier==='p1'?{...b,scriptSource:b.scriptSource+'\n// changed'}:b)}} observerSource={layout} onChange={change} editable/>);
+    expect(filter()).toBeNull();
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });

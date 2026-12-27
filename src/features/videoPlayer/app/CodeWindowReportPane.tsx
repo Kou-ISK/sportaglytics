@@ -1,3 +1,4 @@
+import { sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
 import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
 import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
 import { reportCommands } from '../components/Controls/domain/statisticalPush';
@@ -32,6 +33,7 @@ import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
 
 export function CodeWindowReportPane({
+  observerSource,
   layout,
   onChange,
   editable: ownerReady,
@@ -39,6 +41,7 @@ export function CodeWindowReportPane({
   ownerId,
   onDetached,
 }: {
+  observerSource?: CodeWindowLayout;
   layout: CodeWindowLayout;
   onChange: (layout: CodeWindowLayout) => void;
   editable: boolean;
@@ -47,7 +50,8 @@ export function CodeWindowReportPane({
   onDetached?: (active:boolean)=>void;
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
-  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
+  const scripted = useMemo(() => resolveRecordingLayout(layout, [], undefined, [], [],
+    !!observerSource && sameRecordingInputs(observerSource, layout)), [layout, observerSource]);
   const remote=useReportPackages(scripted);
   const detached=!!remote.source;
   useEffect(()=>{
