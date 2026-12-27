@@ -267,3 +267,11 @@ show $n
 |複数窓・複数タイムライン|明示した窓と直前の前面窓を区別。宛先消失時は停止。同じ区間 ID でも別タイムラインなら別件。前面の未保存編集を二重計上しない|同名窓の暗黙選択、異なる時計間の開始停止には選択規則や時刻対応の根拠が必要。別試合を暗黙には含めない|
 
 この表の各行は、対応する既存試験に加えて録画済み映像、保存と別プロセス再開、対象 OS の正式検査を同一候補で照合して判定します。過去の実原本の合格件数を追加した式の実物試験に転用しません。
+
+#### 表示面でのラベル総数と区間数
+
+[ラベル集合の指定](https://support.hudl.com/s/article/labels-in-sportscode?topic=Glossary) と [Inactive でのグループ集計](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) を区別します。既存の集計処理を、作業文書の Inactive と非連動・キー未設定で照合できた通常式の純正表示面に適用します。
+
+- LABELS IN INSTANCES はラベルの延べ件数です。同じ区間の重複を含め、Report には該当区間数も別に示します。行を絞り、開始順に LIMIT を適用してから集計します。境界が同時刻で特定できない場合は算出不可です。
+- COUNT INSTANCES WHERE GROUP は、指定グループがある区間を1件ずつ数えます。Label の延べ件数と別の結果になり得ます。
+- どちらも件数表示のみです。映像再生、記録、他窓から参照する信号を追加しません。movieObservations と InstanceCountReport で保存再開、空集合、同時刻、不正な末尾、キー付き入力を検査します。

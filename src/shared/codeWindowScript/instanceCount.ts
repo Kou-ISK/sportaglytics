@@ -123,6 +123,17 @@ function repeatedLabel(lines: string[]): InstanceCount | undefined {
  * parser to authorize a Code, movie, hotkey or cross-window output. */
 export function parsePassiveRowCount(source: string): InstanceCount | undefined {
   const lines = linesOf(source);
+  // The LABELS IN examples count occurrences, including repeats in the
+  // same scene. In contrast, a GROUP presence test counts the scene once.
+  // Reuse the Code grammar only for complete literal, read-only results.
+  if (lines.length === 1 || lines.length === 2) {
+    const query = parseInstanceCount(source);
+    if (query?.tally?.kind === 'occurrences' ||
+        (query?.kind === 'all' && query.group && !query.group.absent &&
+         !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
+      return { ...query, displayOnly: true };
+    }
+  }
   const repeated = repeatedLabel(lines);
   if (repeated) return repeated;
   if (lines.length === 1) {

@@ -243,3 +243,16 @@ it('distinguishes the number of repeats from the number of qualifying scenes', (
   expect(screen.getByText('行「A」 · 2件')).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('reports repeat labels and occupied scenes separately without offering evidence actions', () => {
+  const result = {
+    buttonId: 'mark', name: 'Summary', count: 1,
+    displayOnly: true as const, reportOnly: true, occurrences: 3,
+    tally: { kind: 'occurrences' as const, name: 'Touch', limit: { offset: 1, take: 1 } },
+  };
+  render(<InstanceCountReport result={result} source={source} />);
+  expect(screen.getByText('すべての行 · ラベル「Touch」 · 延べ3件')).toBeTruthy();
+  expect(screen.getByText('該当する区間は1件')).toBeTruthy();
+  expect(screen.getByText('開始順で1区間を除いた先頭1区間が対象')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});

@@ -16,7 +16,7 @@ import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
 import { liveDurationOutputs, percentagePreviews, scalarPreviews } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
-import { collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
+import { canvasTotals, collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
@@ -239,8 +239,7 @@ export const useEnhancedCodePanelController = ({
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
     // Movie and event totals are presentation only and never enter cross-window signals.
-    const previews = results.filter(r => (r.authoredMovie || r.archivePreview || r.authoredEvent || r.displayOnly) && !r.issue)
-      .map(({buttonId, count}) => ({buttonId, count}));
+    const previews = canvasTotals(results);
     for (const buttonId of scripted.actions?.movies.keys() ?? []) {
       const row=filterPreview(scripted.actions,buttonId,timeline)?.row;
       if(row)previews.push({buttonId,count:row.count});

@@ -277,6 +277,17 @@ export function collectInstanceCounts(
   return results;
 }
 
+/** A passive label total is a number of labels. A movie, even if some
+ * scenes carry repeated labels, still reports the number of clips. */
+export function canvasTotals(results: readonly CountResult[]): ButtonCount[] {
+  return results.flatMap(result => {
+    if (result.issue || !(result.authoredMovie || result.archivePreview ||
+        result.authoredEvent || result.displayOnly)) return [];
+    const count = result.displayOnly ? result.occurrences ?? result.count : result.count;
+    return [{ buttonId: result.buttonId, count }];
+  });
+}
+
 // Only committed numeric outputs flow to another document. Report keeps the
 // separate clip count and the reason for any ambiguity.
 export function liveButtonCounts(

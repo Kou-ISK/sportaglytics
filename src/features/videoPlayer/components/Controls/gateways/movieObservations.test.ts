@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { makeNativeDraft } from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
 import {
+  canvasTotals,
   collectInstanceCounts,
   liveButtonCounts,
   matchesCount,
@@ -210,4 +211,42 @@ it('preserves the required second label when the same selection drives a count a
   target.scriptSource = 'SHOW COUNT ' + selection + '\nSHOW ' + selection;
   target.nativeOrigin!.scriptRegularExpression = true;
   expect(read()).toBeUndefined();
+});
+
+it('separates label occurrences from matching scenes after reopening an inactive or archival display', () => {
+  const layout = open();
+  const [labels, named, group] = layout.buttons.slice(7);
+  labels.scriptSource = '$values = LABELS IN INSTANCES WHERE ROW = "Guard Passage"\nSHOW COUNT $values';
+  named.scriptSource = 'SHOW COUNT LABEL "Outside" IN INSTANCES LIMIT 1,1';
+  group.scriptSource = 'SHOW COUNT INSTANCES WHERE GROUP = "Zone"';
+  const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if (!isCodeWindowFilePayload(saved)) throw new Error('save');
+  const local = {
+    ...layout, nativeDraft: undefined,
+    buttons: [labels, named, group].map(button => ({
+      ...button, type: 'inactive' as const, nativeOrigin: undefined,
+    })),
+  };
+  const timed = scenes.map((scene, startTime) => ({ ...scene, startTime })).reverse();
+  for (const document of [layout, saved.layout, local]) {
+    const projection = resolveRecordingLayout(document);
+    const read = (rows: typeof timed) => collectInstanceCounts(projection, rows, context, 'canvas');
+    const results = read(timed);
+    expect(canvasTotals(results)).toEqual([
+      { buttonId: labels.id, count: 4 },
+      { buttonId: named.id, count: 2 },
+      { buttonId: group.id, count: 3 },
+    ]);
+    expect(results.map(row => row.count)).toEqual([2, 1, 3]);
+    expect(liveButtonCounts(results)).toEqual([]);
+    expect(canvasTotals(read([])).map(row => row.count)).toEqual([0, 0, 0]);
+    const tied = read(timed.map(scene => ({ ...scene, startTime: 1 })));
+    expect(tied[1].issue).toBeTruthy();
+    expect(canvasTotals(tied).map(row => row.buttonId)).toEqual([labels.id, group.id]);
+    expect(liveButtonCounts(tied)).toEqual([]);
+  }
+  labels.scriptSource += '\nPUSH BUTTON DOWN';
+  named.nativeOrigin!.scriptRegularExpression = true;
+  group.hotkey = 'Z';
+  expect(collectInstanceCounts(resolveRecordingLayout(layout), timed, context, 'canvas')).toEqual([]);
 });
