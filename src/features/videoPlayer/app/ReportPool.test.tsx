@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { CombinedChart } from './CombinedChart';
-import { aggregateChart } from '../components/Controls/domain/aggregateChart';
+import { Table, TableBody } from '@mui/material';
+import { MatrixBodyRow } from '../components/Analytics/AnalysisPanel/components/MatrixBodyRow';
+import { buildHierarchicalMatrix } from '../../../utils/matrixBuilder';
+import { resolveMediaTime } from '../../../shared/media/mediaTimeline';
+import type { TimelineData } from '../../../types/timeline/core';
+import { reportSpan } from './reportSpan';
+import { aggregateChart, scopedScenes } from '../components/Controls/domain/aggregateChart';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -233,4 +239,57 @@ it('counts a timeline once across camera angles and plays the correct match for 
     unmount();
   }
   expect(JSON.stringify(options)).toBe(before);
+});
+
+it('reviews one won scrum through both the whole Matrix row and the known-outcomes Report', () => {
+  const option = sample(1, 3, 12);
+  const lost = { group: 'Result', name: 'Lost' };
+  const definition = {
+    row: 'Scrum', population: 'outcomes' as const, success: [hit], eligible: [hit, lost],
+  };
+  option.t.document.instances.forEach((item) => { item.actionName = definition.row; });
+  option.t.document.instances[1].labels = [lost];
+  option.t.document.instances[2].labels = [{ group: 'Result', name: 'Unknown' }];
+  option.pkg.angles.push({
+    name: 'Wide', offsetSeconds: 0.5,
+    clips: [{ id: 'wide', source: 'wide.mp4', timelineStartSeconds: 10 }],
+  });
+  const before = JSON.stringify(option);
+  const source = scopedScenes(option)!;
+  const { matrix, rowHeaders, columnHeaders, rowParentSpans } = buildHierarchicalMatrix(
+    source, { type: 'action' }, { type: 'group', value: 'Result' },
+  );
+  const matrixPlay = vi.fn<(items: TimelineData[]) => void>();
+  const reportPlay = vi.fn<(index: number, items: TimelineData[]) => void>();
+  render(
+    <>
+      <Table><TableBody>
+        <MatrixBodyRow rowIndex={0} rowHeader={rowHeaders[0]} rowHeaders={rowHeaders}
+          rowParentSpans={rowParentSpans} columnHeaders={columnHeaders} rowCells={matrix[0]}
+          onDrilldown={vi.fn()} onReviewInstances={matrixPlay} />
+      </TableBody></Table>
+      <ReportPool cards={[{ ...card, definition }]} options={[option]} preview={reportPlay} />
+    </>,
+  );
+  expect(screen.getByText(/全タイムライン合計 1\/2 · 50%/)).toBeTruthy();
+  fireEvent.doubleClick(screen.getByRole('button', { name: /Scrum、行の映像を再生/ }));
+  expect(matrixPlay.mock.calls[0][0].map(item => item.id).sort()).toEqual(['0','1','2']);
+  fireEvent.doubleClick(screen.getByRole('button', { name: /Scrum × .*Won、1件を再生/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Match 12 · 1\/2 の場面/ }));
+  const cell = matrixPlay.mock.calls[1][0];
+  const [document, numerator] = reportPlay.mock.calls[0];
+  expect(document).toBe(0);
+  expect(cell).toEqual([expect.objectContaining({id:'0',startTime:12,endTime:13})]);
+  expect(numerator).toEqual(cell);
+  const sources = option.pkg.angles.map(angle => {
+    const actual = resolveMediaTime(angle, cell[0].startTime);
+    const span = reportSpan(angle, numerator[0].startTime, numerator[0].endTime);
+    expect(span).toEqual({
+      source: actual?.clip.source, sourceTime: actual?.sourceTime,
+      start: cell[0].startTime, end: cell[0].endTime,
+    });
+    return [span?.source, span?.sourceTime];
+  });
+  expect(sources).toEqual([['movie.mp4',12],['wide.mp4',2.5]]);
+  expect(JSON.stringify(option)).toBe(before);
 });
