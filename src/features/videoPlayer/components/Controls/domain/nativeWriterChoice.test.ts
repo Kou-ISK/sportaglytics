@@ -141,3 +141,42 @@ it('limits a passive native output to one text and one colour without enabling a
   layout.nativeDraft!.omittedScriptFields.push('unknown');
   expect(resolveRecordingLayout(layout,[]).statuses.get(lamp.id)?.status).not.toBe('resolved');
 });
+
+it('uses explicit groups for matching, display, guarded writes and early exits after a raw import and reopen',()=>{
+  const {layout,get}=draft();
+  const [writer,manual]=[get('write'),get('manual')];
+  const test='(BUTTON #"hold" STATE=1 OR BUTTON #"run" STATE=1) AND NOT (BUTTON #"side" STATE=1)';
+  const self='BUTTON #"write" STATE=1';
+  manual.scriptSource=[
+    'IF ('+test+', RENAME "Near", RENAME "Far")',
+    'IF ('+test+', RENAME GROUP "On", RENAME GROUP "Off")',
+    'IF ('+test+', SHOW "Selected", SHOW "Other")',
+    'IF ('+test+', OUTPUT COLOR (0,100,0), OUTPUT COLOR (100,0,0))',
+  ].join('\n');
+  for (const program of [
+    '$v="Near"\nIF ('+self+' AND ('+test+'), ADD LABEL "A":$v WITH ID "track")',
+    '$v="Near"\nIF ('+test+', EXIT)\nIF ('+self+', ADD LABEL "A":$v WITH ID "track")',
+    'IF ('+test+', $v="Near", $v="Far")\nIF ('+self+', ADD LABEL "A":$v WITH ID "track")',
+  ]){
+    writer.scriptSource=program;
+    for(let bits=0;bits<8;bits++){
+      const held=['write',...['hold','run','side'].filter((_,i)=>bits&(1<<i))].map(key=>get(key).id);
+      const view=resolveRecordingLayout(JSON.parse(JSON.stringify(layout)),held);
+      const active=!!(bits&3)&&!(bits&4);
+      expect(view.statuses.get(manual.id)).toMatchObject({status:'resolved',effects:{
+        rename:active?'Near':'Far',renameGroup:active?'On':'Off',
+        presentation:{output:active?'Selected':'Other',outputColor:active?'rgb(0, 255, 0)':'rgb(255, 0, 0)'},
+      }});
+      const status=view.statuses.get(writer.id);
+      if(status?.status!=='resolved'||!status.effects.activationRules)throw Error('missing writer: '+JSON.stringify(status));
+      const fired=status.effects.activationRules.filter(rule=>rule.requires?.every(r=>held.includes(r.buttonId)===r.recording));
+      const expected=program.startsWith('IF')?[active?'Near':'Far']:(program.includes('EXIT')?!active:active)?['Near']:[];
+      expect(fired.map(r=>r.label.name)).toEqual(expected);
+    }
+  }
+  for (const bad of [test.replace('(', '').replace(')', ''), test.replace('run','unknown'),test.replace('run','hold'),
+    'NOT ('+test+')',test+' OR '+self,'('.repeat(9)+test+')'.repeat(9)]){
+    writer.scriptSource='$v="No"\nIF ('+self+' AND ('+bad+'), ADD LABEL "A":$v WITH ID "track")';
+    expect(resolveRecordingLayout(layout).unavailable.has(writer.id),bad).toBe(true);
+  }
+});

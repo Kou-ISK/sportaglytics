@@ -1,3 +1,4 @@
+import { switchCaption } from '../../../../../shared/codeWindowScript/dynamicSwitch';
 import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { validTransitionLabels, type TransitionEffect } from '../../../../../types/settings/transitionLabels';
 import { validIndependentStarts } from '../../../../../types/settings/independentStarts';
@@ -146,7 +147,9 @@ export const addLayoutLink = ({
   if (!from || !to || from === to || from.nativeOrigin || to.nativeOrigin) return null;
   if ((from.type === 'toggle' || to.type === 'toggle') &&
       (from.type !== 'toggle' || to.type !== 'toggle' || linkType !== 'exclusive' ||
-       !toggleEdges(layout).has(from.id) || !toggleEdges(layout).has(to.id))) return null;
+       !((toggleEdges(layout).has(from.id) && toggleEdges(layout).has(to.id)) ||
+         (!layout.nativeDraft && from.scriptSource && to.scriptSource &&
+          switchCaption(from.scriptSource) && switchCaption(to.scriptSource))))) return null;
   // Only the first mixed exclusive link opts the label into ID routing.
   // Loading an old layout or adding to a pre-existing graph must never
   // reinterpret another edge, including legacy start/stop behavior.

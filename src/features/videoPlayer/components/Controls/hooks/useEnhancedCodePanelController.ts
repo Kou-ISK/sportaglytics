@@ -2,6 +2,7 @@ import {useStatisticalPush} from './useStatisticalPush';
 import {pushRecipient,type StatPush} from '../domain/statisticalPush';
 import { collectMovieSlices } from '../domain/reportSlices';
 import {filterPreview} from '../domain/archiveActions';
+import { pressDynamicSwitch } from '../domain/dynamicSwitches';
 import {applyPassiveLabels} from '../domain/passiveLabels';
 import {bindDirect,sameRecordingInputs,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
@@ -488,6 +489,17 @@ export const useEnhancedCodePanelController = ({
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
+        const choice = scripted.dynamic?.switches.get(button.id);
+        if (choice && scripted.dynamic) {
+          const time = getCurrentTime();
+          if (time === null || !switchesCurrent() ||
+              activeRecordingsRef.current !== activeRecordings) return;
+          const next = pressDynamicSwitch(scripted.dynamic, button.id, canvasScope,
+            time, activeRecordings, heldSwitches(), getCodingDuration() ?? undefined);
+          if (next && flip(button.id, undefined, choice.peers) && next !== activeRecordings)
+            setActiveRecordings(next);
+          return;
+        }
         const held=flip(button.id);
         if (held?.includes(button.id) && scripted.passive) {
           const time=getCurrentTime();
@@ -568,7 +580,7 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, writePassive, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
+      flip, writePassive, switchesCurrent, heldSwitches, activeRecordings, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,
@@ -635,7 +647,7 @@ export const useEnhancedCodePanelController = ({
           session => session.source?.scope !== canvasScope,
         )) return;
     return crypto.randomUUID();
-  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches]);
+  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches, rawLayout]);
   // A peer-only change invalidates linked presses without cancelling a note.
   const linkedLabels = useMemo(() => projection && reference && activeCodeBatch
     ? {...projection, batch:crypto.randomUUID()} : projection,
@@ -963,6 +975,11 @@ export const useEnhancedCodePanelController = ({
         // A count may have changed while the floating window was painting.
         // Never substitute the new value for one the operator did not see.
         if (button) {
+          // A floating window may still show the previous selector. Captions
+          // can coincide, so bind the press to the full recording snapshot.
+          if (scripted.dynamic?.switches.has(button.id) &&
+              (!activeCodeBatch || command.switchBatch !== activeCodeBatch ||
+               command.documentId !== canvasScope)) return;
           const title = periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined;
           const group = periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
             ? button.name : undefined;
@@ -1001,7 +1018,7 @@ export const useEnhancedCodePanelController = ({
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, scripted.dynamic, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

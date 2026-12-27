@@ -133,7 +133,7 @@ export function evaluateMetric(
   const { unit } = program.operations[values.length - 1];
   const suffix =
     unit === 'percent'
-      ? '%'
+      ? (program.spaceBeforePercent ? ' %' : '%')
       : unit === 'seconds'
         ? ' 秒'
         : unit === 'count'

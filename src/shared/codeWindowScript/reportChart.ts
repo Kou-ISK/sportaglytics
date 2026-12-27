@@ -4,13 +4,10 @@ import {
   labelFrequencyQuery,
   qualifiedRow,
 } from './instanceCount';
-import {
-  parseCountSelection,
-  parseSelection,
-  type CountNames,
-} from './instanceSelection';
+import { parseCountSelection, type CountNames } from './instanceSelection';
+import { durationShares } from './durationShare';
 import type { CountSources } from './countColor';
-import type { ReportMetric, Measurement, ChartPoint } from './reportMetric';
+import type { ReportMetric, ChartPoint } from './reportMetric';
 import { colorOperand } from './textProgram';
 
 type Operation = ReportMetric['operations'][number];
@@ -62,128 +59,17 @@ export function parseReportChart(
     ids.add(v.name.toLowerCase());
     return v;
   };
-  const readMeasure = (
-    value: string,
-    unit: Measurement['unit'],
-  ): number | undefined => {
-    // The fourth argument refers to this same selection. COUNT and the
-    // evidence player share the predicate. Keep duration formulas narrower.
-    const query =
-      unit === 'count'
-        ? (labelFrequencyQuery(value) ??
-          qualifiedRow(value) ??
-          parseCountSelection(value, names, undefined, true, true))
-        : parseSelection(value);
-    if (
-      !query ||
-      query.kind === 'self' ||
-      (query.kind === 'all' &&
-        !query.labels?.operator &&
-        !query.group &&
-        !query.rowPosition &&
-        !query.times &&
-        !/^instances$/i.test(value.trim())) ||
-      (unit === 'seconds' &&
-        (query.kind !== 'row' ||
-          query.exclude ||
-          query.times ||
-          query.labels?.operator))
-    )
-      return;
-    return (
-      operations.push({
-        kind: 'measure',
-        unit,
-        query,
-        ...(unit === 'seconds' ? { instanceDuration: true } : {}),
-      }) - 1
-    );
-  };
   if (lines.length % 2) {
-    // N durations, their sum, N explicit ratio/ROUND pairs, N outputs.
-    // Require the same label across distinct rows and one term per row.
     const size = (lines.length - 1) / 4;
-    if (!Number.isInteger(size) || size < 2) return;
-    const rows = new Set<string>();
-    const selections: string[] = [];
-    let label: string | undefined;
-    for (let i = 0; i < size; i++) {
-      const variable = declare(lines[i]);
-      if (!variable) return;
-      const span = /^length\s+instances\s+and\s+(.+)$/i.exec(variable.value);
-      if (!span || readMeasure(span[1], 'seconds') !== i) return;
-      const measurement = operations[i];
-      if (measurement.kind !== 'measure') return;
-      const { row, labels } = measurement.query;
-      if (
-        !row ||
-        rows.has(row) ||
-        !labels ||
-        (label !== undefined && label !== labels.left)
-      )
-        return;
-      label = labels.left;
-      rows.add(row);
-      selections.push(variable.name);
+    if (!Number.isInteger(size)) return;
+    const result = durationShares(lines.slice(0, -size), 'chart');
+    if (!result || result.outputs.length !== size) return;
+    for (const [i, term] of result.outputs.entries()) {
+      const output = point(lines[lines.length - size + i], palette);
+      if (!output || output.count || output.variable !== term.name) return;
+      chart.push({ name: output.name, fill: output.fill, index: term.index });
     }
-    const total = declare(lines[size]);
-    if (!total) return;
-    const operands = total.value.split(/\s*\+\s*/);
-    if (
-      operands.length !== size ||
-      operands.some((v, i) => v !== selections[i])
-    )
-      return;
-    let denominator = 0;
-    for (let i = 1; i < size; i++)
-      denominator =
-        operations.push({
-          kind: 'sum',
-          unit: 'seconds',
-          left: denominator,
-          right: i,
-        }) - 1;
-    for (const [i, operand] of selections.entries()) {
-      const ratio = declare(lines[size + 1 + i * 2]),
-        rounded = declare(lines[size + 2 + i * 2]);
-      const output = point(lines[3 * size + 1 + i], palette);
-      if (
-        !ratio ||
-        !rounded ||
-        !output ||
-        output.count ||
-        output.variable !== rounded.name
-      )
-        return;
-      const quotient = /^(\$\w+)\s*\/\s*(\$\w+)\s*\*\s*100$/.exec(ratio.value);
-      const round = /^round\s*\(\s*(\$\w+)\s*,\s*([0-3])\s*\)$/i.exec(
-        rounded.value,
-      );
-      if (
-        quotient?.[1] !== operand ||
-        quotient[2] !== total.name ||
-        round?.[1] !== ratio.name
-      )
-        return;
-      const fraction =
-        operations.push({
-          kind: 'divide',
-          unit: 'ratio',
-          left: i,
-          right: denominator,
-        }) - 1;
-      const scaled =
-        operations.push({ kind: 'percent', unit: 'percent', input: fraction }) -
-        1;
-      const index =
-        operations.push({
-          kind: 'round',
-          unit: 'percent',
-          input: scaled,
-          digits: Number(round[2]),
-        }) - 1;
-      chart.push({ name: output.name, fill: output.fill, index });
-    }
+    return { operations: result.operations, chart };
   } else {
     // A series must consume one earlier selection. Keep operands in display
     // order even if all bindings precede the CHART statements.
@@ -202,8 +88,24 @@ export function parseReportChart(
       // A scalar COUNT supplies only a height, never a linked set.
       const scalar = /^count\s+(.+)$/i.exec(value);
       if (!!scalar === output.count) return;
-      const index = readMeasure(scalar?.[1] ?? value, 'count');
-      if (index === undefined) return;
+      const selection = scalar?.[1] ?? value;
+      const query =
+        labelFrequencyQuery(selection) ??
+        qualifiedRow(selection) ??
+        parseCountSelection(selection, names, undefined, true, true);
+      if (
+        !query ||
+        query.kind === 'self' ||
+        (query.kind === 'all' &&
+          !query.labels?.operator &&
+          !query.group &&
+          !query.rowPosition &&
+          !query.times &&
+          !/^instances$/i.test(selection.trim()))
+      )
+        return;
+      const index =
+        operations.push({ kind: 'measure', unit: 'count', query }) - 1;
       chart.push({
         name: output.name,
         fill: output.fill,

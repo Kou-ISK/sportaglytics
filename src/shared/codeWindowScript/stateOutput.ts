@@ -65,6 +65,7 @@ function readOutput(
       line.kind !== 'assign' ||
       line.name !== init.name ||
       !line.when ||
+      line.when.paths ||
       !line.when.terms.some((t) => t.recording) ||
       (line.when.operator === 'or' &&
         line.when.terms.some((t) => !t.recording)) ||

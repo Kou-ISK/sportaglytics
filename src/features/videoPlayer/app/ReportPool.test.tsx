@@ -177,6 +177,10 @@ it('uses aggregate raw durations for percentage plots, preserving unlinked secti
   const result = aggregateChart(model, 'plot', options);
   expect(result?.value.display).toBe('A 58.3% / B 41.7%');
   expect(result?.clips(1, 1)).toBeUndefined();
+  const match = resolveRecordingLayout(chartDoc(plot.replaceAll(' AND "Won"', '')));
+  options[1].t.document.instances[0].labels = [];
+  expect(aggregateChart(match, 'plot', options)?.value.display).toBe('A 58.3% / B 41.7%');
+  expect(aggregateChart(model, 'plot', options)?.value.display).toBe('A 54.5% / B 45.5%');
   for (const x of options[1].t.document.instances) x.actionName = 'Other';
   expect(aggregateChart(model, 'plot', options)).toBeUndefined();
 });

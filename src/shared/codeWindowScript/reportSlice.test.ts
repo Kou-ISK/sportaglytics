@@ -1,3 +1,4 @@
+import { timelineCountRequest } from './openOutput';
 import { it, expect } from 'vitest';
 import { parseReportSlice } from './reportSlice';
 import { parseInstanceCount } from './instanceCount';
@@ -96,4 +97,28 @@ it('scopes literal and bound outputs to the same guarded rows and rejects extra 
     source.replace('COUNT','SHOW COUNT'),source.replace('Middle',''),source+'\nEXIT',
   ]) expect(read(wrong)).toBeUndefined();
   expect(parseReportSlice(source,names,false)).toBeUndefined();
+});
+
+it('guards inert readouts and whole FROM requests without executing a partial branch', () => {
+  const count = 'COUNT "A" FROM ALL TIMELINES WHERE ROW="Work"';
+  const direct = 'IF ("Check" NOT OPEN, SHOW ' + count + ')';
+  const bound = '$k=' + count + '\nIF ("Check" NOT OPEN, SHOW $k)';
+  expect(read(direct)?.range).toMatchObject({
+    kind:'filteredAll',whenOpen:'Check',negated:true,
+  });
+  expect(read(bound)).toEqual(read(direct));
+  const named = read(direct.replace('ALL TIMELINES', '"Check"'))?.range;
+  if (named?.kind !== 'named') throw Error('Missing request');
+  for (const names of [undefined, [], ['Other'], ['Other', 'Check']])
+    expect(timelineCountRequest(named, names)).toBeUndefined();
+  expect(read('IF ("Check" NOT OPEN, SHOW "Check source")')?.range).toEqual({
+    kind:'open',name:'Check',negated:true,output:'Check source',
+  });
+  for (const invalid of [
+    direct.replace('Check',' '),bound.replace('SHOW $k','SHOW $K'),
+    bound.replace('NOT OPEN','NOT NOT OPEN'),direct + '\nEXIT',
+    'IF ("Check" NOT OPEN, SHOW "ok", PUSH BUTTON DOWN "X")',
+    'IF ("Check" NOT OPEN, IF ("Other" OPEN, SHOW "ok"))',
+  ]) expect(read(invalid), invalid).toBeUndefined();
+  expect(parseReportSlice(direct,names,false)).toBeUndefined();
 });

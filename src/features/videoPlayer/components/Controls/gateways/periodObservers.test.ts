@@ -66,3 +66,44 @@ it('requires independent witnesses and reads the switch and Code together after 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('reopens a grouped observer without using a branch to infer a missing switch',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'grouped-'));
+ try{
+   execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+   const raw=(file:string)=>makeNativeDraft(readFileSync(join(dir,file)),'Group').layout;
+   const layout=raw('eitherPeriod');
+   const copy:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+   if(!isCodeWindowFilePayload(copy))throw Error('reopen');
+   for(const current of [layout,copy.layout]){
+     const id=(label:string)=>current.buttons.find(b=>b.scriptIdentifier===label)!.id;
+     for(let bits=0;bits<8;bits++){
+       const held=['p1','p2'].filter((_,i)=>bits&(1<<i)).map(id);
+       const view=resolveRecordingLayout(current,held,undefined,[],[],true);
+       expect(view.passive?.toggles?.size).toBe(2);
+       const rows={other:session(current.buttons[1].id),...((bits&4)?{trigger:session(id('source'))}:{})};
+       const next=applyPassiveLabels(view.passive,rows,'own',2,held,view.unavailable);
+       const matches=next.other.trackedLabels?.filter(t=>t.trackingId==='match')??[];
+       expect(matches).toHaveLength((bits&4)&&(bits&3)?1:0);
+       expect(applyPassiveLabels(view.passive,next,'own',3,held,view.unavailable)).toEqual(next);
+     }
+   }
+   for (const order of ['codeFirst', 'codeLast']) {
+     const doc = raw(order);
+     const id = (key:string)=>doc.buttons.find(b=>b.scriptIdentifier===key)!.id;
+     for(let bits=0;bits<4;bits++){
+       const held=bits&1?[id('p1')]:[];
+       const view=resolveRecordingLayout(doc,held,undefined,[],[],true);
+       expect(view.passive?.toggles?.size).toBe(2);
+       const rows={trigger:session(id('source')),...((bits&2)?{other:session(id('second'))}:{})};
+       const next=applyPassiveLabels(view.passive,rows,'own',2,held,view.unavailable);
+       expect(next.trigger.trackedLabels?.filter(t=>t.trackingId==='match')).toHaveLength(bits?1:0);
+     }
+   }
+   const missing=resolveRecordingLayout(raw('missingPeriod'),[],undefined,[],[],true);
+   expect(missing.passive).toBeUndefined();
+   expect(missing.actions?.switches.size??0).toBe(0);
+ }finally{
+   rmSync(dir,{force:true,recursive:true});
+ }
+});

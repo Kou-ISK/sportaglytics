@@ -21,7 +21,7 @@ export function reserveObserver(
       !requires.some((r) => !r.valueInput && r.recording) ||
       requires.some(
         (r) =>
-          r.byName || (r.valueInput ? !isSwitch(r.buttonId) : !r.recording),
+          r.byName || (r.valueInput ? !isSwitch(r.buttonId) : !r.recording && !r.partition),
       )
     )
       return false;
@@ -98,7 +98,7 @@ export function passiveLabels(
         (r) =>
           !r.requires?.length ||
           r.requires.some(
-            (ref) => (!ref.valueInput && !ref.recording) || ref.byName,
+            (ref) => (!ref.valueInput && !ref.recording && !ref.partition) || ref.byName,
           ),
       )
     )

@@ -242,9 +242,9 @@ it('restricts detached scalar previews to inert numeric readings, separate from 
       ...syncPayload,
       instanceCounts: [{ buttonId: 'value', count: 0, metricOutput, ...extra }],
     });
-  for (const value of ['6.00', '28.5%', '3件', '3.1 秒', '0:00:00.12', '算出不可'])
+  for (const value of ['6.00', '28.5%', '28.5 %', '3件', '3.1 秒', '0:00:00.12', '算出不可'])
     expect(accepts(value)).toBe(true);
-  for (const value of ['1:60', '1.0\n', 'NaN', 1, '1;SHOW', '2'.repeat(50), null])
+  for (const value of ['1:60', '5  %', '5 % SHOW', '1.0\n', 'NaN', 1, '1;SHOW', '2'.repeat(50), null])
     expect(accepts(value)).toBe(false);
   for (const extra of [{ count: 1 }, { labelRateBase: 1 }, { outputColor: '#ffaa00' }, { durationOutput: '50%' }])
     expect(accepts('1.25', extra)).toBe(false);

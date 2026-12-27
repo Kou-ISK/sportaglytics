@@ -1,4 +1,4 @@
-import { timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
+import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
 import { intersectingScenes, validInterval } from './temporalResults';
@@ -101,18 +101,19 @@ export function collectReportSlices(
       count: 0,
       reportOnly: true,
     };
-    if ('whenOpen' in range && range.whenOpen) {
-      if (!open?.names.length) {
+    if (range.kind === 'open' || ('whenOpen' in range && range.whenOpen)) {
+      const matches = matchesOpenGuard(range, open?.names);
+      if (matches === undefined) {
         results.push({filter, description:'タイムラインの確認', summary:true,
           display:'算出不可', items:[], issue:'開いている試合のタイムラインで確認してください'});
         continue;
       }
-      if (!open.names.includes(range.whenOpen)) continue;
+      if (!matches) continue;
     }
     if (range.kind === 'named' || range.kind === 'filteredAll') {
       const q = timelineCountRequest(range, open?.names);
       if (!q) {
-        results.push({filter, description:'全タイムラインのラベル条件', summary:true,
+        results.push({filter, description:range.kind === 'named' ? '指定タイムラインの条件' : '全タイムラインのラベル条件', summary:true,
           display:'算出不可', items:[], issue:'同じ試合のタイムライン名と件数（1〜16）を確認してください'});
         continue;
       }
@@ -130,8 +131,7 @@ export function collectReportSlices(
     if (range.kind === 'open' || range.kind === 'fromAll') {
       const description = range.kind === 'open' ? 'タイムライン「' + range.name + '」'
         : '開いている全タイムライン' + (range.row ? ' · ' + range.row : '');
-      const unavailable = !open || (range.kind === 'open' && !open.names.length);
-      if (!unavailable && range.kind === 'open' && !open.names.includes(range.name)) continue;
+      const unavailable = !open;
       const display = unavailable ? '算出不可' : range.kind === 'open' ? range.output
         : (range.row ? totals.get(range.row) ?? 0 : open.total) + '件';
       results.push({filter,description,display,summary:true,items:[],

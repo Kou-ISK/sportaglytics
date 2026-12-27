@@ -112,13 +112,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        switchBatch: button.type === 'toggle' && button.scriptSource ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
           ? button.name : undefined,
         periodTitle: payload?.periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined,
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId, payload?.periodLabels],
+    [payload?.codeWindowDocumentId, payload?.periodLabels, payload?.activeCodeBatch],
   );
 
   const handleActionClick = useCallback(
