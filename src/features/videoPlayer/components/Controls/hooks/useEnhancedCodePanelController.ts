@@ -1,5 +1,6 @@
 import {useStatisticalPush} from './useStatisticalPush';
 import {pushRecipient,type StatPush} from '../domain/statisticalPush';
+import { collectMovieSlices } from '../domain/reportSlices';
 import {filterPreview} from '../domain/archiveActions';
 import {applyPassiveLabels} from '../domain/passiveLabels';
 import {bindDirect,sameRecordingInputs,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
@@ -244,6 +245,9 @@ export const useEnhancedCodePanelController = ({
       const row=filterPreview(scripted.actions,buttonId,timeline)?.row;
       if(row)previews.push({buttonId,count:row.count});
     }
+    for (const row of collectMovieSlices(scripted, timeline)) {
+      if (!row.issue) previews.push({buttonId: row.filter.buttonId, count: row.items.length});
+    }
     previews.push(...percentagePreviews(scripted,timeline));
     previews.push(...scalarPreviews(scripted, timeline, timelineRows));
     if (results.length || counts.length || previews.length) return {
@@ -454,20 +458,24 @@ export const useEnhancedCodePanelController = ({
         }
         return;
       }
+      const paired = (button.type === 'native' || button.type === 'movie') &&
+        scripted.slices?.get(button.id)?.movie;
       const filtered = button.type === 'native' && scripted.actions?.movies.has(button.id);
       const preview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
-      if (button.type === 'movie' || preview || filtered) {
+      if (button.type === 'movie' || preview || filtered || paired) {
         // A deliberate review gesture only. Never feed a movie into the
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
-            !timeline || !switchesCurrent() || (!filtered && !scripted.reportOnly?.has(button.id))) return;
-        const result = filtered ? filterPreview(scripted.actions,button.id,timeline)?.movie : collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
+            !timeline || !switchesCurrent() || (!paired && !filtered && !scripted.reportOnly?.has(button.id))) return;
+        const slice = paired && collectMovieSlices(scripted, timeline, button.id)[0];
+        const result = slice ? slice.filter : paired ? undefined : filtered ? filterPreview(scripted.actions,button.id,timeline)?.movie : collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
           .find(entry => entry.buttonId === button.id && entry.reportOnly);
-        if (!result || result.issue || (preview && !result.archivePreview) || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
+        if (!result || result.issue || (slice && slice.issue) || (preview && !result.archivePreview) || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
           setWarning('再生する場面数を Report で確認してください。');
           return;
         }
-        const scenes = timeline.filter(item => matchesCount(item, result));
+        // A row filter alone loses the temporal intersection or LIMIT.
+        const scenes = slice ? slice.items : timeline.filter(item => matchesCount(item, result));
         if (scenes.length !== result.count || scenes.some(item => !item.id) ||
             new Set(scenes.map(item => item.id)).size !== scenes.length) return;
         if (isRecording || enabled || !onMovie?.(scenes))

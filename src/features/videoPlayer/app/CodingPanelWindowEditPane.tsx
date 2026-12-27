@@ -98,7 +98,7 @@ export const CodingPanelWindowEditPane = ({
     // event dispatch. Never carry the last recording into Edit.
     const projected = resolveScriptedLayout(layout, true);
     if (selectedButton.type==='movie'||selectedButton.type==='inactive')
-      return <Alert severity={projected.reportOnly?.has(selectedButton.id)?'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
+      return <Alert severity={projected.reportOnly?.has(selectedButton.id) || projected.slices?.get(selectedButton.id)?.movie ? 'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
     if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
       return <Alert severity="info">オンのときに指定した見出しの色を使います。</Alert>;
     if (projected.metrics?.has(selectedButton.id))

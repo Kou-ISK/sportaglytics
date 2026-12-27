@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/codeWindowScript/reportMetric';
 import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
+  linesOf,
   parseInstanceCount,
   parsePassiveRowCount,
   parseReportSelection,
@@ -148,8 +149,17 @@ function readRowOutput(source:string, id:string, names:Map<string,number>) {
   if (query?.rowPosition) return query;
 }
 
-/** Extract an explicitly paired selection from an isolated archived script.
- * This is Report data only. Even a matching script never grants a role. */
+// Pairing proves that the displayed count and the movie refer to the same
+// selection. It never grants a role, a shortcut or a writing capability.
+type BoundSlice = ReportSlice & { movie?: true };
+
+function pairedSlice(slice: ReportSlice, source: string): boolean {
+  // The parser demands both SHOWs for OVERLAP and UNIQUE. A LIMIT
+  // assignment may instead be followed by just one display command.
+  return slice.range.kind === 'overlap' ||
+    (slice.range.kind === 'limit' && linesOf(source).length === 3);
+}
+
 export function reportSelections(
   layout: CodeWindowLayout,
   names: CountNames,
@@ -160,7 +170,7 @@ export function reportSelections(
   clipPreviews: ReadonlySet<string>;
   rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
-  slices: ReadonlyMap<string, ReportSlice>;
+  slices: ReadonlyMap<string, BoundSlice>;
   metrics: ReadonlyMap<string, ReportMetric>;
 } {
   const draft = layout.nativeDraft;
@@ -172,7 +182,7 @@ export function reportSelections(
   const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
   const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
-  const slices = new Map<string, ReportSlice>();
+  const slices = new Map<string, BoundSlice>();
   const metrics = new Map<string, ReportMetric>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
@@ -197,6 +207,13 @@ export function reportSelections(
       continue;
     }
     if (button.type === 'movie' && !origin) {
+      if (!draft) {
+        const slice = parseReportSlice(button.scriptSource, names);
+        if (slice && pairedSlice(slice, button.scriptSource)) {
+          slices.set(button.id, { ...slice, movie: true });
+          continue;
+        }
+      }
       const selection = parseReportSelection(button.scriptSource, draft ? {row:new Map(),label:new Map()} : names)
         ?? parseMovieOutput(button.scriptSource, draft ? new Map() : movieNames);
       if (selection) results.set(button.id, selection);
@@ -253,7 +270,9 @@ export function reportSelections(
     const extended = local || !!(literalArchive && draft && reportWindowFields(draft));
     const slice = parseReportSlice(button.scriptSource, scope, extended);
     if (slice) {
-      slices.set(button.id, slice);
+      const paired = !local && extended && observed?.(button, 0) &&
+        pairedSlice(slice, button.scriptSource);
+      slices.set(button.id, paired ? { ...slice, movie: true } : slice);
       continue;
     }
     const selection = !local && (

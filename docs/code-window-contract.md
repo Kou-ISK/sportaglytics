@@ -289,3 +289,10 @@ show $n
 - 単独の条件と自己の色変更を別々に照合できた切替だけを、別の追跡 ID の AND 条件でも参照する。複合条件だけで切替の役割を決定しない。条件が先に書かれていても同じ。明示的な NOT の対象は括弧で囲った単一の状態比較で、結果が押下状態を要求する場合だけ。
 - 同一窓で期限内の区間だけをコード状態として読む。別窓、期限到達、付与禁止の区間には書き込まない。切替の保持一覧に古いコード ID が混入しても記録中とは扱わない。
 - periodObservers と passiveLabels で両方の押下順、同時記録、再読込、重複防止、役割の証拠欠落を判定。純正アプリでの比較や実原本でのこの条件の成立は未確認。
+
+#### 時間関係と位置で選んだ場面の再生
+
+[OVERLAP](https://support.hudl.com/s/article/use-overlap-command?language=en_US&topic=Common_Workflows_Scripting) の例4と [UNIQUE](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary) の対象行、[LIMIT](https://support.hudl.com/s/article/limit-sportscode?topic=Glossary) の範囲を Report とボタンの両方で使います。SHOW と件数が同じ集合を示す場合に限り、作業文書の Make Movie と、既存のアーカイブ照合を通る操作面から再生します。件数のみの式に操作権限は与えません。
+
+- TemporalMovies は重複先が複数ある場面を1回だけ選び、交差部分に切り詰めず、元 ID と区間のまま時系列で返すことを確認します。同じタイムラインの重複 ID や、同じ開始時刻のため LIMIT の境界が決められない場合は再生しません。
+- Label モードでの操作、記録キー、他窓の信号、収録中の再生には広げません。読み取りと画面操作は合成文書で検査します。未知の保存番号、時間軸の端点だけが接する場合の純正動作は未確認です。
