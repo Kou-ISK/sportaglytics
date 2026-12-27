@@ -24,6 +24,14 @@ function lastCaptureCheckpoint(output) {
   return null;
 }
 
+// The long-GOP case catches its own errors before closing the app. Keep the
+// original failure even when cleanup later fails or prints its own status.
+export function reverseFailure(output) {
+  const lines = String(output ?? '').split(/\r?\n/).filter(line =>
+    /^(?:fixture|launch|first-window|timeline-ready|ruler-(?:seek|reverse|release)-[01]|timeline-(?:seek|play|fast|fast-release|reverse|reverse-release|resume|stop)-[01]|playlist-(?:fixture|menu|window|video|slider-ready|(?:slider-click|slider-seek|reverse)-[012]|close)|timeline-return|timeline-missing-image|app-close|low-rate-(?:16|4|6)|failure-close|cleanup|drain) (?:START|ASSERT|TIMEOUT|FAIL) ms=\d{1,6}$/.test(line));
+  return lines.find(line => !line.includes(' START ')) ?? lines.at(-1);
+}
+
 // Every scenario still gets its own child process and synthetic profile.
 // No command-line or environment filter can remove scenarios from a suite.
 export function runScenarios(scenarios, { project, reportPhases, sourcePhases = false }) {
@@ -42,6 +50,8 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     const observeDocument = reportPhases &&
       ['package-reopen', 'playlist-references-angles', 'paint-export'].includes(scenario);
     if (observeDocument) args.push('--report-document-phases');
+    const observeReverse = reportPhases && scenario === 'held-reverse --long-gop';
+    if (observeReverse) args.push('--report-reverse-phases');
     const observeReview = reportPhases && scenario === 'ux-review';
     if (observeReview) args.push('--report-scrum-phases', '--report-find-phases');
     const observeClose = reportPhases && scenario === 'timeline-close';
@@ -60,7 +70,7 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
       {
         stdio: reportPhases
-          ? ['inherit', 'inherit', 'inherit', observeDocument || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+          ? ['inherit', 'inherit', 'inherit', observeDocument || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
           : 'inherit',
         cwd: project,
         env: process.env,
@@ -78,6 +88,8 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
         if (frame[2]) writeSync(3, `LAST ${phaseLabel} link-editing line=${frame[2]}\n`);
         if (frame[3]) writeSync(3, `LAST ${phaseLabel} link-editing-caller line=${frame[3]}\n`);
       }
+      const reverse = observeReverse && reverseFailure(result.output?.[3]);
+      if (reverse) writeSync(3, `LAST ${phaseLabel} held-reverse ${reverse}\n`);
       const documentStep = observeDocument && lastDocumentStep(result.output?.[3]);
       if (documentStep) writeSync(3, `LAST ${phaseLabel} ${script} ${documentStep}\n`);
       const handoff = observeReview && findPlaylistCheckpoint(result.output?.[3]);

@@ -76,15 +76,18 @@ export async function runSignedDmgE2E({ project, version, head, reportPhases = f
   console.log(`Signed arm64 application E2E passed for ${version} (${originalHash})`);
 }
 
-// Fixed boundary between playback and editing. The manifest remains the
-// only list. A failed scenario never gets a second attempt or disappears
-// behind a passing session. A failed identity check or cleanup aborts.
+// Each group starts with a real cold launcher on a freshly verified
+// read-only mount of the same DMG. Keep the two reverse cases together,
+// and exercise the launcher immediately after expensive paint exports.
+// No scenario is retried, skipped or reordered across mounts.
 export async function runSignedSessions(runSession) {
-  const boundary = scenarios.indexOf('code-window-menu');
-  if (boundary < 1) throw Error('Missing signed session boundary');
   const failed = [];
-  for (const batch of [scenarios.slice(0, boundary), scenarios.slice(boundary)]) {
-    failed.push(...await runSession(batch));
+  let start = 0;
+  for (const boundary of ['held-reverse', 'code-window-menu', 'paint-export', null]) {
+    const end = boundary === null ? scenarios.length : scenarios.indexOf(boundary);
+    if (end <= start) throw Error('Invalid signed session boundary');
+    failed.push(...await runSession(scenarios.slice(start, end)));
+    start = end;
   }
   if (failed.length) throw Error('Signed application E2E failed: ' + failed.join(', '));
 }

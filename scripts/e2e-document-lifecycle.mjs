@@ -17,13 +17,35 @@ export async function finishFirstRun(main, step = lifecycleStep) {
     if (frame === main.mainFrame() && atLauncher(frame.url()))
       step('launcher-commit');
   };
-  main.on('framenavigated', committed);
+  // Limit this to events observed after firstWindow(). Neither devtools
+  // evaluation nor a second wait is safe on a stalled or crashed renderer.
+  const scripts = new Set();
+  const observed = new Set();
+  const observers = {
+    framenavigated: committed,
+    request: request => {
+      if (request.resourceType() === 'script') scripts.add(request);
+    },
+    requestfinished: request => scripts.delete(request),
+    requestfailed: request => {
+      scripts.delete(request);
+      if (request.resourceType() === 'script') observed.add('launcher-script-failed');
+    },
+    pageerror: () => observed.add('launcher-js-error'),
+    crash: () => observed.add('launcher-crash'),
+    close: () => observed.add('launcher-closed'),
+  };
+  for (const [event, listener] of Object.entries(observers)) main.on(event, listener);
   try {
     if (atLauncher(main.url())) step('launcher-existing');
     await main.waitForURL(launcher, { waitUntil: 'domcontentloaded' });
     step('launcher-dom');
+  } catch (error) {
+    if (scripts.size) step('launcher-script-pending');
+    for (const phase of observed) step(phase);
+    throw error;
   } finally {
-    main.off('framenavigated', committed);
+    for (const [event, listener] of Object.entries(observers)) main.off(event, listener);
   }
   await main.bringToFront();
   step('launcher-mount');
@@ -75,7 +97,7 @@ export function lastDocumentStep(output) {
     .split(/\r?\n/)
     .reverse()
     .find((line) =>
-      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
+      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
     );
 }
 
@@ -85,7 +107,7 @@ export function documentTimings(output) {
   return String(output ?? '')
     .split(/\r?\n/)
     .filter((line) =>
-      /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
+      /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
     )
     .slice(0, 16);
 }

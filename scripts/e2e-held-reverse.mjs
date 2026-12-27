@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import fs from 'node:fs/promises';
 import { writeSync } from 'node:fs';
 import os from 'node:os';
@@ -27,6 +27,8 @@ let sample;
 function evidence(result, state = '') {
   if (!longGop) return;
   const elapsed = Math.min(999999, Math.round(performance.now() - started));
+  if (process.argv.includes('--report-reverse-phases') && !state)
+    writeSync(3, phase + ' ' + result + ' ms=' + elapsed + '\n');
   writeSync(1, 'HELD-REVERSE ' + phase + ' ' + result + ' elapsed_ms=' + elapsed + state + '\n');
 }
 
@@ -76,7 +78,9 @@ try {
   stage('fixture', undefined, 180000);
   await fs.mkdir(path.dirname(movie), { recursive: true });
   await fs.mkdir(path.join(pkg, '.metadata'));
-  execFileSync(ffmpegPath, [
+  // Use the same verified synthetic bytes for source and signed playback.
+  // The two invocations have distinct recipes (resolution, frame rate).
+  generateVideoInput(ffmpegPath, [
     '-v',
     'error',
     '-f',

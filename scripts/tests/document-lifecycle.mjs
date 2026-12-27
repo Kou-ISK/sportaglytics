@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { runSignedSessions } from '../macos/signed-dmg-e2e.mjs';
+import { reverseFailure } from '../e2e-scenario-runner.mjs';
 import { scenarios } from '../e2e-scenarios.mjs';
 
 const blank = {
@@ -131,8 +132,8 @@ test('one deadline per document and no leaked paths, even on a stalled navigatio
   }
 });
 
-test('two read-only sessions retain the entire ordered suite and any failure from either mount', async () => {
-  for (const failure of [null, scenarios[0], scenarios.at(-1)]) {
+test('read-only mounts keep the entire suite, its order and failures from every group', async () => {
+  for (const failure of [null, scenarios[0], 'held-reverse --long-gop', 'export-menu', scenarios.at(-1)]) {
     const seen = [];
     const result = runSignedSessions(async batch => {
       seen.push(batch);
@@ -140,9 +141,11 @@ test('two read-only sessions retain the entire ordered suite and any failure fro
     });
     if (failure) await assert.rejects(result, /Signed application E2E failed/);
     else await result;
-    assert.equal(seen.length, 2);
+    assert.deepEqual(seen.map(batch => batch[0]),
+      [scenarios[0], 'held-reverse', 'code-window-menu', 'paint-export']);
     assert.deepEqual(seen.flat(), scenarios);
-    assert.ok(seen[1].includes('playlist-references-angles'));
+    assert.ok(seen[1].includes('held-reverse --long-gop'));
+    assert.ok(seen.at(-1).includes('playlist-references-angles'));
   }
   let calls = 0;
   await assert.rejects(runSignedSessions(async () => {
@@ -150,4 +153,49 @@ test('two read-only sessions retain the entire ordered suite and any failure fro
     throw Error('mount failure');
   }), /mount failure/);
   assert.equal(calls, 1);
+});
+
+test('launcher failure preserves its deadline, observed failures and private details', async () => {
+  const main = new EventEmitter();
+  const phases = [];
+  main.url = () => 'file:///private/index.html';
+  const script = () => ({resourceType: () => 'script'});
+  const failure = new Error('private message');
+  main.waitForURL = async () => {
+    const pending = script();
+    const failed = script();
+    main.emit('request', pending);
+    main.emit('request', failed);
+    main.emit('requestfailed', failed);
+    main.emit('pageerror', failure);
+    main.emit('crash');
+    throw failure;
+  };
+  await assert.rejects(finishFirstRun(main, p => phases.push(p)), err => err === failure);
+  assert.deepEqual(main.eventNames(), []);
+  assert.deepEqual(phases, ['launcher-document', 'launcher-existing',
+    'launcher-script-pending', 'launcher-script-failed', 'launcher-js-error', 'launcher-crash']);
+  const clocks = phases.map(p => 'CLOCK ' + p + ' ms=123');
+  assert.deepEqual(documentTimings(clocks.join('\n')), clocks);
+  assert.equal(lastDocumentStep(phases.join('\n')), 'launcher-crash');
+  main.waitForURL = async () => {
+    const completed = script();
+    main.emit('request', completed);
+    main.emit('requestfinished', completed);
+    throw failure;
+  };
+  phases.length = 0;
+  await assert.rejects(finishFirstRun(main, p => phases.push(p)), err => err === failure);
+  assert.deepEqual(phases, ['launcher-document', 'launcher-existing']);
+});
+
+test('long GOP preserves the first playback failure without exposing freeform output', () => {
+  const bad = ['timeline-seek-0 FAIL ms=9 /private', 'launch TIMEOUT ms=1000000',
+    'file FAIL ms=78', 'playlist-slider-click-3 FAIL ms=12', 'launch private ms=5'];
+  assert.equal(reverseFailure(bad.join('\n')), undefined);
+  const first = 'timeline-reverse-1 ASSERT ms=358';
+  assert.equal(reverseFailure([...bad, 'fixture START ms=0', first, 'failure-close START ms=0',
+    'cleanup TIMEOUT ms=11000'].join('\r\n')), first);
+  assert.equal(reverseFailure('fixture START ms=0\nplaylist-slider-seek-2 START ms=0\n'),
+    'playlist-slider-seek-2 START ms=0');
 });
