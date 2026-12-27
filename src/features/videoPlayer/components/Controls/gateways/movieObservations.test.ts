@@ -164,3 +164,50 @@ it('requires a literal, unlinked, unassigned source for each passive total', () 
     expect(resolveRecordingLayout(layout).reportOnly?.has(surface.id), fault).toBe(false);
   }
 });
+
+it('counts instances with exactly N label occurrences without arming the display after reopen', () => {
+  const layout = open();
+  const display = layout.buttons[7];
+  display.scriptSource = '$hits = count instances ("Mark" = 5) where row = "Run"\nshow $hits';
+  const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if (!isCodeWindowFilePayload(saved)) throw new Error('save');
+  const cases = [4, 5, 6, 5, 5, 0].map((n, i) => ({
+    actionName: i === 3 ? 'Elsewhere' : 'Run',
+    labels: [
+      ...Array.from({ length: n }, () => ({ name: 'Mark', group: 'Pass' })),
+      { name: 'Marker', group: 'Pass' },
+    ],
+  }));
+  for (const source of [layout, saved.layout]) {
+    const projection = resolveRecordingLayout(source);
+    expect(projection.unavailable.has(display.id)).toBe(true);
+    for (const mode of ['canvas', true] as const) {
+      const results = collectInstanceCounts(projection, cases, context, mode)
+        .filter(row => row.buttonId === display.id);
+      expect(results).toMatchObject([{ count: 2, displayOnly: true, reportOnly: true }]);
+      expect(cases.map(scene => matchesCount(scene, results[0])))
+        .toEqual([false, true, false, false, true, false]);
+      expect(liveButtonCounts(results)).toEqual([]);
+    }
+  }
+  display.hotkey = 'Q';
+  expect(resolveRecordingLayout(layout).reportOnly?.has(display.id)).toBe(false);
+});
+
+it('preserves the required second label when the same selection drives a count and a movie', () => {
+  const layout = open();
+  const target = layout.buttons[1];
+  const selection = 'instances ("Outside" < 3 and "Inside") where row = "Guard Passage"';
+  target.scriptSource = '$set = ' + selection + '\nshow count $set\nshow $set';
+  const read = () => collectInstanceCounts(resolveRecordingLayout(layout), scenes, context, true)
+    .find(row => row.buttonId === target.id);
+  const output = read()!;
+  expect(output.count).toBe(1);
+  expect(scenes.filter(scene => matchesCount(scene,output))).toEqual([scenes[1]]);
+  expect(liveButtonCounts([output])).toEqual([]);
+  target.scriptSource = 'SHOW COUNT ' + selection + '\nSHOW ' + selection.replace('< 3','< 2');
+  expect(read()).toBeUndefined();
+  target.scriptSource = 'SHOW COUNT ' + selection + '\nSHOW ' + selection;
+  target.nativeOrigin!.scriptRegularExpression = true;
+  expect(read()).toBeUndefined();
+});
