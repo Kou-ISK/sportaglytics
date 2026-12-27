@@ -78,6 +78,20 @@ function inspect() {
   return { capture, change, inspector };
 }
 
+it('keeps fallback focus inside the Inspector without stealing a focused control', () => {
+  const { capture, change } = inspect();
+  const dialog = screen.getByRole('dialog', { name: 'ボタン Inspector' });
+  const shell = dialog.parentElement;
+  if (!shell) throw new Error('Dialog has no focus trap');
+  capture.focus();
+  expect(document.activeElement).toBe(capture);
+  shell.focus();
+  expect(document.activeElement).toBe(dialog);
+  capture.focus();
+  expect(document.activeElement).toBe(capture);
+  expect(change).not.toHaveBeenCalled();
+});
+
 it('edits one inspected binding, including inherited metadata, and can undo the whole change', () => {
   const errors = vi.spyOn(console, 'error');
   const { capture, change, inspector } = inspect();

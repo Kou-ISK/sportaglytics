@@ -1,3 +1,4 @@
+import { focusBoundCapturePanel } from "./e2e-capture-focus.mjs";
 import { verifyTimelineComposition } from './e2e-timeline-composition.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -28,6 +29,7 @@ export async function clickTimedButton(page, locator, title) {
 // A renderer can be selected in Playwright while another detached window
 // still receives keyboard input from the OS.
 export async function focusShortcutWindow(desktop, page, until) {
+  if (await focusBoundCapturePanel(desktop, page, until)) return;
   const owner = await desktop.browserWindow(page);
   try {
     await owner.evaluate(window => window.focus());

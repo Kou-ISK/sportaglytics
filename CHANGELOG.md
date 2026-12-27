@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.45.1]
+## [0.45.2]
 
 ### コードウィンドウを使った分析
+
+- ボタンの編集中にメニューを閉じてフォーカスが Inspector の外枠に戻るとき、ダイアログ内でキーボード操作を続けられるようにしました。
 
 - 対応する Sportscode のコードウィンドウを直接開くと、保存されたキー、記録時間、ボタン間の起動・停止・排他、ラベルの付与条件を読み取ります。既知の2種類の保存構造に限定し、識別できないリンクや式は警告して該当する記録を止めます。
 - 作業文書でボタンの名前やキーを変更し、キーを解除したり原本の割当に戻したりできます。開き直したときも元のボタンとの対応とリンクを照合します。既存の STCW は移行不要です。純正原本には書き戻しません。旧版に戻す可能性があるときは編集前のコピーを残してください。
@@ -20,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 純正リンクの解釈は保存構造と公開資料に基づく互換実装です。純正アプリとの比較は未実施です。すべての版やボタン種別、任意のスクリプト、純正のグラフやフラグ設定の完全な再現には対応していません。実戦前にコピーを使い、必要な割当と記録先を確認してください。
 - 長時間収録中の追いかけ再生で一時的な再生待ちが起きる場合があります。前版でも観測しており、この版での解消は確認していません。
-- [対応範囲と検証条件](https://github.com/Kou-ISK/sportaglytics/blob/v0.45.1/docs/code-window-contract.md)と[開発中の変更一覧](https://github.com/Kou-ISK/sportaglytics/blob/423751ce4f60a1d07023e952510cf3f7c9c388b6/CHANGELOG.md)を参照してください。
+- [対応範囲と検証条件](https://github.com/Kou-ISK/sportaglytics/blob/v0.45.2/docs/code-window-contract.md)と[開発中の変更一覧](https://github.com/Kou-ISK/sportaglytics/blob/423751ce4f60a1d07023e952510cf3f7c9c388b6/CHANGELOG.md)を参照してください。
 
 ## [0.44.1]
 
