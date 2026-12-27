@@ -17,13 +17,53 @@ export async function finishFirstRun(main, step = lifecycleStep) {
     if (frame === main.mainFrame() && atLauncher(frame.url()))
       step('launcher-commit');
   };
-  main.on('framenavigated', committed);
+  // Observe only this first navigation. Never await a probe or retry a stalled renderer.
+  const scripts = new Set();
+  let active = true;
+  // Sample once at the app's preload warning boundary, without delaying
+  // navigation or issuing a second attempt on timeout.
+  const probe = setTimeout(() => {
+    if (!main.evaluate || !atLauncher(main.url())) return;
+    step('launcher-probe');
+    void main.evaluate(() => [
+      document.readyState === 'loading',
+      Boolean(window.electronAPI?.playlist?.loadPlaylistFile),
+      Boolean(document.querySelector('main[aria-label="分析を開始"]')),
+    ]).then(([loading, bridge, mounted]) => {
+      if (!active) return;
+      step(loading ? 'launcher-parsing' : 'launcher-parsed');
+      step(bridge ? 'launcher-bridge' : 'launcher-no-bridge');
+      if (mounted) step('launcher-rendered');
+    }, () => { if (active) step('launcher-unavailable'); });
+  }, 5000);
+  const observed = new Set();
+  const observers = {
+    framenavigated: committed,
+    request: request => {
+      if (request.resourceType() === 'script') scripts.add(request);
+    },
+    requestfinished: request => scripts.delete(request),
+    requestfailed: request => {
+      scripts.delete(request);
+      if (request.resourceType() === 'script') observed.add('launcher-script-failed');
+    },
+    pageerror: () => observed.add('launcher-js-error'),
+    crash: () => observed.add('launcher-crash'),
+    close: () => observed.add('launcher-closed'),
+  };
+  for (const [event, listener] of Object.entries(observers)) main.on(event, listener);
   try {
     if (atLauncher(main.url())) step('launcher-existing');
     await main.waitForURL(launcher, { waitUntil: 'domcontentloaded' });
     step('launcher-dom');
+  } catch (error) {
+    if (scripts.size) step('launcher-script-pending');
+    for (const phase of observed) step(phase);
+    throw error;
   } finally {
-    main.off('framenavigated', committed);
+    active = false;
+    clearTimeout(probe);
+    for (const [event, listener] of Object.entries(observers)) main.off(event, listener);
   }
   await main.bringToFront();
   step('launcher-mount');
@@ -75,7 +115,7 @@ export function lastDocumentStep(output) {
     .split(/\r?\n/)
     .reverse()
     .find((line) =>
-      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
+      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed|probe|parsing|parsed|bridge|no-bridge|rendered|unavailable)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
     );
 }
 
@@ -85,7 +125,7 @@ export function documentTimings(output) {
   return String(output ?? '')
     .split(/\r?\n/)
     .filter((line) =>
-      /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
+      /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed|probe|parsing|parsed|bridge|no-bridge|rendered|unavailable)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
     )
     .slice(0, 16);
 }
