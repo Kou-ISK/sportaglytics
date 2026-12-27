@@ -21,6 +21,7 @@ let phase;
 let started;
 let deadline;
 let sample;
+let observedPage;
 
 // Fixed phase names and bounded media state only. Keep logging off the input
 // path while keys are held, and outlive unresponsive Playwright transports.
@@ -37,6 +38,7 @@ function stage(name, page, timeout = 45000) {
   clearTimeout(deadline);
   clearTimeout(sample);
   phase = name;
+  observedPage = page;
   started = performance.now();
   evidence('START');
   sample = setTimeout(() => {
@@ -473,6 +475,27 @@ try {
   }
 } catch (error) {
   failure(error);
+  if (observedPage && longGop && process.argv.includes('--report-reverse-phases')) {
+    // Inspect after the failure and key release. Never gate a key press, wait
+    // for a new frame or use these values as alternative pass criteria.
+    const state = await Promise.race([
+      observedPage.evaluate(() => {
+        const v = document.querySelector('#video_0 video') ?? document.querySelector('video');
+        if (!v) return null;
+        const frames = window.playlistFrames ?? window.reverseFrames ?? [];
+        return [v.readyState, Number(v.seeking), Number(v.paused),
+          Math.round(v.currentTime * 1000), Math.round(frames.at(-1) * 1000),
+          window.reverseStarts?.length, frames.length];
+      }).catch(() => null),
+      new Promise(resolve => setTimeout(resolve, 500, null)),
+    ]);
+    if (state) {
+      const names = ['ready', 'seeking', 'paused', 'time_ms', 'shown_ms', 'seeks', 'frames'];
+      const fields = names.map((name, i) => name + '=' +
+        (Number.isInteger(state[i]) && state[i] >= 0 && state[i] <= 999999 ? state[i] : 'unknown'));
+      writeSync(3, 'AFTER ' + fields.join(' ') + '\n');
+    }
+  }
 } finally {
   if (app && phase !== 'app-close') {
     stage('failure-close');

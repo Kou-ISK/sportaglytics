@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { runSignedSessions } from '../macos/signed-dmg-e2e.mjs';
-import { reverseFailure } from '../e2e-scenario-runner.mjs';
+import { observePaintProcesses, paintDetail } from '../macos/paint-process-times.mjs';
+import { reverseFailure, reverseSnapshot } from '../e2e-scenario-runner.mjs';
 import { scenarios } from '../e2e-scenarios.mjs';
 
 const blank = {
@@ -198,4 +199,29 @@ test('long GOP preserves the first playback failure without exposing freeform ou
     'cleanup TIMEOUT ms=11000'].join('\r\n')), first);
   assert.equal(reverseFailure('fixture START ms=0\nplaylist-slider-seek-2 START ms=0\n'),
     'playlist-slider-seek-2 START ms=0');
+});
+
+test('after-failure video evidence and media process timing remain numeric and bounded', () => {
+  const sample = 'AFTER ready=2 seeking=1 paused=1 time_ms=123 shown_ms=unknown seeks=0 frames=5';
+  const media = 'MEDIA ffmpeg=3 ffprobe=1 max_spawn_ms=99 max_run_ms=14999 sum_run_ms=25780';
+  for (const [read, record] of [[reverseSnapshot, sample], [paintDetail, media]]) {
+    assert.equal(read(record), record);
+    assert.equal(read(record + ' private'), undefined);
+    assert.equal(read(record.replace('ms=', 'ms=1234567')), undefined);
+  }
+  const channel = process.getBuiltinModule('node:diagnostics_channel').channel('child_process');
+  const stop = observePaintProcesses();
+  const signal = name => {
+    const child = new EventEmitter();
+    channel.publish({ process: child });
+    child.spawnfile = '/private/' + name;
+    child.emit('spawn');
+    child.emit('close');
+  };
+  signal('ffmpeg');
+  signal('ffprobe');
+  signal('other');
+  assert.deepEqual(stop().slice(0, 2), [1, 1]);
+  signal('ffmpeg');
+  assert.deepEqual(stop().slice(0, 2), [1, 1]);
 });

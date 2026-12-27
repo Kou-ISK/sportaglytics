@@ -1,3 +1,4 @@
+import { paintDetail } from './macos/paint-process-times.mjs';
 import { documentTimings, lastDocumentStep } from './e2e-document-lifecycle.mjs';
 import { findPlaylistCheckpoint } from './macos/find-playlist-checkpoint.mjs';
 import { isCapturePipelineDetail } from './macos/capture-wait-report.mjs';
@@ -30,6 +31,11 @@ export function reverseFailure(output) {
   const lines = String(output ?? '').split(/\r?\n/).filter(line =>
     /^(?:fixture|launch|first-window|timeline-ready|ruler-(?:seek|reverse|release)-[01]|timeline-(?:seek|play|fast|fast-release|reverse|reverse-release|resume|stop)-[01]|playlist-(?:fixture|menu|window|video|slider-ready|(?:slider-click|slider-seek|reverse)-[012]|close)|timeline-return|timeline-missing-image|app-close|low-rate-(?:16|4|6)|failure-close|cleanup|drain) (?:START|ASSERT|TIMEOUT|FAIL) ms=\d{1,6}$/.test(line));
   return lines.find(line => !line.includes(' START ')) ?? lines.at(-1);
+}
+
+export function reverseSnapshot(output) {
+  return String(output ?? '').split(/\r?\n/).find(line =>
+    /^AFTER ready=[0-4] seeking=[01] paused=[01] time_ms=(?:unknown|\d{1,6}) shown_ms=(?:unknown|\d{1,6}) seeks=(?:unknown|\d{1,6}) frames=\d{1,6}$/.test(line));
 }
 
 // Every scenario still gets its own child process and synthetic profile.
@@ -77,6 +83,8 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       },
     );
     if (observeDocument) {
+      const media = script === 'paint-export' && paintDetail(result.output?.[3]);
+      if (media) writeSync(3, `DETAIL ${phaseLabel} paint-export ${media}\n`);
       for (const timing of documentTimings(result.output?.[3]))
         writeSync(3, 'DETAIL ' + phaseLabel + ' ' + script + ' ' + timing + '\n');
     }
@@ -90,6 +98,8 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       }
       const reverse = observeReverse && reverseFailure(result.output?.[3]);
       if (reverse) writeSync(3, `LAST ${phaseLabel} held-reverse ${reverse}\n`);
+      const after = reverse && reverseSnapshot(result.output[3]);
+      if (after) writeSync(3, `DETAIL ${phaseLabel} held-reverse ${after}\n`);
       const documentStep = observeDocument && lastDocumentStep(result.output?.[3]);
       if (documentStep) writeSync(3, `LAST ${phaseLabel} ${script} ${documentStep}\n`);
       const handoff = observeReview && findPlaylistCheckpoint(result.output?.[3]);
