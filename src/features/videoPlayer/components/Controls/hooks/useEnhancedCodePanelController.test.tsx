@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { documentLayout } from '../dynamicToggle.fixture';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
@@ -879,6 +880,37 @@ it('populates on mode entry, respects per-session protections through expiry and
     expect(populate).toHaveBeenCalledTimes(2);
     act(() => state.command({ type: 'request-sync' }));
     expect(populate).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('refuses stale or missing floating switch presses after the recording selection changes', () => {
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    renderHook(() => useEnhancedCodePanelController({
+      codingTime: 3, documentRevision: 1, teamNames: [], addTimelineData: vi.fn(),
+    }));
+    act(() => state.command({ type: 'layout-updated', layout: documentLayout() }));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const press = (buttonId: string, switchBatch?: string) => act(() =>
+      state.command({ type: 'custom-button-click', documentId, buttonId, switchBatch }));
+    act(() => state.command({ type: 'document-mode', documentId, mode: 'code' }));
+    press('one');
+    press('R', snapshot().activeCodeBatch);
+    const first = snapshot().activeCodeBatch;
+    expect(snapshot().activeCanvasButtonIds).toContain('R');
+    press('B', first);
+    expect(snapshot().activeCanvasButtonIds).toContain('B');
+    press('K', first);
+    press('K');
+    expect(snapshot().activeCanvasButtonIds).not.toContain('K');
+    press('K', snapshot().activeCodeBatch);
+    expect(snapshot().activeCanvasButtonIds).toContain('K');
+    expect(snapshot().activeRecordings.One.trackedLabels.map((l: { name: string }) => l.name))
+      .toEqual(['Red value', 'Blue value', 'Circle value']);
   } finally {
     vi.unstubAllGlobals();
   }

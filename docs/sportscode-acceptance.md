@@ -226,7 +226,7 @@
 | [STATE](https://support.hudl.com/s/article/state?language=en_US) | 押下・解除 → 1・0。記録コードの状態を後続の付与を止める条件にも使用 | P1 Action Toggle の保存クラス、設定画面と押すたびの表示。数値だけでは対応付け不能 |
 | [STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) | コード名と窓名 → 指定窓の状態。閉じた窓は未解決 | P1 別試合で同名の窓を開いた場合の選択先、同時操作の評価順 |
 | [AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary) | 自己と相手の条件が両方成立 → ラベル付与。付与前の EXIT でも同種の複数条件を判定 | P1 A のみ真のとき A OR B AND C の結果が分かる式と表示 |
-| [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。無ラベルも含む | P1 STATE 自体を否定する実構文と作用域。検索の NOT とは分ける |
+| [NOT](https://support.hudl.com/s/article/not-sportscode?topic=Glossary) | 指定ラベルがない場面を数える。単一の STATE 比較を括弧で囲んで否定できる | P1 複合条件全体を否定する実構文と作用域 |
 | [ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) | 値と追跡 ID → 開いている区間に初回付与。自己起動時に別コードの状態から二択の値も選択 | P1 付与後に別の起動元だけを切り替えたときの再評価時点と同じ ID の値 |
 | ["group":"label"](https://support.hudl.com/s/article/grouplabel-sportscode?topic=Glossary) | 組で出現を数える。2組の AND を同一行の各場面内で判定 | P1 変数を介さない組の直接付与の構文と記録結果。検索と書込を区別 |
 | [RENAME](https://support.hudl.com/s/article/rename-sportscode?topic=Glossary) | 文字列 → 表示・記録する名前。静的な参照先の名前・ID を連結可能。[時間ラベル](sportscode-timer-controls.md#区間数で変わるラベルの記録)は排他的な前後半の条件を合成文書で検証 | P1 同時に真になる2行の順を入れ替えた際の表示と自己参照値 |
@@ -239,6 +239,19 @@
 | [MOVE BUTTON BACK](https://support.hudl.com/s/article/move-button-back-sportscode) | 条件成立 → 背面へ。条件で隠す対象を入力候補から外す | P3 2枚同時に背面へ動かす前後の積層と実際のクリック先 |
 | [MOVE BUTTON FRONT](https://support.hudl.com/s/article/move-button-front-sportscode) | 条件成立 → 前面へ。対象ラベルをクリック・キーで選択 | P3 2枚同時に前面へ動かす前後の積層と実際のクリック先 |
 | [TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) | 100,0,0 → 赤いタイトル。出力色とは独立 | P3 第2・第3成分が異なる設定と描画を同時に示す例。記述差が影響する値は保留 |
+
+##### 開発版で組み合わせた操作と照合の境界
+
+20項目は語ごとに残る判別条件を上表で追跡する。以下は同じ20項目をユーザー操作でまとめたもの。検査には自作の STCW と匿名の生成アーカイブを使用。過去の実ファイル検査件数を今回の変更の証拠には含めない。
+
+|操作と項目数|実行できる範囲と検査|追加で必要な最小の照合|
+|---|---|---|
+|参照先と自分の名前・ID（4）|BUTTON NAME、CODE ID、$THIS_BUTTON、$BUTTON_ID を一意に解決。動的な表示名はリンクのキーに使わない。DynamicToggle と nativeWriterChoice で保存と条件参照を検査|同一実行中の改名前後の値、空 ID の出力、同名2件の順を入れ替えた解決結果|
+|状態と窓（2）|STATE で Code と明示した Toggle を区別。STATE IN WINDOW は解決済みの相手の状態に限定。別窓のセッションを自窓の付与先にしない|同名窓を別試合で開き、前面を切り替えたときの参照先。数値と Toggle の一般対応には保存前の設定と同じ文書の属性が必要|
+|AND と NOT（2）|[STATE](https://support.hudl.com/s/article/state?topic=Glossary) の比較、括弧で結合順を指定した論理式、単一比較の否定。nativeWriterChoice と periodObservers で真理値、左右の入替、未解決の入力を検査|括弧のない混在、複数比較への一括否定の構文と真理値。未確定の優先順は使わない|
+|付与・組・改名・中断（4）|[動的な名前](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US)を条件で切り替え、[グループ付き付与](https://support.hudl.com/s/article/add-label-group-sportscode?language=en_US)を区間内の追跡 ID ごとに一度だけ実施。書込み前の EXIT、表示だけの RENAME、独立に裏付けたスイッチを読む[自動付与](https://support.hudl.com/s/article/code-report-events?language=en_US)を区別|同時に成立する複数の改名、付与後の EXIT、変数なしの直接書込み、同一追跡 ID の再評価を示す原文と出力|
+|PUSH の開始・停止と各遅延（4）|既存の開始、停止、期限と取消を維持。新しい条件判定は独自のタイマーを作らない。期限切れの記録は参照・付与とも対象外|同一対象にリンクと命令を重ねた開始終了時刻。予約後の一時停止、倍速、シーク、逆再生、手動再開での実時間と映像時刻|
+|不透明度・前後移動・文字色（4）|状態による BUTTON OPACITY、MOVE BUTTON BACK/FRONT と TEXT COLOR の既知範囲。待機中の動的選択はキーとクリックを無効化|透明な操作ボタンと背面への入力、同時移動の積層順、[文字色の成分](https://support.hudl.com/s/article/text-color-sportscode?language=en_US)の第2と第3を違えた描画例|
 
 **照合中でも実行できる組み合わせ**
 

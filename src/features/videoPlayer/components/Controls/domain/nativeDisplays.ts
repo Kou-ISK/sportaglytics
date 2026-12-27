@@ -85,11 +85,11 @@ export function nativeDisplays(
     );
     if (!result?.ok || result.feedback || !result.value.length ||
         result.value.some(rule => !rule.requires?.length ||
-          rule.requires.some(ref => ref.byName || (!ref.recording && !ref.valueInput)))) continue;
+          rule.requires.some(ref => ref.byName || (!ref.recording && !ref.valueInput && !ref.partition)))) continue;
     if (b.scriptIdentifier?.trim() && accepted?.(b,0,2) && !b.workingShortcut)
       programs.set(b.id,result.value);
     const matches = result.value.filter(rule =>
-      rule.requires?.every(ref => active.has(ref.buttonId)));
+      rule.requires?.every(ref => active.has(ref.buttonId) === ref.recording));
     hints.set(b.id, 'ラベル条件 ' + matches.length + '/' + result.value.length +
       ' 件が一致。純正ボタンの種類を確認できないため自動付与は停止しています。');
   }

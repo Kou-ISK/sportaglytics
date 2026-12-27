@@ -48,7 +48,9 @@ const validScriptButton = (button: unknown, allowNative: boolean): boolean =>
   validCopiedShortcut(button) &&
   (allowNative || (button.copiedRecordingKey === undefined && button.copiedShortcutEvent === undefined)) &&
   typeof button.name === 'string' &&
-  (button.type === 'native' || button.name.trim().length > 0) &&
+  (button.type === 'native' || button.name.trim().length > 0 ||
+    (button.type === 'toggle' && button.name === '' &&
+      typeof button.scriptSource === 'string' && button.scriptSource.trim().length > 0)) &&
   typeof button.x === 'number' &&
   Number.isFinite(button.x) &&
   typeof button.y === 'number' &&

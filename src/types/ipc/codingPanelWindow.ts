@@ -173,8 +173,8 @@ type PanelCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
-  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -618,6 +618,7 @@ export const isCodingPanelWindowCommand = (
     value.type === 'remove-selected-label'
   ) {
     return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
+      (value.switchBatch === undefined || isBatchId(value.switchBatch)) &&
       (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1042)) &&
       (value.periodGroup === undefined || (isString(value.periodTitle) &&
         isString(value.periodGroup) && value.periodGroup.length <= 1042));

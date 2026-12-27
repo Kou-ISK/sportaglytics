@@ -1,5 +1,6 @@
 import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
+import {dynamicSwitches, switchNames} from './dynamicSwitches';
 import {passiveLabels, type PassivePlan} from './passiveLabels';
 import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
@@ -29,6 +30,7 @@ import { percentageBar } from './percentageBar';
 type ScriptedLayout = {
   actions?: ReturnType<typeof archiveActions>;
   passive?: PassivePlan;
+  dynamic?: ReturnType<typeof dynamicSwitches>;
   percentage?: ReturnType<typeof percentageBar>;
   clipPreviews?: ReadonlySet<string>;
   metricDisplays?: ReadonlySet<string>;
@@ -354,6 +356,8 @@ export const resolveScriptedLayout = (
       reserved.add(rule.label.trackingId);
   }
   const passive: PassivePlan = authored ? passiveLabels(source, switches, reserved) : verifiedObserver ? displays?.automatic(reserved) : undefined;
+  const dynamic = dynamicSwitches(source, statuses, passive, reserved);
+  const captions = dynamic && switchNames(dynamic,active);
   const actions = passive?.toggles?.size
     ? filtersOnly ?? { switches: new Set<string>(), movies: new Map() }
     : filtersOnly;
@@ -385,8 +389,21 @@ export const resolveScriptedLayout = (
         : reportOnly.has(sourceButton.id) || slices.get(sourceButton.id)?.movie ?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
       return {...sourceButton,hotkey:undefined};
     }
+    const choice = dynamic?.switches.get(sourceButton.id);
+    if (choice) {
+      const name = captions?.get(sourceButton.id);
+      if (!name) {
+        waiting.add(sourceButton.id);
+        unavailable.add(sourceButton.id);
+      } else if (choice.show) output.set(sourceButton.id, name);
+      statuses.set(sourceButton.id,{status:'resolved', effects:{
+        stateDependent:true, presentation:{opacity:name ? choice.on : choice.off},
+        ...(name && {rename:name,...(choice.show && {show:name})}),
+      }});
+      return {...sourceButton,name:name??'', ...(!name && {hotkey:undefined})};
+    }
     if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
-      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は状態に応じた単色の指定だけに対応しています。');
+      nativeIssues.set(sourceButton.id, '状態切替の参照先、排他リンク、表示条件と自動ラベルの追跡 ID を確認してください。');
       unavailable.add(sourceButton.id);
       return { ...sourceButton, hotkey: undefined };
     }
@@ -521,6 +538,7 @@ export const resolveScriptedLayout = (
     reportOnly,
     slices,
     passive,
+    dynamic,
     percentage,
     metricDisplays,
     clipPreviews,

@@ -1,3 +1,4 @@
+import {matchesStatePaths, readStateGroup} from './stateGroups';
 import { fields, colorCommand } from './commandFields';
 import type { TextReader } from './buttonText';
 import { opaquePaletteColor, type ScriptTextEffects } from './textProgram';
@@ -7,7 +8,6 @@ import { binding, linesOf } from './instanceCount';
 import {
   exclusiveWrites,
   readStateDeclaration,
-  readStateTerm,
   type stateIndex,
   type StateReference,
 } from './stateReferences';
@@ -298,35 +298,24 @@ export function readButtonEffects(
     if (quote) return;
     return idle ? null : valid(text) ? text : undefined;
   }
-  // AND/OR may group a flat list. Reject mixed operators rather than
-  // invent precedence. Resolve every operand, including false branches.
   function guard(s: string, requirements?: Map<Input, boolean>) {
-    let rest = s + ',';
-    let operator: string | undefined;
+    const parsed = readStateGroup(s + ',', aliases, scope === 'native' || (scope === 'local' && !self.native));
+    if (!parsed || parsed.rest) return;
+    for (const variable of parsed.variables) used.add('$' + variable);
     const seen = new Set<Input>();
     const matches: boolean[] = [];
-    for (let n = 0; n < 32; n++) {
-      const parsed = readStateTerm(rest, aliases, undefined, scope === 'native' || (scope === 'local' && !self.native));
-      if (!parsed) return;
-      const { term, variable } = parsed;
+    for (const [i, term] of parsed.terms.entries()) {
       const ref = index[term.by].get(term.key);
       const value = state(term.by, term.key);
       if (!ref || seen.has(ref) || value === undefined) return;
       seen.add(ref);
-      requirements?.set(ref, term.recording);
-      if (variable) used.add('$' + variable);
+      // Only facts required by EVERY true alternative can prove that
+      // another write is mutually exclusive.
+      if (parsed.yes.every(path => path.includes(i+1)))
+        requirements?.set(ref, term.recording);
       matches.push(value === Number(term.recording));
-      if (parsed.operator === ',') {
-        if (parsed.rest) return;
-        if (operator === 'or') requirements?.clear();
-        return operator === 'or'
-          ? matches.some(Boolean)
-          : matches.every(Boolean);
-      }
-      if (operator && operator !== parsed.operator) return;
-      operator = parsed.operator;
-      rest = parsed.rest;
     }
+    return matchesStatePaths(parsed.yes, matches);
   }
   function comparison(s: string): boolean | undefined {
     const cmp = /^(\$[A-Za-z][\w]*)[ \t]*(!=|=|<|>)[ \t]*(.+)$/.exec(s);
@@ -492,7 +481,9 @@ export function readButtonEffects(
   // A local label may paint its status alongside a conditional name.
   // Require the complete field set, even after a leading EXIT, so a closed
   // guard never falls back to the stored label.
-  const localStatus = scope === 'local' && !self.native && self.stateLabel &&
+  const labelStatus = self.stateLabel &&
+    ((scope === 'local' && !self.native) ||
+      (scope === 'native' && self.native && self.nativeLabelValueAnchor && !self.skipEvaluation)) &&
     targets.has('rename') && targets.has('output') && targets.has('outputColor');
   const displayOutput = self.paintOnly && targets.has('output') &&
     [...targets].every(key => key === 'output' || key === 'outputColor' || key === 'color');
@@ -505,7 +496,7 @@ export function readButtonEffects(
     (targets.has('outputColor') && !targets.has('output')) ||
     // Leave pre-existing STATE/opacity and SHOW programs with their own
     // strict readers. A failed bind there must not grant a recording route.
-    (!displayOutput && !localStatus && !readIdentifier &&
+    (!displayOutput && !labelStatus && !readIdentifier &&
       !pairedOutput &&
       !(self.stateLabel && scope === 'local' && !self.native && targets.size === 2 && targets.has('outputColor') && targets.has('output') && result.output !== undefined) &&
       !(scope === 'local' && targets.size === 1 && targets.has('opacity') && result.opacity !== undefined) &&
@@ -520,13 +511,13 @@ export function readButtonEffects(
     return liveRef || pending ? undefined : { presentation: result };
   // An absent branch must not silently record an old caption/group.
   // No self-referential titles or new legacy recording programs.
-  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native' && !localStatus))
+  if (readsSelf || readsArtwork || (targets.has('exit') && scope !== 'native' && !labelStatus))
     return;
   if (
     pending ||
     // For a newly supported partition, require the displayed value
     // as well as both label fields. Preserve the old single-pair path.
-    ((partitioned || localStatus || targets.has('exit')) &&
+    ((partitioned || labelStatus || targets.has('exit')) &&
       targets.has('output') &&
       result.output === undefined) ||
     (writesValue && !writes.rename) ||

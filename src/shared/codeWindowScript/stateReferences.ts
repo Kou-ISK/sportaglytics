@@ -46,14 +46,14 @@ export function stateOperandStart(source: string, allowStateNot: boolean) {
     : { operand: source, negated: false };
 }
 
-export function stateComparisonSuffix(source: string, negated: boolean) {
+export function stateComparisonSuffix(source: string, negated: boolean, groupEnd = false) {
   // The close parenthesis belongs to this comparison, not to IF. This
   // excludes nested NOT, NOT of a composite and unbalanced comparisons.
   const match = (negated
-    ? /^\s*(!=|=|<|>)\s*([01])\s*\)\s*(or\b|and\b|,)/i
-    : /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,)/i
+    ? /^\s*(!=|=|<|>)\s*([01])\s*\)\s*(or\b|and\b|,|\))/i
+    : /^\s*(!=|=|<|>)\s*([01])\s*(or\b|and\b|,|\))/i
   ).exec(source);
-  if (!match) return;
+  if (!match || (!groupEnd && match[3] === ')')) return;
   const expected = expectedButtonState(match[1], match[2]);
   if (expected === undefined) return;
   // Flip only a valid comparison's expected bit. The original reference
@@ -68,7 +68,7 @@ export function stateComparisonSuffix(source: string, negated: boolean) {
 export function readStateTerm(
   source: string, aliases: ReadonlyMap<string, StateReference>,
   selfNames?: ReadonlyMap<string, string>,
-  allowStateNot = false,
+  allowStateNot = false, groupEnd = false,
 ) {
   const { operand, negated } = stateOperandStart(source, allowStateNot);
   const alias = /^\s*\$([A-Za-z_][A-Za-z0-9_]*)/.exec(operand);
@@ -82,7 +82,7 @@ export function readStateTerm(
     : key ? { by: 'name', key } : direct?.reference;
   const rest = variable ? operand.slice(variable[0].length) : direct?.rest;
   if (!reference || !rest) return;
-  const comparison = stateComparisonSuffix(rest, negated);
+  const comparison = stateComparisonSuffix(rest, negated, groupEnd);
   if (!comparison) return;
   return {
     variable: variable?.[1],

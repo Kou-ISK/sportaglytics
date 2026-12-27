@@ -88,7 +88,7 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -124,7 +124,7 @@ def document(case):
                          'CHART($xx,"One",COLOR #"lit")','CHART($yy,"Two",COLOR #"dim")']
             display(key+' chart',key+'Graph','\n'.join(plot))
             objects[refs[-1].data]['m_codeButtonType']=4
-    if case in ('periods','joinedPeriods','unboundPeriods','dualPalette'):
+    if case in ('periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
             idle = 'BUTTON COLOR #"dim"\n' if case=='dualPalette' else ''
@@ -140,6 +140,16 @@ def document(case):
                 lines=[line for line in lines if 'p1' not in line]
             lines[:0]=['$hit="Match"', '$active=BUTTON #"source" STATE',
                        'IF(NOT (BUTTON #"p1" STATE=0) AND $active=1, ADD LABEL "Detail":$hit WITH ID "match")']
+        if case in ('eitherPeriod','missingPeriod','codeFirst','codeLast'):
+            lines[2]='IF($active=1 AND (BUTTON #"p1" STATE=1 OR BUTTON #"p2" STATE=1), ADD LABEL "Detail":$hit WITH ID "match")'
+            if case in ('codeFirst','codeLast'):
+                objects[refs[1].data]['m_identifier']=add('second')
+                inputs=['BUTTON #"second" STATE=1','BUTTON #"p1" STATE=1']
+                if case=='codeLast':
+                    inputs.reverse()
+                lines[2]='IF($active=1 AND ('+' OR '.join(inputs)+'), ADD LABEL "Detail":$hit WITH ID "match")'
+            if case=='missingPeriod':
+                lines.pop()
         display('Watch clock','stage','\n'.join(lines))
     if case in ('preview','ranges','twoSets'):
         def action(title, identifier, source, slot):
@@ -199,7 +209,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -210,6 +220,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'shares twoSets ranges dualPalette joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

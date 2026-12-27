@@ -107,7 +107,8 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   if (!validWorkingShortcut(value)) return null;
   if (value.nativeOrigin !== undefined && type !== 'native') return null;
   const name =
-    type === 'native' && typeof value.name === 'string'
+    (type === 'native' || (type === 'toggle' && value.name === '' &&
+        typeof value.scriptSource === 'string' && value.scriptSource.trim())) && typeof value.name === 'string'
       ? value.name
       : asNonEmptyString(value.name);
   const x = asFiniteNumber(value.x);
