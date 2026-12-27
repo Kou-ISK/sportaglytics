@@ -246,3 +246,19 @@ it('only accepts bounded, distinct literal queries for the subscribing document'
   expect(accept(Array.from({length:33},(_,n)=>({...q,row:String(n)})))).toBe(false);
   expect(isTimelineWindowCommand({type:'report-count-queries', queries:[q]})).toBe(false);
 });
+
+it('keeps literal grouped counts bounded, distinct and separate from bare labels', () => {
+  const a = { group: 'Period', name: 'One' };
+  const b = { group: 'Phase', name: 'Attack' };
+  const q = { timelines: ['Set'], row: 'Entry', pairs: [a,b] };
+  const accept = (...queries: unknown[]) => isTimelineWindowCommand({
+    type: 'report-count-queries', documentId: '00000000-0000-4000-8000-000000000001:1', queries,
+  });
+  expect(accept(q, {...q,pairs:[a]})).toBe(true);
+  expect(accept(q, {...q,pairs:[{ name:'One', group:'Period' },b]})).toBe(false);
+  expect(accept({...q,label:'One'})).toBe(false);
+  for (const pairs of [[],[a,a],[a,b,a],new Array(1),[{...a, extra:true}],
+    [{...a,group:''}],[{...a,name:'A'.repeat(257)}],['Phase'],[null]]) {
+    expect(accept({...q,pairs})).toBe(false);
+  }
+});

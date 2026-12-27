@@ -1,4 +1,5 @@
-import { intersectionMatch, measureLabels, type Scene } from './measureLabels';
+import { intersectionMatch } from '../../../../../shared/codeWindowScript/eventLabels';
+import { measureLabels, type Scene } from './measureLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
@@ -117,7 +118,7 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
   if (filter.times && !filter.times.every((test) => timeMatches(scene, test)))
     return false;
   if (filter.tally?.kind === 'intersection' &&
-      !intersectionMatch(scene.labels, filter.tally)) return false;
+      !intersectionMatch(scene.labels, filter.tally.pairs)) return false;
   const group = filter.group;
   if (group) {
     const present =

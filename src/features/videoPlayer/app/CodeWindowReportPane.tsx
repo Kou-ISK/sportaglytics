@@ -67,14 +67,16 @@ export function CodeWindowReportPane({
   }, []);
 
   // Depend on the request values, never the changing playback payload.
+  const openNames = owner?.openReport?.names;
   const requestKey = useMemo(() => {
     const selected = new Map<string, NamedCount>();
     for (const {range} of scripted.slices?.values() ?? []) {
-      if (range.kind === 'named') selected.set(namedKey(range.request), range.request);
+      if (range.kind === 'named' && (!range.whenOpen || openNames?.includes(range.whenOpen)))
+        selected.set(namedKey(range.request), range.request);
     }
     const queries = [...selected.values()];
     return queries.length && validNamedQueries(queries) ? JSON.stringify(queries) : '';
-  }, [scripted]);
+  }, [scripted, openNames]);
   const reportId = !detached && editable ? owner?.documentId : undefined;
   useEffect(() => {
     if (!requestKey || !reportId) return;

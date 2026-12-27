@@ -310,3 +310,16 @@ show $n
 |複数窓|明示した二窓の押下状態の四通りを作業コピー再読込後に照合。非選択側の参照も有効なことを要し、切断時には付与を止める|同名窓の暗黙選択、異なる時計への暗黙転送|
 
 windowOutputBranches は合成原本を読み、式を設定し、作業コピーを直列化・再読込して検査します。ReportPool の交差セルと分子の比較は合成タイムラインを使います。純正保存形式の復元、純正アプリでの実測、実際の映像再生、OS の検査はそれぞれ別の証拠を必要とします。
+
+#### 同一区間の二つのグループを条件にする場合
+
+[イベント集計](https://support.hudl.com/s/article/code-report-events)、[CHART](https://support.hudl.com/s/article/chart?language=en_US)、[OPEN](https://support.hudl.com/s/article/open-sportscode?topic=Glossary)、[FROM](https://support.hudl.com/s/article/from-sportscode?topic=Glossary) の既存の対応範囲を組み合わせます。以下は自作の例です。
+
+```
+IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "Two, B" WHERE ROW = "Event")
+```
+
+- 同じ行の同一区間に二組が揃った場合に1件。異なる区間や同名の別グループでは成立しません。一致した組が同じ区間に重複する場合は結果を保留します。単一グループの有無を判定する場合は同一区間内の複数回を1件とします。
+- 同じタイムラインの Chart と、対応を確認できた Make Movie の件数・映像に同じ条件を使います。LIMIT は抽出後に開始時刻順で適用。表示だけの式と役割不明のボタンに再生権限は付きません。
+- 同一試合の指定タイムラインをまたぐ FROM は集計のみです。OPEN で指定した名前が閉じていれば非表示、照合できない対象があれば算出不可。指定窓には条件と件数だけを返し、別の試合の検索、映像操作、編集には使いません。
+- TemporalMovies、movieObservations、reportChart、NamedEventReport、timelineWindow で合成入力の集計、権限、映像対象の選択と再開を検査します。上記の複合構文に対する純正アプリの比較、未知の役割や同名窓の自動解決、実映像の描画はこの検査では確認できません。

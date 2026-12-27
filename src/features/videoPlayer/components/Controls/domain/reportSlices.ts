@@ -81,13 +81,25 @@ export function collectReportSlices(
       count: 0,
       reportOnly: true,
     };
+    if ((range.kind === 'named' || range.kind === 'fromAll') && range.whenOpen) {
+      if (!open?.names.length) {
+        results.push({filter, description:'タイムラインの確認', summary:true,
+          display:'算出不可', items:[], issue:'開いている試合のタイムラインで確認してください'});
+        continue;
+      }
+      if (!open.names.includes(range.whenOpen)) continue;
+    }
     if (range.kind === 'named') {
       const q = range.request;
       const count = named.get(namedKey(q));
       const description = q.timelines.map(n => '「' + n + '」').join('・') +
-        ' · ' + q.row + (q.label ? ' · ' + q.label : '');
+        ' · ' + q.row + (q.label ? ' · ' + q.label : '') +
+        (q.pairs?.map(p => ' · ' + p.group + ' / ' + p.name).join('') ?? '');
       results.push({filter,description,display:count === undefined ? '算出不可' : count + '件',
-        summary:true,items:[],issue:count === undefined ? '指定したタイムラインを同じ試合で開いてください' : undefined});
+        summary:true,items:[],issue:count === undefined
+          ? (q.pairs ? '指定タイムラインと対象場面のラベルの重複を確認してください' :
+            '指定したタイムラインを同じ試合で開いてください')
+          : undefined});
       continue;
     }
     if (range.kind === 'open' || range.kind === 'fromAll') {
