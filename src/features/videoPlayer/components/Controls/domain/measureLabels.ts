@@ -12,6 +12,18 @@ type Result<T> = {
   evidence: T[];
 };
 
+// Distinguish a missing pair from an ambiguous positive match. The latter
+// invalidates the result set, so playback cannot select a different subset.
+export function intersectionMatch(
+  labels: Scene['labels'],
+  tally: Extract<LabelMeasure, { kind: 'intersection' }>,
+): boolean | undefined {
+  const counts = tally.pairs.map(({ group, name }) =>
+    labels?.filter(l => l.group === group && l.name === name).length ?? 0);
+  if (counts.some(n => !n)) return false;
+  if (counts.every(n => n === 1)) return true;
+}
+
 // A LIMIT bounds scenes BEFORE labels are read. Duplicate labels increase the
 // output but a clip is sent to the movie/playlist at most once.
 export function measureLabels<T extends Scene>(
@@ -66,10 +78,9 @@ export function measureLabels<T extends Scene>(
       )
         continue;
     } else if (tally.kind === 'intersection') {
-      const counts = tally.pairs.map(({group, name}) =>
-        labels.filter(l => l.group === group && l.name === name).length);
-      if (counts.some(n => !n)) continue;
-      if (counts.some(n => n > 1))
+      const match = intersectionMatch(labels, tally);
+      if (match === false) continue;
+      if (match === undefined)
         return invalid('同じ場面で条件に一致するラベルが重複しています');
     } else if (tally.kind === 'pair') {
       if (

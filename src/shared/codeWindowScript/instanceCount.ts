@@ -115,7 +115,8 @@ export function labelFrequencyQuery(expression: string): InstanceCount | undefin
 // This grammar selects instances only. It cannot identify a button role.
 export function qualifiedRow(expr: string): InstanceCount | undefined {
   const pair = /^"([^"\\]+)"\s*:\s*"([^"\\]+)"(?:\s+and\s+"([^"\\]+)")?\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(expr);
-  if (!pair || pair.slice(1).some(text => text !== undefined &&
+  if (!pair) return eventRow(expr);
+  if (pair.slice(1).some(text => text !== undefined &&
     (!text.trim() || text.length > 1024 || /[\x00-\x1f]/.test(text)))) return;
   return {
     kind: 'row', row: pair[4],
@@ -298,9 +299,14 @@ export function parseEventReport(source: string): InstanceCount | undefined {
   if (lines.length !== 2) return;
   const variable = binding(lines[0]);
   if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
+  const expression = /^count[ \t]+(.+)$/i.exec(variable.value)?.[1];
+  return expression ? eventRow(expression) : undefined;
+}
+
+function eventRow(expression: string): InstanceCount | undefined {
   const match =
-    /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
-      variable.value,
+    /^"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
+      expression,
     );
   if (
     !match ||

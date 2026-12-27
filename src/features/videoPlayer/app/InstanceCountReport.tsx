@@ -147,6 +147,11 @@ export function ReportEvidence({
         ) : (
           <Typography component="output">{row} · {result.count}件</Typography>
         )}
+        {tally?.kind === 'intersection' && (
+          <Typography>
+            同じ場面に{tally.pairs.map(p => '「' + p.group + ' / ' + p.name + '」').join(' かつ ')}
+          </Typography>
+        )}
         {result.group && (
           <Typography>
             グループ「{result.group.name}」

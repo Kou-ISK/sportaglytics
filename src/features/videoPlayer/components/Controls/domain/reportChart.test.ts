@@ -399,3 +399,28 @@ it('keeps the exact period, phase and row in each linked series when changing di
   )).toEqual([['clip2', 'clip3'], ['clip0']]);
   expect(parseReportChart(graph.scriptSource.replace(', $b)', ', $a)'))).toBeUndefined();
 });
+
+it('resolves linked series from two group/value pairs without falling back to the row', () => {
+  const { layout } = archive();
+  const graph = layout.buttons.find(b => b.name === 'Pass graph')!;
+  graph.scriptSource = [
+    '$a = "Period":"First" AND "Phase":"Attack" WHERE ROW = "Entry"',
+    '$b = "Period":"Second" AND "Phase":"Attack" WHERE ROW = "Entry"',
+    'CHART (COUNT $b, "Later", COLOR (20,40,60), $b)',
+    'CHART (COUNT $a, "Earlier", COLOR (60,40,20), $a)',
+  ].join('\n');
+  const input = ['First','Second','Second','Second','First','Second'].map((name, i) => ({
+    ...sample(i === 5 ? 'Exit' : 'Entry', i+1), id: String(i),
+    labels: [{group:'Period',name}, {group:i === 2 ? 'Marker' : 'Phase',name:i === 4 ? 'Defense' : 'Attack'}],
+  }));
+  const model = resolveRecordingLayout(layout);
+  const read = () => collectReportMetrics(model, input).find(r => r.buttonId === graph.id);
+  const result = read()!;
+  expect(result.points?.map(p => p.value)).toEqual([2, 1]);
+  expect(result.inputs.map(filter =>
+    input.filter(scene => matchesCount(scene, filter)).map(scene => scene.id)
+  )).toEqual([['1','3'],['0']]);
+  input[1].labels.push(input[1].labels[0]);
+  expect(read()).toBeUndefined();
+  expect(parseReportChart(graph.scriptSource.replaceAll('"Phase"', '"Period"'))).toBeUndefined();
+});

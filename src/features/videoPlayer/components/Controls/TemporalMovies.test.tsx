@@ -85,3 +85,63 @@ it('does not turn a scalar or a mismatched pair into an authored Make Movie', ()
   broken[3] = clip('invalid','B',7,6);
   expect(collectMovieSlices(valid,broken)[0].issue).toBeTruthy();
 });
+
+it('limits the matching pairs in time order before playing their original segments', () => {
+  const expr = '"Period":"Second" AND "Phase":"Attack" WHERE ROW = "B"';
+  const read = (query: string) => resolveRecordingLayout({
+    id: 'doc', name: 'Window', canvasWidth: 200, canvasHeight: 200,
+    buttons: [{id:'view',name:'Clips',type:'movie',x:0,y:0,width:40,height:30,
+      scriptSource:'$set = ' + query + '\nSHOW COUNT $set\nSHOW $set'}],
+  });
+  const period = {group:'Period',name:'Second'};
+  const phase = {group:'Phase',name:'Attack'};
+  const input = clips.map(item => ({ ...item, labels: [
+    period, item.id === 'first' ? {...phase, group:'Other'} : phase,
+  ] }));
+  const view = read(expr + ' LIMIT 1,1');
+  const [movie] = collectMovieSlices(view, input);
+  expect(movie).toEqual(collectReportSlices(view, input)[0]);
+  expect(movie.items).toHaveLength(1);
+  expect(movie.items[0]).toBe(input[0]);
+  expect(movie.items[0]).toMatchObject({ id:'later', startTime:12, endTime:15 });
+  expect(collectMovieSlices(read(expr+' LIMIT -1,-1'), input)).toEqual([]);
+  input[3].labels.push(phase);
+  expect(collectMovieSlices(view, input)[0]).toMatchObject({
+    issue: expect.stringContaining('重複'), items: [],
+  });
+});
+
+it('plays a two-group selection on an observed movie surface only, including after save', async () => {
+  const { collectInstanceCounts, matchesCount, liveButtonCounts } = await import('./domain/instanceCounts');
+  const dir = mkdtempSync(join(tmpdir(), 'event-movie-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const {layout} = makeNativeDraft(readFileSync(join(dir, 'preview')), 'Synthetic');
+    const movie = layout.buttons.find(b => b.scriptIdentifier === 'paired')!;
+    const expr = '"Period":"Second" AND "Phase":"Attack" WHERE ROW = "B"';
+    movie.scriptSource = '$set = ' + expr + '\nSHOW COUNT $set\nSHOW $set';
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const model = resolveRecordingLayout(doc);
+      const period = {group:'Period', name:'Second'};
+      const phase = {group:'Phase', name:'Attack'};
+      const input = clips.map(item => ({ ...item, labels: [
+        period, item.id === 'later' ? phase : {...phase, group:'Marker'},
+      ] }));
+      const read = () => collectInstanceCounts(model,input,{team1Name:'',team2Name:''},'canvas')
+        .filter(r => r.archivePreview);
+      const results = read();
+      expect(results).toMatchObject([{buttonId:movie.id, count:1}]);
+      expect(input.filter(row => matchesCount(row,results[0]))).toEqual([input[0]]);
+      expect(liveButtonCounts(results)).toEqual([]);
+      expect(model.recordingRoutes?.has(movie.id) ?? false).toBe(false);
+      input[0].labels.push(period);
+      expect(read()[0].issue).toContain('重複');
+    }
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

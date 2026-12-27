@@ -1,4 +1,4 @@
-import { measureLabels, type Scene } from './measureLabels';
+import { intersectionMatch, measureLabels, type Scene } from './measureLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
 import type { ButtonCount } from '../../../../../types/ipc/codingPanelWindow';
@@ -22,6 +22,7 @@ export function rowPositions(rows?: RowList) {
   return order;
 }
 type Filter = {
+  tally?: LabelMeasure;
   rowPosition?: InstanceCount['rowPosition'];
   rowOrder?: ReadonlyMap<string, number>;
   row?: string;
@@ -39,7 +40,6 @@ export type CountResult = Filter & {
   authoredMovie?: boolean;
   archivePreview?: boolean;
   authoredEvent?: boolean;
-  tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
   issue?: string;
@@ -116,6 +116,8 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
     return false;
   if (filter.times && !filter.times.every((test) => timeMatches(scene, test)))
     return false;
+  if (filter.tally?.kind === 'intersection' &&
+      !intersectionMatch(scene.labels, filter.tally)) return false;
   const group = filter.group;
   if (group) {
     const present =

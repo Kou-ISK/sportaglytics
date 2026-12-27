@@ -4,6 +4,7 @@ import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
+import { measureLabels } from './measureLabels';
 import { matchesCount, type CountResult } from './instanceCounts';
 
 export type SliceResult = {
@@ -64,6 +65,7 @@ export function collectReportSlices(
   const named = new Map(open?.named?.map(([q, count]) => [namedKey(q), count]));
   const totals = new Map(open?.rows);
   const cache = new Map<string, TimelineData[]>();
+  const ambiguous = new Map<string, string>();
   for (const button of scripted.layout?.buttons ?? []) {
     const program = scripted.slices.get(button.id);
     if (!program) continue;
@@ -74,6 +76,8 @@ export function collectReportSlices(
         button.name.trim() || button.scriptIdentifier || '集計 ' + button.id,
       row: query.kind === 'row' ? query.row : undefined,
       labels: query.labels,
+      ...(query.group && { group: query.group }),
+      ...(query.tally && { tally: query.tally }),
       count: 0,
       reportOnly: true,
     };
@@ -99,6 +103,19 @@ export function collectReportSlices(
     }
     const key = JSON.stringify(query);
     let candidates = cache.get(key);
+    if (!candidates && query.kind === 'row' && query.tally?.kind === 'intersection') {
+      const result = measureLabels(
+        ordered.filter(item => item.actionName === query.row), query.tally, true,
+      );
+      candidates = result.evidence;
+      if (result.issue) ambiguous.set(key, result.issue);
+      cache.set(key, candidates);
+    }
+    if (ambiguous.has(key)) {
+      results.push({ filter, description: 'ラベル条件', display: '算出不可',
+        items: [], issue: ambiguous.get(key) });
+      continue;
+    }
     if (!candidates) {
       candidates =
         query.kind === 'all'

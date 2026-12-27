@@ -1,5 +1,5 @@
 import { readOpenOutput, type OpenOutput } from './openOutput';
-import { binding, linesOf, type InstanceCount } from './instanceCount';
+import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import { parseSelection, type CountNames } from './instanceSelection';
 
 export type ReportSlice = {
@@ -158,10 +158,9 @@ export function parseReportSlice(
     variable.value,
   );
   if (!suffix) return;
-  const query = parseSelection(
-    variable.value.slice(0, suffix.index).trim(),
-    names,
-  );
+  const expression = variable.value.slice(0, suffix.index).trim();
+  const query = parseSelection(expression, names) ??
+    (extended ? qualifiedRow(expression) : undefined);
   if (
     !query ||
     query.kind === 'self' ||
@@ -177,7 +176,7 @@ export function parseReportSlice(
     suffix[1] === '-1' &&
     suffix[2] === '-1' &&
     query.kind === 'row' &&
-    !query.labels
+    !query.labels && !query.group && !query.tally
   )
     return { query, range: { kind: 'limit', offset: -1, take: 1 } };
   const offset = suffix[2] === undefined ? 0 : Number(suffix[1]);
