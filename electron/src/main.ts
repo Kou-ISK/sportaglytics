@@ -204,6 +204,9 @@ const createWindow = async (): Promise<BrowserWindow> => {
   setAnalysisMainWindowRef(window);
   setCodingPanelMainWindowRef(window);
   setTimelineMainWindowRef(window);
+  // The menu is independent of hotkeys. Install it before the launcher can
+  // accept input, even when the first settings read is still pending.
+  refreshAppMenu();
   window.loadURL(mainURL);
 
   await new Promise<void>((resolve) => {
@@ -214,7 +217,6 @@ const createWindow = async (): Promise<BrowserWindow> => {
 
   const settings = await loadSettings();
   registerShortcuts(window, settings.hotkeys);
-  refreshAppMenu();
 
   return window;
 };
