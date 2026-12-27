@@ -12,6 +12,7 @@ interface TimelineFooterProps {
   canZoomIn: boolean;
   onZoomOut: () => void;
   onZoomIn: () => void;
+  playRef?: React.Ref<HTMLButtonElement>;
   onPlaySelection?: () => void;
   canPlaySelection?: boolean;
   onAddRow?: () => void;
@@ -27,6 +28,7 @@ export const TimelineFooter = ({
   onZoomOut,
   onZoomIn,
   onAddRow,
+  playRef,
   onPlaySelection,
   canPlaySelection,
 }: TimelineFooterProps): ReactElement => {
@@ -63,7 +65,9 @@ export const TimelineFooter = ({
         </Typography>
       )}
       {totalCount !== undefined && (
-        <Typography variant="caption" color="text.secondary">{totalCount} 件</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {totalCount} 件
+        </Typography>
       )}
       {!!selectedCount && (
         <Typography variant="caption" color="primary.main">
@@ -73,6 +77,7 @@ export const TimelineFooter = ({
       {onPlaySelection && (
         <Button
           size="small"
+          ref={playRef}
           disabled={!canPlaySelection}
           onClick={onPlaySelection}
           sx={{ whiteSpace: 'nowrap' }}

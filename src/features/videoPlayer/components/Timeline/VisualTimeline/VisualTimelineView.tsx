@@ -174,6 +174,23 @@ export const VisualTimelineView = ({
   selectionBox,
   dialogsProps,
 }: VisualTimelineViewProps) => {
+  const playRef = React.useRef<HTMLButtonElement>(null);
+  const afterLabel = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (dialogsProps.editingDraft) return;
+    const id = afterLabel.current;
+    afterLabel.current = null;
+    if (
+      id &&
+      !selectedRowIds.length &&
+      selectedIds.length === 1 &&
+      selectedIds[0] === id &&
+      document.hasFocus()
+    ) {
+      playRef.current?.focus({ preventScroll: true });
+    }
+  }, [dialogsProps.editingDraft, selectedIds, selectedRowIds]);
+
   const playSelection = () => {
     if (!onReviewInstances) return;
     if (selectedRowIds.length) {
@@ -358,6 +375,7 @@ export const VisualTimelineView = ({
       </Box>
 
       <TimelineFooter
+        playRef={playRef}
         totalCount={totalCount}
         rowCount={rows.length}
         selectedCount={selectedIds.length}
@@ -371,7 +389,15 @@ export const VisualTimelineView = ({
         onAddRow={onAddRow}
       />
 
-      <TimelineDialogs {...dialogsProps} />
+      <TimelineDialogs
+        {...dialogsProps}
+        onSaveDialog={(labels) => {
+          afterLabel.current = labels
+            ? (dialogsProps.editingDraft?.id ?? null)
+            : null;
+          dialogsProps.onSaveDialog(labels);
+        }}
+      />
       <TimelineRowEditorDialog
         open={editingRow !== null}
         name={rowNameDraft}

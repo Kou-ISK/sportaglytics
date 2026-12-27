@@ -37,7 +37,7 @@ interface TimelineEditDialogProps {
   onChange: (changes: Partial<TimelineEditDraft>) => void;
   onClose: () => void;
   onDelete: () => void;
-  onSave: () => void;
+  onSave: (labels?: SCLabel[]) => void;
 }
 
 type EditableLabelGroup = {
@@ -178,20 +178,21 @@ export const TimelineEditDialog: React.FC<TimelineEditDialogProps> = ({
     onChange({ labels: [...draft.labels, { name: value, group: groupName }] });
   };
 
-  const handleAddCustomLabel = () => {
+  const addCustomLabel = (save: boolean) => {
     const groupName = customGroup.trim();
     const value = customLabel.trim();
     if (!groupName || !value) return;
-    if (
-      !draft.labels.some(
-        (label) => label.group === groupName && label.name === value,
-      )
-    ) {
-      onChange({
-        labels: [...draft.labels, { name: value, group: groupName }],
-      });
+    const labels = draft.labels.some(
+      (label) => label.group === groupName && label.name === value,
+    )
+      ? draft.labels
+      : [...draft.labels, { name: value, group: groupName }];
+    if (save) {
+      onSave(labels);
+    } else {
+      onChange({ labels });
+      setCustomLabel('');
     }
-    setCustomLabel('');
   };
 
   return (
@@ -311,13 +312,29 @@ export const TimelineEditDialog: React.FC<TimelineEditDialogProps> = ({
               <TextField
                 label="ラベル"
                 value={customLabel}
+                helperText="Enter で追加して保存"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  event.stopPropagation();
+                  if (
+                    event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229 ||
+                    event.shiftKey ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  if (isValid && !event.repeat) addCustomLabel(true);
+                }}
                 onChange={(event) => setCustomLabel(event.target.value)}
                 size="small"
                 sx={{ flex: 1 }}
               />
               <Button
                 variant="outlined"
-                onClick={handleAddCustomLabel}
+                onClick={() => addCustomLabel(false)}
                 disabled={!customGroup.trim() || !customLabel.trim()}
               >
                 追加
@@ -344,7 +361,11 @@ export const TimelineEditDialog: React.FC<TimelineEditDialogProps> = ({
           削除
         </Button>
         <Button onClick={onClose}>キャンセル</Button>
-        <Button onClick={onSave} variant="contained" disabled={!isValid}>
+        <Button
+          onClick={() => onSave()}
+          variant="contained"
+          disabled={!isValid}
+        >
           保存
         </Button>
       </DialogActions>
