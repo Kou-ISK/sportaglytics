@@ -221,6 +221,8 @@ export async function verifyCaptureNativeWindow({
   });
   const paused = () => timeline.evaluate(() => globalThis.nativeClock?.isPlaying === false);
   await until(() => timeline.evaluate(() => Boolean(globalThis.nativeClock)), 'package clock');
+  await bindCapturePanel(desktop, main);
+  await bindCapturePanel(desktop, timeline);
   if (!(await paused())) {
     await focusShortcutWindow(desktop, timeline, until);
     await timeline.keyboard.press('Space');
@@ -244,6 +246,9 @@ export async function verifyCaptureNativeWindow({
     });
     const page = await opened;
     await page.getByRole('button', { name: 'コード', exact: true }).click();
+    // Each file opens a new panel. Bind only after the actual Code UI
+    // has loaded. Never reuse the previously closed panel's reference.
+    await bindCapturePanel(desktop, page);
     if (previous) assert.equal(await clockButton(page).count(), 0);
     return page;
   };
@@ -408,7 +413,6 @@ export async function verifyCaptureNativeWindow({
         await periodClock.click();
         await expect(periodClock).toHaveAttribute('aria-pressed', 'false');
         const zones = await openArchivedFields({desktop, root, openFile, name:'zone-labels'});
-        await bindCapturePanel(desktop, zones.page);
         const zoneClock = clockButton(zones.page);
         await expect(zoneClock).toHaveAttribute('aria-pressed', 'false');
         await zoneClock.click();

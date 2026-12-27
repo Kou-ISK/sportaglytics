@@ -7,20 +7,30 @@ const panels = new WeakMap();
 
 export async function bindCapturePanel(desktop, page) {
   assert.ok(!panels.has(page), 'capture panel already bound');
-  const handle = await desktop.browserWindow(page);
+  const session = await page.context().newCDPSession(page);
+  let targetId;
   try {
-    const identity = await handle.evaluate(win => ({
-      id: win.id, contents: win.webContents.id,
-    }));
-    const origin = await page.evaluate(() => performance.timeOrigin);
-    assert.ok(Number.isFinite(origin) && Number.isInteger(identity.id) &&
-      Number.isInteger(identity.contents), 'capture panel has no identity');
-    const panel = { desktop, identity, origin, failed: false };
-    page.once('crash', () => { panel.failed = true; });
-    panels.set(page, panel);
+    ({ targetInfo: { targetId } } = await session.send('Target.getTargetInfo'));
+    assert.ok(typeof targetId === 'string' && targetId, 'missing page target');
   } finally {
-    await handle.dispose();
+    await session.detach();
   }
+  // Resolve the exact Chromium target in a single main-process evaluation.
+  // No BrowserWindow JSHandle crosses a protocol round trip.
+  const identity = await desktop.evaluate(({ webContents, BrowserWindow }, target) => {
+    const contents = webContents.fromDevToolsTargetId(target);
+    const win = contents && BrowserWindow.fromWebContents(contents);
+    if (!win || win.isDestroyed() || win.webContents !== contents ||
+        contents.isDestroyed() || contents.isCrashed())
+      throw Error('capture window missing at bind');
+    return { id: win.id, contents: contents.id };
+  }, targetId);
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  assert.ok(Number.isFinite(origin) && Number.isInteger(identity.id) &&
+    Number.isInteger(identity.contents), 'capture panel has no identity');
+  const panel = { desktop, identity, origin, failed: false };
+  page.once('crash', () => { panel.failed = true; });
+  panels.set(page, panel);
 }
 
 export async function focusBoundCapturePanel(desktop, page, until) {
@@ -39,6 +49,9 @@ export async function focusBoundCapturePanel(desktop, page, until) {
     return win.isFocused();
   }, { ...panel.identity, activate });
   checkPage();
+  // A navigation cannot inherit the shortcut, even inside the same window.
+  const current = await page.evaluate(() => performance.timeOrigin);
+  assert.equal(current === panel.origin, true, 'capture panel document replaced');
   await native(true);
   await until(() => native(false), 'shortcut window has native focus');
   await page.waitForFunction(start => {
@@ -46,5 +59,9 @@ export async function focusBoundCapturePanel(desktop, page, until) {
     return document.hasFocus();
   }, panel.origin);
   checkPage();
+  // The OS must still own focus after the document check. Do not refocus
+  // or retry a failed probe, even when the Playwright page is still open.
+  assert.ok(await native(false), 'capture shortcut lost native focus');
+  console.log('Capture shortcut: original page, window and renderer; document and native focus confirmed');
   return true;
 }
