@@ -1,3 +1,4 @@
+import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
 import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
 import { reportCommands } from '../components/Controls/domain/statisticalPush';
 import {sendCodingPanelWindowCommand} from '../components/Controls/gateways/codingPanelWindowGateway';
@@ -71,8 +72,9 @@ export function CodeWindowReportPane({
   const requestKey = useMemo(() => {
     const selected = new Map<string, NamedCount>();
     for (const {range} of scripted.slices?.values() ?? []) {
-      if (range.kind === 'named' && (!range.whenOpen || openNames?.includes(range.whenOpen)))
-        selected.set(namedKey(range.request), range.request);
+      if (range.kind !== 'named' && range.kind !== 'filteredAll') continue;
+      const request = timelineCountRequest(range, openNames);
+      if (request) selected.set(namedKey(request), request);
     }
     const queries = [...selected.values()];
     return queries.length && validNamedQueries(queries) ? JSON.stringify(queries) : '';

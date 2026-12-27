@@ -122,10 +122,15 @@ export function parseReportSlice(
   if (extended && lines.length <= 2) {
     if (lines.length === 2) {
       const assignment = binding(lines[0]);
-      if (assignment && /^show\s+(\$\w+)$/i.exec(lines[1])?.[1] === assignment.name) {
-        const range = readOpenOutput('SHOW ' + assignment.value);
-        if (range?.kind === 'named' || range?.kind === 'fromAll')
+      const display = /^show\s+(\$\w+)$/i.exec(lines[1]);
+      const guard = /^if\s*\(\s*"([^"\\\x00-\x1f]{1,256})"\s+open\s*,\s*show\s+(\$\w+)\s*\)$/i.exec(lines[1]);
+      if (assignment && (display?.[1] ?? guard?.[2]) === assignment.name &&
+          (!guard || guard[1].trim() === guard[1]) && /^COUNT\s+/i.test(assignment.value)) {
+        const count = readOpenOutput('SHOW ' + assignment.value);
+        if (count && count.kind !== 'open') {
+          const range = guard ? { ...count, whenOpen: guard[1] } : count;
           return {query:{kind:'all'},range};
+        }
       }
     }
     const position = firstLabel(lines, names);

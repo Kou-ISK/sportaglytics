@@ -336,3 +336,9 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 [Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループと値の組を、[OVERLAP の例4](https://support.hudl.com/s/article/use-overlap-command) と [UNIQUE](https://support.hudl.com/s/article/unique-sportscode) の両方の行で使えます。各行を条件で絞ってから時間の重なりを調べ、SHOW と COUNT が同じ行を指すときに元の場面を返します。比較側の二組が同一区間で重複して判別できない場合、UNIQUE で全件を返すことも再生することもありません。条件に一致する場面が実際にゼロの場合と区別します。
 
 同じ二組を含む COUNT の加算、割合、丸めは分子と分母を構成する場面をそれぞれ保持します。分母ゼロは「分母なし」です。TemporalMovies は自作アーカイブと作業コピーで順序と元 ID、reportMetrics は未判定を除いた割合、e2e-phase-events は合成試合の Code と Report で前半のマーカーと後半の局面を検査します。これらは各命令を組み合わせた互換実装です。保存番号の新たな解釈、端点だけが接する場面や純正アプリでの複合式の同一性は判定していません。
+
+#### 同一試合の全タイムラインにラベル条件を適用する
+
+[FROM](https://support.hudl.com/s/article/from-sportscode?topic=Glossary) と [OPEN](https://support.hudl.com/s/article/open-sportscode?topic=Glossary) を組み合わせた読み取り専用の件数です。ラベル名またはグループと値の一組・二組、対象行を指定できます。直接 SHOW する式と、件数を変数に保持して指定窓が開いているときだけ表示する式に同じ対象一覧を使います。
+
+フィルター付き ALL TIMELINES は同じ試合で確認した全タイムライン名に展開します。既存の要求上限（16タイムライン、32条件）を超えた場合は一部だけの合計を表示しません。対象一覧の変更時は以前の合計を流用せず、非表示のタイムラインにも操作権限を付与しません。NamedEventReport と e2e-recording-destination で、複数アングル、同一 ID、表示側と非表示側で別の時間に記録した同じラベル、該当なし、再起動を区別します。合成文書での組み合わせで、純正実機による比較は未実施です。

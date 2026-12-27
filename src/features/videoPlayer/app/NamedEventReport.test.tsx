@@ -85,3 +85,40 @@ it('does not use partial timelines or repeated group matches for a count', () =>
     script.replace('Event")','Event", PUSH BUTTON DOWN)')])
     expect(readOpenOutput(text)).toBeUndefined();
 });
+
+it('binds filtered ALL to one validated name set, drops stale results and never truncates', () => {
+  const scriptSource = '$n = ' + expression.replace('"One", "Two, B"', 'ALL TIMELINES') +
+    '\nIF ("One" OPEN, SHOW $n)';
+  const layout = {
+    id:'guarded', name:'Review', canvasWidth:300, canvasHeight:100,
+    buttons:[{id:'id', type:'inactive' as const, x:0,y:0,width:60,height:30,
+      name:'Full set', scriptSource}],
+  };
+  const doc = '00000000-0000-4000-8000-000000000001:2';
+  const change = vi.fn();
+  const send = (openReport: TimelineWindowSyncPayload['openReport']) => act(() => reply({
+    documentId:doc, timeline:input, frontTimelineName:'One', syncVersion:1,
+    selectionRequestId:null, rows:[], maxSec:10, currentTime:1, isPlaying:false,
+    playbackRate:1, selectedIds:[], teamNames:[], videoSources:['wide','tight'],
+    hotkeys:[], updatedAt:0, openReport,
+  }));
+  render(<CodeWindowReportPane layout={layout} onChange={change} editable />);
+  const open = summarizeOpen('One',input,collection)!;
+  const all = {...query,timelines:open.names};
+  const request = {type:'report-count-queries', documentId:doc, queries:[all]};
+  send(open);
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith(request);
+  const named = namedCounts('One',input,collection,[all]);
+  expect(named).toEqual([[all,3]]);
+  send({...open,named});
+  expect(screen.getByText('3件')).toBeTruthy();
+  send({...open,names:query.timelines});
+  expect(screen.queryByText('3件')).toBeNull();
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({...request,queries:[query]});
+  send({...open,names:['One',...Array.from({length:16},(_,i)=>'Set'+i)]});
+  expect(screen.getByText('算出不可')).toBeTruthy();
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({...request,queries:[]});
+  send({...open,names:['Two, B']});
+  expect(screen.queryByText('Full set')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+});

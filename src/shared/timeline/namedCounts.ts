@@ -16,7 +16,15 @@ function title(v: unknown): v is string {
 
 export function validNamedCount(v: unknown): v is NamedCount {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
-  const { timelines, row, label, pairs } = v as NamedCount;
+  const { timelines } = v as NamedCount;
+  return Object.keys(v).every(k => ['timelines', 'row', 'label', 'pairs'].includes(k)) &&
+    Array.isArray(timelines) && timelines.length >= 1 && timelines.length <= 16 &&
+    [...timelines].every(title) && new Set(timelines).size === timelines.length &&
+    validNamedSelection(v as NamedCount);
+}
+
+export function validNamedSelection({ row, label, pairs }: Omit<NamedCount,'timelines'>) {
+  if (!title(row) || (label !== undefined && !title(label))) return false;
   if (pairs !== undefined) {
     if (label !== undefined || !Array.isArray(pairs) || pairs.length < 1 || pairs.length > 2)
       return false;
@@ -27,10 +35,7 @@ export function validNamedCount(v: unknown): v is NamedCount {
     }
     if (pairs.length === 2 && pairs[0].group === pairs[1].group) return false;
   }
-  return Object.keys(v).every(k => ['timelines', 'row', 'label', 'pairs'].includes(k)) &&
-    title(row) && (label === undefined || title(label)) && Array.isArray(timelines) &&
-    timelines.length >= 1 && timelines.length <= 16 &&
-    [...timelines].every(title) && new Set(timelines).size === timelines.length;
+  return true;
 }
 
 export function namedKey(q: NamedCount) {

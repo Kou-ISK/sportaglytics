@@ -341,7 +341,8 @@ try {
   await desktop.close();
   desktop = undefined;
   const restored = await openMatch();
-  await reopenOffscreen({main:await desktop.firstWindow(),timeline:restored,disk,recorded});
+  main = await desktop.firstWindow();
+  await reopenOffscreen({main,timeline:restored,disk,recorded});
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(
