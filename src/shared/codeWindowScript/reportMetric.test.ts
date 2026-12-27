@@ -189,3 +189,30 @@ it('retains decimal boundaries across arithmetic and presentation', () => {
   expect(run(share, [143.00001, 57]).display).toBe('28%');
   expect(run('SHOW ROUND(1.005,2)', []).display).toBe('1.01');
 });
+
+it('rejects contradictory duration scopes and evaluates one explicitly rounded numerator', () => {
+  const source = [
+    '$a=LENGTH INSTANCES AND "Day" WHERE ROW="Left"',
+    '$b=LENGTH INSTANCES AND "Day" WHERE ROW="Right"',
+    '$t=$a+$b',
+    '$q=$b/$t*100',
+    '$r=ROUND($q,2)',
+    'SHOW $r+" %"',
+  ].join('\n');
+  expect(run(source, [2,1]).display).toBe('33.33 %');
+  expect(run(source.replace('" %"', '"%"'), [1,0]).display).toBe('0%');
+  expect(run(source, [0,0]).display).toBe('分母なし');
+  expect(parseReportMetric(source,names,true,false)).toBeUndefined();
+  for(const invalid of [
+    source.replace(' AND "Day"', ''),
+    source.replace('"Day"', '"Night"'),
+    source.replace('"Left"', '"Right"'),
+    source.replace('$a+$b', '$a+$a'),
+    source.replace('$b/$t', '$b/$a'),
+    source.replace('$q=', '$T='),
+    source.replace('SHOW $r', 'SHOW $t'),
+    source.replace('" %"', '"  %"'),
+    source.replace('AND "Day"', 'AND INSTANCES'),
+    source + '\nPUSH BUTTON DOWN "B"',
+  ]) expect(parseReportMetric(invalid,names),invalid).toBeUndefined();
+});

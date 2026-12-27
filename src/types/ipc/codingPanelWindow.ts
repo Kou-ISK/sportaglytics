@@ -408,7 +408,7 @@ function isPeriodReadings(value: unknown): value is PeriodReading[] {
 
 export function isMetricOutput(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 40 &&
-    /^(?:算出不可|分母なし|-?\d{1,16}(?:\.\d{1,6})?(?:%| 秒|件)?|\d{1,13}(?::[0-5]\d){1,2}(?:\.\d{1,6})?)$/.test(value);
+    /^(?:算出不可|分母なし|-?\d{1,16}(?:\.\d{1,6})?(?: ?%| 秒|件)?|\d{1,13}(?::[0-5]\d){1,2}(?:\.\d{1,6})?)$/.test(value);
 }
 
 function isButtonCounts(value: unknown): value is ButtonCount[] {

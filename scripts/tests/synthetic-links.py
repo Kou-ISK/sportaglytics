@@ -88,7 +88,7 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -111,6 +111,19 @@ def document(case):
         display('Sky','dim','',(0.,0.,1.,1.))
         for title in ('59','61'):
             display(title,'cell'+title,'$n=NUMBER($this_button)\n$m=$n+1\n$p=@"left"\n$q=@"right"\nIF($m <= $p, BUTTON COLOR #"lit", BUTTON COLOR #"dim")')
+    if case=='shares':
+        display('Missing timeline','missing','IF ("Backup" NOT OPEN, SHOW "Check list")')
+        for key, part in [('start','Early'),('finish','Late'),('whole','')]:
+            filter_text = f' AND "{part}"' if part else ''
+            measures = [f'${var}=LENGTH INSTANCES{filter_text} WHERE ROW="{row}"'
+                        for var,row in [('one','A'), ('two','B')]]
+            base = measures + ['$sum=$one+$two','$x=$one/$sum*100','$xx=ROUND($x,1)']
+            display(key, key, '\n'.join(base+['SHOW $xx+" %"']))
+            objects[refs[-1].data]['m_showOutput']=True
+            plot = base+['$y=$two/$sum*100','$yy=ROUND($y,1)',
+                         'CHART($xx,"One",COLOR #"lit")','CHART($yy,"Two",COLOR #"dim")']
+            display(key+' chart',key+'Graph','\n'.join(plot))
+            objects[refs[-1].data]['m_codeButtonType']=4
     if case in ('periods','joinedPeriods','unboundPeriods','dualPalette'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
@@ -186,7 +199,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','unboundPeriods','dualPalette'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -197,6 +210,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'twoSets ranges dualPalette joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'shares twoSets ranges dualPalette joinedPeriods unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

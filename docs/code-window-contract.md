@@ -356,3 +356,12 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 |複数窓・タイムライン。[OPEN](https://support.hudl.com/s/article/open-sportscode)、[FROM](https://support.hudl.com/s/article/from-sportscode)|開いた文書の一意な名前と状態を使用。集計は同一試合の確認済みの対象一覧から要求し、記録先を変更しない|NamedEventReport、groupedWindow、e2e-recording-destination。同名・欠落・閉窓・対象一覧変更、複数アングル、再起動時の ID を区別|同名窓の探索順、非表示の記録先への操作、未確認の窓間リンクは推定しない|
 
 試験の入力は自作アーカイブ、作業文書、合成映像。上の追加条件について、個人原本、純正アプリでの同一操作、物理キー、実際の日本語変換の照合結果を意味しない。
+
+### 時間割合とタイムラインの開閉条件
+
+|利用者の操作と公式例|読み取りと処理|試験と適用限界|
+|---|---|---|
+|[ポゼッションの割合](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US) を前半・後半・通算で比較する|LENGTH INSTANCES の対象行、任意の共通ラベル、秒数の和、除算、100 倍、ROUND を数値表示と CHART で共有する。ラベルのない式は全時間を使う。複数の参照先を合算するチャートは元の秒数を足してから割合を求める|NativeDurationReport は自作アーカイブから画面表示、クリックの非発火と作業コピー再読込を検査。ReportPool は時間の加重、reportMetric は分母ゼロ、期間混在、行重複、未消費の命令を検査。全期間のチャートと 3〜15 行は公式の二行の計算を拡張した範囲|
+|[NOT OPEN の例1](https://support.hudl.com/s/article/not-open-sportscode?topic=Glossary) で指定タイムラインの不在を表示する|現在の試合のタイムライン名を完全一致で照合する。文字列に加えて、既存の FROM の件数を条件付きで表示できる。表示と問い合わせは同じ条件を使う。対象が開いたときは問い合わせを取り下げる|NamedEventReport と reportSlice は一覧なし、重複、閉じた参照先、再表示、古い応答を検査。名前一覧が不明なら不在と断定しない。別試合の選択、記録、窓の開閉を命令する機能は含まない|
+
+この追加範囲は合成検査。純正アプリでの動作比較や本人の原本を使った再測定は未実施。役割番号だけで Action や Inactive を有効にしない。Chart の種類、原点、点の形には、同一版で設定を一つだけ変更した保存前後の対と設定画面の対応が必要。遅延処理の同時発火や同名窓の暗黙選択には、競合時の実行順と対象を区別できる記録が必要。

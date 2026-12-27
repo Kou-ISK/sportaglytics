@@ -122,3 +122,44 @@ it('binds filtered ALL to one validated name set, drops stale results and never 
   expect(screen.queryByText('Full set')).toBeNull();
   expect(change).not.toHaveBeenCalled();
 });
+
+it('uses only confirmed timeline absence for NOT OPEN and withdraws both outputs on re-open', () => {
+  const notice = 'IF ("Third" NOT OPEN, SHOW "Missing period")';
+  const guarded = '$n=' + expression + '\nIF ("Third" NOT OPEN, SHOW $n)';
+  const layout = {
+    id:'negative', name:'Summary', canvasWidth:400, canvasHeight:120,
+    buttons:[notice,guarded].map((scriptSource,i)=>({
+      id:'out'+i, type:'inactive' as const, x:100*i,y:0,width:90,height:30,
+      name:i ? 'Count':'Notice', scriptSource,
+    })),
+  };
+  const change = vi.fn();
+  const documentId = '00000000-0000-4000-8000-000000000009:1';
+  const send = (openReport:TimelineWindowSyncPayload['openReport'])=>act(()=>reply({
+    documentId,timeline:input,frontTimelineName:'One',syncVersion:1,selectionRequestId:null,
+    rows:[],maxSec:12,currentTime:0,isPlaying:false,playbackRate:1,selectedIds:[],
+    teamNames:[],videoSources:['one','two'],hotkeys:[],updatedAt:0,openReport,
+  }));
+  vi.mocked(sendTimelineWindowCommand).mockClear();
+  render(<CodeWindowReportPane layout={layout} onChange={change} editable />);
+  const request={type:'report-count-queries',documentId,queries:[query]};
+  const full=summarizeOpen('One',input,collection)!;
+  for(const unknown of [undefined,{...full,names:[]},{...full,names:['One','One']},full]){
+    send(unknown);
+    expect(screen.queryByText('Missing period')).toBeNull();
+    expect(sendTimelineWindowCommand).not.toHaveBeenCalledWith(request);
+  }
+  const other={...collection,timelines:collection.timelines.slice(0,2)};
+  const partial=summarizeOpen('One',input,other)!;
+  send(partial);
+  expect(screen.getByText('Missing period')).toBeTruthy();
+  expect(sendTimelineWindowCommand).toHaveBeenCalledWith(request);
+  const named=namedCounts('One',input,other,[query]);
+  send({...partial,named});
+  expect(screen.getByText('2件')).toBeTruthy();
+  send({...full,named});
+  expect(screen.queryByText('Missing period')).toBeNull();
+  expect(screen.queryByText('2件')).toBeNull();
+  expect(sendTimelineWindowCommand).toHaveBeenLastCalledWith({...request,queries:[]});
+  expect(change).not.toHaveBeenCalled();
+});

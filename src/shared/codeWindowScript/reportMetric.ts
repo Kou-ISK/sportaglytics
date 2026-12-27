@@ -1,3 +1,4 @@
+import { durationReadout } from './durationShare';
 import { absoluteLiteral, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
@@ -37,6 +38,7 @@ export type ChartPoint = {
 export type ReportMetric = {
   operations: readonly Operation[];
   fixedDigits?: number;
+  spaceBeforePercent?: true;
   countColor?: CountColor;
   chart?: readonly ChartPoint[];
   format?: { kind: 'timer' | 'timer2'; digits: number };
@@ -77,6 +79,10 @@ export function parseReportMetric(
 ): ReportMetric | undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 32) return;
+  if (extended && sets) {
+    const share = durationReadout(lines);
+    if (share) return share;
+  }
   const length = boundLength(lines, names);
   if (length) return length;
   // Some duration displays end with a second SHOW for the same clips.
