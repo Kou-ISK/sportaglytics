@@ -1,5 +1,5 @@
 import { readOpenOutput, type OpenOutput } from './openOutput';
-import { binding, linesOf, type InstanceCount } from './instanceCount';
+import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import { parseSelection, type CountNames } from './instanceSelection';
 
 export type ReportSlice = {
@@ -38,7 +38,7 @@ function overlap(lines: string[], names: CountNames): ReportSlice | undefined {
   )
     return;
   function one(text: string) {
-    const q = parseSelection(text.trim(), names);
+    const q = parseSelection(text.trim(), names) ?? qualifiedRow(text.trim());
     if (q?.kind === 'row' && !q.exclude && !q.times && !q.labels?.operator)
       return q;
   }
@@ -122,10 +122,15 @@ export function parseReportSlice(
   if (extended && lines.length <= 2) {
     if (lines.length === 2) {
       const assignment = binding(lines[0]);
-      if (assignment && /^show\s+(\$\w+)$/i.exec(lines[1])?.[1] === assignment.name) {
-        const range = readOpenOutput('SHOW ' + assignment.value);
-        if (range?.kind === 'named' || range?.kind === 'fromAll')
+      const display = /^show\s+(\$\w+)$/i.exec(lines[1]);
+      const guard = /^if\s*\(\s*"([^"\\\x00-\x1f]{1,256})"\s+open\s*,\s*show\s+(\$\w+)\s*\)$/i.exec(lines[1]);
+      if (assignment && (display?.[1] ?? guard?.[2]) === assignment.name &&
+          (!guard || guard[1].trim() === guard[1]) && /^COUNT\s+/i.test(assignment.value)) {
+        const count = readOpenOutput('SHOW ' + assignment.value);
+        if (count && count.kind !== 'open') {
+          const range = guard ? { ...count, whenOpen: guard[1] } : count;
           return {query:{kind:'all'},range};
+        }
       }
     }
     const position = firstLabel(lines, names);
@@ -158,10 +163,9 @@ export function parseReportSlice(
     variable.value,
   );
   if (!suffix) return;
-  const query = parseSelection(
-    variable.value.slice(0, suffix.index).trim(),
-    names,
-  );
+  const expression = variable.value.slice(0, suffix.index).trim();
+  const query = parseSelection(expression, names) ??
+    (extended ? qualifiedRow(expression) : undefined);
   if (
     !query ||
     query.kind === 'self' ||
@@ -177,7 +181,7 @@ export function parseReportSlice(
     suffix[1] === '-1' &&
     suffix[2] === '-1' &&
     query.kind === 'row' &&
-    !query.labels
+    !query.labels && !query.group && !query.tally
   )
     return { query, range: { kind: 'limit', offset: -1, take: 1 } };
   const offset = suffix[2] === undefined ? 0 : Number(suffix[1]);

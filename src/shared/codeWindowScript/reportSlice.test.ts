@@ -78,3 +78,22 @@ it('reads the complete INDEX OF command, restricting the unbounded LIMIT to that
     parseReportSlice('show index of "X" in instances', names, false),
   ).toBeUndefined();
 });
+
+it('scopes literal and bound outputs to the same guarded rows and rejects extra effects', () => {
+  const expr = 'COUNT "Stage":"Middle" FROM ALL TIMELINES WHERE ROW="Play"';
+  const source = '$n=' + expr + '\nIF ("One" OPEN, SHOW $n)';
+  expect(read(source)?.range).toEqual({
+    kind:'filteredAll', selection:{row:'Play',pairs:[{group:'Stage',name:'Middle'}]}, whenOpen:'One',
+  });
+  expect(read(source)).toEqual(read('IF ("One" OPEN, SHOW ' + expr + ')'));
+  expect(read(source.replace('ALL TIMELINES','"ALL TIMELINES"'))?.range)
+    .toMatchObject({kind:'named',request:{timelines:['ALL TIMELINES']}});
+  expect(read('SHOW COUNT "Won" FROM ALL TIMELINES WHERE ROW="Entry"')?.range)
+    .toEqual({kind:'filteredAll',selection:{label:'Won',row:'Entry'}});
+  for (const wrong of [
+    source.replace('SHOW $n','SHOW $x'),source.replace('SHOW $n','SHOW $n, EXIT'),
+    source.replace('One',' '),source.replace('TIMELINES','TIMELINES, "Other"'),
+    source.replace('COUNT','SHOW COUNT'),source.replace('Middle',''),source+'\nEXIT',
+  ]) expect(read(wrong)).toBeUndefined();
+  expect(parseReportSlice(source,names,false)).toBeUndefined();
+});

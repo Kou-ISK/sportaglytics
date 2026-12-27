@@ -1,3 +1,4 @@
+import { measureLabels } from './measureLabels';
 import { durationSum } from './temporalResults';
 import { simultaneousSeconds, validInterval } from './temporalResults';
 import { rowPositions, type RowList } from './instanceCounts';
@@ -68,6 +69,12 @@ export function collectReportMetrics(
       query.kind === 'all' || query.exclude
         ? timeline
         : (rows.get(query.row) ?? []);
+    if (query.tally?.kind === 'intersection') {
+      const measured = measureLabels(items, query.tally);
+      const result = { count: measured.issue ? NaN : measured.count, seconds: NaN };
+      cache.set(key, result);
+      return result;
+    }
     let count = 0;
     const duration = durationSum();
     const predicate = { ...query, rowOrder };
@@ -142,6 +149,7 @@ export function collectReportMetrics(
         exclude,
         times,
         labels,
+        ...(op.query.tally && { tally: op.query.tally }),
         ...(op.query.rowPosition && {
           rowPosition: op.query.rowPosition,
           rowOrder,
@@ -151,6 +159,8 @@ export function collectReportMetrics(
           !op.statistic && Number.isFinite(seconds) ? seconds : undefined,
       });
     }
+    // Do not render a partial chart or play clips if any series is ambiguous.
+    if (inputs.some(input => !Number.isFinite(input.count))) continue;
     const result = evaluateMetric(program, measure);
     results.push({
       buttonId: button.id,

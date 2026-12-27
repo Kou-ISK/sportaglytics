@@ -4,12 +4,19 @@ import type {
 } from '../../types/settings/coreTypes';
 
 import { stateIndex, isReservedVariable } from './stateReferences';
+import { readHighlight } from './activeCodeColor';
 import { linesOf } from './instanceCount';
 
 // Code & Report Events: highlight the pressed switch using its own state.
-// Only a complete two-line program and a plain local palette swatch qualify.
+// Keep the original two-line STCW grammar. An explicit idle assignment
+// must also match the complete three-line highlight grammar used by Codes.
 function highlight(source: string) {
   const lines = linesOf(source);
+  if (lines.length === 3) {
+    const result = readHighlight(source);
+    if (result?.idle) return { active: result.active.id, idle: result.idle.id };
+    return;
+  }
   if (lines.length !== 2) return;
   const self = /^(\$[a-z]\w*)\s*=\s*\(\s*\$this_button\s*\)$/i.exec(lines[0]);
   const when =
@@ -17,7 +24,7 @@ function highlight(source: string) {
       lines[1],
     );
   if (self && when && !isReservedVariable(self[1]) && self[1] === when[1])
-    return when[2] ?? when[3];
+    return { active: when[2] ?? when[3], idle: undefined };
 }
 
 export function independentToggle(b: CodeWindowButton, fill?: string): boolean {
@@ -42,6 +49,7 @@ export function toggleEdges(
 export function resolveSwitches(layout: CodeWindowLayout) {
   const peers = new Map<string, Set<string>>();
   const fills = new Map<string, string>();
+  const idleFills = new Map<string, string>();
   const ids = stateIndex(layout.buttons).id;
   const connected = new Set(
     layout.buttonLinks?.flatMap((link) => [link.fromButtonId, link.toButtonId]),
@@ -52,11 +60,9 @@ export function resolveSwitches(layout: CodeWindowLayout) {
     if (seen.has(button.id)) invalid.add(button.id);
     seen.add(button.id);
   }
-  for (const button of layout.buttons) {
-    if (button.type !== 'toggle') continue;
-    const ref = button.scriptSource && highlight(button.scriptSource);
-    const swatch = ref ? ids.get(ref) : null;
-    const fill =
+  const color = (ref: string) => {
+    const swatch = ids.get(ref);
+    return (
       swatch &&
       swatch.type === 'inactive' &&
       !swatch.nativeOrigin &&
@@ -67,10 +73,19 @@ export function resolveSwitches(layout: CodeWindowLayout) {
       swatch.color &&
       /^#[\da-f]{6}$/i.test(swatch.color)
         ? swatch.color
-        : undefined;
+        : undefined
+    );
+  };
+  for (const button of layout.buttons) {
+    if (button.type !== 'toggle') continue;
+    const ref = button.scriptSource ? highlight(button.scriptSource) : undefined;
+    const fill = ref && color(ref.active);
+    const idle = ref?.idle && color(ref.idle);
+    if (ref?.idle && !idle) continue;
     if (independentToggle(button, fill)) {
       peers.set(button.id, new Set());
       if (fill) fills.set(button.id, fill);
+      if (idle) idleFills.set(button.id, idle);
     }
   }
   const edges = new Set<string>();
@@ -107,7 +122,7 @@ export function resolveSwitches(layout: CodeWindowLayout) {
     for (const neighbor of peers.get(id) ?? []) invalid.add(neighbor);
     peers.delete(id);
   }
-  return { peers, fills };
+  return { peers, fills, idleFills };
 }
 
 export function changeSwitch(

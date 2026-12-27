@@ -222,7 +222,7 @@ export const resolveScriptedLayout = (
   const stored = enableNativeRecording
     ? bindNativeStoredData(source, blockedReference, active, paletteFill)
     : undefined;
-  const {peers:switches,fills} = resolveSwitches(source);
+  const {peers:switches,fills,idleFills} = resolveSwitches(source);
   const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
   const selfCounts = selfCountingCodes(
     source, blockedReference, direct, button => textScope(button) === 'native',
@@ -391,8 +391,8 @@ export const resolveScriptedLayout = (
       return { ...sourceButton, hotkey: undefined };
     }
     if(sourceButton.type==='toggle' && fills.has(sourceButton.id)) {
-      const color=fills.get(sourceButton.id);
-      statuses.set(sourceButton.id,{status:'resolved',effects:active.has(sourceButton.id)?{color}:{}});
+      const color = (active.has(sourceButton.id) ? fills : idleFills).get(sourceButton.id);
+      statuses.set(sourceButton.id,{status:'resolved',effects:color ? {color} : {}});
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {

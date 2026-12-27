@@ -15,11 +15,14 @@ interface Requirement {
   buttonId: string;
   identifier: string;
   byName?: true;
+  valueInput?: true;
   recording: boolean;
 }
 
 export type ActivationRule = {
   label: ActivationLabel;
+  /** Alternatives of a single validated passive assignment share a tracker. */
+  choiceLine?: number;
   /** Already bound to distinct independent Codes in this document. */
   requires?: readonly Requirement[];
 };
@@ -283,20 +286,20 @@ export function bindActivationLabels(
         const inChoice = position >= path.length + guard.peers.length;
         const prior = seen.get(buttonId);
         if (prior) {
-          if (!inChoice || choiceInputs.has(buttonId) || prior.by !== by || prior.key !== key) return;
+          if (names?.passive || !inChoice || choiceInputs.has(buttonId) || prior.by !== by || prior.key !== key) return;
           if (prior.recording !== recording) compatible = false;
         }
         if (inChoice) choiceInputs.add(buttonId);
         if (prior) continue;
         seen.set(buttonId, term);
-        requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
+        requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}), ...(inChoice && names?.passive && {valueInput: true as const}) });
       }
       // Validate even the remaining terms of a contradictory path first.
       if (!compatible) continue;
       // Mutually exclusive variants may share a per-instance tracking ID.
       // Two simultaneously eligible writes still invalidate the program.
       if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
-      rules.push(requires.length ? { label, requires } : { label });
+      rules.push(requires.length ? { label, requires, ...(choice && names?.passive && {choiceLine:index+1}) } : { label });
     }
     if (before === rules.length) return;
   }

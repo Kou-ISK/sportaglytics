@@ -1,3 +1,4 @@
+import { intersectionMatch } from '../../../../../shared/codeWindowScript/eventLabels';
 import { measureLabels, type Scene } from './measureLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
@@ -22,6 +23,7 @@ export function rowPositions(rows?: RowList) {
   return order;
 }
 type Filter = {
+  tally?: LabelMeasure;
   rowPosition?: InstanceCount['rowPosition'];
   rowOrder?: ReadonlyMap<string, number>;
   row?: string;
@@ -38,8 +40,9 @@ export type CountResult = Filter & {
   displayOnly?: true;
   authoredMovie?: boolean;
   archivePreview?: boolean;
+  /** Explicit all-row movie, kept separate from the row count evidence. */
+  movieSelection?: Pick<CountResult,'name'|'buttonId'|'count'|'labels'>;
   authoredEvent?: boolean;
-  tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
   issue?: string;
@@ -116,6 +119,8 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
     return false;
   if (filter.times && !filter.times.every((test) => timeMatches(scene, test)))
     return false;
+  if (filter.tally?.kind === 'intersection' &&
+      !intersectionMatch(scene.labels, filter.tally.pairs)) return false;
   const group = filter.group;
   if (group) {
     const present =
@@ -238,6 +243,10 @@ export function collectInstanceCounts(
       cache.set(key, total);
       return total;
     };
+    const movieSelection = query.movieLabel && selection ? {
+      buttonId:button.id, name:query.movieLabel, labels:{left:query.movieLabel},
+      count:timeline.reduce((n,item)=>n+Number(item.labels?.some(l=>l.name===query.movieLabel)??false),0),
+    } : undefined;
     const total = (): Pick<CountResult, 'count' | 'occurrences' | 'issue'> => {
       if (!query.tally) return { count: countScenes(filter) };
       const key = JSON.stringify([row, query.tally]);
@@ -269,6 +278,7 @@ export function collectInstanceCounts(
         }),
       reportOnly: !!selection,
       ...(selection?.displayOnly && { displayOnly: true as const }),
+      ...(movieSelection && {movieSelection}),
       ...(selection && archivePreview && { archivePreview: true }),
       ...(selection && movie && { authoredMovie: true }),
       ...(selection && event && { authoredEvent: true }),

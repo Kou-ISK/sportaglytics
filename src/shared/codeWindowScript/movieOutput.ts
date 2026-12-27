@@ -1,3 +1,4 @@
+import { boundLabelRow } from './labelSets';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 
 // Complete read-only programs from the Hudl box score and play-type
@@ -7,6 +8,14 @@ export function parseMovieOutput(
   titles: ReadonlyMap<string, string>,
 ): InstanceCount | undefined {
   const lines = linesOf(source);
+  const timed=timerMovie(lines);
+  if (timed) return timed;
+  if (lines.length < 3 || lines.length>18) return;
+  const query = /^show\s+count\s+(.+)$/i.exec(lines.at(-2)!)?.[1];
+  if (query && /^show\s+(.+)$/i.exec(lines.at(-1)!)?.[1] === query) {
+    const row = boundLabelRow(lines.slice(0,-2), query);
+    if (row) return row;
+  }
   if (lines.length !== 3 && lines.length !== 6) return;
   // Code & Report Events, Make Movie by period. The literal selection
   // for SHOW must be identical to the one counted, including the row.
@@ -85,4 +94,23 @@ export function parseMovieOutput(
   const [left, right, row] = refs.slice(1).map((key) => literals.get(key));
   if (left && right && row)
     return { kind: 'row', row, labels: { operator: 'and', left, right } };
+}
+
+// Run Timer & Count Instances, Make Movie #1–4. The last SHOW is
+// explicitly the first label set, not the scoped intersection counted.
+// Never drop a predicate from an arbitrary SHOW or execute an extra line.
+function timerMovie(lines:string[]):InstanceCount|undefined {
+  if(lines.length!==3 && lines.length!==4)return;
+  const declared=lines.slice(0,-2);
+  const first=binding(declared[0]);
+  const label=first && /^label\s+"([^"\\\x00-\x1f]+)"$/i.exec(first.value)?.[1];
+  if(!first || !label || /^show\s+(\$\w+)$/i.exec(lines.at(-1)!)?.[1]!==first.name)return;
+  let expression=/^show\s+count\s+(.+)$/i.exec(lines.at(-2)!)?.[1];
+  if(!expression)return;
+  const literal=/^label\s+"([^"\\\x00-\x1f]+)"(\s+where\s+row\s*=.+)$/i.exec(expression);
+  // Only join a validated identifier to the unchanged suffix, never label text.
+  if(literal && literal[1]===label)expression=first.name+literal[2];
+  const query=boundLabelRow(declared,expression);
+  if(!query || query.labels?.left!==label)return;
+  return {...query,movieLabel:label};
 }

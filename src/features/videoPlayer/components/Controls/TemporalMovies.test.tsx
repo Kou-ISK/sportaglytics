@@ -85,3 +85,152 @@ it('does not turn a scalar or a mismatched pair into an authored Make Movie', ()
   broken[3] = clip('invalid','B',7,6);
   expect(collectMovieSlices(valid,broken)[0].issue).toBeTruthy();
 });
+
+it('limits the matching pairs in time order before playing their original segments', () => {
+  const expr = '"Period":"Second" AND "Phase":"Attack" WHERE ROW = "B"';
+  const read = (query: string) => resolveRecordingLayout({
+    id: 'doc', name: 'Window', canvasWidth: 200, canvasHeight: 200,
+    buttons: [{id:'view',name:'Clips',type:'movie',x:0,y:0,width:40,height:30,
+      scriptSource:'$set = ' + query + '\nSHOW COUNT $set\nSHOW $set'}],
+  });
+  const period = {group:'Period',name:'Second'};
+  const phase = {group:'Phase',name:'Attack'};
+  const input = clips.map(item => ({ ...item, labels: [
+    period, item.id === 'first' ? {...phase, group:'Other'} : phase,
+  ] }));
+  const view = read(expr + ' LIMIT 1,1');
+  const [movie] = collectMovieSlices(view, input);
+  expect(movie).toEqual(collectReportSlices(view, input)[0]);
+  expect(movie.items).toHaveLength(1);
+  expect(movie.items[0]).toBe(input[0]);
+  expect(movie.items[0]).toMatchObject({ id:'later', startTime:12, endTime:15 });
+  expect(collectMovieSlices(read(expr+' LIMIT -1,-1'), input)).toEqual([]);
+  input[3].labels.push(phase);
+  expect(collectMovieSlices(view, input)[0]).toMatchObject({
+    issue: expect.stringContaining('重複'), items: [],
+  });
+});
+
+it('plays a two-group selection on an observed movie surface only, including after save', async () => {
+  const { collectInstanceCounts, matchesCount, liveButtonCounts } = await import('./domain/instanceCounts');
+  const dir = mkdtempSync(join(tmpdir(), 'event-movie-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const {layout} = makeNativeDraft(readFileSync(join(dir, 'preview')), 'Synthetic');
+    const movie = layout.buttons.find(b => b.scriptIdentifier === 'paired')!;
+    const expr = '"Period":"Second" AND "Phase":"Attack" WHERE ROW = "B"';
+    movie.scriptSource = '$set = ' + expr + '\nSHOW COUNT $set\nSHOW $set';
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const model = resolveRecordingLayout(doc);
+      const period = {group:'Period', name:'Second'};
+      const phase = {group:'Phase', name:'Attack'};
+      const input = clips.map(item => ({ ...item, labels: [
+        period, item.id === 'later' ? phase : {...phase, group:'Marker'},
+      ] }));
+      const read = () => collectInstanceCounts(model,input,{team1Name:'',team2Name:''},'canvas')
+        .filter(r => r.archivePreview);
+      const results = read();
+      expect(results).toMatchObject([{buttonId:movie.id, count:1}]);
+      expect(input.filter(row => matchesCount(row,results[0]))).toEqual([input[0]]);
+      expect(liveButtonCounts(results)).toEqual([]);
+      expect(model.recordingRoutes?.has(movie.id) ?? false).toBe(false);
+      input[0].labels.push(period);
+      expect(read()[0].issue).toContain('重複');
+    }
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('uses resolved colors on the witnessed period switch only, without granting a shortcut', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'switch-colors-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const bytes = readFileSync(join(dir,'dualPalette'));
+    const layout = makeNativeDraft(bytes,'Synthetic').layout;
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const action = doc.buttons.find(b => b.scriptIdentifier === 'p1')!;
+      const id = action.id;
+      const press = vi.fn();
+      expect(resolveRecordingLayout(doc).actions?.switches.has(id) ?? false).toBe(false);
+      const draw = (held:boolean) => {
+        const active = held ? [id] : [];
+        const view = resolveRecordingLayout(doc, active, undefined, [], [], true);
+        expect(view.passive?.programs.size).toBeGreaterThan(0);
+        expect(view.actions?.switches.has(id)).toBe(true);
+        expect(view.unavailable.has(id)).toBe(true);
+        return <CustomCodeLayout layout={doc} recordingProjection={view}
+          teamContext={{team1Name:'',team2Name:''}} activeButtonIds={active}
+          activeLabelButtons={{}} isRecording={false} selectedTimelineLabels={[]}
+          layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press}/>;
+      };
+      const {container,rerender,unmount} = render(draw(false));
+      const surface = () => container.querySelector<HTMLElement>('[data-code-window-button="'+id+'"]')!;
+      const fill = () => getComputedStyle(surface()).backgroundColor;
+      expect(fill()).toBe('rgb(0, 0, 255)');
+      fireEvent.click(surface());
+      expect(press).toHaveBeenCalledTimes(1);
+      rerender(draw(true));
+      expect(fill()).toBe('rgb(255, 0, 0)');
+      rerender(draw(false));
+      expect(fill()).toBe('rgb(0, 0, 255)');
+      unmount();
+      action.scriptSource = action.scriptSource!.replace('"dim"', '"missing"');
+      const broken = resolveRecordingLayout(doc, [], undefined, [], [], true);
+      expect(broken.actions?.switches.has(id) ?? false).toBe(false);
+      expect(broken.unavailable.has(id)).toBe(true);
+    }
+    expect(readFileSync(join(dir,'dualPalette'))).toEqual(bytes);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('filters both operands before overlap and exclusion on a raw movie and its saved copy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'event-pairs-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const bytes = readFileSync(join(dir, 'twoSets'));
+    const {layout} = makeNativeDraft(bytes, 'Synthetic');
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw new Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const view = resolveRecordingLayout(doc);
+      const input = clips.map(item => ({ ...item, labels: item.actionName === 'A'
+        ? [{group:'Period',name:'Second'}, {group:item.id === 'a' ? 'Other' : 'Phase',name:'Attack'}]
+        : [{group:'Zone',name:'Wide, right'}, {group:'Result',name:item.id === 'later' ? 'Lost' : 'Won'}],
+      }));
+      const read = () => collectMovieSlices(view, input);
+      const movies = read();
+      expect(movies).toHaveLength(2);
+      expect(movies.map(m => m.items.map(item => item.id))).toEqual([['first'], ['second']]);
+      expect(movies[1].items[0]).toBe(input[3]);
+      expect(movies[1].description).toContain('Phase / Attack');
+      expect(collectReportSlices(view,input)).toEqual(movies);
+      for (const i of [2, 4]) {
+        input[i].labels.push(input[i].labels[0]);
+        for (const m of read()) {
+          expect(m.issue).toContain('重複');
+          expect(m.items).toEqual([]);
+          expect(m.filter.count).toBe(0);
+        }
+        input[i].labels.pop();
+      }
+      input.splice(2,1);
+      expect(read().map(m => m.items.map(item => item.id))).toEqual([[], ['first','second']]);
+    }
+    expect(readFileSync(join(dir, 'twoSets'))).toEqual(bytes);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

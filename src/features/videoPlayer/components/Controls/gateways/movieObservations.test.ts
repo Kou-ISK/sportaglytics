@@ -293,3 +293,40 @@ it('matches period and phase inside one instance for a passive display and a pai
     expect(resolveRecordingLayout(layout).reportOnly?.has(movie.id)).toBe(false);
   }
 });
+
+it('keeps unverified pairs report-only when both label groups are qualified', () => {
+  const layout = open();
+  const display = layout.buttons[7];
+  const movie = layout.buttons[1];
+  const expr = '"Period":"Second" AND "Phase":"Attack" WHERE ROW = "Entry"';
+  display.scriptSource = 'SHOW COUNT ' + expr;
+  const period = { group: 'Period', name: 'Second' };
+  const phase = { group: 'Phase', name: 'Attack' };
+  const rows = [[period, phase], [period], [phase], [period, {...phase,group:'Other'}]]
+    .map((labels, i) => ({ id: String(i), actionName:'Entry', labels }));
+  for (const script of [
+    '$set = ' + expr + '\nSHOW COUNT $set\nSHOW $set',
+    '$hits = COUNT ' + expr + '\nSHOW $hits\nSHOW ' + expr,
+    'SHOW COUNT ' + expr + '\nSHOW ' + expr,
+  ]) {
+    movie.scriptSource = script;
+    const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(saved)) throw Error('save');
+    for (const doc of [layout, saved.layout]) {
+      const model = resolveRecordingLayout(doc);
+      const results = collectInstanceCounts(model, rows, context, true)
+        .filter(r => r.buttonId === display.id || r.buttonId === movie.id);
+      expect(results).toMatchObject([
+        {buttonId:movie.id, count:1, reportOnly:true},
+        {buttonId:display.id, count:1, displayOnly:true},
+      ]);
+      expect(results[0].archivePreview).toBeUndefined();
+      expect(model.clipPreviews?.has(movie.id) ?? false).toBe(false);
+      for (const result of results)
+        expect(rows.filter(row => matchesCount(row,result))).toEqual([rows[0]]);
+      expect(liveButtonCounts(results)).toEqual([]);
+    }
+  }
+  movie.scriptSource = 'SHOW COUNT ' + expr + '\nSHOW ' + expr.replace('Second', 'First');
+  expect(resolveRecordingLayout(layout).reportOnly?.has(movie.id)).toBe(false);
+});

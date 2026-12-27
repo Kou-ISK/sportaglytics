@@ -1,9 +1,11 @@
+import { timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
 import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
+import { measureLabels } from './measureLabels';
 import { matchesCount, type CountResult } from './instanceCounts';
 
 export type SliceResult = {
@@ -16,7 +18,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' | 'named' }>,
+  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' | 'named' | 'filteredAll' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'firstLabel') {
@@ -63,7 +65,27 @@ export function collectReportSlices(
   const results: SliceResult[] = [];
   const named = new Map(open?.named?.map(([q, count]) => [namedKey(q), count]));
   const totals = new Map(open?.rows);
-  const cache = new Map<string, TimelineData[]>();
+  // Both sides of OVERLAP/UNIQUE use the same group/value validation.
+  // A failed comparison set must never turn UNIQUE into the entire row.
+  type Selection = { items: TimelineData[]; issue?: string };
+  const cache = new Map<string, Selection>();
+  const select = (query: ReportSlice['query']): Selection => {
+    const key = JSON.stringify(query);
+    const previous = cache.get(key);
+    if (previous) return previous;
+    let result: Selection;
+    if (query.kind === 'row' && query.tally?.kind === 'intersection') {
+      const rows = ordered.filter(item => item.actionName === query.row);
+      const { evidence, issue } = measureLabels(rows, query.tally, true);
+      result = { items: evidence, issue };
+    } else {
+      result = { items: query.kind === 'all'
+        ? ordered
+        : ordered.filter(item => matchesCount(item, query)) };
+    }
+    cache.set(key, result);
+    return result;
+  };
   for (const button of scripted.layout?.buttons ?? []) {
     const program = scripted.slices.get(button.id);
     if (!program) continue;
@@ -74,16 +96,35 @@ export function collectReportSlices(
         button.name.trim() || button.scriptIdentifier || '集計 ' + button.id,
       row: query.kind === 'row' ? query.row : undefined,
       labels: query.labels,
+      ...(query.group && { group: query.group }),
+      ...(query.tally && { tally: query.tally }),
       count: 0,
       reportOnly: true,
     };
-    if (range.kind === 'named') {
-      const q = range.request;
+    if ('whenOpen' in range && range.whenOpen) {
+      if (!open?.names.length) {
+        results.push({filter, description:'タイムラインの確認', summary:true,
+          display:'算出不可', items:[], issue:'開いている試合のタイムラインで確認してください'});
+        continue;
+      }
+      if (!open.names.includes(range.whenOpen)) continue;
+    }
+    if (range.kind === 'named' || range.kind === 'filteredAll') {
+      const q = timelineCountRequest(range, open?.names);
+      if (!q) {
+        results.push({filter, description:'全タイムラインのラベル条件', summary:true,
+          display:'算出不可', items:[], issue:'同じ試合のタイムライン名と件数（1〜16）を確認してください'});
+        continue;
+      }
       const count = named.get(namedKey(q));
       const description = q.timelines.map(n => '「' + n + '」').join('・') +
-        ' · ' + q.row + (q.label ? ' · ' + q.label : '');
+        ' · ' + q.row + (q.label ? ' · ' + q.label : '') +
+        (q.pairs?.map(p => ' · ' + p.group + ' / ' + p.name).join('') ?? '');
       results.push({filter,description,display:count === undefined ? '算出不可' : count + '件',
-        summary:true,items:[],issue:count === undefined ? '指定したタイムラインを同じ試合で開いてください' : undefined});
+        summary:true,items:[],issue:count === undefined
+          ? (q.pairs ? '指定タイムラインと対象場面のラベルの重複を確認してください' :
+            '指定したタイムラインを同じ試合で開いてください')
+          : undefined});
       continue;
     }
     if (range.kind === 'open' || range.kind === 'fromAll') {
@@ -97,33 +138,34 @@ export function collectReportSlices(
         issue:unavailable ? '開いている試合のタイムラインで確認してください' : undefined});
       continue;
     }
-    const key = JSON.stringify(query);
-    let candidates = cache.get(key);
-    if (!candidates) {
-      candidates =
-        query.kind === 'all'
-          ? ordered
-          : ordered.filter((scene) => matchesCount(scene, filter));
-      cache.set(key, candidates);
+    const { items: candidates, issue: selectionIssue } = select(query);
+    if (selectionIssue) {
+      results.push({ filter, description: 'ラベル条件', display: '算出不可',
+        items: [], issue: selectionIssue });
+      continue;
     }
     if (range.kind === 'overlap') {
-      const other = ordered.filter((item) => matchesCount(item, range.other));
-      const issue =
+      const { items: other, issue: otherIssue } = select(range.other);
+      const issue = otherIssue ?? (
         invalid ||
         !candidates.every(validInterval) ||
         !other.every(validInterval)
           ? '場面の識別子と区間を確認してください'
-          : undefined;
+          : undefined);
       const common = issue ? [] : intersectingScenes(candidates, other);
       const matched = new Set(common);
       const items = !range.unique || issue ? common : candidates.filter(
         item => item.endTime > item.startTime && !matched.has(item),
       );
       const label = range.other.labels?.left;
+      const qualifiers = range.other.tally?.kind === 'intersection'
+        ? range.other.tally.pairs
+        : range.other.group ? [{group: range.other.group.name, name: range.other.group.value}] : [];
       const description =
         '行「' +
         range.other.row +
         '」' +
+        qualifiers.map(q => ' · ' + q.group + ' / ' + q.name).join('') +
         (label ? 'の「' + label + '」' : '') +
         (range.unique ? 'と重ならない場面' : 'と重なる場面');
       filter.count = items.length;

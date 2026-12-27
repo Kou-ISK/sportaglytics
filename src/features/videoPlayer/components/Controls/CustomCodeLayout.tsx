@@ -179,6 +179,9 @@ export const CustomCodeLayout = ({
           : counting
           ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
           : scripted.output.get(button.id);
+        const switchFill = filterSwitch
+          ? (isActive ? scripted.passive?.toggles : scripted.passive?.idleFills)?.get(button.id)
+          : undefined;
         const cellFill = scripted.percentage?.cells.has(button.id)
           ? colors.get(button.id)
           : undefined;
@@ -195,7 +198,7 @@ export const CustomCodeLayout = ({
             scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
             scriptOpacity={presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
-            scriptFill={(filterSwitch && isActive ? scripted.passive?.toggles?.get(button.id) : undefined) ?? cellFill ?? (button.type === 'inactive'
+            scriptFill={switchFill ?? cellFill ?? (button.type === 'inactive'
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
             scriptOutput={scripted.metricDisplays?.has(button.id)

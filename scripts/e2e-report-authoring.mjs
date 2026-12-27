@@ -222,7 +222,7 @@ export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   await trial.getByRole('combobox',{name:'座標の原点'}).selectOption('bottomLeft');
   await expect(trial.getByRole('button',{name:'式を適用'})).toBeDisabled();
   for(const [name,v] of [['X上限','100'],['Y上限','68'],['列数','2'],['行数','2']])
-    await trial.getByRole('textbox',{name,exact:true}).fill(v);
+    await trial.getByRole('spinbutton',{name,exact:true}).fill(v);
   await click(trial,'式を適用');
   const spatial=join(root,'CoordinateGrid.stcw');
   await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath})},spatial);

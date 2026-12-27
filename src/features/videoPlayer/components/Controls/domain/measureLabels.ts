@@ -1,3 +1,4 @@
+import { intersectionMatch } from '../../../../../shared/codeWindowScript/eventLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import { groupNumber } from '../../../../../shared/codeWindowScript/labelCount';
@@ -66,10 +67,9 @@ export function measureLabels<T extends Scene>(
       )
         continue;
     } else if (tally.kind === 'intersection') {
-      const counts = tally.pairs.map(({group, name}) =>
-        labels.filter(l => l.group === group && l.name === name).length);
-      if (counts.some(n => !n)) continue;
-      if (counts.some(n => n > 1))
+      const match = intersectionMatch(labels, tally.pairs);
+      if (match === false) continue;
+      if (match === undefined)
         return invalid('同じ場面で条件に一致するラベルが重複しています');
     } else if (tally.kind === 'pair') {
       if (

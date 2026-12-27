@@ -1,4 +1,6 @@
-import { isReservedVariable } from './stateReferences';
+import { boundLabelRow } from './labelSets';
+import { binding } from './literalBinding';
+export {binding} from './literalBinding';
 import {
   parseCountComparison,
   parseLabelMeasure,
@@ -47,6 +49,8 @@ export type InstanceCount = (
   labelRate?: true;
   /** A literal count on an inert surface, never a movie or signal. */
   displayOnly?: true;
+  /** Run Timer: the final SHOW names an explicit label without the count's row filter. */
+  movieLabel?: string;
   outputRule?: CountOutputRule;
 };
 
@@ -59,17 +63,8 @@ export function linesOf(source: string): string[] {
 
 // These forms bind only a name and a selection. No expression evaluation,
 // substitution into source text or execution of a partial script.
-const assignment = /^(\$[A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*(.+)$/;
 const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
 const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
-
-export function binding(
-  line: string,
-): { name: string; value: string } | undefined {
-  const match = assignment.exec(line);
-  if (match && !isReservedVariable(match[1]))
-    return { name: match[1], value: match[2] };
-}
 
 // BUTTON NAME example 2. Resolve a name only in its eventual role. A
 // declared label may not become a row, even if both display the same text.
@@ -115,7 +110,8 @@ export function labelFrequencyQuery(expression: string): InstanceCount | undefin
 // This grammar selects instances only. It cannot identify a button role.
 export function qualifiedRow(expr: string): InstanceCount | undefined {
   const pair = /^"([^"\\]+)"\s*:\s*"([^"\\]+)"(?:\s+and\s+"([^"\\]+)")?\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(expr);
-  if (!pair || pair.slice(1).some(text => text !== undefined &&
+  if (!pair) return eventRow(expr);
+  if (pair.slice(1).some(text => text !== undefined &&
     (!text.trim() || text.length > 1024 || /[\x00-\x1f]/.test(text)))) return;
   return {
     kind: 'row', row: pair[4],
@@ -147,6 +143,11 @@ export function parsePassiveRowCount(source: string): InstanceCount | undefined 
          !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
       return { ...query, displayOnly: true };
     }
+  }
+  const countExpression = lines.length>=2 && showCount.exec(lines[lines.length-1])?.[1];
+  if (countExpression) {
+    const row=boundLabelRow(lines.slice(0,-1),countExpression);
+    if (row) return {...row,displayOnly:true};
   }
   const selection = passiveRowSelection(lines);
   if (selection) return selection;
@@ -298,9 +299,14 @@ export function parseEventReport(source: string): InstanceCount | undefined {
   if (lines.length !== 2) return;
   const variable = binding(lines[0]);
   if (!variable || showVariable.exec(lines[1])?.[1] !== variable.name) return;
+  const expression = /^count[ \t]+(.+)$/i.exec(variable.value)?.[1];
+  return expression ? eventRow(expression) : undefined;
+}
+
+function eventRow(expression: string): InstanceCount | undefined {
   const match =
-    /^count\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
-      variable.value,
+    /^"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+and\s+"([^"\\]+)"\s*:\s*"([^"\\]+)"\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(
+      expression,
     );
   if (
     !match ||

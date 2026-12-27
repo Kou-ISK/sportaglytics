@@ -620,3 +620,5 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 ### 時間集計の検査
 
 `percentageBar.test.ts` では2行の長さが6秒と4秒なら50セル中30セルが点灯し、時間ゼロや曖昧なIDでは着色しないことを調べる。関連する `reportMetrics.test.ts` では三重の重なりを一度だけ加算し、行ごとの抽出が開始・終了と元IDを変えないことを確認する。小数の境界は `instanceCounts.test.ts` でも検査する。Electron の `e2e-label-mode-removal.mjs` は Report の入力欄を使って保存と別プロセス再開を検査する。これらの試験は合成文書を使用する。
+
+Code Window の集計と再生の回帰は、ビルド後に `node scripts/e2e-label-mode-removal.mjs` から実行する。e2e-phase-events で行の対象と全行の時間ラベルを区別し、Code と Report の再生を別プロセスでの再開後にも元の区間 ID と時刻で照合する。[統合受入表](code-window-contract.md#code-window-の統合受入表)に各操作の前提を示す。

@@ -286,7 +286,8 @@ export function reportSelections(
       // same ID set as the Report, with no state or writer privileges.
       if (observed?.(button, 0) && !blocked(button) && selection.kind === 'row' &&
           !selection.rowPosition && !selection.exclude && !selection.displayOnly &&
-          !selection.tally && !selection.labelRate && !selection.outputRule)
+          (!selection.tally || selection.tally.kind === 'intersection') &&
+          !selection.labelRate && !selection.outputRule)
         clipPreviews.add(button.id);
     } else {
       const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive, extended);

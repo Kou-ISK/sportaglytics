@@ -109,6 +109,15 @@ it('opens only the paired event selection from Code and keeps Label and opaque s
       entry.scriptSource = entry.scriptSource.replace('Cross', 'Other');
       expect(read()).toBeUndefined();
     }
+    for (const [second, count] of [['','label "Early"'],['','$time'],['$v=label "Other"','$time AND $v']]) {
+      entry.scriptSource=['$time=label "Early"',second,'SHOW COUNT '+count+' WHERE ROW="Score"','SHOW $time'].join('\n');
+      const result=collectInstanceCounts(resolveRecordingLayout(layout), rows, teamContext, true)
+        .find(r=>r.buttonId===entry.id && r.archivePreview)!;
+      expect(result.count).toBe(second?1:2);
+      expect(rows.filter(r=>matchesCount(r,result))).toEqual(second?[rows[1]]:rows.slice(0,2));
+      expect(result.movieSelection?.count).toBe(3);
+      expect(rows.filter(r=>matchesCount(r,result.movieSelection!))).toEqual([rows[0],rows[1],rows[3]]);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -189,6 +198,20 @@ it('requires an authenticated Time reader plus palette-backed switches and prese
     expect(both.c.trackedLabels).toBeUndefined();
     expect(both.d.trackedLabels).toBeUndefined();
     expect(apply(both,[first.id]).a.trackedLabels).toEqual(both.a.trackedLabels);
+    const originalProgram=watch.scriptSource!;
+    const choice='IF(BUTTON #"p1" STATE=1,$pick="Current",$pick="Later")';
+    const stamp='IF(BUTTON #"source" STATE=1, ADD LABEL "View":$pick WITH ID "select")';
+    watch.scriptSource=choice+'\n'+originalProgram+'\n'+stamp;
+    const select=read();
+    for(const held of [[],[first.id]]) {
+      const result=applyPassiveLabels(select.passive,sessions,'own',2,held,select.unavailable);
+      expect(result.a.trackedLabels?.filter(t=>t.group==='View').map(t=>t.name)).toEqual([held.length?'Current':'Later']);
+      expect(result.c.trackedLabels).toBeUndefined();
+      expect(result.d.trackedLabels).toBeUndefined();
+    }
+    watch.scriptSource=choice+'\n'+stamp;
+    expect(read().passive).toBeUndefined();
+    watch.scriptSource=originalProgram;
     const highlight = first.scriptSource!;
     first.scriptSource = highlight + '\nEXIT';
     expect(read().passive).toBeUndefined();

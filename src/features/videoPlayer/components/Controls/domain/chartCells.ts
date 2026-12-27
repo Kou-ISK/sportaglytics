@@ -1,10 +1,19 @@
-import { validGrid } from '../../../../../types/settings/coordinateGrid';
+import {
+  axisEdges,
+  validGrid,
+} from '../../../../../types/settings/coordinateGrid';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportChartView } from '../../../../../types/settings/reportChartView';
 import { matchesCount, type CountResult } from './instanceCounts';
 
-function numericAxis(max: number, divisions: number, reverse: boolean) {
-  const edge = (i: number) => (i * max) / divisions;
+function numericAxis(
+  min: number,
+  max: number,
+  divisions: number,
+  reverse: boolean,
+) {
+  const edges = axisEdges(min, max, divisions)!;
+  const edge = (i: number) => edges[i];
   const ranges = Array.from(
     { length: divisions },
     (_, i) =>
@@ -13,13 +22,12 @@ function numericAxis(max: number, divisions: number, reverse: boolean) {
   return {
     labels: reverse ? [...ranges].reverse() : ranges,
     locate(value: string) {
-      if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return;
+      if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return;
       const n = Number(value);
-      if (n > max) return;
+      if (n < min || n > max) return;
       // Use the displayed edge directly. Multiplying back can round a
       // boundary into its neighbour, e.g. 4.1 * 30 < 123.
-      for (let i = 1; i < divisions; ++i)
-        if (n < edge(i)) return ranges[i - 1];
+      for (let i = 1; i < divisions; ++i) if (n < edge(i)) return ranges[i - 1];
       return ranges[divisions - 1];
     },
   };
@@ -45,9 +53,21 @@ export function chartCells(
   )
     return;
   const xBins =
-    grid && numericAxis(grid.xMax, grid.columns, grid.origin.endsWith('Right'));
+    grid &&
+    numericAxis(
+      grid.xMin ?? 0,
+      grid.xMax,
+      grid.columns,
+      grid.origin.endsWith('Right'),
+    );
   const yBins =
-    grid && numericAxis(grid.yMax, grid.rows, grid.origin.startsWith('bottom'));
+    grid &&
+    numericAxis(
+      grid.yMin ?? 0,
+      grid.yMax,
+      grid.rows,
+      grid.origin.startsWith('bottom'),
+    );
   const columns = new Set<string>(),
     rows = new Set<string>();
   const cells = new Map<string, TimelineData[]>();

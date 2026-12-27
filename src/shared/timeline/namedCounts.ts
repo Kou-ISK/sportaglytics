@@ -1,3 +1,4 @@
+import { intersectionMatch } from '../codeWindowScript/eventLabels';
 import type { TimelineData } from '../../types/timeline/core';
 import type { TimelineCollection } from './timelineCollection';
 
@@ -5,6 +6,7 @@ export interface NamedCount {
   timelines: string[];
   row: string;
   label?: string;
+  pairs?: { group: string; name: string }[];
 }
 
 function title(v: unknown): v is string {
@@ -14,15 +16,30 @@ function title(v: unknown): v is string {
 
 export function validNamedCount(v: unknown): v is NamedCount {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
-  const { timelines, row, label } = v as NamedCount;
-  return Object.keys(v).every(k => ['timelines', 'row', 'label'].includes(k)) &&
-    title(row) && (label === undefined || title(label)) && Array.isArray(timelines) &&
-    timelines.length >= 1 && timelines.length <= 16 &&
-    [...timelines].every(title) && new Set(timelines).size === timelines.length;
+  const { timelines } = v as NamedCount;
+  return Object.keys(v).every(k => ['timelines', 'row', 'label', 'pairs'].includes(k)) &&
+    Array.isArray(timelines) && timelines.length >= 1 && timelines.length <= 16 &&
+    [...timelines].every(title) && new Set(timelines).size === timelines.length &&
+    validNamedSelection(v as NamedCount);
+}
+
+export function validNamedSelection({ row, label, pairs }: Omit<NamedCount,'timelines'>) {
+  if (!title(row) || (label !== undefined && !title(label))) return false;
+  if (pairs !== undefined) {
+    if (label !== undefined || !Array.isArray(pairs) || pairs.length < 1 || pairs.length > 2)
+      return false;
+    for (const pair of pairs) {
+      if (!pair || typeof pair !== 'object' || Array.isArray(pair) ||
+          Object.keys(pair).some(k => k !== 'group' && k !== 'name') ||
+          !title(pair.group) || !title(pair.name)) return false;
+    }
+    if (pairs.length === 2 && pairs[0].group === pairs[1].group) return false;
+  }
+  return true;
 }
 
 export function namedKey(q: NamedCount) {
-  return JSON.stringify([q.timelines, q.row, q.label]);
+  return JSON.stringify([q.timelines, q.row, q.label, q.pairs?.map(p => [p.group, p.name])]);
 }
 
 export function validNamedQueries(v: unknown): v is NamedCount[] {
@@ -43,6 +60,7 @@ export function namedCounts(
   for (const t of collection?.timelines ?? []) sources.set(t.name, t.document.instances);
   sources.set(front, current);
   const results: NamedResult[] = [];
+  const ambiguous = new Set<NamedResult>();
   const groups = new Map<string, Map<string, NamedResult[]>>();
   for (const query of queries) {
     if (!query.timelines.every(name => sources.has(name))) continue;
@@ -62,12 +80,21 @@ export function namedCounts(
       if (!targets) continue;
       const labels = new Set(item.labels?.map(l => l.name));
       for (const result of targets) {
-        const label = result[0].label;
-        if (label === undefined || labels.has(label)) result[1]++;
+        const { label, pairs } = result[0];
+        if (!pairs) {
+          if (label === undefined || labels.has(label)) result[1]++;
+        } else if (pairs.length === 1) {
+          if (item.labels?.some(l => l.group === pairs[0].group && l.name === pairs[0].name))
+            result[1]++;
+        } else {
+          const match = intersectionMatch(item.labels, pairs);
+          if (match === undefined) ambiguous.add(result);
+          if (match) result[1]++;
+        }
       }
     }
   }
-  return results;
+  return results.filter(r => !ambiguous.has(r));
 }
 
 export function validNamedResults(v: unknown, names: string[], rows: Map<string, number>) {
