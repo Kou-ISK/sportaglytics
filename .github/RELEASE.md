@@ -40,6 +40,8 @@ v0.45.1 は[診断](https://github.com/Kou-ISK/sportaglytics/actions/runs/520067
 
 Linux では Inspector の外枠にフォーカスが移る経路と、別窓が前面にある場合の失敗を確認しました。Mac の記録からは両者を区別できません。外枠自身に焦点があるときだけダイアログ内に戻します。検査は編集開始前に対象窓を選び、各操作後は焦点を操作せず、文書が前面でダイアログ内に焦点があること、Escape 1回で閉じることを確認します。失敗箇所を行番号で区別し、既存の待機上限と公開条件を維持します。新しい候補で署名、隔離更新、両 OS のインストール検査と配布物照合をやり直します。
 
+Capture の拡張検査では分岐と遅延の異なる操作で、キー送信前の Electron ウィンドウ参照に失敗しました。2入力の録画状態を確認してから後処理で停止しました。参照が失われた直接原因は未確定です。検査対象のページを [Playwright のセッション](https://playwright.dev/docs/api/class-browsercontext#browser-context-new-cdp-session) と [Electron のターゲット照合](https://www.electronjs.org/docs/latest/api/web-contents#webcontentsfromdevtoolstargetidtargetid) で特定します。窓・描画先・文書の同一性と OS・文書のフォーカスを要求し、失敗時の代替窓や再送を禁止します。リンク編集の失敗記録では呼出行も区別します。
+
 ### 0.45.1 の配布準備
 
 正式タグ v0.45.0 は未配布のまま固定します。[rc.7 の診断](https://github.com/Kou-ISK/sportaglytics/actions/runs/51954528834)は合格しましたが、[同一コミットの公開検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/51965444768)は署名前の label-mode-removal で停止しました。284 行目はリンク編集の呼び出し元です。内部の失敗操作は記録されていません。
