@@ -34,7 +34,17 @@
 録画中再生の試験で失敗したときは、署名前と署名後のログにそれぞれ `LAST source-scenario capture-…`、`LAST scenario capture-…` として最後に到達した検査段階を出します。`capture-record-end` はキーによる記録終了、`capture-nonseek-waiting` は非シーク待ち0件の検査です。段階名だけで原因を断定せず、最後の検査結果と合わせて確認します。
 非シーク待ちでは、通知時の値に加え、イベント生成前に観測した直近の seeking・seeked からの経過時間、次の playing までの時間、直前の標本の古さと最終バッファ末尾までの差をミリ秒で記録します。標本は連続再生可能量を保証しません。記録範囲外は unknown とし、直近にシークがあっても待ちを合格に変更しません。
 
-## 0.45.1 の配布準備
+## 0.45.2 の配布準備
+
+v0.45.1 は[診断](https://github.com/Kou-ISK/sportaglytics/actions/runs/52006714192)で署名前後の各44件に合格しました。[公開検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/52024172682)で Windows は合格、Mac は署名前のリンク編集で Escape 直前のフォーカス確認に失敗しました。タグは未配布のまま固定します。
+
+Linux では Inspector の外枠にフォーカスが移る経路と、別窓が前面にある場合の失敗を確認しました。Mac の記録からは両者を区別できません。外枠自身に焦点があるときだけダイアログ内に戻します。検査は編集開始前に対象窓を選び、各操作後は焦点を操作せず、文書が前面でダイアログ内に焦点があること、Escape 1回で閉じることを確認します。失敗箇所を行番号で区別し、既存の待機上限と公開条件を維持します。新しい候補で署名、隔離更新、両 OS のインストール検査と配布物照合をやり直します。
+
+Capture の拡張検査では分岐と遅延の異なる操作で、キー送信前の Electron ウィンドウ参照に失敗しました。2入力の録画状態を確認してから後処理で停止しました。参照が失われた直接原因は未確定です。検査対象のページを [Playwright のセッション](https://playwright.dev/docs/api/class-browsercontext#browser-context-new-cdp-session) と [Electron のターゲット照合](https://www.electronjs.org/docs/latest/api/web-contents#webcontentsfromdevtoolstargetidtargetid) で特定します。窓・描画先・文書の同一性と OS・文書のフォーカスを要求し、失敗時の代替窓や再送を禁止します。リンク編集の失敗記録では呼出行も区別します。
+
+[Mac の遅延断片検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/52053063308)では断片回復、停止、書き出し、窓の破棄後、再起動前の Playwright 終了待ちがジョブ上限まで戻りませんでした。子プロセスが残っていたかは未確定です。以後は破棄前に終了通知を購読し、macOS では通常の Quit を予約します。シグナルなしの終了コード0と Playwright の終了通知の両方を20秒以内に確認してから再起動します。期限超過は失敗とし、当該の合成試験プロセスだけを片付けます。
+
+### 0.45.1 の配布準備
 
 正式タグ v0.45.0 は未配布のまま固定します。[rc.7 の診断](https://github.com/Kou-ISK/sportaglytics/actions/runs/51954528834)は合格しましたが、[同一コミットの公開検査](https://github.com/Kou-ISK/sportaglytics/actions/runs/51965444768)は署名前の label-mode-removal で停止しました。284 行目はリンク編集の呼び出し元です。内部の失敗操作は記録されていません。
 

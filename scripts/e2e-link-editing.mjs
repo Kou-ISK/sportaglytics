@@ -81,6 +81,9 @@ export async function linkEditing({
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click();
   if (!cold) {
+    // The file menu was invoked in the main window. Select the actual
+    // editing window once, before the first edit, not during a focus check.
+    await focusShortcutWindow(desktop, page, until);
     await click('編集');
     await button('origin').waitFor();
     const drag = async (from, to, mod, cancel = false) => {
@@ -129,9 +132,27 @@ export async function linkEditing({
     );
     const closeInspector = async (phase) => {
       // Observe the real keyboard owner. Never force focus or repeat Escape.
-      await expect.poll(() => inspector.evaluate(el =>
-        el.ownerDocument.hasFocus() && el.contains(el.ownerDocument.activeElement)
-      ), { message: 'Inspector regained keyboard focus after ' + phase }).toBe(true);
+      let state = 'missing';
+      try {
+        await expect.poll(async () => {
+          state = await inspector.evaluate((el) => {
+            const doc = el.ownerDocument;
+            if (!doc.hasFocus()) return 'background';
+            if (doc.activeElement === el.parentElement) return 'wrapper';
+            if (doc.activeElement === doc.body) return 'body';
+            return el.contains(doc.activeElement) ? 'inside' : 'outside';
+          });
+          return state;
+        }, { message: 'Inspector regained keyboard focus after ' + phase }).toBe('inside');
+      } catch (cause) {
+        // Distinct call sites for the release log's line-only diagnostic.
+        // Never print a window name, input value or renderer exception.
+        if (state === 'background') throw new Error('Background document', { cause });
+        if (state === 'wrapper') throw new Error('Dialog wrapper', { cause });
+        if (state === 'body') throw new Error('Body focus', { cause });
+        if (state === 'outside') throw new Error('Another control', { cause });
+        throw cause;
+      }
       await page.keyboard.press('Escape');
       await inspector.waitFor({ state: 'detached' });
     };
@@ -540,6 +561,9 @@ export async function orderedLabels({desktop, root, openFile, timeline, until, d
   const button = id=>page.locator('[data-code-window-button="'+id+'"]');
   const click = name=>page.getByRole('button',{name,exact:true}).click();
   if (!cold) {
+    // The file menu was invoked in the main window. Select the actual
+    // editing window once, before the first edit, not during a focus check.
+    await focusShortcutWindow(desktop, page, until);
     await click('編集');
     await button('right').dblclick();
     const inspector = page.getByRole('dialog',{name:'ボタン Inspector'});

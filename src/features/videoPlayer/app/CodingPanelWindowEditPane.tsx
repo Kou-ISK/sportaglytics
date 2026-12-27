@@ -58,6 +58,7 @@ export const CodingPanelWindowEditPane = ({
 }: CodingPanelWindowEditPaneProps): React.ReactElement => {
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
     commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
+  const inspectorPaper = React.useRef<HTMLDivElement>(null);
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
     [layout, workspaceKeys, verifiedLayout],
@@ -375,7 +376,20 @@ export const CodingPanelWindowEditPane = ({
         aria-labelledby={inspectorTitleId}
         onClose={handleCloseInspector}
         maxWidth={false}
+        onFocus={(event) => {
+          // The dialog trap can restore focus to the presentation wrapper
+          // after a menu closes or a focused editor unmounts. Only redirect
+          // that wrapper, never a control, nested portal or another window.
+          const paper = inspectorPaper.current;
+          if (inspectedButtonId && selectedButton && paper &&
+              event.target === paper.parentElement &&
+              event.target === paper.ownerDocument.activeElement) {
+            paper.focus({ preventScroll: true });
+          }
+        }}
         PaperProps={{
+          ref: inspectorPaper,
+          tabIndex: -1,
           sx: {
             width: 420,
             maxWidth: 'calc(100vw - 32px)',
