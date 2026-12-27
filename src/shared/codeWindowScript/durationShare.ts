@@ -109,7 +109,7 @@ export function durationReadout(
   lines: readonly string[],
 ): ReportMetric | undefined {
   const show = /^show\s+(\$\w+)\s*\+\s*(["'])( ?%)\2$/i.exec(
-    lines.at(-1) ?? '',
+    lines[lines.length - 1] ?? '',
   );
   if (!show) return;
   const result = durationShares(lines.slice(0, -1), 'scalar');
