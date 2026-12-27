@@ -134,7 +134,26 @@ export function ReportEvidence({
   if (result.displayOnly)
     return (
       <Stack>
-        <Typography component="output">{row} · {result.count}件</Typography>
+        {tally?.kind === 'occurrences' && result.occurrences !== undefined ? (
+          <>
+            <Typography component="output">
+              {row} · {tally.name ? 'ラベル「' + tally.name + '」' : '全ラベル'} · 延べ{result.occurrences}件
+            </Typography>
+            <Typography>該当する区間は{result.count}件</Typography>
+            {tally.limit && (
+              <Typography>開始順で{tally.limit.offset}区間を除いた先頭{tally.limit.take}区間が対象</Typography>
+            )}
+          </>
+        ) : (
+          <Typography component="output">{row} · {result.count}件</Typography>
+        )}
+        {result.group && (
+          <Typography>
+            グループ「{result.group.name}」
+            {result.group.value !== undefined && <>のラベル「{result.group.value}」</>}
+            {result.group.absent ? 'がない区間' : 'がある区間'}
+          </Typography>
+        )}
         {labels && (
           <Typography>
             ラベル「{labels.left}」{qualifier}

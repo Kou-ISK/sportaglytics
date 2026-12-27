@@ -76,7 +76,7 @@ export function nativeDisplays(
         (b.scriptIdentifier ? counts.get(b.scriptIdentifier) !== 1 : !b.name?.trim())) continue;
     const result = bindActivationLabels(
       b.scriptSource, b.scriptIdentifier ?? '', controls, counts, undefined,
-      { controls: new Map(), index: new Map(), self: b.name, passive: true },
+      { controls: new Map(), index: new Map(), self: b.name, passive: true, nativeState: true },
     );
     if (!result?.ok || result.feedback || !result.value.length ||
         result.value.some(rule => !rule.requires?.length ||
@@ -104,20 +104,28 @@ export function nativeDisplays(
       if (b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource) && !programs.has(b.id)) return;
     }
     if (!codes.size) return;
+    // A joined condition may read a verified switch, never establish it.
+    // Collect independent witnesses first, regardless of button/line order.
     const ids = new Set(reserved);
     const toggles = new Map<string, string>();
+    const joined = new Set<string>();
     for (const rules of programs.values()) {
-      for (const rule of rules) {
-        if (ids.has(rule.label.trackingId)) return;
-        for (const ref of rule.requires ?? []) {
+      for (const {label, requires} of rules) {
+        if (!requires?.length || ids.has(label.trackingId)) return;
+        ids.add(label.trackingId);
+        for (const ref of requires) {
           if (codes.has(ref.buttonId)) continue;
           const fill = candidates.get(ref.buttonId);
-          if (!fill || rule.requires?.length !== 1 || toggles.has(ref.buttonId)) return;
-          toggles.set(ref.buttonId, fill);
+          if (!fill) return;
+          if (requires.length > 1) joined.add(ref.buttonId);
+          else {
+            if (toggles.has(ref.buttonId)) return;
+            toggles.set(ref.buttonId, fill);
+          }
         }
-        ids.add(rule.label.trackingId);
       }
     }
+    for (const id of joined) if (!toggles.has(id)) return;
     return {codes, programs, toggles};
   }
   return { surfaces, hints, automatic };

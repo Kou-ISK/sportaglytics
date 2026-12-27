@@ -267,3 +267,46 @@ show $n
 |複数窓・複数タイムライン|明示した窓と直前の前面窓を区別。宛先消失時は停止。同じ区間 ID でも別タイムラインなら別件。前面の未保存編集を二重計上しない|同名窓の暗黙選択、異なる時計間の開始停止には選択規則や時刻対応の根拠が必要。別試合を暗黙には含めない|
 
 この表の各行は、対応する既存試験に加えて録画済み映像、保存と別プロセス再開、対象 OS の正式検査を同一候補で照合して判定します。過去の実原本の合格件数を追加した式の実物試験に転用しません。
+
+#### 表示面でのラベル総数と区間数
+
+[ラベル集合の指定](https://support.hudl.com/s/article/labels-in-sportscode?topic=Glossary) と [Inactive でのグループ集計](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) を区別します。既存の集計処理を、作業文書の Inactive と非連動・キー未設定で照合できた通常式の純正表示面に適用します。
+
+- LABELS IN INSTANCES はラベルの延べ件数です。同じ区間の重複を含め、Report には該当区間数も別に示します。行を絞り、開始順に LIMIT を適用してから集計します。境界が同時刻で特定できない場合は算出不可です。
+- COUNT INSTANCES WHERE GROUP は、指定グループがある区間を1件ずつ数えます。Label の延べ件数と別の結果になり得ます。
+- どちらも件数表示のみです。映像再生、記録、他窓から参照する信号を追加しません。movieObservations と InstanceCountReport で保存再開、空集合、同時刻、不正な末尾、キー付き入力を検査します。
+
+#### 前後半と局面を組み合わせた表示と映像
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループ名と値の条件を [CHART](https://support.hudl.com/s/article/chart?language=en_US) の件数と映像にも使えるようにします。指定行の同じ区間に、指定グループの値と任意の追加ラベルがあるかを調べます。別グループに同名の値があっても代用せず、同じ区間内で局面を重ねて付けても区間は1件です。
+
+表示専用の件数、件数と同じ選択を示す映像、系列と同じ変数に紐づく映像だけが対象です。movieObservations と reportChart で再開、行違い、グループ違い、変数不一致、系列の並べ替えを検査します。これらの組合せは合成文書での互換目標です。保存番号からボタン種別やチャート外観を推定する根拠にはしません。
+
+#### 時間帯の切替と記録中のコードを同時に参照するラベル
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events) の時間帯の切替と、[STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary)、[AND](https://support.hudl.com/s/article/and-sportscode?topic=Glossary)、[ADD LABEL](https://support.hudl.com/s/article/add-label?topic=Glossary) を組み合わせた合成条件を検査する。
+
+- 単独の条件と自己の色変更を別々に照合できた切替だけを、別の追跡 ID の AND 条件でも参照する。複合条件だけで切替の役割を決定しない。条件が先に書かれていても同じ。明示的な NOT の対象は括弧で囲った単一の状態比較で、結果が押下状態を要求する場合だけ。
+- 同一窓で期限内の区間だけをコード状態として読む。別窓、期限到達、付与禁止の区間には書き込まない。切替の保持一覧に古いコード ID が混入しても記録中とは扱わない。
+- periodObservers と passiveLabels で両方の押下順、同時記録、再読込、重複防止、役割の証拠欠落を判定。純正アプリでの比較や実原本でのこの条件の成立は未確認。
+
+#### 時間関係と位置で選んだ場面の再生
+
+[OVERLAP](https://support.hudl.com/s/article/use-overlap-command?language=en_US&topic=Common_Workflows_Scripting) の例4と [UNIQUE](https://support.hudl.com/s/article/unique-sportscode?topic=Glossary) の対象行、[LIMIT](https://support.hudl.com/s/article/limit-sportscode?topic=Glossary) の範囲を Report とボタンの両方で使います。SHOW と件数が同じ集合を示す場合に限り、作業文書の Make Movie と、既存のアーカイブ照合を通る操作面から再生します。件数のみの式に操作権限は与えません。
+
+- TemporalMovies は重複先が複数ある場面を1回だけ選び、交差部分に切り詰めず、元 ID と区間のまま時系列で返すことを確認します。同じタイムラインの重複 ID や、同じ開始時刻のため LIMIT の境界が決められない場合は再生しません。
+- Label モードでの操作、記録キー、他窓の信号、収録中の再生には広げません。読み取りと画面操作は合成文書で検査します。未知の保存番号、時間軸の端点だけが接する場合の純正動作は未確認です。
+
+#### 次版の統合検査と適用条件
+
+ここでは[状態・条件式と別窓参照](sportscode-code-window-operations.md)、[ボタン種別](https://support.hudl.com/s/article/button-types-sportscode)、[Code & Report Events](https://support.hudl.com/s/article/code-report-events) と [OVERLAP](https://support.hudl.com/s/article/use-overlap-command) の操作を組み合わせます。純正の種別番号や命令順を新しく定義するものではありません。
+
+|利用する機能|この版で検査する組み合わせ|対象外または比較待ち|
+|---|---|---|
+|Action|照合済みの Toggle 状態を条件に使う。Make Movie は件数と場面の両式で選択が一致する場合に OVERLAP、UNIQUE、LIMIT を元の区間のまま開く。Label モードで実行しない|式も独立した参照もない役割の推定|
+|Inactive|ラベルの延べ数とグループを含む区間数を区別する。条件付き付与では AND の各参照、追跡 ID、対象区間と禁止設定を確認する|表示専用の件数からの書き込み、根拠のない役割の付与|
+|Chart|前後半と局面の条件を同じ区間で照合し、系列と映像に同じ集合を渡す。既知結果のみの率と全件の行を区別し、同一区間の別アングルを加算しない|保存標本で意味を特定できない軸や外観。二視点の時刻照合は画素や音声の検査とは別|
+|条件式・出力|IF の両側で同一の新しい変数へ代入し、後続のラベル値、グループ、表示に使う。件数は表示専用で 0 を維持。出力後の再代入や循環を拒否する|異なる書込先の優先順、遅延命令間の競合で順序を新たに仮定するもの|
+|複数窓|明示した二窓の押下状態の四通りを作業コピー再読込後に照合。非選択側の参照も有効なことを要し、切断時には付与を止める|同名窓の暗黙選択、異なる時計への暗黙転送|
+
+windowOutputBranches は合成原本を読み、式を設定し、作業コピーを直列化・再読込して検査します。ReportPool の交差セルと分子の比較は合成タイムラインを使います。純正保存形式の復元、純正アプリでの実測、実際の映像再生、OS の検査はそれぞれ別の証拠を必要とします。

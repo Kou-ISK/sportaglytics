@@ -181,3 +181,20 @@ export function collectReportSlices(
   }
   return results;
 }
+
+// Only paired outputs explicitly admitted by the binding layer reach a
+// canvas. Never promote OPEN, an ordinal or a single count to a movie.
+export function collectMovieSlices(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+  buttonId?: string,
+): SliceResult[] {
+  if (!scripted.slices?.size) return [];
+  const slices = new Map([...scripted.slices].filter(([id, slice]) =>
+    slice.movie && (buttonId === undefined || id === buttonId)));
+  if (!slices.size) return [];
+  return collectReportSlices({ ...scripted, slices }, timeline).map(result =>
+    result.items.every(item => validInterval(item) && item.endTime > item.startTime)
+      ? result
+      : { ...result, items: [], issue: '再生する場面の区間を確認してください' });
+}

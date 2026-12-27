@@ -57,6 +57,7 @@ export function passiveLabels(
         index: new Map(),
         self: b.name,
         passive: true,
+        nativeState: true,
       },
     );
     if (
@@ -108,6 +109,8 @@ export function applyPassiveLabels(
     rules,
     (id) => plan.codes.has(id) && !blocked.has(id),
     duration,
-    held,
+    // Only sessions can establish a Code state. A stale switch ID must
+    // never satisfy a Code guard in a different projection.
+    held.filter(id => !plan.codes.has(id)),
   );
 }

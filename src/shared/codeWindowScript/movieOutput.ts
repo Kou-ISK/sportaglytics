@@ -1,4 +1,4 @@
-import { binding, linesOf, type InstanceCount } from './instanceCount';
+import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 
 // Complete read-only programs from the Hudl box score and play-type
 // walkthroughs. A pair proves the selection, never the button's action type.
@@ -15,14 +15,7 @@ export function parseMovieOutput(
     const expr = assignment.value.replace(/^count[ \t]+/i, '');
     if (/^show[ \t]+(\$\w+)$/i.exec(lines[1])?.[1] !== assignment.name ||
         /^show[ \t]+(.+)$/i.exec(lines[2])?.[1] !== expr) return;
-    const pair = /^"([^"\\]+)"\s*:\s*"([^"\\]+)"(?:\s+and\s+"([^"\\]+)")?\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(expr);
-    if (!pair || pair.slice(1).some(text => text !== undefined &&
-      (!text.trim() || text.length > 1024 || /[\x00-\x1f]/.test(text)))) return;
-    return {
-      kind: 'row', row: pair[4],
-      group: { name: pair[1], value: pair[2], absent: false },
-      ...(pair[3] && { labels: { left: pair[3] } }),
-    };
+    return qualifiedRow(expr);
   }
   const first = lines.at(-2)!;
   const last = lines.at(-1)!;

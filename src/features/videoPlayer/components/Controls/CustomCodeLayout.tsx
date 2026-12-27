@@ -150,8 +150,9 @@ export const CustomCodeLayout = ({
             ? button.labelValue
             : resolvedButtonName;
         const passive=button.type==='inactive'||button.type==='movie';
-        const archivePreview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
-        const canReview=!!filterMovie || (archivePreview || button.type==='movie') && !labelMode && scripted.reportOnly?.has(button.id);
+        const paired = scripted.slices?.get(button.id)?.movie;
+        const archivePreview = button.type === 'native' && (paired || scripted.clipPreviews?.has(button.id));
+        const canReview=!!filterMovie || (archivePreview || button.type==='movie') && !labelMode && (paired || scripted.reportOnly?.has(button.id));
         const native = button.type === 'native';
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
@@ -217,7 +218,7 @@ export const CustomCodeLayout = ({
               filterSwitch ? (isActive ? '● ' : '○ ') + displayText :
               filterMovie ? '▶ ' + filterMovie.title :
               archivePreview && canReview ? '▶ ' + displayText :
-              passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
+              passive ? (button.type==='movie'?(paired || scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
               disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
               scripted.unavailable.has(button.id))
                 ? ''

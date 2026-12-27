@@ -110,12 +110,26 @@ export function labelFrequencyQuery(expression: string): InstanceCount | undefin
   return { kind: 'row', row, labels: { left, frequency } };
 }
 
-function repeatedLabel(lines: string[]): InstanceCount | undefined {
+// Code & Report Events: both the named group and its value belong to
+// one label. An optional phase must occur on that same row instance.
+// This grammar selects instances only. It cannot identify a button role.
+export function qualifiedRow(expr: string): InstanceCount | undefined {
+  const pair = /^"([^"\\]+)"\s*:\s*"([^"\\]+)"(?:\s+and\s+"([^"\\]+)")?\s+where\s+row\s*=\s*"([^"\\]+)"$/i.exec(expr);
+  if (!pair || pair.slice(1).some(text => text !== undefined &&
+    (!text.trim() || text.length > 1024 || /[\x00-\x1f]/.test(text)))) return;
+  return {
+    kind: 'row', row: pair[4],
+    group: { name: pair[1], value: pair[2], absent: false },
+    ...(pair[3] && { labels: { left: pair[3] } }),
+  };
+}
+
+function passiveRowSelection(lines: string[]): InstanceCount | undefined {
   if (lines.length !== 1 && lines.length !== 2) return;
   const variable = lines.length === 2 ? binding(lines[0]) : undefined;
   if (lines.length === 2 && (!variable || showVariable.exec(lines[1])?.[1] !== variable.name)) return;
   const expr = variable ? /^COUNT[ \t]+(.+)$/i.exec(variable.value)?.[1] : showCount.exec(lines[0])?.[1];
-  const query = expr && labelFrequencyQuery(expr);
+  const query = expr && (labelFrequencyQuery(expr) ?? qualifiedRow(expr));
   if (query) return { ...query, displayOnly: true };
 }
 
@@ -123,8 +137,19 @@ function repeatedLabel(lines: string[]): InstanceCount | undefined {
  * parser to authorize a Code, movie, hotkey or cross-window output. */
 export function parsePassiveRowCount(source: string): InstanceCount | undefined {
   const lines = linesOf(source);
-  const repeated = repeatedLabel(lines);
-  if (repeated) return repeated;
+  // The LABELS IN examples count occurrences, including repeats in the
+  // same scene. In contrast, a GROUP presence test counts the scene once.
+  // Reuse the Code grammar only for complete literal, read-only results.
+  if (lines.length === 1 || lines.length === 2) {
+    const query = parseInstanceCount(source);
+    if (query?.tally?.kind === 'occurrences' ||
+        (query?.kind === 'all' && query.group && !query.group.absent &&
+         !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
+      return { ...query, displayOnly: true };
+    }
+  }
+  const selection = passiveRowSelection(lines);
+  if (selection) return selection;
   if (lines.length === 1) {
     const expression = showCount.exec(lines[0])?.[1];
     if (!expression || !/^INSTANCES[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*(?:"[^"]+"|'[^']+')$/i.test(expression)) return;
@@ -227,8 +252,8 @@ export function parseReportSelection(
       if (existing?.kind === 'row') return existing;
     }
     if (!sets) return;
-    const frequency = labelFrequencyQuery(count);
-    if (frequency) return frequency;
+    const literal = labelFrequencyQuery(count) ?? qualifiedRow(count);
+    if (literal) return literal;
     const filter = parseCountSelection(count, undefined, undefined, true, true);
     if (filter && filter.kind !== 'self' && (filter.rowPosition || filter.group ||
         (filter.kind === 'row' && filter.labels && filter.labels.operator !== 'not')))
@@ -247,7 +272,7 @@ export function parseReportSelection(
   const result =
     parseSelection(selection.value, names, aliases) ??
     (sets && !aliases.size
-      ? labelFrequencyQuery(selection.value) ??
+      ? labelFrequencyQuery(selection.value) ?? qualifiedRow(selection.value) ??
         parseCountSelection(selection.value, undefined, undefined, true, true)
       : undefined);
   // A Report can select across the front timeline. Never substitute the

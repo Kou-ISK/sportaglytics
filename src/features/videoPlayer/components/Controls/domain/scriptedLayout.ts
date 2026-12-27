@@ -382,7 +382,7 @@ export const resolveScriptedLayout = (
           : reportOnly.get(sourceButton.id)?.displayOnly ? '件数の表示専用です。'
           : reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
           : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
-        : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
+        : reportOnly.has(sourceButton.id) || slices.get(sourceButton.id)?.movie ?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
       return {...sourceButton,hotkey:undefined};
     }
     if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
@@ -396,7 +396,11 @@ export const resolveScriptedLayout = (
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
-      nativeIssues.set(sourceButton.id, actions?.movies.has(sourceButton.id) ? '選択した条件の場面を再生します。記録は行いません。' : 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
+      nativeIssues.set(sourceButton.id, slices.get(sourceButton.id)?.movie
+        ? 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。'
+        : actions?.movies.has(sourceButton.id)
+          ? '選択した条件の場面を再生します。記録は行いません。'
+          : 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
       unavailable.add(sourceButton.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
       return inert;
