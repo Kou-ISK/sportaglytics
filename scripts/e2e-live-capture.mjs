@@ -1,3 +1,4 @@
+import { quitCaptureFixture } from './e2e-capture-quit.mjs';
 import { observeMedia, packetEvidence } from './macos/capture-boundary-evidence.mjs';
 import { captureReturnEvidence, showCaptureWindow, traceCaptureFragments, fragmentEvidence, trackCaptureSource } from './macos/capture-fragment-trace.mjs';
 import { captureWaitReport, captureWaitTiming, capturePipelineTiming, pendingUnderflows } from './macos/capture-wait-report.mjs';
@@ -142,6 +143,7 @@ observeElectronErrors(app);
 app.context().setDefaultTimeout(15000);
 let capture;
 let nativeInterval, phaseRows;
+let scenarioFailed = false;
 let main;
 let timeline;
 const waitForCapture = async (predicate, timeout = 60000) => {
@@ -995,15 +997,16 @@ try {
   await capture.screenshot({
     path: path.join(artifacts, 'capture-narrow.png'),
   });
-  afterSave('destroy');
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const window of BrowserWindow.getAllWindows()) window.destroy();
-  });
   checkpoint('reopen');
   afterSave('close');
-  await app.close();
+  const first = app;
+  // Once shutdown starts, neither the failure diagnostics nor the final
+  // cleanup may issue a second request against this same process.
+  app = undefined;
   capture = undefined;
   timeline = undefined;
+  main = undefined;
+  await quitCaptureFixture(first, path.join(root, 'capture-quit.log'));
   afterSave('restart');
   app = await electron.launch(
     getElectronLaunchOptions(path.join(root, 'profile'), [pkg]),
@@ -1046,6 +1049,7 @@ try {
   }
   console.log('Live capture E2E passed');
 } catch (error) {
+  scenarioFailed = true;
   if (timeline) {
     console.error(
       'Timeline failure:',
@@ -1164,12 +1168,14 @@ try {
         if (state) await window.electronAPI.liveCapture.stop(state.id);
       })
       .catch(() => undefined);
-  await app
-    .evaluate(({ BrowserWindow }) => {
-      for (const window of BrowserWindow.getAllWindows()) window.destroy();
-    })
-    .catch(() => undefined);
-  await app.close();
+  let shutdownError;
+  if (app) {
+    try {
+      await quitCaptureFixture(app, path.join(root, 'capture-final.log'));
+    } catch (error) {
+      shutdownError = error;
+    }
+  }
   for (const [process, response] of feeds) {
     response.destroy();
     process.kill();
@@ -1179,4 +1185,5 @@ try {
   // Fixtures are deliberately synthetic; retain them only for a failed local run.
   if (!process.env.KEEP_E2E_ARTIFACTS)
     await fs.rm(root, { recursive: true, force: true });
+  if (shutdownError && !scenarioFailed) throw shutdownError;
 }
