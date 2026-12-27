@@ -61,6 +61,13 @@ function eventFile() {
         row +
         '"\nSHOW $n',
     })),
+    {
+      id: 'selected',
+      name: 'Second zone',
+      type: 'movie',
+      scriptSource:
+        '$set = "Place":"Zone 1" AND "Time":"Second Half" WHERE ROW = "Defense" LIMIT 1\nSHOW COUNT $set\nSHOW $set',
+    },
   ].map((b, i) => ({
     type: 'action',
     x: 10 + (i % 3) * 154,
@@ -212,7 +219,15 @@ export async function phaseEvents({
   }
   for (const { id, expected } of cards)
     await expect(button(id).locator('output')).toHaveText(String(expected));
+  // The same two conditions must reach the recorded scene from both
+  // surfaces, including after a new process opens the saved document.
+  const recorded = await read();
+  await review(main, button('selected'), 1, [5, 8]);
   await mode('Report');
+  const movie = page.getByRole('region', { name: 'Second zone', exact: true });
+  await expect(movie).toContainText('1件');
+  await review(main, movie.getByRole('button', { name: '場面を再生' }), 1, [5, 8]);
+  assert.deepEqual(await read(), recorded);
   for (const { name, row, expected } of cards) {
     const cell = page.getByRole('region', { name, exact: true });
     await expect(cell).toContainText('行「' + row + '」 · ' + expected + '件');
