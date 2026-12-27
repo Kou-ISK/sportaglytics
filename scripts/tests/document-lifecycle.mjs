@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { EventEmitter } from 'node:events';
+import { runSignedSessions } from '../macos/signed-dmg-e2e.mjs';
+import { scenarios } from '../e2e-scenarios.mjs';
+
+const blank = {
+  url: () => 'about:blank',
+  on() {},
+  off() {},
+};
 import {
   documentTimings,
   finishFirstRun,
@@ -10,10 +19,14 @@ import {
 test('fresh launcher is ready only after tutorial dismissal and persistence', async () => {
   const events = [];
   await finishFirstRun({
+    ...blank,
     waitForURL: (match, options) => {
       assert.equal(match(new URL('about:blank')), false);
       assert.equal(match(new URL('file:///index.html#/timeline')), false);
       assert.equal(match(new URL('file:///index.html')), true);
+      assert.equal(match(new URL('file:///another.html')), false);
+      assert.equal(match(new URL('https://example.invalid/index.html')), false);
+      assert.deepEqual(options, { waitUntil: 'domcontentloaded' });
       events.push(options.waitUntil);
     },
     bringToFront: () => events.push('foreground'),
@@ -70,6 +83,7 @@ test('document diagnostics forward only fixed checkpoint names', () => {
 test('missing renderer or playlist bridge stops the flow before any click', async () => {
   const events = [];
   await assert.rejects(finishFirstRun({
+    ...blank,
     waitForURL: async () => {},
     bringToFront: async () => {},
     waitForFunction: async () => { throw new Error('launcher unavailable'); },
@@ -87,4 +101,53 @@ test('timings contain only known operations and bounded integer milliseconds', (
     'CLOCK launcher-focus ms=2.5', 'CLOCK samples-dual ms=1000000',
   ].join('\n')), clocks);
   assert.equal(documentTimings((clocks[0] + '\n').repeat(20)).length, 16);
+});
+
+
+test('one deadline per document and no leaked paths, even on a stalled navigation', async () => {
+  for (const stalled of ['commit', 'dom', 'foreground']) {
+    const page = new EventEmitter();
+    const phases = [];
+    const frame = {url: () => 'file:///private/index.html'};
+    page.mainFrame = () => frame;
+    page.url = () => '';
+    let waits = 0;
+    page.waitForURL = async (matches, options) => {
+      waits++;
+      assert.deepEqual(options, {waitUntil: 'domcontentloaded'});
+      page.emit('framenavigated', {...frame});
+      if (stalled === 'commit') throw Error('timeout');
+      page.emit('framenavigated', frame);
+      if (stalled === 'dom') throw Error('timeout');
+    };
+    page.bringToFront = async () => { throw Error('timeout'); };
+    await assert.rejects(finishFirstRun(page, p => phases.push(p)), /timeout/);
+    assert.equal(waits, 1);
+    assert.equal(page.listenerCount('framenavigated'), 0);
+    assert.deepEqual(phases, ['launcher-document',
+      ...(stalled === 'commit' ? [] : ['launcher-commit']),
+      ...(stalled === 'foreground' ? ['launcher-dom'] : [])]);
+    assert.equal(lastDocumentStep(phases.join('\n')), phases.at(-1));
+  }
+});
+
+test('two read-only sessions retain the entire ordered suite and any failure from either mount', async () => {
+  for (const failure of [null, scenarios[0], scenarios.at(-1)]) {
+    const seen = [];
+    const result = runSignedSessions(async batch => {
+      seen.push(batch);
+      return batch.includes(failure) ? [failure] : [];
+    });
+    if (failure) await assert.rejects(result, /Signed application E2E failed/);
+    else await result;
+    assert.equal(seen.length, 2);
+    assert.deepEqual(seen.flat(), scenarios);
+    assert.ok(seen[1].includes('playlist-references-angles'));
+  }
+  let calls = 0;
+  await assert.rejects(runSignedSessions(async () => {
+    calls++;
+    throw Error('mount failure');
+  }), /mount failure/);
+  assert.equal(calls, 1);
 });

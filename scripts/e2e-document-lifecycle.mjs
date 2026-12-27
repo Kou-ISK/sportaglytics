@@ -3,29 +3,44 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 // Use the real first-run flow. firstWindow() can still be navigating to the
 // signed renderer, so writing storage and reloading it here races app startup.
-export async function finishFirstRun(main) {
+export async function finishFirstRun(main, step = lifecycleStep) {
   // A BrowserWindow is announced before the app has committed its first
   // document. Require both the actual launcher and the preload API before
   // interacting with the tutorial. Never seed storage, reload, or retry.
-  lifecycleStep('launcher-document');
-  await main.waitForURL(url => url.protocol !== 'about:' && !url.hash,
-    { waitUntil: 'domcontentloaded' });
+  step('launcher-document');
+  // Observe navigation passively. In particular, do not start a fresh
+  // timeout at commit or skip the DOM check if the URL already matches.
+  const launcher = url => url.protocol === 'file:' &&
+    url.pathname.endsWith('/index.html') && !url.hash;
+  const atLauncher = value => value.startsWith('file:') && launcher(new URL(value));
+  const committed = frame => {
+    if (frame === main.mainFrame() && atLauncher(frame.url()))
+      step('launcher-commit');
+  };
+  main.on('framenavigated', committed);
+  try {
+    if (atLauncher(main.url())) step('launcher-existing');
+    await main.waitForURL(launcher, { waitUntil: 'domcontentloaded' });
+    step('launcher-dom');
+  } finally {
+    main.off('framenavigated', committed);
+  }
   await main.bringToFront();
-  lifecycleStep('launcher-mount');
+  step('launcher-mount');
   await main.waitForFunction(() =>
     Boolean(document.querySelector('main[aria-label="分析を開始"]') &&
       window.electronAPI?.playlist?.loadPlaylistFile),
   );
-  lifecycleStep('tutorial-click');
+  step('tutorial-click');
   const skip = main.getByRole('button', { name: 'スキップ', exact: true });
   await skip.click();
-  lifecycleStep('tutorial-close');
+  step('tutorial-close');
   await skip.waitFor({ state: 'hidden' });
-  lifecycleStep('tutorial-persist');
+  step('tutorial-persist');
   await main.waitForFunction(
     () => localStorage.getItem('sportaglytics-onboarding-completed') === 'true',
   );
-  lifecycleStep('launcher-focus');
+  step('launcher-focus');
   await main.getByRole('main', { name: '分析を開始' }).waitFor();
 }
 
@@ -60,7 +75,7 @@ export function lastDocumentStep(output) {
     .split(/\r?\n/)
     .reverse()
     .find((line) =>
-      /^(first-run|launcher-(document|mount|focus|ready)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
+      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
     );
 }
 
@@ -70,7 +85,7 @@ export function documentTimings(output) {
   return String(output ?? '')
     .split(/\r?\n/)
     .filter((line) =>
-      /^CLOCK (first-run|launcher-(document|mount|focus|ready)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
+      /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
     )
     .slice(0, 16);
 }
