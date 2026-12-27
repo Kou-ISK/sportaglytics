@@ -1,3 +1,4 @@
+import { finishFirstRun } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { exerciseFractionalClipExport } from './e2e-fractional-clip-export.mjs';
 import { verifyOrganizerOverlayPixels } from './e2e-organizer-overlay-pixels.mjs';
@@ -82,35 +83,38 @@ const app = await electron.launch(
 
 const clickExportMenu = (page) => clickVideoExport(app, page);
 async function clickVideoExport(app, page) {
-  const id = await (
-    await app.browserWindow(page)
-  ).evaluate((window) => window.id);
-  // Invoke the real Electron MenuItem callback, with the same owner as an OS menu click.
-  await app.evaluate(({ Menu, BrowserWindow }, windowId) => {
-    const menu = Menu.getApplicationMenu();
-    const findExport = (items) => {
-      for (const item of items) {
-        if (item.label === '映像クリップ（オーバーレイ付き）') return item;
-        const nested = item.submenu && findExport(item.submenu.items);
-        if (nested) return nested;
-      }
-    };
-    const item = menu && findExport(menu.items);
-    if (!item) throw new Error('Video export menu missing');
+  const handle = await app.browserWindow(page);
+  const id = await handle.evaluate((window) => window.id);
+  await handle.dispose();
+  // Only fixed outcomes cross the process boundary. Never retry a menu action.
+  const result = await app.evaluate(({ Menu, BrowserWindow }, windowId) => {
+    const item = Menu.getApplicationMenu()?.getMenuItemById('export-video-clips');
+    if (!item) return 'missing';
+    if (item.label !== '映像クリップ（オーバーレイ付き）') return 'label';
+    if (!item.enabled || !item.visible) return 'unavailable';
     const owner = BrowserWindow.fromId(windowId);
-    owner.focus();
-    item.click(undefined, owner);
+    if (!owner || owner.isDestroyed() || owner.webContents.isDestroyed()) return 'owner';
+    try { owner.focus(); } catch { return 'focus'; }
+    try { item.click(undefined, owner); } catch { return 'click'; }
+    return 'sent';
   }, id);
+  assert.notEqual(result, 'missing');
+  assert.notEqual(result, 'label');
+  assert.notEqual(result, 'unavailable');
+  assert.notEqual(result, 'owner');
+  assert.notEqual(result, 'focus');
+  assert.equal(result, 'sent');
 }
 const exportDialog = (page) =>
   page.getByRole('dialog').filter({ hasText: 'クリップ書き出し' });
 
 try {
   const main = await app.firstWindow();
-  await main.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
-  await main.reload();
+  // No settings wait, reload or storage seed may hide a missing first menu.
+  assert.ok(await app.evaluate(({ Menu }) =>
+    Boolean(Menu.getApplicationMenu()?.getMenuItemById('export-video-clips')),
+  ));
+  await finishFirstRun(main);
   await app.evaluate(({ dialog }) => {
     globalThis.__exportMenuNotices = [];
     dialog.showMessageBox = async (...args) => {
