@@ -193,3 +193,44 @@ it('uses resolved colors on the witnessed period switch only, without granting a
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it('filters both operands before overlap and exclusion on a raw movie and its saved copy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'event-pairs-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const bytes = readFileSync(join(dir, 'twoSets'));
+    const {layout} = makeNativeDraft(bytes, 'Synthetic');
+    const wire: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw new Error('save');
+    for (const doc of [layout, wire.layout]) {
+      const view = resolveRecordingLayout(doc);
+      const input = clips.map(item => ({ ...item, labels: item.actionName === 'A'
+        ? [{group:'Period',name:'Second'}, {group:item.id === 'a' ? 'Other' : 'Phase',name:'Attack'}]
+        : [{group:'Zone',name:'Wide, right'}, {group:'Result',name:item.id === 'later' ? 'Lost' : 'Won'}],
+      }));
+      const read = () => collectMovieSlices(view, input);
+      const movies = read();
+      expect(movies).toHaveLength(2);
+      expect(movies.map(m => m.items.map(item => item.id))).toEqual([['first'], ['second']]);
+      expect(movies[1].items[0]).toBe(input[3]);
+      expect(movies[1].description).toContain('Phase / Attack');
+      expect(collectReportSlices(view,input)).toEqual(movies);
+      for (const i of [2, 4]) {
+        input[i].labels.push(input[i].labels[0]);
+        for (const m of read()) {
+          expect(m.issue).toContain('重複');
+          expect(m.items).toEqual([]);
+          expect(m.filter.count).toBe(0);
+        }
+        input[i].labels.pop();
+      }
+      input.splice(2,1);
+      expect(read().map(m => m.items.map(item => item.id))).toEqual([[], ['first','second']]);
+    }
+    expect(readFileSync(join(dir, 'twoSets'))).toEqual(bytes);
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

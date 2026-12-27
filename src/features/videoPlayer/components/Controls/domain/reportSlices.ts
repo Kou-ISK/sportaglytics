@@ -64,8 +64,27 @@ export function collectReportSlices(
   const results: SliceResult[] = [];
   const named = new Map(open?.named?.map(([q, count]) => [namedKey(q), count]));
   const totals = new Map(open?.rows);
-  const cache = new Map<string, TimelineData[]>();
-  const ambiguous = new Map<string, string>();
+  // Both sides of OVERLAP/UNIQUE use the same group/value validation.
+  // A failed comparison set must never turn UNIQUE into the entire row.
+  type Selection = { items: TimelineData[]; issue?: string };
+  const cache = new Map<string, Selection>();
+  const select = (query: ReportSlice['query']): Selection => {
+    const key = JSON.stringify(query);
+    const previous = cache.get(key);
+    if (previous) return previous;
+    let result: Selection;
+    if (query.kind === 'row' && query.tally?.kind === 'intersection') {
+      const rows = ordered.filter(item => item.actionName === query.row);
+      const { evidence, issue } = measureLabels(rows, query.tally, true);
+      result = { items: evidence, issue };
+    } else {
+      result = { items: query.kind === 'all'
+        ? ordered
+        : ordered.filter(item => matchesCount(item, query)) };
+    }
+    cache.set(key, result);
+    return result;
+  };
   for (const button of scripted.layout?.buttons ?? []) {
     const program = scripted.slices.get(button.id);
     if (!program) continue;
@@ -113,46 +132,34 @@ export function collectReportSlices(
         issue:unavailable ? '開いている試合のタイムラインで確認してください' : undefined});
       continue;
     }
-    const key = JSON.stringify(query);
-    let candidates = cache.get(key);
-    if (!candidates && query.kind === 'row' && query.tally?.kind === 'intersection') {
-      const result = measureLabels(
-        ordered.filter(item => item.actionName === query.row), query.tally, true,
-      );
-      candidates = result.evidence;
-      if (result.issue) ambiguous.set(key, result.issue);
-      cache.set(key, candidates);
-    }
-    if (ambiguous.has(key)) {
+    const { items: candidates, issue: selectionIssue } = select(query);
+    if (selectionIssue) {
       results.push({ filter, description: 'ラベル条件', display: '算出不可',
-        items: [], issue: ambiguous.get(key) });
+        items: [], issue: selectionIssue });
       continue;
     }
-    if (!candidates) {
-      candidates =
-        query.kind === 'all'
-          ? ordered
-          : ordered.filter((scene) => matchesCount(scene, filter));
-      cache.set(key, candidates);
-    }
     if (range.kind === 'overlap') {
-      const other = ordered.filter((item) => matchesCount(item, range.other));
-      const issue =
+      const { items: other, issue: otherIssue } = select(range.other);
+      const issue = otherIssue ?? (
         invalid ||
         !candidates.every(validInterval) ||
         !other.every(validInterval)
           ? '場面の識別子と区間を確認してください'
-          : undefined;
+          : undefined);
       const common = issue ? [] : intersectingScenes(candidates, other);
       const matched = new Set(common);
       const items = !range.unique || issue ? common : candidates.filter(
         item => item.endTime > item.startTime && !matched.has(item),
       );
       const label = range.other.labels?.left;
+      const qualifiers = range.other.tally?.kind === 'intersection'
+        ? range.other.tally.pairs
+        : range.other.group ? [{group: range.other.group.name, name: range.other.group.value}] : [];
       const description =
         '行「' +
         range.other.row +
         '」' +
+        qualifiers.map(q => ' · ' + q.group + ' / ' + q.name).join('') +
         (label ? 'の「' + label + '」' : '') +
         (range.unique ? 'と重ならない場面' : 'と重なる場面');
       filter.count = items.length;

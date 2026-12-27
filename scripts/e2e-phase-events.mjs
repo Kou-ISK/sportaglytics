@@ -68,6 +68,17 @@ function eventFile() {
       scriptSource:
         '$set = "Place":"Zone 1" AND "Time":"Second Half" WHERE ROW = "Defense" LIMIT 1\nSHOW COUNT $set\nSHOW $set',
     },
+    {
+      id: 'during',
+      name: 'Inside first attack',
+      type: 'movie',
+      scriptSource: [
+        '$set = OVERLAP("Place":"Zone 1" AND "Time":"First Half" WHERE ROW = "Attack", INSTANCES WHERE ROW = "Zone marker")',
+        'SHOW $set WHERE ROW = "Zone marker"',
+        '$n = COUNT $set WHERE ROW = "Zone marker"',
+        'SHOW $n',
+      ].join('\n'),
+    },
   ].map((b, i) => ({
     type: 'action',
     x: 10 + (i % 3) * 154,
@@ -222,11 +233,24 @@ export async function phaseEvents({
   // The same two conditions must reach the recorded scene from both
   // surfaces, including after a new process opens the saved document.
   const recorded = await read();
-  await review(main, button('selected'), 1, [5, 8]);
+  const sourceId = (name, start) => {
+    const found = recorded.filter((item) =>
+      item.actionName === name && Math.abs(item.startTime - start) < 0.04);
+    assert.equal(found.length, 1);
+    assert.ok(found[0].id);
+    return found[0].id;
+  };
+  const markerId = sourceId('Zone marker', 2);
+  const defenseId = sourceId('Defense', 5);
+  await review(main, button('selected'), 1, [5, 8], defenseId);
+  await review(main, button('during'), 1, [2, 2.75], markerId);
   await mode('Report');
   const movie = page.getByRole('region', { name: 'Second zone', exact: true });
   await expect(movie).toContainText('1件');
-  await review(main, movie.getByRole('button', { name: '場面を再生' }), 1, [5, 8]);
+  await review(main, movie.getByRole('button', { name: '場面を再生' }), 1, [5, 8], defenseId);
+  const marker = page.getByRole('region', { name: 'Inside first attack', exact: true });
+  await expect(marker).toContainText('1件');
+  await review(main, marker.getByRole('button', { name: '場面を再生' }), 1, [2, 2.75], markerId);
   assert.deepEqual(await read(), recorded);
   for (const { name, row, expected } of cards) {
     const cell = page.getByRole('region', { name, exact: true });

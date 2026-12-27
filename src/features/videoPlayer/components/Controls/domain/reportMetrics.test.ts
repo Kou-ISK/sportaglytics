@@ -391,3 +391,29 @@ it('restores named FROM counts for complete native scripts with a matched, read-
     'show ' + query + ' limit 0,2',
   ]) expect(read(script)).toEqual([]);
 });
+
+it('uses original IDs from two qualified COUNT operands and refuses an ambiguous denominator', () => {
+  const scriptSource = [
+    '$w = COUNT "Period":"Second" AND "Outcome":"Won" WHERE ROW = "Entry"',
+    '$l = COUNT "Period":"Second" AND "Outcome":"Lost" WHERE ROW = "Entry"',
+    '$total = $w + $l',
+    '$share = $w / $total',
+    'SHOW ROUND ($share * 100, 0)',
+  ].join('\n');
+  const data = ['Won','Lost','Unknown','Won','Lost','Lost'].map((name,i) => ({
+    ...scene(String(i),i,i+1,i === 5 ? 'Other' : 'Entry'),
+    labels:[{group:'Period',name:i === 4 ? 'First' : 'Second'}, {group:'Outcome',name}],
+  }));
+  const model = resolveRecordingLayout({
+    id:'test',name:'Test',canvasWidth:160,canvasHeight:100,
+    buttons:[{id:'share',name:'Share',type:'inactive',x:0,y:0,width:140,height:50,scriptSource}],
+  });
+  const read = () => collectReportMetrics(model,data);
+  const [metric] = read();
+  expect(metric.display).toBe('67%');
+  expect(metric.inputs.map(input => data.filter(s => matchesCount(s,input)).map(s => s.id)))
+    .toEqual([['0','3'], ['1']]);
+  data[1].labels.push(data[1].labels[1]);
+  expect(read()).toEqual([]);
+  expect(collectReportMetrics(model,[data[2]])[0].display).toBe('分母なし');
+});

@@ -330,3 +330,9 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 
 - 作業文書の Toggle は静的な Inactive の色だけを参照します。純正からは既知構造かつ原本照合済みの入力で、独立した自動ラベル条件による裏付けがある場合だけ切替を認めます。色だけから Action の役割や番号を決めません。
 - 色の欠落や重複、動的な参照先、純正リンクと競合する場合に操作を推定しません。TemporalMovies と passiveLabels は自作アーカイブと自作レイアウトで表示、押下、復元と拒否を検査します。純正実機の色やタイミングの比較は未実施です。
+
+#### 局面で絞った二つの集合から元映像を選ぶ
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループと値の組を、[OVERLAP の例4](https://support.hudl.com/s/article/use-overlap-command) と [UNIQUE](https://support.hudl.com/s/article/unique-sportscode) の両方の行で使えます。各行を条件で絞ってから時間の重なりを調べ、SHOW と COUNT が同じ行を指すときに元の場面を返します。比較側の二組が同一区間で重複して判別できない場合、UNIQUE で全件を返すことも再生することもありません。条件に一致する場面が実際にゼロの場合と区別します。
+
+同じ二組を含む COUNT の加算、割合、丸めは分子と分母を構成する場面をそれぞれ保持します。分母ゼロは「分母なし」です。TemporalMovies は自作アーカイブと作業コピーで順序と元 ID、reportMetrics は未判定を除いた割合、e2e-phase-events は合成試合の Code と Report で前半のマーカーと後半の局面を検査します。これらは各命令を組み合わせた互換実装です。保存番号の新たな解釈、端点だけが接する場面や純正アプリでの複合式の同一性は判定していません。

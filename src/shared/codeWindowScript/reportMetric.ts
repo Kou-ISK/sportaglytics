@@ -1,6 +1,6 @@
 import { absoluteLiteral, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
-import { binding, linesOf, type InstanceCount } from './instanceCount';
+import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import {
   parseCountSelection,
   parseSelection,
@@ -144,10 +144,12 @@ export function parseReportMetric(
     if (measure) {
       const seconds = measure[1].toUpperCase() === 'LENGTH';
       // Keep duration and ID expressions on their previous grammar. Only
-      // COUNT may compose complete literal label sets and GROUP filters.
+      // COUNT may compose complete literal sets. Group/value pairs only
+      // extend read-only arithmetic, never duration or recording scripts.
       const query =
         parseSelection(measure[2], names) ??
-        (!seconds && sets ? parseCountSelection(measure[2]) : undefined);
+        (!seconds && sets ? parseCountSelection(measure[2]) : undefined) ??
+        (!seconds && sets && extended ? qualifiedRow(measure[2]) : undefined);
       if (query?.labels?.operator === 'not') return;
       if (query?.kind !== 'row' || (seconds && query.labels)) return;
       return emit({

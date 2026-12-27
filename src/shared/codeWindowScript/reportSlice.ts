@@ -38,7 +38,7 @@ function overlap(lines: string[], names: CountNames): ReportSlice | undefined {
   )
     return;
   function one(text: string) {
-    const q = parseSelection(text.trim(), names);
+    const q = parseSelection(text.trim(), names) ?? qualifiedRow(text.trim());
     if (q?.kind === 'row' && !q.exclude && !q.times && !q.labels?.operator)
       return q;
   }
