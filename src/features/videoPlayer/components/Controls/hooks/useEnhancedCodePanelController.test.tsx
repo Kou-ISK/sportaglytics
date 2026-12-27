@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {makeNativeDraft} from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { documentLayout } from '../dynamicToggle.fixture';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -913,5 +918,68 @@ it('refuses stale or missing floating switch presses after the recording selecti
       .toEqual(['Red value', 'Blue value', 'Circle value']);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it.each(['compound', 'periodFilter'])('rejects a stale floating press after a native transition in %s',async(file)=>{
+  const dir=mkdtempSync(join(tmpdir(),'writer-snapshot-'));
+  const syncToWindow=vi.fn();
+  let open:()=>void=()=>{};
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const codeWindow=makeNativeDraft(readFileSync(join(dir,file)),'Synthetic');
+    vi.stubGlobal('electronAPI',{
+      codingPanelWindow:{syncToWindow},
+      codeWindow:{loadFile:async()=>({filePath:'Synthetic.stcw',codeWindow,verifiedFamily:true})},
+      onOpenCodeWindowFile:(cb:()=>void)=>{open=cb;return ()=>{};},
+    });
+    const add=vi.fn();
+    const hook=renderHook((codingTime:number)=>useEnhancedCodePanelController({
+      codingTime,documentRevision:1, teamNames:[],addTimelineData:add,
+    }),{initialProps:8});
+    await act(async()=>{open();});
+    const snapshot=()=>syncToWindow.mock.lastCall![0];
+    const documentId=snapshot().codeWindowDocumentId;
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    const click=(index:number,switchBatch?:string)=>act(()=>state.command({
+      type:'custom-button-click',documentId,buttonId:codeWindow.layout.buttons[index].id,switchBatch,
+    }));
+    if(file==='periodFilter'){
+      expect(snapshot().observerReady).toBe(true);
+      const index=codeWindow.layout.buttons.findIndex(b=>b.scriptIdentifier==='p1');
+      const id=codeWindow.layout.buttons[index].id;
+      click(index);
+      expect(snapshot().activeCanvasButtonIds).toContain(id);
+      click(index);
+      click(0);
+      const earlier=snapshot().activeCodeBatch;
+      expect(earlier).toBeTruthy();
+      hook.rerender(12);
+      click(1);
+      const current=snapshot().activeCodeBatch;
+      expect(current).not.toEqual(earlier);
+      click(index,earlier);
+      expect(snapshot().activeCanvasButtonIds).not.toContain(id);
+      click(index,current);
+      expect(snapshot().activeCanvasButtonIds).toContain(id);
+      return;
+    }
+    expect(snapshot().inferredNativeLinks).toBe(true);
+    click(0);
+    const first=snapshot().activeCodeBatch;
+    expect(first).toBeTruthy();
+    hook.rerender(12);
+    click(2,first);
+    const next=snapshot().activeCodeBatch;
+    expect(next).toBeTruthy();
+    expect(next).not.toEqual(first);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B'});
+    click(3,first);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B'});
+    click(3,next);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B',Origin:'Fallback'});
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir,{recursive:true,force:true});
   }
 });

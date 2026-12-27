@@ -40,6 +40,36 @@ function point(text: string, palette?: CountSources) {
   };
 }
 
+// The published CHART examples use paired typographic quotes for both
+// the row and the series name. Handle only complete tokens in this
+// read-only grammar. Never rewrite text inside another string.
+function chartLines(source: string) {
+  const result: string[] = [];
+  for (const line of linesOf(source)) {
+    let end = '';
+    let text = '';
+    for (const ch of line) {
+      if (end) {
+        if (ch === end) {
+          text += end === '”' ? '"' : end;
+          end = '';
+        } else {
+          if (end === '”' && /[“"\\\x00-\x1f]/.test(ch)) return;
+          text += ch;
+        }
+      } else if (ch === '”') return;
+      else {
+        if (ch === '"' || ch === "'") end = ch;
+        if (ch === '“') end = '”';
+        text += ch === '“' ? '"' : ch;
+      }
+    }
+    if (end) return;
+    result.push(text);
+  }
+  return result;
+}
+
 // Hudl's column / pie examples pair each selection with its own COUNT.
 // A possession series uses one explicit common denominator.
 export function parseReportChart(
@@ -48,8 +78,8 @@ export function parseReportChart(
   names?: CountNames,
 ): ReportMetric | undefined {
   if (source.length > 16384 || !/\bchart\s*\(/i.test(source)) return;
-  const lines = linesOf(source);
-  if (!lines.length || lines.length > 64) return;
+  const lines = chartLines(source);
+  if (!lines?.length || lines.length > 64) return;
   const operations: Operation[] = [];
   const chart: ChartPoint[] = [];
   const ids = new Set<string>();

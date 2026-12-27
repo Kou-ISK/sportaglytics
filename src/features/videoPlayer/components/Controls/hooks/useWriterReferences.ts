@@ -1,3 +1,4 @@
+import type { Direct } from '../domain/nativeLinks/direct';
 import {
   useLayoutEffect,
   useMemo,
@@ -73,6 +74,7 @@ const absent = () => undefined;
 const noop = () => absent;
 
 interface WriterState {
+  direct?: Direct;
   push?: Press;
   group?: WriterGroup;
   writerKey?: string;
@@ -94,6 +96,7 @@ interface WriterState {
 }
 
 export function useWriterReferences({
+  direct,
   group,
   push,
   writerKey,
@@ -200,6 +203,7 @@ export function useWriterReferences({
           active,
           guards,
           totals ? (JSON.parse(totals) as ButtonCount[]) : undefined,
+          direct,
         );
         return signals && requestedValues(receiving.buttons, signals);
       },
@@ -217,6 +221,7 @@ export function useWriterReferences({
     active,
     guards,
     totals,
+    direct,
     recordings,
     switchesCurrent,
     latest,

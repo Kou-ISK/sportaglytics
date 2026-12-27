@@ -369,3 +369,16 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 ### 条件付き選択と記録の開発版契約
 
 [20項目の判別条件](sportscode-acceptance.md#要照合20項目の根拠と判定条件)を参照。括弧で結合順を明示した状態条件を、表示・条件付き付与・書込み前の中断に使う。生成した否定分岐が新しいボタン種別の根拠になることはない。付与先は有効な同一文書の区間に限定する。浮遊窓での動的 Toggle 操作は表示時点の記録と選択が一致した場合のみ受理する。この多段の動的選択は明示設定の STCW が対象。純正の役割や Chart の種別・座標原点を新たな番号で推定しない。
+
+## 純正リンクと別窓を同時に使う場合の受入条件
+
+原本と記録設定を照合した文書が対象です。リンクの解釈は既存の保存構造に限定した推論です。この表では新しい列挙値や優先順を定義しません。
+
+|機能と公式の操作例|読込・実行・再開の条件|停止条件と確認方法|
+|---|---|---|
+|[状態式](https://support.hudl.com/s/article/state) と [グループ改名](https://support.hudl.com/s/article/rename-label-group)|開始・停止・排他の一操作に入る直前の状態から、静的な名前、ID、STATE 変数、括弧付き条件を解決。ラベルの値とグループを独立に決め、保存済みの前後指定で付与。ID 参照は改名後も追従。|未解決の分岐、同名、循環、同じ属性への異なる書込みは保留。遅延中の再入力、Lag 期限前・同時・期限後は nativeLinks/contract、古い窓からの操作は useEnhancedCodePanelController で検査。|
+|[別窓の状態](https://support.hudl.com/s/article/state-in-window)|照合済みの記録窓から、一意な固定名の連動 Code の状態を別のラベル窓が参照。自動終了を過ぎた状態は付与前に再評価。|未照合、同名、スクリプト付きの参照元は新しい参照経路で許可しない。参照だけでは別窓の記録を開始・停止しない。同名窓の自動選択や同時命令の優先順は不明。|
+|[Action と Inactive](https://support.hudl.com/s/article/code-report-events) と [ラベルの絞り込み](https://support.hudl.com/s/article/dynamic-filtering-label)|完全な自己色変更と独立した自動付与条件で照合できた選択ボタンを、同じ文書の絞り込みにも使用。Code では一つの選択時に行別件数と全行の SHOW を分ける。Report の選択は画面内だけ。|未照合・複数選択・不完全な式で映像を選ばない。読取専用の Report から記録権限を付与しない。TemporalMovies と NamedEventReport で再開と操作を検査。|
+|[Chart と根拠映像](https://support.hudl.com/s/article/chart?language=en_US)|行と系列名の対になった引用符を読取専用の CHART 式で扱う。COUNT と映像の変数を照合し、対応する元区間を使用。|不正な引用符は拒否。保存されたグラフの種類、軸・原点と点の外観は、同世代で各設定を変えた保存対と設定画面の対応が必要。|
+
+上記は自作の合成アーカイブ、作業コピー、アプリの画面部品と記録処理で検査します。実原本の再測定、純正アプリの比較、実キーボードや日本語変換の確認は含みません。

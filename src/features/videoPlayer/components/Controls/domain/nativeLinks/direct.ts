@@ -103,7 +103,7 @@ export function presentDirect(
     });
     unavailable.delete(b.id);
     return btn.type === 'label'
-      ? { ...btn, labelValue: name }
+      ? { ...btn, name: c?.group ?? btn.name, labelValue: name }
       : { ...btn, name };
   });
   return {

@@ -7,15 +7,22 @@ import {
   colorCommand,
 } from '../../../../../../shared/codeWindowScript/commandFields';
 import {
-  readStateTerm,
+  isReservedVariable,
+  readStateDeclaration,
+  type StateReference,
   stateIndex,
 } from '../../../../../../shared/codeWindowScript/stateReferences';
+import {
+  readStateGroup,
+  matchesStatePaths,
+} from '../../../../../../shared/codeWindowScript/stateGroups';
 import { opaquePaletteColor } from '../../../../../../shared/codeWindowScript/textProgram';
 import { bindNativeStoredData } from '../nativeStoredData';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
 
 type Paint = {
   name?: string;
+  group?: string;
   color?: string;
   layer?: 'front' | 'back';
   opacity?: number;
@@ -42,10 +49,12 @@ export function delay(b: Button) {
     return;
   const lines = statements(b);
   if (lines?.length !== 1) return;
-  const match = /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+((?:0|[1-9]\d{0,4})(?:\.\d{1,6})?)$/i.exec(
-    lines[0],
-  );
-  if (match && Number(match[1]) > 0 && Number(match[1]) <= 86400) return Number(match[1]);
+  const match =
+    /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+((?:0|[1-9]\d{0,4})(?:\.\d{1,6})?)$/i.exec(
+      lines[0],
+    );
+  if (match && Number(match[1]) > 0 && Number(match[1]) <= 86400)
+    return Number(match[1]);
 }
 export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
   const index = stateIndex(layout.buttons);
@@ -62,6 +71,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       states: Set<string>;
       paletteSources: Set<string>;
       requiresName: boolean;
+      requiresGroup: boolean;
     }
   >();
   const bases = new Map<string, Button>();
@@ -82,37 +92,74 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     const vars = new Map<string, string>(),
       states = new Set<string>(),
       rules: Rule[] = [];
-    let requiresName = false;
+    let requiresName = false,
+      requiresGroup = false;
+    const aliases = new Map<string, StateReference>();
+    const used = new Set<string>();
+    const declared = new Set<string>();
     function value(expr: string) {
       let s = expr.trim(),
         result = '',
         n = 0;
       while (s) {
         const part =
-          /^(?:(?:BUTTON\s+NAME\s+)?#"([^"\x00-\x1f\\]+)"|"([^"\x00-\x1f\\]*)")\s*/i.exec(
+          /^(?:BUTTON\s+NAME\s+#?|#)?(?:"([^"\x00-\x1f\\]*)"|'([^'\x00-\x1f\\]*)')\s*/i.exec(
             s,
           );
         if (!part || ++n > 16) return;
-        if (part[1]) {
-          const ref = index.id.get(part[1]);
-          if (!ref || !stored?.(ref)) return;
+        const text = part[1] ?? part[2];
+        if (part[0][0] !== '"' && part[0][0] !== "'") {
+          const ref = index.id.get(text);
+          if (
+            !ref ||
+            !text.trim() ||
+            !ref.name.trim() ||
+            ref.name.length > 4096 ||
+            /[\\\x00-\x1f]/.test(ref.name)
+          )
+            return;
+          if (!stored?.(ref)) {
+            // A linked Code may supply its static title only when that
+            // Code also resolves in this same, validated document.
+            if (
+              !ref.nativeOrigin ||
+              !linked.has(ref.nativeOrigin.ref) ||
+              ref.nativeOrigin?.role !== 'code' ||
+              ref.scriptSource?.trim() ||
+              !bases.has(ref.id)
+            )
+              return;
+            states.add(ref.id);
+          }
           result += ref.name;
-        } else result += part[2];
+        } else result += text;
         s = s.slice(part[0].length);
         if (!s) break;
         if (!s.startsWith('+')) return;
         s = s.slice(1).trimStart();
         if (!s) return;
       }
-      if (result.trim() && result.length <= 4096) return result;
+      if (
+        result.trim() &&
+        result.length <= 4096 &&
+        !Object.prototype.hasOwnProperty.call(Object.prototype, result) &&
+        result !== 'prototype'
+      )
+        return result;
     }
     function command(s: string): Paint | undefined {
-      const rename = /^RENAME\s+\$(\w+)$/i.exec(s);
+      const rename = /^RENAME\s+(?:(GROUP)\s+)?(.+)$/i.exec(s);
       if (rename) {
-        const name = vars.get(rename[1]);
+        const key = /^\$(\w+)$/.exec(rename[2]);
+        const name = key ? vars.get(key[1]) : value(rename[2]);
+        if (!name) return;
+        if (rename[1]) {
+          if (b.nativeOrigin?.role !== 'label') return;
+          requiresGroup = true;
+          return { group: name };
+        }
         requiresName = true;
-        if (name) return { name };
-        return;
+        return { name };
       }
       const move = /^MOVE\s+BUTTON\s+(FRONT|BACK)$/i.exec(s);
       if (move)
@@ -148,13 +195,15 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     for (const line of lines) {
       const decl = /^\$([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line);
       if (decl) {
-        if (
-          rules.length ||
-          [...vars.keys()].some(
-            (k) => k.toLowerCase() === decl[1].toLowerCase(),
-          )
-        )
+        const key = decl[1].toLowerCase();
+        if (rules.length || declared.has(key) || isReservedVariable(key))
           return;
+        declared.add(key);
+        const alias = readStateDeclaration(line);
+        if (alias) {
+          aliases.set(alias.variable, alias.reference);
+          continue;
+        }
         const v = value(decl[2]);
         if (!v) return;
         vars.set(decl[1], v);
@@ -172,39 +221,43 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       const yes = command(parts[1]),
         no = parts[2] ? command(parts[2]) : undefined;
       if (!yes || (parts[2] && !no)) return;
-      let rest = parts[0] + ',',
-        mode: string | undefined;
-      const conditions: { id: string; down: boolean }[] = [];
-      for (;;) {
-        const term = readStateTerm(rest, new Map(), undefined, true);
-        if (!term || term.term.by !== 'id' || conditions.length >= 32) return;
-        const ref = index.id.get(term.term.key);
-        if (!ref || ref.nativeOrigin?.role !== 'code' || !bases.has(ref.id))
+      const group = readStateGroup(parts[0] + ',', aliases, true);
+      if (!group || group.rest) return;
+      for (const variable of group.variables) used.add(variable);
+      const ids = new Set<string>();
+      for (const term of group.terms) {
+        const ref = index[term.by].get(term.key);
+        // Never treat a transient rendered name as a state identity.
+        if (
+          !ref ||
+          ref.nativeOrigin?.role !== 'code' ||
+          !bases.has(ref.id) ||
+          (term.by === 'name' && ref.scriptSource?.trim()) ||
+          ids.has(ref.id)
+        )
           return;
         states.add(ref.id);
-        conditions.push({ id: ref.id, down: term.term.recording });
-        if (term.operator === ',') {
-          if (term.rest) return;
-          break;
-        }
-        if (mode && mode !== term.operator) return;
-        mode = term.operator;
-        rest = term.rest;
+        ids.add(ref.id);
       }
+      const inputs = [...ids];
       rules.push({
         yes,
         no,
-        test(active) {
-          const matches = (x: (typeof conditions)[number]) =>
-            active.has(x.id) === x.down;
-          return mode === 'or'
-            ? conditions.some(matches)
-            : conditions.every(matches);
-        },
+        test: (active) =>
+          matchesStatePaths(
+            group.yes,
+            inputs.map((id, i) => active.has(id) === group.terms[i].recording),
+          ),
       });
     }
-    if (rules.length)
-      programs.set(b.id, { states, rules, paletteSources, requiresName });
+    if (rules.length && aliases.size === used.size)
+      programs.set(b.id, {
+        states,
+        rules,
+        paletteSources,
+        requiresName,
+        requiresGroup,
+      });
   }
   for (const b of layout.buttons) if (bases.has(b.id)) compile(b);
   // Only programs that were completely parsed and unconditionally
@@ -229,7 +282,11 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
           if (k in writes && writes[k] !== selected[k]) return;
         Object.assign(writes, selected);
       }
-      if (p.requiresName && !writes.name) return;
+      if (
+        (p.requiresName && !writes.name) ||
+        (p.requiresGroup && !writes.group)
+      )
+        return;
       return writes;
     },
   };

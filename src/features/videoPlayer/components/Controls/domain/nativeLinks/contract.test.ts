@@ -1,3 +1,5 @@
+import {projectLinkedLabels, writerSignals} from '../linkedLabelWindow';
+import {makeNativeDraft} from '../../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { resolveRecordingLayout } from '../nativeRecordingEdges';
 import { strict as assert } from 'node:assert';
 import { ledger, inspectedSession } from './session';
@@ -7,6 +9,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { readFamily } from '../../../../../../../electron/src/sportscodeWindow/recordingProfile';
+import {
+  createCodeWindowFilePayload,
+  isCodeWindowFilePayload,
+} from '../../gateways/codeWindowRuntimeFileGateway';
 import { bindDirect, planDirect } from './direct';
 import { readFileSync } from 'node:fs';
 const dir = mkdtempSync(join(tmpdir(), 'links-test-'));
@@ -223,7 +229,7 @@ it('resolves only complete rules and expires relays on the recording clock', () 
     assert.ok(l.press(code.id, 5).ok);
     assert.equal(l.snapshot().at(-1)!.labels[0].value, 'Second');
   }
-  for (const name of ['delay', 'badDelay']) {
+  for (const name of ['delay', 'badDelay', 'compoundDelay']) {
     const s = load(name);
     const [start, , target, label, bridge] = s.controls;
     for (const at of [4.999, 5, 6]) {
@@ -238,6 +244,7 @@ it('resolves only complete rules and expires relays on the recording clock', () 
       }
       assert.ok(result.ok);
       assert.equal(result.rows[1].id, target.id);
+      if (name === 'compoundDelay') assert.equal(result.rows[1].name, 'Timed');
       assert.equal(l.pending().get(bridge.id), at + 3);
       assert.equal(l.press(label.id, at).ok, false);
       assert.ok(l.advance(at + 3).ok);
@@ -571,4 +578,85 @@ it('binds literal passive labels only with a fresh unlinked profile and no confl
  watch.scriptSource=script;
  layout.buttons.find(b=>b.scriptIdentifier==='lit')!.scriptSource=script;
  assert.equal(read().passive,undefined);
+});
+
+it('binds compound state reads and static ID titles before applying both sides of a native transition', () => {
+  const source = load('compound').layout;
+  const saved: unknown = JSON.parse(
+    JSON.stringify(createCodeWindowFilePayload(source)),
+  );
+  if (!isCodeWindowFilePayload(saved)) throw Error('save');
+  for (const layout of [source, saved.layout]) {
+    const direct = bindDirect(source, layout);
+    assert.ok(direct);
+    const { session } = direct;
+    const [a, b, event] = session.controls;
+    for (const byKey of [false, true]) {
+      const state = session.create();
+      const press = (c: typeof a, t: number) =>
+        byKey ? state.key(c.chord!, t) : state.press(c.id, t);
+      assert.ok(press(a, 8).ok);
+      assert.ok(press(event, 12).ok);
+      const row = (id: string) => state.snapshot().find((x) => x.id === id)!;
+      assert.equal(row(a.id).end, 12);
+      assert.deepEqual(row(a.id).labels, [{ group: 'Origin', value: 'A' }]);
+      assert.deepEqual(row(b.id).labels, [
+        { group: 'Destination', value: 'B' },
+      ]);
+      assert.equal(row(event.id).start, 7);
+      assert.deepEqual(row(event.id).labels, []);
+    }
+  }
+  for (const file of ['missingState', 'ambiguous', 'collide', 'noTitle', 'selfCycle']) {
+    const session = load(file);
+    const trial = session.create();
+    assert.ok(trial.press(session.controls[0].id, 8).ok);
+    const before = JSON.stringify(trial.snapshot());
+    assert.equal(trial.press(session.controls[2].id, 12).ok, false, file);
+    assert.equal(JSON.stringify(trial.snapshot()), before);
+  }
+});
+
+it('exposes only known, stable Code state to a separate native label window through the writer snapshot', () => {
+  const source=load('compound').layout;
+  const reader=makeNativeDraft(Buffer.from(readFileSync('electron/src/sportscodeWindow/Joint.synthetic.b64','utf8'),'base64'),'Reader').layout;
+  const target=reader.buttons.find(b=>b.scriptIdentifier==='contextLabel')!;
+  target.scriptSource='IF (BUTTON "A" STATE IN WINDOW "' + source.name + '"=1,RENAME "Origin",RENAME "Next")';
+  const wire:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(source)));
+  if(!isCodeWindowFilePayload(wire)) throw Error('save');
+  for(const writer of [source,wire.layout]){
+    const verified=bindDirect(source,writer);
+    assert.ok(verified);
+    const [a,b,event]=verified.session.controls;
+    const trial=verified.session.create();
+    const held=()=>trial.snapshot().filter(row=>row.end===undefined).map(row=>row.id);
+    const view=(direct?:typeof verified)=>projectLinkedLabels(writer,reader,held(),[],[],undefined,direct);
+    const read=()=>view(verified)?.layout?.buttons.find(button=>button.id===target.id)?.labelValue;
+    assert.ok(trial.key(a.chord!,8).ok);
+    assert.ok(view()?.unavailable.has(target.id));
+    assert.equal(read(),'Origin');
+    assert.ok(trial.press(event.id,12).ok);
+    assert.equal(read(),'Next');
+    assert.ok(held().includes(b.id));
+    const snapshot=writerSignals(writer,held(),[],[],verified);
+    assert.equal(snapshot?.read('state','B'),'1');
+    assert.equal(snapshot?.read('state','Before'),undefined);
+    assert.equal(view(verified)?.unavailable.has(target.id),false);
+    assert.equal(projectLinkedLabels(writer,{...reader,name:writer.name},held(),[],[],undefined,verified),undefined);
+    assert.equal(writerSignals({...writer},held(),[],[],verified)?.read('state','B'),undefined);
+  }
+});
+
+it('keeps ID-based label values current on a renamed working copy but does not rebind a missing name', () => {
+  const source=load('compound').layout;
+  const [a,b]=source.buttons;
+  const rename=(id:string)=>({...source,buttons:source.buttons.map(btn=>btn.id===id?{...btn,name:'New'}:btn)});
+  const current=bindDirect(source,rename(a.id))!.session.create();
+  assert.ok(current.press(a.id,1).ok);
+  assert.ok(current.press(source.buttons[2].id,7).ok);
+  assert.deepEqual(current.snapshot()[0].labels,[{group:'Origin',value:'New'}]);
+  const missing=bindDirect(source,rename(b.id))!.session.create();
+  assert.ok(missing.press(a.id,1).ok);
+  assert.equal(missing.press(source.buttons[2].id,7).ok,false);
+  assert.equal(missing.snapshot()[0].end,undefined);
 });

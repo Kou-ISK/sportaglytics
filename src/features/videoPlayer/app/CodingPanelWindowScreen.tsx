@@ -112,14 +112,14 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
-        switchBatch: button.type === 'toggle' && button.scriptSource ? payload?.activeCodeBatch : undefined,
+        switchBatch: payload?.observerReady || payload?.inferredNativeLinks || (button.type === 'toggle' && button.scriptSource) ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
           ? button.name : undefined,
         periodTitle: payload?.periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined,
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId, payload?.periodLabels, payload?.activeCodeBatch],
+    [payload?.codeWindowDocumentId, payload?.periodLabels, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
   );
 
   const handleActionClick = useCallback(
@@ -421,7 +421,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       {/* Do not mount either editor until the user has chosen a draft.
           Even one new change would replace the recovery slot for this path. */}
       {pendingRecovery && editing ? null : windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane statistical={payload.statisticalPush} ownerId={payload.codeWindowDocumentId} onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane observerSource={payload.observerReady ? payload.customLayout ?? undefined : undefined} statistical={payload.statisticalPush} ownerId={payload.codeWindowDocumentId} onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}

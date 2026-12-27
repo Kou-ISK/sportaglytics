@@ -234,3 +234,36 @@ it('filters both operands before overlap and exclusion on a raw movie and its sa
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it('uses an independently witnessed period for its observer and movie filter, keeping chart evidence separate', async () => {
+  const {matchesCount}=await import('./domain/instanceCounts');
+  const {filterPreview}=await import('./domain/archiveActions');
+  const {collectReportMetrics}=await import('./domain/reportMetrics');
+  const dir=mkdtempSync(join(tmpdir(),'period-report-'));
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const {layout}=makeNativeDraft(readFileSync(join(dir,'periodFilter')),'Synthetic');
+    const wire: unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    if (!isCodeWindowFilePayload(wire)) throw Error('save');
+    const timeline = ['A','B','A'].map((row,i)=>({...clip(String(i),row,i,i+1),labels:[{name:i===2?'Late':'Early'}]}));
+    for(const doc of [layout,wire.layout]){
+      const button=(key:string)=>doc.buttons.find(b=>b.scriptIdentifier===key)!;
+      const first=button('p1').id,second=button('p2').id,output=button('slice').id;
+      const view=(ids:string[])=>resolveRecordingLayout(doc,ids,undefined,[],[],true);
+      expect(resolveRecordingLayout(doc,[first]).actions?.movies.has(output)??false).toBe(false);
+      expect(view([first]).passive?.toggles?.has(first)).toBe(true);
+      const result=filterPreview(view([first]).actions,output,timeline);
+      expect(result).toMatchObject({row:{count:1},movie:{count:2}});
+      expect(timeline.filter(item=>matchesCount(item,result!.movie))).toEqual(timeline.slice(0,2));
+      expect(filterPreview(view([second]).actions,output,timeline)?.movie.count).toBe(1);
+      for(const ids of [[],[first,second]]) expect(view(ids).actions?.movies.has(output)).toBe(false);
+      const report=()=>collectReportMetrics(view([first]),timeline).find(m=>m.buttonId===button('rawSeries').id);
+      expect(report()).toMatchObject({linkedSeries:[true],points:[{name:'A, primary',value:2}]});
+      expect(timeline.filter(item=>matchesCount(item,report()!.inputs[0]))).toEqual([timeline[0],timeline[2]]);
+      button('rawSeries').scriptSource=button('rawSeries').scriptSource!.replace('A”','A"');
+      expect(report()).toBeUndefined();
+      button('p1').scriptSource+='\nUNKNOWN';
+      expect(view([first]).actions?.movies.has(output)??false).toBe(false);
+    }
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});

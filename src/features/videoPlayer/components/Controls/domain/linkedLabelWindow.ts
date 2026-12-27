@@ -1,3 +1,5 @@
+import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
+import type { Direct } from './nativeLinks/direct';
 import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPair';
 import { localSignals, projectSwitchLabels } from './linkedToggleLabels';
 import {
@@ -20,6 +22,7 @@ export function writerSignals(
   active: readonly string[],
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
+  direct?: Direct,
 ): OutputWindow | undefined {
   if (!writer.nativeDraft) return localSignals(writer, active);
   const counts = new Map<string, number>();
@@ -27,7 +30,25 @@ export function writerSignals(
     counts.set(buttonId, durationOutput !== undefined || labelRateBase !== undefined || counts.has(buttonId) ? NaN : count);
   const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
   resolveScriptedLayout(writer, true, active, guards, owner);
-  return owner.snapshot;
+  const snapshot = owner.snapshot;
+  if (!snapshot || !direct || direct.session.layout !== writer) return snapshot;
+  // Only the recording owner supplies the verified document. A remote read
+  // can observe a Code, never issue an edge or treat a bridge as a switch.
+  const index = stateIndex(writer.buttons);
+  const held = new Set(active);
+  const resolve = direct.session.get([...active]);
+  return {
+    ...snapshot,
+    read(field, key) {
+      const button = field === 'state' && index.name.get(key);
+      if (!button || !direct.controlled.has(button.id)) return snapshot.read(field, key);
+      if (button.scriptSource?.trim() || button.nativeOrigin?.role !== 'code' ||
+          (button.scriptIdentifier && index.id.get(button.scriptIdentifier) !== button) ||
+          direct.session.blockedInitiator(button.id) ||
+          resolve(button.id)?.kind !== 'code') return;
+      return held.has(button.id) ? '1' : '0';
+    },
+  };
 }
 
 /** Resolve both open scopes from scalar signals. The receiving label
@@ -39,6 +60,7 @@ export function projectLinkedLabels(
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
   reference?: WindowReferences,
+  direct?: Direct,
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
     !compatibleLabelPair(writer, receiver) ||
@@ -49,7 +71,7 @@ export function projectLinkedLabels(
     writer.name.trim() !== writer.name
   )
     return;
-  const source = writerSignals(writer, active, guards, totals);
+  const source = writerSignals(writer, active, guards, totals, direct);
   if (!source) return;
   if (reference) {
     const peers = [reference, ...(reference.additional ?? [])];

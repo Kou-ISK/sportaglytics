@@ -30,15 +30,35 @@ def document(case):
             row['m_hotkey']=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=[0,11,8][i],NSModifierFlags=0))})
         refs.append(add(row))
     links=[(0,1,0),(2,0,2),(2,1,1),(2,3,1),(2,4,1)]
-    if case in ('delay','badDelay','rules','badRules','conflict','retitled'):
+    if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle','compoundDelay','delay','badDelay','rules','badRules','conflict','retitled'):
         def setbutton(index,source,**kw):
             b=objects[refs[index].data]
             b.update(m_identifier=add('code'+str(index)),**kw)
             objects[b['m_scriptData'].data]['script_code']=add(source)
         setbutton(0,'')
         setbutton(1,'')
-        if case in ('delay','badDelay'):
+        if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle'):
+            setbutton(2,'')
+            if case in ('noTitle','selfCycle'):
+                key='code1' if case=='selfCycle' else 'code2'
+                setbutton(1,f'IF (BUTTON #"{key}" STATE=1, RENAME "Current")')
+            source = """$old = BUTTON #'code0' STATE
+IF (($old=1 OR BUTTON "B" STATE=1) AND NOT (BUTTON #"code2" STATE=1), RENAME #"code0", RENAME "Fallback")
+RENAME GROUP 'Origin'"""
+            if case in ('noTitle','selfCycle'):
+                source=source.replace('BUTTON "B" STATE=1','BUTTON #"code1" STATE=0')
+                setbutton(4,'')
+                links=[(2,3,1),(2,0,2)]
+            if case == 'ambiguous': objects[refs[4].data]['m_primaryName']=add('B')
+            if case == 'missingState': source = source.replace('"B"', '"Missing"')
+            if case == 'collide': source += '\nRENAME GROUP "Other"'
+            setbutton(3,source)
+            if case not in ('noTitle','selfCycle'):
+                setbutton(4,'$destination=BUTTON NAME "code1"\nRENAME $destination\nRENAME GROUP "Destination"')
+        elif case in ('compoundDelay','delay','badDelay'):
             setbutton(2,'IF (BUTTON #"code0" STATE = 1, RENAME $unknown)' if case=='badDelay' else '$n = "Attack"\nIF (BUTTON #"code0" STATE = 1, RENAME $n)')
+            if case=='compoundDelay':
+                setbutton(2,'$down=BUTTON #"code0" STATE\nIF (($down=1 AND NOT (BUTTON "B" STATE=1)), RENAME "Timed")')
             setbutton(3,'',m_applyLabelBeforeDeactivations=False)
             setbutton(4,'// release\nPUSH BUTTON UP WITH DELAY 3',m_codeButtonType=3,m_actionType=1)
             objects[refs[0].data].update(m_hasLagTime=True,m_lagTime=5.)
@@ -88,7 +108,7 @@ def document(case):
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -124,10 +144,10 @@ def document(case):
                          'CHART($xx,"One",COLOR #"lit")','CHART($yy,"Two",COLOR #"dim")']
             display(key+' chart',key+'Graph','\n'.join(plot))
             objects[refs[-1].data]['m_codeButtonType']=4
-    if case in ('periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
+    if case in ('periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
-            idle = 'BUTTON COLOR #"dim"\n' if case=='dualPalette' else ''
+            idle = 'BUTTON COLOR #"dim"\n' if case in ('dualPalette','periodFilter') else ''
             display(name,key,idle+"$mine=($THIS_BUTTON)\nIF(BUTTON $mine STATE=1, BUTTON COLOR #'lit')")
             objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=1)
             lines.append(f'${key}="{name}"')
@@ -151,6 +171,16 @@ def document(case):
             if case=='missingPeriod':
                 lines.pop()
         display('Watch clock','stage','\n'.join(lines))
+    if case=='periodFilter':
+        display('Slice','slice',"""$take = ""
+if (button #'p1' state = 1, $take = #'p1')
+if (button #'p2' state = 1, $take = #'p2')
+rename $take
+show $take
+show count $take where row = #"source" """)
+        objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=0)
+        display('Player','rawSeries','$set = instances where row = “A”\nCHART (count $set, “A, primary”, color (100,0,0), $set)')
+        objects[refs[-1].data].update(m_codeButtonType=4)
     if case in ('preview','ranges','twoSets'):
         def action(title, identifier, source, slot):
             display(title,identifier,source)
@@ -209,7 +239,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -220,6 +250,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in 'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

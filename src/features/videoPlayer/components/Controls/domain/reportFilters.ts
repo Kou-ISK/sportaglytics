@@ -21,10 +21,11 @@ export function bindReportFilters(
   layout: CodeWindowLayout,
   names: CountNames,
   blocked: (button: CodeWindowLayout['buttons'][number]) => boolean,
+  witnessed?: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, ReportFilter> {
   const result = new Map<string, ReportFilter>();
   const draft = layout.nativeDraft;
-  const observed = draft?.omittedButtonFields.length ? archivedReportControls(layout) : undefined;
+  const observed = draft && (draft.omittedButtonFields.length || witnessed?.size) ? archivedReportControls(layout) : undefined;
   if (
     draft &&
     (draft.omittedLinkFields.length ||
@@ -64,10 +65,12 @@ export function bindReportFilters(
       (id) => scope.row.get(id),
       (id) => {
         const b = index.get(id);
-        if (!b || (b.scriptSource?.trim() && !peers.has(b.id))) return;
+        if (!b) return;
+        const observer = draft && observed && witnessed?.has(b.id);
+        if (b.scriptSource?.trim() && !observer && !peers.has(b.id)) return;
         if (draft) {
           if (
-            (observed && (!observed(b, 1) || !!b.scriptSource)) ||
+            (observed && (!observed(b, 1) || (!!b.scriptSource && !observer))) ||
             blocked(b) ||
             b.type !== 'native' ||
             !isNativeButtonOrigin(b.nativeOrigin) ||
