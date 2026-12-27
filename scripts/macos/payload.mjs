@@ -39,6 +39,7 @@ const inspectorWorkerFiles = [
   'build/electron/src/sportscodeWindow/recordingProfile.js',
   'build/src/shared/codeWindowScript/literalRecordingProgram.js',
   'build/src/shared/codeWindowScript/nativeLinkEvidence.js',
+  'build/src/shared/codeWindowScript/stateGroups.js',
   'build/src/shared/codeWindowScript/stateReferences.js',
   'build/src/shared/codeWindowScript/textProgram.js',
   'build/src/types/settings/nativeAppearance.js',
