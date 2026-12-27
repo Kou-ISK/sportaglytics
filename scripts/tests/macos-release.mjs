@@ -1,3 +1,4 @@
+import './capture-quit.mjs';
 import './capture-focus.mjs';
 import './document-lifecycle.mjs';
 import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
