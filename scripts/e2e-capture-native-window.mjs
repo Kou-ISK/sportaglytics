@@ -527,6 +527,9 @@ export async function verifyCaptureNativeWindow({
         await flowClock.click();
         await expect(flowClock).toHaveAttribute('aria-pressed', 'false');
         const fork = await openArchivedFields({ desktop, root, openFile, name: 'push-fork' });
+        // The previous panel has closed. Bind to this new window before
+        // the first gesture and require its original renderer for both keys.
+        await bindCapturePanel(desktop, fork.page);
         const forkClock = clockButton(fork.page);
         await expect(forkClock).toHaveAttribute('aria-pressed', 'false');
         await forkClock.click();

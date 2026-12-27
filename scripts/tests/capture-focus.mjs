@@ -42,6 +42,23 @@ test('binds a single capture panel across key operations and fails closed on los
   assert.equal(await focus(), true);
   assert.equal(await focus(), true);
   assert.deepEqual([lookups,disposals,requests,checks],[1,1,2,2]);
+  // A destroyed main-process evaluation must not fall back to the
+  // active window. It must also never trigger a second focus request.
+  const evaluate = desktop.evaluate;
+  let probes = 0;
+  desktop.evaluate = (fn, arg) => {
+    if (!arg.activate) {
+      probes++;
+      throw Error('synthetic focus probe failed');
+    }
+    return evaluate(fn, arg);
+  };
+  await assert.rejects(focus, /synthetic focus probe failed/);
+  assert.deepEqual([lookups, disposals, requests, probes, checks], [1, 1, 3, 1, 2]);
+  desktop.evaluate = evaluate;
+  win.id++;
+  await assert.rejects(focus, /window or renderer lost/);
+  win.id--;
   contents.id++;
   await assert.rejects(focus, /window or renderer lost/);
   contents.id--;
