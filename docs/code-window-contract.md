@@ -275,3 +275,9 @@ show $n
 - LABELS IN INSTANCES はラベルの延べ件数です。同じ区間の重複を含め、Report には該当区間数も別に示します。行を絞り、開始順に LIMIT を適用してから集計します。境界が同時刻で特定できない場合は算出不可です。
 - COUNT INSTANCES WHERE GROUP は、指定グループがある区間を1件ずつ数えます。Label の延べ件数と別の結果になり得ます。
 - どちらも件数表示のみです。映像再生、記録、他窓から参照する信号を追加しません。movieObservations と InstanceCountReport で保存再開、空集合、同時刻、不正な末尾、キー付き入力を検査します。
+
+#### 前後半と局面を組み合わせた表示と映像
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループ名と値の条件を [CHART](https://support.hudl.com/s/article/chart?language=en_US) の件数と映像にも使えるようにします。指定行の同じ区間に、指定グループの値と任意の追加ラベルがあるかを調べます。別グループに同名の値があっても代用せず、同じ区間内で局面を重ねて付けても区間は1件です。
+
+表示専用の件数、件数と同じ選択を示す映像、系列と同じ変数に紐づく映像だけが対象です。movieObservations と reportChart で再開、行違い、グループ違い、変数不一致、系列の並べ替えを検査します。これらの組合せは合成文書での互換目標です。保存番号からボタン種別やチャート外観を推定する根拠にはしません。

@@ -1,4 +1,4 @@
-import { binding, linesOf, labelFrequencyQuery } from './instanceCount';
+import { binding, linesOf, labelFrequencyQuery, qualifiedRow } from './instanceCount';
 import {
   parseCountSelection,
   parseSelection,
@@ -65,7 +65,8 @@ export function parseReportChart(
     // evidence player share the predicate. Keep duration formulas narrower.
     const query =
       unit === 'count'
-        ? labelFrequencyQuery(value) ?? parseCountSelection(value, names, undefined, true, true)
+        ? labelFrequencyQuery(value) ?? qualifiedRow(value) ??
+          parseCountSelection(value, names, undefined, true, true)
         : parseSelection(value);
     if (
       !query ||

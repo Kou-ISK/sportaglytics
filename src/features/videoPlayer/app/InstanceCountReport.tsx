@@ -147,7 +147,13 @@ export function ReportEvidence({
         ) : (
           <Typography component="output">{row} · {result.count}件</Typography>
         )}
-        {result.group && <Typography>グループ「{result.group.name}」がある区間</Typography>}
+        {result.group && (
+          <Typography>
+            グループ「{result.group.name}」
+            {result.group.value !== undefined && <>のラベル「{result.group.value}」</>}
+            {result.group.absent ? 'がない区間' : 'がある区間'}
+          </Typography>
+        )}
         {labels && (
           <Typography>
             ラベル「{labels.left}」{qualifier}

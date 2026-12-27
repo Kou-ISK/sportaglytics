@@ -250,3 +250,46 @@ it('separates label occurrences from matching scenes after reopening an inactive
   group.hotkey = 'Z';
   expect(collectInstanceCounts(resolveRecordingLayout(layout), timed, context, 'canvas')).toEqual([]);
 });
+
+it('matches period and phase inside one instance for a passive display and a paired movie', () => {
+  const layout = open();
+  const display = layout.buttons[7];
+  const movie = layout.buttons[1];
+  const expr = '"Period":"Second" AND "Attack" WHERE ROW = "Entry"';
+  display.scriptSource = '$hits = COUNT ' + expr + '\nSHOW $hits';
+  movie.scriptSource = '$set = ' + expr + '\nSHOW COUNT $set\nSHOW $set';
+  const period = { group: 'Period', name: 'Second' };
+  const phase = { group: 'Phase', name: 'Attack' };
+  const other = { group: 'Period', name: 'First' };
+  const rows = [
+    [period, phase, phase],
+    [other, phase, { group: 'Order', name: 'Second' }],
+    [period],
+    [phase],
+    [period, phase],
+  ].map((labels, i) => ({ actionName: i === 4 ? 'Exit' : 'Entry', labels }));
+  const saved: unknown = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  if (!isCodeWindowFilePayload(saved)) throw Error('save');
+  for (const file of [layout, saved.layout]) {
+    const model = resolveRecordingLayout(file);
+    const reports = collectInstanceCounts(model, rows, context, true)
+      .filter(r => r.buttonId === display.id || r.buttonId === movie.id);
+    expect(reports).toMatchObject([
+      { buttonId: movie.id, count: 1 },
+      { buttonId: display.id, count: 1, displayOnly: true },
+    ]);
+    for (const result of reports) {
+      expect(rows.filter(scene => matchesCount(scene, result))).toEqual([rows[0]]);
+    }
+    expect(model.unavailable.has(display.id)).toBe(true);
+    expect(liveButtonCounts(reports)).toEqual([]);
+  }
+  for (const invalid of [
+    'SHOW COUNT ' + expr + '\nSHOW ' + expr.replace('Second', 'First'),
+    '$set = ' + expr + ' OR "Pass"\nSHOW COUNT $set\nSHOW $set',
+    '$set = ' + expr + '\nSHOW COUNT $set\nSHOW $other',
+  ]) {
+    movie.scriptSource = invalid;
+    expect(resolveRecordingLayout(layout).reportOnly?.has(movie.id)).toBe(false);
+  }
+});

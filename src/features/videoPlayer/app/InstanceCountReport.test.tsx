@@ -256,3 +256,22 @@ it('reports repeat labels and occupied scenes separately without offering eviden
   expect(screen.getByText('開始順で1区間を除いた先頭1区間が対象')).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('distinguishes period values from group presence on read-only surfaces', () => {
+  const show = (value?: string) => (
+    <InstanceCountReport source={source} result={{
+      buttonId: 'phase', name: 'Entry', count: 1, row: 'Zone',
+      reportOnly: true, displayOnly: true,
+      group: { name: 'Period', absent: false, value }, labels: { left: 'Attack' },
+    }} />
+  );
+  const { rerender } = render(show('First'));
+  expect(screen.getByText('グループ「Period」のラベル「First」がある区間')).toBeTruthy();
+  rerender(show('Second'));
+  expect(screen.getByText('グループ「Period」のラベル「Second」がある区間')).toBeTruthy();
+  expect(screen.queryByText(/First/)).toBeNull();
+  expect(screen.getByText('ラベル「Attack」')).toBeTruthy();
+  rerender(show());
+  expect(screen.getByText('グループ「Period」がある区間')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});

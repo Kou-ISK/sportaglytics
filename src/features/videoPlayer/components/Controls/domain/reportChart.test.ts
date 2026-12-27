@@ -372,3 +372,30 @@ it('keeps the same scene identities for the two sides of a repeat-count boundary
   expect(model.unavailable.has(graph.id)).toBe(true);
   expect(parseReportChart(graph.scriptSource.replace('60), $a', '60), $b'))).toBeUndefined();
 });
+
+it('keeps the exact period, phase and row in each linked series when changing display order', () => {
+  const { layout } = archive();
+  const graph = layout.buttons.find(b => b.name === 'Pass graph')!;
+  graph.scriptSource = [
+    '$a = "Period":"First" AND "Attack" WHERE ROW = "Entry"',
+    '$b = "Period":"Second" WHERE ROW = "Entry"',
+    'CHART (COUNT $b, "Later", COLOR (20,40,60), $b)',
+    'CHART (COUNT $a, "Earlier", COLOR (60,40,20), $a)',
+  ].join('\n');
+  const input = [
+    ['First', 'Attack'], ['First', 'Defense'], ['Second', 'Attack'],
+    ['Second', 'Defense'], ['First', 'Attack'], ['Second', 'Attack'],
+  ].map(([period, name], i) => ({
+    ...sample(i === 5 ? 'Exit' : 'Entry', i + 1),
+    id: 'clip' + i,
+    labels: [{ group: i === 4 ? 'Other' : 'Period', name: period }, { group: 'Phase', name }],
+  }));
+  const result = collectReportMetrics(resolveRecordingLayout(layout), input)
+    .find(r => r.buttonId === graph.id)!;
+  expect(result.points?.map(p => p.value)).toEqual([2, 1]);
+  expect(result.linkedSeries).toEqual([true, true]);
+  expect(result.inputs.map(filter =>
+    input.filter(scene => matchesCount(scene, filter)).map(scene => scene.id)
+  )).toEqual([['clip2', 'clip3'], ['clip0']]);
+  expect(parseReportChart(graph.scriptSource.replace(', $b)', ', $a)'))).toBeUndefined();
+});
