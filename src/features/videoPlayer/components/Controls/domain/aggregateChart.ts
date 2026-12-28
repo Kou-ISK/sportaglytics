@@ -163,6 +163,7 @@ function pooledCells(
   }
   return {
     ...cells,
+    token: Symbol(),
     partition(i: number, x: string, y?: string) {
       const groups: TimelineData[][] = sources.map(() => []);
       for (const scoped of cells.read(i, x, y)) {

@@ -163,7 +163,9 @@ export function ChartGrid({
                                       ? '件の参照先を選択'
                                       : '件を再生')
                                   }
-                                  disabled={n > MAX_ANALYSIS_REVIEW_IDS}
+                                  disabled={
+                                    !chooseSource && n > MAX_ANALYSIS_REVIEW_IDS
+                                  }
                                   onClick={() => play(i, x, y)}
                                 >
                                   {label}

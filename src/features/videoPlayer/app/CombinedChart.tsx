@@ -30,8 +30,10 @@ export function CombinedChart({
     () => (id ? aggregateChart(scripted, id, options) : undefined),
     [scripted, options, id],
   );
+  // A choice belongs to one projection only. Do not retain a previous
+  // selection's entire set of scenes after switching packages.
   const [cell, selectCell] = useState<{
-    owner: typeof result;
+    owner: symbol;
     i: number;
     x: string;
     y?: string;
@@ -70,9 +72,11 @@ export function CombinedChart({
             points={points}
             linked={result.linked}
             chooseSource
-            play={(i, x, y) => selectCell({ owner: result, i, x, y })}
+            play={(i, x, y) =>
+              selectCell({ owner: result.cells!.token, i, x, y })
+            }
           />
-          {cell?.owner === result && result.linked[cell.i] && (
+          {cell?.owner === result.cells.token && result.linked[cell.i] && (
             <Stack role="group" aria-label="セルの参照先">
               <Typography>
                 {[points[cell.i].name, cell.x, cell.y]

@@ -326,3 +326,16 @@ it.each(['heatMap','stackedColumn','stackedBar'] as const)('partitions pooled %s
  rerender(draw([...options].reverse()));
  expect(screen.queryByRole('group',{name:'セルの参照先'})).toBeNull();
 });
+
+it('limits playback per source without locking out a smaller match in the same cell', () => {
+  const options = [sample(20001, 20001, 0), sample(1, 1, 40)];
+  const doc = chartDoc(wins);
+  doc.buttons[1].reportChartView = {style:'stackedBar',labels:'value',categoryGroup:'Result'};
+  const preview = vi.fn();
+  render(<CombinedChart options={options} scripted={resolveRecordingLayout(doc)} preview={preview}/>);
+  fireEvent.click(screen.getByRole('button',{name:/Won の参照先を選択/}));
+  fireEvent.click(screen.getByRole('button',{name:/Match 0 · 20001件を再生/}));
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:/Match 40 · 1件を再生/}));
+  expect(preview).toHaveBeenCalledWith(1,[expect.objectContaining({id:'0',startTime:40})]);
+});

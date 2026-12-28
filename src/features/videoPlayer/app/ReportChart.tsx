@@ -185,7 +185,7 @@ export function ReportChart({
   };
   const max = percent ? 100 : Math.max(1, ...points.map((p) => p.value));
   const disabled = (i: number) =>
-    !points[i].value || points[i].value > MAX_ANALYSIS_REVIEW_IDS;
+    !points[i].value || (!chooseSource && points[i].value > MAX_ANALYSIS_REVIEW_IDS);
   const radial = style === 'pie' || style === 'donut';
   const height = radial ? 190 : style === 'stackedBar' ? 42 : 150;
   const extent = stacked(style) ? Math.max(scale ?? 0, total, 1) : total;

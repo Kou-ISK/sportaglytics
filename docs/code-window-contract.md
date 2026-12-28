@@ -467,3 +467,14 @@ Report と映像は同じタイムラインの同じ元区間を使う。純正�
 [Calculate Time & Length](https://support.hudl.com/s/article/calculate-time-length?language=en_US&topic=Common_Workflows_Scripting) の4操作を対象とする。従来の Report の計算に加え、既知の raw 1.0.1 の操作条件を満たすボタンで、保存された出力表示が有効なら、指定行の合計をタイマー、秒数、丸めた秒数として表示する。丸める前の同じ行を最後に SHOW する4番目の形式でだけ、クリックにより元映像を開く。記録中やラベルモードで再生しない。ID 重複、区間異常、別行の指定、単独の秒数表示、別の操作種別にはこの操作を与えない。
 
 [Range の例1](https://support.hudl.com/s/article/range-sportscode?topic=Glossary) は開始時刻が指定秒数より後の確定区間を数える。終了や区間長で判定しない。読み取り専用の表示式に限定する。NativeDurationReport とコントローラーの試験で合成原本・保存後の作業コピー・元の秒数・クリックを照合する。本人原本での再実行と純正実機の表示比較は未実施。
+
+### 記録窓の系列表示、集計先の分離、窓をまたぐ状態条件
+
+|受入条件と資料|実行できる範囲と確認先|未同定の境界と必要な証拠|
+|---|---|---|
+|[CHART](https://support.hudl.com/s/article/chart?language=en_US) と[前半・後半の時間割合](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting)|全行を解決できる式で、出力表示が明示された純正由来のボタンに系列順、色、件数または割合を表示する。主窓で計算し、独立窓には数値だけを渡す。分母ゼロで古い数値を消す。NativeDurationReport、codingPanelWindow。|保存された chart オブジェクトだけでは系列や図種を決めない。式のない図の種類、色、座標原点、点の形には同世代の Inspector で一項目だけ変えた保存対照が必要。|
+|[Heat Map](https://support.hudl.com/s/article/create-a-heat-map) と CHART の映像引数|作業コピーで軸を明示した件数系列についても、試合をまたぐ集計からセル、参照先、元区間へ進める。ReportPool で同一 ID、映像なし、複数値の除外、座標上限、再生上限を検査。|複数試合の選択画面は本製品の操作。原点の自動判定、割合からの映像生成は行わない。|
+|[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) の明示した二値条件|同じ窓・保存名のオンとオフを別々の括弧で分け、各枝が別の条件も検査する式を扱う。変数と直接参照は評価ごとに同じ状態を読む。groupedWindow で全組合せと重複出力の拒否を検査。|同名窓、閉窓、欠けた状態、同一経路の矛盾、同じ対象への競合出力は解決しない。同名窓を入れ替えた結果と、遅延中のシーク・停止・同時発火の順序記録が必要。|
+|[Button Types](https://support.hudl.com/s/article/button-types-sportscode) の Action・Inactive とリンク|既存の確認済み条件式、選択肢、参照、リンク照合の制約を維持。系列出力はキー、クリック記録、別窓の状態信号にならない。|番号だけの Toggle、Make Movie、ラベル書込には、同じ保存世代で役割だけを切り替えたときの欄の差と実操作の対照が必要。|
+
+これらの検査には合成アーカイブと作業コピーを使う。過去の本人原本の結果、純正アプリとの比較、物理キーや日本語 IME は別々に記録する。
