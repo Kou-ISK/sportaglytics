@@ -56,6 +56,8 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     const observeDocument = reportPhases &&
       ['package-reopen', 'playlist-references-angles', 'paint-export'].includes(scenario);
     if (observeDocument) args.push('--report-document-phases');
+    const observeExit = reportPhases && scenario === 'tactical-board';
+    if (observeExit) args.push('--report-exit-phase');
     const observeReverse = reportPhases && scenario === 'held-reverse --long-gop';
     if (observeReverse) args.push('--report-reverse-phases');
     const observeReview = reportPhases && scenario === 'ux-review';
@@ -76,12 +78,17 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
       {
         stdio: reportPhases
-          ? ['inherit', 'inherit', 'inherit', observeDocument || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+          ? ['inherit', 'inherit', 'inherit', observeDocument || observeExit || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
           : 'inherit',
         cwd: project,
         env: process.env,
       },
     );
+    if (observeExit) {
+      const phase=String(result.output?.[3] ?? '').trim();
+      if (/^CLOCK signed-exit (?:pending|clean|abnormal) ms=(?:na|[0-9]{1,6})$/.test(phase))
+        writeSync(3, 'DETAIL ' + phaseLabel + ' tactical-board ' + phase + '\n');
+    }
     if (observeDocument) {
       const media = script === 'paint-export' && paintDetail(result.output?.[3]);
       if (media) writeSync(3, `DETAIL ${phaseLabel} paint-export ${media}\n`);

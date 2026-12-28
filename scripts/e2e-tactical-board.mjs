@@ -1,3 +1,5 @@
+import { writeSync } from 'node:fs';
+import { finishDesktop } from './macos/signed-process-boundary.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -352,7 +354,16 @@ try {
   );
   throw error;
 } finally {
-  await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-  await app.close().catch(() => {});
-  await fs.rm(work, { recursive: true, force: true });
+  try {
+    await finishDesktop(app, async () => {
+      // app.exit can destroy the transport before evaluate resolves. Require
+      // the actual clean child exit before removing its profile in either case.
+      await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+      await app.close().catch(() => {});
+    }, line => {
+      if (process.argv.includes('--report-exit-phase')) writeSync(3, line + '\n');
+    });
+  } finally {
+    await fs.rm(work, { recursive: true, force: true });
+  }
 }
