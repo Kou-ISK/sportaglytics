@@ -99,6 +99,7 @@ export function presentDirect(
           color: row?.color ?? c?.color,
           layer: c?.layer,
           opacity: c?.opacity,
+          ...(row && session.ownLabels.get(b.id)?.feedback),
         },
       },
     });
@@ -189,9 +190,16 @@ export function planDirect(
     const origin = session.layout.buttons.find((b) => b.id === row.id);
     const c = get(row.id);
     if (!origin || !c || c.kind !== 'code' || c.name !== row.name) return;
+    const policy = recordingPolicy(origin.nativeOrigin);
+    const writes = session.ownLabels.get(row.id)?.labels;
+    // Seed once, on opening only. A reactivation extending Lag is not a start.
+    if (writes && rows.slice(0, seed.length).some((r) => r.end === undefined))
+      return;
     opening[row.name] = {
       source: { scope, buttonId: row.id },
-      ...recordingPolicy(origin.nativeOrigin),
+      ...policy,
+      ...(writes &&
+        policy.labelGate !== 'blocked' && { trackedLabels: [...writes] }),
       teamName: '',
       startTime: time,
       leadTimeSeconds: c.lead ?? 0,

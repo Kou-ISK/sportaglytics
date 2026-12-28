@@ -106,12 +106,25 @@ export function parseReportChart(
   if (lines.length % 2) {
     const size = (lines.length - 1) / 4;
     if (!Number.isInteger(size)) return;
-    const result = durationShares(lines.slice(0, -size), 'chart', names, aliases);
+    const result = durationShares(
+      lines.slice(0, -size),
+      'chart',
+      names,
+      aliases,
+    );
     if (!result || result.outputs.length !== size) return;
-    for (const [i, term] of result.outputs.entries()) {
+    // Bind by variable, not declaration position. CHART statements supply
+    // display order, and each rounded measurement must be consumed once.
+    const remaining = new Map(
+      result.outputs.map((term) => [term.name, term.index]),
+    );
+    for (let i = 0; i < size; i++) {
       const output = point(lines[lines.length - size + i], palette);
-      if (!output || output.count || output.variable !== term.name) return;
-      chart.push({ name: output.name, fill: output.fill, index: term.index });
+      if (!output || output.count) return;
+      const index = remaining.get(output.variable);
+      if (index === undefined) return;
+      remaining.delete(output.variable);
+      chart.push({ name: output.name, fill: output.fill, index });
     }
     return { operations: result.operations, chart };
   } else {

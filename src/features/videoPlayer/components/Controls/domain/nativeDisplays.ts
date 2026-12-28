@@ -81,7 +81,7 @@ export function nativeDisplays(
     if (idle) idleColors.set(b.id, idle);
     controls.set(id, b.id);
   }
-  const titles = fixedCodeNames(layout, b => !b.scriptSource &&
+  const titles = fixedCodeNames(layout, b => (!b.scriptSource || !!exclusive?.has(b.id)) &&
     !!b.scriptIdentifier && controls.get(b.scriptIdentifier) === b.id);
   const programs = new Map<string, ActivationRules>();
   for (const b of layout.buttons) {
@@ -110,11 +110,11 @@ export function nativeDisplays(
     const codes = new Set<string>();
     for (const b of layout.buttons) {
       if (b.nativeOrigin?.role === 'code') {
-        if ((!exclusive?.has(b.id) && (blocked(b) || direct.get(b.id)?.type !== 'action')) || b.scriptSource ||
+        if ((!exclusive?.has(b.id) && (blocked(b) || direct.get(b.id)?.type !== 'action' || b.scriptSource)) ||
             b.copiedRecordingKey || b.copiedShortcutEvent || !validWorkingShortcut({...b})) return;
         codes.add(b.id);
       }
-      if (b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource) && !programs.has(b.id)) return;
+      if (b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource) && !programs.has(b.id) && !exclusive?.has(b.id)) return;
     }
     if (!codes.size) return;
     // A joined condition may read a verified switch, never establish it.

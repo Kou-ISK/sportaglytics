@@ -66,6 +66,17 @@ export function linesOf(source: string): string[] {
 const showCount = /^SHOW[ \t]+COUNT[ \t]+(.+)$/i;
 const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
 
+export function nameOperand(text: string) {
+  const id =
+    /^(?:#|BUTTON[ \t]+NAME[ \t]+)(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/i.exec(
+      text,
+    );
+  if (!id) return;
+  const key = id[1] ?? id[2];
+  if (!key.trim() || key.length > 4096) return;
+  return key;
+}
+
 // BUTTON NAME example 2. Resolve a name only in its eventual role. A
 // declared label may not become a row, even if both display the same text.
 export function bindNames(
@@ -78,13 +89,8 @@ export function bindNames(
   for (const line of lines) {
     const entry = binding(line);
     if (!entry || seen.has(entry.name.toUpperCase())) return;
-    const id =
-      /^(?:#|BUTTON[ \t]+NAME[ \t]+)(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')$/i.exec(
-        entry.value,
-      );
-    if (!id) return;
-    const key = id[1] ?? id[2];
-    if (!key.trim() || key.length > 4096) return;
+    const key = nameOperand(entry.value);
+    if (!key) return;
     ids.set(entry.name, key);
     seen.add(entry.name.toUpperCase());
   }

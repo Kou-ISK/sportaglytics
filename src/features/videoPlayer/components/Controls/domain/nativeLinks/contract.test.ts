@@ -823,10 +823,10 @@ it('keeps passive output, paired footage and reordered chart series on one archi
   assert.deepEqual(readFileSync(join(dir,'namedSets')),bytes);
 });
 
-it('binds period observers and duration shares to a verified exclusive pair without silently trusting a saved graph', async () => {
+it.each(['periodPair','ownReorder'])('binds period observers and duration shares to verified exclusive Codes in %s', async (fixture) => {
   const {collectReportMetrics} = await import('../reportMetrics');
   const {filterPreview} = await import('../archiveActions');
-  const bytes = readFileSync(join(dir,'periodPair'));
+  const bytes = readFileSync(join(dir,fixture));
   const original = readFamily(bytes, 'Pair');
   const working = structuredClone(original);
   working.buttons[0].name='Updated "A"';
@@ -859,7 +859,7 @@ it('binds period observers and duration shares to a verified exclusive pair with
     const metrics=collectReportMetrics(projection,items);
     assert.equal(metrics.find(m=>m.buttonId===id('portion'))?.display,'70%');
     const points=metrics.find(m=>m.buttonId===id('fractions'))?.points;
-    assert.deepEqual(points?.map(p=>p.value),[70,30]);
+    assert.deepEqual(points?.map(p=>p.value),fixture==='ownReorder'?[30,70]:[70,30]);
     const filter=filterPreview(projection.actions,id('slice'),items);
     assert.equal(filter?.row.count,1);
     assert.equal(filter?.movie.count,2);
@@ -872,7 +872,7 @@ it('binds period observers and duration shares to a verified exclusive pair with
   }
   const mixed=readFamily(readFileSync(join(dir,'periodMixed')),'Mixed');
   assert.equal(resolveRecordingLayout(mixed,[],undefined,[],[],bindDirect(mixed,mixed)).passive,undefined);
-  assert.deepEqual(readFileSync(join(dir,'periodPair')),bytes);
+  assert.deepEqual(readFileSync(join(dir,fixture)),bytes);
 });
 
 it('reads the verified row ID and title across windows, withholding the guarded display until its Code starts',()=>{
@@ -906,4 +906,42 @@ it('reads the verified row ID and title across windows, withholding the guarded 
     assert.equal(invalid.get([])(invalid.controls[2].id),undefined,name);
     assert.equal(invalid.create().press(invalid.controls[2].id,5).ok,false,name);
   }
+});
+
+it('requires the complete exclusive group and a unique positive self guard for each writer', () => {
+  for (const file of ['ownBroken','ownOpen','ownUnknown']) {
+    const group=load(file);
+    assert.equal(group.ownLabels.size,0);
+    assert.equal(group.create().key(group.controls[0].chord!,3).ok,false);
+  }
+  const collision=load('ownCollision').layout;
+  assert.equal(resolveRecordingLayout(collision,[],undefined,[],[],bindDirect(collision,collision)).passive,undefined);
+  const session=load('ownGroup');
+  assert.equal(session.ownLabels.size,3);
+  for (const [i,name] of ['A','B','Event'].entries()) {
+    const plan=planDirect(session,{scope:'test',sessions:{},labels:{},time:5,id:session.controls[i].id},new Map());
+    assert.ok(plan?.opening[name]);
+    assert.deepEqual(plan.opening[name].trackedLabels, i===2 ? undefined :
+      [{group:'Participant',name:'Unit '+i,trackingId:'own'+i}]);
+  }
+});
+
+it('keeps active-only feedback and window output separate from exclusive row data',()=>{
+  const writer=load('ownFeedback').layout;
+  const direct=bindDirect(writer,writer)!;
+  const id=writer.buttons[0].id;
+  const plan=planDirect(direct.session,{scope:'main',sessions:{},labels:{},time:7,id},new Map());
+  assert.ok(plan?.opening.A);
+  const rendered=presentDirect(resolveRecordingLayout(writer,[id],undefined,[],[],direct),direct,[id],plan.opening);
+  const status=rendered.statuses.get(id);
+  assert.ok(status?.status==='resolved');
+  assert.equal(status.effects.presentation?.output,'Unit 0');
+  assert.equal(status.effects.presentation?.color,'rgb(255, 0, 0)');
+  assert.equal(plan.opening.A.trackedLabels?.[0].name,'Unit 0');
+  const read=(ids:string[])=>writerSignals(writer,ids,[],[],direct)!;
+  assert.equal(read([]).read('output','source'),undefined);
+  assert.equal(read([id]).read('name','source'),'A');
+  assert.equal(read([id]).read('output','source'),'Unit 0');
+  assert.equal(read([id]).read('state','A'),'1');
+  assert.equal(read([writer.buttons[1].id]).read('output','source'),undefined);
 });

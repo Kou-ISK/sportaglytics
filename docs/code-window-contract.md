@@ -407,7 +407,7 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 
 [Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) の局面条件と [Calculate % of Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) の時間割合を、既存の保存形式で独立に判別できる範囲で組み合わせる。これは保存番号の公式定義や純正アプリの実測を示すものではない。
 
-- 原本との再照合を通った raw 1.0.1 の全リンクが既知の Code 間排他として解決し、行名・識別子が一意で、対象コードに追加命令がないことを要求する。単独の種別番号や保存済みの許可フラグから入力権限を与えない。起動・停止の混在、異なる文書の古い実行状態、未解釈の書込先では自動付与を広げない。
+- 原本との再照合を通った raw 1.0.1 の全リンクが既知の Code 間排他として解決し、行名・識別子が一意で、対象コードに追加命令がないか、下記の自己ラベル条件を満たすことを要求する。単独の種別番号や保存済みの許可フラグから入力権限を与えない。起動・停止の混在、異なる文書の古い実行状態、未解釈の書込先では自動付与を広げない。
 - 記録時は既存のハイライト式と別の条件付き自動付与式が同じ対象を示すときだけスイッチを扱う。排他切替前に終了した区間へ新しい条件を遡及させない。作業コピーの正規のキー変更・解除と行改名を許し、保存したコピーの再開でも原本と照合する。Report のスイッチは表示フィルターに限定する。
 - [CODE ID の例2](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) は名前から識別子、[BUTTON NAME の例3](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary) は識別子から名前を得る。別窓の連動 Code では一意な固定名だけを参照する。タイトルと出力欄を区別する。
 - 時間割合は同一条件の全行の実測秒数を合計し、各行の秒数を分子にする。行名の変数とラベル ID から始まる場面選択を区別する。直前の割合を同じ変数へ ROUND する形を許す。件数の抽出映像は元区間と対応し、秒数の比率だけから映像を作らない。
@@ -423,3 +423,16 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 |BUTTON OPACITY、MOVE BUTTON FRONT / BACK、TEXT COLOR|表示の積層、入力可否、タイトル色と出力色を分離。表示の変更で記録を許可しない|透明な操作ボタンのクリック先、同時移動の重なり順、色の第2・第3成分が異なる例|
 
 Action / Inactive の種別だけによる実行、Chart の図種・原点・軸・系列外観の復元には、同一保存世代で該当設定だけを変更した文書と Inspector 表示の対応が必要。本人の原本や純正実機、実音声、物理キー、実 IME はこの合成検証に含めない。
+
+### 排他コードの自己ラベルと同じ行を使う集計
+
+[Change Dynamic Button Name](https://support.hudl.com/s/article/dynamic-button-name-change?language=en_US&topic=Common_Workflows_Scripting) の WHO 部分では、相互に排他的なコードが自分の状態を調べ、追跡 ID 付きのラベルを記録する。[Filter Labels](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US&topic=Common_Workflows_Scripting) の映像選択と行別件数、[CHART](https://support.hudl.com/s/article/chart?language=en_US) の系列、[時間割合](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) の分母はそれぞれ独立して照合する。以下は Sportaglytics 内でこれらを組み合わせた受入条件。Hudl の公開例は内部の列挙値や同時実行順を規定していない。
+
+|領域|根拠あり・対応範囲|未知・自動適用しない条件|検証のみ残るもの|
+|---|---|---|---|
+|Code・排他と自動付与|原本と照合済みの raw 1.0.1 で全 Code 間の各組に排他が 1 本ずつあり、全行名が固定かつ一意。書込側は一意の自己 ID と正の自己状態を検査。新しい区間に一度だけ付け、全拒否を優先。色と SHOW は記録中だけ表示。|不完全なグループ、別の活動行、書込が他の状態に依存する形、未解釈命令との混在。起動・停止が競合する順序や遅延中のシークをこの規則で決めない。|実ファイルで排他を行き来した際の区間とラベル、Lag 延長、保存後の別プロセス再開。|
+|Inactive・Action|別の条件式が示すスイッチと対象を検査し、追跡 ID の衝突時には観測側を止める。既知の選択式では行と選択肢の固定名を直接または変数で参照。映像と行別件数を区別。|番号だけの Toggle / Make Movie / Inactive、Action 同士の未分類リンク、複数選択時の代入優先順。種別だけを変えた保存対照が必要。|既知の組合せでクリックした映像と区間 ID、実キーボードと IME。|
+|Chart|同じ期間の全行を一度ずつ分母に使い、丸めた割合と系列を変数で対応付ける。系列の順序と色は各 CHART に従う。割合に映像を割り当てない。|数値だけの図種、軸、原点、系列の外観。同じ入力で Inspector の一項目と保存属性を照合する必要がある。|保存済み系列の色と表示順、別名保存からの再開。|
+|複数窓・式|記録側で確認したコードの名前、ID、状態、実際に表示する文字列を分離。表示の有無で他窓のリンクを操作しない。|同名窓の優先順位、複数出力の上書きや遅延との競合。窓を入れ替えた対照と発火時刻が必要。|一意の別窓を使った実機での状態切替と出力消去。|
+
+合成アーカイブの確認先は nativeLinks/contract、useEnhancedCodePanelController、ExclusiveRecordingKeys、reportChart、stateComparison。直接読込、原本照合を失った場合の停止、作業コピーでの改名、表示と記録の分離を確認する。過去の実ファイル監査の件数をこの変更の結果には含めない。
