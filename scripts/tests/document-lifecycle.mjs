@@ -225,3 +225,144 @@ test('after-failure video evidence and media process timing remain numeric and b
   signal('ffmpeg');
   assert.deepEqual(stop().slice(0, 2), [1, 1]);
 });
+
+import { readLauncherMain, observeLauncher, summary } from '../macos/signed-launcher-observer.mjs';
+
+test('cold control observes Main without copying untrusted detail into release logs', () => {
+  const win = {
+    isDestroyed:()=>false,
+    webContents:{
+      getOSProcessId:()=>72,isDestroyed:()=>false,isLoadingMainFrame:()=>true,isCrashed:()=>false,
+      getURL(){throw Error('never read page data');},
+    },
+  };
+  const windows=[win];
+  const electron={
+    app:{getAppMetrics:()=>[
+      {pid:71, name:'private', cpu:{cumulativeCPUUsage:2}, memory:{workingSetSize:23456}},
+      {pid:72, name:'sensitive', cpu:{cumulativeCPUUsage:0.7}, memory:{workingSetSize:10240}},
+    ]},
+    BrowserWindow:{getAllWindows:()=>windows},
+    ipcMain:{listenerCount:key=>key==='preload:ready'?1:9},
+  };
+  assert.equal(summary(readLauncherMain(electron)),
+    'window=single urlMatch=na loading=yes crashed=no preloadListeners=1 cpuMs=700 rssMiB=10');
+  windows.push(win);
+  assert.equal(summary(readLauncherMain(electron)), 'window=unconfirmed');
+  assert.equal(summary({single:true,frameLoading:'private',listeners:1e20,cpuSeconds:-1,workingKiB:Infinity}),
+    'window=single urlMatch=na loading=na crashed=na preloadListeners=na cpuMs=na rssMiB=na');
+});
+
+test('the launcher observer does not retry, delay shutdown or emit late evidence',async()=>{
+  const callbacks=[];
+  const marks=[];
+  let calls=0;
+  let release;
+  const stop=observeLauncher({
+    evaluate:()=>{calls++;return new Promise(resolve=>{release=resolve;});},
+  },line=>marks.push(line),(fn,ms)=>{callbacks.push({fn,ms});});
+  assert.deepEqual(callbacks.map(item=>item.ms),[5000,11000]);
+  for (const {fn} of callbacks) fn();
+  assert.equal(calls,1);
+  assert.match(marks[1],/^CLOCK signed-main pending ms=\d+$/);
+  stop();
+  release({single:true});
+  await Promise.resolve();
+  callbacks[0].fn();
+  assert.equal(marks.length,2);
+});
+
+import { finishDesktop, imageObservers, mappedProcesses } from '../macos/signed-process-boundary.mjs';
+
+test('calibrate executable mapping counts on this exact mount and hide OS details', () => {
+  const samples = [
+    {status:0,stdout:'48123\n48123\n48555\n'},
+    {status:1,stdout:''},
+    {status:0,stdout:'48555\n'},
+    {status:1,stderr:'private'},
+    {status:0,stdout:'private'},
+    {status:0,stdout:'48123',signal:'SIGKILL'},
+  ];
+  const logs = [];
+  const probe = imageObservers('/synthetic',48123, line=>logs.push(line),mount=>
+    mappedProcesses(mount, (file, args, options)=>{
+      assert.equal(file, '/usr/sbin/lsof');
+      assert.deepEqual(args, ['-nP','-t','+w','-a','-d','txt','+f','--','/synthetic']);
+      assert.equal(options.timeout,2000);
+      return samples.shift();
+    }));
+  for (const phase of ['active','closed','scenarios','closed','closed','closed']) probe(phase);
+  imageObservers('/synthetic',48123,line=>logs.push(line),()=>new Set())('active');
+  assert.deepEqual(logs.map(line=>line.replace(/ ms=\d+$/,'')),[
+    'CLOCK signed-image active mapped=2',
+    'CLOCK signed-image closed mapped=0',
+    'CLOCK signed-image scenarios mapped=1',
+    'CLOCK signed-image closed mapped=na',
+    'CLOCK signed-image closed mapped=na',
+    'CLOCK signed-image closed mapped=na',
+    'CLOCK signed-image active mapped=na',
+  ]);
+});
+
+test('close acknowledgement is insufficient until the desktop process exits cleanly', async t=>{
+  const child = new EventEmitter();
+  const application={process:()=>child};
+  const logs=[];
+  const mark=line=>logs.push(line);
+  const finish=finishDesktop(application,async()=>{},mark);
+  await Promise.resolve();
+  assert.equal(logs.length,0);
+  child.exitCode=0;
+  child.emit('exit');
+  await finish;
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=done ms=\d+$/);
+  for(const [exitCode,signalCode] of [[1,null],[null,'SIGTERM']]){
+    Object.assign(child,{exitCode,signalCode});
+    await assert.rejects(finishDesktop(application,async()=>{},mark),/abnormally/);
+    assert.match(logs.pop(),/^CLOCK signed-exit abnormal request=done ms=\d+$/);
+  }
+  child.signalCode=null;
+  t.mock.timers.enable({apis:['setTimeout']});
+  const killed=[];
+  child.kill=signal=>killed.push(signal);
+  const hung=finishDesktop(application,async()=>{},mark);
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  await assert.rejects(hung,/shutdown timed out/);
+  assert.deepEqual(logs,['CLOCK signed-exit pending request=done ms=na']);
+  assert.equal(child.listenerCount('exit'),0);
+  assert.deepEqual(killed,['SIGKILL']);
+  const stalled=finishDesktop(application,()=>new Promise(()=>{}),mark);
+  child.exitCode=0;
+  child.emit('exit');
+  t.mock.timers.tick(5000);
+  await assert.rejects(stalled,/shutdown timed out/);
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=pending ms=\d+$/);
+  await assert.rejects(finishDesktop(application,async()=>{ throw Error('private'); },mark),/request failed/);
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=failed ms=\d+$/);
+  assert.deepEqual(killed,['SIGKILL']);
+});
+
+test('two Main observations distinguish renderer replacement without exposing identities',async()=>{
+  const callbacks=[];
+  const logs=[];
+  const url='file:///synthetic/index.html';
+  const contents={id:32000,isDestroyed:()=>false,getURL:()=>url,isCrashed:()=>false,
+    getOSProcessId:()=>45678,isLoadingMainFrame:()=>true};
+  const win={id:12345,webContents:contents,isDestroyed:()=>false};
+  const electron={BrowserWindow:{getAllWindows:()=>[win]},app:{getAppMetrics:()=>[]},
+    ipcMain:{listenerCount:()=>0}};
+  const stop=observeLauncher({evaluate:async(fn,value)=>fn(electron,value)},line=>logs.push(line),
+    fn=>{callbacks.push(fn);},{url:()=>url});
+  callbacks[0]();
+  await Promise.resolve();
+  contents.getOSProcessId=()=>56789;
+  contents.getURL=()=>url+'#other';
+  callbacks[1]();
+  await Promise.resolve();
+  stop();
+  assert.match(logs[1],/urlMatch=yes loading=yes crashed=no preloadListeners=0/);
+  assert.match(logs[3],/sameWindow=yes sameContents=yes sameRenderer=no/);
+  assert.match(logs[4],/urlMatch=no/);
+  assert.doesNotMatch(logs.join(' '),/synthetic|other|12345|32000|45678|56789/);
+});
