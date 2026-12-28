@@ -1,3 +1,4 @@
+import {validWorkingBehavior} from '../../../src/types/settings/workingBehavior';
 import { validWorkingLinks } from '../../../src/types/settings/workingLinks';
 import {
   nativeCanvas,
@@ -106,6 +107,9 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
     return false;
   if (layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout))
     return false;
+  if (doc.version===13 || layout.buttons.some(b=>b.workingBehavior!==undefined))
+    return doc.version===13 && layout.buttons.some(b=>b.workingBehavior!==undefined) &&
+      layout.buttons.every(b=>validWorkingBehavior({...b})) && validWorkingLinks(layout);
   if (layout.workingLinks !== undefined || doc.version===12)
     return doc.version===12 && layout.workingLinks!==undefined && validWorkingLinks(layout);
   const hasKey = layout.buttons.some((b) => b.workingShortcut !== undefined);

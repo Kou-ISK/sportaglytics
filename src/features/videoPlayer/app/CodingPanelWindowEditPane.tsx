@@ -1,4 +1,6 @@
-import { bindDirect } from '../components/Controls/domain/nativeLinks/direct';
+import { NativeBehaviorEditor } from './NativeBehaviorEditor';
+import { originalBehavior } from '../components/Controls/domain/workingBehavior';
+import { bindDirect, sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
 import { removeCanvasButtons, nativeCanvas } from '../../../types/settings/workingCanvas';
 import { PaletteTransfer } from './PaletteTransfer';
 import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
@@ -65,6 +67,13 @@ export const CodingPanelWindowEditPane = ({
     () => !recording && layout && verifiedLayout ? bindDirect(verifiedLayout,layout) : undefined,
     [layout,recording,verifiedLayout],
   );
+  const canRestoreLinks = useMemo(() => {
+    if (!verifiedEdits || !layout?.workingLinks ||
+        !layout.buttons.some(b => b.nativeOrigin && b.workingBehavior)) return true;
+    const next = { ...layout };
+    delete next.workingLinks;
+    return !!bindDirect(verifiedLayout, next);
+  }, [layout, verifiedEdits, verifiedLayout]);
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
     [layout, workspaceKeys, verifiedLayout],
@@ -227,7 +236,7 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
-      if (selectedButton.workingAppearance !== updatedButton.workingAppearance || bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
+      if (selectedButton.workingBehavior !== updatedButton.workingBehavior || selectedButton.workingAppearance !== updatedButton.workingAppearance || bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
         const buttons = layout.buttons.map((button) =>
           button.id === selectedButton.id ? updatedButton : button,
         );
@@ -306,13 +315,13 @@ export const CodingPanelWindowEditPane = ({
             <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、純正リンクの自動解釈は停止します。</Alert>}
           {layout.workingLinks && !recording && (
             <Alert severity={verifiedEdits?'info':'warning'} action={
-              !layout.nativeDraft?.isReadOnly && <Button size="small" onClick={()=>{
+              !layout.nativeDraft?.isReadOnly && <Button disabled={!canRestoreLinks} size="small" onClick={()=>{
                 const next={...layout};
                 delete next.workingLinks;
                 commitEdit(next);
               }}>作業用リンクをすべて原本に戻す</Button>
             }>
-              {verifiedEdits?'原本のボタンを削除するには、作業用リンクを原本に戻してください。':'原本と作業用リンクを照合できないため、純正リンクの実行を停止しています。'}
+              {!canRestoreLinks ? 'リンクを戻すと記録設定が競合します。先に該当する記録設定を原本に戻してください。' : verifiedEdits?'原本のボタンを削除するには、作業用リンクを原本に戻してください。':'原本と作業用リンクを照合できないため、純正リンクの実行を停止しています。'}
             </Alert>
           )}
           <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
@@ -517,6 +526,24 @@ export const CodingPanelWindowEditPane = ({
               apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
             />
           )}
+          {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton?.type==='native' &&
+            <NativeBehaviorEditor
+              key={JSON.stringify([layout.id,selectedButton.id,selectedButton.workingBehavior])}
+              original={verifiedLayout && sameRecordingInputs(verifiedLayout,layout)
+                ? originalBehavior(layout,selectedButton,verifiedEdits?.session.workingChoices) : undefined}
+              current={selectedButton.workingBehavior}
+              apply={value=>{
+                const next={...layout,buttons:layout.buttons.map(b=>{
+                  if(b!==selectedButton)return b;
+                  const nextButton={...b};
+                  if(value)nextButton.workingBehavior=value;
+                  else delete nextButton.workingBehavior;
+                  return nextButton;
+                })};
+                if((value || verifiedEdits) && layout.nativeDraft?.links.length && !bindDirect(verifiedLayout,next))return false;
+                return commitEdit(next);
+              }}
+            />}
           {layout && !recording && selectedButton?.type === 'native' && (
             <NativePairAction
               key={JSON.stringify(['pair', layout.id, selectedButton.id])}

@@ -60,6 +60,7 @@ export const useButtonPropertiesEditorController = ({
         [field]: value,
         ...(field === 'type' && value !== button.type
           ? {
+              workingBehavior: undefined,
               notePrompt: undefined,
               recordingMode: undefined,
               extendOnRepeat: undefined,

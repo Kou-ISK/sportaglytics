@@ -191,10 +191,10 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
   const playable = useMemo(
     () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
-      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady,
+      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady || payload?.verifiedStandalone,
       !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
       windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,windowMode,direct,payload?.activeRecordings],
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,payload?.verifiedStandalone,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -360,6 +360,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? ' コードモードの連動は保存構造からの推定です。操作はタイムラインに記録されます。'
             : ' 原本の形式・接続先・保存内容を照合できないため、確認できない純正リンクは停止中です。')}
           {payload.customLayout.workingLinks && (direct ? ` 作業用リンクの変更 ${payload.customLayout.workingLinks.length} 件を適用しています。` : " 作業用リンクの変更も停止中です。")}
+          {payload.customLayout.buttons.some(b=>b.nativeOrigin&&b.workingBehavior) &&
+            (direct||payload.verifiedStandalone ? ' 作業用の記録設定があります。' : ' 原本を照合できないため、記録設定を変更したボタンは停止中です。')}
           {!!direct?.session.rejected && ' 連動先またはラベルの付与条件に矛盾があるボタンは停止しています。'}
           {direct && windowMode==='code' && payload.customLayout.buttons.some(
             b=>direct.controlled.has(b.id) && b.scriptSource?.trim() &&
@@ -429,7 +431,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}
-          verifiedLayout={direct?.layout}
+          verifiedLayout={direct?.layout ?? (payload.verifiedStandalone ? payload.customLayout ?? undefined : undefined)}
           recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}

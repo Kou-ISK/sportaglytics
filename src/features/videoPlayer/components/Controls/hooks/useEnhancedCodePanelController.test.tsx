@@ -1125,3 +1125,37 @@ it('rechecks the latest event before a detached native SHOW and never dispatches
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it('applies an authored code’s row entry, last-down label restriction and close-all exemption through the panel',()=>{
+  const syncToWindow=vi.fn(), populate=vi.fn(),add=vi.fn((..._args: unknown[])=> 'saved');
+  vi.stubGlobal('electronAPI',{codingPanelWindow:{syncToWindow}});
+  try {
+    const hook=renderHook(({time})=>useEnhancedCodePanelController({
+      codingTime:time,documentRevision:1,teamNames:[],addTimelineData:add,populateCodeRows:populate,
+    }),{initialProps:{time:2}});
+    const code={type:'action' as const,x:0,y:0,width:70,height:32,team:'shared' as const};
+    act(()=>state.command({type:'layout-updated',layout:{
+      id:'local',name:'Local',canvasWidth:300,canvasHeight:100,buttons:[
+        {...code,id:'a',name:'First',workingBehavior:{labels:'last',populate:true,protect:true}},
+        {...code,id:'b',name:'Second',x:80},
+        {...code,id:'tag',type:'label',x:160,name:'Zone',labelValue:'Near'},
+      ],
+    }}));
+    act(()=>state.command({type:'request-sync'}));
+    const snapshot=()=>syncToWindow.mock.lastCall![0];
+    const documentId=snapshot().codeWindowDocumentId;
+    const press=(buttonId:string)=>act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    expect(populate).toHaveBeenCalledWith(['First']);
+    press('a');hook.rerender({time:3});press('b');press('tag');
+    hook.rerender({time:4});
+    act(()=>state.command({type:'finish-active-codes',action:'close',batch:snapshot().activeCodeBatch,documentId}));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][0]).toBe('Second');
+    expect(add.mock.calls[0][6]).toEqual([{group:'Zone',name:'Near'}]);
+    press('a');
+    expect(add.mock.calls[1][0]).toBe('First');
+    expect(add.mock.calls[1][6]).toBeUndefined();
+    expect(populate).toHaveBeenCalledTimes(1);
+  }finally{vi.unstubAllGlobals()}
+});

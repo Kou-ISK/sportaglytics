@@ -1,3 +1,5 @@
+import { CodeBehaviorFields } from './CodeBehaviorFields';
+import { defaultGuards,localGuards } from '../../../../types/settings/workingBehavior';
 import { observedChartDetails } from '../../../../types/settings/observedChart';
 import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
@@ -222,6 +224,8 @@ export const ButtonBasicTab = ({
           <ButtonPlaceholderChips onInsertPlaceholder={onInsertPlaceholder} />
 
           <Divider sx={{ my: 2 }} />
+          <CodeBehaviorFields value={localGuards(button)??defaultGuards} change={next=>
+            onChange('workingBehavior',next.labels==='allow'&&!next.protect&&!next.populate?undefined:next)}/>
           <TextField select fullWidth size="small" label="自動メモ入力"
             ref={notePrompt}
             slotProps={{

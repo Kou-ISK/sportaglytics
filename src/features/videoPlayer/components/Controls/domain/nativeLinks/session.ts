@@ -68,6 +68,7 @@ export function ledger(
   resolve: Resolver,
   keys: Map<string, string | null>,
   initial?: { rows: Row[]; deadlines: Map<string, number> },
+  validateEdit = false,
 ) {
   const graph = new Map<string, Edge[]>();
   const peers = new Map<string, Set<string>>();
@@ -184,10 +185,18 @@ export function ledger(
     const next = structuredClone(rows);
     const apply = (before: boolean): boolean => {
       const open = next.filter((r) => r.end === undefined);
+      // During editing there may be no open rows. Detect contradictory
+      // values in either phase before saving an unusable transition.
+      const groups = new Map<string, string>();
       for (const [labelId, label] of labels) {
         if (muted.has(labelId)) continue;
         const scope = allowed.get(labelId);
         if (label.before !== before) continue;
+        if (validateEdit && label.group) {
+          const previous = groups.get(label.group);
+          if (previous !== undefined && previous !== label.name) return false;
+          groups.set(label.group, label.name);
+        }
         for (const r of open) {
           if (scope && !scope.has(r.id)) continue;
           const target = get(r.id);
@@ -539,7 +548,7 @@ export function inspectedSession(layout: CodeWindowLayout) {
     return lookup;
   };
   const graph = workingGraph(layout, rows, edges, () => get([]));
-  const create = (initial?: Parameters<typeof ledger>[3]) => {
+  const create = (initial?: Parameters<typeof ledger>[3], validateEdit = false) => {
     return ledger(
       graph.edges,
       (active) => {
@@ -548,11 +557,12 @@ export function inspectedSession(layout: CodeWindowLayout) {
       },
       keys,
       initial,
+      validateEdit,
     );
   };
   // Exercise the same cycle/depth and contradictory-effect checks as a
   // press. Never dispatch input or write an interval during validation.
-  if (layout.workingLinks) {
+  if (layout.workingLinks || layout.buttons.some(b=>b.workingBehavior)) {
     const incoming = new Map<string, string[]>();
     for (const e of graph.edges)
       if (e.kind === 'on') {
@@ -560,8 +570,8 @@ export function inspectedSession(layout: CodeWindowLayout) {
         list.push(e.from);
         incoming.set(e.to, list);
       }
-    const touched = new Set(layout.workingLinks.map((e) => e.ref));
-    const roots = new Set<string>();
+    const touched = new Set(layout.workingLinks?.map((e) => e.ref));
+    const roots = new Set(layout.buttons.filter(b=>b.workingBehavior).map(b=>b.id));
     for (const { link, from, to } of rows)
       if (touched.has(link.ref)) {
         roots.add(from!.id);
@@ -574,7 +584,7 @@ export function inspectedSession(layout: CodeWindowLayout) {
     if (roots.size * (graph.edges.length + controls.length) > 200000)
       throw Error('working-link-limit');
     for (const id of roots)
-      if (!create().press(id, 0).ok) throw Error('conflicting-working-links');
+      if (!create(undefined, true).press(id, 0).ok) throw Error('conflicting-working-links');
   }
   return {
     controls,

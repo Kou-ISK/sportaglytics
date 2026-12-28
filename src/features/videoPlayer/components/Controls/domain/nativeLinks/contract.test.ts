@@ -1315,3 +1315,80 @@ it('keeps opaque, scripted and scoped components immutable and rejects damaged o
     assert.equal(bindDirect(raw,doc.layout as typeof raw),undefined);
   }
 });
+
+it('applies edited timing and guards only after checking the original graph and restores without replacing native flags',async()=>{
+  const {originalBehavior}=await import('../workingBehavior');
+  const source=readFamily(readFileSync(join(dir,'normal')),'Test');
+  const pristine=structuredClone(source);
+  const [a,b,event,before,after]=source.buttons;
+  const bound=bindDirect(source,source)!;
+  const choices=bound.session.workingChoices;
+  const base=originalBehavior(source,a,choices);
+  assert.ok(base && 'lead' in base);
+  const changed={...base,lead:1.25,lag:2.5,extend:true,labels:'blocked' as const,protect:true,populate:true};
+  const doc=JSON.parse(JSON.stringify(createCodeWindowFilePayload({
+    ...source,buttons:[{...a,workingBehavior:changed},...source.buttons.slice(1)],
+  })));
+  assert.equal(doc.version,13);
+  assert.ok(isCodeWindowFilePayload(doc));
+  assert.equal(isCodeWindowFilePayload({...doc,version:4}),false);
+  const layout=doc.layout;
+  const direct=bindDirect(source,layout)!;
+  assert.ok(direct);
+  const controls=direct.session.controls;
+  for(const viaKey of [false,true]){
+    const state=direct.session.create();
+    for(const t of [5,6])assert.ok((viaKey?state.key(controls[0].chord!,t):state.press(a.id,t)).ok);
+    assert.equal(state.snapshot()[0].start,3.75);
+    assert.equal(state.snapshot()[0].timer?.deadline,8.5);
+    assert.ok(state.press(before.id,7).ok);
+    assert.deepEqual(state.snapshot()[0].labels,[]);
+    assert.ok(state.press(b.id,8).ok);
+    assert.equal(state.snapshot()[0].end,8);
+  }
+  const plan=planDirect(direct.session,{id:a.id,scope:'owner',time:5,sessions:{},labels:{}},new Map())!;
+  assert.equal(plan.opening.A.blockDeactivateAll,true);
+  assert.equal(plan.opening.A.labelGate,'blocked');
+  assert.equal(plan.opening.A.leadTimeSeconds,1.25);
+  assert.equal(plan.opening.A.automatic?.deadline,7.5);
+  assert.equal(direct.session.layout.buttons[0].nativeOrigin?.populateTimeline,true);
+  assert.deepEqual(layout.nativeDraft,JSON.parse(JSON.stringify(source.nativeDraft)));
+  assert.deepEqual(layout.buttons[0].nativeOrigin,JSON.parse(JSON.stringify(a.nativeOrigin)));
+  assert.equal(bindDirect(undefined,layout),undefined);
+  assert.ok(resolveRecordingLayout(layout).unavailable.has(a.id));
+  for(const patch of [{lead:-1},{extend:1},{lag:null},{lag:0},{labels:'unknown'},{execute:true}]){
+    const broken: typeof doc = structuredClone(doc);
+    Object.assign(broken.layout.buttons[0].workingBehavior!,patch);
+    assert.equal(isCodeWindowFilePayload(broken),false);
+    assert.equal(bindDirect(source,broken.layout),undefined);
+  }
+  assert.equal(bindDirect(source,{...source,buttons:[a,b,event,before,{...after,workingBehavior:{before:true}}]}),undefined);
+  const label={...before,workingBehavior:{before:false}};
+  const transition={...source,buttons:[a,b,event,label,after]};
+  assert.equal(bindDirect(source,transition),undefined); // two values in one group at the same time
+  const edge=source.nativeDraft!.links.find(e=>e.to===after.nativeOrigin!.ref)!;
+  const compatible=editWorkingLink(transition,edge.ref,choices.get(edge.ref)!,'disabled')!;
+  const reopened=JSON.parse(JSON.stringify(createCodeWindowFilePayload(compatible)));
+  assert.ok(isCodeWindowFilePayload(reopened));
+  const restored=bindDirect(source,reopened.layout)!.session.create();
+  assert.ok(restored.press(a.id,1).ok && restored.press(event.id,9).ok);
+  assert.deepEqual(restored.snapshot().find(r=>r.id===a.id)?.labels,[]);
+  assert.equal(restored.snapshot().find(r=>r.id===b.id)?.labels[0].value,before.name);
+  assert.deepEqual(source,pristine);
+});
+
+it('never repairs unknown timing using STCW settings or activates a script by editing timing',()=>{
+  const raw=readFamily(readFileSync(join(dir,'normal')),'Test');
+  const w={lead:2,lag:null,extend:false,labels:'allow' as const,protect:false,populate:true};
+  const original={...raw,nativeDraft:{...raw.nativeDraft!,links:[]}};
+  const single={...original,buttons:[{...raw.buttons[0],workingBehavior:w}]};
+  const view=(verified:boolean)=>resolveRecordingLayout(single,[],undefined,[],[],verified);
+  assert.ok(view(false).unavailable.has(single.buttons[0].id));
+  assert.equal(view(true).layout?.buttons[0].leadTimeSeconds,2);
+  const damaged=structuredClone(single);
+  damaged.buttons[0].nativeOrigin!.sourceTiming!.lagEnabled=undefined;
+  assert.ok(resolveRecordingLayout(damaged,[],undefined,[],[],true).unavailable.has(single.buttons[0].id));
+  const scripted=readFamily(readFileSync(join(dir,'unsupported')),'Test');
+  const modified={...scripted,buttons:[{...scripted.buttons[0],workingBehavior:w},...scripted.buttons.slice(1)]};
+  assert.equal(bindDirect(scripted,modified),undefined);
+});

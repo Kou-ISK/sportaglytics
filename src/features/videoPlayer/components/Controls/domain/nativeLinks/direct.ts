@@ -1,3 +1,4 @@
+import {projectBehavior} from '../workingBehavior';
 import { validWorkingLinks } from '../../../../../../types/settings/workingLinks';
 import {
   nativeCanvas,
@@ -45,6 +46,8 @@ export function bindDirect(
     const source = nativeCanvas(layout);
     if (!source) return;
     session = inspectedSession(source);
+    const projected=projectBehavior(source,session.workingChoices);
+    if(projected!==source)session=inspectedSession(projected);
     if (source !== layout)
       session.localIds = new Set(
         layout.buttons.slice(source.buttons.length).map((b) => b.id),
@@ -92,6 +95,7 @@ export function presentDirect(
   if (!base.layout || !direct) return base;
   const { session, controlled, readers } = direct;
   const waiting = new Set(base.waiting);
+  const nativeIssues=new Map(base.nativeIssues);
   const canLabel =
     !readers.size ||
     hasObservedRecipient(session.layout, new Set(active), sessions);
@@ -138,6 +142,7 @@ export function presentDirect(
         },
       },
     });
+    if(raw.workingBehavior)nativeIssues.set(b.id,'作業用の記録設定を適用中です。');
     unavailable.delete(b.id);
     return btn.type === 'label'
       ? { ...btn, name: c?.group ?? btn.name, labelValue: name }
@@ -147,6 +152,7 @@ export function presentDirect(
     ...base,
     layout: { ...base.layout, buttons },
     statuses,
+    nativeIssues,
     waiting,
     unavailable,
   };

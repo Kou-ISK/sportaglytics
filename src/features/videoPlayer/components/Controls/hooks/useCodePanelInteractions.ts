@@ -1,3 +1,4 @@
+import {localGuards} from '../../../../../types/settings/workingBehavior';
 import { transitionLabels } from '../domain/transitionLabels';
 import { recordingPolicy } from '../domain/recordingGuards';
 import { independentStarts, type StartPlan } from '../../../../../types/settings/independentStarts';
@@ -141,8 +142,12 @@ export const useCodePanelInteractions = ({
   const acceptsProgram = useCallback((id: string) => local
     ? customLayout?.buttons.some(b => b.id === id && b.type === 'action' && !b.nativeOrigin) === true
     : isImportedButton(id), [local, customLayout, isImportedButton]);
-  const getRecordingPolicy = useCallback((id: string) =>
-    recordingPolicy(customLayout?.buttons.find(b => b.id === id)?.nativeOrigin), [customLayout]);
+  const getRecordingPolicy = useCallback((id: string) =>{
+    const button=customLayout?.buttons.find(b=>b.id===id);
+    const policy=localGuards(button);
+    return policy?{blockDeactivateAll:policy.protect,labelGate:policy.labels==='allow'?undefined:policy.labels}
+      :recordingPolicy(button?.nativeOrigin);
+  }, [customLayout]);
   const getNotePrompt = useCallback((id:string) => {
     const buttons = customLayout?.buttons.filter(b=>b.id===id);
     return buttons?.length === 1 && buttons[0].type==='action' && !buttons[0].nativeOrigin
@@ -543,7 +548,7 @@ export const useCodePanelInteractions = ({
         button.color, button.id, button.leadTimeSeconds, button.lagTimeSeconds,
         button.recordingMode, button.extendOnRepeat, {time, isolated: true});
       const values = initial.get(button.id);
-      if (values && getActiveRecordingKeyById(button.id) === name)
+      if (values && getActiveRecordingKeyById(button.id) === name && activeRecordingsRef.current[name]?.labelGate!=='blocked')
         updateLabelSelections(prev => ({...prev, [name]: {...prev[name], ...values}}));
     }
   }, [activeMode, canvasScope, getCurrentTime, getCodingDuration, getActiveRecordingKeyById,

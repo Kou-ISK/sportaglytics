@@ -1,3 +1,4 @@
+import {validWorkingBehavior} from './workingBehavior';
 import { validWorkingLinks } from './workingLinks';
 import { validCanvasBase } from './workingCanvas';
 import { validWorkingAppearance } from './workingAppearance';
@@ -132,6 +133,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const normalized: CodeWindowButton = {
+    ...(value.workingBehavior ? {workingBehavior: value.workingBehavior as CodeWindowButton['workingBehavior']} : {}),
     ...(value.workingAppearance ? {workingAppearance: {...value.workingAppearance}} : {}),
     ...(isWorkingShortcut(value.workingShortcut) ? {workingShortcut:{...value.workingShortcut}} : {}),
     id,
@@ -313,6 +315,8 @@ const normalizeCodeWindowLayout = (
     return null;
   }
 
+  // A damaged guard must not silently become an unrestricted row.
+  if(Array.isArray(value.buttons)&&value.buttons.some(b=>isPlainObject(b)&&!validWorkingBehavior(b)))return null;
   const buttons = Array.isArray(value.buttons)
     ? value.buttons
         .map((button) => normalizeCodeWindowButton(button))

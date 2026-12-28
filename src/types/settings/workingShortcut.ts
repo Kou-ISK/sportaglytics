@@ -1,3 +1,4 @@
+import {validWorkingBehavior} from './workingBehavior';
 import { validWorkingAppearance } from './workingAppearance';
 import { isReportChartView } from './reportChartView';
 import type { CodeWindowButton, CodeWindowLayout } from './coreTypes';
@@ -90,14 +91,15 @@ export function workingChartPresentation(button: CodeWindowButton) {
   );
 }
 
-// Only presentation and routing metadata may differ. Keep the original
+// Compare the original independently of validated STCW overrides. Keep the original
 // Cocoa key event, geometry, program and entire graph in the comparison.
 export function recordingIdentity(
   button: CodeWindowButton,
   canvas: Pick<CodeWindowLayout, 'canvasWidth' | 'canvasHeight'>,
 ) {
-  if (!validWorkingAppearance(button)) return { ...button, name: null };
+  if (!validWorkingBehavior({...button}) || !validWorkingAppearance(button)) return { ...button, name: null };
   const { workingShortcut, workingAppearance, ...rest } = button;
+  delete rest.workingBehavior;
   // A visual edit must still attest the entire source frame. A legacy
   // geometry mismatch without an editor baseline stays a mismatch.
   if (workingAppearance?.originalFrame) {

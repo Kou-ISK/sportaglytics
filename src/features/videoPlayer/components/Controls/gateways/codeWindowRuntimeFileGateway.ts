@@ -1,3 +1,4 @@
+import {validWorkingBehavior} from '../../../../../types/settings/workingBehavior';
 import { validWorkingLinks } from '../../../../../types/settings/workingLinks';
 import { validCanvasBase } from '../../../../../types/settings/workingCanvas';
 import { validWorkingAppearance } from '../../../../../types/settings/workingAppearance';
@@ -17,7 +18,7 @@ import {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 
 type CodeWindowFilePayload = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   layout: CodeWindowLayout;
 };
 
@@ -118,21 +119,22 @@ export const isCodeWindowFilePayload = (
   const starts = Array.isArray(links) && links.some(l => isRecord(l) && l.type === 'start');
   return (
     isRecord(value) &&
-    (value.version === 12 || value.version === 11 || (value.version === 10) === transitions) &&
-    (value.version === 12 || value.version === 11 || value.version === 10 || value.version === 9 || value.version === 8 || (value.version === 7) === starts) &&
+    (value.version === 13 || value.version === 12 || value.version === 11 || (value.version === 10) === transitions) &&
+    (value.version === 13 || value.version === 12 || value.version === 11 || value.version === 10 || value.version === 9 || value.version === 8 || (value.version === 7) === starts) &&
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4 || value.version === 5 || value.version === 6 || value.version === 7 || value.version === 8 || value.version === 9 || value.version === 10 || value.version === 11 || value.version === 12) &&
+      value.version === 4 || value.version === 5 || value.version === 6 || value.version === 7 || value.version === 8 || value.version === 9 || value.version === 10 || value.version === 11 || value.version === 12 || value.version === 13) &&
     isRecord(value.layout) &&
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
     typeof value.layout.canvasHeight === 'number' && validCanvasBase(value.layout) &&
     Array.isArray(value.layout.buttons) &&
-    ((value.version === 12) === (value.layout.workingLinks !== undefined)) &&
-    (value.version === 12 || (value.version === 11) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.workingShortcut !== undefined)) &&
-    value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingAppearance(b) && validWorkingShortcut(b)) &&
+    ((value.version === 13) === value.layout.buttons.some((b:unknown)=>isRecord(b)&&b.workingBehavior!==undefined)) &&
+    (value.version === 13 || (value.version === 12) === (value.layout.workingLinks !== undefined)) &&
+    (value.version >= 12 || (value.version === 11) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.workingShortcut !== undefined)) &&
+    value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingBehavior(b) && validWorkingAppearance(b) && validWorkingShortcut(b)) &&
     (value.version >= 10 || (value.version === 9) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.notePrompt !== undefined)) &&
     value.layout.buttons.every((b:unknown) => !isRecord(b) || validNoteSetting(b)) &&
     (value.version >= 9 || (value.version === 8) === value.layout.buttons.some(requiresV8)) &&
@@ -249,7 +251,7 @@ export const createCodeWindowFilePayload = (
     Boolean(button.scriptIdentifier || button.scriptSource),
   );
   return {
-    version: layout.workingLinks !== undefined ? 12 : layout.buttons.some(b=>b.workingShortcut!==undefined) ? 11 :
+    version: layout.buttons.some(b=>b.workingBehavior!==undefined) ? 13 : layout.workingLinks !== undefined ? 12 : layout.buttons.some(b=>b.workingShortcut!==undefined) ? 11 :
       layout.buttonLinks?.some(l => isTransitionEffect(l.type)) ? 10 : layout.buttons.some(b => b.notePrompt !== undefined) ? 9 : layout.buttons.some(requiresV8) ? 8 : layout.buttonLinks?.some(l => l.type === 'start') ? 7 : layout.buttons.some(b => b.type === 'toggle') ? 6 : layout.report ? 5 :
       layout.nativeDraft ||
       layout.buttons.some(

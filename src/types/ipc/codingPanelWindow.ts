@@ -1,3 +1,4 @@
+import {validWorkingBehavior} from '../settings/workingBehavior';
 import { validWorkingLinks } from '../settings/workingLinks';
 import { validCanvasBase } from '../settings/workingCanvas';
 import { validWorkingAppearance } from '../settings/workingAppearance';
@@ -117,6 +118,7 @@ export interface CodingPanelWindowSyncPayload {
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   inferredNativeLinks?:boolean;
+  verifiedStandalone?:true;
   observerReady?:true;
   statisticalPush?: StatisticalOperation[];
   activeCanvasButtonIds?: string[];
@@ -268,7 +270,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
     isString(value.id) &&
     validNoteSetting(value) &&
     validWorkingAppearance(value) &&
-    validWorkingShortcut(value) &&
+    validWorkingBehavior(value) && validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
@@ -505,6 +507,7 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.verifiedStandalone === undefined || value.verifiedStandalone === true) &&
     (value.observerReady === undefined || value.observerReady === true) &&
     (value.statisticalPush === undefined ||
       (!value.writerView && Array.isArray(value.statisticalPush) && value.statisticalPush.length<=64 &&
