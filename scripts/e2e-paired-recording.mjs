@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openArchivedFields } from './e2e-native-recording-fields.mjs';
@@ -32,7 +33,17 @@ async function pairedSeek(desktop, timeline, until) {
 
 // Different saved documents can reuse every button ID, row and key. The
 // actual application owns focus, time sampling, history and disk persistence.
-export async function pairedRecording({
+export async function pairedRecording(options) {
+  try {
+    return await exercisePair(options);
+  } catch (error) {
+    // Preserve the failure boundary even when the caller's Quit blocks.
+    writeSync(2, 'FAIL paired recording before cleanup\n');
+    throw error;
+  }
+}
+
+async function exercisePair({
   desktop,
   root,
   openFile,
@@ -308,15 +319,36 @@ export async function pairedRecording({
   console.log(
     'PASS third writer Edit, Report, Save As, Save, focus, source and owner isolation',
   );
+  // Main evaluations and close can otherwise outlive all page timeouts.
+  // A stalled action or failure cleanup must fail this synthetic process.
+  const started = performance.now();
+  let phase = 'copy';
+  const mark = (step) => {
+    phase = step;
+    writeSync(1, `PAIR ${phase} ms=${Math.round(performance.now() - started)}\n`);
+  };
+  const deadline = setTimeout(() => {
+    writeSync(2, `FAIL paired recording stalled at ${phase}\n`);
+    const child = desktop.process();
+    if (child && child.exitCode === null && !child.signalCode) child.kill('SIGKILL');
+    process.exit(1);
+  }, 120_000).unref();
   const other = join(root, 'Separate.stpkg');
   await cp(join(root, 'Synthetic.stpkg'), other, { recursive: true });
   const otherRows = async () =>
     JSON.parse(await readFile(join(other, 'timeline.json'), 'utf8')).instances;
   const priorWindows = new Set(desktop.windows());
-  await desktop.evaluate(
-    ({ app }, path) => app.emit('open-file', { preventDefault() {} }, path),
+  mark('dispatch');
+  const handled = await desktop.evaluate(
+    ({ app }, path) => {
+      let prevented = false;
+      const emitted = app.emit('open-file', { preventDefault() { prevented = true; } }, path);
+      return emitted && prevented;
+    },
     other,
   );
+  assert.equal(handled, true, 'separate package open was not handled');
+  mark('windows');
   const findNew = (track) =>
     desktop
       .windows()
@@ -332,12 +364,16 @@ export async function pairedRecording({
   );
   const otherTrack = findNew(true),
     otherMain = findNew(false);
+  mark('timeline');
   await otherTrack.getByTestId('timeline-instance-unselected').waitFor();
+  mark('media');
   await otherMain.waitForFunction(
     () => document.querySelector('#video_0_html5_api')?.duration > 0,
   );
   const otherVideo = otherMain.locator('#video_0_html5_api');
+  mark('focus');
   await focus(otherMain);
+  mark('menu');
   const opening = desktop.waitForEvent('window', { timeout: 15000 });
   await desktop.evaluate(({ dialog, Menu }, path) => {
     dialog.showOpenDialog = async () => ({
@@ -347,6 +383,7 @@ export async function pairedRecording({
     Menu.getApplicationMenu().getMenuItemById('open-code-window-file').click();
   }, paths[0]);
   const third = await opening;
+  mark('record');
   await third.getByRole('button', { name: 'コード', exact: true }).click();
   await expect(button(third, 'same')).toBeVisible();
   await seek(3, otherTrack, otherVideo);
@@ -369,7 +406,9 @@ export async function pairedRecording({
   assert.deepEqual(await read(), copied);
   await active(first, 'same');
   await active(second, 'same');
+  mark('close-panel');
   await third.close();
+  mark('close-package');
   const owner = await desktop.browserWindow(otherMain);
   try {
     await Promise.all([
@@ -380,6 +419,7 @@ export async function pairedRecording({
   } finally {
     await owner.dispose();
   }
+  mark('resume');
   await focus(second);
   await seek(4);
   await button(second, 'next').click();
@@ -442,6 +482,7 @@ export async function pairedRecording({
   await expect(
     first.getByRole('button', { name: '記録窓を追加' }),
   ).toBeVisible();
+  mark('archive');
   const native = await openArchivedFields({
     desktop,
     root,
@@ -490,6 +531,7 @@ export async function pairedRecording({
   console.log(
     'PASS paired recording: independent intervals, same keys, close and return, exclusive, cancel, Undo/Redo',
   );
+  clearTimeout(deadline);
   return completed;
 }
 
