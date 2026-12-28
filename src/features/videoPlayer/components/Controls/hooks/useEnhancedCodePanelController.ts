@@ -1,3 +1,4 @@
+import {withLabelCharts} from '../domain/reportProjection';
 import {useStatisticalPush} from './useStatisticalPush';
 import {pushRecipient,type StatPush} from '../domain/statisticalPush';
 import { collectMovieSlices } from '../domain/reportSlices';
@@ -228,11 +229,11 @@ export const useEnhancedCodePanelController = ({
   const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
     [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
-    () => presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
+    () => withLabelCharts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? (!!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
       sameRecordingInputs(runtime.verified, sessionLayout))),
-      inference,activeCanvasButtonIds,activeRecordings),
-    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,runtime.verified,sessionLayout],
+      inference,activeCanvasButtonIds,activeRecordings), keyboardMode==='label'?direct:undefined),
+    [keyboardMode,direct,rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,runtime.verified,sessionLayout],
   );
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {

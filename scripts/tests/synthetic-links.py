@@ -333,7 +333,7 @@ show $result"""
         objects[refs[-1].data]['m_showOutput']=True
         display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
-        objects[refs[-1].data].update(m_codeButtonType=4)
+        objects[refs[-1].data].update(m_codeButtonType=4,m_showOutput=True)
     if dial:
         # Keep only the exclusive pair; this display has no label writer.
         refs=refs[:2]

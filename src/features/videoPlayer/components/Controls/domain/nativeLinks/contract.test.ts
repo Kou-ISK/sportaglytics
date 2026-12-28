@@ -829,7 +829,7 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   const bytes = readFileSync(join(dir,fixture));
   const original = readFamily(bytes, 'Pair');
   const working = structuredClone(original);
-  const { reportProjection } = await import('../reportProjection');
+  const { reportProjection, withLabelCharts } = await import('../reportProjection');
   working.buttons[0].name='Updated "A"';
   const chart=working.buttons.find(b=>b.scriptIdentifier==='fractions')!;
   chart.reportChartView={style:'stackedBar',labels:'share',xAxis:'Period'};
@@ -874,6 +874,15 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
     assert.equal(metrics.find(m=>m.buttonId===id('portion'))?.display,'70%');
     const points=metrics.find(m=>m.buttonId===id('fractions'))?.points;
     assert.deepEqual(points?.map(p=>p.value),fixture==='ownReorder'?[30,70]:[70,30]);
+    const base=resolveRecordingLayout(layout);
+    const label=withLabelCharts(layout,base,verified);
+    assert.equal(label.passive,base.passive);
+    assert.equal(label.recordingRoutes,base.recordingRoutes);
+    assert.equal(label.actions,base.actions);
+    assert.equal(label.unavailable,base.unavailable);
+    assert.ok(label.metricDisplays?.has(chart.id));
+    assert.deepEqual(collectReportMetrics(label,items).find(m=>m.buttonId===chart.id)?.points,points);
+    assert.equal(withLabelCharts(layout,base,bindDirect(original,structuredClone(layout))),base);
     const filter=filterPreview(projection.actions,id('slice'),items);
     assert.equal(filter?.row.count,1);
     assert.equal(filter?.movie.count,2);

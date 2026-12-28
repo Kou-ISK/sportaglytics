@@ -1,3 +1,4 @@
+import {withLabelCharts} from '../components/Controls/domain/reportProjection';
 import {clearRecovery,recoverCanvas} from '../components/Controls/gateways/codeWindowRecovery';
 import { WriterActions } from './WriterActions';
 import { LinkedLabelWindow } from './LinkedLabelWindow';
@@ -189,10 +190,10 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
     ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
   const playable = useMemo(
-    () => presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
+    () => withLabelCharts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
       payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady,
       !payload?.observerReady && windowMode==='code' ? direct : undefined),
-      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}),
+      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
     [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
