@@ -103,7 +103,7 @@ export const resolveScriptedLayout = (
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
-  verifiedObserver: boolean | ReadonlySet<string> = false,
+  verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -237,7 +237,7 @@ export const resolveScriptedLayout = (
   // verified exclusive row. Ordinary scripts keep the original blocked set.
   const exclusive = typeof verifiedObserver === 'boolean' ? undefined : verifiedObserver;
   const queryNames = exclusive ? bindCountNames(source,
-    b => blockedReference(b) && !exclusive.has(b.id), selfCounts) : names;
+    b => blockedReference(b) && !exclusive.has(b.id), new Set([...selfCounts, ...exclusive])) : names;
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, queryNames, blockedReference, countColors, stored);
   const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color, exclusive) : undefined;
@@ -353,7 +353,7 @@ export const resolveScriptedLayout = (
       if (effects) statuses.set(id, { status: 'resolved', effects });
     }
   }
-  const reserved = new Set<string>();
+  const reserved = new Set<string>(exclusive?.trackingIds);
   for (const result of statuses.values()) {
     if (result.status !== 'resolved') continue;
     for (const rule of result.effects.activationRules ?? [])

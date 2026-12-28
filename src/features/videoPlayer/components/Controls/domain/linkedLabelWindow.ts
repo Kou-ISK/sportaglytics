@@ -47,7 +47,7 @@ export function writerSignals(
         ? index.id.get(key) : index.name.get(key);
       if (!button || !direct.controlled.has(button.id)) return snapshot.read(field, key);
       const program = direct.session.programs.get(button.id);
-      if ((button.scriptSource?.trim() &&
+      if ((button.scriptSource?.trim() && !direct.session.ownLabels.has(button.id) &&
            (!program || program.requiresName || program.requiresGroup)) ||
           !stable(button) || button.nativeOrigin?.role !== 'code' ||
           (button.scriptIdentifier && index.id.get(button.scriptIdentifier) !== button) ||
@@ -63,6 +63,8 @@ export function writerSignals(
       }
       // State bits and text outputs have different types. Never substitute
       // a numeric state display into a remote RENAME as a string.
+      if (field === 'output' && direct.session.ownLabels.has(button.id))
+        return held.has(button.id) ? direct.session.ownLabels.get(button.id)?.feedback?.output : undefined;
       if (field !== 'state')
         return program && !program.numericDisplay ? code.display?.output : undefined;
       return held.has(button.id) ? '1' : '0';

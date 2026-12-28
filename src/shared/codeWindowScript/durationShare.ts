@@ -78,18 +78,23 @@ export function durationShares(
   const total = declare(lines[size]);
   if (!total) return;
   const terms = total.value.split(/\s*\+\s*/);
-  if (terms.length !== size || terms.some((term, i) => term !== inputs[i]))
+  if (
+    terms.length !== size ||
+    new Set(terms).size !== size ||
+    terms.some((term) => !inputs.includes(term))
+  )
     return;
-  let denominator = 0;
+  let denominator = inputs.indexOf(terms[0]);
   for (let i = 1; i < size; i++) {
     denominator =
       operations.push({
         kind: 'sum',
         unit: 'seconds',
         left: denominator,
-        right: i,
+        right: inputs.indexOf(terms[i]),
       }) - 1;
   }
+  const numerators = new Set<number>();
   const outputs: Shares['outputs'] = [];
   for (let i = size + 1; i < lines.length; i += 2) {
     const ratio = declare(lines[i]);
@@ -107,7 +112,8 @@ export function durationShares(
     );
     if (!div || div[2] !== total.name || round?.[1] !== ratio.name) return;
     const left = inputs.indexOf(div[1]);
-    if (left < 0 || (mode === 'chart' && left !== outputs.length)) return;
+    if (left < 0 || numerators.has(left)) return;
+    numerators.add(left);
     const fraction =
       operations.push({
         kind: 'divide',

@@ -489,7 +489,27 @@ it('shares one explicit denominator across multiple rows and keeps scalar counts
     ).points?.map((p) => p.display),
   ).toEqual(['12.5%', '25%', '62.5%']);
   expect(evaluateMetric(model, () => 0).display).toBe('分母なし');
+  const declarations = script.split('\n');
+  const reordered = parseReportChart(
+    [
+      ...declarations.slice(0, 3),
+      '$total=$c+$a+$b',
+      ...declarations.slice(6, 10),
+      ...declarations.slice(4, 6),
+      declarations[12],
+      declarations[11],
+      declarations[10],
+    ].join('\n'),
+  )!;
+  expect(
+    evaluateMetric(
+      reordered,
+      (m) => ({ a: 1, b: 2, c: 5 })[m.query.row ?? ''],
+    ).points?.map((p) => p.display),
+  ).toEqual(['62.5%', '25%', '12.5%']);
+  expect(reordered.chart?.every((point) => !point.linked)).toBe(true);
   for (const bad of [
+    script.replace('$c/$total', '$a/$total'),
     script.replace('$a+$b+$c', '$a+$b+$b'),
     script.replace('"c"', '"a"'),
     script.replace('$outc,', '$outa,'),

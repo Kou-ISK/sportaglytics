@@ -1,4 +1,5 @@
 // Pure event planning for structurally checked link profiles. No I/O.
+import { exclusiveLabels, type OwnLabels } from './exclusiveLabels';
 import { compileEffects, delay } from './program';
 
 import { resolveScriptedLayout } from '../scriptedLayout';
@@ -318,6 +319,7 @@ function resolver(
   effects: ReturnType<typeof compileEffects>,
   bridges: Map<string, number>,
   rejected: Set<string>,
+  ownLabels: OwnLabels,
 ): Resolver {
   const draft = layout.nativeDraft!;
   // The graph owns the links. Reuse the product's timing, name and script
@@ -356,11 +358,7 @@ function resolver(
       let color: string | undefined;
       const custom = effects.programs.has(id);
       const effectsNow = custom
-        ? effects.read(
-            id,
-            down,
-            (k) => lookup(k)?.kind === 'code',
-          )
+        ? effects.read(id, down, (k) => lookup(k)?.kind === 'code')
         : undefined;
       const display = effectsNow && {
         output: effectsNow.output,
@@ -377,6 +375,10 @@ function resolver(
         }
         if (effectsNow.group && b.type === 'label') b.name = effectsNow.group;
         color = effectsNow.color;
+      } else if (ownLabels.has(id)) {
+        const base = projectNativeRecordingButton(raw, new Set(), false, draft);
+        if (typeof base === 'string') return;
+        b = base;
       } else if (raw.scriptSource?.trim() || !available.has(id)) {
         // Do not drop standalone effects such as ADD LABEL when routing
         // a linked button. Only accept the narrow paired-title program.
@@ -515,7 +517,15 @@ export function inspectedSession(layout: CodeWindowLayout) {
       chord,
     };
   });
-  const evaluate = resolver(layout, blockedRefs, effects, bridges, rejected);
+  const ownLabels: OwnLabels = exclusiveLabels(layout, edges) ?? new Map();
+  const evaluate = resolver(
+    layout,
+    blockedRefs,
+    effects,
+    bridges,
+    rejected,
+    ownLabels,
+  );
   // Small, document-local cache. Only ordered active IDs affect this read.
   const cache = new Map<string, ReturnType<Resolver>>();
   const get: Resolver = (ids) => {
@@ -543,6 +553,7 @@ export function inspectedSession(layout: CodeWindowLayout) {
     layout,
     get,
     bridges,
+    ownLabels,
     programs: effects.programs,
     create,
     edges,

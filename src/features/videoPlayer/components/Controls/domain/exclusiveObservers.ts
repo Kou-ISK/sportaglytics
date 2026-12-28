@@ -7,10 +7,13 @@ import type { Direct } from './nativeLinks/direct';
 // committed. No serialized flag, edge number, UI title or role alone is proof.
 // Bind only immutable, uniquely named, successfully projected Code endpoints.
 // Never grant an input, a link, or a script writer to an endpoint here.
+export type ExclusiveReaders = ReadonlySet<string> & {
+  readonly trackingIds?: ReadonlySet<string>;
+};
 export function exclusiveObservers(
   layout: CodeWindowLayout | null,
   direct: Direct,
-): ReadonlySet<string> | false {
+): ExclusiveReaders | false {
   const { session, controlled } = direct;
   const draft = layout?.nativeDraft;
   if (
@@ -40,7 +43,7 @@ export function exclusiveObservers(
       !fixed(b) ||
       !b.name.trim() ||
       names.has(b.name) ||
-      b.scriptSource ||
+      (b.scriptSource && !session.ownLabels.has(b.id)) ||
       !validWorkingShortcut({ ...b }) ||
       b.copiedRecordingKey ||
       b.copiedShortcutEvent
@@ -52,5 +55,9 @@ export function exclusiveObservers(
     if (resolved?.kind !== 'code' || resolved.name !== b.name) return false;
     codes.add(b.id);
   }
-  return codes.size && codes.size === controlled.size ? codes : false;
+  if (!codes.size || codes.size !== controlled.size) return false;
+  const trackingIds = new Set<string>();
+  for (const { labels } of session.ownLabels.values())
+    for (const label of labels) trackingIds.add(label.trackingId);
+  return Object.assign(codes, { trackingIds });
 }

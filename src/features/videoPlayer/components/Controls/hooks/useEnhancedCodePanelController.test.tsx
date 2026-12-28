@@ -984,14 +984,15 @@ it.each(['compound', 'periodFilter'])('rejects a stale floating press after a na
   }
 });
 
-it('closes the old exclusive row before observing the new Code and the selected period', async () => {
+it.each(['periodPair','ownGroup'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
+  const own=(n:number)=>fixture==='ownGroup'?['Unit '+n]:[];
   const dir = mkdtempSync(join(tmpdir(), 'exclusive-period-'));
   const syncToWindow = vi.fn();
   let open: () => void = () => {};
   try {
     execFileSync(process.platform === 'win32' ? 'python' : 'python3',
       ['-B', 'scripts/tests/synthetic-links.py', dir]);
-    const codeWindow = makeNativeDraft(readFileSync(join(dir, 'periodPair')), 'Synthetic');
+    const codeWindow = makeNativeDraft(readFileSync(join(dir, fixture)), 'Synthetic');
     vi.stubGlobal('electronAPI', {
       codingPanelWindow: { syncToWindow },
       codeWindow: { loadFile: async () => ({filePath:'Pair.stcw', codeWindow, verifiedFamily:true}) },
@@ -1012,19 +1013,25 @@ it('closes the old exclusive row before observing the new Code and the selected 
     expect(snapshot().observerReady).toBe(true);
     click('p1');
     click('source');
-    expect(names('A')).toEqual(['Early','Match','Yes']);
+    expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
     const stale=snapshot().activeCodeBatch;
     hook.rerender(12);
     click('second');
     expect(add.mock.calls[0].slice(0,3)).toEqual(['A',8,12]);
     expect(snapshot().activeRecordings.A).toBeUndefined();
-    expect(names('B')).toEqual(['Early','Other B']);
+    expect(names('B')).toEqual(['Early','Other B',...own(1)]);
     click('source',stale);
-    expect(names('B')).toEqual(['Early','Other B']);
+    expect(names('B')).toEqual(['Early','Other B',...own(1)]);
     hook.rerender(14);
     click('source');
-    expect(names('A')).toEqual(['Early','Match','Yes']);
+    expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
     expect(add.mock.calls[1].slice(0,3)).toEqual(['B',12,14]);
+    expect(add.mock.calls).toHaveLength(2);
+    for (const [index, call] of add.mock.calls.entries()) {
+      const labels = call[6] as {group:string;name:string}[];
+      expect(labels.filter(label=>label.group==='Participant').map(label=>label.name)).toEqual(own(index));
+      expect(labels.filter(label=>label.group==='Stage')).toEqual([{group:'Stage',name:'Early'}]);
+    }
   } finally {
     vi.unstubAllGlobals();
     rmSync(dir,{recursive:true,force:true});

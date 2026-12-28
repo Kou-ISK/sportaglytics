@@ -10,7 +10,8 @@ def encode(top, objects):
 painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguousId','partition','partialOverlap','pairedChoice','brokenChoice','overwriteChoice','dualAnd','dualOr','dualConflict','statusOutput','directBit','outputClash','idleClash','invalidPaint','lostSource','cycleOutput','unknownDisplay')
 
 def document(case):
-    linked = case in ('periodPair','periodMixed')
+    writer = case if case.startswith('own') else None
+    linked = writer or case in ('periodPair','periodMixed')
     mixed = case == 'periodMixed'
     if linked: case='periodFilter'
     objects=['$null']
@@ -306,6 +307,34 @@ show count $a where row = #"source" """,0)
         display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
         objects[refs[-1].data].update(m_codeButtonType=4)
+    if writer:
+        if writer!='ownOpen': links.extend([(0,2,0),(2,1,0)])
+        if writer=='ownLag': objects[refs[0].data].update(m_hasLagTime=True,m_lagTime=3.)
+        for i,key in enumerate(['source','second','unit']):
+            button=objects[refs[i].data]
+            button['m_identifier']=add(key)
+            script=objects[button['m_scriptData'].data]
+            target='second' if writer=='ownBroken' and not i else key
+            track='match' if writer=='ownCollision' and not i else 'own'+str(i)
+            script['script_code']=add(f'$who="Unit {i}"\nIF(BUTTON #"{target}" STATE=1, ADD LABEL "Participant":$who WITH ID "{track}")')
+            if writer in ('ownFeedback','ownUnknown'):
+                color='lit' if writer=='ownFeedback' else 'missing'
+                script['script_code']=add(objects[script['script_code'].data]+f'\nIF(BUTTON #"{target}" STATE=1, SHOW $who)\nIF(BUTTON #"{target}" STATE=1, BUTTON COLOR #"{color}")')
+        if writer=='ownReorder':
+            for ref in refs:
+                button=objects[ref.data]
+                name=objects[button['m_primaryName'].data]
+                if name not in ('Shares','Slice'): continue
+                script=objects[button['m_scriptData'].data]
+                text=objects[script['script_code'].data]
+                if name=='Shares':
+                    text=text.replace('$t=$a+$b','$t=$b+$a')
+                    parts=text.splitlines()
+                    parts[-2:]=reversed(parts[-2:])
+                    text='\n'.join(parts)
+                else:
+                    text='$side=BUTTON NAME "source"\n'+text.replace('#"source"','$side').replace("= #'p2'","= BUTTON NAME 'p2'")
+                script['script_code']=add(text)
     data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
     if case=='extra':objects[data[-1].data]['m_unknown']=False
     def group(items):return add({'$class':seq,'NS.objects':items})
@@ -328,6 +357,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in [*painted, 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, 'ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')
