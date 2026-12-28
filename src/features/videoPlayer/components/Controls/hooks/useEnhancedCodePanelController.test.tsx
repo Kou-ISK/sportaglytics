@@ -1016,6 +1016,10 @@ it.each(['periodPair','ownGroup','phases','sideSelection'])('closes the old excl
       const stale=snapshot().activeCodeBatch;
       click('side');
       expect(snapshot().labelSelections.A.A).toBe('Entry');
+      // Both presses originated in the same floating-window snapshot.
+      click('mirror',stale);
+      expect(snapshot().labelSelections.A.Original).toBe('A');
+      expect(snapshot().activeCodeBatch).toBe(stale);
       hook.rerender(12);
       click('second');
       click('side',stale);

@@ -13,7 +13,7 @@ import {
   createCodeWindowFilePayload,
   isCodeWindowFilePayload,
 } from '../../gateways/codeWindowRuntimeFileGateway';
-import { bindDirect, planDirect, presentDirect } from './direct';
+import { bindDirect, planDirect, presentDirect, withChanges } from './direct';
 import { readFileSync } from 'node:fs';
 const dir = mkdtempSync(join(tmpdir(), 'links-test-'));
 beforeAll(() => {
@@ -1099,4 +1099,21 @@ it.each(['phases','compactPhases','sideSelection'])('uses the observed period an
       assert.equal(label(resolveRecordingLayout(layout,[id('source'),id('p1')],undefined,[],readings),key),undefined);
     }
   }
+});
+
+it('retains the live snapshot only when the direct event leaves all recording fields intact',()=>{
+  const current={A:{
+    teamName:'',startTime:1,leadTimeSeconds:0,lagTimeSeconds:4,activateTargets:[],activateTargetColors:{},
+    automatic:{deadline:5,duration:4,extendOnRepeat:true},ungroupedLabels:['First'],
+  }};
+  const row={name:'A',id:'a',start:1,timer:{deadline:5,lag:4,extend:true},
+    labels:[{group:'',value:'First'},{group:'Side',value:'Right'}]};
+  assert.equal(withChanges(current,[row]),current);
+  const extended=withChanges(current,[{...row,timer:{...row.timer,deadline:7}}]);
+  assert.equal(extended.A.automatic?.deadline,7);
+  assert.equal(current.A.automatic.deadline,5);
+  const changed=withChanges(current,[{...row,labels:[{group:'',value:'Second'}]}]);
+  assert.deepEqual(changed.A.ungroupedLabels,['Second']);
+  assert.deepEqual(current.A.ungroupedLabels,['First']);
+  assert.notEqual(withChanges(current,[{...row,end:5}]),current);
 });

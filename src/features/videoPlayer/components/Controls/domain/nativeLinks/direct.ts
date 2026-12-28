@@ -250,11 +250,24 @@ export function planDirect(
 }
 export type Plan = NonNullable<ReturnType<typeof planDirect>>;
 export function withChanges(active: Active, rows: Row[], opening?: Active) {
-  let next = { ...active };
+  let next = active;
   for (const row of rows) {
     if (opening) next = startSession(next, row.name, opening[row.name]);
     const r = next[row.name];
     const plain = row.labels.filter((l) => !l.group).map((l) => l.value);
+    // Grouped labels live in labelSelections, outside the recording
+    // snapshot. A no-op clone here would invalidate the batch of the
+    // next key from the same detached window before it could repaint.
+    const prior = r.ungroupedLabels ?? [];
+    if (
+      !opening &&
+      row.end === undefined &&
+      r.automatic?.deadline === row.timer?.deadline &&
+      prior.length === plain.length &&
+      prior.every((v, i) => v === plain[i])
+    )
+      continue;
+    if (next === active) next = { ...active };
     next[row.name] = {
       ...r,
       ungroupedLabels: plain,
