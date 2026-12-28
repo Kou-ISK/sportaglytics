@@ -271,3 +271,62 @@ it('keeps a linked native Code on its own button when its displayed output and c
     rmSync(dir, {recursive:true,force:true});
   }
 });
+
+it('drives saved image layers from unrounded SHOW across an exclusive pair and reopen', async () => {
+  const {createCodeWindowFilePayload,isCodeWindowFilePayload}=await import('./gateways/codeWindowRuntimeFileGateway');
+  const dir=mkdtempSync(join(tmpdir(),'layers-'));
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const bytes=readFileSync(join(dir,'dial'));
+    const origin=readFamily(bytes,'Layers');
+    for(const [key,from,to] of [
+      ['north','ROUND($r,1)','ROUND($r,0)'],
+      ['south','@"north"','@"mix"'],
+      ['mix','@"south"','@"north"'],
+    ]){
+      const invalid=structuredClone(origin);
+      const button=invalid.buttons.find(b=>b.scriptIdentifier===key)!;
+      button.scriptSource=button.scriptSource!.replace(from,to);
+      const direct=bindDirect(invalid,invalid);
+      const projection=resolveRecordingLayout(invalid,[],undefined,[],[],direct);
+      expect(projection.percentage?.displays.has(invalid.buttons.find(b=>b.scriptIdentifier==='slice59')!.id)).toBe(false);
+    }
+    const edited=structuredClone(origin);
+    edited.buttons[0].name='Updated side';
+    const copy:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(edited)));
+    if(!isCodeWindowFilePayload(copy))throw Error('save');
+    for (const layout of [origin,copy.layout]){
+      const get=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!;
+      const session=bindDirect(origin,layout);
+      if(!session)throw Error('pair');
+      const base=presentDirect(resolveRecordingLayout(layout,[],undefined,[],[],session),session,[],{});
+      expect(base.percentage?.displays.size).toBe(6);
+      const press=vi.fn();
+      const draw=(times:number[])=>{
+        const entries=times.map((endTime,i)=>({id:String(i),actionName:get(i?'second':'source').name,startTime:0,endTime,labels:[],memo:''}));
+        return <CustomCodeLayout layout={layout} recordingProjection={base} instanceCounts={percentagePreviews(base,entries)}
+          teamContext={{team1Name:'',team2Name:''}} activeButtonIds={[]} activeLabelButtons={{}}
+          isRecording={false} selectedTimelineLabels={[]} layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press}/>;
+      };
+      const view=render(draw([5949,4051]));
+      const cell=(key:string)=>view.container.querySelector<HTMLElement>('[data-code-window-button="'+get(key).id+'"]')!;
+      const visible=()=>['slice59','slice60','slice61'].filter(x=>getComputedStyle(cell(x)).visibility!=='hidden');
+      expect(cell('north').textContent).toContain('59.5%');
+      expect(cell('south').textContent).toContain('40.5%');
+      expect(visible()).toEqual(['slice59']);
+      fireEvent.click(cell('slice59'));
+      fireEvent.click(cell('north'));
+      expect(press).not.toHaveBeenCalled();
+      view.rerender(draw([595,405]));
+      expect(visible()).toEqual(['slice60']);
+      view.rerender(draw([605,395]));
+      expect(visible()).toEqual(['slice61']);
+      view.rerender(draw([]));
+      expect(visible()).toEqual([]);
+      expect(cell('north').textContent).not.toContain('%');
+      expect(resolveRecordingLayout(layout).percentage?.displays.size).toBe(0);
+      view.unmount();
+    }
+    expect(readFileSync(join(dir,'dial'))).toEqual(bytes);
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});
