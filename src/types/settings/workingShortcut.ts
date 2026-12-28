@@ -1,3 +1,4 @@
+import { isReportChartView } from './reportChartView';
 import type { CodeWindowButton } from './coreTypes';
 import { nativeShortcutLabel } from './nativeShortcut';
 import { formatShortcutLabel } from '../../utils/platformShortcut';
@@ -73,11 +74,27 @@ export function workingKeyLabel(button: Source, platform = 'portable') {
     : nativeShortcutLabel(archivedKey(button));
 }
 
+// This is a visual override, never a test for Chart or Action authority.
+// The script, every archived property (including raw chart data), and
+// the complete link graph still have to match the original.
+export function workingChartPresentation(button: CodeWindowButton) {
+  return (
+    button.type === 'native' &&
+    button.nativeOrigin?.role === 'unsupported' &&
+    button.nativeOrigin.scriptRegularExpression === false &&
+    button.nativeOrigin.chartRaw !== 'unreadable' &&
+    typeof button.scriptSource === 'string' &&
+    !!button.scriptSource.trim() &&
+    isReportChartView(button.reportChartView)
+  );
+}
+
 // Only presentation and routing metadata may differ. Keep the original
 // Cocoa key event, geometry, program and entire graph in the comparison.
 export function recordingIdentity(button: CodeWindowButton) {
   const { workingShortcut, ...rest } = button;
-  return workingShortcut === undefined || validWorkingShortcut({ ...button })
-    ? { ...rest, name: null }
-    : { ...button, name: null };
+  if (workingShortcut !== undefined && !validWorkingShortcut({ ...button }))
+    return { ...button, name: null };
+  if (workingChartPresentation(button)) delete rest.reportChartView;
+  return { ...rest, name: null };
 }

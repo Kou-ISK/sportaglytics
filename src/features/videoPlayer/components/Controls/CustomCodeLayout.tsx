@@ -215,7 +215,7 @@ export const CustomCodeLayout = ({
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
             scriptOutput={dial ? dial.output : scripted.metricDisplays?.has(button.id)
-              ? <ChartReading program={scripted.metrics?.get(button.id)} values={chartOutputs.get(button.id)}
+              ? <ChartReading view={button.reportChartView} program={scripted.metrics?.get(button.id)} values={chartOutputs.get(button.id)}
                     fallback={scalarOutputs.get(button.id)}/>
               : scripted.percentage?.metrics.has(button.id)
               ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'

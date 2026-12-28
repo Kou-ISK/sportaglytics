@@ -1,4 +1,4 @@
-import { bindDirect, sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
+import { reportProjection } from '../components/Controls/domain/reportProjection';
 import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
 import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
 import { reportCommands } from '../components/Controls/domain/statisticalPush';
@@ -22,7 +22,6 @@ import {
   sendTimelineWindowCommand,
   subscribeTimelineWindowSync,
 } from './gateways/timelineWindowGateway';
-import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { ReportSliceCard } from './ReportSliceCard';
@@ -50,10 +49,7 @@ export function CodeWindowReportPane({
   onDetached?: (active:boolean)=>void;
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
-  const scripted = useMemo(() => resolveRecordingLayout(layout, [], undefined, [], [],
-    layout.nativeDraft?.links.length
-      ? bindDirect(observerSource, layout) ?? false
-      : !!observerSource && sameRecordingInputs(observerSource, layout)), [layout, observerSource]);
+  const scripted = useMemo(() => reportProjection(layout, observerSource), [layout, observerSource]);
   const remote=useReportPackages(scripted);
   const detached=!!remote.source;
   useEffect(()=>{
@@ -253,6 +249,7 @@ export function CodeWindowReportPane({
           ))}
           {!readOnly && editing && (
             <ReportFormulaEditor
+              observerSource={observerSource}
               initial={editing}
               layout={layout}
               source={source}

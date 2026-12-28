@@ -1,3 +1,5 @@
+import { ChartPlot, chartScale } from './ChartPlot';
+import type { ReportChartView } from '../../../../types/settings/reportChartView';
 import React from 'react';
 import type { ReportMetric } from '../../../../shared/codeWindowScript/reportMetric';
 
@@ -6,10 +8,12 @@ import type { ReportMetric } from '../../../../shared/codeWindowScript/reportMet
 export function ChartReading({
   program,
   values,
+  view,
   fallback,
 }: {
   program?: ReportMetric;
   values?: readonly number[];
+  view?: ReportChartView;
   fallback?: string;
 }) {
   const series = program?.chart;
@@ -24,12 +28,16 @@ export function ChartReading({
       (percent ? n > 100 : !Number.isSafeInteger(n))
     )
       return;
-    return { fill, text: name + ' ' + n + (percent ? '%' : '件') };
+    return { fill, name, value: n, display: n + (percent ? '%' : '件') };
   });
-  if (parts.some((p) => !p)) return '算出不可';
-  const text = parts.map((p) => p?.text).join(' / ');
+  if (!parts.length || !parts.every((p) => !!p)) return '算出不可';
+  const plot = chartScale(parts, view);
+  const describe = (p: (typeof plot.points)[number]) =>
+    p.name + ' ' + plot.label(p);
+  const text = parts.map(describe).join(' / ');
   return (
     <span aria-label={'系列 · ' + text} title={text}>
+      {view && !view.categoryGroup && <ChartPlot plot={plot} compact />}
       {parts.map(
         (p, i) =>
           p && (
@@ -38,7 +46,7 @@ export function ChartReading({
               <span aria-hidden="true" style={{ color: p.fill }}>
                 ■{' '}
               </span>
-              {p.text}
+              {describe(p)}
             </React.Fragment>
           ),
       )}

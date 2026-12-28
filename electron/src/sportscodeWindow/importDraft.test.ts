@@ -451,3 +451,88 @@ it('blocks missing, malformed or contradictory managed links and never overwrite
   expect(await recheckWorkingDraft(parent, file, text)).toBe(true);
   expect(await fs.readFile(source)).toEqual(raw);
 });
+
+it('attests display-only chart edits against the original, never the view or receipt alone', async () => {
+  const chart = {
+    id: 'out',
+    name: 'Distribution',
+    type: 'native',
+    scriptSource:
+      '$n=COUNT INSTANCES WHERE ROW="Row"\nCHART($n,"Total",COLOR(1,2,3))',
+    nativeOrigin: {
+      kind: 4,
+      ref: 12,
+      role: 'unsupported',
+      scriptRegularExpression: false,
+      chartRaw: { type: 5 },
+    },
+  };
+  const code = {
+    id: 'in',
+    name: 'Row',
+    type: 'native',
+    nativeOrigin: { kind: 0, ref: 11, role: 'code' },
+  };
+  const result = {
+    version: 4,
+    layout: {
+      ...draft.layout,
+      buttons: [code, chart],
+      nativeDraft: { links: [{ ref: 2 }] },
+    },
+  };
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+  const file = (await importSportscodeDraft(parent, source))!.filePath;
+  const graph = {
+    ...chart,
+    reportChartView: { style: 'stackedBar', labels: 'share', xAxis: 'Period' },
+  };
+  const doc = (version: number, override: unknown, first: unknown = code) =>
+    JSON.stringify({
+      version,
+      layout: { ...result.layout, buttons: [first, override] },
+    });
+  for (const contents of [
+    doc(4, { ...chart, reportChartView: { style: 'pie', labels: 'value' } }),
+    doc(8, graph),
+    doc(8, {
+      ...chart,
+      reportChartView: {
+        style: 'heatMap',
+        labels: 'both',
+        xAxis: 'X',
+        yAxis: 'Y',
+      },
+    }),
+    doc(11, graph, {
+      ...code,
+      workingShortcut: { key: 'Shift+A', show: true },
+    }),
+  ]) {
+    await fs.writeFile(file, contents);
+    expect(await recheckWorkingDraft(parent, file, contents)).toBe(true);
+    expect((await importSportscodeDraft(parent, source))?.verifiedFamily).toBe(
+      true,
+    );
+  }
+  for (const invalid of [
+    doc(8, chart),
+    doc(4, graph),
+    doc(11, graph),
+    doc(8, graph, { ...code, workingShortcut: { key: 'Shift+A', show: true } }),
+    doc(8, {
+      ...graph,
+      reportChartView: { ...graph.reportChartView, mode: 'execute' },
+    }),
+    doc(8, { ...graph, scriptSource: 'SHOW 1' }),
+    doc(8, {
+      ...graph,
+      nativeOrigin: { ...chart.nativeOrigin, chartRaw: { type: 3 } },
+    }),
+    doc(8, { ...graph, nativeOrigin: { ...chart.nativeOrigin, role: 'code' } }),
+  ])
+    expect(await recheckWorkingDraft(parent, file, invalid)).toBe(false);
+  mocks.read.mockRejectedValueOnce(new Error('offline'));
+  expect(await recheckWorkingDraft(parent, file, doc(8, graph))).not.toBe(true);
+});

@@ -28,6 +28,11 @@ it('opens period and match duration shares as readouts and charts, including aft
     const saved = JSON.stringify(source);
     const reopened: unknown = JSON.parse(saved);
     if (!isCodeWindowFilePayload(reopened)) throw Error('Invalid working copy');
+    const shapes = ['stackedBar','column','donut'] as const;
+    const ids = ['startGraph','finishGraph','wholeGraph'];
+    ids.forEach((id,i)=>{
+      reopened.layout.buttons.find(b=>b.scriptIdentifier===id)!.reportChartView={style:shapes[i],labels:'share'};
+    });
     const rows = [
       ['A', 'Early', 0, 6],
       ['B', 'Early', 6, 8],
@@ -93,6 +98,14 @@ it('opens period and match duration shares as readouts and charts, including aft
         expect(legend?.getAttribute('title')).toBe(graph?.display);
         expect(legend?.textContent).toContain('One ' + percent + '%');
         expect(legend?.querySelector('span')?.style.color).toBe('rgb(255, 0, 0)');
+        const plot = legend?.querySelector('svg');
+        if (layout===source.layout) expect(plot).toBeNull();
+        else {
+          expect(plot?.getAttribute('aria-label')).toBe(
+            ['積み上げ横棒','縦棒','ドーナツ'][ids.indexOf(key+'Graph')]+'グラフ');
+          expect(plot?.querySelectorAll('rect,path')).toHaveLength(2);
+          expect(plot?.firstElementChild?.getAttribute('fill')).toBe(graph?.points?.[0].fill);
+        }
         fireEvent.click(chart);
         fireEvent.click(el);
       }

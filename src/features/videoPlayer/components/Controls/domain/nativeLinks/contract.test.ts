@@ -829,7 +829,20 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   const bytes = readFileSync(join(dir,fixture));
   const original = readFamily(bytes, 'Pair');
   const working = structuredClone(original);
+  const { reportProjection } = await import('../reportProjection');
   working.buttons[0].name='Updated "A"';
+  const chart=working.buttons.find(b=>b.scriptIdentifier==='fractions')!;
+  chart.reportChartView={style:'stackedBar',labels:'share',xAxis:'Period'};
+  const plotted:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
+  if (!isCodeWindowFilePayload(plotted)) throw Error('chart save');
+  assert.equal(plotted.version,8);
+  assert.ok(bindDirect(original,plotted.layout));
+  assert.ok(reportProjection(plotted.layout,original).metrics?.has(chart.id));
+  assert.ok(!reportProjection(plotted.layout).passive);
+  const changed=structuredClone(plotted.layout);
+  changed.buttons.find(b=>b.id===chart.id)!.scriptSource+='\nSHOW 0';
+  assert.equal(bindDirect(original,changed),undefined);
+  assert.ok(!reportProjection(changed,original).passive);
   working.buttons[0].workingShortcut={key:'Shift+U',show:true};
   const cleared=structuredClone(working);
   cleared.buttons[0].workingShortcut={key:null,show:false};
@@ -841,7 +854,8 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   assert.equal(bindDirect(original,invalid),undefined);
   const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
   if (!isCodeWindowFilePayload(packet)) throw Error('save');
-  for (const layout of [original,packet.layout]) {
+  assert.equal(packet.version,11);
+  for (const layout of [original,plotted.layout,packet.layout]) {
     const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
     const verified=bindDirect(original,layout);
     assert.ok(verified);
