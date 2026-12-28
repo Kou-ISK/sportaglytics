@@ -1,3 +1,4 @@
+import { limitDescription, selectionSpan } from '../../../../../shared/codeWindowScript/selectionLimit';
 import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
@@ -43,13 +44,13 @@ function bounds(
       (i > 0 ? '先頭' : '末尾') + 'から' + Math.abs(i) + '件目の長さ',
     ];
   }
-  return range.offset === -1
-    ? [size - 1, 1, '最後の1件']
-    : [
-        range.offset,
-        range.take,
-        range.offset + '件を除いた先頭' + range.take + '件',
-      ];
+  const span=selectionSpan(range,size);
+  const description=range.offset===-1 && Math.abs(range.take)===1
+    ? '最後の1件'
+    : range.offset>=0 && range.take>0
+      ? range.offset+'件を除いた先頭'+range.take+'件'
+      : limitDescription(range);
+  return span ? [span.start,span.end-span.start,description] : [-1,0,description];
 }
 
 export function collectReportSlices(
@@ -187,6 +188,7 @@ export function collectReportSlices(
     let items = start < 0 ? [] : candidates.slice(start, end);
     let issue: string | undefined;
     if (invalid) issue = '場面の識別子または開始時刻を確認してください';
+    else if (range.kind==='limit' && start<0) issue='指定範囲の開始または終了を特定できません';
     else if (tie(start) || tie(end))
       issue = '開始時刻が同じ場面があり、対象を特定できません';
     let display = items.length + '件';

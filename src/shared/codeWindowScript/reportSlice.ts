@@ -1,3 +1,4 @@
+import { selectionLimit } from './selectionLimit';
 import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import { parseSelection, type CountNames } from './instanceSelection';
@@ -175,22 +176,17 @@ export function parseReportSlice(
     (query.kind === 'all' && query.labels)
   )
     return;
-  // The documented last-row form is a special pair. Do not generalize
-  // negative offsets, mixed signs or reverse traversal from that example.
-  if (
-    suffix[1] === '-1' &&
-    suffix[2] === '-1' &&
-    query.kind === 'row' &&
-    !query.labels && !query.group && !query.tally
-  )
-    return { query, range: { kind: 'limit', offset: -1, take: 1 } };
-  const offset = suffix[2] === undefined ? 0 : Number(suffix[1]);
-  const take = Number(suffix[2] ?? suffix[1]);
-  if (
-    suffix[1].startsWith('-') ||
-    take < 1 ||
-    !Number.isSafeInteger(offset + take)
-  )
+  const signed=suffix[1].startsWith('-') || suffix[2]?.startsWith('-');
+  if(signed && (!extended || query.labels || query.group || query.tally ||
+     (query.kind==='all' && !/^instances$/i.test(expression)))) {
+    // Retain the previously recognised last-row form on legacy reads.
+    if(suffix[1]==='-1' && suffix[2]==='-1' && query.kind==='row' &&
+       !query.labels && !query.group && !query.tally)
+      return {query,range:{kind:'limit',offset:-1,take:1}};
     return;
+  }
+  const bounds=selectionLimit(suffix[1],suffix[2]);
+  if (!bounds) return;
+  const {offset,take}=bounds;
   return { query, range: { kind: 'limit', offset, take } };
 }

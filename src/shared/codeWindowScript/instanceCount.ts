@@ -176,7 +176,7 @@ export function parsePassiveRowCount(source: string, names?: CountNames): Instan
   // same scene. In contrast, a GROUP presence test counts the scene once.
   // Reuse the Code grammar only for complete literal, read-only results.
   if (lines.length === 1 || lines.length === 2) {
-    const query = parseInstanceCount(source);
+    const query = readCount(source,undefined,true,true);
     if (query?.tally?.kind === 'occurrences' ||
         (query?.kind === 'all' && query.group && !query.group.absent &&
          !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
@@ -232,6 +232,10 @@ export function parseInstanceCount(
   names?: CountNames,
   sets = true,
 ): InstanceCount | undefined {
+  return readCount(source,names,sets,false);
+}
+
+function readCount(source:string, names:CountNames|undefined, sets:boolean, passive:boolean):InstanceCount|undefined {
   const lines = linesOf(source);
   if (!lines.length || lines.length > 5) return;
   const comparison = parseCountComparison(lines, sets);
@@ -244,7 +248,7 @@ export function parseInstanceCount(
       showCount.exec(show)?.[1] === set.name &&
       /^LABELS?(?:[ \t]|$)/i.test(set.value)
     ) {
-      return parseLabelMeasure(set.value);
+      return parseLabelMeasure(set.value,passive);
     }
     // The OR glossary gives a selection variable followed by SHOW COUNT.
     // Don't interpret a bare string, scalar or unrelated identifier as a set.
@@ -264,7 +268,7 @@ export function parseInstanceCount(
   }
   if (!expression) return;
   if (!lines.length) {
-    const measure = parseLabelMeasure(expression);
+    const measure = parseLabelMeasure(expression,passive);
     if (measure) return measure;
   }
   const aliases = bindNames(lines, result);

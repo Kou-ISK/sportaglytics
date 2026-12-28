@@ -31,9 +31,12 @@ it.each(['0', '1.0', '-0', '1+1', '99999999999999999999', '2] + INSTANCE[3'])(
   },
 );
 it.each([
-  'instances limit -2,-2',
-  'instances limit -1,-1',
-  'instances limit 1,-1',
+  'instances limit -1,-2',
+  'instances limit -0,-1',
+  'instances limit 0,-0',
+  'instances limit -1',
+  'instances limit 9007199254740992,-1',
+  'instances limit -2,-9007199254740992',
   'instances limit 0',
   'instances limit 0,0',
   'instances limit 2 extra',
@@ -121,4 +124,13 @@ it('guards inert readouts and whole FROM requests without executing a partial br
     'IF ("Check" NOT OPEN, IF ("Other" OPEN, SHOW "ok"))',
   ]) expect(read(invalid), invalid).toBeUndefined();
   expect(parseReportSlice(direct,names,false)).toBeUndefined();
+});
+
+it('uses the signed operands only in complete, scoped read programs',()=>{
+  for(const pair of ['-2,-2','-1,-1','1,-1','-3,2']){
+    const script='$v = instances limit '+pair+'\nSHOW COUNT $v';
+    expect(read(script)?.range).toMatchObject({kind:'limit',offset:Number(pair.split(',')[0]),take:Number(pair.split(',')[1])});
+    expect(parseReportSlice(script,names,false)).toBeUndefined();
+    expect(parseInstanceCount(script,names)).toBeUndefined();
+  }
 });

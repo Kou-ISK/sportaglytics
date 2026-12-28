@@ -1,3 +1,4 @@
+import { selectionLimit } from './selectionLimit';
 import { parseCountSelection } from './instanceSelection';
 import { isReservedVariable } from './stateReferences';
 import type { InstanceCount } from './instanceCount';
@@ -25,7 +26,7 @@ const literal = (s: string) => s.length <= 4096 && !!s.trim();
 // Dot notation matches BOTH attributes on the same label. The empty
 // second literal is Hudl's wildcard. A separate GROUP predicate instead
 // matches anywhere in the same scene and is handled by instanceSelection.
-export function parseLabelMeasure(text: string): InstanceCount | undefined {
+export function parseLabelMeasure(text: string, signed = false): InstanceCount | undefined {
   const pair = /^"([^"\\\x00-\x1f]+)"\."([^"\\\x00-\x1f]*)"$/.exec(text);
   if (pair && literal(pair[1]) && (!pair[2] || literal(pair[2])))
     return {
@@ -35,7 +36,7 @@ export function parseLabelMeasure(text: string): InstanceCount | undefined {
   const numeric = /^INSTANCES[ \t]+WHERE[ \t]+\((.+)\)$/i.exec(text);
   if (numeric) return numericGroup(numeric[1]);
   const labels =
-    /^(?:LABELS|LABEL[ \t]+"([^"\\\x00-\x1f]+)")(?:[ \t]+(IN[ \t]+INSTANCES))?(?:[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*"([^"\\\x00-\x1f]+)")?(?:[ \t]+LIMIT[ \t]+(\d+)(?:[ \t]*,[ \t]*(\d+))?)?$/i.exec(
+    /^(?:LABELS|LABEL[ \t]+"([^"\\\x00-\x1f]+)")(?:[ \t]+(IN[ \t]+INSTANCES))?(?:[ \t]+WHERE[ \t]+ROW[ \t]*=[ \t]*"([^"\\\x00-\x1f]+)")?(?:[ \t]+LIMIT[ \t]+(-?\d+)(?:[ \t]*,[ \t]*(-?\d+))?)?$/i.exec(
       text,
     );
   if (!labels) return;
@@ -43,10 +44,9 @@ export function parseLabelMeasure(text: string): InstanceCount | undefined {
   if ((name && !literal(name)) || (row && !literal(row))) return;
   const tally: LabelMeasure = { kind: 'occurrences', name };
   if (first) {
-    const offset = second ? Number(first) : 0;
-    const take = Number(second ?? first);
-    if (!instances || take < 1 || !Number.isSafeInteger(offset + take)) return;
-    tally.limit = { offset, take };
+    const limit = selectionLimit(first,second);
+    if (!instances || !limit || (!signed && (limit.offset<0 || limit.take<0))) return;
+    tally.limit = limit;
   }
   return row ? { kind: 'row', row, tally } : { kind: 'all', tally };
 }

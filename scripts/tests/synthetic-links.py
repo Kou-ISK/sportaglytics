@@ -274,6 +274,9 @@ show count $a where row = #"source" """,0)
             action('Total','countOnly',query,0)
             action('Target','bounded',query+'\nshow $s',0)
             action('Switch','slot',query+'\nshow $s',1)
+            action('Previous','previous',query.replace('1,1','-2,-2')+'\nshow $s',0)
+            action('End','lastPair',query.replace('1,1','1,-1')+'\nshow $s',0)
+            display('Labels','tailLabels','SHOW COUNT LABELS IN INSTANCES WHERE ROW="B" LIMIT -2,-2')
         display('Grid','bounds','')
         objects[refs[-1].data].update(m_codeButtonType=4,chart=add(dict(
             type=5,heatMapOrigin=7,heatMapField=6,heatMapPointShape=0,
