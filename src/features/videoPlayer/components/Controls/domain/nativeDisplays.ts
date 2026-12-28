@@ -144,5 +144,7 @@ export function nativeDisplays(
     const idleFills = new Map([...idleColors].filter(([id]) => toggles.has(id)));
     return {codes, programs, toggles, idleFills};
   }
-  return { surfaces, hints, automatic };
+  const stateOutput = (b: CodeWindowButton) => surfaces.has(b.id) &&
+    b.nativeOrigin?.appearance?.showOutput === true && accepted?.(b,0,2);
+  return { surfaces, hints, automatic, stateOutput };
 }

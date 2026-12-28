@@ -971,11 +971,13 @@ it('keeps active-only feedback and window output separate from exclusive row dat
   assert.equal(read([writer.buttons[1].id]).read('output','source'),undefined);
 });
 
-it.each(['phases','compactPhases'])('uses the observed period and exclusive phase for independent native labels after reopening %s', async fixture=>{
+it.each(['phases','compactPhases','sideSelection'])('uses the observed period and exclusive phase for independent native labels after reopening %s', async fixture=>{
   const {periodReadings}=await import('../periodLabels');
   const {resolveCodeWindowKeys}=await import('../../../../app/codeWindowKeyBindings');
   const original=readFamily(readFileSync(join(dir,fixture)),'Example');
   const working=structuredClone(original);
+  working.buttons.find(b=>b.scriptIdentifier==='side')!.workingShortcut={key:'Alt+H',show:true};
+  working.buttons.find(b=>b.scriptIdentifier==='mirror')!.workingShortcut={key:null,show:false};
   working.buttons[0].name='Current side';
   const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
   if(!isCodeWindowFilePayload(packet)) throw Error('working copy');
@@ -990,10 +992,74 @@ it.each(['phases','compactPhases'])('uses the observed period and exclusive phas
     const view=(keys:string[])=>resolveRecordingLayout(layout,keys.map(id),undefined,[],readings,verified);
     const label=(v:ReturnType<typeof view>,key:string)=>{
       const keys=resolveCodeWindowKeys(v.layout!.buttons.filter(b=>!v.unavailable.has(b.id)),[]);
-      const b=[...keys.groups.values()].flat().find(x=>x.id===id(key));
+      const b=[...keys.groups.values()].flat().find(x=>x.id===id(key)) ??
+        keys.manuals.find(x=>x.button.id===id(key))?.button;
       return b && [b.name,b.labelValue];
     };
     const active=view(['source','p1']);
+    const shown=(keys:string[])=>presentDirect(view(keys),verified,keys.map(id),
+      Object.fromEntries(keys.filter(k=>k==='source'||k==='second').map(k=>[k,{startTime:5,source:{buttonId:id(k)}}])));
+    const side=shown(['source']);
+    const other=shown(['second']);
+    const effects=(v:ReturnType<typeof view>,key:string)=>{
+      const r=v.statuses.get(id(key));
+      return r?.status==='resolved'?r.effects:undefined;
+    };
+    assert.deepEqual(label(side,'side'),[layout.buttons[0].name,'Entry']);
+    assert.deepEqual(label(other,'side'),['B','Exit']);
+    if(layout===original) assert.deepEqual(label(other,'mirror'),['Original','A']);
+    else {
+      assert.equal(label(other,'mirror'),undefined);
+      assert.ok(!other.unavailable.has(id('mirror')));
+      const bindings=resolveCodeWindowKeys(other.layout!.buttons.filter(b=>!other.unavailable.has(b.id)),[]);
+      assert.equal(bindings.manuals.find(e=>e.button.id===id('side'))?.key,'Alt+H');
+      assert.ok(![...bindings.groups.values()].flat().some(b=>b.id===id('side')));
+      const restored=structuredClone(layout);
+      for(const b of restored.buttons) delete b.workingShortcut;
+      const proof=bindDirect(original,restored)!;
+      const held=[id('source')];
+      const again=presentDirect(resolveRecordingLayout(restored,held,undefined,[],readings,proof),
+        proof,held,{A:{startTime:5,source:{buttonId:id('source')}}});
+      assert.deepEqual(label(again,'mirror'),['Original','Current side']);
+      assert.deepEqual(label(again,'side'),['Current side','Entry']);
+      const edited=structuredClone(layout);
+      edited.buttons.find(b=>b.id===id('side'))!.scriptSource='RENAME "Replaced"';
+      assert.equal(bindDirect(original,edited),undefined);
+    }
+    assert.equal(effects(side,'side')?.presentation?.opacity,1);
+    assert.equal(label(shown([]),'side'),undefined);
+    assert.equal(label(shown([]),'mirror'),undefined);
+    assert.equal(label(presentDirect(view(['source']),verified,[id('source')],
+      {A:{startTime:1,source:{buttonId:id('source')},labelGate:'blocked'}}),'side'),undefined);
+    assert.equal(label(view([]),'side'),undefined);
+    assert.equal(label(shown(['source','second']),'side'),undefined);
+    assert.equal(label(resolveRecordingLayout(layout,[id('source')]),'side'),undefined);
+    // The ordinary immutable name remains readable even without link authority.
+    if(layout===original) assert.deepEqual(label(resolveRecordingLayout(layout),'mirror'),['Original','A']);
+    assert.equal(effects(side,'sideLight')?.presentation?.output,'1');
+    assert.equal(effects(other,'sideLight')?.presentation?.output,'0');
+    for (const key of ['sideLight','periodLight','missingLight','unmatched','unknownSide'])
+      assert.ok(active.unavailable.has(id(key)),key);
+    for (const key of ['visualOnly','bypass']) {
+      for (const v of [side,shown(['source','p1']),shown(['second','p1'])]) {
+        assert.ok(v.unavailable.has(id(key)));
+        assert.equal(label(v,key),undefined);
+      }
+    }
+    assert.equal(effects(active,'missingLight')?.presentation?.output,undefined);
+    assert.equal(label(side,'together'),undefined);
+    assert.equal(label(view(['second','p1']),'together'),undefined);
+    if(fixture==='sideSelection'){
+      assert.equal(active.passive,undefined);
+      assert.equal(label(active,'picked'),undefined);
+      assert.equal(label(active,'together'),undefined);
+      assert.equal(effects(active,'periodLight')?.presentation?.output,undefined);
+      continue;
+    }
+    assert.equal(effects(active,'periodLight')?.presentation?.output,'1');
+    assert.equal(effects(side,'periodLight')?.presentation?.output,'0');
+    for(const key of ['p1','p2'])
+      assert.deepEqual(label(view(['source',key]),'together'),['Joint',layout.buttons[0].name+' phase']);
     assert.equal(active.passive?.toggles?.size,2);
     assert.deepEqual(label(active,'numbered'),[layout.buttons[0].name+' 2','2. Wide']);
     assert.deepEqual(label(active,'picked'),['Opening','Win']);

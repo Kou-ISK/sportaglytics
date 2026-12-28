@@ -12,7 +12,7 @@ painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguous
 def document(case):
     writer = case if case.startswith('own') else None
     dial = case == 'dial'
-    choices = case if case in ('phases','compactPhases') else None
+    choices = case if case in ('phases','compactPhases','sideSelection') else None
     linked = writer or dial or choices or case in ('periodPair','periodMixed')
     mixed = case == 'periodMixed'
     if linked: case='periodFilter'
@@ -363,6 +363,36 @@ show $result"""
             'IF(BUTTON #"p2" STATE=1,RENAME GROUP "Closing")\n'
             'IF(BUTTON #"p2" STATE=1,RENAME "Loss")')
         tag('groupOnly','k',40,'IF(BUTTON #"p1" STATE=1,RENAME GROUP "Start")')
+        tag('mirror','u',32,'RENAME #"source"')
+        tag('side','h',4,
+            'IF(BUTTON #"source" STATE=1 OR BUTTON #"second" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 35)\n'
+            'IF(BUTTON #"source" STATE=1, RENAME GROUP BUTTON NAME "source")\n'
+            'IF(BUTTON #"source" STATE=1, RENAME "Entry")\n'
+            'IF(BUTTON #"second" STATE=1, RENAME GROUP #"second")\n'
+            'IF(BUTTON #"second" STATE=1, RENAME "Exit")')
+        tag('together','l',37,
+            '$side=BUTTON #"source" STATE\n'
+            'IF($side=1 AND (BUTTON #"p1" STATE=1 OR BUTTON #"p2" STATE=1), RENAME GROUP "Joint")\n'
+            'IF($side=1 AND (BUTTON #"p1" STATE=1 OR BUTTON #"p2" STATE=1), RENAME #"source" + " phase")')
+        tag('visualOnly','z',6,
+            'IF(BUTTON #"p1" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 25)\n'
+            'IF(BUTTON #"source" STATE=1, RENAME "Unsafe")')
+        tag('bypass','x',7,
+            'IF(BUTTON #"source" STATE=1 OR BUTTON #"p1" STATE=1, RENAME "Unsafe")')
+        tag('unmatched','v',9,
+            'IF(BUTTON #"source" STATE=1, RENAME GROUP "Partial")\nIF(BUTTON #"p1" STATE=1, RENAME "Unknown")')
+        tag('unknownSide','w',13,
+            'IF(BUTTON #"source" STATE=1, RENAME "Unsafe")\nIF(BUTTON #"absent" STATE=1, RENAME "Other")')
+        for slot, body in [('sideLight','SHOW BUTTON #"source" STATE'),
+                ('periodLight','$held=BUTTON #"p1" STATE\nSHOW $held'),
+                ('missingLight','SHOW BUTTON #"absent" STATE')]:
+            display('Readout',slot,body)
+            objects[refs[-1].data]['m_showOutput']=True
+        if choices=='sideSelection':
+            # No independent Toggle observer. Only the exclusive codes can be read.
+            for r in refs:
+                data=objects[objects[r.data]['m_scriptData'].data]
+                if 'ADD LABEL' in objects[data['script_code'].data]: data['script_code']=add('')
     if dial:
         # Keep only the exclusive pair; this display has no label writer.
         refs=refs[:2]
@@ -428,6 +458,6 @@ show $result"""
 
 folder=Path(sys.argv[1])
 (folder/'dial').write_bytes(document('dial'))
-for label in [*painted, 'phases','compactPhases','ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, 'phases','compactPhases','sideSelection','ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

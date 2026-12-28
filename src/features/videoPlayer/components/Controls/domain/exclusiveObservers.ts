@@ -14,7 +14,7 @@ export function exclusiveObservers(
   layout: CodeWindowLayout | null,
   direct: Direct,
 ): ExclusiveReaders | false {
-  const { session, controlled } = direct;
+  const { session } = direct;
   const draft = layout?.nativeDraft;
   if (
     !layout ||
@@ -28,6 +28,12 @@ export function exclusiveObservers(
     session.edges.some((edge) => edge.kind !== 'exclusive')
   )
     return false;
+  // Direct also owns unlinked labels reading a linked Code's name or
+  // STATE. They consume the graph, but are not endpoints. Keep rejecting
+  // any non-Code endpoint or additional controlled writer.
+  const endpoints = new Set(
+    session.controls.filter((c) => c.linked).map((c) => c.id),
+  );
   const fixed = staticStoredTitle(layout);
   const names = new Set<string>();
   const ids = new Set<string>();
@@ -38,7 +44,12 @@ export function exclusiveObservers(
       if (ids.has(b.scriptIdentifier)) return false;
       ids.add(b.scriptIdentifier);
     }
-    if (b.nativeOrigin?.role !== 'code') continue;
+    if (b.nativeOrigin?.role !== 'code') {
+      if (direct.controlled.has(b.id) && !direct.readers.has(b.id))
+        return false;
+      continue;
+    }
+    if (direct.controlled.has(b.id) && !endpoints.has(b.id)) return false;
     if (
       !fixed(b) ||
       !b.name.trim() ||
@@ -50,12 +61,12 @@ export function exclusiveObservers(
     )
       return false;
     names.add(b.name);
-    if (!controlled.has(b.id)) continue;
+    if (!endpoints.has(b.id)) continue;
     const resolved = lookup(b.id);
     if (resolved?.kind !== 'code' || resolved.name !== b.name) return false;
     codes.add(b.id);
   }
-  if (!codes.size || codes.size !== controlled.size) return false;
+  if (!codes.size || codes.size !== endpoints.size) return false;
   const trackingIds = new Set<string>();
   for (const { labels } of session.ownLabels.values())
     for (const label of labels) trackingIds.add(label.trackingId);

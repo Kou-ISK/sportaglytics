@@ -425,6 +425,7 @@ export const useEnhancedCodePanelController = ({
         return;
       }
       if (inference?.controlled.has(button.id)) {
+        if (inference.readers.has(button.id) && activeRecordingsRef.current !== activeRecordings) return;
         if (operation || activeMode!=='code' || !documentEditable || !canvasScope ||
             (enabled ? !matches : codingDiscontinuity)) return;
         const time=getCurrentTime();
@@ -678,7 +679,7 @@ export const useEnhancedCodePanelController = ({
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
       inferredNativeLinks:direct?true:undefined,
-      observerReady:rawLayout?.nativeDraft && scripted.passive?true:undefined,
+      observerReady:rawLayout?.nativeDraft && (scripted.passive || scripted.observedLabels?.size) ? true : undefined,
       statisticalPush:stat?.actions,
       referenceBadge,
       timelineRevision: documentRevision,
@@ -716,7 +717,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,direct,scripted.passive,stat,
+      activeCodeBatch, prompt,direct,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,

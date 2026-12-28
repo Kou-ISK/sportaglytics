@@ -6,6 +6,7 @@ import type { CodeWindowLayout } from '../../../../../../types/settings/coreType
 import type { ActiveRecordingSession } from '../../hooks/useActiveRecordings';
 import type { LabelSelectionsMap } from '../../hooks/useLabelSelections';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
+import { hasObservedRecipient } from '../observedLabel';
 import { resolveRecordingLayout } from '../nativeRecordingEdges';
 import { recordingPolicy, startSession } from '../recordingGuards';
 
@@ -50,7 +51,19 @@ export function bindDirect(
   const controlled = new Set(linked);
   for (const [id, program] of session.programs)
     if ([...program.states].some((ref) => linked.has(ref))) controlled.add(id);
-  return { session, controlled };
+  // These Labels read linked Codes but have no edges of their own.
+  // An actual endpoint may legitimately activate another Code while idle.
+  const readers = new Set(
+    layout.buttons
+      .filter(
+        (b) =>
+          b.nativeOrigin?.role === 'label' &&
+          controlled.has(b.id) &&
+          !linked.has(b.id),
+      )
+      .map((b) => b.id),
+  );
+  return { session, controlled, readers };
 }
 export type Direct = NonNullable<ReturnType<typeof bindDirect>>;
 
@@ -60,11 +73,20 @@ export function presentDirect(
   active: readonly string[],
   sessions: Record<
     string,
-    { startTime: number; source?: { buttonId: string }; color?: string }
+    {
+      startTime: number;
+      source?: { buttonId: string };
+      color?: string;
+      labelGate?: 'last' | 'blocked';
+    }
   >,
 ) {
   if (!base.layout || !direct) return base;
-  const { session, controlled } = direct;
+  const { session, controlled, readers } = direct;
+  const waiting = new Set(base.waiting);
+  const canLabel =
+    !readers.size ||
+    hasObservedRecipient(session.layout, new Set(active), sessions);
   const lookup = session.get([...active]);
   const draft = base.layout.nativeDraft;
   const statuses = new Map(base.statuses),
@@ -90,6 +112,11 @@ export function presentDirect(
       unavailable.add(b.id);
       return b;
     }
+    if (readers.has(b.id) && !canLabel) {
+      unavailable.add(b.id);
+      waiting.add(b.id);
+      return b;
+    }
     const name = row?.name ?? c!.name;
     statuses.set(b.id, {
       status: 'resolved',
@@ -112,6 +139,7 @@ export function presentDirect(
     ...base,
     layout: { ...base.layout, buttons },
     statuses,
+    waiting,
     unavailable,
   };
 }

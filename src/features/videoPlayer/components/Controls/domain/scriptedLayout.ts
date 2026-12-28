@@ -1,4 +1,4 @@
-import { hasObservedRecipient, literalObservedLabels, observedLabelReader } from './observedLabel';
+import { hasObservedRecipient, literalObservedLabels, observedStateReader } from './observedLabel';
 import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
 import {dynamicSwitches, switchNames} from './dynamicSwitches';
@@ -379,22 +379,28 @@ export const resolveScriptedLayout = (
   // A native switch can serve both the observer and a Report filter.
   // A filter cannot authorize its own scripted selector.
   const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
-  const choiceLabel = observedLabelReader(source, witnessed, active);
-  if (choiceLabel) {
+  const observers = observedStateReader(source, witnessed, exclusive ?? displayOnly, active);
+  if (observers) {
     for (const b of source.buttons) {
-      if (!b.scriptSource || !eligible(b)) continue;
-      const effects = choiceLabel(b.scriptSource);
+      if (!b.scriptSource) continue;
+      if (displays?.stateOutput(b)) {
+        const output = observers.display(b.scriptSource);
+        if (output !== undefined)
+          statuses.set(b.id, {status:'resolved',effects:{presentation:{output}}});
+      }
+      if (!eligible(b)) continue;
+      const effects = observers.label(b.scriptSource);
       if (!effects) continue;
       statuses.set(b.id, {status:'resolved', effects});
-      observedLabels.add(b.id);
+      if (effects.stateDependent) observedLabels.add(b.id);
     }
   }
   if (observedLabels.size && !hasObservedRecipient(source, active, sessions)) {
     for (const id of observedLabels) {
       const status = statuses.get(id);
       if (status?.status !== 'resolved' || !status.effects.stateDependent) continue;
-      const { rename, renameGroup } = status.effects;
-      statuses.set(id, { status: 'resolved', effects: { inactiveState: {
+      const { rename, renameGroup, opacity } = status.effects;
+      statuses.set(id, { status: 'resolved', effects: { opacity, inactiveState: {
         writesValue: rename !== undefined, writesGroup: renameGroup !== undefined,
       } } });
     }
