@@ -377,8 +377,21 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 |機能と公式の操作例|読込・実行・再開の条件|停止条件と確認方法|
 |---|---|---|
 |[状態式](https://support.hudl.com/s/article/state) と [グループ改名](https://support.hudl.com/s/article/rename-label-group)|開始・停止・排他の一操作に入る直前の状態から、静的な名前、ID、STATE 変数、括弧付き条件を解決。ラベルの値とグループを独立に決め、保存済みの前後指定で付与。ID 参照は改名後も追従。|未解決の分岐、同名、循環、同じ属性への異なる書込みは保留。遅延中の再入力、Lag 期限前・同時・期限後は nativeLinks/contract、古い窓からの操作は useEnhancedCodePanelController で検査。|
-|[別窓の状態](https://support.hudl.com/s/article/state-in-window)|照合済みの記録窓から、一意な固定名の連動 Code の状態を別のラベル窓が参照。自動終了を過ぎた状態は付与前に再評価。|未照合、同名、スクリプト付きの参照元は新しい参照経路で許可しない。参照だけでは別窓の記録を開始・停止しない。同名窓の自動選択や同時命令の優先順は不明。|
+|[別窓の状態](https://support.hudl.com/s/article/state-in-window)|照合済みの記録窓から、一意な固定名の連動 Code の状態を別のラベル窓が参照。自動終了を過ぎた状態は付与前に再評価。|未照合、同名、動的な改名や未解釈の命令がある参照元は許可しない。参照だけでは別窓の記録を開始・停止しない。同名窓の自動選択や同時命令の優先順は不明。|
 |[Action と Inactive](https://support.hudl.com/s/article/code-report-events) と [ラベルの絞り込み](https://support.hudl.com/s/article/dynamic-filtering-label)|完全な自己色変更と独立した自動付与条件で照合できた選択ボタンを、同じ文書の絞り込みにも使用。Code では一つの選択時に行別件数と全行の SHOW を分ける。Report の選択は画面内だけ。|未照合・複数選択・不完全な式で映像を選ばない。読取専用の Report から記録権限を付与しない。TemporalMovies と NamedEventReport で再開と操作を検査。|
 |[Chart と根拠映像](https://support.hudl.com/s/article/chart?language=en_US)|行と系列名の対になった引用符を読取専用の CHART 式で扱う。COUNT と映像の変数を照合し、対応する元区間を使用。|不正な引用符は拒否。保存されたグラフの種類、軸・原点と点の外観は、同世代で各設定を変えた保存対と設定画面の対応が必要。|
 
 上記は自作の合成アーカイブ、作業コピー、アプリの画面部品と記録処理で検査します。実原本の再測定、純正アプリの比較、実キーボードや日本語変換の確認は含みません。
+
+### 連動 Code / Label の出力と記録
+
+[STATE](https://support.hudl.com/s/article/state)、[SHOW](https://support.hudl.com/s/article/show-sportscode)、[OUTPUT COLOR](https://support.hudl.com/s/article/output-color-sportscode?topic=Glossary)、[TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) の用途を組み合わせる。以下は既存の原本照合を通った記録窓に対する実装上の受入条件。純正で複数の書き込みが競合したときの順序は未確認。
+
+|操作|既知の保存構造からの処理|確認箇所|
+|---|---|---|
+|状態による表示の切替|一意な Code の状態を 0 / 1 で表示。条件で変わる文字列はタイトルと出力を別々に着色。タイトル色は第2・第3成分が等しい場合に限定。|NativeOutput で初期表示、記録中の再描画、出力部分のクリックと原本照合喪失を検査。|
+|記録中に前後のラベルを切替|空の変数に同一 IF の両側で一度だけ代入したとき、選択された文字列を RENAME、RENAME GROUP、SHOW で利用可能。表示だけでは記録名を変更しない。|nativeLinks/contract でキーとクリック、作業コピー再開、欠けた値・再代入・競合による全操作の拒否を確認。|
+|別窓での参照|固定名の連動 Code から状態と文字列出力を別々に取得。ID と名前の検索を分離し、数値の状態表示を文字列ラベルとして転用しない。|同名窓の暗黙選択や、リモートの表示を使った起動・停止は許可しない。|
+|複数の条件式|出力欄・出力色・タイトル色ごとに各条件経路が排他的かを事前検査。条件を展開できないときや重複するときは保留。|同一 IF の両側、別々の OR と AND、成立範囲が一部重なる条件を比較。|
+
+ここでの検査は匿名の合成アーカイブと画面部品を使う。保存済みの Action / Inactive の種別や Chart の原点、軸、系列の識別は広げていない。

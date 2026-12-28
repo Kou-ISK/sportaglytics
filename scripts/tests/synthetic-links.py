@@ -7,6 +7,8 @@ import zlib
 def encode(top, objects):
     return p.dumps(dict(zip(('$top','$objects','$version','$archiver'),(top,objects,100000,'NSKeyedArchiver'))),fmt=p.FMT_BINARY)
 
+painted=('partition','partialOverlap','pairedChoice','brokenChoice','overwriteChoice','dualAnd','dualOr','dualConflict','statusOutput','directBit','outputClash','idleClash','invalidPaint','lostSource','cycleOutput','unknownDisplay')
+
 def document(case):
     objects=['$null']
     def add(value):
@@ -30,14 +32,54 @@ def document(case):
             row['m_hotkey']=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=[0,11,8][i],NSModifierFlags=0))})
         refs.append(add(row))
     links=[(0,1,0),(2,0,2),(2,1,1),(2,3,1),(2,4,1)]
-    if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle','compoundDelay','delay','badDelay','rules','badRules','conflict','retitled'):
+    if case in painted or case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle','compoundDelay','delay','badDelay','rules','badRules','conflict','retitled'):
         def setbutton(index,source,**kw):
             b=objects[refs[index].data]
             b.update(m_identifier=add('code'+str(index)),**kw)
             objects[b['m_scriptData'].data]['script_code']=add(source)
         setbutton(0,'')
         setbutton(1,'')
-        if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle'):
+        if case in painted:
+            event = """$old = BUTTON #"code0" STATE
+$prefix = "Last " + BUTTON NAME #"code0"
+IF ($old=1, SHOW $prefix + "!", SHOW "Ready " + $BUTTON_ID)
+IF ($old=1, OUTPUT COLOR (0,100,0))
+IF (NOT ($old=1), OUTPUT COLOR (0,0,100))
+TEXT COLOR (100,0,0)"""
+            if case.startswith('dual'):
+                condition = 'AND' if case=='dualAnd' else 'OR'
+                event=f'IF (BUTTON #"code0" STATE=1 {condition} BUTTON #"code1" STATE=0, SHOW "Yes", SHOW "No")'
+                if case=='dualConflict': event+='\nIF (BUTTON #"code1" STATE=1,SHOW "Bad")'
+            if case=='directBit': event='SHOW BUTTON "A" STATE'
+            if case=='outputClash': event+='\nSHOW "Second"'
+            if case=='idleClash': event+='\nIF ($old=0,OUTPUT COLOR (0,0,100))'
+            if case=='invalidPaint': event+='\nOUTPUT COLOR (200,0,0)'
+            if case=='lostSource': event=event.replace('code0','other')
+            if case=='unknownDisplay': event+='\nUNSUPPORTED'
+            if case=='cycleOutput':
+                event='SHOW BUTTON #"code0" STATE'
+                setbutton(0,'SHOW BUTTON #"code2" STATE')
+            if case in ('partition','partialOverlap'):
+                event = """IF (BUTTON #"code0" STATE=1 OR BUTTON #"code1" STATE=1, SHOW "Active")
+IF (BUTTON #"code0" STATE=0 AND BUTTON #"code1" STATE=0, SHOW "Idle")"""
+                if case=='partialOverlap': event=event.replace(' AND ',' OR ')
+            setbutton(2,event)
+            setbutton(3,"""$flag=BUTTON #"code0" STATE
+SHOW $flag
+IF ($flag=1, RENAME "Previous", RENAME "No phase")
+RENAME GROUP "Source" """)
+            setbutton(4,'SHOW "Next"')
+            if case.endswith('Choice'):
+                label = """$prev = BUTTON #"code0" STATE
+$selected = ""
+IF ($prev = 1 AND NOT (BUTTON #"code1" STATE=1), $selected = #"code0" + " end", $selected = "Idle")
+RENAME $selected
+SHOW $selected
+RENAME GROUP "Phase" """
+                if case=='brokenChoice': label=label.replace('"Idle"','#"missing"')
+                if case=='overwriteChoice': label+='\nRENAME "Conflicting"'
+                setbutton(3,label)
+        elif case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle'):
             setbutton(2,'')
             if case in ('noTitle','selfCycle'):
                 key='code1' if case=='selfCycle' else 'code2'
@@ -250,6 +292,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in [*painted, *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

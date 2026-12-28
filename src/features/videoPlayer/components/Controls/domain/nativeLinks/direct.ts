@@ -95,6 +95,7 @@ export function presentDirect(
       status: 'resolved',
       effects: {
         presentation: {
+          ...c?.display,
           color: row?.color ?? c?.color,
           layer: c?.layer,
           opacity: c?.opacity,

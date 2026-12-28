@@ -40,12 +40,21 @@ export function writerSignals(
   return {
     ...snapshot,
     read(field, key) {
-      const button = field === 'state' && index.name.get(key);
+      const button = field === 'output' ? index.id.get(key)
+        : (field === 'state' || field === 'named-output') && index.name.get(key);
       if (!button || !direct.controlled.has(button.id)) return snapshot.read(field, key);
-      if (button.scriptSource?.trim() || button.nativeOrigin?.role !== 'code' ||
+      const program = direct.session.programs.get(button.id);
+      if ((button.scriptSource?.trim() &&
+           (!program || program.requiresName || program.requiresGroup)) ||
+          button.nativeOrigin?.role !== 'code' ||
           (button.scriptIdentifier && index.id.get(button.scriptIdentifier) !== button) ||
-          direct.session.blockedInitiator(button.id) ||
-          resolve(button.id)?.kind !== 'code') return;
+          direct.session.blockedInitiator(button.id)) return;
+      const code = resolve(button.id);
+      if (code?.kind !== 'code') return;
+      // State bits and text outputs have different types. Never substitute
+      // a numeric state display into a remote RENAME as a string.
+      if (field !== 'state')
+        return program && !program.numericDisplay ? code.display?.output : undefined;
       return held.has(button.id) ? '1' : '0';
     },
   };

@@ -9,6 +9,8 @@ import {
 import {
   isReservedVariable,
   readStateDeclaration,
+  readStateDisplay,
+  exclusiveWrites,
   type StateReference,
   stateIndex,
 } from '../../../../../../shared/codeWindowScript/stateReferences';
@@ -20,13 +22,9 @@ import { opaquePaletteColor } from '../../../../../../shared/codeWindowScript/te
 import { bindNativeStoredData } from '../nativeStoredData';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
 
-type Paint = {
-  name?: string;
-  group?: string;
-  color?: string;
-  layer?: 'front' | 'back';
-  opacity?: number;
-};
+import type { ButtonPresentation } from '../../../../../../shared/codeWindowScript/buttonPresentation';
+
+type Paint = ButtonPresentation & { name?: string; group?: string };
 type Rule = { test: (active: Set<string>) => boolean; yes: Paint; no?: Paint };
 function statements(b: Button) {
   const src = b.scriptSource ?? '';
@@ -70,6 +68,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       rules: Rule[];
       states: Set<string>;
       paletteSources: Set<string>;
+      numericDisplay: boolean;
       requiresName: boolean;
       requiresGroup: boolean;
     }
@@ -92,23 +91,71 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     const vars = new Map<string, string>(),
       states = new Set<string>(),
       rules: Rule[] = [];
+    let numericDisplay = false;
     let requiresName = false,
       requiresGroup = false;
     const aliases = new Map<string, StateReference>();
     const used = new Set<string>();
     const declared = new Set<string>();
-    function value(expr: string) {
+    const blank = new Set<string>();
+    // A temporary has exactly one complete, two-sided definition. Carry
+    // the two already parsed values and their guard, never script text.
+    const choices = new Map<
+      string,
+      {
+        test: Rule['test'];
+        yes: string;
+        no: string;
+        used: boolean;
+      }
+    >();
+    const bound = new Set<'name' | 'group'>();
+    // New display slots must have disjoint writers in *all* snapshots.
+    // Neither the order of commands nor a currently idle branch breaks ties.
+    const reserve = exclusiveWrites<keyof Paint, string>();
+    let pathBudget = 128;
+    function checkPaint(paint: Paint, required?: Map<string, boolean>) {
+      return (['output', 'outputColor', 'titleColor'] as const).every(
+        (key) => !(key in paint) || reserve(key, required),
+      );
+    }
+    function code(term: StateReference) {
+      const ref = index[term.by].get(term.key);
+      if (
+        !ref ||
+        ref === b ||
+        ref.nativeOrigin?.role !== 'code' ||
+        !bases.has(ref.id) ||
+        (term.by === 'name' && ref.scriptSource?.trim()) ||
+        (ref.scriptIdentifier && index.id.get(ref.scriptIdentifier) !== ref)
+      )
+        return;
+      states.add(ref.id);
+      return ref.id;
+    }
+    function value(expr: string, display = false) {
       let s = expr.trim(),
         result = '',
         n = 0;
       while (s) {
+        const variable = /^\$([A-Za-z_]\w*)\s*/.exec(s);
         const part =
+          variable ??
           /^(?:BUTTON\s+NAME\s+#?|#)?(?:"([^"\x00-\x1f\\]*)"|'([^'\x00-\x1f\\]*)')\s*/i.exec(
             s,
           );
         if (!part || ++n > 16) return;
         const text = part[1] ?? part[2];
-        if (part[0][0] !== '"' && part[0][0] !== "'") {
+        if (variable) {
+          const v =
+            display && /^button_id$/i.test(text)
+              ? b.scriptIdentifier && index.id.get(b.scriptIdentifier) === b
+                ? b.scriptIdentifier
+                : undefined
+              : vars.get(text);
+          if (!v || /[\\\x00-\x1f]/.test(v)) return;
+          result += v;
+        } else if (part[0][0] !== '"' && part[0][0] !== "'") {
           const ref = index.id.get(text);
           if (
             !ref ||
@@ -133,6 +180,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
           }
           result += ref.name;
         } else result += text;
+        if (result.length > 4096) return;
         s = s.slice(part[0].length);
         if (!s) break;
         if (!s.startsWith('+')) return;
@@ -148,16 +196,22 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         return result;
     }
     function command(s: string): Paint | undefined {
+      const show = /^SHOW[ \t]+(.+)$/i.exec(s);
+      if (show) {
+        const output = value(show[1], true);
+        return output ? { output } : undefined;
+      }
       const rename = /^RENAME\s+(?:(GROUP)\s+)?(.+)$/i.exec(s);
       if (rename) {
         const key = /^\$(\w+)$/.exec(rename[2]);
         const name = key ? vars.get(key[1]) : value(rename[2]);
         if (!name) return;
         if (rename[1]) {
-          if (b.nativeOrigin?.role !== 'label') return;
+          if (b.nativeOrigin?.role !== 'label' || bound.has('group')) return;
           requiresGroup = true;
           return { group: name };
         }
+        if (bound.has('name')) return;
         requiresName = true;
         return { name };
       }
@@ -168,7 +222,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       if (opacity && Number(opacity[1]) <= 100)
         return { opacity: Number(opacity[1]) / 100 };
       const c = colorCommand(s);
-      if (c?.key === 'color') return { color: c.value };
+      if (c) return { [c.key]: c.value };
       const swatch = /^BUTTON\s+COLOR\s+#"([^"\\]+)"$/i.exec(s);
       if (swatch) {
         const t = index.id.get(swatch[1]);
@@ -192,16 +246,26 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         if (color) return { color };
       }
     }
+    const assignment = /^\$([A-Za-z_]\w*)\s*=\s*(.+)$/;
     for (const line of lines) {
-      const decl = /^\$([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line);
+      const decl = assignment.exec(line);
       if (decl) {
         const key = decl[1].toLowerCase();
-        if (rules.length || declared.has(key) || isReservedVariable(key))
+        if (
+          rules.length ||
+          choices.size ||
+          declared.has(key) ||
+          isReservedVariable(key)
+        )
           return;
         declared.add(key);
         const alias = readStateDeclaration(line);
         if (alias) {
           aliases.set(alias.variable, alias.reference);
+          continue;
+        }
+        if (/^(?:""|'')$/.test(decl[2])) {
+          blank.add(decl[1]);
           continue;
         }
         const v = value(decl[2]);
@@ -211,50 +275,134 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       }
       const conditional = /^IF\s*\((.+)\)$/i.exec(line);
       if (!conditional) {
+        const read =
+          /^(SHOW|RENAME)(?:[ \t]+(GROUP))?[ \t]+\$([A-Za-z_]\w*)$/i.exec(line);
+        const choice = read && choices.get(read[3]);
+        if (read && choice) {
+          const show = read[1].toUpperCase() === 'SHOW';
+          const slot = show ? 'output' : read[2] ? 'group' : 'name';
+          if (slot === 'output') {
+            if (read[2] || !reserve(slot)) return;
+          } else {
+            if (slot === 'group') {
+              if (b.nativeOrigin?.role !== 'label' || requiresGroup) return;
+              requiresGroup = true;
+            } else {
+              if (requiresName) return;
+              requiresName = true;
+            }
+            bound.add(slot);
+          }
+          choice.used = true;
+          rules.push({
+            test: choice.test,
+            yes: { [slot]: choice.yes },
+            no: { [slot]: choice.no },
+          });
+          continue;
+        }
+        const name = /^SHOW[ \t]+\$([A-Za-z_]\w*)$/i.exec(line)?.[1];
+        const alias = name && aliases.get(name);
+        const signal = alias || readStateDisplay(line);
+        if (signal) {
+          const id = code(signal);
+          if (!id || !reserve('output')) return;
+          numericDisplay = true;
+          if (alias && name) used.add(name);
+          rules.push({
+            test: (active) => active.has(id),
+            yes: { output: '1' },
+            no: { output: '0' },
+          });
+          continue;
+        }
         const yes = command(line);
-        if (!yes) return;
+        if (!yes || !checkPaint(yes)) return;
         rules.push({ test: () => true, yes });
         continue;
       }
       const parts = fields(conditional[1]);
       if (!parts) return;
-      const yes = command(parts[1]),
-        no = parts[2] ? command(parts[2]) : undefined;
-      if (!yes || (parts[2] && !no)) return;
       const group = readStateGroup(parts[0] + ',', aliases, true);
       if (!group || group.rest) return;
       for (const variable of group.variables) used.add(variable);
       const ids = new Set<string>();
       for (const term of group.terms) {
-        const ref = index[term.by].get(term.key);
-        // Never treat a transient rendered name as a state identity.
-        if (
-          !ref ||
-          ref.nativeOrigin?.role !== 'code' ||
-          !bases.has(ref.id) ||
-          (term.by === 'name' && ref.scriptSource?.trim()) ||
-          ids.has(ref.id)
-        )
-          return;
-        states.add(ref.id);
-        ids.add(ref.id);
+        const id = code(term);
+        if (!id || ids.has(id)) return;
+        ids.add(id);
       }
       const inputs = [...ids];
-      rules.push({
-        yes,
-        no,
-        test: (active) =>
-          matchesStatePaths(
-            group.yes,
-            inputs.map((id, i) => active.has(id) === group.terms[i].recording),
-          ),
-      });
+      const test: Rule['test'] = (active) =>
+        matchesStatePaths(
+          group.yes,
+          inputs.map((id, i) => active.has(id) === group.terms[i].recording),
+        );
+      const first = assignment.exec(parts[1]);
+      if (first) {
+        const other = parts[2] && assignment.exec(parts[2]);
+        if (
+          rules.length ||
+          !other ||
+          first[1] !== other[1] ||
+          !blank.delete(first[1])
+        )
+          return;
+        const yes = value(first[2]),
+          no = value(other[2]);
+        if (!yes || !no) return;
+        choices.set(first[1], { test, yes, no, used: false });
+        continue;
+      }
+      const yes = command(parts[1]),
+        no = parts[2] ? command(parts[2]) : undefined;
+      if (!yes || (parts[2] && !no)) return;
+      // Check the disjoint alternatives from readStateGroup separately.
+      // A or B has no common fact, but cannot collide with !A and !B.
+      const checkPaths = (paint: Paint, paths: number[][]) => {
+        if (
+          !(
+            'output' in paint ||
+            'outputColor' in paint ||
+            'titleColor' in paint
+          )
+        )
+          return true;
+        pathBudget -= paths.length;
+        return (
+          pathBudget >= 0 &&
+          paths.every((path) => {
+            const facts = new Map<string, boolean>();
+            for (const bit of path) {
+              const i = Math.abs(bit) - 1;
+              facts.set(inputs[i], group.terms[i].recording === bit > 0);
+            }
+            return checkPaint(paint, facts);
+          })
+        );
+      };
+      // Each command writes one slot. A two-arm IF covering that slot
+      // unconditionally is a single writer, even with a composite guard.
+      if (no && Object.keys(yes)[0] === Object.keys(no)[0]) {
+        if (!checkPaint(yes)) return;
+      } else if (
+        !checkPaths(yes, group.yes) ||
+        (no && !checkPaths(no, group.no))
+      )
+        return;
+      rules.push({ yes, no, test });
     }
-    if (rules.length && aliases.size === used.size)
+    if (
+      rules.length &&
+      aliases.size === used.size &&
+      !blank.size &&
+      [...choices.values()].every((choice) => choice.used)
+    )
       programs.set(b.id, {
         states,
         rules,
         paletteSources,
+        numericDisplay,
         requiresName,
         requiresGroup,
       });
@@ -283,6 +431,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         Object.assign(writes, selected);
       }
       if (
+        (writes.outputColor && writes.output === undefined) ||
         (p.requiresName && !writes.name) ||
         (p.requiresGroup && !writes.group)
       )
