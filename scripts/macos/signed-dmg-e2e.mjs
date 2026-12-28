@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { runScenarios } from '../e2e-scenario-runner.mjs';
 import { finishDesktop, imageObservers } from './signed-process-boundary.mjs';
-import { observeLauncher } from './signed-launcher-observer.mjs';
+import { runControl, watchRequests } from './signed-startup-evidence.mjs';
+import { documentSummary, observeLauncher, readLauncherMain } from './signed-launcher-observer.mjs';
 import { finishFirstRun } from '../e2e-document-lifecycle.mjs';
 import { getElectronLaunchOptions } from '../e2e-electron-launch.mjs';
 
@@ -96,6 +97,8 @@ export async function runSignedSessions(runSession) {
 
 async function mountedSession({ project, version, reportPhases, mark, dmg, originalHash, batch }) {
   const previous = process.env.E2E_APP_PATH;
+  const began = performance.now();
+  const elapsed = phase => mark('CLOCK signed-start ' + phase + ' ms=' + Math.round(performance.now()-began));
   mark('START signed-app-launch');
   const mount = await mkdtemp(join(tmpdir(), 'sportag-signed-dmg-'));
   let profile;
@@ -109,20 +112,22 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     application=undefined;
     probe?.('active');
     await finishDesktop(current, () => current.close(), mark);
-    probe?.('closed');
+    return probe?.('closed');
   };
   try {
     profile = await mkdtemp(join(tmpdir(), 'sportag-signed-profile-'));
     attachAttempted = true;
     run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg]);
     attached = true;
+    elapsed('attached');
     const executable = await realpath(join(mount, 'SporTagLytics.app/Contents/MacOS/SporTagLytics'));
     if (!executable.startsWith((await realpath(mount)) + sep))
       throw Error('Signed application executable is outside the mounted DMG');
     const profilePath = await realpath(profile);
     process.env.E2E_APP_PATH = executable;
-    const { _electron: electron } = await import('playwright');
+    const { _electron: electron, errors } = await import('playwright');
     application = await electron.launch(getElectronLaunchOptions(profilePath));
+    elapsed('launched');
     const child = application.process();
     if (!child || !Number.isSafeInteger(child.pid) || child.pid < 1 ||
         !child.spawnargs.includes(`--user-data-dir=${profilePath}`))
@@ -145,20 +150,24 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     application.context().setDefaultTimeout(15000);
     if (reportPhases) probe=imageObservers(mount,child.pid,mark);
     const first = await application.firstWindow();
-    const started = performance.now();
-    const stopObserving = reportPhases ? observeLauncher(application, mark, setTimeout, first) : undefined;
-    try {
-      await finishFirstRun(first, phase => {
-        if (phase === 'launcher-dom') stopObserving?.();
-        mark('CLOCK signed-control ' + phase + ' ms=' + Math.round(performance.now() - started));
-      });
-    } finally {
-      stopObserving?.();
-    }
-    await close();
-    mark('PASS signed-app-launch');
+    elapsed('firstWindow');
+    const control = await runControl({
+      first, mark, close, finish: finishFirstRun, timeoutClass: errors.TimeoutError,
+      lastBatch: batch.at(-1) === scenarios.at(-1),
+      verifyImage: async () => {
+        if ((await hashFile(dmg)) !== originalHash ||
+            await realpath(executable) !== executable)
+          throw Error('Signed image changed after launcher failure');
+      },
+      readMain: async () => documentSummary(await application.evaluate(readLauncherMain, first.url())),
+      observe: reportPhases ? () => {
+        const stop = observeLauncher(application, mark, setTimeout, first);
+        const stopRequests = watchRequests(first, mark);
+        return () => { stop(); stopRequests(); };
+      } : undefined,
+    });
     mark('START signed-scenarios');
-    const failed = runScenarios(batch, { project, reportPhases });
+    const failed = [...control, ...runScenarios(batch, { project, reportPhases })];
     probe?.('scenarios');
     mark(failed.length ? 'FAIL signed-scenarios' : 'PASS signed-scenarios');
     mark('START signed-image-rehash');
