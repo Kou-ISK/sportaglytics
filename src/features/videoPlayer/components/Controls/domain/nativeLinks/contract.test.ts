@@ -1012,6 +1012,22 @@ it.each(['phases','compactPhases'])('uses the observed period and exclusive phas
         assert.equal(label(noRecipient,key),undefined);
       }
     }
+    if (fixture==='compactPhases') {
+      assert.equal(layout.buttons[0].nativeOrigin?.blockLabelsUnlessLastDown,true);
+      const first={startTime:1,source:{buttonId:id('source')},labelGate:'last' as const};
+      const last={startTime:2,source:{buttonId:layout.buttons[2].id},labelGate:'blocked' as const};
+      const expired={...first,labelGate:'blocked' as const};
+      const project=(sessions:Parameters<typeof resolveRecordingLayout>[7])=>
+        resolveRecordingLayout(layout,[id('p1'),...Object.values(sessions!).map(s=>s.source!.buttonId)],
+          undefined,[],readings,verified,undefined,sessions);
+      assert.deepEqual(label(project({first}),'picked'),['Opening','Win']);
+      for (const gated of [project({expired,last}),project({expired})]) {
+        for (const key of ['numbered','picked','groupOnly']) {
+          assert.ok(gated.waiting.has(id(key)));
+          assert.equal(label(gated,key),undefined);
+        }
+      }
+    }
     for (const key of ['numbered','picked','groupOnly']) {
       assert.ok(active.observedLabels?.has(id(key)));
       assert.equal(label(resolveRecordingLayout(layout,[id('source'),id('p1')],undefined,[],readings),key),undefined);

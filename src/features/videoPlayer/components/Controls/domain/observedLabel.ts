@@ -4,12 +4,47 @@ import {
   type ScriptButtonName,
 } from '../../../../../shared/codeWindowScript/textProgram';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
+import { recordingPolicy } from './recordingGuards';
 import { literalSurfaces } from './archivedReportControls';
 import { isLiteralArchive, reportWindowFields } from './countBindings';
 import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
+
+// Both canvases receive the owner's sessions. A last-only recipient stays
+// blocked even when the later recording has already ended.
+export type LabelSessions = Readonly<
+  Record<
+    string,
+    {
+      startTime: number;
+      source?: { buttonId: string };
+      labelGate?: 'last' | 'blocked';
+    }
+  >
+>;
+
+export function hasObservedRecipient(
+  layout: CodeWindowLayout,
+  active: ReadonlySet<string>,
+  sessions?: LabelSessions,
+) {
+  const live =
+    sessions &&
+    new Set(
+      Object.values(sessions).flatMap((r) =>
+        r.source && r.labelGate !== 'blocked' ? [r.source.buttonId] : [],
+      ),
+    );
+  return layout.buttons.some(
+    (b) =>
+      b.nativeOrigin?.role === 'code' &&
+      active.has(b.id) &&
+      recordingPolicy(b.nativeOrigin).labelGate !== 'blocked' &&
+      (!live || live.has(b.id)),
+  );
+}
 
 // STATE can read a Toggle. A condition on a label is never enough to
 // establish one: the independent activation observer must already have
@@ -18,17 +53,8 @@ export function observedLabelReader(
   layout: CodeWindowLayout,
   switches: ReadonlyMap<string, string> | undefined,
   active: ReadonlySet<string>,
-  codes: ReadonlySet<string> | undefined,
 ) {
-  if (!switches?.size || !codes?.size) return;
-  // A held Toggle can outlive every recording. Without a recipient,
-  // keep all positive choices waiting so keys remain available elsewhere.
-  const hasRecipient = layout.buttons.some(
-    (b) =>
-      codes.has(b.id) &&
-      active.has(b.id) &&
-      b.nativeOrigin?.blockLabels !== true,
-  );
+  if (!switches?.size) return;
   const index = stateIndex(layout.buttons).id;
   const rows: ScriptButtonName[] = [];
   for (const b of layout.buttons) {
@@ -39,7 +65,7 @@ export function observedLabelReader(
       name: b.name,
       identifier: key,
       native: true,
-      idRecording: hasRecipient && active.has(b.id),
+      idRecording: active.has(b.id),
     });
   }
   if (rows.length !== switches.size) return;

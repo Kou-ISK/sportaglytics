@@ -231,7 +231,7 @@ export const useEnhancedCodePanelController = ({
   const scripted = useMemo(
     () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? (!!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
-      sameRecordingInputs(runtime.verified, sessionLayout))),
+      sameRecordingInputs(runtime.verified, sessionLayout)), undefined, activeRecordings),
       inference,activeCanvasButtonIds,activeRecordings), keyboardMode==='label'?direct:undefined),
     [keyboardMode,direct,rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,runtime.verified,sessionLayout],
   );

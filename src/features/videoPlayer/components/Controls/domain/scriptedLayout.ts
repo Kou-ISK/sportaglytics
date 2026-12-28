@@ -1,4 +1,4 @@
-import { literalObservedLabels, observedLabelReader } from './observedLabel';
+import { hasObservedRecipient, literalObservedLabels, observedLabelReader } from './observedLabel';
 import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
 import {dynamicSwitches, switchNames} from './dynamicSwitches';
@@ -108,6 +108,7 @@ export const resolveScriptedLayout = (
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
   verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
   displayOnly?: import('./exclusiveObservers').ExclusiveReaders,
+  sessions?: import('./observedLabel').LabelSessions,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -378,7 +379,7 @@ export const resolveScriptedLayout = (
   // A native switch can serve both the observer and a Report filter.
   // A filter cannot authorize its own scripted selector.
   const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
-  const choiceLabel = observedLabelReader(source, witnessed, active, passive?.codes);
+  const choiceLabel = observedLabelReader(source, witnessed, active);
   if (choiceLabel) {
     for (const b of source.buttons) {
       if (!b.scriptSource || !eligible(b)) continue;
@@ -386,6 +387,16 @@ export const resolveScriptedLayout = (
       if (!effects) continue;
       statuses.set(b.id, {status:'resolved', effects});
       observedLabels.add(b.id);
+    }
+  }
+  if (observedLabels.size && !hasObservedRecipient(source, active, sessions)) {
+    for (const id of observedLabels) {
+      const status = statuses.get(id);
+      if (status?.status !== 'resolved' || !status.effects.stateDependent) continue;
+      const { rename, renameGroup } = status.effects;
+      statuses.set(id, { status: 'resolved', effects: { inactiveState: {
+        writesValue: rename !== undefined, writesGroup: renameGroup !== undefined,
+      } } });
     }
   }
   const filters = bindReportFilters(source, queryNames, blockedReference, witnessed);

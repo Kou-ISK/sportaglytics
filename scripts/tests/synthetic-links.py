@@ -324,6 +324,7 @@ show $result"""
     if linked:
         links=[(0,1,0)]
         if mixed: links.append((2,0,2))
+        if choices=='compactPhases': objects[refs[0].data]['m_blockLabelsUnlessLastDown']=True
         objects[refs[1].data]['m_identifier']=add('second')
         display('Other interval','watch2','$v="Other " + BUTTON NAME "second"\nIF (BUTTON #"second" STATE = 1, ADD LABEL "Phase":$v WITH ID "off")')
         parts = ['$x=#"source"', '$y=BUTTON NAME "second"',

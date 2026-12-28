@@ -192,7 +192,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const playable = useMemo(
     () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
       payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady,
-      !payload?.observerReady && windowMode==='code' ? direct : undefined),
+      !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
       windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
     [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,windowMode,direct,payload?.activeRecordings],
   );
