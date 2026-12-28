@@ -19,6 +19,7 @@ import {
   matchesStatePaths,
 } from '../../../../../../shared/codeWindowScript/stateGroups';
 import { opaquePaletteColor } from '../../../../../../shared/codeWindowScript/textProgram';
+import { staticStoredTitle } from '../nativeProgram';
 import { bindNativeStoredData } from '../nativeStoredData';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
 
@@ -56,6 +57,7 @@ export function delay(b: Button) {
 }
 export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
   const index = stateIndex(layout.buttons);
+  const stable = staticStoredTitle(layout);
   const stored = bindNativeStoredData(
     layout,
     (x) => linked.has(x.nativeOrigin!.ref),
@@ -126,7 +128,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         ref === b ||
         ref.nativeOrigin?.role !== 'code' ||
         !bases.has(ref.id) ||
-        (term.by === 'name' && ref.scriptSource?.trim()) ||
+        (term.by === 'name' && (!stable(ref) || ref.scriptSource?.trim())) ||
         (ref.scriptIdentifier && index.id.get(ref.scriptIdentifier) !== ref)
       )
         return;
@@ -159,6 +161,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
           const ref = index.id.get(text);
           if (
             !ref ||
+            !stable(ref) ||
             !text.trim() ||
             !ref.name.trim() ||
             ref.name.length > 4096 ||

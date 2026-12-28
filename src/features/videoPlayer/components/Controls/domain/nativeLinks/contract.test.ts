@@ -704,6 +704,11 @@ it('projects only verified scalar output across linked windows and records the n
       assert.equal(live?.read('state','Ready code2'),undefined);
     }
   }
+  const dynamic=structuredClone(source);
+  dynamic.buttons[0].nativeOrigin!.autoloadRenamesRaw=true;
+  const automatic=bindDirect(dynamic,dynamic)!;
+  assert.equal(automatic.session.get([])(dynamic.buttons[2].id),undefined);
+  assert.equal(writerSignals(dynamic,[],[],[],automatic)?.read('state','A'),undefined);
   const numeric=load('directBit').layout;
   const verified=bindDirect(numeric,numeric)!;
   const [a,,event]=verified.session.controls;

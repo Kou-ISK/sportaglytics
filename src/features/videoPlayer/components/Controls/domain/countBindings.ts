@@ -1,6 +1,6 @@
 import { archivedReportControls } from './archivedReportControls';
 import { chartPalette } from './countColorBindings';
-import { nativeBindingScope } from './nativeProgram';
+import { nativeBindingScope, staticStoredTitle } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
@@ -105,15 +105,6 @@ export function bindCountNames(
   return layout.nativeDraft ? { row, label, aliasIds } : { row, label };
 }
 
-function staticReportTitle(layout: CodeWindowLayout) {
-  const hasRenameFields = layout.nativeDraft?.omittedButtonFields.some(key =>
-    ['m_autoloadRenames', 'm_autoloadRenamesURL', 'm_renames.v2'].includes(key));
-  return (button: CodeWindowButton) => {
-    const mode = button.nativeOrigin?.autoloadRenamesRaw;
-    return mode === false || (mode === undefined && !hasRenameFields);
-  };
-}
-
 // BUTTON NAME is data. It may refer to a static title even if the archive
 // lacks evidence for the referenced button's input role. Keep this lookup
 // private to paired movie expressions, separate from recording and states.
@@ -123,7 +114,7 @@ function movieTitles(
   blocked: (button: CodeWindowButton) => boolean,
   stored?: (button: CodeWindowButton) => unknown,
 ) {
-  const stable = staticReportTitle(layout);
+  const stable = staticStoredTitle(layout);
   const titles = new Map<string, string>();
   const seen = new Set<string>();
   for (const button of layout.buttons) {
@@ -318,7 +309,7 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
   const dynamic = new Set<string>();
-  const stable = staticReportTitle(layout);
+  const stable = staticStoredTitle(layout);
   for (const button of layout.buttons) {
     // A read-only Report may also use an archive ID when the only
     // omission is the explicitly false regex flag on every native button.

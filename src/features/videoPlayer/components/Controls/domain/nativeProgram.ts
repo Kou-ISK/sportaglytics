@@ -52,3 +52,14 @@ export function hasLegacyRecordingOmissions(layout: CodeWindowLayout): boolean {
       style?.defaultOutput !== undefined || style?.outputText !== undefined;
   });
 }
+
+// Autoloaded names are external data, never a reason to resolve a URL or
+// to substitute an old display name for the current recording identity.
+export function staticStoredTitle(layout: CodeWindowLayout) {
+  const hasRenameFields = layout.nativeDraft?.omittedButtonFields.some(key =>
+    ['m_autoloadRenames', 'm_autoloadRenamesURL', 'm_renames.v2'].includes(key));
+  return (button: CodeWindowButton) => {
+    const mode = button.nativeOrigin?.autoloadRenamesRaw;
+    return mode === false || (mode === undefined && !hasRenameFields);
+  };
+}

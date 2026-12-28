@@ -1,4 +1,4 @@
-import { executionSource } from './nativeProgram';
+import { executionSource, staticStoredTitle } from './nativeProgram';
 import type { NativeRgba } from '../../../../../types/settings/nativeAppearance';
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
@@ -15,6 +15,7 @@ export function bindNativeStoredData(
   plainFill: (button: CodeWindowButton) => NativeRgba | undefined,
 ) {
   const draft = layout.nativeDraft;
+  const stable = staticStoredTitle(layout);
   if (!draft || draft.omittedLinkFields.length) return;
   // This exception concerns immutable data only. Do not clear the document
   // diagnostic, infer an input role or unlock PUSH, dynamic colors or links.
@@ -46,7 +47,7 @@ export function bindNativeStoredData(
   const names = new Set<string>();
   for (const [id, b] of byId) {
     if (!b || !allowed(b) || executionSource(b, draft) !== undefined) continue;
-    names.add(id);
+    if (stable(b)) names.add(id);
     // A stored secondary title, label routing, or enabled timing can
     // describe an interactive control. Never promote that to a swatch.
     const o = b.nativeOrigin!;
@@ -67,9 +68,9 @@ export function bindNativeStoredData(
     return opaquePaletteColor(swatches.get(key) ?? plainFill(target));
   };
   for (const [id, b] of byId) {
-    if (b?.scriptSource && allowed(b) &&
+    if (b?.scriptSource && stable(b) && allowed(b) &&
         onlyChangesBackground(b.scriptSource, staticColor))
-      names.add(id);
+      if (stable(b)) names.add(id);
   }
   return (b: CodeWindowButton) => {
     const id = b.scriptIdentifier;
