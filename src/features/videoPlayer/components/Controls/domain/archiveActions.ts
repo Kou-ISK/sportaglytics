@@ -12,8 +12,9 @@ export function archiveActions(
   filters: ReadonlyMap<string, ReportFilter>,
   active: ReadonlySet<string>,
   witnessed?: ReadonlyMap<string, string>,
+  exclusive?: ReadonlySet<string>,
 ) {
-  if (!filters.size || !layout.nativeDraft || layout.nativeDraft.links.length ||
+  if (!filters.size || !layout.nativeDraft || (layout.nativeDraft.links.length && !exclusive) ||
       layout.buttonLinks?.length) return;
   const accepts = archivedReportControls(layout);
   if (!accepts) return;
@@ -26,7 +27,7 @@ export function archiveActions(
     if (!output || !accepts(output, 0)) continue;
     const members = filter.choices.map(choice =>
       layout.buttons.find(b => b.scriptIdentifier === choice.id));
-    if (members.some(b => !b || (b.scriptSource && !witnessed?.has(b.id)) || !accepts(b, 1))) continue;
+    if (members.some(b => !b || (exclusive && !witnessed?.has(b.id)) || (b.scriptSource && !witnessed?.has(b.id)) || !accepts(b, 1))) continue;
     const selected = members.filter(b => b && active.has(b.id));
     for (const b of members) if (b) switches.add(b.id);
     const choice = selected.length === 1 ? selected[0] : undefined;

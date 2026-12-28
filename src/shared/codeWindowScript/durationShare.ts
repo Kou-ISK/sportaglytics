@@ -1,5 +1,6 @@
 import { binding } from './literalBinding';
-import { parseSelection } from './instanceSelection';
+import { bindNames } from './instanceCount';
+import { parseSelection, type CountNames } from './instanceSelection';
 import type { ReportMetric } from './reportMetric';
 
 type Operation = ReportMetric['operations'][number];
@@ -14,10 +15,13 @@ type Shares = {
 export function durationShares(
   lines: readonly string[],
   mode: 'chart' | 'scalar',
+  names?: CountNames,
+  aliases: ReadonlyMap<string, string> = new Map(),
 ): Shares | undefined {
   const size = mode === 'chart' ? (lines.length - 1) / 3 : lines.length - 3;
   if (!Number.isInteger(size) || size < 2 || size > 15) return;
-  const ids = new Set<string>();
+  const ids = new Set([...aliases.keys()].map((key) => key.toLowerCase()));
+  const used = new Set<string>();
   function declare(line: string) {
     const v = binding(line);
     if (!v || ids.has(v.name.toLowerCase())) return;
@@ -33,11 +37,25 @@ export function durationShares(
     if (!v) return;
     const source = /^length\s+instances\s+(?:(and)\s+)?(.+)$/i.exec(v.value);
     if (!source) return;
+    // Bind only the final row operand. Never insert the resulting title
+    // into a script or consume a row alias as a label.
+    const selection = source[1] ? source[2] : 'instances ' + source[2];
+    const slot = /\bwhere[ \t]+row[ \t]*=[ \t]*(\$[A-Za-z]\w*)$/i.exec(
+      selection,
+    )?.[1];
+    const key = slot && aliases.get(slot);
+    if (slot && !key) return;
     const query = parseSelection(
-      source[1] ? source[2] : 'instances ' + source[2],
+      selection,
+      names,
+      slot && key ? new Map([[slot, key]]) : undefined,
     );
+    if (slot) used.add(slot);
     if (
       query?.kind !== 'row' ||
+      !query.row.trim() ||
+      query.row.length > 4096 ||
+      /[\x00-\x1f]/.test(query.row) ||
       query.exclude ||
       query.times ||
       query.labels?.operator ||
@@ -56,6 +74,7 @@ export function durationShares(
       query,
     });
   }
+  if (used.size !== aliases.size) return;
   const total = declare(lines[size]);
   if (!total) return;
   const terms = total.value.split(/\s*\+\s*/);
@@ -74,7 +93,13 @@ export function durationShares(
   const outputs: Shares['outputs'] = [];
   for (let i = size + 1; i < lines.length; i += 2) {
     const ratio = declare(lines[i]);
-    const rounded = declare(lines[i + 1]);
+    const replacement = binding(lines[i + 1]);
+    // The percentage example rounds its immediately preceding scalar
+    // in place. Never allow a write back into a title or the denominator.
+    const rounded =
+      replacement && replacement.name === ratio?.name
+        ? replacement
+        : declare(lines[i + 1]);
     if (!ratio || !rounded) return;
     const div = /^(\$\w+)\s*\/\s*(\$\w+)\s*\*\s*100$/.exec(ratio.value);
     const round = /^round\s*\(\s*(\$\w+)\s*,\s*([0-3])\s*\)$/i.exec(
@@ -107,12 +132,24 @@ export function durationShares(
 
 export function durationReadout(
   lines: readonly string[],
+  names?: CountNames,
 ): ReportMetric | undefined {
   const show = /^show\s+(\$\w+)\s*\+\s*(["'])( ?%)\2$/i.exec(
     lines[lines.length - 1] ?? '',
   );
   if (!show) return;
-  const result = durationShares(lines.slice(0, -1), 'scalar');
+  const start = lines.findIndex((line) =>
+    /^length\s+instances\b/i.test(binding(line)?.value ?? ''),
+  );
+  if (start < 0) return;
+  const aliases = bindNames(lines.slice(0, start));
+  if (!aliases) return;
+  const result = durationShares(
+    lines.slice(start, -1),
+    'scalar',
+    names,
+    aliases,
+  );
   if (!result || show[1] !== result.outputs[0].name) return;
   return {
     operations: result.operations,

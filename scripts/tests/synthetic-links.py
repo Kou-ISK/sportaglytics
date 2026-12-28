@@ -7,7 +7,12 @@ import zlib
 def encode(top, objects):
     return p.dumps(dict(zip(('$top','$objects','$version','$archiver'),(top,objects,100000,'NSKeyedArchiver'))),fmt=p.FMT_BINARY)
 
+painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguousId','partition','partialOverlap','pairedChoice','brokenChoice','overwriteChoice','dualAnd','dualOr','dualConflict','statusOutput','directBit','outputClash','idleClash','invalidPaint','lostSource','cycleOutput','unknownDisplay')
+
 def document(case):
+    linked = case in ('periodPair','periodMixed')
+    mixed = case == 'periodMixed'
+    if linked: case='periodFilter'
     objects=['$null']
     def add(value):
         objects.append(value)
@@ -30,14 +35,62 @@ def document(case):
             row['m_hotkey']=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=[0,11,8][i],NSModifierFlags=0))})
         refs.append(add(row))
     links=[(0,1,0),(2,0,2),(2,1,1),(2,3,1),(2,4,1)]
-    if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle','compoundDelay','delay','badDelay','rules','badRules','conflict','retitled'):
+    if case in painted or case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle','compoundDelay','delay','badDelay','rules','badRules','conflict','retitled'):
         def setbutton(index,source,**kw):
             b=objects[refs[index].data]
             b.update(m_identifier=add('code'+str(index)),**kw)
             objects[b['m_scriptData'].data]['script_code']=add(source)
         setbutton(0,'')
         setbutton(1,'')
-        if case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle'):
+        if case in painted:
+            event = """$old = BUTTON #"code0" STATE
+$prefix = "Last " + BUTTON NAME #"code0"
+IF ($old=1, SHOW $prefix + "!", SHOW "Ready " + $BUTTON_ID)
+IF ($old=1, OUTPUT COLOR (0,100,0))
+IF (NOT ($old=1), OUTPUT COLOR (0,0,100))
+TEXT COLOR (100,0,0)"""
+            if case in ('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguousId'):
+                lines = ['$key=CODE ID "A"', '$value=$THIS_BUTTON+" "+$BUTTON_ID+" "+$key',
+                         'IF (BUTTON #"code0" STATE=0, EXIT)', 'SHOW $value']
+                if case=='lateExit': lines[-2:]=reversed(lines[-2:])
+                if case=='missingIdentity': lines[0]='$key=CODE ID "Missing"'
+                if case=='renamedSelf': lines.append('RENAME $value')
+                if case=='ambiguousId': objects[refs[4].data]['m_primaryName']=add('A')
+                event='\n'.join(lines)
+            if case.startswith('dual'):
+                condition = 'AND' if case=='dualAnd' else 'OR'
+                event=f'IF (BUTTON #"code0" STATE=1 {condition} BUTTON #"code1" STATE=0, SHOW "Yes", SHOW "No")'
+                if case=='dualConflict': event+='\nIF (BUTTON #"code1" STATE=1,SHOW "Bad")'
+            if case=='directBit': event='SHOW BUTTON "A" STATE'
+            if case=='outputClash': event+='\nSHOW "Second"'
+            if case=='idleClash': event+='\nIF ($old=0,OUTPUT COLOR (0,0,100))'
+            if case=='invalidPaint': event+='\nOUTPUT COLOR (200,0,0)'
+            if case=='lostSource': event=event.replace('code0','other')
+            if case=='unknownDisplay': event+='\nUNSUPPORTED'
+            if case=='cycleOutput':
+                event='SHOW BUTTON #"code0" STATE'
+                setbutton(0,'SHOW BUTTON #"code2" STATE')
+            if case in ('partition','partialOverlap'):
+                event = """IF (BUTTON #"code0" STATE=1 OR BUTTON #"code1" STATE=1, SHOW "Active")
+IF (BUTTON #"code0" STATE=0 AND BUTTON #"code1" STATE=0, SHOW "Idle")"""
+                if case=='partialOverlap': event=event.replace(' AND ',' OR ')
+            setbutton(2,event)
+            setbutton(3,"""$flag=BUTTON #"code0" STATE
+SHOW $flag
+IF ($flag=1, RENAME "Previous", RENAME "No phase")
+RENAME GROUP "Source" """)
+            setbutton(4,'SHOW "Next"')
+            if case.endswith('Choice'):
+                label = """$prev = BUTTON #"code0" STATE
+$selected = ""
+IF ($prev = 1 AND NOT (BUTTON #"code1" STATE=1), $selected = #"code0" + " end", $selected = "Idle")
+RENAME $selected
+SHOW $selected
+RENAME GROUP "Phase" """
+                if case=='brokenChoice': label=label.replace('"Idle"','#"missing"')
+                if case=='overwriteChoice': label+='\nRENAME "Conflicting"'
+                setbutton(3,label)
+        elif case in ('compound','ambiguous','missingState','collide','noTitle','selfCycle'):
             setbutton(2,'')
             if case in ('noTitle','selfCycle'):
                 key='code1' if case=='selfCycle' else 'code2'
@@ -108,7 +161,7 @@ RENAME GROUP 'Origin'"""
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','namedSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -181,7 +234,7 @@ show count $take where row = #"source" """)
         objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=0)
         display('Player','rawSeries','$set = instances where row = “A”\nCHART (count $set, “A, primary”, color (100,0,0), $set)')
         objects[refs[-1].data].update(m_codeButtonType=4)
-    if case in ('preview','ranges','twoSets'):
+    if case in ('preview','ranges','twoSets','namedSets'):
         def action(title, identifier, source, slot):
             display(title,identifier,source)
             objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=slot)
@@ -194,6 +247,14 @@ if (button #'result2' state = 1, $a = #'result2')
 rename $a
 show $a
 show count $a where row = #"source" """,0)
+        if case=='namedSets':
+            row='$row = BUTTON NAME "source"\n'
+            selection='"Phase":"Attack" AND "Result":"Won" WHERE ROW=$row'
+            display('Total','readCount',row+'$n=COUNT '+selection+'\nSHOW $n')
+            action('Watch','review',row+'$set='+selection+'\nSHOW COUNT $set\nSHOW $set',0)
+            display('Breakdown','series',row+'$w='+selection+'\n$l='+selection.replace('Won','Lost')+
+                    '\nCHART (count $l,"Lost",color (0,0,100),$l)\nCHART (count $w,"Won",color (0,100,0),$w)')
+            objects[refs[-1].data].update(m_codeButtonType=4)
         if case=='twoSets':
             phase='"Period":"Second" AND "Phase":"Attack" where row="A"'
             event='"Zone":"Wide, right" AND "Result":"Won" where row="B"'
@@ -231,6 +292,20 @@ show count $a where row = #"source" """,0)
     if case=='badOutput':
         objects[refs[0].data].update(m_showOutput=1,m_defaultOutput=add(3))
         objects[refs[1].data].update(m_defaultOutput=add('X'*4097))
+    if linked:
+        links=[(0,1,0)]
+        if mixed: links.append((2,0,2))
+        objects[refs[1].data]['m_identifier']=add('second')
+        display('Other interval','watch2','$v="Other " + BUTTON NAME "second"\nIF (BUTTON #"second" STATE = 1, ADD LABEL "Phase":$v WITH ID "off")')
+        parts = ['$x=#"source"', '$y=BUTTON NAME "second"',
+                 '$a=LENGTH INSTANCES AND "Early" WHERE ROW=$x',
+                 '$b=LENGTH INSTANCES AND "Early" WHERE ROW=$y',
+                 '$t=$a+$b', '$pct=$a/$t*100', '$pct=ROUND($pct,1)']
+        display('Share','portion','\n'.join(parts + ['SHOW $pct+"%"']))
+        objects[refs[-1].data]['m_showOutput']=True
+        display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
+                'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
+        objects[refs[-1].data].update(m_codeButtonType=4)
     data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
     if case=='extra':objects[data[-1].data]['m_unknown']=False
     def group(items):return add({'$class':seq,'NS.objects':items})
@@ -239,17 +314,20 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','namedSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
             'NS.objects':[add(n) for n in (320.,4.,-8.,-1. if case=='badFrame' else 120.)]})
+    if linked:
+        top['m_backgroundColor']=add({'NS.keys':[add(k) for k in 'rgba'],
+                                     'NS.objects':[add(n) for n in (1.,1.,1.,1.)]})
     raw=encode(top,objects)
     objects=['$null']
     root=add({"a8p73;'mfv;":False,"973rbp[ag":add(zlib.compress(raw) if case=='compressed' or grouped else raw),"=[as.]f.g":add(bytes(16)),"$class":cls('other' if case=='wrapper' else 'x38101746')})
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in 'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split():
+for label in [*painted, 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

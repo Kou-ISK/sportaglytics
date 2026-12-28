@@ -68,7 +68,7 @@ const showVariable = /^SHOW[ \t]+(\$\w+)$/i;
 
 // BUTTON NAME example 2. Resolve a name only in its eventual role. A
 // declared label may not become a row, even if both display the same text.
-function bindNames(
+export function bindNames(
   lines: string[],
   result?: string,
 ): Map<string, string> | undefined {
@@ -89,6 +89,30 @@ function bindNames(
     seen.add(entry.name.toUpperCase());
   }
   return ids;
+}
+
+// One read-only query may use a saved BUTTON NAME in the row slot.
+// Validate a literal slot with a constant, then bind the actual title as
+// data. Never splice a document title into the expression or look up label
+// IDs as Codes. A caller with multiple series must account for each alias.
+export function namedRowSelection(
+  expression: string,
+  names: CountNames | undefined,
+  aliases: ReadonlyMap<string, string>,
+  used?: Set<string>,
+): InstanceCount | undefined {
+  const slot = /\bwhere[ \t]+row[ \t]*=[ \t]*(\$[A-Za-z]\w*)$/i.exec(expression);
+  if (!slot || (!used && aliases.size !== 1)) return;
+  const id = aliases.get(slot[1]);
+  if (!id || !names || (names.aliasIds && !names.aliasIds.has(id))) return;
+  const row = names.row.get(id);
+  if (!row?.trim() || row.length > 4096 || /[\x00-\x1f]/.test(row)) return;
+  const template = expression.slice(0, -slot[1].length) + '"Row"';
+  const selection = qualifiedRow(template) ?? labelFrequencyQuery(template)
+    ?? parseCountSelection(template, undefined, undefined, true, true);
+  if (selection?.kind !== 'row' || selection.exclude || selection.row !== 'Row') return;
+  used?.add(slot[1]);
+  return {...selection, row};
 }
 
 // Hudl INSTANCES glossary, examples 2 and 3. A predicate over the
@@ -131,8 +155,17 @@ function passiveRowSelection(lines: string[]): InstanceCount | undefined {
 
 /** Unclassified surfaces may display these numbers only. Do not use this
  * parser to authorize a Code, movie, hotkey or cross-window output. */
-export function parsePassiveRowCount(source: string): InstanceCount | undefined {
+export function parsePassiveRowCount(source: string, names?: CountNames): InstanceCount | undefined {
   const lines = linesOf(source);
+  if (names && (lines.length === 2 || lines.length === 3)) {
+    const count = lines.length === 3 ? binding(lines[1]) : undefined;
+    const expr = count && showVariable.exec(lines[2])?.[1] === count.name
+      ? /^COUNT[ \t]+(.+)$/i.exec(count.value)?.[1]
+      : lines.length === 2 && showCount.exec(lines[1])?.[1];
+    const aliases = bindNames([lines[0]], count?.name);
+    const result = aliases && expr && namedRowSelection(expr, names, aliases);
+    if (result) return {...result, displayOnly:true};
+  }
   // The LABELS IN examples count occurrences, including repeats in the
   // same scene. In contrast, a GROUP presence test counts the scene once.
   // Reuse the Code grammar only for complete literal, read-only results.
@@ -270,6 +303,10 @@ export function parseReportSelection(
     return;
   const aliases = bindNames(lines.slice(0, -3), selection.name);
   if (!aliases) return;
+  if (sets && aliases.size === 1) {
+    const named = namedRowSelection(selection.value, names, aliases);
+    if (named) return named;
+  }
   const result =
     parseSelection(selection.value, names, aliases) ??
     (sets && !aliases.size

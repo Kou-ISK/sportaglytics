@@ -9,6 +9,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { collectInstanceCounts, matchesCount } from './domain/instanceCounts';
 import { CustomCodeLayout } from './CustomCodeLayout';
+import {bindDirect,presentDirect} from './domain/nativeLinks/direct';
+import {readFamily} from '../../../../../electron/src/sportscodeWindow/recordingProfile';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
 import { scalarPreviews, percentagePreviews } from './domain/reportMetrics';
 
@@ -224,5 +226,48 @@ it('requires an authenticated Time reader plus palette-backed switches and prese
     expect(readFileSync(join(dir,'periods'))).toEqual(bytes);
   } finally {
     rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('keeps a linked native Code on its own button when its displayed output and color change', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'linked-display-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B', 'scripts/tests/synthetic-links.py', dir,
+    ]);
+    const layout = readFamily(readFileSync(join(dir, 'statusOutput')), 'Draft');
+    const direct = bindDirect(layout, layout)!;
+    const [source,,event] = direct.session.controls;
+    const press = vi.fn();
+    const draw = (ids: string[], verified: boolean) => (
+      <CustomCodeLayout layout={layout}
+        recordingProjection={presentDirect(resolveRecordingLayout(layout,ids),
+          verified ? direct : undefined, ids, {})}
+        teamContext={{ team1Name: '', team2Name: '' }} activeButtonIds={ids}
+        activeLabelButtons={{}} isRecording={ids.length > 0} selectedTimelineLabels={[]}
+        layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press} />
+    );
+    const {container,rerender} = render(draw([],false));
+    const cell = () => container.querySelector<HTMLElement>(
+      '[data-code-window-button="' + event.id + '"]',
+    )!;
+    const output = () => cell().querySelector('output')!;
+    fireEvent.click(cell());
+    expect(press).not.toHaveBeenCalled();
+    rerender(draw([],true));
+    expect(output().textContent).toBe('Ready code2');
+    expect(getComputedStyle(output()).color).toBe('rgb(0, 0, 255)');
+    rerender(draw([source.id],true));
+    expect(output().textContent).toBe('Last A!');
+    expect(getComputedStyle(output()).color).toBe('rgb(0, 255, 0)');
+    fireEvent.click(output());
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press.mock.calls[0][0]).toMatchObject({id:event.id,name:'Event'});
+    rerender(draw([source.id],false));
+    expect(output()).toBeNull();
+    fireEvent.click(cell());
+    expect(press).toHaveBeenCalledTimes(1);
+  } finally {
+    rmSync(dir, {recursive:true,force:true});
   }
 });

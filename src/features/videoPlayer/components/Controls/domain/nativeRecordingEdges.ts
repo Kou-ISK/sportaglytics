@@ -1,5 +1,7 @@
 import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import type { PushRoute } from './nativePush';
+import type { Direct } from './nativeLinks/direct';
+import { exclusiveObservers } from './exclusiveObservers';
 import { linkedLabel } from './linkedLabel';
 import {
   inspectNativeLinks,
@@ -264,7 +266,7 @@ export function resolveRecordingLayout(
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
   periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
-  verifiedObserver = false,
+  verifiedObserver: boolean | Direct = false,
 ): Projection {
   const { pushRoutes, ...projection } = resolveScriptedLayout(
     layout,
@@ -273,7 +275,7 @@ export function resolveRecordingLayout(
     activeCodeGuards,
     undefined,
     periodLabels,
-    verifiedObserver,
+    typeof verifiedObserver === 'boolean' ? verifiedObserver : exclusiveObservers(layout, verifiedObserver),
   );
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.

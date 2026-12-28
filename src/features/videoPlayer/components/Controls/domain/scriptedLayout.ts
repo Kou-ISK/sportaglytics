@@ -103,7 +103,7 @@ export const resolveScriptedLayout = (
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
-  verifiedObserver = false,
+  verifiedObserver: boolean | ReadonlySet<string> = false,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -233,9 +233,14 @@ export const resolveScriptedLayout = (
   const authored = authoredProgram(source);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
+  // Only read-only queries and positively witnessed observers may see a
+  // verified exclusive row. Ordinary scripts keep the original blocked set.
+  const exclusive = typeof verifiedObserver === 'boolean' ? undefined : verifiedObserver;
+  const queryNames = exclusive ? bindCountNames(source,
+    b => blockedReference(b) && !exclusive.has(b.id), selfCounts) : names;
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
-  const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, names, blockedReference, countColors, stored);
-  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color) : undefined;
+  const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, queryNames, blockedReference, countColors, stored);
+  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color, exclusive) : undefined;
   const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
 
   const statuses = new Map(resolveCodeWindowNames(
@@ -358,8 +363,8 @@ export const resolveScriptedLayout = (
   // A native switch can serve both the observer and a Report filter.
   // A filter cannot authorize its own scripted selector.
   const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
-  const filters = bindReportFilters(source, names, blockedReference, witnessed);
-  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active, witnessed) : undefined;
+  const filters = bindReportFilters(source, queryNames, blockedReference, witnessed);
+  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active, witnessed, exclusive) : undefined;
   const dynamic = dynamicSwitches(source, statuses, passive, reserved);
   const captions = dynamic && switchNames(dynamic,active);
   const actions = passive?.toggles?.size

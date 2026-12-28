@@ -1,6 +1,6 @@
 import { archivedReportControls } from './archivedReportControls';
 import { chartPalette } from './countColorBindings';
-import { nativeBindingScope } from './nativeProgram';
+import { nativeBindingScope, staticStoredTitle } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
@@ -114,6 +114,7 @@ function movieTitles(
   blocked: (button: CodeWindowButton) => boolean,
   stored?: (button: CodeWindowButton) => unknown,
 ) {
+  const stable = staticStoredTitle(layout);
   const titles = new Map<string, string>();
   const seen = new Set<string>();
   for (const button of layout.buttons) {
@@ -124,7 +125,7 @@ function movieTitles(
       continue;
     }
     seen.add(id);
-    if (blocked(button) || !literalScript(button) || !button.name.trim() ||
+    if (!stable(button) || blocked(button) || !literalScript(button) || !button.name.trim() ||
         button.name.length > 4096 || button.name.includes('$')) continue;
     if (layout.nativeDraft) {
       if (button.type !== 'native' || !isNativeButtonOrigin(button.nativeOrigin)) continue;
@@ -197,7 +198,7 @@ export function reportSelections(
         // A local Inactive button may carry a complete report expression.
         // Its results never become state, key bindings or a movie action.
         const script=button.scriptSource;
-        const count=parsePassiveRowCount(script);
+        const count=parsePassiveRowCount(script,names);
         const slice=parseReportSlice(script,names);
         const metric=parseReportChart(script,palette,names)??parseReportMetric(script,names);
         if(count)results.set(button.id,count);
@@ -258,7 +259,7 @@ export function reportSelections(
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
       const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames)
-        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource) : undefined);
+        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource, reportNames) : undefined);
       if (events) {
         results.set(button.id, events);
         continue;
@@ -307,6 +308,8 @@ export function literalScript(button: CodeWindowButton): boolean {
 export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
+  const dynamic = new Set<string>();
+  const stable = staticStoredTitle(layout);
   for (const button of layout.buttons) {
     // A read-only Report may also use an archive ID when the only
     // omission is the explicitly false regex flag on every native button.
@@ -314,9 +317,14 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
     if (literal && button.type === 'native' && button.scriptIdentifier &&
         button.nativeOrigin?.scriptRegularExpression === false)
       ids.add(button.scriptIdentifier);
-    if (button.scriptIdentifier && !literalScript(button))
-      ids.delete(button.scriptIdentifier);
+    if (button.scriptIdentifier) {
+      if (!literalScript(button) || !stable(button))
+        dynamic.add(button.scriptIdentifier);
+    }
   }
+  // A stale saved title can otherwise select another row and its footage.
+  // Remove uncertain IDs after scanning so no later button can restore one.
+  for (const id of dynamic) ids.delete(id);
   const allowed = (source: ReadonlyMap<string, string>) =>
     new Map([...source].filter(([id]) => ids.has(id)));
   return { row: allowed(names.row), label: allowed(names.label) };

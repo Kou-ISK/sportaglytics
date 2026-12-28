@@ -26,6 +26,10 @@ type Edge = {
   kind: 'exclusive' | 'on' | 'off' | 'scope' | 'mutual-label' | 'release-label';
 };
 type Control = {
+  display?: Pick<
+    import('../../../../../../shared/codeWindowScript/buttonPresentation').ButtonPresentation,
+    'output' | 'outputColor' | 'titleColor'
+  >;
   kind: 'code' | 'label' | 'bridge';
   name: string;
   group?: string;
@@ -358,6 +362,11 @@ function resolver(
             (k) => lookup(k)?.kind === 'code',
           )
         : undefined;
+      const display = effectsNow && {
+        output: effectsNow.output,
+        outputColor: effectsNow.outputColor,
+        titleColor: effectsNow.titleColor,
+      };
       if (custom) {
         if (!effectsNow) return;
         const base = effects.bases.get(id)!;
@@ -388,6 +397,7 @@ function resolver(
           kind: 'code',
           name: b.name,
           color,
+          display,
           layer: effectsNow?.layer,
           opacity: effectsNow?.opacity,
           lead: b.leadTimeSeconds,
@@ -408,6 +418,7 @@ function resolver(
           name: b.labelValue,
           group: b.name,
           color,
+          display,
           layer: effectsNow?.layer,
           opacity: effectsNow?.opacity,
           before: o.applyLabelBeforeDeactivations,

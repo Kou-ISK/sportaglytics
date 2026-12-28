@@ -1,5 +1,7 @@
 import {
   binding,
+  bindNames,
+  namedRowSelection,
   linesOf,
   labelFrequencyQuery,
   qualifiedRow,
@@ -89,10 +91,22 @@ export function parseReportChart(
     ids.add(v.name.toLowerCase());
     return v;
   };
+  // Only leading immutable title declarations, each consumed as a
+  // row. A declaration may be reused in several series, never as footage.
+  const declarations: string[] = [];
+  // A label ID followed by WHERE is a selection, not a title declaration.
+  while (lines.length && bindNames([lines[0]])) {
+    const line = lines.shift()!;
+    if (!declare(line)) return;
+    declarations.push(line);
+  }
+  const aliases = bindNames(declarations);
+  if (!aliases || !lines.length) return;
+  const used = new Set<string>();
   if (lines.length % 2) {
     const size = (lines.length - 1) / 4;
     if (!Number.isInteger(size)) return;
-    const result = durationShares(lines.slice(0, -size), 'chart');
+    const result = durationShares(lines.slice(0, -size), 'chart', names, aliases);
     if (!result || result.outputs.length !== size) return;
     for (const [i, term] of result.outputs.entries()) {
       const output = point(lines[lines.length - size + i], palette);
@@ -120,6 +134,7 @@ export function parseReportChart(
       if (!!scalar === output.count) return;
       const selection = scalar?.[1] ?? value;
       const query =
+        namedRowSelection(selection, names, aliases, used) ??
         labelFrequencyQuery(selection) ??
         qualifiedRow(selection) ??
         parseCountSelection(selection, names, undefined, true, true);
@@ -143,7 +158,7 @@ export function parseReportChart(
         ...(output.linked ? { linked: true } : {}),
       });
     }
-    if (available.size || !chart.length) return;
+    if (available.size || !chart.length || used.size !== aliases.size) return;
   }
   return { operations, chart };
 }

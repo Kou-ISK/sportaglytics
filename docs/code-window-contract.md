@@ -377,8 +377,49 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 |機能と公式の操作例|読込・実行・再開の条件|停止条件と確認方法|
 |---|---|---|
 |[状態式](https://support.hudl.com/s/article/state) と [グループ改名](https://support.hudl.com/s/article/rename-label-group)|開始・停止・排他の一操作に入る直前の状態から、静的な名前、ID、STATE 変数、括弧付き条件を解決。ラベルの値とグループを独立に決め、保存済みの前後指定で付与。ID 参照は改名後も追従。|未解決の分岐、同名、循環、同じ属性への異なる書込みは保留。遅延中の再入力、Lag 期限前・同時・期限後は nativeLinks/contract、古い窓からの操作は useEnhancedCodePanelController で検査。|
-|[別窓の状態](https://support.hudl.com/s/article/state-in-window)|照合済みの記録窓から、一意な固定名の連動 Code の状態を別のラベル窓が参照。自動終了を過ぎた状態は付与前に再評価。|未照合、同名、スクリプト付きの参照元は新しい参照経路で許可しない。参照だけでは別窓の記録を開始・停止しない。同名窓の自動選択や同時命令の優先順は不明。|
+|[別窓の状態](https://support.hudl.com/s/article/state-in-window)|照合済みの記録窓から、一意な固定名の連動 Code の状態を別のラベル窓が参照。自動終了を過ぎた状態は付与前に再評価。|未照合、同名、動的な改名や未解釈の命令がある参照元は許可しない。参照だけでは別窓の記録を開始・停止しない。同名窓の自動選択や同時命令の優先順は不明。|
 |[Action と Inactive](https://support.hudl.com/s/article/code-report-events) と [ラベルの絞り込み](https://support.hudl.com/s/article/dynamic-filtering-label)|完全な自己色変更と独立した自動付与条件で照合できた選択ボタンを、同じ文書の絞り込みにも使用。Code では一つの選択時に行別件数と全行の SHOW を分ける。Report の選択は画面内だけ。|未照合・複数選択・不完全な式で映像を選ばない。読取専用の Report から記録権限を付与しない。TemporalMovies と NamedEventReport で再開と操作を検査。|
 |[Chart と根拠映像](https://support.hudl.com/s/article/chart?language=en_US)|行と系列名の対になった引用符を読取専用の CHART 式で扱う。COUNT と映像の変数を照合し、対応する元区間を使用。|不正な引用符は拒否。保存されたグラフの種類、軸・原点と点の外観は、同世代で各設定を変えた保存対と設定画面の対応が必要。|
 
 上記は自作の合成アーカイブ、作業コピー、アプリの画面部品と記録処理で検査します。実原本の再測定、純正アプリの比較、実キーボードや日本語変換の確認は含みません。
+
+### 連動 Code / Label の出力と記録
+
+[STATE](https://support.hudl.com/s/article/state)、[SHOW](https://support.hudl.com/s/article/show-sportscode)、[OUTPUT COLOR](https://support.hudl.com/s/article/output-color-sportscode?topic=Glossary)、[TEXT COLOR](https://support.hudl.com/s/article/text-color-sportscode?topic=Glossary) の用途を組み合わせる。以下は既存の原本照合を通った記録窓に対する実装上の受入条件。純正で複数の書き込みが競合したときの順序は未確認。
+
+|操作|既知の保存構造からの処理|確認箇所|
+|---|---|---|
+|状態による表示の切替|一意な Code の状態を 0 / 1 で表示。条件で変わる文字列はタイトルと出力を別々に着色。タイトル色は第2・第3成分が等しい場合に限定。|NativeOutput で初期表示、記録中の再描画、出力部分のクリックと原本照合喪失を検査。|
+|記録中に前後のラベルを切替|空の変数に同一 IF の両側で一度だけ代入したとき、選択された文字列を RENAME、RENAME GROUP、SHOW で利用可能。表示だけでは記録名を変更しない。|nativeLinks/contract でキーとクリック、作業コピー再開、欠けた値・再代入・競合による全操作の拒否を確認。|
+|別窓での参照|固定名の連動 Code から状態と文字列出力を別々に取得。ID と名前の検索を分離し、数値の状態表示を文字列ラベルとして転用しない。|同名窓の暗黙選択や、リモートの表示を使った起動・停止は許可しない。|
+|複数の条件式|出力欄・出力色・タイトル色ごとに各条件経路が排他的かを事前検査。条件を展開できないときや重複するときは保留。|同一 IF の両側、別々の OR と AND、成立範囲が一部重なる条件を比較。|
+
+ここでの検査は匿名の合成アーカイブと画面部品を使う。保存済みの Action / Inactive の種別や Chart の原点、軸、系列の識別は広げていない。
+
+### 保存済み行 ID を共有する集計と映像
+
+- [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) の固定名と [Code & Report Events](https://support.hudl.com/s/article/code-report-events) の条件、[CHART](https://support.hudl.com/s/article/chart?language=en_US) の映像付き系列を組み合わせる。グループと値が二組の場合は同じ区間内での一致を要求する。
+- 自作または読込済みの一意な Code の保存名を行条件に束縛する。名前に引用符や演算子が含まれても、式として再解釈しない。自動改名の有効・不正・未解析、重複 ID、未解釈の参照元、未使用の系列変数は固定名の根拠にならない。
+- 表示専用の件数に再生権限はない。プレビューには従来の原本構造と件数・映像の対応が必要。Chart は各系列で COUNT と映像が同じ変数を参照する場合にだけ元区間を結び付ける。保存された図種や軸を推定しない。
+- nativeLinks/contract の namedSets は合成した保存文書の読込、行改名からの作業コピー再開、件数、並べ替えた系列と映像の区間 ID を照合。reportChart は自作 Inactive でも同じ行条件を検査。実際の映像デコード、本人原本、純正アプリとの比較はこの試験の対象外。
+
+### 記録と別窓・集計で共有する条件
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) の局面条件と [Calculate % of Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) の時間割合を、既存の保存形式で独立に判別できる範囲で組み合わせる。これは保存番号の公式定義や純正アプリの実測を示すものではない。
+
+- 原本との再照合を通った raw 1.0.1 の全リンクが既知の Code 間排他として解決し、行名・識別子が一意で、対象コードに追加命令がないことを要求する。単独の種別番号や保存済みの許可フラグから入力権限を与えない。起動・停止の混在、異なる文書の古い実行状態、未解釈の書込先では自動付与を広げない。
+- 記録時は既存のハイライト式と別の条件付き自動付与式が同じ対象を示すときだけスイッチを扱う。排他切替前に終了した区間へ新しい条件を遡及させない。作業コピーの正規のキー変更・解除と行改名を許し、保存したコピーの再開でも原本と照合する。Report のスイッチは表示フィルターに限定する。
+- [CODE ID の例2](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) は名前から識別子、[BUTTON NAME の例3](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary) は識別子から名前を得る。別窓の連動 Code では一意な固定名だけを参照する。タイトルと出力欄を区別する。
+- 時間割合は同一条件の全行の実測秒数を合計し、各行の秒数を分子にする。行名の変数とラベル ID から始まる場面選択を区別する。直前の割合を同じ変数へ ROUND する形を許す。件数の抽出映像は元区間と対応し、秒数の比率だけから映像を作らない。
+
+[要照合20項目](sportscode-acceptance.md#要照合20項目の根拠と判定条件)の実装と残る境界は以下の通り。試験名は合成入力での確認先を示す。
+
+|対象|実装と確認先|純正側で必要な識別例|
+|---|---|---|
+|BUTTON NAME、CODE ID、$THIS_BUTTON、$BUTTON_ID|固定名と安定 ID の往復、自己参照と別窓の区別。nativeLinks/contract の guardedIdentity|同じ評価中に改名した場合の参照時点|
+|STATE、STATE IN WINDOW、AND、NOT|登録済みの参照と明示された論理範囲。重複する出力は保留。nativeLinks/contract の条件分岐と窓参照|同名窓を二つ開きフォーカスを移したときの選択先、括弧のない複合否定の結合順|
+|ADD LABEL、グループと値、RENAME、EXIT|排他切替と条件付き付与、早期終了、排他的な改名。periodPair、periodMixed、useEnhancedCodePanelController、NamedEventReport|組を直接書く命令の保存例、複数の改名や書込後に EXIT した結果|
+|PUSH BUTTON DOWN / UP と各 WITH DELAY|開始・停止と予約失効の既存契約を維持。今回の観測経路に操作命令を加えない|リンクと同時の開始・解除、共有先、停止・倍速・逆再生・シークをまたぐ発火位置と実時刻|
+|BUTTON OPACITY、MOVE BUTTON FRONT / BACK、TEXT COLOR|表示の積層、入力可否、タイトル色と出力色を分離。表示の変更で記録を許可しない|透明な操作ボタンのクリック先、同時移動の重なり順、色の第2・第3成分が異なる例|
+
+Action / Inactive の種別だけによる実行、Chart の図種・原点・軸・系列外観の復元には、同一保存世代で該当設定だけを変更した文書と Inspector 表示の対応が必要。本人の原本や純正実機、実音声、物理キー、実 IME はこの合成検証に含めない。

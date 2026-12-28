@@ -229,8 +229,8 @@ export const useEnhancedCodePanelController = ({
     [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
     () => presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
-      !!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
-      sameRecordingInputs(runtime.verified, sessionLayout)),
+      inference ?? (!!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
+      sameRecordingInputs(runtime.verified, sessionLayout))),
       inference,activeCanvasButtonIds,activeRecordings),
     [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,runtime.verified,sessionLayout],
   );
@@ -450,6 +450,9 @@ export const useEnhancedCodePanelController = ({
         if(plan.added.length){
           setActiveRecordings(active=>withChanges(active,plan.added,plan.opening));
           updateLabelSelections(labels=>withGroups(labels,plan.added));
+          // The displaced interval has already closed. Observe the resulting
+          // active set once, at the input clock (not the lead-adjusted start).
+          if (scripted.passive) writePassive(time);
           setPrimaryAction(plan.added[plan.added.length-1].name);
           recentActionsRef.current=[...recentActionsRef.current,...plan.added.map(row=>row.name)].slice(-11);
         }
