@@ -50,12 +50,18 @@ function followReload(contents: BrowserWindow['webContents'], url: string) {
   };
   const failure = (
     _: unknown,
-    _code: number,
+    code: number,
     _message: string,
-    _url: string,
+    failedURL: string,
     main: boolean,
   ) => {
-    if (main) fail();
+    if (!main) return;
+    // In Electron 43 a reload can also report the outgoing document's
+    // ERR_ABORTED *after* the new navigation started. It never proves
+    // success: require the new commit + finish, and fail on stop without
+    // both, or any error after that commit.
+    if (replacing && !committed && code === -3 && failedURL === url) return;
+    fail();
   };
   const stop = () => {
     if (replacing && !completed) fail();

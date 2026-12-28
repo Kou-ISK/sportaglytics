@@ -191,6 +191,8 @@ describe('reload after commit before the first load completes', () => {
     });
     queue.enqueue('synthetic.stcw');
     const done = queue.drain();
+    await new Promise((resolve) => setImmediate(resolve));
+    contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', url, true);
     contents.emit('did-finish-load'); // stale finish before the new commit
     contents.emit('did-fail-load', {}, -2, 'private', 'private', false);
     contents.emit('did-navigate', {}, url);
@@ -209,6 +211,9 @@ describe('reload after commit before the first load completes', () => {
   it.each([
     'elsewhere',
     'no-commit',
+    'wrong-abort-url',
+    'late-abort',
+    'abort-without-finish',
     'early',
     'other-error-url',
     'rejected',
@@ -235,7 +240,21 @@ describe('reload after commit before the first load completes', () => {
       if (reason === 'error-page')
         contents.emit('did-fail-load', {}, -2, 'private', url, true);
       if (reason === 'redirect') start('file:///synthetic/other.html');
-      if (reason !== 'no-commit') contents.emit('did-navigate', {}, url);
+      if (reason === 'wrong-abort-url' || reason === 'abort-without-finish')
+        contents.emit(
+          'did-fail-load',
+          {},
+          -3,
+          'ERR_ABORTED',
+          reason === 'wrong-abort-url' ? url + '?other' : url,
+          true,
+        );
+      if (reason === 'late-abort') {
+        contents.emit('did-navigate', {}, url);
+        contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', url, true);
+      }
+      if (reason !== 'no-commit' && reason !== 'abort-without-finish')
+        contents.emit('did-navigate', {}, url);
       if (reason !== 'stopped') contents.emit('did-finish-load');
       contents.emit('did-stop-loading');
       await expect(ready).rejects.toBeInstanceOf(InitialDocumentError);
