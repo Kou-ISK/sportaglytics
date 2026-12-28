@@ -225,3 +225,49 @@ test('after-failure video evidence and media process timing remain numeric and b
   signal('ffmpeg');
   assert.deepEqual(stop().slice(0, 2), [1, 1]);
 });
+
+import { readLauncherMain, observeLauncher, summary } from '../macos/signed-launcher-observer.mjs';
+
+test('cold control observes Main without copying untrusted detail into release logs', () => {
+  const win = {
+    isDestroyed:()=>false,
+    webContents:{
+      getOSProcessId:()=>72,isDestroyed:()=>false,isLoadingMainFrame:()=>true,isCrashed:()=>false,
+      getURL(){throw Error('never read page data');},
+    },
+  };
+  const windows=[win];
+  const electron={
+    app:{getAppMetrics:()=>[
+      {pid:71, name:'private', cpu:{cumulativeCPUUsage:2}, memory:{workingSetSize:23456}},
+      {pid:72, name:'sensitive', cpu:{cumulativeCPUUsage:0.7}, memory:{workingSetSize:10240}},
+    ]},
+    BrowserWindow:{getAllWindows:()=>windows},
+    ipcMain:{listenerCount:key=>key==='preload:ready'?1:9},
+  };
+  assert.equal(summary(readLauncherMain(electron)),
+    'window=single loading=yes crashed=no preloadListeners=1 cpuMs=700 rssMiB=10');
+  windows.push(win);
+  assert.equal(summary(readLauncherMain(electron)), 'window=unconfirmed');
+  assert.equal(summary({single:true,frameLoading:'private',listeners:1e20,cpuSeconds:-1,workingKiB:Infinity}),
+    'window=single loading=na crashed=na preloadListeners=na cpuMs=na rssMiB=na');
+});
+
+test('the launcher observer does not retry, delay shutdown or emit late evidence',async()=>{
+  const callbacks=[];
+  const marks=[];
+  let calls=0;
+  let release;
+  const stop=observeLauncher({
+    evaluate:()=>{calls++;return new Promise(resolve=>{release=resolve;});},
+  },line=>marks.push(line),(fn,ms)=>{callbacks.push({fn,ms});});
+  assert.deepEqual(callbacks.map(item=>item.ms),[5000,11000]);
+  for (const {fn} of callbacks) fn();
+  assert.equal(calls,1);
+  assert.match(marks[1],/^CLOCK signed-main pending ms=\d+$/);
+  stop();
+  release({single:true});
+  await Promise.resolve();
+  callbacks[0].fn();
+  assert.equal(marks.length,2);
+});

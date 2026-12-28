@@ -7,6 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { runScenarios } from '../e2e-scenario-runner.mjs';
+import { observeLauncher } from './signed-launcher-observer.mjs';
 import { finishFirstRun } from '../e2e-document-lifecycle.mjs';
 import { getElectronLaunchOptions } from '../e2e-electron-launch.mjs';
 
@@ -134,8 +135,15 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     application.context().setDefaultTimeout(15000);
     const first = await application.firstWindow();
     const started = performance.now();
-    await finishFirstRun(first, phase => mark('CLOCK signed-control ' + phase +
-      ' ms=' + Math.round(performance.now() - started)));
+    const stopObserving = reportPhases ? observeLauncher(application, mark) : undefined;
+    try {
+      await finishFirstRun(first, phase => {
+        if (phase === 'launcher-dom') stopObserving?.();
+        mark('CLOCK signed-control ' + phase + ' ms=' + Math.round(performance.now() - started));
+      });
+    } finally {
+      stopObserving?.();
+    }
     await application.close();
     application = undefined;
     mark('PASS signed-app-launch');
