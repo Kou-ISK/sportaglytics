@@ -7,6 +7,8 @@ import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { runScenarios } from '../e2e-scenario-runner.mjs';
+import { finishDesktop, imageObservers } from './signed-process-boundary.mjs';
+import { observeLauncher } from './signed-launcher-observer.mjs';
 import { finishFirstRun } from '../e2e-document-lifecycle.mjs';
 import { getElectronLaunchOptions } from '../e2e-electron-launch.mjs';
 
@@ -100,6 +102,15 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
   let attachAttempted = false;
   let attached = false;
   let application;
+  let probe;
+  const close = async () => {
+    if (!application) return;
+    const current=application;
+    application=undefined;
+    probe?.('active');
+    await finishDesktop(current, () => current.close(), mark);
+    probe?.('closed');
+  };
   try {
     profile = await mkdtemp(join(tmpdir(), 'sportag-signed-profile-'));
     attachAttempted = true;
@@ -132,15 +143,23 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     // Cold control on this exact mount, with the same deadline as the
     // playlist case. The late scenario is still mandatory, in its own app.
     application.context().setDefaultTimeout(15000);
+    if (reportPhases) probe=imageObservers(mount,child.pid,mark);
     const first = await application.firstWindow();
     const started = performance.now();
-    await finishFirstRun(first, phase => mark('CLOCK signed-control ' + phase +
-      ' ms=' + Math.round(performance.now() - started)));
-    await application.close();
-    application = undefined;
+    const stopObserving = reportPhases ? observeLauncher(application, mark, setTimeout, first) : undefined;
+    try {
+      await finishFirstRun(first, phase => {
+        if (phase === 'launcher-dom') stopObserving?.();
+        mark('CLOCK signed-control ' + phase + ' ms=' + Math.round(performance.now() - started));
+      });
+    } finally {
+      stopObserving?.();
+    }
+    await close();
     mark('PASS signed-app-launch');
     mark('START signed-scenarios');
     const failed = runScenarios(batch, { project, reportPhases });
+    probe?.('scenarios');
     mark(failed.length ? 'FAIL signed-scenarios' : 'PASS signed-scenarios');
     mark('START signed-image-rehash');
     if ((await hashFile(dmg)) !== originalHash) throw Error('DMG changed during E2E');
@@ -151,7 +170,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     else process.env.E2E_APP_PATH = previous;
     mark('START signed-image-cleanup');
     try {
-      if (application) await application.close();
+      await close();
     } finally {
       await cleanupSignedDmg({ mount, profile, attached, attachAttempted });
     }
