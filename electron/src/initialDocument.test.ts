@@ -11,6 +11,7 @@ import { createExternalOpenQueue } from './packageOpenQueue';
 function fixture(loadURL: () => Promise<void>) {
   const contents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
+    getURL: () => 'file:///synthetic/index.html',
   });
   const win = {
     webContents: contents,
@@ -208,6 +209,51 @@ describe('reload after commit before the first load completes', () => {
     expect(stages.rejected).toBeUndefined();
     expect(contents.eventNames()).toEqual([]);
   });
+  it('requires a matching security veto and the original page finish before delivering', async () => {
+    const foreign = 'file:///synthetic/other.html';
+    const { contents, ready, win, start } = launch(foreign);
+    const done = vi.fn();
+    const completion = ready.then(done);
+    await new Promise((resolve) => setImmediate(resolve));
+    contents.emit('will-navigate', { defaultPrevented: true }, foreign);
+    start('https://example.invalid/');
+    contents.emit(
+      'will-navigate',
+      { defaultPrevented: true },
+      'https://example.invalid/',
+    );
+    expect(done).not.toHaveBeenCalled();
+    contents.emit('did-finish-load');
+    contents.emit('did-stop-loading');
+    await completion;
+    expect(done).toHaveBeenCalledOnce();
+    expect(win.loadURL).toHaveBeenCalledOnce();
+    expect(contents.eventNames()).toEqual([]);
+  });
+  it.each([
+    'allowed',
+    'different-target',
+    'wrong-page',
+    'new-commit',
+    'stopped',
+  ])(
+    'rejects navigation without an intact, completed original (%s)',
+    async (reason) => {
+      const foreign = 'file:///synthetic/other.html';
+      const { contents, ready } = launch(foreign);
+      contents.emit(
+        'will-navigate',
+        { defaultPrevented: reason !== 'allowed' },
+        reason === 'different-target' ? url : foreign,
+      );
+      if (reason === 'wrong-page') contents.getURL = () => foreign;
+      if (reason === 'new-commit') contents.emit('did-navigate', {}, foreign);
+      if (reason !== 'stopped') contents.emit('did-finish-load');
+      contents.emit('did-stop-loading');
+      await expect(ready).rejects.toBeInstanceOf(InitialDocumentError);
+      expect(contents.eventNames()).toEqual([]);
+    },
+  );
   it.each([
     'elsewhere',
     'no-commit',

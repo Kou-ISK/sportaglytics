@@ -24,8 +24,13 @@ export class InitialDocumentError extends Error {
 // next main-frame navigation, including a user reload of the committed
 // page. Follow only that same document in this WebContents. Never issue a
 // second navigation ourselves or deliver Finder requests to an error page.
-function followReload(contents: BrowserWindow['webContents'], url: string) {
+function followInitialNavigation(
+  contents: BrowserWindow['webContents'],
+  url: string,
+) {
   let committed = false;
+  let interruptedBy: string | undefined;
+  let awaitingGuard: string | undefined;
   let replacing = false;
   let failed = false;
   let finish!: () => void;
@@ -40,12 +45,26 @@ function followReload(contents: BrowserWindow['webContents'], url: string) {
     event: Electron.WebContentsDidStartNavigationEventParams,
   ) => {
     if (!event.isMainFrame || event.isSameDocument) return;
-    if (event.url !== url) return fail();
+    // Electron rejects loadURL at did-start-navigation, even BEFORE the
+    // existing will-navigate handler can veto a renderer navigation.
+    if (awaitingGuard !== undefined) return fail();
+    if (committed) interruptedBy ??= event.url;
+    if (event.url !== url) {
+      if (!committed) return fail();
+      awaitingGuard = event.url;
+      return;
+    }
     if (committed) replacing = true;
     committed = false;
   };
+  const guard = (event: Electron.Event, target: string) => {
+    if (awaitingGuard === undefined) return;
+    // Observe the earlier windowSecurity decision, never make one here.
+    if (target !== awaitingGuard || !event.defaultPrevented) return fail();
+    awaitingGuard = undefined;
+  };
   const commit = (_: unknown, actual: string) => {
-    if (actual !== url) return fail();
+    if (actual !== url || awaitingGuard !== undefined) return fail();
     committed = true;
   };
   const failure = (
@@ -64,16 +83,21 @@ function followReload(contents: BrowserWindow['webContents'], url: string) {
     fail();
   };
   const stop = () => {
-    if (replacing && !completed) fail();
+    if (interruptedBy !== undefined && !completed) fail();
   };
   let completed = false;
   const loaded = () => {
-    if (replacing && committed) {
+    if (
+      interruptedBy !== undefined &&
+      committed &&
+      awaitingGuard === undefined
+    ) {
       completed = true;
       finish();
     }
   };
   contents.on('did-start-navigation', navigate);
+  contents.on('will-navigate', guard);
   contents.on('did-navigate', commit);
   contents.on('did-fail-load', failure);
   contents.on('did-finish-load', loaded);
@@ -81,18 +105,26 @@ function followReload(contents: BrowserWindow['webContents'], url: string) {
   return {
     async afterAbort(error: unknown) {
       if (
-        !replacing ||
+        interruptedBy === undefined ||
         failed ||
         !(error instanceof Error) ||
         Reflect.get(error, 'code') !== 'ERR_ABORTED' ||
-        Reflect.get(error, 'url') !== url
+        Reflect.get(error, 'url') !== interruptedBy
       )
         throw new InitialDocumentError();
       await settled;
-      if (failed || !completed || !committed) throw new InitialDocumentError();
+      if (
+        failed ||
+        !completed ||
+        !committed ||
+        awaitingGuard !== undefined ||
+        contents.getURL() !== url
+      )
+        throw new InitialDocumentError();
     },
     dispose() {
       contents.removeListener('did-start-navigation', navigate);
+      contents.removeListener('will-navigate', guard);
       contents.removeListener('did-navigate', commit);
       contents.removeListener('did-fail-load', failure);
       contents.removeListener('did-finish-load', loaded);
@@ -131,7 +163,7 @@ export function initialDocument(win: BrowserWindow) {
       });
       contents.once('destroyed', stopped);
       contents.once('render-process-gone', stopped);
-      const reload = followReload(contents, url);
+      const reload = followInitialNavigation(contents, url);
       try {
         // loadURL resolves at did-finish-load but also rejects on failure.
         // Waiting only on a success listener strands OS open requests.
