@@ -984,7 +984,7 @@ it.each(['compound', 'periodFilter'])('rejects a stale floating press after a na
   }
 });
 
-it.each(['periodPair','ownGroup'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
+it.each(['periodPair','ownGroup','phases'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
   const own=(n:number)=>fixture==='ownGroup'?['Unit '+n]:[];
   const dir = mkdtempSync(join(tmpdir(), 'exclusive-period-'));
   const syncToWindow = vi.fn();
@@ -1015,11 +1015,29 @@ it.each(['periodPair','ownGroup'])('closes the old exclusive row before observin
     click('source');
     expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
     const stale=snapshot().activeCodeBatch;
+    if(fixture==='phases') click('picked');
     hook.rerender(12);
     click('second');
     expect(add.mock.calls[0].slice(0,3)).toEqual(['A',8,12]);
     expect(snapshot().activeRecordings.A).toBeUndefined();
     expect(names('B')).toEqual(['Early','Other B',...own(1)]);
+    if (fixture==='phases') {
+      expect(add.mock.calls[0][6]).toContainEqual({group:'Opening',name:'Win'});
+      click('picked',stale);
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      click('p2');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      expect(snapshot().labelSelections.B?.Closing).toBeUndefined();
+      click('p1');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Closing).toBe('Loss');
+      hook.rerender(14);
+      click('source');
+      expect(add.mock.calls[1][6]).toContainEqual({group:'Closing',name:'Loss'});
+      expect(add.mock.calls[1][6]).not.toContainEqual({group:'Opening',name:'Win'});
+      return;
+    }
     click('source',stale);
     expect(names('B')).toEqual(['Early','Other B',...own(1)]);
     hook.rerender(14);

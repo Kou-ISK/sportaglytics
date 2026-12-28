@@ -1,4 +1,4 @@
-import {withLabelCharts} from '../domain/reportProjection';
+import {withLabelReadouts} from '../domain/reportProjection';
 import {useStatisticalPush} from './useStatisticalPush';
 import {pushRecipient,type StatPush} from '../domain/statisticalPush';
 import { collectMovieSlices } from '../domain/reportSlices';
@@ -229,7 +229,7 @@ export const useEnhancedCodePanelController = ({
   const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
     [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
-    () => withLabelCharts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
+    () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? (!!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
       sameRecordingInputs(runtime.verified, sessionLayout))),
       inference,activeCanvasButtonIds,activeRecordings), keyboardMode==='label'?direct:undefined),
@@ -999,7 +999,9 @@ export const useEnhancedCodePanelController = ({
           // The graph can dispatch state-dependent labels indirectly.
           // An old press must not migrate to another recording or branch.
           const observed = rawLayout?.nativeDraft && scripted.passive?.toggles?.has(button.id);
-          if ((inference?.controlled.has(button.id) || observed) &&
+          const observedLabel = scripted.observedLabels?.has(button.id);
+          if (observedLabel && !activeCodeBatch) return;
+          if ((inference?.controlled.has(button.id) || observed || observedLabel) &&
               (command.documentId !== canvasScope || command.switchBatch !== activeCodeBatch ||
                activeRecordingsRef.current !== activeRecordings || !switchesCurrent())) return;
           if (scripted.dynamic?.switches.has(button.id) &&
@@ -1043,7 +1045,7 @@ export const useEnhancedCodePanelController = ({
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, scripted.dynamic, scripted.passive, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

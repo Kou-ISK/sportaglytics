@@ -829,7 +829,7 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   const bytes = readFileSync(join(dir,fixture));
   const original = readFamily(bytes, 'Pair');
   const working = structuredClone(original);
-  const { reportProjection, withLabelCharts } = await import('../reportProjection');
+  const { reportProjection, withLabelReadouts } = await import('../reportProjection');
   working.buttons[0].name='Updated "A"';
   const chart=working.buttons.find(b=>b.scriptIdentifier==='fractions')!;
   chart.reportChartView={style:'stackedBar',labels:'share',xAxis:'Period'};
@@ -875,14 +875,16 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
     const points=metrics.find(m=>m.buttonId===id('fractions'))?.points;
     assert.deepEqual(points?.map(p=>p.value),fixture==='ownReorder'?[30,70]:[70,30]);
     const base=resolveRecordingLayout(layout);
-    const label=withLabelCharts(layout,base,verified);
+    const label=withLabelReadouts(layout,base,verified);
     assert.equal(label.passive,base.passive);
     assert.equal(label.recordingRoutes,base.recordingRoutes);
     assert.equal(label.actions,base.actions);
     assert.equal(label.unavailable,base.unavailable);
     assert.ok(label.metricDisplays?.has(chart.id));
+    assert.ok(label.metricDisplays?.has(id('portion')));
+    assert.deepEqual(collectReportMetrics(label,items).find(m=>m.buttonId===id('portion'))?.display,'70%');
     assert.deepEqual(collectReportMetrics(label,items).find(m=>m.buttonId===chart.id)?.points,points);
-    assert.equal(withLabelCharts(layout,base,bindDirect(original,structuredClone(layout))),base);
+    assert.equal(withLabelReadouts(layout,base,bindDirect(original,structuredClone(layout))),base);
     const filter=filterPreview(projection.actions,id('slice'),items);
     assert.equal(filter?.row.count,1);
     assert.equal(filter?.movie.count,2);
@@ -967,4 +969,44 @@ it('keeps active-only feedback and window output separate from exclusive row dat
   assert.equal(read([id]).read('output','source'),'Unit 0');
   assert.equal(read([id]).read('state','A'),'1');
   assert.equal(read([writer.buttons[1].id]).read('output','source'),undefined);
+});
+
+it.each(['phases','compactPhases'])('uses the observed period and exclusive phase for independent native labels after reopening %s', async fixture=>{
+  const {periodReadings}=await import('../periodLabels');
+  const {resolveCodeWindowKeys}=await import('../../../../app/codeWindowKeyBindings');
+  const original=readFamily(readFileSync(join(dir,fixture)),'Example');
+  const working=structuredClone(original);
+  working.buttons[0].name='Current side';
+  const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
+  if(!isCodeWindowFilePayload(packet)) throw Error('working copy');
+  for(const layout of [original,packet.layout]){
+    const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+    const verified=bindDirect(original,layout);
+    assert.ok(verified);
+    const readings=periodReadings(layout,[
+      ...[2,12].map(startTime=>({actionName:'Boundary',startTime,labels:[{name:'Open',group:'Type'}]})),
+      ...[5,8,14].map(startTime=>({actionName:'Samples',startTime})),
+    ]);
+    const view=(keys:string[])=>resolveRecordingLayout(layout,keys.map(id),undefined,[],readings,verified);
+    const label=(v:ReturnType<typeof view>,key:string)=>{
+      const keys=resolveCodeWindowKeys(v.layout!.buttons.filter(b=>!v.unavailable.has(b.id)),[]);
+      const b=[...keys.groups.values()].flat().find(x=>x.id===id(key));
+      return b && [b.name,b.labelValue];
+    };
+    const active=view(['source','p1']);
+    assert.equal(active.passive?.toggles?.size,2);
+    assert.deepEqual(label(active,'numbered'),[layout.buttons[0].name+' 2','2. Wide']);
+    assert.deepEqual(label(active,'picked'),['Opening','Win']);
+    assert.deepEqual(label(active,'groupOnly'),['Start','Waiting']);
+    assert.deepEqual(label(view(['second','p2']),'numbered'),['B 0','2. Wide']);
+    assert.deepEqual(label(view(['second','p2']),'picked'),['Closing','Loss']);
+    assert.equal(label(view(['source','second']),'numbered'),undefined);
+    assert.equal(label(view(['p1','p2','source']),'picked'),undefined);
+    assert.equal(label(view(['source']),'picked'),undefined);
+    assert.equal(label(view(['p1']),'numbered'),undefined);
+    for (const key of ['numbered','picked','groupOnly']) {
+      assert.ok(active.observedLabels?.has(id(key)));
+      assert.equal(label(resolveRecordingLayout(layout,[id('source'),id('p1')],undefined,[],readings),key),undefined);
+    }
+  }
 });

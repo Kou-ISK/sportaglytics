@@ -28,18 +28,21 @@ function declarations(lines: string[], patterns: RegExp[]) {
 
 export function parseZoneLabel(source: string) {
   const lines = linesOf(source);
-  if (lines.length !== 11) return;
-  const entries = declarations(lines, [title, mark, tally, plus, join, title, rowCount, join]);
+  // The worked example reads the same group a second time after building
+  // an unused suffix. Accept the direct flow too, never a partial suffix.
+  const direct = lines.length === 8;
+  if (!direct && lines.length !== 11) return;
+  const entries = declarations(lines, [title, mark, tally, plus, join, title, ...(direct ? [] : [rowCount, join])]);
   if (!entries) return;
   const [zone, start, count, number, output, group, total, unused] = entries;
-  const second = binding(lines[8]);
+  const second = direct ? undefined : binding(lines[8]);
   if (count.match[2] !== start.id || number.match[1] !== count.id ||
       output.match[1] !== number.id || output.match[2] !== '. ' || output.match[3] !== zone.id ||
-      total.match[1] !== start.match[1] || unused.match[1] !== group.id ||
+      (!direct && (total.match[1] !== start.match[1] || unused.match[1] !== group.id ||
       unused.match[2] !== ' ' || unused.match[3] !== total.id ||
-      second?.name !== group.id || title.exec(second.value)?.[1] !== group.match[1] ||
-      /^rename\s+(\$\w+)$/i.exec(lines[9])?.[1] !== output.id ||
-      /^rename\s+group\s+(\$\w+)$/i.exec(lines[10])?.[1] !== group.id ||
+      second?.name !== group.id || title.exec(second.value)?.[1] !== group.match[1])) ||
+      /^rename\s+(\$\w+)$/i.exec(lines.at(-2)!)?.[1] !== output.id ||
+      /^rename\s+group\s+(\$\w+)$/i.exec(lines.at(-1)!)?.[1] !== group.id ||
       !start.match[1].trim() || !count.match[1].trim()) return;
   return { marker: start.match[1], tick: count.match[1], zone: zone.match[1], group: group.match[1] };
 }

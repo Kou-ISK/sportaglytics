@@ -12,7 +12,8 @@ painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguous
 def document(case):
     writer = case if case.startswith('own') else None
     dial = case == 'dial'
-    linked = writer or dial or case in ('periodPair','periodMixed')
+    choices = case if case in ('phases','compactPhases') else None
+    linked = writer or dial or choices or case in ('periodPair','periodMixed')
     mixed = case == 'periodMixed'
     if linked: case='periodFilter'
     objects=['$null']
@@ -334,6 +335,33 @@ show $result"""
         display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
         objects[refs[-1].data].update(m_codeButtonType=4,m_showOutput=True)
+    if choices:
+        display('Wide','sector','')
+        display('Current','phaseName',
+            '$m=COUNT "Open" WHERE ROW="Boundary"\n$n=COUNT "Close" WHERE ROW="Boundary"\n'
+            '$x=BUTTON NAME "source" + " " + $m\n$y=BUTTON NAME "second" + " " + $n\n'
+            'IF(BUTTON #"source" STATE=1,RENAME $x)\nIF(BUTTON #"second" STATE=1,RENAME $y)')
+        tail = ('$all=COUNT INSTANCES WHERE ROW="Boundary"\n'
+                '$tmp=$header + " " + $all\n$header=BUTTON NAME "phaseName"\n' if choices=='phases' else '')
+        def tag(slot, key, keycode, body):
+            display('Waiting',slot,body)
+            row=objects[refs[-1].data]
+            k=add(key)
+            row.update(m_codeButtonType=1,m_secondaryName=add('Original'),
+                m_hotkey=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=keycode,NSModifierFlags=0))}),
+                m_hasCustomLeadTime=False,m_customLeadTime=0.,m_hasLagTime=False,m_lagTime=1.,
+                m_lagTimeIsReactive=True,m_blockLabels=False,m_applyLabelBeforeDeactivations=False)
+        tag('numbered','g',5,
+            '$where=BUTTON NAME "sector"\n$cut=START INSTANCES WHERE ROW="Boundary" LIMIT -1,1\n'
+            '$how=COUNT INSTANCES WHERE ROW="Samples" AND START TIME >= $cut\n'
+            '$seq=$how + 1\n$value=$seq + ". " + $where\n$header=BUTTON NAME "phaseName"\n'
+            +tail+'RENAME $value\nRENAME GROUP $header')
+        tag('picked','j',38,
+            'IF(BUTTON #"p1" STATE=1,RENAME GROUP "Opening")\n'
+            'IF(BUTTON #"p1" STATE=1,RENAME "Win")\n'
+            'IF(BUTTON #"p2" STATE=1,RENAME GROUP "Closing")\n'
+            'IF(BUTTON #"p2" STATE=1,RENAME "Loss")')
+        tag('groupOnly','k',40,'IF(BUTTON #"p1" STATE=1,RENAME GROUP "Start")')
     if dial:
         # Keep only the exclusive pair; this display has no label writer.
         refs=refs[:2]
@@ -399,6 +427,6 @@ show $result"""
 
 folder=Path(sys.argv[1])
 (folder/'dial').write_bytes(document('dial'))
-for label in [*painted, 'ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, 'phases','compactPhases','ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

@@ -15,9 +15,9 @@ export function reportProjection(
 }
 
 // Label mode has no authority to turn verified links into recording
-// controls. Read just the chart measurements of inert output surfaces.
+// controls. Read just the measurements of inert output surfaces.
 // Do not copy any actions, observers, state readers or shortcut mappings.
-export function withLabelCharts(
+export function withLabelReadouts(
   layout: CodeWindowLayout | null,
   base: ReturnType<typeof resolveRecordingLayout>,
   direct?: import('./nativeLinks/direct').Direct,
@@ -30,7 +30,7 @@ export function withLabelCharts(
       (b) =>
         b.nativeOrigin?.appearance?.showOutput === true &&
         b.nativeOrigin.role === 'unsupported' &&
-        /\bchart\s*\(/i.test(b.scriptSource ?? ''),
+        /\b(?:chart\s*\(|show\b)/i.test(b.scriptSource ?? ''),
     )
   )
     return base;
@@ -51,7 +51,7 @@ export function withLabelCharts(
     )
       continue;
     const program = view.metrics?.get(id);
-    if (!program?.chart) continue;
+    if (!program || program.durationAction || program.countColor) continue;
     metrics.set(id, program);
     metricDisplays.add(id);
   }
