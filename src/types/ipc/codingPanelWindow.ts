@@ -1,3 +1,4 @@
+import { validWorkingAppearance } from '../settings/workingAppearance';
 import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
 import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
@@ -264,6 +265,7 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     validNoteSetting(value) &&
+    validWorkingAppearance(value) &&
     validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||

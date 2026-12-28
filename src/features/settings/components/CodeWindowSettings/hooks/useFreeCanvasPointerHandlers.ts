@@ -1,3 +1,4 @@
+import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
 import { useCallback, useEffect } from 'react';
 import type {
   CodeWindowButton,
@@ -75,26 +76,26 @@ export const useFreeCanvasPointerHandlers = ({
 
       if (dragMode === 'move' && draggedButton) {
         onLayoutChange(
-          moveSelectedButtons({
+          recordCanvasEdit(layout, moveSelectedButtons({
             layout,
             draggedButton,
             snapshot: dragSelectionSnapshot.current,
             pointer: position,
             dragOffset,
             gridSize,
-          }),
+          })),
         );
         return;
       }
 
       if (dragMode === 'resize' && draggedButton && resizeHandle) {
         onLayoutChange(
-          resizeButton({
+          recordCanvasEdit(layout, resizeButton({
             layout,
             draggedButton,
             pointer: position,
             gridSize,
-          }),
+          })),
         );
         return;
       }

@@ -55,15 +55,19 @@ export const CodeWindowButtonSurface = ({
   onClick,
   children,
 }: CodeWindowButtonSurfaceProps): React.ReactElement => {
+  const view = button.workingAppearance;
+  const align = view?.textAlign ?? button.textAlign;
   const native =
     button.type === 'native' ? button.nativeOrigin?.appearance : undefined;
   // Sportscode's Show Identifiers is a role marker, not the scripting ID.
   // Preserve only mapped source roles; do not guess from names.
   const role = button.nativeOrigin?.role;
+  const wrap = view?.wrapText ?? native?.wrapText;
+  const titleVisible = view?.showTitle ?? native?.showTitle ?? true;
   const marker =
-    native?.showIdentifiers &&
+    (view?.showIdentifiers ?? native?.showIdentifiers) &&
     (role === 'code' ? 'diamond' : role === 'label' ? 'circle' : undefined);
-  const fill = scriptFill ?? nativeCodeWindowColor(native?.fill);
+  const fill = scriptFill ?? view?.fill ?? nativeCodeWindowColor(native?.fill);
   const nativeImage = native?.image;
   const image = React.useMemo(
     () =>
@@ -80,14 +84,14 @@ export const CodeWindowButtonSurface = ({
       ? native.defaultOutput || undefined
       : undefined);
   const fontFamily = useNativeCodeWindowFont(native?.name?.fontName);
-  const fontSize = native?.name?.fontSize ?? button.fontSize ?? 14;
+  const fontSize = view?.fontSize ?? native?.name?.fontSize ?? button.fontSize ?? 14;
   const localKey = button.hotkey ?? copiedShortcutLabel(button);
   const showHotkey = Boolean(
     button.type !== 'native' && localKey && button.showHotkey,
   );
   // Only an explicit imported Wrap Text setting changes the existing behavior.
   const overflowingNativeTitle =
-    native?.wrapText === false && native?.showTitle !== false;
+    wrap === false && titleVisible;
   const shortcutLabel = button.hotkey ? formatShortcutLabel(button.hotkey, 'portable') : localKey;
   const badgeFontSize = Math.max(8, Math.round(fontSize * 0.62));
   const nativeKey = button.type === 'native';
@@ -139,9 +143,9 @@ export const CodeWindowButtonSurface = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent:
-          button.textAlign === 'left'
+          align === 'left'
             ? 'flex-start'
-            : button.textAlign === 'right'
+            : align === 'right'
               ? 'flex-end'
               : 'center',
         fontSize: `${fontSize}px`,
@@ -157,8 +161,8 @@ export const CodeWindowButtonSurface = ({
         color:
           nativeCodeWindowColor(native?.name?.color) ??
           (isActive ? button.textColor || '#fff' : buttonColor),
-        border: `${native?.borderWidth ?? 1}px solid ${nativeCodeWindowColor(native?.border) ?? buttonColor}`,
-        borderRadius: `${button.borderRadius ?? 4}px`,
+        border: `${view?.strokeWidth ?? native?.borderWidth ?? 1}px solid ${view?.stroke ?? nativeCodeWindowColor(native?.border) ?? buttonColor}`,
+        borderRadius: `${view?.borderRadius ?? button.borderRadius ?? 4}px`,
         cursor,
         transition: isDragging || scriptFill
           ? 'none'
@@ -180,7 +184,7 @@ export const CodeWindowButtonSurface = ({
         outline: isSelectedForEditing ? '1px solid #fff' : undefined,
         outlineOffset: -2,
         '&:hover': {
-          backgroundColor: native || scriptFill
+          backgroundColor: native || fill
             ? fill
             : isActive
               ? buttonColor
@@ -225,7 +229,7 @@ export const CodeWindowButtonSurface = ({
           }}
         />
       )}
-      {native?.showTitle !== false && (
+      {titleVisible && (
         <Box
           component="span"
           data-code-window-title
@@ -234,8 +238,8 @@ export const CodeWindowButtonSurface = ({
             ...(overflowingNativeTitle
               ? { flex: '0 0 auto', pointerEvents: 'none' }
               : { overflow: 'hidden', textOverflow: 'ellipsis' }),
-            whiteSpace: native?.wrapText ? 'pre-wrap' : 'nowrap',
-            overflowWrap: native?.wrapText ? 'anywhere' : undefined,
+            whiteSpace: wrap ? 'pre-wrap' : 'nowrap',
+            overflowWrap: wrap ? 'anywhere' : undefined,
             textDecoration: native?.name?.underline ? 'underline' : undefined,
             minWidth: 0,
             ...(showHotkey && { lineHeight: 1.15 }),

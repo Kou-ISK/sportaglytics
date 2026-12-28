@@ -92,11 +92,18 @@ export const CodingPanelWindowEditPane = ({
       !inspectedButtonId ||
       !layout ||
       !selectedButton ||
-      !selectedButton.scriptSource?.trim()
+      (!selectedButton.nativeOrigin && !selectedButton.scriptSource?.trim())
     )
       return undefined;
     // Preview the same complete program as Code, with no live state or
     // event dispatch. Never carry the last recording into Edit.
+    if (selectedButton.nativeOrigin && layout.nativeDraft?.links.length) {
+      const source = verifiedLayout?.buttons.find(b => b.id === selectedButton.id);
+      if (!source || source.scriptIdentifier !== selectedButton.scriptIdentifier ||
+          source.scriptSource !== selectedButton.scriptSource)
+        return <Alert severity="warning">原本と照合できないため、純正リンクの自動解釈は停止します。ボタンIDと式を原本の設定に戻して再照合してください。</Alert>;
+    }
+    if (!selectedButton.scriptSource?.trim()) return undefined;
     const projected = resolveScriptedLayout(layout, true);
     if (selectedButton.type==='movie'||selectedButton.type==='inactive')
       return <Alert severity={projected.reportOnly?.has(selectedButton.id) || projected.slices?.get(selectedButton.id)?.movie ? 'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
@@ -183,7 +190,7 @@ export const CodingPanelWindowEditPane = ({
         )}
       </Box>
     );
-  }, [inspectedButtonId, layout, selectedButton]);
+  }, [inspectedButtonId, layout, selectedButton, verifiedLayout]);
 
   const editedButtonIds = useMemo((): string[] => {
     if (!selectedButton) return [];
@@ -214,7 +221,7 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
-      if (bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
+      if (selectedButton.workingAppearance !== updatedButton.workingAppearance || bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
         const buttons = layout.buttons.map((button) =>
           button.id === selectedButton.id ? updatedButton : button,
         );
@@ -259,7 +266,7 @@ export const CodingPanelWindowEditPane = ({
           );
         return next;
       });
-      onLayoutChange({ ...layout, buttons: nextButtons });
+      (historyCommit.current ?? onLayoutChange)({ ...layout, buttons: nextButtons });
     },
     [editedButtonIds, layout, onLayoutChange, selectedButton],
   );

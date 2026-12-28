@@ -1,3 +1,4 @@
+import { validWorkingAppearance } from './workingAppearance';
 import { validWorkingShortcut, isWorkingShortcut } from './workingShortcut';
 import { isReportChartView } from './reportChartView';
 import { isCodeWindowReport } from './codeWindowReport';
@@ -104,7 +105,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
     (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
       ? value.type
       : undefined;
-  if (!validWorkingShortcut(value)) return null;
+  if (!validWorkingAppearance(value) || !validWorkingShortcut(value)) return null;
   if (value.nativeOrigin !== undefined && type !== 'native') return null;
   const name =
     (type === 'native' || (type === 'toggle' && value.name === '' &&
@@ -129,6 +130,7 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const normalized: CodeWindowButton = {
+    ...(value.workingAppearance ? {workingAppearance: {...value.workingAppearance}} : {}),
     ...(isWorkingShortcut(value.workingShortcut) ? {workingShortcut:{...value.workingShortcut}} : {}),
     id,
     type,

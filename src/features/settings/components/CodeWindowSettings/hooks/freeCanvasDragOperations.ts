@@ -1,3 +1,4 @@
+import { positionLocked } from '../../../../../types/settings/workingAppearance';
 import { switchCaption } from '../../../../../shared/codeWindowScript/dynamicSwitch';
 import { toggleEdges } from '../../../../../shared/codeWindowScript/toggleEdges';
 import { validTransitionLabels, type TransitionEffect } from '../../../../../types/settings/transitionLabels';
@@ -28,6 +29,7 @@ export const moveSelectedButtons = ({
   dragOffset: { x: number; y: number };
   gridSize: number;
 }) => {
+  if (positionLocked(draggedButton)) return layout;
   const primaryStart = snapshot[draggedButton.id] ?? {
     x: draggedButton.x,
     y: draggedButton.y,
@@ -39,7 +41,7 @@ export const moveSelectedButtons = ({
 
   const updatedButtons = layout.buttons.map((button) => {
     const startPos = snapshot[button.id];
-    if (!startPos) return button;
+    if (!startPos || positionLocked(button)) return button;
     const nextX = Math.max(
       0,
       Math.min(layout.canvasWidth - button.width, startPos.x + deltaX),

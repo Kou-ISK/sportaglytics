@@ -52,6 +52,7 @@ export interface CodeWindowButton {
   textAlign?: 'left' | 'center' | 'right';
   borderRadius?: number;
   hotkey?: string;
+  workingAppearance?: import('./workingAppearance').WorkingAppearance;
   workingShortcut?: import('./workingShortcut').WorkingShortcut;
   showHotkey?: boolean;
   team?: 'team1' | 'team2' | 'shared';

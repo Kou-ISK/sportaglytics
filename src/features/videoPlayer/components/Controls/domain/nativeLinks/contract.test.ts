@@ -1117,3 +1117,59 @@ it('retains the live snapshot only when the direct event leaves all recording fi
   assert.deepEqual(current.A.ungroupedLabels,['First']);
   assert.notEqual(withChanges(current,[{...row,end:5}]),current);
 });
+
+it('keeps the original link attestation across Inspector layout and stroke changes only', async () => {
+  const { recordCanvasEdit } =
+    await import('../../../../../../types/settings/workingAppearance');
+  const original = readFamily(
+    readFileSync(join(dir, 'compactPhases')),
+    'Example',
+  );
+  const next = structuredClone(original);
+  const first = next.buttons[0];
+  first.width = 55;
+  first.height = 21;
+  first.workingAppearance = {
+    stroke: '#1100aa',
+    locked: true,
+    showTitle: false,
+  };
+  assert.equal(bindDirect(original, next), undefined);
+  const moved = recordCanvasEdit(original, next);
+  const doc = JSON.parse(JSON.stringify(createCodeWindowFilePayload(moved)));
+  assert.ok(isCodeWindowFilePayload(doc));
+  assert.ok(bindDirect(original, doc.layout)?.controlled.has(first.id));
+  const b = doc.layout.buttons[0];
+  assert.ok(b.workingAppearance?.originalFrame);
+  const change = (patch: object) => ({
+    ...doc.layout,
+    buttons: [{ ...b, ...patch }, ...doc.layout.buttons.slice(1)],
+  });
+  for (const patch of [
+    { scriptIdentifier: 'replaced' },
+    { scriptSource: 'SHOW 0' },
+    { id: 'new' },
+    { nativeOrigin: { ...b.nativeOrigin, kind: 99 } },
+    {
+      workingAppearance: {
+        ...b.workingAppearance,
+        originalFrame: { ...b.workingAppearance.originalFrame, x: b.x + 1 },
+      },
+    },
+    { width: original.canvasWidth + 1 },
+  ])
+    assert.equal(bindDirect(original, change(patch)), undefined);
+  for (const bad of [
+    { stroke: 'url(file:)' },
+    { locked: 1 },
+    { actionTypeRaw: 1 },
+    { fontSize: 1000 },
+    { originalFrame: { x: 0, y: 0, width: 0, height: 0 } },
+  ]) {
+    const layout = change({
+      workingAppearance: { ...b.workingAppearance, ...bad },
+    });
+    assert.equal(bindDirect(original, layout), undefined);
+    assert.equal(isCodeWindowFilePayload({ ...doc, layout }), false);
+  }
+});

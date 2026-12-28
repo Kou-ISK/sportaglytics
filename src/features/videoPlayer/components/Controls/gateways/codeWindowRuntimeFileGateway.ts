@@ -1,3 +1,4 @@
+import { validWorkingAppearance } from '../../../../../types/settings/workingAppearance';
 import { validWorkingShortcut } from '../../../../../types/settings/workingShortcut';
 import { isTransitionEffect, validTransitionLabels } from '../../../../../types/settings/transitionLabels';
 import { isButtonLink, validNoteSetting } from '../../../../../types/ipc/codingPanelWindow';
@@ -128,7 +129,7 @@ export const isCodeWindowFilePayload = (
     typeof value.layout.canvasHeight === 'number' &&
     Array.isArray(value.layout.buttons) &&
     ((value.version === 11) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.workingShortcut !== undefined)) &&
-    value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingShortcut(b)) &&
+    value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingAppearance(b) && validWorkingShortcut(b)) &&
     (value.version >= 10 || (value.version === 9) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.notePrompt !== undefined)) &&
     value.layout.buttons.every((b:unknown) => !isRecord(b) || validNoteSetting(b)) &&
     (value.version >= 9 || (value.version === 8) === value.layout.buttons.some(requiresV8)) &&

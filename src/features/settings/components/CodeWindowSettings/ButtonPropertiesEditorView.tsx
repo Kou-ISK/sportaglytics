@@ -1,3 +1,4 @@
+import { ButtonAppearanceControls, styleValues } from './ButtonAppearanceControls';
 import React from 'react';
 import { Box, Paper, Tab, Tabs, Typography } from '@mui/material';
 import { ButtonPropertiesHeader } from './ButtonPropertiesHeader';
@@ -24,6 +25,7 @@ export const ButtonPropertiesEditorView: React.FC<
 > = ({
   button,
   onDelete,
+  onUpdate,
   availableActions,
   availableLabelGroups,
   scriptPreview,
@@ -115,18 +117,22 @@ export const ButtonPropertiesEditorView: React.FC<
           canvasWidth={canvasWidth}
           canvasHeight={canvasHeight}
           onNumberChange={onNumberChange}
-          onChange={onChange}
+          onUpdate={onUpdate}
         />
       </TabPanel>
 
       <TabPanel value={tabIndex} index={2}>
         <ButtonStyleTab
-          button={button}
+          button={styleValues(button)}
           localColor={localColor}
           setLocalColor={setLocalColor}
           onColorChange={onColorChange}
           onNumberChange={onNumberChange}
           onChange={onChange}
+        />
+        <ButtonAppearanceControls
+          button={button}
+          update={(workingAppearance) => onUpdate({ ...button, workingAppearance })}
         />
       </TabPanel>
       <TabPanel value={tabIndex} index={3}>

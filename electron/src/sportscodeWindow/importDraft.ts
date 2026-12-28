@@ -128,7 +128,7 @@ function strip(layout: Layout) {
     JSON.stringify({
       ...layout,
       name: null,
-      buttons: layout.buttons.map(recordingIdentity),
+      buttons: layout.buttons.map((button) => recordingIdentity(button, layout)),
     }),
   );
 }

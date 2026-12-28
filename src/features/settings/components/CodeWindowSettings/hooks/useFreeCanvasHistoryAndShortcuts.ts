@@ -1,3 +1,5 @@
+import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
+import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldYieldWorkspaceKey } from '../../../../../hooks/globalHotkeyUtils';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -34,13 +36,17 @@ export const useFreeCanvasHistoryAndShortcuts = ({
       const newHistory = history.slice(0, historyIndex + 1);
       // Inspector edits may postdate the last canvas operation.
       if (baseline && newHistory.at(-1) !== baseline) newHistory.push(baseline);
-      newHistory.push(newLayout);
+      const next = recordCanvasEdit(
+        layout,
+        preserveLockedPositions(layout, newLayout),
+      );
+      newHistory.push(next);
       if (newHistory.length > 50) newHistory.splice(0, newHistory.length - 50);
       setHistory(newHistory);
       setHistoryIndex(newHistory.length - 1);
-      onLayoutChange(newLayout);
+      onLayoutChange(next);
     },
-    [history, historyIndex, onLayoutChange],
+    [history, historyIndex, layout, onLayoutChange],
   );
 
   const handleUndo = useCallback((): void => {

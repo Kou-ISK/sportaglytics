@@ -1,3 +1,4 @@
+import { positionLocked } from '../../../../types/settings/workingAppearance';
 import React from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -45,7 +46,7 @@ export const FreeCanvasButton = ({
       hint={native ? 'Sportscode由来（編集・名前参照のみ）' : undefined}
       isSelectedForEditing={isSelected}
       isDragging={isDragging}
-      cursor={isLinkSource ? 'crosshair' : isDragging ? 'grabbing' : 'grab'}
+      cursor={isLinkSource ? 'crosshair' : positionLocked(button) ? 'pointer' : isDragging ? 'grabbing' : 'grab'}
       onMouseDown={(event) => {
         if (event.button === 0) {
           onMouseDown(event);
