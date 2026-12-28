@@ -18,8 +18,17 @@ export function observedLabelReader(
   layout: CodeWindowLayout,
   switches: ReadonlyMap<string, string> | undefined,
   active: ReadonlySet<string>,
+  codes: ReadonlySet<string> | undefined,
 ) {
-  if (!switches?.size) return;
+  if (!switches?.size || !codes?.size) return;
+  // A held Toggle can outlive every recording. Without a recipient,
+  // keep all positive choices waiting so keys remain available elsewhere.
+  const hasRecipient = layout.buttons.some(
+    (b) =>
+      codes.has(b.id) &&
+      active.has(b.id) &&
+      b.nativeOrigin?.blockLabels !== true,
+  );
   const index = stateIndex(layout.buttons).id;
   const rows: ScriptButtonName[] = [];
   for (const b of layout.buttons) {
@@ -30,7 +39,7 @@ export function observedLabelReader(
       name: b.name,
       identifier: key,
       native: true,
-      idRecording: active.has(b.id),
+      idRecording: hasRecipient && active.has(b.id),
     });
   }
   if (rows.length !== switches.size) return;

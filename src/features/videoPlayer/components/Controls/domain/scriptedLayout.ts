@@ -378,7 +378,7 @@ export const resolveScriptedLayout = (
   // A native switch can serve both the observer and a Report filter.
   // A filter cannot authorize its own scripted selector.
   const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
-  const choiceLabel = observedLabelReader(source, witnessed, active);
+  const choiceLabel = observedLabelReader(source, witnessed, active, passive?.codes);
   if (choiceLabel) {
     for (const b of source.buttons) {
       if (!b.scriptSource || !eligible(b)) continue;

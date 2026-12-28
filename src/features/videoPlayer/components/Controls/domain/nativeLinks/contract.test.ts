@@ -1003,7 +1003,15 @@ it.each(['phases','compactPhases'])('uses the observed period and exclusive phas
     assert.equal(label(view(['source','second']),'numbered'),undefined);
     assert.equal(label(view(['p1','p2','source']),'picked'),undefined);
     assert.equal(label(view(['source']),'picked'),undefined);
-    assert.equal(label(view(['p1']),'numbered'),undefined);
+    const idle=view(['p1']);
+    assert.equal(label(idle,'numbered'),undefined);
+    const blocked=resolveRecordingLayout(layout,[id('p1'),layout.buttons[2].id],undefined,[],readings,verified);
+    for (const key of ['picked','groupOnly']) {
+      for (const noRecipient of [idle,blocked]) {
+        assert.ok(noRecipient.waiting.has(id(key)));
+        assert.equal(label(noRecipient,key),undefined);
+      }
+    }
     for (const key of ['numbered','picked','groupOnly']) {
       assert.ok(active.observedLabels?.has(id(key)));
       assert.equal(label(resolveRecordingLayout(layout,[id('source'),id('p1')],undefined,[],readings),key),undefined);
