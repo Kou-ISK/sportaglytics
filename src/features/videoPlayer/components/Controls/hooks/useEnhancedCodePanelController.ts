@@ -15,7 +15,7 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
-import { liveDurationOutputs, percentagePreviews, scalarPreviews } from '../domain/reportMetrics';
+import { durationMovie, liveDurationOutputs, percentagePreviews, scalarPreviews } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
 import { canvasTotals, collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
@@ -472,14 +472,21 @@ export const useEnhancedCodePanelController = ({
         scripted.slices?.get(button.id)?.movie;
       const filtered = button.type === 'native' && scripted.actions?.movies.has(button.id);
       const preview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
-      if (button.type === 'movie' || preview || filtered || paired) {
+      const duration = button.type === 'native' && scripted.metrics?.get(button.id)?.durationAction === 'movie';
+      if (button.type === 'movie' || preview || filtered || paired || duration) {
         // A deliberate review gesture only. Never feed a movie into the
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
-            !timeline || !switchesCurrent() || (!paired && !filtered && !scripted.reportOnly?.has(button.id))) return;
+            !timeline || !switchesCurrent() || (!duration && !paired && !filtered && !scripted.reportOnly?.has(button.id))) return;
         const slice = paired && collectMovieSlices(scripted, timeline, button.id)[0];
-        const displayed = slice ? slice.filter : paired ? undefined : filtered ? filterPreview(scripted.actions,button.id,timeline)?.movie : collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
-          .find(entry => entry.buttonId === button.id && entry.reportOnly);
+        const displayed = duration
+          ? durationMovie(scripted, timeline, button.id)
+          : paired
+            ? slice?.filter
+            : filtered
+              ? filterPreview(scripted.actions,button.id,timeline)?.movie
+              : collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
+                  .find(entry => entry.buttonId === button.id && entry.reportOnly);
         const result = displayed?.movieSelection ?? displayed;
         if (!result || displayed?.issue || (slice && slice.issue) || (preview && !displayed?.archivePreview) || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
           setWarning('再生する場面数を Report で確認してください。');

@@ -1060,16 +1060,24 @@ it('rechecks the latest event before a detached native SHOW and never dispatches
     }),{initialProps:[play,gate]});
     await act(async()=>{open();});
     const documentId = syncToWindow.mock.lastCall![0].codeWindowDocumentId;
-    const buttonId = codeWindow.layout.buttons.find(b=>b.scriptIdentifier==='after')!.id;
+    const action=(key:string)=>codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+    const buttonId = action('after');
     act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
     const click=()=>act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
     click();
     expect(onMovie).toHaveBeenCalledWith([play]);
+    const duration=()=>act(()=>state.command({type:'custom-button-click',documentId,buttonId:action('durationFilm')}));
+    duration();
+    expect(onMovie).toHaveBeenCalledTimes(2);
+    expect(onMovie.mock.lastCall).toEqual([[play]]);
+    onMovie.mockClear();
+    hook.rerender([play,gate,{...play,id:'again',startTime:4,endTime:4}]);
+    duration();
     hook.rerender([play,gate,{...gate,id:'same'}]);
     click();
     hook.rerender([play,gate,{...gate,id:'later',startTime:4,endTime:5}]);
     click();
-    expect(onMovie).toHaveBeenCalledTimes(1);
+    expect(onMovie).not.toHaveBeenCalled();
     expect(add).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();

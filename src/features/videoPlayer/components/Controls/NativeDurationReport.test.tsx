@@ -105,3 +105,65 @@ it('opens period and match duration shares as readouts and charts, including aft
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('rounds on the saved action surface without rounding its evidence or enabling other action slots', async () => {
+  const { durationMovie } = await import('./domain/reportMetrics');
+  const { collectInstanceCounts } = await import('./domain/instanceCounts');
+  const dir = mkdtempSync(join(tmpdir(), 'time-output-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B','scripts/tests/synthetic-links.py',dir,
+    ]);
+    const source = makeNativeDraft(readFileSync(join(dir,'ranges')), 'Example');
+    const reopened:unknown = JSON.parse(JSON.stringify(source));
+    if (!isCodeWindowFilePayload(reopened)) throw Error('Invalid working copy');
+    const data = [
+      { id:'one',startTime:2,endTime:12.008,actionName:'A',memo:'',labels:[] },
+      { id:'two',startTime:18,endTime:69.125,actionName:'A',memo:'',labels:[] },
+      { id:'excluded',startTime:0,endTime:7,actionName:'B',memo:'',labels:[] },
+    ];
+    for (const {layout} of [source,reopened]) {
+      const view = resolveRecordingLayout(layout);
+      const id = (key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+      const context={team1Name:'',team2Name:''};
+      const outputs=scalarPreviews(view,data);
+      const read=(key:string)=>outputs.find(o=>o.buttonId===id(key))?.metricOutput;
+      expect(read('timer')).toBe('0:01:01');
+      expect(read('rawTime')).toBe('61.133 秒');
+      expect(read('rounded')).toBe('61.13 秒');
+      expect(read('durationFilm')).toBe('61.13 秒');
+      const counts=collectInstanceCounts(view,data,context,'canvas');
+      expect(counts.find(r=>r.buttonId===id('rangeGate'))).toMatchObject({count:1,displayOnly:true});
+      const movie=id('durationFilm');
+      expect(view.unavailable.has(movie)).toBe(true);
+      const report=collectReportMetrics(view,data).find(m=>m.buttonId===movie);
+      expect(report?.inputs[0]).toMatchObject({row:'A',seconds:61.133,count:2});
+      expect(durationMovie(view,data,movie)).toEqual(report?.inputs[0]);
+      expect(durationMovie(view,[...data,{...data[2],id:'one'}],movie)).toBeUndefined();
+      expect(durationMovie(view,[...data,{...data[0],id:'bad',endTime:1}],movie)).toBeUndefined();
+      const press=vi.fn();
+      const draw=(labelMode:boolean)=>(
+        <CustomCodeLayout layout={layout} recordingProjection={view} instanceCounts={outputs}
+          teamContext={context} activeButtonIds={[]} activeLabelButtons={{}}
+          labelMode={labelMode} isRecording={false} selectedTimelineLabels={[]}
+          layoutContainerRef={React.createRef<HTMLDivElement>()} onButtonClick={press}/>
+      );
+      const {container,rerender,unmount}=render(draw(false));
+      const surface=(key:string)=>container.querySelector<HTMLElement>('[data-code-window-button="'+id(key)+'"]')!;
+      expect(surface('durationFilm').textContent).toContain('61.13');
+      for (const key of ['timer','rawTime','rounded','toggleDuration','swapped','endFilm','rangeGate']) {
+        expect(durationMovie(view,data,id(key))).toBeUndefined();
+        fireEvent.click(surface(key));
+      }
+      expect(press).not.toHaveBeenCalled();
+      fireEvent.click(surface('durationFilm'));
+      expect(press.mock.calls[0][0].id).toBe(movie);
+      rerender(draw(true));
+      fireEvent.click(surface('durationFilm'));
+      expect(press).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInstanceCount, parseReportSelection } from './instanceCount';
+import { parseInstanceCount, parsePassiveRowCount, parseReportSelection } from './instanceCount';
 
 it('reads the complete front-timeline count expressions without evaluating text', () => {
   expect(parseInstanceCount('$n = COUNT instances\r\n\r\nshow $n')).toEqual({
@@ -297,4 +297,14 @@ it('does not guess the precedence or binding of an unknown GROUP expression', ()
   const query = '"Goal" AND NOT "Void" WHERE GROUP="G" AND ROW != "A"';
   expect(parseInstanceCount('SHOW COUNT ' + query, names, false)).toBeUndefined();
   expect(parseInstanceCount('$x = ' + query + '\nSHOW COUNT $x', names, false)).toBeUndefined();
+});
+
+it('keeps the documented RANGE lower bound on the passive count surface',()=>{
+  const query='count instances where range > 20';
+  const expected={kind:'all',displayOnly:true,times:[{field:'startTime',comparison:'>',seconds:20}]};
+  expect(parsePassiveRowCount('SHOW '+query)).toEqual(expected);
+  expect(parsePassiveRowCount('$n='+query+'\nSHOW $n')).toEqual(expected);
+  expect(parseInstanceCount('SHOW '+query)).toBeUndefined();
+  for(const other of ['>= 20','< 20','> -1','> 20 AND ROW="A"','> 20\nshow instances'])
+    expect(parsePassiveRowCount('SHOW '+query.replace('> 20',other))).toBeUndefined();
 });
