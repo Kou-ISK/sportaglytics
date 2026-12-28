@@ -1,3 +1,4 @@
+import { selectionSpan } from '../../../../../shared/codeWindowScript/selectionLimit';
 import { intersectionMatch } from '../../../../../shared/codeWindowScript/eventLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TimelineData } from '../../../../../types/timeline/core';
@@ -30,14 +31,15 @@ export function measureLabels<T extends Scene>(
     if (scenes.some((s) => !Number.isFinite(s.startTime)))
       return invalid('場面の開始時刻を確認してください');
     const sorted = [...scenes].sort((a, b) => a.startTime! - b.startTime!);
-    const { offset, take } = tally.limit;
+    const span = selectionSpan(tally.limit,sorted.length);
+    if (!span) return invalid('指定範囲の開始または終了を特定できません');
     const tied = (i: number) =>
       i > 0 &&
       i < sorted.length &&
       sorted[i - 1].startTime === sorted[i].startTime;
-    if (tied(offset) || tied(offset + take))
+    if (tied(span.start) || tied(span.end))
       return invalid('開始時刻が同じ場面があり、対象を特定できません');
-    candidates = sorted.slice(offset, offset + take);
+    candidates = sorted.slice(span.start, span.end);
   }
   let count = 0;
   let occurrences = 0;

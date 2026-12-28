@@ -1,6 +1,7 @@
 // Hudl "Create Ball Possession Percentage & Bar Chart". Bind the two
 // *literal row names* and display-only palette references independently.
 // These programs never introduce a recording role or cross-window signal.
+import { bindPossessionDisplay } from './possessionDisplay';
 import {
   binding,
   linesOf,
@@ -164,6 +165,7 @@ export function percentageBar(
   blocked: (button: CodeWindowButton) => boolean,
   surfaces?: ReadonlySet<string>,
   archivedColor?: (id: string) => string | undefined,
+  exclusive?: ReadonlySet<string>,
 ) {
   const metrics = new Map<string, ReportMetric>(),
     cells = new Map<string, Cell>();
@@ -191,5 +193,6 @@ export function percentageBar(
         if (bar) cells.set(b.id, bar);
       }
   }
-  return { metrics, cells };
+  const displays = bindPossessionDisplay(layout, surfaces, exclusive, metrics);
+  return { metrics, cells, displays };
 }

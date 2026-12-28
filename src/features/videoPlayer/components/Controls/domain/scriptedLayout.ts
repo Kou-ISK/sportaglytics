@@ -104,6 +104,7 @@ export const resolveScriptedLayout = (
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
   verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
+  displayOnly?: import('./exclusiveObservers').ExclusiveReaders,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -241,7 +242,9 @@ export const resolveScriptedLayout = (
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, queryNames, blockedReference, countColors, stored);
   const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color, exclusive) : undefined;
-  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color);
+  // A detached view can reproduce the owner's passive visuals without
+  // enabling its label observers, actions or command routes.
+  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color, exclusive ?? displayOnly);
 
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
@@ -379,7 +382,7 @@ export const resolveScriptedLayout = (
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const metric = metrics.get(sourceButton.id);
     if (metric && !metric.chart && !metric.countColor &&
-        !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
+        !percentage.displays.has(sourceButton.id) && !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
         !reportOnly.has(sourceButton.id) &&
         (sourceButton.type === 'inactive' ||
           (displays?.surfaces.has(sourceButton.id) &&
@@ -492,7 +495,7 @@ export const resolveScriptedLayout = (
         : '表示条件を切り替えます。条件を一つ選ぶと該当場面を確認できます。');
       const hint = passive?.programs.has(button.id) ? '条件成立時に記録中のコードへラベルを一度だけ追加します。' : displays?.hints.get(button.id);
       if (hint) nativeIssues.set(button.id, hint);
-      if (percentage.cells.has(button.id) || percentage.metrics.has(button.id))
+      if (percentage.displays.has(button.id) || percentage.cells.has(button.id) || percentage.metrics.has(button.id))
         nativeIssues.set(button.id, '時間の割合を表示します。純正ボタンの操作とキーは無効です。');
       if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
         nativeIssues.set(button.id, status.effects.presentation.output !== undefined ? '出力の表示だけに対応しています。純正ボタンの操作とキーは無効です。' : '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');

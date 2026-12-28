@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { CustomCodeLayout } from './CustomCodeLayout';
 import { resolveRecordingLayout } from './domain/nativeRecordingEdges';
+import { collectInstanceCounts } from './domain/instanceCounts';
 import { collectMovieSlices, collectReportSlices } from './domain/reportSlices';
 import { createCodeWindowFilePayload, isCodeWindowFilePayload } from './gateways/codeWindowRuntimeFileGateway';
 
@@ -33,10 +34,16 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const view = resolveRecordingLayout(doc);
       const report = collectReportSlices(view,clips);
       const movies = collectMovieSlices(view,clips);
-      const ids = ['overlap','unique','bounded'].map(id);
+      const ids = ['overlap','unique','bounded','previous','lastPair'].map(id);
       expect(movies.map(m => m.filter.buttonId)).toEqual(ids);
-      expect(movies.map(m => m.items.map(c => c.id))).toEqual([['first','second'],['later'],['second']]);
+      expect(movies.map(m => m.items.map(c => c.id))).toEqual([['first','second'],['later'],['second'],['second'],['second','later']]);
       expect(movies[0].items[1]).toBe(clips[3]);
+      expect(movies[3].items[0]).toBe(clips[3]);
+      const labelled=clips.map(c=>({...c,labels:c.id==='second'?[{name:'One'},{name:'Two'}]:[{name:'Other'}]}));
+      const counts=collectInstanceCounts(view,labelled,{team1Name:'',team2Name:''},'canvas');
+      expect(counts.find(c=>c.buttonId===id('tailLabels'))).toMatchObject({count:1,occurrences:2});
+      expect(collectMovieSlices(view,[clips[0]],id('previous'))[0].issue).toBeTruthy();
+      expect(collectMovieSlices(view,[...clips,clip('tie','B',7,10)],id('previous'))[0].issue).toBeTruthy();
       for (const m of movies) {
         expect(report.find(r => r.filter.buttonId === m.filter.buttonId)).toEqual(m);
         expect(view.unavailable.has(m.filter.buttonId)).toBe(true);
@@ -53,11 +60,11 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const click = (key: string) => fireEvent.click(container.querySelector<HTMLElement>(
         '[data-code-window-button="'+key+'"]',
       )!);
-      for (const key of [...ids,id('countOnly'),id('slot')]) click(key);
+      for (const key of [...ids,id('countOnly'),id('slot'),id('tailLabels')]) click(key);
       expect(press.mock.calls.map(call => call[0].id)).toEqual(ids);
       rerender(draw(true));
       ids.forEach(click);
-      expect(press).toHaveBeenCalledTimes(3);
+      expect(press).toHaveBeenCalledTimes(ids.length);
       unmount();
       for (const bad of [clips[0], clip('same', 'B', 7, 10)]) {
         const result=collectMovieSlices(view,[...clips,bad],id('bounded'));

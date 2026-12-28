@@ -1,4 +1,5 @@
 import { parseOutputPath } from '../../../../shared/codeWindowScript/outputPath';
+import { possessionVisual } from './domain/possessionDisplay';
 import { labelPercent } from './domain/measureLabels';
 import { activationHint } from './domain/activationLabels';
 import { liveCountColor } from './domain/countColorBindings';
@@ -81,12 +82,16 @@ export const CustomCodeLayout = ({
   onButtonClick,
 }: CustomCodeLayoutProps) => {
   const counts = useMemo(
-    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined && item.metricOutput === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined && item.metricOutput === undefined && item.possessionReading === undefined).map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
   const labelRates = useMemo(
     () => new Map(instanceCounts?.map(({ buttonId, count, labelRateBase }) =>
       [buttonId, labelRateBase === undefined ? undefined : labelPercent(count, labelRateBase)])),
+    [instanceCounts],
+  );
+  const possession = useMemo(
+    () => new Map(instanceCounts?.map(({buttonId, possessionReading}) => [buttonId, possessionReading])),
     [instanceCounts],
   );
   const scalarOutputs = useMemo(
@@ -183,6 +188,7 @@ export const CustomCodeLayout = ({
         const switchFill = filterSwitch
           ? (isActive ? scripted.passive?.toggles : scripted.passive?.idleFills)?.get(button.id)
           : undefined;
+        const dial = possessionVisual(scripted.percentage?.displays.get(button.id), possession);
         const cellFill = scripted.percentage?.cells.has(button.id)
           ? colors.get(button.id)
           : undefined;
@@ -197,12 +203,12 @@ export const CustomCodeLayout = ({
             button={original.type === 'native' ? original : button}
             scriptLayer={button.type==='inactive'?'back':presentation?.layer}
             scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
-            scriptOpacity={presentation?.opacity ?? visual?.opacity}
+            scriptOpacity={dial?.opacity ?? presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
             scriptFill={switchFill ?? cellFill ?? (button.type === 'inactive'
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
-            scriptOutput={scripted.metricDisplays?.has(button.id)
+            scriptOutput={dial ? dial.output : scripted.metricDisplays?.has(button.id)
               ? scalarOutputs.get(button.id) ?? '未接続'
               : scripted.percentage?.metrics.has(button.id)
               ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'
@@ -219,6 +225,7 @@ export const CustomCodeLayout = ({
                 : undefined)
             }
             displayText={
+              dial?.title !== undefined ? dial.title :
               filterSwitch ? (isActive ? '● ' : '○ ') + displayText :
               filterMovie ? '▶ ' + filterMovie.title :
               archivePreview && canReview ? '▶ ' + displayText :

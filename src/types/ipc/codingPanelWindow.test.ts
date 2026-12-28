@@ -159,6 +159,12 @@ it('accepts only unique nonnegative whole instance counts in owner snapshots', (
   const accepts = (instanceCounts: unknown) =>
     isCodingPanelWindowSyncPayload({ ...syncPayload, instanceCounts });
   expect(accepts([valid])).toBe(true);
+  for(const possessionReading of [0,59.495,100])
+    expect(accepts([{...valid,possessionReading}])).toBe(true);
+  for(const possessionReading of [101,-1,NaN,Infinity,'50%',null])
+    expect(accepts([{...valid,possessionReading}])).toBe(false);
+  for(const extra of [{count:1},{outputColor:'#ff0000'},{metricOutput:'5'},{durationOutput:'5%'},{labelRateBase:1}])
+    expect(accepts([{...valid,possessionReading:50,...extra}])).toBe(false);
   for (const count of [-1, 1.25, Infinity, '0', null, Number.MAX_SAFE_INTEGER + 1])
     expect(accepts([{ ...valid, count }])).toBe(false);
   expect(accepts([{ ...valid, count:3, labelRateBase:2 }])).toBe(true);

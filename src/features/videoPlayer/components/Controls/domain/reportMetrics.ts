@@ -232,6 +232,11 @@ export function percentagePreviews(
     timeline,
   );
   for (const { buttonId, display, value } of outputs) {
+    if (bar.displays.has(buttonId)) {
+      if (value !== null && Number.isFinite(value) && value >= 0 && value <= 100)
+        previews.push({buttonId,count:0,possessionReading:value});
+      continue;
+    }
     if (value !== null) values.set(buttonId, value);
     previews.push({ buttonId, count: 0, durationOutput: display });
   }

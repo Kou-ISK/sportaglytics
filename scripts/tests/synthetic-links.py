@@ -11,7 +11,8 @@ painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguous
 
 def document(case):
     writer = case if case.startswith('own') else None
-    linked = writer or case in ('periodPair','periodMixed')
+    dial = case == 'dial'
+    linked = writer or dial or case in ('periodPair','periodMixed')
     mixed = case == 'periodMixed'
     if linked: case='periodFilter'
     objects=['$null']
@@ -273,6 +274,9 @@ show count $a where row = #"source" """,0)
             action('Total','countOnly',query,0)
             action('Target','bounded',query+'\nshow $s',0)
             action('Switch','slot',query+'\nshow $s',1)
+            action('Previous','previous',query.replace('1,1','-2,-2')+'\nshow $s',0)
+            action('End','lastPair',query.replace('1,1','1,-1')+'\nshow $s',0)
+            display('Labels','tailLabels','SHOW COUNT LABELS IN INSTANCES WHERE ROW="B" LIMIT -2,-2')
         display('Grid','bounds','')
         objects[refs[-1].data].update(m_codeButtonType=4,chart=add(dict(
             type=5,heatMapOrigin=7,heatMapField=6,heatMapPointShape=0,
@@ -307,6 +311,20 @@ show count $a where row = #"source" """,0)
         display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
         objects[refs[-1].data].update(m_codeButtonType=4)
+    if dial:
+        # Keep only the exclusive pair; this display has no label writer.
+        refs=refs[:2]
+        for center in (59,60,61):
+            display(str(center),'slice'+str(center),
+                    '$index=NUMBER($THIS_BUTTON)\n$lo=$index-0.5\n$hi=$index+0.5\n$raw=@"mix"\n'
+                    'IF($raw >= $lo AND $raw < $hi, BUTTON OPACITY 100, BUTTON OPACITY 0)')
+            art={'width':add(2),'height':add(2),'data':add({'NS.data':zlib.compress(bytes([center,130,230,255]*4))})}
+            objects[refs[-1].data]['m_backgroundCGImage']=add({'NS.keys':[add(k) for k in art],'NS.objects':list(art.values())})
+        display('Comparison','mix','$x=@"north"\n$y=@"south"\n$both=$x+$y\n$p=$x/$both*100\nSHOW $p')
+        display('Remainder','south','$v=100-@"north"\nSHOW $v\n$v=ROUND($v,1)\n$v=$v+"%"\nRENAME $v')
+        display('Share first','north','$x=#"source"\n$y=#"second"\n$one=LENGTH INSTANCES WHERE ROW=$x\n'
+                '$two=LENGTH INSTANCES WHERE ROW=$y\n$t=$one+$two\n$r=$one/$t*100\n'
+                'SHOW $r\n$r=ROUND($r,1)\n$r=$r+"%"\nRENAME $r')
     if writer:
         if writer!='ownOpen': links.extend([(0,2,0),(2,1,0)])
         if writer=='ownLag': objects[refs[0].data].update(m_hasLagTime=True,m_lagTime=3.)
@@ -357,6 +375,7 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
+(folder/'dial').write_bytes(document('dial'))
 for label in [*painted, 'ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

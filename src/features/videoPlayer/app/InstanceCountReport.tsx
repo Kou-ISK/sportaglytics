@@ -1,3 +1,4 @@
+import { limitDescription } from '../../../shared/codeWindowScript/selectionLimit';
 import {detached} from './useReportPackages';
 import {
   labelPercent,
@@ -147,7 +148,8 @@ export function ReportEvidence({
             </Typography>
             <Typography>該当する区間は{result.count}件</Typography>
             {tally.limit && (
-              <Typography>開始順で{tally.limit.offset}区間を除いた先頭{tally.limit.take}区間が対象</Typography>
+              <Typography>{tally.limit.offset<0 || tally.limit.take<0 ? limitDescription(tally.limit)
+                : '開始順で'+tally.limit.offset+'区間を除いた先頭'+tally.limit.take+'区間'}が対象</Typography>
             )}
           </>
         ) : (
@@ -184,8 +186,8 @@ export function ReportEvidence({
           </Typography>
           {tally.limit && (
             <Typography variant="caption">
-              開始順で{tally.limit.offset}場面を除いた先頭{tally.limit.take}
-              場面から集計
+              {tally.limit.offset<0 || tally.limit.take<0 ? limitDescription(tally.limit)+'を集計'
+                : '開始順で'+tally.limit.offset+'場面を除いた先頭'+tally.limit.take+'場面から集計'}
             </Typography>
           )}
         </>

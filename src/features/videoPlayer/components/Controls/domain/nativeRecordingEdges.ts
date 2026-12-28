@@ -267,6 +267,7 @@ export function resolveRecordingLayout(
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
   periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
   verifiedObserver: boolean | Direct = false,
+  displayOnly?: Direct,
 ): Projection {
   const { pushRoutes, ...projection } = resolveScriptedLayout(
     layout,
@@ -276,6 +277,7 @@ export function resolveRecordingLayout(
     undefined,
     periodLabels,
     typeof verifiedObserver === 'boolean' ? verifiedObserver : exclusiveObservers(layout, verifiedObserver),
+    displayOnly ? exclusiveObservers(layout, displayOnly) || undefined : undefined,
   );
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.
