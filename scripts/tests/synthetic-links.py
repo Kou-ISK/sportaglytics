@@ -312,6 +312,8 @@ show count $a where row = #"source" """,0)
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
         objects[refs[-1].data].update(m_codeButtonType=4)
     if dial:
+        # Keep only the exclusive pair; this display has no label writer.
+        refs=refs[:2]
         for center in (59,60,61):
             display(str(center),'slice'+str(center),
                     '$index=NUMBER($THIS_BUTTON)\n$lo=$index-0.5\n$hi=$index+0.5\n$raw=@"mix"\n'

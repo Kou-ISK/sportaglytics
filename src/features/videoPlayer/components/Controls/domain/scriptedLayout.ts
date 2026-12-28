@@ -104,6 +104,7 @@ export const resolveScriptedLayout = (
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
   verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
+  displayOnly?: import('./exclusiveObservers').ExclusiveReaders,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -241,7 +242,9 @@ export const resolveScriptedLayout = (
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
   const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, queryNames, blockedReference, countColors, stored);
   const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color, exclusive) : undefined;
-  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color, exclusive);
+  // A detached view can reproduce the owner's passive visuals without
+  // enabling its label observers, actions or command routes.
+  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color, exclusive ?? displayOnly);
 
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
