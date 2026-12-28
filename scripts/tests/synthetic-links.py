@@ -198,7 +198,7 @@ RENAME GROUP 'Origin'"""
             plot = base+['$y=$two/$sum*100','$yy=ROUND($y,1)',
                          'CHART($xx,"One",COLOR #"lit")','CHART($yy,"Two",COLOR #"dim")']
             display(key+' chart',key+'Graph','\n'.join(plot))
-            objects[refs[-1].data]['m_codeButtonType']=4
+            objects[refs[-1].data].update(m_codeButtonType=4,m_showOutput=True)
     if case in ('periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:

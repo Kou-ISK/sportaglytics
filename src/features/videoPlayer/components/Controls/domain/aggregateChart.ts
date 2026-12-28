@@ -7,6 +7,7 @@ import type { TimelineData } from '../../../../../types/timeline/core';
 import { collectReportMetrics, type ReportMetricResult } from './reportMetrics';
 import { matchesCount } from './instanceCounts';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
+import { chartCells } from './chartCells';
 import { validInterval } from './temporalResults';
 
 export type ChartSource = {
@@ -48,13 +49,19 @@ export function aggregateChart(
   if (!program?.chart?.length || !button || !options.length || !scripted.layout)
     return;
   const view = button.reportChartView;
-  if (view?.categoryGroup || view?.style === 'heatMap') return;
+  const grouped = !!view?.categoryGroup || view?.style === 'heatMap';
   const terms = program.operations.filter(
     (op): op is Measurement => op.kind === 'measure',
   );
   if (
     terms.length !== program.chart.length ||
-    terms.some((op) => op.statistic || op.query.rowPosition)
+    terms.some(
+      (op) =>
+        op.statistic ||
+        op.query.rowPosition ||
+        (grouped &&
+          (op.unit !== 'count' || op.query.tally?.kind === 'intersection')),
+    )
   )
     return;
   const totals = new Map<Measurement, number>();
@@ -103,7 +110,13 @@ export function aggregateChart(
     });
   }
   const value = evaluateMetric(program, (term) => totals.get(term));
+  // Render against one union of axes. The transient row keys below
+  // never leave this calculation. Playback uses the original scene and
+  // its exact source index, even if different packages use the same ID.
+  const cells = grouped && view ? pooledCells(sources, view) : undefined;
+  if (grouped && !cells) return;
   const clips = (index: number, series: number) => {
+    if (grouped) return;
     const source = sources[index];
     const input = source?.inputs[series];
     if (!input || !source.media || !program.chart?.[series]?.linked) return;
@@ -114,7 +127,49 @@ export function aggregateChart(
     value,
     view,
     sources,
+    cells,
     clips,
     linked: program.chart.map((p) => !!p.linked),
+  };
+}
+
+function pooledCells(
+  sources: {
+    items: TimelineData[];
+    inputs: ReportMetricResult['inputs'];
+    media: boolean;
+  }[],
+  view: NonNullable<ReportMetricResult['chartView']>,
+) {
+  const origin = new Map<TimelineData, { index: number; item: TimelineData }>();
+  const timeline = sources.flatMap(({ items }, index) =>
+    items.map((item) => {
+      const scoped = { ...item, id: String(origin.size) };
+      origin.set(scoped, { index, item });
+      return scoped;
+    }),
+  );
+  const inputs = sources[0].inputs;
+  const cells = chartCells(timeline, inputs, view);
+  if (!cells) return;
+  // Only allow grouping when each counted operand is a set of scenes
+  // (not e.g. a sum of repeated labels).
+  for (const i of inputs.keys()) {
+    const total = sources.reduce((n, s) => n + s.inputs[i].count, 0);
+    let covered = cells.omitted[i];
+    for (const x of cells.columns)
+      for (const y of cells.rows) covered += cells.read(i, x, y).length;
+    if (covered !== total) return;
+  }
+  return {
+    ...cells,
+    partition(i: number, x: string, y?: string) {
+      const groups: TimelineData[][] = sources.map(() => []);
+      for (const scoped of cells.read(i, x, y)) {
+        const ref = origin.get(scoped)!;
+        groups[ref.index].push(ref.item);
+      }
+      return groups;
+    },
   };
 }

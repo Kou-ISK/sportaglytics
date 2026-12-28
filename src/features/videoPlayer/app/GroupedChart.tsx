@@ -33,17 +33,42 @@ export function GroupedChart({
         集計できません。件数の式、場面IDの重複、軸の範囲（各32値、計1024セルまで）を確認してください。
       </Alert>
     );
-  const { columns, rows, read, omitted } = data;
+
   const play = (i: number, x: string, y?: string) => {
     if (!interactive || !result.linkedSeries?.[i]) return;
-    const scenes = read(i, x, y);
+    const scenes = data.read(i, x, y);
     sendEvidence(source, scenes.length, scenes, 'play');
   };
+  return (
+    <ChartGrid
+      data={data}
+      view={view}
+      points={result.points}
+      linked={result.linkedSeries}
+      play={interactive ? play : undefined}
+    />
+  );
+}
+
+export function ChartGrid({
+  data,
+  view,
+  points,
+  linked,
+  play,
+  chooseSource = false,
+}: {
+  data: NonNullable<ReturnType<typeof chartCells>>;
+  view: ReportChartView;
+  points: NonNullable<ReportMetricResult['points']>;
+  linked?: boolean[];
+  play?: (i: number, x: string, y?: string) => void;
+  chooseSource?: boolean;
+}) {
+  const { columns, rows, read, omitted } = data;
   const max = Math.max(
     1,
-    ...columns.map((x) =>
-      result.inputs.reduce((n, _, i) => n + read(i, x).length, 0),
-    ),
+    ...columns.map((x) => points.reduce((n, _, i) => n + read(i, x).length, 0)),
   );
   const heat = view.style === 'heatMap';
   return (
@@ -59,7 +84,7 @@ export function GroupedChart({
         <Alert severity="info">軸に対応する場面がありません。</Alert>
       )}
       {heat ? (
-        result.points.map((p, i) => {
+        points.map((p, i) => {
           const counts = rows.flatMap((y) =>
             columns.map((x) => read(i, x, y).length),
           );
@@ -122,9 +147,7 @@ export function GroupedChart({
                                 p: 0.5,
                               }}
                             >
-                              {interactive &&
-                              result.linkedSeries?.[i] &&
-                              n > 0 ? (
+                              {play && linked?.[i] && n > 0 ? (
                                 <Button
                                   color="inherit"
                                   size="small"
@@ -136,7 +159,9 @@ export function GroupedChart({
                                     y +
                                     ' · ' +
                                     n +
-                                    '件を再生'
+                                    (chooseSource
+                                      ? '件の参照先を選択'
+                                      : '件を再生')
                                   }
                                   disabled={n > MAX_ANALYSIS_REVIEW_IDS}
                                   onClick={() => play(i, x, y)}
@@ -159,7 +184,7 @@ export function GroupedChart({
         })
       ) : (
         <>
-          {result.points.map((p, i) => (
+          {points.map((p, i) => (
             <Typography key={i} variant="caption">
               {p.name} · 除外 {omitted[i]}件
             </Typography>
@@ -174,9 +199,10 @@ export function GroupedChart({
               <ReportChart
                 view={view}
                 scale={max}
-                linked={result.linkedSeries}
-                onPlay={interactive ? (i) => play(i, x) : undefined}
-                points={result.points!.map((p, i) => {
+                chooseSource={chooseSource}
+                linked={linked}
+                onPlay={play ? (i) => play(i, x) : undefined}
+                points={points.map((p, i) => {
                   const value = read(i, x).length;
                   return { ...p, value, display: value + '件' };
                 })}

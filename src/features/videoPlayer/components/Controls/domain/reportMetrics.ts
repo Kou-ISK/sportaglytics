@@ -234,7 +234,9 @@ export function scalarPreviews(
   return collectReportMetrics(
     { ...scripted, metrics, percentage: undefined, statuses: new Map() },
     timeline, false, timelineRows,
-  ).map(({ buttonId, display }) => ({
+  ).map(({ buttonId, display, points }) => points?.length ? {
+    buttonId, count: 0, chartValues: points.map(p => p.value),
+  } : ({
     buttonId, count: 0,
     metricOutput: isMetricOutput(display) ? display : '算出不可',
   }));

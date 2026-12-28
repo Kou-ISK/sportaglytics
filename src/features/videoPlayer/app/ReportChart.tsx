@@ -162,12 +162,14 @@ export function ReportChart({
   view,
   linked,
   onPlay,
+  chooseSource = false,
   scale,
 }: {
   points: Points;
   view?: ReportChartView;
   linked?: boolean[];
   onPlay?: (index: number) => void;
+  chooseSource?: boolean;
   scale?: number;
 }): ReactElement {
   const style = view?.style ?? 'bar';
@@ -384,7 +386,7 @@ export function ReportChart({
         return linked?.[i] && onPlay ? (
           <Button
             key={i}
-            aria-label={p.name + ' の場面を再生'}
+            aria-label={p.name + (chooseSource ? ' の参照先を選択' : ' の場面を再生')}
             disabled={disabled(i)}
             onClick={() => onPlay(i)}
             sx={{ display: 'block', textTransform: 'none', textAlign: 'left' }}

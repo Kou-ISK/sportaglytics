@@ -381,6 +381,15 @@ export const resolveScriptedLayout = (
   const metricDisplays = new Set<string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const metric = metrics.get(sourceButton.id);
+    // A completely bound CHART with visible output supplies a readout.
+    // Do not infer a chart style or grant authority from a surface number.
+    if (metric?.chart && !sourceButton.reportChartView?.categoryGroup &&
+        sourceButton.reportChartView?.style !== 'heatMap' &&
+        (sourceButton.type === 'inactive' ||
+         (sourceButton.type === 'native' && sourceButton.nativeOrigin?.appearance?.showOutput === true &&
+          sourceButton.nativeOrigin.chartRaw !== 'unreadable'))) {
+      metricDisplays.add(sourceButton.id);
+    }
     if (metric && !metric.chart && !metric.countColor &&
         !percentage.displays.has(sourceButton.id) && !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
         !reportOnly.has(sourceButton.id) &&

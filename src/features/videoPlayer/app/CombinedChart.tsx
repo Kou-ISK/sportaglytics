@@ -7,6 +7,7 @@ import {
   aggregateChart,
   type ChartSource,
 } from '../components/Controls/domain/aggregateChart';
+import { ChartGrid } from './GroupedChart';
 import { ReportChart } from './ReportChart';
 
 export function CombinedChart({
@@ -21,10 +22,7 @@ export function CombinedChart({
   const [selected, choose] = useState('');
   const charts =
     scripted.layout?.buttons.filter(
-      (button) =>
-        scripted.metrics?.get(button.id)?.chart?.length &&
-        !button.reportChartView?.categoryGroup &&
-        button.reportChartView?.style !== 'heatMap',
+      (button) => scripted.metrics?.get(button.id)?.chart?.length,
     ) ?? [];
   const current = charts.find((b) => b.id === selected) ?? charts[0];
   const id = current?.id;
@@ -32,6 +30,12 @@ export function CombinedChart({
     () => (id ? aggregateChart(scripted, id, options) : undefined),
     [scripted, options, id],
   );
+  const [cell, selectCell] = useState<{
+    owner: typeof result;
+    i: number;
+    x: string;
+    y?: string;
+  }>();
   if (!current) return null;
   const points = result?.value.points;
   return (
@@ -51,10 +55,48 @@ export function CombinedChart({
       </TextField>
       {!result ? (
         <Typography>
-          行番号を使う系列や、参照先の行・場面・時刻を特定できない系列は合算できません。
+          合算できません。式、参照行、区間、軸とセル数を確認してください。
         </Typography>
       ) : !points ? (
         <Typography>{result.value.display}</Typography>
+      ) : result.cells && result.view ? (
+        <>
+          <Typography>
+            全タイムライン合計 · {result.value.display}（軸による除外前）
+          </Typography>
+          <ChartGrid
+            data={result.cells}
+            view={result.view}
+            points={points}
+            linked={result.linked}
+            chooseSource
+            play={(i, x, y) => selectCell({ owner: result, i, x, y })}
+          />
+          {cell?.owner === result && result.linked[cell.i] && (
+            <Stack role="group" aria-label="セルの参照先">
+              <Typography>
+                {[points[cell.i].name, cell.x, cell.y]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Typography>
+              {result.cells.partition(cell.i, cell.x, cell.y).map(
+                (items, index) =>
+                  items.length > 0 && (
+                    <Button
+                      key={index}
+                      disabled={
+                        !result.sources[index].media ||
+                        items.length > MAX_ANALYSIS_REVIEW_IDS
+                      }
+                      onClick={() => preview(index, items)}
+                    >
+                      {result.sources[index].title} · {items.length}件を再生
+                    </Button>
+                  ),
+              )}
+            </Stack>
+          )}
+        </>
       ) : (
         <>
           <Typography>全タイムライン合計 · {result.value.display}</Typography>

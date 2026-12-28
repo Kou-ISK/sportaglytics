@@ -22,7 +22,7 @@ export function windowGuard(
   if (!start || !line.endsWith(')') || line.length > 16384) return;
   let rest = line.slice(start[0].length, -1);
   const terms: Term[] = [];
-  const keys = new Set<string>();
+  const keys: string[] = [];
   function comparison(): number[][] | undefined {
     const { operand, negated } = stateOperandStart(rest, allowStateNot);
     const match =
@@ -36,13 +36,12 @@ export function windowGuard(
       : { key: match[1] ?? match[2], window: match[3] ?? match[4] };
     if (
       !anchor ||
-      keys.has(JSON.stringify([anchor.window, anchor.key])) ||
       [anchor.key, anchor.window].some(
         (s) => !s.trim() || s.length > 4096 || /[\\\x00-\x1f]/.test(s),
       )
     )
       return;
-    keys.add(JSON.stringify([anchor.window, anchor.key]));
+    keys.push(JSON.stringify([anchor.window, anchor.key]));
     const expected = expectedButtonState(match[6], match[7]);
     if (expected === undefined) return;
     rest = operand.slice(match[0].length);
@@ -59,7 +58,7 @@ export function windowGuard(
   }
 
   // One connective per level. Only explicit parentheses determine grouping.
-  // At most eight distinct terms bound both the parse and the cross-product.
+  // At most eight comparisons bound both the parse and the cross-product.
   function group(
     depth: number,
   ): Pick<WindowCondition, 'operator' | 'paths'> | undefined {
@@ -91,6 +90,23 @@ export function windowGuard(
     }
   }
   const expression = group(0);
-  if (expression && rest)
-    return { condition: { terms, ...expression }, body: rest };
+  if (!expression || !rest) return;
+  // A shared switch may select mutually exclusive branches, e.g.
+  // (A=1 AND B=1) OR (A=0 AND C=1). Neither a repeated comparison
+  // nor both polarities on one path are valid partitions.
+  for (const [i, key] of keys.entries()) {
+    const earlier = keys.indexOf(key);
+    if (earlier === i) continue;
+    if (
+      keys.lastIndexOf(key) !== i ||
+      terms[i].expected === terms[earlier].expected ||
+      expression.paths.some(
+        (path) =>
+          (path.includes(i) || path.includes(earlier)) &&
+          (path.length < 2 || (path.includes(i) && path.includes(earlier))),
+      )
+    )
+      return;
+  }
+  return { condition: { terms, ...expression }, body: rest };
 }

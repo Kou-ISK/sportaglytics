@@ -14,7 +14,7 @@ interface CodeWindowButtonSurfaceProps {
   button: CodeWindowButton;
   displayText: string;
   hint?: string;
-  scriptOutput?: string;
+  scriptOutput?: string | React.ReactElement;
   scriptOutputColor?: string;
   scriptLayer?: 'front' | 'back';
   scriptTitleColor?: string;

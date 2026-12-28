@@ -297,3 +297,32 @@ it('reviews one won scrum through both the whole Matrix row and the known-outcom
   expect(sources).toEqual([['movie.mp4',12],['wide.mp4',2.5]]);
   expect(JSON.stringify(option)).toBe(before);
 });
+
+it.each(['heatMap','stackedColumn','stackedBar'] as const)('partitions pooled %s cells by exact timeline and drops stale playback choices',style=>{
+ const options=[sample(2,2,0),sample(1,2,40),sample(1,1,90,false)];
+ for(const {t} of options){
+  const first=t.document.instances[0];
+  first.labels=[hit,{group:'X',name:'100'},{group:'Y',name:'0'}];
+ }
+ const other=options[0].t.document.instances[1];
+ other.labels=[hit,{group:'X',name:'0'},{group:'X',name:'100'},{group:'Y',name:'0'}];
+ const doc=chartDoc(wins);
+ doc.buttons[1].reportChartView=style==='heatMap'?{
+    style,labels:'both',xAxis:'X',yAxis:'Y',grid:{columns:2,rows:2,origin:'bottomRight',xMax:100,yMax:68}
+ }:{style,labels:'both',categoryGroup:'X'};
+ const view=resolveRecordingLayout(doc);
+ const preview=vi.fn();
+ const before=JSON.stringify(options);
+ const draw=(sources:typeof options)=><CombinedChart options={sources} scripted={view} preview={preview}/>;
+ const {rerender}=render(draw(options));
+ expect(screen.getByText(/除外 1件/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:style==='heatMap'?/Won · .*50, 100.*0, 34.*3件の参照先を選択/:/Won の参照先を選択/}));
+ expect(preview).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:/Match 40 · 1件を再生/}));
+ fireEvent.click(screen.getByRole('button',{name:/Match 90 · 1件を再生/}));
+ expect(preview).toHaveBeenCalledTimes(1);
+ expect(preview).toHaveBeenCalledWith(1,[expect.objectContaining({id:'0',startTime:40,endTime:41})]);
+ expect(JSON.stringify(options)).toBe(before);
+ rerender(draw([...options].reverse()));
+ expect(screen.queryByRole('group',{name:'セルの参照先'})).toBeNull();
+});

@@ -47,6 +47,8 @@ export type ButtonCount = {
   durationOutput?: string;
   /** Owner-generated scalar display, never a recording or evidence count. */
   metricOutput?: string;
+  /** Values only. Series metadata comes from the receiving document. */
+  chartValues?: number[];
   /** Unrounded percentage for an owner-bound read-only display. */
   possessionReading?: number;
   /** Denominator for a display-only label percentage. Count is occurrences. */
@@ -419,6 +421,11 @@ function isButtonCounts(value: unknown): value is ButtonCount[] {
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.chartValues !== undefined &&
+          (!Array.isArray(item.chartValues) || !item.chartValues.length || item.chartValues.length > 32 ||
+           Array.from(item.chartValues).some(n => !Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) ||
+           item.count !== 0 || item.labelRateBase !== undefined || item.possessionReading !== undefined ||
+           item.durationOutput !== undefined || item.outputColor !== undefined || item.metricOutput !== undefined)) ||
         (item.possessionReading !== undefined &&
           (typeof item.possessionReading !== 'number' || !Number.isFinite(item.possessionReading) ||
            item.possessionReading < 0 || item.possessionReading > 100 || item.count !== 0 ||

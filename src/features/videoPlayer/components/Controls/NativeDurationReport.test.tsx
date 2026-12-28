@@ -88,10 +88,17 @@ it('opens period and match duration shares as readouts and charts, including aft
           '[data-code-window-button="' + id(key) + '"]',
         )!;
         expect(el.querySelector('output')?.textContent).toBe(percent + ' %');
+        const chart = container.querySelector('[data-code-window-button="' + id(key+'Graph') + '"]')!;
+        const legend = chart.querySelector('output span[title]');
+        expect(legend?.getAttribute('title')).toBe(graph?.display);
+        expect(legend?.textContent).toContain('One ' + percent + '%');
+        expect(legend?.querySelector('span')?.style.color).toBe('rgb(255, 0, 0)');
+        fireEvent.click(chart);
         fireEvent.click(el);
       }
       expect(press).not.toHaveBeenCalled();
       rerender(draw([]));
+      expect(container.querySelector('[data-code-window-button="' + id('wholeGraph') + '"] output')?.textContent).toBe('分母なし');
       expect(
         container.querySelector(
           '[data-code-window-button="' + id('whole') + '"] output',
