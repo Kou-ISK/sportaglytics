@@ -359,6 +359,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
           {payload.customLayout.nativeDraft.links.length>0 && (direct
             ? ' コードモードの連動は保存構造からの推定です。操作はタイムラインに記録されます。'
             : ' 原本の形式・接続先・保存内容を照合できないため、確認できない純正リンクは停止中です。')}
+          {payload.customLayout.workingLinks && (direct ? ` 作業用リンクの変更 ${payload.customLayout.workingLinks.length} 件を適用しています。` : " 作業用リンクの変更も停止中です。")}
           {!!direct?.session.rejected && ' 連動先またはラベルの付与条件に矛盾があるボタンは停止しています。'}
           {direct && windowMode==='code' && payload.customLayout.buttons.some(
             b=>direct.controlled.has(b.id) && b.scriptSource?.trim() &&

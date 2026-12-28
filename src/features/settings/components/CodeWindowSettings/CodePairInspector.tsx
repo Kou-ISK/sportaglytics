@@ -1,3 +1,9 @@
+import {
+  editWorkingLink,
+  workingEffects,
+  type WorkingChoice,
+  type WorkingEffect,
+} from '../../../../types/settings/workingLinks';
 import { isTransitionEffect } from '../../../../types/settings/transitionLabels';
 import { duplicateStartName } from './hooks/freeCanvasDragOperations';
 import { useRef, useState } from 'react';
@@ -30,6 +36,8 @@ interface Props {
   layout: CodeWindowLayout;
   button: CodeWindowButton;
   onInspect: (target: CodeWindowButton) => void;
+  workingChoices?: ReadonlyMap<number, WorkingChoice>;
+  commitWorking?: (layout: CodeWindowLayout) => boolean;
   commit?: (layout: CodeWindowLayout) => boolean;
 }
 
@@ -38,6 +46,8 @@ export function CodePairInspector({
   button,
   onInspect,
   commit,
+  workingChoices,
+  commitWorking,
 }: Props) {
   const summary = useRef<HTMLElement>(null);
   const [target, setTarget] = useState('');
@@ -132,12 +142,61 @@ export function CodePairInspector({
       <Stack spacing={1} sx={{ pt: 1 }}>
         {native.map(({ link, from, to, issues }, i) => {
           const other = from === button ? to : from;
+          const choice = workingChoices?.get(link.ref);
+          const selected = layout.workingLinks?.find(
+            (l) => l.ref === link.ref,
+          )?.effect;
+          const update = (value: WorkingEffect) => {
+            const next =
+              choice && editWorkingLink(layout, link.ref, choice, value);
+            setFailure(
+              next && commitWorking?.(next)
+                ? ''
+                : '変更できません。循環、同時に起動・停止する対象、原本との照合を確認してください。',
+            );
+          };
           return (
             <Box key={i}>
               <Typography variant="body2">
                 原本の保存順 #{link.from} → #{link.to}・保存値 {link.kind}
-                （原本の設定は編集できません。動作可否はコードモードで確認してください）
+                {choice
+                  ? `（原本の解釈・${workingEffects[choice.original]}）`
+                  : '（原本の設定は編集できません。動作可否はコードモードで確認してください）'}
               </Typography>
+              {choice && commitWorking ? (
+                <Box sx={{ mt: 1 }}>
+                  <TextField
+                    select
+                    size="small"
+                    fullWidth
+                    label={`作業用リンク #${link.ref}`}
+                    helperText={`${from?.name} → ${to?.name}。変更は作業用STCWだけに保存されます。`}
+                    value={selected ?? choice.original}
+                    onChange={(e) => update(e.target.value as WorkingEffect)}
+                  >
+                    {choice.options.map((value) => (
+                      <MenuItem key={value} value={value}>
+                        {workingEffects[value]}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {selected && (
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        update(choice.original);
+                        summary.current?.focus();
+                      }}
+                    >
+                      このリンクを原本に戻す
+                    </Button>
+                  )}
+                </Box>
+              ) : (
+                <Typography variant="caption">
+                  作業用の変更には原本照合が必要です。記録中、読み取り専用、未確認の種類、式や特殊な連動を含む場合は変更できません。
+                </Typography>
+              )}
               {!issues.length &&
                 other &&
                 other !== button &&

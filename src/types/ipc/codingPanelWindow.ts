@@ -1,3 +1,4 @@
+import { validWorkingLinks } from '../settings/workingLinks';
 import { validCanvasBase } from '../settings/workingCanvas';
 import { validWorkingAppearance } from '../settings/workingAppearance';
 import { validWorkingShortcut } from '../settings/workingShortcut';
@@ -311,6 +312,7 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     value.buttons.every(isCodeWindowButton) &&
     isNativeBitmapBudget(validatedLayoutImages(value.buttons)) &&
     (value.nativeDraft === undefined || isNativeDraft(value.nativeDraft)) &&
+    validWorkingLinks(value as unknown as CodeWindowLayout) &&
     (value.buttonLinks === undefined ||
       (Array.isArray(value.buttonLinks) &&
         value.buttonLinks.every(isButtonLink)))

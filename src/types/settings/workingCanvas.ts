@@ -1,3 +1,4 @@
+import { validWorkingLinks } from './workingLinks';
 import { recordingIdentity } from './workingShortcut';
 import { validWorkingAppearance } from './workingAppearance';
 import type { CodeWindowLayout } from './coreTypes';
@@ -101,9 +102,11 @@ export function nativeCanvas(
 // edited position against the actual working surface, including new rows.
 export function canvasIdentity(full: CodeWindowLayout) {
   const source = nativeCanvas(full);
-  if (!source) return;
+  if (!source || !validWorkingLinks(source)) return;
+  const archived = { ...source };
+  delete archived.workingLinks;
   return {
-    ...source,
+    ...archived,
     name: null,
     buttons: source.buttons.map((button) => recordingIdentity(button, full)),
   };
@@ -132,6 +135,11 @@ export function removeCanvasButtons(
 ) {
   if (layout.nativeDraft?.isReadOnly) return layout;
   const removed = new Set(ids);
+  if (
+    layout.workingLinks &&
+    layout.buttons.some((b) => b.nativeOrigin && removed.has(b.id))
+  )
+    return layout;
   const next = {
     ...layout,
     buttons: layout.buttons.filter((b) => !removed.has(b.id)),

@@ -1,3 +1,4 @@
+import { bindDirect } from '../components/Controls/domain/nativeLinks/direct';
 import { removeCanvasButtons, nativeCanvas } from '../../../types/settings/workingCanvas';
 import { PaletteTransfer } from './PaletteTransfer';
 import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
@@ -60,6 +61,10 @@ export const CodingPanelWindowEditPane = ({
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
     commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const inspectorPaper = React.useRef<HTMLDivElement>(null);
+  const verifiedEdits = useMemo(
+    () => !recording && layout && verifiedLayout ? bindDirect(verifiedLayout,layout) : undefined,
+    [layout,recording,verifiedLayout],
+  );
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
     [layout, workspaceKeys, verifiedLayout],
@@ -299,6 +304,17 @@ export const CodingPanelWindowEditPane = ({
         <>
           {layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout) &&
             <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、純正リンクの自動解釈は停止します。</Alert>}
+          {layout.workingLinks && !recording && (
+            <Alert severity={verifiedEdits?'info':'warning'} action={
+              !layout.nativeDraft?.isReadOnly && <Button size="small" onClick={()=>{
+                const next={...layout};
+                delete next.workingLinks;
+                commitEdit(next);
+              }}>作業用リンクをすべて原本に戻す</Button>
+            }>
+              {verifiedEdits?'原本のボタンを削除するには、作業用リンクを原本に戻してください。':'原本と作業用リンクを照合できないため、純正リンクの実行を停止しています。'}
+            </Alert>
+          )}
           <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
           <CodeWindowFindReplace
             layout={layout}
@@ -536,6 +552,8 @@ export const CodingPanelWindowEditPane = ({
               button={selectedButton}
               onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
               commit={recording ? undefined : commitEdit}
+              workingChoices={verifiedEdits?.session.workingChoices}
+              commitWorking={verifiedEdits ? next=>!!bindDirect(verifiedLayout,next) && commitEdit(next):undefined}
             />
           )}
           <ButtonPropertiesEditor

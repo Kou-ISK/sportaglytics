@@ -1,3 +1,4 @@
+import { editWorkingLink, type WorkingEffect } from '../../../../../../types/settings/workingLinks';
 import {projectLinkedLabels, writerSignals} from '../linkedLabelWindow';
 import {makeNativeDraft} from '../../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { resolveRecordingLayout } from '../nativeRecordingEdges';
@@ -1196,6 +1197,14 @@ it('keeps a separate STCW graph across edits without feeding its live rows into 
   const direct=bindDirect(original,doc.layout)!;
   assert.equal(direct.session.controls.length, original.buttons.length);
   assert.equal(direct.controlled.has(first.id),false);
+  const ref=original.nativeDraft!.links[0].ref;
+  const changed=editWorkingLink(layout,ref,direct.session.workingChoices.get(ref)!,'on')!;
+  const saved=JSON.parse(JSON.stringify(createCodeWindowFilePayload(changed)));
+  assert.ok(isCodeWindowFilePayload(saved));
+  assert.equal(saved.version,12);
+  assert.equal(removeCanvasButtons(changed,[original.buttons[0].id]),changed);
+  assert.equal(bindDirect(original,saved.layout)?.controlled.has(first.id),false);
+  assert.equal(bindDirect(original,{...changed,buttonLinks:[{...link,toButtonId:original.buttons[0].id}]}),undefined);
   const [a,b,trigger]=direct.session.controls;
   const scope='owner';
   const row = { source:{scope,buttonId:first.id}, teamName:'',startTime:7,leadTimeSeconds:0,
@@ -1232,4 +1241,77 @@ it('keeps a separate STCW graph across edits without feeding its live rows into 
     {buttons:layout.buttons.slice(1)}, {buttons:[...layout.buttons].reverse()},
     {nativeDraft:{...layout.nativeDraft!,links:layout.nativeDraft!.links.slice(1)}},
   ]) assert.equal(bindDirect(original,{...layout,...patch}),undefined);
+});
+
+it('edits only an attested operation and retains the archived direction across a real file boundary', () => {
+  const original=readFamily(readFileSync(join(dir,'normal')),'Draft');
+  const untouched=structuredClone(original);
+  const source=bindDirect(original,original)!;
+  const [a,b,event]=source.session.controls;
+  const [pair,stop,start,before]=original.nativeDraft!.links;
+  const choice=source.session.workingChoices.get(pair.ref)!;
+  assert.equal(choice?.original,'exclusive');
+  function save(effect:WorkingEffect){
+    const layout=editWorkingLink(original,pair.ref,choice,effect)!;
+    const doc=JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    assert.equal(doc.version,12);
+    assert.ok(isCodeWindowFilePayload(doc));
+    assert.ok(!isCodeWindowFilePayload({...doc,version:4}));
+    assert.deepEqual(doc.layout.nativeDraft,JSON.parse(JSON.stringify(original.nativeDraft)));
+    assert.equal(bindDirect(undefined,doc.layout),undefined);
+    return doc.layout as typeof layout;
+  }
+  for(const effect of ['disabled','on','off'] as const){
+    const current=save(effect);
+    const bound=bindDirect(original,current)!;
+    assert.ok(bound.controlled.has(a.id)&&bound.controlled.has(b.id));
+    for(const keyboard of [false,true]){
+      const l=bound.session.create();
+      const push=(control:typeof a,t:number)=>assert.ok((keyboard?l.key(control.chord!,t):l.press(control.id,t)).ok);
+      if(effect!=='on')push(b,1);
+      push(a,4);
+      const rows=l.snapshot();
+      assert.deepEqual(rows.map(r=>[r.id,r.start,r.end]),effect==='on'?
+        [[a.id,4,undefined],[b.id,4,undefined]]:[[b.id,1,effect==='off'?4:undefined],[a.id,4,undefined]]);
+    }
+    const reset=editWorkingLink(current,pair.ref,choice,'exclusive')!;
+    assert.equal(reset.workingLinks,undefined);
+    assert.equal(createCodeWindowFilePayload(reset).version,4);
+    const restored=bindDirect(original,reset)!.session;
+    assert.equal(restored.edges.filter(e=>e.kind==='exclusive').length,1);
+    const l=restored.create();
+    assert.ok(l.press(a.id,1).ok && l.key(b.chord!,2).ok && l.press(a.id,3).ok);
+    assert.deepEqual(l.snapshot().map(r=>r.end),[2,3,undefined]);
+  }
+  const changes=source.session.workingChoices;
+  assert.equal(changes.get(stop.ref)?.original,'off');
+  assert.equal(changes.get(start.ref)?.original,'on');
+  const invalid=editWorkingLink(original,stop.ref,changes.get(stop.ref)!,'on')!;
+  assert.equal(bindDirect(original,invalid),undefined);
+  const label=changes.get(before.ref)!;
+  assert.equal(editWorkingLink(original,before.ref,label,'exclusive'),undefined);
+  const muted=editWorkingLink(original,before.ref,label,'disabled')!;
+  const state=bindDirect(original,muted)!.session.create();
+  assert.ok(state.key(a.chord!,1).ok && state.press(event.id,9).ok);
+  assert.deepEqual(state.snapshot().find(r=>r.id===a.id)?.labels,[]);
+  assert.equal(state.snapshot().find(r=>r.id===b.id)?.labels[0].value,'After');
+  assert.deepEqual(original,untouched);
+});
+
+it('keeps opaque, scripted and scoped components immutable and rejects damaged overrides',()=>{
+  for(const name of ['group','unsupported','compactPhases']){
+    const raw=readFamily(readFileSync(join(dir,name)),'Draft');
+    assert.equal(bindDirect(raw,raw)!.session.workingChoices.size,0,name);
+    const edge=raw.nativeDraft!.links[0];
+    assert.equal(bindDirect(raw,{...raw,workingLinks:[{ref:edge.ref,kind:edge.kind,from:edge.from,to:edge.to,effect:'disabled'}]}),undefined);
+  }
+  const raw=readFamily(readFileSync(join(dir,'normal')),'Draft');
+  const ref=raw.nativeDraft!.links[0].ref;
+  const next=editWorkingLink(raw,ref,bindDirect(raw,raw)!.session.workingChoices.get(ref)!,'disabled')!;
+  const change=next.workingLinks![0];
+  for(const list of [[],[change,change],[{...change,kind:3}],[{...change,to:change.from}],[{...change,effect:'skip'}],[{...change,script:'unknown'}]]){
+    const doc={...createCodeWindowFilePayload(next),layout:{...next,workingLinks:list}};
+    assert.ok(!isCodeWindowFilePayload(doc));
+    assert.equal(bindDirect(raw,doc.layout as typeof raw),undefined);
+  }
 });

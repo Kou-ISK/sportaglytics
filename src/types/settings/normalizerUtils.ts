@@ -65,6 +65,7 @@ export const cloneCodeWindowLayout = (
 ): CodeWindowLayout => ({
   ...layout,
   buttons: layout.buttons.map(cloneButton),
+  ...(layout.workingLinks ? {workingLinks:layout.workingLinks.map(link=>({...link}))}:{}),
   ...(layout.buttonLinks
     ? { buttonLinks: layout.buttonLinks.map(cloneButtonLink) }
     : {}),

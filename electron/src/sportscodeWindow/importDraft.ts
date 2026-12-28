@@ -1,3 +1,4 @@
+import { validWorkingLinks } from '../../../src/types/settings/workingLinks';
 import {
   nativeCanvas,
   canvasIdentity,
@@ -105,6 +106,8 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
     return false;
   if (layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout))
     return false;
+  if (layout.workingLinks !== undefined || doc.version===12)
+    return doc.version===12 && layout.workingLinks!==undefined && validWorkingLinks(layout);
   const hasKey = layout.buttons.some((b) => b.workingShortcut !== undefined);
   if (hasKey) return doc.version === 11;
   const axes = layout.buttons.filter(

@@ -99,6 +99,7 @@ export interface CodeWindowLayout {
   canvasWidth: number;
   canvasHeight: number;
   workingCanvasBaseHeight?: number;
+  workingLinks?: import('./workingLinks').WorkingLink[];
   buttons: CodeWindowButton[];
   buttonLinks?: ButtonLink[];
   splitByTeam?: boolean;

@@ -1,3 +1,4 @@
+import { validWorkingLinks } from './workingLinks';
 import { validCanvasBase } from './workingCanvas';
 import { validWorkingAppearance } from './workingAppearance';
 import { validWorkingShortcut, isWorkingShortcut } from './workingShortcut';
@@ -332,6 +333,11 @@ const normalizeCodeWindowLayout = (
     buttons,
   };
 
+  // Never silently revert a saved disabled edge to the archived operation.
+  if (value.workingLinks !== undefined) {
+    normalized.workingLinks = value.workingLinks as CodeWindowLayout['workingLinks'];
+    if (!validWorkingLinks(normalized)) return null;
+  }
   const buttonLinks = Array.isArray(value.buttonLinks)
     ? value.buttonLinks
         .map((link) => normalizeButtonLink(link))

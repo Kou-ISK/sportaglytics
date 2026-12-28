@@ -1,3 +1,4 @@
+import { validWorkingLinks } from '../../../../../../types/settings/workingLinks';
 import {
   nativeCanvas,
   canvasIdentity,
@@ -22,7 +23,7 @@ export function sameRecordingInputs(
   original: CodeWindowLayout,
   current: CodeWindowLayout,
 ) {
-  if (original === current) return !!nativeCanvas(original);
+  if (original === current) return validWorkingLinks(current) && !!nativeCanvas(original);
   const left = canvasIdentity(original);
   const right = canvasIdentity(current);
   return !!left && !!right && JSON.stringify(left) === JSON.stringify(right);

@@ -541,7 +541,7 @@ it('rechecks the full archived graph across managed edits, never using a local e
   const button = (id:string) => ({id,name:id,x:0,y:0,width:60,height:32,team:'shared'});
   const layout = {id:'test', name:'Example', canvasWidth:200,canvasHeight:80,
     buttons:['left','right'].map((id,ref)=>({...button(id),type:'native',nativeOrigin:{role:'code',kind:0,ref}})),
-    nativeDraft:{links:[{ref:2,from:0,to:1,kind:0}]}};
+    nativeDraft:{isReadOnly:false,links:[{ref:2,from:0,to:1,kind:0,unresolved:false}]}};
   const digest = createHash('sha256').update('original').digest('hex');
   mocks.read.mockResolvedValue({result:{version:4,layout}, digest, verifiedFamily:true});
   const file=(await importSportscodeDraft(parent,source))!.filePath;
@@ -554,6 +554,20 @@ it('rechecks the full archived graph across managed edits, never using a local e
   await fs.writeFile(file,text);
   expect(await recheckWorkingDraft(parent,file,text)).toBe(true);
   expect((await importSportscodeDraft(parent,source))?.verifiedFamily).toBe(true);
+  const change={ref:2,from:0,to:1,kind:0,effect:'disabled'};
+  const modified=doc(12,{workingLinks:[change]});
+  await fs.writeFile(file,modified);
+  expect(await recheckWorkingDraft(parent,file,modified)).toBe(true);
+  expect((await importSportscodeDraft(parent,source))?.verifiedFamily).toBe(true);
+  expect(await fs.readFile(file,'utf8')).toBe(modified);
+  for(const invalid of [
+    doc(12),doc(7,{workingLinks:[change]}),
+    doc(12,{workingLinks:[change,change]}),
+    doc(12,{workingLinks:[{...change,from:1,to:0}]}),
+    doc(12,{workingLinks:[{...change,effect:'unsupported'}]}),
+    doc(12,{workingLinks:[change],buttonLinks:[{...link,toButtonId:'left'}]}),
+    doc(12,{workingLinks:[change],nativeDraft:{...layout.nativeDraft,links:[]}}),
+  ])expect(await recheckWorkingDraft(parent,file,invalid)).not.toBe(true);
   expect(await recheckWorkingDraft(parent,file,doc(4))).toBe(false);
   for(const patch of [
     {workingCanvasBaseHeight:undefined},{workingCanvasBaseHeight:79},
