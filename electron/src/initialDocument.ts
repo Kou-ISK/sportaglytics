@@ -20,6 +20,81 @@ export class InitialDocumentError extends Error {
   }
 }
 
+// Electron 43 rejects the outstanding loadURL with ERR_ABORTED on the
+// next main-frame navigation, including a user reload of the committed
+// page. Follow only that same document in this WebContents. Never issue a
+// second navigation ourselves or deliver Finder requests to an error page.
+function followReload(contents: BrowserWindow['webContents'], url: string) {
+  let committed = false;
+  let replacing = false;
+  let failed = false;
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const fail = () => {
+    failed = true;
+    finish();
+  };
+  const navigate = (
+    event: Electron.WebContentsDidStartNavigationEventParams,
+  ) => {
+    if (!event.isMainFrame || event.isSameDocument) return;
+    if (event.url !== url) return fail();
+    if (committed) replacing = true;
+    committed = false;
+  };
+  const commit = (_: unknown, actual: string) => {
+    if (actual !== url) return fail();
+    committed = true;
+  };
+  const failure = (
+    _: unknown,
+    _code: number,
+    _message: string,
+    _url: string,
+    main: boolean,
+  ) => {
+    if (main) fail();
+  };
+  const stop = () => {
+    if (replacing && !completed) fail();
+  };
+  let completed = false;
+  const loaded = () => {
+    if (replacing && committed) {
+      completed = true;
+      finish();
+    }
+  };
+  contents.on('did-start-navigation', navigate);
+  contents.on('did-navigate', commit);
+  contents.on('did-fail-load', failure);
+  contents.on('did-finish-load', loaded);
+  contents.on('did-stop-loading', stop);
+  return {
+    async afterAbort(error: unknown) {
+      if (
+        !replacing ||
+        failed ||
+        !(error instanceof Error) ||
+        Reflect.get(error, 'code') !== 'ERR_ABORTED' ||
+        Reflect.get(error, 'url') !== url
+      )
+        throw new InitialDocumentError();
+      await settled;
+      if (failed || !completed || !committed) throw new InitialDocumentError();
+    },
+    dispose() {
+      contents.removeListener('did-start-navigation', navigate);
+      contents.removeListener('did-navigate', commit);
+      contents.removeListener('did-fail-load', failure);
+      contents.removeListener('did-finish-load', loaded);
+      contents.removeListener('did-stop-loading', stop);
+    },
+  };
+}
+
 export function initialDocument(win: BrowserWindow) {
   const contents = win.webContents;
   const trace: Trace = {};
@@ -50,10 +125,14 @@ export function initialDocument(win: BrowserWindow) {
       });
       contents.once('destroyed', stopped);
       contents.once('render-process-gone', stopped);
+      const reload = followReload(contents, url);
       try {
         // loadURL resolves at did-finish-load but also rejects on failure.
         // Waiting only on a success listener strands OS open requests.
-        await Promise.race([interrupted, win.loadURL(url)]);
+        await Promise.race([
+          interrupted,
+          win.loadURL(url).catch(reload.afterAbort),
+        ]);
         if (win.isDestroyed() || contents.isDestroyed())
           throw new InitialDocumentError();
         stamp('loaded');
@@ -61,6 +140,7 @@ export function initialDocument(win: BrowserWindow) {
         stamp('rejected');
         throw new InitialDocumentError();
       } finally {
+        reload.dispose();
         contents.removeListener('did-navigate', commit);
         contents.removeListener('dom-ready', dom);
         contents.removeListener('preload-error', preloadError);

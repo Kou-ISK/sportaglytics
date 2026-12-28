@@ -147,3 +147,100 @@ describe('activation during the first document', () => {
     await next.promise;
   });
 });
+
+describe('reload after commit before the first load completes', () => {
+  const url = 'file:///synthetic/index.html';
+  function launch(
+    target = url,
+    code = 'ERR_ABORTED',
+    main = true,
+    same = false,
+    initialCommit = true,
+    rejectedUrl = target,
+  ) {
+    const first = Promise.withResolvers<void>();
+    const { contents, win, doc, stages } = fixture(() => first.promise);
+    const start = (value: string, isMainFrame = true, isSameDocument = false) =>
+      contents.emit('did-start-navigation', {
+        url: value,
+        isMainFrame,
+        isSameDocument,
+      });
+    const ready = doc.load(url);
+    start(url);
+    if (initialCommit) {
+      contents.emit('did-navigate', {}, url);
+      doc.bridge();
+    }
+    start(target, main, same);
+    first.reject(
+      Object.assign(new Error('private'), { code, url: rejectedUrl }),
+    );
+    return { contents, win, stages, ready, start };
+  }
+  it('holds the Finder queue until this exact reload finishes, including under subframe activity', async () => {
+    const { contents, win, stages, ready } = launch();
+    const delivered = vi.fn(),
+      onError = vi.fn();
+    const queue = createExternalOpenQueue({
+      route: async (name) => {
+        await ready;
+        delivered(name);
+      },
+      onError,
+    });
+    queue.enqueue('synthetic.stcw');
+    const done = queue.drain();
+    contents.emit('did-finish-load'); // stale finish before the new commit
+    contents.emit('did-fail-load', {}, -2, 'private', 'private', false);
+    contents.emit('did-navigate', {}, url);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(delivered).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    contents.emit('did-finish-load');
+    contents.emit('did-stop-loading');
+    await done;
+    expect(delivered).toHaveBeenCalledExactlyOnceWith('synthetic.stcw');
+    expect(win.loadURL).toHaveBeenCalledTimes(1);
+    expect(stages.loaded).toEqual(expect.any(Number));
+    expect(stages.rejected).toBeUndefined();
+    expect(contents.eventNames()).toEqual([]);
+  });
+  it.each([
+    'elsewhere',
+    'no-commit',
+    'early',
+    'other-error-url',
+    'rejected',
+    'gone',
+    'closed',
+    'error-page',
+    'stopped',
+    'subframe',
+    'in-place',
+    'redirect',
+  ])(
+    'does not accept an unrelated or failed navigation (%s)',
+    async (reason) => {
+      const { contents, ready, stages, start } = launch(
+        reason === 'elsewhere' ? url + '?other' : url,
+        reason === 'rejected' ? 'ERR_FAILED' : 'ERR_ABORTED',
+        reason !== 'subframe',
+        reason === 'in-place',
+        reason !== 'early',
+        reason === 'other-error-url' ? url + '?unrelated' : undefined,
+      );
+      if (reason === 'gone') contents.emit('render-process-gone');
+      if (reason === 'closed') contents.emit('destroyed');
+      if (reason === 'error-page')
+        contents.emit('did-fail-load', {}, -2, 'private', url, true);
+      if (reason === 'redirect') start('file:///synthetic/other.html');
+      if (reason !== 'no-commit') contents.emit('did-navigate', {}, url);
+      if (reason !== 'stopped') contents.emit('did-finish-load');
+      contents.emit('did-stop-loading');
+      await expect(ready).rejects.toBeInstanceOf(InitialDocumentError);
+      expect(stages.loaded).toBeUndefined();
+      expect(contents.eventNames()).toEqual([]);
+    },
+  );
+});
