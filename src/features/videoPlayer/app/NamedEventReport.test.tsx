@@ -169,22 +169,27 @@ it('uses only confirmed timeline absence for NOT OPEN and withdraws both outputs
   expect(change).not.toHaveBeenCalled();
 });
 
-it('shows a native observer as a read-only Report filter only for the verified draft', () => {
+it.each(['periodFilter','periodPair'])('shows a native observer as a read-only Report filter only for the verified draft %s', file => {
   const dir=mkdtempSync(join(tmpdir(),'report-choice-'));
   try {
     execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
-    const {layout}=makeNativeDraft(readFileSync(join(dir,'periodFilter')),'Synthetic');
+    const {layout}=makeNativeDraft(readFileSync(join(dir,file)),'Synthetic');
     const draft=JSON.parse(JSON.stringify(layout)) as typeof layout;
     const change=vi.fn();
     const pane=()=> <CodeWindowReportPane layout={draft} observerSource={layout} onChange={change} editable/>;
     const {rerender}=render(pane());
-    const timeline=[{...item,actionName:'A', labels:[{name:'Early'}]}];
+    const timeline=[{...item,actionName:'A',startTime:0,endTime:3,labels:[{name:'Early'}]}];
+    if(file==='periodPair') timeline.push({...timeline[0],id:'other',actionName:'B',startTime:3,endTime:5});
     act(()=>reply({
       documentId:'00000000-0000-4000-8000-000000000001:1',timeline,frontTimelineName:'One',syncVersion:1,
       selectionRequestId:null,rows:[],maxSec:10,currentTime:1,isPlaying:false,
       playbackRate:1,selectedIds:[],teamNames:[],videoSources:['wide','tight'],hotkeys:[],updatedAt:0,
     }));
     const filter=()=>screen.queryByRole('region',{name:'ラベル絞り込み · A'});
+    if (file==='periodPair') {
+      expect(screen.getAllByText(/60%/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/40%/).length).toBeGreaterThan(0);
+    }
     const card=within(filter()!);
     fireEvent.click(card.getByRole('button',{name:'Early'}));
     expect(card.getByText(/1回/)).toBeTruthy();

@@ -1,4 +1,4 @@
-import { staticStoredTitle } from './nativeProgram';
+import { fixedCodeNames, staticStoredTitle } from './nativeProgram';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import type { Direct } from './nativeLinks/direct';
 import { compatibleLabelPair } from '../../../../../types/settings/linkedLabelPair';
@@ -37,13 +37,14 @@ export function writerSignals(
   // can observe a Code, never issue an edge or treat a bridge as a switch.
   const index = stateIndex(writer.buttons);
   const stable = staticStoredTitle(writer);
+  const titles = fixedCodeNames(writer, b => direct.controlled.has(b.id));
   const held = new Set(active);
   const resolve = direct.session.get([...active]);
   return {
     ...snapshot,
     read(field, key) {
-      const button = field === 'output' ? index.id.get(key)
-        : (field === 'state' || field === 'named-output') && index.name.get(key);
+      const button = field === 'output' || field === 'name'
+        ? index.id.get(key) : index.name.get(key);
       if (!button || !direct.controlled.has(button.id)) return snapshot.read(field, key);
       const program = direct.session.programs.get(button.id);
       if ((button.scriptSource?.trim() &&
@@ -53,6 +54,13 @@ export function writerSignals(
           direct.session.blockedInitiator(button.id)) return;
       const code = resolve(button.id);
       if (code?.kind !== 'code') return;
+      // A title and an identifier are separate immutable signals. Require a
+      // round trip through both namespaces, even for a one-way lookup.
+      if (field === 'identifier' || field === 'name') {
+        if (code.name !== button.name) return;
+        const result = titles(field === 'name' ? 'button-name' : 'code-id', key, 1);
+        return result.ok ? result.value : undefined;
+      }
       // State bits and text outputs have different types. Never substitute
       // a numeric state display into a remote RENAME as a string.
       if (field !== 'state')

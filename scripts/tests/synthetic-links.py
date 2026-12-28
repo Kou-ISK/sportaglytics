@@ -7,9 +7,12 @@ import zlib
 def encode(top, objects):
     return p.dumps(dict(zip(('$top','$objects','$version','$archiver'),(top,objects,100000,'NSKeyedArchiver'))),fmt=p.FMT_BINARY)
 
-painted=('partition','partialOverlap','pairedChoice','brokenChoice','overwriteChoice','dualAnd','dualOr','dualConflict','statusOutput','directBit','outputClash','idleClash','invalidPaint','lostSource','cycleOutput','unknownDisplay')
+painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguousId','partition','partialOverlap','pairedChoice','brokenChoice','overwriteChoice','dualAnd','dualOr','dualConflict','statusOutput','directBit','outputClash','idleClash','invalidPaint','lostSource','cycleOutput','unknownDisplay')
 
 def document(case):
+    linked = case in ('periodPair','periodMixed')
+    mixed = case == 'periodMixed'
+    if linked: case='periodFilter'
     objects=['$null']
     def add(value):
         objects.append(value)
@@ -46,6 +49,14 @@ IF ($old=1, SHOW $prefix + "!", SHOW "Ready " + $BUTTON_ID)
 IF ($old=1, OUTPUT COLOR (0,100,0))
 IF (NOT ($old=1), OUTPUT COLOR (0,0,100))
 TEXT COLOR (100,0,0)"""
+            if case in ('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguousId'):
+                lines = ['$key=CODE ID "A"', '$value=$THIS_BUTTON+" "+$BUTTON_ID+" "+$key',
+                         'IF (BUTTON #"code0" STATE=0, EXIT)', 'SHOW $value']
+                if case=='lateExit': lines[-2:]=reversed(lines[-2:])
+                if case=='missingIdentity': lines[0]='$key=CODE ID "Missing"'
+                if case=='renamedSelf': lines.append('RENAME $value')
+                if case=='ambiguousId': objects[refs[4].data]['m_primaryName']=add('A')
+                event='\n'.join(lines)
             if case.startswith('dual'):
                 condition = 'AND' if case=='dualAnd' else 'OR'
                 event=f'IF (BUTTON #"code0" STATE=1 {condition} BUTTON #"code1" STATE=0, SHOW "Yes", SHOW "No")'
@@ -281,6 +292,20 @@ show count $a where row = #"source" """,0)
     if case=='badOutput':
         objects[refs[0].data].update(m_showOutput=1,m_defaultOutput=add(3))
         objects[refs[1].data].update(m_defaultOutput=add('X'*4097))
+    if linked:
+        links=[(0,1,0)]
+        if mixed: links.append((2,0,2))
+        objects[refs[1].data]['m_identifier']=add('second')
+        display('Other interval','watch2','$v="Other " + BUTTON NAME "second"\nIF (BUTTON #"second" STATE = 1, ADD LABEL "Phase":$v WITH ID "off")')
+        parts = ['$x=#"source"', '$y=BUTTON NAME "second"',
+                 '$a=LENGTH INSTANCES AND "Early" WHERE ROW=$x',
+                 '$b=LENGTH INSTANCES AND "Early" WHERE ROW=$y',
+                 '$t=$a+$b', '$pct=$a/$t*100', '$pct=ROUND($pct,1)']
+        display('Share','portion','\n'.join(parts + ['SHOW $pct+"%"']))
+        objects[refs[-1].data]['m_showOutput']=True
+        display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
+                'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
+        objects[refs[-1].data].update(m_codeButtonType=4)
     data=[add({'$class':edge,'m_type':add(k),'m_fromButton':refs[a],'m_toButton':refs[b]}) for a,b,k in links]
     if case=='extra':objects[data[-1].data]['m_unknown']=False
     def group(items):return add({'$class':seq,'NS.objects':items})
@@ -294,12 +319,15 @@ show count $a where row = #"source" """,0)
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
             'NS.objects':[add(n) for n in (320.,4.,-8.,-1. if case=='badFrame' else 120.)]})
+    if linked:
+        top['m_backgroundColor']=add({'NS.keys':[add(k) for k in 'rgba'],
+                                     'NS.objects':[add(n) for n in (1.,1.,1.,1.)]})
     raw=encode(top,objects)
     objects=['$null']
     root=add({"a8p73;'mfv;":False,"973rbp[ag":add(zlib.compress(raw) if case=='compressed' or grouped else raw),"=[as.]f.g":add(bytes(16)),"$class":cls('other' if case=='wrapper' else 'x38101746')})
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in [*painted, *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

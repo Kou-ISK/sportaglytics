@@ -94,7 +94,8 @@ export function parseReportChart(
   // Only leading immutable title declarations, each consumed as a
   // row. A declaration may be reused in several series, never as footage.
   const declarations: string[] = [];
-  while (lines.length && /^button[ \t]+name[ \t]+/i.test(binding(lines[0])?.value ?? '')) {
+  // A label ID followed by WHERE is a selection, not a title declaration.
+  while (lines.length && bindNames([lines[0]])) {
     const line = lines.shift()!;
     if (!declare(line)) return;
     declarations.push(line);
@@ -103,10 +104,9 @@ export function parseReportChart(
   if (!aliases || !lines.length) return;
   const used = new Set<string>();
   if (lines.length % 2) {
-    if (aliases.size) return;
     const size = (lines.length - 1) / 4;
     if (!Number.isInteger(size)) return;
-    const result = durationShares(lines.slice(0, -size), 'chart');
+    const result = durationShares(lines.slice(0, -size), 'chart', names, aliases);
     if (!result || result.outputs.length !== size) return;
     for (const [i, term] of result.outputs.entries()) {
       const output = point(lines[lines.length - size + i], palette);

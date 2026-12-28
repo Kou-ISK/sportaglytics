@@ -983,3 +983,50 @@ it.each(['compound', 'periodFilter'])('rejects a stale floating press after a na
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+it('closes the old exclusive row before observing the new Code and the selected period', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'exclusive-period-'));
+  const syncToWindow = vi.fn();
+  let open: () => void = () => {};
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+      ['-B', 'scripts/tests/synthetic-links.py', dir]);
+    const codeWindow = makeNativeDraft(readFileSync(join(dir, 'periodPair')), 'Synthetic');
+    vi.stubGlobal('electronAPI', {
+      codingPanelWindow: { syncToWindow },
+      codeWindow: { loadFile: async () => ({filePath:'Pair.stcw', codeWindow, verifiedFamily:true}) },
+      onOpenCodeWindowFile: (cb:()=>void) => { open=cb; return ()=>{}; },
+    });
+    const add = vi.fn();
+    const hook = renderHook((codingTime:number) => useEnhancedCodePanelController({
+      codingTime, documentRevision:1, teamNames:[], addTimelineData:add,
+    }), {initialProps:8});
+    await act(async () => {open();});
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (key:string, switchBatch = snapshot().activeCodeBatch) => act(() =>
+      state.command({type:'custom-button-click',documentId,switchBatch,
+        buttonId:codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id}));
+    const names = (key:string) => snapshot().activeRecordings[key].trackedLabels.map(
+      (label:{name:string})=>label.name).sort();
+    expect(snapshot().observerReady).toBe(true);
+    click('p1');
+    click('source');
+    expect(names('A')).toEqual(['Early','Match','Yes']);
+    const stale=snapshot().activeCodeBatch;
+    hook.rerender(12);
+    click('second');
+    expect(add.mock.calls[0].slice(0,3)).toEqual(['A',8,12]);
+    expect(snapshot().activeRecordings.A).toBeUndefined();
+    expect(names('B')).toEqual(['Early','Other B']);
+    click('source',stale);
+    expect(names('B')).toEqual(['Early','Other B']);
+    hook.rerender(14);
+    click('source');
+    expect(names('A')).toEqual(['Early','Match','Yes']);
+    expect(add.mock.calls[1].slice(0,3)).toEqual(['B',12,14]);
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

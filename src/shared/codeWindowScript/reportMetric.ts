@@ -80,7 +80,7 @@ export function parseReportMetric(
   const lines = linesOf(source);
   if (!lines.length || lines.length > 32) return;
   if (extended && sets) {
-    const share = durationReadout(lines);
+    const share = durationReadout(lines, names);
     if (share) return share;
   }
   const length = boundLength(lines, names);

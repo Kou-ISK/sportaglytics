@@ -520,3 +520,14 @@ it('uses a static local Code ID for passive counts without authorizing a movie o
   layout.buttons[0].name='Carry';
   expect(read().reportOnly?.get('count')).toMatchObject({row:'Carry'});
 });
+
+it('keeps a label ID followed by a row predicate as the linked set', () => {
+  const source = '$x=#"won" WHERE ROW="Build"\nCHART(COUNT $x,"Won",COLOR(0,100,0),$x)';
+  const names = {row:new Map<string,string>(), label:new Map([['won','Pass']])};
+  const model = parseReportChart(source, undefined, names)!;
+  expect(model.chart?.[0].linked).toBe(true);
+  const input = [sample('Build',3),sample('Other',5),{...sample('Build',9),labels:[]}];
+  const result = evaluateMetric(model, m => input.filter(s => matchesCount(s,m.query)).length);
+  expect(result.points?.[0].value).toBe(1);
+  expect(parseReportChart(source)).toBeUndefined();
+});

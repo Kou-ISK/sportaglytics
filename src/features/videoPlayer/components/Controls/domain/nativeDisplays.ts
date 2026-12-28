@@ -1,8 +1,9 @@
+import { validWorkingShortcut } from '../../../../../types/settings/workingShortcut';
 import {reserveObserver} from './passiveLabels';
 import { readHighlight } from '../../../../../shared/codeWindowScript/activeCodeColor';
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
-import { literalRecordingProgram } from './nativeProgram';
+import { fixedCodeNames, literalRecordingProgram } from './nativeProgram';
 import { reportWindowFields } from './countBindings';
 import { archivedReportControls } from './archivedReportControls';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
@@ -16,6 +17,7 @@ export function nativeDisplays(
   direct: ReadonlyMap<string, CodeWindowButton>,
   active: ReadonlySet<string>,
   palette?: (id: string) => string | undefined,
+  exclusive?: ReadonlySet<string>,
 ) {
   const draft = layout.nativeDraft;
   if (!draft || !layout.buttons.some(b => b.nativeOrigin?.role === 'unsupported' &&
@@ -35,8 +37,12 @@ export function nativeDisplays(
     if (b.type !== 'native' || !origin || !isNativeButtonOrigin(origin) ||
         refs.has(origin.ref) || origin.scriptRegularExpression !== false) return;
     refs.add(origin.ref);
+    if (exclusive?.has(b.id)) {
+      if (key) controls.set(key, b.id);
+      continue;
+    }
     if (!b.id || blocked(b) || b.copiedRecordingKey || b.copiedShortcutEvent ||
-        b.workingShortcut) continue;
+        (origin.role === 'code' ? !validWorkingShortcut({...b}) : b.workingShortcut)) continue;
     if (key && origin.role === 'code' && direct.get(b.id)?.type === 'action' &&
         (b.scriptSource === undefined || b.scriptSource === '')) controls.set(key, b.id);
     // Narrow the accepted input shape only. Do not decode this integer as
@@ -75,12 +81,14 @@ export function nativeDisplays(
     if (idle) idleColors.set(b.id, idle);
     controls.set(id, b.id);
   }
+  const titles = fixedCodeNames(layout, b => !b.scriptSource &&
+    !!b.scriptIdentifier && controls.get(b.scriptIdentifier) === b.id);
   const programs = new Map<string, ActivationRules>();
   for (const b of layout.buttons) {
     if (!surfaces.has(b.id) || !b.scriptSource ||
         (b.scriptIdentifier ? counts.get(b.scriptIdentifier) !== 1 : !b.name?.trim())) continue;
     const result = bindActivationLabels(
-      b.scriptSource, b.scriptIdentifier ?? '', controls, counts, undefined,
+      b.scriptSource, b.scriptIdentifier ?? '', controls, counts, titles,
       { controls: new Map(), index: new Map(), self: b.name, passive: true, nativeState: true },
     );
     if (!result?.ok || result.feedback || !result.value.length ||
@@ -96,14 +104,14 @@ export function nativeDisplays(
   function automatic(reserved: ReadonlySet<string>) {
     // Code & Report Events and ADD LABEL_IN_GROUP. Require a complete
     // literal observer, explicit positive Code IDs and an intact family.
-    // No linked/unresolved participants or competing writes.
-    if (!programs.size || !draft || draft.links.length || layout.buttonLinks?.length ||
+    // Only verified exclusive Code states may join. No competing writes.
+    if (!programs.size || !draft || (draft.links.length && !exclusive) || layout.buttonLinks?.length ||
         new Set(layout.buttons.map(b => b.id)).size !== layout.buttons.length) return;
     const codes = new Set<string>();
     for (const b of layout.buttons) {
       if (b.nativeOrigin?.role === 'code') {
-        if (blocked(b) || direct.get(b.id)?.type !== 'action' || b.scriptSource ||
-            b.copiedRecordingKey || b.copiedShortcutEvent || b.workingShortcut) return;
+        if ((!exclusive?.has(b.id) && (blocked(b) || direct.get(b.id)?.type !== 'action')) || b.scriptSource ||
+            b.copiedRecordingKey || b.copiedShortcutEvent || !validWorkingShortcut({...b})) return;
         codes.add(b.id);
       }
       if (b.scriptSource && /\badd\s+label\b/i.test(b.scriptSource) && !programs.has(b.id)) return;

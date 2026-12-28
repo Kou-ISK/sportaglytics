@@ -402,3 +402,24 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 - 自作または読込済みの一意な Code の保存名を行条件に束縛する。名前に引用符や演算子が含まれても、式として再解釈しない。自動改名の有効・不正・未解析、重複 ID、未解釈の参照元、未使用の系列変数は固定名の根拠にならない。
 - 表示専用の件数に再生権限はない。プレビューには従来の原本構造と件数・映像の対応が必要。Chart は各系列で COUNT と映像が同じ変数を参照する場合にだけ元区間を結び付ける。保存された図種や軸を推定しない。
 - nativeLinks/contract の namedSets は合成した保存文書の読込、行改名からの作業コピー再開、件数、並べ替えた系列と映像の区間 ID を照合。reportChart は自作 Inactive でも同じ行条件を検査。実際の映像デコード、本人原本、純正アプリとの比較はこの試験の対象外。
+
+### 記録と別窓・集計で共有する条件
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) の局面条件と [Calculate % of Possession](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) の時間割合を、既存の保存形式で独立に判別できる範囲で組み合わせる。これは保存番号の公式定義や純正アプリの実測を示すものではない。
+
+- 原本との再照合を通った raw 1.0.1 の全リンクが既知の Code 間排他として解決し、行名・識別子が一意で、対象コードに追加命令がないことを要求する。単独の種別番号や保存済みの許可フラグから入力権限を与えない。起動・停止の混在、異なる文書の古い実行状態、未解釈の書込先では自動付与を広げない。
+- 記録時は既存のハイライト式と別の条件付き自動付与式が同じ対象を示すときだけスイッチを扱う。排他切替前に終了した区間へ新しい条件を遡及させない。作業コピーの正規のキー変更・解除と行改名を許し、保存したコピーの再開でも原本と照合する。Report のスイッチは表示フィルターに限定する。
+- [CODE ID の例2](https://support.hudl.com/s/article/code-id-sportscode?topic=Glossary) は名前から識別子、[BUTTON NAME の例3](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary) は識別子から名前を得る。別窓の連動 Code では一意な固定名だけを参照する。タイトルと出力欄を区別する。
+- 時間割合は同一条件の全行の実測秒数を合計し、各行の秒数を分子にする。行名の変数とラベル ID から始まる場面選択を区別する。直前の割合を同じ変数へ ROUND する形を許す。件数の抽出映像は元区間と対応し、秒数の比率だけから映像を作らない。
+
+[要照合20項目](sportscode-acceptance.md#要照合20項目の根拠と判定条件)の実装と残る境界は以下の通り。試験名は合成入力での確認先を示す。
+
+|対象|実装と確認先|純正側で必要な識別例|
+|---|---|---|
+|BUTTON NAME、CODE ID、$THIS_BUTTON、$BUTTON_ID|固定名と安定 ID の往復、自己参照と別窓の区別。nativeLinks/contract の guardedIdentity|同じ評価中に改名した場合の参照時点|
+|STATE、STATE IN WINDOW、AND、NOT|登録済みの参照と明示された論理範囲。重複する出力は保留。nativeLinks/contract の条件分岐と窓参照|同名窓を二つ開きフォーカスを移したときの選択先、括弧のない複合否定の結合順|
+|ADD LABEL、グループと値、RENAME、EXIT|排他切替と条件付き付与、早期終了、排他的な改名。periodPair、periodMixed、useEnhancedCodePanelController、NamedEventReport|組を直接書く命令の保存例、複数の改名や書込後に EXIT した結果|
+|PUSH BUTTON DOWN / UP と各 WITH DELAY|開始・停止と予約失効の既存契約を維持。今回の観測経路に操作命令を加えない|リンクと同時の開始・解除、共有先、停止・倍速・逆再生・シークをまたぐ発火位置と実時刻|
+|BUTTON OPACITY、MOVE BUTTON FRONT / BACK、TEXT COLOR|表示の積層、入力可否、タイトル色と出力色を分離。表示の変更で記録を許可しない|透明な操作ボタンのクリック先、同時移動の重なり順、色の第2・第3成分が異なる例|
+
+Action / Inactive の種別だけによる実行、Chart の図種・原点・軸・系列外観の復元には、同一保存世代で該当設定だけを変更した文書と Inspector 表示の対応が必要。本人の原本や純正実機、実音声、物理キー、実 IME はこの合成検証に含めない。

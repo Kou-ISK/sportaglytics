@@ -1,4 +1,4 @@
-import { sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
+import { bindDirect, sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
 import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
 import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
 import { reportCommands } from '../components/Controls/domain/statisticalPush';
@@ -51,7 +51,9 @@ export function CodeWindowReportPane({
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
   const scripted = useMemo(() => resolveRecordingLayout(layout, [], undefined, [], [],
-    !!observerSource && sameRecordingInputs(observerSource, layout)), [layout, observerSource]);
+    layout.nativeDraft?.links.length
+      ? bindDirect(observerSource, layout) ?? false
+      : !!observerSource && sameRecordingInputs(observerSource, layout)), [layout, observerSource]);
   const remote=useReportPackages(scripted);
   const detached=!!remote.source;
   useEffect(()=>{

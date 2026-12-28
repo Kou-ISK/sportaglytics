@@ -1,3 +1,5 @@
+import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
+import type { TextReader } from '../../../../../shared/codeWindowScript/buttonText';
 import {literalRecordingProgram} from '../../../../../shared/codeWindowScript/literalRecordingProgram';
 export {literalRecordingProgram};
 import type { CodeWindowButton, CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -61,5 +63,27 @@ export function staticStoredTitle(layout: CodeWindowLayout) {
   return (button: CodeWindowButton) => {
     const mode = button.nativeOrigin?.autoloadRenamesRaw;
     return mode === false || (mode === undefined && !hasRenameFields);
+  };
+}
+
+// Cross-window readers and Inactive observers use the same reversible
+// name/identifier pair. Do not expose a label, a computed title or a SHOW
+// output from an unrelated control as the name of a recording.
+export function fixedCodeNames(
+  layout: CodeWindowLayout,
+  allowed: (button: CodeWindowButton) => boolean,
+): TextReader {
+  const index = stateIndex(layout.buttons);
+  const stable = staticStoredTitle(layout);
+  return (kind, key, line) => {
+    const button = kind === 'button-name' ? index.id.get(key)
+      : kind === 'code-id' ? index.name.get(key) : undefined;
+    const id = button?.scriptIdentifier;
+    if (button && id?.trim() && id.length <= 4096 && !/[\\\x00-\x1f]/.test(id) &&
+        index.id.get(id) === button && index.name.get(button.name) === button &&
+        button.nativeOrigin?.role === 'code' && stable(button) && allowed(button)) {
+      return { ok:true, value: kind === 'button-name' ? button.name : id };
+    }
+    return { ok:false, issue: { code:'unsupported', identifier:key, line } };
   };
 }

@@ -822,3 +822,88 @@ it('keeps passive output, paired footage and reordered chart series on one archi
   assert.ok(!unavailable.clipPreviews?.has(query(source,'review').id));
   assert.deepEqual(readFileSync(join(dir,'namedSets')),bytes);
 });
+
+it('binds period observers and duration shares to a verified exclusive pair without silently trusting a saved graph', async () => {
+  const {collectReportMetrics} = await import('../reportMetrics');
+  const {filterPreview} = await import('../archiveActions');
+  const bytes = readFileSync(join(dir,'periodPair'));
+  const original = readFamily(bytes, 'Pair');
+  const working = structuredClone(original);
+  working.buttons[0].name='Updated "A"';
+  working.buttons[0].workingShortcut={key:'Shift+U',show:true};
+  const cleared=structuredClone(working);
+  cleared.buttons[0].workingShortcut={key:null,show:false};
+  const clearedSession=bindDirect(original,cleared);
+  assert.ok(clearedSession);
+  assert.ok(resolveRecordingLayout(cleared,[],undefined,[],[],clearedSession).passive);
+  const invalid=structuredClone(working);
+  invalid.buttons[0].workingShortcut={key:'Shift+Shift+U',show:true};
+  assert.equal(bindDirect(original,invalid),undefined);
+  const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
+  if (!isCodeWindowFilePayload(packet)) throw Error('save');
+  for (const layout of [original,packet.layout]) {
+    const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+    const verified=bindDirect(original,layout);
+    assert.ok(verified);
+    const held=[id('p1')];
+    const projection=resolveRecordingLayout(layout,held,undefined,[],[],verified);
+    assert.equal(projection.passive?.toggles?.size,2);
+    assert.ok(projection.passive?.codes.has(id('source')));
+    assert.ok(projection.unavailable.has(id('stage')));
+    assert.ok(projection.unavailable.has(id('fractions')));
+    const row=layout.buttons[0].name;
+    const item=(actionName:string,endTime:number,name='Early')=>({
+      id:actionName+name,actionName,startTime:0,endTime,memo:'',labels:[{name,group:'Stage'}],
+    });
+    const items=[item(row,7),item('B',3),item(row,20,'Late')];
+    const metrics=collectReportMetrics(projection,items);
+    assert.equal(metrics.find(m=>m.buttonId===id('portion'))?.display,'70%');
+    const points=metrics.find(m=>m.buttonId===id('fractions'))?.points;
+    assert.deepEqual(points?.map(p=>p.value),[70,30]);
+    const filter=filterPreview(projection.actions,id('slice'),items);
+    assert.equal(filter?.row.count,1);
+    assert.equal(filter?.movie.count,2);
+    const session=verified.session.create();
+    assert.ok(session.key(verified.session.controls[0].chord!,2).ok);
+    assert.ok(session.key(verified.session.controls[1].chord!,6).ok);
+    assert.deepEqual(session.snapshot().map(r=>[r.name,r.start,r.end]),[[row,2,6],['B',6,undefined]]);
+    for (const proof of [false,true,bindDirect(original,structuredClone(layout))])
+      assert.equal(resolveRecordingLayout(layout,held,undefined,[],[],proof).passive,undefined);
+  }
+  const mixed=readFamily(readFileSync(join(dir,'periodMixed')),'Mixed');
+  assert.equal(resolveRecordingLayout(mixed,[],undefined,[],[],bindDirect(mixed,mixed)).passive,undefined);
+  assert.deepEqual(readFileSync(join(dir,'periodPair')),bytes);
+});
+
+it('reads the verified row ID and title across windows, withholding the guarded display until its Code starts',()=>{
+  const writer=load('guardedIdentity').layout;
+  const reader=makeNativeDraft(Buffer.from(readFileSync('electron/src/sportscodeWindow/Joint.synthetic.b64','utf8'),'base64'),'Reader').layout;
+  const label=reader.buttons.find(b=>b.scriptIdentifier==='contextLabel')!;
+  label.scriptSource='$id=CODE ID "Event" IN WINDOW "Draft"\n$label=BUTTON NAME "code2" IN WINDOW "Draft"\nRENAME $id+" "+$label';
+  const direct=bindDirect(writer,writer)!;
+  const [first,,event]=direct.session.controls;
+  const read=(ids:string[])=>writerSignals(writer,ids,[],[],direct)!;
+  assert.equal(read([]).read('output','code2'),undefined);
+  assert.equal(read([]).read('identifier','Event'),'code2');
+  assert.equal(read([]).read('name','code2'),'Event');
+  assert.equal(read([first.id]).read('output','code2'),'Event code2 code0');
+  const projected=projectLinkedLabels(writer,reader,[],[],[],undefined,direct);
+  assert.ok(projected && !projected.unavailable.has(label.id));
+  assert.equal(projected.layout?.buttons.find(b=>b.id===label.id)?.labelValue,'code2 Event');
+  const changed=structuredClone(writer);
+  changed.buttons[2].name='New name';
+  const reopened=bindDirect(writer,changed)!;
+  const titles=writerSignals(changed,[],[],[],reopened)!;
+  assert.equal(titles.read('name','code2'),'New name');
+  assert.equal(titles.read('identifier','New name'),'code2');
+  assert.equal(titles.read('identifier','Event'),undefined);
+  assert.equal(writerSignals(writer,[],[],[])?.read('name','code2'),undefined);
+  const ledger=direct.session.create();
+  assert.ok(ledger.key(event.chord!,5).ok);
+  assert.equal(ledger.snapshot().find(r=>r.id===event.id)?.name,'Event');
+  for(const name of ['lateExit','missingIdentity','ambiguousId','renamedSelf']){
+    const invalid=load(name);
+    assert.equal(invalid.get([])(invalid.controls[2].id),undefined,name);
+    assert.equal(invalid.create().press(invalid.controls[2].id,5).ok,false,name);
+  }
+});

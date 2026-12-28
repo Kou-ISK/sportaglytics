@@ -68,6 +68,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     string,
     {
       rules: Rule[];
+      exit?: Rule['test'];
       states: Set<string>;
       paletteSources: Set<string>;
       numericDisplay: boolean;
@@ -94,6 +95,8 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       states = new Set<string>(),
       rules: Rule[] = [];
     let numericDisplay = false;
+    let readsSelfTitle = false;
+    let exit: Rule['test'] | undefined;
     let requiresName = false,
       requiresGroup = false;
     const aliases = new Map<string, StateReference>();
@@ -135,26 +138,36 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       states.add(ref.id);
       return ref.id;
     }
-    function value(expr: string, display = false) {
+    function value(expr: string) {
       let s = expr.trim(),
         result = '',
         n = 0;
       while (s) {
+        const identifier = /^CODE[ \t]+ID[ \t]+(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')\s*/i.exec(s);
         const variable = /^\$([A-Za-z_]\w*)\s*/.exec(s);
         const part =
-          variable ??
+          identifier ?? variable ??
           /^(?:BUTTON\s+NAME\s+#?|#)?(?:"([^"\x00-\x1f\\]*)"|'([^'\x00-\x1f\\]*)')\s*/i.exec(
             s,
           );
         if (!part || ++n > 16) return;
         const text = part[1] ?? part[2];
-        if (variable) {
+        if (identifier) {
+          const target = index.name.get(text);
+          const id = target?.scriptIdentifier;
+          if (!target || !id?.trim() || /[\\\x00-\x1f]/.test(id) ||
+              !code({by: 'name', key: text})) return;
+          result += id;
+        } else if (variable) {
           const v =
-            display && /^button_id$/i.test(text)
+            /^this_button$/i.test(text)
+              ? b.nativeOrigin?.role === 'code' && stable(b) ? b.name : undefined
+              : /^button_id$/i.test(text)
               ? b.scriptIdentifier && index.id.get(b.scriptIdentifier) === b
                 ? b.scriptIdentifier
                 : undefined
               : vars.get(text);
+          if (/^this_button$/i.test(text)) readsSelfTitle = true;
           if (!v || /[\\\x00-\x1f]/.test(v)) return;
           result += v;
         } else if (part[0][0] !== '"' && part[0][0] !== "'") {
@@ -201,13 +214,13 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     function command(s: string): Paint | undefined {
       const show = /^SHOW[ \t]+(.+)$/i.exec(s);
       if (show) {
-        const output = value(show[1], true);
+        const output = value(show[1]);
         return output ? { output } : undefined;
       }
       const rename = /^RENAME\s+(?:(GROUP)\s+)?(.+)$/i.exec(s);
       if (rename) {
         const key = /^\$(\w+)$/.exec(rename[2]);
-        const name = key ? vars.get(key[1]) : value(rename[2]);
+        const name = key && !isReservedVariable(key[1]) ? vars.get(key[1]) : value(rename[2]);
         if (!name) return;
         if (rename[1]) {
           if (b.nativeOrigin?.role !== 'label' || bound.has('group')) return;
@@ -255,7 +268,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       if (decl) {
         const key = decl[1].toLowerCase();
         if (
-          rules.length ||
+          rules.length || exit ||
           choices.size ||
           declared.has(key) ||
           isReservedVariable(key)
@@ -341,6 +354,13 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
           group.yes,
           inputs.map((id, i) => active.has(id) === group.terms[i].recording),
         );
+      if (/^exit$/i.test(parts[1])) {
+        // Only a leading, single guard on a presentation. The result of
+        // cancelling a rename or rolling back an earlier write is unknown.
+        if (exit || parts.length !== 2 || rules.length || choices.size) return;
+        exit = test;
+        continue;
+      }
       const first = assignment.exec(parts[1]);
       if (first) {
         const other = parts[2] && assignment.exec(parts[2]);
@@ -397,6 +417,8 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     }
     if (
       rules.length &&
+      !(readsSelfTitle && requiresName) &&
+      !(exit && (requiresName || requiresGroup)) &&
       aliases.size === used.size &&
       !blank.size &&
       [...choices.values()].every((choice) => choice.used)
@@ -404,6 +426,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       programs.set(b.id, {
         states,
         rules,
+        exit,
         paletteSources,
         numericDisplay,
         requiresName,
@@ -426,6 +449,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       const p = programs.get(id);
       if (!p || [...p.states].some((x) => !known(x))) return;
       const writes: Paint = {};
+      if (p.exit?.(active)) return writes;
       for (const r of p.rules) {
         const selected = r.test(active) ? r.yes : r.no;
         if (!selected) continue;
