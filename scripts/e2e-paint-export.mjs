@@ -1,3 +1,5 @@
+import { boundedObservation, observePaintProcesses } from './macos/paint-process-times.mjs';
+import { writeSync } from 'node:fs';
 import { lifecycleStep } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 // Real Canvas -> shared export service -> validated Electron IPC -> FFmpeg.
@@ -64,6 +66,7 @@ const app = await electron.launch(
   getElectronLaunchOptions(path.join(work, 'profile')),
 );
 let diagnostics = '';
+let monitor;
 app.process().stderr?.on('data', (data) => {
   diagnostics = (diagnostics + data.toString()).slice(-12000);
 });
@@ -308,6 +311,8 @@ try {
     );
     assert.ok(result.success, result.message);
   };
+  monitor = process.argv.includes('--report-document-phases')
+    ? await boundedObservation(() => app.evaluateHandle(observePaintProcesses)) : null;
   lifecycleStep('paint-tracked');
   await exportCase('tracked', 'allAngles');
   lifecycleStep('samples-tracked');
@@ -491,6 +496,14 @@ try {
   console.error(diagnostics);
   throw error;
 } finally {
+  if (monitor) {
+    const values = await boundedObservation(() => monitor.evaluate(read => read()));
+    if (values) {
+      const [enc, probe, spawn, run, total] = values;
+      writeSync(3, `MEDIA ffmpeg=${enc} ffprobe=${probe} max_spawn_ms=${spawn} max_run_ms=${run} sum_run_ms=${total}\n`);
+    }
+    await boundedObservation(() => monitor.dispose());
+  }
   await app.close().catch(() => undefined);
   lifecycleStep('paint-closed');
   await fs.rm(work, { recursive: true, force: true });
