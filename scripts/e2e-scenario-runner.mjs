@@ -86,7 +86,7 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     );
     if (observeExit) {
       const phase=String(result.output?.[3] ?? '').trim();
-      if (/^CLOCK signed-exit (?:pending|clean|abnormal) ms=(?:na|[0-9]{1,6})$/.test(phase))
+      if (/^CLOCK signed-exit (?:pending|clean|abnormal) request=(?:pending|done|failed) ms=(?:na|[0-9]{1,6})$/.test(phase))
         writeSync(3, 'DETAIL ' + phaseLabel + ' tactical-board ' + phase + '\n');
     }
     if (observeDocument) {

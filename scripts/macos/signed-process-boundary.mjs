@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 export function mappedProcesses(mount, run = spawnSync) {
   const sample = run(
     '/usr/sbin/lsof',
-    ['-nP', '-t', '-a', '-d', 'txt', '+f', '--', mount],
+    ['-nP', '-t', '+w', '-a', '-d', 'txt', '+f', '--', mount],
     {
       encoding: 'utf8',
       timeout: 2000,
@@ -55,30 +55,45 @@ export async function finishDesktop(application, close, mark = () => {}) {
   const child = application.process();
   const start = performance.now();
   const exited = () => child.exitCode != null || child.signalCode != null;
-  let exitAt = exited() ? start : undefined;
-  const note = () => {
-    exitAt = performance.now();
-  };
-  child.once('exit', note);
+  let exitAt;
+  let timer;
+  let onExit;
+  let request = 'pending';
+  const exit = new Promise((resolve) => {
+    onExit = () => {
+      exitAt = performance.now();
+      resolve();
+    };
+    if (exited()) onExit();
+    else child.once('exit', onExit);
+  });
   try {
-    await close();
-    if (!exited()) {
-      await new Promise((resolve, reject) => {
-        const done = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        const timer = setTimeout(() => {
-          child.off('exit', done);
-          reject(Error('Desktop process did not exit after close'));
-        }, 5000);
-        child.once('exit', done);
-      });
-    }
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(Error('Desktop shutdown timed out')),
+        5000,
+      );
+    });
+    const transport = (async () => {
+      try {
+        await close();
+        request = 'done';
+      } catch {
+        request = 'failed';
+        throw Error('Desktop shutdown request failed');
+      }
+    })();
+    await Promise.race([Promise.all([transport, exit]), deadline]);
     if (child.exitCode !== 0 || child.signalCode != null)
       throw Error('Desktop process exited abnormally');
+  } catch (error) {
+    // Failure cleanup only, restricted to the ChildProcess we launched.
+    // Never signal a process discovered by observation.
+    if (!exited()) child.kill('SIGKILL');
+    throw error;
   } finally {
-    child.off('exit', note);
+    clearTimeout(timer);
+    child.off('exit', onExit);
     const status = !exited()
       ? 'pending'
       : child.exitCode === 0 && child.signalCode == null
@@ -87,6 +102,8 @@ export async function finishDesktop(application, close, mark = () => {}) {
     mark(
       'CLOCK signed-exit ' +
         status +
+        ' request=' +
+        request +
         ' ms=' +
         (exitAt === undefined ? 'na' : Math.round(exitAt - start)),
     );

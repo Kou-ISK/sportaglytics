@@ -287,7 +287,7 @@ test('calibrate executable mapping counts on this exact mount and hide OS detail
   const probe = imageObservers('/synthetic',48123, line=>logs.push(line),mount=>
     mappedProcesses(mount, (file, args, options)=>{
       assert.equal(file, '/usr/sbin/lsof');
-      assert.deepEqual(args, ['-nP','-t','-a','-d','txt','+f','--','/synthetic']);
+      assert.deepEqual(args, ['-nP','-t','+w','-a','-d','txt','+f','--','/synthetic']);
       assert.equal(options.timeout,2000);
       return samples.shift();
     }));
@@ -315,20 +315,32 @@ test('close acknowledgement is insufficient until the desktop process exits clea
   child.exitCode=0;
   child.emit('exit');
   await finish;
-  assert.match(logs.pop(),/^CLOCK signed-exit clean ms=\d+$/);
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=done ms=\d+$/);
   for(const [exitCode,signalCode] of [[1,null],[null,'SIGTERM']]){
     Object.assign(child,{exitCode,signalCode});
     await assert.rejects(finishDesktop(application,async()=>{},mark),/abnormally/);
-    assert.match(logs.pop(),/^CLOCK signed-exit abnormal ms=\d+$/);
+    assert.match(logs.pop(),/^CLOCK signed-exit abnormal request=done ms=\d+$/);
   }
   child.signalCode=null;
   t.mock.timers.enable({apis:['setTimeout']});
+  const killed=[];
+  child.kill=signal=>killed.push(signal);
   const hung=finishDesktop(application,async()=>{},mark);
   await Promise.resolve();
   t.mock.timers.tick(5000);
-  await assert.rejects(hung,/did not exit/);
-  assert.deepEqual(logs,['CLOCK signed-exit pending ms=na']);
+  await assert.rejects(hung,/shutdown timed out/);
+  assert.deepEqual(logs,['CLOCK signed-exit pending request=done ms=na']);
   assert.equal(child.listenerCount('exit'),0);
+  assert.deepEqual(killed,['SIGKILL']);
+  const stalled=finishDesktop(application,()=>new Promise(()=>{}),mark);
+  child.exitCode=0;
+  child.emit('exit');
+  t.mock.timers.tick(5000);
+  await assert.rejects(stalled,/shutdown timed out/);
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=pending ms=\d+$/);
+  await assert.rejects(finishDesktop(application,async()=>{ throw Error('private'); },mark),/request failed/);
+  assert.match(logs.pop(),/^CLOCK signed-exit clean request=failed ms=\d+$/);
+  assert.deepEqual(killed,['SIGKILL']);
 });
 
 test('two Main observations distinguish renderer replacement without exposing identities',async()=>{
