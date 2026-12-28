@@ -1,3 +1,4 @@
+import { afterEvent } from './afterEvent';
 import { selectionLimit } from './selectionLimit';
 import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
@@ -7,6 +8,7 @@ export type ReportSlice = {
   query: Exclude<InstanceCount, { kind: 'self' }>;
   range:
     | OpenOutput
+    | { kind: 'afterEvent'; anchor: Extract<InstanceCount,{kind:'row'}>; seconds:number }
     | { kind: 'overlap'; unique?: true; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
     | { kind: 'firstLabel'; label: string; offset: number; take?: number }
@@ -137,6 +139,7 @@ export function parseReportSlice(
     const position = firstLabel(lines, names);
     if (position) return position;
   }
+  if (extended && lines.length === 5) return afterEvent(lines, names);
   if (extended && lines.length === 4) return overlap(lines, names);
   if (lines.length < 2 || lines.length > 3) return;
   const variable = binding(lines[0]);

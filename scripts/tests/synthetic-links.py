@@ -276,6 +276,13 @@ show count $a where row = #"source" """,0)
             action('Switch','slot',query+'\nshow $s',1)
             action('Previous','previous',query.replace('1,1','-2,-2')+'\nshow $s',0)
             action('End','lastPair',query.replace('1,1','1,-1')+'\nshow $s',0)
+            fence = """$a=end "Switch" where row="Gate" limit -1,1
+$z=$a+0.2
+$result=("Go" or "Hold") where row!="Review" and start time > $a and end time < $z
+show count $result
+show $result"""
+            action('After','after',fence,0)
+            action('Other','afterSwitch',fence,1)
             display('Labels','tailLabels','SHOW COUNT LABELS IN INSTANCES WHERE ROW="B" LIMIT -2,-2')
         display('Grid','bounds','')
         objects[refs[-1].data].update(m_codeButtonType=4,chart=add(dict(

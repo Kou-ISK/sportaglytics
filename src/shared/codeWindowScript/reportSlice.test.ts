@@ -134,3 +134,25 @@ it('uses the signed operands only in complete, scoped read programs',()=>{
     expect(parseInstanceCount(script,names)).toBeUndefined();
   }
 });
+
+it('binds both times of a movie to one latest labelled event and consumes the paired SHOWs',()=>{
+  const source=[
+    '$base = END "Flag" where row = "Gate" LIMIT -1,1',
+    '$limit = $base + 30',
+    '$events = ("Won" OR "Lost") where row != "Other" and start time > $base and end time < $limit',
+    'show count $events',
+    'show $events',
+  ].join('\n');
+  expect(read(source)).toEqual({
+    range:{kind:'afterEvent',anchor:{kind:'row',row:'Gate',labels:{left:'Flag'}},seconds:30},
+    query:{kind:'row',row:'Other',exclude:true,labels:{left:'Won',operator:'or',right:'Lost'}},
+  });
+  expect(parseReportSlice(source,names,false)).toBeUndefined();
+  for(const unsafe of [
+    source.replace('> $base','> $limit'),source.replace('< $limit','< $x'),
+    source.replace('show $events','show $base'),source.replace('30','0'),
+    source.replace('-1,1','0,1'), source.replace(' OR ',' AND '),
+    source.replace('$limit =','$BASE ='),source.replace('!=','='),source.replace('>', '>='),
+    source.replace('Flag','Flag" or "Other'),source+'\nPUSH BUTTON DOWN',
+  ])expect(read(unsafe)).toBeUndefined();
+});

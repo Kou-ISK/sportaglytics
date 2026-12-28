@@ -2,7 +2,7 @@ import { limitDescription, selectionSpan } from '../../../../../shared/codeWindo
 import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
-import { intersectingScenes, validInterval } from './temporalResults';
+import { durationSum, intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
@@ -19,7 +19,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: Exclude<ReportSlice['range'], { kind: 'overlap' | 'open' | 'fromAll' | 'named' | 'filteredAll' }>,
+  range: Exclude<ReportSlice['range'], { kind: 'afterEvent' | 'overlap' | 'open' | 'fromAll' | 'named' | 'filteredAll' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'firstLabel') {
@@ -97,6 +97,7 @@ export function collectReportSlices(
         button.name.trim() || button.scriptIdentifier || '集計 ' + button.id,
       row: query.kind === 'row' ? query.row : undefined,
       labels: query.labels,
+      ...(query.kind === 'row' && query.exclude && {exclude:true}),
       ...(query.group && { group: query.group }),
       ...(query.tally && { tally: query.tally }),
       count: 0,
@@ -143,6 +144,31 @@ export function collectReportSlices(
     if (selectionIssue) {
       results.push({ filter, description: 'ラベル条件', display: '算出不可',
         items: [], issue: selectionIssue });
+      continue;
+    }
+    if (range.kind === 'afterEvent') {
+      const { items: markers } = select(range.anchor);
+      const last = markers.at(-1);
+      const start = last?.endTime;
+      // Add as integer microseconds where possible, without rounding
+      // finer authored times up into the strict interior of the range.
+      const sum = durationSum();
+      sum.add(0, start ?? 0);
+      sum.add(0, range.seconds);
+      const end = sum.value();
+      const issue = !last
+        ? '基準となる場面がありません'
+        : invalid || !markers.every(validInterval) || !candidates.every(validInterval) ||
+          last.endTime <= last.startTime || markers.at(-2)?.startTime === last.startTime ||
+          !Number.isFinite(end) || end <= last.endTime
+          ? '基準場面の順序と区間を確認してください'
+          : undefined;
+      const items = issue || start === undefined ? [] : candidates.filter(item =>
+        item.startTime > start && item.endTime < end && item.endTime > item.startTime);
+      filter.count = items.length;
+      const description = '「' + range.anchor.row + '」の「' + range.anchor.labels?.left +
+        '」の最終場面終了後 ' + range.seconds + '秒間（両端を除く）';
+      results.push({filter, items, description, display:issue ? '算出不可' : items.length+'件', issue});
       continue;
     }
     if (range.kind === 'overlap') {

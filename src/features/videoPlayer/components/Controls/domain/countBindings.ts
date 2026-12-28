@@ -155,9 +155,9 @@ function readRowOutput(source:string, id:string, names:Map<string,number>) {
 type BoundSlice = ReportSlice & { movie?: true };
 
 function pairedSlice(slice: ReportSlice, source: string): boolean {
-  // The parser demands both SHOWs for OVERLAP and UNIQUE. A LIMIT
+  // The parser demands both SHOWs for time and overlap selections. A LIMIT
   // assignment may instead be followed by just one display command.
-  return slice.range.kind === 'overlap' ||
+  return slice.range.kind === 'overlap' || slice.range.kind === 'afterEvent' ||
     (slice.range.kind === 'limit' && linesOf(source).length === 3);
 }
 
