@@ -1,7 +1,9 @@
 import {
-  recordingIdentity,
-  workingChartPresentation,
-} from '../../../src/types/settings/workingShortcut';
+  nativeCanvas,
+  canvasIdentity,
+} from '../../../src/types/settings/workingCanvas';
+import { isTransitionEffect } from '../../../src/types/settings/transitionLabels';
+import { workingChartPresentation } from '../../../src/types/settings/workingShortcut';
 import {
   reconcileNativeDraft,
   NativeLinkConflict,
@@ -101,6 +103,8 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
     layout.buttons.some((b) => !b || typeof b !== 'object')
   )
     return false;
+  if (layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout))
+    return false;
   const hasKey = layout.buttons.some((b) => b.workingShortcut !== undefined);
   if (hasKey) return doc.version === 11;
   const axes = layout.buttons.filter(
@@ -111,6 +115,15 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
         v.yAxis !== undefined ||
         v.categoryGroup !== undefined),
   );
+  if (layout.workingCanvasBaseHeight !== undefined) {
+    if (!axes.every(workingChartPresentation)) return false;
+    if (layout.buttonLinks?.some((l) => isTransitionEffect(l.type)))
+      return doc.version === 10;
+    if (layout.buttons.some((b) => b.notePrompt !== undefined))
+      return doc.version === 9;
+    if (!axes.length && layout.buttonLinks?.some((l) => l.type === 'start'))
+      return doc.version === 7;
+  }
   return axes.length
     ? doc.version === 8 && axes.every(workingChartPresentation)
     : doc.version === 4;
@@ -123,14 +136,8 @@ function matchesOriginal(original: Layout, doc: unknown) {
   );
 }
 
-function strip(layout: Layout) {
-  return JSON.parse(
-    JSON.stringify({
-      ...layout,
-      name: null,
-      buttons: layout.buttons.map((button) => recordingIdentity(button, layout)),
-    }),
-  );
+function strip(full: Layout) {
+  return JSON.parse(JSON.stringify(canvasIdentity(full) ?? full));
 }
 
 function normalized(layout: Layout) {

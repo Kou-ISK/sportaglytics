@@ -1,4 +1,7 @@
-import { recordingIdentity } from '../../../../../../types/settings/workingShortcut';
+import {
+  nativeCanvas,
+  canvasIdentity,
+} from '../../../../../../types/settings/workingCanvas';
 // Only a fresh main-process comparison can authorize inference. A serialized layout,
 // even one containing a valid-looking archive profile, is never an attestation.
 import { inspectedSession, type Row } from './session';
@@ -11,20 +14,18 @@ import { resolveRecordingLayout } from '../nativeRecordingEdges';
 import { recordingPolicy, startSession } from '../recordingGuards';
 
 type Active = Record<string, ActiveRecordingSession>;
-type Session = ReturnType<typeof inspectedSession>;
+type Session = ReturnType<typeof inspectedSession> & {
+  localIds?: ReadonlySet<string>;
+};
 
 export function sameRecordingInputs(
   original: CodeWindowLayout,
   current: CodeWindowLayout,
 ) {
-  if (original === current) return true;
-  const inputs = (layout: CodeWindowLayout) =>
-    JSON.stringify({
-      ...layout,
-      name: null,
-      buttons: layout.buttons.map((button) => recordingIdentity(button, layout)),
-    });
-  return inputs(original) === inputs(current);
+  if (original === current) return !!nativeCanvas(original);
+  const left = canvasIdentity(original);
+  const right = canvasIdentity(current);
+  return !!left && !!right && JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function bindDirect(
@@ -40,7 +41,13 @@ export function bindDirect(
     return;
   let session: Session;
   try {
-    session = inspectedSession(layout);
+    const source = nativeCanvas(layout);
+    if (!source) return;
+    session = inspectedSession(source);
+    if (source !== layout)
+      session.localIds = new Set(
+        layout.buttons.slice(source.buttons.length).map((b) => b.id),
+      );
   } catch {
     // A malformed or incompatible graph must never enable partial inference.
     return;
@@ -63,7 +70,7 @@ export function bindDirect(
       )
       .map((b) => b.id),
   );
-  return { session, controlled, readers };
+  return { layout, session, controlled, readers };
 }
 export type Direct = NonNullable<ReturnType<typeof bindDirect>>;
 
@@ -169,6 +176,7 @@ export function planDirect(
   )
     return;
   const seed: Row[] = [];
+  const occupied = new Set<string>();
   for (const [name, r] of Object.entries(sessions)) {
     if (
       !r.source ||
@@ -177,6 +185,12 @@ export function planDirect(
       !safe(name)
     )
       return;
+    // Appended STCW rows are not targets of archived transitions. Keep
+    // their labels and deadlines in the owner and reserve their row names.
+    if (session.localIds?.has(r.source.buttonId)) {
+      occupied.add(name);
+      continue;
+    }
     const grouped = Object.entries(labels[name] ?? {}).map(
       ([group, value]) => ({ group, value }),
     );
@@ -202,7 +216,6 @@ export function planDirect(
   const result = ledger.press(id, time);
   if (!result.ok) return;
   const rows = result.rows;
-  const occupied = new Set<string>();
   const opening: Active = {};
   const running = seed
     .filter((r) => !r.timer || r.timer.deadline > time)

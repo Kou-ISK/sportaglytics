@@ -105,6 +105,7 @@ export const ButtonPropertiesEditorView: React.FC<
           shortcutIssue={shortcutIssue}
           linked={linked}
           nameInputRef={nameInputRef}
+          onUpdate={onUpdate}
           onChange={onChange}
           onInsertPlaceholder={onInsertPlaceholder}
           onNumberChange={onNumberChange}

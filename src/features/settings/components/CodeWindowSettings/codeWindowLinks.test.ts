@@ -116,3 +116,32 @@ it('edits ordered labels without changing old endpoint semantics or guessing uns
     ).toBeNull();
   }
 });
+
+it('edits the destinations of a scoped label and never widens it when the last target is removed', async () => {
+  const { removeCanvasButtons } =
+    await import('../../../../types/settings/workingCanvas');
+  const label = {
+    ...c,
+    type: 'label' as const,
+    labelTargetMode: 'linked' as const,
+    labelValue: 'Example',
+  };
+  const initial = { ...layout, buttons: [a, b, label] };
+  const scoped = editCodePair(initial, label, a, 'exclusive')!;
+  const edge = scoped.buttonLinks![0];
+  const bound = scoped.buttons[2];
+  const updated = editCodePair(scoped, bound, a, 'deactivate', edge)!;
+  expect(updated.buttonLinks).toEqual([{ ...edge, type: 'deactivate' }]);
+  expect(
+    editCodePair(updated, bound, a, 'start', updated.buttonLinks![0]),
+  ).toBeNull();
+  expect(
+    editCodePair(updated, bound, a, null, updated.buttonLinks![0])?.buttons[2],
+  ).toEqual(label);
+  const removed = removeCanvasButtons(updated, [a.id]);
+  expect(removed.buttonLinks).toEqual([]);
+  expect(removed.buttons).toEqual([b, label]);
+  expect(
+    editCodePair(removed, bound, b, 'exclusive')?.buttonLinks,
+  ).toHaveLength(1);
+});

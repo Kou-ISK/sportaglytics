@@ -1,3 +1,4 @@
+import { removeCanvasButtons } from '../../../../../types/settings/workingCanvas';
 import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
 import { useCallback, useEffect } from 'react';
 import type {
@@ -7,7 +8,6 @@ import type {
 import {
   addLayoutLink,
   moveSelectedButtons,
-  removeButtonAndRelatedLinks,
   resizeButton,
 } from './freeCanvasDragOperations';
 import type {
@@ -172,7 +172,7 @@ export const useFreeCanvasPointerHandlers = ({
   const handleDeleteButton = useCallback(
     (buttonId: string) => {
       updateLayoutWithHistory(
-        removeButtonAndRelatedLinks({ layout, buttonId }),
+        removeCanvasButtons(layout,[buttonId]),
       );
 
       if (!selectedButtonIds.includes(buttonId)) return;

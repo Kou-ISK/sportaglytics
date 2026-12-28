@@ -18,11 +18,11 @@ export function exclusiveObservers(
   const draft = layout?.nativeDraft;
   if (
     !layout ||
-    session.layout !== layout ||
+    direct.layout !== layout ||
     !draft?.links.length ||
     draft.archiveProfile?.payload !== 'raw' ||
     draft.archiveProfile.documentVersion !== '1.0.1' ||
-    layout.buttonLinks?.length ||
+    session.layout.buttonLinks?.length ||
     session.rejected ||
     session.edges.length !== draft.links.length ||
     session.edges.some((edge) => edge.kind !== 'exclusive')

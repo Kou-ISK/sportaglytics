@@ -25,7 +25,7 @@ export function withLabelReadouts(
   if (
     !layout ||
     !direct ||
-    direct.session.layout !== layout ||
+    direct.layout !== layout ||
     !layout.buttons.some(
       (b) =>
         b.nativeOrigin?.appearance?.showOutput === true &&

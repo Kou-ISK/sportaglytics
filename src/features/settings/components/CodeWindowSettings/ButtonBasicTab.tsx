@@ -28,6 +28,7 @@ export const ButtonBasicTab = ({
   nameInputRef,
   shortcutIssue,
   linked,
+  onUpdate,
   onChange,
   onInsertPlaceholder,
   onNumberChange,
@@ -148,6 +149,7 @@ export const ButtonBasicTab = ({
       <FormControl fullWidth size="small" sx={{ mb: 2 }}>
         <InputLabel>タイプ</InputLabel>
         <Select
+          disabled={linked}
           value={button.type}
           label="タイプ"
           onChange={(event) => onChange('type', event.target.value)}
@@ -333,8 +335,8 @@ export const ButtonBasicTab = ({
               }
               label="ラベルグループ（既存から選択）"
               onChange={(event) => {
-                onChange('name', event.target.value);
-                onChange('labelValue', '');
+                if (onUpdate) onUpdate({...button,name:event.target.value,labelValue:''});
+                else onChange('name', event.target.value);
               }}
             >
               <MenuItem value="">
@@ -408,6 +410,7 @@ export const ButtonBasicTab = ({
           <FormControlLabel
             control={
               <Switch
+                disabled={linked}
                 checked={button.labelTargetMode === 'linked'}
                 onChange={(_, checked) =>
                   onChange('labelTargetMode', checked ? 'linked' : undefined)
@@ -422,7 +425,7 @@ export const ButtonBasicTab = ({
               color="text.secondary"
               display="block"
             >
-              排他リンクで対象を指定します。終了リンクの場合はラベルを付けてから記録を終了します。
+              リンク設定で対象を指定します。停止の場合はラベルを付けてから記録を終了します。対象がなければ付与しません。
             </Typography>
           )}
         </>

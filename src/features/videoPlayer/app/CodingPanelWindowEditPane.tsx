@@ -1,3 +1,4 @@
+import { removeCanvasButtons, nativeCanvas } from '../../../types/settings/workingCanvas';
 import { PaletteTransfer } from './PaletteTransfer';
 import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
@@ -233,8 +234,12 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited || selectedButton.type!==updatedButton.type &&
-        [selectedButton.type,updatedButton.type].some(t=>t==='inactive'||t==='movie') || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+      // Recording policy and label destinations belong only to the inspected
+      // control. Do not silently discard them in a multi-selection.
+      const policyEdited = (['type','groupId','labelTargetMode','recordingMode',
+        'leadTimeSeconds','lagTimeSeconds','extendOnRepeat'] as const)
+        .some(field=>selectedButton[field]!==updatedButton[field]);
+      const targets = scriptEdited || policyEdited || selectedButton.type === 'toggle'
         ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
@@ -273,17 +278,7 @@ export const CodingPanelWindowEditPane = ({
 
   const handleDeleteSelectedButtons = useCallback((): void => {
     if (!layout || editedButtonIds.length === 0) return;
-    onLayoutChange({
-      ...layout,
-      buttons: layout.buttons.filter(
-        (button) => !editedButtonIds.includes(button.id),
-      ),
-      buttonLinks: (layout.buttonLinks ?? []).filter(
-        (link) =>
-          !editedButtonIds.includes(link.fromButtonId) &&
-          !editedButtonIds.includes(link.toButtonId),
-      ),
-    });
+    (historyCommit.current ?? onLayoutChange)(removeCanvasButtons(layout,editedButtonIds));
     setSelectedButtonIds([]);
     setInspectedButtonId(null);
   }, [editedButtonIds, layout, onLayoutChange]);
@@ -302,6 +297,8 @@ export const CodingPanelWindowEditPane = ({
     <>
       {layout && (
         <>
+          {layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout) &&
+            <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、純正リンクの自動解釈は停止します。</Alert>}
           <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
           <CodeWindowFindReplace
             layout={layout}

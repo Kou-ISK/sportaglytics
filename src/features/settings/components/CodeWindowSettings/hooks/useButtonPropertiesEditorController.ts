@@ -58,8 +58,17 @@ export const useButtonPropertiesEditorController = ({
       onUpdate({
         ...button,
         [field]: value,
-        ...(field === 'type' && value !== 'action'
-          ? { notePrompt: undefined }
+        ...(field === 'type' && value !== button.type
+          ? {
+              notePrompt: undefined,
+              recordingMode: undefined,
+              extendOnRepeat: undefined,
+              lagTimeSeconds: undefined,
+              leadTimeSeconds: undefined,
+              labelTargetMode: undefined,
+              labelValue: undefined,
+              groupId: undefined,
+            }
           : {}),
       });
     },
@@ -121,7 +130,14 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
-      const nextValue = ['x', 'y', 'width', 'height'].includes(field)
+      const nextValue = [
+        'x',
+        'y',
+        'width',
+        'height',
+        'leadTimeSeconds',
+        'lagTimeSeconds',
+      ].includes(field)
         ? Number.parseFloat(value)
         : Number.parseInt(value, 10);
       if (Number.isFinite(nextValue)) {

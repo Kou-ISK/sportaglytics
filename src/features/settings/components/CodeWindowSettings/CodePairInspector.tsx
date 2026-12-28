@@ -22,6 +22,7 @@ import {
   editCodePair,
   inspectorCodes,
   inspectorLabels,
+  scopedLabel,
   type EditableEffect,
 } from './codeWindowLinks';
 
@@ -43,14 +44,18 @@ export function CodePairInspector({
   const [effect, setEffect] = useState<EditableEffect>('start');
   const [failure, setFailure] = useState('');
   const codes = inspectorCodes(layout);
-  const labels = inspectorLabels(layout);
+  const scoped = scopedLabel(button);
+  const labels = scoped
+    ? new Map<string, CodeWindowButton>()
+    : inspectorLabels(layout);
   const positions = new Map(layout.buttons.map((b, i) => [b, i + 1]));
   const unique = new Map<string, CodeWindowButton | null>();
   for (const b of layout.buttons) unique.set(b.id, unique.has(b.id) ? null : b);
   const editable =
     commit &&
     !layout.nativeDraft?.isReadOnly &&
-    codes.get(button.id) === button;
+    (codes.get(button.id) === button ||
+      (scoped && unique.get(button.id) === button));
   const related = (layout.buttonLinks ?? []).filter((l) =>
     [l.fromButtonId, l.toButtonId].includes(button.id),
   );
@@ -85,10 +90,18 @@ export function CodePairInspector({
   }
   const options = (labelTarget: boolean) =>
     Object.entries(editableEffects)
-      .filter(([id]) => isTransitionEffect(id) === labelTarget)
+      .filter(([id]) =>
+        scoped
+          ? id === 'exclusive' || id === 'deactivate'
+          : isTransitionEffect(id) === labelTarget,
+      )
       .map(([id, label]) => (
         <MenuItem key={id} value={id}>
-          {label}
+          {scoped
+            ? id === 'exclusive'
+              ? 'このコードに付与'
+              : '付与して停止'
+            : label}
         </MenuItem>
       ));
   const linked = new Set(
@@ -102,15 +115,20 @@ export function CodePairInspector({
   );
   const peer = codes.get(target) ?? labels.get(target);
   const labelTarget = peer?.type === 'label';
-  const selectedEffect =
-    labelTarget === isTransitionEffect(effect)
+  const selectedEffect = scoped
+    ? effect === 'deactivate'
+      ? effect
+      : 'exclusive'
+    : labelTarget === isTransitionEffect(effect)
       ? effect
       : labelTarget
         ? 'label-before'
         : 'start';
   return (
     <Box component="details" sx={{ mb: 1 }}>
-      <summary ref={summary}>リンク設定（{related.length + native.length}）</summary>
+      <summary ref={summary}>
+        リンク設定（{related.length + native.length}）
+      </summary>
       <Stack spacing={1} sx={{ pt: 1 }}>
         {native.map(({ link, from, to, issues }, i) => {
           const other = from === button ? to : from;
@@ -118,7 +136,7 @@ export function CodePairInspector({
             <Box key={i}>
               <Typography variant="body2">
                 原本の保存順 #{link.from} → #{link.to}・保存値 {link.kind}
-                （動作未確認・実行不可）
+                （原本の設定は編集できません。動作可否はコードモードで確認してください）
               </Typography>
               {!issues.length &&
                 other &&
@@ -150,6 +168,9 @@ export function CodePairInspector({
               </Button>
               {editable &&
                 button === from &&
+                (!scoped ||
+                  link.type === 'exclusive' ||
+                  link.type === 'deactivate') &&
                 (codes.get(to.id) === to ||
                   (isTransitionEffect(link.type) &&
                     labels.get(to.id) === to)) &&
@@ -182,12 +203,14 @@ export function CodePairInspector({
         {editable && peers.length > 0 && (
           <>
             <Typography variant="caption">
-              排他は双方向です。終了時のラベルは、このコードの起動で停止・排他になる1区間に付きます。
+              {scoped
+                ? '記録中のリンク先にだけ付与します。すべて解除しても対象を広げません。'
+                : '排他は双方向です。終了時のラベルは、このコードの起動で停止・排他になる1区間に付きます。'}
             </Typography>
             <TextField
               select
               size="small"
-              label="リンク先コード / ラベル"
+              label={scoped ? '付与先コード' : 'リンク先コード / ラベル'}
               value={peer && peers.includes(peer) ? target : ''}
               onChange={(e) => {
                 setFailure('');

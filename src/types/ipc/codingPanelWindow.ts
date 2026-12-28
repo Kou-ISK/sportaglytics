@@ -1,3 +1,4 @@
+import { validCanvasBase } from '../settings/workingCanvas';
 import { validWorkingAppearance } from '../settings/workingAppearance';
 import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
@@ -305,7 +306,7 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     isString(value.id) &&
     isString(value.name) &&
     isFiniteNumber(value.canvasWidth) &&
-    isFiniteNumber(value.canvasHeight) &&
+    isFiniteNumber(value.canvasHeight) && validCanvasBase(value) &&
     Array.isArray(value.buttons) &&
     value.buttons.every(isCodeWindowButton) &&
     isNativeBitmapBudget(validatedLayoutImages(value.buttons)) &&

@@ -98,6 +98,7 @@ export interface CodeWindowLayout {
   name: string;
   canvasWidth: number;
   canvasHeight: number;
+  workingCanvasBaseHeight?: number;
   buttons: CodeWindowButton[];
   buttonLinks?: ButtonLink[];
   splitByTeam?: boolean;

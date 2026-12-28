@@ -424,11 +424,11 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
       {/* Do not mount either editor until the user has chosen a draft.
           Even one new change would replace the recovery slot for this path. */}
       {pendingRecovery && editing ? null : windowMode === 'report' && draftLayout ? (
-        <CodeWindowReportPane observerSource={direct?.session.layout ?? (payload.observerReady ? payload.customLayout ?? undefined : undefined)} statistical={payload.statisticalPush} ownerId={payload.codeWindowDocumentId} onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
+        <CodeWindowReportPane observerSource={direct?.layout ?? (payload.observerReady ? payload.customLayout ?? undefined : undefined)} statistical={payload.statisticalPush} ownerId={payload.codeWindowDocumentId} onDetached={setDetached} key={'report-' + documentKey} layout={draftLayout} onChange={handleDraftLayoutChange} editable={Boolean(payload.documentEditable)} />
       ) : windowMode === 'edit' || windowMode === 'report' ? (
         <CodingPanelWindowEditPane
           key={'edit-' + documentKey}
-          verifiedLayout={direct?.session.layout}
+          verifiedLayout={direct?.layout}
           recording={payload.isRecording}
           workspaceKeys={workspaceKeys}
           layout={draftLayout}

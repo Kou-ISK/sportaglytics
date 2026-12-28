@@ -1173,3 +1173,63 @@ it('keeps the original link attestation across Inspector layout and stroke chang
     assert.equal(isCodeWindowFilePayload({ ...doc, layout }), false);
   }
 });
+
+it('keeps a separate STCW graph across edits without feeding its live rows into an archived transition', async () => {
+  const { appendWorkingButtons, removeCanvasButtons } =
+    await import('../../../../../../types/settings/workingCanvas');
+  const original = readFamily(readFileSync(join(dir, 'normal')), 'Test');
+  const makeLocal = (id: string) => ({
+    type: 'action' as const, team: 'shared' as const, id, name: id,
+    x: 0, y: original.canvasHeight, width: 80, height: 32,
+    workingAppearance: { locked: false, stroke: '#113355' },
+  });
+  const first = { ...makeLocal('extra'),hotkey:'K' };
+  const second = { ...makeLocal('also'), x: 85 };
+  const link = { id:'added', fromButtonId:first.id, toButtonId:second.id, type:'start' as const };
+  const layout = appendWorkingButtons(original,{
+    ...original, canvasHeight: original.canvasHeight+48,
+    buttons: [...original.buttons,first,second], buttonLinks:[link],
+  });
+  const doc = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  assert.equal(doc.version,7);
+  assert.ok(isCodeWindowFilePayload(doc));
+  const direct=bindDirect(original,doc.layout)!;
+  assert.equal(direct.session.controls.length, original.buttons.length);
+  assert.equal(direct.controlled.has(first.id),false);
+  const [a,b,trigger]=direct.session.controls;
+  const scope='owner';
+  const row = { source:{scope,buttonId:first.id}, teamName:'',startTime:7,leadTimeSeconds:0,
+    lagTimeSeconds:0,activateTargets:[],activateTargetColors:{},
+    automatic:{deadline:22,duration:15,extendOnRepeat:false} };
+  const plan=planDirect(direct.session,{scope,id:trigger.id,time:12,
+    sessions:{ A:{ ...row,source:{scope,buttonId:a.id},automatic:undefined },extra:row },
+    labels:{ extra:{Outcome:'Held'} }},new Map())!;
+  assert.deepEqual(plan.prior.map(r=>[r.id,r.end,r.labels]),[[a.id,12,[{group:'Group',value:'Before'}]]]);
+  assert.deepEqual(plan.added.find(r=>r.id===b.id)?.labels,[{group:'Group',value:'After'}]);
+  assert.equal(withChanges({extra:row},plan.added,plan.opening).extra,row);
+  const removed = removeCanvasButtons(doc.layout,[first.id,second.id]);
+  assert.deepEqual(removed,JSON.parse(JSON.stringify(original)));
+  assert.ok(bindDirect(original,removed));
+  const { recordCanvasEdit } = await import('../../../../../../types/settings/workingAppearance');
+  const moved = recordCanvasEdit(layout,{
+    ...layout,
+    buttons: layout.buttons.map(button => button.id===a.id
+      ? {...button,y:original.canvasHeight,height:30} : button),
+  });
+  const expanded = removeCanvasButtons(moved,[first.id,second.id]);
+  assert.equal(expanded.canvasHeight,layout.canvasHeight);
+  assert.ok(bindDirect(original,expanded)?.controlled.has(a.id));
+  assert.equal(bindDirect(original,{...expanded,canvasHeight:original.canvasHeight+10}),undefined);
+  const local = (patch:object)=>[...original.buttons,{...first,...patch},second];
+  for (const patch of [
+    {workingCanvasBaseHeight:undefined}, {workingCanvasBaseHeight:original.canvasHeight+1},
+    {buttons:local({name:original.buttons[0].name})},
+    {buttons:local({id:a.id})}, {buttons:local({scriptSource:'SHOW 1'})},
+    {buttons:local({scriptIdentifier:'p'})}, {buttons:local({type:'toggle'})},
+    {buttons:local({nativeOrigin:original.buttons[0].nativeOrigin})},
+    {buttons:local({workingAppearance:{locked:'no'}})},
+    {buttonLinks:[{...link,toButtonId:a.id}]}, {buttonLinks:[{...link,type:'sequence' as const}]},
+    {buttons:layout.buttons.slice(1)}, {buttons:[...layout.buttons].reverse()},
+    {nativeDraft:{...layout.nativeDraft!,links:layout.nativeDraft!.links.slice(1)}},
+  ]) assert.equal(bindDirect(original,{...layout,...patch}),undefined);
+});

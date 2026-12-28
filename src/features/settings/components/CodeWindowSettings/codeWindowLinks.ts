@@ -79,6 +79,17 @@ export function inspectorLabels(
   return buttons;
 }
 
+export function scopedLabel(button: CodeWindowButton) {
+  return (
+    button.type === 'label' &&
+    button.labelTargetMode === 'linked' &&
+    !button.nativeOrigin &&
+    !button.scriptSource?.trim() &&
+    !button.copiedRecordingKey &&
+    !button.copiedShortcutEvent
+  );
+}
+
 // Only edit explicit local endpoints. Never promote an archive ref,
 // a legacy interval-copy link or an ID copied from a different layout.
 export function editCodePair(
@@ -89,10 +100,23 @@ export function editCodePair(
   existing?: ButtonLink,
 ): CodeWindowLayout | null {
   const codes = inspectorCodes(layout);
+  const scoped =
+    scopedLabel(from) &&
+    !!from.id &&
+    layout.buttons.filter((b) => b.id === from.id).length === 1 &&
+    layout.buttons.includes(from);
   if (
     layout.nativeDraft?.isReadOnly ||
     from === to ||
-    codes.get(from.id) !== from ||
+    (scoped
+      ? (effect !== null &&
+          effect !== 'exclusive' &&
+          effect !== 'deactivate') ||
+        (existing &&
+          existing.type !== 'exclusive' &&
+          existing.type !== 'deactivate') ||
+        codes.get(to.id) !== to
+      : codes.get(from.id) !== from) ||
     (isTransitionEffect(existing?.type) ||
     (!existing && isTransitionEffect(effect))
       ? inspectorLabels(layout).get(to.id) !== to ||

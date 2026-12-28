@@ -1,3 +1,4 @@
+import { appendWorkingButtons } from '../../../../types/settings/workingCanvas';
 import { ulid } from 'ulid';
 import type {
   ButtonLink,
@@ -83,7 +84,8 @@ export const pasteCodeWindowSelection = (
   copied: CopiedCodeWindowSelection,
   options: PasteCopiedSelectionOptions = {},
 ): PastedCodeWindowSelection => {
-  if (copied.buttons.length === 0) {
+  if (copied.buttons.length === 0 || layout.nativeDraft?.isReadOnly ||
+      (layout.nativeDraft && layout.buttons.length + copied.buttons.length > 2048)) {
     return { layout, selectedButtonIds: [] };
   }
 
@@ -138,11 +140,11 @@ export const pasteCodeWindowSelection = (
   });
 
   return {
-    layout: {
+    layout: appendWorkingButtons(layout,{
       ...layout,
       buttons: [...layout.buttons, ...pastedButtons],
       buttonLinks: [...(layout.buttonLinks ?? []), ...pastedLinks],
-    },
+    }),
     selectedButtonIds: pastedButtons.map((button) => button.id),
   };
 };

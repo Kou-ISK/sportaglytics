@@ -536,3 +536,29 @@ it('attests display-only chart edits against the original, never the view or rec
   mocks.read.mockRejectedValueOnce(new Error('offline'));
   expect(await recheckWorkingDraft(parent, file, doc(8, graph))).not.toBe(true);
 });
+
+it('rechecks the full archived graph across managed edits, never using a local endpoint as proof', async () => {
+  const button = (id:string) => ({id,name:id,x:0,y:0,width:60,height:32,team:'shared'});
+  const layout = {id:'test', name:'Example', canvasWidth:200,canvasHeight:80,
+    buttons:['left','right'].map((id,ref)=>({...button(id),type:'native',nativeOrigin:{role:'code',kind:0,ref}})),
+    nativeDraft:{links:[{ref:2,from:0,to:1,kind:0}]}};
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({result:{version:4,layout}, digest, verifiedFamily:true});
+  const file=(await importSportscodeDraft(parent,source))!.filePath;
+  const controls = ['local','other'].map(id=>({...button(id),type:'action'}));
+  const link = {id:'local-link',type:'start',fromButtonId:'local',toButtonId:'other'};
+  const saved = {...layout,canvasHeight:144,workingCanvasBaseHeight:80,
+    buttons:[...layout.buttons,...controls],buttonLinks:[link]};
+  const doc=(version:number,patch:object={})=>JSON.stringify({version,layout:{...saved,...patch}});
+  const text=doc(7);
+  await fs.writeFile(file,text);
+  expect(await recheckWorkingDraft(parent,file,text)).toBe(true);
+  expect((await importSportscodeDraft(parent,source))?.verifiedFamily).toBe(true);
+  expect(await recheckWorkingDraft(parent,file,doc(4))).toBe(false);
+  for(const patch of [
+    {workingCanvasBaseHeight:undefined},{workingCanvasBaseHeight:79},
+    {buttonLinks:[{...link,toButtonId:'left'}]},
+    {buttons:saved.buttons.slice(1)}, {nativeDraft:{links:[]}},
+  ]) expect(await recheckWorkingDraft(parent,file,doc(7,patch))).not.toBe(true);
+  expect(await fs.readFile(source,'utf8')).toBe('original');
+});

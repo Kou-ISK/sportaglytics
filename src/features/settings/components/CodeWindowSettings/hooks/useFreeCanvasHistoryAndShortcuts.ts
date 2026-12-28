@@ -1,3 +1,4 @@
+import { removeCanvasButtons } from '../../../../../types/settings/workingCanvas';
 import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -104,7 +105,7 @@ export const useFreeCanvasHistoryAndShortcuts = ({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (shouldYieldWorkspaceKey(event)) return;
+      if (layout.nativeDraft?.isReadOnly || shouldYieldWorkspaceKey(event)) return;
       const primary = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
@@ -135,17 +136,10 @@ export const useFreeCanvasHistoryAndShortcuts = ({
         }
         if (selectedButtonIds.length > 0) {
           event.preventDefault();
-          updateLayoutWithHistory({
-            ...layout,
-            buttons: layout.buttons.filter(
-              (button) => !selectedButtonIds.includes(button.id),
-            ),
-            buttonLinks: layout.buttonLinks?.filter(
-              (link) =>
-                !selectedButtonIds.includes(link.fromButtonId) &&
-                !selectedButtonIds.includes(link.toButtonId),
-            ),
-          });
+          updateLayoutWithHistory(
+            removeCanvasButtons(layout, selectedButtonIds),
+            layout,
+          );
           onSelectButtons([]);
           return;
         }

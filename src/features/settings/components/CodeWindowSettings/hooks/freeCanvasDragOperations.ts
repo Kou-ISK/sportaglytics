@@ -181,19 +181,3 @@ export const addLayoutLink = ({
   };
   return validIndependentStarts(next) && validTransitionLabels(next) ? next : null;
 };
-
-export const removeButtonAndRelatedLinks = ({
-  layout,
-  buttonId,
-}: {
-  layout: CodeWindowLayout;
-  buttonId: string;
-}) => {
-  return {
-    ...layout,
-    buttons: layout.buttons.filter((button) => button.id !== buttonId),
-    buttonLinks: layout.buttonLinks?.filter(
-      (link) => link.fromButtonId !== buttonId && link.toButtonId !== buttonId,
-    ),
-  };
-};

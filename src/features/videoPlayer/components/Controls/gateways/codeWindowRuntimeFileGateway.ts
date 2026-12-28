@@ -1,3 +1,4 @@
+import { validCanvasBase } from '../../../../../types/settings/workingCanvas';
 import { validWorkingAppearance } from '../../../../../types/settings/workingAppearance';
 import { validWorkingShortcut } from '../../../../../types/settings/workingShortcut';
 import { isTransitionEffect, validTransitionLabels } from '../../../../../types/settings/transitionLabels';
@@ -126,7 +127,7 @@ export const isCodeWindowFilePayload = (
     typeof value.layout.id === 'string' &&
     typeof value.layout.name === 'string' &&
     typeof value.layout.canvasWidth === 'number' &&
-    typeof value.layout.canvasHeight === 'number' &&
+    typeof value.layout.canvasHeight === 'number' && validCanvasBase(value.layout) &&
     Array.isArray(value.layout.buttons) &&
     ((value.version === 11) === value.layout.buttons.some((b:unknown) => isRecord(b) && b.workingShortcut !== undefined)) &&
     value.layout.buttons.every((b:unknown) => isRecord(b) && validWorkingAppearance(b) && validWorkingShortcut(b)) &&

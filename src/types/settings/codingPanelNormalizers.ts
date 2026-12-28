@@ -1,3 +1,4 @@
+import { validCanvasBase } from './workingCanvas';
 import { validWorkingAppearance } from './workingAppearance';
 import { validWorkingShortcut, isWorkingShortcut } from './workingShortcut';
 import { isReportChartView } from './reportChartView';
@@ -326,6 +327,8 @@ const normalizeCodeWindowLayout = (
     name: asNonEmptyString(value.name) ?? `コードウィンドウ ${index + 1}`,
     canvasWidth,
     canvasHeight,
+    ...(validCanvasBase(value) && typeof value.workingCanvasBaseHeight === 'number'
+      ? {workingCanvasBaseHeight: value.workingCanvasBaseHeight} : {}),
     buttons,
   };
 
