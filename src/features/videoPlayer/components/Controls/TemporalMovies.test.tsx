@@ -66,6 +66,9 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       expect(after(sample)).toMatchObject({display:'2件',filter:{count:2,exclude:true}});
       expect(after(sample).items).toEqual([valid,scene]);
       expect(after(sample).items[1]).toBe(scene);
+      // 1e-7 + 0.2 would put the exact right endpoint inside the interval.
+      expect(after([tagged('micro','Gate',0,1e-7,'Switch'),
+        tagged('edge','B',0.1,0.2000001,'Go'),valid]).items).toEqual([valid]);
       expect(collectReportSlices(view,sample).find(r=>r.filter.buttonId===id('after'))).toEqual(after(sample));
       expect(after([...sample,tagged('new','Gate',0.4,0.5,'Switch')])).toMatchObject({display:'0件',items:[]});
       for(const bad of [last,tagged('tie','Gate',0.08,0.11,'Switch'),tagged('bad','B',0.12,NaN,'Hold')]){

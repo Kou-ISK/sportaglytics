@@ -2,7 +2,8 @@ import { limitDescription, selectionSpan } from '../../../../../shared/codeWindo
 import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
-import { durationSum, intersectingScenes, validInterval } from './temporalResults';
+import { combine } from '../../../../../shared/codeWindowScript/reportNumbers';
+import { intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
@@ -150,12 +151,8 @@ export function collectReportSlices(
       const { items: markers } = select(range.anchor);
       const last = markers.at(-1);
       const start = last?.endTime;
-      // Add as integer microseconds where possible, without rounding
-      // finer authored times up into the strict interior of the range.
-      const sum = durationSum();
-      sum.add(0, start ?? 0);
-      sum.add(0, range.seconds);
-      const end = sum.value();
+      // Do not round an exclusive decimal endpoint up into the selection.
+      const end = combine(start ?? 0, range.seconds, 'sum');
       const issue = !last
         ? '基準となる場面がありません'
         : invalid || !markers.every(validInterval) || !candidates.every(validInterval) ||
