@@ -339,16 +339,6 @@ async function exercisePair({
     JSON.parse(await readFile(join(other, 'timeline.json'), 'utf8')).instances;
   const priorWindows = new Set(desktop.windows());
   mark('dispatch');
-  const handled = await desktop.evaluate(
-    ({ app }, path) => {
-      let prevented = false;
-      const emitted = app.emit('open-file', { preventDefault() { prevented = true; } }, path);
-      return emitted && prevented;
-    },
-    other,
-  );
-  assert.equal(handled, true, 'separate package open was not handled');
-  mark('windows');
   const findNew = (track) =>
     desktop
       .windows()
@@ -358,10 +348,40 @@ async function exercisePair({
           page.url().includes('index.html') &&
           page.url().endsWith('#/timeline') === track,
       );
-  await until(
-    () => Boolean(findNew(true) && findNew(false)),
-    'other timeline and player',
-  );
+  // During inline open-file dispatch the Main inspector can lose its
+  // pending reply ("Promise was collected") even as both windows open.
+  // Return a retained receipt first, then dispatch once on Main's next turn.
+  // Poll only the observed windows, never repeat a document-open request.
+  const receipt = await desktop.evaluateHandle(({ app }, path) => {
+    const state = { emitted: false, prevented: false, failed: false };
+    setImmediate(() => {
+      try {
+        state.emitted = app.emit(
+          'open-file',
+          { preventDefault() { state.prevented = true; } },
+          path,
+        );
+      } catch {
+        state.failed = true;
+      }
+    });
+    return state;
+  }, other);
+  try {
+    mark('windows');
+    await until(
+      () => Boolean(findNew(true) && findNew(false)),
+      'other timeline and player',
+    );
+    mark('receipt');
+    assert.deepEqual(await receipt.jsonValue(), {
+      emitted: true,
+      prevented: true,
+      failed: false,
+    });
+  } finally {
+    await receipt.dispose();
+  }
   const otherTrack = findNew(true),
     otherMain = findNew(false);
   mark('timeline');
