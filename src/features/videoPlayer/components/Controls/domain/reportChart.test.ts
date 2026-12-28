@@ -502,3 +502,21 @@ it('shares one explicit denominator across multiple rows and keeps scalar counts
   expect(evaluateMetric(single, () => 3).display).toBe('One 3件');
   expect(parseReportChart(simple.replace('100))', '100),$x)'))).toBeUndefined();
 });
+
+it('uses a static local Code ID for passive counts without authorizing a movie or a write',()=>{
+  const layout = {
+    id: 'local', name: 'Local', canvasWidth: 120, canvasHeight: 60, buttons: [
+      {id:'code',type:'action' as const,name:'Build',scriptIdentifier:'row',x:0,y:0,width:60,height:60},
+      {id:'count',type:'inactive' as const,name:'Total',x:60,y:0,width:60,height:60,
+        scriptSource:'$r=BUTTON NAME "row"\nSHOW COUNT "Result":"Won" WHERE ROW=$r'},
+    ],
+  };
+  const read=()=>resolveRecordingLayout(layout);
+  const projection=read();
+  expect(projection.reportOnly?.get('count')).toMatchObject({
+    kind:'row',row:'Build',group:{name:'Result',value:'Won'},displayOnly:true,
+  });
+  expect(projection.clipPreviews?.has('count')).not.toBe(true);
+  layout.buttons[0].name='Carry';
+  expect(read().reportOnly?.get('count')).toMatchObject({row:'Carry'});
+});

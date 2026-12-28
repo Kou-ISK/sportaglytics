@@ -395,3 +395,10 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 |複数の条件式|出力欄・出力色・タイトル色ごとに各条件経路が排他的かを事前検査。条件を展開できないときや重複するときは保留。|同一 IF の両側、別々の OR と AND、成立範囲が一部重なる条件を比較。|
 
 ここでの検査は匿名の合成アーカイブと画面部品を使う。保存済みの Action / Inactive の種別や Chart の原点、軸、系列の識別は広げていない。
+
+### 保存済み行 ID を共有する集計と映像
+
+- [BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) の固定名と [Code & Report Events](https://support.hudl.com/s/article/code-report-events) の条件、[CHART](https://support.hudl.com/s/article/chart?language=en_US) の映像付き系列を組み合わせる。グループと値が二組の場合は同じ区間内での一致を要求する。
+- 自作または読込済みの一意な Code の保存名を行条件に束縛する。名前に引用符や演算子が含まれても、式として再解釈しない。自動改名の有効・不正・未解析、重複 ID、未解釈の参照元、未使用の系列変数は固定名の根拠にならない。
+- 表示専用の件数に再生権限はない。プレビューには従来の原本構造と件数・映像の対応が必要。Chart は各系列で COUNT と映像が同じ変数を参照する場合にだけ元区間を結び付ける。保存された図種や軸を推定しない。
+- nativeLinks/contract の namedSets は合成した保存文書の読込、行改名からの作業コピー再開、件数、並べ替えた系列と映像の区間 ID を照合。reportChart は自作 Inactive でも同じ行条件を検査。実際の映像デコード、本人原本、純正アプリとの比較はこの試験の対象外。

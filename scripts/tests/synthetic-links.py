@@ -150,7 +150,7 @@ RENAME GROUP 'Origin'"""
         if case=='groupExtra':objects[refs[3].data]['chart']=add({})
         if case=='groupNoPair': links.remove((0,5,0))
         if case=='groupContradiction':links.extend([(4,0,1),(4,5,1)])
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','namedSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         links=[]
         def display(name, identifier, code, fill=None):
             row=dict(m_primaryName=add(name),m_secondaryName=add(''),m_codeButtonType=2,
@@ -223,7 +223,7 @@ show count $take where row = #"source" """)
         objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=0)
         display('Player','rawSeries','$set = instances where row = “A”\nCHART (count $set, “A, primary”, color (100,0,0), $set)')
         objects[refs[-1].data].update(m_codeButtonType=4)
-    if case in ('preview','ranges','twoSets'):
+    if case in ('preview','ranges','twoSets','namedSets'):
         def action(title, identifier, source, slot):
             display(title,identifier,source)
             objects[refs[-1].data].update(m_codeButtonType=3,m_actionType=slot)
@@ -236,6 +236,14 @@ if (button #'result2' state = 1, $a = #'result2')
 rename $a
 show $a
 show count $a where row = #"source" """,0)
+        if case=='namedSets':
+            row='$row = BUTTON NAME "source"\n'
+            selection='"Phase":"Attack" AND "Result":"Won" WHERE ROW=$row'
+            display('Total','readCount',row+'$n=COUNT '+selection+'\nSHOW $n')
+            action('Watch','review',row+'$set='+selection+'\nSHOW COUNT $set\nSHOW $set',0)
+            display('Breakdown','series',row+'$w='+selection+'\n$l='+selection.replace('Won','Lost')+
+                    '\nCHART (count $l,"Lost",color (0,0,100),$l)\nCHART (count $w,"Won",color (0,100,0),$w)')
+            objects[refs[-1].data].update(m_codeButtonType=4)
         if case=='twoSets':
             phase='"Period":"Second" AND "Phase":"Attack" where row="A"'
             event='"Zone":"Wide, right" AND "Result":"Won" where row="B"'
@@ -281,7 +289,7 @@ show count $a where row = #"source" """,0)
     if grouped:
         del top['m_documentVersion']
         if case=='groupVersion':top['m_documentVersion']=0
-    if case in ('shares','displays','badFrame','preview','ranges','twoSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
+    if case in ('shares','displays','badFrame','preview','ranges','twoSets','namedSets','periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         del top['m_backgroundColor']
         top['m_rememberedWindowFrame']=add({
             'NS.keys':[add(k) for k in ('Width','Y','X','Height')],
@@ -292,6 +300,6 @@ show count $a where row = #"source" """,0)
     return encode(dict(root=root),objects)
 
 folder=Path(sys.argv[1])
-for label in [*painted, *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

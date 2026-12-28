@@ -749,3 +749,71 @@ it('projects only verified scalar output across linked windows and records the n
     assert.equal(writerSignals(layout,[],[],[],direct)?.read('output','code2'),undefined,name);
   }
 });
+
+it('keeps passive output, paired footage and reordered chart series on one archive row ID across a rename and reopen', async()=>{
+  const {collectInstanceCounts,matchesCount}=await import('../instanceCounts');
+  const {collectReportMetrics}=await import('../reportMetrics');
+  const bytes=readFileSync(join(dir,'namedSets'));
+  const source=makeNativeDraft(bytes,'Draft').layout;
+  const ctx={team1Name:'',team2Name:''};
+  const renamed=structuredClone(source);
+  renamed.buttons.find(b=>b.scriptIdentifier==='source')!.name='New " AND " title';
+  const query=(layout:typeof source,id:string)=>layout.buttons.find(b=>b.scriptIdentifier===id)!;
+  const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(renamed)));
+  if(!isCodeWindowFilePayload(packet))throw Error('save');
+  for(const layout of [source,packet.layout]){
+    const row=query(layout,'source').name;
+    const scene=(id:string,actionName:string,outcome:string,phase='Attack')=>({
+      id,actionName,startTime:4,endTime:8,memo:'',
+      labels:[{group:'Phase',name:phase},{group:'Result',name:outcome}],
+    });
+    const items=[scene('won',row,'Won'),scene('other','Other','Won'),scene('lost',row,'Lost'),
+      scene('lost2',row,'Lost'),scene('def',row,'Won','Defense')];
+    const report=resolveRecordingLayout(layout);
+    const total=query(layout,'readCount').id, movie=query(layout,'review').id, chart=query(layout,'series').id;
+    assert.ok(report.reportOnly?.get(total)?.displayOnly);
+    assert.ok(!report.clipPreviews?.has(total));
+    assert.ok(report.clipPreviews?.has(movie));
+    assert.ok(!report.clipPreviews?.has(chart));
+    const counts=collectInstanceCounts(report,items,ctx,'canvas');
+    const play=counts.find(v=>v.buttonId===movie)!;
+    const metric=collectReportMetrics(report,items).find(r=>r.buttonId===chart)!;
+    assert.deepEqual(metric.points?.map(p=>[p.name,p.value]),[['Lost',2],['Won',1]]);
+    assert.deepEqual(metric.linkedSeries,[true,true]);
+    for(const filter of [play,metric.inputs[1]]){
+      assert.deepEqual(items.filter(scene=>matchesCount(scene,filter)).map(s=>s.id),['won']);
+    }
+    assert.equal(counts.find(v=>v.buttonId===total)?.count,1);
+    assert.equal(report.unavailable.has(chart),true);
+  }
+  const chart=query(source,'series');
+  const script=chart.scriptSource!;
+  for(const invalid of [script.replace('source','missing'),script.replace('$l)','$w)'),
+    '$extra=BUTTON NAME "source"\n'+script,script.replace('$w=', '$ROW='),
+    script+'\nPUSH BUTTON UP',script.replace('ROW=$row','ROW=$bad')]){
+    chart.scriptSource=invalid;
+    assert.equal(resolveRecordingLayout(source).metrics?.has(chart.id),false);
+  }
+  chart.scriptSource=script;
+  const target=query(source,'source');
+  const legacy=query(source,'paired');
+  const set='(label "Won" or label "Lost") where row = $player';
+  legacy.scriptSource='$player=BUTTON NAME "source"\nSHOW COUNT '+set+'\nSHOW '+set;
+  assert.equal(resolveRecordingLayout(source).reportOnly?.get(legacy.id)?.kind,'row');
+  for(const mode of [true,'unreadable',undefined] as const){
+    target.nativeOrigin!.autoloadRenamesRaw=mode;
+    const blocked=resolveRecordingLayout(source);
+    assert.ok(!blocked.metrics?.has(chart.id));
+    assert.ok(!blocked.reportOnly?.has(legacy.id));
+    assert.ok(!blocked.reportOnly?.has(query(source,'readCount').id));
+    assert.ok(!blocked.reportOnly?.has(query(source,'review').id));
+    assert.ok(!blocked.clipPreviews?.has(query(source,'review').id));
+  }
+  target.nativeOrigin!.autoloadRenamesRaw=false;
+  target.scriptSource='RENAME "Other"';
+  const unavailable=resolveRecordingLayout(source);
+  assert.ok(!unavailable.metrics?.has(chart.id));
+  assert.ok(!unavailable.reportOnly?.has(query(source,'readCount').id));
+  assert.ok(!unavailable.clipPreviews?.has(query(source,'review').id));
+  assert.deepEqual(readFileSync(join(dir,'namedSets')),bytes);
+});
