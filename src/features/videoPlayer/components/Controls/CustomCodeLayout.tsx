@@ -155,7 +155,8 @@ export const CustomCodeLayout = ({
             ? button.labelValue
             : resolvedButtonName;
         const passive=button.type==='inactive'||button.type==='movie';
-        const paired = scripted.slices?.get(button.id)?.movie;
+        const paired = scripted.slices?.get(button.id)?.movie ||
+          scripted.metrics?.get(button.id)?.durationAction === 'movie';
         const archivePreview = button.type === 'native' && (paired || scripted.clipPreviews?.has(button.id));
         const canReview=!!filterMovie || (archivePreview || button.type==='movie') && !labelMode && (paired || scripted.reportOnly?.has(button.id));
         const native = button.type === 'native';

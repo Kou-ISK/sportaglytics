@@ -198,6 +198,29 @@ export function liveDurationOutputs(
   });
 }
 
+// Re-evaluate the exact operand on the owner's current timeline. Rounding
+// affects the caption only, never the source intervals or their identities.
+export function durationMovie(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+  id: string,
+): CountResult | undefined {
+  const program = scripted.metrics?.get(id);
+  if (program?.durationAction !== 'movie') return;
+  const [metric] = collectReportMetrics({
+    ...scripted, metrics:new Map([[id,program]]), percentage:undefined, statuses:new Map(),
+  },timeline);
+  if (!metric || metric.value === null || metric.inputs.length !== 1) return;
+  const ids = new Set<string>();
+  const filter = metric.inputs[0];
+  for (const item of timeline) {
+    if (!item.id || ids.has(item.id)) return;
+    ids.add(item.id);
+    if (matchesCount(item,filter) && (!validInterval(item) || item.endTime === item.startTime)) return;
+  }
+  return filter;
+}
+
 // Only evaluate display programs against the owner's current timeline.
 // Do not expose the preview to @ references, commands or recording counts.
 export function scalarPreviews(

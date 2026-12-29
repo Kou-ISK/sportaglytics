@@ -150,14 +150,35 @@ function readRowOutput(source:string, id:string, names:Map<string,number>) {
   if (query?.rowPosition) return query;
 }
 
+type BoundMetric = ReportMetric & { durationAction?: 'display' | 'movie' };
+
+// Hudl Calculate Time & Length, actions 1–4. The complete metric parser
+// already checks the final SHOW uses exactly the measured selection.
+// Only the explicitly paired rounded LENGTH example authorizes playback.
+function durationAction(metric: ReportMetric, source: string): BoundMetric['durationAction'] {
+  const [measure, rounded] = metric.operations;
+  if (measure.kind !== 'measure' || measure.unit !== 'seconds' || measure.statistic ||
+      measure.query.kind !== 'row' || measure.query.exclude || measure.query.labels ||
+      measure.query.times || metric.fixedDigits !== undefined) return;
+  const lines = linesOf(source);
+  if (metric.operations.length === 1) {
+    if (lines.length === 1 && /^SHOW\s+LENGTH\s+INSTANCES\s+/i.test(lines[0])) return 'display';
+    if (lines.length === 2 && metric.format?.kind === 'timer') return 'display';
+  }
+  if (metric.operations.length !== 2 || rounded.kind !== 'round' ||
+      !/^SHOW\s+ROUND\s*\(/i.test(lines[1] ?? '')) return;
+  if (lines.length === 2) return 'display';
+  if (lines.length === 3 && /^SHOW\s+INSTANCES\s+/i.test(lines[2])) return 'movie';
+}
+
 // Pairing proves that the displayed count and the movie refer to the same
 // selection. It never grants a role, a shortcut or a writing capability.
 type BoundSlice = ReportSlice & { movie?: true };
 
 function pairedSlice(slice: ReportSlice, source: string): boolean {
-  // The parser demands both SHOWs for OVERLAP and UNIQUE. A LIMIT
+  // The parser demands both SHOWs for time and overlap selections. A LIMIT
   // assignment may instead be followed by just one display command.
-  return slice.range.kind === 'overlap' ||
+  return slice.range.kind === 'overlap' || slice.range.kind === 'afterEvent' ||
     (slice.range.kind === 'limit' && linesOf(source).length === 3);
 }
 
@@ -172,7 +193,7 @@ export function reportSelections(
   rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
   slices: ReadonlyMap<string, BoundSlice>;
-  metrics: ReadonlyMap<string, ReportMetric>;
+  metrics: ReadonlyMap<string, BoundMetric>;
 } {
   const draft = layout.nativeDraft;
   const observed = draft && reportWindowFields(draft) ? archivedReportControls(layout) : undefined;
@@ -184,7 +205,7 @@ export function reportSelections(
   const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
   const slices = new Map<string, BoundSlice>();
-  const metrics = new Map<string, ReportMetric>();
+  const metrics = new Map<string, BoundMetric>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
@@ -292,7 +313,11 @@ export function reportSelections(
         clipPreviews.add(button.id);
     } else {
       const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive, extended);
-      if (metric) metrics.set(button.id, metric);
+      if (metric) {
+        const mode = !local && extended && observed?.(button, 0) && !blocked(button)
+          ? durationAction(metric, button.scriptSource) : undefined;
+        metrics.set(button.id, mode ? {...metric, durationAction:mode} : metric);
+      }
     }
   }
   return { selections: results, metrics, slices, rowNames, clipPreviews };

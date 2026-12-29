@@ -177,7 +177,7 @@ export function parsePassiveRowCount(source: string, names?: CountNames): Instan
   // Reuse the Code grammar only for complete literal, read-only results.
   if (lines.length === 1 || lines.length === 2) {
     const query = readCount(source,undefined,true,true);
-    if (query?.tally?.kind === 'occurrences' ||
+    if (query?.displayOnly || query?.tally?.kind === 'occurrences' ||
         (query?.kind === 'all' && query.group && !query.group.absent &&
          !query.labels && !query.times && !query.rowPosition && !query.outputRule)) {
       return { ...query, displayOnly: true };
@@ -268,6 +268,13 @@ function readCount(source:string, names:CountNames|undefined, sets:boolean, pass
   }
   if (!expression) return;
   if (!lines.length) {
+    // Hudl Range example 1 is specifically a strict start-time lower
+    // bound. Keep the spelling out of writer and action grammars.
+    const lower = passive && /^INSTANCES[ \t]+WHERE[ \t]+RANGE[ \t]*>[ \t]*(\d+(?:\.\d+)?)$/i.exec(expression);
+    if (lower && Number.isFinite(Number(lower[1]))) return {
+      kind:'all', times:[{field:'startTime',comparison:'>',seconds:Number(lower[1])}],
+      displayOnly:true,
+    };
     const measure = parseLabelMeasure(expression,passive);
     if (measure) return measure;
   }

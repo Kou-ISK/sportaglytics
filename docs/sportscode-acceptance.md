@@ -164,7 +164,8 @@
 | `OVERLAP`、`OVERLAP_LENGTH` | 関連 | 部分 | [2行から指定した側の元区間を抽出](https://support.hudl.com/s/article/use-overlap-command?language=en_US&topic=Common_Workflows_Scripting)。正の重なりだけを対象にし、端点だけの接触は純正比較待ち。[同時に2件以上ある時間](https://support.hudl.com/s/article/overlap-length-sportscode?language=en_US)は三重以上でも一度だけ計上。 |
 | `INDEX OF` | 関連 | 部分 | [位置の取得](https://support.hudl.com/s/article/index-of?language=en_US)。時間順の集合で指定ラベルがある最初の位置を1から数える。一致なしは0。順序が決まらないときは算出不可。 |
 | `FROM`、`UNIQUE` | 関連 | 部分 | [同一試合の集計と行の抽出](code-window-contract.md)。指定タイムラインの件数、異なる二行で重ならない元の場面に限定。 |
-| `HH:MM:SS`、`NUMBER COUNT`、`STRING`、`UNIQUE STRING`、`IN`、`Range` | 関連 | 保留 | 型変換、重複、集計対象と外部の統計窓参照は別途照合。 |
+| `Range` | 関連 | 部分 | [Range の例1](https://support.hudl.com/s/article/range-sportscode?topic=Glossary) の厳密な開始秒の下限だけを表示用の件数に使用。その他の演算子は保留。 |
+| `HH:MM:SS`、`NUMBER COUNT`、`STRING`、`UNIQUE STRING`、`IN` | 関連 | 保留 | 型変換、重複、集計対象と外部の統計窓参照は別途照合。 |
 | `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |
 | `SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`PUSH BUTTON` | 範囲外 | 統計窓 | 統計窓側からの[出力](https://support.hudl.com/s/article/send?topic=Glossary)、[背景色](https://support.hudl.com/s/article/send-button-color)、[文字色](https://support.hudl.com/s/article/send-text-color?language=en_US)、[押下](https://support.hudl.com/s/article/push-button?topic=Glossary)。Code Window 同士を操作する許可には使わない。 |
 | `CELL`、`CELL_STRING`、`$COLUMN`、`$ROW` | 範囲外 | 統計窓 | [セル](https://support.hudl.com/s/article/cell-sportscode)、[文字列](https://support.hudl.com/s/article/cell-string?language=en_US)、[列](https://support.hudl.com/s/article/column?language=en_US)、[行](https://support.hudl.com/s/article/row?language=en_US)の参照。 |

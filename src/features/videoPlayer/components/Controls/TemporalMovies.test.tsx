@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { TimelineData } from '../../../../types/timeline/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { makeNativeDraft } from '../../../../../electron/src/sportscodeWindow/nativeDraft';
@@ -34,9 +35,9 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const view = resolveRecordingLayout(doc);
       const report = collectReportSlices(view,clips);
       const movies = collectMovieSlices(view,clips);
-      const ids = ['overlap','unique','bounded','previous','lastPair'].map(id);
+      const ids = ['overlap','unique','bounded','previous','lastPair','after'].map(id);
       expect(movies.map(m => m.filter.buttonId)).toEqual(ids);
-      expect(movies.map(m => m.items.map(c => c.id))).toEqual([['first','second'],['later'],['second'],['second'],['second','later']]);
+      expect(movies.map(m => m.items.map(c => c.id))).toEqual([['first','second'],['later'],['second'],['second'],['second','later'],[]]);
       expect(movies[0].items[1]).toBe(clips[3]);
       expect(movies[3].items[0]).toBe(clips[3]);
       const labelled=clips.map(c=>({...c,labels:c.id==='second'?[{name:'One'},{name:'Two'}]:[{name:'Other'}]}));
@@ -49,6 +50,32 @@ it('uses the exact selected originals from Report for a verified movie and no ot
         expect(view.unavailable.has(m.filter.buttonId)).toBe(true);
         expect(view.nativeIssues.get(m.filter.buttonId)).toContain('クリックで SHOW');
       }
+      expect(movies.at(-1)?.issue).toContain('基準');
+      const tagged = (name:string,row:string,start:number,end:number,...tags:string[]):TimelineData =>
+        ({...clip(name,row,start,end), labels:tags.map(name=>({name}))});
+      const valid=tagged('x','A',0.11,0.16,'Go','Hold');
+      const last=tagged('cut','Gate',0.08,0.10,'Switch');
+      const scene=tagged('y','B',0.22,0.29,'Hold');
+      const sample=[
+        scene, tagged('firstCut','Gate',0,0.01,'Switch'),valid,last,
+        tagged('old','A',0.04,0.05,'Go'), tagged('wrong','Gate',0.23,0.24,'No'),
+        tagged('excluded','Review',0.14,0.25,'Go'), tagged('l','A',0.10,0.22,'Go'),
+        tagged('r','A',0.19,0.30,'Go'), tagged('later','A',0.31,0.32,'Hold'),
+      ];
+      const after=(data:TimelineData[])=>collectMovieSlices(view,data,id('after'))[0];
+      expect(after(sample)).toMatchObject({display:'2件',filter:{count:2,exclude:true}});
+      expect(after(sample).items).toEqual([valid,scene]);
+      expect(after(sample).items[1]).toBe(scene);
+      // 1e-7 + 0.2 would put the exact right endpoint inside the interval.
+      expect(after([tagged('micro','Gate',0,1e-7,'Switch'),
+        tagged('edge','B',0.1,0.2000001,'Go'),valid]).items).toEqual([valid]);
+      expect(collectReportSlices(view,sample).find(r=>r.filter.buttonId===id('after'))).toEqual(after(sample));
+      expect(after([...sample,tagged('new','Gate',0.4,0.5,'Switch')])).toMatchObject({display:'0件',items:[]});
+      for(const bad of [last,tagged('tie','Gate',0.08,0.11,'Switch'),tagged('bad','B',0.12,NaN,'Hold')]){
+        expect(after([...sample,bad]).issue).toBeTruthy();
+        expect(after([...sample,bad]).items).toHaveLength(0);
+      }
+      expect(collectMovieSlices(view,sample,id('afterSwitch'))).toEqual([]);
       const press = vi.fn();
       const draw = (labelMode: boolean) => (
         <CustomCodeLayout layout={doc} teamContext={{team1Name:'',team2Name:''}}
@@ -60,7 +87,7 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const click = (key: string) => fireEvent.click(container.querySelector<HTMLElement>(
         '[data-code-window-button="'+key+'"]',
       )!);
-      for (const key of [...ids,id('countOnly'),id('slot'),id('tailLabels')]) click(key);
+      for (const key of [...ids,id('countOnly'),id('slot'),id('tailLabels'),id('afterSwitch')]) click(key);
       expect(press.mock.calls.map(call => call[0].id)).toEqual(ids);
       rerender(draw(true));
       ids.forEach(click);

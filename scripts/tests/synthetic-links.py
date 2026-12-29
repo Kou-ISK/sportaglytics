@@ -276,6 +276,29 @@ show count $a where row = #"source" """,0)
             action('Switch','slot',query+'\nshow $s',1)
             action('Previous','previous',query.replace('1,1','-2,-2')+'\nshow $s',0)
             action('End','lastPair',query.replace('1,1','1,-1')+'\nshow $s',0)
+            fence = """$a=end "Switch" where row="Gate" limit -1,1
+$z=$a+0.2
+$result=("Go" or "Hold") where row!="Review" and start time > $a and end time < $z
+show count $result
+show $result"""
+            action('After','after',fence,0)
+            action('Other','afterSwitch',fence,1)
+            clock = '$v=length instances where row="A"\n'
+            rounded = clock+'show round($v,2)'
+            footage = rounded+'\nshow instances where row="A"'
+            for key, body, slot in [
+                ('timer',clock+'show timer($v,0)',0),
+                ('rawTime','show length instances where row="A"',0),
+                ('rounded',rounded,0),
+                ('durationFilm',footage,0),
+                ('toggleDuration',footage,1),
+                ('swapped',rounded+'\nshow instances where row="B"',0),
+                ('endFilm',footage.replace('length instances','end instances'),0),
+            ]:
+                action('Clock '+key,key,body,slot)
+                objects[refs[-1].data]['m_showOutput']=True
+            display('After','rangeGate','SHOW COUNT INSTANCES WHERE RANGE > 2')
+            objects[refs[-1].data]['m_showOutput']=True
             display('Labels','tailLabels','SHOW COUNT LABELS IN INSTANCES WHERE ROW="B" LIMIT -2,-2')
         display('Grid','bounds','')
         objects[refs[-1].data].update(m_codeButtonType=4,chart=add(dict(

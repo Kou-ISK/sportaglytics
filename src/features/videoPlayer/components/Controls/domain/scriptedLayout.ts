@@ -385,7 +385,7 @@ export const resolveScriptedLayout = (
         !percentage.displays.has(sourceButton.id) && !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
         !reportOnly.has(sourceButton.id) &&
         (sourceButton.type === 'inactive' ||
-          (displays?.surfaces.has(sourceButton.id) &&
+          ((metric.durationAction || displays?.surfaces.has(sourceButton.id)) &&
            sourceButton.nativeOrigin?.appearance?.showOutput === true))) {
       metricDisplays.add(sourceButton.id);
     }
@@ -425,7 +425,7 @@ export const resolveScriptedLayout = (
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
-      nativeIssues.set(sourceButton.id, slices.get(sourceButton.id)?.movie
+      nativeIssues.set(sourceButton.id, metric?.durationAction === 'movie' || slices.get(sourceButton.id)?.movie
         ? 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。'
         : actions?.movies.has(sourceButton.id)
           ? '選択した条件の場面を再生します。記録は行いません。'
