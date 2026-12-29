@@ -1,3 +1,4 @@
+import { ReportFind } from './ReportFind';
 import {
   reportReel,
   type ReelPart,
@@ -169,6 +170,7 @@ export function useReportPackages(
             区間の ID または時刻が不正な参照先です。
           </Alert>
         )}
+        {current && <ReportFind options={options} playAll={playAll} />}
         {current && source && all.length > 1 && (
           <ReportComparison
             playAll={playAll}

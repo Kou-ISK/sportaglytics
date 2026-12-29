@@ -1,5 +1,7 @@
 # Code Window の操作別受入条件
 
+[試合を開いてから映像を共有するまでの P0 受入表](analysis-acceptance.md)で業務全体を判定する。下記の操作例と版別の試験は個別の根拠として使う。
+
 > [直接読込と実行検査の対応範囲](code-window-contract.md#コードウィンドウの対応範囲)を参照。以下の過去の未分類数や A〜D 区分は当時の静的監査・比較課題を示す。現在の操作成功数とは別に扱う。
 
 [語彙90項目の一覧](sportscode-acceptance.md#公式用語集と実行範囲)のうち、入力や記録に直接必要な32項目を判定する。判定単位は「ある入力で何を保存できるか」。表の「確認」は合成入力で検査する範囲を示す。ファイル形式やアプリ全体の合格率へは換算しない。
@@ -468,3 +470,11 @@ Report → 別の試合を選択 → 試合別の件数を比較 → 試合ご�
 - [Filter Labels](https://support.hudl.com/s/article/dynamic-filtering-label?language=en_US) の対応式では、ラベル選択で指定行の出現回数・区間数と、行を限定しない SHOW の区間数を分ける。指定行と全行は別々に連続再生できる。選択は Report 内だけで、再度押すと解除される。
 - [OVERLAP](https://support.hudl.com/s/article/use-overlap-command?language=en_US)、UNIQUE、基準場面終了後の時間条件、LIMIT、[INSTANCE の位置指定](https://support.hudl.com/s/article/instancesx-sportscode?language=en_US)、INDEX OF は各タイムライン内で評価する。時刻が重なる別試合を混ぜず、位置や長さは個別に表示する。根拠映像は元区間を使う。
 - 必要な行を欠く場合や、指定位置の境界で同時刻の区間を区別できない場合は合算・一括再生を止める。OPEN や全タイムライン指定をこの選択で代用しない。保存元には書き込まない。
+
+### ローカルの試合横断検索
+
+Report で「別の試合を選択（複数可）」または「フォルダー直下の試合を参照」から対象を開き、必要ならタイムラインを選ぶ。「選択した試合を検索」で、行名の完全一致と、Find と同じ行名・ラベル・ノートの検索、ラベルのグループと値、AND・OR・除外を組み合わせる。`flag:名前` は保存された対応フラグを探す。ラベル候補が多い場合はグループ名や値で候補を絞る。
+
+検索結果を一括再生するか、別々の検索で見つけた場面をチェックして再生する。順序は参照先の順、同じタイムラインでは開始時刻順。複数アングルは場面の件数を増やさない。映像がない場面は件数に含め、全件を再生できない場合は選択して再生する。チェックは一時的なもので、参照する集合の変更や検索の終了で消える。元試合の行・選択・プレイリストに書き込まない。現在の試合の Find から Playlist に送る操作とは別の、ローカルの読み取り専用機能。
+
+[Hudl の参照先選択](https://support.hudl.com/s/article/custom-source-selection-sportscode) と [Find のソース](https://support.hudl.com/s/article/use-the-find-window-sportscode) に対応する利用目的。Hudl Library の検索や同期は行わない。[P0-07 の受入条件](analysis-acceptance.md)を参照。
