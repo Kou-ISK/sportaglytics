@@ -1,3 +1,4 @@
+import { openFileOnce } from './e2e-open-file-once.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -36,23 +37,15 @@ export async function verifySecondPackageMatrix(
     JSON.stringify({ version: 2, rows: [], instances: [] }),
   );
   const existing = new Set(app.windows());
-  await app.evaluate(
-    ({ app: native }, file) =>
-      native.emit('open-file', { preventDefault() {} }, file),
-    other,
+  const newTimelines = () => app.windows().filter(
+    (p) => p.url().endsWith('#/timeline') && !existing.has(p),
   );
-  await expect
-    .poll(
-      () =>
-        app
-          .windows()
-          .filter((p) => p.url().endsWith('#/timeline') && !existing.has(p))
-          .length,
-    )
-    .toBe(1);
-  const timeline = app
-    .windows()
-    .find((p) => p.url().endsWith('#/timeline') && !existing.has(p));
+  const timeline = await openFileOnce(app, other, async () => {
+    await expect.poll(() => newTimelines().length).toBe(1);
+    const opened = newTimelines();
+    assert.equal(opened.length, 1);
+    return opened[0];
+  });
   const matrix = await openMatrix(app, timeline);
   assert.notEqual(first, matrix);
   await matrix
