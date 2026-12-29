@@ -266,6 +266,27 @@ try {
   });
   await page.getByRole('button', { name: '再生', exact: true }).waitFor();
   console.log('Multi-clip review clears at the exact end of the package');
+  // The aspect lock intentionally leaves maximized windows alone. A small
+  // desktop can maximize the 1400px startup window. Restore it BEFORE the
+  // layout transition, without setting or forcing the expected aspect.
+  const owner = await app.browserWindow(page);
+  try {
+    await owner.evaluate(async (win) => {
+      if (!win.isMaximized()) return;
+      console.log('Restoring maximized fixture before angle sync');
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Window did not restore')), 5000);
+        win.once('unmaximize', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        win.unmaximize();
+      });
+      if (win.isMaximized()) throw Error('Window is still maximized');
+    });
+  } finally {
+    await owner.dispose();
+  }
   await exerciseAngleSync(page, app, ['Control+Shift+K', 'Control+Shift+L']);
   // Closing the sync surface precedes the async config write. Read only a completed document.
   let applied;
