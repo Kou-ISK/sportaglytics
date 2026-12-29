@@ -1,6 +1,30 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
+export async function restoreAngleWindow(app, page) {
+  // The aspect lock intentionally leaves maximized windows alone. A small
+  // desktop can maximize the 1400px startup window. Restore it BEFORE the
+  // layout transition, without setting or forcing the expected aspect.
+  const owner = await app.browserWindow(page);
+  try {
+    await owner.evaluate(async (win) => {
+      if (!win.isMaximized()) return;
+      console.log('Restoring maximized fixture before angle sync');
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Window did not restore')), 5000);
+        win.once('unmaximize', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        win.unmaximize();
+      });
+      if (win.isMaximized()) throw Error('Window is still maximized');
+    });
+  } finally {
+    await owner.dispose();
+  }
+}
+
 export const getTimelineWindow = async (app) => {
   let timeline;
   const deadline = Date.now() + 15000;
