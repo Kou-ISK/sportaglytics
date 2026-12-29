@@ -1,4 +1,4 @@
-// Only the entry line and a bounded line in the registered link helper
+// Only the entry line and a bounded line in a registered helper
 // may leave the private log. Keep the original uncaught error and exit code.
 import { writeSync } from 'node:fs';
 import { basename, join, dirname } from 'node:path';
@@ -25,13 +25,20 @@ process.once('uncaughtExceptionMonitor', (error) => {
     const frames = String(error?.stack ?? '').split('\n');
     const entry = firstLine(frames, file);
     if (!entry) return;
-    const helper = basename(file) === 'e2e-label-mode-removal.mjs' &&
-      firstLine(frames, join(dirname(file), 'e2e-link-editing.mjs'));
+    const helpers = {
+      'e2e-label-mode-removal.mjs': ['link-editing'],
+      'e2e-ux-review.mjs': ['open-file-once', 'front-timeline-matrix'],
+      'e2e-multi-clip-playback.mjs': ['playback-interactions'],
+    }[basename(file)] ?? [];
+    const name = helpers.find(key =>
+      firstLine(frames, join(dirname(file), 'e2e-' + key + '.mjs')));
+    const path = name && join(dirname(file), 'e2e-' + name + '.mjs');
+    const helper = path && firstLine(frames, path);
     // The call site distinguishes link change, lookup and note checks
     // even when the first frame is a shared assertion. No error text.
     const caller = helper &&
-      firstLine(frames, join(dirname(file), 'e2e-link-editing.mjs'), 1);
-    const detail = helper ? ':link-editing:' + helper + (caller ? ':' + caller : '') : '';
+      firstLine(frames, path, 1);
+    const detail = helper ? ':' + name + ':' + helper + (caller ? ':' + caller : '') : '';
     writeSync(4, entry + detail);
   } catch {
     // A missing descriptor or unreadable stack must not mask the original error.

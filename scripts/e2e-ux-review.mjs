@@ -1,3 +1,4 @@
+import { openFileOnce } from './e2e-open-file-once.mjs';
 import { closeReview, waitReviewTimeline } from './e2e-review-lifecycle.mjs';
 import { focusFind, verifyFindPlaylist } from './e2e-find-playlist-handoff.mjs';
 import { verifyStatisticalDashboard } from './e2e-statistical-dashboard.mjs';
@@ -201,12 +202,7 @@ try {
   await main
     .getByRole('button', { name: '新しいパッケージを作成', exact: true })
     .waitFor();
-  await app.evaluate(
-    ({ app: nativeApp }, file) =>
-      nativeApp.emit('open-file', { preventDefault() {} }, file),
-    packagePath,
-  );
-  let timeline = await route('#/timeline');
+  let timeline = await openFileOnce(app, packagePath, () => route('#/timeline'));
   let find, search, detail;
   const openFind = async (menu = false) => {
     find = await openTimelineFind(app, timeline, menu);
