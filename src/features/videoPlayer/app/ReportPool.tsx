@@ -1,3 +1,4 @@
+import { rateRow, type ReportCodes } from './reportCodeRows';
 import { useMemo, useState } from 'react';
 import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { evaluateLabelRate } from '../../../shared/codeWindowReport/labelRate';
@@ -15,19 +16,31 @@ const percent = new Intl.NumberFormat('ja-JP', {
   style: 'percent',
   maximumFractionDigits: 1,
 });
-export function poolRates(options: Source[], card: ReportCard) {
+export function poolRates(
+  options: Source[],
+  card: ReportCard,
+  codes?: ReportCodes,
+) {
   // The option owns its package and timeline. Never join by title, row position,
   // or instance ID across two documents, including inside the same package.
   const rows = options.map(({ pkg, t, title }, index) => {
     const items = scopedScenes({ pkg, t, title });
-    if (!items) return;
+    const definition = rateRow(card.definition, codes, pkg.teams);
+    if (!items || !definition) return;
     const result = evaluateLabelRate(
       items,
-      card.definition,
+      definition,
       t.document.rows.map((r) => r.name),
     );
     if (result.state === 'unconfigured' || result.state === 'unmapped') return;
-    return { title, index, playable: !!pkg.angles.length, ...result };
+    return {
+      title: card.definition.rowButtonId
+        ? title + ' · ' + definition.row
+        : title,
+      index,
+      playable: !!pkg.angles.length,
+      ...result,
+    };
   });
   if (rows.some((row) => !row)) return;
   const resolved = rows.filter((row) => !!row);
@@ -39,19 +52,21 @@ export function poolRates(options: Source[], card: ReportCard) {
 export function ReportPool({
   playAll,
   cards,
+  codes,
   options,
   preview,
 }: {
   playAll?: import('../components/Controls/domain/reportReel').PlaySelection;
   cards: ReportCard[];
+  codes?: ReportCodes;
   options: Source[];
   preview: (index: number, items: TimelineData[]) => void;
 }) {
   const [selected, setSelected] = useState('');
   const card = cards.find((c) => c.id === selected) ?? cards[0];
   const result = useMemo(
-    () => card && poolRates(options, card),
-    [options, card],
+    () => card && poolRates(options, card, codes),
+    [options, card, codes],
   );
   if (!card) return null;
   const rows = result?.rows.filter((row) => row.denominator.length > 0) ?? [];

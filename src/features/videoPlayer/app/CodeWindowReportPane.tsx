@@ -1,3 +1,4 @@
+import { reportCodes } from './reportCodeRows';
 import { reportProjection } from '../components/Controls/domain/reportProjection';
 import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
 import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
@@ -50,7 +51,8 @@ export function CodeWindowReportPane({
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
   const scripted = useMemo(() => reportProjection(layout, observerSource), [layout, observerSource]);
-  const remote=useReportPackages(scripted);
+  const codes = useMemo(()=>reportCodes(scripted),[scripted]);
+  const remote=useReportPackages(scripted,codes);
   const detached=remote.detached;
   useEffect(()=>{
     onDetached?.(detached);
@@ -199,6 +201,7 @@ export function CodeWindowReportPane({
         >
           {cards.map((card, i) => (
             <ReportRateCard
+              codes={codes}
               key={card.id}
               card={card}
               edit={!readOnly && edit}

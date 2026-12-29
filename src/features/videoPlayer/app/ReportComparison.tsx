@@ -1,3 +1,4 @@
+import type { ReportCodes } from './reportCodeRows';
 import { PooledSelections } from './PooledSelections';
 import { PooledMetric } from './PooledMetric';
 import type { PlaySelection } from '../components/Controls/domain/reportReel';
@@ -17,6 +18,7 @@ import { ReportPool } from './ReportPool';
 import type { TimelineData } from '../../../types/timeline/core';
 
 type Props = {
+  codes?: ReportCodes;
   playAll: PlaySelection;
   preview: (index: number, items: TimelineData[]) => void;
   options: ChartSource[];
@@ -39,6 +41,7 @@ export function ReportComparison(props: Props): ReactElement {
           <PooledSelections {...props} />
           <CombinedChart {...props} />
           <ReportPool
+            codes={props.codes}
             options={props.options}
             cards={props.scripted.layout?.report?.cards ?? []}
             playAll={props.playAll}

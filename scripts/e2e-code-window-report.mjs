@@ -1,3 +1,4 @@
+import {verifyTeamRows} from './e2e-report-team-rows.mjs';
 import { review } from './e2e-observe-report.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -482,6 +483,7 @@ try {
   assert.deepEqual(await read(legacy), legacyDoc);
   assert.deepEqual(await read(path.join(second, 'timeline.json')), secondData);
   assert.deepEqual(await fs.readFile(stock), original);
+  await verifyTeamRows({root,first,app,page,restart:async()=>{await stop();main=await start(first,false);return {desktop:app,main,reportWindow};}});
   console.log(
     'Report template: copied, selected timeline, 2/4, playback and exact saved IDs/times, 0/4 and 0/0, saved layout and remapped after cold opening another match',
   );

@@ -1,4 +1,5 @@
-import {ReportPlaylist} from './ReportPlaylist';
+import { codeRow, type ReportCodes } from './reportCodeRows';
+import { ReportPlaylist } from './ReportPlaylist';
 import { useMemo, useState } from 'react';
 import {
   Alert,
@@ -7,6 +8,7 @@ import {
   FormControlLabel,
   Stack,
   TextField,
+  MenuItem,
   Typography,
 } from '@mui/material';
 import type { TimelineData } from '../../../types/timeline/core';
@@ -24,12 +26,16 @@ import {
   searchTimeline,
 } from '../components/Timeline/VisualTimeline/review/timelineReviewSearch';
 
-type Props = { options: ChartSource[]; playAll: PlaySelection };
+type Props = {
+  codes?: ReportCodes;
+  options: ChartSource[];
+  playAll: PlaySelection;
+};
 const pageSize = 20;
 
 // A source change invalidates even a same-named, byte-identical-looking hit.
 // Never send a detached ID through the front Timeline's edit or Playlist IPC.
-export function ReportFind({ options, playAll }: Props) {
+export function ReportFind({ options, playAll, codes }: Props) {
   const [scope, open] = useState<ChartSource[]>();
   const expanded =
     !!scope &&
@@ -44,12 +50,12 @@ export function ReportFind({ options, playAll }: Props) {
       >
         {expanded ? '試合横断検索を閉じる' : '選択した試合を検索'}
       </Button>
-      {expanded && <Search options={scope} playAll={playAll} />}
+      {expanded && <Search codes={codes} options={scope} playAll={playAll} />}
     </>
   );
 }
 
-function Search({ options, playAll }: Props) {
+function Search({ options, playAll, codes }: Props) {
   const sources = useMemo(() => options.map(scopedScenes), [options]);
   if (!sources.length || !sources.every((items) => !!items))
     return (
@@ -57,14 +63,28 @@ function Search({ options, playAll }: Props) {
         対象区間の識別子と時刻を確認できません。参照先を選び直してください。
       </Alert>
     );
-  return <Results options={options} playAll={playAll} sources={sources} />;
+  return (
+    <Results
+      codes={codes}
+      options={options}
+      playAll={playAll}
+      sources={sources}
+    />
+  );
 }
 
 function Results({
   options,
   playAll,
   sources,
+  codes,
 }: Props & { sources: TimelineData[][] }) {
+  const [code, setCode] = useState('');
+  const resolved = useMemo(
+    () => code && options.map(({ pkg }) => codeRow(codes, code, pkg.teams)),
+    [code, codes, options],
+  );
+  const unavailable = !!resolved && resolved.some((name) => !name);
   const [row, setRow] = useState('');
   const [query, setQuery] = useState('');
   const [clauses, setClauses] = useState<FindTerm[][]>([]);
@@ -83,14 +103,16 @@ function Results({
   }, [vocabulary, labelQuery]);
   const hits = useMemo(
     () =>
-      sources.map((items) =>
-        searchTimeline(
-          row ? items.filter((item) => item.actionName === row) : items,
+      sources.map((items, index) => {
+        if (unavailable) return [];
+        const target = resolved ? resolved[index] : row;
+        return searchTimeline(
+          target ? items.filter((item) => item.actionName === target) : items,
           query,
           clauses,
-        ),
-      ),
-    [sources, query, row, clauses],
+        );
+      }),
+    [sources, query, row, clauses, resolved, unavailable],
   );
   const total = hits.reduce((sum, items) => sum + items.length, 0);
   const onPage = page * pageSize;
@@ -110,8 +132,39 @@ function Results({
       <Typography variant="caption">
         選択中のタイムラインを検索します。チェックは検索条件を変えても残り、検索を閉じるか参照先を変えると消えます。
       </Typography>
+      {codes?.size || code ? (
+        <TextField
+          select
+          size="small"
+          label="行の参照元"
+          value={code}
+          onChange={({ target }) => {
+            setCode(target.value);
+            setRow('');
+            setPage(0);
+          }}
+        >
+          <MenuItem value="">行名を指定</MenuItem>
+          {code && !codes?.has(code) && (
+            <MenuItem disabled value={code}>
+              参照コードなし
+            </MenuItem>
+          )}
+          {Array.from(codes ?? []).map(([id, b]) => (
+            <MenuItem key={id} value={id}>
+              {b.name} · {b.scriptIdentifier || id}
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : null}
+      {unavailable && (
+        <Alert severity="warning">
+          チーム名または参照コードを特定できない試合があるため、検索できません。
+        </Alert>
+      )}
       <TextField
         size="small"
+        disabled={!!code}
         label="行名（完全一致）"
         value={row}
         onChange={(event) => {
@@ -151,12 +204,13 @@ function Results({
         }}
       />
       <Typography role="status">
-        一致 {total}件 · チェック済み {picked.size}件
+        {unavailable ? '検索不可' : '一致 ' + total + '件'} · チェック済み {picked.size}件
       </Typography>
       <Stack direction="row" flexWrap="wrap">
         <Button
           onClick={() => {
             setRow('');
+            setCode('');
             setLabelQuery('');
             setQuery('');
             setClauses([]);
@@ -195,7 +249,9 @@ function Results({
         return (
           <Stack key={i} role="group" aria-label={title + ' の検索結果'}>
             <Typography variant="subtitle2">
-              {title} · {items.length}件{media ? '' : '（集計のみ）'}
+              {title}
+              {resolved && resolved[i] ? ' · ' + resolved[i] : ''} ·{' '}
+              {unavailable ? '検索不可' : items.length + '件'}{media ? '' : '（集計のみ）'}
             </Typography>
             {items
               .slice(Math.max(0, from), Math.max(0, from + pageSize))

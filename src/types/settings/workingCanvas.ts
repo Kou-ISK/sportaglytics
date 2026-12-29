@@ -1,3 +1,4 @@
+import { isCodeWindowReport } from './codeWindowReport';
 import { validWorkingLinks } from './workingLinks';
 import { recordingIdentity } from './workingShortcut';
 import { validWorkingAppearance } from './workingAppearance';
@@ -105,6 +106,12 @@ export function canvasIdentity(full: CodeWindowLayout) {
   if (!source || !validWorkingLinks(source)) return;
   const archived = { ...source };
   delete archived.workingLinks;
+  // Report cards are read-only queries, never an input to recording. An
+  // unknown shape must remain a mismatch, including embedded instructions.
+  if (archived.report !== undefined) {
+    if (archived.nativeDraft?.isReadOnly || !isCodeWindowReport(archived.report)) return;
+    delete archived.report;
+  }
   return {
     ...archived,
     name: null,

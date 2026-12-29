@@ -1,3 +1,4 @@
+import {isCodeWindowReport,usesReportCodeRows} from '../../../src/types/settings/codeWindowReport';
 import {validWorkingBehavior} from '../../../src/types/settings/workingBehavior';
 import { validWorkingLinks } from '../../../src/types/settings/workingLinks';
 import {
@@ -107,6 +108,10 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
     return false;
   if (layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout))
     return false;
+  const report = 'report' in layout ? layout.report : undefined;
+  if (report !== undefined && !isCodeWindowReport(report)) return false;
+  if ((doc.version === 14) !== usesReportCodeRows(report)) return false;
+  if (doc.version === 14) return !!canvasIdentity(layout);
   if (doc.version===13 || layout.buttons.some(b=>b.workingBehavior!==undefined))
     return doc.version===13 && layout.buttons.some(b=>b.workingBehavior!==undefined) &&
       layout.buttons.every(b=>validWorkingBehavior({...b})) && validWorkingLinks(layout);
@@ -133,7 +138,7 @@ function comparableDocument(doc: unknown): doc is { layout: Layout } {
   }
   return axes.length
     ? doc.version === 8 && axes.every(workingChartPresentation)
-    : doc.version === 4;
+    : report === undefined ? doc.version === 4 : doc.version === 5;
 }
 
 function matchesOriginal(original: Layout, doc: unknown) {

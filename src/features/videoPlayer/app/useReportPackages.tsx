@@ -1,3 +1,4 @@
+import { commonTeams, alignTeams, type ReportCodes } from './reportCodeRows';
 import { ReportFind } from './ReportFind';
 import {
   reportReel,
@@ -29,12 +30,14 @@ export function detached(
 
 export function useReportPackages(
   scripted: ReturnType<typeof resolveRecordingLayout>,
+  codes?: ReportCodes,
 ) {
   const [packages, setPackages] = useState<ReportPackage[]>([]);
   useEffect(() => {
     const key = packages[0]?.selectionKey;
     return () => {
-      if (key) void window.electronAPI?.endReportSelection?.(key).catch(() => {});
+      if (key)
+        void window.electronAPI?.endReportSelection?.(key).catch(() => {});
     };
   }, [packages]);
   const [choice, setChoice] = useState(-1);
@@ -54,7 +57,10 @@ export function useReportPackages(
       ),
     [packages],
   );
-  const options = included ?? all;
+  const [first, setFirst] = useState('');
+  const raw = included ?? all;
+  const teams = useMemo(() => commonTeams(raw), [raw]);
+  const options = useMemo(() => alignTeams(raw, first), [raw, first]);
   const current = options[choice];
   function show(parts: ReelPart[] | undefined) {
     setUnavailable(!parts);
@@ -111,6 +117,7 @@ export function useReportPackages(
       if (!picked) throw Error();
       if (picked.length) {
         include(undefined);
+        setFirst('');
         setPackages(picked);
         select(0);
       }
@@ -137,11 +144,16 @@ export function useReportPackages(
               {all.length > 1 && (
                 <ReportSources
                   options={all}
-                  selected={options}
+                  selected={raw}
                   busy={busy}
                   apply={(next) => {
+                    if (
+                      next.length === raw.length &&
+                      next.every((source, i) => source === raw[i])
+                    ) return;
+                    setFirst('');
                     include(next);
-                    select(Math.max(0, next.indexOf(current)));
+                    select(Math.max(0, next.indexOf(raw[choice])));
                   }}
                 />
               )}
@@ -159,8 +171,30 @@ export function useReportPackages(
                   </MenuItem>
                 ))}
               </TextField>
+              {current && teams.length > 0 && (
+                <TextField
+                  select
+                  size="small"
+                  label="テンプレートのチーム1"
+                  value={first}
+                  disabled={busy}
+                  helperText="参照中だけチームの順を揃えます。順序を変えると検索とチェックを解除します。"
+                  onChange={(e) => {
+                    setFirst(e.target.value);
+                    select(choice);
+                  }}
+                >
+                  <MenuItem value="">各試合の保存順</MenuItem>
+                  {teams.map((t) => (
+                    <MenuItem key={t} value={t}>
+                      {t}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
               <Button
                 onClick={() => {
+                  setFirst('');
                   select(-1);
                   include(undefined);
                   setPackages([]);
@@ -176,9 +210,12 @@ export function useReportPackages(
             区間の ID または時刻が不正な参照先です。
           </Alert>
         )}
-        {current && <ReportFind options={options} playAll={playAll} />}
+        {current && (
+          <ReportFind codes={codes} options={options} playAll={playAll} />
+        )}
         {current && source && all.length > 1 && (
           <ReportComparison
+            codes={codes}
             playAll={playAll}
             preview={(index, items) => {
               if (!options[index]?.pkg.angles.length || !items.length) return;
