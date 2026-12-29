@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { it, expect, afterEach, vi } from 'vitest';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { readReportPackages } from './reportPackage';
+import {
+  prepareReportPlaylist,
+  selectReportScenes,
+  type ReportSelection,
+} from './reportPlaylist';
+import { readMediaTimeline } from './mediaTimelineSource';
+
+vi.mock('./packageMediaCompositionService', () => ({ probeMedia: vi.fn() }));
+const dirs: string[] = [];
+afterEach(async () => {
+  for (const d of dirs.splice(0)) await rm(d, { force: true, recursive: true });
+});
+async function fixture(id?: string) {
+  const dir = await mkdtemp(join(tmpdir(), 'report-delivery-'));
+  dirs.push(dir);
+  const root = join(dir, 'test.stpkg');
+  const meta = join(root, '.metadata');
+  await mkdir(meta, { recursive: true });
+  await mkdir(join(root, 'videos'));
+  const angles = ['side', 'wide'].map((name) => {
+    const media = {
+      sourceKind: 'local',
+      relativePath: 'videos/' + name + '.mp4',
+      id: name,
+    };
+    return {
+      ...media,
+      clips: [{ ...media, timelineStartSeconds: 0, durationSeconds: 12 }],
+    };
+  });
+  for (const a of angles)
+    await writeFile(join(root, a.relativePath), 'fixture');
+  await writeFile(
+    join(meta, 'config.json'),
+    JSON.stringify({
+      angles,
+      primaryAngleId: 'wide',
+      secondaryAngleId: 'side',
+      syncData: { isAnalyzed: true, syncOffset: 3, angleOffsets: [0, 1.25] },
+    }),
+  );
+  if (id)
+    await writeFile(join(meta, 'package-id.json'), JSON.stringify({ id }));
+  const document = {
+    version: 2,
+    rows: [],
+    instances: ['one', 'two'].map((id, i) => ({
+      id,
+      startTime: 2 * i,
+      endTime: 2 * i + 1,
+      actionName: 'Row',
+    })),
+  };
+  await writeFile(
+    join(root, 'timeline.json'),
+    JSON.stringify({
+      version: 3,
+      active: 'A',
+      timelines: ['A', 'B'].map((name) => ({ name, document })),
+    }),
+  );
+  return root;
+}
+async function scan(...paths: string[]) {
+  const pool: ReportSelection = new Map();
+  await readReportPackages(paths, undefined, (pkg, root, verify) =>
+    pool.set(String(pool.size), { pkg, root, verify }),
+  );
+  return pool;
+}
+const pick = { selectionKey: '0', timeline: 0, ids: ['two'] };
+it('uses full-row positions, separate timeline IDs and the player angle order even when stored backwards', async () => {
+  const root = await fixture(randomUUID());
+  const pool = await scan(root);
+  const plan = await prepareReportPlaylist(
+    selectReportScenes(pool, [pick, { ...pick, timeline: 1 }]),
+  );
+  await plan.verify();
+  expect(plan.items.map((i) => i.sourceInstanceNumber)).toEqual([2, 2]);
+  expect(plan.items[0].timelineItemId).not.toEqual(
+    plan.items[1].timelineItemId,
+  );
+  expect(plan.items[0].mediaReference?.mediaPath).toBe('videos/wide.mp4');
+  expect(plan.items[0].mediaReference2?.mediaPath).toBe('videos/side.mp4');
+  expect(
+    (await readMediaTimeline(plan.items[0].videoSource!))?.offsetSeconds,
+  ).toBe(0);
+  expect(
+    (await readMediaTimeline(plan.items[0].videoSource2!))?.offsetSeconds,
+  ).toBe(1.25);
+  await writeFile(join(root, 'timeline.json'), 'changed');
+  await expect(plan.verify()).rejects.toThrow();
+});
+it('cannot invent a scene, duplicate a hit, reuse another key or change clocks', async () => {
+  const pool = await scan(await fixture(randomUUID()));
+  for (const invalid of [
+    [pick, pick],
+    [{ ...pick, ids: ['two', 'two'] }],
+    [{ ...pick, ids: ['no'] }],
+    [{ ...pick, timeline: 2 }],
+    [{ ...pick, selectionKey: 'X' }],
+  ]) {
+    expect(() => selectReportScenes(pool, invalid)).toThrow();
+  }
+  const source = pool.get('0')!;
+  source.pkg.angles[0].offsetSeconds = 3;
+  await expect(
+    prepareReportPlaylist(selectReportScenes(pool, [pick])),
+  ).rejects.toThrow();
+});
+it('does not mint missing identities or mix copied packages with the same identity', async () => {
+  const old = await fixture();
+  await expect(
+    prepareReportPlaylist(selectReportScenes(await scan(old), [pick])),
+  ).rejects.toThrow();
+  await expect(
+    readFile(join(old, '.metadata/package-id.json')),
+  ).rejects.toMatchObject({ code: 'ENOENT' });
+  const id = randomUUID();
+  const pool = await scan(await fixture(id), await fixture(id));
+  await expect(
+    prepareReportPlaylist(
+      selectReportScenes(pool, [pick, { ...pick, selectionKey: '1' }]),
+    ),
+  ).rejects.toThrow();
+});
+
+it('keeps one offline angle from changing the transferred camera order', async () => {
+  const root = await fixture(randomUUID());
+  await rm(join(root, 'videos/wide.mp4'));
+  const pool = await scan(root);
+  expect(pool.get('0')?.pkg.angles).toHaveLength(1);
+  await expect(
+    prepareReportPlaylist(selectReportScenes(pool, [pick])),
+  ).rejects.toThrow('Incomplete Report angles');
+});

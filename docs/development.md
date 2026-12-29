@@ -623,6 +623,8 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 
 Code Window の集計と再生の回帰は、ビルド後に `node scripts/e2e-label-mode-removal.mjs` から実行する。e2e-phase-events で行の対象と全行の時間ラベルを区別し、Code と Report の再生を別プロセスでの再開後にも元の区間 ID と時刻で照合する。[統合受入表](code-window-contract.md#code-window-の統合受入表)に各操作の前提を示す。
 
+同じ実行の e2e-report-playlist では、別の検索で選んだ2試合の区間をキャンセル後に Enter で追加し、参照形式で保存して開き直す。元の区間 ID、行内の番号、時刻、メモ、アングルと参照先を照合する。reportSelectionHandlers.test、reportPlaylist.test、playlistWindow/windowManager.test は、確認中の送信元・追加先の変更、未承認の ID、時計の不一致、旧試合への暗黙の書き込みを防ぐ境界を扱う。
+
 #### Code Window の時間割合と開閉条件を確かめる
 
 `NativeDurationReport.test.tsx` で合成アーカイブを製品の読取処理に渡し、再読込前後で数値、グラフ、クリック抑止を確認します。`NamedEventReport.test.tsx` ではタイムラインの開閉で表示と件数要求が同時に無効になることを検査します。期間ごとの割合を平均していないことは `ReportPool.test.tsx` で照合します。

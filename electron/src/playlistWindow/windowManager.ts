@@ -223,9 +223,26 @@ const destinationLabel = (info: PlaylistWindowInfo): string => {
 
 const pendingDestinationPick = new WeakSet<BrowserWindow>();
 
+// Report asks for consent before choosing a destination. A replaced single
+// target must not silently receive a previously confirmed selection.
+export function snapshotPlaylistDestinations(session: PackageSession) {
+  const active = () => [...getPlaylistWindows().values()].filter(
+    info => info.sessionId === session.id && !info.window.isDestroyed(),
+  );
+  const before = active().map(info => ({
+    info, file: info.filePath, revision: playlistDocumentRevision(info),
+  }));
+  return () => {
+    const now = active();
+    return before.length === now.length && before.every(({ info, file, revision }) =>
+      now.includes(info) && info.filePath === file && playlistDocumentRevision(info) === revision);
+  };
+}
+
 export const deliverItemsToPlaylistWindow = async (
   items: PlaylistItem[],
   owner: BrowserWindow,
+  sourceIsCurrent?: () => Promise<boolean>,
 ): Promise<boolean> => {
   const session = getPackageSessionForWindow(owner);
   if (!session || !items.length || pendingDestinationPick.has(owner)) {
@@ -298,6 +315,12 @@ export const deliverItemsToPlaylistWindow = async (
     }
   }
 
+  if (sourceIsCurrent) {
+    const revision = playlistDocumentRevision(target);
+    const file = target.filePath;
+    if (!(await sourceIsCurrent()) || !candidates().includes(target) ||
+        target.filePath !== file || playlistDocumentRevision(target) !== revision) return false;
+  }
   target.isDirty = true;
   for (const item of items) {
     deliverToPlaylistWindow(target, { type: 'add-item', item });

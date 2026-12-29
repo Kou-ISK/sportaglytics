@@ -20,6 +20,11 @@ function checked(value: unknown): value is TimelineDocument {
 export async function readReportPackages(
   paths: string[],
   confirmClock?: ConfirmReportClock,
+  capture?: (
+    pkg: ReportPackage,
+    root: string,
+    verify: () => Promise<void>,
+  ) => void,
 ): Promise<ReportPackage[]> {
   if (!paths.length || paths.length > 16)
     throw Error('Invalid report selection');
@@ -29,7 +34,12 @@ export async function readReportPackages(
   let expanded = MAX_PACKAGE_JSON_BYTES - 2;
   const checks: Array<() => Promise<void>> = [];
   let prompted = false;
-  function append(pkg: ReportPackage) {
+  function append(
+    pkg: ReportPackage,
+    root: string,
+    verify: () => Promise<void>,
+  ) {
+    capture?.(pkg, root, verify);
     expanded -=
       Buffer.byteLength(JSON.stringify(pkg)) + (result.length ? 1 : 0);
     if (expanded < 0) throw Error('Report output limit');
@@ -68,7 +78,11 @@ export async function readReportPackages(
             );
           }
         : undefined;
-      append(await readNativeReport(root, member, text, expanded, ask));
+      append(
+        await readNativeReport(root, member, text, expanded, ask),
+        root,
+        verify,
+      );
       continue;
     }
     async function read(relative: string): Promise<unknown> {
@@ -85,7 +99,20 @@ export async function readReportPackages(
       typeof t === 'string' ? t : '',
     );
     const angles = await readReportAngles(config, member);
-    append({ title: path.basename(root), timelines, teams, angles });
+    append(
+      { title: path.basename(root), timelines, teams, angles },
+      root,
+      async () => {
+        // A surviving angle can still be previewed in Report. Do not
+        // promote a partial camera set to a different Playlist slot.
+        if (
+          !Array.isArray(config.angles) ||
+          config.angles.length !== angles.length
+        )
+          throw Error('Incomplete Report angles');
+        await verify();
+      },
+    );
   }
   if (prompted) for (const verify of checks) await verify();
   return result;
