@@ -8,6 +8,8 @@ export type AppBridgeLegacyKeys =
   | 'openFile'
   | 'openVideoFiles'
   | 'openDirectory'
+  | 'endReportSelection'
+  | 'sendReportSelection'
   | 'chooseReportPackages'
   | 'selectPackagePath'
   | 'readSportscodeXml'
@@ -33,6 +35,8 @@ export const createAppBridgeLegacyApi = (
   ipcRenderer: IpcRenderer,
 ): Pick<IElectronAPI, AppBridgeLegacyKeys> => {
   return {
+    endReportSelection: (key) => ipcRenderer.invoke('report:end-selection', key),
+    sendReportSelection: (groups) => ipcRenderer.invoke('report:send-selection', groups),
     chooseReportPackages: (mode) => mode === 'folder'
       ? ipcRenderer.invoke('report:choose-packages', 'folder')
       : ipcRenderer.invoke('report:choose-packages'),

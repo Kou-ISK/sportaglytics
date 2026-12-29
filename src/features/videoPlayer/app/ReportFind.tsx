@@ -1,3 +1,4 @@
+import {ReportPlaylist} from './ReportPlaylist';
 import { useMemo, useState } from 'react';
 import {
   Alert,
@@ -173,6 +174,7 @@ function Results({
         <Button disabled={!picked.size} onClick={() => playAll(selected)}>
           チェックした場面を連続再生
         </Button>
+        <ReportPlaylist options={options} selected={selected} />
         <Button disabled={!picked.size} onClick={() => pick(new Set())}>
           チェックを解除
         </Button>

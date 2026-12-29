@@ -84,6 +84,32 @@ describe('playlist destination and delivery', () => {
   const screen = (index: number) => mocks.instances[index].webContents.send;
   const second = { ...clip, id: 'second' };
 
+  it('invalidates Report consent on creation, reload and replacement of a single destination', async () => {
+    const session = mocks.getSession(owner);
+    const empty = manager.snapshotPlaylistDestinations(session);
+    manager.createPlaylistWindow(undefined, owner);
+    expect(empty()).toBe(false);
+    const current = manager.snapshotPlaylistDestinations(session);
+    expect(current()).toBe(true);
+    const [target] = getPlaylistWindows().values();
+    beginPlaylistDocumentLoad(target);
+    expect(current()).toBe(false);
+    expect(
+      await manager.deliverItemsToPlaylistWindow([clip], owner, async () => {
+        beginPlaylistDocumentLoad(target);
+        return true;
+      }),
+    ).toBe(false);
+    expect(
+      await manager.deliverItemsToPlaylistWindow(
+        [clip],
+        owner,
+        async () => false,
+      ),
+    ).toBe(false);
+    expect(target.isDirty).toBeFalsy();
+  });
+
   it('creates one destination and retains the whole batch exactly once until ready', async () => {
     expect(
       await manager.deliverItemsToPlaylistWindow([clip, second], owner),

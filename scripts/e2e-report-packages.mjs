@@ -1,3 +1,4 @@
+import {verifyReportPlaylist} from './e2e-report-playlist.mjs';
 import { expect } from 'playwright/test';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
     const path = join(folder, title + '.stpkg');
     await fs.cp(join(root, 'Synthetic.stpkg'), path, { recursive: true });
     if (title === 'Second') {
+      await fs.writeFile(join(path,'.metadata/package-id.json'),JSON.stringify({id:'1d973f13-9b38-4518-bb75-61b5c6d12a2d'}));
       const file = join(path, '.metadata/config.json');
       const data = JSON.parse(await fs.readFile(file, 'utf8'));
       const [primary] = data.angles;
@@ -364,6 +366,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await click(picker,'選択を適用（2件）');
   await expect(picker).toHaveCount(0);
   await expect(find.getByRole('status')).toHaveText('一致 1件 · チェック済み 2件');
+  await verifyReportPlaylist(desktop, main, panel, find, root);
   await click(panel,'試合横断検索を閉じる');
   await expect(rows).toHaveCount(2);
   await aggregate.getByRole('button',{name:'From set の場面を再生', exact:true}).press('Enter');

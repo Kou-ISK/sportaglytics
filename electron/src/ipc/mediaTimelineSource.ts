@@ -1,3 +1,4 @@
+import { angleOrder } from '../../../src/shared/media/angleOrder';
 import { MAX_PACKAGE_TIMELINE_CLIPS } from '../../../src/shared/media/packageMediaLimits';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -133,5 +134,20 @@ export const readMediaTimeline = async (
       throw new Error('CLIP_TIMELINE_OVERLAP');
   }
   const sync = normalizeSyncDataPayload(parsed.syncData) ?? undefined;
-  return { clips, offsetSeconds: getAngleOffset(sync, angleIndex) };
+  // Playback and export use the same angle order as the package player
+  // and Report. Older anonymous arrays have only their stored order.
+  const angles = parsed.angles.flatMap((entry, index) =>
+    isPlainObject(entry) && typeof entry.id === 'string' && entry.id.trim()
+      ? [{ id: entry.id, role: entry.role, index }]
+      : [],
+  );
+  const position =
+    new Set(angles.map((a) => a.id)).size === parsed.angles.length
+      ? angleOrder(
+          angles,
+          parsed.primaryAngleId,
+          parsed.secondaryAngleId,
+        ).findIndex((a) => a.index === angleIndex)
+      : angleIndex;
+  return { clips, offsetSeconds: getAngleOffset(sync, position) };
 };

@@ -12,7 +12,7 @@ import { ReportSources } from './ReportSources';
 import { ReportComparison } from './ReportComparison';
 import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { ReportScenePlayer } from './ReportScenePlayer';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, TextField } from '@mui/material';
 import type { ReportPackage } from '../../../types/ipc/reportPackage';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
@@ -31,6 +31,12 @@ export function useReportPackages(
   scripted: ReturnType<typeof resolveRecordingLayout>,
 ) {
   const [packages, setPackages] = useState<ReportPackage[]>([]);
+  useEffect(() => {
+    const key = packages[0]?.selectionKey;
+    return () => {
+      if (key) void window.electronAPI?.endReportSelection?.(key).catch(() => {});
+    };
+  }, [packages]);
   const [choice, setChoice] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
