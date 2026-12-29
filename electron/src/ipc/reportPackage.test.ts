@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { type ReportSelection, selectReportScenes, prepareReportPlaylist } from './reportPlaylist';
@@ -368,7 +368,6 @@ it('limits folder selection to visible direct packages and rejects overflow atom
   await expect(reportFolder([root])).rejects.toThrow();
   const names = ['B.stpkg','A.SCVideo'].map(name=>path.join(root,name));
   for(const name of names) await mkdir(name);
-  const {realpath} = await import('node:fs/promises');
   expect(await reportFolder([root])).toEqual(await Promise.all([...names].reverse().map(name => realpath(name))));
   await expect(reportFolder(names)).rejects.toThrow();
   await expect(reportFolder([names[0]])).rejects.toThrow();
@@ -406,8 +405,8 @@ it('uses the selected native camera pair, never the first stream as a substitute
   await plan.verify();
   expect(plan.items).toHaveLength(1);
   const [clip] = plan.items;
-  expect(clip.videoSource).toBe(path.join(game, 'Video', 'Stream0002', 'a.mp4'));
-  expect(clip.videoSource2).toBe(path.join(game, 'Video', 'Stream0001', 'a.mp4'));
+  expect(clip.videoSource).toBe(await realpath(path.join(game, 'Video', 'Stream0002', 'a.mp4')));
+  expect(clip.videoSource2).toBe(await realpath(path.join(game, 'Video', 'Stream0001', 'a.mp4')));
   expect([clip.startTime, clip.endTime]).toEqual([1.25, 2]);
   expect(await readFile(file, 'utf8')).toBe(data);
   await writeFile(clip.videoSource!, 'changed after confirmation');
@@ -435,6 +434,9 @@ it('uses the confirmed native scene clock, rejects partial frames and rechecks e
   await writeFile(file, before);
   const sources: ReportSelection = new Map();
   const preview = await import('./sportscodeContentClock');
+  // Main passes the resolved package root to the media probe, even when
+  // the selection uses a Windows short path or a macOS temp directory alias.
+  const resolvedStream = await realpath(stream);
   const placement = vi
     .spyOn(preview, 'previewContentClock')
     .mockImplementation(async () => ({
@@ -447,7 +449,7 @@ it('uses the confirmed native scene clock, rejects partial frames and rechecks e
         id: 'view',
         name: 'View',
         clipId: 'c' + i,
-        file: path.join(stream, basename),
+        file: path.join(resolvedStream, basename),
         basename,
         sourceAudioMuted: false,
         placement: { timelineStartSeconds: 2 * i, durationSeconds: 2 },
