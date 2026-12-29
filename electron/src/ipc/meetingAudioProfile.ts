@@ -23,7 +23,10 @@ export const readMeetingAudio = async (rendered: string): Promise<MeetingAudioTr
   if (!result || typeof result !== 'object' || !('streams' in result) || !Array.isArray(result.streams))
     throw new Error('映像の音声構成を確認できませんでした。');
   if (!result.streams.length) return null;
-  const stream: unknown = result.streams[0];
+  return parseMeetingAudio(result.streams[0]);
+};
+
+export const parseMeetingAudio = (stream: unknown): MeetingAudioTrack => {
   if (!stream || typeof stream !== 'object' || !('channels' in stream) || !('sample_rate' in stream) || !('codec_name' in stream))
     throw new Error('映像の音声構成を確認できませんでした。');
   const channels = Number(stream.channels);

@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 import { expect } from 'playwright/test';
 import { join } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { primaryModifier } from './e2e-platform.mjs';
 
@@ -106,6 +108,57 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
       'src',
       /Native[.]SCVideo.*local[.]mp4/,
     );
+    await focus(again);
+    const directory = join(root, 'analysis-share');
+    await mkdir(directory);
+    const restore = await desktop.evaluateHandle(({ dialog }, directory) => {
+      const before = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [directory],
+      });
+      return () => {
+        dialog.showOpenDialog = before;
+      };
+    }, directory);
+    try {
+      await again.keyboard.press(primaryModifier + '+e');
+      const dialog = again.getByRole('dialog', {
+        name: 'プレイリストのMP4書き出し',
+        exact: true,
+      });
+      await expect(dialog).toBeVisible();
+      const mode = dialog.getByRole('button', {
+        name: '各クリップの既定アングル',
+        exact: true,
+      });
+      await expect(mode).toHaveAttribute('aria-pressed', 'true');
+      await dialog.getByLabel('ファイル名 (拡張子不要)').fill('analysis-share');
+      await dialog
+        .getByRole('radio', { name: '含めない', exact: true })
+        .check();
+      const pending = desktop.waitForEvent('window');
+      await dialog
+        .getByRole('button', { name: '書き出す', exact: true })
+        .click();
+      const progress = await pending;
+      await progress
+        .getByText('書き出し完了', { exact: true })
+        .waitFor({ timeout: 90000 });
+      const files = (await readdir(directory)).filter((s) =>
+        s.endsWith('.mp4'),
+      );
+      assert.equal(files.length, 1);
+      const path = join(directory, files[0]);
+      verifyMovie(path);
+      console.log(
+        'PASS reopened Playlist MP4: native blue, red/440 Hz, blank/silent gap, green/880 Hz',
+      );
+      if (!progress.isClosed()) await close(progress);
+    } finally {
+      await restore.evaluate((fn) => fn());
+      await restore.dispose();
+    }
     await close(again);
     await focus(panel);
     assert.equal(await mocks.evaluate((restore) => restore()), 2);
@@ -125,5 +178,84 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
   } finally {
     await mocks.evaluate((restore) => restore());
     await mocks.dispose();
+  }
+}
+
+// Decode the actual file published by the export window. The two events have
+// identical in/out points but different frame clocks and audio track counts.
+function verifyMovie(path) {
+  const options = { timeout: 15000, killSignal: 'SIGKILL' };
+  const { format, streams } = JSON.parse(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'format=duration:stream=codec_type,start_time,duration',
+        '-of',
+        'json',
+        path,
+      ],
+      options,
+    ),
+  );
+  assert.ok(
+    Math.abs(Number(format.duration) - 4) < 0.05,
+    'combined duration ' + format.duration,
+  );
+  assert.deepEqual(streams.map((s) => s.codec_type).sort(), ['audio', 'video']);
+  for (const stream of streams) {
+    assert.ok(
+      Math.abs(Number(stream.start_time)) < 0.001,
+      stream.codec_type + ' start',
+    );
+    assert.ok(
+      Math.abs(Number(stream.duration) - 4) < 0.05,
+      stream.codec_type + ' duration',
+    );
+  }
+  const decode = (...args) =>
+    execFileSync(
+      ffmpegPath,
+      ['-v', 'error', '-i', path, ...args, 'pipe:1'],
+      options,
+    );
+  const video = decode(
+    '-vf',
+    'fps=10,scale=1:1',
+    '-pix_fmt',
+    'rgb24',
+    '-f',
+    'rawvideo',
+  );
+  const pcm = decode('-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 's16le');
+  for (const [frame, channel, hz] of [
+    [1, 2, 0],
+    [18, 2, 0],
+    [22, 0, 440],
+    [29, -1, 0],
+    [35, 1, 880],
+    [38, 1, 880],
+  ]) {
+    const pixel = video.subarray(3 * frame, 3 * frame + 3);
+    assert.equal(pixel.length, 3);
+    pixel.forEach((v, j) =>
+      assert.ok(channel === j ? v > 150 : v < 50, 'frame ' + frame),
+    );
+    const start = 1600 * frame;
+    let peak = 0;
+    let rises = 0;
+    let last = 0;
+    for (let i = start; i < start + 1600; i += 2) {
+      const value = pcm.readInt16LE(i);
+      peak = Math.max(peak, Math.abs(value));
+      if (last <= 0 && value > 0) rises++;
+      last = value;
+    }
+    assert.ok(
+      hz ? peak > 500 && Math.abs(rises * 10 - hz) < 30 : peak < 50,
+      'sound at frame ' + frame,
+    );
   }
 }

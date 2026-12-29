@@ -5,7 +5,7 @@ import * as fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import * as os from 'os';
 import * as path from 'path';
-import { H264_ENCODER_ARGS } from '../mediaTools';
+import { prepareMixedClips, verifyMixedClip } from './exportMixedClips';
 import { ensureWindowsH264Encoder } from '../windowsH264Capability';
 import { canConcatenateWithoutEncoding } from './exportStreamCopy';
 import { exportAbortContext } from './exportAbortContext';
@@ -237,56 +237,92 @@ export const runFfmpegProcess = async (
   });
 };
 
+export interface JoinProgress extends FfmpegProcessProgressOptions {
+  clipDurations?: readonly number[];
+}
+
 export const concatFfmpegFiles = async (
   getFfmpegPath: () => string,
   files: string[],
   outputPath: string,
-  progressOptions?: FfmpegProcessProgressOptions,
+  progressOptions?: JoinProgress,
 ): Promise<void> => {
   if (files.length === 1) {
     // The rendered clip is already final; do not encode a long match again just to rename it.
     const resources = exportResourceContext.getStore();
     if (resources) {
-      await copyWithBudget(files[0], outputPath, { maxBytes: resources.maxFileBytes, minimumFreeBytes: resources.minFreeBytes, signal: resources.signal });
+      await copyWithBudget(files[0], outputPath, {
+        maxBytes: resources.maxFileBytes,
+        minimumFreeBytes: resources.minFreeBytes,
+        signal: resources.signal,
+      });
     } else {
       await fs.copyFile(files[0], outputPath, constants.COPYFILE_EXCL);
     }
     progressOptions?.onProgress(1);
     return;
   }
-  const listPath = path.join(
-    os.tmpdir(),
-    `concat_${Date.now()}_${Math.random()}.txt`,
-  );
-  const content = files
-    .map((file) => `file '${file.replace(/'/g, "'\\''")}'`)
-    .join('\n');
-  await fs.writeFile(listPath, content, 'utf-8');
-
+  if (!files.length) throw new Error('結合する映像がありません。');
+  const copy = await canConcatenateWithoutEncoding(files);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sportag-join-'));
   try {
-    const streamCopy = await canConcatenateWithoutEncoding(files);
+    let progress = progressOptions;
+    const listPath = path.join(dir, 'clips.txt');
+    const lines: string[] = [];
+    let tracks = ['-c', 'copy'];
+    if (copy) {
+      for (const file of files)
+        lines.push("file '" + file.replace(/'/g, "'\\''") + "'");
+    } else {
+      const mixed = await prepareMixedClips(
+        files,
+        progressOptions?.clipDurations,
+      );
+      for (const [i, clip] of mixed.clips.entries()) {
+        const name = i + '.mov';
+        await runFfmpegProcess(
+          getFfmpegPath,
+          [...clip.args, path.join(dir, name)],
+          progressOptions && {
+            durationSeconds: clip.duration,
+            onProgress: (f) =>
+              progressOptions.onProgress(
+                (0.9 * (clip.start + f * clip.duration)) / mixed.total,
+              ),
+          },
+        );
+        await verifyMixedClip(path.join(dir,name),clip);
+        lines.push('file ' + name, 'duration ' + clip.duration.toFixed(9));
+      }
+      if (mixed.hasAudio) tracks = ['-c:v', 'copy', '-c:a', 'aac'];
+      if (progressOptions)
+        progress = {
+          durationSeconds: mixed.total,
+          onProgress: (f) => progressOptions.onProgress(0.9 + 0.1 * f),
+        };
+    }
+    await fs.writeFile(listPath, lines.join('\n'), 'utf-8');
     await runFfmpegProcess(
       getFfmpegPath,
       [
         '-n',
-        // Keep the concat demuxer clock: AAC priming must not shift the video origin.
-        ...(streamCopy ? ['-copyts'] : []),
+        '-copyts',
         '-f',
         'concat',
         '-safe',
-        '0',
+        copy ? '0' : '1',
         '-i',
         listPath,
         '-fflags',
         '+genpts',
-        ...(streamCopy
-          ? ['-c', 'copy', '-avoid_negative_ts', 'disabled']
-          : [...H264_ENCODER_ARGS, '-c:a', 'aac']),
+        ...tracks,
+        '-avoid_negative_ts',
+        'disabled',
         outputPath,
       ],
-      progressOptions,
+      progress,
     );
   } finally {
-    await fs.unlink(listPath).catch(() => undefined);
+    await fs.rm(dir, { recursive: true, force: true });
   }
 };
