@@ -37,10 +37,12 @@ export function poolRates(options: Source[], card: ReportCard) {
 }
 
 export function ReportPool({
+  playAll,
   cards,
   options,
   preview,
 }: {
+  playAll?: import('../components/Controls/domain/reportReel').PlaySelection;
   cards: ReportCard[];
   options: Source[];
   preview: (index: number, items: TimelineData[]) => void;
@@ -79,12 +81,27 @@ export function ReportPool({
       ) : (
         <>
           <Typography>
-            全タイムライン合計 {result.hits}/{result.total} ·{' '}
+            選択した全タイムライン合計 {result.hits}/{result.total} ·{' '}
             {percent.format(result.hits / result.total)}
           </Typography>
           <Typography variant="caption">
             同じ試合の別タイムラインも個別に数えます。分母が0件の系列はグラフに表示しません。
           </Typography>
+          {playAll && (
+            <Stack direction="row">
+              <Button
+                disabled={!result.hits}
+                onClick={() => playAll(result.rows.map((r) => r.numerator))}
+              >
+                分子を連続再生
+              </Button>
+              <Button
+                onClick={() => playAll(result.rows.map((r) => r.denominator))}
+              >
+                分母を連続再生
+              </Button>
+            </Stack>
+          )}
           <ReportChart
             points={rows.map((row) => {
               const ratio = row.numerator.length / row.denominator.length;

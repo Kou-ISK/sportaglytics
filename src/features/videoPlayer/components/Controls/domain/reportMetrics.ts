@@ -22,14 +22,10 @@ export type ReportMetricResult = MetricValue & {
   chartView?: import('../../../../../types/settings/reportChartView').ReportChartView;
 };
 
-/** Measurements only use the selected timeline snapshot. Each operand
- * keeps its own evidence even where two sets of instances overlap. */
-export function collectReportMetrics(
+export function reportPrograms(
   scripted: ReturnType<typeof resolveRecordingLayout>,
-  timeline: readonly TimelineData[],
   liveOnly = false,
-  timelineRows?: RowList,
-): ReportMetricResult[] {
+): ReadonlyMap<string, import('../../../../../shared/codeWindowScript/reportMetric').ReportMetric> {
   const programs = new Map(liveOnly ? undefined : scripted.metrics);
   if (!liveOnly)
     for (const [id, program] of scripted.percentage?.metrics ?? [])
@@ -42,6 +38,19 @@ export function collectReportMetrics(
     )
       programs.set(id, status.effects.durationMetric);
   }
+  return programs;
+}
+
+/** Measurements only use the selected timeline snapshot. Each operand
+ * keeps its own evidence even where two sets of instances overlap. */
+export function collectReportMetrics(
+  scripted: ReturnType<typeof resolveRecordingLayout>,
+  timeline: readonly TimelineData[],
+  liveOnly = false,
+  timelineRows?: RowList,
+  evidenceMode: 'distinct' | 'per-operand' = 'distinct',
+): ReportMetricResult[] {
+  const programs = reportPrograms(scripted, liveOnly);
   if (!programs.size) return [];
   const rowOrder = rowPositions(timelineRows);
   const rows = new Map<string, TimelineData[]>();
@@ -137,7 +146,7 @@ export function collectReportMetrics(
     for (const op of program.operations) {
       if (op.kind !== 'measure') continue;
       const key = JSON.stringify(op.query);
-      if (!program.chart && seen.has(key)) continue;
+      if (evidenceMode === 'distinct' && !program.chart && seen.has(key)) continue;
       seen.add(key);
       const { count, seconds } = totals(op);
       const { row, exclude, times, labels } = op.query;

@@ -7,7 +7,8 @@ import { buildHierarchicalMatrix } from '../../../utils/matrixBuilder';
 import { resolveMediaTime } from '../../../shared/media/mediaTimeline';
 import type { TimelineData } from '../../../types/timeline/core';
 import { reportSpan } from './reportSpan';
-import { aggregateChart, scopedScenes } from '../components/Controls/domain/aggregateChart';
+import { reportReel } from '../components/Controls/domain/reportReel';
+import { pooledMeasurement,aggregateChart, scopedScenes } from '../components/Controls/domain/aggregateChart';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -338,4 +339,48 @@ it('limits playback per source without locking out a smaller match in the same c
   expect(preview).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:/Match 40 · 1件を再生/}));
   expect(preview).toHaveBeenCalledWith(1,[expect.objectContaining({id:'0',startTime:40})]);
+});
+
+it('pools duration operands before rounding and keeps evidence in the requested source order',()=>{
+  const model=resolveRecordingLayout(chartDoc([
+    '$a=LENGTH INSTANCES WHERE ROW="Set"',
+    '$b=LENGTH INSTANCES WHERE ROW="Other"',
+    '$d=$a+$b',
+    '$x=$a/$d*100',
+    '$i=ROUND($x,1)',
+    'SHOW $i+"%"',
+  ].join('\n')));
+  const options=[sample(1,8,0),sample(1,4,40)];
+  for (const [i, option] of options.entries())
+    option.t.document.instances.slice(i ? 1 : 6).forEach((x) => {
+      x.actionName = 'Other';
+    });
+  const metric=pooledMeasurement(model,'plot',options);
+  expect(metric?.value.display).toBe('58.3%');
+  const parts=options.map((_,i)=>metric!.evidence(i,0)!);
+  const reel=reportReel(options,parts);
+  expect(reel?.map(({source,scenes})=>[source.title, scenes.length, scenes[0].id, scenes[0].startTime]))
+    .toEqual([['Match 0',6,'0',0],['Match 40',1,'0',40]]);
+  expect(reportReel(options,[parts[1],parts[0]])).toBeUndefined();
+  expect(reportReel(options,[parts[0]])).toBeUndefined();
+  expect(reportReel(options,[parts[0],parts[1].concat(parts[1])])).toBeUndefined();
+  options[1].pkg.angles=[];
+  expect(reportReel(options,parts)).toBeUndefined();
+  expect(reportReel(options,[parts[0],[]])?.length).toBe(1);
+  expect(pooledMeasurement(model,'plot',options)?.value.display).toBe('58.3%');
+  options[1].t.document.instances.forEach(x=>x.actionName='Other');
+  expect(pooledMeasurement(model,'plot',options)).toBeUndefined();
+});
+
+it('activates the exact linked series across the newly selected sources only',()=>{
+ const a=sample(1,3,0), b=sample(1,2,5), c=sample(2,2,20);
+ const scripted=resolveRecordingLayout(chartDoc(wins));
+ const playAll=vi.fn<(groups:TimelineData[][])=>void>(),preview=vi.fn();
+ const chart=(options: ReturnType<typeof sample>[])=> <CombinedChart {...{options,scripted,preview,playAll}}/>;
+ const {rerender}=render(chart([a,b,c]));
+ rerender(chart([b,c]));
+ fireEvent.click(screen.getByRole('button',{name:'Won の場面を再生'}));
+ const groups=playAll.mock.calls[0][0];
+ expect(groups.map(group=>group.map(item=>item.startTime))).toEqual([[5],[20,21]]);
+ expect(preview).not.toHaveBeenCalled();
 });

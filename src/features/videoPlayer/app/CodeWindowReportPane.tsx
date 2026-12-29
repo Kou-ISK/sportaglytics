@@ -51,13 +51,13 @@ export function CodeWindowReportPane({
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
   const scripted = useMemo(() => reportProjection(layout, observerSource), [layout, observerSource]);
   const remote=useReportPackages(scripted);
-  const detached=!!remote.source;
+  const detached=remote.detached;
   useEffect(()=>{
     onDetached?.(detached);
     return ()=>onDetached?.(false);
   },[onDetached,detached]);
-  const source=remote.source??owner;
-  const editable=!!remote.source||ownerReady;
+  const source=detached?remote.source:owner;
+  const editable=detached?!!remote.source:ownerReady;
   const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string; view?: import('../../../types/settings/reportChartView').ReportChartView }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
@@ -107,7 +107,7 @@ export function CodeWindowReportPane({
       ? collectReportSlices(scripted, source.timeline, detached ? undefined : source.openReport)
       : [], [scripted, source, editable, detached]);
   // Timeline availability and permission to author the window are separate.
-  const readOnly = !!remote.source || Boolean(layout.nativeDraft?.isReadOnly);
+  const readOnly = detached || Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });

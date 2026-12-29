@@ -4,7 +4,11 @@ import { combine } from '../../../../../shared/codeWindowScript/reportNumbers';
 import type { ReportPackage } from '../../../../../types/ipc/reportPackage';
 import { normalizeTimelineData } from '../../../../../utils/scTimelineConverter';
 import type { TimelineData } from '../../../../../types/timeline/core';
-import { collectReportMetrics, type ReportMetricResult } from './reportMetrics';
+import {
+  reportPrograms,
+  collectReportMetrics,
+  type ReportMetricResult,
+} from './reportMetrics';
 import { matchesCount } from './instanceCounts';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
 import { chartCells } from './chartCells';
@@ -39,22 +43,22 @@ type Projection = ReturnType<typeof resolveRecordingLayout>;
 // Keep the same parser, selection predicates and metric interpreter as
 // the single-document report. Only the input measurements are additive:
 // evaluate percentages and rounding once, after summing raw operands.
-export function aggregateChart(
+function aggregateOperands(
   scripted: Projection,
   id: string,
   options: readonly ChartSource[],
 ) {
-  const program = scripted.metrics?.get(id);
+  const program = reportPrograms(scripted).get(id);
   const button = scripted.layout?.buttons.find((b) => b.id === id);
-  if (!program?.chart?.length || !button || !options.length || !scripted.layout)
-    return;
-  const view = button.reportChartView;
+  if (!program || !button || !options.length || !scripted.layout) return;
+  const view = program.chart ? button.reportChartView : undefined;
   const grouped = !!view?.categoryGroup || view?.style === 'heatMap';
   const terms = program.operations.filter(
     (op): op is Measurement => op.kind === 'measure',
   );
   if (
-    terms.length !== program.chart.length ||
+    !terms.length ||
+    (program.chart && terms.length !== program.chart.length) ||
     terms.some(
       (op) =>
         op.statistic ||
@@ -86,6 +90,7 @@ export function aggregateChart(
       items,
       false,
       t.document.rows,
+      'per-operand',
     );
     if (
       !result ||
@@ -110,6 +115,34 @@ export function aggregateChart(
     });
   }
   const value = evaluateMetric(program, (term) => totals.get(term));
+  const evidence = (index: number, series: number) => {
+    const source = sources[index];
+    const input = source?.inputs[series];
+    if (!input) return;
+    const selected = source.items.filter((item) => matchesCount(item, input));
+    if (selected.length === input.count) return selected;
+  };
+  return { program, value, view, grouped, sources, evidence };
+}
+
+export function pooledMeasurement(
+  scripted: Projection,
+  id: string,
+  options: readonly ChartSource[],
+): ReturnType<typeof aggregateOperands> {
+  const result = aggregateOperands(scripted, id, options);
+  return result?.program.chart ? undefined : result;
+}
+
+export function aggregateChart(
+  scripted: Projection,
+  id: string,
+  options: readonly ChartSource[],
+) {
+  const aggregate = aggregateOperands(scripted, id, options);
+  if (!aggregate?.program.chart?.length) return;
+  const { program, value, view, grouped, sources, evidence } = aggregate;
+  const chart = aggregate.program.chart;
   // Render against one union of axes. The transient row keys below
   // never leave this calculation. Playback uses the original scene and
   // its exact source index, even if different packages use the same ID.
@@ -120,8 +153,7 @@ export function aggregateChart(
     const source = sources[index];
     const input = source?.inputs[series];
     if (!input || !source.media || !program.chart?.[series]?.linked) return;
-    const selected = source.items.filter((item) => matchesCount(item, input));
-    if (selected.length === input.count) return selected;
+    return evidence(index, series);
   };
   return {
     value,
@@ -129,7 +161,7 @@ export function aggregateChart(
     sources,
     cells,
     clips,
-    linked: program.chart.map((p) => !!p.linked),
+    linked: chart.map((p) => !!p.linked),
   };
 }
 

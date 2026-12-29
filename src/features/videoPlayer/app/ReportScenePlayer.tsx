@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import type { ReportAngle } from '../../../types/ipc/reportPackage';
 import type { TimelineData } from '../../../types/timeline/core';
+import type { ReelPart } from '../components/Controls/domain/reportReel';
 import { reportSpan } from './reportSpan';
 
 type Span = NonNullable<ReturnType<typeof reportSpan>>;
@@ -121,17 +122,59 @@ function Segment({
 }
 
 export function ReportScenePlayer({
+  parts,
+  close,
+}: {
+  parts: ReelPart[];
+  close: () => void;
+}): React.ReactElement {
+  const [cursor, setCursor] = useState({ index: 0, last: false });
+  const { source, scenes } = parts[cursor.index];
+  // A source change always gets its own media clock and angle selection.
+  return (
+    <SourcePlayer
+      key={cursor.index}
+      angles={source.pkg.angles}
+      scenes={scenes}
+      title={
+        parts.length > 1
+          ? cursor.index + 1 + '/' + parts.length + ' · ' + source.title
+          : source.title
+      }
+      close={close}
+      last={cursor.last}
+      previousSource={
+        cursor.index > 0
+          ? () => setCursor({ index: cursor.index - 1, last: true })
+          : undefined
+      }
+      nextSource={
+        cursor.index + 1 < parts.length
+          ? () => setCursor({ index: cursor.index + 1, last: false })
+          : undefined
+      }
+    />
+  );
+}
+
+function SourcePlayer({
+  last,
+  previousSource,
+  nextSource,
   angles,
   scenes,
   title,
   close,
 }: {
+  last: boolean;
+  previousSource?: () => void;
+  nextSource?: () => void;
   angles: ReportAngle[];
   scenes: TimelineData[];
   title: string;
   close: () => void;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(last ? scenes.length - 1 : 0);
   const [angle, setAngle] = useState(0);
   const [playing, setPlaying] = useState(true);
   useEffect(() => {
@@ -141,7 +184,7 @@ export function ReportScenePlayer({
     document.addEventListener('visibilitychange', pauseHidden);
     return () => document.removeEventListener('visibilitychange', pauseHidden);
   }, []);
-  const [start, setStart] = useState(scenes[0].startTime);
+  const [start, setStart] = useState(scenes[index].startTime);
   const [serial, setSerial] = useState(0);
   const position = useRef(start);
   const scene = scenes[index];
@@ -159,6 +202,7 @@ export function ReportScenePlayer({
   const finish = () => {
     if (span && span.end < scene.endTime - 1e-8) move(span.end);
     else if (index + 1 < scenes.length) go(index + 1);
+    else if (nextSource) nextSource();
     else {
       setPlaying(false);
       move(scene.endTime);
@@ -211,7 +255,10 @@ export function ReportScenePlayer({
             </Typography>
           )}
           <Stack direction="row" flexWrap="wrap">
-            <Button disabled={!index} onClick={() => go(index - 1)}>
+            <Button
+              disabled={!index && !previousSource}
+              onClick={() => (index ? go(index - 1) : previousSource?.())}
+            >
               前の場面
             </Button>
             <Button disabled={!span} onClick={() => setPlaying(!playing)}>
@@ -219,8 +266,10 @@ export function ReportScenePlayer({
             </Button>
             <Button onClick={() => go(index)}>場面の先頭から</Button>
             <Button
-              disabled={index + 1 === scenes.length}
-              onClick={() => go(index + 1)}
+              disabled={index + 1 === scenes.length && !nextSource}
+              onClick={() =>
+                index + 1 < scenes.length ? go(index + 1) : nextSource?.()
+              }
             >
               次の場面
             </Button>

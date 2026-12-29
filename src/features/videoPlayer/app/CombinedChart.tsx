@@ -11,10 +11,12 @@ import { ChartGrid } from './GroupedChart';
 import { ReportChart } from './ReportChart';
 
 export function CombinedChart({
+  playAll,
   options,
   scripted,
   preview,
 }: {
+  playAll?: import('../components/Controls/domain/reportReel').PlaySelection;
   options: ChartSource[];
   scripted: ReturnType<typeof resolveRecordingLayout>;
   preview: (index: number, items: TimelineData[]) => void;
@@ -64,7 +66,7 @@ export function CombinedChart({
       ) : result.cells && result.view ? (
         <>
           <Typography>
-            全タイムライン合計 · {result.value.display}（軸による除外前）
+            選択した全タイムライン合計 · {result.value.display}（軸による除外前）
           </Typography>
           <ChartGrid
             data={result.cells}
@@ -83,6 +85,15 @@ export function CombinedChart({
                   .filter(Boolean)
                   .join(' · ')}
               </Typography>
+              {playAll && (
+                <Button
+                  onClick={() =>
+                    playAll(result.cells!.partition(cell.i, cell.x, cell.y))
+                  }
+                >
+                  セルの全場面を連続再生
+                </Button>
+              )}
               {result.cells.partition(cell.i, cell.x, cell.y).map(
                 (items, index) =>
                   items.length > 0 && (
@@ -103,11 +114,25 @@ export function CombinedChart({
         </>
       ) : (
         <>
-          <Typography>全タイムライン合計 · {result.value.display}</Typography>
+          <Typography>選択した全タイムライン合計 · {result.value.display}</Typography>
           <Typography variant="caption">
-            各タイムラインを個別に数え、割合は合計時間から計算します。映像は参照先ごとに再生します。
+            各タイムラインを個別に数え、割合は合計時間から計算します。系列を押すと参照先の順に連続再生します。個別の再生もできます。
           </Typography>
-          <ReportChart points={points} view={result.view} />
+          <ReportChart
+            points={points}
+            view={result.view}
+            linked={result.linked}
+            onPlay={
+              playAll
+                ? (i) => {
+                    const parts = result.sources.map((s, k) =>
+                      s.inputs[i].count === 0 ? [] : result.clips(k, i),
+                    );
+                    playAll(parts.every((p) => p !== undefined) ? parts : []);
+                  }
+                : undefined
+            }
+          />
           {result.linked.some(Boolean) &&
             result.sources.map(({ title, inputs, media }, index) => (
               <Stack
