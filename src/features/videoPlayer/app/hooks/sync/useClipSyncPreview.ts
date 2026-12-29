@@ -29,13 +29,13 @@ export const useClipSyncPreview = (
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
-  const { playerRef } = media;
+  const { playerRef, techReady } = media;
   useEffect(() => {
     setTime(0);
     setPlaying(false);
     setError('');
     const player = playerRef.current;
-    if (!player) return;
+    if (!techReady || !player) return;
     const update = (): void => {
       setTime(player.currentTime() ?? 0);
       setPlaying(!player.paused() && !player.ended());
@@ -50,7 +50,7 @@ export const useClipSyncPreview = (
       events.forEach((event) => player.off(event, update));
       player.off('error', fail);
     };
-  }, [source, playerRef]);
+  }, [source, playerRef, techReady]);
 
   const seek = useCallback(
     (value: number): void => {

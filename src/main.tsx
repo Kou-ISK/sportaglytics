@@ -35,6 +35,9 @@ function Root() {
   );
 }
 
+// Local, fixed-name milestones. File resources can be missing from Chromium
+// Resource Timing, so report module evaluation separately from React startup.
+performance.mark('sportag.renderer.entry');
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement,
 );
@@ -43,3 +46,4 @@ root.render(
     <Root />
   </React.StrictMode>,
 );
+performance.mark('sportag.renderer.scheduled');

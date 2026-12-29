@@ -370,7 +370,7 @@ test('two Main observations distinguish renderer replacement without exposing id
 });
 
 import {
-  requestSummary, timingSummary, runControl, watchRequests,
+  requestSummary, timingSummary, runControl, watchRequests, readTiming,
 } from '../macos/signed-startup-evidence.mjs';
 
 test('startup metrics never expose URLs, errors, or partial request histories as complete', async () => {
@@ -524,4 +524,30 @@ test('angle operation timeout fails only the active fixture and preserves the or
   assert.equal(lastDocumentStep('angles-fixture'), 'angles-fixture');
   assert.equal(lastDocumentStep('angles-unknown\nangles-save private'), undefined);
   assert.deepEqual(documentTimings('CLOCK angles-reopen ms=201\nCLOCK angles-save ms=42 path\nCLOCK angles-title ms=50\nCLOCK angles-review ms=1000000'), ['CLOCK angles-reopen ms=201']);
+});
+
+test('cold launcher separates local assets by last completion without leaking URLs', () => {
+  const resource = (name, initiatorType, startTime, responseStart, responseEnd) => ({
+    name, initiatorType, startTime, responseStart, responseEnd,
+  });
+  const timing = readTiming({
+    getEntriesByName: name => [{startTime: name.endsWith('.entry') ? 20950 : 20960}],
+    getEntriesByType: type => type === 'navigation'
+      ? [{responseEnd: 1800, domInteractive: 5584, domContentLoadedEventStart: 21003}]
+      : [
+          resource('file:///private/app.js?secret=1', 'script', 5000, 0, 20939),
+          resource('file:///private/vendor.js', 'link', 5234, 5240, 5410),
+          resource('file:///private/style.css', 'link', 5010, 5030, 5050),
+          resource('file:///private/icon.png', 'link', 21100, 21200, 21300),
+          resource('https://invalid.example/private.js', 'script', 7, 8, 9),
+          resource('private', 'script', 1, 2, 3),
+          resource('https://www.youtube.com/iframe_api', 'script', 4, 5, 6),
+        ],
+  });
+  assert.equal(timingSummary(timing),
+    'documentMs=1800 interactiveMs=5584 assets=7 lastAssetMs=21300 domStartMs=21003 entryMs=20950 scheduledMs=20960 iframeApis=1' +
+    ' jsCount=2 jsStartMs=5000 jsFirstMs=na jsEndMs=20939' +
+    ' cssCount=1 cssStartMs=5010 cssFirstMs=5030 cssEndMs=5050');
+  assert.doesNotMatch(JSON.stringify(timing), /private|secret/);
+  assert.equal(readTiming({getEntriesByType: () => []}), undefined);
 });
