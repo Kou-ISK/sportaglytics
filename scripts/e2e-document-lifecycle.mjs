@@ -110,22 +110,27 @@ export function lifecycleStep(step) {
 }
 
 // Never publish window titles, paths, URLs, dialog contents or exception text.
+const anglePhase = /^angles-(fixture|launch|create|fixture-close|exited|package|three|four|synchronize|save|export|pixels|package-close|reopen|review|final-close)$/;
+
 export function lastDocumentStep(output) {
   return String(output ?? '')
     .split(/\r?\n/)
     .reverse()
     .find((line) =>
-      /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed|probe|parsing|parsed|bridge|no-bridge|rendered|unavailable)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
+      anglePhase.test(line) || /^(first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed|probe|parsing|parsed|bridge|no-bridge|rendered|unavailable)|tutorial-(click|close|persist)|timeline-ready|close-(recent|drop|dialog)|remaining-(loading|timeline|main|other)|no-windows|playlist-open)$/.test(line),
     );
 }
 
 // Monotonic milliseconds since this scenario's process started. Only forward
 // bounded clock readings for fixed stages, including successful operations.
 export function documentTimings(output) {
-  return String(output ?? '')
-    .split(/\r?\n/)
-    .filter((line) =>
+  const lines = String(output ?? '').split(/\r?\n/);
+  const angles = lines.filter(line => {
+    const match = /^CLOCK (angles-[a-z-]+) ms=[0-9]{1,6}$/.exec(line);
+    return match && anglePhase.test(match[1]);
+  });
+  return lines.filter((line) =>
       /^CLOCK (first-run|launcher-(document|commit|existing|dom|mount|focus|ready|script-pending|script-failed|js-error|crash|closed|probe|parsing|parsed|bridge|no-bridge|rendered|unavailable)|tutorial-(click|close|persist)|paint-(launch|ready|tracked|dual|static|meeting|checked|closed)|samples-(tracked|dual|static|meeting)) ms=[0-9]{1,6}$/.test(line),
     )
-    .slice(0, 16);
+    .slice(0, 16).concat(angles.slice(-16));
 }
