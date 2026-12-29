@@ -7,6 +7,7 @@ import { registerEventDetectionWindowHandlers } from './eventDetectionWindow';
 import { registerLiveCaptureHandlers } from './liveCapture/captureHandlers';
 import { registerDocumentWindowTitle } from './documentWindowPresentation';
 import { registerApplicationWindowActivation } from './applicationWindowActivation';
+import { initialDocument, startupWindow } from './initialDocument';
 import { getRendererUrl } from './rendererUrl';
 import { sendPackageOpenWhenReady } from './packageOpenDelivery';
 import {
@@ -177,6 +178,7 @@ const createWindow = async (): Promise<BrowserWindow> => {
   // Capture ownership while the window is live: `closed` runs after destruction.
   const packageSession = createPackageSession(window);
   timelineCloseProtection.protect(window);
+  const document = initialDocument(window);
   const preloadReadyTimeout = setTimeout(() => {
     if (!window.isDestroyed()) {
       console.error(
@@ -188,6 +190,7 @@ const createWindow = async (): Promise<BrowserWindow> => {
     if (event.sender !== window.webContents) {
       return;
     }
+    document.bridge();
     clearTimeout(preloadReadyTimeout);
     ipcMain.removeListener('preload:ready', handlePreloadReady);
   };
@@ -207,16 +210,15 @@ const createWindow = async (): Promise<BrowserWindow> => {
   // The menu is independent of hotkeys. Install it before the launcher can
   // accept input, even when the first settings read is still pending.
   refreshAppMenu();
-  window.loadURL(mainURL);
-
-  await new Promise<void>((resolve) => {
-    window.webContents.once('did-finish-load', () => {
-      resolve();
-    });
-  });
+  try {
+    await document.load(mainURL);
+  } catch (error) {
+    if (!window.isDestroyed()) window.close();
+    throw error;
+  }
 
   const settings = await loadSettings();
-  registerShortcuts(window, settings.hotkeys);
+  if (!window.isDestroyed()) registerShortcuts(window, settings.hotkeys);
 
   return window;
 };
@@ -295,8 +297,6 @@ const focusWindow = (window: BrowserWindow): void => {
   window.focus();
 };
 
-let initialWindowPromise: Promise<BrowserWindow> | null = null;
-
 const openPackageInSession = createPackageOpenRouter({
   findByPath: getPackageSessionForPackagePath,
   findEmpty: getEmptyPackageSession,
@@ -363,11 +363,12 @@ const externalOpenQueue = createExternalOpenQueue({
     // The initial empty window is shared by the first external package open.
     // Waiting here also prevents an open-file event during startup from
     // creating a second unnecessary window.
-    if (initialWindowPromise) await initialWindowPromise;
+    const pending = launcher.current();
+    if (pending) await pending;
     await routeExternalOpen(filePath);
   },
-  onError: (filePath, error) => {
-    console.error('Failed to route external file open:', filePath, error);
+  onError: () => {
+    console.error('[main] Failed to route external file open.');
   },
 });
 for (const filePath of pendingFiles) externalOpenQueue.enqueue(filePath);
@@ -392,6 +393,13 @@ if (hasSingleInstanceLock) {
   });
 }
 
+const launcher = startupWindow({
+  create: createWindow,
+  empty: () => BrowserWindow.getAllWindows().length === 0,
+  drain: () => externalOpenQueue.drain(),
+  onFailure: () => console.error('[main] Initial window did not finish loading.'),
+});
+
 app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) {
     // Electron already handed this process's argv to the primary instance.
@@ -402,15 +410,8 @@ app.whenReady().then(async () => {
   const disposeActivation = registerApplicationWindowActivation();
   app.once('will-quit', disposeActivation);
   registerLoopbackAudioCapture(session.defaultSession);
-  initialWindowPromise = createWindow();
-  await initialWindowPromise;
-  void externalOpenQueue.drain();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      initialWindowPromise = createWindow();
-    }
-  });
+  app.on('activate', launcher.activate);
+  await launcher.open();
 });
 
 app.on('window-all-closed', () => {

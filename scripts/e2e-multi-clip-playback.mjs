@@ -1,3 +1,5 @@
+import { finishFirstRun } from './e2e-document-lifecycle.mjs';
+import { finishDesktop } from './macos/signed-process-boundary.mjs';
 import { exercisePlaybackInteractions } from './e2e-playback-interactions.mjs';
 import {
   exerciseAngleSync,
@@ -52,9 +54,10 @@ try {
   observeElectronErrors(app);
   console.log('Fixture Electron launched');
   let page = await app.firstWindow();
-  await page.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
+  // Preload IPC is available before the launcher has mounted. Complete the
+  // real first run before preparing a package and quitting this process.
+  page.setDefaultTimeout(15000);
+  await finishFirstRun(page, (phase) => console.log('Fixture', phase));
   console.log('Creating synthetic package');
   const data = await page.evaluate(
     async ({ dir, sources }) => {
@@ -131,13 +134,23 @@ try {
       ],
     }),
   );
+  // Do not reuse the profile until BOTH the driver and the launched OS
+  // process have finished. A failed close cannot trigger a second quit.
+  const fixture = app;
+  app = undefined;
+  console.log('Fixture quit requested');
+  page.once('close', () => console.log('Fixture page closed'));
+  fixture.once('close', () => console.log('Fixture transport closed'));
+  await finishDesktop(fixture, () => fixture.close(), (line) =>
+    console.log(line.replace('signed-exit', 'fixture-exit')),
+  );
   console.log('Reopening package');
-  await app.close();
   app = await electron.launch(
     getElectronLaunchOptions(path.join(dir, 'profile'), [
       path.join(dir, 'pair-check.stpkg'),
     ]),
   );
+  console.log('Package process launched');
   observeElectronErrors(app);
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
@@ -253,6 +266,27 @@ try {
   });
   await page.getByRole('button', { name: '再生', exact: true }).waitFor();
   console.log('Multi-clip review clears at the exact end of the package');
+  // The aspect lock intentionally leaves maximized windows alone. A small
+  // desktop can maximize the 1400px startup window. Restore it BEFORE the
+  // layout transition, without setting or forcing the expected aspect.
+  const owner = await app.browserWindow(page);
+  try {
+    await owner.evaluate(async (win) => {
+      if (!win.isMaximized()) return;
+      console.log('Restoring maximized fixture before angle sync');
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Window did not restore')), 5000);
+        win.once('unmaximize', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        win.unmaximize();
+      });
+      if (win.isMaximized()) throw Error('Window is still maximized');
+    });
+  } finally {
+    await owner.dispose();
+  }
   await exerciseAngleSync(page, app, ['Control+Shift+K', 'Control+Shift+L']);
   // Closing the sync surface precedes the async config write. Read only a completed document.
   let applied;

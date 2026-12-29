@@ -16,6 +16,7 @@ export function readLauncherMain({ app, BrowserWindow, ipcMain }, pageURL) {
   return {
     single: true,
     // The identifiers are compared in memory and never formatted as output.
+    initial: win[Symbol.for('sportaglytics.initialDocument')],
     windowId: win.id,
     contentsId: contents.id,
     processId: contents.getOSProcessId(),
@@ -42,6 +43,13 @@ const flag = (value) =>
   value === true ? 'yes' : value === false ? 'no' : 'na';
 
 // No exception strings, process identifiers, paths, arguments or page data.
+export function documentSummary(sample) {
+  const trace = sample?.single && sample.initial;
+  if (!trace) return 'initial=unavailable';
+  return ['start','commit','bridge','dom','loaded','rejected','preloadError','gone']
+    .map(name => name + 'Ms=' + measure(trace[name])).join(' ');
+}
+
 export function summary(sample) {
   if (sample?.single !== true) return 'window=unconfirmed';
   return (
@@ -101,6 +109,7 @@ export function observeLauncher(
         }
         prior = value;
         record(summary(value));
+        if (value?.initial) record(documentSummary(value));
       } catch {
         record('unavailable');
       } finally {
