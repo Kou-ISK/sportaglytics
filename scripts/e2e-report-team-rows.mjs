@@ -1,3 +1,4 @@
+import { transferConfirmedClock } from './e2e-report-clock-transfer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -47,6 +48,18 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     other.relativePath = other.clips[0].relativePath = 'videos/other.mp4';
     other.clips[0].id = 'clip-2';
     config.angles.push(other);
+    if (index === 1) {
+      const third = structuredClone(other);
+      third.id = 'angle-3';
+      third.name = 'Close';
+      third.clips[0].id = 'clip-3';
+      third.relativePath = third.clips[0].relativePath = 'videos/close.mp4';
+      await fs.copyFile(
+        join(dir, 'videos/synthetic.mp4'),
+        join(dir, third.relativePath),
+      );
+      config.angles.push(third);
+    }
     const rows = teams.map((t) => ({
       id: t,
       name: t + ' Set',
@@ -164,8 +177,19 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   }
   await button(page, '集計対象を選択（2/2）').click();
   await button(page, '選択を適用（2件）').click();
-  await expect(find.getByRole('status')).toHaveText('一致 3件 · チェック済み 2件');
+  await expect(find.getByRole('status')).toHaveText(
+    '一致 3件 · チェック済み 2件',
+  );
   await expect(pool).toContainText('合計 3/8');
+  const add = button(find, 'チェックした場面をPlaylistに追加');
+  await expect(add).toBeDisabled();
+  await find
+    .getByRole('combobox', { name: /Game1.*の主映像/ })
+    .selectOption('2');
+  await find
+    .getByRole('combobox', { name: /Game1.*の副映像/ })
+    .selectOption('1');
+  await expect(add).toBeEnabled();
   const out = join(root, 'Both.stpl');
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
@@ -202,13 +226,26 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     assert.deepEqual([item.startTime, item.endTime], [1, 1.75]);
     assert.match(
       item.videoSource,
-      new RegExp('Game' + index + '[.]stpkg.*synthetic.mp4'),
+      new RegExp(
+        'Game' +
+          index +
+          '[.]stpkg.*' +
+          (index ? 'close' : 'synthetic') +
+          '[.]mp4',
+      ),
     );
     assert.match(
       item.videoSource2,
       new RegExp('Game' + index + '[.]stpkg.*other.mp4'),
     );
   }
+  const win = await app.browserWindow(playlist);
+  await Promise.all([
+    playlist.waitForEvent('close'),
+    win.evaluate((w) => w.close()),
+  ]);
+  await win.dispose();
+  const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
   await openReport(desktop, template);
   const reopened = await reportWindow();
@@ -230,13 +267,22 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     await clips.nth(i).dblclick();
     await expect(again.locator('video[src]').first()).toHaveAttribute(
       'src',
-      new RegExp('Game' + i + '[.]stpkg.*synthetic.mp4'),
+      new RegExp(
+        'Game' + i + '[.]stpkg.*' + (i ? 'close' : 'synthetic') + '[.]mp4',
+      ),
     );
   }
   assert.deepEqual(await load(), items);
+  const replay = await desktop.browserWindow(again);
+  await Promise.all([
+    again.waitForEvent('close'),
+    replay.evaluate((w) => w.close()),
+  ]);
+  await replay.dispose();
+  await replayClock(desktop, main);
   for (const [file, bytes] of originals)
     assert.equal(await fs.readFile(file, 'utf8'), bytes);
   console.log(
-    'Report team bindings: swapped sides, 3/7 and 3/8, two angles, two distinct matches sharing scene ID/time, cold STCW and Playlist replay',
+    'Report team bindings: swapped sides, 3/7 and 3/8, two selected angles per match (from two and three), two distinct matches sharing scene ID/time, cold STCW and Playlist replay',
   );
 }
