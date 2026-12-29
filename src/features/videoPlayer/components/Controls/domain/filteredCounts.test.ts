@@ -198,6 +198,33 @@ it.each([
   },
 );
 
+it('uses the same clock and exact scene IDs for live count and Report evidence', () => {
+  const raw = layout();
+  const time = '00:01:02.45';
+  raw.buttons[3].scriptSource =
+    'SHOW COUNT INSTANCES WHERE START TIME > ' + time;
+  raw.buttons[2].scriptSource = paired
+    .replace('>= 3', '> ' + time)
+    .replace('<= 5', '<= 00:01:03');
+  const events = [62.449, 62.45, 62.451, 63, 63.01].map((startTime, i) => ({
+    ...all[0],
+    id: String(i),
+    startTime,
+    endTime: startTime + 1,
+  }));
+  const projection = resolveRecordingLayout(raw);
+  const ids = (report: boolean) =>
+    collectInstanceCounts(projection, events, context, report).map((count) =>
+      events.filter((e) => matchesCount(e, count)).map((e) => e.id),
+    );
+  expect(ids(false)).toEqual([['2', '3', '4']]);
+  expect(ids(true)).toContainEqual(['2', '3']);
+  expect(projection.unavailable.has('id3')).toBe(true);
+  raw.buttons[3].scriptSource =
+    'SHOW COUNT INSTANCES WHERE START TIME > 00:72:00';
+  expect(resolveRecordingLayout(raw).unavailable.has('id4')).toBe(true);
+});
+
 it('matches a label and group on different tags of the same scene once, even after switching documents', () => {
   const raw = layout();
   raw.buttons = [

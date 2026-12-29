@@ -152,7 +152,12 @@ export function registerReportSelectionHandlers() {
           message:
             'プレイリストに ' + plan.items.length + ' 件を追加しますか？',
           detail:
-            'プレイリストの保存時に映像へのローカルパス、ラベル、ノートも含まれます。元の試合には書き込みません。',
+            'プレイリストの保存時に映像へのローカルパス、ラベル、ノートも含まれます。元の試合には書き込みません。' +
+            (plan.shifted
+              ? '\n分割映像の ' +
+                plan.shifted +
+                ' 件は、確認した撮影日時に基づき各ファイルの先頭を0秒にして保存します。'
+              : ''),
         });
         if (response !== 1) return 'cancelled';
         if (!current() || !destinationCurrent()) return 'unavailable';

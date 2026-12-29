@@ -18,5 +18,7 @@ export interface ReportPick {
   selectionKey: string;
   timeline: number;
   ids: string[];
+  /** Ordered indices in this Main-owned selection. Required for 3+ angles. */
+  angleIndices?: number[];
 }
 export type ReportDelivery = 'sent' | 'cancelled' | 'unavailable';

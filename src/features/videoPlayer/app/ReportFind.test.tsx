@@ -150,3 +150,38 @@ it('distinguishes missing team data from a verified empty result in every source
   change('行名（完全一致）','No match');
   expect(count()).toContain('一致 0件');
 });
+
+it('requires a choice for an extra camera without multiplying results or changing the other match', async () => {
+  const a = match('A', 1),
+    b = match('B', 1);
+  a.pkg.selectionKey = 'a';
+  b.pkg.selectionKey = 'b';
+  b.pkg.angles.push({ ...b.pkg.angles[0], name: 'close' });
+  const send = vi.fn().mockResolvedValue('cancelled');
+  vi.stubGlobal('electronAPI', { sendReportSelection: send });
+  try {
+    render(<ReportFind options={[a, b]} playAll={vi.fn()} />);
+    open();
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+    expect(count()).toContain('一致 2件 · チェック済み 2件');
+    const add = screen.getByText(
+      'チェックした場面をPlaylistに追加',
+    ) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(screen.queryByLabelText('A の主映像')).toBeNull();
+    change('B の主映像', '2');
+    change('B の副映像', '0');
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await screen.findByText('追加をキャンセルしました。');
+    expect(send).toHaveBeenCalledWith([
+      { selectionKey: 'a', timeline: 0, ids: ['0'] },
+      { selectionKey: 'b', timeline: 0, ids: ['0'], angleIndices: [2, 0] },
+    ]);
+    expect(count()).toContain('チェック済み 2件');
+    change('B の主映像', '');
+    expect(add.disabled).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

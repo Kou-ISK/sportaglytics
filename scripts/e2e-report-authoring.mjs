@@ -73,7 +73,11 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect.poll(async()=>(await read(join(root,'Across.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(acrossRows);
   await click(graph,'式を編集');
   assert.deepEqual(saved.rows.map(r=>r.name).slice(0,3), ['Scrum','Carry','Building']);
-  await text.fill(orderedRows);
+  await text.fill(orderedRows.replace('start time < 8', 'start time < 00:60:00'));
+  await click(dialog, '試算する');
+  await expect(dialog.getByRole('button', { name: '式を適用' })).toBeDisabled();
+  const orderedClock = orderedRows.replace('start time < 8', 'start time < 00:00:08.00');
+  await text.fill(orderedClock);
   await click(dialog,'試算する');
   await expect(dialog.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
   await click(dialog,'式を適用');
@@ -81,7 +85,7 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
     dialog.showSaveDialog=async()=>({canceled:false,filePath});
   },join(root,'Ordered.stcw'));
   await click(page,'別名保存');
-  await expect.poll(async()=>(await read(join(root,'Ordered.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(orderedRows);
+  await expect.poll(async()=>(await read(join(root,'Ordered.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(orderedClock);
   await click(graph,'式を編集');
   await text.fill(editedGraph);
   await click(dialog,'試算する');

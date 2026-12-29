@@ -13,12 +13,27 @@ export function ReportPlaylist({
   options: ChartSource[];
   selected: TimelineData[][];
 }) {
+  const [cameras, setCameras] = useState(new Map<string, number[]>());
+  const multi = new Map<string, ChartSource>();
+  options.forEach(({ pkg }, index) => {
+    if (
+      pkg.selectionKey &&
+      pkg.angles.length > 2 &&
+      selected[index]?.length &&
+      !multi.has(pkg.selectionKey)
+    )
+      multi.set(pkg.selectionKey, options[index]);
+  });
   const [pending, send] = useState(false);
   const [result, finish] = useState<{
     groups: TimelineData[][];
     state: ReportDelivery;
+    cameras: Map<string, number[]>;
   }>();
-  const status = result?.groups === selected ? result.state : undefined;
+  const status =
+    result?.groups === selected && result.cameras === cameras
+      ? result.state
+      : undefined;
   const count = selected.reduce((n, items) => n + items.length, 0);
   async function add() {
     if (pending) return;
@@ -31,15 +46,18 @@ export function ReportPlaylist({
         return [
           {
             selectionKey: pkg.selectionKey,
+            ...(pkg.angles.length > 2 && {
+              angleIndices: cameras.get(pkg.selectionKey),
+            }),
             timeline: pkg.timelines.indexOf(t),
             ids: rows.map((item) => item.id),
           },
         ];
       });
       const state = await sendReportSelection(request);
-      finish({ groups: selected, state: state ?? 'unavailable' });
+      finish({ groups: selected, cameras, state: state ?? 'unavailable' });
     } catch {
-      finish({ groups: selected, state: 'unavailable' });
+      finish({ groups: selected, cameras, state: 'unavailable' });
     } finally {
       send(false);
     }
@@ -47,9 +65,49 @@ export function ReportPlaylist({
   if (!options.every((s) => s.pkg.selectionKey)) return null;
   return (
     <>
+      {Array.from(multi, ([key, { pkg, title: sourceName }]) => {
+        const pair = cameras.get(key) ?? [];
+        return (
+          <fieldset key={key} disabled={pending}>
+            <legend>{sourceName} · Playlist に保存する映像</legend>
+            {['主映像', '副映像'].map((title, slot) => (
+              <label key={title}>
+                {title}
+                <select
+                  aria-label={sourceName + ' の' + title}
+                  value={pair[slot] ?? ''}
+                  disabled={slot === 1 && !pair.length}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const next = pair.slice();
+                    if (value === '') next.length = slot;
+                    else {
+                      next[slot] = Number(value);
+                      if (next[0] === next[1]) next.length = 1;
+                    }
+                    setCameras(new Map(cameras).set(key, next));
+                  }}
+                >
+                  <option value="">{slot ? 'なし' : '選択してください'}</option>
+                  {pkg.angles.map((angle, index) => (
+                    <option
+                      key={index}
+                      value={index}
+                      disabled={slot === 1 && index === pair[0]}
+                    >
+                      {index + 1} · {angle.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        );
+      })}
       <Button
         disabled={
           pending ||
+          Array.from(multi.keys()).some((key) => !cameras.get(key)?.length) ||
           !count ||
           count > MAX_ANALYSIS_REVIEW_IDS ||
           status === 'sent'
@@ -68,7 +126,7 @@ export function ReportPlaylist({
       )}
       {status === 'unavailable' && (
         <Typography role="alert">
-          一括追加できません。選択と追加先、元映像を確認してください。既存IDのあるSTPKGまたは各アングル単一映像のSCVideoを2アングルまで扱えます。
+          一括追加できません。選択と追加先、元映像を確認してください。既存IDのあるSTPKGまたはSCVideoから試合ごとに最大2映像を追加できます。SCVideoの分割映像では各場面が1ファイル内に収まり、主・副映像のファイル開始時刻が一致する必要があります。
         </Typography>
       )}
     </>

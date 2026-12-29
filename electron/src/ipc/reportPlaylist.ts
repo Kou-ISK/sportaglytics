@@ -1,3 +1,5 @@
+import { resolveMediaTime } from '../../../src/shared/media/mediaTimeline';
+import type { PlaylistMediaReference } from '../../../src/types/playlist/core';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +32,7 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       request.length <= MAX_ANALYSIS_REVIEW_IDS,
   );
   const seen = new Set<ReportPackage['timelines'][number]>();
+  const pairs = new Map<Source, number[]>();
   let count = 0;
   return request.map((group) => {
     requireValid(
@@ -43,6 +46,33 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
     const t = source?.pkg.timelines[group.timeline];
     requireValid(source && t && !seen.has(t));
     seen.add(t);
+    const size = source.pkg.angles.length;
+    // Never silently drop a camera or borrow a path from another selection.
+    const indices: unknown =
+      size > 2 ? group.angleIndices : source.pkg.angles.map((_, i) => i);
+    requireValid(
+      size <= 8 &&
+        (size > 2 || group.angleIndices === undefined) &&
+        Array.isArray(indices) &&
+        indices.length >= 1 &&
+        indices.length <= 2,
+    );
+    const pair: number[] = [];
+    for (const index of indices) {
+      requireValid(
+        Number.isSafeInteger(index) &&
+          index >= 0 &&
+          index < size &&
+          !pair.includes(index),
+      );
+      pair.push(index);
+    }
+    const prior = pairs.get(source);
+    if (prior)
+      requireValid(
+        prior.length === pair.length && prior.every((v, i) => pair[i] === v),
+      );
+    pairs.set(source, pair);
     count += group.ids.length;
     const ids = new Set(group.ids);
     requireValid(
@@ -72,27 +102,59 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       selected.length === ids.size &&
         selected.every((r) => r.endTime > r.startTime),
     );
-    return { source, t, selected, timeline };
+    return { source, t, selected, timeline, pair };
   });
 }
 
-async function movie(root: string, angle: ReportAngle, packageId?: string) {
-  const file = fileURLToPath(angle.clips[0].source);
+type Movie = {
+  file: string;
+  origin: number;
+  reference?: PlaylistMediaReference;
+};
+type SceneMovie = (start: number, end: number) => Movie;
+
+function localMember(root: string, source: string) {
+  const file = fileURLToPath(source);
   const relative = path.relative(root, file);
   requireValid(
     relative && !relative.startsWith('..') && !path.isAbsolute(relative),
   );
-  if (!packageId) {
-    // Native split clocks require an explicit placement which a flat
-    // Playlist media source cannot encode. Never substitute clip one.
-    requireValid(
-      !/\.stpkg[/\\]/i.test(file) &&
-        angle.clips.length === 1 &&
-        angle.offsetSeconds === 0 &&
-        angle.clips[0].timelineStartSeconds === 0,
-    );
-    return { file };
+  return { file, relative };
+}
+
+// A flat Playlist item has one shared clock. Only use Main's confirmed
+// placements, and only when the whole interval fits one clip per camera.
+function nativeMovie(root: string, angle: ReportAngle): SceneMovie {
+  requireValid(/\.scvideo$/i.test(root) && angle.offsetSeconds === 0);
+  let through = 0;
+  for (const clip of angle.clips) {
+    const start = clip.timelineStartSeconds;
+    requireValid(Number.isFinite(start) && start >= through);
+    const length = clip.durationSeconds;
+    if (length === undefined) {
+      requireValid(angle.clips.length === 1 && start === 0);
+    } else {
+      requireValid(Number.isFinite(length) && length > 0);
+      through = start + length;
+      requireValid(through <= 86400);
+    }
   }
+  return (start, end) => {
+    const media = resolveMediaTime(angle, start);
+    requireValid(media && end <= media.globalEnd);
+    const { file } = localMember(root, media.clip.source);
+    requireValid(!/\.stpkg[/\\]/i.test(file));
+    return { file, origin: media.clip.timelineStartSeconds };
+  };
+}
+
+async function movie(
+  root: string,
+  angle: ReportAngle,
+  packageId?: string,
+): Promise<SceneMovie> {
+  if (!packageId) return nativeMovie(root, angle);
+  const { file, relative } = localMember(root, angle.clips[0].source);
   const resolved = await readMediaTimeline(file);
   requireValid(
     resolved &&
@@ -107,18 +169,18 @@ async function movie(root: string, angle: ReportAngle, packageId?: string) {
         );
       }),
   );
-  return {
+  return () => ({
     file,
+    origin: 0,
     reference: {
       packagePath: root,
       packageId,
       mediaPath: relative.split(path.sep).join('/'),
     },
-  };
+  });
 }
 
-async function playable({ root, pkg, verify }: Source) {
-  requireValid(pkg.angles.length >= 1 && pkg.angles.length <= 2);
+async function playable({ root, pkg, verify }: Source, pair: number[]) {
   await verify();
   const identity = reportMembers(root);
   let id: string | undefined;
@@ -138,11 +200,20 @@ async function playable({ root, pkg, verify }: Source) {
     id = data.id;
   }
   const [primary, secondary] = await Promise.all(
-    pkg.angles.map((a) => movie(root, a, id)),
+    pair.map((index) => movie(root, pkg.angles[index], id)),
   );
   return {
-    primary,
-    secondary,
+    id,
+    at(start: number, end: number) {
+      const main = primary(start, end);
+      const second = secondary?.(start, end);
+      requireValid(
+        !second ||
+          (main.origin === second.origin &&
+            ((id && pkg.angles.length <= 2) || main.file !== second.file)),
+      );
+      return { primary: main, secondary: second };
+    },
     verify: async () => {
       await verify();
       await identity.verify();
@@ -155,10 +226,10 @@ export async function prepareReportPlaylist(
 ) {
   const media = new Map<Source, Awaited<ReturnType<typeof playable>>>();
   const identities = new Set<string>();
-  for (const { source } of groups)
+  for (const { source, pair } of groups)
     if (!media.has(source)) {
-      const data = await playable(source);
-      const id = data.primary.reference?.packageId;
+      const data = await playable(source, pair);
+      const id = data.id;
       if (id) {
         requireValid(!identities.has(id));
         identities.add(id);
@@ -166,23 +237,34 @@ export async function prepareReportPlaylist(
       media.set(source, data);
     }
   let budget = MAX_PACKAGE_JSON_BYTES;
+  let shifted = 0;
   const items = groups.flatMap(({ source, t, selected, timeline }) => {
     const pair = media.get(source);
     requireValid(pair);
-    const { primary, secondary } = pair;
     return buildPlaylistItemsFromTimeline(selected, {
       sourceTimeline: timeline,
       createId: () => randomUUID(),
-      videoSources: { primary: primary.file, secondary: secondary?.file },
     }).map((item) => {
+      const { primary, secondary } = pair.at(item.startTime, item.endTime);
+      const { origin } = primary;
+      if (origin) shifted++;
       const result = {
         ...item,
+        videoSource: primary.file,
+        videoSource2: secondary?.file,
+        startTime: item.startTime - origin,
+        endTime: item.endTime - origin,
         mediaReference: primary.reference,
         mediaReference2: secondary?.reference,
         timelineItemId: JSON.stringify([
           'report',
           source.pkg.timelines.indexOf(t),
           t.name,
+          // Preserve the original times for translated entries without
+          // changing legacy IDs or giving saved metadata playback authority.
+          ...(origin
+            ? [{ origin, start: item.startTime, end: item.endTime }]
+            : []),
           item.timelineItemId,
         ]),
       };
@@ -195,6 +277,7 @@ export async function prepareReportPlaylist(
   });
   return {
     items,
+    shifted,
     verify: async () => {
       for (const pair of media.values()) await pair.verify();
     },
