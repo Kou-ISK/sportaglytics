@@ -1,3 +1,5 @@
+import { angleSession } from './e2e-angle-session.mjs';
+import { finishFirstRun } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -16,10 +18,20 @@ import {
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'angle-sync-gaps-'));
 let app;
+const session = angleSession(() => app);
+async function quit(phase) {
+  try {
+    await session.close(phase);
+  } finally {
+    // Never dispatch a second quit on a failed close.
+    app = undefined;
+  }
+}
 const launch = (args = []) =>
   electron.launch(getElectronLaunchOptions(path.join(dir, 'profile'), args));
 try {
   const sources = ['A', 'C', 'D'].map((name, index) => {
+    session.step('fixture');
     const dest = path.join(dir, `${name}.mp4`);
     generateVideoInput(ffmpegPath, [
       '-v',
@@ -34,14 +46,15 @@ try {
       'yuv420p',
       '-y',
       dest,
-    ]);
+    ], { timeout: 30000, killSignal: 'SIGKILL' });
     return dest;
   });
+  session.step('launch');
   app = await launch();
   let page = await app.firstWindow();
-  await page.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
+  page.setDefaultTimeout(15000);
+  await finishFirstRun(page);
+  session.step('create');
   const created = await page.evaluate(
     ({ dir, sources }) =>
       window.electronAPI.createPackage(
@@ -83,7 +96,8 @@ try {
     [0, 10],
     'unsynchronized sources must be contiguous',
   );
-  await app.close();
+  await quit('fixture-close');
+  session.step('package');
   app = await launch([path.join(dir, 'unequal-angles.stpkg')]);
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);
@@ -96,6 +110,7 @@ try {
   await page
     .getByLabel('アングル同期ワークスペース', { exact: true })
     .waitFor();
+  session.step('synchronize');
   const timeline = await getSyncTimeline(app);
   timeline.setDefaultTimeout(20000);
   assert.equal(await page.getByRole('slider').count(), 0);
@@ -207,9 +222,12 @@ try {
   await page.screenshot({
     path: 'output/playwright/angle-sync-unequal-video.png',
   });
+  session.step('save');
   await timeline
     .getByRole('button', { name: '保存して閉じる', exact: true })
     .click();
+  await page.getByLabel('アングル同期ワークスペース', { exact: true })
+    .waitFor({ state: 'hidden' });
   await page.locator('#video_0 video').waitFor();
   config = JSON.parse(
     await fs.readFile(created.metaDataConfigFilePath, 'utf8'),
@@ -221,6 +239,7 @@ try {
   assert.equal(config.angles[0].clips.length, 1);
   const out = path.join(dir, 'export');
   await fs.mkdir(out);
+  session.step('export');
   const result = await page.evaluate(
     ({ created, out }) =>
       window.electronAPI.exportClipsWithOverlay({
@@ -247,6 +266,7 @@ try {
     out,
     (await fs.readdir(out)).find((name) => name.endsWith('.mp4')),
   );
+  session.step('pixels');
   const pixel = (time, x) => [
     ...execFileSync(ffmpegPath, [
       '-v',
@@ -264,7 +284,7 @@ try {
       '-pix_fmt',
       'rgb24',
       'pipe:1',
-    ]),
+    ], { timeout: 15000, killSignal: 'SIGKILL' }),
   ];
   for (const time of [10.1, 15, 24.9]) {
     assert.ok(
@@ -278,18 +298,17 @@ try {
   }
   assert.ok(pixel(9, 200)[1] > 110);
   assert.ok(pixel(26, 200)[0] > 240 && pixel(26, 200)[1] > 240);
-  await app.close();
+  await quit('package-close');
+  session.step('reopen');
   app = await launch([path.join(dir, 'unequal-angles.stpkg')]);
   page = await app.firstWindow();
+  page.setDefaultTimeout(20000);
   await page.locator('#video_0 video').waitFor();
-  let normalTimeline = app
-    .windows()
-    .find((item) => item.url().includes('#/timeline'));
-  if (!normalTimeline)
-    normalTimeline = await app.waitForEvent('window', {
-      predicate: (item) => item.url().includes('#/timeline'),
-      timeout: 15000,
-    });
+  // At window creation the Timeline may still have an empty URL. Observe
+  // the existing target through navigation as well as newly opened ones.
+  const normalTimeline = await getTimelineWindow(app);
+  normalTimeline.setDefaultTimeout(15000);
+  session.step('review');
   await normalTimeline
     .getByRole('slider', { name: 'タイムラインの再生位置' })
     .waitFor();
@@ -314,6 +333,7 @@ try {
     'Unequal clip counts, timeline playhead drag, cross-window frame shortcuts, contiguous import, 10–25 second gap, save/reopen and exported pixels passed',
   );
 } catch (error) {
+  session.failed();
   console.error('Angle sync gaps failed:', error);
   try {
     if (app)
@@ -345,6 +365,7 @@ try {
   }
   throw error;
 } finally {
-  if (app) await app.close().catch(() => {});
+  session.stop();
+  if (app) await quit('final-close');
   await fs.rm(dir, { recursive: true, force: true });
 }

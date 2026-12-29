@@ -54,7 +54,7 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     console.log(`Running Electron E2E: ${scenario}`);
     const [script, ...args] = scenario.split(' ');
     const observeDocument = reportPhases &&
-      ['package-reopen', 'playlist-references-angles', 'paint-export'].includes(scenario);
+      ['package-reopen', 'playlist-references-angles', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps'].includes(scenario);
     if (observeDocument) args.push('--report-document-phases');
     const observeExit = reportPhases && scenario === 'tactical-board';
     if (observeExit) args.push('--report-exit-phase');

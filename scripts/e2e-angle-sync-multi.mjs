@@ -1,7 +1,10 @@
+import { angleSession } from './e2e-angle-session.mjs';
+import { finishFirstRun } from './e2e-document-lifecycle.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import {
   getSyncTimeline,
   getTimelineWindow,
+  restoreAngleWindow,
 } from './e2e-angle-sync-workspace.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -13,11 +16,21 @@ import { ffmpegPath } from './media-tool-paths.mjs';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'angle-sync-multi-'));
 let app;
+const session = angleSession(() => app);
+async function quit(phase) {
+  try {
+    await session.close(phase);
+  } finally {
+    // Never dispatch a second quit on a failed close.
+    app = undefined;
+  }
+}
 let page;
 let stage = 'fixture';
 let angleCount;
 const screenshotDir = process.env.E2E_SCREENSHOT_DIR || 'output/playwright';
 try {
+  session.step('fixture');
   const source = path.join(dir, 'variable-frames.mp4');
   generateVideoInput(ffmpegPath, [
     '-v',
@@ -40,14 +53,15 @@ try {
     'yuv420p',
     '-y',
     source,
-  ]);
+  ], { timeout: 30000, killSignal: 'SIGKILL' });
+  session.step('launch');
   app = await electron.launch(
     getElectronLaunchOptions(path.join(dir, 'profile')),
   );
   page = await app.firstWindow();
-  await page.evaluate(() =>
-    localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
+  page.setDefaultTimeout(15000);
+  await finishFirstRun(page);
+  session.step('create');
   const frameWindow = await page.evaluate(
     (source) => window.electronAPI.readMediaFrameWindow(source, 6),
     source,
@@ -91,9 +105,10 @@ try {
       { dir, source, count },
     );
   }
-  await app.close();
+  await quit('fixture-close');
   for (const count of [3, 4]) {
     angleCount = count;
+    session.step(count === 3 ? 'three' : 'four');
     stage = 'launch';
     app = await electron.launch(
       getElectronLaunchOptions(path.join(dir, 'profile'), [
@@ -119,11 +134,13 @@ try {
       .getByRole('button', { name: 'アングル同期', exact: true })
       .waitFor();
     stage = 'startup-video-focus';
+    await restoreAngleWindow(app, page);
     await (await app.browserWindow(page)).evaluate((window) => window.focus());
     await page.waitForFunction(() => document.hasFocus());
     console.log(`${count}-angle startup Timeline ready; video window focused`);
     stage = 'enter-sync';
     await page.keyboard.press(`${primaryModifier}+Shift+T`);
+    session.step('synchronize');
     const timeline = await getSyncTimeline(app);
     await page.waitForFunction((count) => {
       const surface = document.querySelector('[data-video-aspect-surface]');
@@ -190,6 +207,7 @@ try {
     await page.screenshot({
       path: path.join(screenshotDir, `angle-sync-${count}-angles.png`),
     });
+    session.step('save');
     stage = 'save';
     await save.click();
     await page
@@ -202,12 +220,13 @@ try {
       ),
     );
     assert.deepEqual(config.syncData.angleOffsets, Array(count).fill(0));
-    await app.close();
+    await quit('package-close');
   }
   console.log(
     '3/4-angle layout, sync points and variable frame timestamps passed',
   );
 } catch (error) {
+  session.failed();
   console.error(
     'Multi-angle synchronization failed:',
     { angleCount, stage },
@@ -293,6 +312,7 @@ try {
   }
   throw error;
 } finally {
-  if (app) await app.close().catch(() => {});
+  session.stop();
+  if (app) await quit('final-close');
   await fs.rm(dir, { recursive: true, force: true });
 }
