@@ -141,3 +141,65 @@ it('keeps one offline angle from changing the transferred camera order', async (
     prepareReportPlaylist(selectReportScenes(pool, [pick])),
   ).rejects.toThrow('Incomplete Report angles');
 });
+
+it('retains the selected camera order and the original offsets across timelines, without accepting ambiguous picks', async () => {
+  const root = await fixture(randomUUID());
+  const file = join(root, '.metadata/config.json');
+  const config = JSON.parse(await readFile(file, 'utf8'));
+  const third = structuredClone(config.angles[0]);
+  third.id = third.clips[0].id = 'third';
+  third.relativePath = third.clips[0].relativePath = 'videos/third.mp4';
+  config.angles.push(third);
+  config.syncData.angleOffsets.push(2.5);
+  await writeFile(join(root, third.relativePath), 'fixture');
+  const before = JSON.stringify(config);
+  await writeFile(file, before);
+  const pool = await scan(root);
+  for (const angleIndices of [
+    undefined,
+    [],
+    [1, 1],
+    [0, 1, 2],
+    [3],
+    [-1],
+    [0.1],
+    ['2'],
+    [null],
+    ['other.mp4'],
+  ]) {
+    expect(() =>
+      selectReportScenes(pool, [{ ...pick, angleIndices }]),
+    ).toThrow();
+  }
+  const scene = { ...pick, angleIndices: [2, 0] };
+  expect(() =>
+    selectReportScenes(pool, [
+      scene,
+      { ...pick, timeline: 1, angleIndices: [0, 2] },
+    ]),
+  ).toThrow();
+  const plan = await prepareReportPlaylist(
+    selectReportScenes(pool, [scene, { ...scene, timeline: 1 }]),
+  );
+  await plan.verify();
+  expect(plan.items).toHaveLength(2);
+  for (const item of plan.items) {
+    expect(item.mediaReference?.mediaPath).toBe('videos/third.mp4');
+    expect(item.mediaReference2?.mediaPath).toBe('videos/wide.mp4');
+    expect((await readMediaTimeline(item.videoSource!))?.offsetSeconds).toBe(
+      2.5,
+    );
+    expect((await readMediaTimeline(item.videoSource2!))?.offsetSeconds).toBe(
+      0,
+    );
+    expect([item.startTime, item.endTime]).toEqual([2, 3]);
+  }
+  const single = await prepareReportPlaylist(
+    selectReportScenes(pool, [{ ...pick, angleIndices: [1] }]),
+  );
+  expect(single.items[0].mediaReference?.mediaPath).toBe('videos/side.mp4');
+  expect(single.items[0].videoSource2).toBeUndefined();
+  expect(await readFile(file, 'utf8')).toBe(before);
+  await writeFile(file, before + ' ');
+  await expect(plan.verify()).rejects.toThrow();
+});

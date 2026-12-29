@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { type ReportSelection, selectReportScenes, prepareReportPlaylist } from './reportPlaylist';
 import { readReportPackages } from './reportPackage';
+// All movie files are synthetic bytes. No probe should be needed for these references.
+vi.mock('./packageMediaCompositionService', () => ({
+  probeMedia: () => { throw Error('Unexpected media probe'); },
+}));
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'report-'));
@@ -379,4 +384,32 @@ it('rejects indirect folder members without reading their contents', async () =>
   await mkdir(path.join(root,'source'));
   await symlink(path.join(root,'source'),path.join(root,'alias.SCVideo'),'junction');
   await expect(reportFolder([root])).rejects.toThrow();
+});
+
+it('uses the selected native camera pair, never the first stream as a substitute', async () => {
+  const { game, file, data, manifest } = await nativeGame();
+  for (const id of ['1', '2']) {
+    const dir = path.join(game, 'Video', 'Stream000' + id);
+    await mkdir(dir);
+    await writeFile(path.join(dir, 'a.mp4'), 'camera' + id);
+    await writeFile(
+      path.join(dir, 'stream.json'),
+      JSON.stringify({ ...manifest, id, name: 'View' }),
+    );
+  }
+  const sources: ReportSelection = new Map();
+  await readReportPackages([game], undefined, (pkg, root, verify) =>
+    sources.set('game', { pkg, root, verify }),
+  );
+  const request = { selectionKey: 'game', timeline: 0, ids: ['same'], angleIndices: [2, 1] };
+  const plan = await prepareReportPlaylist(selectReportScenes(sources, [request]));
+  await plan.verify();
+  expect(plan.items).toHaveLength(1);
+  const [clip] = plan.items;
+  expect(clip.videoSource).toBe(path.join(game, 'Video', 'Stream0002', 'a.mp4'));
+  expect(clip.videoSource2).toBe(path.join(game, 'Video', 'Stream0001', 'a.mp4'));
+  expect([clip.startTime, clip.endTime]).toEqual([1.25, 2]);
+  expect(await readFile(file, 'utf8')).toBe(data);
+  await writeFile(clip.videoSource!, 'changed after confirmation');
+  await expect(plan.verify()).rejects.toThrow();
 });

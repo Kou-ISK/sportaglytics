@@ -30,6 +30,7 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       request.length <= MAX_ANALYSIS_REVIEW_IDS,
   );
   const seen = new Set<ReportPackage['timelines'][number]>();
+  const pairs = new Map<Source, number[]>();
   let count = 0;
   return request.map((group) => {
     requireValid(
@@ -43,6 +44,33 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
     const t = source?.pkg.timelines[group.timeline];
     requireValid(source && t && !seen.has(t));
     seen.add(t);
+    const size = source.pkg.angles.length;
+    // Never silently drop a camera or borrow a path from another selection.
+    const indices: unknown =
+      size > 2 ? group.angleIndices : source.pkg.angles.map((_, i) => i);
+    requireValid(
+      size <= 8 &&
+        (size > 2 || group.angleIndices === undefined) &&
+        Array.isArray(indices) &&
+        indices.length >= 1 &&
+        indices.length <= 2,
+    );
+    const pair: number[] = [];
+    for (const index of indices) {
+      requireValid(
+        Number.isSafeInteger(index) &&
+          index >= 0 &&
+          index < size &&
+          !pair.includes(index),
+      );
+      pair.push(index);
+    }
+    const prior = pairs.get(source);
+    if (prior)
+      requireValid(
+        prior.length === pair.length && prior.every((v, i) => pair[i] === v),
+      );
+    pairs.set(source, pair);
     count += group.ids.length;
     const ids = new Set(group.ids);
     requireValid(
@@ -72,7 +100,7 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       selected.length === ids.size &&
         selected.every((r) => r.endTime > r.startTime),
     );
-    return { source, t, selected, timeline };
+    return { source, t, selected, timeline, pair };
   });
 }
 
@@ -117,8 +145,7 @@ async function movie(root: string, angle: ReportAngle, packageId?: string) {
   };
 }
 
-async function playable({ root, pkg, verify }: Source) {
-  requireValid(pkg.angles.length >= 1 && pkg.angles.length <= 2);
+async function playable({ root, pkg, verify }: Source, pair: number[]) {
   await verify();
   const identity = reportMembers(root);
   let id: string | undefined;
@@ -138,8 +165,10 @@ async function playable({ root, pkg, verify }: Source) {
     id = data.id;
   }
   const [primary, secondary] = await Promise.all(
-    pkg.angles.map((a) => movie(root, a, id)),
+    pair.map((index) => movie(root, pkg.angles[index], id)),
   );
+  if (pkg.angles.length > 2)
+    requireValid(!secondary || primary.file !== secondary.file);
   return {
     primary,
     secondary,
@@ -155,9 +184,9 @@ export async function prepareReportPlaylist(
 ) {
   const media = new Map<Source, Awaited<ReturnType<typeof playable>>>();
   const identities = new Set<string>();
-  for (const { source } of groups)
+  for (const { source, pair } of groups)
     if (!media.has(source)) {
-      const data = await playable(source);
+      const data = await playable(source, pair);
       const id = data.primary.reference?.packageId;
       if (id) {
         requireValid(!identities.has(id));
