@@ -15,12 +15,13 @@ export const useButtonPropertiesEditorController = ({
   canvasWidth = 800,
   canvasHeight = 600,
 }: ButtonPropertiesEditorProps): ButtonPropertiesEditorViewProps => {
-  const [localColor, setLocalColor] = useState(button?.color || '');
+  const fill = button?.workingAppearance?.fill ?? button?.color;
+  const [localColor, setLocalColor] = useState(fill || '');
   const [tabIndex, setTabIndex] = useState(0);
   const nameInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    setLocalColor(button?.color || '');
-  }, [button?.id, button?.color]);
+    setLocalColor(fill || '');
+  }, [button?.id, fill]);
 
   const currentLabelGroup = useMemo(
     () =>
@@ -34,6 +35,16 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
+      if (
+        button.type === 'native' &&
+        (field === 'textAlign' || field === 'borderRadius')
+      ) {
+        onUpdate({
+          ...button,
+          workingAppearance: { ...button.workingAppearance, [field]: value },
+        });
+        return;
+      }
       if (field === 'hotkey') {
         onUpdate({
           ...button,
@@ -44,8 +55,22 @@ export const useButtonPropertiesEditorController = ({
         });
         return;
       }
-      onUpdate({ ...button, [field]: value,
-        ...(field === 'type' && value !== 'action' ? {notePrompt:undefined} : {}),
+      onUpdate({
+        ...button,
+        [field]: value,
+        ...(field === 'type' && value !== button.type
+          ? {
+              workingBehavior: undefined,
+              notePrompt: undefined,
+              recordingMode: undefined,
+              extendOnRepeat: undefined,
+              lagTimeSeconds: undefined,
+              leadTimeSeconds: undefined,
+              labelTargetMode: undefined,
+              labelValue: undefined,
+              groupId: undefined,
+            }
+          : {}),
       });
     },
     [button, onUpdate],
@@ -55,7 +80,14 @@ export const useButtonPropertiesEditorController = ({
     (color: string): void => {
       setLocalColor(color);
       if (button) {
-        onUpdate({ ...button, color });
+        onUpdate(
+          button.type === 'native'
+            ? {
+                ...button,
+                workingAppearance: { ...button.workingAppearance, fill: color },
+              }
+            : { ...button, color },
+        );
       }
     },
     [button, onUpdate],
@@ -99,14 +131,26 @@ export const useButtonPropertiesEditorController = ({
         return;
       }
 
-      const nextValue = ['x', 'y', 'width', 'height'].includes(field)
+      const nextValue = [
+        'x',
+        'y',
+        'width',
+        'height',
+        'leadTimeSeconds',
+        'lagTimeSeconds',
+      ].includes(field)
         ? Number.parseFloat(value)
         : Number.parseInt(value, 10);
       if (Number.isFinite(nextValue)) {
-        onUpdate({
-          ...button,
-          [field]: Math.max(min, Math.min(max, nextValue)),
-        });
+        const n = Math.max(min, Math.min(max, nextValue));
+        onUpdate(
+          button.type === 'native' && field === 'fontSize'
+            ? {
+                ...button,
+                workingAppearance: { ...button.workingAppearance, fontSize: n },
+              }
+            : { ...button, [field]: n },
+        );
       }
     },
     [button, onUpdate],

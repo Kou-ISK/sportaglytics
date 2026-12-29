@@ -298,6 +298,60 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await expect(panel.getByRole('button',{name:'フォルダー直下の試合を参照'})).toBeEnabled();
   await expect(selector).toContainText('Away.SCTimeline');
   console.log('PASS folder reports: four timelines, independent counts, selected media and cancel');
+  // Keep one native timeline and one working package. Both repeat event
+  // identifiers, and the other timeline in the same native file is excluded.
+  await click(panel,'集計対象を選択（4/4）');
+  const picker=panel.getByRole('dialog',{name:'集計するタイムライン'});
+  await click(picker,'すべて解除');
+  await expect(picker.getByRole('button',{name:'選択を適用（0件）'})).toBeDisabled();
+  for(const name of [/Away[.]SCTimeline/, /Second[.]stpkg/])
+    await picker.getByRole('checkbox',{name}).check();
+  await click(picker,'選択を適用（2件）');
+  await expect(picker).toHaveCount(0);
+  await expect(rows).toHaveText([/Away.*1件/,/Second.*1件/]);
+  await expect(aggregate).toContainText('From set 2件 / From phase 4件');
+  const formula=panel.getByRole('group',{name:'選択した試合の計算式'});
+  await formula.getByRole('combobox').click();
+  await panel.getByRole('option',{name:/· Share$/}).click();
+  await expect(formula.locator('output')).toHaveText('75%');
+  const conditions = panel.getByRole('group', {name:'試合別の条件抽出'});
+  const chooseProgram = async (name) => {
+    await conditions.getByRole('combobox').click();
+    await panel.getByRole('option',{name}).click();
+  };
+  await chooseProgram(/· LastRow$/);
+  await expect(conditions.locator('output')).toHaveText('根拠となる場面 2件');
+  await chooseProgram(/· dynamic_filter$/);
+  const pass=conditions.getByRole('button',{name:'Pass',exact:true});
+  await pass.press('Enter');
+  await expect(conditions.locator('output')).toHaveText('指定行 2回 / 2件 · 全行 8件');
+  await click(conditions,'指定行の場面を連続再生');
+  await expect(player).toContainText('Away.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
+  await expect(player).toContainText('Second.stpkg',{timeout:8000});
+  await expect(player.locator('video')).toHaveAttribute('src',/Second[.]stpkg\/videos\/start4[.]mp4$/);
+  await click(player,'閉じる');
+  await expect(player).toHaveCount(0);
+  await pass.click();
+  await expect(conditions.locator('output')).toHaveCount(0);
+  console.log('PASS scoped LIMIT, label count, unscoped SHOW, keyboard choice, source movie and toggle off');
+  await click(panel,'集計対象を選択（2/4）');
+  await click(picker,'すべて選択');
+  await click(picker,'キャンセル');
+  await expect(picker).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await aggregate.getByRole('button',{name:'From set の場面を再生', exact:true}).press('Enter');
+  await expect(player).toContainText('Away.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
+  await expect(player).toContainText('Second.stpkg',{timeout:8000});
+  await expect(player.locator('video')).toHaveAttribute('src',/Second[.]stpkg\/videos\/start4[.]mp4$/);
+  await click(player,'前の場面');
+  await expect(player).toContainText('Away.SCTimeline');
+  await click(player,'閉じる');
+  await expect(player).toHaveCount(0);
+  await expect(selector).toContainText('Away.SCTimeline');
+  await expect(panel.getByRole('button',{name:'割当を編集'})).toBeDisabled();
+  console.log('PASS chosen timelines: filtered counts, formula operands, graph key, cross-package video and back');
   for (const { file, bytes } of originals)
     assert.equal(await fs.readFile(file, 'utf8'), bytes);
   assert.deepEqual((await fs.readdir(native)).sort(), [

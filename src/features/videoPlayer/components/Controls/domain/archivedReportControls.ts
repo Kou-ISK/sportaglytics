@@ -11,10 +11,9 @@ const ancillary = new Set([
   'm_autoloadRenamesURL:8>d', 'm_renames.v2:8>d', 'm_actionType:1', 'chart:8>d',
 ]);
 
-// Only for optional read-only Report controls, never for keyboard, state,
-// links, label writes or recording. The archive shape describes where
-// the data came from. It cannot by itself authorize a command.
-export function archivedReportControls(layout: CodeWindowLayout) {
+// A valid shape describes provenance only. Each input or output still
+// needs its own independent role, graph and program checks.
+export function literalSurfaces(layout: CodeWindowLayout) {
   const draft = layout.nativeDraft;
   const profile = draft?.archiveProfile;
   if (!draft || !profile || layout.splitByTeam ||
@@ -29,6 +28,7 @@ export function archivedReportControls(layout: CodeWindowLayout) {
     k === 'm_autoloadRenames' || k === 'm_autoloadRenamesURL' || k === 'm_renames.v2');
   const observed = new Set<string>();
   const surfaces = new Set<number>();
+  const labels = new Set<number>();
   const scripts = new Set<number>();
   for (const shape of profile.shapes) {
     if (['code', 'label', 'other'].includes(shape.role)) {
@@ -40,6 +40,9 @@ export function archivedReportControls(layout: CodeWindowLayout) {
         observed.add(key);
       }
     }
+    if (shape.role === 'label' && shape.fields.includes('m_actionType:1') &&
+        shape.fields.includes('m_codeButtonType:1'))
+      for (const ref of shape.refs) labels.add(ref);
     if (shape.role === 'other' && shape.classes.join('/') === 'CWButton/NSObject' &&
         shape.fields.includes('m_actionType:1') && shape.fields.includes('m_codeButtonType:1'))
       for (const ref of shape.refs) surfaces.add(ref);
@@ -57,6 +60,16 @@ export function archivedReportControls(layout: CodeWindowLayout) {
         ((names || o.autoloadRenamesRaw !== undefined) && o.autoloadRenamesRaw !== false)) return;
     refs.add(o.ref);
   }
+  return {surfaces, labels, scripts};
+}
+
+// Only for optional read-only Report controls, never for keyboard, state,
+// links, label writes or recording. The archive shape describes where
+// the data came from. It cannot by itself authorize a command.
+export function archivedReportControls(layout: CodeWindowLayout) {
+  const checked = literalSurfaces(layout);
+  if (!checked) return;
+  const {surfaces, scripts}=checked;
   return (b: CodeWindowButton, slot: 0 | 1, surface: 2 | 3 = 3): boolean => {
     const o = b.nativeOrigin;
     return !!o && o.role === 'unsupported' && o.kind === surface && o.actionTypeRaw === slot &&

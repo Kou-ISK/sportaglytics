@@ -12,6 +12,7 @@ import {
   getKeyboardPlatform,
   usesAppleKeyboard,
 } from '../../../../utils/platformShortcut';
+import { ChartReading } from './ChartReading';
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
@@ -82,7 +83,7 @@ export const CustomCodeLayout = ({
   onButtonClick,
 }: CustomCodeLayoutProps) => {
   const counts = useMemo(
-    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined && item.metricOutput === undefined && item.possessionReading === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    () => new Map(instanceCounts?.filter((item) => item.chartValues === undefined && item.labelRateBase === undefined && item.metricOutput === undefined && item.possessionReading === undefined).map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
   const labelRates = useMemo(
@@ -92,6 +93,10 @@ export const CustomCodeLayout = ({
   );
   const possession = useMemo(
     () => new Map(instanceCounts?.map(({buttonId, possessionReading}) => [buttonId, possessionReading])),
+    [instanceCounts],
+  );
+  const chartOutputs = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, chartValues }) => [buttonId, chartValues])),
     [instanceCounts],
   );
   const scalarOutputs = useMemo(
@@ -210,7 +215,8 @@ export const CustomCodeLayout = ({
               ? buttonColor
               : rate?.fill ?? presentation?.color ?? visual?.color)}
             scriptOutput={dial ? dial.output : scripted.metricDisplays?.has(button.id)
-              ? scalarOutputs.get(button.id) ?? '未接続'
+              ? <ChartReading view={button.reportChartView} program={scripted.metrics?.get(button.id)} values={chartOutputs.get(button.id)}
+                    fallback={scalarOutputs.get(button.id)}/>
               : scripted.percentage?.metrics.has(button.id)
               ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'
               : scripted.reportOnly?.get(button.id)?.displayOnly

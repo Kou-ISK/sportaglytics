@@ -1,3 +1,4 @@
+import { appendWorkingButtons } from '../../../../../types/settings/workingCanvas';
 import { useCallback, useState } from 'react';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import {
@@ -71,6 +72,12 @@ export const useFreeCanvasButtonCreation = ({
       y: number,
       labelValue?: string,
     ) => {
+      if (
+        layout.nativeDraft &&
+        (layout.nativeDraft.isReadOnly || layout.buttons.length >= 2048)
+      )
+        return null;
+      let canvasHeight = layout.canvasHeight;
       let newButton = createButton(type, name, x, y, { labelValue });
 
       const canPlaceAtTarget = canPlaceButton(
@@ -92,15 +99,25 @@ export const useFreeCanvasButtonCreation = ({
         );
         if (fallback) {
           newButton = { ...newButton, x: fallback.x, y: fallback.y };
+        } else if (
+          layout.nativeDraft &&
+          layout.canvasWidth >= newButton.width &&
+          canvasHeight + newButton.height + 16 <= 65536
+        ) {
+          newButton = { ...newButton, x: 0, y: canvasHeight + 8 };
+          canvasHeight += newButton.height + 16;
         } else {
           return null;
         }
       }
 
-      updateLayoutWithHistory({
-        ...layout,
-        buttons: [...layout.buttons, newButton],
-      });
+      updateLayoutWithHistory(
+        appendWorkingButtons(layout, {
+          ...layout,
+          canvasHeight,
+          buttons: [...layout.buttons, newButton],
+        }),
+      );
       onSelectButtons([newButton.id]);
       return newButton.id;
     },

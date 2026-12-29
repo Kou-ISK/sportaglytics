@@ -270,3 +270,16 @@ it('requires distinct destination badges and forbids an implicit default on an a
   expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:true})).toBe(true);
   expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:'false'})).toBe(false);
 });
+
+it('accepts only bounded numeric chart readings, isolated from commands and counts', () => {
+  const accepts = (chartValues: unknown, extra = {}) =>
+    isCodingPanelWindowSyncPayload({
+      ...syncPayload,
+      instanceCounts: [{ buttonId: 'plot', count: 0, chartValues, ...extra }],
+    });
+  expect(accepts([0, 12.5, 300])).toBe(true);
+  for (const x of [null, [], [null], ['SHOW'], [NaN], [-1], [Infinity], new Array(2), Array(33).fill(0)])
+    expect(accepts(x)).toBe(false);
+  for (const extra of [{ count: 1 }, { metricOutput: '0' }, { possessionReading: 20 }, { labelRateBase: 2 }, { outputColor: '#abcdef' }, { durationOutput: '50%' }])
+    expect(accepts([1], extra)).toBe(false);
+});

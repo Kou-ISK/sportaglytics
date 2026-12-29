@@ -1,4 +1,11 @@
-import { recordingIdentity } from '../../../src/types/settings/workingShortcut';
+import {validWorkingBehavior} from '../../../src/types/settings/workingBehavior';
+import { validWorkingLinks } from '../../../src/types/settings/workingLinks';
+import {
+  nativeCanvas,
+  canvasIdentity,
+} from '../../../src/types/settings/workingCanvas';
+import { isTransitionEffect } from '../../../src/types/settings/transitionLabels';
+import { workingChartPresentation } from '../../../src/types/settings/workingShortcut';
 import {
   reconcileNativeDraft,
   NativeLinkConflict,
@@ -82,26 +89,62 @@ export async function importSportscodeDraft(
 }
 
 type Layout = Awaited<ReturnType<typeof readNativeDraft>>['result']['layout'];
-function matchesOriginal(original: Layout, doc: unknown) {
+// The renderer stores axes and category groups in v8, even on an
+// otherwise unchanged v4 import. A version alone is never evidence.
+function comparableDocument(doc: unknown): doc is { layout: Layout } {
   if (
     !doc ||
     typeof doc !== 'object' ||
     !('layout' in doc) ||
-    !('version' in doc) ||
-    (doc.version !== 4 && doc.version !== 11)
+    !('version' in doc)
   )
     return false;
-  return isDeepStrictEqual(strip(original), strip(doc.layout as Layout));
+  const layout = doc.layout as Layout;
+  if (
+    !Array.isArray(layout?.buttons) ||
+    layout.buttons.some((b) => !b || typeof b !== 'object')
+  )
+    return false;
+  if (layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout))
+    return false;
+  if (doc.version===13 || layout.buttons.some(b=>b.workingBehavior!==undefined))
+    return doc.version===13 && layout.buttons.some(b=>b.workingBehavior!==undefined) &&
+      layout.buttons.every(b=>validWorkingBehavior({...b})) && validWorkingLinks(layout);
+  if (layout.workingLinks !== undefined || doc.version===12)
+    return doc.version===12 && layout.workingLinks!==undefined && validWorkingLinks(layout);
+  const hasKey = layout.buttons.some((b) => b.workingShortcut !== undefined);
+  if (hasKey) return doc.version === 11;
+  const axes = layout.buttons.filter(
+    ({ reportChartView: v }) =>
+      v &&
+      (v.style === 'heatMap' ||
+        v.xAxis !== undefined ||
+        v.yAxis !== undefined ||
+        v.categoryGroup !== undefined),
+  );
+  if (layout.workingCanvasBaseHeight !== undefined) {
+    if (!axes.every(workingChartPresentation)) return false;
+    if (layout.buttonLinks?.some((l) => isTransitionEffect(l.type)))
+      return doc.version === 10;
+    if (layout.buttons.some((b) => b.notePrompt !== undefined))
+      return doc.version === 9;
+    if (!axes.length && layout.buttonLinks?.some((l) => l.type === 'start'))
+      return doc.version === 7;
+  }
+  return axes.length
+    ? doc.version === 8 && axes.every(workingChartPresentation)
+    : doc.version === 4;
 }
 
-function strip(layout: Layout) {
-  return JSON.parse(
-    JSON.stringify({
-      ...layout,
-      name: null,
-      buttons: layout.buttons.map(recordingIdentity),
-    }),
+function matchesOriginal(original: Layout, doc: unknown) {
+  return (
+    comparableDocument(doc) &&
+    isDeepStrictEqual(strip(original), strip(doc.layout))
   );
+}
+
+function strip(full: Layout) {
+  return JSON.parse(JSON.stringify(canvasIdentity(full) ?? full));
 }
 
 function normalized(layout: Layout) {
@@ -151,12 +194,8 @@ export async function loadWorkingDraft(
           () => undefined,
         );
     } else if (
-      !saved ||
-      typeof saved !== 'object' ||
-      !('version' in saved) ||
-      (saved.version !== 4 && saved.version !== 11) ||
-      !('layout' in saved) ||
-      !(await matchesReceipt(home, file, normalized(saved.layout as Layout)))
+      !comparableDocument(saved) ||
+      !(await matchesReceipt(home, file, normalized(saved.layout)))
     ) {
       throw new NativeLinkConflict();
     }

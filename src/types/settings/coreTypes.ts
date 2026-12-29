@@ -52,6 +52,8 @@ export interface CodeWindowButton {
   textAlign?: 'left' | 'center' | 'right';
   borderRadius?: number;
   hotkey?: string;
+  workingBehavior?: import('./workingBehavior').WorkingBehavior;
+  workingAppearance?: import('./workingAppearance').WorkingAppearance;
   workingShortcut?: import('./workingShortcut').WorkingShortcut;
   showHotkey?: boolean;
   team?: 'team1' | 'team2' | 'shared';
@@ -97,6 +99,8 @@ export interface CodeWindowLayout {
   name: string;
   canvasWidth: number;
   canvasHeight: number;
+  workingCanvasBaseHeight?: number;
+  workingLinks?: import('./workingLinks').WorkingLink[];
   buttons: CodeWindowButton[];
   buttonLinks?: ButtonLink[];
   splitByTeam?: boolean;

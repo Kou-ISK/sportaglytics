@@ -984,7 +984,7 @@ it.each(['compound', 'periodFilter'])('rejects a stale floating press after a na
   }
 });
 
-it.each(['periodPair','ownGroup'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
+it.each(['periodPair','ownGroup','phases','sideSelection'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
   const own=(n:number)=>fixture==='ownGroup'?['Unit '+n]:[];
   const dir = mkdtempSync(join(tmpdir(), 'exclusive-period-'));
   const syncToWindow = vi.fn();
@@ -1011,15 +1011,56 @@ it.each(['periodPair','ownGroup'])('closes the old exclusive row before observin
     const names = (key:string) => snapshot().activeRecordings[key].trackedLabels.map(
       (label:{name:string})=>label.name).sort();
     expect(snapshot().observerReady).toBe(true);
+    if (fixture==='sideSelection') {
+      click('source');
+      const stale=snapshot().activeCodeBatch;
+      click('side');
+      expect(snapshot().labelSelections.A.A).toBe('Entry');
+      // Both presses originated in the same floating-window snapshot.
+      click('mirror',stale);
+      expect(snapshot().labelSelections.A.Original).toBe('A');
+      expect(snapshot().activeCodeBatch).toBe(stale);
+      hook.rerender(12);
+      click('second');
+      click('side',stale);
+      expect(snapshot().labelSelections.B?.B).toBeUndefined();
+      click('side');
+      click('mirror');
+      hook.rerender(15);
+      click('second');
+      expect(add.mock.calls[0][6]).toContainEqual({group:'A',name:'Entry'});
+      expect(add.mock.calls[1][6]).toEqual(expect.arrayContaining([
+        {group:'B',name:'Exit'}, {group:'Original',name:'A'},
+      ]));
+      return;
+    }
     click('p1');
     click('source');
     expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
     const stale=snapshot().activeCodeBatch;
+    if(fixture==='phases') click('picked');
     hook.rerender(12);
     click('second');
     expect(add.mock.calls[0].slice(0,3)).toEqual(['A',8,12]);
     expect(snapshot().activeRecordings.A).toBeUndefined();
     expect(names('B')).toEqual(['Early','Other B',...own(1)]);
+    if (fixture==='phases') {
+      expect(add.mock.calls[0][6]).toContainEqual({group:'Opening',name:'Win'});
+      click('picked',stale);
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      click('p2');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      expect(snapshot().labelSelections.B?.Closing).toBeUndefined();
+      click('p1');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Closing).toBe('Loss');
+      hook.rerender(14);
+      click('source');
+      expect(add.mock.calls[1][6]).toContainEqual({group:'Closing',name:'Loss'});
+      expect(add.mock.calls[1][6]).not.toContainEqual({group:'Opening',name:'Win'});
+      return;
+    }
     click('source',stale);
     expect(names('B')).toEqual(['Early','Other B',...own(1)]);
     hook.rerender(14);
@@ -1083,4 +1124,38 @@ it('rechecks the latest event before a detached native SHOW and never dispatches
     vi.unstubAllGlobals();
     rmSync(dir,{recursive:true,force:true});
   }
+});
+
+it('applies an authored code’s row entry, last-down label restriction and close-all exemption through the panel',()=>{
+  const syncToWindow=vi.fn(), populate=vi.fn(),add=vi.fn((..._args: unknown[])=> 'saved');
+  vi.stubGlobal('electronAPI',{codingPanelWindow:{syncToWindow}});
+  try {
+    const hook=renderHook(({time})=>useEnhancedCodePanelController({
+      codingTime:time,documentRevision:1,teamNames:[],addTimelineData:add,populateCodeRows:populate,
+    }),{initialProps:{time:2}});
+    const code={type:'action' as const,x:0,y:0,width:70,height:32,team:'shared' as const};
+    act(()=>state.command({type:'layout-updated',layout:{
+      id:'local',name:'Local',canvasWidth:300,canvasHeight:100,buttons:[
+        {...code,id:'a',name:'First',workingBehavior:{labels:'last',populate:true,protect:true}},
+        {...code,id:'b',name:'Second',x:80},
+        {...code,id:'tag',type:'label',x:160,name:'Zone',labelValue:'Near'},
+      ],
+    }}));
+    act(()=>state.command({type:'request-sync'}));
+    const snapshot=()=>syncToWindow.mock.lastCall![0];
+    const documentId=snapshot().codeWindowDocumentId;
+    const press=(buttonId:string)=>act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    expect(populate).toHaveBeenCalledWith(['First']);
+    press('a');hook.rerender({time:3});press('b');press('tag');
+    hook.rerender({time:4});
+    act(()=>state.command({type:'finish-active-codes',action:'close',batch:snapshot().activeCodeBatch,documentId}));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][0]).toBe('Second');
+    expect(add.mock.calls[0][6]).toEqual([{group:'Zone',name:'Near'}]);
+    press('a');
+    expect(add.mock.calls[1][0]).toBe('First');
+    expect(add.mock.calls[1][6]).toBeUndefined();
+    expect(populate).toHaveBeenCalledTimes(1);
+  }finally{vi.unstubAllGlobals()}
 });

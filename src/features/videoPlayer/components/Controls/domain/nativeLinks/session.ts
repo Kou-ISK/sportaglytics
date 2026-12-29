@@ -1,3 +1,4 @@
+import { workingGraph } from './workingGraph';
 // Pure event planning for structurally checked link profiles. No I/O.
 import { exclusiveLabels, type OwnLabels } from './exclusiveLabels';
 import { compileEffects, delay } from './program';
@@ -21,7 +22,7 @@ import type {
   CodeWindowButton,
 } from '../../../../../../types/settings/coreTypes';
 
-type Edge = {
+export type Edge = {
   from: string;
   to: string;
   kind: 'exclusive' | 'on' | 'off' | 'scope' | 'mutual-label' | 'release-label';
@@ -67,6 +68,7 @@ export function ledger(
   resolve: Resolver,
   keys: Map<string, string | null>,
   initial?: { rows: Row[]; deadlines: Map<string, number> },
+  validateEdit = false,
 ) {
   const graph = new Map<string, Edge[]>();
   const peers = new Map<string, Set<string>>();
@@ -183,10 +185,18 @@ export function ledger(
     const next = structuredClone(rows);
     const apply = (before: boolean): boolean => {
       const open = next.filter((r) => r.end === undefined);
+      // During editing there may be no open rows. Detect contradictory
+      // values in either phase before saving an unusable transition.
+      const groups = new Map<string, string>();
       for (const [labelId, label] of labels) {
         if (muted.has(labelId)) continue;
         const scope = allowed.get(labelId);
         if (label.before !== before) continue;
+        if (validateEdit && label.group) {
+          const previous = groups.get(label.group);
+          if (previous !== undefined && previous !== label.name) return false;
+          groups.set(label.group, label.name);
+        }
         for (const r of open) {
           if (scope && !scope.has(r.id)) continue;
           const target = get(r.id);
@@ -537,17 +547,45 @@ export function inspectedSession(layout: CodeWindowLayout) {
     cache.set(key, lookup);
     return lookup;
   };
-  const create = (initial?: Parameters<typeof ledger>[3]) => {
+  const graph = workingGraph(layout, rows, edges, () => get([]));
+  const create = (initial?: Parameters<typeof ledger>[3], validateEdit = false) => {
     return ledger(
-      edges,
+      graph.edges,
       (active) => {
         const lookup = get(active);
         return (id) => (rejected.has(id) ? undefined : lookup(id));
       },
       keys,
       initial,
+      validateEdit,
     );
   };
+  // Exercise the same cycle/depth and contradictory-effect checks as a
+  // press. Never dispatch input or write an interval during validation.
+  if (layout.workingLinks || layout.buttons.some(b=>b.workingBehavior)) {
+    const incoming = new Map<string, string[]>();
+    for (const e of graph.edges)
+      if (e.kind === 'on') {
+        const list = incoming.get(e.to) ?? [];
+        list.push(e.from);
+        incoming.set(e.to, list);
+      }
+    const touched = new Set(layout.workingLinks?.map((e) => e.ref));
+    const roots = new Set(layout.buttons.filter(b=>b.workingBehavior).map(b=>b.id));
+    for (const { link, from, to } of rows)
+      if (touched.has(link.ref)) {
+        roots.add(from!.id);
+        roots.add(to!.id);
+      }
+    for (const id of roots)
+      for (const parent of incoming.get(id) ?? []) roots.add(parent);
+    // Bound work on untrusted documents; validation cannot become an
+    // unbounded series of full graph walks on each render.
+    if (roots.size * (graph.edges.length + controls.length) > 200000)
+      throw Error('working-link-limit');
+    for (const id of roots)
+      if (!create(undefined, true).press(id, 0).ok) throw Error('conflicting-working-links');
+  }
   return {
     controls,
     layout,
@@ -556,7 +594,8 @@ export function inspectedSession(layout: CodeWindowLayout) {
     ownLabels,
     programs: effects.programs,
     create,
-    edges,
+    edges: graph.edges,
+    workingChoices: graph.choices,
     rejected: rejected.size,
     blockedInitiator: (id: string) => rejected.has(id),
   };

@@ -1,4 +1,7 @@
-import type { CodeWindowButton } from './coreTypes';
+import {validWorkingBehavior} from './workingBehavior';
+import { validWorkingAppearance } from './workingAppearance';
+import { isReportChartView } from './reportChartView';
+import type { CodeWindowButton, CodeWindowLayout } from './coreTypes';
 import { nativeShortcutLabel } from './nativeShortcut';
 import { formatShortcutLabel } from '../../utils/platformShortcut';
 
@@ -73,11 +76,50 @@ export function workingKeyLabel(button: Source, platform = 'portable') {
     : nativeShortcutLabel(archivedKey(button));
 }
 
-// Only presentation and routing metadata may differ. Keep the original
+// This is a visual override, never a test for Chart or Action authority.
+// The script, every archived property (including raw chart data), and
+// the complete link graph still have to match the original.
+export function workingChartPresentation(button: CodeWindowButton) {
+  return (
+    button.type === 'native' &&
+    button.nativeOrigin?.role === 'unsupported' &&
+    button.nativeOrigin.scriptRegularExpression === false &&
+    button.nativeOrigin.chartRaw !== 'unreadable' &&
+    typeof button.scriptSource === 'string' &&
+    !!button.scriptSource.trim() &&
+    isReportChartView(button.reportChartView)
+  );
+}
+
+// Compare the original independently of validated STCW overrides. Keep the original
 // Cocoa key event, geometry, program and entire graph in the comparison.
-export function recordingIdentity(button: CodeWindowButton) {
-  const { workingShortcut, ...rest } = button;
-  return workingShortcut === undefined || validWorkingShortcut({ ...button })
-    ? { ...rest, name: null }
-    : { ...button, name: null };
+export function recordingIdentity(
+  button: CodeWindowButton,
+  canvas: Pick<CodeWindowLayout, 'canvasWidth' | 'canvasHeight'>,
+) {
+  if (!validWorkingBehavior({...button}) || !validWorkingAppearance(button)) return { ...button, name: null };
+  const { workingShortcut, workingAppearance, ...rest } = button;
+  delete rest.workingBehavior;
+  // A visual edit must still attest the entire source frame. A legacy
+  // geometry mismatch without an editor baseline stays a mismatch.
+  if (workingAppearance?.originalFrame) {
+    if (
+      !(
+        button.x + button.width <= canvas.canvasWidth &&
+        button.y + button.height <= canvas.canvasHeight
+      )
+    )
+      return { ...button, name: null };
+    const { x, y, width, height } = workingAppearance.originalFrame;
+    if (
+      button.nativeOrigin?.frameIsLocked === 'unreadable' &&
+      (x !== button.x || y !== button.y)
+    )
+      return { ...button, name: null };
+    Object.assign(rest, { x, y, width, height });
+  }
+  if (workingShortcut !== undefined && !validWorkingShortcut({ ...button }))
+    return { ...button, name: null };
+  if (workingChartPresentation(button)) delete rest.reportChartView;
+  return { ...rest, name: null };
 }

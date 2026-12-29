@@ -1,3 +1,7 @@
+import {validWorkingBehavior} from '../settings/workingBehavior';
+import { validWorkingLinks } from '../settings/workingLinks';
+import { validCanvasBase } from '../settings/workingCanvas';
+import { validWorkingAppearance } from '../settings/workingAppearance';
 import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
 import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
@@ -47,6 +51,8 @@ export type ButtonCount = {
   durationOutput?: string;
   /** Owner-generated scalar display, never a recording or evidence count. */
   metricOutput?: string;
+  /** Values only. Series metadata comes from the receiving document. */
+  chartValues?: number[];
   /** Unrounded percentage for an owner-bound read-only display. */
   possessionReading?: number;
   /** Denominator for a display-only label percentage. Count is occurrences. */
@@ -112,6 +118,7 @@ export interface CodingPanelWindowSyncPayload {
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   inferredNativeLinks?:boolean;
+  verifiedStandalone?:true;
   observerReady?:true;
   statisticalPush?: StatisticalOperation[];
   activeCanvasButtonIds?: string[];
@@ -262,7 +269,8 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     validNoteSetting(value) &&
-    validWorkingShortcut(value) &&
+    validWorkingAppearance(value) &&
+    validWorkingBehavior(value) && validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
@@ -301,11 +309,12 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     isString(value.id) &&
     isString(value.name) &&
     isFiniteNumber(value.canvasWidth) &&
-    isFiniteNumber(value.canvasHeight) &&
+    isFiniteNumber(value.canvasHeight) && validCanvasBase(value) &&
     Array.isArray(value.buttons) &&
     value.buttons.every(isCodeWindowButton) &&
     isNativeBitmapBudget(validatedLayoutImages(value.buttons)) &&
     (value.nativeDraft === undefined || isNativeDraft(value.nativeDraft)) &&
+    validWorkingLinks(value as unknown as CodeWindowLayout) &&
     (value.buttonLinks === undefined ||
       (Array.isArray(value.buttonLinks) &&
         value.buttonLinks.every(isButtonLink)))
@@ -419,6 +428,11 @@ function isButtonCounts(value: unknown): value is ButtonCount[] {
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.chartValues !== undefined &&
+          (!Array.isArray(item.chartValues) || !item.chartValues.length || item.chartValues.length > 32 ||
+           Array.from(item.chartValues).some(n => !Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) ||
+           item.count !== 0 || item.labelRateBase !== undefined || item.possessionReading !== undefined ||
+           item.durationOutput !== undefined || item.outputColor !== undefined || item.metricOutput !== undefined)) ||
         (item.possessionReading !== undefined &&
           (typeof item.possessionReading !== 'number' || !Number.isFinite(item.possessionReading) ||
            item.possessionReading < 0 || item.possessionReading > 100 || item.count !== 0 ||
@@ -493,6 +507,7 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.verifiedStandalone === undefined || value.verifiedStandalone === true) &&
     (value.observerReady === undefined || value.observerReady === true) &&
     (value.statisticalPush === undefined ||
       (!value.writerView && Array.isArray(value.statisticalPush) && value.statisticalPush.length<=64 &&

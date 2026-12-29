@@ -12,7 +12,8 @@ painted=('guardedIdentity','lateExit','missingIdentity','renamedSelf','ambiguous
 def document(case):
     writer = case if case.startswith('own') else None
     dial = case == 'dial'
-    linked = writer or dial or case in ('periodPair','periodMixed')
+    choices = case if case in ('phases','compactPhases','sideSelection') else None
+    linked = writer or dial or choices or case in ('periodPair','periodMixed')
     mixed = case == 'periodMixed'
     if linked: case='periodFilter'
     objects=['$null']
@@ -198,7 +199,7 @@ RENAME GROUP 'Origin'"""
             plot = base+['$y=$two/$sum*100','$yy=ROUND($y,1)',
                          'CHART($xx,"One",COLOR #"lit")','CHART($yy,"Two",COLOR #"dim")']
             display(key+' chart',key+'Graph','\n'.join(plot))
-            objects[refs[-1].data]['m_codeButtonType']=4
+            objects[refs[-1].data].update(m_codeButtonType=4,m_showOutput=True)
     if case in ('periods','joinedPeriods','eitherPeriod','missingPeriod','codeFirst','codeLast','unboundPeriods','dualPalette','periodFilter'):
         lines=[]
         for key,name in [('p1','Early'),('p2','Late')]:
@@ -323,6 +324,7 @@ show $result"""
     if linked:
         links=[(0,1,0)]
         if mixed: links.append((2,0,2))
+        if choices=='compactPhases': objects[refs[0].data]['m_blockLabelsUnlessLastDown']=True
         objects[refs[1].data]['m_identifier']=add('second')
         display('Other interval','watch2','$v="Other " + BUTTON NAME "second"\nIF (BUTTON #"second" STATE = 1, ADD LABEL "Phase":$v WITH ID "off")')
         parts = ['$x=#"source"', '$y=BUTTON NAME "second"',
@@ -333,7 +335,64 @@ show $result"""
         objects[refs[-1].data]['m_showOutput']=True
         display('Shares','fractions','\n'.join(parts + ['$q=$b/$t*100','$q=ROUND($q,1)',
                 'CHART($pct,"One",COLOR #"lit")','CHART($q,"Two",COLOR #"dim")']))
-        objects[refs[-1].data].update(m_codeButtonType=4)
+        objects[refs[-1].data].update(m_codeButtonType=4,m_showOutput=True)
+    if choices:
+        display('Wide','sector','')
+        display('Current','phaseName',
+            '$m=COUNT "Open" WHERE ROW="Boundary"\n$n=COUNT "Close" WHERE ROW="Boundary"\n'
+            '$x=BUTTON NAME "source" + " " + $m\n$y=BUTTON NAME "second" + " " + $n\n'
+            'IF(BUTTON #"source" STATE=1,RENAME $x)\nIF(BUTTON #"second" STATE=1,RENAME $y)')
+        tail = ('$all=COUNT INSTANCES WHERE ROW="Boundary"\n'
+                '$tmp=$header + " " + $all\n$header=BUTTON NAME "phaseName"\n' if choices=='phases' else '')
+        def tag(slot, key, keycode, body):
+            display('Waiting',slot,body)
+            row=objects[refs[-1].data]
+            k=add(key)
+            row.update(m_codeButtonType=1,m_secondaryName=add('Original'),
+                m_hotkey=add({'m_keyEvent':add(dict(NSKeys=k,NSUnmodKeys=k,NSKeyCode=keycode,NSModifierFlags=0))}),
+                m_hasCustomLeadTime=False,m_customLeadTime=0.,m_hasLagTime=False,m_lagTime=1.,
+                m_lagTimeIsReactive=True,m_blockLabels=False,m_applyLabelBeforeDeactivations=False)
+        tag('numbered','g',5,
+            '$where=BUTTON NAME "sector"\n$cut=START INSTANCES WHERE ROW="Boundary" LIMIT -1,1\n'
+            '$how=COUNT INSTANCES WHERE ROW="Samples" AND START TIME >= $cut\n'
+            '$seq=$how + 1\n$value=$seq + ". " + $where\n$header=BUTTON NAME "phaseName"\n'
+            +tail+'RENAME $value\nRENAME GROUP $header')
+        tag('picked','j',38,
+            'IF(BUTTON #"p1" STATE=1,RENAME GROUP "Opening")\n'
+            'IF(BUTTON #"p1" STATE=1,RENAME "Win")\n'
+            'IF(BUTTON #"p2" STATE=1,RENAME GROUP "Closing")\n'
+            'IF(BUTTON #"p2" STATE=1,RENAME "Loss")')
+        tag('groupOnly','k',40,'IF(BUTTON #"p1" STATE=1,RENAME GROUP "Start")')
+        tag('mirror','u',32,'RENAME #"source"')
+        tag('side','h',4,
+            'IF(BUTTON #"source" STATE=1 OR BUTTON #"second" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 35)\n'
+            'IF(BUTTON #"source" STATE=1, RENAME GROUP BUTTON NAME "source")\n'
+            'IF(BUTTON #"source" STATE=1, RENAME "Entry")\n'
+            'IF(BUTTON #"second" STATE=1, RENAME GROUP #"second")\n'
+            'IF(BUTTON #"second" STATE=1, RENAME "Exit")')
+        tag('together','l',37,
+            '$side=BUTTON #"source" STATE\n'
+            'IF($side=1 AND (BUTTON #"p1" STATE=1 OR BUTTON #"p2" STATE=1), RENAME GROUP "Joint")\n'
+            'IF($side=1 AND (BUTTON #"p1" STATE=1 OR BUTTON #"p2" STATE=1), RENAME #"source" + " phase")')
+        tag('visualOnly','z',6,
+            'IF(BUTTON #"p1" STATE=1, BUTTON OPACITY 100, BUTTON OPACITY 25)\n'
+            'IF(BUTTON #"source" STATE=1, RENAME "Unsafe")')
+        tag('bypass','x',7,
+            'IF(BUTTON #"source" STATE=1 OR BUTTON #"p1" STATE=1, RENAME "Unsafe")')
+        tag('unmatched','v',9,
+            'IF(BUTTON #"source" STATE=1, RENAME GROUP "Partial")\nIF(BUTTON #"p1" STATE=1, RENAME "Unknown")')
+        tag('unknownSide','w',13,
+            'IF(BUTTON #"source" STATE=1, RENAME "Unsafe")\nIF(BUTTON #"absent" STATE=1, RENAME "Other")')
+        for slot, body in [('sideLight','SHOW BUTTON #"source" STATE'),
+                ('periodLight','$held=BUTTON #"p1" STATE\nSHOW $held'),
+                ('missingLight','SHOW BUTTON #"absent" STATE')]:
+            display('Readout',slot,body)
+            objects[refs[-1].data]['m_showOutput']=True
+        if choices=='sideSelection':
+            # No independent Toggle observer. Only the exclusive codes can be read.
+            for r in refs:
+                data=objects[objects[r.data]['m_scriptData'].data]
+                if 'ADD LABEL' in objects[data['script_code'].data]: data['script_code']=add('')
     if dial:
         # Keep only the exclusive pair; this display has no label writer.
         refs=refs[:2]
@@ -399,6 +458,6 @@ show $result"""
 
 folder=Path(sys.argv[1])
 (folder/'dial').write_bytes(document('dial'))
-for label in [*painted, 'ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
+for label in [*painted, 'phases','compactPhases','sideSelection','ownGroup','ownBroken','ownOpen','ownCollision','ownReorder','ownFeedback','ownUnknown','ownLag', 'periodPair','periodMixed', *'compound ambiguous missingState collide noTitle selfCycle periodFilter shares twoSets ranges dualPalette joinedPeriods eitherPeriod missingPeriod codeFirst codeLast unboundPeriods periods preview namedSets output badOutput displays badFrame negated group groupBlocked groupPair groupIncomplete groupVersion groupSwap groupNoPair groupExtra groupMismatch groupRole groupScript groupReverse groupContradiction compoundDelay delay badDelay rules badRules conflict retitled normal direction collision relay renamed version unknown wrapper class duplicate regex extra self reversed compressed cycle unsupported'.split()]:
     (folder/label).write_bytes(document(label))
 (folder/'json').write_bytes(b'{"version":4}')

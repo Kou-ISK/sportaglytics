@@ -1,4 +1,9 @@
-import { recordingIdentity } from '../../../../../../types/settings/workingShortcut';
+import {projectBehavior} from '../workingBehavior';
+import { validWorkingLinks } from '../../../../../../types/settings/workingLinks';
+import {
+  nativeCanvas,
+  canvasIdentity,
+} from '../../../../../../types/settings/workingCanvas';
 // Only a fresh main-process comparison can authorize inference. A serialized layout,
 // even one containing a valid-looking archive profile, is never an attestation.
 import { inspectedSession, type Row } from './session';
@@ -6,24 +11,23 @@ import type { CodeWindowLayout } from '../../../../../../types/settings/coreType
 import type { ActiveRecordingSession } from '../../hooks/useActiveRecordings';
 import type { LabelSelectionsMap } from '../../hooks/useLabelSelections';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
+import { hasObservedRecipient } from '../observedLabel';
 import { resolveRecordingLayout } from '../nativeRecordingEdges';
 import { recordingPolicy, startSession } from '../recordingGuards';
 
 type Active = Record<string, ActiveRecordingSession>;
-type Session = ReturnType<typeof inspectedSession>;
+type Session = ReturnType<typeof inspectedSession> & {
+  localIds?: ReadonlySet<string>;
+};
 
 export function sameRecordingInputs(
   original: CodeWindowLayout,
   current: CodeWindowLayout,
 ) {
-  if (original === current) return true;
-  const inputs = (layout: CodeWindowLayout) =>
-    JSON.stringify({
-      ...layout,
-      name: null,
-      buttons: layout.buttons.map(recordingIdentity),
-    });
-  return inputs(original) === inputs(current);
+  if (original === current) return validWorkingLinks(current) && !!nativeCanvas(original);
+  const left = canvasIdentity(original);
+  const right = canvasIdentity(current);
+  return !!left && !!right && JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function bindDirect(
@@ -39,7 +43,15 @@ export function bindDirect(
     return;
   let session: Session;
   try {
-    session = inspectedSession(layout);
+    const source = nativeCanvas(layout);
+    if (!source) return;
+    session = inspectedSession(source);
+    const projected=projectBehavior(source,session.workingChoices);
+    if(projected!==source)session=inspectedSession(projected);
+    if (source !== layout)
+      session.localIds = new Set(
+        layout.buttons.slice(source.buttons.length).map((b) => b.id),
+      );
   } catch {
     // A malformed or incompatible graph must never enable partial inference.
     return;
@@ -50,7 +62,19 @@ export function bindDirect(
   const controlled = new Set(linked);
   for (const [id, program] of session.programs)
     if ([...program.states].some((ref) => linked.has(ref))) controlled.add(id);
-  return { session, controlled };
+  // These Labels read linked Codes but have no edges of their own.
+  // An actual endpoint may legitimately activate another Code while idle.
+  const readers = new Set(
+    layout.buttons
+      .filter(
+        (b) =>
+          b.nativeOrigin?.role === 'label' &&
+          controlled.has(b.id) &&
+          !linked.has(b.id),
+      )
+      .map((b) => b.id),
+  );
+  return { layout, session, controlled, readers };
 }
 export type Direct = NonNullable<ReturnType<typeof bindDirect>>;
 
@@ -60,11 +84,21 @@ export function presentDirect(
   active: readonly string[],
   sessions: Record<
     string,
-    { startTime: number; source?: { buttonId: string }; color?: string }
+    {
+      startTime: number;
+      source?: { buttonId: string };
+      color?: string;
+      labelGate?: 'last' | 'blocked';
+    }
   >,
 ) {
   if (!base.layout || !direct) return base;
-  const { session, controlled } = direct;
+  const { session, controlled, readers } = direct;
+  const waiting = new Set(base.waiting);
+  const nativeIssues=new Map(base.nativeIssues);
+  const canLabel =
+    !readers.size ||
+    hasObservedRecipient(session.layout, new Set(active), sessions);
   const lookup = session.get([...active]);
   const draft = base.layout.nativeDraft;
   const statuses = new Map(base.statuses),
@@ -90,6 +124,11 @@ export function presentDirect(
       unavailable.add(b.id);
       return b;
     }
+    if (readers.has(b.id) && !canLabel) {
+      unavailable.add(b.id);
+      waiting.add(b.id);
+      return b;
+    }
     const name = row?.name ?? c!.name;
     statuses.set(b.id, {
       status: 'resolved',
@@ -103,6 +142,7 @@ export function presentDirect(
         },
       },
     });
+    if(raw.workingBehavior)nativeIssues.set(b.id,'作業用の記録設定を適用中です。');
     unavailable.delete(b.id);
     return btn.type === 'label'
       ? { ...btn, name: c?.group ?? btn.name, labelValue: name }
@@ -112,6 +152,8 @@ export function presentDirect(
     ...base,
     layout: { ...base.layout, buttons },
     statuses,
+    nativeIssues,
+    waiting,
     unavailable,
   };
 }
@@ -141,6 +183,7 @@ export function planDirect(
   )
     return;
   const seed: Row[] = [];
+  const occupied = new Set<string>();
   for (const [name, r] of Object.entries(sessions)) {
     if (
       !r.source ||
@@ -149,6 +192,12 @@ export function planDirect(
       !safe(name)
     )
       return;
+    // Appended STCW rows are not targets of archived transitions. Keep
+    // their labels and deadlines in the owner and reserve their row names.
+    if (session.localIds?.has(r.source.buttonId)) {
+      occupied.add(name);
+      continue;
+    }
     const grouped = Object.entries(labels[name] ?? {}).map(
       ([group, value]) => ({ group, value }),
     );
@@ -174,7 +223,6 @@ export function planDirect(
   const result = ledger.press(id, time);
   if (!result.ok) return;
   const rows = result.rows;
-  const occupied = new Set<string>();
   const opening: Active = {};
   const running = seed
     .filter((r) => !r.timer || r.timer.deadline > time)
@@ -222,11 +270,24 @@ export function planDirect(
 }
 export type Plan = NonNullable<ReturnType<typeof planDirect>>;
 export function withChanges(active: Active, rows: Row[], opening?: Active) {
-  let next = { ...active };
+  let next = active;
   for (const row of rows) {
     if (opening) next = startSession(next, row.name, opening[row.name]);
     const r = next[row.name];
     const plain = row.labels.filter((l) => !l.group).map((l) => l.value);
+    // Grouped labels live in labelSelections, outside the recording
+    // snapshot. A no-op clone here would invalidate the batch of the
+    // next key from the same detached window before it could repaint.
+    const prior = r.ungroupedLabels ?? [];
+    if (
+      !opening &&
+      row.end === undefined &&
+      r.automatic?.deadline === row.timer?.deadline &&
+      prior.length === plain.length &&
+      prior.every((v, i) => v === plain[i])
+    )
+      continue;
+    if (next === active) next = { ...active };
     next[row.name] = {
       ...r,
       ungroupedLabels: plain,

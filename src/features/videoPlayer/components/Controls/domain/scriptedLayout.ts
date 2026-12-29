@@ -1,3 +1,4 @@
+import { hasObservedRecipient, literalObservedLabels, observedStateReader } from './observedLabel';
 import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
 import {dynamicSwitches, switchNames} from './dynamicSwitches';
@@ -29,6 +30,8 @@ import { percentageBar } from './percentageBar';
 
 type ScriptedLayout = {
   actions?: ReturnType<typeof archiveActions>;
+  /** Detached presses must identify the recording/switch snapshot. */
+  observedLabels?: ReadonlySet<string>;
   passive?: PassivePlan;
   dynamic?: ReturnType<typeof dynamicSwitches>;
   percentage?: ReturnType<typeof percentageBar>;
@@ -105,6 +108,7 @@ export const resolveScriptedLayout = (
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
   verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
   displayOnly?: import('./exclusiveObservers').ExclusiveReaders,
+  sessions?: import('./observedLabel').LabelSessions,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -347,13 +351,22 @@ export const resolveScriptedLayout = (
         : { inactiveState: { writesValue: true, writesGroup: false } },
     });
   }
+  const observedLabels = new Set<string>();
+  const observedSurface = verifiedObserver && literalObservedLabels(source);
+  const eligible = (b:CodeWindowButton) => direct.get(b.id)?.type==='label' &&
+    !blockedReference(b) && observedSurface && observedSurface(b);
   if (stored && !source.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
     for (const [id, plan] of zonePlans(source)) {
       const target = source.buttons.find(b => b.id === id);
-      if (!target || direct.get(id)?.type !== 'label' || textScope(target) !== 'native') continue;
+      if (!target || direct.get(id)?.type !== 'label') continue;
+      const linkedPhase = plan.phases.some(p=>exclusive?.has(p.code.id));
+      if (linkedPhase ? !eligible(target) : textScope(target)!=='native') continue;
       const effects = zoneEffects(plan, readings.get(id), active, blockedReference,
-        !!stored(plan.zone), b => textScope(b) === 'native' && !!nativeCode(b));
-      if (effects) statuses.set(id, { status: 'resolved', effects });
+        !!stored(plan.zone), b => !!exclusive?.has(b.id) || (textScope(b) === 'native' && !!nativeCode(b)));
+      if (effects) {
+        statuses.set(id, { status: 'resolved', effects });
+        if (linkedPhase) observedLabels.add(id);
+      }
     }
   }
   const reserved = new Set<string>(exclusive?.trackingIds);
@@ -366,6 +379,32 @@ export const resolveScriptedLayout = (
   // A native switch can serve both the observer and a Report filter.
   // A filter cannot authorize its own scripted selector.
   const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
+  const observers = observedStateReader(source, witnessed, exclusive ?? displayOnly, active);
+  if (observers) {
+    for (const b of source.buttons) {
+      if (!b.scriptSource) continue;
+      if (displays?.stateOutput(b)) {
+        const output = observers.display(b.scriptSource);
+        if (output !== undefined)
+          statuses.set(b.id, {status:'resolved',effects:{presentation:{output}}});
+      }
+      if (!eligible(b)) continue;
+      const effects = observers.label(b.scriptSource);
+      if (!effects) continue;
+      statuses.set(b.id, {status:'resolved', effects});
+      if (effects.stateDependent) observedLabels.add(b.id);
+    }
+  }
+  if (observedLabels.size && !hasObservedRecipient(source, active, sessions)) {
+    for (const id of observedLabels) {
+      const status = statuses.get(id);
+      if (status?.status !== 'resolved' || !status.effects.stateDependent) continue;
+      const { rename, renameGroup, opacity } = status.effects;
+      statuses.set(id, { status: 'resolved', effects: { opacity, inactiveState: {
+        writesValue: rename !== undefined, writesGroup: renameGroup !== undefined,
+      } } });
+    }
+  }
   const filters = bindReportFilters(source, queryNames, blockedReference, witnessed);
   const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active, witnessed, exclusive) : undefined;
   const dynamic = dynamicSwitches(source, statuses, passive, reserved);
@@ -381,6 +420,15 @@ export const resolveScriptedLayout = (
   const metricDisplays = new Set<string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const metric = metrics.get(sourceButton.id);
+    // A completely bound CHART with visible output supplies a readout.
+    // Do not infer a chart style or grant authority from a surface number.
+    if (metric?.chart && !sourceButton.reportChartView?.categoryGroup &&
+        sourceButton.reportChartView?.style !== 'heatMap' &&
+        (sourceButton.type === 'inactive' ||
+         (sourceButton.type === 'native' && sourceButton.nativeOrigin?.appearance?.showOutput === true &&
+          sourceButton.nativeOrigin.chartRaw !== 'unreadable'))) {
+      metricDisplays.add(sourceButton.id);
+    }
     if (metric && !metric.chart && !metric.countColor &&
         !percentage.displays.has(sourceButton.id) && !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
         !reportOnly.has(sourceButton.id) &&
@@ -553,6 +601,7 @@ export const resolveScriptedLayout = (
     dynamic,
     percentage,
     metricDisplays,
+    observedLabels,
     clipPreviews,
     metrics,
     nativeIssues,

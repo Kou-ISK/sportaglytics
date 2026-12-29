@@ -1,3 +1,4 @@
+import {workingEffects} from '../../../types/settings/workingLinks';
 import type { NativeArchiveProfile } from '../../../types/settings/nativeArchiveProfile';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
@@ -26,6 +27,7 @@ export function NativeLinkEvidenceView({
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   if (!rows.length) return null;
+  const changed=new Map(session?.layout.workingLinks?.map(l=>[l.ref,l.effect]));
   const inferred = new Map(
     session?.edges.map((e) => [JSON.stringify([e.from, e.to]), e.kind]),
   );
@@ -96,7 +98,7 @@ export function NativeLinkEvidenceView({
                       ? '動作未確認'
                       : from && session.blockedInitiator(from.id)
                         ? '起点を停止中'
-                        : description(
+                        : changed.has(link.ref) ? '作業用・'+workingEffects[changed.get(link.ref)!] : description(
                             inferred.get(JSON.stringify([from?.id, to?.id])),
                           )}
                     ）{issues.length > 0 && '・' + issues.join('、')}

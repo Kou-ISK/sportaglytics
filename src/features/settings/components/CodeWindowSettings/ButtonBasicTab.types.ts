@@ -11,6 +11,7 @@ export interface ButtonBasicTabProps {
   shortcutIssue?: string;
   linked?: boolean;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
+  onUpdate?: (button: CodeWindowButton) => void;
   onChange: (field: keyof CodeWindowButton, value: unknown) => void;
   onInsertPlaceholder: (placeholder: string) => void;
   onNumberChange: (

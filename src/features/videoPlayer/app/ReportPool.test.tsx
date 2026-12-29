@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PooledSelections } from './PooledSelections';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { CombinedChart } from './CombinedChart';
 import { Table, TableBody } from '@mui/material';
@@ -7,7 +8,8 @@ import { buildHierarchicalMatrix } from '../../../utils/matrixBuilder';
 import { resolveMediaTime } from '../../../shared/media/mediaTimeline';
 import type { TimelineData } from '../../../types/timeline/core';
 import { reportSpan } from './reportSpan';
-import { aggregateChart, scopedScenes } from '../components/Controls/domain/aggregateChart';
+import { reportReel } from '../components/Controls/domain/reportReel';
+import { pooledMeasurement,aggregateChart, scopedScenes } from '../components/Controls/domain/aggregateChart';
 import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -296,4 +298,130 @@ it('reviews one won scrum through both the whole Matrix row and the known-outcom
   });
   expect(sources).toEqual([['movie.mp4',12],['wide.mp4',2.5]]);
   expect(JSON.stringify(option)).toBe(before);
+});
+
+it.each(['heatMap','stackedColumn','stackedBar'] as const)('partitions pooled %s cells by exact timeline and drops stale playback choices',style=>{
+ const options=[sample(2,2,0),sample(1,2,40),sample(1,1,90,false)];
+ for(const {t} of options){
+  const first=t.document.instances[0];
+  first.labels=[hit,{group:'X',name:'100'},{group:'Y',name:'0'}];
+ }
+ const other=options[0].t.document.instances[1];
+ other.labels=[hit,{group:'X',name:'0'},{group:'X',name:'100'},{group:'Y',name:'0'}];
+ const doc=chartDoc(wins);
+ doc.buttons[1].reportChartView=style==='heatMap'?{
+    style,labels:'both',xAxis:'X',yAxis:'Y',grid:{columns:2,rows:2,origin:'bottomRight',xMax:100,yMax:68}
+ }:{style,labels:'both',categoryGroup:'X'};
+ const view=resolveRecordingLayout(doc);
+ const preview=vi.fn();
+ const before=JSON.stringify(options);
+ const draw=(sources:typeof options)=><CombinedChart options={sources} scripted={view} preview={preview}/>;
+ const {rerender}=render(draw(options));
+ expect(screen.getByText(/除外 1件/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:style==='heatMap'?/Won · .*50, 100.*0, 34.*3件の参照先を選択/:/Won の参照先を選択/}));
+ expect(preview).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:/Match 40 · 1件を再生/}));
+ fireEvent.click(screen.getByRole('button',{name:/Match 90 · 1件を再生/}));
+ expect(preview).toHaveBeenCalledTimes(1);
+ expect(preview).toHaveBeenCalledWith(1,[expect.objectContaining({id:'0',startTime:40,endTime:41})]);
+ expect(JSON.stringify(options)).toBe(before);
+ rerender(draw([...options].reverse()));
+ expect(screen.queryByRole('group',{name:'セルの参照先'})).toBeNull();
+});
+
+it('limits playback per source without locking out a smaller match in the same cell', () => {
+  const options = [sample(20001, 20001, 0), sample(1, 1, 40)];
+  const doc = chartDoc(wins);
+  doc.buttons[1].reportChartView = {style:'stackedBar',labels:'value',categoryGroup:'Result'};
+  const preview = vi.fn();
+  render(<CombinedChart options={options} scripted={resolveRecordingLayout(doc)} preview={preview}/>);
+  fireEvent.click(screen.getByRole('button',{name:/Won の参照先を選択/}));
+  fireEvent.click(screen.getByRole('button',{name:/Match 0 · 20001件を再生/}));
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:/Match 40 · 1件を再生/}));
+  expect(preview).toHaveBeenCalledWith(1,[expect.objectContaining({id:'0',startTime:40})]);
+});
+
+it('pools duration operands before rounding and keeps evidence in the requested source order',()=>{
+  const model=resolveRecordingLayout(chartDoc([
+    '$a=LENGTH INSTANCES WHERE ROW="Set"',
+    '$b=LENGTH INSTANCES WHERE ROW="Other"',
+    '$d=$a+$b',
+    '$x=$a/$d*100',
+    '$i=ROUND($x,1)',
+    'SHOW $i+"%"',
+  ].join('\n')));
+  const options=[sample(1,8,0),sample(1,4,40)];
+  for (const [i, option] of options.entries())
+    option.t.document.instances.slice(i ? 1 : 6).forEach((x) => {
+      x.actionName = 'Other';
+    });
+  const metric=pooledMeasurement(model,'plot',options);
+  expect(metric?.value.display).toBe('58.3%');
+  const parts=options.map((_,i)=>metric!.evidence(i,0)!);
+  const reel=reportReel(options,parts);
+  expect(reel?.map(({source,scenes})=>[source.title, scenes.length, scenes[0].id, scenes[0].startTime]))
+    .toEqual([['Match 0',6,'0',0],['Match 40',1,'0',40]]);
+  expect(reportReel(options,[parts[1],parts[0]])).toBeUndefined();
+  expect(reportReel(options,[parts[0]])).toBeUndefined();
+  expect(reportReel(options,[parts[0],parts[1].concat(parts[1])])).toBeUndefined();
+  options[1].pkg.angles=[];
+  expect(reportReel(options,parts)).toBeUndefined();
+  expect(reportReel(options,[parts[0],[]])?.length).toBe(1);
+  expect(pooledMeasurement(model,'plot',options)?.value.display).toBe('58.3%');
+  options[1].t.document.instances.forEach(x=>x.actionName='Other');
+  expect(pooledMeasurement(model,'plot',options)).toBeUndefined();
+});
+
+it('activates the exact linked series across the newly selected sources only',()=>{
+ const a=sample(1,3,0), b=sample(1,2,5), c=sample(2,2,20);
+ const scripted=resolveRecordingLayout(chartDoc(wins));
+ const playAll=vi.fn<(groups:TimelineData[][])=>void>(),preview=vi.fn();
+ const chart=(options: ReturnType<typeof sample>[])=> <CombinedChart {...{options,scripted,preview,playAll}}/>;
+ const {rerender}=render(chart([a,b,c]));
+ rerender(chart([b,c]));
+ fireEvent.click(screen.getByRole('button',{name:'Won の場面を再生'}));
+ const groups=playAll.mock.calls[0][0];
+ expect(groups.map(group=>group.map(item=>item.startTime))).toEqual([[5],[20,21]]);
+ expect(preview).not.toHaveBeenCalled();
+});
+
+it('applies a time relationship per timeline, preserving the original clips and rejecting missing operands', () => {
+  const formula = [
+    '$pair = OVERLAP (instances where row = "Set", instances where row = "Phase")',
+    'show $pair where row = "Set"',
+    '$n = count $pair where row = "Set"',
+    'show $n',
+  ].join('\n');
+  const view = resolveRecordingLayout(chartDoc(formula));
+  const a = sample(0, 2, 0), b = sample(0, 2, 0);
+  const [first, second] = [a,b].map(({t}) => t.document.instances[1]);
+  Object.assign(first, {actionName:'Phase',startTime:0.3,endTime:0.6});
+  Object.assign(second, {actionName:'Phase',startTime:1.1});
+  const playAll = vi.fn();
+  const { rerender } = render(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenCalledWith([[expect.objectContaining({id:'0',startTime:0,endTime:1})],[]]);
+  const unique = resolveRecordingLayout(chartDoc(formula.replace('OVERLAP','UNIQUE')));
+  rerender(<PooledSelections options={[a,b]} scripted={unique} playAll={playAll} />);
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenLastCalledWith([[],[expect.objectContaining({id:'0',startTime:0,endTime:1})]]);
+  rerender(<PooledSelections options={[a,sample(0,1,0)]} scripted={unique} playAll={playAll} />);
+  expect(screen.getByText(/合算できません/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'抽出した場面を連続再生'})).toBeNull();
+});
+
+it('shows ordinal lengths separately and refuses to flatten a tied selection', () => {
+  const view = resolveRecordingLayout(chartDoc('$s = LENGTH INSTANCE[-1]\nSHOW $s'));
+  const a = sample(0, 2, 0), b = sample(0, 2, 10);
+  b.t.document.instances[1].endTime = 15;
+  const playAll = vi.fn();
+  const { rerender } = render(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  expect(screen.getByText('Match 0 · 1 秒')).toBeTruthy();
+  expect(screen.getByText('Match 10 · 4 秒')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenCalledWith([[expect.objectContaining({id:'1',startTime:1})],[expect.objectContaining({id:'1',startTime:11})]]);
+  b.t.document.instances[1].startTime = 10;
+  rerender(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  expect(screen.getByText(/合算できません/)).toBeTruthy();
 });

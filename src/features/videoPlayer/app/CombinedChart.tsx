@@ -7,13 +7,16 @@ import {
   aggregateChart,
   type ChartSource,
 } from '../components/Controls/domain/aggregateChart';
+import { ChartGrid } from './GroupedChart';
 import { ReportChart } from './ReportChart';
 
 export function CombinedChart({
+  playAll,
   options,
   scripted,
   preview,
 }: {
+  playAll?: import('../components/Controls/domain/reportReel').PlaySelection;
   options: ChartSource[];
   scripted: ReturnType<typeof resolveRecordingLayout>;
   preview: (index: number, items: TimelineData[]) => void;
@@ -21,10 +24,7 @@ export function CombinedChart({
   const [selected, choose] = useState('');
   const charts =
     scripted.layout?.buttons.filter(
-      (button) =>
-        scripted.metrics?.get(button.id)?.chart?.length &&
-        !button.reportChartView?.categoryGroup &&
-        button.reportChartView?.style !== 'heatMap',
+      (button) => scripted.metrics?.get(button.id)?.chart?.length,
     ) ?? [];
   const current = charts.find((b) => b.id === selected) ?? charts[0];
   const id = current?.id;
@@ -32,6 +32,14 @@ export function CombinedChart({
     () => (id ? aggregateChart(scripted, id, options) : undefined),
     [scripted, options, id],
   );
+  // A choice belongs to one projection only. Do not retain a previous
+  // selection's entire set of scenes after switching packages.
+  const [cell, selectCell] = useState<{
+    owner: symbol;
+    i: number;
+    x: string;
+    y?: string;
+  }>();
   if (!current) return null;
   const points = result?.value.points;
   return (
@@ -51,17 +59,80 @@ export function CombinedChart({
       </TextField>
       {!result ? (
         <Typography>
-          行番号を使う系列や、参照先の行・場面・時刻を特定できない系列は合算できません。
+          合算できません。式、参照行、区間、軸とセル数を確認してください。
         </Typography>
       ) : !points ? (
         <Typography>{result.value.display}</Typography>
+      ) : result.cells && result.view ? (
+        <>
+          <Typography>
+            選択した全タイムライン合計 · {result.value.display}（軸による除外前）
+          </Typography>
+          <ChartGrid
+            data={result.cells}
+            view={result.view}
+            points={points}
+            linked={result.linked}
+            chooseSource
+            play={(i, x, y) =>
+              selectCell({ owner: result.cells!.token, i, x, y })
+            }
+          />
+          {cell?.owner === result.cells.token && result.linked[cell.i] && (
+            <Stack role="group" aria-label="セルの参照先">
+              <Typography>
+                {[points[cell.i].name, cell.x, cell.y]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Typography>
+              {playAll && (
+                <Button
+                  onClick={() =>
+                    playAll(result.cells!.partition(cell.i, cell.x, cell.y))
+                  }
+                >
+                  セルの全場面を連続再生
+                </Button>
+              )}
+              {result.cells.partition(cell.i, cell.x, cell.y).map(
+                (items, index) =>
+                  items.length > 0 && (
+                    <Button
+                      key={index}
+                      disabled={
+                        !result.sources[index].media ||
+                        items.length > MAX_ANALYSIS_REVIEW_IDS
+                      }
+                      onClick={() => preview(index, items)}
+                    >
+                      {result.sources[index].title} · {items.length}件を再生
+                    </Button>
+                  ),
+              )}
+            </Stack>
+          )}
+        </>
       ) : (
         <>
-          <Typography>全タイムライン合計 · {result.value.display}</Typography>
+          <Typography>選択した全タイムライン合計 · {result.value.display}</Typography>
           <Typography variant="caption">
-            各タイムラインを個別に数え、割合は合計時間から計算します。映像は参照先ごとに再生します。
+            各タイムラインを個別に数え、割合は合計時間から計算します。系列を押すと参照先の順に連続再生します。個別の再生もできます。
           </Typography>
-          <ReportChart points={points} view={result.view} />
+          <ReportChart
+            points={points}
+            view={result.view}
+            linked={result.linked}
+            onPlay={
+              playAll
+                ? (i) => {
+                    const parts = result.sources.map((s, k) =>
+                      s.inputs[i].count === 0 ? [] : result.clips(k, i),
+                    );
+                    playAll(parts.every((p) => p !== undefined) ? parts : []);
+                  }
+                : undefined
+            }
+          />
           {result.linked.some(Boolean) &&
             result.sources.map(({ title, inputs, media }, index) => (
               <Stack

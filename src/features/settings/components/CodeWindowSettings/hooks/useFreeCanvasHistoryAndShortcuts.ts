@@ -1,3 +1,6 @@
+import { removeCanvasButtons } from '../../../../../types/settings/workingCanvas';
+import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
+import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldYieldWorkspaceKey } from '../../../../../hooks/globalHotkeyUtils';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -34,13 +37,17 @@ export const useFreeCanvasHistoryAndShortcuts = ({
       const newHistory = history.slice(0, historyIndex + 1);
       // Inspector edits may postdate the last canvas operation.
       if (baseline && newHistory.at(-1) !== baseline) newHistory.push(baseline);
-      newHistory.push(newLayout);
+      const next = recordCanvasEdit(
+        layout,
+        preserveLockedPositions(layout, newLayout),
+      );
+      newHistory.push(next);
       if (newHistory.length > 50) newHistory.splice(0, newHistory.length - 50);
       setHistory(newHistory);
       setHistoryIndex(newHistory.length - 1);
-      onLayoutChange(newLayout);
+      onLayoutChange(next);
     },
-    [history, historyIndex, onLayoutChange],
+    [history, historyIndex, layout, onLayoutChange],
   );
 
   const handleUndo = useCallback((): void => {
@@ -98,7 +105,7 @@ export const useFreeCanvasHistoryAndShortcuts = ({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (shouldYieldWorkspaceKey(event)) return;
+      if (layout.nativeDraft?.isReadOnly || shouldYieldWorkspaceKey(event)) return;
       const primary = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
@@ -129,17 +136,10 @@ export const useFreeCanvasHistoryAndShortcuts = ({
         }
         if (selectedButtonIds.length > 0) {
           event.preventDefault();
-          updateLayoutWithHistory({
-            ...layout,
-            buttons: layout.buttons.filter(
-              (button) => !selectedButtonIds.includes(button.id),
-            ),
-            buttonLinks: layout.buttonLinks?.filter(
-              (link) =>
-                !selectedButtonIds.includes(link.fromButtonId) &&
-                !selectedButtonIds.includes(link.toButtonId),
-            ),
-          });
+          updateLayoutWithHistory(
+            removeCanvasButtons(layout, selectedButtonIds),
+            layout,
+          );
           onSelectButtons([]);
           return;
         }

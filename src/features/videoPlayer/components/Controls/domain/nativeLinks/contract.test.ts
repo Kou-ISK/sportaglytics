@@ -1,3 +1,4 @@
+import { editWorkingLink, type WorkingEffect } from '../../../../../../types/settings/workingLinks';
 import {projectLinkedLabels, writerSignals} from '../linkedLabelWindow';
 import {makeNativeDraft} from '../../../../../../../electron/src/sportscodeWindow/nativeDraft';
 import { resolveRecordingLayout } from '../nativeRecordingEdges';
@@ -13,7 +14,7 @@ import {
   createCodeWindowFilePayload,
   isCodeWindowFilePayload,
 } from '../../gateways/codeWindowRuntimeFileGateway';
-import { bindDirect, planDirect, presentDirect } from './direct';
+import { bindDirect, planDirect, presentDirect, withChanges } from './direct';
 import { readFileSync } from 'node:fs';
 const dir = mkdtempSync(join(tmpdir(), 'links-test-'));
 beforeAll(() => {
@@ -829,7 +830,20 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   const bytes = readFileSync(join(dir,fixture));
   const original = readFamily(bytes, 'Pair');
   const working = structuredClone(original);
+  const { reportProjection, withLabelReadouts } = await import('../reportProjection');
   working.buttons[0].name='Updated "A"';
+  const chart=working.buttons.find(b=>b.scriptIdentifier==='fractions')!;
+  chart.reportChartView={style:'stackedBar',labels:'share',xAxis:'Period'};
+  const plotted:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
+  if (!isCodeWindowFilePayload(plotted)) throw Error('chart save');
+  assert.equal(plotted.version,8);
+  assert.ok(bindDirect(original,plotted.layout));
+  assert.ok(reportProjection(plotted.layout,original).metrics?.has(chart.id));
+  assert.ok(!reportProjection(plotted.layout).passive);
+  const changed=structuredClone(plotted.layout);
+  changed.buttons.find(b=>b.id===chart.id)!.scriptSource+='\nSHOW 0';
+  assert.equal(bindDirect(original,changed),undefined);
+  assert.ok(!reportProjection(changed,original).passive);
   working.buttons[0].workingShortcut={key:'Shift+U',show:true};
   const cleared=structuredClone(working);
   cleared.buttons[0].workingShortcut={key:null,show:false};
@@ -841,7 +855,8 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   assert.equal(bindDirect(original,invalid),undefined);
   const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
   if (!isCodeWindowFilePayload(packet)) throw Error('save');
-  for (const layout of [original,packet.layout]) {
+  assert.equal(packet.version,11);
+  for (const layout of [original,plotted.layout,packet.layout]) {
     const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
     const verified=bindDirect(original,layout);
     assert.ok(verified);
@@ -860,6 +875,17 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
     assert.equal(metrics.find(m=>m.buttonId===id('portion'))?.display,'70%');
     const points=metrics.find(m=>m.buttonId===id('fractions'))?.points;
     assert.deepEqual(points?.map(p=>p.value),fixture==='ownReorder'?[30,70]:[70,30]);
+    const base=resolveRecordingLayout(layout);
+    const label=withLabelReadouts(layout,base,verified);
+    assert.equal(label.passive,base.passive);
+    assert.equal(label.recordingRoutes,base.recordingRoutes);
+    assert.equal(label.actions,base.actions);
+    assert.equal(label.unavailable,base.unavailable);
+    assert.ok(label.metricDisplays?.has(chart.id));
+    assert.ok(label.metricDisplays?.has(id('portion')));
+    assert.deepEqual(collectReportMetrics(label,items).find(m=>m.buttonId===id('portion'))?.display,'70%');
+    assert.deepEqual(collectReportMetrics(label,items).find(m=>m.buttonId===chart.id)?.points,points);
+    assert.equal(withLabelReadouts(layout,base,bindDirect(original,structuredClone(layout))),base);
     const filter=filterPreview(projection.actions,id('slice'),items);
     assert.equal(filter?.row.count,1);
     assert.equal(filter?.movie.count,2);
@@ -944,4 +970,425 @@ it('keeps active-only feedback and window output separate from exclusive row dat
   assert.equal(read([id]).read('output','source'),'Unit 0');
   assert.equal(read([id]).read('state','A'),'1');
   assert.equal(read([writer.buttons[1].id]).read('output','source'),undefined);
+});
+
+it.each(['phases','compactPhases','sideSelection'])('uses the observed period and exclusive phase for independent native labels after reopening %s', async fixture=>{
+  const {periodReadings}=await import('../periodLabels');
+  const {resolveCodeWindowKeys}=await import('../../../../app/codeWindowKeyBindings');
+  const original=readFamily(readFileSync(join(dir,fixture)),'Example');
+  const working=structuredClone(original);
+  working.buttons.find(b=>b.scriptIdentifier==='side')!.workingShortcut={key:'Alt+H',show:true};
+  working.buttons.find(b=>b.scriptIdentifier==='mirror')!.workingShortcut={key:null,show:false};
+  working.buttons[0].name='Current side';
+  const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
+  if(!isCodeWindowFilePayload(packet)) throw Error('working copy');
+  for(const layout of [original,packet.layout]){
+    const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+    const verified=bindDirect(original,layout);
+    assert.ok(verified);
+    const readings=periodReadings(layout,[
+      ...[2,12].map(startTime=>({actionName:'Boundary',startTime,labels:[{name:'Open',group:'Type'}]})),
+      ...[5,8,14].map(startTime=>({actionName:'Samples',startTime})),
+    ]);
+    const view=(keys:string[])=>resolveRecordingLayout(layout,keys.map(id),undefined,[],readings,verified);
+    const label=(v:ReturnType<typeof view>,key:string)=>{
+      const keys=resolveCodeWindowKeys(v.layout!.buttons.filter(b=>!v.unavailable.has(b.id)),[]);
+      const b=[...keys.groups.values()].flat().find(x=>x.id===id(key)) ??
+        keys.manuals.find(x=>x.button.id===id(key))?.button;
+      return b && [b.name,b.labelValue];
+    };
+    const active=view(['source','p1']);
+    const shown=(keys:string[])=>presentDirect(view(keys),verified,keys.map(id),
+      Object.fromEntries(keys.filter(k=>k==='source'||k==='second').map(k=>[k,{startTime:5,source:{buttonId:id(k)}}])));
+    const side=shown(['source']);
+    const other=shown(['second']);
+    const effects=(v:ReturnType<typeof view>,key:string)=>{
+      const r=v.statuses.get(id(key));
+      return r?.status==='resolved'?r.effects:undefined;
+    };
+    assert.deepEqual(label(side,'side'),[layout.buttons[0].name,'Entry']);
+    assert.deepEqual(label(other,'side'),['B','Exit']);
+    if(layout===original) assert.deepEqual(label(other,'mirror'),['Original','A']);
+    else {
+      assert.equal(label(other,'mirror'),undefined);
+      assert.ok(!other.unavailable.has(id('mirror')));
+      const bindings=resolveCodeWindowKeys(other.layout!.buttons.filter(b=>!other.unavailable.has(b.id)),[]);
+      assert.equal(bindings.manuals.find(e=>e.button.id===id('side'))?.key,'Alt+H');
+      assert.ok(![...bindings.groups.values()].flat().some(b=>b.id===id('side')));
+      const restored=structuredClone(layout);
+      for(const b of restored.buttons) delete b.workingShortcut;
+      const proof=bindDirect(original,restored)!;
+      const held=[id('source')];
+      const again=presentDirect(resolveRecordingLayout(restored,held,undefined,[],readings,proof),
+        proof,held,{A:{startTime:5,source:{buttonId:id('source')}}});
+      assert.deepEqual(label(again,'mirror'),['Original','Current side']);
+      assert.deepEqual(label(again,'side'),['Current side','Entry']);
+      const edited=structuredClone(layout);
+      edited.buttons.find(b=>b.id===id('side'))!.scriptSource='RENAME "Replaced"';
+      assert.equal(bindDirect(original,edited),undefined);
+    }
+    assert.equal(effects(side,'side')?.presentation?.opacity,1);
+    assert.equal(label(shown([]),'side'),undefined);
+    assert.equal(label(shown([]),'mirror'),undefined);
+    assert.equal(label(presentDirect(view(['source']),verified,[id('source')],
+      {A:{startTime:1,source:{buttonId:id('source')},labelGate:'blocked'}}),'side'),undefined);
+    assert.equal(label(view([]),'side'),undefined);
+    assert.equal(label(shown(['source','second']),'side'),undefined);
+    assert.equal(label(resolveRecordingLayout(layout,[id('source')]),'side'),undefined);
+    // The ordinary immutable name remains readable even without link authority.
+    if(layout===original) assert.deepEqual(label(resolveRecordingLayout(layout),'mirror'),['Original','A']);
+    assert.equal(effects(side,'sideLight')?.presentation?.output,'1');
+    assert.equal(effects(other,'sideLight')?.presentation?.output,'0');
+    for (const key of ['sideLight','periodLight','missingLight','unmatched','unknownSide'])
+      assert.ok(active.unavailable.has(id(key)),key);
+    for (const key of ['visualOnly','bypass']) {
+      for (const v of [side,shown(['source','p1']),shown(['second','p1'])]) {
+        assert.ok(v.unavailable.has(id(key)));
+        assert.equal(label(v,key),undefined);
+      }
+    }
+    assert.equal(effects(active,'missingLight')?.presentation?.output,undefined);
+    assert.equal(label(side,'together'),undefined);
+    assert.equal(label(view(['second','p1']),'together'),undefined);
+    if(fixture==='sideSelection'){
+      assert.equal(active.passive,undefined);
+      assert.equal(label(active,'picked'),undefined);
+      assert.equal(label(active,'together'),undefined);
+      assert.equal(effects(active,'periodLight')?.presentation?.output,undefined);
+      continue;
+    }
+    assert.equal(effects(active,'periodLight')?.presentation?.output,'1');
+    assert.equal(effects(side,'periodLight')?.presentation?.output,'0');
+    for(const key of ['p1','p2'])
+      assert.deepEqual(label(view(['source',key]),'together'),['Joint',layout.buttons[0].name+' phase']);
+    assert.equal(active.passive?.toggles?.size,2);
+    assert.deepEqual(label(active,'numbered'),[layout.buttons[0].name+' 2','2. Wide']);
+    assert.deepEqual(label(active,'picked'),['Opening','Win']);
+    assert.deepEqual(label(active,'groupOnly'),['Start','Waiting']);
+    assert.deepEqual(label(view(['second','p2']),'numbered'),['B 0','2. Wide']);
+    assert.deepEqual(label(view(['second','p2']),'picked'),['Closing','Loss']);
+    assert.equal(label(view(['source','second']),'numbered'),undefined);
+    assert.equal(label(view(['p1','p2','source']),'picked'),undefined);
+    assert.equal(label(view(['source']),'picked'),undefined);
+    const idle=view(['p1']);
+    assert.equal(label(idle,'numbered'),undefined);
+    const blocked=resolveRecordingLayout(layout,[id('p1'),layout.buttons[2].id],undefined,[],readings,verified);
+    for (const key of ['picked','groupOnly']) {
+      for (const noRecipient of [idle,blocked]) {
+        assert.ok(noRecipient.waiting.has(id(key)));
+        assert.equal(label(noRecipient,key),undefined);
+      }
+    }
+    if (fixture==='compactPhases') {
+      assert.equal(layout.buttons[0].nativeOrigin?.blockLabelsUnlessLastDown,true);
+      const first={startTime:1,source:{buttonId:id('source')},labelGate:'last' as const};
+      const last={startTime:2,source:{buttonId:layout.buttons[2].id},labelGate:'blocked' as const};
+      const expired={...first,labelGate:'blocked' as const};
+      const project=(sessions:Parameters<typeof resolveRecordingLayout>[7])=>
+        resolveRecordingLayout(layout,[id('p1'),...Object.values(sessions!).map(s=>s.source!.buttonId)],
+          undefined,[],readings,verified,undefined,sessions);
+      assert.deepEqual(label(project({first}),'picked'),['Opening','Win']);
+      for (const gated of [project({expired,last}),project({expired})]) {
+        for (const key of ['numbered','picked','groupOnly']) {
+          assert.ok(gated.waiting.has(id(key)));
+          assert.equal(label(gated,key),undefined);
+        }
+      }
+    }
+    for (const key of ['numbered','picked','groupOnly']) {
+      assert.ok(active.observedLabels?.has(id(key)));
+      assert.equal(label(resolveRecordingLayout(layout,[id('source'),id('p1')],undefined,[],readings),key),undefined);
+    }
+  }
+});
+
+it('retains the live snapshot only when the direct event leaves all recording fields intact',()=>{
+  const current={A:{
+    teamName:'',startTime:1,leadTimeSeconds:0,lagTimeSeconds:4,activateTargets:[],activateTargetColors:{},
+    automatic:{deadline:5,duration:4,extendOnRepeat:true},ungroupedLabels:['First'],
+  }};
+  const row={name:'A',id:'a',start:1,timer:{deadline:5,lag:4,extend:true},
+    labels:[{group:'',value:'First'},{group:'Side',value:'Right'}]};
+  assert.equal(withChanges(current,[row]),current);
+  const extended=withChanges(current,[{...row,timer:{...row.timer,deadline:7}}]);
+  assert.equal(extended.A.automatic?.deadline,7);
+  assert.equal(current.A.automatic.deadline,5);
+  const changed=withChanges(current,[{...row,labels:[{group:'',value:'Second'}]}]);
+  assert.deepEqual(changed.A.ungroupedLabels,['Second']);
+  assert.deepEqual(current.A.ungroupedLabels,['First']);
+  assert.notEqual(withChanges(current,[{...row,end:5}]),current);
+});
+
+it('keeps the original link attestation across Inspector layout and stroke changes only', async () => {
+  const { recordCanvasEdit } =
+    await import('../../../../../../types/settings/workingAppearance');
+  const original = readFamily(
+    readFileSync(join(dir, 'compactPhases')),
+    'Example',
+  );
+  const next = structuredClone(original);
+  const first = next.buttons[0];
+  first.width = 55;
+  first.height = 21;
+  first.workingAppearance = {
+    stroke: '#1100aa',
+    locked: true,
+    showTitle: false,
+  };
+  assert.equal(bindDirect(original, next), undefined);
+  const moved = recordCanvasEdit(original, next);
+  const doc = JSON.parse(JSON.stringify(createCodeWindowFilePayload(moved)));
+  assert.ok(isCodeWindowFilePayload(doc));
+  assert.ok(bindDirect(original, doc.layout)?.controlled.has(first.id));
+  const b = doc.layout.buttons[0];
+  assert.ok(b.workingAppearance?.originalFrame);
+  const change = (patch: object) => ({
+    ...doc.layout,
+    buttons: [{ ...b, ...patch }, ...doc.layout.buttons.slice(1)],
+  });
+  for (const patch of [
+    { scriptIdentifier: 'replaced' },
+    { scriptSource: 'SHOW 0' },
+    { id: 'new' },
+    { nativeOrigin: { ...b.nativeOrigin, kind: 99 } },
+    {
+      workingAppearance: {
+        ...b.workingAppearance,
+        originalFrame: { ...b.workingAppearance.originalFrame, x: b.x + 1 },
+      },
+    },
+    { width: original.canvasWidth + 1 },
+  ])
+    assert.equal(bindDirect(original, change(patch)), undefined);
+  for (const bad of [
+    { stroke: 'url(file:)' },
+    { locked: 1 },
+    { actionTypeRaw: 1 },
+    { fontSize: 1000 },
+    { originalFrame: { x: 0, y: 0, width: 0, height: 0 } },
+  ]) {
+    const layout = change({
+      workingAppearance: { ...b.workingAppearance, ...bad },
+    });
+    assert.equal(bindDirect(original, layout), undefined);
+    assert.equal(isCodeWindowFilePayload({ ...doc, layout }), false);
+  }
+});
+
+it('keeps a separate STCW graph across edits without feeding its live rows into an archived transition', async () => {
+  const { appendWorkingButtons, removeCanvasButtons } =
+    await import('../../../../../../types/settings/workingCanvas');
+  const original = readFamily(readFileSync(join(dir, 'normal')), 'Test');
+  const makeLocal = (id: string) => ({
+    type: 'action' as const, team: 'shared' as const, id, name: id,
+    x: 0, y: original.canvasHeight, width: 80, height: 32,
+    workingAppearance: { locked: false, stroke: '#113355' },
+  });
+  const first = { ...makeLocal('extra'),hotkey:'K' };
+  const second = { ...makeLocal('also'), x: 85 };
+  const link = { id:'added', fromButtonId:first.id, toButtonId:second.id, type:'start' as const };
+  const layout = appendWorkingButtons(original,{
+    ...original, canvasHeight: original.canvasHeight+48,
+    buttons: [...original.buttons,first,second], buttonLinks:[link],
+  });
+  const doc = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  assert.equal(doc.version,7);
+  assert.ok(isCodeWindowFilePayload(doc));
+  const direct=bindDirect(original,doc.layout)!;
+  assert.equal(direct.session.controls.length, original.buttons.length);
+  assert.equal(direct.controlled.has(first.id),false);
+  const ref=original.nativeDraft!.links[0].ref;
+  const changed=editWorkingLink(layout,ref,direct.session.workingChoices.get(ref)!,'on')!;
+  const saved=JSON.parse(JSON.stringify(createCodeWindowFilePayload(changed)));
+  assert.ok(isCodeWindowFilePayload(saved));
+  assert.equal(saved.version,12);
+  assert.equal(removeCanvasButtons(changed,[original.buttons[0].id]),changed);
+  assert.equal(bindDirect(original,saved.layout)?.controlled.has(first.id),false);
+  assert.equal(bindDirect(original,{...changed,buttonLinks:[{...link,toButtonId:original.buttons[0].id}]}),undefined);
+  const [a,b,trigger]=direct.session.controls;
+  const scope='owner';
+  const row = { source:{scope,buttonId:first.id}, teamName:'',startTime:7,leadTimeSeconds:0,
+    lagTimeSeconds:0,activateTargets:[],activateTargetColors:{},
+    automatic:{deadline:22,duration:15,extendOnRepeat:false} };
+  const plan=planDirect(direct.session,{scope,id:trigger.id,time:12,
+    sessions:{ A:{ ...row,source:{scope,buttonId:a.id},automatic:undefined },extra:row },
+    labels:{ extra:{Outcome:'Held'} }},new Map())!;
+  assert.deepEqual(plan.prior.map(r=>[r.id,r.end,r.labels]),[[a.id,12,[{group:'Group',value:'Before'}]]]);
+  assert.deepEqual(plan.added.find(r=>r.id===b.id)?.labels,[{group:'Group',value:'After'}]);
+  assert.equal(withChanges({extra:row},plan.added,plan.opening).extra,row);
+  const removed = removeCanvasButtons(doc.layout,[first.id,second.id]);
+  assert.deepEqual(removed,JSON.parse(JSON.stringify(original)));
+  assert.ok(bindDirect(original,removed));
+  const { recordCanvasEdit } = await import('../../../../../../types/settings/workingAppearance');
+  const moved = recordCanvasEdit(layout,{
+    ...layout,
+    buttons: layout.buttons.map(button => button.id===a.id
+      ? {...button,y:original.canvasHeight,height:30} : button),
+  });
+  const expanded = removeCanvasButtons(moved,[first.id,second.id]);
+  assert.equal(expanded.canvasHeight,layout.canvasHeight);
+  assert.ok(bindDirect(original,expanded)?.controlled.has(a.id));
+  assert.equal(bindDirect(original,{...expanded,canvasHeight:original.canvasHeight+10}),undefined);
+  const local = (patch:object)=>[...original.buttons,{...first,...patch},second];
+  for (const patch of [
+    {workingCanvasBaseHeight:undefined}, {workingCanvasBaseHeight:original.canvasHeight+1},
+    {buttons:local({name:original.buttons[0].name})},
+    {buttons:local({id:a.id})}, {buttons:local({scriptSource:'SHOW 1'})},
+    {buttons:local({scriptIdentifier:'p'})}, {buttons:local({type:'toggle'})},
+    {buttons:local({nativeOrigin:original.buttons[0].nativeOrigin})},
+    {buttons:local({workingAppearance:{locked:'no'}})},
+    {buttonLinks:[{...link,toButtonId:a.id}]}, {buttonLinks:[{...link,type:'sequence' as const}]},
+    {buttons:layout.buttons.slice(1)}, {buttons:[...layout.buttons].reverse()},
+    {nativeDraft:{...layout.nativeDraft!,links:layout.nativeDraft!.links.slice(1)}},
+  ]) assert.equal(bindDirect(original,{...layout,...patch}),undefined);
+});
+
+it('edits only an attested operation and retains the archived direction across a real file boundary', () => {
+  const original=readFamily(readFileSync(join(dir,'normal')),'Draft');
+  const untouched=structuredClone(original);
+  const source=bindDirect(original,original)!;
+  const [a,b,event]=source.session.controls;
+  const [pair,stop,start,before]=original.nativeDraft!.links;
+  const choice=source.session.workingChoices.get(pair.ref)!;
+  assert.equal(choice?.original,'exclusive');
+  function save(effect:WorkingEffect){
+    const layout=editWorkingLink(original,pair.ref,choice,effect)!;
+    const doc=JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+    assert.equal(doc.version,12);
+    assert.ok(isCodeWindowFilePayload(doc));
+    assert.ok(!isCodeWindowFilePayload({...doc,version:4}));
+    assert.deepEqual(doc.layout.nativeDraft,JSON.parse(JSON.stringify(original.nativeDraft)));
+    assert.equal(bindDirect(undefined,doc.layout),undefined);
+    return doc.layout as typeof layout;
+  }
+  for(const effect of ['disabled','on','off'] as const){
+    const current=save(effect);
+    const bound=bindDirect(original,current)!;
+    assert.ok(bound.controlled.has(a.id)&&bound.controlled.has(b.id));
+    for(const keyboard of [false,true]){
+      const l=bound.session.create();
+      const push=(control:typeof a,t:number)=>assert.ok((keyboard?l.key(control.chord!,t):l.press(control.id,t)).ok);
+      if(effect!=='on')push(b,1);
+      push(a,4);
+      const rows=l.snapshot();
+      assert.deepEqual(rows.map(r=>[r.id,r.start,r.end]),effect==='on'?
+        [[a.id,4,undefined],[b.id,4,undefined]]:[[b.id,1,effect==='off'?4:undefined],[a.id,4,undefined]]);
+    }
+    const reset=editWorkingLink(current,pair.ref,choice,'exclusive')!;
+    assert.equal(reset.workingLinks,undefined);
+    assert.equal(createCodeWindowFilePayload(reset).version,4);
+    const restored=bindDirect(original,reset)!.session;
+    assert.equal(restored.edges.filter(e=>e.kind==='exclusive').length,1);
+    const l=restored.create();
+    assert.ok(l.press(a.id,1).ok && l.key(b.chord!,2).ok && l.press(a.id,3).ok);
+    assert.deepEqual(l.snapshot().map(r=>r.end),[2,3,undefined]);
+  }
+  const changes=source.session.workingChoices;
+  assert.equal(changes.get(stop.ref)?.original,'off');
+  assert.equal(changes.get(start.ref)?.original,'on');
+  const invalid=editWorkingLink(original,stop.ref,changes.get(stop.ref)!,'on')!;
+  assert.equal(bindDirect(original,invalid),undefined);
+  const label=changes.get(before.ref)!;
+  assert.equal(editWorkingLink(original,before.ref,label,'exclusive'),undefined);
+  const muted=editWorkingLink(original,before.ref,label,'disabled')!;
+  const state=bindDirect(original,muted)!.session.create();
+  assert.ok(state.key(a.chord!,1).ok && state.press(event.id,9).ok);
+  assert.deepEqual(state.snapshot().find(r=>r.id===a.id)?.labels,[]);
+  assert.equal(state.snapshot().find(r=>r.id===b.id)?.labels[0].value,'After');
+  assert.deepEqual(original,untouched);
+});
+
+it('keeps opaque, scripted and scoped components immutable and rejects damaged overrides',()=>{
+  for(const name of ['group','unsupported','compactPhases']){
+    const raw=readFamily(readFileSync(join(dir,name)),'Draft');
+    assert.equal(bindDirect(raw,raw)!.session.workingChoices.size,0,name);
+    const edge=raw.nativeDraft!.links[0];
+    assert.equal(bindDirect(raw,{...raw,workingLinks:[{ref:edge.ref,kind:edge.kind,from:edge.from,to:edge.to,effect:'disabled'}]}),undefined);
+  }
+  const raw=readFamily(readFileSync(join(dir,'normal')),'Draft');
+  const ref=raw.nativeDraft!.links[0].ref;
+  const next=editWorkingLink(raw,ref,bindDirect(raw,raw)!.session.workingChoices.get(ref)!,'disabled')!;
+  const change=next.workingLinks![0];
+  for(const list of [[],[change,change],[{...change,kind:3}],[{...change,to:change.from}],[{...change,effect:'skip'}],[{...change,script:'unknown'}]]){
+    const doc={...createCodeWindowFilePayload(next),layout:{...next,workingLinks:list}};
+    assert.ok(!isCodeWindowFilePayload(doc));
+    assert.equal(bindDirect(raw,doc.layout as typeof raw),undefined);
+  }
+});
+
+it('applies edited timing and guards only after checking the original graph and restores without replacing native flags',async()=>{
+  const {originalBehavior}=await import('../workingBehavior');
+  const source=readFamily(readFileSync(join(dir,'normal')),'Test');
+  const pristine=structuredClone(source);
+  const [a,b,event,before,after]=source.buttons;
+  const bound=bindDirect(source,source)!;
+  const choices=bound.session.workingChoices;
+  const base=originalBehavior(source,a,choices);
+  assert.ok(base && 'lead' in base);
+  const changed={...base,lead:1.25,lag:2.5,extend:true,labels:'blocked' as const,protect:true,populate:true};
+  const doc=JSON.parse(JSON.stringify(createCodeWindowFilePayload({
+    ...source,buttons:[{...a,workingBehavior:changed},...source.buttons.slice(1)],
+  })));
+  assert.equal(doc.version,13);
+  assert.ok(isCodeWindowFilePayload(doc));
+  assert.equal(isCodeWindowFilePayload({...doc,version:4}),false);
+  const layout=doc.layout;
+  const direct=bindDirect(source,layout)!;
+  assert.ok(direct);
+  const controls=direct.session.controls;
+  for(const viaKey of [false,true]){
+    const state=direct.session.create();
+    for(const t of [5,6])assert.ok((viaKey?state.key(controls[0].chord!,t):state.press(a.id,t)).ok);
+    assert.equal(state.snapshot()[0].start,3.75);
+    assert.equal(state.snapshot()[0].timer?.deadline,8.5);
+    assert.ok(state.press(before.id,7).ok);
+    assert.deepEqual(state.snapshot()[0].labels,[]);
+    assert.ok(state.press(b.id,8).ok);
+    assert.equal(state.snapshot()[0].end,8);
+  }
+  const plan=planDirect(direct.session,{id:a.id,scope:'owner',time:5,sessions:{},labels:{}},new Map())!;
+  assert.equal(plan.opening.A.blockDeactivateAll,true);
+  assert.equal(plan.opening.A.labelGate,'blocked');
+  assert.equal(plan.opening.A.leadTimeSeconds,1.25);
+  assert.equal(plan.opening.A.automatic?.deadline,7.5);
+  assert.equal(direct.session.layout.buttons[0].nativeOrigin?.populateTimeline,true);
+  assert.deepEqual(layout.nativeDraft,JSON.parse(JSON.stringify(source.nativeDraft)));
+  assert.deepEqual(layout.buttons[0].nativeOrigin,JSON.parse(JSON.stringify(a.nativeOrigin)));
+  assert.equal(bindDirect(undefined,layout),undefined);
+  assert.ok(resolveRecordingLayout(layout).unavailable.has(a.id));
+  for(const patch of [{lead:-1},{extend:1},{lag:null},{lag:0},{labels:'unknown'},{execute:true}]){
+    const broken: typeof doc = structuredClone(doc);
+    Object.assign(broken.layout.buttons[0].workingBehavior!,patch);
+    assert.equal(isCodeWindowFilePayload(broken),false);
+    assert.equal(bindDirect(source,broken.layout),undefined);
+  }
+  assert.equal(bindDirect(source,{...source,buttons:[a,b,event,before,{...after,workingBehavior:{before:true}}]}),undefined);
+  const label={...before,workingBehavior:{before:false}};
+  const transition={...source,buttons:[a,b,event,label,after]};
+  assert.equal(bindDirect(source,transition),undefined); // two values in one group at the same time
+  const edge=source.nativeDraft!.links.find(e=>e.to===after.nativeOrigin!.ref)!;
+  const compatible=editWorkingLink(transition,edge.ref,choices.get(edge.ref)!,'disabled')!;
+  const reopened=JSON.parse(JSON.stringify(createCodeWindowFilePayload(compatible)));
+  assert.ok(isCodeWindowFilePayload(reopened));
+  const restored=bindDirect(source,reopened.layout)!.session.create();
+  assert.ok(restored.press(a.id,1).ok && restored.press(event.id,9).ok);
+  assert.deepEqual(restored.snapshot().find(r=>r.id===a.id)?.labels,[]);
+  assert.equal(restored.snapshot().find(r=>r.id===b.id)?.labels[0].value,before.name);
+  assert.deepEqual(source,pristine);
+});
+
+it('never repairs unknown timing using STCW settings or activates a script by editing timing',()=>{
+  const raw=readFamily(readFileSync(join(dir,'normal')),'Test');
+  const w={lead:2,lag:null,extend:false,labels:'allow' as const,protect:false,populate:true};
+  const original={...raw,nativeDraft:{...raw.nativeDraft!,links:[]}};
+  const single={...original,buttons:[{...raw.buttons[0],workingBehavior:w}]};
+  const view=(verified:boolean)=>resolveRecordingLayout(single,[],undefined,[],[],verified);
+  assert.ok(view(false).unavailable.has(single.buttons[0].id));
+  assert.equal(view(true).layout?.buttons[0].leadTimeSeconds,2);
+  const damaged=structuredClone(single);
+  damaged.buttons[0].nativeOrigin!.sourceTiming!.lagEnabled=undefined;
+  assert.ok(resolveRecordingLayout(damaged,[],undefined,[],[],true).unavailable.has(single.buttons[0].id));
+  const scripted=readFamily(readFileSync(join(dir,'unsupported')),'Test');
+  const modified={...scripted,buttons:[{...scripted.buttons[0],workingBehavior:w},...scripted.buttons.slice(1)]};
+  assert.equal(bindDirect(scripted,modified),undefined);
 });

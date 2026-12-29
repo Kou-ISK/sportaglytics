@@ -1,3 +1,4 @@
+import {withLabelReadouts} from '../domain/reportProjection';
 import {useStatisticalPush} from './useStatisticalPush';
 import {pushRecipient,type StatPush} from '../domain/statisticalPush';
 import { collectMovieSlices } from '../domain/reportSlices';
@@ -224,15 +225,16 @@ export const useEnhancedCodePanelController = ({
     () => documentEditable ? periodReadings(rawLayout, timeline) : undefined,
     [documentEditable, rawLayout, timeline],
   );
+  const verifiedStandalone=useMemo(()=>!!runtime.verified && !!sessionLayout?.nativeDraft && !sessionLayout.nativeDraft.links.length &&
+    sameRecordingInputs(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
   const inference=keyboardMode==='code'?direct:undefined;
   const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
     [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
-    () => presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
-      inference ?? (!!runtime.verified && !!sessionLayout && !sessionLayout.nativeDraft?.links.length &&
-      sameRecordingInputs(runtime.verified, sessionLayout))),
-      inference,activeCanvasButtonIds,activeRecordings),
-    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,runtime.verified,sessionLayout],
+    () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
+      inference ?? verifiedStandalone, undefined, activeRecordings),
+      inference,activeCanvasButtonIds,activeRecordings), keyboardMode==='label'?direct:undefined),
+    [keyboardMode,direct,rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,verifiedStandalone],
   );
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
@@ -424,6 +426,7 @@ export const useEnhancedCodePanelController = ({
         return;
       }
       if (inference?.controlled.has(button.id)) {
+        if (inference.readers.has(button.id) && activeRecordingsRef.current !== activeRecordings) return;
         if (operation || activeMode!=='code' || !documentEditable || !canvasScope ||
             (enabled ? !matches : codingDiscontinuity)) return;
         const time=getCurrentTime();
@@ -645,7 +648,7 @@ export const useEnhancedCodePanelController = ({
     now:getCurrentTime, duration:getCodingDuration, reader,
   });
   usePopulateCodeRows(
-    keyboardMode === 'code' && sessionLayout?.nativeDraft && writerVisible
+    keyboardMode === 'code' && sessionLayout && writerVisible
       ? JSON.stringify([
           canvasScope,
           documentRevision,
@@ -655,7 +658,7 @@ export const useEnhancedCodePanelController = ({
       : undefined,
     customLayout,
     scripted.unavailable,
-    documentEditable ? populateCodeRows : undefined,
+    documentEditable ? populateCodeRows : undefined, teamContext,
   );
   // End/cancel and live notes belong to the writer, never to the peer.
   const activeCodeBatch = useMemo(() => {
@@ -676,8 +679,9 @@ export const useEnhancedCodePanelController = ({
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
+      verifiedStandalone:verifiedStandalone?true:undefined,
       inferredNativeLinks:direct?true:undefined,
-      observerReady:rawLayout?.nativeDraft && scripted.passive?true:undefined,
+      observerReady:rawLayout?.nativeDraft && (scripted.passive || scripted.observedLabels?.size) ? true : undefined,
       statisticalPush:stat?.actions,
       referenceBadge,
       timelineRevision: documentRevision,
@@ -715,7 +719,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,direct,scripted.passive,stat,
+      activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,
@@ -998,7 +1002,9 @@ export const useEnhancedCodePanelController = ({
           // The graph can dispatch state-dependent labels indirectly.
           // An old press must not migrate to another recording or branch.
           const observed = rawLayout?.nativeDraft && scripted.passive?.toggles?.has(button.id);
-          if ((inference?.controlled.has(button.id) || observed) &&
+          const observedLabel = scripted.observedLabels?.has(button.id);
+          if (observedLabel && !activeCodeBatch) return;
+          if ((inference?.controlled.has(button.id) || observed || observedLabel) &&
               (command.documentId !== canvasScope || command.switchBatch !== activeCodeBatch ||
                activeRecordingsRef.current !== activeRecordings || !switchesCurrent())) return;
           if (scripted.dynamic?.switches.has(button.id) &&
@@ -1042,7 +1048,7 @@ export const useEnhancedCodePanelController = ({
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, scripted.dynamic, scripted.passive, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

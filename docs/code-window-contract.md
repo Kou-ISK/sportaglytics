@@ -2,6 +2,34 @@
 
 Sportscode 原本は読取専用。STCW に作業状態を保存する。原本への書き戻しは対象外。既存の[命令別の受入表](sportscode-code-window-operations.md)と併用し、下表の各行で入力の証明と操作の証明を分ける。
 
+## 編集から記録・再開までの操作別受入表（#693）
+
+公開操作例、[命令別の対象一覧](sportscode-code-window-operations.md)、下記の32操作と追加条件を、利用者の操作ごとにまとめる。「既存」はコードと既存試験で確認した範囲、「追加」は今回の設定変更、「限定」は実行できる入力に制限があるもの。右端は試験の判定条件または不足する証拠。下の旧版別の結果を今回の実機合格には算入しない。Hudl の UI 名やボタン番号だけでは、ファイルの型も命令の優先順も決められない。
+
+|操作と根拠|利用できる機能|原本と作業文書の境界|合否を決める操作・残る確認|
+|---|---|---|---|
+|[新規作成](https://support.hudl.com/s/article/create-a-new-code-window-sportscode)・直接開く|既存。新規 STCW、通常のファイルメニューから原本を開く、保存、別名保存、作業再開|原本は読取専用。原本による裏付けが必要な動作は単独コピーだけでは許可しない|別プロセスで同じ原本を開く。変更・欠損した辺を同名ボタンで補わない。保存後も原本バイト一致|
+|[Edit](https://support.hudl.com/s/article/edit-mode-sportscode)・[複製](https://support.hudl.com/s/article/copy-buttons-in-code-window-sportscode)|既存。追加、複製、削除、取り消し、グループ・値・キーの設定、名前・ID・式の検索置換|混在文書の追加領域は独立した共有 Code / Label に限定。原本の識別情報と書込み権限は複製しない|ID・式の変更や同名衝突で照合が崩れたら自動解釈停止。リンク先削除で全体付与に変えない|
+|[Inspector と位置固定](https://support.hudl.com/s/article/lock-position-of-a-button-sportscode)|既存。位置、サイズ、固定、背景、枠、名前、画像、書体の対応範囲を編集・表示|元の矩形と作業用の見た目を分離。読み取れない固定は解除不可|移動後も参照先を維持。背景画像の配置・字体の完全一致には同じフォント環境と画面対照が必要|
+|[モード](https://support.hudl.com/s/article/code-window-modes-sportscode)・[キー](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode)|既存。Code、Label、Report、Edit、収録、追いかけ。クリックと割当キー、解除・復元、通常再生 Space|入力欄・変換中・キー重複・モード違いを抑止。表示専用は記録しない|同じキーを別窓・画面移動後にも検査。物理入力と日本語 IME の実変換は別試験|
+|[Code と Label](https://support.hudl.com/s/article/button-types-sportscode)・[Label モード](https://support.hudl.com/s/article/label-mode-sportscode)|既存。Code で区間を開始・終了し、記録中の対象へラベル。Label で選択済み場面へ追加・解除|群と値を区別。対象指定、拒否、対象なしの扱いは経路ごとに確認|並行記録で対象外の区間を変えない。既存場面の編集で新規区間を作らない|
+|[Lead](https://support.hudl.com/s/article/add-lead-time-to-a-button-sportscode?language=en_US)・[Lag](https://support.hudl.com/s/article/add-lag-time-to-a-button-sportscode?language=en_US)|追加。対応する純正 Code の実効開始前時間、手動終了、期限終了、再押下延長を Inspector で変更・復元|原本の個別指定と窓既定値は保持。v13 に明示秒数と手動・自動の区別を保存。未判定の元時間を補正しない|時刻5、Lead 1.25、Lag 2.5、時刻6で延長なら開始3.75、期限8.5。排他で時刻8に終了|
+|[記録行と全終了](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=46)|追加。行の事前作成、全終了の対象外を自作 Code と照合済み Code で設定|既存の行作成と全終了の処理を共用。除外と個別の終了・排他・強制取消を分離|モードに入るときだけ行を作成。全終了で残る区間を個別に終了できること|
+|[ラベルの受取範囲](https://static.hudl.com/craft/SportsCodeManual-2.pdf#page=46)・[停止前適用](https://www.hudl.com/blog/sportscode-building-blocks-script-a-passing-matrix-in-minutes)|追加。通常、最後に押したコードのみ、全拒否。対応する連動 Label は停止前・後を切替|記録設定の上書きは下記の対象限定。付与先の拡大や強制付与はしない|全拒否では0件。同じ群の異なる値が同じ段階で起きる編集を停止前・後とも拒否|
+|[起動と停止](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US)・[排他](https://support.hudl.com/s/article/create-an-exclusive-link-sportscode)|既存。作業用リンクを追加・編集・解除。照合済みの既存辺は可能な効果を変更・解除・復元|開始・停止は有向、排他は1辺で双方向。通常の Label 終点は起動・解除のみ。特殊な対象限定と通常リンクを区別|名前変更後も同じ参照先。循環・矛盾は拒否。保存世代をまたぐ対応には設定画面と両端参照の対照が必要|
+|[メモ入力](https://support.hudl.com/s/article/add-notes-on-activation-or-deactivation-sportscode?language=en_US)|限定。作業文書で開始時・終了時と手動入力を区別|純正の自動メモ設定は未同定。文字起こし設定は代用しない|同一ボタンで開始時・終了時・オフだけを変えた保存差分が必要|
+|[Action・Inactive](https://support.hudl.com/s/article/button-types-sportscode)・[局面別の自動ラベル](https://support.hudl.com/s/article/code-report-events?language=en_US)|限定。明示した Toggle、Make Movie、表示と条件付きラベル。単なる表示のクリックで区間を作らない|対応する式・連動だけを許可。役割番号から未確認のクリックや自動書込みを許可しない|同じ式と端点のまま役割、Action の種類、実行契機のみを変更した保存対照と押下結果が必要|
+|[Chart](https://support.hudl.com/s/article/chart?language=en_US)・Report・映像|限定。系列、作業用図種、軸、ヒートマップ、対象試合と場面の選択|復元できる値と利用者が指定した表示を分離。純正図種・原点・方向・系列の汎用対応は未確定|角度で重複集計せず元区間を開く。既知の角と軸、2系列の順番を一つずつ変えた設定と保存値が必要|
+|[STATE](https://support.hudl.com/s/article/state?language=en_US)・[IF](https://support.hudl.com/s/article/if-sportscode)・参照|限定。BUTTON STATE、NOT、AND、OR、BUTTON、@BUTTON_ID、CODE、BUTTON NAME、CODE ID、$THIS_BUTTON、$BUTTON_ID|一意な参照と解釈できる式だけを使用。解決不能を偽やゼロにしない|複合 NOT の作用域が異なる入力での公式出力が必要|
+|[表示と書込み](https://support.hudl.com/s/article/code-report-events?language=en_US)・[群付き付与](https://support.hudl.com/s/article/add-label-group-sportscode)|限定。SHOW、OUTPUT COLOR、BUTTON COLOR、TEXT COLOR、BUTTON OPACITY、MOVE BUTTON FRONT / BACK、ADD LABEL、ADD LABEL_IN_GROUP、group:label、RENAME、RENAME GROUP、EXIT|表示、名称、対象区間への書込みを分離。解析に失敗した原文を部分実行しない|同じ出力先に複数回書く順序には、命令を入れ替えたときの出力対照が必要|
+|[重なり](https://support.hudl.com/s/article/use-overlap-command?language=en_US)・[時間](https://support.hudl.com/s/article/overlap-length-sportscode?language=en_US)・[数値表示](https://support.hudl.com/s/article/decimal-sportscode?language=en_US)|限定。COUNT、LENGTH、OVERLAP、OVERLAP_LENGTH、START / LIMIT、OPEN、FROM、UNIQUE、NUMBER、ROUND、DECIMAL 等の対応形|選択された元区間と表示用数値・文字列を区別。単語の認識を任意の式の対応と数えない|行、時間帯、局面、分母、元映像を同時照合。接点のみの抽出と未確認の数値範囲は対照が必要|
+|[PUSH と遅延](https://support.hudl.com/s/article/push-button-down-with-delay-sportscode)・[別窓の状態](https://support.hudl.com/s/article/button-state-sportscode)|限定。PUSH BUTTON DOWN / UP と WITH DELAY、IN WINDOW、STATE IN WINDOW。窓ごとに記録と予約を分離|閉鎖・取消で古い予約を破棄。同名窓や開始と停止が衝突する命令に暗黙の勝者を設定しない|同名2窓の前面順の入替、同時刻の逆順命令、予約中のシークと停止の時刻付き出力が必要|
+|保存・再開・旧版互換（Sportaglytics）|既存と追加。作業用キー v11、リンク v12、記録設定 v13。元に戻したら必要な保存版に戻る|読取専用・壊れた設定の保存を制限。作業文書は原本への書き戻しではない|旧版番号に新設定を混ぜた文書を拒否。別プロセスで変更と復元を確認。実機・純正比較は別判定|
+
+記録設定の編集対象は、書込み可能な作業文書のうち、原本照合済みの非圧縮文書版 1.0.1、対応する Code / Label のみ、通常式フラグが明示的にオフ、スクリプトなしで、元の条件を読める場合に限定する。リンクのある文書では該当ボタンに接する全辺が編集可能であることも必要。連動 Label の適用順は受け手側に元の真偽値が必要。リンク編集に対応する別の圧縮構造へ記録設定まで外挿しない。設定は実行時に投影し、元の属性は照合に残す。検査箇所は `nativeLinks/contract.test.ts` と `useEnhancedCodePanelController.test.tsx`。操作は[設定ガイド](code-window-settings.md)を参照。
+
+## 読み取りと実行の設計条件
+
 |要求|保存構造|共通処理|試験条件・未確定境界|
 |---|---|---|---|
 |直接開く・再開|外側と内側の archive、圧縮、文書版、オブジェクト参照|生の構造を読み、作業コピーとの整合を確認|直接値/UID・省略・不正、旧プロファイル、辺の変更拒否。版は製品ビルドの証明に使わない|
@@ -467,3 +495,90 @@ Report と映像は同じタイムラインの同じ元区間を使う。純正�
 [Calculate Time & Length](https://support.hudl.com/s/article/calculate-time-length?language=en_US&topic=Common_Workflows_Scripting) の4操作を対象とする。従来の Report の計算に加え、既知の raw 1.0.1 の操作条件を満たすボタンで、保存された出力表示が有効なら、指定行の合計をタイマー、秒数、丸めた秒数として表示する。丸める前の同じ行を最後に SHOW する4番目の形式でだけ、クリックにより元映像を開く。記録中やラベルモードで再生しない。ID 重複、区間異常、別行の指定、単独の秒数表示、別の操作種別にはこの操作を与えない。
 
 [Range の例1](https://support.hudl.com/s/article/range-sportscode?topic=Glossary) は開始時刻が指定秒数より後の確定区間を数える。終了や区間長で判定しない。読み取り専用の表示式に限定する。NativeDurationReport とコントローラーの試験で合成原本・保存後の作業コピー・元の秒数・クリックを照合する。本人原本での再実行と純正実機の表示比較は未実施。
+
+### 記録窓の系列表示、集計先の分離、窓をまたぐ状態条件
+
+|受入条件と資料|実行できる範囲と確認先|未同定の境界と必要な証拠|
+|---|---|---|
+|[CHART](https://support.hudl.com/s/article/chart?language=en_US) と[前半・後半の時間割合](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting)|全行を解決できる式で、出力表示が明示された純正由来のボタンに系列順、色、件数または割合を表示する。主窓で計算し、独立窓には数値だけを渡す。分母ゼロで古い数値を消す。NativeDurationReport、codingPanelWindow。|保存された chart オブジェクトだけでは系列や図種を決めない。式のない図の種類、色、座標原点、点の形には同世代の Inspector で一項目だけ変えた保存対照が必要。|
+|[Heat Map](https://support.hudl.com/s/article/create-a-heat-map) と CHART の映像引数|作業コピーで軸を明示した件数系列についても、試合をまたぐ集計からセル、参照先、元区間へ進める。ReportPool で同一 ID、映像なし、複数値の除外、座標上限、再生上限を検査。|複数試合の選択画面は本製品の操作。原点の自動判定、割合からの映像生成は行わない。|
+|[STATE IN WINDOW](https://support.hudl.com/s/article/state-in-window) の明示した二値条件|同じ窓・保存名のオンとオフを別々の括弧で分け、各枝が別の条件も検査する式を扱う。変数と直接参照は評価ごとに同じ状態を読む。groupedWindow で全組合せと重複出力の拒否を検査。|同名窓、閉窓、欠けた状態、同一経路の矛盾、同じ対象への競合出力は解決しない。同名窓を入れ替えた結果と、遅延中のシーク・停止・同時発火の順序記録が必要。|
+|[Button Types](https://support.hudl.com/s/article/button-types-sportscode) の Action・Inactive とリンク|既存の確認済み条件式、選択肢、参照、リンク照合の制約を維持。系列出力はキー、クリック記録、別窓の状態信号にならない。|番号だけの Toggle、Make Movie、ラベル書込には、同じ保存世代で役割だけを切り替えたときの欄の差と実操作の対照が必要。|
+
+これらの検査には合成アーカイブと作業コピーを使う。過去の本人原本の結果、純正アプリとの比較、物理キーや日本語 IME は別々に記録する。
+
+### グラフの表示変更と記録の独立性
+
+[CHART](https://support.hudl.com/s/article/chart?language=en_US) の系列、色、任意の映像引数と、[前後半の割合の例](https://support.hudl.com/s/article/calculate-possession-chart?language=en_US&topic=Common_Workflows_Scripting) の積み上げ表示を区別する。数式が同じでも、グラフ形式や軸の保存番号は決まらない。
+
+|確認する操作|適用する条件|検査と境界|
+|---|---|---|
+|Report で試算し図種と軸名を変更|表示と試算の両方で現在の文書を原本と照合。表示指定だけを照合対象から外し、式、純正属性、リンク、ID を残す|importDraft と nativeLinks/contract。通常の表示指定は形式4、軸付きは8、作業用キー併用は11。原本が読めない場合は保存済みの照合情報だけで連動を許可しない|
+|排他関係にあるコードの時間割合をコードとラベル両画面で読む|検証済みの同じ文書で出力表示を明示した非操作ボタン。ラベル画面には解決できた系列だけを渡す|NativeDurationReport、nativeLinks/contract。別文書の照合結果を拒否し、記録経路・自動付与・状態信号を追加しない|
+|作業文書の図種を再表示|明示した横棒・縦棒・積み上げ横棒・積み上げ縦棒・円・ドーナツ。系列順と色と表示単位を Report と共有|グループ別・座標別は Report で確認。式から純正の図種や原点を推定しない。検査は自作した保存形式の標本で、純正アプリの実測と本人ファイルの再試験は未実施|
+
+### 原本を開き、局面と期間を選んで記録する
+
+[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US&topic=Common_Workflows_Scripting) の時点・件数・名前参照、[STATE](https://support.hudl.com/s/article/state?language=en_US) の状態判定と [Rename a Label Group](https://support.hudl.com/s/article/rename-label-group?topic=Common_Workflows_Scripting) のグループ変更が操作の根拠。保存値との対応は読込側の限定条件であり、純正アプリで同一操作を比較した結果ではない。
+
+|操作|保存情報と実行条件|匿名の合成試験と保留事項|
+|---|---|---|
+|期間を選び、記録中のコードに値とグループを付ける|原本と照合した 1.0.1 のうち、別の付与式で役割を確認できる Toggle の一意な ID と明示的なオン条件、独立したラベルの文字列指定に限定。グループだけ変更する式は元の値を維持|nativeLinks/contract の phases と compactPhases。期間だけオン、受取先が全拒否、複数条件成立ではキーを取得しない。最後に開始した場合のみ許可するコードは、後続の記録を終了しても許可を復活させない。useEnhancedCodePanelController で別窓の古い記録状態を拒否|
+|排他切替後も局面別に連番を付ける|照合済みの排他関係で有効なコードが一意の場合に名前と件数を解決。最新の境界以降の件数に 1 を加算。未使用の中間計算がない短縮式も同じ参照関係を要求|境界 2・12 秒、事象 5・8・14 秒なら次番号は 2。作業コピーの表示名変更後も元の ID で再解決。未確認の競合順は使わない|
+|ラベル画面で割合とグラフを確認|照合済みの表示専用出力を共用。操作権限とキーは引き継がない|純正の図種、軸、原点の復元には同一世代で設定を一つずつ変えた保存対照と画面が必要。重名窓と同時刻の遅延命令は、窓の前後関係・時計と実際の実行順を記録した対照が必要|
+
+### 原本の排他コードを記録・表示・集計から同時に使う
+
+次版の判定は操作単位で行う。以下は自作したバイナリ書庫で照合する範囲。公式の操作説明は保存番号の仕様書ではない。既存の実文書監査と、純正アプリでの比較も別の検査として扱う。
+
+|利用者の操作|読込・実行条件と検査|未確認事項と最小の照合方法|
+|---|---|---|
+|Code を切り替え、同じ Code の名前を表示する Label を使う|[Code & Report Events](https://support.hudl.com/s/article/code-report-events?language=en_US) の名前参照。照合済み raw 1.0.1 の排他端点はリンクから列挙。名前・状態を読む独立ラベルは端点に含めず、従来の直接評価で処理する。sideSelection では独立した自動付与式がなくてもクリック可|未知の端点、書込側のコードを読取側と見なさない。排他以外を含む観測には同一世代の混合リンクと切替時の状態遷移が必要|
+|Action で期間を選び、局面と期間の両条件でグループと値を変更する|[STATE](https://support.hudl.com/s/article/state?language=en_US) の AND・OR とグループ変更、[BUTTON NAME](https://support.hudl.com/s/article/button-name-sportscode?topic=Glossary) を組み合わせる。独立した観測式で確認済みの切替と、重複のない固定コード名が対象。全ての書込経路に切替の肯定条件が必要。条件の違うグループと値を合成しない|自己装飾だけで Toggle と扱わない。未知の Toggle と Make Movie は同じボタンの動作設定だけを変更した前後のファイルと Inspector 表示が必要|
+|記録せずに選択状態を読む|[BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode) と SHOW。出力表示が明示された非操作面で一意な ID の真偽を表示。式は単一の読取または一時変数経由に限定。未解決を 0 と表示しない|表示だけでは Inactive の自動付与を有効にしない。保存上の役割と実際の付与先、同一の追跡 ID を使った二度目の結果を対照する|
+|ラベルを付け、キー変更・解除・復元、再開|phases / compactPhases。閉じた条件、拒否、別窓からの古い入力は無効。作業コピーの表示名・キー変更を許容し、式変更後は再照合を拒否。自動ラベル、区間、期間割合、Report の系列を同時に確認|実際のキーボードと日本語変換中のフォーカス移動、純正での同時書込み順は実機照合が必要|
+|Chart の設定と別試合の根拠再生|系列・割合・読めた範囲の座標と作業コピーの表示指定を分離。元試合、タイムライン、区間の組から再生。前記グラフの受入条件を適用|図種、原点、軸、系列順は同じデータで設定を一つだけ変えた保存対照と、両端の既知の点の描画が必要|
+|複数窓とタイマーを併用|一意に特定した窓と記録単位の期限のみ。別窓の操作は現在の文書と記録状態を再照合|同名窓の前後を入れ替えた参照結果、同時刻に手動停止と遅延命令を重ねた際の区間 ID と時刻が必要。優先順を仮定しない|
+
+連続入力の確認では、別窓の同一の記録状態から異なるグループのラベルを順番に送る。グループ選択だけを変更しても記録の照合情報を更新せず、次のキーを受け取る。区間の開始・終了、期限の延長、グループのない値の変更、切替状態の変更後は古い入力を引き継がない。
+
+### Inspector でボタンを整えてから記録を再開する
+
+[位置固定](https://support.hudl.com/s/article/lock-position-of-a-button-sportscode)、[サイズ変更](https://support.hudl.com/s/article/resize-buttons-sportscode)、[背景色](https://support.hudl.com/s/article/change-button-color-sportscode?language=en_US&topic=Button_Appearance)、[枠線の色](https://support.hudl.com/s/article/change-button-stroke-color-sportscode?language=en_US&topic=Button_Appearance) の操作を対象とする。固定は位置に適用する。自作・読込済みのどちらも、編集時に作業文書の固定を切り替えられる。読取不能な固定値は解除しない。
+
+| 利用者の操作 | 照合と検査 |
+| --- | --- |
+| ボタンを作成し、配置を固定して選択移動・サイズ変更 | 固定したボタンを起点にほかのボタンを動かさない。未固定のボタンを起点にした場合は固定位置を保つ。クイックサイズは幅と高さを一緒に更新する。 |
+| 純正由来の排他端点で配置・外観を編集し、取り消し・やり直し | 原本の描画座標を初回編集時に保持し、編集画面と履歴が同じ設定を使う。作業文書の表示設定は原本由来の色参照や実行許可を変えない。位置固定と外観の初期化は独立。 |
+| ボタンIDやスクリプトを編集してから Code に戻る | 原本との不一致は Inspector で警告し、元の ID・式との再照合まで純正リンクの自動解釈を停止。未対応の式に実行権を与えない。 |
+| ファイルメニューから開き、編集保存後に別プロセスで同じ原本を開く | 自作の圧縮書庫で表示・サイズ・枠線・種類マークの復元と、割当キーによる開始、相手ボタンのクリックによる排他交代、キーによる終了を Linux Electron で確認。生の属性・リンク・スクリプトと初期座標を照合する。旧文書の座標不一致を読込時に自動補正しない。 |
+
+検査は作業コピーへの一方向の保存を対象とする。純正形式への書き戻し、純正アプリでの同一描画、実キーボードと日本語変換中の操作は別途確認が必要。図種や役割の未同定番号は表示編集によって解釈しない。
+
+### 純正ファイルに作業用ボタンを追加して再開する
+
+Hudl の [Edit モード](https://support.hudl.com/s/article/edit-mode-sportscode?language=en_US)、[ボタンの複製](https://support.hudl.com/s/article/copy-buttons-in-code-window-sportscode?language=en_US)、[キー割当](https://support.hudl.com/s/article/create-a-button-hotkey-sportscode?language=en_US) を操作の基準にする。以下の保存・分離方法は Sportaglytics の仕様。純正ファイルを変更せず、管理下の STCW に保存する。
+
+|操作|期待結果と判定箇所|
+|---|---|
+|原本を開き、空きのない画面にコードとラベルを追加|末尾の作業領域を縦に拡張する。原本のボタン順と元のキャンバス高を使って原本を照合する。保存した高さだけで実行を許可しない。importDraft.test と nativeLinks/contract.test で再開と不一致を確認する。|
+|作業用コードの開始前・終了後の秒数を調整|Inspector の 0.1 秒刻みの値を整数に切り捨てない。純正の保存秒数は変更しない。|
+|作業用コードの複製・削除・取り消し|複製には新しい ID を発行し、キーと参照 ID は引き継がない。複数選択では選択内のリンクだけを複製する。削除は関連する作業用リンクを一緒に取り除く。Inspector とキャンバスで履歴を共有する。|
+|作業用ラベルの対象を限定し、リンクを設定・変更・解除|リンクのないラベルで「リンク済みのコードだけに付ける」を選び、リンク設定から付与先を選ぶ。付与のみと付与後の停止を切り替えられる。最後の対象を解除・削除しても限定を維持する。codeWindowLinks.test で対象の消失と再指定を確認する。|
+|原本の切替と追加コードの同時記録|純正の切替で発生する連動ラベルは追加コードへ流さない。追加コードのラベルや終了期限は元の記録処理が保持する。合成書庫で切替前後の区間とラベルを比較する。|
+
+対象は原本照合済みのリンク付き文書に新たに追加した共有の通常コードとラベル、追加ボタン同士の明示的なリンク。元の ID・記録設定・保存順・リンクは引き続き照合する。追加コードの名称が原本ボタンと同じ場合や、スクリプト・参照 ID・排他グループなどの分離を確認できない場合は純正リンクの自動解釈を停止する。旧混在ファイルの自動昇格、別名保存した単独ファイルへの原本照合の継承、純正リンク自体の変換・再配線には使用しない。
+
+### 原本のリンクを管理中の STCW で変更する
+
+[Hudl のリンク操作例](https://support.hudl.com/s/article/links-code-action-buttons?language=en_US) は開始と停止の向きの参考にした。保存番号はこの資料から確定できない。以下は既存の照合済みプロファイルに対する Sportaglytics の作業用設定で、純正形式の書き換えや純正アプリの実測を含まない。
+
+| 操作 | 判定条件 |
+| --- | --- |
+| 原本から開き、編集 → ボタン Inspector → リンク設定 | 元の参照方向、保存値、原本の解釈と作業用設定を区別する。同じ辺をどちらの端から編集しても向きは変わらない。 |
+| 既存のコード間リンクを起動・停止・排他に変更 | 起動と停止は起点から終点へ作用する。排他は辺を増やさず、どちらを押しても相手を終了する。クリックと割当キーは同じ記録処理を通る。 |
+| 解除・再設定・復元 | 解除は当該辺の効果だけを外す。両端は引き続き原本照合の対象。ラベル終点には起動と解除だけを許し、停止前後の設定を保つ。循環や起動と停止の矛盾は適用しない。 |
+| 保存して原本を開き直す | 変更がある間だけ STCW v12 に辺の参照、元の両端と種類、作業用の効果を別に保存する。原本と元の辺を毎回照合し、全変更を戻したら既存の版選択に戻る。単独コピーは照合済みとして扱わない。 |
+| 作業用コードを追加 | 追加領域との交差リンク、ID・名称の衝突は拒否。作業用設定がある間は原本ボタンを削除できない。 |
+
+記録中、読み取り専用、未照合、未知の辺・役割、スクリプトを含む文書は変更対象外。逆方向の別辺や圧縮形式のラベル限定・解除を含む連結部分も対象外。元の端点の付け替えは行わない。検査は nativeLinks/contract.test と importDraft.test の合成対照を使う。

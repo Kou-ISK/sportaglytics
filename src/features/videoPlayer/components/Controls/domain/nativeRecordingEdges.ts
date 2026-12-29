@@ -1,3 +1,4 @@
+import {projectBehavior} from './workingBehavior';
 import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import type { PushRoute } from './nativePush';
 import type { Direct } from './nativeLinks/direct';
@@ -268,9 +269,16 @@ export function resolveRecordingLayout(
   periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
   verifiedObserver: boolean | Direct = false,
   displayOnly?: Direct,
+  sessions?: import('./observedLabel').LabelSessions,
 ): Projection {
+  let projectedLayout=layout;
+  const restricted = layout?.buttons.filter(b=>b.nativeOrigin&&b.workingBehavior)??[];
+  if(layout && restricted.length && !layout.nativeDraft?.links.length && verifiedObserver===true) {
+    try { projectedLayout=projectBehavior(layout); }
+    catch { /* Keep the affected controls blocked below. */ }
+  }
   const { pushRoutes, ...projection } = resolveScriptedLayout(
-    layout,
+    projectedLayout,
     true,
     active,
     activeCodeGuards,
@@ -278,7 +286,20 @@ export function resolveRecordingLayout(
     periodLabels,
     typeof verifiedObserver === 'boolean' ? verifiedObserver : exclusiveObservers(layout, verifiedObserver),
     displayOnly ? exclusiveObservers(layout, displayOnly) || undefined : undefined,
+    sessions,
   );
+  if(restricted.length&&projectedLayout===layout){
+    // Only presentDirect can unlock a linked button after the full graph
+    // check. An unverified copy must not fall back to the original timing.
+    const unavailable=new Set(projection.unavailable);
+    const issues=new Map(projection.nativeIssues);
+    for(const b of restricted){
+      unavailable.add(b.id);
+      issues.set(b.id,'作業用の記録設定を照合できません。原本を開くか設定を戻してください。');
+    }
+    projection.unavailable=unavailable;
+    projection.nativeIssues=issues;
+  }
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.
   const original: Projection = pushRoutes

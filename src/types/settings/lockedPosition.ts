@@ -1,3 +1,4 @@
+import { positionLocked } from './workingAppearance';
 import type { CodeWindowLayout } from './coreTypes';
 
 /** A position lock only pins the anchored point, not the size or the title. */
@@ -8,7 +9,7 @@ export function preserveLockedPositions(
   if (!previous || previous.id !== next.id) return next;
   const locked = new Map(
     previous.buttons
-      .filter((b) => b.nativeOrigin?.frameIsLocked)
+      .filter(positionLocked)
       .map((b) => [b.id, b]),
   );
   if (!locked.size) return next;

@@ -13,7 +13,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { applyTextareaEdit } from '../../../shared/codeWindowScript/textareaEdit';
 import type { TimelineWindowSyncPayload } from '../../../types/ipc/timelineWindow';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
-import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
+import { reportProjection } from '../components/Controls/domain/reportProjection';
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { MetricDisplay } from './ReportMetricCard';
 import { ChartOptions } from './ReportChart';
@@ -35,12 +35,14 @@ interface Edit {
 /** Trial runs never enter the live coding layout. Re-resolve the complete
  * draft so references, duplicate IDs and link restrictions match Report. */
 export function ReportFormulaEditor({
+  observerSource,
   initial,
   layout,
   source,
   onClose,
   onApply,
 }: {
+  observerSource?: CodeWindowLayout;
   initial: Edit;
   layout: CodeWindowLayout;
   source: TimelineWindowSyncPayload;
@@ -71,14 +73,14 @@ export function ReportFormulaEditor({
   );
   const trial = useMemo(() => {
     if (!current || tested === undefined || tested !== text) return;
-    if (!resolveRecordingLayout(layout).metrics?.has(initial.id)) return;
+    if (!reportProjection(layout, observerSource).metrics?.has(initial.id)) return;
     const next = {
       ...layout,
       buttons: layout.buttons.map((b) =>
         b.id === initial.id ? { ...b, scriptSource: tested } : b,
       ),
     };
-    const projection = resolveRecordingLayout(next);
+    const projection = reportProjection(next, observerSource);
     const metric = projection.metrics?.get(initial.id);
     if (!metric || !projection.unavailable.has(initial.id)) return;
     // Recording timers also appear in document order, even with a single
@@ -101,7 +103,7 @@ export function ReportFormulaEditor({
       else delete button.reportChartView;
     }
     return { next, result, chart, selected, valid, counts };
-  }, [current, initial.id, layout, tested, text, source.timeline, view]);
+  }, [current, initial.id, layout, observerSource, tested, text, source.timeline, source.rows, view]);
   return (
     <Dialog
       open

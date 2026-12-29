@@ -32,7 +32,7 @@ export function writerSignals(
   const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
   resolveScriptedLayout(writer, true, active, guards, owner);
   const snapshot = owner.snapshot;
-  if (!snapshot || !direct || direct.session.layout !== writer) return snapshot;
+  if (!snapshot || !direct || direct.layout !== writer) return snapshot;
   // Only the recording owner supplies the verified document. A remote read
   // can observe a Code, never issue an edge or treat a bridge as a switch.
   const index = stateIndex(writer.buttons);

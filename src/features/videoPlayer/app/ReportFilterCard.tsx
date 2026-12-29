@@ -34,18 +34,7 @@ export function ReportFilterCard({
       <Typography variant="caption">
         Report 専用 · 記録中のボタン状態には影響しません
       </Typography>
-      <Stack direction="row" flexWrap="wrap" gap={1}>
-        {filter.choices.map(({ id, label }) => (
-          <Button
-            key={id}
-            aria-pressed={selected === id}
-            variant={selected === id ? 'contained' : 'outlined'}
-            onClick={() => select((old) => (old === id ? '' : id))}
-          >
-            {label}
-          </Button>
-        ))}
-      </Stack>
+      <FilterChoices filter={filter} selected={selected} select={select} />
       {result ? (
         <Stack key={selected} spacing={1}>
           <Typography component="output">
@@ -60,6 +49,31 @@ export function ReportFilterCard({
       ) : (
         <Typography>確認するラベルを選んでください。</Typography>
       )}
+    </Stack>
+  );
+}
+
+export function FilterChoices({
+  filter,
+  selected,
+  select,
+}: {
+  filter: ReportFilter;
+  selected: string;
+  select: (id: string) => void;
+}) {
+  return (
+    <Stack direction="row" flexWrap="wrap" gap={1}>
+      {filter.choices.map(({ id, label }) => (
+        <Button
+          key={id}
+          aria-pressed={selected === id}
+          variant={selected === id ? 'contained' : 'outlined'}
+          onClick={() => select(selected === id ? '' : id)}
+        >
+          {label}
+        </Button>
+      ))}
     </Stack>
   );
 }
