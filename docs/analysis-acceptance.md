@@ -43,7 +43,8 @@
 |P0-06/07 時計|START TIME、END TIME、TIME、START、END、LENGTH、Range。秒と長さを区別し、対象行の最終終了後の開区間等を選ぶ。INSTANCE[X] は正負の位置、LIMIT は範囲、INDEX OF は先頭一致の位置|空、端点、逆順、同着、順序なし、対象なしを検査。位置や秒を試合間で足さない|
 |P0-06/07 集合|OVERLAP、UNIQUE は指定側の元区間を選択。OVERLAP_LENGTH は二重以上の区間の和の秒数。OPEN、NOT OPEN、FROM は開いた試合の対象タイムラインを解決|[0,10]、[2,8]、[4,6] で重複長6。端点接触時の抽出は純正未確定。別試合の同名行や時刻を混ぜない|
 |P0-06 数値・グラフ|NUMBER は対応する数値名の式、ABS、CEILING、FLOOR、ROUND は対応する数値演算。DECIMAL の桁付き文字列と TIMER、TIMER 2 の書式を分ける。CHART は系列の値と根拠を対応付ける|型違い、分母0、負数の未確認書式、未知の系列と座標原点で誤表示・誤再生しない|
-|未対応と対象外|HH:MM:SS、NUMBER COUNT、STRING、UNIQUE STRING、IN は一般変換・比較・暗黙参照が未確認。LARGE、RANK、SMALL、SUM、UNIQUE RANK、INDEX、LOOKUP、CELL、CELL_STRING、$COLUMN、$ROW、SEND、SEND BUTTON COLOR、SEND TEXT COLOR、名前付き PUSH BUTTON は統計窓等の別契約。Text Commands は見出し|同音の命令で置き換えない。受け手の種類、引数と結果、正常・異常の原典例が揃うまでコード窓から実行しない|
+|P0-06/07 時刻指定|[HH:MM:SS 例1](https://support.hudl.com/s/article/hhmmss-sportscode?topic=Glossary)の開始時刻が 00:01:02.45 を超える条件を62.45秒として扱う。対応済みの時刻比較で秒表記と同じ元区間を返す|境界の直前・同時・直後、名前内のコロン、範囲外、Chart の試算・保存・再開と映像を照合。フレーム番号や時刻文字列の任意変換は含まない|
+|未対応と対象外|NUMBER COUNT、STRING、UNIQUE STRING、IN は一般変換・比較・暗黙参照が未確認。LARGE、RANK、SMALL、SUM、UNIQUE RANK、INDEX、LOOKUP、CELL、CELL_STRING、$COLUMN、$ROW、SEND、SEND BUTTON COLOR、SEND TEXT COLOR、名前付き PUSH BUTTON は統計窓等の別契約。Text Commands は見出し|同音の命令で置き換えない。受け手の種類、引数と結果、正常・異常の原典例が揃うまでコード窓から実行しない|
 
 ## 合格を止める場合と必要な対照
 

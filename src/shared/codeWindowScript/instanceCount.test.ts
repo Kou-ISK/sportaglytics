@@ -28,6 +28,41 @@ it.each([
   expect(parseInstanceCount(source)).toBeUndefined();
 });
 
+it('accepts a time literal only in a time comparison, preserving quoted names', () => {
+  expect(
+    parseInstanceCount('show count instances where start time > 00:01:02.45'),
+  ).toEqual({
+    kind: 'all',
+    times: [{ field: 'startTime', comparison: '>', seconds: 62.45 }],
+  });
+  expect(
+    parseInstanceCount(
+      'SHOW COUNT "00:01:02.45" WHERE ROW = "01:02:03" AND END TIME <= 01:02:03',
+    ),
+  ).toEqual({
+    kind: 'row',
+    row: '01:02:03',
+    labels: { left: '00:01:02.45' },
+    times: [{ field: 'endTime', comparison: '<=', seconds: 3723 }],
+  });
+  for (const invalid of [
+    '00:60:00',
+    '00:00:60',
+    '0:00:00',
+    '-01:00:00',
+    '00:02:03.',
+    '00:00:01:02',
+    '00:01:02.45 + 3',
+  ]) {
+    expect(
+      parseInstanceCount('SHOW COUNT INSTANCES WHERE START TIME > ' + invalid),
+    ).toBeUndefined();
+  }
+  expect(
+    parseInstanceCount('SHOW COUNT INSTANCES WHERE ROW = 00:01:02'),
+  ).toBeUndefined();
+});
+
 const names = {
   row: new Map([['row1', 'A " WHERE']]),
   label: new Map([['tag_1', 'a OR b']]),

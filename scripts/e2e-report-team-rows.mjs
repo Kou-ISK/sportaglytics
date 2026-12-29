@@ -273,6 +273,12 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     );
   }
   assert.deepEqual(await load(), items);
+  const replay = await desktop.browserWindow(again);
+  await Promise.all([
+    again.waitForEvent('close'),
+    replay.evaluate((w) => w.close()),
+  ]);
+  await replay.dispose();
   await replayClock(desktop, main);
   for (const [file, bytes] of originals)
     assert.equal(await fs.readFile(file, 'utf8'), bytes);

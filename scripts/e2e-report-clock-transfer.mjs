@@ -68,8 +68,20 @@ export async function transferConfirmedClock(app, page, root) {
             rowNum: 0,
             color: '#225588',
             instances: [
-              { uniqueId: 'cross', startTime: 1.5, endTime: 2.5 },
-              { uniqueId: 'inside', startTime: 2.25, endTime: 3.25 },
+              {
+                uniqueId: 'cross',
+                notes: '',
+                labels: [],
+                startTime: 1.5,
+                endTime: 2.5,
+              },
+              {
+                uniqueId: 'inside',
+                notes: '',
+                labels: [],
+                startTime: 2.25,
+                endTime: 3.25,
+              },
             ],
           },
         ],
@@ -180,6 +192,7 @@ export async function transferConfirmedClock(app, page, root) {
       ),
     ]);
     await expect(again.getByTestId(/^organizer-clip-/)).toHaveCount(1);
+    await again.getByTestId(/^organizer-clip-/).dblclick();
     await expect(again.locator('video[src]').first()).toHaveAttribute(
       'src',
       /Two[.]SCVideo.*blue[.]mp4/,
