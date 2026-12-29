@@ -1,3 +1,6 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
+import { fixtureH264Encoder } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
 import {verifyReportPlaylist} from './e2e-report-playlist.mjs';
 import { expect } from 'playwright/test';
 import fs from 'node:fs/promises';
@@ -26,10 +29,17 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
         for (const resume of [false, true]) {
           const id = (resume ? 'resume' : 'start') + start;
           const relativePath = 'videos/' + id + '.mp4';
-          await fs.copyFile(
-            join(path, clip.relativePath),
-            join(path, relativePath),
-          );
+          const target = join(path, relativePath);
+          if (start === 4) {
+            generateVideoInput(ffmpegPath, [
+              '-v','error','-f','lavfi','-i',
+              'color=c=' + (resume ? 'lime' : 'red') + ':s=320x180:r=30:d=0.7',
+              '-f','lavfi','-i','sine=frequency=' + (resume ? 880 : 440) + ':duration=0.7',
+              '-c:v',fixtureH264Encoder,'-pix_fmt','yuv420p','-c:a','aac',target,
+            ], { timeout: 30000, killSignal: 'SIGKILL' });
+          } else {
+            await fs.copyFile(join(path, clip.relativePath), target);
+          }
           clips.push({
             ...clip,
             relativePath,

@@ -336,6 +336,23 @@ it.each([true, false])(
     expect((await importSportscodeDraft(parent, source))?.verifiedFamily).toBe(
       true,
     );
+    const card = { id:'rate', title:'Rate', width:1, definition:{
+      row:'',rowButtonId:'one',population:'row',eligible:[],success:[],
+    }};
+    const layout = {...JSON.parse(renamed).layout, report:{cards:[card]}};
+    const document = (version:number, data = layout) => JSON.stringify({version,layout:data});
+    expect(await recheckWorkingDraft(parent,file,document(14))).toBe(true);
+    expect(await recheckWorkingDraft(parent,file,document(5))).toBe(false);
+    expect(await recheckWorkingDraft(parent,file,document(14,{
+      ...layout,nativeDraft:{links:[]},
+    }))).toBe(false);
+    const literal = {...layout,report:{cards:[{...card,definition:{
+      ...card.definition,row:'One',rowButtonId:undefined,
+    }}]}};
+    expect(await recheckWorkingDraft(parent,file,document(5,literal))).toBe(true);
+    expect(await recheckWorkingDraft(parent,file,document(14,literal))).toBe(false);
+    layout.report.cards[0].scriptSource = 'PUSH BUTTON';
+    expect(await recheckWorkingDraft(parent,file,document(14))).toBe(false);
     const detached = join(home, 'CodeWindow.stcw');
     await fs.writeFile(detached, renamed);
     expect(await recheckWorkingDraft(parent, detached, renamed)).toBe(false);

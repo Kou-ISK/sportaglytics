@@ -38,9 +38,10 @@ export function replaceTeamPlaceholders(
 ): string {
   if (!text) return text;
 
-  return text
-    .replace(/\$\{Team1\}/g, context.team1Name || 'Team1')
-    .replace(/\$\{Team2\}/g, context.team2Name || 'Team2');
+  return replaceTeamPlaceholdersWhenKnown(text, {
+    team1Name: context.team1Name || 'Team1',
+    team2Name: context.team2Name || 'Team2',
+  });
 }
 
 export function replaceTeamPlaceholdersWhenKnown(
@@ -48,20 +49,27 @@ export function replaceTeamPlaceholdersWhenKnown(
   context: TeamContext,
 ): string {
   if (!text) return text;
-
-  return text
-    .replace(/\$\{Team1\}/g, context.team1Name || '${Team1}')
-    .replace(/\$\{Team2\}/g, context.team2Name || '${Team2}');
+  return text.replace(
+    /\$\{Team([12])\}/g,
+    (token, index) =>
+      (index === '1' ? context.team1Name : context.team2Name) || token,
+  );
 }
 
 export function replaceTeamPlaceholderAliases(
   text: string,
   context: TeamContext,
 ): string {
-  const replaced = replaceTeamPlaceholdersWhenKnown(text, context);
-  return replaced
-    .replace(/^Team1\s+/, context.team1Name ? `${context.team1Name} ` : 'Team1 ')
-    .replace(/^Team2\s+/, context.team2Name ? `${context.team2Name} ` : 'Team2 ');
+  // Only expand template tokens. A team's literal name can start with
+  // another alias or contain a dollar sign, neither is a second instruction.
+  return text.replace(
+    /^Team([12])\s+|\$\{Team([12])\}/g,
+    (token, alias, index) => {
+      const value =
+        (alias ?? index) === '1' ? context.team1Name : context.team2Name;
+      return alias ? (value || 'Team' + alias) + ' ' : value || token;
+    },
+  );
 }
 
 export function containsUnresolvedTeamPlaceholder(text: string): boolean {

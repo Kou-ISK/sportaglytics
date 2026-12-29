@@ -84,6 +84,7 @@ export const renderExportClipGroup = async (
       options.onJoinStart();
       await concatFiles(options.getFfmpegPath, outputs, outputPath, {
         durationSeconds: duration,
+        clipDurations: clips.map(options.getDuration),
         onProgress: (fraction) => options.onJoinProgress(fraction, duration),
       });
     }

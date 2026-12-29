@@ -128,3 +128,25 @@ it('keeps pages and media scoped, never dropping missing video or ambiguous IDs 
   expect(screen.getByRole('alert').textContent).toContain('識別子');
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
+
+it('distinguishes missing team data from a verified empty result in every source', () => {
+  const options = [match('First'), match('Second')];
+  options[0].pkg.teams = ['Town', 'East'];
+  options[1].pkg.teams = [];
+  const codes = new Map([['side', {
+    id:'side', type:'action' as const, name:'${Team1} Set',
+    x:0, y:0, width:80, height:32,
+  }]]);
+  render(<ReportFind options={options} codes={codes} playAll={vi.fn()}/>);
+  open();
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'行の参照元'}));
+  fireEvent.click(screen.getByRole('option',{name:/Set · side/}));
+  expect(count()).toContain('検索不可');
+  expect(screen.queryByText(/一致 0件/)).toBeNull();
+  for (const label of ['First','Second']) {
+    expect(screen.getByRole('group',{name:label+' の検索結果'}).textContent).toContain('検索不可');
+  }
+  fireEvent.click(screen.getByText('条件を消去'));
+  change('行名（完全一致）','No match');
+  expect(count()).toContain('一致 0件');
+});
