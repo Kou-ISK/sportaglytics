@@ -5,13 +5,14 @@ import { useRef } from 'react';
 import type Player from 'video.js/dist/types/player';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { videojsMock } = vi.hoisted(() => ({
+const { videojsMock, registerYouTubeTech } = vi.hoisted(() => ({
+  registerYouTubeTech: vi.fn<() => Promise<void>>(),
   videojsMock:
     vi.fn<(element: HTMLVideoElement, options: unknown) => unknown>(),
 }));
 
 vi.mock('video.js', () => ({ default: videojsMock }));
-vi.mock('videojs-youtube', () => ({}));
+vi.mock('./youtubeTech', () => ({ registerYouTubeTech }));
 
 import { useVideoJsInitialization } from './useVideoJsInitialization';
 
@@ -91,6 +92,7 @@ describe('useVideoJsInitialization YouTube readiness', () => {
     sourceChanged.mockClear();
     vi.useFakeTimers();
     videojsMock.mockReset();
+    registerYouTubeTech.mockReset().mockResolvedValue(undefined);
     durationValue = 0;
     readyCallback = undefined;
     metadataCallback = undefined;
@@ -123,7 +125,7 @@ describe('useVideoJsInitialization YouTube readiness', () => {
     });
   });
 
-  it('keeps a loading player across reporting callback changes and reports to the latest callback', () => {
+  it('keeps a loading player across reporting callback changes and reports to the latest callback', async () => {
     const initial = {
       setIsReady: vi.fn(),
       setDurationSec: vi.fn(),
@@ -152,11 +154,62 @@ describe('useVideoJsInitialization YouTube readiness', () => {
     expect(videojsMock).toHaveBeenCalledTimes(1);
     expect(disposeMock).not.toHaveBeenCalled();
     expect(sourceChanged).toHaveBeenLastCalledWith('file:///match-b.mp4');
-    view.rerender(<Harness {...latest} />);
+    expect(registerYouTubeTech).not.toHaveBeenCalled();
+    await act(async () => view.rerender(<Harness {...latest} />));
+    expect(registerYouTubeTech).toHaveBeenCalledOnce();
     expect(videojsMock).toHaveBeenCalledTimes(2);
     expect(disposeMock).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(disposeMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('does not attach a late YouTube registration to a local source', async () => {
+    const props = {
+      setMaxSec: vi.fn(),
+      setDurationSec: vi.fn(),
+      setIsReady: vi.fn(),
+    };
+    let complete!: () => void;
+    registerYouTubeTech.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        complete = resolve;
+      }),
+    );
+    const view = render(<Harness {...props} />);
+    expect(videojsMock).not.toHaveBeenCalled();
+    view.rerender(<Harness {...props} videoSrc="file:///local.mp4" />);
+    await act(async () => complete());
+    expect(sourceChanged.mock.calls).toEqual([['file:///local.mp4']]);
+    expect(videojsMock.mock.calls[0]?.[1]).toMatchObject({
+      techOrder: ['html5'],
+    });
+    expect(disposeMock).not.toHaveBeenCalled();
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it('leaves a failed adapter inactive and permits a subsequent source', async () => {
+    const props = {
+      setMaxSec: vi.fn(),
+      setDurationSec: vi.fn(),
+      setIsReady: vi.fn(),
+    };
+    registerYouTubeTech.mockRejectedValueOnce(new Error('unavailable'));
+    const view = render(<Harness {...props} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(videojsMock).not.toHaveBeenCalled();
+    expect(props.setIsReady).not.toHaveBeenCalledWith(true);
+    await act(async () =>
+      view.rerender(
+        <Harness {...props} videoSrc="https://youtu.be/M7lc1UVf-VE" />,
+      ),
+    );
+    expect(videojsMock).toHaveBeenCalledOnce();
+    expect(registerYouTubeTech).toHaveBeenCalledTimes(2);
+    view.unmount();
     vi.useRealTimers();
   });
 
@@ -177,7 +230,7 @@ describe('useVideoJsInitialization YouTube readiness', () => {
     vi.useRealTimers();
   });
 
-  it('enables shared controls at tech ready and publishes duration after cue', () => {
+  it('enables shared controls at tech ready and publishes duration after cue', async () => {
     const setIsReady = vi.fn();
     const setDurationSec = vi.fn();
     const setMaxSec = vi.fn();
@@ -190,6 +243,9 @@ describe('useVideoJsInitialization YouTube readiness', () => {
       />,
     );
 
+    await act(async () => {
+      await registerYouTubeTech.mock.results[0].value;
+    });
     expect(setIsReady).toHaveBeenCalledWith(true);
     expect(videojsMock.mock.calls[0]?.[1]).toEqual(
       expect.objectContaining({

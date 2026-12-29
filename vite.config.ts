@@ -16,6 +16,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
+          // The YouTube adapter injects a remote script at module evaluation.
+          // Do not pull its side effects back into the eager vendor chunk.
+          if (id.includes('/videojs-youtube/')) return 'vendor-youtube';
           if (id.includes('@mediapipe')) return 'vendor-pitch-vision';
           if (id.includes('react')) return 'vendor-react';
           if (id.includes('@mui')) return 'vendor-mui';

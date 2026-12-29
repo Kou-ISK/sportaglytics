@@ -8,12 +8,14 @@ import type Player from 'video.js/dist/types/player';
 
 interface UseVideoJsSeekControlParams {
   allowSeek: boolean;
+  techReady: boolean;
   playerRef: React.MutableRefObject<Player | null>;
   videoRef: React.MutableRefObject<HTMLVideoElement | null>;
 }
 
 export const useVideoJsSeekControl = ({
   allowSeek: requestedSeek,
+  techReady,
   playerRef,
   videoRef,
 }: UseVideoJsSeekControlParams): void => {
@@ -25,7 +27,7 @@ export const useVideoJsSeekControl = ({
   const allowSeek = requestedSeek && htmlPlaybackAllowed();
   useEffect(() => {
     const player = playerRef.current;
-    if (!player) {
+    if (!techReady || !player) {
       return;
     }
 
@@ -53,5 +55,5 @@ export const useVideoJsSeekControl = ({
         videoEl.removeAttribute('controls');
       }
     }
-  }, [allowSeek, playerRef, videoRef]);
+  }, [allowSeek, playerRef, videoRef, techReady]);
 };

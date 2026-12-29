@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import videojs from 'video.js';
 import 'video.js/dist/video-js.css';
-import 'videojs-youtube';
+import { useVideoJsTechReady } from './useVideoJsTechReady';
 import type Player from 'video.js/dist/types/player';
 import { YOUTUBE_EMBED_REFERRER } from '../../../../../../types/video/youtubeEmbed';
 import { resolveVideoSource } from '../utils';
@@ -126,14 +126,15 @@ export const useVideoJsInitialization = ({
   resizeHandlerRef,
   aspectRatioCallbackRef,
   lastReportedAspectRatioRef,
-}: UseVideoJsInitializationParams): void => {
+}: UseVideoJsInitializationParams): boolean => {
   const sourceRef = useRef(videoSrc);
   useEffect(() => {
     sourceRef.current = videoSrc;
   }, [videoSrc]);
   // Source sync owns local-to-local changes. Preserve the tech element so a
   // scrub waiting on its compositor callback survives a clip boundary.
-  const formattedSource = resolveVideoSource(videoSrc).src;
+  const { src: formattedSource, type } = resolveVideoSource(videoSrc);
+  const techReady = useVideoJsTechReady(type, formattedSource);
   const playerSourceKey =
     retainLocalElement && formattedSource.startsWith('file://')
       ? 'local'
@@ -151,7 +152,7 @@ export const useVideoJsInitialization = ({
   }, [aspectRatioCallbackRef, onAspectRatioChange]);
 
   useEffect(() => {
-    if (playerRef.current) {
+    if (!techReady || playerRef.current) {
       return;
     }
 
@@ -206,7 +207,7 @@ export const useVideoJsInitialization = ({
           nativeAudioTracks: false,
         },
         controlBar: false,
-        techOrder: ['html5', 'youtube'],
+        techOrder: isYoutubeSource ? ['html5', 'youtube'] : ['html5'],
         youtube: {
           enablePrivacyEnhancedMode: true,
           modestbranding: 1,
@@ -356,5 +357,7 @@ export const useVideoJsInitialization = ({
     techErrorHandlerRef,
     videoRef,
     playerSourceKey,
+    techReady,
   ]);
+  return techReady;
 };

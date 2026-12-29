@@ -30,13 +30,45 @@ export function requestSummary(requests) {
 
 // Executed in the existing renderer, including the normal, fast launches.
 // This is read-only and cannot launch the tutorial or complete its gate.
-function readTiming() {
-  const nav = performance.getEntriesByType('navigation')[0];
+export function readTiming(source = performance) {
+  const nav = source.getEntriesByType('navigation')[0];
   if (!nav) return;
-  const assets = performance
+  const assets = source
     .getEntriesByType('resource')
     .filter((r) => r.initiatorType === 'script' || r.initiatorType === 'link');
+  // Keep the original aggregate (including icons), but separate actual
+  // JS and CSS from other links. File URLs never leave this renderer.
+  function lastOf(extension) {
+    const entries = assets.filter((entry) => {
+      try {
+        const url = new URL(entry.name);
+        return url.protocol === 'file:' && url.pathname.endsWith(extension);
+      } catch {
+        return false;
+      }
+    });
+    if (!entries.length) return;
+    const last = entries.reduce((a, b) =>
+      a.responseEnd >= b.responseEnd ? a : b,
+    );
+    return {
+      count: entries.length,
+      start: last.startTime,
+      // Resource Timing hides responseStart for some file resources.
+      first: last.responseStart > 0 ? last.responseStart : undefined,
+      end: last.responseEnd,
+    };
+  }
   return {
+    entry: source.getEntriesByName('sportag.renderer.entry', 'mark')[0]
+      ?.startTime,
+    scheduled: source.getEntriesByName('sportag.renderer.scheduled', 'mark')[0]
+      ?.startTime,
+    api: assets.filter(
+      (item) => item.name === 'https://www.youtube.com/iframe_api',
+    ).length,
+    js: lastOf('.js'),
+    css: lastOf('.css'),
     response: nav.responseEnd,
     interactive: nav.domInteractive,
     dom: nav.domContentLoadedEventStart,
@@ -47,6 +79,13 @@ function readTiming() {
 
 export function timingSummary(result) {
   if (!result) return 'timing=unavailable';
+  const asset = (kind, sample) => {
+    if (!sample) return '';
+    return (
+      ` ${kind}Count=${ms(sample.count)} ${kind}StartMs=${ms(sample.start)}` +
+      ` ${kind}FirstMs=${ms(sample.first)} ${kind}EndMs=${ms(sample.end)}`
+    );
+  };
   return (
     'documentMs=' +
     ms(result.response) +
@@ -57,7 +96,12 @@ export function timingSummary(result) {
     ' lastAssetMs=' +
     ms(result.last) +
     ' domStartMs=' +
-    ms(result.dom)
+    ms(result.dom) +
+    (result.api === undefined
+      ? ''
+      : ` entryMs=${ms(result.entry)} scheduledMs=${ms(result.scheduled)} iframeApis=${ms(result.api)}`) +
+    asset('js', result.js) +
+    asset('css', result.css)
   );
 }
 

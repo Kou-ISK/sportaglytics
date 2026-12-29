@@ -183,6 +183,9 @@ try {
       })),
     ),
   );
+  // An isolated local MP4 must not bootstrap the online tech in either window.
+  assert.equal(evidence.length, 0, 'unexpected loaded YouTube bootstrap');
+  assert.equal(remote.length, 0, 'unexpected network request on local startup');
   const startupRequestCount = remote.length;
   recognitionStarted = true;
   console.log('Board open; running bundled model');
