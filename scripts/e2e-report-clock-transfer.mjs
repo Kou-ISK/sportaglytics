@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from 'playwright/test';
+import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
+import { generateVideoInput } from './macos/release-video-input.mjs';
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const read = async (out) =>
+  JSON.parse(await readFile(join(out, 'playlist.json'), 'utf8')).items;
+export async function transferConfirmedClock(app, page, root) {
+  const pkg = join(root, 'Two.SCVideo');
+  const stream = join(pkg, 'Video', 'Stream0000');
+  const out = join(root, 'Clock.stpl');
+  await mkdir(stream, { recursive: true });
+  const files = ['red', 'blue'];
+  for (const [i, color] of files.entries()) {
+    generateVideoInput(
+      ffmpegPath,
+      [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=' + color + ':s=160x90:r=25:d=2',
+        '-c:v',
+        fixtureH264Encoder,
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        'use_metadata_tags',
+        '-metadata',
+        'com.apple.quicktime.creationdate=2026-01-01T00:00:0' + i * 2 + '+0000',
+        join(stream, color + '.mp4'),
+      ],
+      { timeout: 30000, killSignal: 'SIGKILL' },
+    );
+  }
+  await writeFile(
+    join(pkg, 'Video/video.json'),
+    JSON.stringify({ id: 'match' }),
+  );
+  await writeFile(
+    join(stream, 'stream.json'),
+    JSON.stringify({
+      id: 'side',
+      name: 'Side',
+      segments: files.map((c, i) => ({ fileName: c + '.mp4', offset: 20 + i })),
+    }),
+  );
+  await writeFile(
+    join(pkg, 'Game.SCTimeline'),
+    JSON.stringify({
+      timeline: {
+        uniqueId: 'match',
+        rows: [
+          {
+            uniqueId: 'play',
+            name: 'Play',
+            rowNum: 0,
+            color: '#225588',
+            instances: [
+              { uniqueId: 'cross', startTime: 1.5, endTime: 2.5 },
+              { uniqueId: 'inside', startTime: 2.25, endTime: 3.25 },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  const snapshot = async () =>
+    Promise.all(
+      (await readdir(pkg, { recursive: true }))
+        .sort()
+        .filter((file) => /\.(mp4|json|SCTimeline)$/.test(file))
+        .map(async (name) => [name, await readFile(join(pkg, name))]),
+    );
+  const before = await snapshot();
+  const restore = await app.evaluateHandle(
+    ({ dialog }, { pkg, out }) => {
+      const { showOpenDialog, showSaveDialog, showMessageBox } = dialog;
+      let clock = 0,
+        transfer = 0;
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [pkg],
+      });
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: out });
+      dialog.showMessageBox = async (_owner, opts) => {
+        if (opts.buttons?.includes('日時で配置して参照')) {
+          clock++;
+          return { response: 1 };
+        }
+        if (
+          opts.buttons?.includes('参照として追加') &&
+          opts.detail?.includes('各ファイルの先頭を0秒')
+        ) {
+          transfer++;
+          return { response: 1 };
+        }
+        return { response: 0 };
+      };
+      return () => {
+        Object.assign(dialog, {
+          showOpenDialog,
+          showSaveDialog,
+          showMessageBox,
+        });
+        return [clock, transfer];
+      };
+    },
+    { pkg, out },
+  );
+  let counts;
+  try {
+    await page.bringToFront();
+    await button(page, '参照を終了').click();
+    await button(page, '別の試合を選択（複数可）').click();
+    await button(page, '選択した試合を検索').click();
+    const find = page.getByRole('group', { name: '試合横断検索' });
+    const boxes = find.getByRole('checkbox', { name: /Play ·/ });
+    await expect(boxes).toHaveCount(2);
+    await boxes.first().check();
+    await boxes.last().check();
+    const send = button(find, 'チェックした場面をPlaylistに追加');
+    await send.click();
+    await expect(find.getByRole('alert')).toContainText('一括追加できません');
+    await boxes.first().uncheck();
+    const [playlist] = await Promise.all([
+      app.waitForEvent('window'),
+      send.press('Enter'),
+    ]);
+    await expect(playlist.getByTestId(/^organizer-clip-/)).toHaveCount(1);
+    await playlist.bringToFront();
+    await playlist.keyboard.press(primaryModifier + '+s');
+    const save = playlist.getByRole('dialog', { name: 'プレイリストを保存' });
+    await save.getByRole('textbox').fill('Clock');
+    await save.getByRole('button', { name: /元データにリンク/ }).click();
+    await button(save, '保存').click();
+    await expect
+      .poll(() =>
+        read(out).then(
+          (items) => items.length,
+          () => 0,
+        ),
+      )
+      .toBe(1);
+    const [item] = await read(out);
+    assert.equal(item.videoSource, await realpath(join(stream, 'blue.mp4')));
+    assert.deepEqual(
+      [item.startTime, item.endTime, item.sourceInstanceNumber],
+      [0.25, 1.25, 2],
+    );
+    assert.deepEqual(JSON.parse(item.timelineItemId), [
+      'report',
+      0,
+      'Game.SCTimeline',
+      { origin: 2, start: 2.25, end: 3.25 },
+      'inside',
+    ]);
+  } finally {
+    counts = await restore.evaluate((fn) => fn());
+    await restore.dispose();
+  }
+  assert.deepEqual(counts, [1, 1]);
+  return async (desktop, main) => {
+    const [again] = await Promise.all([
+      desktop.waitForEvent('window'),
+      main.evaluate(
+        (file) => window.electronAPI.playlist.loadPlaylistFile(file),
+        out,
+      ),
+    ]);
+    await expect(again.getByTestId(/^organizer-clip-/)).toHaveCount(1);
+    await expect(again.locator('video[src]').first()).toHaveAttribute(
+      'src',
+      /Two[.]SCVideo.*blue[.]mp4/,
+    );
+    assert.deepEqual(await snapshot(), before);
+    console.log(
+      'PASS native clock: reject partial transfer, retain original time, reopen second movie',
+    );
+  };
+}

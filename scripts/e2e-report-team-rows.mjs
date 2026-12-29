@@ -1,3 +1,4 @@
+import { transferConfirmedClock } from './e2e-report-clock-transfer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -238,6 +239,13 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       new RegExp('Game' + index + '[.]stpkg.*other.mp4'),
     );
   }
+  const win = await app.browserWindow(playlist);
+  await Promise.all([
+    playlist.waitForEvent('close'),
+    win.evaluate((w) => w.close()),
+  ]);
+  await win.dispose();
+  const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
   await openReport(desktop, template);
   const reopened = await reportWindow();
@@ -265,6 +273,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     );
   }
   assert.deepEqual(await load(), items);
+  await replayClock(desktop, main);
   for (const [file, bytes] of originals)
     assert.equal(await fs.readFile(file, 'utf8'), bytes);
   console.log(

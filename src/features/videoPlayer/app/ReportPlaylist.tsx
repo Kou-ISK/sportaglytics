@@ -126,7 +126,7 @@ export function ReportPlaylist({
       )}
       {status === 'unavailable' && (
         <Typography role="alert">
-          一括追加できません。選択と追加先、元映像を確認してください。既存IDのあるSTPKGまたは選択した各アングルが単一映像のSCVideoから、試合ごとに最大2映像を追加できます。
+          一括追加できません。選択と追加先、元映像を確認してください。既存IDのあるSTPKGまたはSCVideoから試合ごとに最大2映像を追加できます。SCVideoの分割映像では各場面が1ファイル内に収まり、主・副映像のファイル開始時刻が一致する必要があります。
         </Typography>
       )}
     </>
