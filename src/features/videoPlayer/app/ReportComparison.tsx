@@ -1,3 +1,4 @@
+import { PooledSelections } from './PooledSelections';
 import { PooledMetric } from './PooledMetric';
 import type { PlaySelection } from '../components/Controls/domain/reportReel';
 import { scopedScenes } from '../components/Controls/domain/aggregateChart';
@@ -35,6 +36,7 @@ export function ReportComparison(props: Props): ReactElement {
         <>
           <ComparisonRows {...props} />
           <PooledMetric {...props} />
+          <PooledSelections {...props} />
           <CombinedChart {...props} />
           <ReportPool
             options={props.options}

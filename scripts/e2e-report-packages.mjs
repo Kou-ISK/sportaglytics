@@ -314,6 +314,27 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await formula.getByRole('combobox').click();
   await panel.getByRole('option',{name:/· Share$/}).click();
   await expect(formula.locator('output')).toHaveText('75%');
+  const conditions = panel.getByRole('group', {name:'試合別の条件抽出'});
+  const chooseProgram = async (name) => {
+    await conditions.getByRole('combobox').click();
+    await panel.getByRole('option',{name}).click();
+  };
+  await chooseProgram(/· LastRow$/);
+  await expect(conditions.locator('output')).toHaveText('根拠となる場面 2件');
+  await chooseProgram(/· dynamic_filter$/);
+  const pass=conditions.getByRole('button',{name:'Pass',exact:true});
+  await pass.press('Enter');
+  await expect(conditions.locator('output')).toHaveText('指定行 2回 / 2件 · 全行 8件');
+  await click(conditions,'指定行の場面を連続再生');
+  await expect(player).toContainText('Away.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
+  await expect(player).toContainText('Second.stpkg',{timeout:8000});
+  await expect(player.locator('video')).toHaveAttribute('src',/Second[.]stpkg\/videos\/start4[.]mp4$/);
+  await click(player,'閉じる');
+  await expect(player).toHaveCount(0);
+  await pass.click();
+  await expect(conditions.locator('output')).toHaveCount(0);
+  console.log('PASS scoped LIMIT, label count, unscoped SHOW, keyboard choice, source movie and toggle off');
   await click(panel,'集計対象を選択（2/4）');
   await click(picker,'すべて選択');
   await click(picker,'キャンセル');

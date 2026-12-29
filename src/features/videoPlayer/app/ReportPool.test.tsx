@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PooledSelections } from './PooledSelections';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { CombinedChart } from './CombinedChart';
 import { Table, TableBody } from '@mui/material';
@@ -383,4 +384,44 @@ it('activates the exact linked series across the newly selected sources only',()
  const groups=playAll.mock.calls[0][0];
  expect(groups.map(group=>group.map(item=>item.startTime))).toEqual([[5],[20,21]]);
  expect(preview).not.toHaveBeenCalled();
+});
+
+it('applies a time relationship per timeline, preserving the original clips and rejecting missing operands', () => {
+  const formula = [
+    '$pair = OVERLAP (instances where row = "Set", instances where row = "Phase")',
+    'show $pair where row = "Set"',
+    '$n = count $pair where row = "Set"',
+    'show $n',
+  ].join('\n');
+  const view = resolveRecordingLayout(chartDoc(formula));
+  const a = sample(0, 2, 0), b = sample(0, 2, 0);
+  const [first, second] = [a,b].map(({t}) => t.document.instances[1]);
+  Object.assign(first, {actionName:'Phase',startTime:0.3,endTime:0.6});
+  Object.assign(second, {actionName:'Phase',startTime:1.1});
+  const playAll = vi.fn();
+  const { rerender } = render(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenCalledWith([[expect.objectContaining({id:'0',startTime:0,endTime:1})],[]]);
+  const unique = resolveRecordingLayout(chartDoc(formula.replace('OVERLAP','UNIQUE')));
+  rerender(<PooledSelections options={[a,b]} scripted={unique} playAll={playAll} />);
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenLastCalledWith([[],[expect.objectContaining({id:'0',startTime:0,endTime:1})]]);
+  rerender(<PooledSelections options={[a,sample(0,1,0)]} scripted={unique} playAll={playAll} />);
+  expect(screen.getByText(/合算できません/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'抽出した場面を連続再生'})).toBeNull();
+});
+
+it('shows ordinal lengths separately and refuses to flatten a tied selection', () => {
+  const view = resolveRecordingLayout(chartDoc('$s = LENGTH INSTANCE[-1]\nSHOW $s'));
+  const a = sample(0, 2, 0), b = sample(0, 2, 10);
+  b.t.document.instances[1].endTime = 15;
+  const playAll = vi.fn();
+  const { rerender } = render(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  expect(screen.getByText('Match 0 · 1 秒')).toBeTruthy();
+  expect(screen.getByText('Match 10 · 4 秒')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
+  expect(playAll).toHaveBeenCalledWith([[expect.objectContaining({id:'1',startTime:1})],[expect.objectContaining({id:'1',startTime:11})]]);
+  b.t.document.instances[1].startTime = 10;
+  rerender(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
+  expect(screen.getByText(/合算できません/)).toBeTruthy();
 });
