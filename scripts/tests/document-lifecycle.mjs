@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { angleSession } from '../e2e-angle-session.mjs';
+import { getTimelineWindow } from '../e2e-angle-sync-workspace.mjs';
 import { EventEmitter } from 'node:events';
 import { runSignedSessions } from '../macos/signed-dmg-e2e.mjs';
 import { observePaintProcesses, paintDetail } from '../macos/paint-process-times.mjs';
@@ -478,4 +480,48 @@ test('Main emits only observed first document times for this window',()=>{
     rejected:-10,gone:NaN,path:'private',
   }}),'startMs=0 commitMs=118 bridgeMs=125 domMs=15678 loadedMs=17001 rejectedMs=na preloadErrorMs=na goneMs=na');
   assert.equal(documentSummary({single:false,initial:{start:0}}),'initial=unavailable');
+});
+
+test('angle handoff observes the same initially blank Timeline after navigation', async () => {
+  let reads = 0;
+  const page = { url: () => ++reads > 1 ? 'file:///index.html#/timeline' : 'about:blank' };
+  assert.equal(await getTimelineWindow({ windows: () => [page] }), page);
+  assert.equal(reads, 2);
+});
+
+test('angle operation timeout fails only the active fixture and preserves the original checkpoint', async () => {
+  const timers = [], marks = [], signals = [];
+  let failures = 0;
+  const child = new EventEmitter();
+  Object.assign(child, { exitCode: null, signalCode: null, kill: signal => signals.push(signal) });
+  const app = { process: () => child, close: async () => {
+    child.exitCode = 0;
+    child.emit('exit');
+  } };
+  const session = angleSession(() => app, {
+    arm: (fire, ms) => {
+      assert.equal(ms, 90000);
+      timers.push(fire);
+      return { unref() {} };
+    },
+    cancel() {},
+    mark: phase => marks.push(phase),
+    fail: () => failures++,
+  });
+  session.step('launch');
+  session.step('export');
+  timers[0]();
+  assert.equal(failures, 0);
+  timers[1]();
+  assert.deepEqual(signals, ['SIGKILL']);
+  assert.equal(failures, 1);
+  session.failed();
+  await session.close('final-close');
+  timers[2]();
+  assert.equal(failures, 1);
+  assert.equal(marks.at(-1), 'angles-export');
+  assert.equal(lastDocumentStep(marks.join('\n')), 'angles-export');
+  assert.equal(lastDocumentStep('angles-fixture'), 'angles-fixture');
+  assert.equal(lastDocumentStep('angles-unknown\nangles-save private'), undefined);
+  assert.deepEqual(documentTimings('CLOCK angles-reopen ms=201\nCLOCK angles-save ms=42 path\nCLOCK angles-title ms=50\nCLOCK angles-review ms=1000000'), ['CLOCK angles-reopen ms=201']);
 });
