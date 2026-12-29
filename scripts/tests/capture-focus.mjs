@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bindCapturePanel, focusBoundCapturePanel } from '../e2e-capture-focus.mjs';
+import { bindCapturePanel, focusBoundCapturePanel, closeCapturePanel } from '../e2e-capture-focus.mjs';
 
 test('binds a single capture panel across key operations and fails closed on loss of its identity', async () => {
   let lookups = 0, disposals = 0, requests = 0, checks = 0;
@@ -66,9 +66,24 @@ test('binds a single capture panel across key operations and fails closed on los
     }
     return evaluate(fn, arg);
   };
+  // A negative acknowledgement requires a separate read. A failed
+  // read aborts before DOM checks. The positive path still has to
+  // confirm OS focus after DOM focus, and that failure is final too.
+  focused = false;
   await assert.rejects(focus, /synthetic focus probe failed/);
   assert.deepEqual([lookups, disposals, requests, probes, checks], [1, 1, 3, 1, 2]);
+  focused = true;
+  await assert.rejects(focus, /synthetic focus probe failed/);
+  assert.deepEqual([requests, probes, checks], [4, 2, 3]);
   desktop.evaluate = evaluate;
+  win.focus = () => {
+    requests++;
+    setImmediate(() => { contents.id++; });
+  };
+  await assert.rejects(focus, /window or renderer lost/);
+  assert.deepEqual([requests, checks], [5, 3]);
+  win.focus = () => { requests++; };
+  contents.id--;
   win.id++;
   await assert.rejects(focus, /window or renderer lost/);
   win.id--;
@@ -102,4 +117,42 @@ test('releases the session on failed binding and never selects an unrelated wind
   };
   await assert.rejects(bindCapturePanel({}, page), /target lost/);
   assert.ok(detached);
+});
+
+test('closing the old target alone does not release its native window or contents', async () => {
+  let closed = false, checks = 0;
+  const contents = { id: 10, isDestroyed: () => checks >= 3, isCrashed: () => false };
+  const win = { id: 5, webContents: contents, isDestroyed: () => checks >= 2 };
+  const desktop = {
+    evaluate: (fn, arg) => fn({
+      BrowserWindow: {
+        fromWebContents: wc => wc === contents && win,
+        fromId: id => { assert.equal(id, win.id); return win; },
+      },
+      webContents: {
+        fromDevToolsTargetId: () => contents,
+        fromId: id => { assert.equal(id, contents.id); return contents; },
+      },
+    }, arg),
+  };
+  const page = {
+    context: () => ({ newCDPSession: async () => ({
+      send: async () => ({ targetInfo: { targetId: 'old' } }),
+      detach: async () => {},
+    }) }),
+    evaluate: fn => fn(),
+    once() {},
+    isClosed: () => closed,
+    close: async () => { closed = true; },
+  };
+  await bindCapturePanel(desktop, page);
+  await assert.rejects(closeCapturePanel({}, page, () => {}), /lost before close/);
+  assert.equal(closed, false);
+  await closeCapturePanel(desktop, page, async probe => {
+    assert.equal(closed, true);
+    for (checks = 1; checks <= 3; checks++) {
+      assert.equal(await probe(), checks === 3);
+    }
+  });
+  assert.equal(checks, 4);
 });
