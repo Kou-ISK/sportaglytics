@@ -46,6 +46,7 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses) {
         ' ms=' +
         Math.round(performance.now() - start),
     );
+    return count;
   };
 }
 

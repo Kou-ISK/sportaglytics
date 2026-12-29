@@ -1,4 +1,4 @@
-import { bindCapturePanel } from "./e2e-capture-focus.mjs";
+import { bindCapturePanel, closeCapturePanel } from "./e2e-capture-focus.mjs";
 import { suites } from './e2e-state-scenarios.mjs';
 import { verifyWindowSettings, verifyButtonGuards } from './e2e-native-window-settings.mjs';
 import { verifyDormantLag, verifyInheritedLead } from './e2e-dormant-lag.mjs';
@@ -231,7 +231,7 @@ export async function verifyCaptureNativeWindow({
 
   const openFile = async (source) => {
     const panel = desktop.windows().find((page) => page.url().includes('#/coding-panel'));
-    if (panel) await panel.close();
+    if (panel) await closeCapturePanel(desktop, panel, until);
     await focusShortcutWindow(desktop, main, until);
     await desktop.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
