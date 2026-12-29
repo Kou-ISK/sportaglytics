@@ -973,9 +973,12 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const failingScenarios = new Set(['label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['multi-clip-playback', 'label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   await writeFile(join(root, 'scripts', 'e2e-link-editing.mjs'),
     "function stop() { throw Error('fixture-private-link'); }\nexport function run() { stop(); }");
+  for (const fixture of ['front-timeline-matrix', 'playback-interactions'])
+    await writeFile(join(root, 'scripts', 'e2e-' + fixture + '.mjs'),
+      "export function run() { throw Error('fixture-private-text'); }");
   for (const scenario of scenarios) {
     assert.match(scenario, /^[a-z0-9-]+(?: --[a-z0-9-]+)*$/);
     const [script] = scenario.split(' ');
@@ -983,11 +986,17 @@ test('source and signed suites publish only their own registered scenario result
       "import { writeSync } from 'node:fs';",
       "console.log('fixture-private-output');",
       "try { writeSync(3, 'fixture-private-output'); } catch { /* no result descriptor */ }",
+      ...(script === 'multi-clip-playback' ? [
+        "import { run } from './e2e-playback-interactions.mjs';",
+        "if (process.env.FIXTURE_FAILURE === '1') run();",
+      ] : []),
       ...(script === 'ux-review' ? [
         "if (!process.argv.includes('--report-find-phases')) process.exit(2);",
         "writeSync(3, '\\nFAIL find-playlist route click=yes load=loading delay_ms=1501\\nFAIL find-playlist route click=yes load=private delay_ms=1501\\n');",
         "if (!process.argv.includes('--report-scrum-phases')) process.exit(2);",
         "writeSync(3, '\\nFAIL scrum-saved-clips line=128\\nFAIL scrum-private line=43\\nFAIL scrum-save line=7-private\\nFAIL scrum-save line=12345\\n');",
+        "import { run } from './e2e-front-timeline-matrix.mjs';",
+        "if (process.env.FIXTURE_FAILURE === '1') run();",
       ] : []),
       ...(script === 'capture-gaps' ? [
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
@@ -1027,7 +1036,8 @@ test('source and signed suites publish only their own registered scenario result
       assert.match(result.stdout, /fixture-private-output/);
       assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
         `START ${label} ${name}`,
-        ...(failure && name === 'ux-review' ? [`LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
+        ...(failure && name === 'multi-clip-playback' ? [`LAST ${label} multi-clip-playback line=5`, `LAST ${label} playback-interactions line=1`] : []),
+        ...(failure && name === 'ux-review' ? [`LAST ${label} ux-review line=9`, `LAST ${label} front-timeline-matrix line=1`, `LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
         ...(failure && name === 'label-mode-removal' ? [`LAST ${label} label-mode-removal line=5`, `LAST ${label} link-editing line=1`, `LAST ${label} link-editing-caller line=2`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),
@@ -1866,5 +1876,32 @@ test('release inputs keep source bytes per recipe, scenario and occurrence for t
     assert.equal(count,3);
   } finally {
     await rm(root,{recursive:true,force:true});
+  }
+});
+
+test('external file handoff emits once outside the inspector and verifies the receipt', async () => {
+  const {openFileOnce} = await import('../e2e-open-file-once.mjs');
+  for (const mode of ['ok','ignored','throw','not-prevented']) {
+    let count = 0, disposed = false;
+    const desktop = {
+      async evaluateHandle(fn, path) {
+        const state = fn({app:{emit(key, event, file) {
+          count++;
+          if (mode === 'throw') throw Error('simulated');
+          if (mode !== 'not-prevented') event.preventDefault();
+          return key === 'open-file' && file === 'fixture' && mode !== 'ignored';
+        }}},path);
+        assert.equal(count,0);
+        return {jsonValue:async()=>state,dispose:async()=>{disposed=true;}};
+      },
+    };
+    const result = openFileOnce(desktop,'fixture',async()=>{
+      await new Promise(resolve=>setImmediate(resolve));
+      return 'observed';
+    });
+    if(mode==='ok') assert.equal(await result,'observed');
+    else await assert.rejects(result);
+    assert.equal(count,1);
+    assert.equal(disposed,true);
   }
 });

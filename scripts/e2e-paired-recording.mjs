@@ -1,3 +1,4 @@
+import { openFileOnce } from './e2e-open-file-once.mjs';
 import assert from 'node:assert/strict';
 import { writeSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
@@ -348,40 +349,14 @@ async function exercisePair({
           page.url().includes('index.html') &&
           page.url().endsWith('#/timeline') === track,
       );
-  // During inline open-file dispatch the Main inspector can lose its
-  // pending reply ("Promise was collected") even as both windows open.
-  // Return a retained receipt first, then dispatch once on Main's next turn.
-  // Poll only the observed windows, never repeat a document-open request.
-  const receipt = await desktop.evaluateHandle(({ app }, path) => {
-    const state = { emitted: false, prevented: false, failed: false };
-    setImmediate(() => {
-      try {
-        state.emitted = app.emit(
-          'open-file',
-          { preventDefault() { state.prevented = true; } },
-          path,
-        );
-      } catch {
-        state.failed = true;
-      }
-    });
-    return state;
-  }, other);
-  try {
+  await openFileOnce(desktop, other, async () => {
     mark('windows');
     await until(
       () => Boolean(findNew(true) && findNew(false)),
       'other timeline and player',
     );
     mark('receipt');
-    assert.deepEqual(await receipt.jsonValue(), {
-      emitted: true,
-      prevented: true,
-      failed: false,
-    });
-  } finally {
-    await receipt.dispose();
-  }
+  });
   const otherTrack = findNew(true),
     otherMain = findNew(false);
   mark('timeline');

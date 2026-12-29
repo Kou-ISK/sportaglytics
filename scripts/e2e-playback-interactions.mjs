@@ -326,25 +326,55 @@ export const exercisePlaybackInteractions = async (main, timeline) => {
       (v) => !v.seeking && v.readyState >= 2,
     ),
   );
-  await timeline.keyboard.down('ArrowRight');
-  await main.waitForFunction(() =>
-    [...document.querySelectorAll('video')].every(
-      (v) => !v.paused && v.playbackRate === 0.5,
-    ),
-  );
-  await timeline.waitForTimeout(250);
-  await timeline.keyboard.up('ArrowRight');
-  await main.waitForFunction(() =>
-    [...document.querySelectorAll('video')].every(
-      (v) => v.paused && !v.seeking,
-    ),
-  );
-  const stopped = Number(await head.getAttribute('aria-valuenow'));
-  await timeline.waitForTimeout(200);
-  assert.ok(
-    Math.abs(Number(await head.getAttribute('aria-valuenow')) - stopped) < 0.03,
-    'releasing Right preserves paused playback',
-  );
+  // The video owner pauses before the detached ruler receives its final
+  // clock. Never use an in-flight (playing) ruler value as the stop point.
+  const receipt = await timeline.evaluateHandle(() => {
+    const api = window.electronAPI.timelineWindow;
+    const state = { started: false, paused: false };
+    const update = ({ isPlaying, playbackRate }) => {
+      if (isPlaying && playbackRate === 0.5) state.started = true;
+      if (state.started) state.paused = !isPlaying;
+    };
+    const clock = api.onClock(update);
+    const sync = api.onSync(update);
+    return { state, stop: () => { clock(); sync(); } };
+  });
+  try {
+    await timeline.keyboard.down('ArrowRight');
+    await main.waitForFunction(() => {
+      const pair = [...document.querySelectorAll('video')];
+      return pair.length === 2 && pair.every((v) => !v.paused && v.playbackRate === 0.5);
+    });
+    await timeline.waitForTimeout(250);
+    await timeline.keyboard.up('ArrowRight');
+    const stopped = await main.waitForFunction(() => {
+      const pair = [...document.querySelectorAll('video')];
+      if (pair.length !== 2 || pair.some((v) => !v.paused || v.seeking)) return false;
+      return pair.map((v) => v.currentTime);
+    });
+    const initial = await stopped.jsonValue();
+    await stopped.dispose();
+    await timeline.waitForTimeout(200);
+    const final = await main.evaluate(() =>
+      [...document.querySelectorAll('video')].map((v) => ({
+        source: v.currentSrc.split('/').pop(), time: v.currentTime,
+        held: v.paused && !v.seeking,
+      })),
+    );
+    assert.equal(final.length, 2);
+    for (const [i, name] of ['A.mp4', 'C.mp4'].entries()) {
+      assert.ok(final[i].held && final[i].source.endsWith(name));
+      assert.ok(Math.abs(final[i].time - initial[i]) < 0.03, 'paused angle moved');
+    }
+    assert.deepEqual(await receipt.evaluate((r) => r.state), { started: true, paused: true });
+    assert.ok(
+      Math.abs(Number(await head.getAttribute('aria-valuenow')) - initial[0]) < 0.03,
+      'ruler must reflect the owner stop on A (zero source offset)',
+    );
+  } finally {
+    await receipt.evaluate((r) => r.stop());
+    await receipt.dispose();
+  }
 
   await main.evaluate(() => {
     window.__playbackSeeks = 0;

@@ -97,11 +97,17 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     }
     if (result.error || result.status !== 0) {
       const line = String(result.output?.[4] ?? '');
-      const frame = /^([1-9]\d{0,3})(?::link-editing:([1-9]\d{0,3})(?::([1-9]\d{0,3}))?)?$/.exec(line);
-      if (reportPhases && frame && (!frame[2] || script === 'label-mode-removal')) {
+      const frame = /^([1-9]\d{0,3})(?::(link-editing|open-file-once|front-timeline-matrix|playback-interactions):([1-9]\d{0,3})(?::([1-9]\d{0,3}))?)?$/.exec(line);
+      const allowed = {
+        'link-editing': 'label-mode-removal',
+        'front-timeline-matrix': 'ux-review',
+        'open-file-once': 'ux-review',
+        'playback-interactions': 'multi-clip-playback',
+      };
+      if (reportPhases && frame && (!frame[2] || allowed[frame[2]] === script)) {
         writeSync(3, `LAST ${phaseLabel} ${script} line=${frame[1]}\n`);
-        if (frame[2]) writeSync(3, `LAST ${phaseLabel} link-editing line=${frame[2]}\n`);
-        if (frame[3]) writeSync(3, `LAST ${phaseLabel} link-editing-caller line=${frame[3]}\n`);
+        if (frame[3]) writeSync(3, `LAST ${phaseLabel} ${frame[2]} line=${frame[3]}\n`);
+        if (frame[4]) writeSync(3, `LAST ${phaseLabel} ${frame[2]}-caller line=${frame[4]}\n`);
       }
       const reverse = observeReverse && reverseFailure(result.output?.[3]);
       if (reverse) writeSync(3, `LAST ${phaseLabel} held-reverse ${reverse}\n`);
