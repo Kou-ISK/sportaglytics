@@ -366,3 +366,116 @@ test('two Main observations distinguish renderer replacement without exposing id
   assert.match(logs[4],/urlMatch=no/);
   assert.doesNotMatch(logs.join(' '),/synthetic|other|12345|32000|45678|56789/);
 });
+
+import {
+  requestSummary, timingSummary, runControl, watchRequests,
+} from '../macos/signed-startup-evidence.mjs';
+
+test('startup metrics never expose URLs, errors, or partial request histories as complete', async () => {
+  const request = (type, end, error) => ({
+    resourceType:()=>type, timing:()=>({responseEnd:end}), failure:()=>error,
+    url:()=>{ throw Error('private'); },
+  });
+  const assets = [request('script',0), request('stylesheet',-1), request('script',-1,'private'),
+    request('document',15), request('image',5)];
+  assert.equal(requestSummary(assets),'observed=3 finished=1 pending=1 failed=1');
+  assert.equal(requestSummary(Array(100).fill(assets[0])), 'requests=unknown');
+  assert.equal(timingSummary({response:4,interactive:19.5,count:4,last:'private',dom:Infinity}),
+    'documentMs=4 interactiveMs=20 assets=4 lastAssetMs=na domStartMs=na');
+  const callbacks=[], log=[];
+  let unblock;
+  const stop=watchRequests({requests:()=>new Promise(resolve=>{unblock=resolve;})},
+    line=>log.push(line),fn=>{callbacks.push(fn);});
+  callbacks[0]();
+  callbacks[1]();
+  stop();
+  unblock(assets);
+  await Promise.resolve();
+  assert.deepEqual(log, []);
+});
+
+class SyntheticDeadline extends Error {}
+function control(overrides={}) {
+  const calls=[];
+  const failure=new SyntheticDeadline('private');
+  const first=Object.assign(new EventEmitter(),{
+    url:()=> 'file:///private/index.html', isClosed:()=>false,
+    evaluate:async()=>{calls.push('timing');return {dom:15750,source:'private'};},
+  });
+  return {calls, failure, opts:{
+    first, lastBatch:true, timeoutClass:SyntheticDeadline, observe:()=>()=>{},
+    finish:async(_,step)=>{calls.push('open');step('launcher-existing');throw failure;},
+    close:async()=>{calls.push('exit');return 0;},
+    verifyImage:async()=>{calls.push('verify');}, mark:x=>calls.push(x), ...overrides,
+  }};
+}
+
+test('a late DOM can only explain failure, never forgive it or replace the last five operations',async()=>{
+  const {opts,calls}=control();
+  const seen=[];
+  await assert.rejects(runSignedSessions(async batch=>{
+    const result=batch.at(-1)===scenarios.at(-1)?await runControl(opts):[];
+    seen.push(...batch);
+    return result;
+  }), /Signed application E2E failed: signed-app-launch/);
+  assert.deepEqual(seen,scenarios);
+  assert.equal(calls.filter(x=>x==='open').length,1);
+  assert.match(calls.join(' '),/FAIL signed-control dom-deadline timing CLOCK signed-navigation after=failure .*domStartMs=15750 exit verify$/);
+  assert.doesNotMatch(calls.join(' '),/private|PASS/);
+});
+
+test('a failed session cannot proceed on uncertain identity, a crash, a later action, exit error or image change',async()=>{
+  for(const bad of [
+    {lastBatch:false},{observe:undefined},{close:async()=>undefined},{close:async()=>2},
+    {close:async()=>{throw Error('exit');}},{verifyImage:async()=>{throw Error('changed');}},
+    {finish:async(_,step)=>{step('launcher-existing');throw Error('protocol');}},
+    ...['launcher-dom','launcher-commit','launcher-crash','launcher-js-error','launcher-script-failed','launcher-closed'].map(
+      phase=>({finish:async(_,step)=>{step('launcher-existing');step(phase);throw new SyntheticDeadline();}})),
+  ]){
+    const {opts,calls}=control(bad);
+    await assert.rejects(runControl(opts));
+    assert.ok(!calls.includes('PASS signed-app-launch'));
+  }
+});
+
+test('diagnostic failure cannot veto a successful first run, and a stuck renderer cannot postpone shutdown indefinitely',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {opts,calls}=control();
+  opts.first.evaluate=()=>new Promise(()=>{});
+  const result=runControl(opts);
+  await Promise.resolve();
+  assert.ok(calls.includes('FAIL signed-app-launch'));
+  t.mock.timers.tick(4000);
+  assert.deepEqual(await result,['signed-app-launch']);
+  assert.ok(calls.includes('CLOCK signed-navigation after=failure timing=no-response'));
+  opts.finish=async(_,step)=>step('launcher-dom');
+  opts.first.evaluate=async()=>{throw Error('private');};
+  assert.deepEqual(await runControl(opts),[]);
+  assert.equal(calls.at(-1),'PASS signed-app-launch');
+  assert.doesNotMatch(calls.join(' '),/private/);
+});
+
+import { documentSummary } from '../macos/signed-launcher-observer.mjs';
+
+test('the last session cannot proceed after a new frame, exit or crash during failure diagnostics',async()=>{
+  for (const event of ['crash','close','framenavigated','pageerror','url','requestfailed']) {
+    const {opts,calls,failure}=control();
+    opts.first.mainFrame=()=>opts.first;
+    opts.first.evaluate=async()=>{
+      if (event==='url') opts.first.url=()=> 'file:///different/index.html';
+      else if (event==='requestfailed') opts.first.emit(event,{resourceType:()=> 'script'});
+      else opts.first.emit(event,opts.first);
+    };
+    await assert.rejects(runControl(opts),e=>e===failure);
+    assert.equal(opts.first.eventNames().length,0);
+    assert.ok(!calls.includes('verify'));
+  }
+});
+
+test('Main emits only observed first document times for this window',()=>{
+  assert.equal(documentSummary({single:true,initial:{
+    start:0,commit:118,bridge:125,dom:15678,loaded:17001,preloadError:'private',
+    rejected:-10,gone:NaN,path:'private',
+  }}),'startMs=0 commitMs=118 bridgeMs=125 domMs=15678 loadedMs=17001 rejectedMs=na preloadErrorMs=na goneMs=na');
+  assert.equal(documentSummary({single:false,initial:{start:0}}),'initial=unavailable');
+});

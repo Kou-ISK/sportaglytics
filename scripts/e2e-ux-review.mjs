@@ -1,3 +1,4 @@
+import { closeReview, waitReviewTimeline } from './e2e-review-lifecycle.mjs';
 import { focusFind, verifyFindPlaylist } from './e2e-find-playlist-handoff.mjs';
 import { verifyStatisticalDashboard } from './e2e-statistical-dashboard.mjs';
 import { verifySecondPackageMatrix } from './e2e-front-timeline-matrix.mjs';
@@ -112,13 +113,9 @@ await fs.writeFile(
 );
 let app;
 const stopApp = async () => {
-  // Only this harness's isolated process is destroyed; discard its synthetic Playlist.
-  await app
-    ?.evaluate(({ BrowserWindow }) => {
-      for (const window of BrowserWindow.getAllWindows()) window.destroy();
-    })
-    .catch(() => {});
-  await app?.close().catch(() => {});
+  const current = app;
+  app = undefined;
+  if (current) await closeReview(current);
 };
 const clickReviewAction = async (page, name) => {
   await page.getByRole('button', { name: '場面の操作', exact: true }).click();
@@ -216,9 +213,7 @@ try {
     search = find.getByRole('textbox', { name: '行名・ラベル・ノートを検索' });
     detail = find.getByRole('region', { name: '選択した場面の詳細' });
   };
-  await timeline
-    .getByRole('region', { name: 'タイムライン', exact: true })
-    .waitFor();
+  await waitReviewTimeline(app, timeline, 'initial');
   await main.waitForFunction(
     () => document.querySelector('video')?.readyState >= 2,
   );
@@ -746,9 +741,7 @@ try {
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
   timeline = await route('#/timeline');
-  await timeline
-    .getByRole('region', { name: 'タイムライン', exact: true })
-    .waitFor();
+  await waitReviewTimeline(app, timeline, 'recent');
   await openFind();
   await find.getByRole('textbox').fill('確認済み');
   await find.keyboard.press('Enter');
@@ -791,9 +784,7 @@ try {
   await fs.rename(heldPackage, packagePath);
   await main.getByRole('button', { name: 'もう一度開く', exact: true }).click();
   timeline = await route('#/timeline');
-  await timeline
-    .getByRole('region', { name: 'タイムライン', exact: true })
-    .waitFor();
+  await waitReviewTimeline(app, timeline, 'restored');
   await main.waitForFunction(
     () => document.querySelector('video')?.readyState >= 2,
   );
@@ -806,12 +797,11 @@ try {
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
   timeline = await route('#/timeline');
-  await timeline
-    .getByRole('region', { name: 'タイムライン', exact: true })
-    .waitFor();
+  await waitReviewTimeline(app, timeline, 'empty');
   await openFind();
   await find.getByText('まだタグがありません', { exact: true }).waitFor();
   await screenshot(find, 'ux-review-empty');
+  await stopApp();
   console.log(
     JSON.stringify({
       result: 'passed',
@@ -848,6 +838,9 @@ try {
   console.error(error);
   throw error;
 } finally {
-  await stopApp();
-  await fs.rm(work, { recursive: true, force: true });
+  try {
+    await stopApp();
+  } finally {
+    await fs.rm(work, { recursive: true, force: true });
+  }
 }
