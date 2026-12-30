@@ -14,6 +14,7 @@ const { videojsMock, registerYouTubeTech } = vi.hoisted(() => ({
 vi.mock('video.js', () => ({ default: videojsMock }));
 vi.mock('./youtubeTech', () => ({ registerYouTubeTech }));
 
+import { loadVideoJs } from '../../../../shared/videojs/videoJsRuntime';
 import { useVideoJsInitialization } from './useVideoJsInitialization';
 
 import { useVideoJsSourceSync } from './useVideoJsSourceSync';
@@ -88,7 +89,8 @@ describe('useVideoJsInitialization YouTube readiness', () => {
 
   const sourceChanged = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await loadVideoJs();
     sourceChanged.mockClear();
     vi.useFakeTimers();
     videojsMock.mockReset();

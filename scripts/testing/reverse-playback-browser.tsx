@@ -2,7 +2,7 @@ import { useGlobalHotkeys } from '../../src/hooks/useGlobalHotkeys';
 import { DEFAULT_SETTINGS } from '../../src/types/settings/defaults';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import videojs from 'video.js';
+import { loadVideoJs } from '../../src/features/videoPlayer/shared/videojs/videoJsRuntime';
 import { useContinuousReversePlayback } from '../../src/hooks/useContinuousReversePlayback';
 import { useVideoTimeController } from '../../src/features/videoPlayer/app/hooks/useVideoTimeController';
 import { usePlaylistPlayback } from '../../src/features/playlist/hooks/playlist/usePlaylistPlayback';
@@ -57,7 +57,7 @@ const item: PlaylistItem = {
   endTime: 39,
 };
 
-function Main(): React.ReactElement {
+function Main({ videojs }: { videojs: Awaited<ReturnType<typeof loadVideoJs>> }): React.ReactElement {
   const clock = useVideoTimeController({
     videoList: videos,
     syncData: sync,
@@ -229,6 +229,8 @@ Object.assign(window, {
     },
   },
 });
-createRoot(document.getElementById('root')!).render(
-  mode === 'playlist' ? <Playlist /> : <Main />,
-);
+void loadVideoJs().then((videojs) => {
+  createRoot(document.getElementById('root')!).render(
+    mode === 'playlist' ? <Playlist /> : <Main videojs={videojs} />,
+  );
+});

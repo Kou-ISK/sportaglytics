@@ -1,3 +1,4 @@
+import { loadVideoJs } from './videoJsRuntime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const videoJsMocks = vi.hoisted(() => ({
@@ -28,7 +29,8 @@ describe('videoJsAdapter', () => {
     expect(isYoutubeVideoJsPlayer({ techName_: 'Youtube' })).toBe(true);
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await loadVideoJs();
     videoJsMocks.getPlayer.mockReset();
   });
 
