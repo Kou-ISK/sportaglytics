@@ -72,8 +72,8 @@ const gates = {
     'Summarize verified release identity for public retention',
     'Record exact release checksums',
     'Confirm validated images still belong to the current remote refs',
+    'Bind the eight desktop assets to this publication attempt',
     'Preserve verified candidate and evidence',
-    'Retain checked files under existing candidate tag',
   ],
 };
 const requireValue = (ok, name) => {

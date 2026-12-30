@@ -16,7 +16,7 @@ on:
         type: string
         required: true
       publish:
-        description: 'Publish or repair Tap. In standard mode false keeps diagnostics on-runner.'
+        description: 'Publish DMGs and update Homebrew (false verifies on-runner without an artifact)'
         type: boolean
         default: false
         required: true
@@ -25,23 +25,6 @@ on:
         type: boolean
         default: false
         required: true
-
-      allow_public_artifacts:
-        description: 'qualify ONLY. Approve Actions downloads of installers and reports before stable release, and a draft under the existing RC tag.'
-        type: boolean
-        default: false
-        required: true
-      handoff:
-        description: 'standard keeps the existing flow. qualify retains checked bytes. promote and tap-only require the successful qualification.'
-        type: choice
-        options: [standard, qualify, inspect, promote, tap-only]
-        default: standard
-        required: true
-      qualified_run:
-        description: 'Required for inspect, promote or tap-only. Exact qualification RUN_ID.ATTEMPT'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -52,23 +35,16 @@ concurrency:
 
 jobs:
   windows:
-    if: github.ref == 'refs/heads/main' && inputs.qualified_run == '' && inputs.include_windows && ((inputs.handoff == 'standard' && !inputs.allow_public_artifacts && inputs.publish) || (inputs.handoff == 'qualify' && inputs.allow_public_artifacts && !inputs.publish))
+    if: github.ref == 'refs/heads/main' && inputs.publish && inputs.include_windows
     uses: ./.github/workflows/windows.yml
     permissions:
       contents: read
 
   release:
     needs: windows
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (inputs.handoff == 'standard' || inputs.handoff == 'qualify') && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && ((inputs.include_windows && needs.windows.result == 'success') || ((!inputs.include_windows || !inputs.publish) && needs.windows.result == 'skipped')) }}
     runs-on: macos-latest
-    outputs:
-      pin: ${{ steps.retain.outputs.pin }}
     env:
-      ALLOW_PUBLIC_ARTIFACTS: ${{ inputs.allow_public_artifacts }}
-      HANDOFF: ${{ inputs.handoff }}
-      QUALIFIED_RUN: ${{ inputs.qualified_run }}
-      WINDOWS_RESULT: ${{ needs.windows.result }}
-      INCLUDE_WINDOWS: ${{ inputs.include_windows }}
       RELEASE_VERSION: ${{ inputs.version }}
       EXPECTED_SHA: ${{ inputs.expected_sha }}
       RELEASE_CANDIDATE_TAG: ${{ inputs.candidate_tag }}
@@ -95,12 +71,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/qualification-cli.mjs validate
           git fetch origin main --tags
           node scripts/macos/release-guard.mjs
 
       - name: Reject a Windows artifact in a private diagnostic
-        if: inputs.include_windows && !inputs.publish && inputs.handoff != 'qualify'
+        if: inputs.include_windows && !inputs.publish
         run: exit 1
 
       - name: Snapshot existing Finder defaults on the disposable runner
@@ -135,7 +110,7 @@ jobs:
         if: inputs.include_windows
         uses: actions/download-artifact@v4
         with:
-          name: windows-x64-installer
+          name: windows-x64-installer-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/windows
 
       - name: Verify exact Windows release identity
@@ -312,12 +287,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/macos/release-guard.mjs
 
+      - name: Bind the eight desktop assets to this publication attempt
+        if: inputs.publish && inputs.include_windows
+        id: desktop
+        env:
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: node scripts/publication-bytes.mjs bind
+
       - name: Preserve verified candidate and evidence
-        id: evidence
-        if: inputs.publish || (inputs.handoff == 'qualify' && inputs.allow_public_artifacts)
+        if: inputs.publish
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.handoff == 'qualify' && format('qualified-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || format('macos-{0}-{1}', inputs.version, github.sha) }}
+          name: macos-${{ inputs.version }}-${{ github.sha }}
           if-no-files-found: error
           retention-days: 90
           compression-level: 0
@@ -335,18 +316,6 @@ jobs:
             dist/windows-release.json
             dist/media-builds/win32-x64.json
 
-      - name: Retain checked files under existing candidate tag
-        if: inputs.handoff == 'qualify'
-        id: retain
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVIDENCE_ID: ${{ steps.evidence.outputs.artifact-id }}
-          EVIDENCE_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
-        run: |
-          node scripts/macos/release-guard.mjs
-          node scripts/windows/release-evidence.mjs --verify-only
-          node scripts/qualification-cli.mjs retain
-
       - name: Recheck identity before publication
         if: inputs.publish
         env:
@@ -355,6 +324,13 @@ jobs:
           git fetch origin main --tags
           node scripts/macos/release-guard.mjs
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Confirm the same desktop bytes before upload to Releases
+        if: inputs.publish && inputs.include_windows
+        env:
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          EXPECTED_RECEIPT: ${{ steps.desktop.outputs.receipt }}
+        run: node scripts/publication-bytes.mjs confirm
 
       - name: Create new verified desktop release
         if: inputs.publish
@@ -375,6 +351,14 @@ jobs:
             --notes-file dist/release-notes.md \
             "${assets[@]}"
 
+      - name: Verify published downloads before updating the Tap
+        if: inputs.publish && inputs.include_windows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          EXPECTED_RECEIPT: ${{ steps.desktop.outputs.receipt }}
+        run: node scripts/publication-bytes.mjs verify-public
+
       - name: Checkout Homebrew Tap using its existing token
         if: inputs.publish
         uses: actions/checkout@v4
@@ -392,62 +376,3 @@ jobs:
           git -C homebrew-tap add Casks/sportaglytics.rb
           git -C homebrew-tap diff --staged --quiet || git -C homebrew-tap commit -m "chore(cask): update sportaglytics to v$RELEASE_VERSION"
           git -C homebrew-tap push
-
-  # The immutable job name binds the checked files to the successful attempt.
-  # No signing or repository token is passed to the shell in this job.
-  seal:
-    needs: release
-    if: inputs.handoff == 'qualify' && needs.release.result == 'success'
-    name: Qualified ${{ needs.release.outputs.pin }}
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Confirm qualification digest
-        env:
-          PIN: ${{ needs.release.outputs.pin }}
-        run: '[[ "$PIN" =~ ^[0-9a-f]{64}$ ]]'
-
-  promotion:
-    if: github.ref == 'refs/heads/main' && (inputs.handoff == 'inspect' || inputs.handoff == 'promote' || inputs.handoff == 'tap-only')
-    runs-on: ubuntu-latest
-    env:
-      ALLOW_PUBLIC_ARTIFACTS: ${{ inputs.allow_public_artifacts }}
-      HANDOFF: ${{ inputs.handoff }}
-      QUALIFIED_RUN: ${{ inputs.qualified_run }}
-      RELEASE_VERSION: ${{ inputs.version }}
-      RELEASE_CANDIDATE_TAG: ${{ inputs.candidate_tag }}
-      EXPECTED_SHA: ${{ inputs.expected_sha }}
-      RELEASE_PUBLISH: ${{ inputs.publish }}
-      INCLUDE_WINDOWS: ${{ inputs.include_windows }}
-    steps:
-      - name: Checkout exact promotion commit
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.12.0'
-      - name: Verify qualification and publish exact bytes or verify published release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/qualification-cli.mjs promote
-      - name: Checkout Tap after verified public download
-        if: inputs.publish && inputs.handoff != 'inspect'
-        uses: actions/checkout@v4
-        with:
-          repository: Kou-ISK/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          path: homebrew-tap
-      - name: Apply verified hashes without replacing newer versions
-        if: inputs.publish && inputs.handoff != 'inspect'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          node scripts/qualification-cli.mjs tap
-          git -C homebrew-tap config user.name 'github-actions[bot]'
-          git -C homebrew-tap config user.email 'github-actions[bot]@users.noreply.github.com'
-          git -C homebrew-tap add Casks/sportaglytics.rb
-          git -C homebrew-tap diff --staged --quiet || git -C homebrew-tap commit -m "chore(cask): update sportaglytics to v$RELEASE_VERSION"
-          git -C homebrew-tap push
-          test "$(git -C homebrew-tap rev-parse HEAD)" = "$(git -C homebrew-tap ls-remote origin HEAD | cut -f1)"

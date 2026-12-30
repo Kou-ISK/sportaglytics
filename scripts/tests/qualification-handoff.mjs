@@ -416,7 +416,7 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
         .join('\n'),
     );
   }
-  const invoke = (mode, step) => {
+  const invoke = (mode, step, extra = {}) => {
     const first = mode === 'qualify';
     const env = {
       GITHUB_REPOSITORY: context.repository,
@@ -444,6 +444,7 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
       GITHUB_OUTPUT: join(root, 'output'),
       EVIDENCE_ID: '88',
       EVIDENCE_DIGEST: input.artifact.digest.slice(7),
+      ...extra,
     };
     if (process.platform === 'win32') env.SystemRoot = process.env.SystemRoot;
     return execFileSync(
@@ -451,12 +452,20 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
       [
         '--import',
         new URL('./qualification-transport.mjs', import.meta.url).href,
-        fileURLToPath(new URL('../qualification-cli.mjs', import.meta.url)),
+        fileURLToPath(
+          new URL(
+            mode === 'standard'
+              ? '../publication-bytes.mjs'
+              : '../qualification-cli.mjs',
+            import.meta.url,
+          ),
+        ),
         step,
       ],
       { cwd: root, env, stdio: 'pipe', encoding: 'utf8' },
     );
   };
+  assert.throws(() => invoke('qualify', 'retain', { GITHUB_ACTIONS: 'true' }));
   invoke('qualify', 'validate');
   invoke('qualify', 'retain');
   assert.throws(() => invoke('qualify', 'retain'));
@@ -475,6 +484,28 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
   invoke('tap-only', 'promote');
   invoke('tap-only', 'tap');
   assert.match(await readFile(join(root, cask), 'utf8'), /version "1.2.3"/);
+  const stable = {
+    RELEASE_PUBLISH: 'true',
+    GITHUB_RUN_ID: '123',
+    GITHUB_RUN_ATTEMPT: '2',
+    GITHUB_OUTPUT: join(root, 'local-output'),
+  };
+  const publish = (phase, overrides = {}) =>
+    invoke('standard', phase, { ...stable, ...overrides });
+  assert.throws(() => publish('bind', { RELEASE_PUBLISH: 'false' }));
+  assert.throws(() => publish('bind', { WINDOWS_RESULT: 'skipped' }));
+  publish('bind');
+  stable.EXPECTED_RECEIPT = (await readFile(stable.GITHUB_OUTPUT, 'utf8'))
+    .trim()
+    .slice('receipt='.length);
+  assert.match(stable.EXPECTED_RECEIPT, /^[a-f0-9]{64}$/);
+  publish('confirm');
+  assert.throws(() => publish('confirm', { GITHUB_RUN_ATTEMPT: '3' }));
+  assert.throws(() => publish('confirm', { EXPECTED_RECEIPT: '' }));
+  publish('verify-public');
   await appendFile(join(root, 'asset-200'), 'changed');
+  assert.throws(() => publish('verify-public'));
+  await appendFile(join(dist, 'SHA256SUMS.txt'), 'changed');
+  assert.throws(() => publish('confirm'));
   assert.throws(() => invoke('tap-only', 'promote'));
 });

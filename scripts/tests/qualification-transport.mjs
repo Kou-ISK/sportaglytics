@@ -18,6 +18,7 @@ const input = read('input.json');
 const { run, artifact, context } = input;
 const exec = cp.execFileSync;
 const mode = process.env.HANDOFF;
+globalThis[Symbol.for('qualification.mock')] = true;
 const byTag = () => ['draft.json', 'stable.json'].filter(existsSync).map(read);
 const fakeGh = (args) => {
   if (args[0] === 'release') {
@@ -82,7 +83,7 @@ cp.execFileSync = (file, args, options) => {
     return args[1] === 'HEAD' ? context.head : context.tree;
   assert.equal(args[0], 'ls-remote');
   const tags = ['refs/heads/main', 'refs/tags/' + context.candidateTag];
-  if (['promote', 'tap-only'].includes(mode))
+  if (['promote', 'tap-only', 'standard'].includes(mode))
     tags.push('refs/tags/v' + context.version);
   return tags.map((ref) => context.head + '\t' + ref).join('\n');
 };

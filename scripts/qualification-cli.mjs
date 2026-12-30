@@ -1,4 +1,4 @@
-// Only run on a reviewed main checkout. No tag creation, overwrite or fallback.
+// Offline exercise only. The release workflow has no cross-run dispatch.
 import { execFileSync } from 'node:child_process';
 import { appendFile, readFile, mkdtemp, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -272,6 +272,13 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+  if (
+    globalThis[Symbol.for('qualification.mock')] !== true ||
+    env.GITHUB_ACTIONS ||
+    env.GH_TOKEN ||
+    env.GITHUB_TOKEN
+  )
+    throw Error('Offline transport required');
   const phase = process.argv[2];
   try {
     const context = await identity();

@@ -128,14 +128,14 @@ export function inventory(version, files) {
 
 // Caller supplies reports from the existing verification steps, never from
 // untrusted archives. A partial staging directory cannot validate as complete.
-export async function retainBytes({
+async function buildReceipt({
   dist,
   destination,
   context,
   macReports,
   windows,
 }) {
-  const id = identity(context, false);
+  const id = identity(context, !destination);
   const names = inventory(id.version, await directory(dist));
   check(windows, 'Windows verification');
   const { nativeManifestSha256, nativeArchiveSha256 } = context;
@@ -151,10 +151,13 @@ export async function retainBytes({
     windows,
     assets: context.assets,
   });
-  await mkdir(destination, { mode: 0o700 });
+  if (destination) await mkdir(destination, { mode: 0o700 });
   const hashes = {};
   for (const name of names) {
-    hashes[name] = await inspect(join(dist, name), join(destination, name));
+    hashes[name] = await inspect(
+      join(dist, name),
+      destination && join(destination, name),
+    );
     if (Object.hasOwn(expected.assets, name))
       check(hashes[name] === expected.assets[name], 'asset hash');
   }
@@ -166,6 +169,25 @@ export async function retainBytes({
     .join('');
   check(hashes[checksums] === digest(lines), 'checksums');
   const receipt = json({ schemaVersion: 1, ...id, hashes });
+  return { receipt, hashes, names };
+}
+
+// No persistence or network access. Only valid for the current stable tag.
+export async function publicationBytes(input) {
+  const { receipt, hashes } = await buildReceipt({
+    ...input,
+    destination: undefined,
+  });
+  return { receiptDigest: digest(receipt), hashes };
+}
+
+export async function retainBytes(input) {
+  const { destination } = input;
+  check(
+    typeof destination === 'string' && destination.length > 0,
+    'destination',
+  );
+  const { receipt, names, hashes } = await buildReceipt(input);
   for (const name of names)
     check(
       (await inspect(join(destination, name))) === hashes[name],

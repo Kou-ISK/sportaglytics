@@ -825,15 +825,25 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(workflow, /on:\n  workflow_dispatch:\n/);
   assert.doesNotMatch(workflow, /^  (push|pull_request|pull_request_target|workflow_call):/m);
   assert.match(workflow, /publish:[\s\S]*?default: false/);
-  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.qualified_run == '' && inputs.include_windows && \(\(inputs.handoff == 'standard' && !inputs.allow_public_artifacts && inputs.publish\) \|\| \(inputs.handoff == 'qualify' && inputs.allow_public_artifacts && !inputs.publish\)\)/);
-  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish && inputs.handoff != 'qualify'\n        run: exit 1/);
+  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.publish && inputs.include_windows/);
+  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish\n        run: exit 1/);
   assert.match(step('Checkout exact workflow commit'), /ref: \$\{\{ github.sha \}\}/);
   assert.equal(steps.filter(s => s.includes('actions/upload-artifact')).length, 1);
-  assert.match(step('Preserve verified candidate and evidence'), /if: inputs.publish \|\| \(inputs.handoff == 'qualify' && inputs.allow_public_artifacts\)\n/);
-  assert.match(step('Retain checked files under existing candidate tag'), /if: inputs.handoff == 'qualify'\n/);
-  for (const name of ['Recheck identity before publication',
+  for (const name of ['Preserve verified candidate and evidence', 'Recheck identity before publication',
     'Create new verified desktop release', 'Checkout Homebrew Tap using its existing token', 'Update Homebrew Tap after publication'])
     assert.match(step(name), /\n        if: inputs.publish\n/);
+  assert.doesNotMatch(workflow, /handoff|allow_public_artifacts|qualified_run|qualification-cli|--draft/);
+  const windows = await readFile(new URL('../../.github/workflows/windows.yml', import.meta.url), 'utf8');
+  const installer = 'name: windows-x64-installer-${{ github.run_id }}-${{ github.run_attempt }}';
+  assert.ok(windows.includes(installer));
+  assert.ok(step('Download Windows candidate from this run').includes(installer));
+  const dual = ['Bind the eight desktop assets to this publication attempt',
+    'Confirm the same desktop bytes before upload to Releases',
+    'Verify published downloads before updating the Tap'];
+  for (const name of dual)
+    assert.match(step(name), /if: inputs.publish && inputs.include_windows\n/);
+  const order = [dual[0], 'Preserve verified candidate and evidence', 'Recheck identity before publication', dual[1], 'Create new verified desktop release', dual[2], 'Checkout Homebrew Tap using its existing token'].map(name => steps.indexOf(step(name)));
+  assert.deepEqual(order, [...order].sort((a,b) => a-b));
   const sequence = ['Recheck reviewed main and candidate before signing','Package signed and notarized macOS DMGs',
     'Verify actual apps inside the final DMGs','Exercise the signed arm64 DMG','Upgrade from the pinned public 0.27.0 image on the same runner',
     'Verify Finder defaults after the isolated upgrade','Preserve verified candidate and evidence','Recheck identity before publication','Create new verified desktop release'];
