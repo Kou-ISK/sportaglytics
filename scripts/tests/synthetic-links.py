@@ -267,6 +267,10 @@ show count $a where row = #"source" """,0)
                 query+='\nshow $s where row="B"\n$n=count $s where row="B"\nshow $n'
                 action(operation,operation.lower(),query,0)
         if case=='ranges':
+            display('Caption','caption','$n=COUNT INSTANCES WHERE ROW="A"\nSHOW STRING($n)+" 場面"')
+            objects[refs[-1].data].update(m_showOutput=True)
+            display('Digits','digits','SHOW STRING(3+2)+"2"')
+            objects[refs[-1].data].update(m_showOutput=True)
             for operation in ('OVERLAP','UNIQUE'):
                 query=f'$s={operation}(instances where row="A", instances where row="B")'
                 query+='\nshow $s where row="B"\n$n=count $s where row="B"\nshow $n'
