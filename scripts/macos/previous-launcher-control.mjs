@@ -32,10 +32,13 @@ async function compare(scheduled) {
   if ((await realpath(executable)) !== executable)
     throw Error('Unexpected executable');
   const profile = await mkdtemp(join(root, 'launcher-public-'));
-  let app;
+  let child;
   try {
     process.env.E2E_APP_PATH = executable;
-    app = await launchObserved(electron, getElectronLaunchOptions(profile));
+    const app = await launchObserved(electron, getElectronLaunchOptions(profile));
+    // The Playwright dispatcher no longer exists once close has completed.
+    // Keep the child handle while it is still safe to retrieve it.
+    child = app.process();
     const valid = await app.evaluate(
       ({ app }, { executable, profile }) =>
         app.isPackaged &&
@@ -75,7 +78,7 @@ async function compare(scheduled) {
       // The new driver path and all mandatory release checks still throw.
       if (
         error.message !== 'Desktop shutdown timed out' ||
-        !app.process().killed ||
+        !child.killed ||
         !verifyQuitTrace(await readFile(file, 'utf8'), mark)
       )
         throw error;
@@ -84,13 +87,14 @@ async function compare(scheduled) {
       mark('CLOCK signed-driver end state=' + stop());
     }
   } finally {
-    const child = app?.process();
+    mark('START previous-launcher-cleanup');
     if (child && child.exitCode == null && child.signalCode == null) {
       const exited = once(child, 'exit');
       if (!child.killed) child.kill('SIGKILL');
       await exited;
     }
     await rm(profile, { recursive: true, force: true, maxRetries: 3 });
+    mark('PASS previous-launcher-cleanup');
   }
 }
 
