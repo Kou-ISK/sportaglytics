@@ -26,6 +26,8 @@ spctl --assess --type execute "$app"
 echo 'PASS previous-signed-image' >&3
 case "${1-}" in
   '') node scripts/e2e-previous-release-documents.mjs --signed-upgrade ;;
-  --public-baseline-source) node scripts/e2e-previous-release-documents.mjs --public-baseline-source ;;
+  --public-baseline-source)
+    node scripts/e2e-previous-release-documents.mjs --public-baseline-source
+    node scripts/macos/previous-launcher-control.mjs ;;
   *) exit 2 ;;
 esac

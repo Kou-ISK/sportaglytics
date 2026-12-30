@@ -7,6 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { runScenarios } from '../e2e-scenario-runner.mjs';
+import { launchObserved } from './launcher-driver.mjs';
 import { quitLauncher } from './signed-quit.mjs';
 import { imageObservers } from './signed-process-boundary.mjs';
 import { runControl, watchRequests } from './signed-startup-evidence.mjs';
@@ -43,7 +44,7 @@ const run = (command, args, options = {}) =>
 export async function cleanupSignedDmg({ mount, profile, attached, attachAttempted }, operations = {}) {
   const detach = operations.detach ?? ((path) => run('/usr/bin/hdiutil', ['detach', path]));
   const removeMount = operations.removeMount ?? rmdir;
-  const removeProfile = operations.removeProfile ?? ((path) => rm(path, { recursive: true, force: true }));
+  const removeProfile = operations.removeProfile ?? ((path) => rm(path, { recursive: true, force: true, maxRetries: 3 }));
   try {
     if (attached) {
       await detach(mount);
@@ -127,7 +128,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     const profilePath = await realpath(profile);
     process.env.E2E_APP_PATH = executable;
     const { _electron: electron, errors } = await import('playwright');
-    application = await electron.launch(getElectronLaunchOptions(profilePath));
+    application = await launchObserved(electron, getElectronLaunchOptions(profilePath));
     elapsed('launched');
     const child = application.process();
     if (!child || !Number.isSafeInteger(child.pid) || child.pid < 1 ||
