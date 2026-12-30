@@ -63,3 +63,28 @@ export function absoluteLiteral(text: string): number | undefined {
   if (left === undefined || right === undefined) return;
   return Math.abs(combine(left, right, 'multiply'));
 }
+
+// STRING on two integer literals or previously measured counts. Keep
+// STRING(selection, group) on the existing label-readout route.
+export function integerCaption(expression: string): {
+  suffix: string;
+  expression: string;
+  literal?: number;
+} | undefined {
+  const match =
+    /^STRING[ \t]*\(([^()]+)\)(?:[ \t]*\+[ \t]*"([^"\\\x00-\x1f]{0,128})")?$/i.exec(
+      expression,
+    );
+  if (!match) return;
+  const inner = match[1].trim();
+  const suffix = match[2] ?? '';
+  if (/^\$\w+(?:[ \t]*\+[ \t]*\$\w+)?$/.test(inner))
+    return { expression: inner, suffix };
+  const sum = /^(\d{1,15})(?:[ \t]*\+[ \t]*(\d{1,15}))?$/.exec(inner);
+  if (!sum) return;
+  return {
+    expression: inner,
+    suffix,
+    literal: Number(sum[1]) + Number(sum[2] ?? 0),
+  };
+}

@@ -216,3 +216,24 @@ it('rejects contradictory duration scopes and evaluates one explicitly rounded n
     source + '\nPUSH BUTTON DOWN "B"',
   ]) expect(parseReportMetric(invalid,names),invalid).toBeUndefined();
 });
+
+it('converts an integer before concatenation without creating a numeric signal', () => {
+  expect(run('show string (3+2) + "2"', [])).toEqual({
+    display: '52',
+    value: null,
+  });
+  const source = '$n = COUNT INSTANCES WHERE ROW = "A"\n';
+  expect(run(source + 'SHOW STRING($n)', [0])).toEqual({ display: '0', value: null });
+  expect(run(source + 'SHOW STRING($n) + " 場面"', [7]).display).toBe('7 場面');
+  expect(run(source + 'SHOW STRING($n)', [1.2]).display).toBe('算出不可');
+  for (const invalid of [
+    source + 'SHOW STRING($n) + 2',
+    source + 'SHOW STRING($other)',
+    source + 'SHOW STRING($n)\nSHOW INSTANCES WHERE ROW = "A"',
+    source.replace('COUNT', 'LENGTH') + 'SHOW STRING($n)',
+    'SHOW STRING(3.2)',
+    'SHOW STRING(-1)',
+    'SHOW STRING(4) + "1"\nPUSH BUTTON UP #"id"',
+  ]) expect(parseReportMetric(invalid, names)).toBeUndefined();
+  expect(parseReportMetric('SHOW STRING(4)', names, false)).toBeUndefined();
+});

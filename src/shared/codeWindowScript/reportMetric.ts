@@ -1,3 +1,4 @@
+import { integerCaption } from './reportNumbers';
 import { durationReadout } from './durationShare';
 import { absoluteLiteral, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
@@ -38,6 +39,7 @@ export type ChartPoint = {
 export type ReportMetric = {
   operations: readonly Operation[];
   fixedDigits?: number;
+  textSuffix?: string;
   spaceBeforePercent?: true;
   countColor?: CountColor;
   chart?: readonly ChartPoint[];
@@ -255,11 +257,23 @@ export function parseReportMetric(
     show[1],
   );
   if (fixedDigits !== undefined && !slots.has(show[1])) return;
-  const index = timer ? read(timer[2].trim()) : numeric(show[1]);
+  // STRING example 2 converts the parenthesized number before the
+  // final concatenation. A formatted value cannot become an operand.
+  const text = extended && sets && !movie
+    ? integerCaption(show[1])
+    : undefined;
+  const index = timer ? read(timer[2].trim())
+    : text?.literal !== undefined
+      ? emit({ kind: 'literal', unit: 'number', value: text.literal })
+      : numeric(text?.expression ?? show[1]);
   if (index === undefined || index !== operations.length - 1) return;
   unused.delete(index);
   if (unused.size || !operations.length) return;
   const last = operations[index];
+  if (text) {
+    if (last.unit !== 'count' && text.literal === undefined) return;
+    return { operations, textSuffix: text.suffix };
+  }
   if (fixedDigits !== undefined && timer) return;
   if (movie) {
     const selection = parseSelection(movie[1], names);
