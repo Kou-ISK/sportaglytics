@@ -1,3 +1,4 @@
+import { labelReadout, type LabelReadout } from './labelReadout';
 import { afterEvent } from './afterEvent';
 import { selectionLimit } from './selectionLimit';
 import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
@@ -8,8 +9,7 @@ export type ReportSlice = {
   query: Exclude<InstanceCount, { kind: 'self' }>;
   range:
     | OpenOutput
-    | { kind: 'lastString'; group: string }
-    | { kind: 'numberCount' }
+    | LabelReadout
     | { kind: 'afterEvent'; anchor: Extract<InstanceCount,{kind:'row'}>; seconds:number }
     | { kind: 'overlap'; unique?: true; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
@@ -109,52 +109,6 @@ function firstLabel(
       offset,
       ...(take !== undefined ? { take } : {}),
     },
-  };
-}
-
-// Hudl STRING example 1 and NUMBER COUNT examples 1/2. These are
-// values of a selection, never movie actions, IDs, or recording commands.
-function labelReadout(
-  lines: string[],
-  names: CountNames,
-): ReportSlice | undefined {
-  if (
-    lines.length === 1 &&
-    /^SHOW[ \t]+NUMBER[ \t]+COUNT[ \t]*\([ \t]*INSTANCES[ \t]*\)$/i.test(
-      lines[0],
-    )
-  )
-    return { query: { kind: 'all' }, range: { kind: 'numberCount' } };
-  if (lines.length !== 2) return;
-  const entry = binding(lines[0]);
-  if (!entry) return;
-  const text =
-    /^SHOW[ \t]+STRING[ \t]*\([ \t]*(\$\w+)[ \t]*,[ \t]*"([^"\\\x00-\x1f]{1,4096})"[ \t]*\)$/i.exec(
-      lines[1],
-    );
-  const numbers =
-    /^SHOW[ \t]+NUMBER[ \t]+COUNT[ \t]*\([ \t]*(\$\w+)[ \t]*\)$/i.exec(
-      lines[1],
-    );
-  if ((text ?? numbers)?.[1] !== entry.name) return;
-  const tail = /[ \t]+LIMIT[ \t]+-1[ \t]*,[ \t]*1$/i.exec(entry.value);
-  if (!!text !== !!tail || (text && !text[2].trim())) return;
-  const expression = tail ? entry.value.slice(0, tail.index) : entry.value;
-  const query = parseSelection(expression, names);
-  if (
-    query?.kind !== 'row' ||
-    query.exclude ||
-    query.labels ||
-    query.times ||
-    query.group ||
-    query.tally
-  )
-    return;
-  return {
-    query,
-    range: text
-      ? { kind: 'lastString', group: text[2] }
-      : { kind: 'numberCount' },
   };
 }
 

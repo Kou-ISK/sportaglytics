@@ -472,3 +472,66 @@ it('projects a saved native label value and numeric occurrences without granting
     collectReportSlices(resolveRecordingLayout(raw), [first, last]),
   ).toEqual([]);
 });
+
+it('scopes repeated group values and numeric labels before selecting source scenes', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource = 'show unique string ("Rival",1)';
+  raw.buttons.push(
+    button(
+      3,
+      'On row',
+      '$e = instances where row = #"x"\nSHOW UNIQUE STRING ($e,"Rival",1)',
+    ),
+    button(
+      4,
+      'On side',
+      '$s = "Side"."Home"\nSHOW UNIQUE STRING($s,"Rival",1)',
+    ),
+    button(5, 'On group', 'show NUMBER COUNT (instances, "Score")'),
+    button(
+      6,
+      'On group and row',
+      '$e = instances where row = #"x"\nSHOW NUMBER COUNT ($e, "Score")',
+    ),
+  );
+  const runtime = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const home = {
+    ...scene('a', 0, 1),
+    labels: [
+      { group: 'Rival', name: 'West' },
+      { group: 'Rival', name: 'West' },
+      { group: 'Side', name: 'Home' },
+      { group: 'Score', name: '2' },
+      { group: 'Score', name: '3' },
+      { group: 'Clock', name: '2ms' },
+    ],
+  };
+  const other = {
+    ...scene('b', 2, 3, 'Second'),
+    labels: [
+      { group: 'Rival', name: 'East' },
+      { group: 'Other', name: 'Home' },
+      { group: 'Side', name: 'Visitor' },
+      { group: 'Score', name: '0' },
+    ],
+  };
+  const again = { ...home, id: 'c', startTime: 4, endTime: 5 };
+  const values = collectReportSlices(runtime, [again, other, home]);
+  expect(values[0].issue).toBeTruthy();
+  expect(values.map((r) => [r.display, r.items.map((i) => i.id)])).toEqual([
+    ['算出不可', []],
+    ['West', ['a', 'c']],
+    ['West', ['a', 'c']],
+    ['5件', ['a', 'b', 'c']],
+    ['4件', ['a', 'c']],
+  ]);
+  expect(collectReportSlices(runtime, [again, home])[0].display).toBe('West');
+  expect(collectReportSlices(runtime, [other])[2].items).toEqual([]);
+  expect(
+    collectReportSlices(runtime, [
+      { ...home, labels: [...home.labels, { group: 'Score', name: '3s' }] },
+    ])[3].issue,
+  ).toBeTruthy();
+  for (const b of raw.buttons.slice(1))
+    expect(runtime.unavailable.has(b.id)).toBe(true);
+});

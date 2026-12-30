@@ -1,19 +1,27 @@
 import { groupNumber } from '../../../../../shared/codeWindowScript/labelCount';
-import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
+import type { LabelReadout } from '../../../../../shared/codeWindowScript/labelReadout';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { SliceResult } from './reportSlices';
 import { validInterval } from './temporalResults';
 
 export function readLabelValue(
   filter: SliceResult['filter'],
-  range: Extract<ReportSlice['range'], { kind: 'numberCount' | 'lastString' }>,
+  range: LabelReadout,
   candidates: readonly TimelineData[],
   invalid: boolean,
 ): SliceResult {
   const description =
     range.kind === 'lastString'
       ? '最後の場面の「' + range.group + '」の先頭ラベル'
-      : '数値ラベルの延べ件数';
+      : range.kind === 'uniqueString'
+        ? (range.where
+            ? '「' + range.where.group + ' / ' + range.where.name + '」の場面の'
+            : '') +
+          '「' +
+          range.group +
+          '」の重複を除いた先頭ラベル'
+        : (range.group ? '「' + range.group + '」の' : '') +
+          '数値ラベルの延べ件数';
   const reject = (issue: string): SliceResult => ({
     filter,
     description,
@@ -42,10 +50,37 @@ export function readLabelValue(
     return result(first.name, [last]);
   }
   const evidence: TimelineData[] = [];
+  if (range.kind === 'uniqueString') {
+    // First occurrence, alphabetic order and button order are not
+    // interchangeable. Accept only a result independent of their order.
+    let value: string | undefined;
+    const where = range.where;
+    for (const item of candidates) {
+      if (
+        where &&
+        !item.labels?.some(
+          (l) => l.group === where.group && l.name === where.name,
+        )
+      )
+        continue;
+      let seen = false;
+      for (const label of item.labels ?? []) {
+        if (label.group !== range.group) continue;
+        if (!label.name.trim()) return reject('ラベル名を確認してください');
+        if (value !== undefined && value !== label.name)
+          return reject('複数の値があるため先頭のラベルを特定できません');
+        value = label.name;
+        seen = true;
+      }
+      if (seen) evidence.push(item);
+    }
+    return result(value ?? '該当なし', evidence);
+  }
   let hits = 0;
   for (const item of candidates) {
     const before = hits;
     for (const label of item.labels ?? []) {
+      if (range.group !== undefined && label.group !== range.group) continue;
       if (groupNumber(label.name) !== undefined) hits++;
       else if (/\p{Number}/u.test(label.name)) {
         // Unknown locale, sign, precision or a number embedded in text.

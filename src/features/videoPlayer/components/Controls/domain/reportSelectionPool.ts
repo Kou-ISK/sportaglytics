@@ -16,6 +16,7 @@ export function selectablePrograms(scripted: Scripted) {
       kind === 'afterEvent' ||
       kind === 'firstLabel' ||
       kind === 'lastString' ||
+      kind === 'uniqueString' ||
       kind === 'numberCount' ||
       kind === 'index'
     );

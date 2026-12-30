@@ -78,6 +78,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       actionName: i === 4 ? teams[1 - index] + ' Set' : 'North Set',
       labels: [
         label(outcome),
+        { group: 'Opponent', name: i === 4 ? 'North' : teams[1 - index] },
         ...(i === 0
           ? [
               { group: 'Value', name: '0' },
@@ -131,6 +132,17 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
           type: 'inactive',
           scriptSource:
             '$events = instances where row = "North Set"\nshow number count ($events)',
+        },
+        {
+          ...code('opponent', 'Rival', 160),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set"\nshow unique string ($events,"Opponent",1)',
+        },
+        {
+          ...code('values', 'Score values', 200),
+          type: 'inactive',
+          scriptSource: 'show number count (instances,"Value")',
         },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
@@ -191,9 +203,18 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     page.getByRole('region', { name, exact: true }).locator('output').first();
   await expect(output('Last outcome')).toHaveText('Unknown');
   await expect(output('Numbers')).toHaveText('2件');
+  await expect(output('Rival')).toHaveText('West');
+  await expect(output('Score values')).toHaveText('2件');
   const values = page.getByRole('group', { name: '試合別の条件抽出' });
   await expect(values).toContainText(/Game0.*Unknown/);
   await expect(values).toContainText(/Game1.*Lost/);
+  await values
+    .getByRole('combobox', { name: '試合ごとに適用する条件' })
+    .click();
+  await page.getByRole('option', { name: /Rival$/ }).click();
+  await expect(values).toContainText(/Game0.*West/);
+  await expect(values).toContainText(/Game1.*East/);
+  await expect(values.locator('output')).toHaveText('根拠となる場面 8件');
   await values
     .getByRole('combobox', { name: '試合ごとに適用する条件' })
     .click();
@@ -308,6 +329,10 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     const reopened = await reportWindow();
     await reopened.getByText(title, { exact: true }).first().waitFor();
     if (file === template) {
+      for (const name of ['Rival', 'Score values'])
+        await expect(
+          reopened.getByRole('region', { name, exact: true }),
+        ).toBeVisible();
       await expect(
         reopened.getByRole('region', { name: 'Numbers', exact: true }),
       ).toBeVisible();

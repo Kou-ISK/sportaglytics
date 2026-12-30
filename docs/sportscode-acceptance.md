@@ -140,7 +140,7 @@
 
 分類は本アプリでの移行優先度。**必須**はボタンそのものの操作、条件、表示、**関連**はタイムライン・Report 等を使う集計や参照、**範囲外**は統計ウィンドウの操作と見出し。関連も対応する文書では受入が必要。件数は実装率を表さない。**部分**の判定は対応する構文・役割・入力が揃う場合に限定し、命令が混在する未対応プログラムを部分実行しない。
 
-必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応40、保留2。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
+必須32項目はすべて部分対応。下の個別条件に限ると実装済8、一部4、要照合20。保存名・宣言 ID・先頭 EXIT を自動付与に使えるようにした範囲でも、命令全体の合格には繰り上げない。関連42項目は部分対応41、保留1。行番号による表示は現在のタイムラインに限る。範囲外16項目は統計窓向け15と見出し1。#644 時点の47項目に表示関係の5項目を加えた。必須項目の残りを優先し、関連語の数を完成判定にしない。
 
 | 語彙 | 優先度 | 判定 | 保存データに対する条件 |
 | --- | --- | --- | --- |
@@ -168,8 +168,9 @@
 | `FROM`、`UNIQUE` | 関連 | 部分 | [同一試合の集計と行の抽出](code-window-contract.md)。指定タイムラインの件数、異なる二行で重ならない元の場面に限定。 |
 | `Range` | 関連 | 部分 | [Range の例1](https://support.hudl.com/s/article/range-sportscode?topic=Glossary) の厳密な開始秒の下限だけを表示用の件数に使用。その他の演算子は保留。 |
 | [HH:MM:SS](https://support.hudl.com/s/article/hhmmss-sportscode?topic=Glossary) | 関連 | 部分 | 時刻比較の右辺を秒に換算する。例1の小数と厳密な境界を保持し、時刻以外の引数に変換しない。 |
-| [STRING](https://support.hudl.com/s/article/string-sportscode?topic=Glossary)、[NUMBER COUNT](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary) | 関連 | 部分 | Report で行の最終場面の先頭グループ値、全場面または指定行の数値ラベルの延べ件数。既存の非負十進数（半角、数字15桁以内）に限定し、数字を含む他の表記で部分集計しない。一般式の文字列変換、数値の地域表記・グループ引数は未照合。 |
-| `UNIQUE STRING`、`IN` | 関連 | 保留 | 型変換、重複、集計対象と外部の統計窓参照は別途照合。 |
+| [STRING](https://support.hudl.com/s/article/string-sportscode?topic=Glossary)、[NUMBER COUNT](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary) | 関連 | 部分 | Report で行の最終場面の先頭グループ値、全場面または指定行の数値ラベルの延べ件数。既存の非負十進数（半角、数字15桁以内）に限定し、数字を含む他の表記で部分集計しない。一般式の文字列変換、数値の地域表記は未照合。NUMBER COUNT のグループ指定は同名のグループ内に限定。 |
+| [UNIQUE STRING](https://support.hudl.com/s/article/unique-string-sportscode?topic=Glossary) | 関連 | 部分 | スコープごとの先頭値。全体・指定行・グループと値の組による抽出後、異なる値が一つの場合のみ。複数値の並び順は未確定。 |
+| `IN` | 関連 | 保留 | 型変換、重複、集計対象と外部の統計窓参照は別途照合。 |
 | `LARGE`、`RANK`、`SMALL`、`SUM`、`UNIQUE RANK`、`INDEX`、`LOOKUP` | 範囲外 | 統計窓 | セル範囲の[順位](https://support.hudl.com/s/article/rank-sportscode?topic=Glossary)・[合計](https://support.hudl.com/s/article/sum-sportscode?topic=Glossary)・[位置](https://support.hudl.com/s/article/index?language=en_US&topic=Glossary)・[対応付け](https://support.hudl.com/s/article/lookup-sportscode?topic=Glossary)。 |
 | `SEND`、`SEND BUTTON COLOR`、`SEND TEXT COLOR`、`PUSH BUTTON` | 範囲外 | 統計窓 | 統計窓側からの[出力](https://support.hudl.com/s/article/send?topic=Glossary)、[背景色](https://support.hudl.com/s/article/send-button-color)、[文字色](https://support.hudl.com/s/article/send-text-color?language=en_US)、[押下](https://support.hudl.com/s/article/push-button?topic=Glossary)。Code Window 同士を操作する許可には使わない。 |
 | `CELL`、`CELL_STRING`、`$COLUMN`、`$ROW` | 範囲外 | 統計窓 | [セル](https://support.hudl.com/s/article/cell-sportscode)、[文字列](https://support.hudl.com/s/article/cell-string?language=en_US)、[列](https://support.hudl.com/s/article/column?language=en_US)、[行](https://support.hudl.com/s/article/row?language=en_US)の参照。 |
