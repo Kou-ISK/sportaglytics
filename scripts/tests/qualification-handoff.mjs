@@ -438,6 +438,9 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
       RELEASE_CANDIDATE_TAG: context.candidateTag,
       HANDOFF: mode,
       RUNNER_TEMP: root,
+      TEMP: root,
+      TMP: root,
+      TMPDIR: root,
       GITHUB_OUTPUT: join(root, 'output'),
       EVIDENCE_ID: '88',
       EVIDENCE_DIGEST: input.artifact.digest.slice(7),
@@ -457,9 +460,14 @@ test('dispatch CLI retains, inspects, promotes the same eight files and repairs 
   invoke('qualify', 'validate');
   invoke('qualify', 'retain');
   assert.throws(() => invoke('qualify', 'retain'));
-  assert.match(invoke('inspect', 'promote'), /before stable tag/);
+  const inspection = invoke('inspect', 'promote');
+  assert.match(inspection, /Release identity verified: .*publish=false/);
+  assert.match(inspection, /before stable tag/);
   assert.equal((await readdir(root)).includes('stable.json'), false);
-  invoke('promote', 'promote');
+  assert.match(
+    invoke('promote', 'promote'),
+    /Release identity verified: .*publish=true/,
+  );
   assert.throws(() => invoke('promote', 'promote'));
   await mkdir(join(root, 'homebrew-tap/Casks'), { recursive: true });
   const cask = 'homebrew-tap/Casks/sportaglytics.rb';

@@ -11,7 +11,11 @@ import {
 
 import { join } from 'node:path';
 import test from 'node:test';
-import { retainBytes, verifyBytes } from '../qualified-release-bytes.mjs';
+import {
+  retainBytes,
+  verifyBytes,
+  verifyFileIdentity,
+} from '../qualified-release-bytes.mjs';
 import { prepare, stage } from '../qualification-fixture.mjs';
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -92,5 +96,36 @@ test('rejects links, surplus native archives and private summary fields', async 
       retainBytes({ ...input, destination: input.destination + '2' }),
       /regular file/,
     );
+  }
+});
+
+test('compares full path and handle identities before and after reading across Windows volume APIs', () => {
+  const path = {
+    isFile: () => true,
+    ino: 9007199254740992n,
+    dev: 0x100000001n,
+    nlink: 1n,
+    size: 12n,
+    mtimeNs: 2n,
+    ctimeNs: 3n,
+  };
+  const handle = { ...path, dev: 1n };
+  const verify = (after, witness, platform = 'win32') =>
+    verifyFileIdentity(path, handle, after, witness, platform);
+  verify(path, handle);
+  assert.throws(() => verify(path, handle, 'darwin'), /device changed/);
+  assert.throws(() => verify({ ...path, dev: 1n }, handle), /path device/);
+  assert.throws(() => verify(path, { ...handle, dev: 2n }), /handle device/);
+  for (const change of [
+    { isFile: () => false },
+    { nlink: 2n },
+    { ino: 0n },
+    { ino: path.ino + 1n },
+    { size: 11n },
+    { mtimeNs: 3n },
+    { ctimeNs: 4n },
+  ]) {
+    assert.throws(() => verify({ ...path, ...change }, handle));
+    assert.throws(() => verify(path, { ...handle, ...change }));
   }
 });

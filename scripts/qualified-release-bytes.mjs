@@ -34,28 +34,71 @@ async function directory(path) {
   return readdir(path);
 }
 
-// Open only flat, allowlisted regular files in isolated local directories.
-// Stream both the copy and hash from one descriptor, with exclusive creation.
-async function inspect(path, destination) {
-  const before = await lstat(path);
+// In Node 22.12 libuv on Windows, the fast path-based stat reads a
+// LARGE_INTEGER volume serial, while the handle query returns a ULONG.
+// Never truncate either identity. Compare full device IDs within each API,
+// and the file index, link count, size and timestamps across both APIs.
+function regular(stat) {
   check(
-    before.isFile() && before.nlink === 1 && before.size > 0,
+    stat.isFile() && stat.nlink === 1n && stat.size > 0n && stat.ino !== 0n,
     'regular file',
   );
-  const input = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+}
+
+export function verifyFileIdentity(before, opened, after, witness, platform) {
+  for (const stat of [before, opened, after, witness]) {
+    regular(stat);
+    check(
+      stat.ino === before.ino &&
+        stat.size === before.size &&
+        stat.mtimeNs === before.mtimeNs &&
+        stat.ctimeNs === before.ctimeNs,
+      'file changed',
+    );
+  }
+  check(before.dev === after.dev, 'path device changed');
+  check(opened.dev === witness.dev, 'handle device changed');
+  if (platform !== 'win32')
+    check(before.dev === opened.dev, 'file device changed');
+}
+
+// Only the first handle supplies bytes. Reopen by name on Windows to
+// independently verify the volume and file index while it is still held.
+async function inspect(path, destination) {
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW;
+  const exact = { bigint: true };
+  const before = await lstat(path, exact);
+  regular(before);
+  const input = await open(path, flags);
   let out;
   try {
-    const stat = await input.stat();
-    check(stat.dev === before.dev && stat.ino === before.ino, 'file changed');
+    const opened = await input.stat(exact);
+    const verify = async () => {
+      const probe =
+        process.platform === 'win32' ? await open(path, flags) : null;
+      try {
+        verifyFileIdentity(
+          before,
+          opened,
+          await lstat(path, exact),
+          await (probe ?? input).stat(exact),
+          process.platform,
+        );
+      } finally {
+        await probe?.close();
+      }
+    };
+    await verify();
     if (destination) out = await open(destination, 'wx', 0o600);
     const hash = createHash('sha256');
-    let size = 0;
+    let size = 0n;
     for await (const chunk of input.createReadStream({ autoClose: false })) {
-      size += chunk.length;
+      size += BigInt(chunk.length);
       hash.update(chunk);
       if (out) await out.writeFile(chunk);
     }
     check(size === before.size, 'file size changed');
+    await verify();
     return hash.digest('hex');
   } finally {
     await Promise.all([input.close(), out?.close()]);
