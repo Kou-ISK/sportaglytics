@@ -452,6 +452,21 @@ const verifyFreshProcess = async (fixture, expected) => {
 };
 const results = [];
 try {
+  // Exercise the signed harness on a clean source launcher in the Mac PR
+  // before signing. The mounted release checks each launcher separately.
+  if (watch && !process.env.E2E_APP_PATH) {
+    mark('launcher');
+    const { quitLauncher } = await import('./macos/signed-quit.mjs');
+    const { finishFirstRun } = await import('./e2e-document-lifecycle.mjs');
+    const profile = path.join(root, 'launcher');
+    app = await electron.launch(getElectronLaunchOptions(profile));
+    processes.set(app, app.process());
+    app.context().setDefaultTimeout(15000);
+    await finishFirstRun(await app.firstWindow(), () => {});
+    const current = app;
+    app = null;
+    await quitLauncher(current, profile, line => writeSync(3, line + '\n'));
+  }
   for (const waitMs of [0, 100]) {
     const fixture = await makePackage(`Debounce ${waitMs}`);
     const main = await launch();
