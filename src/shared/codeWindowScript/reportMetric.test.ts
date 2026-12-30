@@ -237,3 +237,15 @@ it('converts an integer before concatenation without creating a numeric signal',
   ]) expect(parseReportMetric(invalid, names)).toBeUndefined();
   expect(parseReportMetric('SHOW STRING(4)', names, false)).toBeUndefined();
 });
+
+it('keeps signed NUMBER conversions inside an entire read-only display', () => {
+  expect(run('show number ("-5") + 8', [])).toEqual({value:3,display:'3'});
+  expect(run('SHOW NUMBER ("")', [])).toEqual({value:0, display:'0'});
+  expect(run('SHOW NUMBER("-12")', []).value).toBe(-12);
+  for (const text of ['.', '1e2', '0x20', ' 3', '4.7', '2+3', '#id', '9'.repeat(16)]) {
+    expect(parseReportMetric('SHOW NUMBER("' + text + '")', names)).toBeUndefined();
+  }
+  for (const extra of [' + "1"', '\nPUSH BUTTON UP #"x"', '\nSHOW INSTANCES WHERE ROW = "A"'])
+    expect(parseReportMetric('SHOW NUMBER("2")' + extra, names)).toBeUndefined();
+  expect(parseReportMetric('SHOW NUMBER("")', names, false)).toBeUndefined();
+});

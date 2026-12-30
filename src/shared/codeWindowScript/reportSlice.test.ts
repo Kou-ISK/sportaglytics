@@ -185,3 +185,12 @@ it('binds only whole STRING and NUMBER COUNT readouts to the selected variable',
   ])
     expect(read(value)).toBeUndefined();
 });
+
+it('rejects unknown NUMBER arguments, undeclared references and side effects', () => {
+  const row = '$set = instances where row = "A"\n';
+  for(const text of [row+'SHOW NUMBER($missing,2)',row+'SHOW NUMBER(instances)',
+    'SHOW NUMBER($set,1)', 'SHOW NUMBER(instances,0)', 'SHOW NUMBER(instances,-1)',
+    'SHOW NUMBER(instances,1.5)', 'SHOW NUMBER(instances,1,"Score")',
+    row+'SHOW NUMBER($set,1)\nADD LABEL "x"']) expect(read(text)).toBeUndefined();
+  expect(parseReportSlice('SHOW NUMBER(instances)',names,false)).toBeUndefined();
+});

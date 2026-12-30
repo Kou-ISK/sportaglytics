@@ -535,3 +535,30 @@ it('scopes repeated group values and numeric labels before selecting source scen
   for (const b of raw.buttons.slice(1))
     expect(runtime.unavailable.has(b.id)).toBe(true);
 });
+
+it('binds NUMBER to one source scene before reading a numeric label, with no record permission', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource = 'SHOW NUMBER(INSTANCES)';
+  raw.buttons.push(button(3,'Second','$part = instances where row = #"x"\nshow number ($part,2)'));
+  const scripted = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const first = {...scene('f',1,2),labels:[{name:'zero'},{name:'0'},{name:'9'}]};
+  const other = {...scene('o',2,3,'Other'), labels:[{name:'17'}]};
+  const second = {...scene('s',3,4),labels:[{name:'2.5'}]};
+  const third = {...scene('t',5,6),labels:[{name:'6'}]};
+  const read = (items: Parameters<typeof collectReportSlices>[1]) =>
+    collectReportSlices(scripted, items);
+  expect(read([third,second,first,other]).map(r=>[r.display,r.items.map(i=>i.id)])).toEqual([
+    ['0',['f']],['2.5',['s']],
+  ]);
+  expect(read([first,other])[1]).toMatchObject({display:'該当なし',items:[]});
+  expect(read([first, {...second,labels:[]},third])[1]).toMatchObject({display:'該当なし',items:[]});
+  for(const list of [
+    [first,{...second,labels:[{name:'2,5'},{name:'5'}]}],
+    [first,second,{...third,startTime:3}],
+    [first,{...second,id:'f'}],
+  ]) expect(read(list)[1]).toMatchObject({display:'算出不可',items:[]});
+  for(const b of raw.buttons.slice(1)){
+    expect(scripted.unavailable.has(b.id)).toBe(true);
+    expect(scripted.slices?.get(b.id)?.movie).toBeUndefined();
+  }
+});

@@ -88,3 +88,13 @@ export function integerCaption(expression: string): {
     literal: Number(sum[1]) + Number(sum[2] ?? 0),
   };
 }
+
+// NUMBER examples 1 and 2. Only a final, fully quoted integer (or the
+// explicitly documented empty string) can become a numeric literal here.
+// Keep this out of the general operand parser and out of writer scripts.
+export function convertedInteger(expression: string): number | undefined {
+  const match = /^NUMBER[ \t]*\([ \t]*"(-?\d{1,15}|)"[ \t]*\)(?:[ \t]*\+[ \t]*([0-9]{1,15}))?$/i.exec(expression);
+  if (!match) return;
+  const value = Number(match[1]) + Number(match[2] ?? 0);
+  return Number.isSafeInteger(value) ? value : undefined;
+}

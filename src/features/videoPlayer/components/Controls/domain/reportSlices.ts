@@ -149,7 +149,7 @@ export function collectReportSlices(
         items: [], issue: selectionIssue });
       continue;
     }
-    if (range.kind === 'numberCount' || range.kind === 'lastString' || range.kind === 'uniqueString') {
+    if (range.kind === 'labelNumber' || range.kind === 'numberCount' || range.kind === 'lastString' || range.kind === 'uniqueString') {
       results.push(readLabelValue(filter, range, candidates, invalid));
       continue;
     }

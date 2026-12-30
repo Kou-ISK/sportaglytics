@@ -1,6 +1,5 @@
-import { integerCaption } from './reportNumbers';
 import { durationReadout } from './durationShare';
-import { absoluteLiteral, scalar } from './reportNumbers';
+import { absoluteLiteral, convertedInteger, integerCaption, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import {
@@ -96,6 +95,11 @@ export function parseReportMetric(
   if (!lines.length) return;
   const show = /^SHOW[ \t]+(.+)$/i.exec(lines.pop()!);
   if (!show) return;
+  if (extended && sets && !movie && !lines.length) {
+    const value = convertedInteger(show[1]);
+    if (value !== undefined)
+      return { operations: [{kind: 'literal', unit: 'number', value}] };
+  }
   const slots = new Map<string, number>();
   const operations: Operation[] = [];
   const unused = new Set<number>();

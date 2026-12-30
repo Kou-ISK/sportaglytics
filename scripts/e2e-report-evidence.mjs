@@ -41,7 +41,7 @@ export async function cancelFromChart(app, page, player) {
   }
 }
 
-export async function fromReadout(app, page, values, root) {
+export async function fromReadout(app, page, values, root, index = 0) {
   await page.bringToFront();
   await button(values, '抽出した場面を連続再生').press('Enter');
   const movie = page.getByRole('dialog', { name: '試合の場面を再生' });
@@ -57,7 +57,7 @@ export async function fromReadout(app, page, values, root) {
   await panel
     .getByRole('combobox', { name: /Game1.*の副映像/ })
     .selectOption('1');
-  const replay = await saveReportPair(app, transfer(panel), root, 'Readout');
+  const replay = await saveReportPair(app, transfer(panel), root, index ? 'Sample' : 'Readout', index);
   await page.bringToFront();
   await expect(panel).toContainText('Playlistに送信しました');
   await expect(transfer(panel)).toBeDisabled();
@@ -69,7 +69,8 @@ export async function fromReadout(app, page, values, root) {
   return replay;
 }
 
-export async function saveReportPair(app, send, root, name) {
+export async function saveReportPair(app, send, root, name, ordinal = 0) {
+  const start = ordinal + 1;
   const out = join(root, name + '.stpl');
 
   await app.evaluate(({ dialog }, filePath) => {
@@ -103,8 +104,8 @@ export async function saveReportPair(app, send, root, name) {
   assert.equal(new Set(items.map((i) => i.id)).size, 2);
   assert.equal(new Set(items.map((i) => i.mediaReference.packageId)).size, 2);
   for (const [index, item] of items.entries()) {
-    assert.equal(JSON.parse(item.timelineItemId).at(-1), 'same0');
-    assert.deepEqual([item.startTime, item.endTime], [1, 1.75]);
+    assert.equal(JSON.parse(item.timelineItemId).at(-1), 'same' + ordinal);
+    assert.deepEqual([item.startTime, item.endTime], [start, start + 0.75]);
     assert.match(
       item.videoSource,
       new RegExp(
@@ -145,17 +146,17 @@ export async function saveReportPair(app, send, root, name) {
         ),
       );
       await again.waitForFunction(
-        () => {
+        (begin) => {
           const video = document.querySelector('video[src]');
           return (
             video &&
             !video.paused &&
             !video.seeking &&
-            video.currentTime > 1.02 &&
-            video.currentTime < 1.75
+            video.currentTime > begin + 0.02 &&
+            video.currentTime < begin + 0.75
           );
         },
-        undefined,
+        start,
         { timeout: 5000 },
       );
     }

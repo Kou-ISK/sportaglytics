@@ -11,7 +11,9 @@ export function readLabelValue(
   invalid: boolean,
 ): SliceResult {
   const description =
-    range.kind === 'lastString'
+    range.kind === 'labelNumber'
+      ? range.position + '番目の場面の先頭の数値ラベル'
+      : range.kind === 'lastString'
       ? '最後の場面の「' + range.group + '」の先頭ラベル'
       : range.kind === 'uniqueString'
         ? (range.where
@@ -37,6 +39,20 @@ export function readLabelValue(
     display,
     items,
   });
+  if (range.kind === 'labelNumber') {
+    const index = range.position - 1;
+    const selected = candidates[index];
+    if (!selected) return result('該当なし', []);
+    if ([candidates[index - 1], candidates[index + 1]].some(
+      (other) => other?.startTime === selected.startTime,
+    )) return reject('同時刻の場面があり、指定した場面を特定できません');
+    for (const label of selected.labels ?? []) {
+      const value = groupNumber(label.name);
+      if (value !== undefined) return result(String(value), [selected]);
+      if (/\p{Number}/u.test(label.name)) return reject('数値ラベルの書式を確認してください');
+    }
+    return result('該当なし', []);
+  }
   if (range.kind === 'lastString') {
     const last = candidates.at(-1);
     if (!last) return result('該当なし', []);

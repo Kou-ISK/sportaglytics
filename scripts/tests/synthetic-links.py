@@ -269,6 +269,8 @@ show count $a where row = #"source" """,0)
         if case=='ranges':
             display('Caption','caption','$n=COUNT INSTANCES WHERE ROW="A"\nSHOW STRING($n)+" 場面"')
             objects[refs[-1].data].update(m_showOutput=True)
+            display('Converted','converted','SHOW NUMBER("-5")+8')
+            objects[refs[-1].data].update(m_showOutput=True)
             display('Digits','digits','SHOW STRING(3+2)+"2"')
             objects[refs[-1].data].update(m_showOutput=True)
             for operation in ('OVERLAP','UNIQUE'):

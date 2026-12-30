@@ -82,6 +82,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       actionName: i === 4 ? teams[1 - index] + ' Set' : 'North Set',
       labels: [
         label(outcome),
+        ...(i === 1 ? [{ group: 'Points', name: index ? '23' : '14' }] : []),
         { group: 'Opponent', name: i === 4 ? 'North' : teams[1 - index] },
         ...(i === 0
           ? [
@@ -148,6 +149,11 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
           type: 'inactive',
           scriptSource: 'show number count (instances,"Value")',
         },
+        {
+          ...code('sample', 'Second score', 240),
+          type: 'inactive',
+          scriptSource: '$events = instances where row = "North Set"\nshow number ($events, 2)',
+        },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
           ...code('set', 'Previous', 40),
@@ -206,7 +212,8 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   const output = (name) =>
     page.getByRole('region', { name, exact: true }).locator('output').first();
   await expect(output('Last outcome')).toHaveText('Unknown');
-  await expect(output('Numbers')).toHaveText('2件');
+  await expect(output('Numbers')).toHaveText('3件');
+  await expect(output('Second score')).toHaveText('14');
   await expect(output('Rival')).toHaveText('West');
   await expect(output('Score values')).toHaveText('2件');
   const values = page.getByRole('group', { name: '試合別の条件抽出' });
@@ -223,6 +230,11 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     .getByRole('combobox', { name: '試合ごとに適用する条件' })
     .click();
   await page.getByRole('option', { name: /Numbers$/ }).click();
+  await expect(values.locator('output')).toHaveText('根拠となる場面 4件');
+  await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
+  await page.getByRole('option', { name: /Second score$/ }).click();
+  await expect(values).toContainText(/Game0.*14/);
+  await expect(values).toContainText(/Game1.*23/);
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   const pool = page.getByRole('group', { name: 'タイムライン別の割合' });
   await expect(pool).toContainText('合計 3/7');
@@ -270,6 +282,10 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     .selectOption('1');
   await expect(add).toBeEnabled();
   const replayFind = await saveReportPair(app, add, root, 'Both');
+  const replaySample = await fromReadout(app, page, values, root, 1);
+  await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
+  await page.getByRole('option', { name: /Score values$/ }).click();
+  await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   const replayReadout = await fromReadout(app, page, values, root);
   const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
@@ -281,7 +297,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     const reopened = await reportWindow();
     await reopened.getByText(title, { exact: true }).first().waitFor();
     if (file === template) {
-      for (const name of ['Rival', 'Score values'])
+      for (const name of ['Rival', 'Score values', 'Second score'])
         await expect(
           reopened.getByRole('region', { name, exact: true }),
         ).toBeVisible();
@@ -300,6 +316,8 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   }
   await replayFind(desktop, main);
   await replayReadout(desktop, main);
+  await replaySample(desktop, main);
+  console.log('PASS NUMBER: same second scene in two games, distinct numeric values, source angles and cold Playlist playback');
   console.log(
     'PASS Report to Playlist: chart cancellation, readout evidence with same IDs across games, selected angles and cold replay',
   );

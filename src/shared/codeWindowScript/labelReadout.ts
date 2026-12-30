@@ -4,6 +4,7 @@ import { parseLabelMeasure } from './labelCount';
 
 export type LabelReadout =
   | { kind: 'lastString'; group: string }
+  | { kind: 'labelNumber'; position: number }
   | { kind: 'numberCount'; group?: string }
   | {
       kind: 'uniqueString';
@@ -35,10 +36,16 @@ export function labelReadout(
     /^SHOW[ \t]+NUMBER[ \t]+COUNT[ \t]*\([ \t]*(INSTANCES|\$\w+)(?:[ \t]*,[ \t]*"([^"\\\x00-\x1f]{1,4096})")?[ \t]*\)$/i.exec(
       output,
     );
-  const args = unique ?? text ?? number;
+  // NUMBER examples 3 and 4 select the instance before reading labels.
+  // A position indexes scenes, not numeric labels spread across scenes.
+  const value =
+    /^SHOW[ \t]+NUMBER[ \t]*\([ \t]*(INSTANCES|\$\w+)(?:[ \t]*,[ \t]*([1-9]\d{0,5}))?[ \t]*\)$/i.exec(output);
+  const args = unique ?? text ?? number ?? value;
   if (!args || (args[2] !== undefined && !args[2].trim())) return;
   if (entry ? args[1] !== entry.name : args[1]?.startsWith('$')) return;
-  const range: LabelReadout = unique
+  const range: LabelReadout = value
+    ? { kind: 'labelNumber', position: Number(value[2] ?? 1) }
+    : unique
     ? { kind: 'uniqueString', group: unique[2] }
     : text
       ? { kind: 'lastString', group: text[2] }

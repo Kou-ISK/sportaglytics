@@ -17,6 +17,7 @@ export function selectablePrograms(scripted: Scripted) {
       kind === 'firstLabel' ||
       kind === 'lastString' ||
       kind === 'uniqueString' ||
+      kind === 'labelNumber' ||
       kind === 'numberCount' ||
       kind === 'index'
     );
