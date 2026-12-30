@@ -98,6 +98,17 @@ it('keeps the exact current slot and flagged scenes across pages and shares a ca
     { selectionKey: 'owned', timeline: 1, ids: ['0'], angleIndices: [2, 0] },
   ]);
   expect(add.disabled).toBe(true);
+  fireEvent.click(screen.getByText('表示中のみ'));
+  expect(add.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Game 1 の副映像'), {
+    target: { value: '1' },
+  });
+  expect(add.disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText('Game 1 の副映像'), {
+    target: { value: '0' },
+  });
+  expect(add.disabled).toBe(true);
+  expect(send).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(pkg)).toBe(before);
 });
 it('prevents changing the approved set, closing or double submission during confirmation', async () => {
@@ -116,6 +127,13 @@ it('prevents changing the approved set, closing or double submission during conf
   const add = screen.getByText('チェックした場面をPlaylistに追加');
   fireEvent.click(add);
   fireEvent.click(add);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.change(screen.getByLabelText('Game 1 の主映像'), {
+    target: { value: '0' },
+  });
+  expect(
+    (screen.getByLabelText('Game 1 の主映像') as HTMLSelectElement).value,
+  ).toBe('1');
   fireEvent.click(screen.getByText('全件を選択'));
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   expect(close).not.toHaveBeenCalled();

@@ -61,6 +61,9 @@ export async function fromReadout(app, page, values, root) {
   await page.bringToFront();
   await expect(panel).toContainText('Playlistに送信しました');
   await expect(transfer(panel)).toBeDisabled();
+  await button(panel, '全件を選択').press('Enter');
+  await expect(transfer(panel)).toBeDisabled();
+  await expect(panel).toContainText('Playlistに送信しました');
   await button(panel, '映像に戻る').click();
   await button(movie, '閉じる').click();
   return replay;

@@ -122,6 +122,7 @@ export function ReportReelSelection({
                     checked={picked.has(i)}
                     onChange={(_, checked) =>
                       pick((old) => {
+                        if (pending) return old;
                         const next = new Set(old);
                         if (checked) next.add(i);
                         else next.delete(i);

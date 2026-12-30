@@ -1,5 +1,5 @@
 import { sendReportSelection } from './gateways/reportSelectionGateway';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Typography } from '@mui/material';
 import type { ReportDelivery } from '../../../types/ipc/reportPackage';
 import type { ChartSource } from '../components/Controls/domain/aggregateChart';
@@ -27,40 +27,50 @@ export function ReportPlaylist({
       multi.set(pkg.selectionKey, options[index]);
   });
   const [pending, send] = useState(false);
-  const [result, finish] = useState<{
-    groups: TimelineData[][];
-    state: ReportDelivery;
-    cameras: Map<string, number[]>;
-  }>();
+  const [result, finish] = useState<{ key: string; state: ReportDelivery }>();
+  const [lastSent, remember] = useState<string>();
+  // A fresh array can describe exactly the same transfer. Compare the ordered
+  // IPC payload, including the source, timeline and camera pair, within this
+  // picker only. A cancelled second request must not forget the first success.
+  const request = useMemo(() => {
+    const groups = selected.flatMap((rows, index) => {
+      if (!rows.length) return [];
+      const { pkg, t } = options[index];
+      return [
+        {
+          selectionKey: pkg.selectionKey ?? '',
+          ...(pkg.angles.length > 2 && {
+            angleIndices: cameras.get(pkg.selectionKey ?? ''),
+          }),
+          timeline: pkg.timelines.indexOf(t),
+          ids: rows.map((item) => item.id),
+        },
+      ];
+    });
+    return { groups, key: JSON.stringify(groups) };
+  }, [selected, options, cameras]);
   const status =
-    result?.groups === selected && result.cameras === cameras
-      ? result.state
-      : undefined;
+    request.key === lastSent
+      ? 'sent'
+      : result?.key === request.key
+        ? result.state
+        : undefined;
   const count = selected.reduce((n, items) => n + items.length, 0);
   async function add() {
-    if (pending) return;
+    if (pending || status === 'sent') return;
     send(true);
     onPending?.(true);
     try {
-      const request = selected.flatMap((rows, index) => {
-        if (!rows.length) return [];
-        const { pkg, t } = options[index];
-        if (!pkg.selectionKey || !pkg.angles.length) throw Error();
-        return [
-          {
-            selectionKey: pkg.selectionKey,
-            ...(pkg.angles.length > 2 && {
-              angleIndices: cameras.get(pkg.selectionKey),
-            }),
-            timeline: pkg.timelines.indexOf(t),
-            ids: rows.map((item) => item.id),
-          },
-        ];
-      });
-      const state = await sendReportSelection(request);
-      finish({ groups: selected, cameras, state: state ?? 'unavailable' });
+      if (
+        request.groups.some((g) => g.timeline < 0 || !g.selectionKey) ||
+        selected.some((rows, i) => rows.length && !options[i].pkg.angles.length)
+      )
+        throw Error();
+      const state = await sendReportSelection(request.groups);
+      if (state === 'sent') remember(request.key);
+      finish({ key: request.key, state: state ?? 'unavailable' });
     } catch {
-      finish({ groups: selected, cameras, state: 'unavailable' });
+      finish({ key: request.key, state: 'unavailable' });
     } finally {
       send(false);
       onPending?.(false);
@@ -82,6 +92,7 @@ export function ReportPlaylist({
                   value={pair[slot] ?? ''}
                   disabled={slot === 1 && !pair.length}
                   onChange={(e) => {
+                    if (pending) return;
                     const value = e.target.value;
                     const next = pair.slice();
                     if (value === '') next.length = slot;

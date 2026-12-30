@@ -185,3 +185,57 @@ it('requires a choice for an extra camera without multiplying results or changin
     vi.unstubAllGlobals();
   }
 });
+
+it('freezes the reviewed search set until confirmation and distinguishes matches even for equal scene IDs', async () => {
+  const a = match('A', 1),
+    b = match('B', 1);
+  a.pkg.selectionKey = 'first';
+  b.pkg.selectionKey = 'second';
+  let finish: (answer: string) => void = () => {};
+  const send = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue('cancelled');
+  const play = vi.fn();
+  vi.stubGlobal('electronAPI', { sendReportSelection: send });
+  try {
+    render(<ReportFind options={[a, b]} playAll={play} />);
+    open();
+    const [first, second] = screen.getAllByRole('checkbox');
+    fireEvent.click(first);
+    const add = screen.getByText(
+      'チェックした場面をPlaylistに追加',
+    ) as HTMLButtonElement;
+    fireEvent.click(add);
+    fireEvent.click(second);
+    fireEvent.click(screen.getByText('チェックを解除'));
+    fireEvent.click(screen.getByText('チェックした場面を連続再生'));
+    fireEvent.click(screen.getByText('試合横断検索を閉じる'));
+    expect(count()).toContain('チェック済み 1件');
+    expect(play).not.toHaveBeenCalled();
+    finish('sent');
+    await screen.findByText(/Playlistに送信しました/);
+    fireEvent.click(first);
+    fireEvent.click(first);
+    expect(add.disabled).toBe(true);
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await screen.findByText(/追加をキャンセル/);
+    expect(send).toHaveBeenLastCalledWith([
+      { selectionKey: 'second', timeline: 0, ids: ['0'] },
+    ]);
+    fireEvent.click(second);
+    fireEvent.click(first);
+    expect(add.disabled).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
