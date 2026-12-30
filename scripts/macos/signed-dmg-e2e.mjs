@@ -7,7 +7,8 @@ import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scenarios } from '../e2e-scenarios.mjs';
 import { runScenarios } from '../e2e-scenario-runner.mjs';
-import { finishDesktop, imageObservers } from './signed-process-boundary.mjs';
+import { quitLauncher } from './signed-quit.mjs';
+import { imageObservers } from './signed-process-boundary.mjs';
 import { runControl, watchRequests } from './signed-startup-evidence.mjs';
 import { documentSummary, observeLauncher, readLauncherMain } from './signed-launcher-observer.mjs';
 import { finishFirstRun } from '../e2e-document-lifecycle.mjs';
@@ -111,7 +112,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     const current=application;
     application=undefined;
     probe?.('active');
-    await finishDesktop(current, () => current.close(), mark);
+    await quitLauncher(current, profile, mark);
     return probe?.('closed');
   };
   try {
