@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { notifyPlayerBinding } from '../../../../shared/videojs/primaryBinding';
 import { useVideoJsTechReady } from './useVideoJsTechReady';
 import type Player from 'video.js/dist/types/player';
 import { YOUTUBE_EMBED_REFERRER } from '../../../../../../types/video/youtubeEmbed';
@@ -217,6 +218,7 @@ export const useVideoJsInitialization = ({
       });
 
       playerRef.current = playerInstance;
+      notifyPlayerBinding(id);
       if (isYoutubeSource) {
         // YouTube tech の play() は iframe 準備前でも再生要求をキューできる。
         // HTMLMediaElement の metadata を待つと初回 play と相互待ちになるため、
@@ -334,6 +336,7 @@ export const useVideoJsInitialization = ({
       }
 
       playerRef.current = null;
+      if (playerInstance) notifyPlayerBinding(id);
       videoRef.current = null;
       techErrorHandlerRef.current = null;
       metadataHandlerRef.current = null;

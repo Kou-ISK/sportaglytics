@@ -57,7 +57,11 @@ const item: PlaylistItem = {
   endTime: 39,
 };
 
-function Main({ videojs }: { videojs: Awaited<ReturnType<typeof loadVideoJs>> }): React.ReactElement {
+function Main({
+  videojs,
+}: {
+  videojs: Awaited<ReturnType<typeof loadVideoJs>>;
+}): React.ReactElement {
   const clock = useVideoTimeController({
     videoList: videos,
     syncData: sync,
@@ -132,7 +136,9 @@ function Playlist(): React.ReactElement {
     loopPlaylist: false,
     viewMode: 'dual',
     currentVideoSource: plain ? source : `${location.origin}/sample.stpkg/one`,
-    currentVideoSource2: plain ? source + '?angle=2' : `${location.origin}/sample.stpkg/two`,
+    currentVideoSource2: plain
+      ? source + '?angle=2'
+      : `${location.origin}/sample.stpkg/two`,
     videoRef: primary,
     videoRef2: secondary,
     setCurrentTime: publish,
