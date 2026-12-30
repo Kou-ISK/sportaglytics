@@ -76,7 +76,16 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       startTime: i + 1,
       endTime: i + 1.75,
       actionName: i === 4 ? teams[1 - index] + ' Set' : 'North Set',
-      labels: [label(outcome)],
+      labels: [
+        label(outcome),
+        { group: 'Opponent', name: i === 4 ? 'North' : teams[1 - index] },
+        ...(i === 0
+          ? [
+              { group: 'Value', name: '0' },
+              { group: 'Value', name: '3.5' },
+            ]
+          : []),
+      ],
       memo: '',
     }));
     for (const [name, data] of Object.entries({
@@ -103,14 +112,38 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       success: [label('Won')],
     },
   });
+  const legacy = join(root, 'Legacy.stcw');
   const doc = {
-    version: 5,
+    version: 8,
     layout: {
       id: 'by-team',
       name: 'By team',
       canvasWidth: 320,
       canvasHeight: 440,
       buttons: [
+        {
+          ...code('last', 'Last outcome', 80),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set" limit -1,1\nshow string ($events,"Outcome")',
+        },
+        {
+          ...code('numbers', 'Numbers', 120),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set"\nshow number count ($events)',
+        },
+        {
+          ...code('opponent', 'Rival', 160),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set"\nshow unique string ($events,"Opponent",1)',
+        },
+        {
+          ...code('values', 'Score values', 200),
+          type: 'inactive',
+          scriptSource: 'show number count (instances,"Value")',
+        },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
           ...code('set', 'Previous', 40),
@@ -120,25 +153,45 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       report: { cards: [card('outcomes', 'Known'), card('row', 'Overall')] },
     },
   };
-  await fs.writeFile(template, JSON.stringify(doc));
-  await openReport(app, template);
-  await page.getByText('Known', { exact: true }).first().waitFor();
-  await button(page, '割当を編集').click();
-  const targets = page.getByRole('combobox', { name: '対象行' });
-  await expect(targets).toHaveCount(2);
-  for (const target of await targets.all()) {
-    await target.click();
-    await page.getByRole('option', { name: /コード参照.*Set · set$/ }).click();
-  }
-  await button(page, '割当を閉じる').click();
-  await button(page, '保存').click();
-  await expect.poll(async () => (await read(template)).version).toBe(14);
-  assert.deepEqual(
-    (await read(template)).layout.report.cards.map(
-      (c) => c.definition.rowButtonId,
-    ),
-    ['set', 'set'],
+  // Preserve the original v5 -> v14 migration. Inactive buttons are first
+  // represented by v8, before either template has a saved row binding.
+  const original = structuredClone(doc);
+  original.version = 5;
+  original.layout.id = 'legacy-team';
+  original.layout.name = 'Legacy team';
+  original.layout.buttons = original.layout.buttons.filter(
+    (b) => b.type !== 'inactive',
   );
+  original.layout.report.cards[0].title = 'Legacy known';
+  for (const [file, input] of [
+    [legacy, original],
+    [template, doc],
+  ]) {
+    await fs.writeFile(file, JSON.stringify(input));
+    await openReport(app, file);
+    await page
+      .getByText(input.layout.report.cards[0].title, { exact: true })
+      .first()
+      .waitFor();
+    await button(page, '割当を編集').click();
+    const targets = page.getByRole('combobox', { name: '対象行' });
+    await expect(targets).toHaveCount(2);
+    for (const target of await targets.all()) {
+      await target.click();
+      await page
+        .getByRole('option', { name: /コード参照.*Set · set$/ })
+        .click();
+    }
+    await button(page, '割当を閉じる').click();
+    await button(page, '保存').click();
+    await expect.poll(async () => (await read(file)).version).toBe(14);
+    assert.deepEqual(
+      (await read(file)).layout.report.cards.map(
+        (c) => c.definition.rowButtonId,
+      ),
+      ['set', 'set'],
+    );
+  }
   await app.evaluate(({ dialog }, filePaths) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths });
   }, games);
@@ -146,6 +199,27 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await page.getByRole('combobox', { name: 'テンプレートのチーム1' }).click();
   await page.getByRole('option', { name: 'North', exact: true }).click();
   await button(page, '試合別の件数を比較').click();
+  const output = (name) =>
+    page.getByRole('region', { name, exact: true }).locator('output').first();
+  await expect(output('Last outcome')).toHaveText('Unknown');
+  await expect(output('Numbers')).toHaveText('2件');
+  await expect(output('Rival')).toHaveText('West');
+  await expect(output('Score values')).toHaveText('2件');
+  const values = page.getByRole('group', { name: '試合別の条件抽出' });
+  await expect(values).toContainText(/Game0.*Unknown/);
+  await expect(values).toContainText(/Game1.*Lost/);
+  await values
+    .getByRole('combobox', { name: '試合ごとに適用する条件' })
+    .click();
+  await page.getByRole('option', { name: /Rival$/ }).click();
+  await expect(values).toContainText(/Game0.*West/);
+  await expect(values).toContainText(/Game1.*East/);
+  await expect(values.locator('output')).toHaveText('根拠となる場面 8件');
+  await values
+    .getByRole('combobox', { name: '試合ごとに適用する条件' })
+    .click();
+  await page.getByRole('option', { name: /Numbers$/ }).click();
+  await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   const pool = page.getByRole('group', { name: 'タイムライン別の割合' });
   await expect(pool).toContainText('合計 3/7');
   await pool.getByRole('combobox', { name: '合算する割合' }).click();
@@ -247,13 +321,31 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await win.dispose();
   const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
-  await openReport(desktop, template);
-  const reopened = await reportWindow();
-  await button(reopened, '割当を編集').click();
-  await expect(reopened.getByRole('combobox', { name: '対象行' })).toHaveText([
-    /コード参照.*Set · set/,
-    /コード参照.*Set · set/,
-  ]);
+  for (const [file, title] of [
+    [legacy, 'Legacy known'],
+    [template, 'Known'],
+  ]) {
+    await openReport(desktop, file);
+    const reopened = await reportWindow();
+    await reopened.getByText(title, { exact: true }).first().waitFor();
+    if (file === template) {
+      for (const name of ['Rival', 'Score values'])
+        await expect(
+          reopened.getByRole('region', { name, exact: true }),
+        ).toBeVisible();
+      await expect(
+        reopened.getByRole('region', { name: 'Numbers', exact: true }),
+      ).toBeVisible();
+      await expect(
+        reopened.getByRole('region', { name: 'Last outcome', exact: true }),
+      ).toBeVisible();
+    }
+    await button(reopened, '割当を編集').click();
+    await expect(reopened.getByRole('combobox', { name: '対象行' })).toHaveText(
+      [/コード参照.*Set · set/, /コード参照.*Set · set/],
+    );
+    await button(reopened, '割当を閉じる').click();
+  }
   const [again] = await Promise.all([
     desktop.waitForEvent('window'),
     main.evaluate(

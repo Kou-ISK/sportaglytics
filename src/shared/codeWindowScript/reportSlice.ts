@@ -1,3 +1,4 @@
+import { labelReadout, type LabelReadout } from './labelReadout';
 import { afterEvent } from './afterEvent';
 import { selectionLimit } from './selectionLimit';
 import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
@@ -8,6 +9,7 @@ export type ReportSlice = {
   query: Exclude<InstanceCount, { kind: 'self' }>;
   range:
     | OpenOutput
+    | LabelReadout
     | { kind: 'afterEvent'; anchor: Extract<InstanceCount,{kind:'row'}>; seconds:number }
     | { kind: 'overlap'; unique?: true; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
@@ -123,6 +125,8 @@ export function parseReportSlice(
     if (range) return {query:{kind:'all'},range};
   }
   if (extended && lines.length <= 2) {
+    const readout = labelReadout(lines, names);
+    if (readout) return readout;
     if (lines.length === 2) {
       const assignment = binding(lines[0]);
       const display = /^show\s+(\$\w+)$/i.exec(lines[1]);

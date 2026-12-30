@@ -417,3 +417,121 @@ it('uses original IDs from two qualified COUNT operands and refuses an ambiguous
   expect(read()).toEqual([]);
   expect(collectReportMetrics(model,[data[2]])[0].display).toBe('分母なし');
 });
+
+it('projects a saved native label value and numeric occurrences without granting a role', () => {
+  const raw = layout();
+  const select = '$events = instances where row = #"x"';
+  raw.buttons[1].scriptSource =
+    select + ' limit -1,1\nshow string ($events,"Play")';
+  raw.buttons.push(
+    button(3, 'Numbers on row', select + '\nshow number count ($events)'),
+    button(4, 'Numbers on timeline', 'show NUMBER COUNT (instances)'),
+  );
+  const fromDisk = JSON.parse(JSON.stringify(raw));
+  const runtime = resolveRecordingLayout(fromDisk);
+  const last = {
+    ...scene('last', 4, 5),
+    labels: [
+      { group: 'Other', name: 'Ignore' },
+      { group: 'Play', name: 'First label' },
+      { group: 'Play', name: 'Second label' },
+    ],
+  };
+  const first = {
+    ...scene('first', 1, 2),
+    labels: [{ name: '0' }, { name: '3.5' }, { name: '3.5' }],
+  };
+  const other = { ...scene('other', 8, 9, 'Other'), labels: [{ name: '1' }] };
+  const values = collectReportSlices(runtime, [last, other, first]);
+  expect(values.map((r) => [r.display, r.items.map((i) => i.id)])).toEqual([
+    ['First label', ['last']],
+    ['3件', ['first']],
+    ['4件', ['first', 'other']],
+  ]);
+  for (const b of raw.buttons.slice(1)) {
+    expect(runtime.unavailable.has(b.id)).toBe(true);
+    expect(runtime.slices?.get(b.id)?.movie).toBeUndefined();
+  }
+  const absent = collectReportSlices(runtime, [last, scene('later', 6, 7)])[0];
+  expect(absent.items).toEqual([]);
+  expect(absent.display).toBe('該当なし');
+  expect(
+    collectReportSlices(runtime, [last, scene('same', 4, 6)])[0].issue,
+  ).toBeTruthy();
+  for (const name of ['3,5', '20ms', '2e2', '３', '1234567890123456']) {
+    const partial = collectReportSlices(runtime, [
+      first,
+      { ...last, labels: [{ name }] },
+    ])[1];
+    expect(partial.issue).toBeTruthy();
+    expect(partial.items).toEqual([]);
+  }
+  expect(fromDisk).toEqual(raw);
+  raw.nativeDraft!.omittedScriptFields.push('unknown');
+  expect(
+    collectReportSlices(resolveRecordingLayout(raw), [first, last]),
+  ).toEqual([]);
+});
+
+it('scopes repeated group values and numeric labels before selecting source scenes', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource = 'show unique string ("Rival",1)';
+  raw.buttons.push(
+    button(
+      3,
+      'On row',
+      '$e = instances where row = #"x"\nSHOW UNIQUE STRING ($e,"Rival",1)',
+    ),
+    button(
+      4,
+      'On side',
+      '$s = "Side"."Home"\nSHOW UNIQUE STRING($s,"Rival",1)',
+    ),
+    button(5, 'On group', 'show NUMBER COUNT (instances, "Score")'),
+    button(
+      6,
+      'On group and row',
+      '$e = instances where row = #"x"\nSHOW NUMBER COUNT ($e, "Score")',
+    ),
+  );
+  const runtime = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const home = {
+    ...scene('a', 0, 1),
+    labels: [
+      { group: 'Rival', name: 'West' },
+      { group: 'Rival', name: 'West' },
+      { group: 'Side', name: 'Home' },
+      { group: 'Score', name: '2' },
+      { group: 'Score', name: '3' },
+      { group: 'Clock', name: '2ms' },
+    ],
+  };
+  const other = {
+    ...scene('b', 2, 3, 'Second'),
+    labels: [
+      { group: 'Rival', name: 'East' },
+      { group: 'Other', name: 'Home' },
+      { group: 'Side', name: 'Visitor' },
+      { group: 'Score', name: '0' },
+    ],
+  };
+  const again = { ...home, id: 'c', startTime: 4, endTime: 5 };
+  const values = collectReportSlices(runtime, [again, other, home]);
+  expect(values[0].issue).toBeTruthy();
+  expect(values.map((r) => [r.display, r.items.map((i) => i.id)])).toEqual([
+    ['算出不可', []],
+    ['West', ['a', 'c']],
+    ['West', ['a', 'c']],
+    ['5件', ['a', 'b', 'c']],
+    ['4件', ['a', 'c']],
+  ]);
+  expect(collectReportSlices(runtime, [again, home])[0].display).toBe('West');
+  expect(collectReportSlices(runtime, [other])[2].items).toEqual([]);
+  expect(
+    collectReportSlices(runtime, [
+      { ...home, labels: [...home.labels, { group: 'Score', name: '3s' }] },
+    ])[3].issue,
+  ).toBeTruthy();
+  for (const b of raw.buttons.slice(1))
+    expect(runtime.unavailable.has(b.id)).toBe(true);
+});

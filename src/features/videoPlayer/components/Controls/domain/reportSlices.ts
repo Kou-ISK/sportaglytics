@@ -1,3 +1,5 @@
+import type { LabelReadout } from '../../../../../shared/codeWindowScript/labelReadout';
+import { readLabelValue } from './reportLabelValue';
 import { limitDescription, selectionSpan } from '../../../../../shared/codeWindowScript/selectionLimit';
 import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/codeWindowScript/openOutput';
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
@@ -20,7 +22,7 @@ export type SliceResult = {
 };
 
 function bounds(
-  range: Exclude<ReportSlice['range'], { kind: 'afterEvent' | 'overlap' | 'open' | 'fromAll' | 'named' | 'filteredAll' }>,
+  range: Exclude<ReportSlice['range'], LabelReadout | { kind: 'afterEvent' | 'overlap' | 'open' | 'fromAll' | 'named' | 'filteredAll' }>,
   size: number,
 ): [number, number, string] {
   if (range.kind === 'firstLabel') {
@@ -145,6 +147,10 @@ export function collectReportSlices(
     if (selectionIssue) {
       results.push({ filter, description: 'ラベル条件', display: '算出不可',
         items: [], issue: selectionIssue });
+      continue;
+    }
+    if (range.kind === 'numberCount' || range.kind === 'lastString' || range.kind === 'uniqueString') {
+      results.push(readLabelValue(filter, range, candidates, invalid));
       continue;
     }
     if (range.kind === 'afterEvent') {

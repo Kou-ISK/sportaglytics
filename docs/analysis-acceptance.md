@@ -44,7 +44,9 @@
 |P0-06/07 集合|OVERLAP、UNIQUE は指定側の元区間を選択。OVERLAP_LENGTH は二重以上の区間の和の秒数。OPEN、NOT OPEN、FROM は開いた試合の対象タイムラインを解決|[0,10]、[2,8]、[4,6] で重複長6。端点接触時の抽出は純正未確定。別試合の同名行や時刻を混ぜない|
 |P0-06 数値・グラフ|NUMBER は対応する数値名の式、ABS、CEILING、FLOOR、ROUND は対応する数値演算。DECIMAL の桁付き文字列と TIMER、TIMER 2 の書式を分ける。CHART は系列の値と根拠を対応付ける|型違い、分母0、負数の未確認書式、未知の系列と座標原点で誤表示・誤再生しない|
 |P0-06/07 時刻指定|[HH:MM:SS 例1](https://support.hudl.com/s/article/hhmmss-sportscode?topic=Glossary)の開始時刻が 00:01:02.45 を超える条件を62.45秒として扱う。対応済みの時刻比較で秒表記と同じ元区間を返す|境界の直前・同時・直後、名前内のコロン、範囲外、Chart の試算・保存・再開と映像を照合。フレーム番号や時刻文字列の任意変換は含まない|
-|未対応と対象外|NUMBER COUNT、STRING、UNIQUE STRING、IN は一般変換・比較・暗黙参照が未確認。LARGE、RANK、SMALL、SUM、UNIQUE RANK、INDEX、LOOKUP、CELL、CELL_STRING、$COLUMN、$ROW、SEND、SEND BUTTON COLOR、SEND TEXT COLOR、名前付き PUSH BUTTON は統計窓等の別契約。Text Commands は見出し|同音の命令で置き換えない。受け手の種類、引数と結果、正常・異常の原典例が揃うまでコード窓から実行しない|
+|P0-06/07 ラベルの値|[STRING 例1](https://support.hudl.com/s/article/string-sportscode?topic=Glossary) の最後の場面から指定グループの先頭の値を表示。[NUMBER COUNT 例1・2](https://support.hudl.com/s/article/number-count-sportscode?topic=Glossary) で指定行または全行の数値ラベルの延べ件数（グループ指定可）を表示する。1場面に数値が2個あれば件数2、根拠映像1|試合ごとに選び、同時刻で最後の場面を決められない場合や未対応の数値書式は算出不可。該当ラベルなしなら過去の場面に遡らない。表示から記録権限を付与しない|
+|P0-06/07 同一のグループ値|[UNIQUE STRING 例1・3・4](https://support.hudl.com/s/article/unique-string-sportscode?topic=Glossary) の全場面、指定行、指定グループと値の組を持つ場面を対象に、指定グループの異なる値が一つなら1番目として返す。試合ごとに対戦相手が異なっても混ぜない|値が複数なら順序を仮定せず算出不可。重複ラベルを持つ元場面は1回だけ参照。2番目以降、表示順と大文字小文字の同一視は未確認|
+|未対応と対象外|IN は一般変換・比較・暗黙参照が未確認。LARGE、RANK、SMALL、SUM、UNIQUE RANK、INDEX、LOOKUP、CELL、CELL_STRING、$COLUMN、$ROW、SEND、SEND BUTTON COLOR、SEND TEXT COLOR、名前付き PUSH BUTTON は統計窓等の別契約。Text Commands は見出し|同音の命令で置き換えない。受け手の種類、引数と結果、正常・異常の原典例が揃うまでコード窓から実行しない|
 
 ## 合格を止める場合と必要な対照
 

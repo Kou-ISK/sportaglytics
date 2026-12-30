@@ -156,3 +156,32 @@ it('binds both times of a movie to one latest labelled event and consumes the pa
     source.replace('Flag','Flag" or "Other'),source+'\nPUSH BUTTON DOWN',
   ])expect(read(unsafe)).toBeUndefined();
 });
+
+it('binds only whole STRING and NUMBER COUNT readouts to the selected variable', () => {
+  const source =
+    '$play = instances where row = "Possession" limit -1,1\nshow string ($play,"Play")';
+  expect(read(source)).toEqual({
+    query: { kind: 'row', row: 'Possession' },
+    range: { kind: 'lastString', group: 'Play' },
+  });
+  expect(parseReportSlice(source, names, false)).toBeUndefined();
+  for (const value of [
+    source.replace('$play,', '$other,'),
+    source.replace('-1,1', '-2,1'),
+    source.replace('"Play"', '" "'),
+    source + '\nSHOW $play',
+    'show number count (instances) + 1',
+    'show number count (instances)\nADD LABEL "bad"',
+    '$q = instances where row != "A"\nSHOW NUMBER COUNT($q)',
+    '$q = instances where row = "A"\nSHOW NUMBER COUNT($r)',
+    'SHOW UNIQUE STRING ("Play",2)',
+    'SHOW UNIQUE STRING ($other, "Play",1)',
+    '$v = "Side"."A"\nSHOW UNIQUE STRING ("Play",1)',
+    '$v = "Side".""\nSHOW UNIQUE STRING ($v,"Play",1)',
+    '$v = "Side"."A"\nSHOW UNIQUE STRING ($v,"Play",1)\nADD LABEL "bad"',
+    'SHOW NUMBER COUNT (instances," ")',
+    'SHOW NUMBER COUNT (instances,"Side",2)',
+    'SHOW NUMBER COUNT (instances,"Side")\nPUSH BUTTON DOWN',
+  ])
+    expect(read(value)).toBeUndefined();
+});
