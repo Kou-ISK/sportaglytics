@@ -110,7 +110,7 @@ jobs:
         if: inputs.include_windows
         uses: actions/download-artifact@v4
         with:
-          name: windows-x64-installer
+          name: windows-x64-installer-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/windows
 
       - name: Verify exact Windows release identity
@@ -171,7 +171,8 @@ jobs:
           export RELEASE_CAPTURE_INPUTS=create
           pnpm run e2e:prepare > "$RUNNER_TEMP/source-build.log" 2>&1
           echo 'PASS source-build'
-          node scripts/run-electron-e2e.mjs --report-source-phases 3>&1 > "$RUNNER_TEMP/source-suite.log" 2>&1
+          set -o pipefail
+          node scripts/run-electron-e2e.mjs --report-source-phases 3>&1 > "$RUNNER_TEMP/source-suite.log" 2>&1 | tee "$RUNNER_TEMP/source-phases.log"
 
       - name: Exercise the unsigned control with the same capture inputs
         timeout-minutes: 12
@@ -215,8 +216,9 @@ jobs:
           E2E_LLAMA_MODEL: .cache/testing/qwen-test.gguf
           RELEASE_CAPTURE_INPUTS: reuse
         run: |
+          set -o pipefail
           result=0
-          node scripts/macos/signed-dmg-e2e.mjs --report-signed-phases 3>&1 > "$RUNNER_TEMP/signed-suite.log" 2>&1 || result=$?
+          node scripts/macos/signed-dmg-e2e.mjs --report-signed-phases 3>&1 > "$RUNNER_TEMP/signed-suite.log" 2>&1 | tee "$RUNNER_TEMP/signed-phases.log" || result=$?
           if [[ -f "$GITHUB_STEP_SUMMARY" ]]; then
             grep -E '^Capture clock -?[0-9]{1,6}\.[0-9]{3} s, video -?[0-9]{1,6}\.[0-9]{3} s, non-seek waiting [0-9]{1,6}, emptied [0-9]{1,6}, same element/source (true|false)\.$' "$GITHUB_STEP_SUMMARY" || true
           fi
@@ -257,7 +259,9 @@ jobs:
         run: node scripts/package-media-sources.mjs --platform macos --require-builds
 
       - name: Package native playback corresponding sources
-        run: pnpm run native:sources
+        run: |
+          set -o pipefail
+          node scripts/package-native-playback-sources.mjs | tee "$RUNNER_TEMP/native-sources.log"
 
       - name: Package Windows corresponding media sources
         if: inputs.include_windows
@@ -282,6 +286,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/macos/release-guard.mjs
+
+      - name: Bind the eight desktop assets to this publication attempt
+        if: inputs.publish && inputs.include_windows
+        id: desktop
+        env:
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: node scripts/publication-bytes.mjs bind
 
       - name: Preserve verified candidate and evidence
         if: inputs.publish
@@ -314,6 +325,13 @@ jobs:
           node scripts/macos/release-guard.mjs
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
 
+      - name: Confirm the same desktop bytes before upload to Releases
+        if: inputs.publish && inputs.include_windows
+        env:
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          EXPECTED_RECEIPT: ${{ steps.desktop.outputs.receipt }}
+        run: node scripts/publication-bytes.mjs confirm
+
       - name: Create new verified desktop release
         if: inputs.publish
         env:
@@ -332,6 +350,14 @@ jobs:
             --title "v$RELEASE_VERSION ($platform)" --generate-notes \
             --notes-file dist/release-notes.md \
             "${assets[@]}"
+
+      - name: Verify published downloads before updating the Tap
+        if: inputs.publish && inputs.include_windows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          EXPECTED_RECEIPT: ${{ steps.desktop.outputs.receipt }}
+        run: node scripts/publication-bytes.mjs verify-public
 
       - name: Checkout Homebrew Tap using its existing token
         if: inputs.publish

@@ -1,9 +1,13 @@
+import {
+  saveReportPair,
+  fromReadout,
+  cancelFromChart,
+} from './e2e-report-evidence.mjs';
 import { transferConfirmedClock } from './e2e-report-clock-transfer.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'playwright/test';
-import { primaryModifier } from './e2e-platform.mjs';
 
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -233,6 +237,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     'src',
     /Game1[.]stpkg.*synthetic.mp4/,
   );
+  await cancelFromChart(app, page, player);
   await button(player, '閉じる').click();
   await button(page, '選択した試合を検索').click();
   const find = page.getByRole('group', { name: '試合横断検索' });
@@ -264,61 +269,8 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     .getByRole('combobox', { name: /Game1.*の副映像/ })
     .selectOption('1');
   await expect(add).toBeEnabled();
-  const out = join(root, 'Both.stpl');
-  await app.evaluate(({ dialog }, filePath) => {
-    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
-    dialog.showMessageBox = async (_w, opts) => ({
-      response: opts?.buttons?.indexOf('参照として追加') ?? -1,
-    });
-  }, out);
-  const [playlist] = await Promise.all([
-    app.waitForEvent('window'),
-    button(find, 'チェックした場面をPlaylistに追加').press('Enter'),
-  ]);
-  await expect(playlist.getByTestId(/^organizer-clip-/)).toHaveCount(2);
-  await (await app.browserWindow(playlist)).evaluate((w) => w.focus());
-  await playlist.waitForFunction(() => document.hasFocus());
-  await playlist.keyboard.press(primaryModifier + '+s');
-  const dialog = playlist.getByRole('dialog', { name: 'プレイリストを保存' });
-  await dialog.getByRole('textbox').fill('Both');
-  await dialog.getByRole('button', { name: /元データにリンク/ }).click();
-  await button(dialog, '保存').click();
-  const load = async () => (await read(join(out, 'playlist.json'))).items;
-  await expect
-    .poll(() =>
-      load().then(
-        (items) => items.length,
-        () => 0,
-      ),
-    )
-    .toBe(2);
-  const items = await load();
-  assert.equal(new Set(items.map((i) => i.id)).size, 2);
-  assert.equal(new Set(items.map((i) => i.mediaReference.packageId)).size, 2);
-  for (const [index, item] of items.entries()) {
-    assert.equal(JSON.parse(item.timelineItemId).at(-1), 'same0');
-    assert.deepEqual([item.startTime, item.endTime], [1, 1.75]);
-    assert.match(
-      item.videoSource,
-      new RegExp(
-        'Game' +
-          index +
-          '[.]stpkg.*' +
-          (index ? 'close' : 'synthetic') +
-          '[.]mp4',
-      ),
-    );
-    assert.match(
-      item.videoSource2,
-      new RegExp('Game' + index + '[.]stpkg.*other.mp4'),
-    );
-  }
-  const win = await app.browserWindow(playlist);
-  await Promise.all([
-    playlist.waitForEvent('close'),
-    win.evaluate((w) => w.close()),
-  ]);
-  await win.dispose();
+  const replayFind = await saveReportPair(app, add, root, 'Both');
+  const replayReadout = await fromReadout(app, page, values, root);
   const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
   for (const [file, title] of [
@@ -346,31 +298,11 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     );
     await button(reopened, '割当を閉じる').click();
   }
-  const [again] = await Promise.all([
-    desktop.waitForEvent('window'),
-    main.evaluate(
-      (file) => window.electronAPI.playlist.loadPlaylistFile(file),
-      out,
-    ),
-  ]);
-  const clips = again.getByTestId(/^organizer-clip-/);
-  await expect(clips).toHaveCount(2);
-  for (const i of [0, 1]) {
-    await clips.nth(i).dblclick();
-    await expect(again.locator('video[src]').first()).toHaveAttribute(
-      'src',
-      new RegExp(
-        'Game' + i + '[.]stpkg.*' + (i ? 'close' : 'synthetic') + '[.]mp4',
-      ),
-    );
-  }
-  assert.deepEqual(await load(), items);
-  const replay = await desktop.browserWindow(again);
-  await Promise.all([
-    again.waitForEvent('close'),
-    replay.evaluate((w) => w.close()),
-  ]);
-  await replay.dispose();
+  await replayFind(desktop, main);
+  await replayReadout(desktop, main);
+  console.log(
+    'PASS Report to Playlist: chart cancellation, readout evidence with same IDs across games, selected angles and cold replay',
+  );
   await replayClock(desktop, main);
   for (const [file, bytes] of originals)
     assert.equal(await fs.readFile(file, 'utf8'), bytes);

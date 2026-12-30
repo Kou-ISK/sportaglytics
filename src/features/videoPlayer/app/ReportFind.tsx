@@ -31,11 +31,16 @@ type Props = {
   options: ChartSource[];
   playAll: PlaySelection;
 };
+type TransferState = {
+  pending: boolean;
+  onPending: (pending: boolean) => void;
+};
 const pageSize = 20;
 
 // A source change invalidates even a same-named, byte-identical-looking hit.
 // Never send a detached ID through the front Timeline's edit or Playlist IPC.
 export function ReportFind({ options, playAll, codes }: Props) {
+  const [pending, setPending] = useState(false);
   const [scope, open] = useState<ChartSource[]>();
   const expanded =
     !!scope &&
@@ -45,17 +50,26 @@ export function ReportFind({ options, playAll, codes }: Props) {
   return (
     <>
       <Button
+        disabled={pending}
         aria-expanded={expanded}
         onClick={() => open(expanded ? undefined : options)}
       >
         {expanded ? '試合横断検索を閉じる' : '選択した試合を検索'}
       </Button>
-      {expanded && <Search codes={codes} options={scope} playAll={playAll} />}
+      {expanded && (
+        <Search
+          pending={pending}
+          onPending={setPending}
+          codes={codes}
+          options={scope}
+          playAll={playAll}
+        />
+      )}
     </>
   );
 }
 
-function Search({ options, playAll, codes }: Props) {
+function Search({ options, playAll, codes, ...transfer }: Props & TransferState) {
   const sources = useMemo(() => options.map(scopedScenes), [options]);
   if (!sources.length || !sources.every((items) => !!items))
     return (
@@ -69,6 +83,7 @@ function Search({ options, playAll, codes }: Props) {
       options={options}
       playAll={playAll}
       sources={sources}
+      {...transfer}
     />
   );
 }
@@ -78,7 +93,9 @@ function Results({
   playAll,
   sources,
   codes,
-}: Props & { sources: TimelineData[][] }) {
+  pending,
+  onPending,
+}: Props & TransferState & { sources: TimelineData[][] }) {
   const [code, setCode] = useState('');
   const resolved = useMemo(
     () => code && options.map(({ pkg }) => codeRow(codes, code, pkg.teams)),
@@ -220,16 +237,16 @@ function Results({
           条件を消去
         </Button>
         <Button
-          disabled={missing || !total || total > MAX_ANALYSIS_REVIEW_IDS}
+          disabled={pending || missing || !total || total > MAX_ANALYSIS_REVIEW_IDS}
           onClick={() => playAll(hits)}
         >
           検索結果を連続再生
         </Button>
-        <Button disabled={!picked.size} onClick={() => playAll(selected)}>
+        <Button disabled={pending || !picked.size} onClick={() => playAll(selected)}>
           チェックした場面を連続再生
         </Button>
-        <ReportPlaylist options={options} selected={selected} />
-        <Button disabled={!picked.size} onClick={() => pick(new Set())}>
+        <ReportPlaylist options={options} selected={selected} onPending={onPending} />
+        <Button disabled={pending || !picked.size} onClick={() => pick(new Set())}>
           チェックを解除
         </Button>
       </Stack>
@@ -274,11 +291,13 @@ function Results({
                         <Checkbox
                           checked={checked}
                           disabled={
+                            pending ||
                             !playable ||
                             (!checked && picked.size >= MAX_ANALYSIS_REVIEW_IDS)
                           }
                           onChange={() =>
                             pick((old) => {
+                              if (pending) return old;
                               const next = new Set(old);
                               if (next.has(item)) next.delete(item);
                               else next.add(item);
@@ -299,7 +318,7 @@ function Results({
                         .join(' · ')}
                     </Typography>
                     <Button
-                      disabled={!playable}
+                      disabled={pending || !playable}
                       onClick={() =>
                         playAll(sources.map((_, j) => (i === j ? [item] : [])))
                       }

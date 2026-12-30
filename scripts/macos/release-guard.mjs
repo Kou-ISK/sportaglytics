@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 
 const validVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
@@ -57,7 +58,7 @@ export function validateReleaseIdentity({
   if (!publish && stableTag !== null)
     throw Error('Create the stable tag only after candidate verification');
 }
-if (process.argv[1]?.endsWith('/release-guard.mjs')) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const git = (...args) =>
     execFileSync('git', args, { encoding: 'utf8' }).trim();
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));

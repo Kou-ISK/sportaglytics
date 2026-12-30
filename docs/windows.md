@@ -58,7 +58,7 @@ CIは開発版のElectron E2Eに加え、NSISで日本語・空白・URL予約�
 
 installer・installed app・FFmpeg・FFprobeには `Get-AuthenticodeSignature` を実行し、実ファイルのSHA-256と `Valid` / `NotSigned` を記録します。その他の署名状態は失敗にし、未署名native binaryは署名前build hashとも照合します。署名済みnative binaryのhashは署名前manifestと別に記録します。証明書のsubjectやローカル絶対pathはreportへ出しません。未署名候補をこの検査で署名済みとして扱うことはありません。
 
-reportはCIログの `Installed distribution evidence:` 行と既存の `windows-x64-installer` artifactに保存します。`sourceCommit` はPRではCIのmerge commitです。NOTICEのhashはcheckoutの改行を含む実bytesとの比較で、Git blobのhashとは区別します。reportはそのrunの新しいinstallerだけの証拠で、過去artifact、macOS署名・公証、素材の由来や許諾の完了を証明しません。NOTICE変更後は必ず再packagingし、古いmanifestを新候補へ流用しないでください。
+reportはCIログの `Installed distribution evidence:` 行と実行・試行番号を付けた `windows-x64-installer-<run>-<attempt>` artifactに保存します。`sourceCommit` はPRではCIのmerge commitです。NOTICEのhashはcheckoutの改行を含む実bytesとの比較で、Git blobのhashとは区別します。reportはそのrunの新しいinstallerだけの証拠で、過去artifact、macOS署名・公証、素材の由来や許諾の完了を証明しません。NOTICE変更後は必ず再packagingし、古いmanifestを新候補へ流用しないでください。
 
 実装の入口: `scripts/media-tools/windows.mjs`、`scripts/build-windows-llama.mjs`、`scripts/windows/`、`electron/src/mediaTools.ts`、`electron/src/videoWindowAspect.ts`、`src/utils/platformShortcut.ts`。
 

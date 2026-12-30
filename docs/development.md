@@ -413,6 +413,8 @@ macOSのオフライン書き出し設定の変更時は、ハードウェアが
 
 Electron E2Eは `scripts/run-electron-e2e.mjs` で全シナリオの成否を収集し、1件でも失敗すると配布へ進みません。詳細は[テスト手順](testing.md)を参照してください。
 
+[正式公開の照合と取得範囲](../.github/RELEASE.md#検査済みバイトの引渡し)を参照してください。別実行への引渡しは合成試験専用です。`node --test scripts/tests/qualified-release-bytes.mjs scripts/tests/qualification-handoff.mjs` で照合、欠落・変更の拒否と公開後の再取得を検査します。
+
 Releaseの検証要約は`scripts/release-verification-summary.mjs`で生成します。最終DMG reportとWindows reportのversion/source identity/検査状態を確認し、配布候補の実bytesをhashして照合します。公開要約の値は許可リストで抽出し、raw logやrunner pathは転記しません。新規ReleaseのassetとSHA256SUMSへ含め、詳細reportのActions artifactは90日保持します。公開要約は独立attestationではなく、品質・E2Eの成否はリンク先workflowで確認します。[公開手順と保証範囲](../.github/RELEASE.md#公開前のゲート)。
 
 月次architecture reportも通常CIと同じNode 22.12.0 / pnpm 9.1.0を使います。Release要約の限定検査は`node --test scripts/tests/macos-release.mjs`で実行でき、Macへの接続や署名・公証を開始しません。
@@ -630,3 +632,5 @@ Code Window の集計と再生の回帰は、ビルド後に `node scripts/e2e-l
 `NativeDurationReport.test.tsx` で合成アーカイブを製品の読取処理に渡し、再読込前後で数値、グラフ、クリック抑止を確認します。`NamedEventReport.test.tsx` ではタイムラインの開閉で表示と件数要求が同時に無効になることを検査します。期間ごとの割合を平均していないことは `ReportPool.test.tsx` で照合します。
 
 Code Window の条件式を変更する場合は DynamicToggle、nativeWriterChoice、periodObservers、useEnhancedCodePanelController の各テストを合わせて確認する。論理式の真理値、保存再開、選択の変更後に届く古い窓の入力、追跡 ID の重複、期限切れと拒否設定を含む。生成入力と純正の操作比較は別に記録する。
+
+Report の再生から Playlist に追加する変更では、ReportReelSelection.test.tsx と reportSelectionHandlers.test.ts で選択と再検証の境界を確認する。node scripts/e2e-code-window-report.mjs はグラフからの取消、保存式と検索それぞれの転送、別プロセスでの元映像の照合を含む。[業務受入表](analysis-acceptance.md)の P0-08c を参照。

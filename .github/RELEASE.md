@@ -576,6 +576,21 @@ gh workflow run release.yml --ref main \
 
 workflowは入力version、package version、候補タグと公開時の正式タグ、checkout、workflow commit、現在のorigin/mainを照合します。省略・食い違い・既存Release・API読み取り失敗は停止条件です。公開直前にも再確認します。並行runは直列化し、実行中の署名・公証を新しいdispatchでcancelしません。
 
+## 検査済みバイトの引渡し
+
+現行の手動実行とタグ条件を維持します。診断の入力に Windows を併記すると停止します。両 OS を公開する場合は以下の照合を同じ実行・同じ試行内で追加します。
+
+1. 既存の署名・公証、各44操作、隔離更新、Finder、Windows インストール検査を完了します。既存の保存処理の前に、署名前後の順序、実際の8ファイル、検査報告、チェックサム、対象のタグ・main・tree、実行番号と試行番号を照合します。照合値だけをステップ間で渡します。
+2. GitHub Releases の作成直前に再計算して一致を確認します。公開後に8ファイルの一覧とダイジェストを確認し、全ファイルを再取得して照合してから Tap に進みます。失敗時に自動で再公開や上書きはしません。公開後の不一致では公開済みファイルを保持したまま Tap の更新を停止します。
+
+| 時点 | 誰が何を取得できるか |
+| --- | --- |
+| 正式タグ前の診断 | 配布ファイルは Mac ランナー内だけ。Windows の起動、配布物の保存、下書き作成なし |
+| 正式タグを指定した従来の両 OS 公開 | Windows が生成したインストーラーと画面記録は Mac 側の完了前、Mac の配布物と証跡は既存の保存工程から Actions で取得可能 |
+| 正式公開後 | GitHub Releases の配布ファイルは一般から取得可能。新しい照合票は公開しない |
+
+公開リポジトリの [Actions 成果物](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)はサインインして読み取り権限のある利用者が取得できます。[Release の下書き](https://docs.github.com/en/rest/releases/releases#list-releases)は push 権限を持つ利用者に限られます。Windows ジョブは contents: read で、下書きへ直接保存できません。後で下書きへ移しても最初のアップロードの公開範囲は狭まりません。このため、候補段階での両 OS の保存、別実行からの昇格、Tap 単独復旧は合成テスト専用です。実運用の入力はありません。正式公開時には従来どおり再構築と検査が必要です。
+
 ## 既存認証の利用
 
 | Secret                                                     | 用途                                                             |
