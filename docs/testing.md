@@ -298,11 +298,11 @@ Paint入力の回帰テストはpointerdown/upだけの短いドラッグ、停�
 
 `node scripts/e2e-tactical-board.mjs` は実Electronで部分較正、HTTPを遮断した同梱モデル推論、配置・削除・Undo、PNG保存、Playlist再読込を確認します。PNGはファイルの存在だけで判定せず、末尾のIENDチャンクまで書き終わるのを待ち、FFmpegでデコードした画素を検証します。描画位置・重複抑制・不正データ拒否はunit testで既知座標から検証します。自動認識の人数精度はこの合成映像試験の評価対象に含めません。
 
-戦術盤の準備は認識ボタンの有効状態で判定し、ページ全体の`networkidle`は使いません。`electron.launch`後に全HTTP(S)を遮断するrouteを設置し、観測できた起動時YouTube adapter scriptを正確なURLとrequest種別で区別します。それ以外の観測した起動時要求と認識開始後の全HTTP要求を失敗にし、未完了requestも診断ログへ残します。初回起動全体の完全なofflineを証明する試験ではなく、route設置後の認識が同梱モデルで成功し、認識開始後のHTTP要求が0件であることを検証します。[Playwrightの待機契約](https://playwright.dev/docs/api/class-page#page-wait-for-load-state)。
+戦術盤の準備は認識ボタンの有効状態で判定し、ページ全体の`networkidle`は使いません。`electron.launch`後に全HTTP(S)を遮断するrouteを設置し、観測できた起動時YouTube adapter scriptを正確なURLとrequest種別で区別します。観測した起動時要求と認識開始後の全HTTP要求を失敗にし、未完了requestも診断ログへ残します。初回起動全体の完全なofflineを証明する試験ではなく、route設置後の認識が同梱モデルで成功し、認識開始後のHTTP要求が0件であることを検証します。[Playwrightの待機契約](https://playwright.dev/docs/api/class-page#page-wait-for-load-state)。
 
 起動時scriptの分類は`https://www.youtube.com/iframe_api`と、その実行で既にロードされた同URLのscript sourceに変数の初期値に単独の文字列リテラルとして宣言されたwidgetに限定します。[Windows run39791130218](https://github.com/Kou-ISK/sportaglytics/actions/runs/39791130218)ではwidgetの版が`55de7e60`に変わり、有限版リストとの不一致でインストール後E2Eが失敗しました。版一覧を追加し続ける代わりに、CDPで取得したsourceを既存TypeScript parserで実行せず解析し、`https://www.youtube.com/s/player/<小文字16進8桁>/www-widgetapi.vflset/www-widgetapi.js`という完全な形の宣言だけを抽出します。request側も同じ形と、その回の抽出URLへの完全一致を要求します。別origin・port・userinfo・path・query・fragmentを認めず、コメント、文字列内のコード、template、連結文字列、構文エラーは証拠にしません。旧版の宣言で新版を分類することもありません。CDPのsource SHA256と宣言URLをログに残し、同じ実行で証明できない要求は引き続き失敗します。この診断はURLを追加取得せず、HTTP遮断routeと認識開始後の全HTTP要求の拒否を維持します。これは起動時の通信試行の分類であり、通信を許可する処理ではありません。`e2e-tactical-startup-http.test.mjs`は版の変化、証拠の不一致、不正URL、非リテラル、phase/type、CDP失敗時のcleanupを検査します。
 
-アプリはYouTube映像のtechを使用するため`useVideoJsInitialization.ts`でvideojs-youtube@3.0.1をimportします。その依存はmodule読込時にiframe_apiを要求します。ローカル戦術盤の合成MP4にはYouTube techが不要であり、ここでの分類は既存の起動副作用の範囲を示すものです。人物認識の必要な外部通信として扱いません。
+以前は videojs-youtube の静的 import が、初回画面とローカル MP4 でも外部スクリプトを要求していた。現在は YouTube 映像を選択した場合だけアダプターを読み込む。ローカル戦術盤で上記の分類に該当しても、読み込まれた API または観測された要求が一つでもあれば失敗とする。署名版の初回画面では、静的モジュール評価後と React 描画要求後の時刻、観測した iframe API の件数を記録する。ローカル資材の時刻が欠落する場合があり、最終応答は DOM を待たせた資材を特定するものではない。初回画面の判定期限と終了条件は変更しない。
 
 `pnpm run test:e2e` はビルド後に `scripts/run-electron-e2e.mjs` で登録された独立シナリオを順番に実行します。途中の失敗も収集して残りを検証し、1件でも失敗した場合は終了コード1を返します。各シナリオは専用の一時profileとpackageを破棄します。既に検証済みのapp/main/preloadを再利用する場合は `node scripts/run-electron-e2e.mjs` を使用できます。
 

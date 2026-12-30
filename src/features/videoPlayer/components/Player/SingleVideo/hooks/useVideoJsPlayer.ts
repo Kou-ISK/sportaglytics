@@ -46,7 +46,7 @@ export const useVideoJsPlayer = ({
   const aspectRatioCallbackRef = useRef(onAspectRatioChange);
   const lastReportedAspectRatioRef = useRef<number | null>(null);
 
-  useVideoJsInitialization({
+  const techReady = useVideoJsInitialization({
     id,
     videoSrc,
     allowSeek,
@@ -76,12 +76,14 @@ export const useVideoJsPlayer = ({
   });
 
   useVideoJsSeekControl({
+    techReady,
     allowSeek,
     playerRef,
     videoRef,
   });
 
   return {
+    techReady,
     containerRef,
     videoRef,
     playerRef,
