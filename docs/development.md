@@ -413,6 +413,8 @@ macOSのオフライン書き出し設定の変更時は、ハードウェアが
 
 Electron E2Eは `scripts/run-electron-e2e.mjs` で全シナリオの成否を収集し、1件でも失敗すると配布へ進みません。詳細は[テスト手順](testing.md)を参照してください。
 
+[両OSの候補保持と照合](../.github/RELEASE.md#検査済みバイトの引渡し)では、公開前にActionsで取得可能になる範囲の明示承認が必要です。既定の非公開診断は保持しません。新しい経路のローカル検査は `node --test scripts/tests/qualified-release-bytes.mjs scripts/tests/qualification-handoff.mjs`。合成の記録、素材と通信先を使い、実署名や公開は行いません。
+
 Releaseの検証要約は`scripts/release-verification-summary.mjs`で生成します。最終DMG reportとWindows reportのversion/source identity/検査状態を確認し、配布候補の実bytesをhashして照合します。公開要約の値は許可リストで抽出し、raw logやrunner pathは転記しません。新規ReleaseのassetとSHA256SUMSへ含め、詳細reportのActions artifactは90日保持します。公開要約は独立attestationではなく、品質・E2Eの成否はリンク先workflowで確認します。[公開手順と保証範囲](../.github/RELEASE.md#公開前のゲート)。
 
 月次architecture reportも通常CIと同じNode 22.12.0 / pnpm 9.1.0を使います。Release要約の限定検査は`node --test scripts/tests/macos-release.mjs`で実行でき、Macへの接続や署名・公証を開始しません。

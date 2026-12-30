@@ -563,7 +563,7 @@ tag pushやmain pushでは起動しません。**GitHub Actionsの明示的なwo
 2. `main`の40文字SHAと`package.json`のversionを確認します。正式タグがまだない状態で、そのcommitへ未使用の `v<version>-rc.1` タグを作成します。修正した候補は既存タグを動かさず `-rc.2` などに進めます。正式タグはこの時点で作りません。タグ作成だけでは署名・Apple送信・公開を開始しません。
 3. [Release desktop](https://github.com/Kou-ISK/sportaglytics/actions/workflows/release.yml) → **Run workflow** → branch **main**を選びます。
 4. `version`には正式版で予定する番号、`candidate_tag`には今回の候補タグ、`expected_sha`にはレビュー済みmainの40文字SHAを入力します。macOSのみの公開では `include_windows=false` を指定します。
-5. `publish=false`（既定）は Mac 専用です。`include_windows=true` を組み合わせた場合は Windows ビルドと署名の前に停止します。Runner 上で未署名対照と新規署名・公証済み arm64 アプリを同じ合成入力と FFmpeg で検査し、v0.27.0 の SHA-256 固定 DMG から同一の隔離インストール先・プロファイルへ更新します。旧版で保存した合成文書を候補で再保存・再起動・書き出しし、更新前の退避コピーを照合します。Finder の開き先は両拡張子を更新前後で読み取り比較します。DMG、映像、詳細ログはランナー内に限り、Actions のステップ結果・ハッシュ・数値を検証記録にします。Apple への公証送信を含みます。
+5. 以下は `handoff=standard` の手順です。追加の両 OS 保存経路は[検査済みバイトの引渡し](#検査済みバイトの引渡し)を参照してください。`publish=false`（既定）は Mac 専用です。`include_windows=true` を組み合わせた場合は Windows ビルドと署名の前に停止します。Runner 上で未署名対照と新規署名・公証済み arm64 アプリを同じ合成入力と FFmpeg で検査し、v0.27.0 の SHA-256 固定 DMG から同一の隔離インストール先・プロファイルへ更新します。旧版で保存した合成文書を候補で再保存・再起動・書き出しし、更新前の退避コピーを照合します。Finder の開き先は両拡張子を更新前後で読み取り比較します。DMG、映像、詳細ログはランナー内に限り、Actions のステップ結果・ハッシュ・数値を検証記録にします。Apple への公証送信を含みます。
 6. 署名版を使う隔離更新を含めて合格した後にだけ、同じmain・候補タグのcommitへ正式タグ `v<version>` を作り、同じ `candidate_tag` を指定して `publish=true` を実行します。同じ品質・署名・公証・DMG検証を再実行し、その実行で検査したbytesだけを公開します。先行runのartifactを無検査で流用しません。
 
 CLIでも同じ入力を使います。`RELEASE_VERSION`、`CANDIDATE_TAG`、`REVIEWED_MAIN_SHA` に対象版、その候補タグ、レビュー済み main の40文字SHAを設定します。
@@ -575,6 +575,27 @@ gh workflow run release.yml --ref main \
 ```
 
 workflowは入力version、package version、候補タグと公開時の正式タグ、checkout、workflow commit、現在のorigin/mainを照合します。省略・食い違い・既存Release・API読み取り失敗は停止条件です。公開直前にも再確認します。並行runは直列化し、実行中の署名・公証を新しいdispatchでcancelしません。
+
+## 検査済みバイトの引渡し
+
+両 OS の候補を一度だけ構築する追加手順。[判断と信頼境界](../docs/adr/0094-qualified-release-handoff.md)を確認する。すべて従来と同じ `release.yml` を main で手動実行し、同じ version、candidate_tag、expected_sha を与える。タグは手動管理し、ここでは作成も移動もしない。現行の ID や過去の候補には遡及適用できない。
+
+|handoff|publish|include_windows|allow_public_artifacts|qualified_run|目的|
+|---|---|---|---|---|---|
+|standard|false|false|false|空|従来の Mac 診断。成果物保持なし|
+|standard|true|従来の選択|false|空|従来の新規ビルドと公開|
+|qualify|false|true|true|空|既存の未使用 RC タグで両 OS 検査・保持。正式タグなし|
+|inspect|false|true|false|元実行 ID.試行番号|正式タグ作成前に成功した記録と全バイトを読み戻す|
+|promote|true|true|false|同上|同じコミットの正式タグを確認し、再構築せず新規公開|
+|tap-only|true|true|false|同上|公開済み全ファイルの再取得と Tap のみの復旧|
+
+**公開範囲**　qualify では正式公開前でも、公開リポジトリの Actions からインストーラー、Windows 検査画像、署名済み DMG、対応ソース、検証レポートをダウンロードできる。Windows の素材は Mac 検査より先に保存される。この範囲の保存が明示的に認められた場合に限り allow_public_artifacts を true にする。既存の権限・標準ランナー・保存条件の範囲で運用できない場合は使用しない。個人の映像、秘密、署名鍵、作業ディレクトリ、非公開ログを追加しない。
+
+1. qualify の全工程を確認する。RC タグの Release 下書きは保管専用で、手動で公開・編集しない。既存の下書きやタグは上書きしない。成功した同じ実行の ID と試行番号を記録する。例えば実行123の第2試行なら `123.2`。
+2. inspect を実行し、同じ main と RC のまま全記録・配布8ファイルが揃うことを確かめる。特に初回導入時は実際の GitHub のジョブ名・ステップ名、スキップ状態、保存先のダイジェストを確認する。公開 REST の制限、API 応答の不足、再試行による別試行との混在、証跡期限切れでは停止する。署名・公証・旧版移行・Windows の合格は元実行で確認する。
+3. 合格後のみ同じ main に未使用の正式タグを作成する。promote は stable タグ、RC、main、版、元実行・試行、全操作と下書きを再照合し、確認できたファイルのみで新規 Release を作る。正式タグの既存 Release には追加・再公開しない。専用の照合票は配布しない。
+4. 公開先の8ファイルすべてを取得し、実バイトを比較してから Tap を更新する。公開後に Tap だけが失敗した場合のみ tap-only を使う。同じ版・同じ内容なら変更なし。後続版、異なる同版、同一性未確認、期限切れなら自動更新しない。
+5. 下書き作成や照合に失敗した候補は昇格しない。下書きが残る場合は既存 RC の再使用を避ける。正式タグ作成前なら原因を修正し未使用 RC で全検査する。正式タグ発行後に修正が必要なら既存ルールで新しい版へ進める。既に公開済みならタグや配布物は保持する。期限切れの下書きも自動削除しない。
 
 ## 既存認証の利用
 

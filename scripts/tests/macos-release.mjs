@@ -825,11 +825,13 @@ test('release dispatch keeps private binaries on the runner and retains the chec
   assert.match(workflow, /on:\n  workflow_dispatch:\n/);
   assert.doesNotMatch(workflow, /^  (push|pull_request|pull_request_target|workflow_call):/m);
   assert.match(workflow, /publish:[\s\S]*?default: false/);
-  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.publish && inputs.include_windows/);
-  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish\n        run: exit 1/);
+  assert.match(workflow, /windows:\n    if: github.ref == 'refs\/heads\/main' && inputs.qualified_run == '' && inputs.include_windows && \(\(inputs.handoff == 'standard' && !inputs.allow_public_artifacts && inputs.publish\) \|\| \(inputs.handoff == 'qualify' && inputs.allow_public_artifacts && !inputs.publish\)\)/);
+  assert.match(step('Reject a Windows artifact in a private diagnostic'), /if: inputs.include_windows && !inputs.publish && inputs.handoff != 'qualify'\n        run: exit 1/);
   assert.match(step('Checkout exact workflow commit'), /ref: \$\{\{ github.sha \}\}/);
   assert.equal(steps.filter(s => s.includes('actions/upload-artifact')).length, 1);
-  for (const name of ['Preserve verified candidate and evidence', 'Recheck identity before publication',
+  assert.match(step('Preserve verified candidate and evidence'), /if: inputs.publish \|\| \(inputs.handoff == 'qualify' && inputs.allow_public_artifacts\)\n/);
+  assert.match(step('Retain checked files under existing candidate tag'), /if: inputs.handoff == 'qualify'\n/);
+  for (const name of ['Recheck identity before publication',
     'Create new verified desktop release', 'Checkout Homebrew Tap using its existing token', 'Update Homebrew Tap after publication'])
     assert.match(step(name), /\n        if: inputs.publish\n/);
   const sequence = ['Recheck reviewed main and candidate before signing','Package signed and notarized macOS DMGs',
