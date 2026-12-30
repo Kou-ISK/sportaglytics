@@ -44,7 +44,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           // Keep the dynamic entry together with its library and CSS.
-          if (id.endsWith('/shared/videojs/videoJsEngine.ts')) return 'vendor-videojs';
+          if (id.endsWith('/shared/videojs/videoJsEngine.ts'))
+            return 'vendor-videojs';
           if (!id.includes('node_modules')) return;
           // The YouTube adapter injects a remote script at module evaluation.
           // Do not pull its side effects back into the eager vendor chunk.
