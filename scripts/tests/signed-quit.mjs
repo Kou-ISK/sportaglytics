@@ -1,3 +1,4 @@
+import { quitSample, watchExit } from '../macos/signed-exit-observer.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -14,6 +15,7 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
   const win = new EventEmitter();
   const app = new EventEmitter();
   const log = [];
+  const probes = [];
   let calls = 0;
   let acknowledged = false;
   desktop.process = () => child;
@@ -40,7 +42,11 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
       desktop.emit('close');
     });
   };
-  await quitLauncher(desktop, dir, (line) => log.push(line));
+  await quitLauncher(desktop, dir, (line) =>
+    (line.startsWith('CLOCK signed-boundary') ? probes : log).push(line),
+  );
+  assert.match(probes[0], /ack process=unknown closed=0/);
+  assert.match(probes[1], /end process=exited closed=1/);
   assert.equal(calls, 1);
   assert.match(log[0], /^CLOCK signed-exit clean request=done ms=\d+$/);
   assert.match(log[3], /^CLOCK signed-quit before-quit-held ms=\d+$/);
@@ -100,4 +106,55 @@ test('failed inspector delivery cannot be swallowed or retried', async () => {
   assert.equal(attempts, 1);
   assert.equal(log[0], 'CLOCK signed-exit pending request=failed ms=na');
   assert.ok(log.every((line) => !line.includes('private-content')));
+});
+
+test('slow exit observation never emits stderr, process IDs or arbitrary ps fields', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const desktop = new EventEmitter();
+  const child = {
+    pid: 123456,
+    stderr: new EventEmitter(),
+    exitCode: null,
+    signalCode: null,
+  };
+  desktop.process = () => child;
+  const log = [];
+  let finish;
+  const observer = watchExit(
+    desktop,
+    (line) => log.push(line),
+    (pid, fn) => {
+      assert.equal(pid, child.pid);
+      finish = fn;
+    },
+  );
+  child.stderr.emit(
+    'data',
+    Buffer.from('private debugger-url Waiting for the debugger'),
+  );
+  child.stderr.emit('data', Buffer.from(' to disconnect... private'));
+  observer.accepted();
+  t.mock.timers.tick(1800);
+  finish('S+ 0:01.34');
+  assert.match(
+    log[1],
+    /sample process=sleeping cpu=0:01.34 closed=0 debuggerWaitSeen=1/,
+  );
+  t.mock.timers.tick(2000);
+  desktop.emit('close');
+  child.exitCode = 0;
+  observer.stop();
+  assert.match(log[2], /end process=exited closed=1/);
+  finish('private');
+  assert.equal(log.length, 3);
+  assert.equal(desktop.listenerCount('close'), 0);
+  assert.equal(child.stderr.listenerCount('data'), 0);
+  assert.ok(log.every((line) => !/private|debugger-url|123456/.test(line)));
+  for (const invalid of [
+    'R invalid 0:01',
+    'S 0:01\nprivate',
+    'Z 0:02 private',
+    '',
+  ])
+    assert.equal(quitSample(invalid), 'unknown');
 });
