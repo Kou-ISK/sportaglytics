@@ -15,6 +15,8 @@ export function selectablePrograms(scripted: Scripted) {
       kind === 'limit' ||
       kind === 'afterEvent' ||
       kind === 'firstLabel' ||
+      kind === 'lastString' ||
+      kind === 'numberCount' ||
       kind === 'index'
     );
   });

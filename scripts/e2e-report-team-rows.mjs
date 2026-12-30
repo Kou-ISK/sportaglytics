@@ -76,7 +76,15 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       startTime: i + 1,
       endTime: i + 1.75,
       actionName: i === 4 ? teams[1 - index] + ' Set' : 'North Set',
-      labels: [label(outcome)],
+      labels: [
+        label(outcome),
+        ...(i === 0
+          ? [
+              { group: 'Value', name: '0' },
+              { group: 'Value', name: '3.5' },
+            ]
+          : []),
+      ],
       memo: '',
     }));
     for (const [name, data] of Object.entries({
@@ -111,6 +119,18 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       canvasWidth: 320,
       canvasHeight: 440,
       buttons: [
+        {
+          ...code('last', 'Last outcome', 80),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set" limit -1,1\nshow string ($events,"Outcome")',
+        },
+        {
+          ...code('numbers', 'Numbers', 120),
+          type: 'inactive',
+          scriptSource:
+            '$events = instances where row = "North Set"\nshow number count ($events)',
+        },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
           ...code('set', 'Previous', 40),
@@ -146,6 +166,18 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await page.getByRole('combobox', { name: 'テンプレートのチーム1' }).click();
   await page.getByRole('option', { name: 'North', exact: true }).click();
   await button(page, '試合別の件数を比較').click();
+  const output = (name) =>
+    page.getByRole('region', { name, exact: true }).locator('output').first();
+  await expect(output('Last outcome')).toHaveText('Unknown');
+  await expect(output('Numbers')).toHaveText('2件');
+  const values = page.getByRole('group', { name: '試合別の条件抽出' });
+  await expect(values).toContainText(/Game0.*Unknown/);
+  await expect(values).toContainText(/Game1.*Lost/);
+  await values
+    .getByRole('combobox', { name: '試合ごとに適用する条件' })
+    .click();
+  await page.getByRole('option', { name: /Numbers$/ }).click();
+  await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   const pool = page.getByRole('group', { name: 'タイムライン別の割合' });
   await expect(pool).toContainText('合計 3/7');
   await pool.getByRole('combobox', { name: '合算する割合' }).click();
@@ -249,6 +281,12 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   const { desktop, main, reportWindow } = await restart();
   await openReport(desktop, template);
   const reopened = await reportWindow();
+  await expect(
+    reopened.getByRole('region', { name: 'Numbers', exact: true }),
+  ).toBeVisible();
+  await expect(
+    reopened.getByRole('region', { name: 'Last outcome', exact: true }),
+  ).toBeVisible();
   await button(reopened, '割当を編集').click();
   await expect(reopened.getByRole('combobox', { name: '対象行' })).toHaveText([
     /コード参照.*Set · set/,

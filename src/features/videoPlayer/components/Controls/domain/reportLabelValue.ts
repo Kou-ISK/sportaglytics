@@ -1,0 +1,59 @@
+import { groupNumber } from '../../../../../shared/codeWindowScript/labelCount';
+import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
+import type { TimelineData } from '../../../../../types/timeline/core';
+import type { SliceResult } from './reportSlices';
+import { validInterval } from './temporalResults';
+
+export function readLabelValue(
+  filter: SliceResult['filter'],
+  range: Extract<ReportSlice['range'], { kind: 'numberCount' | 'lastString' }>,
+  candidates: readonly TimelineData[],
+  invalid: boolean,
+): SliceResult {
+  const description =
+    range.kind === 'lastString'
+      ? '最後の場面の「' + range.group + '」の先頭ラベル'
+      : '数値ラベルの延べ件数';
+  const reject = (issue: string): SliceResult => ({
+    filter,
+    description,
+    issue,
+    display: '算出不可',
+    items: [],
+  });
+  if (invalid || !candidates.every(validInterval))
+    return reject('場面のID・区間を確認してください');
+  const result = (display: string, items: TimelineData[]): SliceResult => ({
+    filter: { ...filter, count: items.length },
+    description,
+    display,
+    items,
+  });
+  if (range.kind === 'lastString') {
+    const last = candidates.at(-1);
+    if (!last) return result('該当なし', []);
+    if (last.startTime === candidates.at(-2)?.startTime)
+      return reject('同時刻の場面があり、最後の場面を特定できません');
+    // Preserve label order within the selected scene. Never walk backwards
+    // to a different scene when the requested group is absent.
+    const first = last.labels?.find((l) => l.group === range.group);
+    if (!first) return result('該当なし', []);
+    if (!first.name.trim()) return reject('ラベル名を確認してください');
+    return result(first.name, [last]);
+  }
+  const evidence: TimelineData[] = [];
+  let hits = 0;
+  for (const item of candidates) {
+    const before = hits;
+    for (const label of item.labels ?? []) {
+      if (groupNumber(label.name) !== undefined) hits++;
+      else if (/\p{Number}/u.test(label.name)) {
+        // Unknown locale, sign, precision or a number embedded in text.
+        // A partial count would look complete.
+        return reject('数値ラベルの書式を確認してください');
+      }
+    }
+    if (hits !== before) evidence.push(item);
+  }
+  return result(hits + '件', evidence);
+}

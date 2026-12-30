@@ -417,3 +417,58 @@ it('uses original IDs from two qualified COUNT operands and refuses an ambiguous
   expect(read()).toEqual([]);
   expect(collectReportMetrics(model,[data[2]])[0].display).toBe('分母なし');
 });
+
+it('projects a saved native label value and numeric occurrences without granting a role', () => {
+  const raw = layout();
+  const select = '$events = instances where row = #"x"';
+  raw.buttons[1].scriptSource =
+    select + ' limit -1,1\nshow string ($events,"Play")';
+  raw.buttons.push(
+    button(3, 'Numbers on row', select + '\nshow number count ($events)'),
+    button(4, 'Numbers on timeline', 'show NUMBER COUNT (instances)'),
+  );
+  const fromDisk = JSON.parse(JSON.stringify(raw));
+  const runtime = resolveRecordingLayout(fromDisk);
+  const last = {
+    ...scene('last', 4, 5),
+    labels: [
+      { group: 'Other', name: 'Ignore' },
+      { group: 'Play', name: 'First label' },
+      { group: 'Play', name: 'Second label' },
+    ],
+  };
+  const first = {
+    ...scene('first', 1, 2),
+    labels: [{ name: '0' }, { name: '3.5' }, { name: '3.5' }],
+  };
+  const other = { ...scene('other', 8, 9, 'Other'), labels: [{ name: '1' }] };
+  const values = collectReportSlices(runtime, [last, other, first]);
+  expect(values.map((r) => [r.display, r.items.map((i) => i.id)])).toEqual([
+    ['First label', ['last']],
+    ['3件', ['first']],
+    ['4件', ['first', 'other']],
+  ]);
+  for (const b of raw.buttons.slice(1)) {
+    expect(runtime.unavailable.has(b.id)).toBe(true);
+    expect(runtime.slices?.get(b.id)?.movie).toBeUndefined();
+  }
+  const absent = collectReportSlices(runtime, [last, scene('later', 6, 7)])[0];
+  expect(absent.items).toEqual([]);
+  expect(absent.display).toBe('該当なし');
+  expect(
+    collectReportSlices(runtime, [last, scene('same', 4, 6)])[0].issue,
+  ).toBeTruthy();
+  for (const name of ['3,5', '20ms', '2e2', '３', '1234567890123456']) {
+    const partial = collectReportSlices(runtime, [
+      first,
+      { ...last, labels: [{ name }] },
+    ])[1];
+    expect(partial.issue).toBeTruthy();
+    expect(partial.items).toEqual([]);
+  }
+  expect(fromDisk).toEqual(raw);
+  raw.nativeDraft!.omittedScriptFields.push('unknown');
+  expect(
+    collectReportSlices(resolveRecordingLayout(raw), [first, last]),
+  ).toEqual([]);
+});
