@@ -630,3 +630,5 @@ Code Window の集計と再生の回帰は、ビルド後に `node scripts/e2e-l
 `NativeDurationReport.test.tsx` で合成アーカイブを製品の読取処理に渡し、再読込前後で数値、グラフ、クリック抑止を確認します。`NamedEventReport.test.tsx` ではタイムラインの開閉で表示と件数要求が同時に無効になることを検査します。期間ごとの割合を平均していないことは `ReportPool.test.tsx` で照合します。
 
 Code Window の条件式を変更する場合は DynamicToggle、nativeWriterChoice、periodObservers、useEnhancedCodePanelController の各テストを合わせて確認する。論理式の真理値、保存再開、選択の変更後に届く古い窓の入力、追跡 ID の重複、期限切れと拒否設定を含む。生成入力と純正の操作比較は別に記録する。
+
+Report の再生から Playlist に追加する変更では、ReportReelSelection.test.tsx と reportSelectionHandlers.test.ts で選択と再検証の境界を確認する。node scripts/e2e-code-window-report.mjs はグラフからの取消、保存式と検索それぞれの転送、別プロセスでの元映像の照合を含む。[業務受入表](analysis-acceptance.md)の P0-08c を参照。

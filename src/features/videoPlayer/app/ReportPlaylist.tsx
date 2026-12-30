@@ -9,9 +9,11 @@ import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
 export function ReportPlaylist({
   options,
   selected,
+  onPending,
 }: {
   options: ChartSource[];
   selected: TimelineData[][];
+  onPending?: (pending: boolean) => void;
 }) {
   const [cameras, setCameras] = useState(new Map<string, number[]>());
   const multi = new Map<string, ChartSource>();
@@ -38,6 +40,7 @@ export function ReportPlaylist({
   async function add() {
     if (pending) return;
     send(true);
+    onPending?.(true);
     try {
       const request = selected.flatMap((rows, index) => {
         if (!rows.length) return [];
@@ -60,6 +63,7 @@ export function ReportPlaylist({
       finish({ groups: selected, cameras, state: 'unavailable' });
     } finally {
       send(false);
+      onPending?.(false);
     }
   }
   if (!options.every((s) => s.pkg.selectionKey)) return null;
