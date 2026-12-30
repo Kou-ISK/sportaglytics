@@ -111,8 +111,9 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       success: [label('Won')],
     },
   });
+  const legacy = join(root, 'Legacy.stcw');
   const doc = {
-    version: 5,
+    version: 8,
     layout: {
       id: 'by-team',
       name: 'By team',
@@ -140,25 +141,45 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       report: { cards: [card('outcomes', 'Known'), card('row', 'Overall')] },
     },
   };
-  await fs.writeFile(template, JSON.stringify(doc));
-  await openReport(app, template);
-  await page.getByText('Known', { exact: true }).first().waitFor();
-  await button(page, '割当を編集').click();
-  const targets = page.getByRole('combobox', { name: '対象行' });
-  await expect(targets).toHaveCount(2);
-  for (const target of await targets.all()) {
-    await target.click();
-    await page.getByRole('option', { name: /コード参照.*Set · set$/ }).click();
-  }
-  await button(page, '割当を閉じる').click();
-  await button(page, '保存').click();
-  await expect.poll(async () => (await read(template)).version).toBe(14);
-  assert.deepEqual(
-    (await read(template)).layout.report.cards.map(
-      (c) => c.definition.rowButtonId,
-    ),
-    ['set', 'set'],
+  // Preserve the original v5 -> v14 migration. Inactive buttons are first
+  // represented by v8, before either template has a saved row binding.
+  const original = structuredClone(doc);
+  original.version = 5;
+  original.layout.id = 'legacy-team';
+  original.layout.name = 'Legacy team';
+  original.layout.buttons = original.layout.buttons.filter(
+    (b) => b.type !== 'inactive',
   );
+  original.layout.report.cards[0].title = 'Legacy known';
+  for (const [file, input] of [
+    [legacy, original],
+    [template, doc],
+  ]) {
+    await fs.writeFile(file, JSON.stringify(input));
+    await openReport(app, file);
+    await page
+      .getByText(input.layout.report.cards[0].title, { exact: true })
+      .first()
+      .waitFor();
+    await button(page, '割当を編集').click();
+    const targets = page.getByRole('combobox', { name: '対象行' });
+    await expect(targets).toHaveCount(2);
+    for (const target of await targets.all()) {
+      await target.click();
+      await page
+        .getByRole('option', { name: /コード参照.*Set · set$/ })
+        .click();
+    }
+    await button(page, '割当を閉じる').click();
+    await button(page, '保存').click();
+    await expect.poll(async () => (await read(file)).version).toBe(14);
+    assert.deepEqual(
+      (await read(file)).layout.report.cards.map(
+        (c) => c.definition.rowButtonId,
+      ),
+      ['set', 'set'],
+    );
+  }
   await app.evaluate(({ dialog }, filePaths) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths });
   }, games);
@@ -279,19 +300,27 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await win.dispose();
   const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
-  await openReport(desktop, template);
-  const reopened = await reportWindow();
-  await expect(
-    reopened.getByRole('region', { name: 'Numbers', exact: true }),
-  ).toBeVisible();
-  await expect(
-    reopened.getByRole('region', { name: 'Last outcome', exact: true }),
-  ).toBeVisible();
-  await button(reopened, '割当を編集').click();
-  await expect(reopened.getByRole('combobox', { name: '対象行' })).toHaveText([
-    /コード参照.*Set · set/,
-    /コード参照.*Set · set/,
-  ]);
+  for (const [file, title] of [
+    [legacy, 'Legacy known'],
+    [template, 'Known'],
+  ]) {
+    await openReport(desktop, file);
+    const reopened = await reportWindow();
+    await reopened.getByText(title, { exact: true }).first().waitFor();
+    if (file === template) {
+      await expect(
+        reopened.getByRole('region', { name: 'Numbers', exact: true }),
+      ).toBeVisible();
+      await expect(
+        reopened.getByRole('region', { name: 'Last outcome', exact: true }),
+      ).toBeVisible();
+    }
+    await button(reopened, '割当を編集').click();
+    await expect(reopened.getByRole('combobox', { name: '対象行' })).toHaveText(
+      [/コード参照.*Set · set/, /コード参照.*Set · set/],
+    );
+    await button(reopened, '割当を閉じる').click();
+  }
   const [again] = await Promise.all([
     desktop.waitForEvent('window'),
     main.evaluate(
