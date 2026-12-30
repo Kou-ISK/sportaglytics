@@ -27,7 +27,7 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
     acknowledged = true;
     return answer;
   };
-  app.quit = () => {
+  desktop.close = async () => {
     assert.equal(acknowledged, true);
     calls++;
     app.emit('before-quit', { defaultPrevented: true });
@@ -43,10 +43,15 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
     });
   };
   await quitLauncher(desktop, dir, (line) =>
-    (line.startsWith('CLOCK signed-boundary') ? probes : log).push(line),
+    (line.startsWith('CLOCK signed-boundary') ||
+    line.startsWith('CLOCK signed-driver')
+      ? probes
+      : log
+    ).push(line),
   );
   assert.match(probes[0], /ack process=unknown closed=0/);
   assert.match(probes[1], /end process=exited closed=1/);
+  assert.equal(probes[2], 'CLOCK signed-driver end state=unknown');
   assert.equal(calls, 1);
   assert.match(log[0], /^CLOCK signed-exit clean request=done ms=\d+$/);
   assert.match(log[3], /^CLOCK signed-quit before-quit-held ms=\d+$/);
@@ -157,4 +162,42 @@ test('slow exit observation never emits stderr, process IDs or arbitrary ps fiel
     '',
   ])
     assert.equal(quitSample(invalid), 'unknown');
+});
+
+test('driver close alone cannot replace main delivery, guards and exit', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'driver-no-quit-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const desktop = new EventEmitter();
+  const child = new EventEmitter();
+  desktop.process = () => child;
+  desktop.evaluate = async (run, file) =>
+    run(
+      {
+        app: new EventEmitter(),
+        BrowserWindow: { getAllWindows: () => [new EventEmitter()] },
+      },
+      file,
+    );
+  desktop.close = async () => {
+    desktop.emit('close');
+    child.exitCode = 0;
+    child.emit('exit');
+  };
+  await assert.rejects(
+    quitLauncher(desktop, dir, () => {}),
+    /Incomplete/,
+  );
+});
+
+test('driver evidence accepts only a unique local socket on the launcher inspector port', async () => {
+  const { matchDriver } = await import('../macos/launcher-driver.mjs');
+  const socket = { remoteAddress: '127.0.0.1', remotePort: 1234 };
+  assert.equal(matchDriver([socket], 1234), socket);
+  assert.equal(matchDriver([socket, { ...socket }], 1234), undefined);
+  assert.equal(matchDriver([socket], 1235), undefined);
+  assert.equal(
+    matchDriver([{ ...socket, remoteAddress: '192.0.2.1' }], 1234),
+    undefined,
+  );
+  assert.equal(matchDriver([{}], undefined), undefined);
 });
