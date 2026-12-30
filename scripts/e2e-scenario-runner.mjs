@@ -121,7 +121,7 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       if (scrum) writeSync(3, `LAST ${phaseLabel} ${scrum}\n`);
       if (observeClose) {
         const stages = String(result.output?.[3] ?? '').split(/\r?\n/).filter(line =>
-          /^(START|TIMEOUT) close-(fixtures|launch|open|request|quit|reopen|queued|failure|multi|playlist|playlist-loaded|failure-cleanup)$/.test(line));
+          /^(START|TIMEOUT) close-(fixtures|launcher|launch|open|request|quit|reopen|queued|failure|multi|playlist|playlist-loaded|failure-cleanup)$/.test(line));
         for (const stage of stages.slice(-3))
           writeSync(3, 'LAST ' + phaseLabel + ' ' + stage + '\n');
       }

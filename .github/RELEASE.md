@@ -591,6 +591,12 @@ workflowは入力version、package version、候補タグと公開時の正式�
 
 公開リポジトリの [Actions 成果物](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)はサインインして読み取り権限のある利用者が取得できます。[Release の下書き](https://docs.github.com/en/rest/releases/releases#list-releases)は push 権限を持つ利用者に限られます。Windows ジョブは contents: read で、下書きへ直接保存できません。後で下書きへ移しても最初のアップロードの公開範囲は狭まりません。このため、候補段階での両 OS の保存、別実行からの昇格、Tap 単独復旧は合成テスト専用です。実運用の入力はありません。正式公開時には従来どおり再構築と検査が必要です。
 
+### 署名済みイメージ上の初回起動と終了
+
+各セッションの初回起動では、案内の完了後に通常の Quit を一度だけ要求する。Main が要求を受理し、通常の保存・終了保護を通り、ランチャーの閉鎖、アプリの終了イベント、操作接続の終了、子プロセスの正常終了を確認する。終了期限は要求から5秒。失敗後の強制終了は合格に含めない。
+
+[0.45.3-rc.5](https://github.com/Kou-ISK/sportaglytics/actions/runs/52743968609/job/163243940423) の4回目は画面が表示された後、終了要求とプロセス終了がともに未確認のまま期限に達した。従来の操作接続では終了要求の評価例外も同じ記録になり得た。Main のイベントループで Quit を発行し、受付と各終了段階を区別する。公開ログは固定の段階名と経過ミリ秒に限る。元の失敗原因は未確定。
+
 ## 既存認証の利用
 
 | Secret                                                     | 用途                                                             |
