@@ -19,6 +19,9 @@ export async function captionDesktop({
     for (const mode of ['コード', 'ラベル']) {
       await code.getByRole('button', { name: mode, exact: true }).click();
       for (const [key, output] of [
+        ['filteredValue', '14'],
+        ['occurrences', '2件'],
+        ['interval', '0.75 秒'],
         ['caption', '2 場面'],
         ['digits', '52'],
         ['converted', '3'],

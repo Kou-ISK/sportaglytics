@@ -1,3 +1,4 @@
+import { numericReading } from '../../../../../shared/codeWindowScript/reportSlice';
 import { hasObservedRecipient, literalObservedLabels, observedStateReader } from './observedLabel';
 import { archiveActions } from './archiveActions';
 import { nativeDisplays } from './nativeDisplays';
@@ -420,6 +421,15 @@ export const resolveScriptedLayout = (
   const metricDisplays = new Set<string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
     const metric = metrics.get(sourceButton.id);
+    // Numeric slice outputs stay on the passive display path. Never turn
+    // labels, positions or counts into live signals, keys or movie actions.
+    const slice = slices.get(sourceButton.id);
+    if (numericReading(slice) &&
+        (sourceButton.type === 'inactive' ||
+         (displays?.surfaces.has(sourceButton.id) &&
+          sourceButton.nativeOrigin?.appearance?.showOutput === true))) {
+      metricDisplays.add(sourceButton.id);
+    }
     // A completely bound CHART with visible output supplies a readout.
     // Do not infer a chart style or grant authority from a surface number.
     if (metric?.chart && !sourceButton.reportChartView?.categoryGroup &&

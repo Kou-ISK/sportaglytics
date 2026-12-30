@@ -78,6 +78,7 @@ function aggregateOperands(
   };
   const sources: {
     title: string;
+    display: string;
     inputs: ReportMetricResult['inputs'];
     media: boolean;
     items: TimelineData[];
@@ -109,6 +110,7 @@ function aggregateOperands(
     }
     sources.push({
       title,
+      display: result.display,
       inputs: result.inputs,
       media: !!pkg.angles.length,
       items,

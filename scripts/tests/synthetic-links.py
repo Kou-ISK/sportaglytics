@@ -267,6 +267,12 @@ show count $a where row = #"source" """,0)
                 query+='\nshow $s where row="B"\n$n=count $s where row="B"\nshow $n'
                 action(operation,operation.lower(),query,0)
         if case=='ranges':
+            for key,expression in [
+                ('filteredValue','$s=INSTANCES WHERE ROW="A" AND START TIME>1 LIMIT 1\n$n=NUMBER($s)\nSHOW $n'),
+                ('occurrences','$s="Won" WHERE ROW="A"\nSHOW NUMBER COUNT($s,"Points")'),
+                ('interval','$t=LENGTH INSTANCE[-1]\nSHOW $t')]:
+                display(key,key,expression)
+                objects[refs[-1].data].update(m_showOutput=True)
             display('Caption','caption','$n=COUNT INSTANCES WHERE ROW="A"\nSHOW STRING($n)+" 場面"')
             objects[refs[-1].data].update(m_showOutput=True)
             display('Converted','converted','SHOW NUMBER("-5")+8')

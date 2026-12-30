@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PooledMetric } from './PooledMetric';
 import { PooledSelections } from './PooledSelections';
 import type { CodeWindowLayout } from '../../../types/settings/coreTypes';
 import { CombinedChart } from './CombinedChart';
@@ -358,6 +359,13 @@ it('pools duration operands before rounding and keeps evidence in the requested 
     });
   const metric=pooledMeasurement(model,'plot',options);
   expect(metric?.value.display).toBe('58.3%');
+  const playAll=vi.fn();
+  const panel = (sources: typeof options) => <PooledMetric options={sources} scripted={model} playAll={playAll} />;
+  const {rerender}=render(panel(options));
+  expect(screen.getByText('Match 0 · 75%')).toBeTruthy();
+  expect(screen.getByText('Match 40 · 25%')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Match 40 の指標の入力1を再生'}));
+  expect(playAll).toHaveBeenCalledWith([[],[expect.objectContaining({id:'0',startTime:40})]]);
   const parts=options.map((_,i)=>metric!.evidence(i,0)!);
   const reel=reportReel(options,parts);
   expect(reel?.map(({source,scenes})=>[source.title, scenes.length, scenes[0].id, scenes[0].startTime]))
@@ -366,6 +374,8 @@ it('pools duration operands before rounding and keeps evidence in the requested 
   expect(reportReel(options,[parts[0]])).toBeUndefined();
   expect(reportReel(options,[parts[0],parts[1].concat(parts[1])])).toBeUndefined();
   options[1].pkg.angles=[];
+  rerender(panel([...options]));
+  expect(screen.getByRole('button',{name:'Match 40 の指標の入力1を再生'}).hasAttribute('disabled')).toBe(true);
   expect(reportReel(options,parts)).toBeUndefined();
   expect(reportReel(options,[parts[0],[]])?.length).toBe(1);
   expect(pooledMeasurement(model,'plot',options)?.value.display).toBe('58.3%');
@@ -421,6 +431,8 @@ it('shows ordinal lengths separately and refuses to flatten a tied selection', (
   expect(screen.getByText('Match 10 · 4 秒')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'抽出した場面を連続再生'}));
   expect(playAll).toHaveBeenCalledWith([[expect.objectContaining({id:'1',startTime:1})],[expect.objectContaining({id:'1',startTime:11})]]);
+  fireEvent.click(screen.getByRole('button',{name:'Match 10 の抽出結果 1件を再生'}));
+  expect(playAll).toHaveBeenLastCalledWith([[],[expect.objectContaining({id:'1',startTime:11})]]);
   b.t.document.instances[1].startTime = 10;
   rerender(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
   expect(screen.getByText(/合算できません/)).toBeTruthy();

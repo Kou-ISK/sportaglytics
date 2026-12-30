@@ -562,3 +562,33 @@ it('binds NUMBER to one source scene before reading a numeric label, with no rec
     expect(scripted.slices?.get(b.id)?.movie).toBeUndefined();
   }
 });
+
+it('selects by time and labels before LIMIT and numeric extraction, preserving unique footage', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource = '$s=instances where row="First" and start time>1 limit 1\n$n=number($s)\nshow $n';
+  raw.buttons.push(
+    button(3,'By outcome','$s="Outcome":"Won" where row="First"\nshow number count($s,"Points")'),
+    button(4,'Across rows','$s="Won" limit 1,1\nshow string($s,"Player")'),
+    button(5,'By period','$s=instances where start time>=2 and end time<4\nshow unique string($s,"Player",1)'),
+    button(6,'Only counted','$s=instances limit 1,1\nshow number count($s,"Points")'),
+  );
+  const s=resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const row=(id:string,t:number,name:string,won:boolean)=>({...scene(id,t,t+0.75),labels:[
+    {group:'Player',name},{group:'Outcome',name:won?'Won':'Lost'},
+    {group:'Points',name:'5'},{group:'Points',name:'0'},
+  ]});
+  const a=row('a',1,'Lee',true), b=row('b',2,'Pat',false), c=row('c',3,'Pat',true);
+  const results=collectReportSlices(s,[c,a,b]);
+  expect(results.map(r=>[r.display,r.items.map(x=>x.id)])).toEqual([
+    ['5',['b']],['4件',['a','c']],['Pat',['c']],['Pat',['b','c']],['2件',['b']],
+  ]);
+  const tied=collectReportSlices(s,[a,b,{...c,startTime:2}]);
+  expect(tied[0]).toMatchObject({display:'算出不可',items:[]});
+  expect(tied[4]).toMatchObject({display:'算出不可',items:[]});
+  expect(collectReportSlices(s,[a,b,{...c,endTime:-1}])[3].issue).toBeTruthy();
+  expect(s.metricDisplays?.size ?? 0).toBe(0);
+  for(const b of raw.buttons.slice(1)){
+    expect(s.unavailable.has(b.id)).toBe(true);
+    expect(s.slices?.get(b.id)?.movie).toBeUndefined();
+  }
+});

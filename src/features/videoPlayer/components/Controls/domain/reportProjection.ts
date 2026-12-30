@@ -1,3 +1,4 @@
+import { numericReading } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { bindDirect, sameRecordingInputs } from './nativeLinks/direct';
 import { resolveRecordingLayout } from './nativeRecordingEdges';
@@ -37,6 +38,7 @@ export function withLabelReadouts(
 
   const view = resolveRecordingLayout(layout, [], undefined, [], [], direct);
   const metrics = new Map(base.metrics);
+  const slices = new Map(base.slices);
   const metricDisplays = new Set(base.metricDisplays);
   for (const b of layout.buttons) {
     const id = b.id;
@@ -50,6 +52,12 @@ export function withLabelReadouts(
       metrics.has(id)
     )
       continue;
+    const slice = view.slices?.get(id);
+    if (slice && numericReading(slice)) {
+      slices.set(id, slice);
+      metricDisplays.add(id);
+      continue;
+    }
     const program = view.metrics?.get(id);
     if (!program || program.durationAction || program.countColor) continue;
     metrics.set(id, program);
@@ -57,5 +65,5 @@ export function withLabelReadouts(
   }
   return metricDisplays.size === (base.metricDisplays?.size ?? 0)
     ? base
-    : { ...base, metrics, metricDisplays };
+    : { ...base, metrics, slices, metricDisplays };
 }

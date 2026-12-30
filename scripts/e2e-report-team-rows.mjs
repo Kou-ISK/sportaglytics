@@ -154,6 +154,21 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
           type: 'inactive',
           scriptSource: '$events = instances where row = "North Set"\nshow number ($events, 2)',
         },
+        {
+          ...code('period', 'Second interval', 280),
+          type: 'inactive',
+          scriptSource: '$events = instances where row = "North Set" and start time >= 00:00:02 limit 1\n$score = NUMBER($events)\nSHOW $score',
+        },
+        {
+          ...code('result', 'Won points', 320),
+          type: 'inactive',
+          scriptSource: '$wins = "Outcome":"Won" where row = "North Set"\nSHOW NUMBER COUNT($wins, "Points")',
+        },
+        {
+          ...code('phaseOutcome', 'First result after start', 360),
+          type: 'inactive',
+          scriptSource: '$phase = instances where row = "North Set" and start time > 1 limit 1\nSHOW STRING($phase,"Outcome")',
+        },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
           ...code('set', 'Previous', 40),
@@ -214,6 +229,9 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(output('Last outcome')).toHaveText('Unknown');
   await expect(output('Numbers')).toHaveText('3件');
   await expect(output('Second score')).toHaveText('14');
+  await expect(output('Second interval')).toHaveText('14');
+  await expect(output('Won points')).toHaveText('1件');
+  await expect(output('First result after start')).toHaveText('Won');
   await expect(output('Rival')).toHaveText('West');
   await expect(output('Score values')).toHaveText('2件');
   const values = page.getByRole('group', { name: '試合別の条件抽出' });
@@ -236,6 +254,22 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(values).toContainText(/Game0.*14/);
   await expect(values).toContainText(/Game1.*23/);
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
+  for (const [name, firstValue, nextValue] of [
+    ['Won points','1件','0件'],
+    ['First result after start','Won','Lost'],
+    ['Second interval','14','23'],
+  ]) {
+    await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
+    await page.getByRole('option', { name: new RegExp(name+'$') }).click();
+    await expect(values).toContainText(new RegExp('Game0.*'+firstValue));
+    await expect(values).toContainText(new RegExp('Game1.*'+nextValue));
+  }
+  await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
+  await values.getByRole('button', {name:/Game1.*の抽出結果 1件を再生/}).press('Enter');
+  const single = page.getByRole('dialog',{name:'試合の場面を再生'});
+  await expect(single.locator('video').first()).toHaveAttribute('src', /Game1[.]stpkg.*synthetic.mp4/);
+  await expect(single).toContainText('2.00〜2.75 秒');
+  await button(single,'閉じる').click();
   const pool = page.getByRole('group', { name: 'タイムライン別の割合' });
   await expect(pool).toContainText('合計 3/7');
   await pool.getByRole('combobox', { name: '合算する割合' }).click();
@@ -286,6 +320,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
   await page.getByRole('option', { name: /Score values$/ }).click();
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
+  await expect(values).toContainText('数値ラベルの延べ件数 4件');
   const replayReadout = await fromReadout(app, page, values, root);
   const replayClock = await transferConfirmedClock(app, page, root);
   const { desktop, main, reportWindow } = await restart();
@@ -297,7 +332,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     const reopened = await reportWindow();
     await reopened.getByText(title, { exact: true }).first().waitFor();
     if (file === template) {
-      for (const name of ['Rival', 'Score values', 'Second score'])
+      for (const name of ['Rival', 'Score values', 'Second score', 'Won points', 'Second interval', 'First result after start'])
         await expect(
           reopened.getByRole('region', { name, exact: true }),
         ).toBeVisible();

@@ -194,3 +194,24 @@ it('rejects unknown NUMBER arguments, undeclared references and side effects', (
     row+'SHOW NUMBER($set,1)\nADD LABEL "x"']) expect(read(text)).toBeUndefined();
   expect(parseReportSlice('SHOW NUMBER(instances)',names,false)).toBeUndefined();
 });
+
+it('binds each selector once and never treats result text as script source', () => {
+  const lead = '$who=BUTTON NAME "code"\n$which=BUTTON NAME "tag"\n';
+  const readout = '$events=$which WHERE ROW=$who AND START TIME>=00:01:02.45 LIMIT 1,2\n$result=NUMBER COUNT($events,"Points")\nSHOW $result';
+  expect(read(lead+readout)).toMatchObject({
+    query:{row:'Variable',labels:{left:'Shot'},times:[{field:'startTime',comparison:'>=',seconds:62.45}]},
+    range:{kind:'numberCount',group:'Points',limit:{offset:1,take:2}},
+  });
+  for(const bad of [
+    lead+readout.replace('$result=', '$EVENTS='),
+    lead+readout.replaceAll('$result','$Who'),
+    lead+readout.replace('$which WHERE','"Shot" WHERE'),
+    lead+readout.replace('$who AND','$which AND'),
+    lead+readout.replace('1,2','0,0'),
+    lead+readout.replace('SHOW $result','SHOW $events'),
+    lead+readout+'\nADD LABEL "Side":"B"',
+    '$a=INSTANCES LIMIT 2\nSHOW STRING($a,"Player")',
+    '$a=INSTANCES LIMIT 1\nSHOW NUMBER($a)\nSHOW $a',
+  ]) expect(read(bad), bad).toBeUndefined();
+  expect(parseReportSlice(lead+readout,names,false)).toBeUndefined();
+});

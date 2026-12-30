@@ -205,6 +205,10 @@ try {
   };
   if (captions) {
     initial.rows[0].name = 'A';
+    initial.instances[0].labels = [{group:'Points',name:'7'}];
+    initial.instances[1].labels = [
+      {group:'Outcome',name:'Won'}, {group:'Points',name:'14'}, {group:'Points',name:'0'},
+    ];
     for (const scene of initial.instances) scene.actionName = 'A';
   }
   if (process.argv.includes('--review-flags')) {
