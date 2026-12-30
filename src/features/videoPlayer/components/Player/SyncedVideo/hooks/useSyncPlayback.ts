@@ -1,5 +1,15 @@
 import { htmlPlaybackAllowed } from '../../../../shared/nativePlayback/playbackAuthority';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  primaryRevision,
+  subscribePrimary,
+} from '../../../../shared/videojs/primaryBinding';
 import type { VideoSyncData } from '../../../../../../types/video/sync';
 import {
   calculateAdjustedCurrentTimes,
@@ -37,6 +47,7 @@ export const useSyncPlayback = ({
   syncMode = 'auto',
   debugLogging = false,
 }: UseSyncPlaybackParams): UseSyncPlaybackReturn => {
+  const binding = useSyncExternalStore(subscribePrimary, primaryRevision);
   const [primaryClock, setPrimaryClock] = useState(0);
   const lastReportedTimeRef = useRef(0);
   const isSeekingRef = useRef(false);
@@ -92,7 +103,7 @@ export const useSyncPlayback = ({
     }
 
     return () => clearInterval(timer);
-  }, [forceUpdateKey]);
+  }, [forceUpdateKey, binding]);
 
   useEffect(() => {
     const handleSeekStart = () => {
@@ -144,7 +155,7 @@ export const useSyncPlayback = ({
     return () => {
       player.off?.('timeupdate', handleTimeUpdate);
     };
-  }, [isVideoPlaying, primaryClock, videoList.join('|')]);
+  }, [binding, isVideoPlaying, primaryClock, videoList.join('|')]);
 
   const adjustedCurrentTimes = useMemo(() => {
     return calculateAdjustedCurrentTimes(videoList, primaryClock, offsets);

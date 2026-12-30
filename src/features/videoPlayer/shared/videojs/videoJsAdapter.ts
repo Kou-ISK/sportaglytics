@@ -1,5 +1,5 @@
 import { htmlPlaybackAllowed } from '../nativePlayback/playbackAuthority';
-import videojs from 'video.js';
+import { currentVideoJs } from './videoJsRuntime';
 
 export interface VideoJsPlayerHandle {
   techName_?: string;
@@ -68,7 +68,7 @@ const isVideoJsPlayerHandle = (
 export const getVideoJsPlayer = (
   id: string,
 ): VideoJsPlayerHandle | undefined => {
-  const getPlayer = getMethod<[string], unknown>(videojs, 'getPlayer');
+  const getPlayer = getMethod<[string], unknown>(currentVideoJs(), 'getPlayer');
   if (!getPlayer) {
     return undefined;
   }

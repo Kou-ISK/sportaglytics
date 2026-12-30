@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
-import videojs from 'video.js';
-import 'video.js/dist/video-js.css';
+import { notifyPlayerBinding } from '../../../../shared/videojs/primaryBinding';
 import { useVideoJsTechReady } from './useVideoJsTechReady';
 import type Player from 'video.js/dist/types/player';
 import { YOUTUBE_EMBED_REFERRER } from '../../../../../../types/video/youtubeEmbed';
@@ -134,7 +133,7 @@ export const useVideoJsInitialization = ({
   // Source sync owns local-to-local changes. Preserve the tech element so a
   // scrub waiting on its compositor callback survives a clip boundary.
   const { src: formattedSource, type } = resolveVideoSource(videoSrc);
-  const techReady = useVideoJsTechReady(type, formattedSource);
+  const videojs = useVideoJsTechReady(type, formattedSource);
   const playerSourceKey =
     retainLocalElement && formattedSource.startsWith('file://')
       ? 'local'
@@ -152,7 +151,7 @@ export const useVideoJsInitialization = ({
   }, [aspectRatioCallbackRef, onAspectRatioChange]);
 
   useEffect(() => {
-    if (!techReady || playerRef.current) {
+    if (!videojs || playerRef.current) {
       return;
     }
 
@@ -219,6 +218,7 @@ export const useVideoJsInitialization = ({
       });
 
       playerRef.current = playerInstance;
+      notifyPlayerBinding(id);
       if (isYoutubeSource) {
         // YouTube tech の play() は iframe 準備前でも再生要求をキューできる。
         // HTMLMediaElement の metadata を待つと初回 play と相互待ちになるため、
@@ -336,6 +336,7 @@ export const useVideoJsInitialization = ({
       }
 
       playerRef.current = null;
+      if (playerInstance) notifyPlayerBinding(id);
       videoRef.current = null;
       techErrorHandlerRef.current = null;
       metadataHandlerRef.current = null;
@@ -357,7 +358,7 @@ export const useVideoJsInitialization = ({
     techErrorHandlerRef,
     videoRef,
     playerSourceKey,
-    techReady,
+    videojs,
   ]);
-  return techReady;
+  return !!videojs;
 };
