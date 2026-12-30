@@ -496,6 +496,8 @@ Paintは同じ映像DOMとPlaylist履歴を使い、Window-onlyな選択・ツ�
 
 ## Macの公開境界
 
+[正式公開の照合と取得範囲](../.github/RELEASE.md#検査済みバイトの引渡し)を参照してください。別実行への引渡しは合成試験専用です。`node --test scripts/tests/qualified-release-bytes.mjs scripts/tests/qualification-handoff.mjs` で照合、欠落・変更の拒否と公開後の再取得を検査します。
+
 Releaseは既存Mac署名・公証認証をCI内で消費する手動workflowです。Mac単独ではWindows CIから独立し、両OSを選んだ場合は同一commit・同一runのWindows新規buildとインストール後検査も公開条件になります。署名前payloadと最終DMG内アプリを検査し、arm64署名済みアプリで登録済みE2Eを実行します。明示した公開runだけが新しいReleaseとHomebrewを更新します。Macのsource archiveは同梱する2 targetのmanifestに対応します。[ADR 0063](adr/0063-independent-macos-release.md)と[手順](../.github/RELEASE.md)を参照してください。
 
 Macのelectron-builder publisherは`mac.publish: null`で明示的に無効化する。`--publish never`だけでは既存GH_TOKENから更新用`app-update.yml`が自動生成されるため、DMG出力そのもので署名前の同梱物検査を実行する。公開は検証後の既存`gh release create`工程だけで行い、同梱物の許可リストは緩めない。

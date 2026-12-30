@@ -172,3 +172,4 @@ Mac配布時のpublisher自動検出を無効にする判断と、許可リス�
 - [0091 Label mode row navigation](0091-label-mode-row-navigation.md) — Proposed
 - [0092 Native Code Window archive provenance](0092-native-code-window-archive-provenance.md) — Proposed
 - [0093 Code Window local switch](0093-code-window-local-switch.md) — Proposed
+- [0094 Qualified release handoff](0094-qualified-release-handoff.md) — Proposed
