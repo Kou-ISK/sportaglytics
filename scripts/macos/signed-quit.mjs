@@ -1,3 +1,4 @@
+import { watchExit } from './signed-exit-observer.mjs';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,18 +52,25 @@ export function verifyQuitTrace(trace, mark) {
 export async function quitLauncher(application, profile, mark) {
   const file = join(profile, 'signed-quit.trace');
   let verified = false;
+  const observer = watchExit(application, mark);
   try {
     await finishDesktop(
       application,
       async () => {
         const closed = once(application, 'close');
-        const request = application.evaluate(scheduleLauncherQuit, file);
-        const [accepted] = await Promise.all([request, closed]);
-        if (accepted !== true) throw Error('Launcher did not acknowledge Quit');
+        const request = application
+          .evaluate(scheduleLauncherQuit, file)
+          .then((accepted) => {
+            if (accepted !== true)
+              throw Error('Launcher did not acknowledge Quit');
+            observer.accepted();
+          });
+        await Promise.all([request, closed]);
       },
       mark,
     );
   } finally {
+    observer.stop();
     // Preserve the original failure. Never forward paths or exception text.
     try {
       verified = verifyQuitTrace(readFileSync(file, 'utf8'), mark);
