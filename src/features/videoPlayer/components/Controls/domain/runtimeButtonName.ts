@@ -19,10 +19,13 @@ export const runtimeButtonName = (
 export function shadowsImportedRow(
   button: CodeWindowButton,
   name: string,
-  layout: { buttons: readonly CodeWindowButton[] } | null | undefined,
+  layout: { buttons: readonly CodeWindowButton[]; workingCanvasBaseHeight?: number } | null | undefined,
 ): boolean {
-  return !button.nativeOrigin && button.type === 'action' &&
-    !!layout?.buttons.some((other) =>
+  // Explicit pair copies retain the old title and disable the original
+  // component. Only a separate working canvas keeps both graphs live.
+  return layout?.workingCanvasBaseHeight !== undefined &&
+    !button.nativeOrigin && button.type === 'action' &&
+    layout.buttons.some((other) =>
       other.nativeOrigin?.role === 'code' && other.name.trim() === name.trim(),
     );
 }
