@@ -1,6 +1,7 @@
 // PR only, after the pinned public 0.31.0 installation passed signature,
 // stapling and Gatekeeper checks. No signing credentials or release output.
 import { _electron as electron } from 'playwright';
+import { mountedControls } from './previous-mounted-control.mjs';
 import { once } from 'node:events';
 import { writeSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
@@ -17,7 +18,7 @@ import {
 
 const mark = (line) => writeSync(3, line + '\n');
 
-async function compare(scheduled) {
+async function compare(scheduled, mount) {
   if (
     process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
     process.platform !== 'darwin' ||
@@ -26,8 +27,8 @@ async function compare(scheduled) {
     throw Error('Expected hosted Mac');
   const root = await realpath(process.env.RUNNER_TEMP);
   const executable = join(
-    root,
-    'release-031/baseline/SporTagLytics.app/Contents/MacOS/SporTagLytics',
+    mount ?? join(root, 'release-031/baseline'),
+    'SporTagLytics.app/Contents/MacOS/SporTagLytics',
   );
   if ((await realpath(executable)) !== executable)
     throw Error('Unexpected executable');
@@ -35,7 +36,11 @@ async function compare(scheduled) {
   let child;
   try {
     process.env.E2E_APP_PATH = executable;
-    const app = await launchObserved(electron, getElectronLaunchOptions(profile));
+    const started = performance.now();
+    const app = await launchObserved(
+      electron,
+      getElectronLaunchOptions(profile),
+    );
     // The Playwright dispatcher no longer exists once close has completed.
     // Keep the child handle while it is still safe to retrieve it.
     child = app.process();
@@ -51,6 +56,10 @@ async function compare(scheduled) {
     if (!valid) throw Error('Unexpected application or profile');
     app.context().setDefaultTimeout(15000);
     await finishFirstRun(await app.firstWindow(), () => {});
+    mark(
+      'CLOCK previous-launcher ready ms=' +
+        Math.round(performance.now() - started),
+    );
     if (!scheduled) return await quitLauncher(app, profile, mark);
     let stop = () => 'unknown';
     const file = join(profile, 'scheduled.trace');
@@ -107,4 +116,14 @@ for (const mode of ['scheduled', 'driver']) {
     mark('FAIL previous-launcher-' + mode);
     process.exitCode = 1;
   }
+}
+
+// One Node driver, four fresh mounts and profiles. No scenario workload
+// between sessions. Leave the installed copy and the release CI unchanged.
+if (!process.exitCode) {
+  await mountedControls(
+    await realpath(process.env.RUNNER_TEMP),
+    (mount) => compare(false, mount),
+    mark,
+  );
 }

@@ -13,11 +13,28 @@ export function armLauncherQuit({ app, BrowserWindow }, file) {
   const start = performance.now();
   const windows = BrowserWindow.getAllWindows();
   if (windows.length !== 1) throw Error('Expected just the launcher');
-  fs.writeFileSync(file, 'accepted 0\n', { flag: 'wx' });
+  // Capture only counts, in the same writes as the original trace. Do not
+  // expose resource names, paths, PIDs or arguments. This observes Node work
+  // only. Chromium helpers and native threads need separate OS evidence.
+  const resources = () => {
+    try {
+      const work = process.getActiveResourcesInfo();
+      const fsWork = work.filter((name) => name.startsWith('FSReq')).length;
+      const helpers = work.filter((name) => name === 'ProcessWrap').length;
+      return ' fs=' + fsWork + ' helpers=' + helpers;
+    } catch {
+      return '';
+    }
+  };
+  fs.writeFileSync(file, 'accepted 0' + resources() + '\n', { flag: 'wx' });
   const record = (phase) =>
     fs.appendFileSync(
       file,
-      phase + ' ' + Math.round(performance.now() - start) + '\n',
+      phase +
+        ' ' +
+        Math.round(performance.now() - start) +
+        (phase === 'quit' ? resources() : '') +
+        '\n',
     );
   for (const phase of ['before-quit', 'will-quit']) {
     app.on(phase, (event) =>
@@ -42,10 +59,21 @@ export function verifyQuitTrace(trace, mark) {
   const phases = [];
   for (const line of trace.trimEnd().split('\n')) {
     const match =
-      /^(accepted|requested|before-quit(?:-held)?|closed|will-quit(?:-held)?|quit|abnormal) (\d{1,6})$/.exec(
+      /^(accepted|requested|before-quit(?:-held)?|closed|will-quit(?:-held)?|quit|abnormal) (\d{1,6})(?: fs=(\d{1,6}) helpers=(\d{1,6}))?$/.exec(
         line,
       );
     if (!match || phases.length >= 24) return false;
+    if (match[3] !== undefined) {
+      if (match[1] !== 'accepted' && match[1] !== 'quit') return false;
+      mark(
+        'CLOCK signed-work ' +
+          match[1] +
+          ' fs=' +
+          match[3] +
+          ' helpers=' +
+          match[4],
+      );
+    }
     phases.push(match[1]);
     mark('CLOCK signed-quit ' + match[1] + ' ms=' + match[2]);
   }
