@@ -483,3 +483,79 @@ it('checks resolved team names before immediate and delayed starts and before ap
   expect(run.intervals()).toEqual([['Japan Goal',2,5]]);
   expect(run.labels()).toEqual([[{group:'Japan Side',name:'Left'}]]);
 });
+
+it('preflights a switch and only initializes the newly opened receiver', () => {
+  const old = code('old', 'Rest');
+  const marker: CodeWindowButton = {...code('tag','Phase'),type:'label',labelValue:'New'};
+  const links = [
+    begin,
+    {...begin,id:'stop',type:'deactivate' as const,toButtonId:old.id},
+    {id:'open',type:'label-after' as const,fromButtonId:timer.id,toButtonId:marker.id},
+  ];
+  const run = scenario([], [start,timer,old,marker],links);
+  run.press(1,old);
+  run.press(3,start);
+  run.press(4,start);
+  run.press(5,start);
+  expect(run.active().Target.startTime).toBe(3);
+  run.press(8,timer);
+  expect(run.intervals()).toEqual([['Rest',1,3],['Source',3,4],['Target',3,8]]);
+  expect(run.labels()).toEqual([undefined,undefined,[{group:'Phase',name:'New'}]]);
+  for (const bad of [
+    [start,timer,old],
+    [start,timer,old,{...marker,name:'${Team1} Phase'}],
+    [start,timer,{...old,name:timer.name},marker],
+    [start,timer,old,{...marker,scriptSource:'PUSH BUTTON DOWN "X"'}],
+  ]) {
+    const blocked = scenario([],bad,links);
+    blocked.press(1,bad[2]);
+    blocked.press(3,start);
+    expect(blocked.intervals()).toEqual([]);
+    expect(Object.values(blocked.active()).map(row=>row.source?.buttonId)).toEqual(['old']);
+  }
+});
+
+it('continues into one independent code only after an eligible result, protecting live or unavailable owners', () => {
+  const result: CodeWindowButton = {
+    ...code('result', 'Outcome'), type:'label', labelTargetMode:'linked', labelValue:'Won',
+  };
+  const apply = {id:'apply',fromButtonId:result.id,toButtonId:start.id,type:'deactivate' as const};
+  const next = {...begin,fromButtonId:result.id};
+  const rules: EffectiveLink[] = [
+    {type:'deactivate',from:'Outcome',fromId:result.id,to:start.name,toId:start.id},
+    // A matching global name must never expand the isolated handoff.
+    {type:'activate',from:timer.name,to:'Global'},
+  ];
+  const run = scenario(rules,[start,timer,result],[apply,next]);
+  run.press(1,result);
+  expect(run.active()).toEqual({});
+  run.press(2,start);
+  run.press(3,result);
+  expect(run.active().Target.startTime).toBe(3);
+  run.press(4,start);
+  run.press(5,result);
+  expect(run.active().Target.startTime).toBe(3);
+  run.press(6,timer);
+  expect(run.intervals()).toEqual([['Source',2,3],['Source',4,5],['Target',3,6]]);
+  expect(run.labels()).toEqual([[{group:'Outcome',name:'Won'}],[{group:'Outcome',name:'Won'}],undefined]);
+
+  for (const name of ['  ', '${Team1} Result']) {
+    const unbound = {...result,name};
+    const rejected = scenario(rules,[start,timer,unbound],[apply,next]);
+    rejected.press(2,start);
+    rejected.press(3,unbound);
+    expect(Object.keys(rejected.active())).toEqual(['Source']);
+    expect(rejected.intervals()).toEqual([]);
+    rejected.press(4,start);
+    expect(rejected.labels()).toEqual([undefined]);
+  }
+  const occupied = code('other',timer.name);
+  const blocked = scenario(rules,[start,timer,result,occupied],[apply,next]);
+  blocked.press(1,occupied);
+  blocked.press(2,start);
+  blocked.press(3,result);
+  expect(blocked.intervals()).toEqual([]);
+  expect(blocked.active().Target.source?.buttonId).toBe(occupied.id);
+  blocked.press(4,start);
+  expect(blocked.labels()).toEqual([undefined]);
+});

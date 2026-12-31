@@ -1392,3 +1392,37 @@ it('never repairs unknown timing using STCW settings or activates a script by ed
   const modified={...scripted,buttons:[{...scripted.buttons[0],workingBehavior:w},...scripted.buttons.slice(1)]};
   assert.equal(bindDirect(scripted,modified),undefined);
 });
+
+it('separates a local switch, marker and scoped finish from the original on disk', async () => {
+  const {appendWorkingButtons} = await import('../../../../../../types/settings/workingCanvas');
+  const original = readFamily(readFileSync(join(dir,'normal')), 'Test');
+  const snapshot = JSON.stringify(original);
+  const codes = ['phase','event','rest'].map((id,i)=>({
+    id, name:id, type:'action' as const, team:'shared' as const,
+    x:0,y:original.canvasHeight+i*40,width:80,height:32,
+  }));
+  const marker = {...codes[0],id:'open',name:'State',type:'label' as const,labelValue:'New',y:original.canvasHeight+120};
+  const finish = {...marker,id:'finish',name:'Outcome',labelValue:'Won',labelTargetMode:'linked' as const,y:marker.y+40};
+  const layout = appendWorkingButtons(original, {
+    ...original,canvasHeight:original.canvasHeight+200,
+    buttons:[...original.buttons,...codes,marker,finish],
+    buttonLinks:[
+      {id:'s',fromButtonId:'phase',toButtonId:'event',type:'start'},
+      {id:'x',fromButtonId:'rest',toButtonId:'phase',type:'exclusive'},
+      {id:'l',fromButtonId:'event',toButtonId:'open',type:'label-after'},
+      {id:'f',fromButtonId:'finish',toButtonId:'event',type:'deactivate'},
+    ]
+  });
+  const saved = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  assert.ok(isCodeWindowFilePayload(saved));
+  const session=bindDirect(original,saved.layout)!;
+  assert.equal(session.controlled.size,bindDirect(original,original)!.controlled.size);
+  assert.equal(session.controlled.has('phase'),false);
+  for (const id of [original.buttons[0].id,'phase','rest','missing']) {
+    const altered: typeof saved=structuredClone(saved);
+    altered.layout.buttonLinks![0].toButtonId=id;
+    assert.equal(isCodeWindowFilePayload(altered),false);
+    assert.equal(bindDirect(original,altered.layout),undefined);
+  }
+  assert.equal(JSON.stringify(original),snapshot);
+});
