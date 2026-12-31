@@ -3,7 +3,7 @@ import type { CodeWindowButton, CodeWindowLayout } from './coreTypes';
 
 export type StartPlan = {
   targets: string[];
-  exclusive: string[];
+  stops: string[];
   labels: { id: string; target: string }[];
 };
 
@@ -15,6 +15,20 @@ function local(
     !button.nativeOrigin &&
     !button.copiedRecordingKey &&
     !button.copiedShortcutEvent
+  );
+}
+
+export function localLabel(
+  button: CodeWindowButton | undefined,
+  mode: 'linked' | undefined,
+) {
+  return (
+    local(button) &&
+    button.type === 'label' &&
+    button.labelTargetMode === mode &&
+    !button.scriptSource?.trim() &&
+    typeof button.labelValue === 'string' &&
+    !!button.labelValue.trim()
   );
 }
 
@@ -95,7 +109,7 @@ export function independentStarts(
   const outgoing = links.filter(
     (l) => l.type === 'start' && l.fromButtonId === source,
   );
-  const plan: StartPlan = { targets: [], exclusive: [], labels: [] };
+  const plan: StartPlan = { targets: [], stops: [], labels: [] };
   if (!outgoing.length) return plan;
   const buttons = new Map<string, CodeWindowButton | undefined>();
   for (const button of layout.buttons)
@@ -145,6 +159,37 @@ export function independentStarts(
       !peer.nativeOrigin
     )
       continue;
+    // A separate scoped Label can finish a running Code by ID. It is
+    // never itself pressed or attached by the start that opens that Code.
+    if (
+      type === 'deactivate' &&
+      !ids.has(a) &&
+      buttons.get(b)?.type === 'action' &&
+      localLabel(peer, 'linked')
+    )
+      continue;
+    // A receiver may carry its own explicit opening label. The transition
+    // validator also checks group uniqueness and rejects other writers.
+    if (
+      type === 'label-after' &&
+      targets.has(a) &&
+      !ids.has(b) &&
+      localLabel(peer, undefined)
+    )
+      continue;
+    // Manual source switches are independent of the receiver. Never
+    // cascade stops through a receiver, or stop a Code we are opening.
+    if (
+      (type === 'exclusive' || (type === 'deactivate' && a === source)) &&
+      here === source &&
+      !ids.has(other) &&
+      plainCode(peer) &&
+      !peer.recordingMode
+    ) {
+      if (plan.stops.includes(other)) return null;
+      plan.stops.push(other);
+      continue;
+    }
     if (type !== 'exclusive' || a === b) return null;
     const labelId = buttons.get(here)?.type === 'label' ? here : other;
     const codeId = labelId === here ? other : here;
@@ -159,21 +204,6 @@ export function independentStarts(
         if (!timed(codeId) || restrictions.has(labelId)) return null;
         restrictions.set(labelId, codeId);
       }
-      continue;
-    }
-    // A stop is unambiguous only between sources sharing a timed marker.
-    if (
-      here === source &&
-      !ids.has(other) &&
-      plainCode(peer) &&
-      !peer.recordingMode &&
-      links.some(
-        (l) =>
-          l.type === 'start' && l.fromButtonId === other && timed(l.toButtonId),
-      )
-    ) {
-      if (plan.exclusive.includes(other)) return null;
-      plan.exclusive.push(other);
       continue;
     }
     return null;
@@ -206,6 +236,16 @@ export function independentStarts(
     groups.add(key);
     plan.labels.push({ id: label.id, target });
   }
+  // Never combine a receiver's opening labels with labels already
+  // supplied by the source. There is no implicit writer precedence.
+  if (
+    links.some(
+      (l) =>
+        l.type === 'label-after' &&
+        plan.labels.some((label) => label.target === l.fromButtonId),
+    )
+  )
+    return null;
   return plan;
 }
 

@@ -483,3 +483,34 @@ it('checks resolved team names before immediate and delayed starts and before ap
   expect(run.intervals()).toEqual([['Japan Goal',2,5]]);
   expect(run.labels()).toEqual([[{group:'Japan Side',name:'Left'}]]);
 });
+
+it('preflights a switch and only initializes the newly opened receiver', () => {
+  const old = code('old', 'Rest');
+  const marker: CodeWindowButton = {...code('tag','Phase'),type:'label',labelValue:'New'};
+  const links = [
+    begin,
+    {...begin,id:'stop',type:'deactivate' as const,toButtonId:old.id},
+    {id:'open',type:'label-after' as const,fromButtonId:timer.id,toButtonId:marker.id},
+  ];
+  const run = scenario([], [start,timer,old,marker],links);
+  run.press(1,old);
+  run.press(3,start);
+  run.press(4,start);
+  run.press(5,start);
+  expect(run.active().Target.startTime).toBe(3);
+  run.press(8,timer);
+  expect(run.intervals()).toEqual([['Rest',1,3],['Source',3,4],['Target',3,8]]);
+  expect(run.labels()).toEqual([undefined,undefined,[{group:'Phase',name:'New'}]]);
+  for (const bad of [
+    [start,timer,old],
+    [start,timer,old,{...marker,name:'${Team1} Phase'}],
+    [start,timer,{...old,name:timer.name},marker],
+    [start,timer,old,{...marker,scriptSource:'PUSH BUTTON DOWN "X"'}],
+  ]) {
+    const blocked = scenario([],bad,links);
+    blocked.press(1,bad[2]);
+    blocked.press(3,start);
+    expect(blocked.intervals()).toEqual([]);
+    expect(Object.values(blocked.active()).map(row=>row.source?.buttonId)).toEqual(['old']);
+  }
+});

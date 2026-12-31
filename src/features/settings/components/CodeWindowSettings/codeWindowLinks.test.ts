@@ -145,3 +145,56 @@ it('edits the destinations of a scoped label and never widens it when the last t
     editCodePair(removed, bound, b, 'exclusive')?.buttonLinks,
   ).toHaveLength(1);
 });
+
+it('keeps a receiver label and a separate scoped finish editable in either order', () => {
+  const marker = {
+    ...a,
+    id: 'marker',
+    type: 'label' as const,
+    name: 'Phase',
+    labelValue: 'Started',
+  };
+  const finish = {
+    ...marker,
+    id: 'finish',
+    name: 'Outcome',
+    labelValue: 'Won',
+    labelTargetMode: 'linked' as const,
+  };
+  const doc = { ...layout, buttons: [a, b, c, marker, finish] };
+  const initial = editCodePair(doc, a, b, 'start')!;
+  const switcher = editCodePair(initial, c, a, 'exclusive')!;
+  for (const first of [true, false]) {
+    const restricted = editCodePair(
+      first ? editCodePair(switcher, b, marker, 'label-after')! : switcher,
+      finish,
+      b,
+      'exclusive',
+    )!;
+    const combined = first
+      ? restricted
+      : editCodePair(restricted, b, marker, 'label-after')!;
+    const edge = combined.buttonLinks!.find(
+      (l) => l.fromButtonId === finish.id,
+    )!;
+    const stop = editCodePair(
+      combined,
+      combined.buttons.find((x) => x.id === finish.id)!,
+      b,
+      'deactivate',
+      edge,
+    )!;
+    expect(stop.buttonLinks).toContainEqual({ ...edge, type: 'deactivate' });
+    expect(editCodePair(stop, b, c, 'start')).toBeNull();
+    expect(editCodePair(stop, b, c, 'exclusive')).toBeNull();
+    expect(
+      editCodePair(
+        stop,
+        b,
+        marker,
+        'label-before',
+        stop.buttonLinks!.find((l) => l.toButtonId === marker.id),
+      ),
+    ).toBeNull();
+  }
+});

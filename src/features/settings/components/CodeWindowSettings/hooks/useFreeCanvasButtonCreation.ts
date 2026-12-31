@@ -4,6 +4,7 @@ import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import {
   canPlaceButton,
   createButton,
+  DEFAULT_BUTTON_WIDTH,
   findEmptySpace,
   snapToGrid,
 } from '../utils';
@@ -78,7 +79,15 @@ export const useFreeCanvasButtonCreation = ({
       )
         return null;
       let canvasHeight = layout.canvasHeight;
-      let newButton = createButton(type, name, x, y, { labelValue });
+      let newButton = createButton(type, name, x, y, {
+        labelValue,
+        // A narrow imported canvas can grow vertically. Fit the new
+        // control without resizing the original document or its buttons.
+        width:
+          layout.nativeDraft && layout.canvasWidth >= 44
+            ? Math.min(DEFAULT_BUTTON_WIDTH, layout.canvasWidth)
+            : undefined,
+      });
 
       const canPlaceAtTarget = canPlaceButton(
         layout.buttons,

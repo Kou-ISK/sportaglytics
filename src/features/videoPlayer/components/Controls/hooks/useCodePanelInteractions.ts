@@ -1,5 +1,5 @@
 import {localGuards} from '../../../../../types/settings/workingBehavior';
-import { transitionLabels } from '../domain/transitionLabels';
+import { initialStartLabels, transitionLabels } from '../domain/transitionLabels';
 import { recordingPolicy } from '../domain/recordingGuards';
 import { independentStarts, type StartPlan } from '../../../../../types/settings/independentStarts';
 import { acceptsRecordingLabel, getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
@@ -490,22 +490,10 @@ export const useCodePanelInteractions = ({
       setWarning('開始リンクの組み合わせを確認してください');
       return;
     }
-    const initial = new Map<string, Record<string, string>>();
-    for (const entry of plan.labels) {
-      const label = customLayout?.buttons.find(b => b.id === entry.id);
-      if (!label || label.type !== 'label' || !label.labelValue?.trim() ||
-          unavailable?.has(label.id)) {
-        setWarning('起動ラベルを確定できません');
-        return;
-      }
-      const group = runtimeButtonName(label, teamContext);
-      const values = initial.get(entry.target) ?? {};
-      if (!group.trim() || containsUnresolvedTeamPlaceholder(group) ||
-          Object.hasOwn(values, group)) {
-        setWarning('起動するラベルのグループを確認してください');
-        return;
-      }
-      initial.set(entry.target, {...values, [group]: label.labelValue});
+    const initial = initialStartLabels(linkLayout, customLayout, plan, teamContext, unavailable);
+    if (!initial) {
+      setWarning('起動ラベルと対象のグループを確定できません');
+      return;
     }
     for (const key of [id, ...plan.targets]) {
       const target = getActionButtonById(key);
@@ -522,7 +510,7 @@ export const useCodePanelInteractions = ({
         if (due === null) {
           // Never relabel another phase's running marker. Reject the
           // complete switch before closing any owner or writing a label.
-          if (initial.has(key)) {
+          if (plan.labels.some(entry => entry.target === key)) {
             setWarning('前の補助コードが記録中です。終了後に切り替えてください');
             return;
           }
@@ -537,10 +525,20 @@ export const useCodePanelInteractions = ({
       }
       pending.push(target);
     }
-    const stops = plan.exclusive.map(getActiveRecordingKeyById);
+    const stops = [];
+    for (const stop of plan.stops) {
+      const target = getActionButtonById(stop);
+      if (!target || unavailable?.has(stop) || rows.has(target.name)) {
+        setWarning('停止リンクの対象を一意に特定できません');
+        return;
+      }
+      rows.add(target.name);
+      const key = getActiveRecordingKeyById(stop);
+      if (key !== undefined) stops.push(key);
+    }
     // All targets are known before the first mutation. Resolve every
     // transition from one clock reading, even when Capture is advancing.
-    for (const key of stops) if (key !== undefined) completeRecording(key, undefined, time);
+    for (const key of stops) completeRecording(key, undefined, time);
     for (const [key, end] of expired) completeRecording(key, undefined, end);
     for (const {name, button} of pending) {
       const team = classifyActionName(name, teamNames).team ?? '';
@@ -552,7 +550,7 @@ export const useCodePanelInteractions = ({
         updateLabelSelections(prev => ({...prev, [name]: {...prev[name], ...values}}));
     }
   }, [activeMode, canvasScope, getCurrentTime, getCodingDuration, getActiveRecordingKeyById,
-    customLayout, teamContext, updateLabelSelections,
+    linkLayout, customLayout, teamContext, updateLabelSelections,
     completeRecording, getActionButtonById, unavailable, activeRecordingsRef, teamNames,
     handleActionClick, setWarning]);
 

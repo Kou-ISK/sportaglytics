@@ -92,10 +92,9 @@ export function CodePairInspector({
     );
     if (ok) {
       setTarget('');
-      // Removing a link or adding the last possible peer unmounts the
-      // focused control. Keep Escape and Tab within the current Inspector.
-      if (next === null || (!link && peers.length === 1))
-        summary.current?.focus({ preventScroll: true });
+      // Removing a link unmounts the control. Adding one clears the
+      // selection, disabling Add even when other destinations remain.
+      if (next === null || !link) summary.current?.focus({ preventScroll: true });
     }
   }
   const options = (labelTarget: boolean) =>

@@ -1,3 +1,4 @@
+import { authorMixed, resumeMixed } from './e2e-mixed-authoring.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { authoredScripts, linkEditing, orderedLabels } from './e2e-link-editing.mjs';
 import { phaseEvents } from './e2e-phase-events.mjs';
@@ -321,11 +322,13 @@ try {
   await verifyWriterCopy({desktop,root,openFile,until,timeline:reopened,disk});
   assert.deepEqual((await disk()).instances,afterPair);
   const events = await phaseEvents({desktop,root,openFile,timeline:reopened,until,disk});
+  const mixed = await authorMixed({desktop,root,openFile,until});
   await desktop.close();
   desktop = undefined;
   const phaseCold = await openMatch();
   main = await desktop.firstWindow();
   await phaseEvents({desktop,root,openFile,timeline:phaseCold,until,disk,cold:events});
+  await resumeMixed({desktop,openFile,main,timeline:phaseCold,until,disk},mixed);
   await desktop.close();
   desktop = undefined;
   const base = await disk();

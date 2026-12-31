@@ -1,3 +1,4 @@
+import type { CompleteRecording } from './useRecordingCompletion';
 import { startSession } from '../domain/recordingGuards';
 import { acceptsRecordingLabel } from '../domain/automaticRecording';
 import { selectRecordingLabel } from '../domain/selectRecordingLabel';
@@ -35,10 +36,7 @@ interface UseLabelButtonInteractionsParams {
   ) => void;
   setPrimaryAction: React.Dispatch<React.SetStateAction<string | null>>;
   setWarning: (message: string | null) => void;
-  completeRecording: (
-    actionName: string,
-    labelsPatch?: Record<string, string>,
-  ) => void;
+  completeRecording: CompleteRecording;
   activeRecordingsRef: React.MutableRefObject<
     Record<string, ActiveRecordingSession>
   >;
@@ -97,18 +95,22 @@ export const useLabelButtonInteractions = ({
           button.id,
           linkedActions.getActiveRecordingKeyById,
         );
-        if (!labelNames.some(eligible)) {
+        // "Apply and stop" is one operation per eligible target. A
+        // different, writable row cannot authorize closing a blocked row.
+        const recipients = new Set(labelNames.filter(eligible));
+        if (!recipients.size) {
           setWarning('このラベルのリンク先で記録中のコードがありません');
           return;
         }
-        updateLabelSelections((prev) => {
-          const next = { ...prev };
-          for (const name of labelNames)
-            if (eligible(name)) next[name] = { ...next[name], [labelButtonName]: labelValue };
-          return next;
-        });
+        if (stopNames.some((name) => recipients.has(name)) &&
+            (at === null || !Number.isFinite(at))) {
+          setWarning('終了時刻を確認できません');
+          return;
+        }
+        selectRecordingLabel(recipients, labelButtonName, labelValue, updateLabelSelections, setActiveRecordings);
         for (const name of stopNames)
-          completeRecording(name, patch(name));
+          if (recipients.has(name))
+            completeRecording(name, { [labelButtonName]: labelValue }, at ?? undefined);
         for (const id of startIds) linkedActions.startLinkedAction(button.id, id);
         setWarning(null);
         return;
