@@ -286,6 +286,16 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await expect(rows).toHaveCount(4);
   await expect(table).toContainText("全タイムライン合計 6件");
   await expect(rows).toHaveText([/First.*2件/, /Away.*1件/, /Home.*2件/, /Second.*1件/]);
+  const conditions = panel.getByRole('group', {name:'試合別の条件抽出'});
+  const chooseProgram = async (name) => {
+    await conditions.getByRole('combobox').click();
+    await panel.getByRole('option',{name}).click();
+  };
+  await chooseProgram(/· All sheets$/);
+  await expect(conditions.locator('output')).toHaveText('根拠となる場面 6件');
+  await chooseProgram(/· Both sheets$/);
+  await expect(conditions.getByRole('alert')).toContainText('FROM');
+  await expect(conditions.getByRole('button')).toHaveCount(0);
   const aggregate = panel.getByRole('group', {name:'チャートの合算'});
   await expect(aggregate).toContainText('全タイムライン合計 · From set 6件 / From phase 8件');
   await aggregate.getByRole('button', { name:/Second.*1 · From set の場面/ }).click();
@@ -326,11 +336,9 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await formula.getByRole('combobox').click();
   await panel.getByRole('option',{name:/· Share$/}).click();
   await expect(formula.locator('output')).toHaveText('75%');
-  const conditions = panel.getByRole('group', {name:'試合別の条件抽出'});
-  const chooseProgram = async (name) => {
-    await conditions.getByRole('combobox').click();
-    await panel.getByRole('option',{name}).click();
-  };
+  await chooseProgram(/· All sheets$/);
+  await expect(conditions.getByRole('alert')).toContainText('FROM');
+  await expect(conditions.locator('output')).toHaveCount(0);
   await chooseProgram(/· LastRow$/);
   await expect(conditions.locator('output')).toHaveText('根拠となる場面 2件');
   await chooseProgram(/· dynamic_filter$/);
@@ -413,4 +421,32 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   console.log(
     'PASS detached Reports: same IDs, isolated evidence and playback, no writes',
   );
+}
+
+// Start again after restarting the app. Only the working layout persists,
+// never the permission to read another match.
+export async function verifySavedFrom({desktop, panel, root}) {
+  const native = join(root, 'season', 'Native.SCVideo');
+  const files = ['Home','Away'].map(t => join(native, t + '.SCTimeline'));
+  const bytes = await Promise.all(files.map(file => fs.readFile(file)));
+  await desktop.evaluate(({dialog}, path) => {
+    dialog.showOpenDialog = async () => ({canceled:false,filePaths:[path]});
+  }, native);
+  const button = (page,name) => page.getByRole('button',{name,exact:true});
+  await expect(button(panel,'参照を終了')).toHaveCount(0);
+  await button(panel,'別の試合を選択（複数可）').click();
+  await button(panel,'試合別の件数を比較').click();
+  const conditions = panel.getByRole('group',{name:'試合別の条件抽出'});
+  await conditions.getByRole('combobox').click();
+  await panel.getByRole('option',{name:/· Both sheets$/}).click();
+  await expect(conditions.locator('output')).toHaveText('根拠となる場面 3件');
+  await conditions.getByRole('button',{name:/Away.*の抽出結果 1件を再生/}).press('Enter');
+  const player = panel.getByRole('dialog',{name:'試合の場面を再生'});
+  await expect(player).toContainText('Away.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src',/Native[.]SCVideo.*local[.]mp4/);
+  await expect.poll(() => player.locator('video').evaluate(v => !v.paused && v.currentTime >= 4)).toBe(true);
+  await button(player,'閉じる').click();
+  await button(panel,'参照を終了').click();
+  for (const [i,file] of files.entries()) assert.deepEqual(await fs.readFile(file), bytes[i]);
+  console.log('PASS restored FROM: re-authorized two native timelines and played the selected source without edits');
 }

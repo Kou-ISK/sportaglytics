@@ -1,3 +1,4 @@
+import { hasPackageCount } from '../components/Controls/domain/reportSelectionPool';
 import { commonTeams, alignTeams, type ReportCodes } from './reportCodeRows';
 import { ReportFind } from './ReportFind';
 import {
@@ -150,7 +151,8 @@ export function useReportPackages(
                     if (
                       next.length === raw.length &&
                       next.every((source, i) => source === raw[i])
-                    ) return;
+                    )
+                      return;
                     setFirst('');
                     include(next);
                     select(Math.max(0, next.indexOf(raw[choice])));
@@ -213,7 +215,7 @@ export function useReportPackages(
         {current && (
           <ReportFind codes={codes} options={options} playAll={playAll} />
         )}
-        {current && source && all.length > 1 && (
+        {current && source && (all.length > 1 || hasPackageCount(scripted)) && (
           <ReportComparison
             codes={codes}
             playAll={playAll}

@@ -1,4 +1,5 @@
-import { qualifiedRow } from './instanceCount';
+import { binding, bindNames, nameOperand, qualifiedRow } from './instanceCount';
+import type { CountNames } from './instanceSelection';
 import {
   validNamedCount,
   validNamedSelection,
@@ -126,4 +127,67 @@ export function readOpenOutput(line: string): OpenOutput | undefined {
     if (validNamedCount(target)) return { kind: 'named', request: target };
     return;
   }
+}
+
+// Bind a saved row or label only AFTER validating the complete grammar.
+// Titles are data. They never introduce new tokens, timeline names or OPEN.
+export function boundFromOutput(
+  lines: string[],
+  names: CountNames,
+): OpenOutput | undefined {
+  if (!lines.length || lines.length > 4) return;
+  const last = lines[lines.length - 1];
+  const guard = guardedShow(last);
+  const show = guard?.expression ?? /^SHOW[ \t]+(.+)$/i.exec(last)?.[1];
+  if (!show) return;
+  const variable = /^\$[A-Za-z]\w*$/.test(show);
+  const assignment =
+    variable && lines.length >= 2
+      ? binding(lines[lines.length - 2])
+      : undefined;
+  if (variable && assignment?.name !== show) return;
+  const expression = assignment?.value ?? show;
+  if (!/^COUNT\s+.+\s+FROM\s+/i.test(expression)) return;
+  const aliases = bindNames(
+    lines.slice(0, assignment ? -2 : -1),
+    assignment?.name,
+  );
+  if (!aliases) return;
+  const used = new Set<string>();
+  const resolve = (token: string, role: 'label' | 'row') => {
+    const id = token.startsWith('$') ? aliases.get(token) : nameOperand(token);
+    if (!id || (names.aliasIds && !names.aliasIds.has(id))) return;
+    if (token.startsWith('$')) used.add(token);
+    const value = names[role].get(id);
+    return value && validNamedSelection({ row: value }) ? value : undefined;
+  };
+  const end =
+    /\bWHERE\s+ROW\s*=\s*(#'[^'\\]+'|#"[^"\\]+"|\$[A-Za-z]\w*)$/i.exec(
+      expression,
+    );
+  const start =
+    /^COUNT\s+(#'[^'\\]+'|#"[^"\\]+"|\$[A-Za-z]\w*)\s+FROM\s+/i.exec(
+      expression,
+    );
+  if (!start && !end) return;
+  const row = end && resolve(end[1], 'row');
+  const label = start && resolve(start[1], 'label');
+  if ((end && !row) || (start && !label) || used.size !== aliases.size) return;
+  let template = end
+    ? expression.slice(0, -end[1].length) + '"Row"'
+    : expression;
+  if (start) template = 'COUNT "Label" FROM ' + template.slice(start[0].length);
+  const parsed = readOpenOutput('SHOW ' + template);
+  if (!parsed || parsed.kind === 'open') return;
+  const condition = guard?.condition;
+  if (parsed.kind === 'fromAll')
+    return { ...parsed, ...condition, row: row || parsed.row };
+  const values = { ...(row && { row }), ...(label && { label }) };
+  return parsed.kind === 'named'
+    ? { ...parsed, ...condition, request: { ...parsed.request, ...values } }
+    : {
+        ...parsed,
+        ...condition,
+        selection: { ...parsed.selection, ...values },
+      };
 }

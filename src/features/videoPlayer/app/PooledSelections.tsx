@@ -4,7 +4,7 @@ import type { ChartSource } from '../components/Controls/domain/aggregateChart';
 import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import type { PlaySelection } from '../components/Controls/domain/reportReel';
 import {
-  selectionForSource,
+  selectionsForSources,
   selectablePrograms,
 } from '../components/Controls/domain/reportSelectionPool';
 import { FilterChoices } from './ReportFilterCard';
@@ -57,15 +57,21 @@ function SelectionResults({
 }: Props & { buttonId: string }) {
   const filter = scripted.filters?.get(buttonId);
   const [choice, select] = useState('');
-  const rows = useMemo(
+  const results = useMemo(
     () =>
       filter && !choice
         ? []
-        : options.map((source) =>
-            selectionForSource(scripted, buttonId, choice, source),
-          ),
+        : selectionsForSources(scripted, buttonId, choice, options),
     [buttonId, choice, filter, options, scripted],
   );
+  if (!results)
+    return (
+      <Typography role="alert">
+        FROM の対象を特定できません。各試合で指定のタイムライン（ALL
+        は全件）を選択し、名前やラベルの重複と区間を確認してください。
+      </Typography>
+    );
+  const rows = results;
   const complete =
     rows.length > 0 && rows.every((row) => row !== undefined)
       ? rows
@@ -94,30 +100,35 @@ function SelectionResults({
         <Typography>確認するラベルを選んでください。</Typography>
       )}
       {description && <Typography>{description}</Typography>}
-      {rows.map((row, index) => (
-        <Stack key={index} direction="row" alignItems="center" gap={1}>
-          <Typography>
-            {options[index].title} · {row?.display ?? '判定不可'}
-          </Typography>
-          {row && row.items.length > 0 && (
-            <Button
-              size="small"
-              disabled={!playable(index)}
-              aria-label={
-                options[index].title +
-                ' の抽出結果 ' +
-                row.items.length +
-                '件を再生'
-              }
-              onClick={() =>
-                playAll(options.map((_, i) => (i === index ? row.items : [])))
-              }
-            >
-              {playable(index) ? row.items.length + '件を再生' : '集計のみ'}
-            </Button>
-          )}
-        </Stack>
-      ))}
+      {rows.map(
+        (row, index) =>
+          !row?.excluded && (
+            <Stack key={index} direction="row" alignItems="center" gap={1}>
+              <Typography>
+                {options[index].title} · {row?.display ?? '判定不可'}
+              </Typography>
+              {row && row.items.length > 0 && (
+                <Button
+                  size="small"
+                  disabled={!playable(index)}
+                  aria-label={
+                    options[index].title +
+                    ' の抽出結果 ' +
+                    row.items.length +
+                    '件を再生'
+                  }
+                  onClick={() =>
+                    playAll(
+                      options.map((_, i) => (i === index ? row.items : [])),
+                    )
+                  }
+                >
+                  {playable(index) ? row.items.length + '件を再生' : '集計のみ'}
+                </Button>
+              )}
+            </Stack>
+          ),
+      )}
       {complete ? (
         <>
           {totalLabels !== undefined && (

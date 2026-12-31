@@ -235,3 +235,30 @@ it('binds the selected set before COUNT or LENGTH without pairing a movie', () =
     'SHOW LENGTH INSTANCES WHERE ROW=#"missing" LIMIT 2',
   ]) expect(read(text),text).toBeUndefined();
 });
+
+it('binds FROM title operands by role without re-parsing their contents', () => {
+  const script = [
+    '$x = BUTTON NAME "code"', "$y = #'tag'",
+    '$n = COUNT $y FROM "One", "Two" WHERE ROW = $x',
+    'IF ("One" OPEN, SHOW $n)',
+  ].join('\n');
+  expect(read(script)?.range).toEqual({
+    kind: 'named', whenOpen:'One',
+    request:{timelines:['One','Two'],row:'Variable',label:'Shot'},
+  });
+  expect(read('SHOW COUNT #"tag" FROM ALL TIMELINES WHERE ROW = #"code"')?.range)
+    .toEqual({kind:'filteredAll',selection:{row:'Variable',label:'Shot'}});
+  expect(read('SHOW COUNT INSTANCES FROM ALL TIMELINES WHERE ROW = #"code"')?.range)
+    .toEqual({kind:'fromAll',row:'Variable'});
+  for(const source of [
+    script.replace('code','tag'),script.replace('tag','code'),
+    script.replace('$x =','$n ='),script.replace('COUNT $y','COUNT "Unused"'),
+    script.replace('SHOW $n','SHOW $N'),script+'\nEXIT',
+    'SHOW COUNT #"tag" FROM #"code" WHERE ROW = "Unit"',
+  ]) expect(read(source)).toBeUndefined();
+  for (const row of ['','a"\nEXIT','a\nb','a" OR "b']) {
+    expect(parseReportSlice(script,{...names,row:new Map([['code',row]])})).toBeUndefined();
+  }
+  expect(parseReportSlice(script,{...names,aliasIds:new Set(['tag'])})).toBeUndefined();
+  expect(parseReportSlice(script,names,false)).toBeUndefined();
+});
