@@ -10,7 +10,7 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import type { ActivationRules } from '../../../../../shared/codeWindowScript/activationLabel';
 import { authoredProgram } from '../domain/authoredProgram';
 import type { RecordingRoute } from '../domain/nativeRecordingEdges';
-import { runtimeButtonName } from '../domain/runtimeButtonName';
+import { runtimeButtonName, shadowsImportedRow } from '../domain/runtimeButtonName';
 import { useCallback } from 'react';
 import type {
   ActionDefinition,
@@ -184,9 +184,10 @@ export const useCodePanelInteractions = ({
       const button = matches[0];
       const name = runtimeButtonName(button, teamContext);
       if (!name.trim() || (!button.nativeOrigin && containsUnresolvedTeamPlaceholder(name))) return undefined;
+      if (shadowsImportedRow(button, name, linkLayout ?? customLayout)) return undefined;
       return { button, name };
     },
-    [customLayout, teamContext],
+    [customLayout, teamContext, linkLayout],
   );
 
   const getActiveRecordingKeyById = useCallback(
@@ -601,6 +602,10 @@ export const useCodePanelInteractions = ({
           setWarning(null);
           return;
         }
+        if (shadowsImportedRow(button, buttonName, linkLayout ?? customLayout)) {
+          setWarning('追加コードの展開後の名前が元の記録行と重なります。別の名前を設定してください。');
+          return;
+        }
         const { team, action: actionName } = classifyActionName(
           buttonName,
           teamNames,
@@ -648,7 +653,7 @@ export const useCodePanelInteractions = ({
       }
     },
     [
-      recordingRoutes, interrupt, linkLayout, pressStartGroup, customLayout, unavailable,
+      recordingRoutes, interrupt, linkLayout, setWarning, pressStartGroup, customLayout, unavailable,
       applyRecordingRoute,
       activeActions,
       activeMode,

@@ -24,6 +24,17 @@ export function validCanvasBase(layout: Record<string, unknown>) {
   );
 }
 
+// An archive without edges can still contain a complete period / filter
+// program. Limit the new append marker to the same literal family whose
+// observers are already supported. This does not attest the source.
+function supportsAppend(draft: CodeWindowLayout['nativeDraft']) {
+  if (!draft || draft.isReadOnly || !Array.isArray(draft.links)) return false;
+  const p = draft.archiveProfile;
+  return draft.links.length > 0 ||
+    (draft.isReadOnly === false && p?.payload === 'raw' && p.documentVersion === '1.0.1' &&
+      p.innerVersion === 100000 && p.outerVersion === 100000);
+}
+
 export function nativeCanvas(
   layout: CodeWindowLayout,
 ): CodeWindowLayout | undefined {
@@ -36,8 +47,7 @@ export function nativeCanvas(
   if (
     split <= 0 ||
     layout.buttons.length > 2048 ||
-    !layout.nativeDraft?.links.length ||
-    layout.nativeDraft.isReadOnly ||
+    !supportsAppend(layout.nativeDraft) ||
     !validCanvasBase({ ...layout }) ||
     (buttonLinks !== undefined && !Array.isArray(buttonLinks))
   )
@@ -126,8 +136,7 @@ export function appendWorkingButtons(
   next: CodeWindowLayout,
 ) {
   if (
-    !layout.nativeDraft?.links.length ||
-    layout.nativeDraft.isReadOnly ||
+    !supportsAppend(layout.nativeDraft) ||
     layout.workingCanvasBaseHeight !== undefined ||
     layout.buttonLinks?.length ||
     !layout.buttons.every((b) => b.type === 'native' && b.nativeOrigin)

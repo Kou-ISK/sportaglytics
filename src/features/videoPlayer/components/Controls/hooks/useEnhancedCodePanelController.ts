@@ -230,8 +230,6 @@ export const useEnhancedCodePanelController = ({
   const verifiedStandalone=useMemo(()=>!!runtime.verified && !!sessionLayout?.nativeDraft && !sessionLayout.nativeDraft.links.length &&
     sameRecordingInputs(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
   const inference=keyboardMode==='code'?direct:undefined;
-  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
-    [inference,canvasScope,documentRevision,sessionId,enabled]);
   const scripted = useMemo(
     () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? verifiedStandalone, undefined, activeRecordings),
@@ -417,7 +415,10 @@ export const useEnhancedCodePanelController = ({
     rawLayout, canvasScope, documentRevision, activeRecordings, enabled, identity,
     keyboardMode === 'code' && activeMode === 'code' && documentEditable && ready,
     !!codingSeekPending,
+    inference || verifiedStandalone ? switches : undefined,
   );
+  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
+    [inference,canvasScope,documentRevision,sessionId,enabled,linkedInput.segment]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove'): void => {
       if (

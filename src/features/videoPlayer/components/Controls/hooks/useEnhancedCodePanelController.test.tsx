@@ -921,7 +921,7 @@ it('refuses stale or missing floating switch presses after the recording selecti
   }
 });
 
-it.each(['compound', 'periodFilter'])('rejects a stale floating press after a native transition in %s',async(file)=>{
+it.each(['compound', 'periodFilter','compoundDelay'])('rejects a stale floating press after a native transition in %s',async(file)=>{
   const dir=mkdtempSync(join(tmpdir(),'writer-snapshot-'));
   const syncToWindow=vi.fn();
   let open:()=>void=()=>{};
@@ -942,8 +942,31 @@ it.each(['compound', 'periodFilter'])('rejects a stale floating press after a na
     const documentId=snapshot().codeWindowDocumentId;
     act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
     const click=(index:number,switchBatch?:string)=>act(()=>state.command({
-      type:'custom-button-click',documentId,buttonId:codeWindow.layout.buttons[index].id,switchBatch,
+      type:'custom-button-click',documentId,buttonId:codeWindow.layout.buttons[index].id,switchBatch,linkedInputBatch:snapshot().linkedInputBatch,
     }));
+    if(file==='compoundDelay') {
+      click(0);
+      hook.rerender(9);
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeTruthy();
+      hook.rerender(10);
+      click(2,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      // A second press in the same clock segment cannot bypass the delay.
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      const old = snapshot();
+      act(()=>{window.dispatchEvent(new Event('video-seek-start'));});
+      hook.rerender(8.5);
+      act(()=>state.command({type:'custom-button-click',documentId,
+        buttonId:codeWindow.layout.buttons[3].id,switchBatch:old.activeCodeBatch,
+        linkedInputBatch:old.linkedInputBatch}));
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeTruthy();
+      expect(add).toHaveBeenCalledTimes(1);
+      return;
+    }
     if(file==='periodFilter'){
       expect(snapshot().observerReady).toBe(true);
       const index=codeWindow.layout.buttons.findIndex(b=>b.scriptIdentifier==='p1');
@@ -1006,7 +1029,7 @@ it.each(['periodPair','ownGroup','phases','sideSelection'])('closes the old excl
     const snapshot = () => syncToWindow.mock.lastCall![0];
     const documentId = snapshot().codeWindowDocumentId;
     const click = (key:string, switchBatch = snapshot().activeCodeBatch) => act(() =>
-      state.command({type:'custom-button-click',documentId,switchBatch,
+      state.command({type:'custom-button-click',documentId,switchBatch,linkedInputBatch:snapshot().linkedInputBatch,
         buttonId:codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id}));
     const names = (key:string) => snapshot().activeRecordings[key].trackedLabels.map(
       (label:{name:string})=>label.name).sort();
@@ -1034,7 +1057,20 @@ it.each(['periodPair','ownGroup','phases','sideSelection'])('closes the old excl
       ]));
       return;
     }
+    // The first press from the detached panel was queued while idle.
+    // The owner changed the period or sought before the press arrived.
+    const delayed = () => {
+      const linkedInputBatch = snapshot().linkedInputBatch;
+      return () => act(() => state.command({type:'custom-button-click',documentId,linkedInputBatch,
+        buttonId:codeWindow.layout.buttons[0].id}));
+    };
+    const beforeSeek = delayed();
+    act(() => { window.dispatchEvent(new Event('video-seek-start')); beforeSeek(); });
+    expect(snapshot().activeCanvasButtonIds).not.toContain(codeWindow.layout.buttons[0].id);
+    const beforeSwitch = delayed();
     click('p1');
+    beforeSwitch();
+    expect(snapshot().activeCanvasButtonIds).not.toContain(codeWindow.layout.buttons[0].id);
     click('source');
     expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
     const stale=snapshot().activeCodeBatch;
@@ -1104,10 +1140,10 @@ it('rechecks the latest event before a detached native SHOW and never dispatches
     const action=(key:string)=>codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
     const buttonId = action('after');
     act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
-    const click=()=>act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    const click=()=>act(()=>state.command({type:'custom-button-click',documentId,linkedInputBatch:syncToWindow.mock.lastCall![0].linkedInputBatch,buttonId}));
     click();
     expect(onMovie).toHaveBeenCalledWith([play]);
-    const duration=()=>act(()=>state.command({type:'custom-button-click',documentId,buttonId:action('durationFilm')}));
+    const duration=()=>act(()=>state.command({type:'custom-button-click',documentId,linkedInputBatch:syncToWindow.mock.lastCall![0].linkedInputBatch,buttonId:action('durationFilm')}));
     duration();
     expect(onMovie).toHaveBeenCalledTimes(2);
     expect(onMovie.mock.lastCall).toEqual([[play]]);

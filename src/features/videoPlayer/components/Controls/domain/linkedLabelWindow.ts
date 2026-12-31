@@ -26,18 +26,23 @@ export function writerSignals(
   direct?: Direct,
 ): OutputWindow | undefined {
   if (!writer.nativeDraft) return localSignals(writer, active);
+  // A new local label group may share a title with an archived Code.
+  // Cross-window lookups must see the same verified namespace as the
+  // original program. They can never acquire a local signal this way.
+  const source = direct?.layout === writer && direct.session.localIds
+    ? direct.session.layout : writer;
   const counts = new Map<string, number>();
   for (const { buttonId, count, durationOutput, labelRateBase } of totals ?? [])
     counts.set(buttonId, durationOutput !== undefined || labelRateBase !== undefined || counts.has(buttonId) ? NaN : count);
   const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
-  resolveScriptedLayout(writer, true, active, guards, owner);
+  resolveScriptedLayout(source, true, active, guards, owner);
   const snapshot = owner.snapshot;
   if (!snapshot || !direct || direct.layout !== writer) return snapshot;
   // Only the recording owner supplies the verified document. A remote read
   // can observe a Code, never issue an edge or treat a bridge as a switch.
-  const index = stateIndex(writer.buttons);
-  const stable = staticStoredTitle(writer);
-  const titles = fixedCodeNames(writer, b => direct.controlled.has(b.id));
+  const index = stateIndex(source.buttons);
+  const stable = staticStoredTitle(source);
+  const titles = fixedCodeNames(source, b => direct.controlled.has(b.id));
   const held = new Set(active);
   const resolve = direct.session.get([...active]);
   return {

@@ -13,8 +13,17 @@ export function useLinkedInput(
   session: string | undefined,
   ready: boolean,
   seeking: boolean,
+  // Defined only for a bound original. A queued press can otherwise
+  // survive an idle -> active -> idle transition or a Toggle change.
+  nativeSwitches?: readonly string[],
 ) {
-  const ids = useMemo(() => localStartParticipants(layout), [layout]);
+  const ids = useMemo(() => {
+    const local = localStartParticipants(layout);
+    if (!nativeSwitches || !layout) return local;
+    const participants = local ?? new Set<string>();
+    for (const b of layout.buttons) if (b.nativeOrigin) participants.add(b.id);
+    return participants;
+  }, [layout, nativeSwitches]);
   // A timeline click or keyboard seek may never enter drag mode. Fence
   // commands synchronously, even before React commits the new clock.
   const serial = useRef(0);
@@ -27,11 +36,18 @@ export function useLinkedInput(
   }, [ids, capture]);
   const native = ids && !capture ? getNativePlayback() : null;
   const seek = native?.seekRevision;
+  // A bridge release belongs to a clock segment, not to a button
+  // snapshot. Starting a second row must not clear a pending release.
+  const segment = useMemo(
+    () => ({ position, native, seek }),
+    [position, native, seek],
+  );
   const usable = ready && (capture || !seeking);
   return useMemo(() => {
     const batch = ids && scope && usable ? crypto.randomUUID() : undefined;
     return {
       batch,
+      segment,
       seekSequence: batch && !capture ? position : undefined,
       includes: (id: string) => ids?.has(id) ?? false,
       current: () => {
@@ -48,6 +64,7 @@ export function useLinkedInput(
     // timeline replacement or switching clocks at the very same position.
   }, [
     ids,
+    segment,
     scope,
     revision,
     sessions,

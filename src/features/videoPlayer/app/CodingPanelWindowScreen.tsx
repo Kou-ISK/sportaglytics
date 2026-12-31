@@ -117,7 +117,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
-        ...(operation !== 'remove' && linkedControls?.has(button.id) && payload?.linkedInputBatch
+        ...(operation !== 'remove' && payload?.linkedInputBatch &&
+          (linkedControls?.has(button.id) || (button.nativeOrigin && (payload.inferredNativeLinks || payload.verifiedStandalone)))
           ? { linkedInputBatch: payload.linkedInputBatch } : {}),
         switchBatch: payload?.observerReady || payload?.inferredNativeLinks || (button.type === 'toggle' && button.scriptSource) ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
@@ -126,7 +127,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [linkedControls, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
+    [linkedControls, payload?.verifiedStandalone, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
   );
 
   const handleActionClick = useCallback(
