@@ -218,6 +218,21 @@ export async function transferConfirmedClock(app, page, root) {
       'src',
       /Two[.]SCVideo.*blue[.]mp4/,
     );
+    await again.waitForFunction(
+      () => {
+        const video = document.querySelector('video[src]');
+        return (
+          video &&
+          video.currentSrc.includes('blue.mp4') &&
+          !video.paused &&
+          !video.seeking &&
+          video.currentTime > 0.27 &&
+          video.currentTime < 1.25
+        );
+      },
+      undefined,
+      { timeout: 5000 },
+    );
     assert.deepEqual(await snapshot(), before);
     console.log(
       'PASS native clock: reject partial transfer, retain original time, reopen second movie',
