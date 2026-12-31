@@ -22,6 +22,7 @@ import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow
 import { canvasTotals, collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
+import { useLinkedInput } from './useLinkedInput';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCodingPanelCommands } from './useCodingPanelCommands';
@@ -88,6 +89,7 @@ const emptyKeys: NonNullable<EnhancedCodePanelProps['windowHotkeys']> = [];
 export const useEnhancedCodePanelController = ({
   codingTime,
   codingDiscontinuity,
+  codingSeekPending,
   captureSource,
   codingDuration,
   timeline, timelineRows, onMovie,
@@ -411,6 +413,11 @@ export const useEnhancedCodePanelController = ({
     setActiveLabelButtons,
   });
 
+  const linkedInput = useLinkedInput(
+    rawLayout, canvasScope, documentRevision, activeRecordings, enabled, identity,
+    keyboardMode === 'code' && activeMode === 'code' && documentEditable && ready,
+    !!codingSeekPending,
+  );
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove'): void => {
       if (
@@ -423,6 +430,10 @@ export const useEnhancedCodePanelController = ({
         return;
       if (enabled && getCurrentTime() === null) {
         setWarning('収録時刻が確認できず、直前の入力は記録していません。記録状態を確認してください。');
+        return;
+      }
+      if (activeMode === 'code' && linkedInput.includes(button.id) && !linkedInput.current()) {
+        setWarning('記録時刻が確定してからリンク操作をやり直してください。');
         return;
       }
       if (inference?.controlled.has(button.id)) {
@@ -606,7 +617,7 @@ export const useEnhancedCodePanelController = ({
       setWarning,
       customLayout,
       handleResolvedButtonClick,
-      inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
+      linkedInput, inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
       rawLayout,
       getCodingDuration,
       enabled,
@@ -691,6 +702,7 @@ export const useEnhancedCodePanelController = ({
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
+      linkedInputBatch: linkedInput.batch,
       codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
       instanceCounts: instanceCounts?.canvas,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
@@ -719,7 +731,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
+      linkedInput.batch, activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,
@@ -997,6 +1009,16 @@ export const useEnhancedCodePanelController = ({
         // A count may have changed while the floating window was painting.
         // Never substitute the new value for one the operator did not see.
         if (button) {
+          if (command.type === 'custom-button-click' && (
+            (command.linkedInputBatch !== undefined && command.linkedInputBatch !== linkedInput.batch) ||
+            (keyboardMode !== 'label' && linkedInput.includes(button.id) &&
+              (!linkedInput.batch || command.documentId !== canvasScope ||
+               command.linkedInputBatch !== linkedInput.batch ||
+               activeRecordingsRef.current !== activeRecordings))
+          )) {
+            setWarning('記録対象または時計が変更されました。状態を確認してもう一度押してください。');
+            return;
+          }
           // A floating window may still show the previous selector. Captions
           // can coincide, so bind the press to the full recording snapshot.
           // The graph can dispatch state-dependent labels indirectly.
@@ -1048,7 +1070,7 @@ export const useEnhancedCodePanelController = ({
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
       inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      linkedInput, activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

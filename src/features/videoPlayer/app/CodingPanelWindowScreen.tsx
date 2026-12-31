@@ -1,3 +1,4 @@
+import { localStartParticipants } from '../../../types/settings/independentStarts';
 import {withLabelReadouts} from '../components/Controls/domain/reportProjection';
 import {clearRecovery,recoverCanvas} from '../components/Controls/gateways/codeWindowRecovery';
 import { WriterActions } from './WriterActions';
@@ -105,6 +106,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     syncedDocumentRef.current = documentId;
   }, [payload, windowMode, readOnly]);
 
+  const linkedControls = useMemo(() => payload?.linkedInputBatch
+    ? localStartParticipants(payload.customLayout) : undefined,
+    [payload?.customLayout, payload?.linkedInputBatch]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove') => {
       sendCodingPanelWindowCommand({
@@ -113,6 +117,8 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        ...(operation !== 'remove' && linkedControls?.has(button.id) && payload?.linkedInputBatch
+          ? { linkedInputBatch: payload.linkedInputBatch } : {}),
         switchBatch: payload?.observerReady || payload?.inferredNativeLinks || (button.type === 'toggle' && button.scriptSource) ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
           ? button.name : undefined,
@@ -120,7 +126,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId, payload?.periodLabels, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
+    [linkedControls, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
   );
 
   const handleActionClick = useCallback(

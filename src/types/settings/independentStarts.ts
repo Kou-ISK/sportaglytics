@@ -279,3 +279,35 @@ export function validIndependentStarts(layout: CodeWindowLayout) {
   }
   return true;
 }
+
+// A working graph can replace several intervals in one gesture. A detached
+// click must refer to the recording set and clock shown when it was made.
+// Do not grant authority to an imported edge or a copied native shortcut.
+export function localStartParticipants(
+  layout: CodeWindowLayout | null | undefined,
+) {
+  const edges = layout?.buttonLinks;
+  if (!edges?.some((edge) => edge.type === 'start')) return;
+  const own = new Set(
+    layout?.buttons
+      .filter((b) => local(b) && (b.type === 'action' || b.type === 'label'))
+      .map((b) => b.id),
+  );
+  const adjacent = new Map<string, string[]>();
+  const pending: string[] = [];
+  for (const { type, fromButtonId: a, toButtonId: b } of edges) {
+    if (!own.has(a) || !own.has(b)) continue;
+    if (!adjacent.has(a)) adjacent.set(a, []);
+    if (!adjacent.has(b)) adjacent.set(b, []);
+    adjacent.get(a)!.push(b);
+    adjacent.get(b)!.push(a);
+    if (type === 'start') pending.push(a);
+  }
+  const ids = new Set<string>();
+  for (const id of pending) {
+    if (ids.has(id)) continue;
+    ids.add(id);
+    for (const peer of adjacent.get(id) ?? []) pending.push(peer);
+  }
+  return ids.size ? ids : undefined;
+}
