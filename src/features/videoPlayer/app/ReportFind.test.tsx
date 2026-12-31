@@ -179,6 +179,14 @@ it('requires a choice for an extra camera without multiplying results or changin
       { selectionKey: 'b', timeline: 0, ids: ['0'], angleIndices: [2, 0] },
     ]);
     expect(count()).toContain('チェック済み 2件');
+    change('A の保存映像', '1');
+    fireEvent.click(add);
+    await screen.findByText('追加をキャンセルしました。');
+    expect(send).toHaveBeenLastCalledWith([
+      { selectionKey: 'a', timeline: 0, ids: ['0'], angleIndices: [1] },
+      { selectionKey: 'b', timeline: 0, ids: ['0'], angleIndices: [2, 0] },
+    ]);
+    change('A の保存映像', '0,1');
     change('B の主映像', '');
     expect(add.disabled).toBe(true);
   } finally {

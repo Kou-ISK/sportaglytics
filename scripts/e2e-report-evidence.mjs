@@ -18,6 +18,11 @@ export async function cancelFromChart(app, page, player) {
     panel.getByRole('checkbox', { name: /Game1.*North Set/ }),
   ).toBeChecked();
   await expect(transfer(panel)).toBeDisabled();
+  const viewed = panel.getByRole('button', { name: /表示したアングルのみ使う（1 ·/ });
+  await viewed.press('Enter');
+  await expect(panel.getByRole('combobox', { name: /Game1.*の主映像/ })).toHaveValue('0');
+  await expect(panel.getByRole('combobox', { name: /Game1.*の副映像/ })).toHaveValue('');
+  await expect(transfer(panel)).toBeEnabled();
   await panel
     .getByRole('combobox', { name: /Game1.*の主映像/ })
     .selectOption('2');

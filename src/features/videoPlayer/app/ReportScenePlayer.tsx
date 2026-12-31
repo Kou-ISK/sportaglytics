@@ -193,6 +193,7 @@ function SourcePlayer({
         <ReportReelSelection
           parts={parts}
           part={part}
+          angle={angle}
           index={index}
           close={() => setChoosing(false)}
         />

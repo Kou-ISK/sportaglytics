@@ -153,6 +153,11 @@ export function registerReportSelectionHandlers() {
             'プレイリストに ' + plan.items.length + ' 件を追加しますか？',
           detail:
             'プレイリストの保存時に映像へのローカルパス、ラベル、ノートも含まれます。元の試合には書き込みません。' +
+            (plan.singleAngleScenes
+              ? '\n複数アングルのうち ' +
+                plan.singleAngleScenes +
+                ' 件は選択した1映像のみ追加します。'
+              : '') +
             (plan.shifted
               ? '\n分割映像の ' +
                 plan.shifted +

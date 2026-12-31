@@ -203,3 +203,31 @@ it('retains the selected camera order and the original offsets across timelines,
   await writeFile(file, before + ' ');
   await expect(plan.verify()).rejects.toThrow();
 });
+
+it('allows explicit secondary-only or reversed cameras with their original offsets, never conflicting picks', async () => {
+  const pool = await scan(await fixture(randomUUID()));
+  const choose = (angleIndices: unknown) =>
+    selectReportScenes(pool, [{ ...pick, angleIndices }]);
+  for (const bad of [null, [], [2], [0, 0], [0, 1, 2], ['1']])
+    expect(() => choose(bad)).toThrow();
+  expect(() =>
+    selectReportScenes(pool, [
+      pick,
+      { ...pick, timeline: 1, angleIndices: [1] },
+    ]),
+  ).toThrow();
+  for (const pair of [[1], [1, 0]]) {
+    const plan = await prepareReportPlaylist(choose(pair));
+    await plan.verify();
+    expect(plan.singleAngleScenes).toBe(pair.length === 1 ? 1 : 0);
+    const [item] = plan.items;
+    expect(item.mediaReference?.mediaPath).toBe('videos/side.mp4');
+    expect((await readMediaTimeline(item.videoSource!))?.offsetSeconds).toBe(
+      1.25,
+    );
+    expect(item.mediaReference2?.mediaPath).toBe(
+      pair.length === 1 ? undefined : 'videos/wide.mp4',
+    );
+    expect([item.startTime, item.endTime]).toEqual([2, 3]);
+  }
+});

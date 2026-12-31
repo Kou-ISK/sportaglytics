@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup() {
+function setup(angle?: number) {
   const pkg: ReportPackage = {
     title: 'One',
     selectionKey: 'owned',
@@ -43,7 +43,13 @@ function setup() {
   const close = vi.fn();
   const before = JSON.stringify(pkg);
   render(
-    <ReportReelSelection parts={parts} part={1} index={0} close={close} />,
+    <ReportReelSelection
+      parts={parts}
+      angle={angle}
+      part={1}
+      index={0}
+      close={close}
+    />,
   );
   return { pkg, close, before };
 }
@@ -143,4 +149,23 @@ it('prevents changing the approved set, closing or double submission during conf
   await screen.findByRole('alert');
   fireEvent.click(screen.getByText('映像に戻る'));
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('takes the viewed angle only on explicit request, across both timelines in the same match', async () => {
+  const send = vi.fn().mockResolvedValue('sent');
+  vi.stubGlobal('electronAPI', { sendReportSelection: send });
+  setup(2);
+  fireEvent.click(screen.getByText('フラグありのみ'));
+  fireEvent.click(screen.getByText(/表示したアングルのみ使う/));
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('チェックした場面をPlaylistに追加'));
+  await screen.findByText(/Playlistに送信しました/);
+  expect(send).toHaveBeenCalledWith(
+    [0, 1].map((timeline) => ({
+      selectionKey: 'owned',
+      timeline,
+      ids: ['0'],
+      angleIndices: [2],
+    })),
+  );
 });
