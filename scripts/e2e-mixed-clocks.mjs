@@ -26,17 +26,19 @@ export async function mixedClocks({
   async function openFile(path) {
     await focusShortcutWindow(desktop, main, until);
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
-    await desktop.evaluate(({ dialog, Menu }, file) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [file],
-      });
-      dialog.showSaveDialog = async () => ({ canceled: true });
-      Menu.getApplicationMenu()
-        .getMenuItemById('open-code-window-file')
-        .click();
-    }, path);
-    const page = await opened;
+    const [page] = await Promise.all([
+      opened,
+      desktop.evaluate(({ dialog, Menu }, file) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [file],
+        });
+        dialog.showSaveDialog = async () => ({ canceled: true });
+        Menu.getApplicationMenu()
+          .getMenuItemById('open-code-window-file')
+          .click();
+      }, path),
+    ]);
     await page.getByRole('button', { name: 'コード', exact: true }).click();
     await bindCapturePanel(desktop, page);
     return page;
@@ -60,8 +62,7 @@ export async function mixedClocks({
       });
     }, sideFile);
     const opened = desktop.waitForEvent('window', { timeout: 15000 });
-    await button('記録窓を追加').click();
-    page = await opened;
+    [page] = await Promise.all([opened, button('記録窓を追加').click()]);
     await expect(page.getByText(/^追加の記録窓「/)).toBeVisible();
     await button('コード').click();
     await bindCapturePanel(desktop, page);
