@@ -215,3 +215,23 @@ it('binds each selector once and never treats result text as script source', () 
   ]) expect(read(bad), bad).toBeUndefined();
   expect(parseReportSlice(lead+readout,names,false)).toBeUndefined();
 });
+
+it('binds the selected set before COUNT or LENGTH without pairing a movie', () => {
+  const selected = '$rowName=BUTTON NAME "code"\n$s=instances where row=$rowName and start time>1 limit -2,2';
+  const readout = selected + '\n$t=length $s\nshow $t';
+  expect(read(readout)).toMatchObject({
+    query: {kind:'row', row:'Variable'},
+    range: {kind:'limit', measure:'seconds', offset:-2, take:2},
+  });
+  expect(read('SHOW COUNT INSTANCES LIMIT 1')?.range).toMatchObject({measure:'count'});
+  expect(read('SHOW LENGTH INSTANCES LIMIT 1')?.range).toMatchObject({measure:'seconds'});
+  expect(parseReportSlice(readout, names, false)).toBeUndefined();
+  for (const text of [
+    readout + '\nSHOW $s', readout + '\nADD LABEL "tag"',
+    selected + '\n$s=length $s\nshow $s',
+    selected + '\n$ROWNAME=count $s\nshow $ROWNAME',
+    selected + '\nshow length $other', selected.replace('$rowName and', '"A" and') + '\nshow count $s',
+    'SHOW LENGTH INSTANCES LIMIT -1', 'SHOW LENGTH "tag" LIMIT 2',
+    'SHOW LENGTH INSTANCES WHERE ROW=#"missing" LIMIT 2',
+  ]) expect(read(text),text).toBeUndefined();
+});

@@ -179,7 +179,7 @@ function pairedSlice(slice: ReportSlice, source: string): boolean {
   // The parser demands both SHOWs for time and overlap selections. A LIMIT
   // assignment may instead be followed by just one display command.
   return slice.range.kind === 'overlap' || slice.range.kind === 'afterEvent' ||
-    (slice.range.kind === 'limit' && linesOf(source).length === 3);
+    (slice.range.kind === 'limit' && !slice.range.measure && linesOf(source).length === 3);
 }
 
 export function reportSelections(
