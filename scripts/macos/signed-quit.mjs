@@ -83,9 +83,10 @@ export function verifyQuitTrace(trace, mark) {
   );
 }
 
-export async function quitLauncher(application, profile, mark) {
+export async function quitLauncher(application, profile, mark, probe) {
   const file = join(profile, 'signed-quit.trace');
   let verified = false;
+  let command = 'unarmed';
   const observer = watchExit(application, mark);
   let finishDriver = () => 'unknown';
   try {
@@ -100,9 +101,33 @@ export async function quitLauncher(application, profile, mark) {
         // The public driver close issues app.quit() once AND releases its
         // inspector. Do not rely on a line arriving on stderr to detach it.
         const closed = once(application, 'close');
-        await Promise.all([application.close(), closed]);
+        command = 'pending';
+        // A resolved close call, the application event and OS exit are
+        // different observations. Capture these before any cleanup signal.
+        const request = (async () => {
+          try {
+            await application.close();
+            command = 'resolved';
+          } catch {
+            command = 'rejected';
+            throw Error('Launcher close rejected');
+          }
+        })();
+        await Promise.all([request, closed]);
       },
       mark,
+      true,
+      probe,
+      () => {
+        mark(
+          'CLOCK signed-transport command=' +
+            command +
+            ' event=' +
+            Number(observer.closed()) +
+            ' driver=' +
+            (finishDriver.state?.() ?? 'unknown'),
+        );
+      },
     );
   } finally {
     observer.stop();

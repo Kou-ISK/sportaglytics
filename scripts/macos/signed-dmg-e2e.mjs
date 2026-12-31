@@ -41,7 +41,9 @@ const hashFile = async (file) => {
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { stdio: 'inherit', ...options });
 
-export async function cleanupSignedDmg({ mount, profile, attached, attachAttempted }, operations = {}) {
+export async function cleanupSignedDmg({ mount, profile, attached, attachAttempted, launcher }, operations = {}) {
+  if (launcher && launcher.exitCode == null && launcher.signalCode == null)
+    throw Error('Launcher still active at image cleanup');
   const detach = operations.detach ?? ((path) => run('/usr/bin/hdiutil', ['detach', path]));
   const removeMount = operations.removeMount ?? rmdir;
   const removeProfile = operations.removeProfile ?? ((path) => rm(path, { recursive: true, force: true, maxRetries: 3 }));
@@ -107,13 +109,19 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
   let attachAttempted = false;
   let attached = false;
   let application;
+  let launcher;
   let probe;
   const close = async () => {
     if (!application) return;
     const current=application;
     application=undefined;
     probe?.('active');
-    await quitLauncher(current, profile, mark);
+    try {
+      await quitLauncher(current, profile, mark, probe);
+    } catch (error) {
+      probe?.('failed');
+      throw error;
+    }
     return probe?.('closed');
   };
   try {
@@ -131,6 +139,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     application = await launchObserved(electron, getElectronLaunchOptions(profilePath));
     elapsed('launched');
     const child = application.process();
+    launcher = child;
     if (!child || !Number.isSafeInteger(child.pid) || child.pid < 1 ||
         !child.spawnargs.includes(`--user-data-dir=${profilePath}`))
       throw Error('Signed application process identity is unavailable');
@@ -183,7 +192,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     try {
       await close();
     } finally {
-      await cleanupSignedDmg({ mount, profile, attached, attachAttempted });
+      await cleanupSignedDmg({ mount, profile, attached, attachAttempted, launcher });
     }
     mark('PASS signed-image-cleanup');
   }
