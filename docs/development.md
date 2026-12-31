@@ -169,6 +169,8 @@ stagingへ置くのはsanitized deployable model packだけです。raw video、
 
 ## 開発ワークフロー
 
+再開時は作業ツリーと関連する Issue・PR の最新状態を比較します。引き継ぎが必要な場合だけ、目的、維持する挙動、完了条件、対象のブランチと差分、検証結果、次の一手を既存の記録にまとめます。公開する再現手順には合成素材を使い、個人の環境や未公開の映像を含めません。
+
 1. `develop` 最新からbranchを作る。
 2. `<prefix>/<short-kebab-description>` を使う。
 3. 実装と同じPRでtest/doc/ADRを更新する。
