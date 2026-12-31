@@ -225,13 +225,12 @@ const createWindow = async (): Promise<BrowserWindow> => {
 
 registerLegacyFileAccessHandlers({ getMainWindow: () => mainWindow });
 registerPackageHandlers();
-registerPackageSessionHandlers();
+registerPackageSessionHandlers(registerCommandLeftApplication());
 registerPlaybackCacheHandlers();
 registerScrubPreviewHandlers();
 registerNativePlaybackHandlers(
   nativePlaybackProvider(path.resolve(__dirname, '../..')),
 );
-registerCommandLeftApplication();
 registerSyncHandlers();
 registerMenuStateHandlers();
 registerSettingsHandlers();

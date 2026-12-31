@@ -18,7 +18,8 @@ vi.mock('./windowSenderGuards', () => ({
 vi.mock('./packageUpdateLeases', () => ({ isPackageUpdating: () => false }));
 
 it('validates request IDs and isolates release to the binding owner and generation', () => {
-  registerPackageSessionHandlers();
+  const bound = vi.fn();
+  registerPackageSessionHandlers(bound);
   const bind = handlers.get('package-session:bind');
   const release = handlers.get('package-session:release');
   if (!bind || !release) throw new Error('missing handlers');
@@ -27,7 +28,11 @@ it('validates request IDs and isolates release to the binding owner and generati
   const path = '/synthetic/ipc-generations.stpkg';
   expect(bind(null, path, 'a')).toBe(false);
   expect(bind(a, path, {})).toBe(false);
+  expect(bound).not.toHaveBeenCalled();
   expect(bind(a, path, 'old')).toBe(true);
+  expect(bound).toHaveBeenCalledOnce();
+  expect(bind(b, path, 'other')).toBe(false);
+  expect(bound).toHaveBeenCalledOnce();
   expect(bind(a, path, 'new')).toBe(true);
   expect(release(b, path, 'new')).toBe(false);
   expect(release(a, path, {})).toBe(false);

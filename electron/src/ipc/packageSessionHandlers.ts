@@ -10,7 +10,7 @@ import {
 
 let isRegistered = false;
 
-export const registerPackageSessionHandlers = (): void => {
+export const registerPackageSessionHandlers = (onBound?: () => void): void => {
   if (isRegistered) return;
   isRegistered = true;
   ipcMain.handle(
@@ -22,7 +22,9 @@ export const registerPackageSessionHandlers = (): void => {
         return false;
       if (isPackageUpdating(packagePath)) return false;
       const session = bindPackageSession(senderWindow, packagePath, requestId);
-      return session?.mainWindow === senderWindow;
+      if (session?.mainWindow !== senderWindow) return false;
+      onBound?.();
+      return true;
     },
   );
   ipcMain.handle(
