@@ -1,3 +1,7 @@
+import {
+  failureSnapshot,
+  reapFailedLauncher,
+} from './failed-launcher-exit.mjs';
 import { spawnSync } from 'node:child_process';
 
 // Query only executable mappings on this particular temporary file system.
@@ -27,15 +31,25 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses) {
   let known = false;
   return (phase) => {
     const start = performance.now();
-    let count;
+    let count, parent;
     try {
       const observed = read(mount);
       if (phase === 'active') known = observed?.has(pid) === true;
-      if (known && observed) count = observed.size;
+      if (known && observed) {
+        count = observed.size;
+        parent = Number(observed.has(pid));
+      }
     } catch {
       /* A diagnostic failure is not evidence of an empty mount. */
     }
-    const name = ['active', 'closed', 'scenarios'].includes(phase)
+    const name = [
+      'active',
+      'closed',
+      'scenarios',
+      'deadline',
+      'rejected',
+      'failed',
+    ].includes(phase)
       ? phase
       : 'unknown';
     mark(
@@ -43,6 +57,9 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses) {
         name +
         ' mapped=' +
         (count ?? 'na') +
+        (name === 'deadline' || name === 'rejected' || name === 'failed'
+          ? ' parent=' + (parent ?? 'na')
+          : '') +
         ' ms=' +
         Math.round(performance.now() - start),
     );
@@ -52,10 +69,24 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses) {
 
 // Never let a swallowed Playwright disconnect stand in for a successful
 // Electron shutdown. The close request and OS exit are independent.
-export async function finishDesktop(application, close, mark = () => {}) {
+export async function finishDesktop(
+  application,
+  close,
+  mark = () => {},
+  signed = false,
+  probe,
+) {
   const child = application.process();
   const start = performance.now();
   const exited = () => child.exitCode != null || child.signalCode != null;
+  let childClosed = false;
+  const onClose = () => {
+    childClosed = true;
+  };
+  if (signed) child.once('close', onClose);
+  let failure;
+  let rejected = false;
+  let timedOut = false;
   let exitAt;
   let timer;
   let onExit;
@@ -70,10 +101,10 @@ export async function finishDesktop(application, close, mark = () => {}) {
   });
   try {
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(
-        () => reject(Error('Desktop shutdown timed out')),
-        5000,
-      );
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(Error('Desktop shutdown timed out'));
+      }, 5000);
     });
     const transport = (async () => {
       try {
@@ -88,10 +119,8 @@ export async function finishDesktop(application, close, mark = () => {}) {
     if (child.exitCode !== 0 || child.signalCode != null)
       throw Error('Desktop process exited abnormally');
   } catch (error) {
-    // Failure cleanup only, restricted to the ChildProcess we launched.
-    // Never signal a process discovered by observation.
-    if (!exited()) child.kill('SIGKILL');
-    throw error;
+    rejected = true;
+    failure = error;
   } finally {
     clearTimeout(timer);
     child.off('exit', onExit);
@@ -108,5 +137,24 @@ export async function finishDesktop(application, close, mark = () => {}) {
         ' ms=' +
         (exitAt === undefined ? 'na' : Math.round(exitAt - start)),
     );
+    if (signed) child.off('close', onClose);
   }
+  if (!rejected) return;
+  // Freeze the exit / request verdict before observations or cleanup
+  // can change either state. Even a clean late exit remains a failure.
+  if (signed && Number.isSafeInteger(child.pid) && child.pid > 0) {
+    try {
+      failureSnapshot(child, childClosed, mark);
+      probe?.(timedOut ? 'deadline' : 'rejected');
+    } catch {
+      mark('FAIL signed-failure-snapshot');
+    } finally {
+      try {
+        await reapFailedLauncher(child, mark);
+      } catch {
+        mark('FAIL signed-reap');
+      }
+    }
+  } else if (!exited()) child.kill('SIGKILL');
+  throw failure;
 }

@@ -83,7 +83,7 @@ export function verifyQuitTrace(trace, mark) {
   );
 }
 
-export async function quitLauncher(application, profile, mark) {
+export async function quitLauncher(application, profile, mark, probe) {
   const file = join(profile, 'signed-quit.trace');
   let verified = false;
   const observer = watchExit(application, mark);
@@ -103,6 +103,8 @@ export async function quitLauncher(application, profile, mark) {
         await Promise.all([application.close(), closed]);
       },
       mark,
+      true,
+      probe,
     );
   } finally {
     observer.stop();

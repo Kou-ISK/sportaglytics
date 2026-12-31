@@ -1,3 +1,4 @@
+import './failed-launcher-exit.mjs';
 import { quitSample, watchExit } from '../macos/signed-exit-observer.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
