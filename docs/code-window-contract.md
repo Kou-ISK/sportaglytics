@@ -584,3 +584,18 @@ Hudl の [Edit モード](https://support.hudl.com/s/article/edit-mode-sportscod
 | 作業用コードを追加 | 追加領域との交差リンク、ID・名称の衝突は拒否。作業用設定がある間は原本ボタンを削除できない。 |
 
 記録中、読み取り専用、未照合、未知の辺・役割、スクリプトを含む文書は変更対象外。逆方向の別辺や圧縮形式のラベル限定・解除を含む連結部分も対象外。元の端点の付け替えは行わない。検査は nativeLinks/contract.test と importDraft.test の合成対照を使う。
+
+### 選択した保存済み試合を FROM の根拠まで確認する
+
+[FROM の用例](https://support.hudl.com/s/article/from-sportscode?topic=Glossary) に基づく行とラベルの件数を、[複数映像と元の場面を確認する操作](https://www.hudl.com/blog/charts-released-in-latest-version-of-hudl-sportscode) に結び付けます。以下の参照許可と欠落時の扱いは Sportaglytics の仕様です。純正の保存番号の新しい対応や、純正アプリでの比較結果を示すものではありません。
+
+1. Report の「別の試合を選択（複数可）」またはフォルダー参照で、保存済みの .SCVideo、.stpkg を選びます。「試合別の件数を比較」から「試合ごとに適用する条件」を選びます。通常のプレイヤーから開いた試合の FROM は従来どおり件数だけです。
+2. 例えば次の自作式では、各試合で指定した二つのタイムラインが両方とも一意に選択されている場合だけ件数を合算します。ALL TIMELINES では各試合の全タイムラインが必要です。別の試合で欠落を補ったり、一部を暗黙に除外したりしません。OPEN、NOT OPEN には参照中の試合を使いません。
+
+```text
+$r = BUTTON NAME "source_row"
+SHOW COUNT "Result":"Won" FROM "First", "Second" WHERE ROW = $r
+```
+
+3. 行名は Code、ラベル名は Label の解決可能な識別子だけを使えます。表示名を変えても同じ ID を引き、名前を命令として展開しません。件数は区間単位で、同名ラベルの個数やカメラの台数では増えません。複数条件の組が曖昧なら合算しません。
+4. 各行または合計から元の試合、タイムライン、区間 ID、時刻に戻って再生できます。媒体がない行は集計のみです。STCW へ別名保存して開き直した場合は参照先の選択をやり直します。式にファイルを開く権限や記録権限はありません。

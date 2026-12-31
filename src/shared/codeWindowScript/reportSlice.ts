@@ -1,7 +1,7 @@
 import { labelReadout, type LabelReadout } from './labelReadout';
 import { afterEvent } from './afterEvent';
 import { selectionLimit } from './selectionLimit';
-import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
+import { guardedShow, readOpenOutput, boundFromOutput, type OpenOutput } from './openOutput';
 import { binding, bindNames, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import { parseCountSelection, parseSelection, type CountNames } from './instanceSelection';
 
@@ -172,6 +172,8 @@ export function parseReportSlice(
     if (range) return {query:{kind:'all'},range};
   }
   if (extended && lines.length <= 6) {
+    const range = boundFromOutput(lines, names);
+    if (range) return {query:{kind:"all"},range};
     const readout = labelReadout(lines, names) ?? boundedMeasure(lines, names);
     if (readout) return readout;
   }

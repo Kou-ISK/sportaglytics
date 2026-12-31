@@ -1518,6 +1518,16 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             button["m_scriptData"] = add({"script_regular_expression": False, "script_code": source})
             button["m_frame.cg"] = rect(len(keep)%3*182, len(keep)//3*60, 180, 55)
             keep.append(ref)
+        for title, targets in (("Both sheets", '"Away.SCTimeline", "Home.SCTimeline"'),
+                               ("All sheets", "ALL TIMELINES")):
+            expr = '$r = BUTTON NAME "row_ref"\nSHOW COUNT "Pass" FROM ' + targets + ' WHERE ROW = $r'
+            keep.append(add({
+                "m_codeButtonType": 0, "m_primaryName": add(title),
+                "m_identifier": add("sheets" + str(len(keep))), "m_showTitle": True,
+                "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                "m_scriptData": add({"script_regular_expression": False, "script_code": add(expr)}),
+                "m_frame.cg": rect(len(keep)%3*182, len(keep)//3*60, 180, 55),
+            }))
         buttons["NS.objects"] = keep
         top["m_codeButtonLinks"] = add({"NS.objects": []})
     if comparison:
