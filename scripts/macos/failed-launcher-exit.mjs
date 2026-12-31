@@ -41,6 +41,8 @@ const pipe = (stream) =>
         : 'pending';
 
 export function failureSnapshot(child, closed, mark) {
+  const stdout = pipe(child.stdout);
+  const stderr = pipe(child.stderr);
   const state = osExitState(child);
   mark(
     'CLOCK signed-failure os=' +
@@ -48,9 +50,9 @@ export function failureSnapshot(child, closed, mark) {
       ' childClose=' +
       Number(closed) +
       ' stdout=' +
-      pipe(child.stdout) +
+      stdout +
       ' stderr=' +
-      pipe(child.stderr),
+      stderr,
   );
 }
 

@@ -75,6 +75,7 @@ export async function finishDesktop(
   mark = () => {},
   signed = false,
   probe,
+  onFailure,
 ) {
   const child = application.process();
   const start = performance.now();
@@ -144,6 +145,11 @@ export async function finishDesktop(
   // can change either state. Even a clean late exit remains a failure.
   if (signed && Number.isSafeInteger(child.pid) && child.pid > 0) {
     try {
+      try {
+        onFailure?.();
+      } catch {
+        mark('FAIL signed-transport-snapshot');
+      }
       failureSnapshot(child, childClosed, mark);
       probe?.(timedOut ? 'deadline' : 'rejected');
     } catch {

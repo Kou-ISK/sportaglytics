@@ -302,3 +302,44 @@ test('a launch exception survives cleanup diagnostics without exposing either ex
   assert.match(report, /cleanup mapped=1/);
   assert.doesNotMatch(report, /rmdir|private|recheck/);
 });
+
+for (const event of [true, false]) {
+  test(
+    'a clean process alone cannot satisfy launcher close, event=' + event,
+    async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const desktop = new EventEmitter();
+      const child = Object.assign(new EventEmitter(), {
+        pid: 923,
+        exitCode: null,
+      });
+      const logs = [];
+      desktop.process = () => child;
+      desktop.evaluate = async () => ({ armed: true });
+      desktop.close = async () => {
+        child.exitCode = 0;
+        child.emit('exit');
+        child.emit('close');
+        if (event) {
+          desktop.emit('close');
+          await new Promise(() => {});
+        }
+      };
+      const dir = mkdtempSync(join(tmpdir(), 'launcher-boundary-'));
+      t.after(() => rmSync(dir, { recursive: true, force: true }));
+      const verdict = quitLauncher(desktop, dir, (line) => logs.push(line));
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(5000);
+      await assert.rejects(verdict, /shutdown timed out/);
+      assert.ok(
+        logs.includes(
+          'CLOCK signed-transport command=' +
+            (event ? 'pending event=1' : 'resolved event=0') +
+            ' driver=unknown',
+        ),
+      );
+      assert.ok(logs.some((line) => line.includes('os=reaped childClose=1')));
+      assert.ok(!logs.some((line) => line.includes(dir)));
+    },
+  );
+}

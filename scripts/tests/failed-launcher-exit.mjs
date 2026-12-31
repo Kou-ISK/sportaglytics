@@ -187,3 +187,41 @@ test('an immediate request rejection does not report a deadline', async () => {
   );
   assert.deepEqual(phases, ['rejected']);
 });
+
+test(
+  'real exit can precede close when a short-lived helper inherits stderr',
+  {
+    skip: process.platform === 'win32',
+  },
+  async (t) => {
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `
+    const helper = require('node:child_process').spawn(process.execPath,
+      ['-e','setTimeout(()=>{}, 550)'], {stdio:['ignore','ignore',2]});
+    helper.unref();
+  `,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    const logs = [];
+    const closed = once(child, 'close');
+    const exited = once(child, 'exit');
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const verdict = finishDesktop(
+      { process: () => child },
+      () => closed,
+      (line) => logs.push(line),
+      true,
+    );
+    await exited;
+    t.mock.timers.tick(5000);
+    await assert.rejects(verdict, /shutdown timed out/);
+    await closed;
+    assert.match(logs[0], /signed-exit clean request=pending/);
+    assert.match(logs[1], /os=reaped childClose=0 stdout=\w+ stderr=pending$/);
+    assert.equal(child.killed, false);
+  },
+);
