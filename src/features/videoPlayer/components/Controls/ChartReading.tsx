@@ -16,6 +16,12 @@ export function ChartReading({
   view?: ReportChartView;
   fallback?: string;
 }) {
+  if (program?.textSuffix !== undefined) {
+    if (fallback === undefined) return '未接続';
+    if (!/^(?:0|[1-9]\d{0,15})$/.test(fallback) || !Number.isSafeInteger(Number(fallback)))
+      return '算出不可';
+    return fallback + program.textSuffix;
+  }
   const series = program?.chart;
   if (!program || !series || !values) return fallback ?? '未接続';
   if (series.length !== values.length) return '算出不可';

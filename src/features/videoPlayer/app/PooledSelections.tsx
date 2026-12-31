@@ -77,6 +77,14 @@ function SelectionResults({
     (sum, row) => sum + (row.occurrences ?? 0),
     0,
   );
+  const totalLabels = complete?.every(
+    (row) => row.numericOccurrences !== undefined,
+  )
+    ? complete.reduce((sum, row) => sum + (row.numericOccurrences ?? 0), 0)
+    : undefined;
+  const playable = (index: number) =>
+    options[index].pkg.angles.length > 0 &&
+    rows[index]?.items.every((item) => item.endTime > item.startTime);
   return (
     <>
       {filter && (
@@ -87,12 +95,34 @@ function SelectionResults({
       )}
       {description && <Typography>{description}</Typography>}
       {rows.map((row, index) => (
-        <Typography key={index}>
-          {options[index].title} · {row?.display ?? '判定不可'}
-        </Typography>
+        <Stack key={index} direction="row" alignItems="center" gap={1}>
+          <Typography>
+            {options[index].title} · {row?.display ?? '判定不可'}
+          </Typography>
+          {row && row.items.length > 0 && (
+            <Button
+              size="small"
+              disabled={!playable(index)}
+              aria-label={
+                options[index].title +
+                ' の抽出結果 ' +
+                row.items.length +
+                '件を再生'
+              }
+              onClick={() =>
+                playAll(options.map((_, i) => (i === index ? row.items : [])))
+              }
+            >
+              {playable(index) ? row.items.length + '件を再生' : '集計のみ'}
+            </Button>
+          )}
+        </Stack>
       ))}
       {complete ? (
         <>
+          {totalLabels !== undefined && (
+            <Typography>数値ラベルの延べ件数 {totalLabels}件</Typography>
+          )}
           <Typography component="output">
             {filter
               ? '指定行 ' +
@@ -105,7 +135,12 @@ function SelectionResults({
               : '根拠となる場面 ' + size + '件'}
           </Typography>
           {!!size && (
-            <Button onClick={() => playAll(complete.map((row) => row.items))}>
+            <Button
+              disabled={complete.some(
+                (row, i) => row.items.length && !playable(i),
+              )}
+              onClick={() => playAll(complete.map((row) => row.items))}
+            >
               {filter ? '指定行の場面を連続再生' : '抽出した場面を連続再生'}
             </Button>
           )}

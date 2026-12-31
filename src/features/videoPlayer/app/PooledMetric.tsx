@@ -70,6 +70,43 @@ export function PooledMetric({
           <Typography variant="caption">
             試合ごとの件数と時間を合計してから式を計算します。各項目は計算に使った場面です。
           </Typography>
+          {result.sources.map((source, index) => (
+            <Stack
+              key={index}
+              direction="row"
+              flexWrap="wrap"
+              alignItems="center"
+              gap={1}
+            >
+              <Typography>
+                {source.title} · {source.display}
+              </Typography>
+              {source.inputs.map(
+                (item, i) =>
+                  item.count > 0 && (
+                    <Button
+                      key={i}
+                      size="small"
+                      disabled={!source.media}
+                      aria-label={
+                        source.title + ' の指標の入力' + (i + 1) + 'を再生'
+                      }
+                      onClick={() => {
+                        const clips = result.evidence(index, i);
+                        playAll(
+                          clips
+                            ? options.map((_, j) => (j === index ? clips : []))
+                            : [],
+                        );
+                      }}
+                    >
+                      {i + 1} · {item.row ?? '全行'} ·{' '}
+                      {source.media ? item.count + '件' : '集計のみ'}
+                    </Button>
+                  ),
+              )}
+            </Stack>
+          ))}
           {result.sources[0].inputs.map((input, i) => {
             const total = result.sources.reduce(
               (n, s) => n + s.inputs[i].count,
@@ -78,7 +115,10 @@ export function PooledMetric({
             return (
               <Button
                 key={i}
-                disabled={!total}
+                disabled={
+                  !total ||
+                  result.sources.some((s) => !s.media && s.inputs[i].count > 0)
+                }
                 onClick={() => {
                   const groups = result.sources.map((_, index) =>
                     result.evidence(index, i),

@@ -137,7 +137,8 @@ async function stop() {
 try {
   const direct = process.argv.includes('--direct-links');
   if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
-  const raw = direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
+  const captions = direct && process.argv.includes('--captions');
+  const raw = captions ? await fs.readFile(path.join(root,'ranges')) : direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',
@@ -202,6 +203,14 @@ try {
       labels: [],
     })),
   };
+  if (captions) {
+    initial.rows[0].name = 'A';
+    initial.instances[0].labels = [{group:'Points',name:'7'}];
+    initial.instances[1].labels = [
+      {group:'Outcome',name:'Won'}, {group:'Points',name:'14'}, {group:'Points',name:'0'},
+    ];
+    for (const scene of initial.instances) scene.actionName = 'A';
+  }
   if (process.argv.includes('--review-flags')) {
     initial.instances[0].endTime=6;
     initial.instances[1].startTime=6;
@@ -213,7 +222,10 @@ try {
   await fs.writeFile(timelinePath, JSON.stringify(initial));
   let view = await openWindow(source);
   saved = await workingDocument(app, source);
-  if (direct) {
+  if (captions) {
+    const {captionDesktop} = await import('./tests/native-caption-desktop.mjs');
+    await captionDesktop({view,stop,saved,openWindow,source,raw,readTimeline,initial});
+  } else if (direct) {
     const {directDesktop}=await import('./tests/native-links-desktop.mjs');
     await directDesktop({view,stop,saved,openWindow,source,raw,readTimeline,windows:()=>app.windows()});
   } else {
@@ -350,7 +362,7 @@ try {
 // Exercise ordinary opens in a separate disposable profile for each graph.
 if (!process.argv.includes('--direct-links') && !process.argv.includes('--review-flags')) {
   execFileSync(process.execPath,[process.argv[1],'--review-flags'],{stdio:'inherit'});
-  for (const args of [[], ['--blocked-scope'], ['--unsupported-profile']]) {
+  for (const args of [[], ['--blocked-scope'], ['--unsupported-profile'], ['--captions']]) {
     execFileSync(process.execPath, [process.argv[1], '--direct-links', ...args], {
       stdio: 'inherit',
     });

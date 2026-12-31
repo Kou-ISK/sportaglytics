@@ -17,6 +17,7 @@ export function selectablePrograms(scripted: Scripted) {
       kind === 'firstLabel' ||
       kind === 'lastString' ||
       kind === 'uniqueString' ||
+      kind === 'labelNumber' ||
       kind === 'numberCount' ||
       kind === 'index'
     );
@@ -29,6 +30,7 @@ type Result = {
   items: TimelineData[];
   movie?: TimelineData[];
   occurrences?: number;
+  numericOccurrences?: number;
 };
 
 // The operands of a temporal operation share ONE document. Even two

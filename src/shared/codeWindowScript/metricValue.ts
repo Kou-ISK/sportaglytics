@@ -95,6 +95,11 @@ export function evaluateMetric(
   }
   const value = values[values.length - 1];
   if (value === undefined) return invalid;
+  if (program.textSuffix !== undefined) {
+    return Number.isSafeInteger(value) && value >= 0
+      ? { value: null, display: String(value) + program.textSuffix }
+      : invalid;
+  }
   if (program.fixedDigits !== undefined) {
     const op = program.operations[values.length - 1];
     if (op.kind !== 'floor' || values[op.input] < 0) return invalid;
