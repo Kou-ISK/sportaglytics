@@ -288,6 +288,11 @@ it('requires a documented target and UUID when a detached link gesture carries a
   const linkedInputBatch = '3f0d4569-06c1-4376-8c94-bb3dad0488e9';
   const click = { type: 'custom-button-click', documentId: 'doc', buttonId: 'phase', linkedInputBatch };
   expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch })).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch, linkedSeekSequence: 0 })).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedSeekSequence: 1 })).toBe(false);
+  for (const linkedSeekSequence of [-1, 1.25, Number.MAX_VALUE, '2', null]) {
+    expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch, linkedSeekSequence })).toBe(false);
+  }
   expect(isCodingPanelWindowCommand(click)).toBe(true);
   expect(isCodingPanelWindowCommand({ ...click, documentId: undefined })).toBe(false);
   expect(isCodingPanelWindowCommand({ ...click, type: 'remove-selected-label' })).toBe(false);

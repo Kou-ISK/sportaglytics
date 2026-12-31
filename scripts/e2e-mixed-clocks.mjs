@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'playwright/test';
-import { authorMixed } from './e2e-mixed-authoring.mjs';
+import { authorMixed, linkedPosition } from './e2e-mixed-authoring.mjs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { bindCapturePanel, closeCapturePanel } from './e2e-capture-focus.mjs';
 
@@ -163,28 +163,34 @@ export async function mixedClocks({
     }
     await cancel();
     await rows(live ? 4 : 0);
-    await seek(1);
+    const move = async (time) => {
+      if (live) return seek(time);
+      const previous = await linkedPosition(page);
+      await seek(time);
+      await expect.poll(() => linkedPosition(page)).toBeGreaterThan(previous);
+    };
+    await move(1);
     await control(2).click();
     await active(2);
     if (live) await tick();
-    await seek(2);
+    await move(2);
     await press(live ? page : timeline, 'j');
     await active(0);
     await active(1);
     await inactive(2);
     if (live) await tick();
-    await seek(4);
+    await move(4);
     if (live) await control(4).click();
     else await press(page, 'k');
     await active(5);
     await inactive(1);
     await active(0);
     if (live) await tick();
-    await seek(5);
+    await move(5);
     await control(5).click();
     await inactive(5);
     if (live) await tick();
-    await seek(6);
+    await move(6);
     await press(page, 'j');
     await inactive(0);
     const [rest, event, follow, phase] = (await rows(live ? 8 : 4)).slice(-4);

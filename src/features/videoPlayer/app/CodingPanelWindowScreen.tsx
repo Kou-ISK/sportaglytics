@@ -309,6 +309,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   return (
     <Box
       ref={keyboardSurface} tabIndex={-1}
+      data-linked-seek={payload.linkedSeekSequence}
       onClick={(event) => {
         // After a pointer dismisses a diagnostic, Space belongs to playback
         // again. Leave keyboard navigation, editors and open details alone.

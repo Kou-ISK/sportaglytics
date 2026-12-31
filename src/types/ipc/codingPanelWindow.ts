@@ -112,6 +112,8 @@ export interface CodingPanelWindowSyncPayload {
   activeCodeBatch?: string;
   /** Local linked transitions include idle → recording and changes of clock. */
   linkedInputBatch?: string;
+  /** A position change on the playback clock, never an authorization token. */
+  linkedSeekSequence?: number;
   codeNoteRequest?: CodeNoteRequest;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
@@ -496,6 +498,9 @@ export const isCodingPanelWindowSyncPayload = (
         isString(value.codeNoteRequest.name) &&
         (value.codeNoteRequest.when === 'activation' || value.codeNoteRequest.when === 'deactivation'))) &&
     (value.linkedInputBatch === undefined || isBatchId(value.linkedInputBatch)) &&
+    (value.linkedSeekSequence === undefined ||
+      (value.linkedInputBatch !== undefined && typeof value.linkedSeekSequence === 'number' &&
+        Number.isSafeInteger(value.linkedSeekSequence) && value.linkedSeekSequence >= 0)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&

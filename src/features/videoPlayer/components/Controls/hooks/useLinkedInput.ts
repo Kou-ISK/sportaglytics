@@ -32,6 +32,7 @@ export function useLinkedInput(
     const batch = ids && scope && usable ? crypto.randomUUID() : undefined;
     return {
       batch,
+      seekSequence: batch && !capture ? position : undefined,
       includes: (id: string) => ids?.has(id) ?? false,
       current: () => {
         if (!batch) return false;

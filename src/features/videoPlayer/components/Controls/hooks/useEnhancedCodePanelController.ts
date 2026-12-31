@@ -703,6 +703,7 @@ export const useEnhancedCodePanelController = ({
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
       linkedInputBatch: linkedInput.batch,
+      linkedSeekSequence: linkedInput.seekSequence,
       codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
       instanceCounts: instanceCounts?.canvas,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
@@ -731,7 +732,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      linkedInput.batch, activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
+      linkedInput.batch, linkedInput.seekSequence, activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,
@@ -759,7 +760,7 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!peer?.hidden) syncCodingPanelWindow(codingPanelWindowPayload);
   }, [codingPanelWindowPayload, peer]);
 
