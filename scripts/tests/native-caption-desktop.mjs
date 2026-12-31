@@ -21,6 +21,9 @@ export async function captionDesktop({
       for (const [key, output] of [
         ['filteredValue', '14'],
         ['occurrences', '2件'],
+        ['recentTime', '0.75 秒'],
+        ['recentCount', '1件'],
+        ['wonIndex', '2'],
         ['interval', '0.75 秒'],
         ['caption', '2 場面'],
         ['digits', '52'],

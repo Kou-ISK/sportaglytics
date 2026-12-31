@@ -270,6 +270,9 @@ show count $a where row = #"source" """,0)
             for key,expression in [
                 ('filteredValue','$s=INSTANCES WHERE ROW="A" AND START TIME>1 LIMIT 1\n$n=NUMBER($s)\nSHOW $n'),
                 ('occurrences','$s="Won" WHERE ROW="A"\nSHOW NUMBER COUNT($s,"Points")'),
+                ('recentTime','$s=INSTANCES WHERE ROW="A" LIMIT -1,1\n$t=LENGTH $s\nSHOW $t'),
+                ('recentCount','SHOW COUNT INSTANCES WHERE ROW="A" AND START TIME>1 LIMIT 2'),
+                ('wonIndex','SHOW INDEX OF "Won" IN INSTANCES WHERE ROW="A"'),
                 ('interval','$t=LENGTH INSTANCE[-1]\nSHOW $t')]:
                 display(key,key,expression)
                 objects[refs[-1].data].update(m_showOutput=True)

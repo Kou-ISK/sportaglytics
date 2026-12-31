@@ -592,3 +592,24 @@ it('selects by time and labels before LIMIT and numeric extraction, preserving u
     expect(s.slices?.get(b.id)?.movie).toBeUndefined();
   }
 });
+
+it('measures one bounded set per timeline and never grants a movie or recording', () => {
+  const raw = layout();
+  const source = '$s=instances where row=#"x" and start time>1 limit -2,2';
+  raw.buttons[1].scriptSource = source+'\n$t=length $s\nshow $t';
+  raw.buttons.push(button(3,'Recent',source+'\nshow count $s'));
+  const runtime=resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const read=(items:Parameters<typeof collectReportSlices>[1])=>collectReportSlices(runtime,items);
+  const a=scene('a',1,1.5), b=scene('b',2,2.2), c=scene('c',3.1,3.4), d=scene('d',4,4.5);
+  const all=read([d,scene('x',5,6,'Other'),b,c,a]);
+  expect(all.map(r=>[r.display,r.items.map(i=>i.id)])).toEqual([
+    ['0.8 秒',['c','d']],['2件',['c','d']],
+  ]);
+  expect(all[0].items[0]).toBe(c);
+  for (const bad of [{...b,startTime:3.1,endTime:3.2},{...b,id:'c'},{...b,endTime:1},{...b,startTime:NaN}])
+    for (const r of read([bad,c,d])) expect(r).toMatchObject({display:'算出不可',items:[]});
+  for (const item of raw.buttons.slice(1)) {
+    expect(runtime.slices?.get(item.id)?.movie).toBeUndefined();
+    expect(runtime.unavailable.has(item.id)).toBe(true);
+  }
+});
