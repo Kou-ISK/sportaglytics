@@ -21,11 +21,13 @@ export function ReportReelSelection({
   parts,
   part,
   index,
+  angle,
   close,
 }: {
   parts: ReelPart[];
   part: number;
   index: number;
+  angle?: number;
   close: () => void;
 }) {
   const options = useMemo(() => parts.map((p) => p.source), [parts]);
@@ -49,6 +51,7 @@ export function ReportReelSelection({
     });
     return groups;
   }, [rows, parts, picked]);
+  const viewingKey = options[part]?.pkg.selectionKey;
   const from = page * pageSize;
   const flagged = rows.flatMap(({ scene }, i) =>
     scene.reviewFlags?.length ? [i] : [],
@@ -168,6 +171,11 @@ export function ReportReelSelection({
           options={options}
           selected={selected}
           onPending={setPending}
+          viewing={
+            viewingKey && angle !== undefined
+              ? { key: viewingKey, angle }
+              : undefined
+          }
         />
         <Button disabled={pending} onClick={close}>
           映像に戻る

@@ -21,7 +21,18 @@ export async function transferConfirmedClock(app, page, root) {
   const out = join(root, 'Clock.stpl');
   await mkdir(stream, { recursive: true });
   const files = ['red', 'blue'];
-  for (const [i, color] of files.entries()) {
+  const wide = join(pkg, 'Video', 'Stream0001');
+  await mkdir(wide, { recursive: true });
+  await writeFile(
+    join(wide, 'stream.json'),
+    JSON.stringify({
+      id: 'wide',
+      name: 'Wide',
+      segments: [{ fileName: 'green.mp4', offset: 0 }],
+    }),
+  );
+  for (const [i, color] of [...files, 'green'].entries()) {
+    const continuous = color === 'green';
     generateVideoInput(
       ffmpegPath,
       [
@@ -30,7 +41,7 @@ export async function transferConfirmedClock(app, page, root) {
         '-f',
         'lavfi',
         '-i',
-        'color=c=' + color + ':s=160x90:r=25:d=2',
+        'color=c=' + color + ':s=160x90:r=25:d=' + (continuous ? 4 : 2),
         '-c:v',
         fixtureH264Encoder,
         '-pix_fmt',
@@ -38,8 +49,10 @@ export async function transferConfirmedClock(app, page, root) {
         '-movflags',
         'use_metadata_tags',
         '-metadata',
-        'com.apple.quicktime.creationdate=2026-01-01T00:00:0' + i * 2 + '+0000',
-        join(stream, color + '.mp4'),
+        'com.apple.quicktime.creationdate=2026-01-01T00:00:0' +
+          (continuous ? 0 : i * 2) +
+          '+0000',
+        join(continuous ? wide : stream, color + '.mp4'),
       ],
       { timeout: 30000, killSignal: 'SIGKILL' },
     );
@@ -113,6 +126,7 @@ export async function transferConfirmedClock(app, page, root) {
         }
         if (
           opts.buttons?.includes('参照として追加') &&
+          opts.detail?.includes('選択した1映像') &&
           opts.detail?.includes('各ファイルの先頭を0秒')
         ) {
           transfer++;
@@ -146,6 +160,12 @@ export async function transferConfirmedClock(app, page, root) {
     await send.click();
     await expect(find.getByRole('alert')).toContainText('一括追加できません');
     await boxes.first().uncheck();
+    // Second side clip and continuous wide clip have different file clocks.
+    await expect(find.getByRole('alert')).toHaveCount(0);
+    await send.click();
+    await expect(find.getByRole('alert')).toContainText('一括追加できません');
+    await find.getByLabel(/の保存映像/).selectOption('0');
+    await expect(find.getByRole('alert')).toHaveCount(0);
     const [playlist] = await Promise.all([
       app.waitForEvent('window'),
       send.press('Enter'),
@@ -166,6 +186,7 @@ export async function transferConfirmedClock(app, page, root) {
       )
       .toBe(1);
     const [item] = await read(out);
+    assert.ok(!item.videoSource2);
     assert.equal(item.videoSource, await realpath(join(stream, 'blue.mp4')));
     assert.deepEqual(
       [item.startTime, item.endTime, item.sourceInstanceNumber],

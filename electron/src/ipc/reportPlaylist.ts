@@ -48,11 +48,13 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
     seen.add(t);
     const size = source.pkg.angles.length;
     // Never silently drop a camera or borrow a path from another selection.
-    const indices: unknown =
-      size > 2 ? group.angleIndices : source.pkg.angles.map((_, i) => i);
+    const explicit = group.angleIndices !== undefined;
+    const indices: unknown = explicit
+      ? group.angleIndices
+      : source.pkg.angles.map((_, i) => i);
     requireValid(
       size <= 8 &&
-        (size > 2 || group.angleIndices === undefined) &&
+        (!explicit || size >= 2) &&
         Array.isArray(indices) &&
         indices.length >= 1 &&
         indices.length <= 2,
@@ -238,46 +240,52 @@ export async function prepareReportPlaylist(
     }
   let budget = MAX_PACKAGE_JSON_BYTES;
   let shifted = 0;
-  const items = groups.flatMap(({ source, t, selected, timeline }) => {
-    const pair = media.get(source);
-    requireValid(pair);
-    return buildPlaylistItemsFromTimeline(selected, {
-      sourceTimeline: timeline,
-      createId: () => randomUUID(),
-    }).map((item) => {
-      const { primary, secondary } = pair.at(item.startTime, item.endTime);
-      const { origin } = primary;
-      if (origin) shifted++;
-      const result = {
-        ...item,
-        videoSource: primary.file,
-        videoSource2: secondary?.file,
-        startTime: item.startTime - origin,
-        endTime: item.endTime - origin,
-        mediaReference: primary.reference,
-        mediaReference2: secondary?.reference,
-        timelineItemId: JSON.stringify([
-          'report',
-          source.pkg.timelines.indexOf(t),
-          t.name,
-          // Preserve the original times for translated entries without
-          // changing legacy IDs or giving saved metadata playback authority.
-          ...(origin
-            ? [{ origin, start: item.startTime, end: item.endTime }]
-            : []),
-          item.timelineItemId,
-        ]),
-      };
-      budget -= Buffer.byteLength(JSON.stringify(result)) + 1;
-      requireValid(
-        budget >= 0 && isPlaylistItem(result) && result.sourceInstanceNumber,
-      );
-      return result;
-    });
-  });
+  let singleAngleScenes = 0;
+  const items = groups.flatMap(
+    ({ source, t, selected, timeline, pair: indices }) => {
+      if (source.pkg.angles.length > 1 && indices.length === 1)
+        singleAngleScenes += selected.length;
+      const pair = media.get(source);
+      requireValid(pair);
+      return buildPlaylistItemsFromTimeline(selected, {
+        sourceTimeline: timeline,
+        createId: () => randomUUID(),
+      }).map((item) => {
+        const { primary, secondary } = pair.at(item.startTime, item.endTime);
+        const { origin } = primary;
+        if (origin) shifted++;
+        const result = {
+          ...item,
+          videoSource: primary.file,
+          videoSource2: secondary?.file,
+          startTime: item.startTime - origin,
+          endTime: item.endTime - origin,
+          mediaReference: primary.reference,
+          mediaReference2: secondary?.reference,
+          timelineItemId: JSON.stringify([
+            'report',
+            source.pkg.timelines.indexOf(t),
+            t.name,
+            // Preserve the original times for translated entries without
+            // changing legacy IDs or giving saved metadata playback authority.
+            ...(origin
+              ? [{ origin, start: item.startTime, end: item.endTime }]
+              : []),
+            item.timelineItemId,
+          ]),
+        };
+        budget -= Buffer.byteLength(JSON.stringify(result)) + 1;
+        requireValid(
+          budget >= 0 && isPlaylistItem(result) && result.sourceInstanceNumber,
+        );
+        return result;
+      });
+    },
+  );
   return {
     items,
     shifted,
+    singleAngleScenes,
     verify: async () => {
       for (const pair of media.values()) await pair.verify();
     },

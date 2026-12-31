@@ -279,7 +279,13 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     await expect(values.getByText('2 · Game1.stpkg / Timeline · ' + nextValue, {exact:true})).toBeVisible();
   }
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
-  await values.getByRole('button', {name:/Game1.*の抽出結果 1件を再生/}).press('Enter');
+  // Text updates before MUI finishes restoring focus from the last list.
+  // Enter must land on the requested match, never another menu option.
+  await expect(page.locator('[role="listbox"]')).toHaveCount(0);
+  const playMatch = values.getByRole('button', {name:/Game1.*の抽出結果 1件を再生/});
+  await playMatch.focus();
+  await expect(playMatch).toBeFocused();
+  await page.keyboard.press('Enter');
   const single = page.getByRole('dialog',{name:'試合の場面を再生'});
   await expect(single.locator('video').first()).toHaveAttribute('src', /Game1[.]stpkg.*synthetic.mp4/);
   await expect(single).toContainText('2.00〜2.75 秒');

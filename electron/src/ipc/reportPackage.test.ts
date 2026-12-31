@@ -500,8 +500,18 @@ it('uses the confirmed native scene clock, rejects partial frames and rechecks e
     pkg.angles.push(second);
     // A single flat Playlist clock cannot represent both file origins.
     await expect(prepareReportPlaylist(select('boundary'))).rejects.toThrow();
+    const single = (index: number, id = 'boundary') =>
+      prepareReportPlaylist(selectReportScenes(sources, [
+        { selectionKey: 'game', timeline: 0, ids: [id], angleIndices: [index] },
+      ]));
+    await expect(single(0, 'cross')).rejects.toThrow();
+    const left = await single(0);
+    expect(left.items[0]).toMatchObject({ startTime: 0, endTime: 0.5 });
+    expect(left.items[0].videoSource2).toBeUndefined();
+    expect((await single(1)).items[0]).toMatchObject({ startTime: 2, endTime: 2.5 });
     pkg.angles.pop();
     await writeFile(path.join(stream, 'b.mp4'), 'changed');
+    await expect(left.verify()).rejects.toThrow();
     await expect(plan.verify()).rejects.toThrow();
   } finally {
     placement.mockRestore();
