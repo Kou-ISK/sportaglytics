@@ -133,6 +133,14 @@ export async function authorMixed({ desktop, root, openFile, until }) {
   return { copy, local, unchanged, bytes };
 }
 
+export async function linkedPosition(page) {
+  const value = await page
+    .locator('[data-linked-seek]')
+    .getAttribute('data-linked-seek', { timeout: 5000 });
+  assert.match(value, /^\d+$/);
+  return Number(value);
+}
+
 export async function resumeMixed(
   { desktop, openFile, main, timeline, until, disk },
   { copy, local, unchanged, bytes },
@@ -144,6 +152,7 @@ export async function resumeMixed(
     page.locator('[data-code-window-button="' + local[i].id + '"]');
   const video = main.locator('#video_0_html5_api');
   const seek = async (t) => {
+    const previous = await linkedPosition(page);
     await timeline.evaluate(
       (time) =>
         window.electronAPI.timelineWindow.sendCommand({ type: 'seek', time }),
@@ -158,6 +167,9 @@ export async function resumeMixed(
         ),
       'mixed paused clock',
     );
+    // A paused video frame does not establish that the detached writer
+    // has received the new position. Require both before the single press.
+    await expect.poll(() => linkedPosition(page)).toBeGreaterThan(previous);
   };
   const active = (i) =>
     expect(control(i)).toHaveAttribute('data-code-window-recording', 'true');
@@ -200,6 +212,10 @@ export async function resumeMixed(
   await active(5);
   await seek(4.5);
   await control(5).click();
+  await expect(control(5)).not.toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
   await seek(5);
   await control(2).click();
   await active(2);
@@ -216,6 +232,10 @@ export async function resumeMixed(
   await active(5);
   await seek(8.5);
   await control(5).click();
+  await expect(control(5)).not.toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
   await seek(9);
   await page.keyboard.press('j');
   await until(

@@ -1,5 +1,5 @@
 import { angleIndexForHotkey } from '../../../shared/media/angleView';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   findMatchingHotkey,
   matchesHotkeyEvent,
@@ -32,7 +32,9 @@ export function useCodeWindowRecordingKeys(
     const button = bindings.groups.get(chordId(event))?.[0];
     return Boolean(button?.nativeOrigin && (!labelMode || button.type === 'label'));
   }, [bindings, labelMode]);
-  useEffect(() => {
+  // A press on the first frame after a seek must use the action for
+  // that frame. A passive effect leaves the previous listener installed.
+  useLayoutEffect(() => {
     setLayoutMismatch(undefined);
     if (!bindings.groups.size && !bindings.manuals.length) return;
     const handleKey = (event: KeyboardEvent): void => {

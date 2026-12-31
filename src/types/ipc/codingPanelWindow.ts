@@ -110,6 +110,10 @@ export interface CodingPanelWindowSyncPayload {
   documentEditable?: boolean;
   /** Ephemeral identity of pending Codes owned by this canvas. */
   activeCodeBatch?: string;
+  /** Local linked transitions include idle → recording and changes of clock. */
+  linkedInputBatch?: string;
+  /** A position change on the playback clock, never an authorization token. */
+  linkedSeekSequence?: number;
   codeNoteRequest?: CodeNoteRequest;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
@@ -182,7 +186,7 @@ type PanelCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string; linkedInputBatch?: string }
   | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
@@ -493,6 +497,10 @@ export const isCodingPanelWindowSyncPayload = (
       (isPlainObject(value.codeNoteRequest) && isBatchId(value.codeNoteRequest.id) &&
         isString(value.codeNoteRequest.name) &&
         (value.codeNoteRequest.when === 'activation' || value.codeNoteRequest.when === 'deactivation'))) &&
+    (value.linkedInputBatch === undefined || isBatchId(value.linkedInputBatch)) &&
+    (value.linkedSeekSequence === undefined ||
+      (value.linkedInputBatch !== undefined && typeof value.linkedSeekSequence === 'number' &&
+        Number.isSafeInteger(value.linkedSeekSequence) && value.linkedSeekSequence >= 0)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
@@ -640,6 +648,8 @@ export const isCodingPanelWindowCommand = (
     value.type === 'remove-selected-label'
   ) {
     return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
+      (value.linkedInputBatch === undefined ||
+        (value.type === 'custom-button-click' && !!value.documentId && isBatchId(value.linkedInputBatch))) &&
       (value.switchBatch === undefined || isBatchId(value.switchBatch)) &&
       (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1042)) &&
       (value.periodGroup === undefined || (isString(value.periodTitle) &&

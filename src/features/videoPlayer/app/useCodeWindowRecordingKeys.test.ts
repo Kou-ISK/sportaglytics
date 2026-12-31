@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useLayoutEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { CodeWindowButton } from '../../../types/settings/coreTypes';
@@ -207,4 +208,22 @@ it('names the actual winner when a camera and a preset both reserve the imported
   expect(result.current.issues[0].message).toContain('Camera');
   expect(result.current.issues[0].message).not.toContain('Away');
   unmount();
+});
+
+it('delivers the first key of a newly committed recording state to the same handler as a click', () => {
+  const initial = vi.fn();
+  const next = vi.fn();
+  const buttons = [code];
+  const { rerender, unmount } = renderHook((fresh: boolean) => {
+    useCodeWindowRecordingKeys(buttons, undefined, fresh ? next : initial, false);
+    useLayoutEffect(() => {
+      if (fresh) window.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'c', code: 'KeyC', bubbles: true, cancelable: true,
+      }));
+    }, [fresh]);
+  }, { initialProps: false });
+  rerender(true);
+  unmount();
+  expect(initial).not.toHaveBeenCalled();
+  expect(next).toHaveBeenCalledExactlyOnceWith(code);
 });
