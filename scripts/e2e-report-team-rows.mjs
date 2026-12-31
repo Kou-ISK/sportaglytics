@@ -77,7 +77,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       'Won',
     ].map((outcome, i) => ({
       id: 'same' + i,
-      startTime: i + 1,
+      startTime: index === 1 && i === 2 ? 2.875 : i + 1,
       endTime: i + 1.75,
       actionName: i === 4 ? teams[1 - index] + ' Set' : 'North Set',
       labels: [
@@ -124,7 +124,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       id: 'by-team',
       name: 'By team',
       canvasWidth: 320,
-      canvasHeight: 440,
+      canvasHeight: 520,
       buttons: [
         {
           ...code('last', 'Last outcome', 80),
@@ -168,6 +168,16 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
           ...code('phaseOutcome', 'First result after start', 360),
           type: 'inactive',
           scriptSource: '$phase = instances where row = "North Set" and start time > 1 limit 1\nSHOW STRING($phase,"Outcome")',
+        },
+        {
+          ...code('recent', 'Recent seconds', 400),
+          type: 'inactive',
+          scriptSource: '$events = instances where row = "North Set" and start time > 1 limit -2,2\nshow length $events',
+        },
+        {
+          ...code('after', 'Recent count', 440),
+          type: 'inactive',
+          scriptSource: 'SHOW COUNT INSTANCES WHERE ROW = "North Set" AND START TIME >= 00:00:03 LIMIT 3',
         },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
@@ -229,6 +239,8 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(output('Last outcome')).toHaveText('Unknown');
   await expect(output('Numbers')).toHaveText('3件');
   await expect(output('Second score')).toHaveText('14');
+  await expect(output('Recent seconds')).toHaveText('1.5 秒');
+  await expect(output('Recent count')).toHaveText('2件');
   await expect(output('Second interval')).toHaveText('14');
   await expect(output('Won points')).toHaveText('1件');
   await expect(output('First result after start')).toHaveText('Won');
@@ -255,14 +267,16 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(values).toContainText(/Game1.*23/);
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   for (const [name, firstValue, nextValue] of [
+    ['Recent seconds','1.5 秒','1.625 秒'],
+    ['Recent count','2件','1件'],
     ['Won points','1件','0件'],
     ['First result after start','Won','Lost'],
     ['Second interval','14','23'],
   ]) {
     await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
     await page.getByRole('option', { name: new RegExp(name+'$') }).click();
-    await expect(values).toContainText(new RegExp('Game0.*'+firstValue));
-    await expect(values).toContainText(new RegExp('Game1.*'+nextValue));
+    await expect(values.getByText('1 · Game0.stpkg / Timeline · ' + firstValue, {exact:true})).toBeVisible();
+    await expect(values.getByText('2 · Game1.stpkg / Timeline · ' + nextValue, {exact:true})).toBeVisible();
   }
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   await values.getByRole('button', {name:/Game1.*の抽出結果 1件を再生/}).press('Enter');
@@ -332,7 +346,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     const reopened = await reportWindow();
     await reopened.getByText(title, { exact: true }).first().waitFor();
     if (file === template) {
-      for (const name of ['Rival', 'Score values', 'Second score', 'Won points', 'Second interval', 'First result after start'])
+      for (const name of ['Rival', 'Score values', 'Second score', 'Won points', 'Second interval', 'First result after start', 'Recent count', 'Recent seconds'])
         await expect(
           reopened.getByRole('region', { name, exact: true }),
         ).toBeVisible();

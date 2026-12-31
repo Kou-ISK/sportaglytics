@@ -5,7 +5,7 @@ import { matchesOpenGuard, timelineCountRequest } from '../../../../../shared/co
 import { namedKey } from '../../../../../shared/timeline/namedCounts';
 import type { OpenReport } from '../../../../../shared/timeline/openReport';
 import { combine } from '../../../../../shared/codeWindowScript/reportNumbers';
-import { intersectingScenes, validInterval } from './temporalResults';
+import { durationSum, intersectingScenes, validInterval } from './temporalResults';
 import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
@@ -54,7 +54,7 @@ function bounds(
     : range.offset>=0 && range.take>0
       ? range.offset+'件を除いた先頭'+range.take+'件'
       : limitDescription(range);
-  return span ? [span.start,span.end-span.start,description] : [-1,0,description];
+  return span ? [span.start,span.end-span.start,description + (range.measure === 'seconds' ? 'の合計時間' : '')] : [-1,0,description];
 }
 
 export function collectReportSlices(
@@ -225,6 +225,18 @@ export function collectReportSlices(
     else if (tie(start) || tie(end))
       issue = '開始時刻が同じ場面があり、対象を特定できません';
     let display = items.length + '件';
+    if (range.kind === 'limit' && range.measure) {
+      // Invalid times can exclude a scene before LIMIT is applied.
+      if (!(query.times ? ordered : candidates).every(validInterval))
+        issue = '場面の区間を確認してください';
+      if (!issue && range.measure === 'seconds') {
+        const total = durationSum();
+        for (const item of items) total.add(item.startTime, item.endTime);
+        const seconds = total.value();
+        if (!Number.isFinite(seconds)) issue = '場面の長さを確認してください';
+        else display = Number(seconds.toFixed(6)) + ' 秒';
+      }
+    }
     if (range.kind === 'firstLabel') {
       const pos = items.findIndex((item) =>
         item.labels?.some((label) => label.name === range.label),

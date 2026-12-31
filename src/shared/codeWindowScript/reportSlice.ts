@@ -2,8 +2,8 @@ import { labelReadout, type LabelReadout } from './labelReadout';
 import { afterEvent } from './afterEvent';
 import { selectionLimit } from './selectionLimit';
 import { guardedShow, readOpenOutput, type OpenOutput } from './openOutput';
-import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
-import { parseSelection, type CountNames } from './instanceSelection';
+import { binding, bindNames, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
+import { parseCountSelection, parseSelection, type CountNames } from './instanceSelection';
 
 export type ReportSlice = {
   query: Exclude<InstanceCount, { kind: 'self' }>;
@@ -14,14 +14,16 @@ export type ReportSlice = {
     | { kind: 'overlap'; unique?: true; other: Extract<InstanceCount, { kind: 'row' }> }
     | { kind: 'index'; index: number }
     | { kind: 'firstLabel'; label: string; offset: number; take?: number }
-    | { kind: 'limit'; offset: number; take: number };
+    | { kind: 'limit'; offset: number; take: number; measure?: 'count' | 'seconds' };
 };
 
 // Only a numeric SHOW is eligible for the existing restricted metric IPC.
 // A selection that also opens a movie is handled on a different path.
 export function numericReading(slice: (ReportSlice & { movie?: boolean }) | undefined) {
   return !!slice && !slice.movie && (slice.range.kind === 'labelNumber' ||
-    slice.range.kind === 'numberCount' || slice.range.kind === 'index');
+    slice.range.kind === 'numberCount' || slice.range.kind === 'index' ||
+    slice.range.kind === 'firstLabel' ||
+    (slice.range.kind === 'limit' && !!slice.range.measure));
 }
 
 // Hudl's fourth Overlap example selects one of two named rows for
@@ -119,6 +121,44 @@ function firstLabel(
   };
 }
 
+// Selection, position, then measurement. Restrict this form to an
+// explicit INSTANCES set. The length of a label may use a different clock.
+// A scalar assignment followed by SHOW never pairs a count with a movie.
+function boundedMeasure(lines: string[], names: CountNames): ReportSlice | undefined {
+  const show = /^SHOW[ \t]+(.+)$/i.exec(lines.at(-1) ?? '');
+  if (!show) return;
+  let output = show[1];
+  let end = lines.length - 1;
+  let result: string | undefined;
+  if (output.startsWith('$')) {
+    const assignment = end > 0 && binding(lines[--end]);
+    if (!assignment || output !== assignment.name) return;
+    result = assignment.name.toUpperCase();
+    output = assignment.value;
+  }
+  const measure = /^(COUNT|LENGTH)[ \t]+(.+)$/i.exec(output);
+  if (!measure) return;
+  let selection = measure[2];
+  let variable: string | undefined;
+  if (selection.startsWith('$')) {
+    const entry = end > 0 && binding(lines[--end]);
+    if (!entry || entry.name !== selection || result === entry.name.toUpperCase()) return;
+    variable = entry.name;
+    selection = entry.value;
+  }
+  if (!/^INSTANCES\b/i.test(selection)) return;
+  const tail = /[ \t]+LIMIT[ \t]+(-?\d+)(?:[ \t]*,[ \t]*(-?\d+))?$/i.exec(selection);
+  if (!tail) return;
+  const span = selectionLimit(tail[1], tail[2]);
+  const ids = bindNames(lines.slice(0, end), variable);
+  if (!span || !ids || [...ids.keys()].some(k => k.toUpperCase() === result)) return;
+  const query = parseCountSelection(selection.slice(0, tail.index), names, ids);
+  if (!query || query.kind === 'self' || query.tally || query.rowPosition ||
+      (query.kind === 'row' && query.exclude)) return;
+  return { query, range: {kind: 'limit', ...span,
+    measure: measure[1].toUpperCase() === 'LENGTH' ? 'seconds' : 'count'} };
+}
+
 // Read complete report programs only. An ordinal never becomes a recording
 // role, seek, edit, or a request to open a movie without the user's action.
 export function parseReportSlice(
@@ -132,7 +172,7 @@ export function parseReportSlice(
     if (range) return {query:{kind:'all'},range};
   }
   if (extended && lines.length <= 6) {
-    const readout = labelReadout(lines, names);
+    const readout = labelReadout(lines, names) ?? boundedMeasure(lines, names);
     if (readout) return readout;
   }
   if (extended && lines.length <= 2) {
