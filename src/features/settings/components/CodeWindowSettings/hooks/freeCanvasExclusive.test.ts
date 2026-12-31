@@ -86,5 +86,9 @@ it('isolates manual starts from imported, chained, duplicate and conflicting edg
   expect(add(single,'A','B')).toBeNull();
   expect(add(doc,'A','L')).toBeNull();
   expect(add(doc,'A','N')).toBeNull();
-  expect(link('A','C',single)).toBeNull();
+  const switched = link('A','C',single)!;
+  expect(switched.buttonLinks?.map(l => l.type)).toEqual(['start','exclusive']);
+  expect(link('A','B',single)).toBeNull();
+  expect(link('B','C',single)).toBeNull();
+  expect(add(switched,'A','C')).toBeNull();
 });

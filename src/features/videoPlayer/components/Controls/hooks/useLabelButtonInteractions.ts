@@ -14,6 +14,7 @@ import { planLinkedLabelOperation } from '../domain/linkedLabelOperation';
 interface LinkedActions {
   getActiveRecordingKeyById: (id: string) => string | undefined;
   startLinkedAction: (fromId: string, toId: string) => void;
+  prepareNext?: (id: string, group: string, time: number | null) => (() => void) | null | undefined;
 }
 
 interface UseLabelButtonInteractionsParams {
@@ -107,10 +108,16 @@ export const useLabelButtonInteractions = ({
           setWarning('終了時刻を確認できません');
           return;
         }
+        const startNext = linkedActions.prepareNext?.(button.id, labelButtonName, at);
+        if (startNext === null || (startNext && startIds.length)) {
+          setWarning('付与後に起動するコードを確定できません');
+          return;
+        }
         selectRecordingLabel(recipients, labelButtonName, labelValue, updateLabelSelections, setActiveRecordings);
         for (const name of stopNames)
           if (recipients.has(name))
             completeRecording(name, { [labelButtonName]: labelValue }, at ?? undefined);
+        startNext?.();
         for (const id of startIds) linkedActions.startLinkedAction(button.id, id);
         setWarning(null);
         return;

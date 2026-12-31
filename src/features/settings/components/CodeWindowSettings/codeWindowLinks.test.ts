@@ -198,3 +198,50 @@ it('keeps a receiver label and a separate scoped finish editable in either order
     ).toBeNull();
   }
 });
+
+it('requires a separate scoped recipient and refuses chains, imported endpoints and competing starts', () => {
+  const label = {
+    ...a,
+    id: 'tag',
+    type: 'label' as const,
+    name: 'Outcome',
+    labelValue: 'Won',
+    labelTargetMode: 'linked' as const,
+  };
+  const initial = { ...layout, buttons: [a, b, c, label] };
+  expect(editCodePair(initial, label, b, 'start')).toBeNull();
+  const bound = editCodePair(initial, label, a, 'deactivate')!;
+  const handoff = editCodePair(bound, label, b, 'start')!;
+  expect(handoff.buttonLinks?.map((l) => l.type)).toEqual([
+    'deactivate',
+    'start',
+  ]);
+  expect(editCodePair(handoff, label, c, 'start')).toBeNull();
+  expect(editCodePair(handoff, b, c, 'deactivate')).toBeNull();
+  expect(editCodePair(handoff, c, b, 'start')).toBeNull();
+  for (const target of [
+    { ...b, type: 'native' as const },
+    { ...b, scriptSource: 'SHOW "Other"' },
+    { ...b, name: a.name },
+  ]) {
+    expect(
+      editCodePair(
+        { ...bound, buttons: [a, target, c, label] },
+        label,
+        target,
+        'start',
+      ),
+    ).toBeNull();
+  }
+  const detached = editCodePair(
+    handoff,
+    label,
+    a,
+    null,
+    handoff.buttonLinks![0],
+  )!;
+  expect(detached.buttons[3].labelTargetMode).toBe('linked');
+  expect(
+    editCodePair(detached, label, c, 'deactivate')?.buttonLinks,
+  ).toHaveLength(2);
+});

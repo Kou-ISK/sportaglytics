@@ -37,7 +37,8 @@ export async function authorMixed({ desktop, root, openFile, until }) {
   await add('Local rest');
   await add('Opening', 'New');
   await add('Result', 'Won');
-  await expect(controls).toHaveCount(count + 5);
+  await add('Local follow');
+  await expect(controls).toHaveCount(count + 6);
   const paths = page.locator('svg g line[stroke="transparent"]');
   const rawPaths = await paths.count();
   const drag = async (i, j, alt = false) => {
@@ -99,6 +100,12 @@ export async function authorMixed({ desktop, root, openFile, until }) {
     if (i === 4) {
       await expand();
       await select(new RegExp('^動作・' + (count + 2) + ' 番'), '付与して停止');
+      await select(/^付与先コード/, count + 6 + ' 番・Local follow');
+      await select(/^追加する動作/, '付与後に起動');
+      await inspector
+        .getByRole('button', { name: '追加', exact: true })
+        .click();
+      await expect(paths).toHaveCount(rawPaths + 5);
     }
     await close();
   }
@@ -118,7 +125,7 @@ export async function authorMixed({ desktop, root, openFile, until }) {
   const { layout: saved } = JSON.parse(bytes.toString());
   assert.deepEqual(saved.nativeDraft, layout.nativeDraft);
   assert.deepEqual(saved.buttons.slice(0, count), layout.buttons);
-  assert.equal(saved.buttonLinks.length, 4);
+  assert.equal(saved.buttonLinks.length, 5);
   const local = saved.buttons.slice(count);
   assert.ok(local[0].hotkey && local[4].hotkey);
   await unchanged();
@@ -171,6 +178,11 @@ export async function resumeMixed(
     'true',
   );
   assert.deepEqual((await disk()).instances, before);
+  await control(4).click();
+  await expect(control(5)).not.toHaveAttribute(
+    'data-code-window-recording',
+    'true',
+  );
   await seek(1);
   await control(2).click();
   await active(2);
@@ -185,6 +197,9 @@ export async function resumeMixed(
     'true',
   );
   await active(0);
+  await active(5);
+  await seek(4.5);
+  await control(5).click();
   await seek(5);
   await control(2).click();
   await active(2);
@@ -198,11 +213,14 @@ export async function resumeMixed(
     'data-code-window-recording',
     'true',
   );
+  await active(5);
+  await seek(8.5);
+  await control(5).click();
   await seek(9);
   await page.keyboard.press('j');
   await until(
-    async () => (await disk()).instances.length === before.length + 6,
-    'six local intervals',
+    async () => (await disk()).instances.length === before.length + 8,
+    'eight local intervals',
   );
   const all = (await disk()).instances;
   assert.deepEqual(
@@ -217,9 +235,11 @@ export async function resumeMixed(
     [
       ['Local rest', 1, 2],
       ['Local event', 2, 4],
+      ['Local follow', 4, 4.5],
       ['Local phase', 2, 5],
       ['Local rest', 5, 6],
       ['Local event', 6, 8],
+      ['Local follow', 8, 8.5],
       ['Local phase', 6, 9],
     ],
   );

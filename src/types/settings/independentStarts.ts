@@ -117,6 +117,25 @@ export function independentStarts(
   const owner = buttons.get(source);
   const receiver =
     outgoing.length === 1 ? buttons.get(outgoing[0].toButtonId) : undefined;
+  if (localLabel(owner, 'linked')) {
+    // The result is applied to running destinations, never to the fresh
+    // interval. A disconnected result remains dormant until retargeted.
+    if (!plainCode(receiver) || receiver.recordingMode) return null;
+    for (const link of links) {
+      if (link === outgoing[0]) continue;
+      const { fromButtonId: a, toButtonId: b, type } = link;
+      if (a === receiver.id || b === receiver.id) return null;
+      if (a !== source && b !== source) continue;
+      const recipient = buttons.get(a === source ? b : a);
+      if (
+        !(type === 'exclusive' || (type === 'deactivate' && a === source)) ||
+        !plainCode(recipient) ||
+        recipient.name === receiver.name
+      )
+        return null;
+    }
+    return { ...plan, targets: [receiver.id] };
+  }
   if (owner && receiver && isolatedKeyedPair(layout, owner, receiver))
     return { ...plan, targets: [receiver.id] };
   if (!plainCode(owner) || owner.recordingMode) return null;

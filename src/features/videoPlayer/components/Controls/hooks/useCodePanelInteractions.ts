@@ -1,3 +1,4 @@
+import { nextLabelCode } from '../domain/linkedLabelOperation';
 import {localGuards} from '../../../../../types/settings/workingBehavior';
 import { initialStartLabels, transitionLabels } from '../domain/transitionLabels';
 import { recordingPolicy } from '../domain/recordingGuards';
@@ -286,7 +287,20 @@ export const useCodePanelInteractions = ({
   const { handleLabelButtonClick } = useLabelButtonInteractions({
     getCodingDuration,
     applyLastRecordedLabel,
-    linkedActions: { getActiveRecordingKeyById, startLinkedAction },
+    linkedActions: {
+      getActiveRecordingKeyById, startLinkedAction,
+      prepareNext(id, group, time) {
+        const target = nextLabelCode(linkLayout, id, group, time, getActionButtonById,
+          getActiveRecordingKeyById, name => !!activeRecordingsRef.current[name], unavailable);
+        if (!target) return target;
+        if (!canvasScope) return null;
+        const { name, button } = target;
+        const team = classifyActionName(name, teamNames).team ?? '';
+        return () => handleActionClick(team, {action:name,types:[],results:[]}, name,
+          button.color, button.id, button.leadTimeSeconds, button.lagTimeSeconds,
+          undefined, undefined, {time:target.time,isolated:true});
+      },
+    },
     activeMode,
     hasSelectedTimelineItems: selectedIds.length > 0,
     teamNames,
