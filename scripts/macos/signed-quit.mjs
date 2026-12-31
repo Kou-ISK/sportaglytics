@@ -1,3 +1,4 @@
+import { observeDriver } from './launcher-driver.mjs';
 import { watchExit } from './signed-exit-observer.mjs';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
@@ -6,8 +7,8 @@ import { finishDesktop } from './signed-process-boundary.mjs';
 
 // Serialized into the isolated launcher's main process. Playwright's close
 // handler catches errors evaluating app.quit() and then awaits process exit.
-// Acknowledge a single scheduled Quit separately, as in the Timeline gate.
-export function scheduleLauncherQuit({ app, BrowserWindow }, file) {
+// Observe actual delivery independently of the automation driver's return value.
+export function armLauncherQuit({ app, BrowserWindow }, file) {
   const fs = process.getBuiltinModule('fs');
   const start = performance.now();
   const windows = BrowserWindow.getAllWindows();
@@ -25,11 +26,16 @@ export function scheduleLauncherQuit({ app, BrowserWindow }, file) {
   }
   windows[0].once('closed', () => record('closed'));
   app.once('quit', (_event, code) => record(code === 0 ? 'quit' : 'abnormal'));
-  setTimeout(() => {
-    record('requested');
-    app.quit();
-  }, 0);
-  return true;
+  app.prependOnceListener('before-quit', () => record('requested'));
+  // Identify the driver within this existing, time-bounded evaluation.
+  try {
+    const endpoint = new URL(process.getBuiltinModule('node:inspector').url());
+    if (endpoint.hostname === '127.0.0.1')
+      return { armed: true, port: Number(endpoint.port) };
+  } catch {
+    // No socket match is diagnostic-only.
+  }
+  return { armed: true };
 }
 
 export function verifyQuitTrace(trace, mark) {
@@ -53,24 +59,26 @@ export async function quitLauncher(application, profile, mark) {
   const file = join(profile, 'signed-quit.trace');
   let verified = false;
   const observer = watchExit(application, mark);
+  let finishDriver = () => 'unknown';
   try {
     await finishDesktop(
       application,
       async () => {
+        const response = await application.evaluate(armLauncherQuit, file);
+        if (response?.armed !== true)
+          throw Error('Launcher did not acknowledge observer setup');
+        finishDriver = observeDriver(application, mark, response.port);
+        observer.accepted();
+        // The public driver close issues app.quit() once AND releases its
+        // inspector. Do not rely on a line arriving on stderr to detach it.
         const closed = once(application, 'close');
-        const request = application
-          .evaluate(scheduleLauncherQuit, file)
-          .then((accepted) => {
-            if (accepted !== true)
-              throw Error('Launcher did not acknowledge Quit');
-            observer.accepted();
-          });
-        await Promise.all([request, closed]);
+        await Promise.all([application.close(), closed]);
       },
       mark,
     );
   } finally {
     observer.stop();
+    mark('CLOCK signed-driver end state=' + finishDriver());
     // Preserve the original failure. Never forward paths or exception text.
     try {
       verified = verifyQuitTrace(readFileSync(file, 'utf8'), mark);
