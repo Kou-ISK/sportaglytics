@@ -44,6 +44,7 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
   };
   await quitLauncher(desktop, dir, (line) =>
     (line.startsWith('CLOCK signed-boundary') ||
+    line.startsWith('CLOCK signed-work') ||
     line.startsWith('CLOCK signed-driver')
       ? probes
       : log
@@ -52,6 +53,8 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
   assert.match(probes[0], /ack process=unknown closed=0/);
   assert.match(probes[1], /end process=exited closed=1/);
   assert.equal(probes[2], 'CLOCK signed-driver end state=unknown');
+  assert.match(probes[3], /^CLOCK signed-work accepted fs=\d+ helpers=\d+$/);
+  assert.match(probes[4], /^CLOCK signed-work quit fs=\d+ helpers=\d+$/);
   assert.equal(calls, 1);
   assert.match(log[0], /^CLOCK signed-exit clean request=done ms=\d+$/);
   assert.match(log[3], /^CLOCK signed-quit before-quit-held ms=\d+$/);
@@ -76,6 +79,10 @@ test('signed quit never treats an incomplete, repeated or abnormal shutdown as s
     trace.replace('will-quit 4', 'will-quit-held 4'),
     trace.replace('quit 5', 'abnormal 5'),
     trace.replace('requested 1', 'requested 1\nrequested 1'),
+    trace.replace('requested 1', 'requested 1 fs=0 helpers=0'),
+    trace.replace('quit 5', 'quit 5 fs=0 helpers=private-content'),
+    trace.replace('quit 5', 'quit 5 fs=9999999 helpers=1'),
+    trace.replace('will-quit 4\n', 'quit 4 fs=2 helpers=0\n'),
     trace + 'private-content',
   ]) {
     const log = [];
@@ -200,4 +207,69 @@ test('driver evidence accepts only a unique local socket on the launcher inspect
     undefined,
   );
   assert.equal(matchDriver([{}], undefined), undefined);
+});
+
+test('four pinned read-only controls use distinct mounts and recheck after detach', async (t) => {
+  const { mountedControls } =
+    await import('../macos/previous-mounted-control.mjs');
+  const { rmdirSync } = await import('node:fs');
+  const root = mkdtempSync(join(tmpdir(), 'signed-control-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const fault of ['', 'check', 'attach', 'launch', 'detach', 'recheck']) {
+    const seen = new Set();
+    const steps = [];
+    const marks = [];
+    const step = (name) => {
+      steps.push(name);
+      if (name === fault) throw Error('synthetic failure');
+    };
+    let checked = false;
+    const action = mountedControls(
+      root,
+      (mount) => {
+        assert.ok(seen.has(mount));
+        step('launch');
+      },
+      (line) => marks.push(line),
+      {
+        check: (image) => {
+          assert.equal(
+            image,
+            join(root, 'release-031/SporTagLytics-0.31.0-arm64.dmg'),
+          );
+          checked = !checked;
+          step(checked ? 'check' : 'recheck');
+        },
+        attach: (mount) => {
+          assert.ok(!seen.has(mount));
+          seen.add(mount);
+          step('attach');
+        },
+        clean: ({ mount, attached, attachAttempted }) => {
+          assert.ok(seen.has(mount) && attachAttempted);
+          assert.equal(attached, fault !== 'attach');
+          rmdirSync(mount);
+          step('detach');
+        },
+      },
+    );
+    if (fault) {
+      await assert.rejects(action, /synthetic failure/);
+      assert.deepEqual(marks, [
+        'START previous-mounted-1',
+        'FAIL previous-mounted-1',
+      ]);
+      if (fault !== 'check') assert.ok(steps.includes('detach'));
+    } else {
+      await action;
+      assert.equal(seen.size, 4);
+      assert.deepEqual(
+        steps,
+        Array(4)
+          .fill(['check', 'attach', 'launch', 'detach', 'recheck'])
+          .flat(),
+      );
+      assert.equal(marks.at(-1), 'PASS previous-mounted-4');
+    }
+  }
 });
