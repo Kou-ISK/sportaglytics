@@ -1,3 +1,7 @@
+import {
+  limitDescription,
+  selectionSpan,
+} from '../../../../../shared/codeWindowScript/selectionLimit';
 import { groupNumber } from '../../../../../shared/codeWindowScript/labelCount';
 import type { LabelReadout } from '../../../../../shared/codeWindowScript/labelReadout';
 import type { TimelineData } from '../../../../../types/timeline/core';
@@ -10,18 +14,29 @@ export function readLabelValue(
   candidates: readonly TimelineData[],
   invalid: boolean,
 ): SliceResult {
-  const description =
-    range.kind === 'lastString'
-      ? '最後の場面の「' + range.group + '」の先頭ラベル'
-      : range.kind === 'uniqueString'
-        ? (range.where
-            ? '「' + range.where.group + ' / ' + range.where.name + '」の場面の'
-            : '') +
-          '「' +
+  const reading =
+    range.kind === 'labelNumber'
+      ? range.position + '番目の場面の先頭の数値ラベル'
+      : range.kind === 'lastString'
+        ? (range.limit ? '選択場面の「' : '最後の場面の「') +
           range.group +
-          '」の重複を除いた先頭ラベル'
-        : (range.group ? '「' + range.group + '」の' : '') +
-          '数値ラベルの延べ件数';
+          '」の先頭ラベル'
+        : range.kind === 'uniqueString'
+          ? (range.where
+              ? '「' +
+                range.where.group +
+                ' / ' +
+                range.where.name +
+                '」の場面の'
+              : '') +
+            '「' +
+            range.group +
+            '」の重複を除いた先頭ラベル'
+          : (range.group ? '「' + range.group + '」の' : '') +
+            '数値ラベルの延べ件数';
+  const description = range.limit
+    ? limitDescription(range.limit) + ' · ' + reading
+    : reading;
   const reject = (issue: string): SliceResult => ({
     filter,
     description,
@@ -31,12 +46,41 @@ export function readLabelValue(
   });
   if (invalid || !candidates.every(validInterval))
     return reject('場面のID・区間を確認してください');
+  if (range.limit) {
+    const span = selectionSpan(range.limit, candidates.length);
+    if (!span) return reject('指定した場面範囲を特定できません');
+    const tie = (n: number) =>
+      n > 0 &&
+      n < candidates.length &&
+      candidates[n - 1].startTime === candidates[n].startTime;
+    if (tie(span.start) || tie(span.end))
+      return reject('同時刻の場面があり、指定した範囲を特定できません');
+    candidates = candidates.slice(span.start, span.end);
+  }
   const result = (display: string, items: TimelineData[]): SliceResult => ({
     filter: { ...filter, count: items.length },
     description,
     display,
     items,
   });
+  if (range.kind === 'labelNumber') {
+    const index = range.position - 1;
+    const selected = candidates[index];
+    if (!selected) return result('該当なし', []);
+    if (
+      [candidates[index - 1], candidates[index + 1]].some(
+        (other) => other?.startTime === selected.startTime,
+      )
+    )
+      return reject('同時刻の場面があり、指定した場面を特定できません');
+    for (const label of selected.labels ?? []) {
+      const value = groupNumber(label.name);
+      if (value !== undefined) return result(String(value), [selected]);
+      if (/\p{Number}/u.test(label.name))
+        return reject('数値ラベルの書式を確認してください');
+    }
+    return result('該当なし', []);
+  }
   if (range.kind === 'lastString') {
     const last = candidates.at(-1);
     if (!last) return result('該当なし', []);
@@ -90,5 +134,5 @@ export function readLabelValue(
     }
     if (hits !== before) evidence.push(item);
   }
-  return result(hits + '件', evidence);
+  return { ...result(hits + '件', evidence), numericOccurrences: hits };
 }

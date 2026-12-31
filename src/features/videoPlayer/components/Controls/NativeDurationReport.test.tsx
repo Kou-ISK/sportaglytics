@@ -148,6 +148,11 @@ it('rounds on the saved action surface without rounding its evidence or enabling
       const context={team1Name:'',team2Name:''};
       const outputs=scalarPreviews(view,data);
       const read=(key:string)=>outputs.find(o=>o.buttonId===id(key))?.metricOutput;
+      expect(read('caption')).toBe('2');
+      expect(read('digits')).toBe('5');
+      expect(collectReportMetrics(view,data).find(m=>m.buttonId===id('caption'))).toMatchObject({
+        display:'2 場面',value:null,
+      });
       expect(read('timer')).toBe('0:01:01');
       expect(read('rawTime')).toBe('61.133 秒');
       expect(read('rounded')).toBe('61.13 秒');
@@ -171,7 +176,9 @@ it('rounds on the saved action surface without rounding its evidence or enabling
       const {container,rerender,unmount}=render(draw(false));
       const surface=(key:string)=>container.querySelector<HTMLElement>('[data-code-window-button="'+id(key)+'"]')!;
       expect(surface('durationFilm').textContent).toContain('61.13');
-      for (const key of ['timer','rawTime','rounded','toggleDuration','swapped','endFilm','rangeGate']) {
+      expect(surface('caption').textContent).toContain('2 場面');
+      expect(surface('digits').textContent).toContain('52');
+      for (const key of ['caption','digits','timer','rawTime','rounded','toggleDuration','swapped','endFilm','rangeGate']) {
         expect(durationMovie(view,data,id(key))).toBeUndefined();
         fireEvent.click(surface(key));
       }
@@ -179,6 +186,9 @@ it('rounds on the saved action surface without rounding its evidence or enabling
       fireEvent.click(surface('durationFilm'));
       expect(press.mock.calls[0][0].id).toBe(movie);
       rerender(draw(true));
+      expect(surface('caption').textContent).toContain('2 場面');
+      expect(surface('digits').textContent).toContain('52');
+      fireEvent.click(surface('caption'));
       fireEvent.click(surface('durationFilm'));
       expect(press).toHaveBeenCalledTimes(1);
       unmount();

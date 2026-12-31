@@ -1,3 +1,5 @@
+import { numericReading } from '../../../../../shared/codeWindowScript/reportSlice';
+import { collectReportSlices } from './reportSlices';
 import { measureLabels } from './measureLabels';
 import { durationSum } from './temporalResults';
 import { simultaneousSeconds, validInterval } from './temporalResults';
@@ -240,7 +242,17 @@ export function scalarPreviews(
   const ids = scripted.metricDisplays;
   if (!ids?.size) return [];
   const metrics = new Map([...scripted.metrics ?? []].filter(([id]) => ids.has(id)));
-  return collectReportMetrics(
+  const slices = new Map([...scripted.slices ?? []].filter(([id, slice]) =>
+    ids.has(id) && !metrics.has(id) && numericReading(slice)));
+  const readings = collectReportSlices({ ...scripted, slices }, timeline).map(({ filter, display }) => ({
+    buttonId: filter.buttonId, count: 0,
+    metricOutput: isMetricOutput(display) ? display : '算出不可',
+  }));
+  // Only the integer travels to a detached canvas. Its local, fully
+  // bound program supplies the suffix, even when the suffix is numeric.
+  for (const [id, metric] of metrics)
+    if (metric.textSuffix) metrics.set(id, { ...metric, textSuffix: '' });
+  const computed: ButtonCount[] = collectReportMetrics(
     { ...scripted, metrics, percentage: undefined, statuses: new Map() },
     timeline, false, timelineRows,
   ).map(({ buttonId, display, points }) => points?.length ? {
@@ -249,6 +261,7 @@ export function scalarPreviews(
     buttonId, count: 0,
     metricOutput: isMetricOutput(display) ? display : '算出不可',
   }));
+  return computed.concat(readings);
 }
 
 // Inactive percent outputs are local canvas display data. Do not append

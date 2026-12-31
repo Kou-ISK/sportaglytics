@@ -216,3 +216,36 @@ it('rejects contradictory duration scopes and evaluates one explicitly rounded n
     source + '\nPUSH BUTTON DOWN "B"',
   ]) expect(parseReportMetric(invalid,names),invalid).toBeUndefined();
 });
+
+it('converts an integer before concatenation without creating a numeric signal', () => {
+  expect(run('show string (3+2) + "2"', [])).toEqual({
+    display: '52',
+    value: null,
+  });
+  const source = '$n = COUNT INSTANCES WHERE ROW = "A"\n';
+  expect(run(source + 'SHOW STRING($n)', [0])).toEqual({ display: '0', value: null });
+  expect(run(source + 'SHOW STRING($n) + " 場面"', [7]).display).toBe('7 場面');
+  expect(run(source + 'SHOW STRING($n)', [1.2]).display).toBe('算出不可');
+  for (const invalid of [
+    source + 'SHOW STRING($n) + 2',
+    source + 'SHOW STRING($other)',
+    source + 'SHOW STRING($n)\nSHOW INSTANCES WHERE ROW = "A"',
+    source.replace('COUNT', 'LENGTH') + 'SHOW STRING($n)',
+    'SHOW STRING(3.2)',
+    'SHOW STRING(-1)',
+    'SHOW STRING(4) + "1"\nPUSH BUTTON UP #"id"',
+  ]) expect(parseReportMetric(invalid, names)).toBeUndefined();
+  expect(parseReportMetric('SHOW STRING(4)', names, false)).toBeUndefined();
+});
+
+it('keeps signed NUMBER conversions inside an entire read-only display', () => {
+  expect(run('show number ("-5") + 8', [])).toEqual({value:3,display:'3'});
+  expect(run('SHOW NUMBER ("")', [])).toEqual({value:0, display:'0'});
+  expect(run('SHOW NUMBER("-12")', []).value).toBe(-12);
+  for (const text of ['.', '1e2', '0x20', ' 3', '4.7', '2+3', '#id', '9'.repeat(16)]) {
+    expect(parseReportMetric('SHOW NUMBER("' + text + '")', names)).toBeUndefined();
+  }
+  for (const extra of [' + "1"', '\nPUSH BUTTON UP #"x"', '\nSHOW INSTANCES WHERE ROW = "A"'])
+    expect(parseReportMetric('SHOW NUMBER("2")' + extra, names)).toBeUndefined();
+  expect(parseReportMetric('SHOW NUMBER("")', names, false)).toBeUndefined();
+});

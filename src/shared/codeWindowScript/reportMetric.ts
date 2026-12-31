@@ -1,5 +1,5 @@
 import { durationReadout } from './durationShare';
-import { absoluteLiteral, scalar } from './reportNumbers';
+import { absoluteLiteral, convertedInteger, integerCaption, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
 import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import {
@@ -38,6 +38,7 @@ export type ChartPoint = {
 export type ReportMetric = {
   operations: readonly Operation[];
   fixedDigits?: number;
+  textSuffix?: string;
   spaceBeforePercent?: true;
   countColor?: CountColor;
   chart?: readonly ChartPoint[];
@@ -94,6 +95,11 @@ export function parseReportMetric(
   if (!lines.length) return;
   const show = /^SHOW[ \t]+(.+)$/i.exec(lines.pop()!);
   if (!show) return;
+  if (extended && sets && !movie && !lines.length) {
+    const value = convertedInteger(show[1]);
+    if (value !== undefined)
+      return { operations: [{kind: 'literal', unit: 'number', value}] };
+  }
   const slots = new Map<string, number>();
   const operations: Operation[] = [];
   const unused = new Set<number>();
@@ -255,11 +261,23 @@ export function parseReportMetric(
     show[1],
   );
   if (fixedDigits !== undefined && !slots.has(show[1])) return;
-  const index = timer ? read(timer[2].trim()) : numeric(show[1]);
+  // STRING example 2 converts the parenthesized number before the
+  // final concatenation. A formatted value cannot become an operand.
+  const text = extended && sets && !movie
+    ? integerCaption(show[1])
+    : undefined;
+  const index = timer ? read(timer[2].trim())
+    : text?.literal !== undefined
+      ? emit({ kind: 'literal', unit: 'number', value: text.literal })
+      : numeric(text?.expression ?? show[1]);
   if (index === undefined || index !== operations.length - 1) return;
   unused.delete(index);
   if (unused.size || !operations.length) return;
   const last = operations[index];
+  if (text) {
+    if (last.unit !== 'count' && text.literal === undefined) return;
+    return { operations, textSuffix: text.suffix };
+  }
   if (fixedDigits !== undefined && timer) return;
   if (movie) {
     const selection = parseSelection(movie[1], names);

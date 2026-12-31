@@ -17,6 +17,13 @@ export type ReportSlice = {
     | { kind: 'limit'; offset: number; take: number };
 };
 
+// Only a numeric SHOW is eligible for the existing restricted metric IPC.
+// A selection that also opens a movie is handled on a different path.
+export function numericReading(slice: (ReportSlice & { movie?: boolean }) | undefined) {
+  return !!slice && !slice.movie && (slice.range.kind === 'labelNumber' ||
+    slice.range.kind === 'numberCount' || slice.range.kind === 'index');
+}
+
 // Hudl's fourth Overlap example selects one of two named rows for
 // both the movie and the count. Never guess which side of a bare
 // OVERLAP is requested or whether the caller wants intersection clips.
@@ -124,9 +131,11 @@ export function parseReportSlice(
     const range = readOpenOutput(lines[0]);
     if (range) return {query:{kind:'all'},range};
   }
-  if (extended && lines.length <= 2) {
+  if (extended && lines.length <= 6) {
     const readout = labelReadout(lines, names);
     if (readout) return readout;
+  }
+  if (extended && lines.length <= 2) {
     if (lines.length === 2) {
       const assignment = binding(lines[0]);
       const display = /^show\s+(\$\w+)$/i.exec(lines[1]);

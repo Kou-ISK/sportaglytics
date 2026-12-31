@@ -655,7 +655,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  'CHART ($ra, "Set", COLOR #"above")\nCHART ($rb, "Phase", COLOR #"below")'),
                 ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
+                ("Pass caption", '$a = COUNT "Pass" WHERE ROW = "Scrum"\n'
+                 '$b = COUNT "Pass" WHERE ROW = "Carry"\nSHOW STRING ($a + $b) + " passes"'),
             )):
+                if observed_report and title == "Pass caption":
+                    continue
                 metric = {"m_codeButtonType": 777, "m_primaryName": add(title),
                           "m_identifier": add("metric" + str(idx)), "m_showTitle": True,
                           "m_scriptData": add({**code, "script_code": add(script)}),

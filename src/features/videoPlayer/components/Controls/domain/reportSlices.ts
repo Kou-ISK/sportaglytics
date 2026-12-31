@@ -14,6 +14,7 @@ import { matchesCount, type CountResult } from './instanceCounts';
 
 export type SliceResult = {
   summary?: true;
+  numericOccurrences?: number;
   filter: CountResult;
   items: TimelineData[];
   description: string;
@@ -83,7 +84,7 @@ export function collectReportSlices(
       const { evidence, issue } = measureLabels(rows, query.tally, true);
       result = { items: evidence, issue };
     } else {
-      result = { items: query.kind === 'all'
+      result = { items: query.kind === 'all' && !query.labels && !query.group && !query.times
         ? ordered
         : ordered.filter(item => matchesCount(item, query)) };
     }
@@ -100,6 +101,7 @@ export function collectReportSlices(
         button.name.trim() || button.scriptIdentifier || '集計 ' + button.id,
       row: query.kind === 'row' ? query.row : undefined,
       labels: query.labels,
+      ...(query.times && { times: query.times }),
       ...(query.kind === 'row' && query.exclude && {exclude:true}),
       ...(query.group && { group: query.group }),
       ...(query.tally && { tally: query.tally }),
@@ -149,8 +151,10 @@ export function collectReportSlices(
         items: [], issue: selectionIssue });
       continue;
     }
-    if (range.kind === 'numberCount' || range.kind === 'lastString' || range.kind === 'uniqueString') {
-      results.push(readLabelValue(filter, range, candidates, invalid));
+    if (range.kind === 'labelNumber' || range.kind === 'numberCount' || range.kind === 'lastString' || range.kind === 'uniqueString') {
+      // An invalid timestamp must not silently fall out of a time-filtered set.
+      results.push(readLabelValue(filter, range, candidates, invalid ||
+        (!!query.times && !ordered.every(validInterval))));
       continue;
     }
     if (range.kind === 'afterEvent') {
