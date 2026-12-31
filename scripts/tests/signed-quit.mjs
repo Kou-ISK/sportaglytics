@@ -215,7 +215,7 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
   const { rmdirSync } = await import('node:fs');
   const root = mkdtempSync(join(tmpdir(), 'signed-control-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const fault of ['', 'check', 'attach', 'launch', 'detach', 'recheck']) {
+  for (const fault of ['', 'check', 'attach', 'launch', 'detach', 'rmdir', 'recheck']) {
     const seen = new Set();
     const steps = [];
     const marks = [];
@@ -245,17 +245,23 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
           seen.add(mount);
           step('attach');
         },
-        clean: ({ mount, attached, attachAttempted }) => {
-          assert.ok(seen.has(mount) && attachAttempted);
-          assert.equal(attached, fault !== 'attach');
-          rmdirSync(mount);
+        mapped: () => new Set([42]),
+        detach: (mount) => {
+          assert.ok(seen.has(mount));
           step('detach');
+        },
+        removeMount: (mount) => {
+          step('rmdir');
+          rmdirSync(mount);
         },
       },
     );
     if (fault) {
-      await assert.rejects(action, /synthetic failure/);
-      assert.deepEqual(marks, [
+      await assert.rejects(action, { message: 'Public control failed at ' + fault });
+      assert.ok(marks.some((line) =>
+        line.startsWith('CLOCK previous-mounted-1 ' + fault + ' failed ms=')
+      ));
+      assert.deepEqual(marks.filter((line) => !line.startsWith('CLOCK ')), [
         'START previous-mounted-1',
         'FAIL previous-mounted-1',
       ]);
@@ -266,10 +272,32 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
       assert.deepEqual(
         steps,
         Array(4)
-          .fill(['check', 'attach', 'launch', 'detach', 'recheck'])
+          .fill(['check', 'attach', 'launch', 'detach', 'rmdir', 'recheck'])
           .flat(),
       );
       assert.equal(marks.at(-1), 'PASS previous-mounted-4');
     }
   }
+});
+
+test('a launch exception survives cleanup diagnostics without exposing either exception', async (t) => {
+  const { mountedControls } = await import('../macos/previous-mounted-control.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'signed-control-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const marks = [];
+  const fail = () => { throw Error('private'); };
+  await assert.rejects(
+    mountedControls(root, fail, (line) => marks.push(line), {
+      check() {},
+      attach() {},
+      detach() { throw Object.assign(Error('private'), { code: 'EBUSY' }); },
+      removeMount() { assert.fail('detach failed'); },
+      mapped: () => new Set([42]),
+    }),
+    { message: 'Public control failed at detach' },
+  );
+  const report = marks.join('\n');
+  assert.match(report, /launch failed ms=\d+\nCLOCK previous-mounted-1 detach EBUSY/);
+  assert.match(report, /cleanup mapped=1/);
+  assert.doesNotMatch(report, /rmdir|private|recheck/);
 });

@@ -9,6 +9,8 @@ import {
 import { join } from 'node:path';
 import { expect } from 'playwright/test';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
+import { exportReopenedMovie } from './e2e-report-playlist.mjs';
+import { verifyClockMovie } from './report-clock-movie.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 
@@ -17,11 +19,13 @@ const read = async (out) =>
   JSON.parse(await readFile(join(out, 'playlist.json'), 'utf8')).items;
 export async function transferConfirmedClock(app, page, root) {
   const pkg = join(root, 'Two.SCVideo');
-  const stream = join(pkg, 'Video', 'Stream0000');
+  // The first camera is continuous green. Select the second camera so
+  // accidentally reverting to the default cannot pass the pixel check.
+  const stream = join(pkg, 'Video', 'Stream0001');
   const out = join(root, 'Clock.stpl');
   await mkdir(stream, { recursive: true });
   const files = ['red', 'blue'];
-  const wide = join(pkg, 'Video', 'Stream0001');
+  const wide = join(pkg, 'Video', 'Stream0000');
   await mkdir(wide, { recursive: true });
   await writeFile(
     join(wide, 'stream.json'),
@@ -164,7 +168,7 @@ export async function transferConfirmedClock(app, page, root) {
     await expect(find.getByRole('alert')).toHaveCount(0);
     await send.click();
     await expect(find.getByRole('alert')).toContainText('一括追加できません');
-    await find.getByLabel(/の保存映像/).selectOption('0');
+    await find.getByLabel(/の保存映像/).selectOption('1');
     await expect(find.getByRole('alert')).toHaveCount(0);
     const [playlist] = await Promise.all([
       app.waitForEvent('window'),
@@ -233,9 +237,12 @@ export async function transferConfirmedClock(app, page, root) {
       undefined,
       { timeout: 5000 },
     );
+    await again.bringToFront();
+    await again.waitForFunction(() => document.hasFocus());
+    await exportReopenedMovie(desktop, again, root, 'side-camera', verifyClockMovie);
     assert.deepEqual(await snapshot(), before);
     console.log(
-      'PASS native clock: reject partial transfer, retain original time, reopen second movie',
+      'PASS native clock: reject partial transfer, retain original time, reopen and export second camera as one blue clip',
     );
   };
 }

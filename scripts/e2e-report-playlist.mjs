@@ -109,56 +109,10 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
       /Native[.]SCVideo.*local[.]mp4/,
     );
     await focus(again);
-    const directory = join(root, 'analysis-share');
-    await mkdir(directory);
-    const restore = await desktop.evaluateHandle(({ dialog }, directory) => {
-      const before = dialog.showOpenDialog;
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [directory],
-      });
-      return () => {
-        dialog.showOpenDialog = before;
-      };
-    }, directory);
-    try {
-      await again.keyboard.press(primaryModifier + '+e');
-      const dialog = again.getByRole('dialog', {
-        name: 'プレイリストのMP4書き出し',
-        exact: true,
-      });
-      await expect(dialog).toBeVisible();
-      const mode = dialog.getByRole('button', {
-        name: '各クリップの既定アングル',
-        exact: true,
-      });
-      await expect(mode).toHaveAttribute('aria-pressed', 'true');
-      await dialog.getByLabel('ファイル名 (拡張子不要)').fill('analysis-share');
-      await dialog
-        .getByRole('radio', { name: '含めない', exact: true })
-        .check();
-      const pending = desktop.waitForEvent('window');
-      await dialog
-        .getByRole('button', { name: '書き出す', exact: true })
-        .click();
-      const progress = await pending;
-      await progress
-        .getByText('書き出し完了', { exact: true })
-        .waitFor({ timeout: 90000 });
-      const files = (await readdir(directory)).filter((s) =>
-        s.endsWith('.mp4'),
-      );
-      assert.equal(files.length, 1);
-      const path = join(directory, files[0]);
-      verifyMovie(path);
-      console.log(
-        'PASS reopened Playlist MP4: native blue, red/440 Hz, blank/silent gap, green/880 Hz',
-      );
-      if (!progress.isClosed()) await close(progress);
-    } finally {
-      await restore.evaluate((fn) => fn());
-      await restore.dispose();
-    }
+    await exportReopenedMovie(desktop, again, root, 'analysis-share', verifyMovie);
+    console.log(
+      'PASS reopened Playlist MP4: native blue, red/440 Hz, blank/silent gap, green/880 Hz',
+    );
     await close(again);
     await focus(panel);
     assert.equal(await mocks.evaluate((restore) => restore()), 2);
@@ -178,6 +132,64 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
   } finally {
     await mocks.evaluate((restore) => restore());
     await mocks.dispose();
+  }
+}
+
+export async function exportReopenedMovie(desktop, again, root, name, verify) {
+  const directory = join(root, name);
+  await mkdir(directory);
+  const restore = await desktop.evaluateHandle(({ dialog }, directory) => {
+    const before = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [directory],
+    });
+    return () => {
+      dialog.showOpenDialog = before;
+    };
+  }, directory);
+  try {
+    await again.keyboard.press(primaryModifier + '+e');
+    const dialog = again.getByRole('dialog', {
+      name: 'プレイリストのMP4書き出し',
+      exact: true,
+    });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /^1ファイル/ })).toBeChecked();
+    const mode = dialog.getByRole('button', {
+      name: '各クリップの既定アングル',
+      exact: true,
+    });
+    await expect(mode).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByLabel('ファイル名 (拡張子不要)').fill(name);
+    await dialog
+      .getByRole('radio', { name: '含めない', exact: true })
+      .check();
+    const pending = desktop.waitForEvent('window');
+    await dialog
+      .getByRole('button', { name: '書き出す', exact: true })
+      .click();
+    const progress = await pending;
+    await progress
+      .getByText('書き出し完了', { exact: true })
+      .waitFor({ timeout: 90000 });
+    const files = (await readdir(directory)).filter((s) =>
+      s.endsWith('.mp4'),
+    );
+    assert.equal(files.length, 1);
+    const path = join(directory, files[0]);
+    verify(path);
+    if (!progress.isClosed()) {
+      const win = await desktop.browserWindow(progress);
+      await Promise.all([
+        progress.waitForEvent('close'),
+        win.evaluate((w) => w.close()),
+      ]);
+      await win.dispose();
+    }
+  } finally {
+    await restore.evaluate((fn) => fn());
+    await restore.dispose();
   }
 }
 
