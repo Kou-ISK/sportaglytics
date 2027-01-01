@@ -127,6 +127,7 @@ export async function quitLauncher(application, profile, mark, probe) {
       true,
       probe,
       () => {
+        mark('CLOCK signed-driver peer-at-failure=' + (finishDriver.peer?.() ?? 'unknown'));
         mark(
           'CLOCK signed-transport command=' +
             command +
