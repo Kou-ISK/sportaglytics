@@ -3,7 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { generateVideoInput } from './macos/release-video-input.mjs';
+import { closeReview } from './e2e-review-lifecycle.mjs';
+import { mediaExit, mediaFailure, mediaStep } from './e2e-media-progress.mjs';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { getTimelineWindow } from './e2e-angle-sync-workspace.mjs';
@@ -13,26 +15,37 @@ const root = await fs.mkdtemp(
   path.join(os.tmpdir(), 'sportaglytics-external-'),
 );
 const videoPath = path.join(root, 'Original outside #%.mp4');
-execFileSync(ffmpegPath, [
-  '-v',
-  'error',
-  '-f',
-  'lavfi',
-  '-i',
-  'color=c=blue:s=320x180:r=24:d=20',
-  '-threads',
-  '2',
-  '-c:v',
-  fixtureH264Encoder,
-  '-pix_fmt',
-  'yuv420p',
-  '-y',
-  videoPath,
-]);
-const video = await fs.readFile(videoPath);
-await fs.chmod(videoPath, 0o444);
 let app;
+const stop = async () => {
+  const current = app;
+  app = undefined;
+  mediaStep('close');
+  await closeReview(current, mediaExit);
+};
 try {
+  mediaStep('fixture');
+  generateVideoInput(
+    ffmpegPath,
+    [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=320x180:r=24:d=20',
+      '-threads',
+      '2',
+      '-c:v',
+      fixtureH264Encoder,
+      '-pix_fmt',
+      'yuv420p',
+      '-y',
+      videoPath,
+    ],
+    { timeout: 60_000, killSignal: 'SIGKILL' },
+  );
+  const video = await fs.readFile(videoPath);
+  await fs.chmod(videoPath, 0o444);
   for (const [name, reference] of [
     ['absolute', videoPath],
     ['file-uri', pathToFileURL(videoPath).href],
@@ -60,6 +73,7 @@ try {
     ]);
     await fs.writeFile(path.join(source, '.metadata/config.json'), config);
     await fs.writeFile(path.join(source, 'timeline.json'), timeline);
+    mediaStep(name === 'absolute' ? 'absolute' : 'uri');
     app = await electron.launch({
       ...getElectronLaunchOptions(path.join(root, `profile-${name}`)),
       timeout: 60000,
@@ -172,23 +186,20 @@ try {
         animations: 'disabled',
       });
     }
-    await app.evaluate(({ BrowserWindow }) => {
-      for (const window of BrowserWindow.getAllWindows()) window.destroy();
-    });
-    await app.close();
-    app = undefined;
+    await stop();
   }
   console.log(
     'Legacy external video: original absolute path and file URI retained, same-path project playback/seek succeeded, backup and read-only external media unchanged',
   );
+} catch (error) {
+  mediaStep(mediaFailure(error));
+  throw error;
 } finally {
-  if (app) {
-    await app
-      .evaluate(({ BrowserWindow }) => {
-        for (const window of BrowserWindow.getAllWindows()) window.destroy();
-      })
-      .catch(() => {});
-    await app.close().catch(() => {});
+  try {
+    if (app) await stop();
+  } finally {
+    mediaStep('cleanup');
+    await fs.rm(root, { recursive: true, force: true });
   }
-  await fs.rm(root, { recursive: true, force: true });
 }
+mediaStep('complete');

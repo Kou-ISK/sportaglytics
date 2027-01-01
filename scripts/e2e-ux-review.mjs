@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { generateVideoInput } from './macos/release-video-input.mjs';
+import { mediaExit, mediaFailure, mediaStep } from './e2e-media-progress.mjs';
 import { _electron as electron } from 'playwright';
 import { getElectronLaunchOptions } from './e2e-electron-launch.mjs';
 import { verifyScrumReport } from './e2e-scrum-rate-report.mjs';
@@ -25,7 +26,8 @@ const packagePath = path.join(work, 'Synthetic-review.stpkg');
 const profile = path.join(work, 'profile');
 await fs.mkdir(path.join(packagePath, '.metadata'), { recursive: true });
 await fs.mkdir(path.join(packagePath, 'videos'));
-execFileSync(ffmpegPath, [
+mediaStep('fixture');
+generateVideoInput(ffmpegPath, [
   '-hide_banner',
   '-loglevel',
   'error',
@@ -41,7 +43,7 @@ execFileSync(ffmpegPath, [
   'yuv420p',
   '-y',
   path.join(packagePath, 'videos/synthetic.mp4'),
-]);
+], { timeout: 60_000, killSignal: 'SIGKILL' });
 const names = Array.from({ length: 24 }, (_, i) =>
   i === 23
     ? 'Blue / ラインブレイク：長いアクション名で幅と検索を確認する'
@@ -116,7 +118,10 @@ let app;
 const stopApp = async () => {
   const current = app;
   app = undefined;
-  if (current) await closeReview(current);
+  if (current) {
+    mediaStep('close');
+    await closeReview(current, mediaExit);
+  }
 };
 const clickReviewAction = async (page, name) => {
   await page.getByRole('button', { name: '場面の操作', exact: true }).click();
@@ -180,6 +185,7 @@ const waitForSavedNote = async () => {
   throw new Error('Edited note was not saved');
 };
 try {
+  mediaStep('initial');
   app = await electron.launch(getElectronLaunchOptions(profile));
   let main = await app.firstWindow();
   await main.evaluate(() =>
@@ -202,6 +208,7 @@ try {
   await main
     .getByRole('button', { name: '新しいパッケージを作成', exact: true })
     .waitFor();
+  mediaStep('find');
   let timeline = await openFileOnce(app, packagePath, () => route('#/timeline'));
   let find, search, detail;
   const openFind = async (menu = false) => {
@@ -551,6 +558,7 @@ try {
     editedDocument,
   );
   console.log('Edited note saved');
+  mediaStep('playlist');
   const playlist = await verifyFindPlaylist({ app, timeline, find, detail, route });
   await screenshot(playlist, 'ux-review-playlist');
   // The previous assertion uses a disposable unsaved document. Close it so
@@ -682,6 +690,7 @@ try {
     await main.getByRole('button', { name: 'レビューを終了' }).click();
     await main.getByText(/^映像レビュー /).waitFor({ state: 'hidden' });
   }
+  mediaStep('matrix');
   await verifyMatrixPlaylist({
     app,
     main,
@@ -721,7 +730,9 @@ try {
   );
   await screenshot(analysis, 'ux-review-analysis');
   console.log('Analysis menu initial sync verified');
+  mediaStep('report');
   await verifyLabelRateReport({ app, analysis, main, route });
+  mediaStep('scrum');
   await verifyScrumReport({
     app,
     analysis,
@@ -731,8 +742,10 @@ try {
     instances: editedDocument.instances,
   });
   await verifySecondPackageMatrix(app, analysis, timeline, packagePath, work);
+  mediaStep('dashboard');
   await verifyStatisticalDashboard(app, analysis, work);
   await stopApp();
+  mediaStep('recent');
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
@@ -768,6 +781,7 @@ try {
   await stopApp();
   const heldPackage = `${packagePath}.held`;
   await fs.rename(packagePath, heldPackage);
+  mediaStep('restored');
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
@@ -789,6 +803,7 @@ try {
     path.join(packagePath, 'timeline.json'),
     JSON.stringify({ version: 2, rows: document.rows, instances: [] }),
   );
+  mediaStep('empty');
   app = await electron.launch(getElectronLaunchOptions(profile));
   main = await app.firstWindow();
   await main.getByText('Synthetic-review.stpkg', { exact: true }).click();
@@ -831,12 +846,15 @@ try {
     }),
   );
 } catch (error) {
+  mediaStep(mediaFailure(error));
   console.error(error);
   throw error;
 } finally {
   try {
     await stopApp();
   } finally {
+    mediaStep('cleanup');
     await fs.rm(work, { recursive: true, force: true });
   }
 }
+mediaStep('complete');
