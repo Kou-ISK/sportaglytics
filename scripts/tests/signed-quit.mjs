@@ -226,13 +226,79 @@ test('driver evidence accepts only a unique local socket on the launcher inspect
   assert.equal(matchDriver([{}], undefined), undefined);
 });
 
+test('every mounted loader input must match the installed baseline, including after remount', async (t) => {
+  const { compareStartupFiles } = await import('../macos/previous-mounted-control.mjs');
+  const { mkdir, writeFile, realpath } = await import('node:fs/promises');
+  const root = await realpath(mkdtempSync(join(tmpdir(), 'signed-files-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = join(root, 'installation');
+  const mount = join(root, 'mount');
+  const names = [
+    ['MacOS', 'SporTagLytics'],
+    ['Frameworks/Electron Framework.framework', 'Electron Framework'],
+    ['Resources', 'app.asar'],
+  ];
+  const save = async (target, [folder, name], value) => {
+    const dir = join(target, 'SporTagLytics.app', 'Contents', folder);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, name), value);
+  };
+  for (const name of names)
+    for (const target of [base, mount]) await save(target, name, name[1]);
+  const known = new Map();
+  const phases = [];
+  const compare = () => compareStartupFiles(base, mount, (phase, fn) => {
+    phases.push(phase);
+    return fn();
+  }, known);
+  await compare();
+  assert.deepEqual(phases.splice(0), [
+    'installed-main', 'main', 'installed-framework', 'framework',
+    'installed-archive', 'archive',
+  ]);
+  await compare();
+  assert.deepEqual(phases.splice(0), ['main', 'framework', 'archive']);
+  for (const name of names) {
+    await save(mount, name, 'different');
+    await assert.rejects(compare(), /differs/);
+    await save(mount, name, name[1]);
+  }
+  await compare();
+  if (process.platform !== 'win32') {
+    const { unlink, symlink } = await import('node:fs/promises');
+    const relative = join('SporTagLytics.app', 'Contents', ...names[1]);
+    await unlink(join(mount, relative));
+    await symlink(join(base, relative), join(mount, relative));
+    await assert.rejects(compare(), /Invalid startup file/);
+  }
+});
+
+test('verify only the actual mounted control with its nested code before launch', async (t) => {
+  const { verifyMountedControl } = await import('../macos/previous-mounted-control.mjs');
+  const { mkdir, realpath } = await import('node:fs/promises');
+  const root = await realpath(mkdtempSync(join(tmpdir(), 'signed-mount-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bundle = join(root, 'SporTagLytics.app');
+  let checks = 0;
+  const verify = (tool, args, options) => {
+    assert.equal(tool, '/usr/bin/codesign');
+    assert.deepEqual(args, ['--verify', '--strict', '--deep', bundle]);
+    assert.equal(options.stdio, 'pipe');
+    ++checks;
+  };
+  await assert.rejects(verifyMountedControl(root, verify), { code: 'ENOENT' });
+  await mkdir(bundle);
+  await verifyMountedControl(root, verify);
+  assert.equal(checks, 1);
+});
+
 test('four pinned read-only controls use distinct mounts and recheck after detach', async (t) => {
   const { mountedControls } =
     await import('../macos/previous-mounted-control.mjs');
   const { rmdirSync } = await import('node:fs');
   const root = mkdtempSync(join(tmpdir(), 'signed-control-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const fault of ['', 'check', 'attach', 'launch', 'detach', 'rmdir', 'recheck']) {
+  for (const fault of ['', 'check', 'attach', 'archive', 'signature', 'launch', 'detach', 'rmdir', 'recheck']) {
     const seen = new Set();
     const steps = [];
     const marks = [];
@@ -262,6 +328,15 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
           seen.add(mount);
           step('attach');
         },
+        compare: async (installed, mount, measure) => {
+          assert.equal(installed, join(root, 'release-031/baseline'));
+          assert.ok(seen.has(mount));
+          await measure('archive', () => step('archive'));
+        },
+        verify: (mount) => {
+          assert.ok(seen.has(mount));
+          step('signature');
+        },
         users: () => 0,
         mapped: () => new Set([42]),
         detach: (mount) => {
@@ -283,6 +358,10 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
         'START previous-mounted-1',
         'FAIL previous-mounted-1',
       ]);
+      if (fault === 'archive' || fault === 'signature') {
+        assert.ok(!steps.includes('launch'));
+        assert.deepEqual(steps.slice(-2), ['detach', 'rmdir']);
+      }
       if (fault !== 'check') assert.ok(steps.includes('detach'));
     } else {
       await action;
@@ -290,7 +369,7 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
       assert.deepEqual(
         steps,
         Array(4)
-          .fill(['check', 'attach', 'launch', 'detach', 'rmdir', 'recheck'])
+          .fill(['check', 'attach', 'archive', 'signature', 'launch', 'detach', 'rmdir', 'recheck'])
           .flat(),
       );
       assert.equal(marks.at(-1), 'PASS previous-mounted-4');
@@ -308,6 +387,8 @@ test('a launch exception survives cleanup diagnostics without exposing either ex
     mountedControls(root, fail, (line) => marks.push(line), {
       check() {},
       attach() {},
+      compare() {},
+      verify() {},
       detach() { throw Object.assign(Error('private'), { code: 'EBUSY' }); },
       removeMount() { assert.fail('detach failed'); },
       mapped: () => new Set([42]),
@@ -362,7 +443,7 @@ test('one ordinary detach after release, a persistent busy volume is still a fai
   let removed = 0;
   const marks = [];
   const action = mountedControls(root, async () => { launches++; }, (s) => marks.push(s), {
-    check() {}, attach() {}, now: () => time,
+    check() {}, attach() {}, compare() {}, verify() {}, now: () => time,
     sleep: async (ms) => { time += ms; },
     users: () => time < 75 || launches === 2 ? 1 : 0,
     detach() {

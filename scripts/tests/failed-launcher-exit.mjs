@@ -2,7 +2,7 @@ import { once, EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { finishDesktop } from '../macos/signed-process-boundary.mjs';
+import { closeScenarioDesktop, finishDesktop } from '../macos/signed-process-boundary.mjs';
 import { osExitState } from '../macos/failed-launcher-exit.mjs';
 
 test('accept only a direct child and report only allowlisted process facts', () => {
@@ -225,3 +225,134 @@ test(
     assert.equal(child.killed, false);
   },
 );
+
+test('scenario shutdown needs ordinary close, its event and clean exit in five seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const mode of ['normal', 'late-event', 'missing-event', 'rejected', 'abnormal']) {
+    const child = Object.assign(new EventEmitter(), {
+      exitCode: null, signalCode: null,
+      kill() { assert.fail('already exited'); },
+    });
+    let requests = 0;
+    const app = Object.assign(new EventEmitter(), {
+      process: () => child,
+      close: async () => {
+        requests++;
+        if (mode !== 'missing-event' && mode !== 'late-event') app.emit('close');
+        child.exitCode = mode === 'abnormal' ? 1 : 0;
+        child.emit('exit');
+        if (mode === 'rejected') throw Error('private');
+      },
+    });
+    const lines = [];
+    const result = closeScenarioDesktop(app, line => lines.push(line));
+    if (mode === 'missing-event' || mode === 'late-event') {
+      await Promise.resolve();
+      t.mock.timers.tick(4999);
+      assert.deepEqual(lines, []);
+      if (mode === 'late-event') app.emit('close');
+      else t.mock.timers.tick(1);
+    }
+    if (mode === 'missing-event') await assert.rejects(result, /timed out/);
+    else if (mode === 'rejected') await assert.rejects(result, /request failed/);
+    else if (mode === 'abnormal') await assert.rejects(result, /abnormally/);
+    else await result;
+    assert.equal(requests, 1);
+    assert.equal(app.listenerCount('close'), 0);
+    assert.equal(child.listenerCount('exit'), 0);
+    assert.equal(child.listenerCount('close'), 0);
+    assert.ok(!lines.join('').includes('private'));
+  }
+});
+
+test('distinguish a second existing loopback channel without leaking or closing it', async () => {
+  const { observePeer } = await import('../macos/launcher-driver.mjs');
+  const endpoint = port => Object.assign(new EventEmitter(), {
+    remoteAddress: '127.0.0.1', remotePort: port, readyState: 'open', end: () => assert.fail('active operation'),
+  });
+  const inspector = endpoint(12345);
+  const peer = endpoint(23456);
+  const logs = [];
+  const observe = (sockets, driver) =>
+    observePeer(sockets, driver, line => logs.push(line), performance.now());
+  assert.equal(observe([peer], undefined), undefined);
+  assert.equal(observe([inspector], inspector), undefined);
+  assert.equal(observe([inspector, peer, endpoint(34567)], inspector), undefined);
+  const stale = Object.assign(endpoint(34567), { readyState: 'closed' });
+  assert.equal(observe([inspector, stale], inspector), undefined);
+  assert.equal(stale.listenerCount('close'), 0);
+  const control = observe([inspector, peer], inspector);
+  inspector.emit('close');
+  assert.equal(control.state(), 'pending');
+  peer.emit('close');
+  assert.equal(control.state(), 'closed');
+  control.stop();
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^CLOCK signed-driver peer-closed ms=\d+$/);
+  const stopped = observe([inspector, peer], inspector);
+  stopped.stop();
+  assert.equal(peer.listenerCount('close'), 0);
+});
+
+import { mainWait, observeWait } from '../macos/launcher-wait.mjs';
+
+test('report only known main thread wait categories, never worker, summary or paths', () => {
+  const trace = [
+    'Path: /private/data',
+    'Call graph:',
+    '    9 Thread_19 DispatchQueue_1: com.apple.main-thread (serial)',
+    '    + 9 fake (in private) + 123',
+    '    +   9 _pthread_join (in libsystem_pthread.dylib) + 200',
+    '    + !   8 __ulock_wait (in libsystem_kernel.dylib) + 10',
+    '    9 Thread_20',
+    '    + 9 mach_msg2_trap (in private) + 10',
+    'Total number in stack:',
+    '    + 10 fsync (in private)',
+  ].join('\n');
+  assert.equal(mainWait(trace), 'join+lock');
+  assert.equal(mainWait(trace.replace('main-thread', 'worker')), 'unavailable');
+  assert.equal(mainWait(trace.replace('_pthread_join', 'secret').replace('__ulock_wait', 'data')), 'unknown');
+  assert.equal(mainWait('error private'), 'unavailable');
+});
+
+test('refuse unrelated or exited targets and suppress all sample errors and raw output', {
+  skip: !process.getuid,
+}, () => {
+  const child = { pid: 8910 };
+  const valid = [child.pid, process.pid, process.getuid(), 'S+', 'poll'];
+  let calls = 0;
+  const run = (fields, result) => observeWait(child, (cmd, args, options) => {
+    assert.deepEqual(options.stdio, ['ignore','pipe','pipe']);
+    if (cmd === '/bin/ps') {
+      assert.deepEqual(args, ['-p', '8910', '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'stat=', '-o', 'wchan=']);
+      return { status: 0, stdout: fields.join(' ') };
+    }
+    calls++;
+    assert.equal(cmd, '/usr/bin/sample');
+    assert.deepEqual(args, ['8910', '1', '100', '-file', '/dev/fd/1']);
+    assert.equal(options.timeout, 2200);
+    return result;
+  });
+  for (const [index, value] of [[0,1], [1,process.pid+1], [2,process.getuid()+1], [3,'Z']]) {
+    assert.equal(run(valid.with(index, value)), 'unverified');
+  }
+  assert.equal(calls, 0);
+  const privateData = { stdout: 'private', stderr: 'private' };
+  assert.equal(run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable');
+  assert.equal(run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable');
+  assert.equal(calls, 2);
+  child.exitCode = 0;
+  assert.equal(run(valid), 'unverified');
+  assert.equal(calls, 2);
+});
+
+test('a completed close delivered after the monotonic deadline fails even before timer dispatch', async (t) => {
+  let elapsed = 0;
+  t.mock.method(performance, 'now', () => elapsed);
+  const child = Object.assign(new EventEmitter(), { exitCode: null });
+  await assert.rejects(finishDesktop({ process: () => child }, async () => {
+    elapsed = 5001;
+    child.exitCode = 0;
+    child.emit('exit');
+  }), /shutdown timed out/);
+});

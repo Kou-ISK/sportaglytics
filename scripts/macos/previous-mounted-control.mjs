@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdtemp, realpath, rmdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { mappedProcesses } from './signed-process-boundary.mjs';
 import { cleanupSignedDmg } from './signed-dmg-e2e.mjs';
@@ -12,12 +12,47 @@ import { cleanupSignedDmg } from './signed-dmg-e2e.mjs';
 const digest =
   'e6d78fb236b808e1b1063c7949b0d9dab3f83255da3c04a87a4cea3acd76a625';
 
+async function sha256(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file, { highWaterMark: 1024 * 1024 }))
+    hash.update(chunk);
+  return hash.digest('hex');
+}
+
 async function checkImage(image) {
   if ((await realpath(image)) !== image)
     throw Error('Unexpected baseline path');
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(image)) hash.update(chunk);
-  if (hash.digest('hex') !== digest) throw Error('Baseline changed');
+  if (await sha256(image) !== digest) throw Error('Baseline changed');
+}
+
+// Compare loader inputs with the verified installation. Sequential reads
+// separate the cost of reading compressed image data from executable paging.
+// Do not change launch paths, run extra Electron instances, or log file data.
+const inputs = [
+  ['main', 'MacOS/SporTagLytics'],
+  ['framework', 'Frameworks/Electron Framework.framework/Electron Framework'],
+  ['archive', 'Resources/app.asar'],
+];
+
+export async function compareStartupFiles(installed, mounted, measure, known = new Map()) {
+  const file = async (root, path) => {
+    const contents = join(root, 'SporTagLytics.app', 'Contents');
+    const resolved = await realpath(join(contents, path));
+    // The framework uses its Versions/Current symlink inside the bundle.
+    if (!resolved.startsWith(contents + sep)) throw Error('Invalid startup file');
+    return resolved;
+  };
+  for (const [phase, path] of inputs) {
+    if (!known.has(path)) {
+      await measure('installed-' + phase, async () => {
+        known.set(path, await sha256(await file(installed, path)));
+      });
+    }
+    await measure(phase, async () => {
+      if (await sha256(await file(mounted, path)) !== known.get(path))
+        throw Error('Control differs from installation');
+    });
+  }
 }
 
 // Only the pinned public control. Process exit and driver closure have
@@ -63,6 +98,18 @@ export async function observeVolumeRelease(
     ' samples=' + samples + ' ms=' + Math.round(now() - start));
 }
 
+// The installed control is signature-checked by verify-previous-documents.sh.
+// Each new volume is a distinct executable path. Verify that exact bundle,
+// including nested Electron helpers, before starting the old app from it.
+// This reads bundle data, so report the cost separately from app startup.
+export async function verifyMountedControl(mount, run = execFileSync) {
+  const bundle = join(mount, 'SporTagLytics.app');
+  if (await realpath(bundle) !== bundle) throw Error('Unexpected bundle path');
+  run('/usr/bin/codesign', ['--verify', '--strict', '--deep', bundle], {
+    stdio: 'pipe',
+  });
+}
+
 export async function mountedControls(root, launch, mark, operations = {}) {
   const image = join(root, 'release-031/SporTagLytics-0.31.0-arm64.dmg');
   const check = operations.check ?? checkImage;
@@ -78,6 +125,10 @@ export async function mountedControls(root, launch, mark, operations = {}) {
         image,
       ]);
     });
+  const verify = operations.verify ?? verifyMountedControl;
+  const installed = join(root, 'release-031/baseline');
+  const known = new Map();
+  const compare = operations.compare ?? compareStartupFiles;
   const detach = operations.detach ?? ((mount) => {
     try {
       execFileSync('/usr/bin/hdiutil', ['detach', mount], { stdio: 'pipe' });
@@ -120,6 +171,8 @@ export async function mountedControls(root, launch, mark, operations = {}) {
       try {
         await measure('attach', () => attach(mount));
         attached = true;
+        await compare(installed, mount, measure, known);
+        await measure('signature', () => verify(mount));
         await measure('launch', () => launch(mount));
         await observeVolumeRelease(mount, (line) => mark('CLOCK ' + step + ' ' + line), operations);
       } finally {
