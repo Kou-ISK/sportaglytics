@@ -251,7 +251,7 @@ export const useEnhancedCodePanelController = ({
       const row=filterPreview(scripted.actions,buttonId,timeline)?.row;
       if(row)previews.push({buttonId,count:row.count});
     }
-    for (const row of collectMovieSlices(scripted, timeline)) {
+    for (const row of collectMovieSlices(scripted, timeline, undefined, timelineRows)) {
       if (!row.issue) previews.push({buttonId: row.filter.buttonId, count: row.items.length});
     }
     previews.push(...percentagePreviews(scripted,timeline));
@@ -497,7 +497,7 @@ export const useEnhancedCodePanelController = ({
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
             !timeline || !switchesCurrent() || (!duration && !paired && !filtered && !scripted.reportOnly?.has(button.id))) return;
-        const slice = paired ? collectMovieSlices(scripted, timeline, button.id)[0] : undefined;
+        const slice = paired ? collectMovieSlices(scripted, timeline, button.id, timelineRows)[0] : undefined;
         const displayed = duration
           ? durationMovie(scripted, timeline, button.id)
           : paired

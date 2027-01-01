@@ -613,3 +613,29 @@ it('measures one bounded set per timeline and never grants a movie or recording'
     expect(runtime.unavailable.has(item.id)).toBe(true);
   }
 });
+
+it('applies saved row ordinals before time limits and evidence, never deriving row order from event order', () => {
+  const raw = layout();
+  raw.buttons[1].scriptSource = '$set = instances where row <= 2 limit -1,1\nshow length $set';
+  raw.buttons.push(
+    button(3,'Value','$set = instances where row = 2 limit 1\nshow string ($set,"Outcome")'),
+    button(4,'Count','SHOW COUNT INSTANCES WHERE ROW != 2 LIMIT 2'),
+    button(5,'Points','$set = instances where row = 2 limit 1\nSHOW NUMBER COUNT ($set, "Points")'),
+  );
+  const runtime = resolveRecordingLayout(JSON.parse(JSON.stringify(raw)));
+  const rows = [{name:'Empty'}, {name:'First'}, {name:'Other'}];
+  const data = [
+    scene('older',0,1,'Other'),scene('new',7,10),
+    {...scene('first',2,4),labels:[{group:'Outcome',name:'Win'},{group:'Points',name:'3'}]},
+  ];
+  const values=collectReportSlices(runtime,data,undefined,rows);
+  expect(values.map(r=>[r.display,r.items.map(i=>i.id)])).toEqual([
+    ['3 秒',['new']],['Win',['first']],['1件',['older']],['1件',['first']],
+  ]);
+  for (const incomplete of [undefined,rows.slice(1,2),[...rows,...rows]]) {
+    const result=collectReportSlices(runtime,data,undefined,incomplete);
+    expect(result).toHaveLength(4);
+    expect(result.every(r=>r.issue && !r.items.length)).toBe(true);
+  }
+  for(const b of raw.buttons.slice(1))expect(runtime.unavailable.has(b.id)).toBe(true);
+});

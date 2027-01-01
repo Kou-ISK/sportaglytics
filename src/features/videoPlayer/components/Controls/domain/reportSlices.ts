@@ -10,7 +10,7 @@ import type { TimelineData } from '../../../../../types/timeline/core';
 import type { ReportSlice } from '../../../../../shared/codeWindowScript/reportSlice';
 import type { resolveRecordingLayout } from './nativeRecordingEdges';
 import { measureLabels } from './measureLabels';
-import { matchesCount, type CountResult } from './instanceCounts';
+import { matchesCount, rowPositions, type RowList, type CountResult } from './instanceCounts';
 
 export type SliceResult = {
   summary?: true;
@@ -61,8 +61,10 @@ export function collectReportSlices(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly TimelineData[],
   open?: OpenReport,
+  rows?: RowList,
 ): SliceResult[] {
   if (!scripted.slices?.size) return [];
+  const rowOrder = rowPositions(rows);
   const ordered = [...timeline].sort((a, b) => a.startTime - b.startTime);
   const invalid =
     ordered.some((x) => !Number.isFinite(x.startTime) || !x.id) ||
@@ -79,7 +81,16 @@ export function collectReportSlices(
     const previous = cache.get(key);
     if (previous) return previous;
     let result: Selection;
-    if (query.kind === 'row' && query.tally?.kind === 'intersection') {
+    // Include empty rows. First appearance in the instance list is not
+    // evidence of a row's position in the original timeline.
+    if (query.rowPosition) {
+      if (!rowOrder || ordered.some(item => !rowOrder.has(item.actionName))) {
+        result = { items: [], issue: '元のタイムラインの行順を確認してください' };
+      } else {
+        const criteria = { ...query, rowOrder };
+        result = { items: ordered.filter(item => matchesCount(item, criteria)) };
+      }
+    } else if (query.kind === 'row' && query.tally?.kind === 'intersection') {
       const rows = ordered.filter(item => item.actionName === query.row);
       const { evidence, issue } = measureLabels(rows, query.tally, true);
       result = { items: evidence, issue };
@@ -101,6 +112,7 @@ export function collectReportSlices(
         button.name.trim() || button.scriptIdentifier || '集計 ' + button.id,
       row: query.kind === 'row' ? query.row : undefined,
       labels: query.labels,
+      ...(query.rowPosition && { rowPosition: query.rowPosition, rowOrder }),
       ...(query.times && { times: query.times }),
       ...(query.kind === 'row' && query.exclude && {exclude:true}),
       ...(query.group && { group: query.group }),
@@ -147,7 +159,7 @@ export function collectReportSlices(
     }
     const { items: candidates, issue: selectionIssue } = select(query);
     if (selectionIssue) {
-      results.push({ filter, description: 'ラベル条件', display: '算出不可',
+      results.push({ filter, description: query.rowPosition ? '行番号' : 'ラベル条件', display: '算出不可',
         items: [], issue: selectionIssue });
       continue;
     }
@@ -277,12 +289,13 @@ export function collectMovieSlices(
   scripted: ReturnType<typeof resolveRecordingLayout>,
   timeline: readonly TimelineData[],
   buttonId?: string,
+  rows?: RowList,
 ): SliceResult[] {
   if (!scripted.slices?.size) return [];
   const slices = new Map([...scripted.slices].filter(([id, slice]) =>
     slice.movie && (buttonId === undefined || id === buttonId)));
   if (!slices.size) return [];
-  return collectReportSlices({ ...scripted, slices }, timeline).map(result =>
+  return collectReportSlices({ ...scripted, slices }, timeline, undefined, rows).map(result =>
     result.items.every(item => validInterval(item) && item.endTime > item.startTime)
       ? result
       : { ...result, items: [], issue: '再生する場面の区間を確認してください' });

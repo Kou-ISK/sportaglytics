@@ -4,6 +4,8 @@ import type { TimelineDocument } from '../timeline/core';
 export interface ReportPackage {
   /** Opaque per-picker key. Never a path or an authority to edit the package. */
   selectionKey?: string;
+  /** Main confirms continuous-clock eligibility. No paths or offsets in requests. */
+  sequence?: 'native' | 'synchronized';
   title: string;
   teams: string[];
   angles: ReportAngle[];
@@ -20,5 +22,7 @@ export interface ReportPick {
   ids: string[];
   /** Ordered indices in this Main-owned selection. Optional for two angles, required for 3+. */
   angleIndices?: number[];
+  /** Expand the complete camera set into ordered, independently playable items. */
+  asSequence?: true;
 }
 export type ReportDelivery = 'sent' | 'cancelled' | 'unavailable';

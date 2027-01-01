@@ -106,7 +106,7 @@ export function CodeWindowReportPane({
       : [], [scripted, source, editable]);
   const slices = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
-      ? collectReportSlices(scripted, source.timeline, detached ? undefined : source.openReport)
+      ? collectReportSlices(scripted, source.timeline, detached ? undefined : source.openReport, source.rows)
       : [], [scripted, source, editable, detached]);
   // Timeline availability and permission to author the window are separate.
   const readOnly = detached || Boolean(layout.nativeDraft?.isReadOnly);

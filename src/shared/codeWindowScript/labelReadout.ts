@@ -107,15 +107,14 @@ export function labelReadout(
   if (text && (!limit || limit.take !== 1 || limit.offset < -1)) return;
   const expression = entry.value.slice(0, tail?.index).trim();
   const query = qualifiedNames(expression, names, aliases) ?? (aliases.size
-    ? (parseCountSelection(expression, names, aliases) ??
+    ? (parseCountSelection(expression, names, aliases, true, true) ??
       namedRowSelection(expression, names, aliases))
-    : (parseCountSelection(expression, names) ?? qualifiedRow(expression)));
+    : (parseCountSelection(expression, names, undefined, true, true) ?? qualifiedRow(expression)));
   if (
     !query ||
     query.kind === 'self' ||
     (query.kind === 'row' && query.exclude) ||
-    (query.tally && query.tally.kind !== 'intersection') ||
-    query.rowPosition
+    (query.tally && query.tally.kind !== 'intersection')
   )
     return;
   if (limit && !(text && limit.offset === -1)) range.limit = limit;

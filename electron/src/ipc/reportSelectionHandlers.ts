@@ -158,6 +158,9 @@ export function registerReportSelectionHandlers() {
                 plan.singleAngleScenes +
                 ' 件は選択した1映像のみ追加します。'
               : '') +
+            (plan.expandedScenes
+              ? '\n' + plan.expandedScenes + ' 場面は全アングルを順番に追加します。分割素材はファイルごとに分け、各項目に元のラベルとノートを含めます。'
+              : '') +
             (plan.shifted
               ? '\n分割映像の ' +
                 plan.shifted +

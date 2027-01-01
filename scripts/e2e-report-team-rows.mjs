@@ -179,6 +179,11 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
           type: 'inactive',
           scriptSource: 'SHOW COUNT INSTANCES WHERE ROW = "North Set" AND START TIME >= 00:00:03 LIMIT 3',
         },
+        {
+          ...code('top', 'Top row points', 480),
+          type: 'inactive',
+          scriptSource: '$top = instances where row = 1 limit 2\nshow number count ($top,"Points")',
+        },
         { ...code('a', '${Team1}', 0), scriptIdentifier: 'name-a' },
         {
           ...code('set', 'Previous', 40),
@@ -240,6 +245,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(output('Numbers')).toHaveText('3件');
   await expect(output('Second score')).toHaveText('14');
   await expect(output('Recent seconds')).toHaveText('1.5 秒');
+  await expect(output('Top row points')).toHaveText('1件');
   await expect(output('Recent count')).toHaveText('2件');
   await expect(output('Second interval')).toHaveText('14');
   await expect(output('Won points')).toHaveText('1件');
@@ -267,6 +273,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await expect(values).toContainText(/Game1.*23/);
   await expect(values.locator('output')).toHaveText('根拠となる場面 2件');
   for (const [name, firstValue, nextValue] of [
+    ['Top row points','1件','0件'],
     ['Recent seconds','1.5 秒','1.625 秒'],
     ['Recent count','2件','1件'],
     ['Won points','1件','0件'],
@@ -352,7 +359,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     const reopened = await reportWindow();
     await reopened.getByText(title, { exact: true }).first().waitFor();
     if (file === template) {
-      for (const name of ['Rival', 'Score values', 'Second score', 'Won points', 'Second interval', 'First result after start', 'Recent count', 'Recent seconds'])
+      for (const name of ['Rival', 'Score values', 'Second score', 'Won points', 'Second interval', 'First result after start', 'Recent count', 'Recent seconds', 'Top row points'])
         await expect(
           reopened.getByRole('region', { name, exact: true }),
         ).toBeVisible();
