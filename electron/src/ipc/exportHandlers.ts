@@ -1,3 +1,4 @@
+import { expandSequence } from './expandSequence';
 import { clipPresentationDuration } from './clipPresentationDuration';
 import { groupExportClips } from './groupExportClips';
 import { prioritizeClipExport } from '../scrubPreview/exportPriority';
@@ -190,14 +191,14 @@ export const registerExportHandlers = ({
               exportMode = 'single',
               angleOption,
               outputDir,
-              clips,
               outputFileName,
               progressId,
             } = payload;
+            let clips = payload.clips;
             const progressStartedAt = Date.now();
             const getClipOutputDuration = clipPresentationDuration;
             const renderDurationTotal = clips.reduce(
-              (total, clip) => total + getClipOutputDuration(clip),
+              (total, clip) => total + getClipOutputDuration(clip) * (clip.sequenceViews?.count ?? 1),
               0,
             );
             let completedProgressWeight = 0;
@@ -270,7 +271,8 @@ export const registerExportHandlers = ({
               };
             }
 
-            await assertExportTextFits(payload);
+            const sequence = clips.some(clip => clip.sequenceViews);
+            if (!sequence) await assertExportTextFits(payload);
             shutdown.signal.throwIfAborted();
             let targetDir = outputDir;
             if (!targetDir) {
@@ -293,7 +295,13 @@ export const registerExportHandlers = ({
             // The native folder picker can cover this window. Reveal once without stealing focus.
             if (progressId && !shutdown.signal.aborted)
               void openExportProgressWindow(false, true);
-            const sourcePlans = await preflightClipExport(payload, targetDir);
+            const expanded = sequence ? await expandSequence(clips, shutdown.signal) : undefined;
+            if (expanded) {
+              clips = expanded.clips;
+              payload.clips = clips;
+              await assertExportTextFits(payload, expanded.plans);
+            }
+            const sourcePlans = await preflightClipExport(payload, targetDir, expanded?.plans);
             shutdown.signal.throwIfAborted();
             const jobs = buildExportPreparationJobs(payload, sourcePlans);
             progressTotal += jobs.reduce((total, job) => total + job.weight, 0);

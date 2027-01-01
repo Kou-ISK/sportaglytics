@@ -19,7 +19,13 @@ export interface ExportSourcePlan {
 export const planExportSource = async (
   sourcePath: string,
 ): Promise<ExportSourcePlan> => {
-  const timeline = await readMediaTimeline(sourcePath);
+  return timelinePlan(sourcePath, await readMediaTimeline(sourcePath));
+};
+
+export function timelinePlan(
+  sourcePath: string,
+  timeline: Awaited<ReturnType<typeof readMediaTimeline>>,
+): ExportSourcePlan {
   if (
     !timeline ||
     (!usesVirtualClipTimeline(timeline.clips) && timeline.offsetSeconds === 0)
@@ -35,7 +41,7 @@ export const planExportSource = async (
       durationSeconds: clip.durationSeconds,
     })),
   };
-};
+}
 
 export const materializeExportSource = async (
   plan: ExportSourcePlan,

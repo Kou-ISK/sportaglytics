@@ -1,3 +1,5 @@
+import { exportReopenedMovie } from './e2e-report-playlist.mjs';
+import { verifyParallelMovie } from './report-clock-movie.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -189,9 +191,17 @@ export async function saveReportPair(app, send, root, name, ordinal = 0, paralle
       await expect(output).toContainText('同期比較の3本目以降は書き出されません');
       await expect(button(output,'全アングル')).toHaveCount(0);
       await button(output,'主・副を別々に出力').click();
-      await expect(output).toContainText('全映像をアングル別に順番に追加');
+      await expect(output).toContainText('同期比較の全視点を順に結合');
+      await button(output,'各クリップの既定アングル').click();
       await again.keyboard.press('Escape');
       await expect(output).toBeHidden();
+      await exportReopenedMovie(desktop, again, root, 'ThreeViews', verifyParallelMovie, async dialog => {
+        await dialog.getByRole('radio',{name:/選択中のアイテム .*1 件/}).check();
+        await button(dialog,'同期比較の全視点を順に結合').click();
+        await expect(button(dialog,'同期比較の全視点を順に結合')).toHaveAttribute('aria-pressed','true');
+        await expect(dialog).not.toContainText('3本目以降は書き出されません');
+      });
+      console.log('PASS cold parallel selection: three views, ordered RGB and third source offset in one MP4');
     }
     assert.deepEqual(await load(), items);
     const replay = await desktop.browserWindow(again);

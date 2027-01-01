@@ -43,7 +43,7 @@ const exportModes: ReadonlyArray<{ value: ExportMode; label: string; detail: str
 type PlaylistExportDialogProps = ClipExportTextOptionsProps & {
   open: boolean;
   onClose: () => void;
-  onExport: () => void;
+  onExport: (sequence?: boolean) => void;
   exportFileName: string;
   setExportFileName: (value: string) => void;
   exportScope: ClipExportScope;
@@ -103,7 +103,12 @@ export const PlaylistExportDialog = ({
   notePreview,
   textPreview,
 }: PlaylistExportDialogProps): React.ReactElement => {
+  const [requested, setRequested] = React.useState(false);
+  const sequence = requested && exportMode === 'single' && !!hasParallelViews && hasVideo;
   const titleId = React.useId();
+  React.useEffect(() => {
+    if (!open || !hasParallelViews || exportMode !== 'single') setRequested(false);
+  }, [open, hasParallelViews, exportMode, exportScope]);
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby={titleId}>
       <DialogTitle id={titleId}>プレイリストのMP4書き出し</DialogTitle>
@@ -174,9 +179,9 @@ export const PlaylistExportDialog = ({
           </Stack>
         )}
         {hasVideo && <Stack spacing={2}>
-          {hasParallelViews && (
+          {hasParallelViews && !sequence && (
             <Typography role="note" variant="body2" color="warning.main">
-              同期比較の3本目以降は書き出されません。全視点を順番に出力するには、Report から「全映像をアングル別に順番に追加」を選んでください。
+              同期比較の3本目以降は書き出されません。全視点を含めるには「1ファイル」で「同期比較の全視点を順に結合」を選んでください。
             </Typography>
           )}
           <Stack
@@ -192,14 +197,16 @@ export const PlaylistExportDialog = ({
             <ToggleButtonGroup
               exclusive
               size="small"
-              value={angleOption}
+              value={sequence ? 'sequence' : angleOption}
               sx={{
                 flexWrap: 'wrap',
                 '& .MuiToggleButton-root': { minWidth: 0, whiteSpace: 'normal' },
               }}
-              onChange={(_, value) =>
-                value && setAngleOption(value as AngleOption)
-              }
+              onChange={(_, value) => {
+                if (!value) return;
+                setRequested(value === 'sequence');
+                setAngleOption(value === 'sequence' ? 'defaultAngles' : value);
+              }}
             >
               <ToggleButton value="defaultAngles">
                 各クリップの既定アングル
@@ -210,6 +217,9 @@ export const PlaylistExportDialog = ({
               >
                 主・副を別々に出力
               </ToggleButton>
+              {hasParallelViews && exportMode === 'single' && (
+                <ToggleButton value="sequence">同期比較の全視点を順に結合</ToggleButton>
+              )}
               <ToggleButton value="single">単一アングル</ToggleButton>
               <ToggleButton value="multi" disabled={videoSources.length < 2}>
                 主・副を並べる
@@ -218,13 +228,19 @@ export const PlaylistExportDialog = ({
           </Stack>
           {visibleCamera !== undefined && videoSources[visibleCamera] && (
             <Button size="small" onClick={() => {
+              setRequested(false);
               setSelectedAngleIndex(visibleCamera);
               setAngleOption('single');
             }}>
               表示中のアングル{visibleCamera + 1}を全対象に指定
             </Button>
           )}
-          {angleOption === 'defaultAngles' && (
+          {sequence && (
+            <Typography role="note" variant="body2">
+              同期比較の場面は元のアングル順で同じ区間を繰り返し、他の場面は各クリップの既定で1本の映像にまとめます。同期比較の場面に描画がある場合はエフェクトを外してください。
+            </Typography>
+          )}
+          {!sequence && angleOption === 'defaultAngles' && (
             <Typography variant="body2" color="text.secondary">
               現在の表示に関係なく、クリップ詳細で設定したアングルを再生順に書き出します。「1ファイル」なら異なるアングルも1本の映像にまとまります。
             </Typography>
@@ -301,7 +317,7 @@ export const PlaylistExportDialog = ({
       <DialogActions>
         <Button onClick={onClose}>キャンセル</Button>
         <Button
-          onClick={onExport}
+          onClick={() => onExport(sequence)}
           variant="contained"
           disabled={
             disableExport || outputItemCount === 0 ||

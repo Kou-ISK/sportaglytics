@@ -13,6 +13,7 @@ import type { ExportSourcePlan } from './exportVirtualTimelineSource';
 export const preflightClipExport = async (
   payload: ExportClipsPayload,
   outputDir: string,
+  verified?: ReadonlyMap<string, ExportSourcePlan>,
 ): Promise<ExportSourcePlan[]> => {
   const selection = resolveExportSourceSelection(payload);
   const problems = new Set<string>();
@@ -39,7 +40,7 @@ export const preflightClipExport = async (
   const checkedFiles = new Map<string, boolean>();
   for (const source of requestedSources) {
     try {
-      const plan = await planExportSource(source);
+      const plan = verified?.get(source) ?? await planExportSource(source);
       plans.push(plan);
       for (const file of plan.clips?.map((clip) => clip.sourcePath) ?? [
         source,

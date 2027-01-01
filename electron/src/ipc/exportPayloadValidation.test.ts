@@ -55,3 +55,17 @@ it('validates a distinct optional overlay title without changing the original ac
     expect(isExportClipsPayload(withTitle(invalid))).toBe(false);
   }
 });
+
+it('allows only a bounded sequence in one file, without secondary effects or arbitrary camera paths', () => {
+  const sequenceViews = {count:3,fingerprint:'a'.repeat(64)};
+  const scene = {...payload.clips[0], videoSource:'1.mp4', videoSource2:'2.mp4', sequenceViews};
+  const request = {...payload, mode:'single', exportMode:'single', angleOption:'single', clips:[scene]};
+  expect(isExportClipsPayload(request)).toBe(true);
+  for (const change of [
+    {sequenceViews:{...sequenceViews,sources:[]}}, {sequenceViews:null}, {sequenceViews:{...sequenceViews,count:9}},
+    {sequenceViews:{...sequenceViews,fingerprint:'invalid'}},
+    {videoSource2:undefined}, {freezeAt:1}, {audioTrackIndex:1},
+  ]) expect(isExportClipsPayload({...request,clips:[{...scene,...change}]})).toBe(false);
+  for (const change of [{mode:'dual'},{exportMode:'perRow'},{angleOption:'allAngles'}])
+    expect(isExportClipsPayload({...request,...change})).toBe(false);
+});

@@ -171,6 +171,22 @@ export function parseReportSlice(
     if (range) return {query:{kind:'all'},range};
   }
   if (extended && lines.length <= 6) {
+    // A saved BUTTON NAME alias may precede the same limited set used
+    // for both the number and movie. Reuse the numeric path's role,
+    // alias consumption, time and range checks. The final SHOW must
+    // refer to the set itself, never an alias or a derived scalar.
+    if (lines.length >= 4) {
+      const set = binding(lines.at(-3)!);
+      if (set && /^SHOW[ \t]+COUNT[ \t]+(\$\w+)$/i.exec(lines.at(-2)!)?.[1] === set.name &&
+          /^SHOW[ \t]+(\$\w+)$/i.exec(lines.at(-1)!)?.[1] === set.name) {
+        const result = boundedMeasure(lines.slice(0, -1), names);
+        if (result?.query.kind === 'row' && result.range.kind === 'limit' &&
+            result.range.measure === 'count') {
+          const { offset, take } = result.range;
+          return {query: result.query, range: {kind: 'limit', offset, take}};
+        }
+      }
+    }
     const range = boundFromOutput(lines, names);
     if (range) return {query:{kind:"all"},range};
     const readout = labelReadout(lines, names) ?? boundedMeasure(lines, names);

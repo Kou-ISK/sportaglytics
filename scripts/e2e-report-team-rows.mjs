@@ -1,3 +1,6 @@
+import { fixtureH264Encoder } from './e2e-platform.mjs';
+import { ffmpegPath } from './media-tool-paths.mjs';
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import {
   saveReportPair,
   fromReadout,
@@ -58,11 +61,21 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
       third.name = 'Close';
       third.clips[0].id = 'clip-3';
       third.relativePath = third.clips[0].relativePath = 'videos/close.mp4';
-      await fs.copyFile(
-        join(dir, 'videos/synthetic.mp4'),
-        join(dir, third.relativePath),
-      );
       config.angles.push(third);
+      // Only view 3 has a clock offset. A missing +0.25s leaves a red lead-in.
+      for (const [i, filter] of [
+        'color=red:s=320x180:r=24:d=20',
+        'color=lime:s=320x180:r=24:d=20',
+        "color=blue:s=320x180:r=24:d=20,drawbox=w=iw:h=ih:c=red:t=fill:enable='lt(t,1.25)'",
+      ].entries()) {
+        const relative = ['videos/synthetic.mp4','videos/other.mp4','videos/close.mp4'][i];
+        assert.equal(config.angles[i].relativePath, relative);
+        if (i < 2) await fs.unlink(join(dir, relative));
+        generateVideoInput(ffmpegPath, [
+          '-v','error','-f','lavfi','-i',filter,'-c:v',fixtureH264Encoder,
+          '-pix_fmt','yuv420p',join(dir,relative),
+        ],{timeout:15000,killSignal:'SIGKILL'});
+      }
       config.syncData = { isAnalyzed:true,syncOffset:0,angleOffsets:[0,0,0.25] };
     }
     const rows = teams.map((t) => ({

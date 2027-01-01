@@ -128,7 +128,7 @@ export interface BuildDialogsSectionParams {
   closeAfterSave: boolean;
   exportDialogOpen: boolean;
   onCloseExportDialog: () => void;
-  onExportPlaylist: () => void;
+  onExportPlaylist: (sequence?: boolean) => void;
   exportFileName: string;
   setExportFileName: React.Dispatch<React.SetStateAction<string>>;
   exportScope: ClipExportScope;

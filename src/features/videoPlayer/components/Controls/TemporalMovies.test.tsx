@@ -34,7 +34,7 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const id = (key: string) => doc.buttons.find(b => b.scriptIdentifier === key)!.id;
       const view = resolveRecordingLayout(doc);
       const report = collectReportSlices(view,clips);
-      const scoped = ['nthView','exceptView'].map(id);
+      const scoped = ['nthView','exceptView','aliasMovie'].map(id);
       const rows = [{name:'A'}, {name:'Empty'}, {name:'B'}];
       for (const key of scoped) {
         const read = (data:TimelineData[], list=rows)=>collectMovieSlices(view,data,key,list)[0];

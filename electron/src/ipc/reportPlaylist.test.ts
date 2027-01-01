@@ -1,9 +1,12 @@
 // @vitest-environment node
+import { expandSequence } from './expandSequence';
+import { preflightClipExport } from './exportPreflight';
+import { DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS } from '../../../src/shared/clipExport/clipExportTypes';
 import { it, expect, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm, realpath } from 'node:fs/promises';
 import { reopenParallel } from './reopenParallel';
 import { readReportPackages } from './reportPackage';
 import {
@@ -209,7 +212,27 @@ it('retains the selected camera order and the original offsets across timelines,
   await expect(
     reopenParallel(paths, { ...descriptor, fingerprint: '1'.repeat(64) }),
   ).rejects.toThrow();
+  const clip = {
+    id:entry.id, actionName:'Review', startTime:entry.startTime, endTime:entry.endTime,
+    videoSource:paths[0], videoSource2:paths[1], sequenceViews:entry.parallelViews,
+  };
+  const frozen = await expandSequence([clip]);
+  expect(frozen.clips.map(c=>c.videoSource)).toEqual([...paths, await realpath(join(root, third.relativePath))]);
+  expect(new Set(frozen.clips.map(c=>c.id)).size).toBe(3);
+  for (const part of frozen.clips) {
+    expect(part).toMatchObject({startTime:clip.startTime,endTime:clip.endTime,angleType:'angle1'});
+    expect(part.videoSource2).toBeUndefined();
+    expect(part.sequenceViews).toBeUndefined();
+  }
+  await expect(expandSequence([clip, {...clip,videoSource2:paths[0]}])).rejects.toThrow();
   await writeFile(file, before.replace('2.5', '2.6'));
+  // A change during the picker must fail the entire export. A plan already
+  // frozen afterwards must never silently re-read the new camera clock.
+  await expect(expandSequence([clip])).rejects.toThrow('同期比較');
+  const sources = await preflightClipExport({
+    sourcePath:paths[0], clips:frozen.clips, overlay:DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS,
+  }, root, frozen.plans);
+  expect(sources.map(v=>v.offsetSeconds ?? 0)).toEqual([0,1.25,2.5]);
   await expect(reopenParallel(paths, descriptor)).rejects.toThrow();
   await writeFile(file, before);
   expect(await reopenParallel(paths, descriptor)).toEqual(cameras);

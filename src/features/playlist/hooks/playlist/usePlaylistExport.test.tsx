@@ -53,7 +53,7 @@ function setup(overrides: Partial<Parameters<typeof usePlaylistExport>[0]> = {})
   }));
   return {
     exportApi,
-    run: () => act(() => hook.result.current.handleExportPlaylist()),
+    run: (sequence = false) => act(() => hook.result.current.handleExportPlaylist(sequence)),
   };
 }
 
@@ -103,6 +103,34 @@ describe('Playlist MP4 payload', () => {
       content: { includeEffects: true, includeSlides: false },
     });
     await run();
+    expect(exportApi).not.toHaveBeenCalled();
+  });
+});
+
+describe('Synchronized scene output', () => {
+  const scene = {
+    ...clip, videoSource2: 'side.mp4', parallelViews: { count: 3, fingerprint: '0'.repeat(64) },
+  };
+  const content = { includeSlides:true, includeEffects:false };
+  it('sends only the original pair and descriptor, keeping titles and other defaults', async () => {
+    const other = { ...clip, id:'other', videoSource2:'detail.mp4', defaultAngle:'angle2' as const };
+    const items = [slide, scene, other];
+    const saved = structuredClone(items);
+    const {run, exportApi} = setup({items, content});
+    await run(true);
+    const result = exportApi.mock.calls[0][0].clips;
+    expect(result).toHaveLength(3);
+    expect(result[1]).toMatchObject({
+      sequenceViews:scene.parallelViews, videoSource:scene.videoSource,
+      videoSource2:scene.videoSource2, startTime:8, endTime:12, memo:clip.note,
+    });
+    expect(result[2].sequenceViews).toBeUndefined();
+    expect(result[2].angleType).toBe('angle2');
+    expect(items).toEqual(saved);
+  });
+  it('does not project paint onto a different camera or silently remove it', async () => {
+    const {run,exportApi}=setup({items:[scene]});
+    await run(true);
     expect(exportApi).not.toHaveBeenCalled();
   });
 });
