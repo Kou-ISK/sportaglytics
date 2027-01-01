@@ -127,5 +127,7 @@ export async function readNativeReport(
       });
     }
   }
+  if (result.angles.length > 2 || result.angles.some(a => a.clips.length > 1))
+    result.sequence = 'native';
   return result;
 }

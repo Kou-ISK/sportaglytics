@@ -4,7 +4,10 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { type ReportSelection, selectReportScenes, prepareReportPlaylist } from './reportPlaylist';
 import { readReportPackages } from './reportPackage';
-// All movie files are synthetic bytes. No probe should be needed for these references.
+// A zero-offset camera set needs a local picture check, never a generic probe.
+import { runMediaProcess } from './mediaProcessRunner';
+vi.mock('../mediaTools', () => ({ getFfprobePath: () => 'ffprobe' }));
+vi.mock('./mediaProcessRunner', () => ({ runMediaProcess: vi.fn() }));
 vi.mock('./packageMediaCompositionService', () => ({
   probeMedia: () => { throw Error('Unexpected media probe'); },
 }));
@@ -406,6 +409,24 @@ it('uses the selected native camera pair, never the first stream as a substitute
   expect(plan.items).toHaveLength(1);
   const [clip] = plan.items;
   expect(clip.videoSource).toBe(await realpath(path.join(game, 'Video', 'Stream0002', 'a.mp4')));
+  const all = () => prepareReportPlaylist(selectReportScenes(sources, [
+    {selectionKey:'game',timeline:0,ids:['same'],asSequence:true},
+  ]));
+  let short = true;
+  vi.mocked(runMediaProcess).mockImplementation(async (_,args) => {
+    expect(args.slice(2,6)).toEqual(['-protocol_whitelist','file','-f','mov']);
+    const duration = short && args[args.length-1] === clip.videoSource ? '1' : '4';
+    return {stdout:JSON.stringify({format:{duration:'4'},streams:[
+      {codec_type:'video',start_time:'0',duration},
+      {codec_type:'audio',start_time:'0',duration:'4'},
+    ]}),stderr:''};
+  });
+  await expect(all()).rejects.toThrow('映像の先頭と長さ');
+  short=false;
+  const ordered=await all();
+  await ordered.verify();
+  expect(ordered.items.map(i=>path.basename(path.dirname(i.videoSource!))))
+    .toEqual(['Stream0000','Stream0001','Stream0002']);
   expect(clip.videoSource2).toBe(await realpath(path.join(game, 'Video', 'Stream0001', 'a.mp4')));
   expect([clip.startTime, clip.endTime]).toEqual([1.25, 2]);
   expect(await readFile(file, 'utf8')).toBe(data);
@@ -471,6 +492,24 @@ it('uses the confirmed native scene clock, rejects partial frames and rechecks e
       await expect(
         prepareReportPlaylist(select('same', bad)),
       ).rejects.toThrow();
+    const expand = (...ids:string[])=>prepareReportPlaylist(selectReportScenes(sources,
+      [{selectionKey:'game',timeline:0,ids,asSequence:true}]));
+    await expect(expand('cross','overrun')).rejects.toThrow();
+    const sequence=await expand('cross');
+    expect(sequence.items.map(item=>[path.basename(item.videoSource!),item.startTime,item.endTime,item.sourceInstanceNumber])).toEqual([
+      ['a.mp4',1.5,2,2],['b.mp4',0,0.5,2]]);
+    expect(sequence.items.map(item=>JSON.parse(item.timelineItemId!)[3])).toEqual([
+      {origin:0, start:1.5,end:2.5,angle:0,part:0,from:1.5,to:2},
+      {origin:2, start:1.5,end:2.5,angle:0,part:1,from:2,to:2.5}]);
+    expect(sequence.items[0].id).not.toEqual(sequence.items[1].id);
+    const angles=sources.get('game')!.pkg.angles;
+    const prior=angles[0];
+    for(const start of [1.99,2.01]){
+      angles[0]=structuredClone(prior);
+      angles[0].clips[1].timelineStartSeconds=start;
+      await expect(expand('same','cross')).rejects.toThrow();
+    }
+    angles[0]=prior;
     const plan = await prepareReportPlaylist(select('end', 'boundary', 'same'));
     expect(plan.shifted).toBe(2);
     expect(
@@ -511,6 +550,7 @@ it('uses the confirmed native scene clock, rejects partial frames and rechecks e
     expect((await single(1)).items[0]).toMatchObject({ startTime: 2, endTime: 2.5 });
     pkg.angles.pop();
     await writeFile(path.join(stream, 'b.mp4'), 'changed');
+    await expect(sequence.verify()).rejects.toThrow();
     await expect(left.verify()).rejects.toThrow();
     await expect(plan.verify()).rejects.toThrow();
   } finally {

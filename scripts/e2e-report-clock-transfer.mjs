@@ -10,7 +10,10 @@ import { join } from 'node:path';
 import { expect } from 'playwright/test';
 import { fixtureH264Encoder, primaryModifier } from './e2e-platform.mjs';
 import { exportReopenedMovie } from './e2e-report-playlist.mjs';
-import { verifyClockMovie } from './report-clock-movie.mjs';
+import {
+  verifyClockMovie,
+  verifySequenceMovie,
+} from './report-clock-movie.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 
@@ -23,6 +26,7 @@ export async function transferConfirmedClock(app, page, root) {
   // accidentally reverting to the default cannot pass the pixel check.
   const stream = join(pkg, 'Video', 'Stream0001');
   const out = join(root, 'Clock.stpl');
+  const sequence = join(root, 'Sequence.stpl');
   await mkdir(stream, { recursive: true });
   const files = ['red', 'blue'];
   const wide = join(pkg, 'Video', 'Stream0000');
@@ -114,16 +118,28 @@ export async function transferConfirmedClock(app, page, root) {
     );
   const before = await snapshot();
   const restore = await app.evaluateHandle(
-    ({ dialog }, { pkg, out }) => {
+    ({ dialog }, { pkg, out, sequence }) => {
       const { showOpenDialog, showSaveDialog, showMessageBox } = dialog;
       let clock = 0,
-        transfer = 0;
+        transfer = 0,
+        expanded = 0;
       dialog.showOpenDialog = async () => ({
         canceled: false,
         filePaths: [pkg],
       });
-      dialog.showSaveDialog = async () => ({ canceled: false, filePath: out });
+      dialog.showSaveDialog = async () => ({
+        canceled: false,
+        filePath: expanded ? sequence : out,
+      });
       dialog.showMessageBox = async (_owner, opts) => {
+        if (
+          opts.buttons?.includes('参照として追加') &&
+          opts.detail?.includes('全アングルを順番に追加') &&
+          opts.message.includes('3 件')
+        ) {
+          expanded++;
+          return { response: 1 };
+        }
         if (opts.buttons?.includes('日時で配置して参照')) {
           clock++;
           return { response: 1 };
@@ -136,6 +152,8 @@ export async function transferConfirmedClock(app, page, root) {
           transfer++;
           return { response: 1 };
         }
+        if (opts.buttons?.[1] === '保存しない' && transfer === 1)
+          return { response: 1 };
         return { response: 0 };
       };
       return () => {
@@ -144,10 +162,10 @@ export async function transferConfirmedClock(app, page, root) {
           showSaveDialog,
           showMessageBox,
         });
-        return [clock, transfer];
+        return [clock, transfer, expanded];
       };
     },
-    { pkg, out },
+    { pkg, out, sequence },
   );
   let counts;
   try {
@@ -203,11 +221,59 @@ export async function transferConfirmedClock(app, page, root) {
       { origin: 2, start: 2.25, end: 3.25 },
       'inside',
     ]);
+    await expect(save).toBeHidden();
+    const saved = await app.browserWindow(playlist);
+    await Promise.all([
+      playlist.waitForEvent('close'),
+      saved.evaluate((w) => w.close()),
+    ]);
+    await saved.dispose();
+    await page.bringToFront();
+    await boxes.last().uncheck();
+    await boxes.first().check();
+    await find.getByLabel('全映像をアングル別に順番に追加').check();
+    const [parts] = await Promise.all([
+      app.waitForEvent('window'),
+      send.click(),
+    ]);
+    await expect(parts.getByTestId(/^organizer-clip-/)).toHaveCount(3);
+    await parts.bringToFront();
+    await parts.keyboard.press(primaryModifier + '+s');
+    const next = parts.getByRole('dialog', { name: 'プレイリストを保存' });
+    await next.getByRole('textbox').fill('Sequence');
+    await next.getByRole('button', { name: /元データにリンク/ }).click();
+    await button(next, '保存').click();
+    await expect
+      .poll(() =>
+        read(sequence).then(
+          (items) => items.length,
+          () => 0,
+        ),
+      )
+      .toBe(3);
+    const all = await read(sequence);
+    assert.deepEqual(
+      all.map((i) => [
+        i.videoSource,
+        i.startTime,
+        i.endTime,
+        i.sourceInstanceNumber,
+        JSON.parse(i.timelineItemId).at(-1),
+      ]),
+      [
+        [await realpath(join(wide, 'green.mp4')), 1.5, 2.5, 1, 'cross'],
+        [await realpath(join(stream, 'red.mp4')), 1.5, 2, 1, 'cross'],
+        [await realpath(join(stream, 'blue.mp4')), 0, 0.5, 1, 'cross'],
+      ],
+    );
+    assert.equal(new Set(all.map((i) => i.id)).size, 3);
+    assert.equal(new Set(all.map((i) => i.timelineItemId)).size, 3);
+    assert.deepEqual(await read(out), [item]);
   } finally {
     counts = await restore.evaluate((fn) => fn());
     await restore.dispose();
   }
-  assert.deepEqual(counts, [1, 1]);
+  assert.deepEqual(counts, [1, 1, 1]);
   return async (desktop, main) => {
     const [again] = await Promise.all([
       desktop.waitForEvent('window'),
@@ -239,7 +305,36 @@ export async function transferConfirmedClock(app, page, root) {
     );
     await again.bringToFront();
     await again.waitForFunction(() => document.hasFocus());
-    await exportReopenedMovie(desktop, again, root, 'side-camera', verifyClockMovie);
+    await exportReopenedMovie(
+      desktop,
+      again,
+      root,
+      'side-camera',
+      verifyClockMovie,
+    );
+    const opened = await desktop.browserWindow(again);
+    await Promise.all([
+      again.waitForEvent('close'),
+      opened.evaluate((w) => w.close()),
+    ]);
+    await opened.dispose();
+    const [parts] = await Promise.all([
+      desktop.waitForEvent('window'),
+      main.evaluate(
+        (file) => window.electronAPI.playlist.loadPlaylistFile(file),
+        sequence,
+      ),
+    ]);
+    await expect(parts.getByTestId(/^organizer-clip-/)).toHaveCount(3);
+    await parts.bringToFront();
+    await parts.waitForFunction(() => document.hasFocus());
+    await exportReopenedMovie(
+      desktop,
+      parts,
+      root,
+      'all-angles',
+      verifySequenceMovie,
+    );
     assert.deepEqual(await snapshot(), before);
     console.log(
       'PASS native clock: reject partial transfer, retain original time, reopen and export second camera as one blue clip',

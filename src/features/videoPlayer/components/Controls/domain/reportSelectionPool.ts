@@ -108,6 +108,8 @@ export function selectionForSource(
   const [result] = collectReportSlices(
     { ...scripted, slices: new Map([[buttonId, slice]]) },
     scenes,
+    undefined,
+    source.t.document.rows,
   );
   if (!result || result.issue || result.summary) return;
   return result;

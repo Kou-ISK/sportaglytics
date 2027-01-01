@@ -152,8 +152,8 @@ function boundedMeasure(lines: string[], names: CountNames): ReportSlice | undef
   const span = selectionLimit(tail[1], tail[2]);
   const ids = bindNames(lines.slice(0, end), variable);
   if (!span || !ids || [...ids.keys()].some(k => k.toUpperCase() === result)) return;
-  const query = parseCountSelection(selection.slice(0, tail.index), names, ids);
-  if (!query || query.kind === 'self' || query.tally || query.rowPosition ||
+  const query = parseCountSelection(selection.slice(0, tail.index), names, ids, true, true);
+  if (!query || query.kind === 'self' || query.tally ||
       (query.kind === 'row' && query.exclude)) return;
   return { query, range: {kind: 'limit', ...span,
     measure: measure[1].toUpperCase() === 'LENGTH' ? 'seconds' : 'count'} };

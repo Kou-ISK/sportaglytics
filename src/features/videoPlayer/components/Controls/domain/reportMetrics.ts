@@ -244,7 +244,7 @@ export function scalarPreviews(
   const metrics = new Map([...scripted.metrics ?? []].filter(([id]) => ids.has(id)));
   const slices = new Map([...scripted.slices ?? []].filter(([id, slice]) =>
     ids.has(id) && !metrics.has(id) && numericReading(slice)));
-  const readings = collectReportSlices({ ...scripted, slices }, timeline).map(({ filter, display }) => ({
+  const readings = collectReportSlices({ ...scripted, slices }, timeline, undefined, timelineRows).map(({ filter, display }) => ({
     buttonId: filter.buttonId, count: 0,
     metricOutput: isMetricOutput(display) ? display : '算出不可',
   }));

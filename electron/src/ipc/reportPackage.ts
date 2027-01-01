@@ -9,7 +9,7 @@ import { validateTimelineDocumentData } from '../../../src/shared/timeline/timel
 import type { TimelineDocument } from '../../../src/types/timeline/core';
 import type { ReportPackage } from '../../../src/types/ipc/reportPackage';
 import { readBoundedSportscodeMetadata } from './readBoundedSportscodeMetadata';
-import { isPlainObject } from './ipcPayloadGuards';
+import { isPlainObject, normalizeSyncDataPayload } from './ipcPayloadGuards';
 
 function checked(value: unknown): value is TimelineDocument {
   validateTimelineDocumentData(value);
@@ -99,8 +99,22 @@ export async function readReportPackages(
       typeof t === 'string' ? t : '',
     );
     const angles = await readReportAngles(config, member);
+    const sync = normalizeSyncDataPayload(config.syncData);
+    // A single legacy secondary offset says nothing about a third camera.
+    const synchronized =
+      angles.length > 2 &&
+      sync?.isAnalyzed &&
+      sync.angleOffsets?.length === angles.length &&
+      sync.angleOffsets[0] === 0 &&
+      angles.every((a, i) => a.offsetSeconds === sync.angleOffsets?.[i]);
     append(
-      { title: path.basename(root), timelines, teams, angles },
+      {
+        title: path.basename(root),
+        timelines,
+        teams,
+        angles,
+        ...(synchronized && { sequence: 'synchronized' as const }),
+      },
       root,
       async () => {
         // A surviving angle can still be previewed in Report. Do not

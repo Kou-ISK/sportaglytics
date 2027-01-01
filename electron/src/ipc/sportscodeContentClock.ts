@@ -36,7 +36,17 @@ export function readContentDate(value: unknown): number {
 }
 
 export class PlacementError extends Error {}
-const readMovie = async (file: string) => {
+// Also used by Report for a single zero-offset file per camera. Checking
+// its picture duration does not establish or authorize a recording date.
+export async function readNativePicture(file: string) {
+  if (
+    !/\.(mov|mp4|m4v)$/i.test(file) ||
+    (await fs.realpath(file)) !== file ||
+    !(await fs.lstat(file)).isFile()
+  )
+    throw new PlacementError(
+      'パッケージ内の QuickTime 映像を確認できません。',
+    );
   const { getFfprobePath } = await import('../mediaTools');
   const result = await runMediaProcess(
     getFfprobePath(),
@@ -61,19 +71,19 @@ const readMovie = async (file: string) => {
     format?: { tags?: Record<string, unknown>; duration?: string };
     streams?: { codec_type?: string; start_time?: string; duration?: string }[];
   } = JSON.parse(result.stdout);
-  const start = readContentDate(parsed.format?.tags?.[dateKey]);
+  const date = parsed.format?.tags?.[dateKey];
   const durationSeconds = Number(parsed.format?.duration);
   const videos = parsed.streams?.filter((v) => v.codec_type === 'video');
   if (
     videos?.length !== 1 ||
-    Number(videos[0].start_time) !== 0 ||
+    !/^0(?:\.0+)?$/.test(videos[0].start_time ?? '') ||
     !Number.isFinite(durationSeconds) ||
     durationSeconds <= 0 ||
     Number(videos[0].duration) !== durationSeconds
   )
     throw new PlacementError('映像の先頭と長さを一意に確認できません。');
-  return { start, durationSeconds };
-};
+  return { date, durationSeconds };
+}
 
 export async function previewContentClock(snapshot: Snapshot) {
   const { streams } = snapshot;
@@ -103,15 +113,8 @@ export async function previewContentClock(snapshot: Snapshot) {
         stream.folder,
         basename,
       );
-      if (
-        !/\.(mov|mp4|m4v)$/i.test(file) ||
-        (await fs.realpath(file)) !== file ||
-        !(await fs.lstat(file)).isFile()
-      )
-        throw new PlacementError(
-          'パッケージ内の QuickTime 映像を確認できません。',
-        );
-      const { start, durationSeconds } = await readMovie(file);
+      const { date, durationSeconds } = await readNativePicture(file);
+      const start = readContentDate(date);
       origin ??= start;
       const timelineStartSeconds = (start - origin) / 1000;
       const finish = timelineStartSeconds + durationSeconds;

@@ -171,7 +171,38 @@ it('retains the selected camera order and the original offsets across timelines,
       selectReportScenes(pool, [{ ...pick, angleIndices }]),
     ).toThrow();
   }
+  const all = { ...pick, asSequence: true };
+  for (const invalid of [
+    { ...all, angleIndices: [1] },
+    { ...pick, asSequence: 1 },
+  ])
+    expect(() => selectReportScenes(pool, [invalid])).toThrow();
+  const sequence = await prepareReportPlaylist(
+    selectReportScenes(pool, [all, { ...all, timeline: 1 }]),
+  );
+  await sequence.verify();
+  expect(sequence.expandedScenes).toBe(2);
+  expect(new Set(sequence.items.map((item) => item.timelineItemId)).size).toBe(
+    6,
+  );
+  expect(sequence.items.map((i) => i.mediaReference?.mediaPath)).toEqual(
+    ['wide', 'side', 'third', 'wide', 'side', 'third'].map(
+      (n) => 'videos/' + n + '.mp4',
+    ),
+  );
+  expect(
+    sequence.items.every(
+      (i) =>
+        !i.videoSource2 &&
+        i.startTime === 2 &&
+        i.endTime === 3 &&
+        i.sourceInstanceNumber === 2,
+    ),
+  ).toBe(true);
   const scene = { ...pick, angleIndices: [2, 0] };
+  expect(() =>
+    selectReportScenes(pool, [all, { ...scene, timeline: 1 }]),
+  ).toThrow();
   expect(() =>
     selectReportScenes(pool, [
       scene,
@@ -200,8 +231,12 @@ it('retains the selected camera order and the original offsets across timelines,
   expect(single.items[0].mediaReference?.mediaPath).toBe('videos/side.mp4');
   expect(single.items[0].videoSource2).toBeUndefined();
   expect(await readFile(file, 'utf8')).toBe(before);
-  await writeFile(file, before + ' ');
+  config.syncData.angleOffsets.pop();
+  await writeFile(file, JSON.stringify(config));
   await expect(plan.verify()).rejects.toThrow();
+  await expect(sequence.verify()).rejects.toThrow();
+  const incomplete = await scan(root);
+  expect(() => selectReportScenes(incomplete, [all])).toThrow();
 });
 
 it('allows explicit secondary-only or reversed cameras with their original offsets, never conflicting picks', async () => {
@@ -230,4 +265,38 @@ it('allows explicit secondary-only or reversed cameras with their original offse
     );
     expect([item.startTime, item.endTime]).toEqual([2, 3]);
   }
+});
+
+it('rejects a scene spanning an STPKG gap even when both endpoints have media', async () => {
+  const root = await fixture(randomUUID());
+  const file = join(root, '.metadata/config.json');
+  const config = JSON.parse(await readFile(file, 'utf8'));
+  const third = structuredClone(config.angles[0]);
+  third.id = third.clips[0].id = 'third';
+  third.relativePath = third.clips[0].relativePath = 'videos/third.mp4';
+  config.angles.push(third);
+  config.syncData.angleOffsets.push(0);
+  await writeFile(join(root, third.relativePath), 'fixture');
+  const all = { ...pick, asSequence: true };
+  const wide = config.angles[1];
+  wide.clips[0].durationSeconds = 2.25;
+  const extra = {
+    ...wide.clips[0],
+    id: 'part2',
+    timelineStartSeconds: 2.5,
+    relativePath: 'videos/second.mp4',
+  };
+  wide.clips.push(extra);
+  await writeFile(join(root, extra.relativePath), 'fixture');
+  await writeFile(file, JSON.stringify(config));
+  await expect(
+    prepareReportPlaylist(selectReportScenes(await scan(root), [all])),
+  ).rejects.toThrow();
+  extra.timelineStartSeconds = 2.25;
+  await writeFile(file, JSON.stringify(config));
+  const plan = await prepareReportPlaylist(
+    selectReportScenes(await scan(root), [all]),
+  );
+  expect(plan.items).toHaveLength(3);
+  await plan.verify();
 });
