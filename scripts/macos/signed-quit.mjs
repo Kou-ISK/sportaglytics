@@ -8,7 +8,7 @@ import { finishDesktop } from './signed-process-boundary.mjs';
 // Serialized into the isolated launcher's main process. Playwright's close
 // handler catches errors evaluating app.quit() and then awaits process exit.
 // Observe actual delivery independently of the automation driver's return value.
-export function armLauncherQuit({ app, BrowserWindow }, file) {
+export function armLauncherQuit({ app, BrowserWindow, globalShortcut }, file) {
   const fs = process.getBuiltinModule('fs');
   const start = performance.now();
   const windows = BrowserWindow.getAllWindows();
@@ -21,7 +21,14 @@ export function armLauncherQuit({ app, BrowserWindow }, file) {
       const work = process.getActiveResourcesInfo();
       const fsWork = work.filter((name) => name.startsWith('FSReq')).length;
       const helpers = work.filter((name) => name === 'ProcessWrap').length;
-      return ' fs=' + fsWork + ' helpers=' + helpers;
+      let playlist = '';
+      try {
+        const held = globalShortcut.isRegistered('CmdOrCtrl+Shift+P');
+        if (typeof held === 'boolean') playlist = ' playlist=' + Number(held);
+      } catch {
+        // Older controls may not expose this observation.
+      }
+      return ' fs=' + fsWork + ' helpers=' + helpers + playlist;
     } catch {
       return '';
     }
@@ -59,7 +66,7 @@ export function verifyQuitTrace(trace, mark) {
   const phases = [];
   for (const line of trace.trimEnd().split('\n')) {
     const match =
-      /^(accepted|requested|before-quit(?:-held)?|closed|will-quit(?:-held)?|quit|abnormal) (\d{1,6})(?: fs=(\d{1,6}) helpers=(\d{1,6}))?$/.exec(
+      /^(accepted|requested|before-quit(?:-held)?|closed|will-quit(?:-held)?|quit|abnormal) (\d{1,6})(?: fs=(\d{1,6}) helpers=(\d{1,6})(?: playlist=([01]))?)?$/.exec(
         line,
       );
     if (!match || phases.length >= 24) return false;
@@ -71,7 +78,8 @@ export function verifyQuitTrace(trace, mark) {
           ' fs=' +
           match[3] +
           ' helpers=' +
-          match[4],
+          match[4] +
+          (match[5] ? ' playlist=' + match[5] : ''),
       );
     }
     phases.push(match[1]);
