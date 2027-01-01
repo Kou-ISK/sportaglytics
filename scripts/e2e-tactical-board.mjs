@@ -1,6 +1,5 @@
 import { writeSync } from 'node:fs';
-import { once } from 'node:events';
-import { finishDesktop } from './macos/signed-process-boundary.mjs';
+import { closeScenarioDesktop } from './macos/signed-process-boundary.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -60,6 +59,7 @@ await fs.writeFile(
 const app = await electron.launch(
   getElectronLaunchOptions(path.join(work, 'profile')),
 );
+const boardProcess = app.process();
 let diagnostics = '';
 const remote = [];
 const pending = new Set();
@@ -359,16 +359,14 @@ try {
   throw error;
 } finally {
   try {
-    await finishDesktop(app, async () => {
-      // app.exit can destroy the transport before evaluate resolves. Require
-      // the actual clean child exit before removing its profile in either case.
-      const closed = once(app, 'close');
-      await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-      await closed;
-    }, line => {
-      if (process.argv.includes('--report-exit-phase')) writeSync(3, line + '\n');
+    // This is the last app on the third signed volume. Exercise the
+    // ordinary quit path with both windows and the reloaded board intact.
+    await closeScenarioDesktop(app, line => {
+      if (process.argv.includes('--report-exit-phase') && line.startsWith('CLOCK signed-exit '))
+        writeSync(3, line + '\n');
     });
   } finally {
-    await fs.rm(work, { recursive: true, force: true });
+    if (boardProcess.exitCode != null || boardProcess.signalCode != null)
+      await fs.rm(work, { recursive: true, force: true });
   }
 }

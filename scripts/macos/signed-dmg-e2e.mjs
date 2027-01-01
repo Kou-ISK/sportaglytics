@@ -144,6 +144,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
         !child.spawnargs.includes(`--user-data-dir=${profilePath}`))
       throw Error('Signed application process identity is unavailable');
     const observed = await application.evaluate(({ app }) => ({
+      pid: process.pid,
       packaged: app.isPackaged,
       version: app.getVersion(),
       architecture: process.arch,
@@ -151,7 +152,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
       userData: app.getPath('userData'),
       sessionData: app.getPath('sessionData'),
     }));
-    if (!observed.packaged || observed.version !== version || observed.architecture !== 'arm64' ||
+    if (observed.pid !== child.pid || !observed.packaged || observed.version !== version || observed.architecture !== 'arm64' ||
         (await realpath(observed.executable)) !== executable ||
         (await realpath(observed.userData)) !== profilePath ||
         (await realpath(observed.sessionData)) !== profilePath)
@@ -159,7 +160,7 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
     // Cold control on this exact mount, with the same deadline as the
     // playlist case. The late scenario is still mandatory, in its own app.
     application.context().setDefaultTimeout(15000);
-    if (reportPhases) probe=imageObservers(mount,child.pid,mark);
+    if (reportPhases) probe=imageObservers(mount,child.pid,mark,undefined,child);
     const first = await application.firstWindow();
     elapsed('firstWindow');
     const control = await runControl({
