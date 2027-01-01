@@ -1,7 +1,8 @@
 import { durationReadout } from './durationShare';
 import { absoluteLiteral, convertedInteger, integerCaption, scalar } from './reportNumbers';
 import type { CountColor } from './countColor';
-import { binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
+import { qualifiedNames } from './qualifiedNames';
+import { bindNames, namedRowSelection, binding, linesOf, qualifiedRow, type InstanceCount } from './instanceCount';
 import {
   parseCountSelection,
   parseSelection,
@@ -100,6 +101,16 @@ export function parseReportMetric(
     if (value !== undefined)
       return { operations: [{kind: 'literal', unit: 'number', value}] };
   }
+  // Leading title aliases can feed more than one COUNT. They are never
+  // numbers, durations, arbitrary references, or a movie authorization.
+  const declarations: string[] = [];
+  if (extended && sets && !movie) {
+    while (lines.length && bindNames([lines[0]])) declarations.push(lines.shift()!);
+  }
+  const aliases = bindNames(declarations);
+  if (!aliases) return;
+  const aliasKeys = new Set([...aliases.keys()].map(key => key.toUpperCase()));
+  const usedTitles = new Set<string>();
   const slots = new Map<string, number>();
   const operations: Operation[] = [];
   const unused = new Set<number>();
@@ -161,7 +172,9 @@ export function parseReportMetric(
       const query =
         parseSelection(measure[2], names) ??
         (!seconds && sets ? parseCountSelection(measure[2]) : undefined) ??
-        (!seconds && sets && extended ? qualifiedRow(measure[2]) : undefined);
+        (!seconds && sets && extended ? qualifiedRow(measure[2])
+          ?? qualifiedNames(measure[2], names, aliases, usedTitles)
+          ?? namedRowSelection(measure[2], names, aliases, usedTitles) : undefined);
       if (query?.labels?.operator === 'not') return;
       if (query?.kind !== 'row' || (seconds && query.labels)) return;
       return emit({
@@ -247,7 +260,7 @@ export function parseReportMetric(
   };
   for (const line of lines) {
     const entry = binding(line);
-    if (!entry || slots.has(entry.name) || fixedDigits !== undefined) return;
+    if (!entry || aliasKeys.has(entry.name.toUpperCase()) || slots.has(entry.name) || fixedDigits !== undefined) return;
     const suffix =
       extended && /^(ROUND[ \t]*\(.+\))[ \t]*\+[ \t]*"%"$/i.exec(entry.value);
     const index = numeric(suffix ? suffix[1] : entry.value);
@@ -272,7 +285,7 @@ export function parseReportMetric(
       : numeric(text?.expression ?? show[1]);
   if (index === undefined || index !== operations.length - 1) return;
   unused.delete(index);
-  if (unused.size || !operations.length) return;
+  if (unused.size || !operations.length || usedTitles.size !== aliases.size) return;
   const last = operations[index];
   if (text) {
     if (last.unit !== 'count' && text.literal === undefined) return;

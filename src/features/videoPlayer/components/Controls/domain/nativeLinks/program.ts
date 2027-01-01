@@ -339,7 +339,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       }
       const parts = fields(conditional[1]);
       if (!parts) return;
-      const group = readStateGroup(parts[0] + ',', aliases, true);
+      const group = readStateGroup(parts[0] + ',', aliases, true, undefined, true);
       if (!group || group.rest) return;
       for (const variable of group.variables) used.add(variable);
       const ids = new Set<string>();

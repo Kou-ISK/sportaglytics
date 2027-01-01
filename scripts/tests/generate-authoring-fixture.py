@@ -1519,8 +1519,12 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             button["m_frame.cg"] = rect(len(keep)%3*182, len(keep)//3*60, 180, 55)
             keep.append(ref)
         for title, targets in (("Both sheets", '"Away.SCTimeline", "Home.SCTimeline"'),
-                               ("All sheets", "ALL TIMELINES")):
+                               ("All sheets", "ALL TIMELINES"),
+                               ("Paired sheets", '"Away.SCTimeline", "Home.SCTimeline"')):
             expr = '$r = BUTTON NAME "row_ref"\nSHOW COUNT "Pass" FROM ' + targets + ' WHERE ROW = $r'
+            if title == "Paired sheets":
+                expr = ('$r=BUTTON NAME "row_ref"\n$tag=#"tag_ref"\n'
+                        '$n=COUNT "Play":$tag FROM ' + targets + ' WHERE ROW=$r\nSHOW $n')
             keep.append(add({
                 "m_codeButtonType": 0, "m_primaryName": add(title),
                 "m_identifier": add("sheets" + str(len(keep))), "m_showTitle": True,

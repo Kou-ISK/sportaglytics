@@ -350,3 +350,32 @@ it('inverts one native STATE comparison after binding and never negates unknown 
     ).toBe('blocked');
   }
 });
+
+it('reads both arms of a shared switch before choosing a value or status', () => {
+  const choose = (yes: string, no: string) => [
+    '$phase=BUTTON #"p" STATE',
+    'IF ((NOT ($phase=0) AND BUTTON #"a" STATE=1) OR (BUTTON #"p" STATE=0 AND BUTTON #"b" STATE=1), ' + yes + ', ' + no + ')',
+  ].join('\n');
+  const rename = choose('RENAME "Yes"', 'RENAME "No"');
+  const display = choose('SHOW "Yes"', 'SHOW "No"') +
+    '\n' + choose('OUTPUT COLOR(0,100,0)', 'OUTPUT COLOR(100,0,0)').split('\n')[1];
+  for (const p of [false, true])
+    for (const a of [false, true])
+      for (const b of [false, true]) {
+        const sources = [code('p', p), code('a', a), code('b', b)];
+        const output = (p ? a : b) ? 'Yes' : 'No';
+        expect(resolve(rename, sources)).toMatchObject({
+          status: 'resolved', effects: { rename: output },
+        });
+        expect(resolve(display, sources)).toMatchObject({
+          status: 'resolved', effects: { presentation: {
+            output, outputColor: output === 'Yes' ? 'rgb(0, 255, 0)' : 'rgb(255, 0, 0)',
+          } },
+        });
+      }
+  for (const source of [rename, display]) {
+    const live = [code('p', true), code('a', true)];
+    expect(resolve(source, live)?.status).toBe('blocked');
+    expect(resolve(source, [...live, code('b', true), code('b', false)])?.status).toBe('blocked');
+  }
+});

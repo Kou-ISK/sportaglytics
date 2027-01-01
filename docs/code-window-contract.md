@@ -133,7 +133,7 @@ Sportscode 原本は読取専用。STCW に作業状態を保存する。原本�
 |22〜26|元の領域で確認した条件式に限り値とグループを解決。Inactive の自動付与は対象コードの区間ごとに追跡 ID を一度だけ使う|nativeRecordingEdges、passiveLabels、archiveActions。Toggle の根拠、Make Movie の選択条件、拒否設定を分離。追加した独立コードを元の自動付与先に含めない|
 
 1. 合成した 1.0.1 の原本を通常のファイルメニューから開き、期間を切り替える。Edit で独立コードを追加し、管理中の STCW に保存してアプリを終了する。
-2. その STCW を開き、Code で追加行を1秒から8秒まで記録する。期間を選び、元のキーで2秒から A、クリックで4秒から B に切り替え、キーで7秒に止める。A と B の両方に期間、A だけに条件付き結果、B だけに B の値が残る。追加行への自動付与は0件。
+2. その STCW を開き、Code で追加行を1秒から8秒まで記録する。期間を選び、元のキーで2秒から A、クリックで4秒から B に切り替え、キーで7秒に止める。A と B の両方に前半、A だけに条件付き結果、B だけに B の値が残る。3秒に割当キーで結果を付ける。B への切替後に元の結果が失効し、5秒に前半を解除して後半を選ぶと、B に後半が付き、結果をクリックで付けられる。追加行には手動の結果だけが1件残り、自動付与は0件。
 3. 再終了後、原本から開き直し、Code と Label の表示が A 40%、B 60% になることを確認する。追加行の7秒を分母に入れず、両文書・保存済み区間を照合する。実行はビルド後に `node scripts/e2e-native-shortcut-display.mjs --direct-links --working-program`。
 4. Report では同じ選択の行内件数と全行映像を区別し、表示順を入れ替えた系列、キーと名称の変更、別窓からの名前・ID の往復を `nativeLinks/contract.test.ts` で照合。Capture と追いかけの時刻・取消・切断は P0-02a の別試験を使う。上記の全操作を実機収録で再現したことにはしない。
 
@@ -459,6 +459,24 @@ IF ("One" OPEN, SHOW COUNT "Period":"Second" AND "Phase":"Attack" FROM "One", "T
 - 自作または読込済みの一意な Code の保存名を行条件に束縛する。名前に引用符や演算子が含まれても、式として再解釈しない。自動改名の有効・不正・未解析、重複 ID、未解釈の参照元、未使用の系列変数は固定名の根拠にならない。
 - 表示専用の件数に再生権限はない。プレビューには従来の原本構造と件数・映像の対応が必要。Chart は各系列で COUNT と映像が同じ変数を参照する場合にだけ元区間を結び付ける。保存された図種や軸を推定しない。
 - nativeLinks/contract の namedSets は合成した保存文書の読込、行改名からの作業コピー再開、件数、並べ替えた系列と映像の区間 ID を照合。reportChart は自作 Inactive でも同じ行条件を検査。実際の映像デコード、本人原本、純正アプリとの比較はこの試験の対象外。
+
+#### 切替状態で値を選び、グループ内の同じ値を集計する
+
+[BUTTON STATE](https://support.hudl.com/s/article/button-state-sportscode?topic=Glossary) の状態比較と [IF](https://support.hudl.com/s/article/if-sportscode) の分岐を組み合わせる。例えば、A の記録中に前半がオン、または A が停止中に後半がオンの場合だけ結果を選ぶ。
+
+- 同じ窓の明示した二つの AND 条件を OR で結び、片方で一つの状態を肯定、他方で同じ状態を否定できる。別名が指す同じ ID も一度だけ読む。採用しない側の入力も一意に特定できなければ実行しない。
+- 取り込んだ連動窓の観測ラベルには、成立する各経路に個別に確認できるオンの切替と、ラベルを受け取れる記録が必要。オフだけの条件、表示色や不明なボタン種別から書込みを許可しない。追跡 ID 付きの自動付与は既存の起動元が必要で、この分岐で選べるのは付与する値に限る。
+- [BUTTON NAME の例2](https://support.hudl.com/s/article/button-name-sportscode?language=en_US) に沿って保存名を参照し、[Code & Report Events](https://support.hudl.com/s/article/code-report-events) のグループ名と値を同じ場面で照合する。たとえば次の式では、行を Code の ID、値を Label の ID から取得する。参照先の名称を変更しても式は変えない。
+
+```text
+$r = BUTTON NAME "row_ref"
+$tag = #"tag_ref"
+$n = COUNT "Play":$tag FROM "Away.SCTimeline", "Home.SCTimeline" WHERE ROW = $r
+SHOW $n
+```
+
+- [FROM](https://support.hudl.com/s/article/from-sportscode) では選択済みタイムラインの名前または ALL TIMELINES に限定する。参照先の保存名をソース指定として使わない。二組の条件は異なるグループに限る。グループと単独の期間ラベルを組み合わせる形は前面のタイムラインに限る。条件を落として数えない。
+- いずれも公式に示された構文を組み合わせた Sportaglytics の実装。数値の表示は記録や自動再生を許可しない。個人原本の再確認、純正アプリでの一致、未知の図種・座標原点・役割番号、同時命令の順序は未確認。
 
 ### 記録と別窓・集計で共有する条件
 

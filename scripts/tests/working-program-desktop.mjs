@@ -74,9 +74,19 @@ export async function workingProgramDesktop({
   await seek(2);
   await view.code.keyboard.press('a');
   await active(field('source'));
+  await seek(3);
+  await expect(field('decision')).toContainText('Matched');
+  await view.code.keyboard.press('j');
   await seek(4);
   await field('second').click();
   await active(field('second'));
+  await seek(5);
+  await expect(field('decision')).not.toContainText('Matched');
+  await field('p1').click();
+  await field('p2').click();
+  await expect(field('p2')).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+  await expect(field('decision')).toContainText('Matched');
+  await field('decision').click();
   await seek(7);
   await view.code.keyboard.press('b');
   await expect
@@ -91,9 +101,9 @@ export async function workingProgramDesktop({
   const persisted = await readTimeline();
   const events = persisted.instances.filter((i) => i.actionName !== 'Lineout');
   for (const [row, start, end, expected] of [
-    ['A', 2, 4, ['Early', 'Match', 'Yes']],
-    ['B', 4, 7, ['Early', 'Other B']],
-    ['Camera', 1, 8, []],
+    ['A', 2, 4, ['Early', 'Match', 'Matched', 'Yes']],
+    ['B', 4, 7, ['Early', 'Late', 'Matched', 'Other B']],
+    ['Camera', 1, 8, ['Matched']],
   ]) {
     const event = events.find((i) => i.actionName === row);
     assert.ok(

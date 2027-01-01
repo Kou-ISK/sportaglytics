@@ -446,6 +446,14 @@ export async function verifySavedFrom({desktop, panel, root}) {
   await expect(player.locator('video')).toHaveAttribute('src',/Native[.]SCVideo.*local[.]mp4/);
   await expect.poll(() => player.locator('video').evaluate(v => !v.paused && v.currentTime >= 4)).toBe(true);
   await button(player,'閉じる').click();
+  await conditions.getByRole('combobox').click();
+  await panel.getByRole('option',{name:/· Paired sheets$/}).click();
+  await expect(conditions.locator('output')).toHaveText('根拠となる場面 3件');
+  await conditions.getByRole('button',{name:/Home.*の抽出結果 2件を再生/}).click();
+  await expect(player).toContainText('Home.SCTimeline');
+  await expect(player.locator('video')).toHaveAttribute('src',/Native[.]SCVideo.*local[.]mp4/);
+  await expect.poll(() => player.locator('video').evaluate(v => !v.paused && v.currentTime >= 4 && v.currentTime < 6)).toBe(true);
+  await button(player,'閉じる').click();
   await button(panel,'参照を終了').click();
   for (const [i,file] of files.entries()) assert.deepEqual(await fs.readFile(file), bytes[i]);
   console.log('PASS restored FROM: re-authorized two native timelines and played the selected source without edits');
