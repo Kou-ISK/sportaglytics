@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { parallelClock } from './parallelClock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineVideoAdapter } from './TimelineVideoAdapter';
 import type { MediaTimeline } from '../../../shared/media/mediaTimeline';
@@ -155,4 +156,56 @@ describe('Playlist package video adapter', () => {
     player.sync(9, true);
     expect(video.load).toHaveBeenCalledOnce();
   });
+});
+
+it('keeps the leader time when the third camera ends on the previous resource', () => {
+  const videos = [createVideo(), createVideo(), createVideo()];
+  const clip = (id: string, start: number, duration: number) => ({
+    id,
+    source: '/media/' + id + '.mp4',
+    timelineStartSeconds: start,
+    durationSeconds: duration,
+  });
+  const cameras = [
+    { offsetSeconds: 0, clips: [clip('leader', 0, 5)] },
+    { offsetSeconds: 0, clips: [clip('other', 0, 5)] },
+    {
+      offsetSeconds: 0.25,
+      clips: [clip('left', 0, 2.25), clip('right', 2.25, 3)],
+    },
+  ];
+  let frame: FrameRequestCallback;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => {
+    frame = fn;
+    return 1;
+  });
+  const update = vi.fn(),
+    error = vi.fn();
+  const clock = parallelClock(videos, cameras, 1.9, 4, update, error);
+  try {
+    clock.toggle();
+    frame!(0);
+    const follower = videos[2];
+    expect(follower.src).toContain('left.mp4');
+    Object.defineProperty(follower, 'ended', {
+      get: () => follower.src.endsWith('left.mp4'),
+    });
+    videos[0].currentTime = 2.01;
+    frame!(110);
+    expect(error).not.toHaveBeenCalled();
+    expect(update).toHaveBeenLastCalledWith(2.01, true, true);
+    expect(follower.src).toContain('right.mp4');
+    expect(follower.currentTime).toBeCloseTo(0.01);
+    clock.seek(2.5);
+    frame!(125);
+    expect(follower.currentTime).toBeCloseTo(0.5);
+    Object.defineProperty(videos[1], 'ended', { value: true });
+    frame!(140);
+    expect(error).toHaveBeenCalledOnce();
+    expect(videos.every((v) => vi.mocked(v.pause).mock.calls.length)).toBe(
+      true,
+    );
+  } finally {
+    clock.dispose();
+  }
 });

@@ -40,7 +40,10 @@ export function parallelClock(
     if (stopped) return;
     try {
       if (running) {
-        const leader = views[0].observedTime(time);
+        // ended describes the resource mounted at the previous frame,
+        // even if the observed leader has already crossed that boundary.
+        const mountedTime = time;
+        const leader = views[0].observedTime(mountedTime);
         if (leader !== null && leader > time) {
           time = Math.min(leader, end);
           lastProgress = performance.now();
@@ -49,13 +52,12 @@ export function parallelClock(
         // before the leader. Hand off to the adjacent clip in package time.
         for (const view of views) {
           if (!view.video.ended) continue;
-          const media = resolveMediaTime(view.timeline, time);
+          const media = resolveMediaTime(view.timeline, mountedTime);
           if (!media) continue;
           const until = Math.min(end, media.globalEnd);
           if (until - time > 0.15) throw Error('Unexpected early end');
-          time = until;
+          time = Math.max(time, until);
           pause();
-          break;
         }
       }
       if (time >= end && playing) {
