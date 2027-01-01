@@ -1,10 +1,11 @@
 // Diagnostic only. The public baseline is pinned in fetch-pinned-upgrade-image.sh.
 // Never treat its results as a release gate for a different binary.
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdtemp, realpath, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { mappedProcesses } from './signed-process-boundary.mjs';
 import { cleanupSignedDmg } from './signed-dmg-e2e.mjs';
 
@@ -17,6 +18,49 @@ async function checkImage(image) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(image)) hash.update(chunk);
   if (hash.digest('hex') !== digest) throw Error('Baseline changed');
+}
+
+// Only the pinned public control. Process exit and driver closure have
+// their own deadlines and have already been checked. A surviving helper
+// can still have a file open without mapping an executable on this volume.
+// +D walks only this fresh, read-only mount (no symlink following). Never
+// forward process IDs, paths, stderr or the output of a failed command.
+export function openVolumeUsers(mount, timeout, run = spawnSync) {
+  const sample = run('/usr/sbin/lsof', ['-nP', '-t', '+w', '+D', mount], {
+    encoding: 'utf8', timeout, maxBuffer: 65536, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (sample.error || sample.signal || ![0, 1].includes(sample.status)) return;
+  // A partial scan may still report real users (including status 1 in
+  // directory mode). Only a warning-free no-match can report zero.
+  if (!sample.stdout)
+    return sample.status === 1 && sample.stdout === '' && !sample.stderr?.trim()
+      ? 0 : undefined;
+  const ids = sample.stdout.trim().split(/\r?\n/);
+  if (ids.every((s) => /^[1-9]\d{0,8}$/.test(s))) return new Set(ids).size;
+}
+
+// No unconditional delay or retry of detach. An unavailable observation
+// cannot prove a release. The one normal detach must still succeed.
+export async function observeVolumeRelease(
+  mount, mark, { users = openVolumeUsers, now = () => performance.now(), sleep = pause } = {},
+) {
+  const start = now();
+  const remaining = () => Math.floor(2000 - (now() - start));
+  let initial;
+  let last;
+  let samples = 0;
+  while (remaining() > 0) {
+    try {
+      last = users(mount, Math.max(1, remaining()));
+    } catch {
+      last = undefined;
+    }
+    if (!samples++) initial = last;
+    if (!last || remaining() <= 0) break;
+    await sleep(Math.min(75, remaining()));
+  }
+  mark('files first=' + (initial ?? 'na') + ' last=' + (last ?? 'na') +
+    ' samples=' + samples + ' ms=' + Math.round(now() - start));
 }
 
 export async function mountedControls(root, launch, mark, operations = {}) {
@@ -35,7 +79,14 @@ export async function mountedControls(root, launch, mark, operations = {}) {
       ]);
     });
   const detach = operations.detach ?? ((mount) => {
-    execFileSync('/usr/bin/hdiutil', ['detach', mount], { stdio: 'pipe' });
+    try {
+      execFileSync('/usr/bin/hdiutil', ['detach', mount], { stdio: 'pipe' });
+    } catch (error) {
+      // execFileSync reports a numeric exit status for a busy volume.
+      if (/resource busy|device busy/i.test(String(error.stderr)))
+        throw Object.assign(Error('Volume busy'), { code: 'EBUSY' });
+      throw error;
+    }
   });
   const remove = operations.removeMount ?? rmdir;
   const mappings = operations.mapped ?? mappedProcesses;
@@ -70,6 +121,7 @@ export async function mountedControls(root, launch, mark, operations = {}) {
         await measure('attach', () => attach(mount));
         attached = true;
         await measure('launch', () => launch(mount));
+        await observeVolumeRelease(mount, (line) => mark('CLOCK ' + step + ' ' + line), operations);
       } finally {
         await cleanupSignedDmg(
           { mount, attached, attachAttempted: true },
@@ -78,8 +130,7 @@ export async function mountedControls(root, launch, mark, operations = {}) {
             removeMount: (path) => measure('rmdir', () => remove(path)),
           },
         ).catch((error) => {
-          // Sample only after a failed cleanup, never add a delay before
-          // the first unmount. No forced detach or second attempt.
+          // Also sample executable mappings on failure. No force or retry.
           let count;
           try {
             if (attached) count = mappings(mount)?.size;
