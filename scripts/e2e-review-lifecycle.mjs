@@ -4,7 +4,7 @@ import { finishDesktop } from './macos/signed-process-boundary.mjs';
 // This test discards its synthetic Playlist. On Windows/Linux destroying
 // the last window already quits the app. Do not race it with a second quit.
 // Don't reuse the profile or rewrite timeline.json until the child exits.
-export async function closeReview(application) {
+export async function closeReview(application, observe) {
   await finishDesktop(
     application,
     async () => {
@@ -22,7 +22,10 @@ export async function closeReview(application) {
       if (process.platform === 'darwin') await application.close();
       await closed;
     },
-    (line) => console.log(line.replace('signed-exit', 'review-exit')),
+    (line) => {
+      console.log(line.replace('signed-exit', 'review-exit'));
+      observe?.(line);
+    },
   );
 }
 

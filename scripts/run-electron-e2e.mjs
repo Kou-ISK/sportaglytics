@@ -3,7 +3,7 @@ import { runScenarios } from './e2e-scenario-runner.mjs';
 
 const sourcePhases = process.argv.includes('--report-source-phases');
 const reportPhases = sourcePhases || process.argv.includes('--report-signed-phases');
-const failed = runScenarios(scenarios, { project: process.cwd(), reportPhases, sourcePhases });
+const failed = await runScenarios(scenarios, { project: process.cwd(), reportPhases, sourcePhases });
 if (failed.length) {
   console.error(`Failed Electron E2E scenarios: ${failed.join(', ')}`);
   process.exitCode = 1;

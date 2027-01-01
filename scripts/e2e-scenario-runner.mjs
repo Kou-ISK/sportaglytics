@@ -1,3 +1,4 @@
+import { monitoredMedia } from './macos/media-scenario.mjs';
 import { paintDetail } from './macos/paint-process-times.mjs';
 import { documentTimings, lastDocumentStep } from './e2e-document-lifecycle.mjs';
 import { findPlaylistCheckpoint } from './macos/find-playlist-checkpoint.mjs';
@@ -40,7 +41,7 @@ export function reverseSnapshot(output) {
 
 // Every scenario still gets its own child process and synthetic profile.
 // No command-line or environment filter can remove scenarios from a suite.
-export function runScenarios(scenarios, { project, reportPhases, sourcePhases = false }) {
+export async function runScenarios(scenarios, { project, reportPhases, sourcePhases = false, afterFailure }) {
   const phaseLabel = sourcePhases ? 'source-scenario' : 'scenario';
   const mark = (phase, scenario) => {
     if (reportPhases) writeSync(3, `${phase} ${phaseLabel} ${scenario}\n`);
@@ -73,16 +74,22 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
     const diagnostic = reportPhases
       ? ['--import', new URL('./macos/scenario-failure-line.mjs', import.meta.url).href]
       : [];
-    const result = spawnSync(
+    const tracked = reportPhases && ['ux-review', 'legacy-external', 'live-capture', 'capture-reopen'].includes(scenario);
+    if (tracked) args.push('--report-media-steps');
+    const started = performance.now();
+    const run = tracked ? monitoredMedia : spawnSync;
+    const result = await run(
       process.execPath,
       [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
       {
         stdio: reportPhases
-          ? ['inherit', 'inherit', 'inherit', observeDocument || observeExit || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+          ? ['inherit', 'inherit', 'inherit', tracked || observeDocument || observeExit || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
           : 'inherit',
         cwd: project,
         env: process.env,
       },
+      (step) => writeSync(3, 'STEP ' + phaseLabel + ' ' + script + ' ' + step +
+        ' elapsed_ms=' + Math.round(performance.now() - started) + '\n'),
     );
     if (observeExit) {
       const phase=String(result.output?.[3] ?? '').trim();
@@ -151,6 +158,7 @@ export function runScenarios(scenarios, { project, reportPhases, sourcePhases = 
       }
       mark('FAIL', scenario);
       failed.push(scenario);
+      if (tracked) afterFailure?.();
       console.error(
         `Electron E2E failed: ${scenario} (${result.error?.code ?? result.signal ?? result.status})`,
       );
