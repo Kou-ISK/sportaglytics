@@ -66,7 +66,8 @@ async function compare(scheduled, mount) {
     const first = await app.firstWindow();
     reached('document');
     await finishFirstRun(first, (phase) => {
-      if (phase === 'launcher-dom') reached('mount');
+      if (phase === 'launcher-dom') reached('front');
+      if (phase === 'launcher-mount') reached('mount');
       if (phase === 'tutorial-click') reached('tutorial');
       if (phase === 'launcher-focus') reached('focus');
     });
