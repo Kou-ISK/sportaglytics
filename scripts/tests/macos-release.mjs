@@ -1,4 +1,5 @@
 import './capture-quit.mjs';
+import './media-scenario.mjs';
 import './capture-focus.mjs';
 import './document-lifecycle.mjs';
 import { isStableScrumMenu } from '../scrum-menu-readiness.mjs';
@@ -973,6 +974,7 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
+  const media = new Set(['ux-review', 'legacy-external', 'live-capture', 'capture-reopen']);
   const failingScenarios = new Set(['multi-clip-playback', 'label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   await writeFile(join(root, 'scripts', 'e2e-link-editing.mjs'),
     "function stop() { throw Error('fixture-private-link'); }\nexport function run() { stop(); }");
@@ -1023,6 +1025,11 @@ test('source and signed suites publish only their own registered scenario result
         "writeSync(3, '\\nSTART audio-play-progress\\nSTART audio-correction-write\\nDETAIL audio-correction angle=secondary ready=4 paused=no delta_ms=539\\nFAIL audio-correction-write\\nFAIL audio-private-value\\n');",
       ] : []),
       failingScenarios.has(script) ? 'process.exitCode = Number(process.env.FIXTURE_FAILURE);' : '',
+      ...(media.has(script) ? [
+        "if (!process.argv.includes('--report-media-steps')) process.exit(2);",
+        "writeSync(3, '\\nMEDIA private-filename\\nMEDIA cleanup\\n');",
+        "if (!process.exitCode) writeSync(3, 'MEDIA complete\\n');",
+      ] : []),
     ].join('\n'));
   }
   const runner = fileURLToPath(new URL('../run-electron-e2e.mjs', import.meta.url));
@@ -1034,8 +1041,14 @@ test('source and signed suites publish only their own registered scenario result
       });
       assert.equal(result.status, failure);
       assert.match(result.stdout, /fixture-private-output/);
-      assert.deepEqual(result.output[3].trimEnd().split('\n'), scenarios.flatMap(name => [
+      const expectedMedia = name => failure && failingScenarios.has(name)
+        ? (name === 'ux-review' ? ['nonzero'] : ['cleanup', 'nonzero'])
+        : ['cleanup', 'complete'];
+      const lines = result.output[3].trimEnd().split('\n').map(line =>
+        line.replace(/ elapsed_ms=\d{1,6}$/, ''));
+      assert.deepEqual(lines, scenarios.flatMap(name => [
         `START ${label} ${name}`,
+        ...(media.has(name) ? expectedMedia(name).map(step => `STEP ${label} ${name} ${step}`) : []),
         ...(failure && name === 'multi-clip-playback' ? [`LAST ${label} multi-clip-playback line=5`, `LAST ${label} playback-interactions line=1`] : []),
         ...(failure && name === 'ux-review' ? [`LAST ${label} ux-review line=9`, `LAST ${label} front-timeline-matrix line=1`, `LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
         ...(failure && name === 'label-mode-removal' ? [`LAST ${label} label-mode-removal line=5`, `LAST ${label} link-editing line=1`, `LAST ${label} link-editing-caller line=2`] : []),

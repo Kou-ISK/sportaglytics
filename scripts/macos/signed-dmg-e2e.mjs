@@ -179,7 +179,10 @@ async function mountedSession({ project, version, reportPhases, mark, dmg, origi
       } : undefined,
     });
     mark('START signed-scenarios');
-    const failed = [...control, ...runScenarios(batch, { project, reportPhases })];
+    const results = await runScenarios(batch, {
+      project, reportPhases, afterFailure: () => probe?.('scenarios'),
+    });
+    const failed = [...control, ...results];
     probe?.('scenarios');
     mark(failed.length ? 'FAIL signed-scenarios' : 'PASS signed-scenarios');
     mark('START signed-image-rehash');
