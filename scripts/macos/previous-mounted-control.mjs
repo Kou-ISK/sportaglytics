@@ -63,6 +63,18 @@ export async function observeVolumeRelease(
     ' samples=' + samples + ' ms=' + Math.round(now() - start));
 }
 
+// The installed control is signature-checked by verify-previous-documents.sh.
+// Each new volume is a distinct executable path. Verify that exact bundle,
+// including nested Electron helpers, before starting the old app from it.
+// This reads bundle data, so report the cost separately from app startup.
+export async function verifyMountedControl(mount, run = execFileSync) {
+  const bundle = join(mount, 'SporTagLytics.app');
+  if (await realpath(bundle) !== bundle) throw Error('Unexpected bundle path');
+  run('/usr/bin/codesign', ['--verify', '--strict', '--deep', bundle], {
+    stdio: 'pipe',
+  });
+}
+
 export async function mountedControls(root, launch, mark, operations = {}) {
   const image = join(root, 'release-031/SporTagLytics-0.31.0-arm64.dmg');
   const check = operations.check ?? checkImage;
@@ -78,6 +90,7 @@ export async function mountedControls(root, launch, mark, operations = {}) {
         image,
       ]);
     });
+  const verify = operations.verify ?? verifyMountedControl;
   const detach = operations.detach ?? ((mount) => {
     try {
       execFileSync('/usr/bin/hdiutil', ['detach', mount], { stdio: 'pipe' });
@@ -120,6 +133,7 @@ export async function mountedControls(root, launch, mark, operations = {}) {
       try {
         await measure('attach', () => attach(mount));
         attached = true;
+        await measure('signature', () => verify(mount));
         await measure('launch', () => launch(mount));
         await observeVolumeRelease(mount, (line) => mark('CLOCK ' + step + ' ' + line), operations);
       } finally {
