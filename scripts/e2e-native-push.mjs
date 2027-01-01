@@ -141,6 +141,46 @@ export async function verifyPushGroup({ controls, desktop, readTimeline, until, 
 }
 
 
+// Observe the trusted input in the same renderer that acknowledges the
+// recording. Only booleans leave the listener, never keyboard input or DOM.
+async function pressOpeningKey(button, page, key, session, due, acknowledge) {
+  const probe = await button.evaluateHandle((node, expected) => {
+    const events = [];
+    const observe = event => {
+      const state = {
+        trusted: event.isTrusted, focused: document.hasFocus(),
+        expected: event.key === expected && !event.repeat && !event.isComposing,
+        idle: node.isConnected && node.dataset.codeWindowRecording !== 'true',
+      };
+      events.push({ state, event });
+    };
+    window.addEventListener('keydown', observe, true);
+    return () => {
+      window.removeEventListener('keydown', observe, true);
+      return events.map(({ state, event }) => ({ ...state, handled: event.defaultPrevented }));
+    };
+  }, key);
+  let events, clock;
+  try {
+    clock = await page.evaluate(async () => {
+      const sample = await window.electronAPI.liveCapture.getCodingClock();
+      if (!document.hasFocus()) throw Error('Capture panel lost focus before first input');
+      return sample;
+    });
+    assert.ok(clock?.phase === 'recording' && clock.id === session.id &&
+      clock.packagePath === session.packagePath && clock.elapsedSeconds >= due,
+      'first press belongs to the same advancing Capture session');
+    await page.keyboard.press(key);
+    await acknowledge();
+  } finally {
+    events = await probe.evaluate(read => read()).catch(() => null);
+    await probe.dispose().catch(() => {});
+    console.log('Capture opening key:', JSON.stringify(events));
+  }
+  assert.deepEqual(events, [{ trusted: true, focused: true, expected: true, idle: true, handled: true }]);
+  return clock.elapsedSeconds;
+}
+
 export async function pushSession({ controls, desktop, readTimeline, until, capture, seek, at }, captureStep = .35) {
   const { page, button, layout } = controls;
   const before = (await readTimeline()).instances;
@@ -167,11 +207,12 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
   }, 'group ' + id + ' ' + on);
   const press = async (step, id, on, keyboard, timedPointer = false) => {
     const position = at - 3 + step * .375;
-    // Acquire focus during the inter-command interval. Keep the complete
-    // post-acknowledgement spacing, and timestamp the actual gesture after
-    // focus transfer. Do not add another round trip after the clock is due.
+    // On the first gesture the previous panel may still be giving focus
+    // back to the player while the clock advances. Acquire the new panel
+    // once, after this gap. Preserve timing between subsequent gestures.
+    const entering = capture && keyboard && step === 0;
     if (!capture) await seek(position);
-    if (keyboard) await focusShortcutWindow(desktop, page, until);
+    if (keyboard && !entering) await focusShortcutWindow(desktop, page, until);
     // The possession test also verifies the actual trusted click target,
     // focus and active state at delivery. Prepare its coordinates during
     // the mandatory gap, not between the clock reading and the gesture.
@@ -184,11 +225,16 @@ export async function pushSession({ controls, desktop, readTimeline, until, capt
       }, 'group Capture clock');
       if (captureStep > .6) assert.ok(sent - .5 > last + .1, 'disjoint command windows');
     }
+    if (entering) {
+      await focusShortcutWindow(desktop, page, until);
+      sent = await pressOpeningKey(button(id), page, id, session, sent, () => wait(id, on, true));
+    } else {
+      if (keyboard) await page.keyboard.press(id);
+      else if (point) await page.mouse.click(point.x, point.y);
+      else await button(id).click();
+      await wait(id, on, true);
+    }
     const low = capture ? sent - .5 : position - .04;
-    if (keyboard) await page.keyboard.press(id);
-    else if (point) await page.mouse.click(point.x, point.y);
-    else await button(id).click();
-    await wait(id, on, true);
     if (capture) assert.ok(last >= sent, 'acknowledgement follows gesture');
     return [low, capture ? last + .1 : position + .04];
   };
