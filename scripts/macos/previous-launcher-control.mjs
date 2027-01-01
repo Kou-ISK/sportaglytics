@@ -34,9 +34,15 @@ async function compare(scheduled, mount) {
     throw Error('Unexpected executable');
   const profile = await mkdtemp(join(root, 'launcher-public-'));
   let child;
+  const started = performance.now();
+  let stage = 'driver';
+  const elapsed = () => Math.round(performance.now() - started);
+  const reached = (next) => {
+    mark('CLOCK previous-launcher ' + stage + ' ok ms=' + elapsed());
+    stage = next;
+  };
   try {
     process.env.E2E_APP_PATH = executable;
-    const started = performance.now();
     const app = await launchObserved(
       electron,
       getElectronLaunchOptions(profile),
@@ -44,6 +50,7 @@ async function compare(scheduled, mount) {
     // The Playwright dispatcher no longer exists once close has completed.
     // Keep the child handle while it is still safe to retrieve it.
     child = app.process();
+    reached('identity');
     const valid = await app.evaluate(
       ({ app }, { executable, profile }) =>
         app.isPackaged &&
@@ -55,7 +62,16 @@ async function compare(scheduled, mount) {
     );
     if (!valid) throw Error('Unexpected application or profile');
     app.context().setDefaultTimeout(15000);
-    await finishFirstRun(await app.firstWindow(), () => {});
+    reached('first-window');
+    const first = await app.firstWindow();
+    reached('document');
+    await finishFirstRun(first, (phase) => {
+      if (phase === 'launcher-dom') reached('front');
+      if (phase === 'launcher-mount') reached('mount');
+      if (phase === 'tutorial-click') reached('tutorial');
+      if (phase === 'launcher-focus') reached('focus');
+    });
+    reached('shutdown');
     mark(
       'CLOCK previous-launcher ready ms=' +
         Math.round(performance.now() - started),
@@ -95,6 +111,12 @@ async function compare(scheduled, mount) {
     } finally {
       mark('CLOCK signed-driver end state=' + stop());
     }
+  } catch (error) {
+    // Keep the original failure. A timeout while waiting for Playwright to
+    // launch is neither a failed first-run screen nor a shutdown timeout.
+    const reason = error?.name === 'TimeoutError' ? 'timeout' : 'error';
+    mark('CLOCK previous-launcher ' + stage + ' ' + reason + ' ms=' + elapsed());
+    throw error;
   } finally {
     mark('START previous-launcher-cleanup');
     if (child && child.exitCode == null && child.signalCode == null) {

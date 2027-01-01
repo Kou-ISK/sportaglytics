@@ -1,26 +1,58 @@
-import { BrowserWindow, globalShortcut } from 'electron';
+import { globalShortcut, type BrowserWindow } from 'electron';
 import type { HotkeyConfig } from '../../src/types/settings/coreTypes';
 import { createPlaylistWindow } from './playlistWindow';
 
-/**
- * ホットキーを登録
- * Note: Electron 31では、ウィンドウフォーカス時のみ有効なローカルショートカットを
- * 実装するため、renderer側でkeydownイベントをリッスンする方式に変更しました。
- * このファイルは後方互換性のために残していますが、実際の処理はrenderer側で行われます。
- */
+// Only the playlist accelerator is process-wide. The other shortcuts belong
+// to the renderer. Keep the first live owner when another main window opens.
+const owners = new Set<BrowserWindow>();
+let registered: { key: string; active: boolean } | undefined;
+
+function releasePlaylistKey() {
+  if (!registered) return;
+  registered.active = false;
+  try {
+    globalShortcut.unregister(registered.key);
+    registered = undefined;
+  } catch {
+    // Do not claim a replacement or clear another module's accelerators.
+    console.warn('Failed to unregister playlist hotkey');
+  }
+}
+
 export const registerShortcuts = (
   mainWindow: BrowserWindow,
   hotkeys: HotkeyConfig[],
 ): void => {
-  // 従来の挙動を残しつつ、プレイリスト用ホットキーだけグローバル登録
-  if (!hotkeys || hotkeys.length === 0) return;
-  const playlistKey =
-    hotkeys.find((h) => h.id === 'openPlaylist')?.key || 'CmdOrCtrl+Shift+P';
-  try {
-    globalShortcut.register(playlistKey, () => {
-      createPlaylistWindow(undefined, mainWindow);
+  if (mainWindow.isDestroyed()) return;
+  if (!owners.has(mainWindow)) {
+    owners.add(mainWindow);
+    // A blocked close (unsaved timeline or live capture) keeps ownership.
+    // On macOS the process may stay open after its last window is closed.
+    mainWindow.once('closed', () => {
+      owners.delete(mainWindow);
+      if (!owners.size) releasePlaylistKey();
     });
-  } catch (e) {
-    console.warn('Failed to register playlist hotkey', e);
+  }
+  const config = hotkeys?.find((h) => h.id === 'openPlaylist');
+  const key =
+    hotkeys?.length && !config?.disabled
+      ? config?.key || 'CmdOrCtrl+Shift+P'
+      : undefined;
+  if (registered?.active && registered.key === key) return;
+  releasePlaylistKey();
+  if (registered || !key) return;
+  try {
+    const binding = { key, active: true };
+    const acquired = globalShortcut.register(key, () => {
+      if (!binding.active || registered !== binding) return;
+      for (const owner of owners) {
+        if (owner.isDestroyed()) continue;
+        createPlaylistWindow(undefined, owner);
+        return;
+      }
+    });
+    if (acquired) registered = binding;
+  } catch {
+    console.warn('Failed to register playlist hotkey');
   }
 };

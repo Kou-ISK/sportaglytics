@@ -77,6 +77,7 @@ export function watchExit(application, mark, read = sample) {
     }, ms),
   );
   return {
+    closed: () => transport,
     accepted() {
       report('ack', '');
     },
