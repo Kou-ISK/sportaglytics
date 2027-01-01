@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { expect } from 'playwright/test';
+import { linkedPosition } from '../e2e-mixed-authoring.mjs';
 
 export async function directDesktop({
   view,
@@ -40,6 +41,7 @@ export async function directDesktop({
   }
   await ready();
   const seek = async (time) => {
+    const previous = await linkedPosition(view.code);
     const timeline = windows().find((p) => p.url().endsWith('#/timeline'));
     await timeline.evaluate(
       (t) =>
@@ -53,6 +55,9 @@ export async function directDesktop({
       const v = document.querySelector('#video_0 video');
       return v.paused && !v.seeking && Math.abs(v.currentTime - t) < 0.05;
     }, time);
+    // The detached writer can still hold the previous command token even
+    // after the video has settled. Send each real input exactly once.
+    await expect.poll(() => linkedPosition(view.code)).toBeGreaterThan(previous);
   };
   const space = async () => {
     await view.code.keyboard.press('Space');
@@ -187,6 +192,7 @@ export async function directDesktop({
   await seek(4);
   // The archived key must not stop the active instance at four.
   await view.code.keyboard.press('a');
+  await expect(canvas(0)).toHaveAttribute('data-code-window-recording', 'true');
   await seek(5);
   await view.code.keyboard.press('b');
   await canvas(1).locator('svg').first().waitFor();
