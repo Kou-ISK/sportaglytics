@@ -1,3 +1,4 @@
+import './failed-launcher-exit.mjs';
 import { quitSample, watchExit } from '../macos/signed-exit-observer.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,10 +19,18 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
   const probes = [];
   let calls = 0;
   let acknowledged = false;
+  let held = true;
+  win.once('closed', () => {
+    held = false;
+  });
   desktop.process = () => child;
   desktop.evaluate = async (run, file) => {
     const answer = run(
-      { app, BrowserWindow: { getAllWindows: () => [win] } },
+      {
+        app,
+        BrowserWindow: { getAllWindows: () => [win] },
+        globalShortcut: { isRegistered: () => held },
+      },
       file,
     );
     acknowledged = true;
@@ -53,8 +62,14 @@ test('cold signed launcher keeps the normal quit guard and waits for exit and tr
   assert.match(probes[0], /ack process=unknown closed=0/);
   assert.match(probes[1], /end process=exited closed=1/);
   assert.equal(probes[2], 'CLOCK signed-driver end state=unknown');
-  assert.match(probes[3], /^CLOCK signed-work accepted fs=\d+ helpers=\d+$/);
-  assert.match(probes[4], /^CLOCK signed-work quit fs=\d+ helpers=\d+$/);
+  assert.match(
+    probes[3],
+    /^CLOCK signed-work accepted fs=\d+ helpers=\d+ playlist=1$/,
+  );
+  assert.match(
+    probes[4],
+    /^CLOCK signed-work quit fs=\d+ helpers=\d+ playlist=0$/,
+  );
   assert.equal(calls, 1);
   assert.match(log[0], /^CLOCK signed-exit clean request=done ms=\d+$/);
   assert.match(log[3], /^CLOCK signed-quit before-quit-held ms=\d+$/);
@@ -82,6 +97,8 @@ test('signed quit never treats an incomplete, repeated or abnormal shutdown as s
     trace.replace('requested 1', 'requested 1 fs=0 helpers=0'),
     trace.replace('quit 5', 'quit 5 fs=0 helpers=private-content'),
     trace.replace('quit 5', 'quit 5 fs=9999999 helpers=1'),
+    trace.replace('quit 5', 'quit 5 fs=0 helpers=0 playlist=private-content'),
+    trace.replace('quit 5', 'quit 5 fs=0 helpers=0 playlist=2'),
     trace.replace('will-quit 4\n', 'quit 4 fs=2 helpers=0\n'),
     trace + 'private-content',
   ]) {
@@ -364,3 +381,44 @@ test('one ordinary detach after release, a persistent busy volume is still a fai
   assert.equal(marks.at(-1), 'FAIL previous-mounted-2');
   assert.doesNotMatch(marks.join(' '), /private/);
 });
+
+for (const event of [true, false]) {
+  test(
+    'a clean process alone cannot satisfy launcher close, event=' + event,
+    async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const desktop = new EventEmitter();
+      const child = Object.assign(new EventEmitter(), {
+        pid: 923,
+        exitCode: null,
+      });
+      const logs = [];
+      desktop.process = () => child;
+      desktop.evaluate = async () => ({ armed: true });
+      desktop.close = async () => {
+        child.exitCode = 0;
+        child.emit('exit');
+        child.emit('close');
+        if (event) {
+          desktop.emit('close');
+          await new Promise(() => {});
+        }
+      };
+      const dir = mkdtempSync(join(tmpdir(), 'launcher-boundary-'));
+      t.after(() => rmSync(dir, { recursive: true, force: true }));
+      const verdict = quitLauncher(desktop, dir, (line) => logs.push(line));
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(5000);
+      await assert.rejects(verdict, /shutdown timed out/);
+      assert.ok(
+        logs.includes(
+          'CLOCK signed-transport command=' +
+            (event ? 'pending event=1' : 'resolved event=0') +
+            ' driver=unknown',
+        ),
+      );
+      assert.ok(logs.some((line) => line.includes('os=reaped childClose=1')));
+      assert.ok(!logs.some((line) => line.includes(dir)));
+    },
+  );
+}

@@ -36,13 +36,12 @@ export function observeDriver(app, mark, port) {
         Math.round(performance.now() - start),
     );
   socket?.once('close', report);
-  return () => {
+  const state = () =>
+    !socket ? 'unknown' : socket.readyState === 'closed' ? 'closed' : 'pending';
+  const stop = () => {
     socket?.off('close', report);
     drivers.delete(app);
-    return !socket
-      ? 'unknown'
-      : socket.readyState === 'closed'
-        ? 'closed'
-        : 'pending';
+    return state();
   };
+  return Object.assign(stop, { state });
 }
