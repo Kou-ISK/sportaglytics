@@ -63,6 +63,7 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
         join(dir, third.relativePath),
       );
       config.angles.push(third);
+      config.syncData = { isAnalyzed:true,syncOffset:0,angleOffsets:[0,0,0.25] };
     }
     const rows = teams.map((t) => ({
       id: t,
@@ -343,6 +344,10 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
     .selectOption('1');
   await expect(add).toBeEnabled();
   const replayFind = await saveReportPair(app, add, root, 'Both');
+  const parallel = find.getByRole('checkbox',{name:'全視点を1場面として同期再生'});
+  await parallel.check();
+  const replayParallel=await saveReportPair(app,add,root,'Parallel',0,true);
+  await parallel.uncheck();
   const replaySample = await fromReadout(app, page, values, root, 1);
   await values.getByRole('combobox', { name: '試合ごとに適用する条件' }).click();
   await page.getByRole('option', { name: /Score values$/ }).click();
@@ -379,6 +384,8 @@ export async function verifyTeamRows({ root, first, app, page, restart }) {
   await replayFind(desktop, main);
   await replayReadout(desktop, main);
   await replaySample(desktop, main);
+  await replayParallel(desktop,main);
+  console.log('PASS synchronized three-camera reference, one scene and cold comparison');
   console.log('PASS NUMBER: same second scene in two games, distinct numeric values, source angles and cold Playlist playback');
   console.log(
     'PASS Report to Playlist: chart cancellation, readout evidence with same IDs across games, selected angles and cold replay',

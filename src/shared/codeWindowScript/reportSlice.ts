@@ -153,8 +153,7 @@ function boundedMeasure(lines: string[], names: CountNames): ReportSlice | undef
   const ids = bindNames(lines.slice(0, end), variable);
   if (!span || !ids || [...ids.keys()].some(k => k.toUpperCase() === result)) return;
   const query = parseCountSelection(selection.slice(0, tail.index), names, ids, true, true);
-  if (!query || query.kind === 'self' || query.tally ||
-      (query.kind === 'row' && query.exclude)) return;
+  if (!query || query.kind === 'self' || query.tally) return;
   return { query, range: {kind: 'limit', ...span,
     measure: measure[1].toUpperCase() === 'LENGTH' ? 'seconds' : 'count'} };
 }
@@ -223,6 +222,17 @@ export function parseReportSlice(
   );
   if (!suffix) return;
   const expression = variable.value.slice(0, suffix.index).trim();
+  // Same assigned set for SHOW COUNT and SHOW. The full read-only
+  // grammar is available only with an authoritative archive or local
+  // movie, never as a fallback for an incomplete native action.
+  if (extended && lines.length === 3 && /^INSTANCES\b/i.test(expression)) {
+    const rows = parseCountSelection(expression, names, undefined, true, true);
+    const span = selectionLimit(suffix[1], suffix[2]);
+    if (span && rows && rows.kind !== 'self' && !rows.tally && !rows.group &&
+        (rows.rowPosition || rows.times || (rows.kind === 'row' && rows.exclude))) {
+      return { query: rows, range: { kind: 'limit', ...span } };
+    }
+  }
   const query = parseSelection(expression, names) ??
     (extended ? qualifiedRow(expression) : undefined);
   if (

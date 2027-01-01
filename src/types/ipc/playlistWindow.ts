@@ -200,6 +200,14 @@ export const isPlaylistItem = (value: unknown): value is PlaylistItem => {
       value.defaultAngle === 'angle2') &&
     isOptional(value.mediaReference, isMediaReference) &&
     isOptional(value.mediaReference2, isMediaReference) &&
+    (value.parallelViews === undefined || (
+      !value.slide && isPlainObject(value.parallelViews) &&
+      typeof value.parallelViews.count === 'number' &&
+      Number.isInteger(value.parallelViews.count) &&
+      value.parallelViews.count >= 3 && value.parallelViews.count <= 8 &&
+      typeof value.parallelViews.fingerprint === 'string' &&
+      /^[0-9a-f]{64}$/.test(value.parallelViews.fingerprint)
+    )) &&
     isOptional(value.annotation, isItemAnnotation) &&
     isOptional(value.aiMeta, isPlaylistAiMeta) &&
     isOptional(value.rowId, isString) &&

@@ -1,3 +1,4 @@
+import { ParallelReview } from './ParallelReview';
 import { playlistSourceTitle } from '../domain/playlistSourceTitle';
 import { PlaylistNoteEditor } from './PlaylistNoteEditor';
 import { PlaylistAnglePickerView } from './PlaylistAnglePickerView';
@@ -27,6 +28,7 @@ type PlaylistClipInspectorProps = {
   annotation?: ItemAnnotation | null;
   width: number;
   onEditNote: (itemId: string) => void;
+  onPause?: () => void;
   onPlay: (itemId: string) => void;
   onUpdateNote: (itemId: string, note: string) => void;
   onDefaultAngleChange?: (itemId: string, angle: PlaylistAngle) => void;
@@ -45,6 +47,7 @@ export const PlaylistClipInspector = ({
   annotation,
   width,
   onEditNote,
+  onPause,
   onPlay,
   onUpdateNote,
   onDefaultAngleChange,
@@ -116,6 +119,7 @@ export const PlaylistClipInspector = ({
         </Stack>
       ) : (
         <Stack spacing={1.25}>
+          {item.parallelViews && onPause && <ParallelReview key={item.id} item={item} onPause={onPause} />}
           <Box>
             <Typography variant="subtitle2" noWrap title={playlistSourceTitle(item)}>
               {playlistSourceTitle(item)}

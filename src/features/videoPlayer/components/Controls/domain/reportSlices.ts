@@ -157,6 +157,13 @@ export function collectReportSlices(
         issue:unavailable ? '開いている試合のタイムラインで確認してください' : undefined});
       continue;
     }
+    // A missing or renamed exclusion must not turn into a full-game reel.
+    if (range.kind === 'limit' && query.kind === 'row' && query.exclude &&
+        (!rowOrder?.has(query.row) || ordered.some(item => !rowOrder.has(item.actionName)))) {
+      results.push({filter, description: '除外行', display: '算出不可', items: [],
+        issue: '元のタイムラインと除外行を確認してください'});
+      continue;
+    }
     const { items: candidates, issue: selectionIssue } = select(query);
     if (selectionIssue) {
       results.push({ filter, description: query.rowPosition ? '行番号' : 'ラベル条件', display: '算出不可',
@@ -232,7 +239,7 @@ export function collectReportSlices(
       candidates[position - 1].startTime === candidates[position].startTime;
     let items = start < 0 ? [] : candidates.slice(start, end);
     let issue: string | undefined;
-    if (invalid) issue = '場面の識別子または開始時刻を確認してください';
+    if (invalid || (query.times && !ordered.every(validInterval))) issue = '場面の識別子または開始時刻を確認してください';
     else if (range.kind==='limit' && start<0) issue='指定範囲の開始または終了を特定できません';
     else if (tie(start) || tie(end))
       issue = '開始時刻が同じ場面があり、対象を特定できません';

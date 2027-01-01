@@ -283,6 +283,7 @@ export const usePlaylistWindowSections = ({
     sorter,
     organizer,
     inspector: {
+      onPause: () => { if(core.isPlaying) playback.handleTogglePlay(); },
       onDefaultAngleChange: instanceAngles.setDefaultAngle,
       item: currentItemState.currentItem,
       annotation: annotations.currentAnnotation,
