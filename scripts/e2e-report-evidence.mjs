@@ -183,6 +183,15 @@ export async function saveReportPair(app, send, root, name, ordinal = 0, paralle
       await expect(button(group,'再生')).toBeEnabled();
       await expect(group).toContainText('1.750 秒');
       await button(group,'閉じる').click();
+      await expect(group).toBeHidden();
+      await again.keyboard.press(primaryModifier + '+e');
+      const output=again.getByRole('dialog',{name:'プレイリストのMP4書き出し'});
+      await expect(output).toContainText('同期比較の3本目以降は書き出されません');
+      await expect(button(output,'全アングル')).toHaveCount(0);
+      await button(output,'主・副を別々に出力').click();
+      await expect(output).toContainText('全映像をアングル別に順番に追加');
+      await again.keyboard.press('Escape');
+      await expect(output).toBeHidden();
     }
     assert.deepEqual(await load(), items);
     const replay = await desktop.browserWindow(again);

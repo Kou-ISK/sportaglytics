@@ -54,6 +54,8 @@ type PlaylistExportDialogProps = ClipExportTextOptionsProps & {
   availableSlideCount: number;
   hasVideo: boolean;
   outputItemCount: number;
+  hasParallelViews?: boolean;
+  visibleCamera?: 0 | 1;
   rowSummary?: { id: string; name: string; count: number; hasVideo?: boolean }[];
   exportMode: ExportMode;
   setExportMode: (value: ExportMode) => void;
@@ -84,6 +86,8 @@ export const PlaylistExportDialog = ({
   availableSlideCount,
   hasVideo,
   outputItemCount,
+  hasParallelViews,
+  visibleCamera,
   exportMode,
   setExportMode,
   angleOption,
@@ -170,6 +174,11 @@ export const PlaylistExportDialog = ({
           </Stack>
         )}
         {hasVideo && <Stack spacing={2}>
+          {hasParallelViews && (
+            <Typography role="note" variant="body2" color="warning.main">
+              同期比較の3本目以降は書き出されません。全視点を順番に出力するには、Report から「全映像をアングル別に順番に追加」を選んでください。
+            </Typography>
+          )}
           <Stack
             direction="row"
             spacing={1}
@@ -199,17 +208,25 @@ export const PlaylistExportDialog = ({
                 value="allAngles"
                 disabled={videoSources.length < 2}
               >
-                全アングル
+                主・副を別々に出力
               </ToggleButton>
               <ToggleButton value="single">単一アングル</ToggleButton>
               <ToggleButton value="multi" disabled={videoSources.length < 2}>
-                マルチ
+                主・副を並べる
               </ToggleButton>
             </ToggleButtonGroup>
           </Stack>
+          {visibleCamera !== undefined && videoSources[visibleCamera] && (
+            <Button size="small" onClick={() => {
+              setSelectedAngleIndex(visibleCamera);
+              setAngleOption('single');
+            }}>
+              表示中のアングル{visibleCamera + 1}を全対象に指定
+            </Button>
+          )}
           {angleOption === 'defaultAngles' && (
             <Typography variant="body2" color="text.secondary">
-              クリップ詳細で設定したアングルを使い、再生順に書き出します。「1ファイル」なら異なるアングルも1本の映像にまとまります。
+              現在の表示に関係なく、クリップ詳細で設定したアングルを再生順に書き出します。「1ファイル」なら異なるアングルも1本の映像にまとまります。
             </Typography>
           )}
           {angleOption === 'single' && (

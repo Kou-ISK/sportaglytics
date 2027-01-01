@@ -250,6 +250,17 @@ try {
     });
   }
 
+  // Switching the visible camera must not rewrite the saved default.
+  await page.getByTestId('sorter-row-first').getByRole('cell').nth(1).click();
+  await page.getByRole('button', { name: 'その他の操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: /アングル2のみ/ }).click();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('video')].some(
+      (v) => v.currentSrc.endsWith('/yellow.mp4') && v.readyState >= 2 &&
+        v.getBoundingClientRect().width > 0 && getComputedStyle(v).visibility === 'visible',
+    ),
+  );
+  assert.equal(await inspector().getByRole('radio', { name: 'アングル1', exact:true }).isChecked(), true);
   // Real export UI must retain each instance angle in a single output (not one file per angle).
   await page.keyboard.press(`${primaryModifier}+e`);
   const dialog = page
@@ -261,6 +272,9 @@ try {
       .getAttribute('aria-pressed'),
     'true',
   );
+  await dialog.getByRole('button', {name: '表示中のアングル2を全対象に指定'}).click();
+  assert.equal(await dialog.getByRole('button', {name: 'アングル2',exact:true}).getAttribute('aria-pressed'),'true');
+  await dialog.getByRole('button', {name:'各クリップの既定アングル',exact:true}).click();
   if (process.env.E2E_SCREENSHOT_DIR) {
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.MuiDialog-container')].every(

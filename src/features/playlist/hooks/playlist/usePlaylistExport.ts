@@ -181,6 +181,7 @@ export const usePlaylistExport = ({
         exportFileName,
         overlay: hasVideo ? overlaySettings : { ...overlaySettings, enabled: false },
         successMessage: 'プレイリストを書き出しました',
+        buildAllAnglesSuccessMessage: (count) => `指定した${count}アングルを別々に書き出しました`,
         onProgress: setExportProgress,
       });
     } catch (error) {
