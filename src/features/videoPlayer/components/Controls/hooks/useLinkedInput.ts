@@ -16,14 +16,20 @@ export function useLinkedInput(
   // Defined only for a bound original. A queued press can otherwise
   // survive an idle -> active -> idle transition or a Toggle change.
   nativeSwitches?: readonly string[],
+  routes?: ReadonlyMap<string, unknown>,
 ) {
+  // A resolved PUSH can exist without any stored edge. Bind the origin
+  // before its first command arrives, not just after a timer is queued.
+  // Use a stable value across ordinary playhead updates.
+  const origins = routes?.size ? JSON.stringify([...routes.keys()]) : undefined;
   const ids = useMemo(() => {
     const local = localStartParticipants(layout);
-    if (!nativeSwitches || !layout) return local;
+    if (!layout || (!nativeSwitches && !origins)) return local;
     const participants = local ?? new Set<string>();
-    for (const b of layout.buttons) if (b.nativeOrigin) participants.add(b.id);
+    if (nativeSwitches) for (const b of layout.buttons) if (b.nativeOrigin) participants.add(b.id);
+    if (origins) for (const id of JSON.parse(origins) as string[]) participants.add(id);
     return participants;
-  }, [layout, nativeSwitches]);
+  }, [layout, nativeSwitches, origins]);
   // A timeline click or keyboard seek may never enter drag mode. Fence
   // commands synchronously, even before React commits the new clock.
   const serial = useRef(0);

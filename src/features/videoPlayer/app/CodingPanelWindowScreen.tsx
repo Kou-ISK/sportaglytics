@@ -106,6 +106,16 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     syncedDocumentRef.current = documentId;
   }, [payload, windowMode, readOnly]);
 
+  // Display only. The recording owner independently verifies every event.
+  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
+    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
+  const playable = useMemo(
+    () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
+      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady || payload?.verifiedStandalone,
+      !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
+      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,payload?.verifiedStandalone,windowMode,direct,payload?.activeRecordings],
+  );
   const linkedControls = useMemo(() => payload?.linkedInputBatch
     ? localStartParticipants(payload.customLayout) : undefined,
     [payload?.customLayout, payload?.linkedInputBatch]);
@@ -118,7 +128,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             : 'custom-button-click',
         buttonId: button.id,
         ...(operation !== 'remove' && payload?.linkedInputBatch &&
-          (linkedControls?.has(button.id) || (button.nativeOrigin && (payload.inferredNativeLinks || payload.verifiedStandalone)))
+          (linkedControls?.has(button.id) || playable.recordingRoutes?.has(button.id) || (button.nativeOrigin && (payload.inferredNativeLinks || payload.verifiedStandalone)))
           ? { linkedInputBatch: payload.linkedInputBatch } : {}),
         switchBatch: payload?.observerReady || payload?.inferredNativeLinks || (button.type === 'toggle' && button.scriptSource) ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
@@ -127,7 +137,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [linkedControls, payload?.verifiedStandalone, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
+    [playable.recordingRoutes, linkedControls, payload?.verifiedStandalone, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
   );
 
   const handleActionClick = useCallback(
@@ -192,16 +202,6 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
     [payload?.customLayout],
-  );
-  // Display only. The recording owner independently verifies every event.
-  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
-    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
-  const playable = useMemo(
-    () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
-      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady || payload?.verifiedStandalone,
-      !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
-      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,payload?.verifiedStandalone,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(

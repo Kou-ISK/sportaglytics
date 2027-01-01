@@ -1468,17 +1468,34 @@ it('retains an unlinked verified period program after authoring without treating
   assert.equal(original.nativeDraft?.links.length,0);
   const extra={id:'camera', name:'Camera',type:'action' as const,team:'shared' as const,
     x:0,y:original.canvasHeight,width:80,height:32};
-  const next={...original,buttons:[...original.buttons,extra],canvasHeight:original.canvasHeight+40};
+  const row=original.buttons.find(b=>b.scriptIdentifier==='source')!;
+  const localLabel={...extra,id:'outcome',name:row.name,type:'label' as const,labelValue:'Won'};
+  const next={...original,buttons:[...original.buttons,extra,localLabel],canvasHeight:original.canvasHeight+40};
   const mixed=appendWorkingButtons(original,next);
   const saved:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(mixed)));
   if(!isCodeWindowFilePayload(saved)) throw Error('save');
   const p=original.buttons.find(b=>b.scriptIdentifier==='p1')!.id;
+  const reader=makeNativeDraft(Buffer.from(readFileSync('electron/src/sportscodeWindow/Joint.synthetic.b64','utf8'),'base64'),'Reader').layout;
+  const label=reader.buttons.find(b=>b.scriptIdentifier==='contextLabel')!;
+  label.scriptSource='$id=CODE ID "A" IN WINDOW "Unlinked"\n$label=BUTTON NAME "source" IN WINDOW "Unlinked"\nRENAME $id+" "+$label';
   for(const layout of [original,mixed,saved.layout]){
+    const proof={standalone:layout};
+    const signals=writerSignals(layout,[row.id],[],[],proof);
+    assert.equal(signals?.read('identifier',row.name),'source');
+    assert.equal(signals?.read('name','source'),'A');
+    assert.equal(signals?.read('state',row.name),'1');
+    assert.equal(signals?.read('output','source'),undefined);
+    assert.equal(writerSignals(layout,[extra.id],[],[],proof)?.read('state',row.name),'0');
+    assert.equal(signals?.read('state','Camera'),undefined);
+    const received=projectLinkedLabels(layout,reader,[row.id],[],[],undefined,proof);
+    assert.equal(received?.layout?.buttons.find(b=>b.id===label.id)?.labelValue,'source A');
     const model=reportProjection(layout,original);
     assert.ok(model.actions?.switches.has(p));
     assert.ok(model.passive?.toggles?.has(p));
     assert.ok(!model.passive?.codes.has(extra.id));
   }
+  assert.equal(writerSignals(saved.layout,[],[],[])?.read('state',row.name),undefined);
+  assert.equal(writerSignals(saved.layout,[],[],[],{standalone:mixed})?.read('state',row.name),undefined);
   assert.ok(!reportProjection(next,original).passive);
   assert.ok(!reportProjection(saved.layout).passive);
   const changed=structuredClone(saved.layout);

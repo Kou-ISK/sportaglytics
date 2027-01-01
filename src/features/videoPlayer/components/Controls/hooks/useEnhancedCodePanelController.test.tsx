@@ -1195,3 +1195,47 @@ it('applies an authored code’s row entry, last-down label restriction and clos
     expect(populate).toHaveBeenCalledTimes(1);
   }finally{vi.unstubAllGlobals()}
 });
+
+it.each([undefined, ''])('rejects an in-flight delayed origin and schedules a fresh press (source %s)', (script) => {
+  const syncToWindow = vi.fn();
+  const write = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const view = renderHook((time: number) => useEnhancedCodePanelController({
+      codingTime: time, documentRevision: 1, teamNames: [], addTimelineData: write,
+    }), { initialProps: 1 });
+    const layout = {
+      id:'timer', name:'Timer', canvasWidth:400, canvasHeight:60,
+      buttons: ['start','receiver'].map((id, i) => ({
+        id, scriptIdentifier:id, type:'action' as const, name:id,
+        x:i*120, y:0, width:100,height:32,
+        scriptSource:i ? 'IF (BUTTON #"start" STATE=1, PUSH BUTTON DOWN WITH DELAY 2)' : script,
+      })),
+    };
+    const stateAt = () => syncToWindow.mock.lastCall![0];
+    act(() => state.command({type:'layout-updated',layout}));
+    const documentId = stateAt().codeWindowDocumentId;
+    act(() => state.command({type:'document-mode',documentId,mode:'code'}));
+    const send = (linkedInputBatch: string) => act(() => state.command({
+      type:'custom-button-click',documentId,buttonId:'start',linkedInputBatch,
+    }));
+    const old = stateAt().linkedInputBatch;
+    expect(old).toBeTruthy();
+    act(() => { window.dispatchEvent(new Event('video-seek-start')); });
+    view.rerender(8);
+    expect(stateAt().linkedInputBatch).not.toBe(old);
+    send(old);
+    expect(stateAt().isRecording).toBe(false);
+    view.rerender(11);
+    expect(stateAt().isRecording).toBe(false);
+    expect(stateAt().linkedInputBatch).toBeTruthy();
+    send(stateAt().linkedInputBatch);
+    expect(stateAt().activeCanvasButtonIds).toEqual(['start']);
+    view.rerender(12);
+    expect(stateAt().activeCanvasButtonIds).toEqual(['start']);
+    view.rerender(14);
+    expect(stateAt().activeCanvasButtonIds).toContain('receiver');
+    act(() => state.command({type:'finish-active-codes',documentId,batch:stateAt().activeCodeBatch,action:'close'}));
+    expect(write.mock.calls.map(c=>c.slice(0,3))).toEqual([['start',11,14],['receiver',13,14]]);
+  } finally { vi.unstubAllGlobals(); }
+});
