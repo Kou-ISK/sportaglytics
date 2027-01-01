@@ -35,9 +35,9 @@ const validText = (s: string): boolean =>
   !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
 
 function readPredicate(
-  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean,
+  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean, allowSelector=false,
 ) {
-  const group = readStateGroup(body,aliases,nativeState);
+  const group = readStateGroup(body,aliases,nativeState,undefined,allowSelector);
   if (!group || group.terms.length >= 32) return;
   for (const name of group.variables) used.add(name);
   return {yes:conditionsFor(group,'yes'), no:conditionsFor(group,'no'), rest:group.rest};
@@ -176,7 +176,7 @@ export function bindActivationLabels(
       if (paths.some(path => path.length >= 32)) return;
       continue;
     }
-    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
+    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true, !names.passive);
     if (first && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
       if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
       const line = index + 1;

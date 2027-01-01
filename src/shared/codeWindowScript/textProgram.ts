@@ -332,7 +332,7 @@ export const compileCodeWindowTextProgram = (
       // Preserve the narrower one-source latch for native Code titles.
       const grouped = !forCode && (localNot || allowState === 'native') &&
         /(?:^|\b(?:and|or)\b)\s*\(/i.test(body) &&
-        readStateGroup(body, aliases, true);
+        readStateGroup(body, aliases, true, undefined, true);
       if (grouped && grouped.grouped) {
         if (localNot && grouped.terms.some(t=>t.by !== 'id')) return failure(line,'unsupported');
         for (const variable of grouped.variables) unused.delete(variable);

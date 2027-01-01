@@ -139,7 +139,7 @@ try {
   if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
   const captions = direct && process.argv.includes('--captions');
   const working = direct && process.argv.includes('--working-program');
-  const raw = working ? await fs.readFile(path.join(root, 'periodPair')) : captions ? await fs.readFile(path.join(root,'ranges')) : direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
+  const raw = working ? await fs.readFile(path.join(root, 'workingSelector')) : captions ? await fs.readFile(path.join(root,'ranges')) : direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',

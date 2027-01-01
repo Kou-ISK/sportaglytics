@@ -1,3 +1,4 @@
+import { qualifiedNames } from './qualifiedNames';
 import { boundLabelRow } from './labelSets';
 import { binding } from './literalBinding';
 export {binding} from './literalBinding';
@@ -163,6 +164,17 @@ function passiveRowSelection(lines: string[]): InstanceCount | undefined {
  * parser to authorize a Code, movie, hotkey or cross-window output. */
 export function parsePassiveRowCount(source: string, names?: CountNames): InstanceCount | undefined {
   const lines = linesOf(source);
+  if (names && lines.length && lines.length <= 5) {
+    const last = lines[lines.length - 1];
+    const output = showVariable.exec(last)?.[1];
+    const count = output && lines.length > 1 ? binding(lines[lines.length - 2]) : undefined;
+    const selection = output
+      ? count?.name === output && /^COUNT[ \t]+(.+)$/i.exec(count.value)?.[1]
+      : showCount.exec(last)?.[1];
+    const keys = bindNames(lines.slice(0, output ? -2 : -1), output);
+    const qualified = keys && selection && qualifiedNames(selection, names, keys);
+    if (qualified) return {...qualified, displayOnly:true};
+  }
   if (names && (lines.length === 2 || lines.length === 3)) {
     const count = lines.length === 3 ? binding(lines[1]) : undefined;
     const expr = count && showVariable.exec(lines[2])?.[1] === count.name
@@ -303,7 +315,7 @@ export function parseReportSelection(
       if (existing?.kind === 'row') return existing;
     }
     if (!sets) return;
-    const literal = labelFrequencyQuery(count) ?? qualifiedRow(count);
+    const literal = labelFrequencyQuery(count) ?? qualifiedRow(count) ?? qualifiedNames(count, names, new Map());
     if (literal) return literal;
     const filter = parseCountSelection(count, undefined, undefined, true, true);
     if (filter && filter.kind !== 'self' && (filter.rowPosition || filter.group ||
@@ -320,6 +332,10 @@ export function parseReportSelection(
     return;
   const aliases = bindNames(lines.slice(0, -3), selection.name);
   if (!aliases) return;
+  if (sets) {
+    const cell = qualifiedNames(selection.value, names, aliases);
+    if (cell) return cell;
+  }
   if (sets && aliases.size === 1) {
     const named = namedRowSelection(selection.value, names, aliases);
     if (named) return named;

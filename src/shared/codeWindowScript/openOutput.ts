@@ -1,3 +1,4 @@
+import { boundPairs } from './qualifiedNames';
 import { binding, bindNames, nameOperand, qualifiedRow } from './instanceCount';
 import type { CountNames } from './instanceSelection';
 import {
@@ -135,7 +136,7 @@ export function boundFromOutput(
   lines: string[],
   names: CountNames,
 ): OpenOutput | undefined {
-  if (!lines.length || lines.length > 4) return;
+  if (!lines.length || lines.length > 5) return;
   const last = lines[lines.length - 1];
   const guard = guardedShow(last);
   const show = guard?.expression ?? /^SHOW[ \t]+(.+)$/i.exec(last)?.[1];
@@ -153,6 +154,19 @@ export function boundFromOutput(
     assignment?.name,
   );
   if (!aliases) return;
+  // Keep timeline selection confined to literal names. Only the row and
+  // label slots accept static IDs. Never splice a resolved title into FROM.
+  const pair = /^COUNT\s+(.+?)\s+FROM\s+(ALL\s+TIMELINES|(?:"[^"\\]+"\s*,\s*)*"[^"\\]+")\s+(WHERE\s+ROW\s*=.+)$/i.exec(expression);
+  if (pair) {
+    const selection = boundPairs(pair[1] + ' ' + pair[3], names, aliases);
+    if (selection) {
+      if (selection.label || !validNamedSelection(selection)) return;
+      const timelines = [...pair[2].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+      if (!timelines.length) return {kind:'filteredAll', selection, ...guard?.condition};
+      const request = { ...selection, timelines };
+      return validNamedCount(request) ? {kind:'named', request, ...guard?.condition} : undefined;
+    }
+  }
   const used = new Set<string>();
   const resolve = (token: string, role: 'label' | 'row') => {
     const id = token.startsWith('$') ? aliases.get(token) : nameOperand(token);

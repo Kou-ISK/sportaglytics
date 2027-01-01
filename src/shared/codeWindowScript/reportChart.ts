@@ -1,3 +1,4 @@
+import { qualifiedNames } from './qualifiedNames';
 import {
   binding,
   bindNames,
@@ -92,7 +93,7 @@ export function parseReportChart(
     return v;
   };
   // Only leading immutable title declarations, each consumed as a
-  // row. A declaration may be reused in several series, never as footage.
+  // row or qualified label. A declaration may be reused in several series, never as footage.
   const declarations: string[] = [];
   // A label ID followed by WHERE is a selection, not a title declaration.
   while (lines.length && bindNames([lines[0]])) {
@@ -147,6 +148,7 @@ export function parseReportChart(
       if (!!scalar === output.count) return;
       const selection = scalar?.[1] ?? value;
       const query =
+        qualifiedNames(selection, names, aliases, used) ??
         namedRowSelection(selection, names, aliases, used) ??
         labelFrequencyQuery(selection) ??
         qualifiedRow(selection) ??

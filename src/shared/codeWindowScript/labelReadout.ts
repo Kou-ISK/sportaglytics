@@ -1,3 +1,4 @@
+import { qualifiedNames } from './qualifiedNames';
 import { selectionLimit, type SelectionLimit } from './selectionLimit';
 import {
   binding,
@@ -105,10 +106,10 @@ export function labelReadout(
   // different values in a set with several scenes.
   if (text && (!limit || limit.take !== 1 || limit.offset < -1)) return;
   const expression = entry.value.slice(0, tail?.index).trim();
-  const query = aliases.size
+  const query = qualifiedNames(expression, names, aliases) ?? (aliases.size
     ? (parseCountSelection(expression, names, aliases) ??
       namedRowSelection(expression, names, aliases))
-    : (parseCountSelection(expression, names) ?? qualifiedRow(expression));
+    : (parseCountSelection(expression, names) ?? qualifiedRow(expression)));
   if (
     !query ||
     query.kind === 'self' ||

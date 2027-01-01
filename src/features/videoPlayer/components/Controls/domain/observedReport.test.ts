@@ -27,6 +27,7 @@ it('keeps row and choice identities across edits, direct reopen and Save As with
   )!;
   row.name = 'Revised row';
   choice.name = 'Edited';
+  saved.layout.buttons.find((b) => b.scriptIdentifier === 'tag_ref')!.name = 'Revised value';
   const id = saved.layout.buttons.find(
     (b) => b.scriptIdentifier === 'dynamic_filter',
   )!.id;
@@ -57,9 +58,20 @@ it('keeps row and choice identities across edits, direct reopen and Save As with
       request: { row: expected, label: 'Pass' },
     });
     expect(view.unavailable.has(sheet.id)).toBe(true);
+    const pair = doc.layout.buttons.find((b) => b.name === 'Paired sheets')!;
+    expect(view.slices?.get(pair.id)?.range).toEqual({
+      kind: 'named',
+      request: {
+        timelines: ['Away.SCTimeline', 'Home.SCTimeline'],
+        row: expected,
+        pairs: [{ group: 'Play', name: doc === original ? 'Pass' : 'Revised value' }],
+      },
+    });
+    expect(view.unavailable.has(pair.id)).toBe(true);
     expect([...view.slices!.values()].map((s) => s.range.kind).sort()).toEqual([
       'filteredAll',
       'limit',
+      'named',
       'named',
     ]);
   }

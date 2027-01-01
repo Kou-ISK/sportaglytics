@@ -299,7 +299,7 @@ export function readButtonEffects(
     return idle ? null : valid(text) ? text : undefined;
   }
   function guard(s: string, requirements?: Map<Input, boolean>) {
-    const parsed = readStateGroup(s + ',', aliases, scope === 'native' || (scope === 'local' && !self.native));
+    const parsed = readStateGroup(s + ',', aliases, scope === 'native' || (scope === 'local' && !self.native), undefined, true);
     if (!parsed || parsed.rest) return;
     for (const variable of parsed.variables) used.add('$' + variable);
     const seen = new Set<Input>();

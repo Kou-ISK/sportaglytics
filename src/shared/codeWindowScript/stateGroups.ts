@@ -19,12 +19,16 @@ export function readStateGroup(
   aliases: ReadonlyMap<string, StateReference>,
   allowNot: boolean,
   selfNames?: ReadonlyMap<string, string>,
+  allowSelector = false,
 ): StateGroup | undefined {
   if (body.length > 16384) return;
   let rest = body.trimStart();
   let grouped = false;
   const terms: Test[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
+  let selector:
+    | { first: number; second: number; verified: boolean }
+    | undefined;
   const variables = new Set<string>();
   function level(depth: number): Pick<StateGroup, 'yes' | 'no'> | undefined {
     if (depth > 7) return;
@@ -46,8 +50,18 @@ export function readStateGroup(
         const item = readStateTerm(rest, aliases, selfNames, allowNot, true);
         if (!item) return;
         const key = item.term.by + ':' + item.term.key;
-        if (seen.has(key)) return;
-        seen.add(key);
+        const first = seen.get(key);
+        if (first !== undefined) {
+          // Allow one complementary selector only across two explicitly
+          // grouped conjunctions. Every other input must still be distinct.
+          if (
+            !allowSelector ||
+            selector ||
+            terms[first - 1].recording === item.term.recording
+          )
+            return;
+          selector = { first, second: terms.length + 1, verified: false };
+        } else seen.set(key, terms.length + 1);
         if (item.variable) variables.add(item.variable);
         const index = terms.push(item.term);
         part = { yes: [[index]], no: [[-index]] };
@@ -71,6 +85,16 @@ export function readStateGroup(
           yes.length + no.length * part.yes.length > 32
         )
           return;
+        if (
+          selector &&
+          yes.length === 1 &&
+          part.yes.length === 1 &&
+          yes[0].length >= 2 &&
+          part.yes[0].length >= 2 &&
+          yes[0].includes(selector.first) &&
+          part.yes[0].includes(selector.second)
+        )
+          selector.verified = true;
         yes.push(...cross(no, part.yes));
         no = cross(no, part.no);
       }
@@ -84,7 +108,29 @@ export function readStateGroup(
     }
   }
   const result = level(0);
-  if (result) return { terms, variables, grouped, rest, ...result };
+  if (!result) return;
+  if (!selector) return { terms, variables, grouped, rest, ...result };
+  if (!selector.verified) return;
+  // A shared selector uses one immutable state bit. Preserve both branches
+  // and remove impossible conjunctions introduced by ordered OR splitting.
+  const { first, second } = selector;
+  terms.splice(second - 1, 1);
+  const normalize = (paths: Paths) =>
+    paths.flatMap((path) => {
+      const distinct = new Set<number>();
+      for (const n of path) {
+        const i = Math.abs(n);
+        const ref =
+          Math.sign(n) * (i === second ? -first : i > second ? i - 1 : i);
+        if (distinct.has(-ref)) return [];
+        distinct.add(ref);
+      }
+      return [[...distinct]];
+    });
+  const yes = normalize(result.yes);
+  const no = normalize(result.no);
+  if (yes.length && no.length)
+    return { terms, variables, grouped, rest, yes, no };
 }
 
 export function matchesStatePaths(
