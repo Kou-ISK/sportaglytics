@@ -8,8 +8,9 @@ import { captureFixtures } from './macos/capture-fixtures.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer } from 'node:http';
-import { execFileSync, spawn } from 'node:child_process';
+import { captureFeed } from './e2e-capture-feed.mjs';
+import { mediaFailure, mediaStep, withinStep } from './e2e-media-progress.mjs';
+import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron } from 'playwright';
 import { expect } from 'playwright/test';
@@ -41,6 +42,7 @@ const fixture = path.join(root, 'network.mp4');
 const cameraFixture = path.join(root, 'camera.y4m');
 const microphoneFixture = path.join(root, 'microphone.wav');
 checkpoint('fixtures');
+mediaStep('fixture');
 await captureFixtures({
   mode: process.env.RELEASE_CAPTURE_INPUTS,
   directory: process.env.RUNNER_TEMP && path.join(process.env.RUNNER_TEMP, 'release-capture-inputs'),
@@ -94,53 +96,10 @@ await captureFixtures({
     ]);
   },
 });
-const feeds = new Map();
-const server = createServer((request, response) => {
-  if (request.url === '/unavailable.ts') {
-    response.writeHead(503).end();
-    return;
-  }
-  response.writeHead(200, { 'Content-Type': 'video/mp2t' });
-  const process = spawn(
-    ffmpegPath,
-    [
-      '-v',
-      'error',
-      '-re',
-      '-stream_loop',
-      '-1',
-      '-i',
-      fixture,
-      '-c',
-      'copy',
-      '-f',
-      'mpegts',
-      'pipe:1',
-    ],
-    { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
-  );
-  feeds.set(process, response);
-  process.stdout.pipe(response);
-  response.on('close', () => {
-    process.kill();
-    feeds.delete(process);
-  });
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const address = server.address();
-assert.ok(address && typeof address === 'object');
-const url = `http://fixture:synthetic-password@127.0.0.1:${address.port}/live.ts`;
-checkpoint('launch');
-let app = await electron.launch(
-  getElectronLaunchOptions(path.join(root, 'profile'), [
-    '--use-fake-device-for-media-stream',
-    '--use-fake-ui-for-media-stream',
-    `--use-file-for-fake-video-capture=${cameraFixture}`,
-    `--use-file-for-fake-audio-capture=${microphoneFixture}`,
-  ]),
-);
-observeElectronErrors(app);
-app.context().setDefaultTimeout(15000);
+const feed = captureFeed(ffmpegPath, fixture);
+const port = await feed.listen();
+const url = `http://fixture:synthetic-password@127.0.0.1:${port}/live.ts`;
+let app;
 let capture;
 let nativeInterval, phaseRows, mixed, checkMixed;
 let scenarioFailed = false;
@@ -149,9 +108,9 @@ let timeline;
 const waitForCapture = async (predicate, timeout = 60000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const state = await capture.evaluate(() =>
+    const state = await withinStep(() => capture.evaluate(() =>
       window.electronAPI.liveCapture.getState(),
-    );
+    ), deadline - Date.now());
     if (predicate(state)) return state;
     await delay(500);
   }
@@ -166,6 +125,18 @@ const findWindow = async (fragment) => {
   throw new Error(`Window did not open: ${fragment}`);
 };
 try {
+  mediaStep('launch');
+  checkpoint('launch');
+  app = await electron.launch(
+    getElectronLaunchOptions(path.join(root, 'profile'), [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      `--use-file-for-fake-video-capture=${cameraFixture}`,
+      `--use-file-for-fake-audio-capture=${microphoneFixture}`,
+    ]),
+  );
+  observeElectronErrors(app);
+  app.context().setDefaultTimeout(15000);
   main = await app.firstWindow();
   main.on('pageerror', (error) =>
     console.error('Package renderer error:', error.message),
@@ -242,7 +213,7 @@ try {
   await capture
     .getByLabel('配信URL')
     .nth(1)
-    .fill(`http://127.0.0.1:${address.port}/unavailable.ts`);
+    .fill(`http://127.0.0.1:${port}/unavailable.ts`);
   assert.equal(
     await capture.evaluate(
       async () => (await window.electronAPI.liveCapture.capabilities()).network,
@@ -299,9 +270,11 @@ try {
     .getByRole('button', { name: '録画を開始', exact: true })
     .click();
   checkpoint('recorded-segments');
+  mediaStep('record');
   await waitForCapture((state) => {
     if (state?.inputs.length !== 3) return false;
     for (const input of state.inputs.slice(0, 2)) {
+      if (input.phase === 'disconnected') mediaStep(feed.state(input));
       assert.notEqual(
         input.phase,
         'disconnected',
@@ -313,6 +286,7 @@ try {
       state.inputs[2].phase === 'disconnected'
     );
   });
+  mediaStep('recorded');
   console.log(
     'USB fake camera and HTTP input record with audio; an unavailable input does not block coding',
   );
@@ -786,10 +760,7 @@ try {
   );
   checkpoint('disconnect');
   // Interrupt one source while the other continues, then restore it with a preserved gap.
-  for (const [process, response] of feeds) {
-    response.destroy();
-    process.kill();
-  }
+  feed.disconnect();
   await waitForCapture(
     (state) => state?.inputs[1].phase === 'disconnected',
     25000,
@@ -1016,6 +987,7 @@ try {
   main = undefined;
   await quitCaptureFixture(first, path.join(root, 'capture-quit.log'));
   afterSave('restart');
+  mediaStep('restart');
   app = await electron.launch(
     getElectronLaunchOptions(path.join(root, 'profile'), [pkg]),
   );
@@ -1059,6 +1031,51 @@ try {
   console.log('Live capture E2E passed');
 } catch (error) {
   scenarioFailed = true;
+  mediaStep(mediaFailure(error));
+  mediaStep('diagnostics');
+  await withinStep(observeFailure, 5000).catch(() => mediaStep('diagnostics-failed'));
+  throw error;
+} finally {
+  let shutdownError;
+  if (capture) {
+    mediaStep('stop');
+    try {
+      await withinStep(() => capture.evaluate(async () => {
+        const state = await window.electronAPI.liveCapture.getState();
+        if (state) await window.electronAPI.liveCapture.stop(state.id);
+      }));
+      mediaStep('stopped');
+    } catch (error) {
+      shutdownError = error;
+      mediaStep('shutdown-failed');
+    }
+  }
+  if (app) {
+    mediaStep('close');
+    try {
+      await quitCaptureFixture(app, path.join(root, 'capture-final.log'));
+    } catch (error) {
+      shutdownError ??= error;
+      mediaStep('shutdown-failed');
+    }
+  }
+  mediaStep('drain');
+  try {
+    await feed.close();
+    mediaStep('drained');
+  } catch (error) {
+    shutdownError ??= error;
+    mediaStep('drain-failed');
+  }
+  mediaStep('cleanup');
+  // Fixtures are deliberately synthetic; retain them only for a failed local run.
+  if (!process.env.KEEP_E2E_ARTIFACTS)
+    await fs.rm(root, { recursive: true, force: true });
+  if (shutdownError && !scenarioFailed) throw shutdownError;
+}
+mediaStep('complete');
+
+async function observeFailure() {
   if (timeline) {
     console.error(
       'Timeline failure:',
@@ -1168,31 +1185,4 @@ try {
         .catch(() => []),
     );
   }
-  throw error;
-} finally {
-  if (capture)
-    await capture
-      .evaluate(async () => {
-        const state = await window.electronAPI.liveCapture.getState();
-        if (state) await window.electronAPI.liveCapture.stop(state.id);
-      })
-      .catch(() => undefined);
-  let shutdownError;
-  if (app) {
-    try {
-      await quitCaptureFixture(app, path.join(root, 'capture-final.log'));
-    } catch (error) {
-      shutdownError = error;
-    }
-  }
-  for (const [process, response] of feeds) {
-    response.destroy();
-    process.kill();
-  }
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
-  // Fixtures are deliberately synthetic; retain them only for a failed local run.
-  if (!process.env.KEEP_E2E_ARTIFACTS)
-    await fs.rm(root, { recursive: true, force: true });
-  if (shutdownError && !scenarioFailed) throw shutdownError;
 }
