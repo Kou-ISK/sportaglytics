@@ -164,3 +164,26 @@ export async function finishDesktop(
   } else if (!exited()) child.kill('SIGKILL');
   throw failure;
 }
+
+// Playwright's ElectronApplication.close() requests app.quit() and also
+// waits for its own transport. Require the independent close event and OS
+// exit too, including when either was observed before the method returned.
+export async function closeScenarioDesktop(application, mark) {
+  let observed;
+  try {
+    await finishDesktop(
+      application,
+      async () => {
+        const closed = new Promise((resolve) => {
+          observed = resolve;
+          application.once('close', observed);
+        });
+        await Promise.all([closed, application.close()]);
+      },
+      mark,
+      true,
+    );
+  } finally {
+    if (observed) application.off('close', observed);
+  }
+}

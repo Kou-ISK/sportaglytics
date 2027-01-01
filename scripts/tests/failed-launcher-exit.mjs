@@ -2,7 +2,7 @@ import { once, EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { finishDesktop } from '../macos/signed-process-boundary.mjs';
+import { closeScenarioDesktop, finishDesktop } from '../macos/signed-process-boundary.mjs';
 import { osExitState } from '../macos/failed-launcher-exit.mjs';
 
 test('accept only a direct child and report only allowlisted process facts', () => {
@@ -225,3 +225,71 @@ test(
     assert.equal(child.killed, false);
   },
 );
+
+test('scenario shutdown needs ordinary close, its event and clean exit in five seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const mode of ['normal', 'late-event', 'missing-event', 'rejected', 'abnormal']) {
+    const child = Object.assign(new EventEmitter(), {
+      exitCode: null, signalCode: null,
+      kill() { assert.fail('already exited'); },
+    });
+    let requests = 0;
+    const app = Object.assign(new EventEmitter(), {
+      process: () => child,
+      close: async () => {
+        requests++;
+        if (mode !== 'missing-event' && mode !== 'late-event') app.emit('close');
+        child.exitCode = mode === 'abnormal' ? 1 : 0;
+        child.emit('exit');
+        if (mode === 'rejected') throw Error('private');
+      },
+    });
+    const lines = [];
+    const result = closeScenarioDesktop(app, line => lines.push(line));
+    if (mode === 'missing-event' || mode === 'late-event') {
+      await Promise.resolve();
+      t.mock.timers.tick(4999);
+      assert.deepEqual(lines, []);
+      if (mode === 'late-event') app.emit('close');
+      else t.mock.timers.tick(1);
+    }
+    if (mode === 'missing-event') await assert.rejects(result, /timed out/);
+    else if (mode === 'rejected') await assert.rejects(result, /request failed/);
+    else if (mode === 'abnormal') await assert.rejects(result, /abnormally/);
+    else await result;
+    assert.equal(requests, 1);
+    assert.equal(app.listenerCount('close'), 0);
+    assert.equal(child.listenerCount('exit'), 0);
+    assert.equal(child.listenerCount('close'), 0);
+    assert.ok(!lines.join('').includes('private'));
+  }
+});
+
+test('distinguish a second existing loopback channel without leaking or closing it', async () => {
+  const { observePeer } = await import('../macos/launcher-driver.mjs');
+  const endpoint = port => Object.assign(new EventEmitter(), {
+    remoteAddress: '127.0.0.1', remotePort: port, readyState: 'open', end: () => assert.fail('active operation'),
+  });
+  const inspector = endpoint(12345);
+  const peer = endpoint(23456);
+  const logs = [];
+  const observe = (sockets, driver) =>
+    observePeer(sockets, driver, line => logs.push(line), performance.now());
+  assert.equal(observe([peer], undefined), undefined);
+  assert.equal(observe([inspector], inspector), undefined);
+  assert.equal(observe([inspector, peer, endpoint(34567)], inspector), undefined);
+  const stale = Object.assign(endpoint(34567), { readyState: 'closed' });
+  assert.equal(observe([inspector, stale], inspector), undefined);
+  assert.equal(stale.listenerCount('close'), 0);
+  const control = observe([inspector, peer], inspector);
+  inspector.emit('close');
+  assert.equal(control.state(), 'pending');
+  peer.emit('close');
+  assert.equal(control.state(), 'closed');
+  control.stop();
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^CLOCK signed-driver peer-closed ms=\d+$/);
+  const stopped = observe([inspector, peer], inspector);
+  stopped.stop();
+  assert.equal(peer.listenerCount('close'), 0);
+});
