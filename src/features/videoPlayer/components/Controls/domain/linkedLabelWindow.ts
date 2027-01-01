@@ -1,3 +1,6 @@
+import { nativeCanvas } from '../../../../../types/settings/workingCanvas';
+import { reportWindowFields } from './countBindings';
+import { literalSurfaces } from './archivedReportControls';
 import { fixedCodeNames, staticStoredTitle } from './nativeProgram';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import type { Direct } from './nativeLinks/direct';
@@ -18,26 +21,73 @@ import type {
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import { resolveScriptedLayout } from './scriptedLayout';
 
+// Supplied by the owner for this exact open layout. Never store a proof
+// in STCW or infer one from a button number or the absence of links.
+export type WriterBinding = Direct | { standalone: CodeWindowLayout };
+
+function verifiedSource(writer: CodeWindowLayout, binding?: WriterBinding) {
+  if (!binding || !('standalone' in binding) || binding.standalone !== writer ||
+      writer.nativeDraft?.links.length !== 0) return;
+  const source = nativeCanvas(writer);
+  if (!source?.nativeDraft || !reportWindowFields(source.nativeDraft) ||
+      !literalSurfaces(source)) return;
+  return source;
+}
+
 export function writerSignals(
   writer: CodeWindowLayout,
   active: readonly string[],
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
-  direct?: Direct,
+  binding?: WriterBinding,
 ): OutputWindow | undefined {
   if (!writer.nativeDraft) return localSignals(writer, active);
+  // A new local label group may share a title with an archived Code.
+  // Cross-window lookups must see the same verified namespace as the
+  // original program. They can never acquire a local signal this way.
+  const direct = binding && 'session' in binding ? binding : undefined;
+  const standalone = verifiedSource(writer, binding);
+  const source = direct?.layout === writer && direct.session.localIds
+    ? direct.session.layout : standalone ?? writer;
   const counts = new Map<string, number>();
   for (const { buttonId, count, durationOutput, labelRateBase } of totals ?? [])
     counts.set(buttonId, durationOutput !== undefined || labelRateBase !== undefined || counts.has(buttonId) ? NaN : count);
   const owner: OutputContext = { name: writer.name, linked: new Set(), counts };
-  resolveScriptedLayout(writer, true, active, guards, owner);
+  const projection = resolveScriptedLayout(source, true, active, guards, owner);
   const snapshot = owner.snapshot;
+  if (snapshot && standalone) {
+    // Older whole-program text readers need complete metadata. A verified
+    // plain Code can independently provide its fixed identity and state.
+    // Never forward output, an Action, a local extension or a computed name
+    // through this path.
+    const eligible = new Set(projection.layout?.buttons
+      .filter(b => b.type === 'action' && !projection.unavailable.has(b.id))
+      .map(b => b.id));
+    const fixed = fixedCodeNames(source, b => eligible.has(b.id) && !b.scriptSource &&
+      b.nativeOrigin?.actionTypeRaw === 0 && b.nativeOrigin.chartRaw !== 'unreadable' &&
+      !b.hotkey && !b.copiedShortcutEvent && !b.copiedRecordingKey);
+    const index = stateIndex(source.buttons);
+    const held = new Set(active);
+    return {
+      ...snapshot,
+      read(field, key) {
+        const value = snapshot.read(field, key);
+        if (value !== undefined || (field !== 'identifier' && field !== 'name' && field !== 'state'))
+          return value;
+        const pair = fixed(field === 'name' ? 'button-name' : 'code-id', key, 1);
+        if (!pair.ok) return;
+        if (field !== 'state') return pair.value;
+        const code = index.name.get(key);
+        return code ? (held.has(code.id) ? '1' : '0') : undefined;
+      },
+    };
+  }
   if (!snapshot || !direct || direct.layout !== writer) return snapshot;
   // Only the recording owner supplies the verified document. A remote read
   // can observe a Code, never issue an edge or treat a bridge as a switch.
-  const index = stateIndex(writer.buttons);
-  const stable = staticStoredTitle(writer);
-  const titles = fixedCodeNames(writer, b => direct.controlled.has(b.id));
+  const index = stateIndex(source.buttons);
+  const stable = staticStoredTitle(source);
+  const titles = fixedCodeNames(source, b => direct.controlled.has(b.id));
   const held = new Set(active);
   const resolve = direct.session.get([...active]);
   return {
@@ -81,7 +131,7 @@ export function projectLinkedLabels(
   guards?: readonly ActiveCodeGuard[],
   totals?: readonly ButtonCount[],
   reference?: WindowReferences,
-  direct?: Direct,
+  binding?: WriterBinding,
 ): ReturnType<typeof resolveScriptedLayout> | undefined {
   if (
     !compatibleLabelPair(writer, receiver) ||
@@ -92,7 +142,7 @@ export function projectLinkedLabels(
     writer.name.trim() !== writer.name
   )
     return;
-  const source = writerSignals(writer, active, guards, totals, direct);
+  const source = writerSignals(writer, active, guards, totals, binding);
   if (!source) return;
   if (reference) {
     const peers = [reference, ...(reference.additional ?? [])];

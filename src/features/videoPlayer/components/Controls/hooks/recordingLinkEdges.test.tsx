@@ -22,6 +22,7 @@ function scenario(
   buttons = [start, timer],
   buttonLinks: import('../../../../../types/settings/coreTypes').ButtonLink[] = [],
   authoredTeam?: string,
+  workingCanvasBaseHeight?: number,
 ) {
   let now = 4;
   const saved = vi.fn();
@@ -39,7 +40,7 @@ function scenario(
         getCodingDuration: () => 30,
         addTimelineData: saved,
       });
-      const layout = { id:'window', name:'Window', canvasWidth:400, canvasHeight:300, buttons, buttonLinks };
+      const layout = { id:'window', name:'Window', canvasWidth:400, canvasHeight:300, buttons, buttonLinks, workingCanvasBaseHeight };
       const authored = authoredTeam === undefined ? undefined : resolveRecordingLayout(layout);
       const panel = useCodePanelInteractions({
         linkLayout: authored && layout,
@@ -558,4 +559,29 @@ it('continues into one independent code only after an eligible result, protectin
   expect(blocked.active().Target.source?.buttonId).toBe(occupied.id);
   blocked.press(4,start);
   expect(blocked.labels()).toEqual([undefined]);
+});
+
+it('protects the archived row even between recordings after team expansion', () => {
+  const source = {
+    ...code('original', 'A'),
+    nativeOrigin: { ref: 1, kind: 0, role: 'code' as const },
+  };
+  const receiver = code('timer', '${Team1}');
+  for (const name of ['A', 'B']) {
+    const run = scenario([], [source, start, receiver], [begin], name, 160);
+    run.press(1, source);
+    run.press(2, source);
+    run.press(3, receiver);
+    if (name === 'A') expect(run.active()).toEqual({});
+    else expect(run.active().B.startTime).toBe(3);
+    run.press(4, receiver);
+    run.press(5, start);
+    if (name === 'A') {
+      expect(run.active()).toEqual({});
+      expect(run.intervals()).toEqual([['A', 1, 2]]);
+    } else {
+      expect(run.active().Source.startTime).toBe(5);
+      expect(run.active().B.startTime).toBe(5);
+    }
+  }
 });

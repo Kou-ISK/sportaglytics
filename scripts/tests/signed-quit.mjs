@@ -245,6 +245,7 @@ test('four pinned read-only controls use distinct mounts and recheck after detac
           seen.add(mount);
           step('attach');
         },
+        users: () => 0,
         mapped: () => new Set([42]),
         detach: (mount) => {
           assert.ok(seen.has(mount));
@@ -300,4 +301,66 @@ test('a launch exception survives cleanup diagnostics without exposing either ex
   assert.match(report, /launch failed ms=\d+\nCLOCK previous-mounted-1 detach EBUSY/);
   assert.match(report, /cleanup mapped=1/);
   assert.doesNotMatch(report, /rmdir|private|recheck/);
+});
+
+test('only wait for observed open files on the pinned volume, never print paths or PIDs', async () => {
+  const { openVolumeUsers, observeVolumeRelease } = await import('../macos/previous-mounted-control.mjs');
+  const root = '/private/fixture';
+  const probe = (status, stdout, stderr = '') => openVolumeUsers(root, 500, (file, args, options) => {
+    assert.equal(file, '/usr/sbin/lsof');
+    assert.deepEqual(args, ['-nP', '-t', '+w', '+D', root]);
+    assert.equal(options.timeout, 500);
+    return { status, stdout, stderr };
+  });
+  assert.equal(probe(0, '34184\n34184\n35942\n'), 2);
+  assert.equal(probe(1, ''), 0);
+  assert.equal(probe(1, '34184\n', 'partial'), 1);
+  for (const value of [probe(1, '', root), probe(0, root), probe(2, ''), probe(0, '')])
+    assert.equal(value, undefined);
+  for (const [values, first, last, elapsed] of [
+    [[0], '0', '0', 0],
+    [[2, 1, 0], '2', '0', 150],
+    [[1, undefined], '1', 'na', 75],
+    [[1], '1', '1', 2000],
+  ]) {
+    const marks = [];
+    let time = 0;
+    await observeVolumeRelease(root, (s) => marks.push(s), {
+      now: () => time,
+      users: () => values.length > 1 ? values.shift() : values[0],
+      sleep: async (ms) => { time += ms; },
+    });
+    assert.equal(time, elapsed);
+    assert.match(marks.join(''), new RegExp('^files first=' + first + ' last=' + last + ' samples=[0-9]+ ms=' + elapsed + '$'));
+  }
+});
+
+test('one ordinary detach after release, a persistent busy volume is still a failure', async (t) => {
+  const { mountedControls } = await import('../macos/previous-mounted-control.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'mounted-control-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let time = 0;
+  let launches = 0;
+  let detached = 0;
+  let removed = 0;
+  const marks = [];
+  const action = mountedControls(root, async () => { launches++; }, (s) => marks.push(s), {
+    check() {}, attach() {}, now: () => time,
+    sleep: async (ms) => { time += ms; },
+    users: () => time < 75 || launches === 2 ? 1 : 0,
+    detach() {
+      detached++;
+      assert.ok(time >= 75);
+      if (launches === 2) throw Object.assign(Error('private'), { code: 'EBUSY' });
+    },
+    removeMount() { removed++; },
+    mapped: () => new Set(),
+  });
+  await assert.rejects(action, { message: 'Public control failed at detach' });
+  assert.equal(launches, 2);
+  assert.equal(detached, 2);
+  assert.equal(removed, 1);
+  assert.equal(time, 2075);
+  assert.equal(marks.at(-1), 'FAIL previous-mounted-2');
+  assert.doesNotMatch(marks.join(' '), /private/);
 });

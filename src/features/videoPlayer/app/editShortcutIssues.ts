@@ -3,7 +3,7 @@ import type {
   CodeWindowLayout,
   HotkeyConfig,
 } from '../../../types/settings/coreTypes';
-import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
+import { reportProjection } from '../components/Controls/domain/reportProjection';
 import { describeScriptBlock } from '../components/Controls/domain/scriptedLayout';
 import {
   nativeShortcutNotices,
@@ -19,7 +19,7 @@ export function editShortcutIssues(
   const issues = new Map<string, string>();
   if (!layout) return issues;
   const projected = presentDirect(
-    resolveRecordingLayout(layout), bindDirect(verifiedLayout, layout), [], {},
+    reportProjection(layout, verifiedLayout), bindDirect(verifiedLayout, layout), [], {},
   );
   const available = projected.layout?.buttons.filter(
     (b) => !projected.unavailable.has(b.id),

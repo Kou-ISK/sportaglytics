@@ -230,8 +230,9 @@ export const useEnhancedCodePanelController = ({
   const verifiedStandalone=useMemo(()=>!!runtime.verified && !!sessionLayout?.nativeDraft && !sessionLayout.nativeDraft.links.length &&
     sameRecordingInputs(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
   const inference=keyboardMode==='code'?direct:undefined;
-  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
-    [inference,canvasScope,documentRevision,sessionId,enabled]);
+  const writerBinding = useMemo(() => inference ??
+    (verifiedStandalone && sessionLayout ? { standalone: sessionLayout } : undefined),
+    [inference, verifiedStandalone, sessionLayout]);
   const scripted = useMemo(
     () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? verifiedStandalone, undefined, activeRecordings),
@@ -417,7 +418,11 @@ export const useEnhancedCodePanelController = ({
     rawLayout, canvasScope, documentRevision, activeRecordings, enabled, identity,
     keyboardMode === 'code' && activeMode === 'code' && documentEditable && ready,
     !!codingSeekPending,
+    inference || verifiedStandalone ? switches : undefined,
+    scripted.recordingRoutes,
   );
+  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
+    [inference,canvasScope,documentRevision,sessionId,enabled,linkedInput.segment]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove'): void => {
       if (
@@ -650,7 +655,7 @@ export const useEnhancedCodePanelController = ({
   const publishPress=useCallback((op:StatPush,commit:boolean)=>pressRef.current(op,commit),[]);
   const stat=useStatisticalPush(!peer&&!recordingTargets&&keyboardMode==='report'&&documentEditable?sessionLayout:null,documentRevision,registry);
   const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
-    direct: inference,
+    direct: writerBinding,
     group: registry, push:peer && !prompt && (enabled?matches:!codingDiscontinuity)?publishPress:undefined, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
@@ -861,7 +866,7 @@ export const useEnhancedCodePanelController = ({
             !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
         );
         if (!sessions.length) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, inference);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, writerBinding);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -878,7 +883,7 @@ export const useEnhancedCodePanelController = ({
             activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
             instanceCounts?.signals,
             reference,
-            inference,
+            writerBinding,
           );
           const current = live?.layout?.buttons.find((b) => b.id === label.id);
           if (
@@ -1069,7 +1074,7 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
+      writerBinding, inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
       linkedInput, activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,

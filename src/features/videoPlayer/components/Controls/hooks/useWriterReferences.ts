@@ -1,4 +1,4 @@
-import type { Direct } from '../domain/nativeLinks/direct';
+import type { WriterBinding } from '../domain/linkedLabelWindow';
 import {
   useLayoutEffect,
   useMemo,
@@ -74,7 +74,7 @@ const absent = () => undefined;
 const noop = () => absent;
 
 interface WriterState {
-  direct?: Direct;
+  direct?: WriterBinding;
   push?: Press;
   group?: WriterGroup;
   writerKey?: string;

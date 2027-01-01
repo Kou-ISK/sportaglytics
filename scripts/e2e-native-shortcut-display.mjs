@@ -138,7 +138,8 @@ try {
   const direct = process.argv.includes('--direct-links');
   if (direct) execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',root]);
   const captions = direct && process.argv.includes('--captions');
-  const raw = captions ? await fs.readFile(path.join(root,'ranges')) : direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
+  const working = direct && process.argv.includes('--working-program');
+  const raw = working ? await fs.readFile(path.join(root, 'periodPair')) : captions ? await fs.readFile(path.join(root,'ranges')) : direct ? await fs.readFile(path.join(root,process.argv.includes('--unsupported-profile')?'version':process.argv.includes('--blocked-scope')?'groupBlocked':'negated')) : Buffer.from(
     await fs.readFile(
       new URL(
         '../electron/src/testing/native-shortcuts.synthetic.b64',
@@ -222,7 +223,10 @@ try {
   await fs.writeFile(timelinePath, JSON.stringify(initial));
   let view = await openWindow(source);
   saved = await workingDocument(app, source);
-  if (captions) {
+  if (working) {
+    const {workingProgramDesktop} = await import('./tests/working-program-desktop.mjs');
+    await workingProgramDesktop({view,stop,saved,openWindow,source,raw,readTimeline,windows:()=>app.windows()});
+  } else if (captions) {
     const {captionDesktop} = await import('./tests/native-caption-desktop.mjs');
     await captionDesktop({view,stop,saved,openWindow,source,raw,readTimeline,initial});
   } else if (direct) {
