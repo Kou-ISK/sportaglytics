@@ -293,3 +293,66 @@ test('distinguish a second existing loopback channel without leaking or closing 
   stopped.stop();
   assert.equal(peer.listenerCount('close'), 0);
 });
+
+import { mainWait, observeWait } from '../macos/launcher-wait.mjs';
+
+test('report only known main thread wait categories, never worker, summary or paths', () => {
+  const trace = [
+    'Path: /private/data',
+    'Call graph:',
+    '    9 Thread_19 DispatchQueue_1: com.apple.main-thread (serial)',
+    '    + 9 fake (in private) + 123',
+    '    +   9 _pthread_join (in libsystem_pthread.dylib) + 200',
+    '    + !   8 __ulock_wait (in libsystem_kernel.dylib) + 10',
+    '    9 Thread_20',
+    '    + 9 mach_msg2_trap (in private) + 10',
+    'Total number in stack:',
+    '    + 10 fsync (in private)',
+  ].join('\n');
+  assert.equal(mainWait(trace), 'join+lock');
+  assert.equal(mainWait(trace.replace('main-thread', 'worker')), 'unavailable');
+  assert.equal(mainWait(trace.replace('_pthread_join', 'secret').replace('__ulock_wait', 'data')), 'unknown');
+  assert.equal(mainWait('error private'), 'unavailable');
+});
+
+test('refuse unrelated or exited targets and suppress all sample errors and raw output', {
+  skip: !process.getuid,
+}, () => {
+  const child = { pid: 8910 };
+  const valid = [child.pid, process.pid, process.getuid(), 'S+', 'poll'];
+  let calls = 0;
+  const run = (fields, result) => observeWait(child, (cmd, args, options) => {
+    assert.deepEqual(options.stdio, ['ignore','pipe','pipe']);
+    if (cmd === '/bin/ps') {
+      assert.deepEqual(args, ['-p', '8910', '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'stat=', '-o', 'wchan=']);
+      return { status: 0, stdout: fields.join(' ') };
+    }
+    calls++;
+    assert.equal(cmd, '/usr/bin/sample');
+    assert.deepEqual(args, ['8910', '1', '100', '-file', '/dev/fd/1']);
+    assert.equal(options.timeout, 2200);
+    return result;
+  });
+  for (const [index, value] of [[0,1], [1,process.pid+1], [2,process.getuid()+1], [3,'Z']]) {
+    assert.equal(run(valid.with(index, value)), 'unverified');
+  }
+  assert.equal(calls, 0);
+  const privateData = { stdout: 'private', stderr: 'private' };
+  assert.equal(run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable');
+  assert.equal(run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable');
+  assert.equal(calls, 2);
+  child.exitCode = 0;
+  assert.equal(run(valid), 'unverified');
+  assert.equal(calls, 2);
+});
+
+test('a completed close delivered after the monotonic deadline fails even before timer dispatch', async (t) => {
+  let elapsed = 0;
+  t.mock.method(performance, 'now', () => elapsed);
+  const child = Object.assign(new EventEmitter(), { exitCode: null });
+  await assert.rejects(finishDesktop({ process: () => child }, async () => {
+    elapsed = 5001;
+    child.exitCode = 0;
+    child.emit('exit');
+  }), /shutdown timed out/);
+});
