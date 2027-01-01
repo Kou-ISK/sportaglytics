@@ -27,9 +27,37 @@ export async function launchObserved(electron, options) {
   return app;
 }
 
+// Playwright also opens a browser transport. Report the second loopback
+// connection only if the two can be distinguished. It is never proof of
+// delivery or OS exit. Do not read endpoint files or initiate connections.
+export function observePeer(sockets, inspector, mark, start) {
+  if (!inspector) return;
+  const peers = [...sockets].filter(
+    (socket) => socket !== inspector && socket.remoteAddress === '127.0.0.1' &&
+      Number.isInteger(socket.remotePort) && socket.remotePort > 0 &&
+      socket.remotePort !== inspector.remotePort,
+  );
+  if (peers.length !== 1) return;
+  const [peer] = peers;
+  // A close before observation has no trustworthy relative timestamp.
+  if (peer.destroyed || peer.readyState !== 'open') return;
+  let closed = false;
+  const note = () => {
+    closed = true;
+    mark('CLOCK signed-driver peer-closed ms=' + Math.round(performance.now() - start));
+  };
+  peer.once('close', note);
+  return {
+    state: () => closed ? 'closed' : 'pending',
+    stop: () => peer.off('close', note),
+  };
+}
+
 export function observeDriver(app, mark, port) {
-  const socket = matchDriver(drivers.get(app) ?? [], port);
+  const sockets = drivers.get(app) ?? [];
+  const socket = matchDriver(sockets, port);
   const start = performance.now();
+  const peer = observePeer(sockets, socket, mark, start);
   const report = () =>
     mark(
       'CLOCK signed-driver disconnected ms=' +
@@ -40,8 +68,9 @@ export function observeDriver(app, mark, port) {
     !socket ? 'unknown' : socket.readyState === 'closed' ? 'closed' : 'pending';
   const stop = () => {
     socket?.off('close', report);
+    peer?.stop();
     drivers.delete(app);
     return state();
   };
-  return Object.assign(stop, { state });
+  return Object.assign(stop, { state, peer: peer?.state });
 }
