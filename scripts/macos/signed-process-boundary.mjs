@@ -2,6 +2,7 @@ import {
   failureSnapshot,
   reapFailedLauncher,
 } from './failed-launcher-exit.mjs';
+import { observeWait } from './launcher-wait.mjs';
 import { spawnSync } from 'node:child_process';
 
 // Query only executable mappings on this particular temporary file system.
@@ -27,9 +28,9 @@ export function mappedProcesses(mount, run = spawnSync) {
 
 // Absence is meaningful only if the exact signed executable was visible
 // to the OS tool before close. Do not terminate or change other processes.
-export function imageObservers(mount, pid, mark, read = mappedProcesses) {
+export function imageObservers(mount, pid, mark, read = mappedProcesses, launcher) {
   let known = false;
-  return (phase) => {
+  return (phase, child) => {
     const start = performance.now();
     let count, parent;
     try {
@@ -63,6 +64,10 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses) {
         ' ms=' +
         Math.round(performance.now() - start),
     );
+    if (phase === 'deadline' && parent === 1 && launcher && child === launcher &&
+        child.pid === pid && process.platform === 'darwin') {
+      mark('CLOCK signed-wait ' + observeWait(child));
+    }
     return count;
   };
 }
@@ -117,6 +122,11 @@ export async function finishDesktop(
       }
     })();
     await Promise.race([Promise.all([transport, exit]), deadline]);
+    // The event loop can deliver a queued close before an overdue timer.
+    if (performance.now() - start >= 5000) {
+      timedOut = true;
+      throw Error('Desktop shutdown timed out');
+    }
     if (child.exitCode !== 0 || child.signalCode != null)
       throw Error('Desktop process exited abnormally');
   } catch (error) {
@@ -151,7 +161,7 @@ export async function finishDesktop(
         mark('FAIL signed-transport-snapshot');
       }
       failureSnapshot(child, childClosed, mark);
-      probe?.(timedOut ? 'deadline' : 'rejected');
+      probe?.(timedOut ? 'deadline' : 'rejected', child);
     } catch {
       mark('FAIL signed-failure-snapshot');
     } finally {
