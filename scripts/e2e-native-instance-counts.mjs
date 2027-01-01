@@ -1,4 +1,4 @@
-import {verifyReportPackages} from './e2e-report-packages.mjs';
+import {verifyReportPackages,verifySavedFrom} from './e2e-report-packages.mjs';
 import { authorTime, reopenTime } from './e2e-report-authoring.mjs';
 import { correctFromReport, checkReportRanges } from './e2e-report-return.mjs';
 import { verifyLabelChoices, checkMetricValues, editWithReportOpen, verifySavedMetrics } from './e2e-report-metrics.mjs';
@@ -125,6 +125,7 @@ export async function verifyInstanceCounts({
   await expect(card('Pass graph').locator('output')).toHaveText(['2件','2件']);
   await expect(card('Review')).toContainText('行「Scrum」 · 2件');
   if(!cold) await verifyReportPackages({desktop,panel,root,saved});
+  else await verifySavedFrom({desktop,panel,root});
   await verifyLabelChoices(desktop, panel);
   if (!cold) await observed.saveCopy(until);
   await observed.unchanged();

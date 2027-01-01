@@ -1,3 +1,4 @@
+import { localStartParticipants } from '../../../types/settings/independentStarts';
 import {withLabelReadouts} from '../components/Controls/domain/reportProjection';
 import {clearRecovery,recoverCanvas} from '../components/Controls/gateways/codeWindowRecovery';
 import { WriterActions } from './WriterActions';
@@ -105,6 +106,19 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
     syncedDocumentRef.current = documentId;
   }, [payload, windowMode, readOnly]);
 
+  // Display only. The recording owner independently verifies every event.
+  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
+    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
+  const playable = useMemo(
+    () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
+      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady || payload?.verifiedStandalone,
+      !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
+      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
+    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,payload?.verifiedStandalone,windowMode,direct,payload?.activeRecordings],
+  );
+  const linkedControls = useMemo(() => payload?.linkedInputBatch
+    ? localStartParticipants(payload.customLayout) : undefined,
+    [payload?.customLayout, payload?.linkedInputBatch]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove') => {
       sendCodingPanelWindowCommand({
@@ -113,6 +127,9 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
             ? 'remove-selected-label'
             : 'custom-button-click',
         buttonId: button.id,
+        ...(operation !== 'remove' && payload?.linkedInputBatch &&
+          (linkedControls?.has(button.id) || playable.recordingRoutes?.has(button.id) || (button.nativeOrigin && (payload.inferredNativeLinks || payload.verifiedStandalone)))
+          ? { linkedInputBatch: payload.linkedInputBatch } : {}),
         switchBatch: payload?.observerReady || payload?.inferredNativeLinks || (button.type === 'toggle' && button.scriptSource) ? payload?.activeCodeBatch : undefined,
         periodGroup: payload?.periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
           ? button.name : undefined,
@@ -120,7 +137,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
         documentId: payload?.codeWindowDocumentId,
       });
     },
-    [payload?.codeWindowDocumentId, payload?.periodLabels, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
+    [playable.recordingRoutes, linkedControls, payload?.verifiedStandalone, payload?.codeWindowDocumentId, payload?.periodLabels, payload?.linkedInputBatch, payload?.activeCodeBatch, payload?.inferredNativeLinks, payload?.observerReady],
   );
 
   const handleActionClick = useCallback(
@@ -185,16 +202,6 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   const edges = useMemo(
     () => payload?.customLayout?.nativeDraft ? inspectNativeLinks(payload.customLayout).rows : [],
     [payload?.customLayout],
-  );
-  // Display only. The recording owner independently verifies every event.
-  const direct=useMemo(()=>payload?.inferredNativeLinks&&payload.customLayout
-    ?bindDirect(payload.customLayout,payload.customLayout):undefined,[payload?.customLayout,payload?.inferredNativeLinks]);
-  const playable = useMemo(
-    () => withLabelReadouts(payload?.customLayout ?? null,presentDirect(resolveRecordingLayout(payload?.customLayout ?? null, payload?.activeCanvasButtonIds, undefined, payload?.activeCodeGuards, payload?.periodLabels,
-      payload?.observerReady && windowMode==='code' && direct ? direct : payload?.observerReady || payload?.verifiedStandalone,
-      !payload?.observerReady && windowMode==='code' ? direct : undefined, payload?.activeRecordings),
-      windowMode==='code'?direct:undefined,payload?.activeCanvasButtonIds??[],payload?.activeRecordings??{}), windowMode==='label'?direct:undefined),
-    [payload?.customLayout, payload?.activeCanvasButtonIds, payload?.activeCodeGuards, payload?.periodLabels,payload?.observerReady,payload?.verifiedStandalone,windowMode,direct,payload?.activeRecordings],
   );
   const activeButtons = useMemo(() => playable.layout?.buttons.filter(b => !playable.unavailable.has(b.id)), [playable]);
   const { waiting, issues: assignedIssues } = useMemo(
@@ -303,6 +310,7 @@ function WriterScreen({ payload }: {payload: CodingPanelWindowSyncPayload | null
   return (
     <Box
       ref={keyboardSurface} tabIndex={-1}
+      data-linked-seek={payload.linkedSeekSequence}
       onClick={(event) => {
         // After a pointer dismisses a diagnostic, Space belongs to playback
         // again. Leave keyboard navigation, editors and open details alone.

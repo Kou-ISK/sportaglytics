@@ -437,3 +437,55 @@ it('shows ordinal lengths separately and refuses to flatten a tied selection', (
   rerender(<PooledSelections options={[a,b]} scripted={view} playAll={playAll} />);
   expect(screen.getByText(/合算できません/)).toBeTruthy();
 });
+
+it('binds FROM within every selected game, retaining empty slots and rejecting partial scope', () => {
+  const script = 'SHOW COUNT "Result":"Won" FROM "Match" WHERE ROW = "Set"';
+  const view = resolveRecordingLayout(chartDoc(script));
+  const a = sample(1,2,0), b = sample(1,2,7), other = sample(2,2,2);
+  other.t.name = 'Other';
+  a.pkg.timelines.unshift(other.t);
+  const extra = {...other,pkg:{...a.pkg}};
+  const playAll = vi.fn();
+  const renderPool = (options: typeof a[], scripted = view) =>
+    <PooledSelections options={options} scripted={scripted} playAll={playAll} />;
+  const {rerender} = render(renderPool([extra,a,b]));
+  expect(screen.getByText('根拠となる場面 2件')).toBeTruthy();
+  fireEvent.click(screen.getByText('抽出した場面を連続再生'));
+  expect(playAll).toHaveBeenCalledWith([[],[expect.objectContaining({id:'0',startTime:0})],
+    [expect.objectContaining({id:'0',startTime:7})]]);
+  for (const options of [[extra,b],[a,a],[extra,a,{...b,t:a.t}]]) {
+    rerender(renderPool(options));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  }
+  const all = resolveRecordingLayout(chartDoc(script.replace('FROM "Match"', 'FROM ALL TIMELINES')));
+  rerender(renderPool([a,b],all));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  rerender(renderPool([extra,a,b],all));
+  expect(screen.getByText('根拠となる場面 4件')).toBeTruthy();
+  other.t.name = 'Match';
+  rerender(renderPool([a,b]));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  for(const guard of ['OPEN','NOT OPEN']) {
+    rerender(renderPool([a,b], resolveRecordingLayout(chartDoc('IF ("X" '+guard+', '+script+')'))));
+    expect(screen.queryByRole('group')).toBeNull();
+  }
+});
+
+it('never plays a partial intersection and distinguishes a missing movie from an invalid count', () => {
+  const view = resolveRecordingLayout(chartDoc('SHOW COUNT "Result":"Won" AND "Phase":"One" FROM ALL TIMELINES WHERE ROW = "Set"'));
+  const a = sample(1,1,0,false);
+  const item = a.t.document.instances[0];
+  const phase = {group:'Phase',name:'One'};
+  item.labels = [hit,phase,phase];
+  const playAll = vi.fn();
+  const renderPool = () => <PooledSelections options={[a]} scripted={view} playAll={playAll} />;
+  const {rerender} = render(renderPool());
+  expect(screen.getByRole('alert')).toBeTruthy();
+  item.labels = [hit,phase];
+  rerender(renderPool());
+  expect(screen.getByText('根拠となる場面 1件')).toBeTruthy();
+  expect(screen.getByText('集計のみ').hasAttribute('disabled')).toBe(true);
+  fireEvent.click(screen.getByText('抽出した場面を連続再生'));
+  expect(playAll).not.toHaveBeenCalled();
+});

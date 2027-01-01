@@ -1,4 +1,4 @@
-import { plainCode, isolatedKeyedPair } from './independentStarts';
+import { localLabel, plainCode, isolatedKeyedPair } from './independentStarts';
 import type {
   ButtonLink,
   CodeWindowButton,
@@ -29,6 +29,7 @@ export function validTransitionLabels(layout: CodeWindowLayout): boolean {
   const buttons = new Map(layout.buttons.map((b) => [b.id, b]));
   if (buttons.size !== layout.buttons.length) return false;
   const codes = new Set<string>();
+  const closing = new Set<string>();
   const labels = new Set<string>();
   const groups = new Set<string>();
   const ids = new Set<string>();
@@ -65,6 +66,7 @@ export function validTransitionLabels(layout: CodeWindowLayout): boolean {
     const key = JSON.stringify([from.id, link.type, label.name]);
     if (groups.has(key)) return false;
     groups.add(key);
+    if (link.type === 'label-before') closing.add(from.id);
     codes.add(from.id);
     labels.add(label.id);
   }
@@ -72,6 +74,29 @@ export function validTransitionLabels(layout: CodeWindowLayout): boolean {
     if (isTransitionEffect(type)) continue;
     if (labels.has(a) || labels.has(b)) return false;
     if (!codes.has(a) && !codes.has(b)) continue;
+    // Only an opening label on a receiver. A closing label needs a
+    // distinct, unambiguous handoff, not a side effect of a start group.
+    if (
+      type === 'start' &&
+      !codes.has(a) &&
+      !closing.has(b) &&
+      plainCode(buttons.get(a)) &&
+      plainCode(buttons.get(b))
+    )
+      continue;
+    // A scoped label restriction is not a Code switch. Accept either
+    // drawn direction for the restriction, but only Label -> Code for stop.
+    if (
+      ((type === 'deactivate' || type === 'exclusive') &&
+        codes.has(b) &&
+        !closing.has(b) &&
+        localLabel(buttons.get(a), 'linked')) ||
+      (type === 'exclusive' &&
+        codes.has(a) &&
+        !closing.has(a) &&
+        localLabel(buttons.get(b), 'linked'))
+    )
+      continue;
     if (
       a === b ||
       (type !== 'exclusive' && type !== 'deactivate') ||

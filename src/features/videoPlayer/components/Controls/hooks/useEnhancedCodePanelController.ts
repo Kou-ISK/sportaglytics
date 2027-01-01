@@ -22,6 +22,7 @@ import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow
 import { canvasTotals, collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
+import { useLinkedInput } from './useLinkedInput';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCodingPanelCommands } from './useCodingPanelCommands';
@@ -88,6 +89,7 @@ const emptyKeys: NonNullable<EnhancedCodePanelProps['windowHotkeys']> = [];
 export const useEnhancedCodePanelController = ({
   codingTime,
   codingDiscontinuity,
+  codingSeekPending,
   captureSource,
   codingDuration,
   timeline, timelineRows, onMovie,
@@ -228,8 +230,9 @@ export const useEnhancedCodePanelController = ({
   const verifiedStandalone=useMemo(()=>!!runtime.verified && !!sessionLayout?.nativeDraft && !sessionLayout.nativeDraft.links.length &&
     sameRecordingInputs(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
   const inference=keyboardMode==='code'?direct:undefined;
-  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
-    [inference,canvasScope,documentRevision,sessionId,enabled]);
+  const writerBinding = useMemo(() => inference ??
+    (verifiedStandalone && sessionLayout ? { standalone: sessionLayout } : undefined),
+    [inference, verifiedStandalone, sessionLayout]);
   const scripted = useMemo(
     () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
       inference ?? verifiedStandalone, undefined, activeRecordings),
@@ -411,6 +414,15 @@ export const useEnhancedCodePanelController = ({
     setActiveLabelButtons,
   });
 
+  const linkedInput = useLinkedInput(
+    rawLayout, canvasScope, documentRevision, activeRecordings, enabled, identity,
+    keyboardMode === 'code' && activeMode === 'code' && documentEditable && ready,
+    !!codingSeekPending,
+    inference || verifiedStandalone ? switches : undefined,
+    scripted.recordingRoutes,
+  );
+  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
+    [inference,canvasScope,documentRevision,sessionId,enabled,linkedInput.segment]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove'): void => {
       if (
@@ -423,6 +435,10 @@ export const useEnhancedCodePanelController = ({
         return;
       if (enabled && getCurrentTime() === null) {
         setWarning('収録時刻が確認できず、直前の入力は記録していません。記録状態を確認してください。');
+        return;
+      }
+      if (activeMode === 'code' && linkedInput.includes(button.id) && !linkedInput.current()) {
+        setWarning('記録時刻が確定してからリンク操作をやり直してください。');
         return;
       }
       if (inference?.controlled.has(button.id)) {
@@ -606,7 +622,7 @@ export const useEnhancedCodePanelController = ({
       setWarning,
       customLayout,
       handleResolvedButtonClick,
-      inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
+      linkedInput, inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
       rawLayout,
       getCodingDuration,
       enabled,
@@ -639,7 +655,7 @@ export const useEnhancedCodePanelController = ({
   const publishPress=useCallback((op:StatPush,commit:boolean)=>pressRef.current(op,commit),[]);
   const stat=useStatisticalPush(!peer&&!recordingTargets&&keyboardMode==='report'&&documentEditable?sessionLayout:null,documentRevision,registry);
   const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
-    direct: inference,
+    direct: writerBinding,
     group: registry, push:peer && !prompt && (enabled?matches:!codingDiscontinuity)?publishPress:undefined, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
@@ -691,6 +707,8 @@ export const useEnhancedCodePanelController = ({
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
+      linkedInputBatch: linkedInput.batch,
+      linkedSeekSequence: linkedInput.seekSequence,
       codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
       instanceCounts: instanceCounts?.canvas,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
@@ -719,7 +737,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
+      linkedInput.batch, linkedInput.seekSequence, activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,
@@ -747,7 +765,7 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!peer?.hidden) syncCodingPanelWindow(codingPanelWindowPayload);
   }, [codingPanelWindowPayload, peer]);
 
@@ -848,7 +866,7 @@ export const useEnhancedCodePanelController = ({
             !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
         );
         if (!sessions.length) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, inference);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, writerBinding);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -865,7 +883,7 @@ export const useEnhancedCodePanelController = ({
             activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
             instanceCounts?.signals,
             reference,
-            inference,
+            writerBinding,
           );
           const current = live?.layout?.buttons.find((b) => b.id === label.id);
           if (
@@ -997,6 +1015,16 @@ export const useEnhancedCodePanelController = ({
         // A count may have changed while the floating window was painting.
         // Never substitute the new value for one the operator did not see.
         if (button) {
+          if (command.type === 'custom-button-click' && (
+            (command.linkedInputBatch !== undefined && command.linkedInputBatch !== linkedInput.batch) ||
+            (keyboardMode !== 'label' && linkedInput.includes(button.id) &&
+              (!linkedInput.batch || command.documentId !== canvasScope ||
+               command.linkedInputBatch !== linkedInput.batch ||
+               activeRecordingsRef.current !== activeRecordings))
+          )) {
+            setWarning('記録対象または時計が変更されました。状態を確認してもう一度押してください。');
+            return;
+          }
           // A floating window may still show the previous selector. Captions
           // can coincide, so bind the press to the full recording snapshot.
           // The graph can dispatch state-dependent labels indirectly.
@@ -1046,9 +1074,9 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
+      writerBinding, inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      linkedInput, activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,

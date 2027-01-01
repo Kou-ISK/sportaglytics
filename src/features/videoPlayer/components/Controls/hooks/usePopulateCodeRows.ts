@@ -1,5 +1,5 @@
 import { localGuards } from '../../../../../types/settings/workingBehavior';
-import { runtimeButtonName } from '../domain/runtimeButtonName';
+import { runtimeButtonName, shadowsImportedRow } from '../domain/runtimeButtonName';
 import {
   containsUnresolvedTeamPlaceholder,
   type TeamContext,
@@ -34,6 +34,7 @@ export function usePopulateCodeRows(
       )
         return [];
       const name = (context ? runtimeButtonName(b, context) : b.name).trim();
+      if (shadowsImportedRow(b, name, layout)) return [];
       return name &&
         (b.nativeOrigin || !containsUnresolvedTeamPlaceholder(name))
         ? [name]

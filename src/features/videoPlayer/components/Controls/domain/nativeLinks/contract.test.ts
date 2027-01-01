@@ -856,7 +856,23 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   const packet:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(working)));
   if (!isCodeWindowFilePayload(packet)) throw Error('save');
   assert.equal(packet.version,11);
-  for (const layout of [original,plotted.layout,packet.layout]) {
+  const {appendWorkingButtons} = await import('../../../../../../types/settings/workingCanvas');
+  const extra = ['Local','Camera'].map(id=>({
+    id, name:id, type:'action' as const, team:'shared' as const,
+    x:0,y:packet.layout.canvasHeight,width:80,height:32,
+  }));
+  const extended = appendWorkingButtons(packet.layout, {
+    ...packet.layout, canvasHeight:packet.layout.canvasHeight+40,
+    buttons:[...packet.layout.buttons,...extra],
+    buttonLinks:[{id:'manual',type:'start',fromButtonId:'Local',toButtonId:'Camera'}],
+  });
+  const saved:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(extended)));
+  if (!isCodeWindowFilePayload(saved)) throw Error('mixed save');
+  assert.ok(!reportProjection(saved.layout).passive);
+  const broken=structuredClone(saved.layout);
+  broken.buttons.at(-1)!.scriptIdentifier='source';
+  assert.ok(!reportProjection(broken,original).passive);
+  for (const layout of [original,plotted.layout,packet.layout,extended,saved.layout]) {
     const id=(key:string)=>layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
     const verified=bindDirect(original,layout);
     assert.ok(verified);
@@ -864,6 +880,9 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
     const projection=resolveRecordingLayout(layout,held,undefined,[],[],verified);
     assert.equal(projection.passive?.toggles?.size,2);
     assert.ok(projection.passive?.codes.has(id('source')));
+    assert.deepEqual(projection.layout?.buttonLinks,layout.buttonLinks);
+    assert.deepEqual(projection.layout?.buttons.map(b=>b.id),layout.buttons.map(b=>b.id));
+    assert.ok(!projection.passive?.codes.has('Local'));
     assert.ok(projection.unavailable.has(id('stage')));
     assert.ok(projection.unavailable.has(id('fractions')));
     const row=layout.buttons[0].name;
@@ -901,7 +920,7 @@ it.each(['periodPair','ownReorder'])('binds period observers and duration shares
   assert.deepEqual(readFileSync(join(dir,fixture)),bytes);
 });
 
-it('reads the verified row ID and title across windows, withholding the guarded display until its Code starts',()=>{
+it('reads the verified row ID and title across windows, withholding the guarded display until its Code starts',async()=>{
   const writer=load('guardedIdentity').layout;
   const reader=makeNativeDraft(Buffer.from(readFileSync('electron/src/sportscodeWindow/Joint.synthetic.b64','utf8'),'base64'),'Reader').layout;
   const label=reader.buttons.find(b=>b.scriptIdentifier==='contextLabel')!;
@@ -916,6 +935,20 @@ it('reads the verified row ID and title across windows, withholding the guarded 
   const projected=projectLinkedLabels(writer,reader,[],[],[],undefined,direct);
   assert.ok(projected && !projected.unavailable.has(label.id));
   assert.equal(projected.layout?.buttons.find(b=>b.id===label.id)?.labelValue,'code2 Event');
+  // A local label group is not an additional archived Code name.
+  const {appendWorkingButtons}=await import('../../../../../../types/settings/workingCanvas');
+  const extended=appendWorkingButtons(writer,{
+    ...writer, canvasHeight:writer.canvasHeight+40,
+    buttons:[...writer.buttons,{id:'local',name:'Event',type:'label',team:'shared',
+      x:0,y:writer.canvasHeight,width:80,height:32,labelValue:'Won'}],
+  });
+  const disk:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(extended)));
+  if(!isCodeWindowFilePayload(disk))throw Error('save');
+  const bound=bindDirect(writer,disk.layout);
+  assert.ok(bound);
+  const received=projectLinkedLabels(disk.layout,reader,[],[],[],undefined,bound);
+  assert.equal(received?.layout?.buttons.find(b=>b.id===label.id)?.labelValue,'code2 Event');
+  assert.equal(writerSignals(disk.layout,[],[],[],direct)?.read('identifier','Event'),undefined);
   const changed=structuredClone(writer);
   changed.buttons[2].name='New name';
   const reopened=bindDirect(writer,changed)!;
@@ -1391,4 +1424,81 @@ it('never repairs unknown timing using STCW settings or activates a script by ed
   const scripted=readFamily(readFileSync(join(dir,'unsupported')),'Test');
   const modified={...scripted,buttons:[{...scripted.buttons[0],workingBehavior:w},...scripted.buttons.slice(1)]};
   assert.equal(bindDirect(scripted,modified),undefined);
+});
+
+it('separates a local switch, marker and scoped finish from the original on disk', async () => {
+  const {appendWorkingButtons} = await import('../../../../../../types/settings/workingCanvas');
+  const original = readFamily(readFileSync(join(dir,'normal')), 'Test');
+  const snapshot = JSON.stringify(original);
+  const codes = ['phase','event','rest'].map((id,i)=>({
+    id, name:id, type:'action' as const, team:'shared' as const,
+    x:0,y:original.canvasHeight+i*40,width:80,height:32,
+  }));
+  const marker = {...codes[0],id:'open',name:'State',type:'label' as const,labelValue:'New',y:original.canvasHeight+120};
+  const finish = {...marker,id:'finish',name:'Outcome',labelValue:'Won',labelTargetMode:'linked' as const,y:marker.y+40};
+  const layout = appendWorkingButtons(original, {
+    ...original,canvasHeight:original.canvasHeight+200,
+    buttons:[...original.buttons,...codes,marker,finish],
+    buttonLinks:[
+      {id:'s',fromButtonId:'phase',toButtonId:'event',type:'start'},
+      {id:'x',fromButtonId:'rest',toButtonId:'phase',type:'exclusive'},
+      {id:'l',fromButtonId:'event',toButtonId:'open',type:'label-after'},
+      {id:'f',fromButtonId:'finish',toButtonId:'event',type:'deactivate'},
+    ]
+  });
+  const saved = JSON.parse(JSON.stringify(createCodeWindowFilePayload(layout)));
+  assert.ok(isCodeWindowFilePayload(saved));
+  const session=bindDirect(original,saved.layout)!;
+  assert.equal(session.controlled.size,bindDirect(original,original)!.controlled.size);
+  assert.equal(session.controlled.has('phase'),false);
+  for (const id of [original.buttons[0].id,'phase','rest','missing']) {
+    const altered: typeof saved=structuredClone(saved);
+    altered.layout.buttonLinks![0].toButtonId=id;
+    assert.equal(isCodeWindowFilePayload(altered),false);
+    assert.equal(bindDirect(original,altered.layout),undefined);
+  }
+  assert.equal(JSON.stringify(original),snapshot);
+});
+
+
+it('retains an unlinked verified period program after authoring without treating legacy mixtures as verified', async()=>{
+  const {appendWorkingButtons} = await import('../../../../../../types/settings/workingCanvas');
+  const {reportProjection} = await import('../reportProjection');
+  const original=readFamily(readFileSync(join(dir,'periodFilter')),'Unlinked');
+  assert.equal(original.nativeDraft?.links.length,0);
+  const extra={id:'camera', name:'Camera',type:'action' as const,team:'shared' as const,
+    x:0,y:original.canvasHeight,width:80,height:32};
+  const row=original.buttons.find(b=>b.scriptIdentifier==='source')!;
+  const localLabel={...extra,id:'outcome',name:row.name,type:'label' as const,labelValue:'Won'};
+  const next={...original,buttons:[...original.buttons,extra,localLabel],canvasHeight:original.canvasHeight+40};
+  const mixed=appendWorkingButtons(original,next);
+  const saved:unknown=JSON.parse(JSON.stringify(createCodeWindowFilePayload(mixed)));
+  if(!isCodeWindowFilePayload(saved)) throw Error('save');
+  const p=original.buttons.find(b=>b.scriptIdentifier==='p1')!.id;
+  const reader=makeNativeDraft(Buffer.from(readFileSync('electron/src/sportscodeWindow/Joint.synthetic.b64','utf8'),'base64'),'Reader').layout;
+  const label=reader.buttons.find(b=>b.scriptIdentifier==='contextLabel')!;
+  label.scriptSource='$id=CODE ID "A" IN WINDOW "Unlinked"\n$label=BUTTON NAME "source" IN WINDOW "Unlinked"\nRENAME $id+" "+$label';
+  for(const layout of [original,mixed,saved.layout]){
+    const proof={standalone:layout};
+    const signals=writerSignals(layout,[row.id],[],[],proof);
+    assert.equal(signals?.read('identifier',row.name),'source');
+    assert.equal(signals?.read('name','source'),'A');
+    assert.equal(signals?.read('state',row.name),'1');
+    assert.equal(signals?.read('output','source'),undefined);
+    assert.equal(writerSignals(layout,[extra.id],[],[],proof)?.read('state',row.name),'0');
+    assert.equal(signals?.read('state','Camera'),undefined);
+    const received=projectLinkedLabels(layout,reader,[row.id],[],[],undefined,proof);
+    assert.equal(received?.layout?.buttons.find(b=>b.id===label.id)?.labelValue,'source A');
+    const model=reportProjection(layout,original);
+    assert.ok(model.actions?.switches.has(p));
+    assert.ok(model.passive?.toggles?.has(p));
+    assert.ok(!model.passive?.codes.has(extra.id));
+  }
+  assert.equal(writerSignals(saved.layout,[],[],[])?.read('state',row.name),undefined);
+  assert.equal(writerSignals(saved.layout,[],[],[],{standalone:mixed})?.read('state',row.name),undefined);
+  assert.ok(!reportProjection(next,original).passive);
+  assert.ok(!reportProjection(saved.layout).passive);
+  const changed=structuredClone(saved.layout);
+  changed.buttons[0].scriptSource='PUSH BUTTON UP';
+  assert.ok(!reportProjection(changed,original).passive);
 });

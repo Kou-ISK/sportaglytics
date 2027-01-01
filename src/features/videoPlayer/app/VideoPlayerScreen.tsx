@@ -651,6 +651,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         onMovie={playCodeWindowMovie}
         prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
+        codingSeekPending={scrubbing}
         codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
         codingTime={
           isFileSelected && timelineEditable && !angleSync.snapshot

@@ -51,7 +51,17 @@ it('keeps row and choice identities across edits, direct reopen and Save As with
       ),
     ).toMatchObject({ kind: 'row', row: expected });
     expect(view.metrics?.size).toBeGreaterThanOrEqual(2);
-    expect(view.slices?.size).toBe(1);
+    const sheet = doc.layout.buttons.find((b) => b.name === 'Both sheets')!;
+    expect(view.slices?.get(sheet.id)?.range).toMatchObject({
+      kind: 'named',
+      request: { row: expected, label: 'Pass' },
+    });
+    expect(view.unavailable.has(sheet.id)).toBe(true);
+    expect([...view.slices!.values()].map((s) => s.range.kind).sort()).toEqual([
+      'filteredAll',
+      'limit',
+      'named',
+    ]);
   }
 });
 

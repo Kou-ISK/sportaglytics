@@ -47,6 +47,17 @@ export function validNamedQueries(v: unknown): v is NamedCount[] {
     new Set(v.map(namedKey)).size === v.length;
 }
 
+// Both the owner-only aggregate and the explicitly selected read-only
+// package viewer count instances, never label occurrences.
+export function matchesNamedLabels(
+  item: TimelineData, { label, pairs }: Omit<NamedCount, 'timelines'>,
+): boolean | undefined {
+  if (!pairs) return label === undefined || !!item.labels?.some(l => l.name === label);
+  if (pairs.length === 1)
+    return !!item.labels?.some(l => l.group === pairs[0].group && l.name === pairs[0].name);
+  return intersectionMatch(item.labels, pairs);
+}
+
 export type NamedResult = [NamedCount, number];
 
 // Called only after summarizeOpen has checked names, ownership and per-timeline
@@ -78,19 +89,10 @@ export function namedCounts(
     for (const item of sources.get(name)!) {
       const targets = byRow.get(item.actionName);
       if (!targets) continue;
-      const labels = new Set(item.labels?.map(l => l.name));
       for (const result of targets) {
-        const { label, pairs } = result[0];
-        if (!pairs) {
-          if (label === undefined || labels.has(label)) result[1]++;
-        } else if (pairs.length === 1) {
-          if (item.labels?.some(l => l.group === pairs[0].group && l.name === pairs[0].name))
-            result[1]++;
-        } else {
-          const match = intersectionMatch(item.labels, pairs);
-          if (match === undefined) ambiguous.add(result);
-          if (match) result[1]++;
-        }
+        const match = matchesNamedLabels(item, result[0]);
+        if (match === undefined) ambiguous.add(result);
+        if (match) result[1]++;
       }
     }
   }

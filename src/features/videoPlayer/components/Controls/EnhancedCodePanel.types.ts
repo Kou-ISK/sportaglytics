@@ -6,6 +6,8 @@ export interface EnhancedCodePanelProps {
   codingTime: number | null;
   /** A scrub or reverse gesture breaks continuous playback for queued PUSH commands. */
   codingDiscontinuity?: boolean;
+  /** A pointer drag has not committed its playhead yet. */
+  codingSeekPending?: boolean;
   captureSource?: import("../../../../types/liveCapture").CaptureSnapshot;
   /** Final media boundary. A growing capture has no fixed end yet. */
   codingDuration?: number;

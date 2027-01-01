@@ -1,3 +1,4 @@
+import { reportProjection } from '../components/Controls/domain/reportProjection';
 import { NativeBehaviorEditor } from './NativeBehaviorEditor';
 import { originalBehavior } from '../components/Controls/domain/workingBehavior';
 import { bindDirect, sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
@@ -32,10 +33,7 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
-import {
-  describeScriptBlock,
-  resolveScriptedLayout,
-} from '../components/Controls/domain/scriptedLayout';
+import { describeScriptBlock } from '../components/Controls/domain/scriptedLayout';
 import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
 import { NativePairAction } from './NativePairAction';
@@ -119,7 +117,16 @@ export const CodingPanelWindowEditPane = ({
         return <Alert severity="warning">原本と照合できないため、純正リンクの自動解釈は停止します。ボタンIDと式を原本の設定に戻して再照合してください。</Alert>;
     }
     if (!selectedButton.scriptSource?.trim()) return undefined;
-    const projected = resolveScriptedLayout(layout, true);
+    const projected = reportProjection(layout, verifiedLayout);
+    const id = selectedButton.id;
+    if (projected.passive?.programs.has(id))
+      return <Alert severity="info">条件が成立したとき、対象の記録中コードに追跡 ID ごとに一度ラベルを追加します。</Alert>;
+    if (projected.actions?.switches.has(id))
+      return <Alert severity="info">コード画面で状態を切り替えます。このボタン自体は区間を作りません。</Alert>;
+    if (projected.metricDisplays?.has(id))
+      return <Alert severity="info">確定した場面の集計を表示します。このボタンでは記録しません。</Alert>;
+    if (projected.filters?.has(id) && selectedButton.nativeOrigin)
+      return <Alert severity="info">Report で切替条件と対象の場面を確認できます。</Alert>;
     if (selectedButton.type==='movie'||selectedButton.type==='inactive')
       return <Alert severity={projected.reportOnly?.has(selectedButton.id) || projected.slices?.get(selectedButton.id)?.movie ? 'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
     if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
@@ -140,12 +147,14 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') {
-      const triggered = projected.pushRoutes?.size && layout.buttons.some(b => {
-        const route = projected.pushRoutes?.get(b.id);
+      const pushes = projected.recordingRoutes;
+      const triggered = pushes?.size && layout.buttons.some(b => {
+        const route = pushes.get(b.id);
         if (!route) return false;
         if (route.effect === 'sequence') return route.steps.some(step => step.targetId === inspectedButtonId);
         if (route.effect === 'handoff') return [...route.startIds, ...route.stopIds].includes(inspectedButtonId);
-        return route.targetId === inspectedButtonId || route.additionalTargetIds?.includes(inspectedButtonId);
+        return ('targetId' in route && route.targetId === inspectedButtonId) ||
+          ('additionalTargetIds' in route && route.additionalTargetIds?.includes(inspectedButtonId));
       });
       return triggered ? <Alert severity="info">参照先コードの記録開始時にこのボタンが連動します。</Alert> : undefined;
     }
@@ -312,7 +321,7 @@ export const CodingPanelWindowEditPane = ({
       {layout && (
         <>
           {layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout) &&
-            <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、純正リンクの自動解釈は停止します。</Alert>}
+            <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、照合を必要とするリンクや自動ラベルを停止します。</Alert>}
           {layout.workingLinks && !recording && (
             <Alert severity={verifiedEdits?'info':'warning'} action={
               !layout.nativeDraft?.isReadOnly && <Button disabled={!canRestoreLinks} size="small" onClick={()=>{

@@ -111,10 +111,20 @@ export function editCodePair(
     (scoped
       ? (effect !== null &&
           effect !== 'exclusive' &&
-          effect !== 'deactivate') ||
+          effect !== 'deactivate' &&
+          effect !== 'start') ||
+        (effect === 'start' &&
+          !layout.buttonLinks?.some(
+            (l) =>
+              l !== existing &&
+              ((l.type === 'exclusive' && l.toButtonId === from.id) ||
+                (l.fromButtonId === from.id &&
+                  (l.type === 'exclusive' || l.type === 'deactivate'))),
+          )) ||
         (existing &&
           existing.type !== 'exclusive' &&
-          existing.type !== 'deactivate') ||
+          existing.type !== 'deactivate' &&
+          existing.type !== 'start') ||
         codes.get(to.id) !== to
       : codes.get(from.id) !== from) ||
     (isTransitionEffect(existing?.type) ||

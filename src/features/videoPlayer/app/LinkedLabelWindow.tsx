@@ -28,7 +28,9 @@ export function LinkedLabelWindow({
     instanceCounts,
   } = payload;
   const direct = useMemo(() => payload.inferredNativeLinks && customLayout
-    ? bindDirect(customLayout, customLayout) : undefined, [customLayout, payload.inferredNativeLinks]);
+    ? bindDirect(customLayout, customLayout)
+    : payload.verifiedStandalone && customLayout ? { standalone: customLayout } : undefined,
+    [customLayout, payload.inferredNativeLinks, payload.verifiedStandalone]);
   const view = useMemo(
     () =>
       linkedLabels && customLayout

@@ -109,6 +109,11 @@ export function bindNativePush(
         button.nativeOrigin?.role === 'code' && direct.get(button.id)?.type === 'action')
     );
   }
+  // Saving removes a cleared local script. Give an edited STCW the
+  // same trigger before and after reopening. Never normalize raw fields.
+  function triggerSource(button: CodeWindowButton) {
+    return local && button.scriptSource === '' ? undefined : executionSource(button, draft);
+  }
   function manual(button: CodeWindowButton) {
     return code(button) && (local ? button : direct.get(button.id))?.recordingMode === undefined;
   }
@@ -121,7 +126,7 @@ export function bindNativePush(
   ): ImmediateRoute | undefined {
     if (
       !code(source) ||
-      (executionSource(source, draft) !== undefined && !selfCounts.has(source.id)) ||
+      (triggerSource(source) !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
@@ -165,7 +170,7 @@ export function bindNativePush(
   function sequence(root: CodeWindowButton) {
     if (
       !manual(root) ||
-      (executionSource(root, draft) !== undefined && !selfCounts.has(root.id))
+      (triggerSource(root) !== undefined && !selfCounts.has(root.id))
     ) return;
     const tree = compilePushTree(root, plans, button =>
       sources.get(button)?.size === 1 &&
