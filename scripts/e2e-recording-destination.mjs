@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'playwright/test';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
@@ -141,12 +141,49 @@ export async function recordOffscreen({
   console.log(
     'PASS second timeline: same keys, concurrent recording, linked label by STATE, isolated history and source bytes',
   );
-  return { ended, item, north };
+  // The earlier switch scenario stored a different Middle event on Front.
+  // Establish the denominator on disk independently of the Report evaluator.
+  for (const [index, start, end] of [[0, 5, 7], [1, 2, 4]]) {
+    const phase = rows(ended, index).filter(r => r.actionName === 'Phase test');
+    assert.equal(phase.length, 1);
+    assert.deepEqual(phase[0].labels, [{ group: 'Stage', name: 'Middle' }]);
+    assert.ok(Math.abs(phase[0].startTime - start) < 0.05);
+    assert.ok(Math.abs(phase[0].endTime - end) < 0.05);
+  }
+  const file = join(root,'Across.stcw');
+  const sources = [
+    ['Across', '$n = COUNT "Stage":"Middle" FROM ALL TIMELINES WHERE ROW = "Phase test"\nIF ("Review" OPEN, SHOW $n)'],
+    ['Front only', 'SHOW COUNT "Stage":"Middle" FROM "Front" WHERE ROW = "Phase test"'],
+    ['Offscreen', 'SHOW COUNT "Stage":"Middle" FROM "Review" WHERE ROW = "Phase test"'],
+    ['No matches', 'SHOW COUNT "Stage":"Missing" FROM ALL TIMELINES WHERE ROW = "Phase test"'],
+  ];
+  const buttons = sources.map(([name,scriptSource],i) => ({
+    id:'read'+i, type:'inactive', x:5, y:50*i, width:150,height:40, name, scriptSource,
+  }));
+  const bytes = JSON.stringify({version:8,layout:{
+    id:'counts',name:'Counts',buttons,canvasWidth:200,canvasHeight:220,
+  }});
+  await writeFile(file,bytes);
+  const verify = async () => {
+    const panel = await openFile(file);
+    await panel.getByRole('button',{name:'Report',exact:true}).click();
+    for (const [name,n] of [['Across',2],['Front only',1],['Offscreen',1],['No matches',0]]) {
+      const cell = panel.getByRole('region',{name,exact:true});
+      await expect(cell.getByText(n + '件',{exact:true})).toBeVisible();
+      await expect(cell.getByRole('button')).toHaveCount(0);
+    }
+    await panel.close();
+    assert.equal(await readFile(file,'utf8'),bytes);
+    assert.deepEqual(await disk(), ended);
+  };
+  await verify();
+  return { ended, item, north, verify };
 }
 export async function reopenOffscreen({ main, timeline, disk, recorded }) {
   const { ended, item, north } = recorded;
   await timeline.getByTestId('timeline-instance-' + north.id).waitFor();
   assert.deepEqual(await disk(), ended);
+  await recorded.verify();
   await main.getByRole('combobox', { name: '表示するタイムライン' }).click();
   await main.getByRole('option', { name: 'Review', exact: true }).click();
   const saved = timeline.getByTestId('timeline-instance-' + item.id);

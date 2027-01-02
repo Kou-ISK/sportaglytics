@@ -1,8 +1,10 @@
+import { appendWorkingButtons } from '../../../../../types/settings/workingCanvas';
 import { useCallback, useState } from 'react';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
 import {
   canPlaceButton,
   createButton,
+  DEFAULT_BUTTON_WIDTH,
   findEmptySpace,
   snapToGrid,
 } from '../utils';
@@ -71,7 +73,21 @@ export const useFreeCanvasButtonCreation = ({
       y: number,
       labelValue?: string,
     ) => {
-      let newButton = createButton(type, name, x, y, { labelValue });
+      if (
+        layout.nativeDraft &&
+        (layout.nativeDraft.isReadOnly || layout.buttons.length >= 2048)
+      )
+        return null;
+      let canvasHeight = layout.canvasHeight;
+      let newButton = createButton(type, name, x, y, {
+        labelValue,
+        // A narrow imported canvas can grow vertically. Fit the new
+        // control without resizing the original document or its buttons.
+        width:
+          layout.nativeDraft && layout.canvasWidth >= 44
+            ? Math.min(DEFAULT_BUTTON_WIDTH, layout.canvasWidth)
+            : undefined,
+      });
 
       const canPlaceAtTarget = canPlaceButton(
         layout.buttons,
@@ -92,15 +108,25 @@ export const useFreeCanvasButtonCreation = ({
         );
         if (fallback) {
           newButton = { ...newButton, x: fallback.x, y: fallback.y };
+        } else if (
+          layout.nativeDraft &&
+          layout.canvasWidth >= newButton.width &&
+          canvasHeight + newButton.height + 16 <= 65536
+        ) {
+          newButton = { ...newButton, x: 0, y: canvasHeight + 8 };
+          canvasHeight += newButton.height + 16;
         } else {
           return null;
         }
       }
 
-      updateLayoutWithHistory({
-        ...layout,
-        buttons: [...layout.buttons, newButton],
-      });
+      updateLayoutWithHistory(
+        appendWorkingButtons(layout, {
+          ...layout,
+          canvasHeight,
+          buttons: [...layout.buttons, newButton],
+        }),
+      );
       onSelectButtons([newButton.id]);
       return newButton.id;
     },

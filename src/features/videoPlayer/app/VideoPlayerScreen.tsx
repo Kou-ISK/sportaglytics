@@ -591,7 +591,12 @@ export const VideoPlayerScreen = (): React.ReactElement => {
       )}
       {review.active && (
         <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 1 }}>
-          <Typography role="status" variant="caption">
+          <Typography
+            role="status"
+            variant="caption"
+            title={review.active.items[review.active.index].actionName}
+            data-review-instance-id={review.active.items[review.active.index].id}
+          >
             映像レビュー {review.active.index + 1} /{' '}
             {review.active.items.length}
           </Typography>
@@ -646,6 +651,7 @@ export const VideoPlayerScreen = (): React.ReactElement => {
         onMovie={playCodeWindowMovie}
         prepareCapturePair={prepareCapturePair}
         captureSource={liveCapture.captureSource}
+        codingSeekPending={scrubbing}
         codingDiscontinuity={scrubbing || videoPlayBackRate < 0}
         codingTime={
           isFileSelected && timelineEditable && !angleSync.snapshot

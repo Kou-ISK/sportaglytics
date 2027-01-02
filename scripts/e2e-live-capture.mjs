@@ -101,7 +101,7 @@ const port = await feed.listen();
 const url = `http://fixture:synthetic-password@127.0.0.1:${port}/live.ts`;
 let app;
 let capture;
-let nativeInterval, phaseRows;
+let nativeInterval, phaseRows, mixed, checkMixed;
 let scenarioFailed = false;
 let main;
 let timeline;
@@ -734,6 +734,11 @@ try {
   console.log(
     'Live Code Window persisted a cross-segment instance on the standard Timeline clock',
   );
+  if (process.argv.includes('--mixed-clocks')) {
+    assert.ok(!process.argv.includes('--native-recording-fields') && !process.argv.includes('--phase-clocks'));
+    const {mixedClocks}=await import('./e2e-mixed-clocks.mjs');
+    mixed=await mixedClocks({desktop:app,main,timeline,root,pkg,seek,code});
+  }
   if(process.argv.includes('--phase-clocks')){
     await code.close();
     const {phaseClocks}=await import('./e2e-phase-events.mjs');
@@ -760,6 +765,7 @@ try {
     (state) => state?.inputs[1].phase === 'disconnected',
     25000,
   );
+  await mixed?.lost();
   if (process.argv.includes('--capture-clock')) {
     checkpoint('native-clock-interrupted');
     const { verifyInterruptedClock } = await import('./e2e-capture-native-window.mjs');
@@ -847,6 +853,7 @@ try {
   await timeline.waitForFunction(
     () => globalThis.captureClock?.currentTime > 10,
   );
+  await mixed?.resumed();
   await capture
     .getByRole('button', { name: '停止して保存', exact: true })
     .click();
@@ -855,6 +862,7 @@ try {
       '録画を保存しました。通常のパッケージとして再生・編集・書き出しできます。',
     )
     .waitFor({ timeout: 30000 });
+  checkMixed = await mixed?.stopped();
   const configText = await fs.readFile(
     path.join(pkg, '.metadata/config.json'),
     'utf8',
@@ -1003,6 +1011,7 @@ try {
   console.log(
     'Saved capture reopened with its coded interval and playable source',
   );
+  await checkMixed?.();
   if(phaseRows){
     const saved=JSON.parse(await fs.readFile(path.join(pkg,'timeline.json'),'utf8'));
     const rows=saved.version===3?saved.timelines.find(t=>t.name===saved.active).document.instances:saved.instances;

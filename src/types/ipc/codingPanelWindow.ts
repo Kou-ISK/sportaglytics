@@ -1,3 +1,7 @@
+import {validWorkingBehavior} from '../settings/workingBehavior';
+import { validWorkingLinks } from '../settings/workingLinks';
+import { validCanvasBase } from '../settings/workingCanvas';
+import { validWorkingAppearance } from '../settings/workingAppearance';
 import { validWorkingShortcut } from '../settings/workingShortcut';
 import { isReportChartView } from '../settings/reportChartView';
 import { validReferences, type WindowReferences } from '../../shared/codeWindowScript/windowValues';
@@ -45,6 +49,12 @@ export type ButtonCount = {
   outputColor?: string;
   /** Display only. The evidence count is never a substitute for this output. */
   durationOutput?: string;
+  /** Owner-generated scalar display, never a recording or evidence count. */
+  metricOutput?: string;
+  /** Values only. Series metadata comes from the receiving document. */
+  chartValues?: number[];
+  /** Unrounded percentage for an owner-bound read-only display. */
+  possessionReading?: number;
   /** Denominator for a display-only label percentage. Count is occurrences. */
   labelRateBase?: number;
 };
@@ -64,6 +74,16 @@ export interface LinkedLabelDocument {
 }
 
 // The limit belongs to this app's per-package set of recording surfaces.
+export interface StatisticalOperation {
+  id: string;
+  window?: string;
+  name: string;
+  down: boolean;
+  ticket?: string;
+  destination?: string;
+  choices?: { badge: string; ticket?: string }[];
+}
+
 export const MAX_EXTRA_WRITERS = 3;
 export interface WriterSummary {
   view: string;
@@ -90,6 +110,10 @@ export interface CodingPanelWindowSyncPayload {
   documentEditable?: boolean;
   /** Ephemeral identity of pending Codes owned by this canvas. */
   activeCodeBatch?: string;
+  /** Local linked transitions include idle → recording and changes of clock. */
+  linkedInputBatch?: string;
+  /** A position change on the playback clock, never an authorization token. */
+  linkedSeekSequence?: number;
   codeNoteRequest?: CodeNoteRequest;
   activeMode: 'code' | 'label';
   customLayout: CodeWindowLayout | null;
@@ -98,6 +122,9 @@ export interface CodingPanelWindowSyncPayload {
   activeActions: ActionDefinition[];
   activeRecordings: Record<string, { startTime: number; liveNote?: PendingLiveNote }>;
   inferredNativeLinks?:boolean;
+  verifiedStandalone?:true;
+  observerReady?:true;
+  statisticalPush?: StatisticalOperation[];
   activeCanvasButtonIds?: string[];
   activeCodeGuards?: ActiveCodeGuard[];
   primaryAction: string | null;
@@ -129,9 +156,11 @@ export type CodingPanelWindowCommand =
   | { type: 'open-writer'; documentId: string; resume?: string; target?: {name:string;lease:string} }
   | { type: 'writer-reader'; view:string; input: Extract<PanelCommand,{type:'linked-label'|'close-linked-labels'|'request-sync'}> }
   | { type: 'writer-closed'; view: string }
+  | { type: 'writer-foreground'; view: string; active: boolean }
   | { type: 'writer-input'; view: string; input: WriterInput };
 
 type PanelCommand =
+  | { type:'statistical-push'; documentId:string; ticket:string }
   | {type:'writer-history';documentId:string;direction:'undo'|'redo'}
   | LabelStep
   | { type: 'select-label-source'; documentId: string; token: string; name: string; id: string }
@@ -157,8 +186,8 @@ type PanelCommand =
     }
   | { type: 'hotkey-key-down'; hotkeyId: string }
   | { type: 'hotkey-key-up'; hotkeyId: string }
-  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
-  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string }
+  | { type: 'custom-button-click'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string; linkedInputBatch?: string }
+  | { type: 'remove-selected-label'; buttonId: string; documentId?: string; periodTitle?: string; periodGroup?: string; switchBatch?: string }
   | { type: 'action-click'; teamName: string; actionName: string }
   | {
       type: 'label-select';
@@ -244,7 +273,8 @@ const isCodeWindowButton = (value: unknown): boolean => {
   return (
     isString(value.id) &&
     validNoteSetting(value) &&
-    validWorkingShortcut(value) &&
+    validWorkingAppearance(value) &&
+    validWorkingBehavior(value) && validWorkingShortcut(value) &&
     ((value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin)) ||
       ((value.type === 'action' || value.type === 'label' ||
         ((value.type === 'toggle' || value.type === 'inactive' || value.type === 'movie') && value.copiedRecordingKey === undefined && value.copiedShortcutEvent === undefined)) &&
@@ -283,11 +313,12 @@ const isCodeWindowLayout = (value: unknown): value is CodeWindowLayout => {
     isString(value.id) &&
     isString(value.name) &&
     isFiniteNumber(value.canvasWidth) &&
-    isFiniteNumber(value.canvasHeight) &&
+    isFiniteNumber(value.canvasHeight) && validCanvasBase(value) &&
     Array.isArray(value.buttons) &&
     value.buttons.every(isCodeWindowButton) &&
     isNativeBitmapBudget(validatedLayoutImages(value.buttons)) &&
     (value.nativeDraft === undefined || isNativeDraft(value.nativeDraft)) &&
+    validWorkingLinks(value as unknown as CodeWindowLayout) &&
     (value.buttonLinks === undefined ||
       (Array.isArray(value.buttonLinks) &&
         value.buttonLinks.every(isButtonLink)))
@@ -339,6 +370,24 @@ function isSourceName(value: unknown): value is string {
   return isString(value) && !!value.trim() && value.length <= 4096;
 }
 
+function validStatOperation(v: unknown): boolean {
+  if (!isPlainObject(v) || !isString(v.id) || !isSourceName(v.name) ||
+      typeof v.down !== 'boolean' || (v.window !== undefined && !isSourceName(v.window)) ||
+      (v.destination !== undefined && !isSourceName(v.destination))) return false;
+  if (v.choices === undefined)
+    return v.ticket === undefined || (isBatchId(v.ticket) && !!(v.window ?? v.destination));
+  if (!v.window || v.ticket !== undefined || v.destination !== undefined ||
+      !Array.isArray(v.choices) || v.choices.length < 2 || v.choices.length > MAX_EXTRA_WRITERS)
+    return false;
+  const badges = new Set<string>();
+  return v.choices.every(option => {
+    if (!isPlainObject(option) || !isString(option.badge) || !/^[0-9a-f]{8}$/i.test(option.badge) ||
+        badges.has(option.badge.toLowerCase()) || (option.ticket !== undefined && !isBatchId(option.ticket))) return false;
+    badges.add(option.badge.toLowerCase());
+    return true;
+  });
+}
+
 function validSourceChoices(value: unknown): boolean {
   if (!Array.isArray(value) || value.length > MAX_EXTRA_WRITERS + 1) return false;
   const names = new Set<string>();
@@ -372,12 +421,31 @@ function isPeriodReadings(value: unknown): value is PeriodReading[] {
   return true;
 }
 
+export function isMetricOutput(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 40 &&
+    /^(?:算出不可|分母なし|-?\d{1,16}(?:\.\d{1,6})?(?: ?%| 秒|件)?|\d{1,13}(?::[0-5]\d){1,2}(?:\.\d{1,6})?)$/.test(value);
+}
+
 function isButtonCounts(value: unknown): value is ButtonCount[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
   for (const item of value) {
     if (!isPlainObject(item) || !isString(item.buttonId) || !item.buttonId ||
         (item.outputColor !== undefined && (!isString(item.outputColor) || !/^#[0-9a-f]{6}$/.test(item.outputColor))) ||
+        (item.chartValues !== undefined &&
+          (!Array.isArray(item.chartValues) || !item.chartValues.length || item.chartValues.length > 32 ||
+           Array.from(item.chartValues).some(n => !Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) ||
+           item.count !== 0 || item.labelRateBase !== undefined || item.possessionReading !== undefined ||
+           item.durationOutput !== undefined || item.outputColor !== undefined || item.metricOutput !== undefined)) ||
+        (item.possessionReading !== undefined &&
+          (typeof item.possessionReading !== 'number' || !Number.isFinite(item.possessionReading) ||
+           item.possessionReading < 0 || item.possessionReading > 100 || item.count !== 0 ||
+           item.labelRateBase !== undefined || item.durationOutput !== undefined ||
+           item.outputColor !== undefined || item.metricOutput !== undefined)) ||
+        (item.metricOutput !== undefined &&
+          (!isMetricOutput(item.metricOutput) || item.count !== 0 ||
+           item.labelRateBase !== undefined || item.durationOutput !== undefined ||
+           item.outputColor !== undefined)) ||
         (item.labelRateBase !== undefined &&
           (item.outputColor !== undefined || item.durationOutput !== undefined ||
            typeof item.labelRateBase !== 'number' || !Number.isSafeInteger(item.labelRateBase) ||
@@ -429,6 +497,10 @@ export const isCodingPanelWindowSyncPayload = (
       (isPlainObject(value.codeNoteRequest) && isBatchId(value.codeNoteRequest.id) &&
         isString(value.codeNoteRequest.name) &&
         (value.codeNoteRequest.when === 'activation' || value.codeNoteRequest.when === 'deactivation'))) &&
+    (value.linkedInputBatch === undefined || isBatchId(value.linkedInputBatch)) &&
+    (value.linkedSeekSequence === undefined ||
+      (value.linkedInputBatch !== undefined && typeof value.linkedSeekSequence === 'number' &&
+        Number.isSafeInteger(value.linkedSeekSequence) && value.linkedSeekSequence >= 0)) &&
     (value.activeCodeBatch === undefined || isBatchId(value.activeCodeBatch)) &&
     (value.captureClock === undefined ||
       (isPlainObject(value.captureClock) && isString(value.captureClock.sessionId) &&
@@ -443,6 +515,11 @@ export const isCodingPanelWindowSyncPayload = (
     Array.isArray(value.activeActions) &&
     value.activeActions.every(isActionDefinition) &&
     isRecordingMap(value.activeRecordings) &&
+    (value.verifiedStandalone === undefined || value.verifiedStandalone === true) &&
+    (value.observerReady === undefined || value.observerReady === true) &&
+    (value.statisticalPush === undefined ||
+      (!value.writerView && Array.isArray(value.statisticalPush) && value.statisticalPush.length<=64 &&
+       value.statisticalPush.every(validStatOperation))) &&
     (value.inferredNativeLinks === undefined || typeof value.inferredNativeLinks === "boolean") &&
     (value.activeCanvasButtonIds === undefined ||
       isStringArray(value.activeCanvasButtonIds)) &&
@@ -497,10 +574,12 @@ export const isCodingPanelWindowCommand = (
   if (!isPlainObject(value) || !isString(value.type)) return false;
 
   if (value.type === 'writer-input') return isBatchId(value.view) && isWriterInput(value.input);
+  if (value.type === 'writer-foreground') return isBatchId(value.view) && typeof value.active === 'boolean';
   if (value.type === 'writer-closed') return isBatchId(value.view);
   if (value.type==='writer-reader') return isBatchId(value.view) && isPlainObject(value.input) &&
     (value.input.type==='linked-label'||value.input.type==='close-linked-labels'||value.input.type==='request-sync') && isCodingPanelWindowCommand(value.input);
   if(value.type==='prepare-capture-pair')return isString(value.documentId)&&!!value.documentId&&isString(value.sessionId)&&!!value.sessionId;
+  if (value.type==='statistical-push')return isString(value.documentId)&&!!value.documentId&&isBatchId(value.ticket);
   if (value.type==='writer-history') return isBatchId(value.documentId) && (value.direction==='undo'||value.direction==='redo');
   if (value.type === 'open-writer') return isString(value.documentId) && !!value.documentId &&
     (value.resume === undefined || (isBatchId(value.resume) && value.target === undefined)) &&
@@ -569,6 +648,9 @@ export const isCodingPanelWindowCommand = (
     value.type === 'remove-selected-label'
   ) {
     return isString(value.buttonId) && (value.documentId === undefined || isString(value.documentId)) &&
+      (value.linkedInputBatch === undefined ||
+        (value.type === 'custom-button-click' && !!value.documentId && isBatchId(value.linkedInputBatch))) &&
+      (value.switchBatch === undefined || isBatchId(value.switchBatch)) &&
       (value.periodTitle === undefined || (isString(value.periodTitle) && value.periodTitle.length <= 1042)) &&
       (value.periodGroup === undefined || (isString(value.periodTitle) &&
         isString(value.periodGroup) && value.periodGroup.length <= 1042));

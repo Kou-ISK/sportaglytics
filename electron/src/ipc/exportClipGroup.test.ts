@@ -148,7 +148,7 @@ it('retains the encoder and concat route for multiple clips', async () => {
     expect.any(Function),
     ['/tmp/one.mp4', '/tmp/two.mp4'],
     '/destination/final.mp4',
-    expect.objectContaining({ durationSeconds: 9 }),
+    expect.objectContaining({ durationSeconds: 9, clipDurations: [6, 3] }),
   );
   expect(events.onCompleted).toHaveBeenCalledWith(9);
 });

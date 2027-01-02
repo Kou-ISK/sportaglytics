@@ -63,6 +63,8 @@ export function makeNativeDraft(
         secondaryName,
         applyLabelBeforeDeactivations,
         ...nativeFlagsOf(b),
+        ...(b.autoloadRenamesRaw === undefined ? {} : { autoloadRenamesRaw: b.autoloadRenamesRaw }),
+        ...(b.chartRaw === undefined ? {} : { chartRaw: b.chartRaw }),
         ...(b.actionTypeRaw !== undefined ? { actionTypeRaw: b.actionTypeRaw } : {}),
         ...(b.scriptRegularExpression !== undefined
           ? { scriptRegularExpression: b.scriptRegularExpression } : {}),
@@ -107,6 +109,7 @@ export function makeNativeDraft(
         ...(s.windowOpacityRaw !== undefined ? { windowOpacityRaw: s.windowOpacityRaw } : {}),
         ...(s.linkVisibilityModeRaw !== undefined ? { linkVisibilityModeRaw: s.linkVisibilityModeRaw } : {}),
         ...(s.backgroundImageFillTypeRaw !== undefined ? { backgroundImageFillTypeRaw: s.backgroundImageFillTypeRaw } : {}),
+        ...(s.rememberedWindowFrameRaw ? { rememberedWindowFrameRaw: s.rememberedWindowFrameRaw } : {}),
         ...(s.showIPadGuidesRaw !== undefined ? { showIPadGuidesRaw: s.showIPadGuidesRaw } : {}),
         ...(s.canvasAppearance ? { appearance: s.canvasAppearance } : {}),
         links: s.links,

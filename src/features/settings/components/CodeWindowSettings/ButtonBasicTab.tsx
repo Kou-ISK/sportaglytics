@@ -1,3 +1,6 @@
+import { CodeBehaviorFields } from './CodeBehaviorFields';
+import { defaultGuards,localGuards } from '../../../../types/settings/workingBehavior';
+import { observedChartDetails } from '../../../../types/settings/observedChart';
 import { nativeShortcutLabel } from '../../../../types/settings/nativeShortcut';
 import React from 'react';
 import {
@@ -27,6 +30,7 @@ export const ButtonBasicTab = ({
   nameInputRef,
   shortcutIssue,
   linked,
+  onUpdate,
   onChange,
   onInsertPlaceholder,
   onNumberChange,
@@ -67,6 +71,11 @@ export const ButtonBasicTab = ({
           <Typography variant="caption" color="text.secondary" display="block">
             保存値 · 種別 {button.nativeOrigin.kind} ／ 動作 {button.nativeOrigin.actionTypeRaw === 'unreadable'
               ? '読取不可' : button.nativeOrigin.actionTypeRaw ?? '情報なし'}。種類を確定できないため操作とキーは無効です。
+          </Typography>
+        )}
+        {role === 'unsupported' && button.nativeOrigin?.chartRaw && (
+          <Typography variant="caption" color="text.secondary" display="block">
+            {observedChartDetails(button.nativeOrigin.chartRaw)}
           </Typography>
         )}
         <TextField
@@ -142,6 +151,7 @@ export const ButtonBasicTab = ({
       <FormControl fullWidth size="small" sx={{ mb: 2 }}>
         <InputLabel>タイプ</InputLabel>
         <Select
+          disabled={linked}
           value={button.type}
           label="タイプ"
           onChange={(event) => onChange('type', event.target.value)}
@@ -162,7 +172,7 @@ export const ButtonBasicTab = ({
         <TextField fullWidth size="small" label="ボタン名（自由入力）"
           inputRef={nameInputRef} value={button.name} onChange={e=>onChange('name',e.target.value)}/>
         <Typography variant="caption" display="block" sx={{my:1}}>
-          {button.type==='inactive'?'見出し・背景や2条件の集計を表示します。記録せず、集計の対象場面は Report で確認できます。':
+          {button.type==='inactive'?'クリックしても記録しません。Script で集計を表示するか、記録中のコードに条件付きでラベルを付けられます。':
             'Script で同じ場面集合を SHOW COUNT と SHOW に指定し、コード画面でクリックするか Report で確認します。'}
           保存には STCW v8 対応版が必要です。
         </Typography>
@@ -214,6 +224,8 @@ export const ButtonBasicTab = ({
           <ButtonPlaceholderChips onInsertPlaceholder={onInsertPlaceholder} />
 
           <Divider sx={{ my: 2 }} />
+          <CodeBehaviorFields value={localGuards(button)??defaultGuards} change={next=>
+            onChange('workingBehavior',next.labels==='allow'&&!next.protect&&!next.populate?undefined:next)}/>
           <TextField select fullWidth size="small" label="自動メモ入力"
             ref={notePrompt}
             slotProps={{
@@ -327,8 +339,8 @@ export const ButtonBasicTab = ({
               }
               label="ラベルグループ（既存から選択）"
               onChange={(event) => {
-                onChange('name', event.target.value);
-                onChange('labelValue', '');
+                if (onUpdate) onUpdate({...button,name:event.target.value,labelValue:''});
+                else onChange('name', event.target.value);
               }}
             >
               <MenuItem value="">
@@ -402,6 +414,7 @@ export const ButtonBasicTab = ({
           <FormControlLabel
             control={
               <Switch
+                disabled={linked}
                 checked={button.labelTargetMode === 'linked'}
                 onChange={(_, checked) =>
                   onChange('labelTargetMode', checked ? 'linked' : undefined)
@@ -416,7 +429,7 @@ export const ButtonBasicTab = ({
               color="text.secondary"
               display="block"
             >
-              排他リンクで対象を指定します。終了リンクの場合はラベルを付けてから記録を終了します。
+              リンク設定で対象を指定します。停止の場合はラベルを付けてから記録を終了します。対象がなければ付与しません。
             </Typography>
           )}
         </>

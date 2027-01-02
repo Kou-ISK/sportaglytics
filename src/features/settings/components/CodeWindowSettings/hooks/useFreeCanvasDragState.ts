@@ -1,3 +1,4 @@
+import { positionLocked } from '../../../../../types/settings/workingAppearance';
 import { useCallback, useRef, useState } from 'react';
 import type {
   CodeWindowButton,
@@ -142,6 +143,10 @@ export const useFreeCanvasDragState = ({
       button: CodeWindowButton,
       mode: FreeCanvasDragMode,
     ) => {
+      if (mode === 'move' && positionLocked(button)) {
+        applySelectionForButton(button.id, event.metaKey || event.ctrlKey || event.shiftKey);
+        return;
+      }
       if (mode === 'link') {
         setLinkStartButton(button);
         setDragMode('link');

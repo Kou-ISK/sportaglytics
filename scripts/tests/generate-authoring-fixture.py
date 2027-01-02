@@ -655,7 +655,11 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
                  'CHART ($ra, "Set", COLOR #"above")\nCHART ($rb, "Phase", COLOR #"below")'),
                 ("Mismatched", '$s = LENGTH INSTANCES WHERE ROW = "Scrum"\n'
                  'SHOW ROUND ($s,2)\nSHOW INSTANCES WHERE ROW = "Carry"'),
+                ("Pass caption", '$a = COUNT "Pass" WHERE ROW = "Scrum"\n'
+                 '$b = COUNT "Pass" WHERE ROW = "Carry"\nSHOW STRING ($a + $b) + " passes"'),
             )):
+                if observed_report and title == "Pass caption":
+                    continue
                 metric = {"m_codeButtonType": 777, "m_primaryName": add(title),
                           "m_identifier": add("metric" + str(idx)), "m_showTitle": True,
                           "m_scriptData": add({**code, "script_code": add(script)}),
@@ -1514,6 +1518,20 @@ def fixture(variant, expanded_keys=False, duplicate=False, unassigned=False, tim
             button["m_scriptData"] = add({"script_regular_expression": False, "script_code": source})
             button["m_frame.cg"] = rect(len(keep)%3*182, len(keep)//3*60, 180, 55)
             keep.append(ref)
+        for title, targets in (("Both sheets", '"Away.SCTimeline", "Home.SCTimeline"'),
+                               ("All sheets", "ALL TIMELINES"),
+                               ("Paired sheets", '"Away.SCTimeline", "Home.SCTimeline"')):
+            expr = '$r = BUTTON NAME "row_ref"\nSHOW COUNT "Pass" FROM ' + targets + ' WHERE ROW = $r'
+            if title == "Paired sheets":
+                expr = ('$r=BUTTON NAME "row_ref"\n$tag=#"tag_ref"\n'
+                        '$n=COUNT "Play":$tag FROM ' + targets + ' WHERE ROW=$r\nSHOW $n')
+            keep.append(add({
+                "m_codeButtonType": 0, "m_primaryName": add(title),
+                "m_identifier": add("sheets" + str(len(keep))), "m_showTitle": True,
+                "m_hasCustomLeadTime": False, "m_hasLagTime": False,
+                "m_scriptData": add({"script_regular_expression": False, "script_code": add(expr)}),
+                "m_frame.cg": rect(len(keep)%3*182, len(keep)//3*60, 180, 55),
+            }))
         buttons["NS.objects"] = keep
         top["m_codeButtonLinks"] = add({"NS.objects": []})
     if comparison:

@@ -1,4 +1,10 @@
 // @vitest-environment jsdom
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {makeNativeDraft} from '../../../../../../electron/src/sportscodeWindow/nativeDraft';
+import { documentLayout } from '../dynamicToggle.fixture';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CodingPanelWindowCommand } from '../../../../../types/ipc/codingPanelWindow';
@@ -882,4 +888,354 @@ it('populates on mode entry, respects per-session protections through expiry and
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('refuses stale or missing floating switch presses after the recording selection changes', () => {
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    renderHook(() => useEnhancedCodePanelController({
+      codingTime: 3, documentRevision: 1, teamNames: [], addTimelineData: vi.fn(),
+    }));
+    act(() => state.command({ type: 'layout-updated', layout: documentLayout() }));
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const press = (buttonId: string, switchBatch?: string) => act(() =>
+      state.command({ type: 'custom-button-click', documentId, buttonId, switchBatch }));
+    act(() => state.command({ type: 'document-mode', documentId, mode: 'code' }));
+    press('one');
+    press('R', snapshot().activeCodeBatch);
+    const first = snapshot().activeCodeBatch;
+    expect(snapshot().activeCanvasButtonIds).toContain('R');
+    press('B', first);
+    expect(snapshot().activeCanvasButtonIds).toContain('B');
+    press('K', first);
+    press('K');
+    expect(snapshot().activeCanvasButtonIds).not.toContain('K');
+    press('K', snapshot().activeCodeBatch);
+    expect(snapshot().activeCanvasButtonIds).toContain('K');
+    expect(snapshot().activeRecordings.One.trackedLabels.map((l: { name: string }) => l.name))
+      .toEqual(['Red value', 'Blue value', 'Circle value']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['compound', 'periodFilter','compoundDelay'])('rejects a stale floating press after a native transition in %s',async(file)=>{
+  const dir=mkdtempSync(join(tmpdir(),'writer-snapshot-'));
+  const syncToWindow=vi.fn();
+  let open:()=>void=()=>{};
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const codeWindow=makeNativeDraft(readFileSync(join(dir,file)),'Synthetic');
+    vi.stubGlobal('electronAPI',{
+      codingPanelWindow:{syncToWindow},
+      codeWindow:{loadFile:async()=>({filePath:'Synthetic.stcw',codeWindow,verifiedFamily:true})},
+      onOpenCodeWindowFile:(cb:()=>void)=>{open=cb;return ()=>{};},
+    });
+    const add=vi.fn();
+    const hook=renderHook((codingTime:number)=>useEnhancedCodePanelController({
+      codingTime,documentRevision:1, teamNames:[],addTimelineData:add,
+    }),{initialProps:8});
+    await act(async()=>{open();});
+    const snapshot=()=>syncToWindow.mock.lastCall![0];
+    const documentId=snapshot().codeWindowDocumentId;
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    const click=(index:number,switchBatch?:string)=>act(()=>state.command({
+      type:'custom-button-click',documentId,buttonId:codeWindow.layout.buttons[index].id,switchBatch,linkedInputBatch:snapshot().linkedInputBatch,
+    }));
+    if(file==='compoundDelay') {
+      click(0);
+      hook.rerender(9);
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeTruthy();
+      hook.rerender(10);
+      click(2,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      // A second press in the same clock segment cannot bypass the delay.
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      const old = snapshot();
+      act(()=>{window.dispatchEvent(new Event('video-seek-start'));});
+      hook.rerender(8.5);
+      act(()=>state.command({type:'custom-button-click',documentId,
+        buttonId:codeWindow.layout.buttons[3].id,switchBatch:old.activeCodeBatch,
+        linkedInputBatch:old.linkedInputBatch}));
+      expect(snapshot().activeRecordings.Timed).toBeUndefined();
+      click(3,snapshot().activeCodeBatch);
+      expect(snapshot().activeRecordings.Timed).toBeTruthy();
+      expect(add).toHaveBeenCalledTimes(1);
+      return;
+    }
+    if(file==='periodFilter'){
+      expect(snapshot().observerReady).toBe(true);
+      const index=codeWindow.layout.buttons.findIndex(b=>b.scriptIdentifier==='p1');
+      const id=codeWindow.layout.buttons[index].id;
+      click(index);
+      expect(snapshot().activeCanvasButtonIds).toContain(id);
+      click(index);
+      click(0);
+      const earlier=snapshot().activeCodeBatch;
+      expect(earlier).toBeTruthy();
+      hook.rerender(12);
+      click(1);
+      const current=snapshot().activeCodeBatch;
+      expect(current).not.toEqual(earlier);
+      click(index,earlier);
+      expect(snapshot().activeCanvasButtonIds).not.toContain(id);
+      click(index,current);
+      expect(snapshot().activeCanvasButtonIds).toContain(id);
+      return;
+    }
+    expect(snapshot().inferredNativeLinks).toBe(true);
+    click(0);
+    const first=snapshot().activeCodeBatch;
+    expect(first).toBeTruthy();
+    hook.rerender(12);
+    click(2,first);
+    const next=snapshot().activeCodeBatch;
+    expect(next).toBeTruthy();
+    expect(next).not.toEqual(first);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B'});
+    click(3,first);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B'});
+    click(3,next);
+    expect(snapshot().labelSelections.B).toEqual({Destination:'B',Origin:'Fallback'});
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it.each(['periodPair','ownGroup','phases','sideSelection'])('closes the old exclusive row before observing the new Code and the selected period in %s', async (fixture) => {
+  const own=(n:number)=>fixture==='ownGroup'?['Unit '+n]:[];
+  const dir = mkdtempSync(join(tmpdir(), 'exclusive-period-'));
+  const syncToWindow = vi.fn();
+  let open: () => void = () => {};
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+      ['-B', 'scripts/tests/synthetic-links.py', dir]);
+    const codeWindow = makeNativeDraft(readFileSync(join(dir, fixture)), 'Synthetic');
+    vi.stubGlobal('electronAPI', {
+      codingPanelWindow: { syncToWindow },
+      codeWindow: { loadFile: async () => ({filePath:'Pair.stcw', codeWindow, verifiedFamily:true}) },
+      onOpenCodeWindowFile: (cb:()=>void) => { open=cb; return ()=>{}; },
+    });
+    const add = vi.fn();
+    const hook = renderHook((codingTime:number) => useEnhancedCodePanelController({
+      codingTime, documentRevision:1, teamNames:[], addTimelineData:add,
+    }), {initialProps:8});
+    await act(async () => {open();});
+    const snapshot = () => syncToWindow.mock.lastCall![0];
+    const documentId = snapshot().codeWindowDocumentId;
+    const click = (key:string, switchBatch = snapshot().activeCodeBatch) => act(() =>
+      state.command({type:'custom-button-click',documentId,switchBatch,linkedInputBatch:snapshot().linkedInputBatch,
+        buttonId:codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id}));
+    const names = (key:string) => snapshot().activeRecordings[key].trackedLabels.map(
+      (label:{name:string})=>label.name).sort();
+    expect(snapshot().observerReady).toBe(true);
+    if (fixture==='sideSelection') {
+      click('source');
+      const stale=snapshot().activeCodeBatch;
+      click('side');
+      expect(snapshot().labelSelections.A.A).toBe('Entry');
+      // Both presses originated in the same floating-window snapshot.
+      click('mirror',stale);
+      expect(snapshot().labelSelections.A.Original).toBe('A');
+      expect(snapshot().activeCodeBatch).toBe(stale);
+      hook.rerender(12);
+      click('second');
+      click('side',stale);
+      expect(snapshot().labelSelections.B?.B).toBeUndefined();
+      click('side');
+      click('mirror');
+      hook.rerender(15);
+      click('second');
+      expect(add.mock.calls[0][6]).toContainEqual({group:'A',name:'Entry'});
+      expect(add.mock.calls[1][6]).toEqual(expect.arrayContaining([
+        {group:'B',name:'Exit'}, {group:'Original',name:'A'},
+      ]));
+      return;
+    }
+    // The first press from the detached panel was queued while idle.
+    // The owner changed the period or sought before the press arrived.
+    const delayed = () => {
+      const linkedInputBatch = snapshot().linkedInputBatch;
+      return () => act(() => state.command({type:'custom-button-click',documentId,linkedInputBatch,
+        buttonId:codeWindow.layout.buttons[0].id}));
+    };
+    const beforeSeek = delayed();
+    act(() => { window.dispatchEvent(new Event('video-seek-start')); beforeSeek(); });
+    expect(snapshot().activeCanvasButtonIds).not.toContain(codeWindow.layout.buttons[0].id);
+    const beforeSwitch = delayed();
+    click('p1');
+    beforeSwitch();
+    expect(snapshot().activeCanvasButtonIds).not.toContain(codeWindow.layout.buttons[0].id);
+    click('source');
+    expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
+    const stale=snapshot().activeCodeBatch;
+    if(fixture==='phases') click('picked');
+    hook.rerender(12);
+    click('second');
+    expect(add.mock.calls[0].slice(0,3)).toEqual(['A',8,12]);
+    expect(snapshot().activeRecordings.A).toBeUndefined();
+    expect(names('B')).toEqual(['Early','Other B',...own(1)]);
+    if (fixture==='phases') {
+      expect(add.mock.calls[0][6]).toContainEqual({group:'Opening',name:'Win'});
+      click('picked',stale);
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      click('p2');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Opening).toBeUndefined();
+      expect(snapshot().labelSelections.B?.Closing).toBeUndefined();
+      click('p1');
+      click('picked');
+      expect(snapshot().labelSelections.B?.Closing).toBe('Loss');
+      hook.rerender(14);
+      click('source');
+      expect(add.mock.calls[1][6]).toContainEqual({group:'Closing',name:'Loss'});
+      expect(add.mock.calls[1][6]).not.toContainEqual({group:'Opening',name:'Win'});
+      return;
+    }
+    click('source',stale);
+    expect(names('B')).toEqual(['Early','Other B',...own(1)]);
+    hook.rerender(14);
+    click('source');
+    expect(names('A')).toEqual(['Early','Match',...own(0),'Yes']);
+    expect(add.mock.calls[1].slice(0,3)).toEqual(['B',12,14]);
+    expect(add.mock.calls).toHaveLength(2);
+    for (const [index, call] of add.mock.calls.entries()) {
+      const labels = call[6] as {group:string;name:string}[];
+      expect(labels.filter(label=>label.group==='Participant').map(label=>label.name)).toEqual(own(index));
+      expect(labels.filter(label=>label.group==='Stage')).toEqual([{group:'Stage',name:'Early'}]);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('rechecks the latest event before a detached native SHOW and never dispatches it as a recording', async () => {
+  const dir = mkdtempSync(join(tmpdir(),'movie-event-'));
+  const syncToWindow = vi.fn();
+  let open:()=>void=()=>{};
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const codeWindow = makeNativeDraft(readFileSync(join(dir,'ranges')),'Synthetic');
+    vi.stubGlobal('electronAPI',{
+      codingPanelWindow:{syncToWindow},
+      codeWindow:{loadFile:async()=>({filePath:'Synthetic.stcw',codeWindow,verifiedFamily:true})},
+      onOpenCodeWindowFile:(cb:()=>void)=>{open=cb;return ()=>{};},
+    });
+    const add = vi.fn();
+    const onMovie = vi.fn(()=>true);
+    const gate = {id:'anchor',actionName:'Gate',startTime:1,endTime:2,labels:[{name:'Switch'}],memo:''};
+    const play = {id:'scene',actionName:'A',startTime:2.1,endTime:2.15,labels:[{name:'Go'}],memo:''};
+    const hook = renderHook((timeline:typeof gate[])=>useEnhancedCodePanelController({
+      codingTime:8, documentEditable:true, documentRevision:1, teamNames:[], timeline,
+      addTimelineData:add, onMovie,
+    }),{initialProps:[play,gate]});
+    await act(async()=>{open();});
+    const documentId = syncToWindow.mock.lastCall![0].codeWindowDocumentId;
+    const action=(key:string)=>codeWindow.layout.buttons.find(b=>b.scriptIdentifier===key)!.id;
+    const buttonId = action('after');
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    const click=()=>act(()=>state.command({type:'custom-button-click',documentId,linkedInputBatch:syncToWindow.mock.lastCall![0].linkedInputBatch,buttonId}));
+    click();
+    expect(onMovie).toHaveBeenCalledWith([play]);
+    const duration=()=>act(()=>state.command({type:'custom-button-click',documentId,linkedInputBatch:syncToWindow.mock.lastCall![0].linkedInputBatch,buttonId:action('durationFilm')}));
+    duration();
+    expect(onMovie).toHaveBeenCalledTimes(2);
+    expect(onMovie.mock.lastCall).toEqual([[play]]);
+    onMovie.mockClear();
+    hook.rerender([play,gate,{...play,id:'again',startTime:4,endTime:4}]);
+    duration();
+    hook.rerender([play,gate,{...gate,id:'same'}]);
+    click();
+    hook.rerender([play,gate,{...gate,id:'later',startTime:4,endTime:5}]);
+    click();
+    expect(onMovie).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+it('applies an authored code’s row entry, last-down label restriction and close-all exemption through the panel',()=>{
+  const syncToWindow=vi.fn(), populate=vi.fn(),add=vi.fn((..._args: unknown[])=> 'saved');
+  vi.stubGlobal('electronAPI',{codingPanelWindow:{syncToWindow}});
+  try {
+    const hook=renderHook(({time})=>useEnhancedCodePanelController({
+      codingTime:time,documentRevision:1,teamNames:[],addTimelineData:add,populateCodeRows:populate,
+    }),{initialProps:{time:2}});
+    const code={type:'action' as const,x:0,y:0,width:70,height:32,team:'shared' as const};
+    act(()=>state.command({type:'layout-updated',layout:{
+      id:'local',name:'Local',canvasWidth:300,canvasHeight:100,buttons:[
+        {...code,id:'a',name:'First',workingBehavior:{labels:'last',populate:true,protect:true}},
+        {...code,id:'b',name:'Second',x:80},
+        {...code,id:'tag',type:'label',x:160,name:'Zone',labelValue:'Near'},
+      ],
+    }}));
+    act(()=>state.command({type:'request-sync'}));
+    const snapshot=()=>syncToWindow.mock.lastCall![0];
+    const documentId=snapshot().codeWindowDocumentId;
+    const press=(buttonId:string)=>act(()=>state.command({type:'custom-button-click',documentId,buttonId}));
+    act(()=>state.command({type:'document-mode',documentId,mode:'code'}));
+    expect(populate).toHaveBeenCalledWith(['First']);
+    press('a');hook.rerender({time:3});press('b');press('tag');
+    hook.rerender({time:4});
+    act(()=>state.command({type:'finish-active-codes',action:'close',batch:snapshot().activeCodeBatch,documentId}));
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][0]).toBe('Second');
+    expect(add.mock.calls[0][6]).toEqual([{group:'Zone',name:'Near'}]);
+    press('a');
+    expect(add.mock.calls[1][0]).toBe('First');
+    expect(add.mock.calls[1][6]).toBeUndefined();
+    expect(populate).toHaveBeenCalledTimes(1);
+  }finally{vi.unstubAllGlobals()}
+});
+
+it.each([undefined, ''])('rejects an in-flight delayed origin and schedules a fresh press (source %s)', (script) => {
+  const syncToWindow = vi.fn();
+  const write = vi.fn();
+  vi.stubGlobal('electronAPI', { codingPanelWindow: { syncToWindow } });
+  try {
+    const view = renderHook((time: number) => useEnhancedCodePanelController({
+      codingTime: time, documentRevision: 1, teamNames: [], addTimelineData: write,
+    }), { initialProps: 1 });
+    const layout = {
+      id:'timer', name:'Timer', canvasWidth:400, canvasHeight:60,
+      buttons: ['start','receiver'].map((id, i) => ({
+        id, scriptIdentifier:id, type:'action' as const, name:id,
+        x:i*120, y:0, width:100,height:32,
+        scriptSource:i ? 'IF (BUTTON #"start" STATE=1, PUSH BUTTON DOWN WITH DELAY 2)' : script,
+      })),
+    };
+    const stateAt = () => syncToWindow.mock.lastCall![0];
+    act(() => state.command({type:'layout-updated',layout}));
+    const documentId = stateAt().codeWindowDocumentId;
+    act(() => state.command({type:'document-mode',documentId,mode:'code'}));
+    const send = (linkedInputBatch: string) => act(() => state.command({
+      type:'custom-button-click',documentId,buttonId:'start',linkedInputBatch,
+    }));
+    const old = stateAt().linkedInputBatch;
+    expect(old).toBeTruthy();
+    act(() => { window.dispatchEvent(new Event('video-seek-start')); });
+    view.rerender(8);
+    expect(stateAt().linkedInputBatch).not.toBe(old);
+    send(old);
+    expect(stateAt().isRecording).toBe(false);
+    view.rerender(11);
+    expect(stateAt().isRecording).toBe(false);
+    expect(stateAt().linkedInputBatch).toBeTruthy();
+    send(stateAt().linkedInputBatch);
+    expect(stateAt().activeCanvasButtonIds).toEqual(['start']);
+    view.rerender(12);
+    expect(stateAt().activeCanvasButtonIds).toEqual(['start']);
+    view.rerender(14);
+    expect(stateAt().activeCanvasButtonIds).toContain('receiver');
+    act(() => state.command({type:'finish-active-codes',documentId,batch:stateAt().activeCodeBatch,action:'close'}));
+    expect(write.mock.calls.map(c=>c.slice(0,3))).toEqual([['start',11,14],['receiver',13,14]]);
+  } finally { vi.unstubAllGlobals(); }
 });

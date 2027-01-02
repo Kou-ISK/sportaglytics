@@ -73,7 +73,11 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect.poll(async()=>(await read(join(root,'Across.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(acrossRows);
   await click(graph,'式を編集');
   assert.deepEqual(saved.rows.map(r=>r.name).slice(0,3), ['Scrum','Carry','Building']);
-  await text.fill(orderedRows);
+  await text.fill(orderedRows.replace('start time < 8', 'start time < 00:60:00'));
+  await click(dialog, '試算する');
+  await expect(dialog.getByRole('button', { name: '式を適用' })).toBeDisabled();
+  const orderedClock = orderedRows.replace('start time < 8', 'start time < 00:00:08.00');
+  await text.fill(orderedClock);
   await click(dialog,'試算する');
   await expect(dialog.locator('output')).toHaveText(['1件 · 50%','1件 · 50%']);
   await click(dialog,'式を適用');
@@ -81,7 +85,7 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
     dialog.showSaveDialog=async()=>({canceled:false,filePath});
   },join(root,'Ordered.stcw'));
   await click(page,'別名保存');
-  await expect.poll(async()=>(await read(join(root,'Ordered.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(orderedRows);
+  await expect.poll(async()=>(await read(join(root,'Ordered.stcw')).catch(()=>null))?.layout.buttons.find(b=>b.name==='Pass graph').scriptSource).toBe(orderedClock);
   await click(graph,'式を編集');
   await text.fill(editedGraph);
   await click(dialog,'試算する');
@@ -104,6 +108,25 @@ export async function authorTime({ desktop, page, root, disk, saved }) {
   await expect(rate.getByRole('img',{name:'集計の指定色'})).toHaveCSS('background-color','rgb(0, 153, 0)');
   await expect.poll(disk).toEqual(saved);
   await click(card, '式を編集');
+  // The two recordings made by this run need not land on an exact frame.
+  // Sum disjoint cells independently of the production sweep.
+  const boundaries = saved.instances.flatMap(i => [i.startTime,i.endTime]).sort((a,b)=>a-b);
+  const together = boundaries.slice(1).reduce((total, end,i)=>{
+    const start = boundaries[i];
+    const count = saved.instances.filter(scene=>scene.startTime<=start && scene.endTime>=end).length;
+    return count >= 2 ? total + end - start : total;
+  },0);
+  assert.ok(together>2.8 && together<3.1);
+  for (const [program, expected] of [
+    ['SHOW END INSTANCES', '11 秒'],
+    ['$t = START INSTANCES\nSHOW DECIMAL($t,2)', '1.00'],
+    ['$t = OVERLAP_LENGTH INSTANCES\nSHOW ROUND($t,1)', Math.round(together*10)/10 + ' 秒'],
+    ['SHOW CEILING(LENGTH INSTANCES WHERE ROW = "Building",2)', '1 秒'],
+  ]) {
+    await text.fill(program);
+    await click(dialog,'試算する');
+    await expect(dialog.locator('output')).toHaveText(expected);
+  }
   await text.fill(formula);
   await click(dialog, '試算する');
   await expect(dialog.locator('output')).toHaveText('0:00:01');
@@ -203,7 +226,7 @@ export async function reopenTime({ desktop, openFile, root, disk, saved }) {
   await trial.getByRole('combobox',{name:'座標の原点'}).selectOption('bottomLeft');
   await expect(trial.getByRole('button',{name:'式を適用'})).toBeDisabled();
   for(const [name,v] of [['X上限','100'],['Y上限','68'],['列数','2'],['行数','2']])
-    await trial.getByRole('textbox',{name,exact:true}).fill(v);
+    await trial.getByRole('spinbutton',{name,exact:true}).fill(v);
   await click(trial,'式を適用');
   const spatial=join(root,'CoordinateGrid.stcw');
   await desktop.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath})},spatial);

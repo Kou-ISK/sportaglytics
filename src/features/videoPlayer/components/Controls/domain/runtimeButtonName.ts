@@ -13,3 +13,19 @@ export const runtimeButtonName = (
   button.nativeOrigin
     ? button.name
     : replaceTeamPlaceholderAliases(button.name, context);
+
+// Native observers and Report select rows by name even when no code is
+// active. Compare the final team expansion before planning any writes.
+export function shadowsImportedRow(
+  button: CodeWindowButton,
+  name: string,
+  layout: { buttons: readonly CodeWindowButton[]; workingCanvasBaseHeight?: number } | null | undefined,
+): boolean {
+  // Explicit pair copies retain the old title and disable the original
+  // component. Only a separate working canvas keeps both graphs live.
+  return layout?.workingCanvasBaseHeight !== undefined &&
+    !button.nativeOrigin && button.type === 'action' &&
+    layout.buttons.some((other) =>
+      other.nativeOrigin?.role === 'code' && other.name.trim() === name.trim(),
+    );
+}

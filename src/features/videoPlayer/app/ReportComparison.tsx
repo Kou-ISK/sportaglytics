@@ -1,16 +1,27 @@
+import type { ReportCodes } from './reportCodeRows';
+import { PooledSelections } from './PooledSelections';
+import { PooledMetric } from './PooledMetric';
+import type { PlaySelection } from '../components/Controls/domain/reportReel';
+import { scopedScenes } from '../components/Controls/domain/aggregateChart';
+import { CombinedChart } from './CombinedChart';
 import { useMemo, useState, type ReactElement } from 'react';
 import { Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import type { ReportPackage } from '../../../types/ipc/reportPackage';
-import { normalizeTimelineData } from '../../../utils/scTimelineConverter';
-import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
+import type { ChartSource } from '../components/Controls/domain/aggregateChart';
+
+import {
+  collectInstanceCounts,
+  matchesCount,
+} from '../components/Controls/domain/instanceCounts';
 import type { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 
+import { ReportPool } from './ReportPool';
+import type { TimelineData } from '../../../types/timeline/core';
+
 type Props = {
-  options: {
-    pkg: ReportPackage;
-    t: ReportPackage['timelines'][number];
-    title: string;
-  }[];
+  codes?: ReportCodes;
+  playAll: PlaySelection;
+  preview: (index: number, items: TimelineData[]) => void;
+  options: ChartSource[];
   scripted: ReturnType<typeof resolveRecordingLayout>;
   choice: number;
   select: (index: number) => void;
@@ -23,7 +34,21 @@ export function ReportComparison(props: Props): ReactElement {
       <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? '試合別の件数を閉じる' : '試合別の件数を比較'}
       </Button>
-      {expanded && <ComparisonRows {...props} />}
+      {expanded && (
+        <>
+          <ComparisonRows {...props} />
+          <PooledMetric {...props} />
+          <PooledSelections {...props} />
+          <CombinedChart {...props} />
+          <ReportPool
+            codes={props.codes}
+            options={props.options}
+            cards={props.scripted.layout?.report?.cards ?? []}
+            playAll={props.playAll}
+            preview={props.preview}
+          />
+        </>
+      )}
     </Stack>
   );
 }
@@ -32,6 +57,7 @@ function ComparisonRows({
   options,
   scripted,
   choice,
+  playAll,
   select,
 }: Props): ReactElement {
   const [selected, setSelected] = useState('');
@@ -58,47 +84,66 @@ function ComparisonRows({
       ...scripted,
       layout: { ...scripted.layout, buttons: [button] },
     };
-    return options.map(({ pkg, t }) => {
+    return options.map((option) => {
+      const { pkg, t } = option;
+      const scenes = scopedScenes(option);
+      if (!scenes) return;
       const [result] = collectInstanceCounts(
         single,
-        t.document.instances.map((item) =>
-          normalizeTimelineData(item, 'preserve'),
-        ),
+        scenes,
         { team1Name: pkg.teams[0] ?? '', team2Name: pkg.teams[1] ?? '' },
         true,
         t.document.rows,
       );
-      return result && !result.issue ? result.count : undefined;
+      if (!result || result.issue) return;
+      const items = scenes.filter((item) => matchesCount(item, result));
+      if (items.length === result.count) return items;
     });
   }, [scripted, options, button]);
   if (!id) return <Typography>比較できる場面件数の式がありません。</Typography>;
   return (
-    <Stack role="group" aria-label="試合別の場面件数" spacing={1}>
-      <TextField
-        select
-        size="small"
-        label="比較する集計ボタン"
-        value={id}
-        onChange={(event) => setSelected(event.target.value)}
-      >
-        {buttons.map(({ id: key, name, scriptIdentifier }, i) => (
-          <MenuItem key={key} value={key}>
-            {i + 1} · {name || scriptIdentifier || key}
-          </MenuItem>
-        ))}
-      </TextField>
-      {options.map(({ title }, index) => {
-        const value = rows[index];
-        return (
-          <Button
-            key={index}
-            aria-pressed={index === choice}
-            onClick={() => select(index)}
-          >
-            {title} · {value === undefined ? '判定不可' : value + '件'}
+    <>
+      <Stack role="group" aria-label="試合別の場面件数" spacing={1}>
+        <TextField
+          select
+          size="small"
+          label="比較する集計ボタン"
+          value={id}
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          {buttons.map(({ id: key, name, scriptIdentifier }, i) => (
+            <MenuItem key={key} value={key}>
+              {i + 1} · {name || scriptIdentifier || key}
+            </MenuItem>
+          ))}
+        </TextField>
+        {rows.every((value) => value !== undefined) && (
+          <Typography>
+            選択した全タイムライン合計{' '}
+            {rows.reduce<number>((sum, value) => sum + (value?.length ?? 0), 0)}
+            件
+          </Typography>
+        )}
+        {options.map(({ title }, index) => {
+          const value = rows[index]?.length;
+          return (
+            <Button
+              key={index}
+              aria-pressed={index === choice}
+              onClick={() => select(index)}
+            >
+              {title} · {value === undefined ? '判定不可' : value + '件'}
+            </Button>
+          );
+        })}
+      </Stack>
+      {rows.length > 0 &&
+        rows.every((r) => r !== undefined) &&
+        rows.some((r) => r.length > 0) && (
+          <Button onClick={() => playAll(rows)}>
+            {button?.name} の全場面を連続再生
           </Button>
-        );
-      })}
-    </Stack>
+        )}
+    </>
   );
 }

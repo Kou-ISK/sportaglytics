@@ -31,3 +31,13 @@ describe('teamPlaceholder', () => {
     ).toBe('相手 ポゼッション');
   });
 });
+
+it('keeps replacement markers and alias-like team names literal', () => {
+  const names = { team1Name: 'Team2 United', team2Name: 'A$&B' };
+  expect(replaceTeamPlaceholderAliases('${Team1} v ${Team2}', names)).toBe(
+    'Team2 United v A$&B',
+  );
+  expect(replaceTeamPlaceholderAliases('Team2 v ${Team1}', names)).toBe(
+    'A$&B v Team2 United',
+  );
+});

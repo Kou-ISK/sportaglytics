@@ -1,3 +1,9 @@
+import { reportCodes } from './reportCodeRows';
+import { reportProjection } from '../components/Controls/domain/reportProjection';
+import { timelineCountRequest } from '../../../shared/codeWindowScript/openOutput';
+import { namedKey, validNamedQueries, type NamedCount } from '../../../shared/timeline/namedCounts';
+import { reportCommands } from '../components/Controls/domain/statisticalPush';
+import {sendCodingPanelWindowCommand} from '../components/Controls/gateways/codingPanelWindowGateway';
 import {useReportPackages} from './useReportPackages';
 import { ReportFilterCard } from './ReportFilterCard';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
@@ -17,7 +23,6 @@ import {
   sendTimelineWindowCommand,
   subscribeTimelineWindowSync,
 } from './gateways/timelineWindowGateway';
-import { resolveRecordingLayout } from '../components/Controls/domain/nativeRecordingEdges';
 import { collectInstanceCounts } from '../components/Controls/domain/instanceCounts';
 import { collectReportMetrics } from '../components/Controls/domain/reportMetrics';
 import { ReportSliceCard } from './ReportSliceCard';
@@ -28,26 +33,33 @@ import { InstanceCountReport } from './InstanceCountReport';
 import { ReportRateCard } from './ReportRateCard';
 
 export function CodeWindowReportPane({
+  observerSource,
   layout,
   onChange,
   editable: ownerReady,
+  statistical,
+  ownerId,
   onDetached,
 }: {
+  observerSource?: CodeWindowLayout;
   layout: CodeWindowLayout;
   onChange: (layout: CodeWindowLayout) => void;
   editable: boolean;
+  statistical?: import('../../../types/ipc/codingPanelWindow').CodingPanelWindowSyncPayload['statisticalPush'];
+  ownerId?:string;
   onDetached?: (active:boolean)=>void;
 }): ReactElement {
   const [owner, setSource] = useState<TimelineWindowSyncPayload>();
-  const scripted = useMemo(() => resolveRecordingLayout(layout), [layout]);
-  const remote=useReportPackages(scripted);
-  const detached=!!remote.source;
+  const scripted = useMemo(() => reportProjection(layout, observerSource), [layout, observerSource]);
+  const codes = useMemo(()=>reportCodes(scripted),[scripted]);
+  const remote=useReportPackages(scripted,codes);
+  const detached=remote.detached;
   useEffect(()=>{
     onDetached?.(detached);
     return ()=>onDetached?.(false);
   },[onDetached,detached]);
-  const source=remote.source??owner;
-  const editable=!!remote.source||ownerReady;
+  const source=detached?remote.source:owner;
+  const editable=detached?!!remote.source:ownerReady;
   const [editing, setEditing] = useState<{ id: string; documentId: string; timeline?: string; source: string; view?: import('../../../types/settings/reportChartView').ReportChartView }>();
   const [edit, setEdit] = useState(false);
   useEffect(() => {
@@ -58,6 +70,28 @@ export function CodeWindowReportPane({
       sendTimelineWindowCommand({ type: 'report-subscribe', active: false });
     };
   }, []);
+
+  // Depend on the request values, never the changing playback payload.
+  const openNames = owner?.openReport?.names;
+  const requestKey = useMemo(() => {
+    const selected = new Map<string, NamedCount>();
+    for (const {range} of scripted.slices?.values() ?? []) {
+      if (range.kind !== 'named' && range.kind !== 'filteredAll') continue;
+      const request = timelineCountRequest(range, openNames);
+      if (request) selected.set(namedKey(request), request);
+    }
+    const queries = [...selected.values()];
+    return queries.length && validNamedQueries(queries) ? JSON.stringify(queries) : '';
+  }, [scripted, openNames]);
+  const reportId = !detached && editable ? owner?.documentId : undefined;
+  useEffect(() => {
+    if (!requestKey || !reportId) return;
+    const send = (queries: NamedCount[]) => sendTimelineWindowCommand({
+      type:'report-count-queries', documentId:reportId, queries,
+    });
+    send(JSON.parse(requestKey));
+    return () => send([]);
+  }, [requestKey, reportId]);
 
   const counts = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
@@ -72,16 +106,31 @@ export function CodeWindowReportPane({
       : [], [scripted, source, editable]);
   const slices = useMemo(() =>
     source && editable && source.persistence?.kind !== 'load-error'
-      ? collectReportSlices(scripted, source.timeline)
-      : [], [scripted, source, editable]);
+      ? collectReportSlices(scripted, source.timeline, detached ? undefined : source.openReport, source.rows)
+      : [], [scripted, source, editable, detached]);
   // Timeline availability and permission to author the window are separate.
-  const readOnly = !!remote.source || Boolean(layout.nativeDraft?.isReadOnly);
+  const readOnly = detached || Boolean(layout.nativeDraft?.isReadOnly);
   const cards = layout.report?.cards ?? [];
   const change = (next: ReportCard[]) =>
     onChange({ ...layout, report: { cards: next } });
   return (
     <Stack sx={{ overflow: 'auto', p: 1.5 }} spacing={1}>
       {remote.controls}
+      {ownerId && editable && !detached && !edit && !editing && source && !source.persistence &&
+        !source.reportSources && statistical && reportCommands(layout).map(({id,op})=>{
+          const action = statistical.find(item => item.id === id && item.window === op.window &&
+            item.name === op.name && item.down === op.down);
+          const send = (target: string, ticket?: string) => (
+            <Button key={target} disabled={!ticket} onClick={() => {
+              if (ticket) sendCodingPanelWindowCommand({type:'statistical-push', documentId:ownerId, ticket});
+            }}>{target} · {op.name} · {op.down ? 'DOWN' : 'UP'}{ticket ? '' : '（対象・状態を確認）'}</Button>
+          );
+          return <Stack key={id}>
+            {action?.choices ? action.choices.map(choice =>
+              send(op.window + ' · 窓番号 ' + choice.badge, choice.ticket)
+            ) : send(op.window ?? ('前面の記録窓 · ' + (action?.destination ?? '未選択')), action?.ticket)}
+          </Stack>;
+        })}
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
         {source?.reportSources ? (
           <TextField
@@ -152,6 +201,7 @@ export function CodeWindowReportPane({
         >
           {cards.map((card, i) => (
             <ReportRateCard
+              codes={codes}
               key={card.id}
               card={card}
               edit={!readOnly && edit}
@@ -202,6 +252,7 @@ export function CodeWindowReportPane({
           ))}
           {!readOnly && editing && (
             <ReportFormulaEditor
+              observerSource={observerSource}
               initial={editing}
               layout={layout}
               source={source}

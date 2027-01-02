@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { expect } from 'playwright/test';
+import { bindCapturePanel, closeCapturePanel } from './e2e-capture-focus.mjs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 
 // Close only the detached view, not the package that owns the open interval.
@@ -40,7 +41,9 @@ export async function resumeCodeWindow({
   await field.press('Enter');
   await expect(note).toHaveAttribute('data-pending-note', 'true');
   await controls.unchanged();
-  await page.close();
+  // Wait for both native owners to leave before opening the replacement.
+  // A closed Playwright target alone does not establish that boundary.
+  await closeCapturePanel(desktop, page, until);
   await focusShortcutWindow(desktop, timeline, until);
   let saved;
   const next = await reopen(async (file) => {
@@ -63,6 +66,7 @@ export async function resumeCodeWindow({
       );
     }
     const panel = await opened;
+    assert.notEqual(panel, page, 'the detached panel was not replaced');
     await expect(
       panel.getByRole('button', { name: 'コード', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -73,6 +77,10 @@ export async function resumeCodeWindow({
       await expect(
         panel.getByRole('status', { name: '記録の基準時刻' }),
       ).toHaveText('収録時刻で記録中');
+    // This path deliberately skips the normal openFile Code click. Bind
+    // the restored document after its state is verified so later gestures
+    // never carry a BrowserWindow JSHandle across inspector calls.
+    await bindCapturePanel(desktop, panel);
     assert.deepEqual(await fs.readFile(file), saved);
     return panel;
   });

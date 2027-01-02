@@ -1,3 +1,5 @@
+import { removeCanvasButtons } from '../../../../../types/settings/workingCanvas';
+import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
 import { useCallback, useEffect } from 'react';
 import type {
   CodeWindowButton,
@@ -6,7 +8,6 @@ import type {
 import {
   addLayoutLink,
   moveSelectedButtons,
-  removeButtonAndRelatedLinks,
   resizeButton,
 } from './freeCanvasDragOperations';
 import type {
@@ -75,26 +76,26 @@ export const useFreeCanvasPointerHandlers = ({
 
       if (dragMode === 'move' && draggedButton) {
         onLayoutChange(
-          moveSelectedButtons({
+          recordCanvasEdit(layout, moveSelectedButtons({
             layout,
             draggedButton,
             snapshot: dragSelectionSnapshot.current,
             pointer: position,
             dragOffset,
             gridSize,
-          }),
+          })),
         );
         return;
       }
 
       if (dragMode === 'resize' && draggedButton && resizeHandle) {
         onLayoutChange(
-          resizeButton({
+          recordCanvasEdit(layout, resizeButton({
             layout,
             draggedButton,
             pointer: position,
             gridSize,
-          }),
+          })),
         );
         return;
       }
@@ -171,7 +172,7 @@ export const useFreeCanvasPointerHandlers = ({
   const handleDeleteButton = useCallback(
     (buttonId: string) => {
       updateLayoutWithHistory(
-        removeButtonAndRelatedLinks({ layout, buttonId }),
+        removeCanvasButtons(layout,[buttonId]),
       );
 
       if (!selectedButtonIds.includes(buttonId)) return;

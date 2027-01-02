@@ -1,4 +1,5 @@
-import {detached} from './useReportPackages';
+import { rateRow, codeRow, type ReportCodes } from './reportCodeRows';
+import { detached } from './useReportPackages';
 import { ReportReturn } from './ReportReturn';
 import { useMemo, useState, type ReactElement } from 'react';
 import {
@@ -29,6 +30,7 @@ const percent = new Intl.NumberFormat('ja-JP', {
 
 export function ReportRateCard({
   card,
+  codes,
   source,
   edit,
   update,
@@ -36,6 +38,7 @@ export function ReportRateCard({
   remove,
 }: {
   card: ReportCard;
+  codes?: ReportCodes;
   source: TimelineWindowSyncPayload;
   edit: boolean;
   update: (card: ReportCard) => void;
@@ -64,9 +67,16 @@ export function ReportRateCard({
       ...card,
       definition: { ...d, mappingConfirmed: undefined, ...patch },
     });
+  const resolved = useMemo(
+    () => rateRow(d, codes, source.teamNames),
+    [d, codes, source.teamNames],
+  );
   const result = useMemo(
-    () => evaluateLabelRate(source.timeline, d, rows),
-    [source.timeline, d, rows],
+    () =>
+      resolved
+        ? evaluateLabelRate(source.timeline, resolved, rows)
+        : ({ state: 'unmapped', denominator: [], numerator: [] } as const),
+    [source.timeline, resolved, rows],
   );
   const entries = result[subset];
   const act = (
@@ -79,8 +89,8 @@ export function ReportRateCard({
       (type === 'review-instances' && ids.length > MAX_ANALYSIS_REVIEW_IDS)
     )
       return;
-    if(detached(source)){
-      if(type==='review-instances')source.preview(ids);
+    if (detached(source)) {
+      if (type === 'review-instances') source.preview(ids);
       return;
     }
     sendTimelineWindowCommand({
@@ -126,15 +136,38 @@ export function ReportRateCard({
             select
             size="small"
             label="対象行"
-            value={d.row}
-            onChange={(e) => change({ row: e.target.value })}
+            value={
+              d.rowButtonId
+                ? 'button:' + d.rowButtonId
+                : d.row
+                  ? 'row:' + d.row
+                  : ''
+            }
+            onChange={({ target: { value } }) =>
+              change(
+                value.startsWith('button:')
+                  ? { row: '', rowButtonId: value.slice(7) }
+                  : { row: value.slice(4), rowButtonId: undefined },
+              )
+            }
           >
             <MenuItem value="">未割当</MenuItem>
+            {d.rowButtonId && !codes?.has(d.rowButtonId) && (
+              <MenuItem value={'button:' + d.rowButtonId} disabled>
+                参照コードを確認できません
+              </MenuItem>
+            )}
+            {Array.from(codes ?? []).map(([id, b]) => (
+              <MenuItem key={'button:' + id} value={'button:' + id}>
+                コード参照 · {codeRow(codes, id, source.teamNames) ?? b.name} ·{' '}
+                {b.scriptIdentifier || id}
+              </MenuItem>
+            ))}
             {d.row && !rows.includes(d.row) && (
-              <MenuItem value={d.row}>{d.row}（未割当）</MenuItem>
+              <MenuItem value={'row:' + d.row}>{d.row}（未割当）</MenuItem>
             )}
             {rows.map((row) => (
-              <MenuItem key={row} value={row}>
+              <MenuItem key={'row:' + row} value={'row:' + row}>
                 {row}
               </MenuItem>
             ))}
@@ -196,7 +229,8 @@ export function ReportRateCard({
             <Button
               disabled={
                 Boolean(d.mappingConfirmed) ||
-                !rows.includes(d.row) ||
+                !resolved ||
+                !rows.includes(resolved.row) ||
                 !d.success.length ||
                 (d.population === 'outcomes' && !d.eligible.length)
               }
@@ -211,7 +245,9 @@ export function ReportRateCard({
         </>
       )}
       <Typography variant="body2">
-        {d.row || '行未設定'} · 分母{' '}
+        {resolved?.row ||
+          (d.rowButtonId ? '参照コードを確認できません' : '行未設定')}{' '}
+        · 分母{' '}
         {d.population === 'row'
           ? '行の全場面'
           : d.eligible.map(labelName).join(' または ') || '未設定'}{' '}
@@ -235,7 +271,8 @@ export function ReportRateCard({
         <>
           <Button
             disabled={
-              (detached(source)&&!source.playable)||!result.numerator.length ||
+              (detached(source) && !source.playable) ||
+              !result.numerator.length ||
               result.numerator.length > MAX_ANALYSIS_REVIEW_IDS
             }
             onClick={() => {
@@ -264,20 +301,27 @@ export function ReportRateCard({
           <Stack direction="row" flexWrap="wrap">
             <Button
               disabled={
-                (detached(source)&&!source.playable)||!entries.length || entries.length > MAX_ANALYSIS_REVIEW_IDS
+                (detached(source) && !source.playable) ||
+                !entries.length ||
+                entries.length > MAX_ANALYSIS_REVIEW_IDS
               }
               onClick={() => act('review-instances')}
             >
               選んだ場面を再生
             </Button>
             <Button
-              disabled={detached(source)||!entries.length}
+              disabled={detached(source) || !entries.length}
               onClick={() => act('add-to-playlist')}
             >
               プレイリストに追加
             </Button>
           </Stack>
-          <ReportReturn key={subset} source={source} readScenes={()=>entries} count={entries.length}/>
+          <ReportReturn
+            key={subset}
+            source={source}
+            readScenes={() => entries}
+            count={entries.length}
+          />
         </>
       )}
     </Stack>

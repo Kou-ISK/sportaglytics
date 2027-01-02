@@ -104,7 +104,7 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-installer
+          name: windows-x64-installer-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             dist/*Setup*.exe
             dist/media-builds/win32-x64.json

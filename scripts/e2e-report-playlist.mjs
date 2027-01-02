@@ -1,0 +1,274 @@
+import { execFileSync } from 'node:child_process';
+import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
+import { expect } from 'playwright/test';
+import { join } from 'node:path';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { primaryModifier } from './e2e-platform.mjs';
+
+export async function verifyReportPlaylist(desktop, main, panel, find, root) {
+  const button = find.getByRole('button', {
+    name: 'チェックした場面をPlaylistに追加',
+  });
+  const output = join(root, 'selection.stpl');
+  const mocks = await desktop.evaluateHandle(({ dialog }, filePath) => {
+    const { showSaveDialog, showMessageBox } = dialog;
+    let count = 0;
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    dialog.showMessageBox = async (_win, options) => {
+      if (!options?.buttons?.includes('参照として追加')) return { response: 1 };
+      return { response: count++ === 0 ? 0 : 1 };
+    };
+    return () => {
+      Object.assign(dialog, { showSaveDialog, showMessageBox });
+      return count;
+    };
+  }, output);
+  const focus = async (page) => {
+    const win = await desktop.browserWindow(page);
+    await win.evaluate((w) => w.focus());
+    await win.dispose();
+    await page.waitForFunction(() => document.hasFocus());
+  };
+  const close = async (page) => {
+    const win = await desktop.browserWindow(page);
+    await Promise.all([
+      page.waitForEvent('close'),
+      win.evaluate((w) => w.close()),
+    ]);
+    await win.dispose();
+  };
+  try {
+    const count = desktop.windows().length;
+    await button.click();
+    await expect(find).toContainText('追加をキャンセルしました');
+    assert.equal(desktop.windows().length, count);
+    const [dest] = await Promise.all([
+      desktop.waitForEvent('window'),
+      button.press('Enter'),
+    ]);
+    await expect(dest.locator('[data-testid^=organizer-clip-]')).toHaveCount(2);
+    await focus(dest);
+    await dest.keyboard.press(primaryModifier + '+s');
+    const save = dest.getByRole('dialog', { name: 'プレイリストを保存' });
+    await save.getByRole('textbox').fill('Report selection');
+    await save.getByRole('button', { name: /元データにリンク/ }).click();
+    await save.getByRole('button', { name: '保存', exact: true }).click();
+    const read = async () =>
+      JSON.parse(await readFile(join(output, 'playlist.json'), 'utf8')).items;
+    await expect
+      .poll(() =>
+        read().then(
+          (rows) => rows.length,
+          () => 0,
+        ),
+      )
+      .toBe(2);
+    const rows = await read();
+    assert.deepEqual(
+      rows.map((r) => [r.actionName, r.startTime, r.endTime, r.note]),
+      [
+        ['Scrum', 4, 6, 'Away'],
+        ['Scrum', 4, 6, 'Second'],
+      ],
+    );
+    assert.deepEqual(
+      rows.map((r) => r.sourceInstanceNumber),
+      [2, 2],
+    );
+    assert.deepEqual(
+      rows.map((r) => JSON.parse(r.timelineItemId)),
+      [
+        [
+          'report',
+          0,
+          'Away.SCTimeline',
+          'st-multi:' + JSON.stringify(['Away.SCTimeline', 'second']),
+        ],
+        ['report', 0, 'Timeline', 'second'],
+      ],
+    );
+    assert.match(rows[0].videoSource, /Native[.]SCVideo.*local[.]mp4$/);
+    assert.equal(rows[0].videoSource2, undefined);
+    assert.match(rows[1].videoSource, /Second[.]stpkg.*start1[.]mp4$/);
+    assert.match(rows[1].videoSource2, /Second[.]stpkg.*test[.]mp4$/);
+    assert.ok(rows[1].mediaReference && rows[1].mediaReference2);
+    await close(dest);
+    const [again] = await Promise.all([
+      desktop.waitForEvent('window'),
+      main.evaluate(
+        (file) => window.electronAPI.playlist.loadPlaylistFile(file),
+        output,
+      ),
+    ]);
+    await expect(again.locator('[data-testid^=organizer-clip-]')).toHaveCount(
+      2,
+    );
+    await expect(again.locator('video[src]').first()).toHaveAttribute(
+      'src',
+      /Native[.]SCVideo.*local[.]mp4/,
+    );
+    await focus(again);
+    await exportReopenedMovie(desktop, again, root, 'analysis-share', verifyMovie);
+    console.log(
+      'PASS reopened Playlist MP4: native blue, red/440 Hz, blank/silent gap, green/880 Hz',
+    );
+    await close(again);
+    await focus(panel);
+    assert.equal(await mocks.evaluate((restore) => restore()), 2);
+    console.log(
+      'PASS report search to Playlist: cancel, confirm by Enter, save, reopen and native source',
+    );
+  } catch (error) {
+    // Only the synthetic Playlist may still be dirty after a failed assertion.
+    await desktop
+      .evaluate(({ BrowserWindow }) => {
+        for (const win of BrowserWindow.getAllWindows())
+          if (new URL(win.webContents.getURL()).hash === '#/playlist')
+            win.destroy();
+      })
+      .catch(() => {});
+    throw error;
+  } finally {
+    await mocks.evaluate((restore) => restore());
+    await mocks.dispose();
+  }
+}
+
+export async function exportReopenedMovie(desktop, again, root, name, verify, configure) {
+  const directory = join(root, name);
+  await mkdir(directory);
+  const restore = await desktop.evaluateHandle(({ dialog }, directory) => {
+    const before = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [directory],
+    });
+    return () => {
+      dialog.showOpenDialog = before;
+    };
+  }, directory);
+  try {
+    await again.keyboard.press(primaryModifier + '+e');
+    const dialog = again.getByRole('dialog', {
+      name: 'プレイリストのMP4書き出し',
+      exact: true,
+    });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /^1ファイル/ })).toBeChecked();
+    const mode = dialog.getByRole('button', {
+      name: '各クリップの既定アングル',
+      exact: true,
+    });
+    await expect(mode).toHaveAttribute('aria-pressed', 'true');
+    if (configure) await configure(dialog);
+    await dialog.getByLabel('ファイル名 (拡張子不要)').fill(name);
+    await dialog
+      .getByRole('radio', { name: '含めない', exact: true })
+      .check();
+    const pending = desktop.waitForEvent('window');
+    await dialog
+      .getByRole('button', { name: '書き出す', exact: true })
+      .click();
+    const progress = await pending;
+    await progress
+      .getByText('書き出し完了', { exact: true })
+      .waitFor({ timeout: 90000 });
+    const files = (await readdir(directory)).filter((s) =>
+      s.endsWith('.mp4'),
+    );
+    assert.equal(files.length, 1);
+    const path = join(directory, files[0]);
+    verify(path);
+    if (!progress.isClosed()) {
+      const win = await desktop.browserWindow(progress);
+      await Promise.all([
+        progress.waitForEvent('close'),
+        win.evaluate((w) => w.close()),
+      ]);
+      await win.dispose();
+    }
+  } finally {
+    await restore.evaluate((fn) => fn());
+    await restore.dispose();
+  }
+}
+
+// Decode the actual file published by the export window. The two events have
+// identical in/out points but different frame clocks and audio track counts.
+function verifyMovie(path) {
+  const options = { timeout: 15000, killSignal: 'SIGKILL' };
+  const { format, streams } = JSON.parse(
+    execFileSync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'format=duration:stream=codec_type,start_time,duration',
+        '-of',
+        'json',
+        path,
+      ],
+      options,
+    ),
+  );
+  assert.ok(
+    Math.abs(Number(format.duration) - 4) < 0.05,
+    'combined duration ' + format.duration,
+  );
+  assert.deepEqual(streams.map((s) => s.codec_type).sort(), ['audio', 'video']);
+  for (const stream of streams) {
+    assert.ok(
+      Math.abs(Number(stream.start_time)) < 0.001,
+      stream.codec_type + ' start',
+    );
+    assert.ok(
+      Math.abs(Number(stream.duration) - 4) < 0.05,
+      stream.codec_type + ' duration',
+    );
+  }
+  const decode = (...args) =>
+    execFileSync(
+      ffmpegPath,
+      ['-v', 'error', '-i', path, ...args, 'pipe:1'],
+      options,
+    );
+  const video = decode(
+    '-vf',
+    'fps=10,scale=1:1',
+    '-pix_fmt',
+    'rgb24',
+    '-f',
+    'rawvideo',
+  );
+  const pcm = decode('-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 's16le');
+  for (const [frame, channel, hz] of [
+    [1, 2, 0],
+    [18, 2, 0],
+    [22, 0, 440],
+    [29, -1, 0],
+    [35, 1, 880],
+    [38, 1, 880],
+  ]) {
+    const pixel = video.subarray(3 * frame, 3 * frame + 3);
+    assert.equal(pixel.length, 3);
+    pixel.forEach((v, j) =>
+      assert.ok(channel === j ? v > 150 : v < 50, 'frame ' + frame),
+    );
+    const start = 1600 * frame;
+    let peak = 0;
+    let rises = 0;
+    let last = 0;
+    for (let i = start; i < start + 1600; i += 2) {
+      const value = pcm.readInt16LE(i);
+      peak = Math.max(peak, Math.abs(value));
+      if (last <= 0 && value > 0) rises++;
+      last = value;
+    }
+    assert.ok(
+      hz ? peak > 500 && Math.abs(rises * 10 - hz) < 30 : peak < 50,
+      'sound at frame ' + frame,
+    );
+  }
+}

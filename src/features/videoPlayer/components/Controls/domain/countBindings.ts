@@ -1,4 +1,6 @@
-import { nativeBindingScope } from './nativeProgram';
+import { archivedReportControls } from './archivedReportControls';
+import { chartPalette } from './countColorBindings';
+import { nativeBindingScope, staticStoredTitle } from './nativeProgram';
 import { parseMovieOutput } from '../../../../../shared/codeWindowScript/movieOutput';
 import { nativeTally } from '../../../../../shared/codeWindowScript/recordingStats';
 import { parseReportChart } from '../../../../../shared/codeWindowScript/reportChart';
@@ -11,13 +13,14 @@ import type {
   CodeWindowButton,
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
-import { isNativeButtonOrigin } from '../../../../../types/settings/nativeDraft';
+import { isNativeButtonOrigin, isRememberedFrame } from '../../../../../types/settings/nativeDraft';
 import {
   parseReportMetric,
   type ReportMetric,
 } from '../../../../../shared/codeWindowScript/reportMetric';
 import {parseCountSelection, type CountNames } from '../../../../../shared/codeWindowScript/instanceSelection';
 import {
+  linesOf,
   parseInstanceCount,
   parsePassiveRowCount,
   parseReportSelection,
@@ -111,6 +114,7 @@ function movieTitles(
   blocked: (button: CodeWindowButton) => boolean,
   stored?: (button: CodeWindowButton) => unknown,
 ) {
+  const stable = staticStoredTitle(layout);
   const titles = new Map<string, string>();
   const seen = new Set<string>();
   for (const button of layout.buttons) {
@@ -121,7 +125,7 @@ function movieTitles(
       continue;
     }
     seen.add(id);
-    if (blocked(button) || !literalScript(button) || !button.name.trim() ||
+    if (!stable(button) || blocked(button) || !literalScript(button) || !button.name.trim() ||
         button.name.length > 4096 || button.name.includes('$')) continue;
     if (layout.nativeDraft) {
       if (button.type !== 'native' || !isNativeButtonOrigin(button.nativeOrigin)) continue;
@@ -146,8 +150,38 @@ function readRowOutput(source:string, id:string, names:Map<string,number>) {
   if (query?.rowPosition) return query;
 }
 
-/** Extract an explicitly paired selection from an isolated archived script.
- * This is Report data only. Even a matching script never grants a role. */
+type BoundMetric = ReportMetric & { durationAction?: 'display' | 'movie' };
+
+// Hudl Calculate Time & Length, actions 1–4. The complete metric parser
+// already checks the final SHOW uses exactly the measured selection.
+// Only the explicitly paired rounded LENGTH example authorizes playback.
+function durationAction(metric: ReportMetric, source: string): BoundMetric['durationAction'] {
+  const [measure, rounded] = metric.operations;
+  if (measure.kind !== 'measure' || measure.unit !== 'seconds' || measure.statistic ||
+      measure.query.kind !== 'row' || measure.query.exclude || measure.query.labels ||
+      measure.query.times || metric.fixedDigits !== undefined) return;
+  const lines = linesOf(source);
+  if (metric.operations.length === 1) {
+    if (lines.length === 1 && /^SHOW\s+LENGTH\s+INSTANCES\s+/i.test(lines[0])) return 'display';
+    if (lines.length === 2 && metric.format?.kind === 'timer') return 'display';
+  }
+  if (metric.operations.length !== 2 || rounded.kind !== 'round' ||
+      !/^SHOW\s+ROUND\s*\(/i.test(lines[1] ?? '')) return;
+  if (lines.length === 2) return 'display';
+  if (lines.length === 3 && /^SHOW\s+INSTANCES\s+/i.test(lines[2])) return 'movie';
+}
+
+// Pairing proves that the displayed count and the movie refer to the same
+// selection. It never grants a role, a shortcut or a writing capability.
+type BoundSlice = ReportSlice & { movie?: true };
+
+function pairedSlice(slice: ReportSlice, source: string): boolean {
+  // The parser demands both SHOWs for time and overlap selections. A LIMIT
+  // assignment may instead be followed by just one display command.
+  return slice.range.kind === 'overlap' || slice.range.kind === 'afterEvent' ||
+    (slice.range.kind === 'limit' && !slice.range.measure && linesOf(source).length >= 3);
+}
+
 export function reportSelections(
   layout: CodeWindowLayout,
   names: CountNames,
@@ -155,19 +189,23 @@ export function reportSelections(
   countColors?: CountSources,
   stored?: (button: CodeWindowButton) => unknown,
 ): {
+  clipPreviews: ReadonlySet<string>;
   rowNames: ReadonlyMap<string,number>;
   selections: ReadonlyMap<string, InstanceCount>;
-  slices: ReadonlyMap<string, ReportSlice>;
-  metrics: ReadonlyMap<string, ReportMetric>;
+  slices: ReadonlyMap<string, BoundSlice>;
+  metrics: ReadonlyMap<string, BoundMetric>;
 } {
   const draft = layout.nativeDraft;
+  const observed = draft && reportWindowFields(draft) ? archivedReportControls(layout) : undefined;
+  const clipPreviews = new Set<string>();
+  const palette=chartPalette(layout, blocked);
   const movieNames = movieTitles(layout, names, blocked, stored);
   const literalArchive = draft && isLiteralArchive(layout);
   const reportNames = layout.nativeDraft ? nativeReportNames(layout, names, !!literalArchive) : names;
   const rowNames = new Map<string,number>();
   const results = new Map<string, InstanceCount>();
-  const slices = new Map<string, ReportSlice>();
-  const metrics = new Map<string, ReportMetric>();
+  const slices = new Map<string, BoundSlice>();
+  const metrics = new Map<string, BoundMetric>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || blocked(button)) continue;
     const origin = button.nativeOrigin;
@@ -177,9 +215,27 @@ export function reportSelections(
         !button.copiedRecordingKey && !button.copiedShortcutEvent) {
       const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames);
       if (events) results.set(button.id, events);
+      else if (!draft && !button.workingShortcut) {
+        // A local Inactive button may carry a complete report expression.
+        // Its results never become state, key bindings or a movie action.
+        const script=button.scriptSource;
+        const count=parsePassiveRowCount(script,names);
+        const slice=parseReportSlice(script,names);
+        const metric=parseReportChart(script,palette,names)??parseReportMetric(script,names);
+        if(count)results.set(button.id,count);
+        else if(slice)slices.set(button.id,slice);
+        else if(metric)metrics.set(button.id,metric);
+      }
       continue;
     }
     if (button.type === 'movie' && !origin) {
+      if (!draft) {
+        const slice = parseReportSlice(button.scriptSource, names);
+        if (slice && pairedSlice(slice, button.scriptSource)) {
+          slices.set(button.id, { ...slice, movie: true });
+          continue;
+        }
+      }
       const selection = parseReportSelection(button.scriptSource, draft ? {row:new Map(),label:new Map()} : names)
         ?? parseMovieOutput(button.scriptSource, draft ? new Map() : movieNames);
       if (selection) results.set(button.id, selection);
@@ -210,7 +266,7 @@ export function reportSelections(
         literalArchive && countColors && reportWindowFields(draft))) {
       const chart = parseReportChart(
         button.scriptSource,
-        local ? undefined : countColors,
+        local ? palette : countColors,
         // Never let a local addition supply a native script's ID.
         local && layout.nativeDraft ? undefined : reportNames,
       );
@@ -224,7 +280,7 @@ export function reportSelections(
         !origin.shortcut && origin.shortcutReadStatus !== 'unreadable' && !button.hotkey &&
         !layout.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
       const events = parseEventReport(button.scriptSource) ?? readRowOutput(button.scriptSource,button.id,rowNames)
-        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource) : undefined);
+        ?? (origin.scriptRegularExpression === false ? parsePassiveRowCount(button.scriptSource, reportNames) : undefined);
       if (events) {
         results.set(button.id, events);
         continue;
@@ -233,22 +289,38 @@ export function reportSelections(
     // Use the same filtered ID pool for the movie, duration and range.
     // Never use a dynamic or linked title as a fallback for an absent ID.
     const scope = local ? names : reportNames ?? { row: new Map(), label: new Map() };
-    const slice = parseReportSlice(button.scriptSource, scope);
+    const extended = local || !!(literalArchive && draft && reportWindowFields(draft));
+    const slice = parseReportSlice(button.scriptSource, scope, extended);
     if (slice) {
-      slices.set(button.id, slice);
+      const paired = !local && extended && observed?.(button, 0) &&
+        pairedSlice(slice, button.scriptSource);
+      slices.set(button.id, paired ? { ...slice, movie: true } : slice);
       continue;
     }
     const selection = !local && (
       parseReportSelection(button.scriptSource, scope, !!literalArchive)
       ?? (literalArchive && origin?.role === 'unsupported' && parseMovieOutput(button.scriptSource, movieNames))
     );
-    if (selection) results.set(button.id, selection);
-    else {
-      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive);
-      if (metric) metrics.set(button.id, metric);
+    if (selection) {
+      results.set(button.id, selection);
+      // Only a matching pair of SHOW COUNT and SHOW, never a standalone
+      // count, a guessed switch, or an unparsed command. Reuses the very
+      // same ID set as the Report, with no state or writer privileges.
+      if (observed?.(button, 0) && !blocked(button) && selection.kind === 'row' &&
+          !selection.rowPosition && !selection.exclude && !selection.displayOnly &&
+          (!selection.tally || selection.tally.kind === 'intersection') &&
+          !selection.labelRate && !selection.outputRule)
+        clipPreviews.add(button.id);
+    } else {
+      const metric = parseReportMetric(button.scriptSource, scope, local || !!literalArchive, extended);
+      if (metric) {
+        const mode = !local && extended && observed?.(button, 0) && !blocked(button)
+          ? durationAction(metric, button.scriptSource) : undefined;
+        metrics.set(button.id, mode ? {...metric, durationAction:mode} : metric);
+      }
     }
   }
-  return { selections: results, metrics, slices, rowNames };
+  return { selections: results, metrics, slices, rowNames, clipPreviews };
 }
 
 // Older drafts lack this flag. Preserve their existing literal grammar,
@@ -261,6 +333,8 @@ export function literalScript(button: CodeWindowButton): boolean {
 export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, literal: boolean): CountNames | undefined {
   if (!names.aliasIds) return;
   const ids = new Set(names.aliasIds);
+  const dynamic = new Set<string>();
+  const stable = staticStoredTitle(layout);
   for (const button of layout.buttons) {
     // A read-only Report may also use an archive ID when the only
     // omission is the explicitly false regex flag on every native button.
@@ -268,9 +342,14 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
     if (literal && button.type === 'native' && button.scriptIdentifier &&
         button.nativeOrigin?.scriptRegularExpression === false)
       ids.add(button.scriptIdentifier);
-    if (button.scriptIdentifier && !literalScript(button))
-      ids.delete(button.scriptIdentifier);
+    if (button.scriptIdentifier) {
+      if (!literalScript(button) || !stable(button))
+        dynamic.add(button.scriptIdentifier);
+    }
   }
+  // A stale saved title can otherwise select another row and its footage.
+  // Remove uncertain IDs after scanning so no later button can restore one.
+  for (const id of dynamic) ids.delete(id);
   const allowed = (source: ReadonlyMap<string, string>) =>
     new Map([...source].filter(([id]) => ids.has(id)));
   return { row: allowed(names.row), label: allowed(names.label) };
@@ -282,6 +361,7 @@ export function nativeReportNames(layout: CodeWindowLayout, names: CountNames, l
 export function reportWindowFields(draft: NonNullable<CodeWindowLayout['nativeDraft']>) {
   return draft.omittedWindowFields.every((key) => {
     switch (key) {
+      case 'm_rememberedWindowFrame': return isRememberedFrame(draft.rememberedWindowFrameRaw);
       case 'm_windowOpacity': return Number.isFinite(draft.windowOpacityRaw);
       case 'm_linkVisibilityMode': return Number.isInteger(draft.linkVisibilityModeRaw);
       case 'm_backgroundImageFillType': return Number.isInteger(draft.backgroundImageFillTypeRaw);

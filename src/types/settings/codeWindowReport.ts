@@ -2,6 +2,8 @@ import type { SCLabel } from '../timeline/sportscode';
 
 export interface LabelRateDefinition {
   row: string;
+  /** STCW v14: bind to a stable Code id, never cache its current title. */
+  rowButtonId?: string;
   /** Bound explicitly, including outcomes with no occurrences in a later match. */
   mappingConfirmed?: true;
   population: 'row' | 'outcomes';
@@ -64,6 +66,7 @@ export function isCodeWindowReport(value: unknown): value is CodeWindowReport {
       record(d) &&
       onlyKeys(d, [
         'row',
+        'rowButtonId',
         'population',
         'eligible',
         'success',
@@ -71,9 +74,18 @@ export function isCodeWindowReport(value: unknown): value is CodeWindowReport {
       ]) &&
       (d.mappingConfirmed === undefined || d.mappingConfirmed === true) &&
       text(d.row) &&
+      (d.rowButtonId === undefined ||
+        (d.row === '' && text(d.rowButtonId) && d.rowButtonId.trim() !== '')) &&
       (d.population === 'row' || d.population === 'outcomes') &&
       labels(d.eligible) &&
       labels(d.success)
     );
   });
+}
+
+export function usesReportCodeRows(report: unknown) {
+  return (
+    isCodeWindowReport(report) &&
+    report.cards.some((c) => c.definition.rowButtonId !== undefined)
+  );
 }

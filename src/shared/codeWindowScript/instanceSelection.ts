@@ -10,6 +10,22 @@ export type CountNames = {
   aliasIds?: ReadonlySet<string>;
 };
 
+// Hudl Glossary HH:MM:SS, example 1. Interpret the literal only in
+// comparison operands. Form one decimal number to preserve equality at
+// fractional boundaries (e.g. 00:01:02.45 and 62.45).
+function comparisonSeconds(value: string | undefined) {
+  if (!value) return;
+  if (/^\d+(?:\.\d+)?$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) ? seconds : undefined;
+  }
+  const clock = /^(\d{2}):([0-5]\d):([0-5]\d)(\.\d+)?$/.exec(value);
+  if (!clock) return;
+  const whole =
+    Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+  return Number(String(whole) + (clock[4] ?? ''));
+}
+
 /** One nonrecursive selection. Quoted text is a single opaque token, even
  * when it contains operators. Fail closed on trailing text or broken quotes. */
 export function parseSelection(
@@ -42,7 +58,7 @@ function readSelection(
 ): InstanceCount | undefined {
   const tokens: string[] = [];
   const lexer =
-    /[ \t]+|#?"[^"\\\x00-\x1f]*"|#?'[^'\\\x00-\x1f]*'|\$[A-Za-z][A-Za-z0-9_]*|[A-Za-z]+|\d+(?:\.\d+)?|>=|<=|!=|[=><()]/y;
+    /[ \t]+|#?"[^"\\\x00-\x1f]*"|#?'[^'\\\x00-\x1f]*'|\$[A-Za-z][A-Za-z0-9_]*|[A-Za-z]+|\d{2}:\d{2}:\d{2}(?:\.\d+)?|\d+(?:\.\d+)?|>=|<=|!=|[=><()]/y;
   while (lexer.lastIndex < source.length) {
     const token = lexer.exec(source)?.[0];
     if (!token || tokens.length > 48) return;
@@ -188,7 +204,9 @@ function readSelection(
           ? 'startTime'
           : eat('END')
             ? 'endTime'
-            : undefined;
+            : allowGroup && sets && result.kind === 'row' && !result.exclude && !aliases?.size
+              ? 'duration'
+              : undefined;
         if (!field || !eat('TIME') || times.length >= 4) return;
         const comparison = tokens[i++];
         if (
@@ -199,10 +217,9 @@ function readSelection(
           comparison !== '='
         )
           return;
-        const value = tokens[i++];
-        if (!/^\d+(?:\.\d+)?$/.test(value) || !Number.isFinite(Number(value)))
-          return;
-        times.push({ field, comparison, seconds: Number(value) });
+        const seconds = comparisonSeconds(tokens[i++]);
+        if (seconds === undefined) return;
+        times.push({ field, comparison, seconds });
       }
     } while (eat('AND'));
   }

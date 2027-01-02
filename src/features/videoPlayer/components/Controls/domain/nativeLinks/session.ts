@@ -1,4 +1,6 @@
+import { workingGraph } from './workingGraph';
 // Pure event planning for structurally checked link profiles. No I/O.
+import { exclusiveLabels, type OwnLabels } from './exclusiveLabels';
 import { compileEffects, delay } from './program';
 
 import { resolveScriptedLayout } from '../scriptedLayout';
@@ -20,12 +22,16 @@ import type {
   CodeWindowButton,
 } from '../../../../../../types/settings/coreTypes';
 
-type Edge = {
+export type Edge = {
   from: string;
   to: string;
   kind: 'exclusive' | 'on' | 'off' | 'scope' | 'mutual-label' | 'release-label';
 };
 type Control = {
+  display?: Pick<
+    import('../../../../../../shared/codeWindowScript/buttonPresentation').ButtonPresentation,
+    'output' | 'outputColor' | 'titleColor'
+  >;
   kind: 'code' | 'label' | 'bridge';
   name: string;
   group?: string;
@@ -62,6 +68,7 @@ export function ledger(
   resolve: Resolver,
   keys: Map<string, string | null>,
   initial?: { rows: Row[]; deadlines: Map<string, number> },
+  validateEdit = false,
 ) {
   const graph = new Map<string, Edge[]>();
   const peers = new Map<string, Set<string>>();
@@ -178,10 +185,18 @@ export function ledger(
     const next = structuredClone(rows);
     const apply = (before: boolean): boolean => {
       const open = next.filter((r) => r.end === undefined);
+      // During editing there may be no open rows. Detect contradictory
+      // values in either phase before saving an unusable transition.
+      const groups = new Map<string, string>();
       for (const [labelId, label] of labels) {
         if (muted.has(labelId)) continue;
         const scope = allowed.get(labelId);
         if (label.before !== before) continue;
+        if (validateEdit && label.group) {
+          const previous = groups.get(label.group);
+          if (previous !== undefined && previous !== label.name) return false;
+          groups.set(label.group, label.name);
+        }
         for (const r of open) {
           if (scope && !scope.has(r.id)) continue;
           const target = get(r.id);
@@ -314,6 +329,7 @@ function resolver(
   effects: ReturnType<typeof compileEffects>,
   bridges: Map<string, number>,
   rejected: Set<string>,
+  ownLabels: OwnLabels,
 ): Resolver {
   const draft = layout.nativeDraft!;
   // The graph owns the links. Reuse the product's timing, name and script
@@ -327,7 +343,20 @@ function resolver(
       [...byId.keys()].filter((k) => !p.unavailable.has(k)),
     );
     const down = new Set(active);
-    return (id) => {
+    // A parsed program need not produce a valid result in this snapshot.
+    // In particular, an unresolved source is not a known STATE of zero.
+    const resolved = new Map<string, Control | undefined>();
+    const pending = new Set<string>();
+    function lookup(id: string): Control | undefined {
+      if (resolved.has(id)) return resolved.get(id);
+      if (pending.has(id) || pending.size >= 32) return;
+      pending.add(id);
+      const value = resolve(id);
+      pending.delete(id);
+      resolved.set(id, value);
+      return value;
+    }
+    function resolve(id: string): Control | undefined {
       if (rejected.has(id)) return;
       const raw = original.get(id),
         o = raw?.nativeOrigin;
@@ -339,13 +368,13 @@ function resolver(
       let color: string | undefined;
       const custom = effects.programs.has(id);
       const effectsNow = custom
-        ? effects.read(
-            id,
-            down,
-            (k) =>
-              !rejected.has(k) && (available.has(k) || effects.programs.has(k)),
-          )
+        ? effects.read(id, down, (k) => lookup(k)?.kind === 'code')
         : undefined;
+      const display = effectsNow && {
+        output: effectsNow.output,
+        outputColor: effectsNow.outputColor,
+        titleColor: effectsNow.titleColor,
+      };
       if (custom) {
         if (!effectsNow) return;
         const base = effects.bases.get(id)!;
@@ -354,7 +383,12 @@ function resolver(
           if (b.type === 'label') b.labelValue = effectsNow.name;
           else b.name = effectsNow.name;
         }
+        if (effectsNow.group && b.type === 'label') b.name = effectsNow.group;
         color = effectsNow.color;
+      } else if (ownLabels.has(id)) {
+        const base = projectNativeRecordingButton(raw, new Set(), false, draft);
+        if (typeof base === 'string') return;
+        b = base;
       } else if (raw.scriptSource?.trim() || !available.has(id)) {
         // Do not drop standalone effects such as ADD LABEL when routing
         // a linked button. Only accept the narrow paired-title program.
@@ -375,6 +409,7 @@ function resolver(
           kind: 'code',
           name: b.name,
           color,
+          display,
           layer: effectsNow?.layer,
           opacity: effectsNow?.opacity,
           lead: b.leadTimeSeconds,
@@ -395,11 +430,13 @@ function resolver(
           name: b.labelValue,
           group: b.name,
           color,
+          display,
           layer: effectsNow?.layer,
           opacity: effectsNow?.opacity,
           before: o.applyLabelBeforeDeactivations,
         };
-    };
+    }
+    return lookup;
   };
 }
 
@@ -490,7 +527,15 @@ export function inspectedSession(layout: CodeWindowLayout) {
       chord,
     };
   });
-  const evaluate = resolver(layout, blockedRefs, effects, bridges, rejected);
+  const ownLabels: OwnLabels = exclusiveLabels(layout, edges) ?? new Map();
+  const evaluate = resolver(
+    layout,
+    blockedRefs,
+    effects,
+    bridges,
+    rejected,
+    ownLabels,
+  );
   // Small, document-local cache. Only ordered active IDs affect this read.
   const cache = new Map<string, ReturnType<Resolver>>();
   const get: Resolver = (ids) => {
@@ -502,25 +547,55 @@ export function inspectedSession(layout: CodeWindowLayout) {
     cache.set(key, lookup);
     return lookup;
   };
-  const create = (initial?: Parameters<typeof ledger>[3]) => {
+  const graph = workingGraph(layout, rows, edges, () => get([]));
+  const create = (initial?: Parameters<typeof ledger>[3], validateEdit = false) => {
     return ledger(
-      edges,
+      graph.edges,
       (active) => {
         const lookup = get(active);
         return (id) => (rejected.has(id) ? undefined : lookup(id));
       },
       keys,
       initial,
+      validateEdit,
     );
   };
+  // Exercise the same cycle/depth and contradictory-effect checks as a
+  // press. Never dispatch input or write an interval during validation.
+  if (layout.workingLinks || layout.buttons.some(b=>b.workingBehavior)) {
+    const incoming = new Map<string, string[]>();
+    for (const e of graph.edges)
+      if (e.kind === 'on') {
+        const list = incoming.get(e.to) ?? [];
+        list.push(e.from);
+        incoming.set(e.to, list);
+      }
+    const touched = new Set(layout.workingLinks?.map((e) => e.ref));
+    const roots = new Set(layout.buttons.filter(b=>b.workingBehavior).map(b=>b.id));
+    for (const { link, from, to } of rows)
+      if (touched.has(link.ref)) {
+        roots.add(from!.id);
+        roots.add(to!.id);
+      }
+    for (const id of roots)
+      for (const parent of incoming.get(id) ?? []) roots.add(parent);
+    // Bound work on untrusted documents; validation cannot become an
+    // unbounded series of full graph walks on each render.
+    if (roots.size * (graph.edges.length + controls.length) > 200000)
+      throw Error('working-link-limit');
+    for (const id of roots)
+      if (!create(undefined, true).press(id, 0).ok) throw Error('conflicting-working-links');
+  }
   return {
     controls,
     layout,
     get,
     bridges,
+    ownLabels,
     programs: effects.programs,
     create,
-    edges,
+    edges: graph.edges,
+    workingChoices: graph.choices,
     rejected: rejected.size,
     blockedInitiator: (id: string) => rejected.has(id),
   };

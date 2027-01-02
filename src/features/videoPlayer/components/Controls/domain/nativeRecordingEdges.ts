@@ -1,5 +1,9 @@
-import { executionSource, literalRecordingProgram } from './nativeProgram';
+import { nativeCanvas } from '../../../../../types/settings/workingCanvas';
+import {projectBehavior} from './workingBehavior';
+import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import type { PushRoute } from './nativePush';
+import type { Direct } from './nativeLinks/direct';
+import { exclusiveObservers } from './exclusiveObservers';
 import { linkedLabel } from './linkedLabel';
 import {
   inspectNativeLinks,
@@ -264,15 +268,58 @@ export function resolveRecordingLayout(
   classified?: ReadonlyMap<Link, ClassifiedEdge>,
   activeCodeGuards?: readonly { buttonId: string; guard: string }[],
   periodLabels?: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[],
+  verifiedObserver: boolean | Direct = false,
+  displayOnly?: Direct,
+  sessions?: import('./observedLabel').LabelSessions,
 ): Projection {
+  let projectedLayout=layout;
+  const restricted = layout?.buttons.filter(b=>b.nativeOrigin&&b.workingBehavior)??[];
+  if(layout && restricted.length && !layout.nativeDraft?.links.length && verifiedObserver===true) {
+    try { projectedLayout=projectBehavior(layout); }
+    catch { /* Keep the affected controls blocked below. */ }
+  }
+  const proof = typeof verifiedObserver === 'boolean'
+    ? verifiedObserver : exclusiveObservers(layout, verifiedObserver);
+  const visuals = displayOnly ? exclusiveObservers(layout, displayOnly) || undefined : undefined;
+  // The verified document can have an independently authored tail. Bind
+  // its original observers, filters, series and state expressions to the
+  // same namespace as bindDirect. The tail validator excludes scripts,
+  // identifiers, duplicate rows and every crossing edge. Never strip an
+  // unverified tail to make an incomplete archive look executable.
+  const standalone = proof === true && layout?.nativeDraft?.links.length === 0;
+  const mixed = projectedLayout?.workingCanvasBaseHeight !== undefined &&
+    !classified && (standalone || typeof proof !== 'boolean' || visuals)
+    ? nativeCanvas(projectedLayout) : undefined;
+  const locals = mixed && layout ? layout.buttons.slice(mixed.buttons.length) : [];
+  const localIds = new Set(locals.map(b => b.id));
   const { pushRoutes, ...projection } = resolveScriptedLayout(
-    layout,
+    mixed ?? projectedLayout,
     true,
-    active,
+    mixed ? active.filter(id => !localIds.has(id)) : active,
     activeCodeGuards,
     undefined,
     periodLabels,
+    proof,
+    visuals,
+    sessions,
   );
+  if (mixed && projection.layout && layout) {
+    // Only plain Code/Label controls are permitted here. Their existing
+    // explicit links stay in the working canvas, never in a native plan.
+    projection.layout = { ...layout, buttons: [...projection.layout.buttons, ...locals] };
+  }
+  if(restricted.length&&projectedLayout===layout){
+    // Only presentDirect can unlock a linked button after the full graph
+    // check. An unverified copy must not fall back to the original timing.
+    const unavailable=new Set(projection.unavailable);
+    const issues=new Map(projection.nativeIssues);
+    for(const b of restricted){
+      unavailable.add(b.id);
+      issues.set(b.id,'作業用の記録設定を照合できません。原本を開くか設定を戻してください。');
+    }
+    projection.unavailable=unavailable;
+    projection.nativeIssues=issues;
+  }
   // Scripted PUSH and independently classified edges share one runtime.
   // The script binder excludes every native and local link endpoint.
   const original: Projection = pushRoutes
@@ -285,7 +332,7 @@ export function resolveRecordingLayout(
     !draft ||
     !classified?.size ||
     !literalRecordingProgram(layout) ||
-    draft.omittedButtonFields.length ||
+    hasLegacyRecordingOmissions(layout) ||
     draft.omittedWindowFields.length
   )
     return original;

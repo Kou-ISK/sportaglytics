@@ -1,4 +1,11 @@
-import {bindDirect,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
+import {withLabelReadouts} from '../domain/reportProjection';
+import {useStatisticalPush} from './useStatisticalPush';
+import {pushRecipient,type StatPush} from '../domain/statisticalPush';
+import { collectMovieSlices } from '../domain/reportSlices';
+import {filterPreview} from '../domain/archiveActions';
+import { pressDynamicSwitch } from '../domain/dynamicSwitches';
+import {applyPassiveLabels} from '../domain/passiveLabels';
+import {bindDirect,sameRecordingInputs,presentDirect,planDirect,withChanges,withGroups} from '../domain/nativeLinks/direct';
 import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import {usePopulateCodeRows} from './usePopulateCodeRows';
 import { useRecordingNotes } from './useRecordingNotes';
@@ -9,12 +16,13 @@ import { selectRecordingLabel } from '../domain/selectRecordingLabel';
 import { projectLinkedLabels } from '../domain/linkedLabelWindow';
 import { useDocumentSwitches } from './useDocumentSwitches';
 import { useRuntimeCodeWindowDocument } from './useRuntimeCodeWindowDocument';
-import { liveDurationOutputs } from '../domain/reportMetrics';
+import { durationMovie, liveDurationOutputs, percentagePreviews, scalarPreviews } from '../domain/reportMetrics';
 import { periodReadings } from '../domain/periodLabels';
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../../../types/ipc/analysisWindow';
-import { collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
+import { canvasTotals, collectInstanceCounts, liveButtonCounts, matchesCount } from '../domain/instanceCounts';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import { resolveRecordingLayout } from '../domain/nativeRecordingEdges';
+import { useLinkedInput } from './useLinkedInput';
 import { useCaptureCodingClock } from './useCaptureCodingClock';
 import { runtimeButtonName } from '../domain/runtimeButtonName';
 import { useCodingPanelCommands } from './useCodingPanelCommands';
@@ -81,6 +89,7 @@ const emptyKeys: NonNullable<EnhancedCodePanelProps['windowHotkeys']> = [];
 export const useEnhancedCodePanelController = ({
   codingTime,
   codingDiscontinuity,
+  codingSeekPending,
   captureSource,
   codingDuration,
   timeline, timelineRows, onMovie,
@@ -201,7 +210,7 @@ export const useEnhancedCodePanelController = ({
       codingTime,
       !documentEditable,
     );
-  const { switches, flip, current: switchesCurrent } = useDocumentSwitches(
+  const { switches, flip, current: switchesCurrent, snapshot: heldSwitches } = useDocumentSwitches(
     rawLayout, canvasScope, documentRevision, keyboardMode === 'code', sessionId, enabled,
   );
   const activeCanvasButtonIds = useMemo(
@@ -218,13 +227,17 @@ export const useEnhancedCodePanelController = ({
     () => documentEditable ? periodReadings(rawLayout, timeline) : undefined,
     [documentEditable, rawLayout, timeline],
   );
+  const verifiedStandalone=useMemo(()=>!!runtime.verified && !!sessionLayout?.nativeDraft && !sessionLayout.nativeDraft.links.length &&
+    sameRecordingInputs(runtime.verified,sessionLayout),[runtime.verified,sessionLayout]);
   const inference=keyboardMode==='code'?direct:undefined;
-  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
-    [inference,canvasScope,documentRevision,sessionId,enabled]);
+  const writerBinding = useMemo(() => inference ??
+    (verifiedStandalone && sessionLayout ? { standalone: sessionLayout } : undefined),
+    [inference, verifiedStandalone, sessionLayout]);
   const scripted = useMemo(
-    () => presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels),
-      inference,activeCanvasButtonIds,activeRecordings),
-    [rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings],
+    () => withLabelReadouts(rawLayout,presentDirect(resolveRecordingLayout(rawLayout, activeCanvasButtonIds, undefined, activeCodeGuards, periodLabels,
+      inference ?? verifiedStandalone, undefined, activeRecordings),
+      inference,activeCanvasButtonIds,activeRecordings), keyboardMode==='label'?direct:undefined),
+    [keyboardMode,direct,rawLayout, activeCanvasButtonIds, activeCodeGuards, periodLabels,inference,activeRecordings,verifiedStandalone],
   );
   const customLayout = scripted.layout;
   const instanceCounts = useMemo(() => {
@@ -233,9 +246,17 @@ export const useEnhancedCodePanelController = ({
     const counts = liveButtonCounts(results);
     for (const value of liveDurationOutputs(scripted, timeline)) counts.push(value);
     // Movie and event totals are presentation only and never enter cross-window signals.
-    const previews = results.filter(r => (r.authoredMovie || r.authoredEvent || r.displayOnly) && !r.issue)
-      .map(({buttonId, count}) => ({buttonId, count}));
-    if (results.length || counts.length) return {
+    const previews = canvasTotals(results);
+    for (const buttonId of scripted.actions?.movies.keys() ?? []) {
+      const row=filterPreview(scripted.actions,buttonId,timeline)?.row;
+      if(row)previews.push({buttonId,count:row.count});
+    }
+    for (const row of collectMovieSlices(scripted, timeline, undefined, timelineRows)) {
+      if (!row.issue) previews.push({buttonId: row.filter.buttonId, count: row.items.length});
+    }
+    previews.push(...percentagePreviews(scripted,timeline));
+    previews.push(...scalarPreviews(scripted, timeline, timelineRows));
+    if (results.length || counts.length || previews.length) return {
       signals: counts,
       canvas: previews.length ? [...counts, ...previews] : counts,
     };
@@ -295,6 +316,18 @@ export const useEnhancedCodePanelController = ({
     scope:canvasScope, revision:documentRevision,
     activeRecordingsRef, setActiveRecordings, bindRecordingNote, setWarning,
   });
+  const writePassive = useCallback((time:number)=>{
+    const plan=scripted.passive;
+    if (!canvasScope || !plan || !documentEditable || keyboardMode!=='code')return;
+    const held=heldSwitches(), duration=getCodingDuration() ?? undefined;
+    setActiveRecordings(prev=>applyPassiveLabels(plan,prev,canvasScope,time,held,scripted.unavailable,duration));
+  },[canvasScope,scripted,documentEditable,keyboardMode,heldSwitches,getCodingDuration,setActiveRecordings]);
+  const labelOnOpen = useCallback((...args:Parameters<typeof onOpen>)=>{
+    const session=args[1];
+    if (session.source && session.source.scope===canvasScope && scripted.passive?.codes.has(session.source.buttonId))
+      writePassive(session.startTime);
+    onOpen(...args);
+  },[canvasScope,scripted.passive,writePassive,onOpen]);
   const completeRecording = useRecordingCompletion({
     onClosed:onClose,
     activeRecordingsRef,
@@ -342,7 +375,7 @@ export const useEnhancedCodePanelController = ({
     handleCustomButtonClick: handleResolvedButtonClick,
     getActionLabels,
   } = useCodePanelInteractions({
-    onCodeOpened:onOpen,
+    onCodeOpened:labelOnOpen,
     getCodingDuration,
     pushClock: {
       current,
@@ -381,6 +414,15 @@ export const useEnhancedCodePanelController = ({
     setActiveLabelButtons,
   });
 
+  const linkedInput = useLinkedInput(
+    rawLayout, canvasScope, documentRevision, activeRecordings, enabled, identity,
+    keyboardMode === 'code' && activeMode === 'code' && documentEditable && ready,
+    !!codingSeekPending,
+    inference || verifiedStandalone ? switches : undefined,
+    scripted.recordingRoutes,
+  );
+  const pending=useMemo(()=>({releases:new Map<string,number>(),last:-1}),
+    [inference,canvasScope,documentRevision,sessionId,enabled,linkedInput.segment]);
   const handleCustomButtonClick = useCallback(
     (button: CodeWindowButton, operation?: 'remove'): void => {
       if (
@@ -395,10 +437,21 @@ export const useEnhancedCodePanelController = ({
         setWarning('収録時刻が確認できず、直前の入力は記録していません。記録状態を確認してください。');
         return;
       }
+      if (activeMode === 'code' && linkedInput.includes(button.id) && !linkedInput.current()) {
+        setWarning('記録時刻が確定してからリンク操作をやり直してください。');
+        return;
+      }
       if (inference?.controlled.has(button.id)) {
+        if (inference.readers.has(button.id) && activeRecordingsRef.current !== activeRecordings) return;
         if (operation || activeMode!=='code' || !documentEditable || !canvasScope ||
             (enabled ? !matches : codingDiscontinuity)) return;
         const time=getCurrentTime();
+        if (time !== null && inference.session.programs.size &&
+            Object.values(activeRecordingsRef.current).some(row =>
+              getDueAutomaticRecordingEnd(row, time, getCodingDuration() ?? undefined) !== null)) {
+          setWarning('記録時間が終了して表示が変わったため、直前の入力は記録していません。');
+          return;
+        }
         const plan=time===null||scripted.unavailable.has(button.id)||
           (pending.releases.size && time<pending.last) ? undefined :
           planDirect(inference.session,{scope:canvasScope,id:button.id,time,
@@ -416,24 +469,50 @@ export const useEnhancedCodePanelController = ({
         if(plan.added.length){
           setActiveRecordings(active=>withChanges(active,plan.added,plan.opening));
           updateLabelSelections(labels=>withGroups(labels,plan.added));
+          // The displaced interval has already closed. Observe the resulting
+          // active set once, at the input clock (not the lead-adjusted start).
+          if (scripted.passive) writePassive(time);
           setPrimaryAction(plan.added[plan.added.length-1].name);
           recentActionsRef.current=[...recentActionsRef.current,...plan.added.map(row=>row.name)].slice(-11);
         }
         return;
       }
-      if (button.type === 'native' || button.type === 'inactive') return;
-      if (button.type === 'movie') {
-        // Explicit STCW user gesture only. Never feed a movie into the
+      if (button.type === 'native' && scripted.actions?.switches.has(button.id)) {
+        if (documentEditable && canvasScope && keyboardMode==='code' && !operation) {
+          const held = flip(button.id, scripted.actions.switches);
+          if (held?.includes(button.id) && scripted.passive?.toggles?.has(button.id)) {
+            const time = getCurrentTime();
+            if (time !== null) writePassive(time);
+          }
+        }
+        return;
+      }
+      const paired = (button.type === 'native' || button.type === 'movie') &&
+        scripted.slices?.get(button.id)?.movie;
+      const filtered = button.type === 'native' && scripted.actions?.movies.has(button.id);
+      const preview = button.type === 'native' && scripted.clipPreviews?.has(button.id);
+      const duration = button.type === 'native' && scripted.metrics?.get(button.id)?.durationAction === 'movie';
+      if (button.type === 'movie' || preview || filtered || paired || duration) {
+        // A deliberate review gesture only. Never feed a movie into the
         // recording path, including when another writer owns an interval.
         if (keyboardMode !== 'code' || operation || !documentEditable ||
-            !timeline || !scripted.reportOnly?.has(button.id)) return;
-        const result = collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
-          .find(entry => entry.buttonId === button.id && entry.reportOnly);
-        if (!result || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
+            !timeline || !switchesCurrent() || (!duration && !paired && !filtered && !scripted.reportOnly?.has(button.id))) return;
+        const slice = paired ? collectMovieSlices(scripted, timeline, button.id, timelineRows)[0] : undefined;
+        const displayed = duration
+          ? durationMovie(scripted, timeline, button.id)
+          : paired
+            ? slice?.filter
+            : filtered
+              ? filterPreview(scripted.actions,button.id,timeline)?.movie
+              : collectInstanceCounts(scripted, timeline, teamContext, true, timelineRows)
+                  .find(entry => entry.buttonId === button.id && entry.reportOnly);
+        const result = displayed?.movieSelection ?? displayed;
+        if (!result || displayed?.issue || (slice && slice.issue) || (preview && !displayed?.archivePreview) || !result.count || result.count > MAX_ANALYSIS_REVIEW_IDS) {
           setWarning('再生する場面数を Report で確認してください。');
           return;
         }
-        const scenes = timeline.filter(item => matchesCount(item, result));
+        // A row filter alone loses the temporal intersection or LIMIT.
+        const scenes = slice ? slice.items : timeline.filter(item => matchesCount(item, result));
         if (scenes.length !== result.count || scenes.some(item => !item.id) ||
             new Set(scenes.map(item => item.id)).size !== scenes.length) return;
         if (isRecording || enabled || !onMovie?.(scenes))
@@ -441,10 +520,26 @@ export const useEnhancedCodePanelController = ({
         else setWarning(null);
         return;
       }
+      if (button.type === 'native' || button.type === 'inactive') return;
       if (button.type === 'toggle') {
         if (!documentEditable || !canvasScope || keyboardMode !== 'code' || operation ||
             scripted.unavailable.has(button.id)) return;
-        flip(button.id);
+        const choice = scripted.dynamic?.switches.get(button.id);
+        if (choice && scripted.dynamic) {
+          const time = getCurrentTime();
+          if (time === null || !switchesCurrent() ||
+              activeRecordingsRef.current !== activeRecordings) return;
+          const next = pressDynamicSwitch(scripted.dynamic, button.id, canvasScope,
+            time, activeRecordings, heldSwitches(), getCodingDuration() ?? undefined);
+          if (next && flip(button.id, undefined, choice.peers) && next !== activeRecordings)
+            setActiveRecordings(next);
+          return;
+        }
+        const held=flip(button.id);
+        if (held?.includes(button.id) && scripted.passive) {
+          const time=getCurrentTime();
+          if(time!==null)writePassive(time);
+        }
         return;
       }
       // Reject stale activations while the canvas is in Edit or Report mode.
@@ -520,14 +615,14 @@ export const useEnhancedCodePanelController = ({
       keyboardMode,
       isRecording,
       scripted,
-      flip, switchesCurrent, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
+      flip, writePassive, switchesCurrent, heldSwitches, activeRecordings, recordingIds, documentEditable, timeline, timelineRows, teamContext, onMovie,
       canvasScope,
       activeRecordingsRef,
       completeRecording,
       setWarning,
       customLayout,
       handleResolvedButtonClick,
-      inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
+      linkedInput, inference, matches, codingDiscontinuity,pending,setActiveRecordings,updateLabelSelections,labelSelectionsRef,setPrimaryAction,
       rawLayout,
       getCodingDuration,
       enabled,
@@ -542,8 +637,26 @@ export const useEnhancedCodePanelController = ({
   const { document: reader, open: openLinked, close: closeLinked, current: linkedCurrent } =
     useLinkedLabels(keyboardMode === 'code' && !peer?.hidden ? sessionLayout : null,
       canvasScope, documentRevision, sessionFilePath, setWarning, otherOpenFiles);
+  const statPress=useCallback((op:StatPush,commit:boolean)=>{
+    if(!sessionLayout||!customLayout||!peer||peer.hidden||peer.target||!documentEditable||
+      keyboardMode!=='code'||activeMode!=='code'||!ready||!switchesCurrent()||
+      (enabled?!matches:codingDiscontinuity)||prompt||activeRecordingsRef.current!==activeRecordings)return false;
+    const target=pushRecipient(op,sessionLayout,customLayout,recordingIds,scripted.unavailable);
+    if(!target||target.type==='action'&&runtimeButtonName(target,teamContext)!==op.name)return false;
+    if(commit)handleCustomButtonClick(target);
+    return true;
+  },[sessionLayout,customLayout,peer,documentEditable,keyboardMode,activeMode,ready,switchesCurrent,
+    enabled,matches,codingDiscontinuity,prompt,activeRecordingsRef,activeRecordings,recordingIds,
+    scripted.unavailable,teamContext,handleCustomButtonClick]);
+  // Keep the published handler stable across clock frames. Source and
+  // recording identity are still checked at dispatch by the registry.
+  const pressRef=useRef(statPress);
+  useLayoutEffect(()=>{pressRef.current=statPress;},[statPress]);
+  const publishPress=useCallback((op:StatPush,commit:boolean)=>pressRef.current(op,commit),[]);
+  const stat=useStatisticalPush(!peer&&!recordingTargets&&keyboardMode==='report'&&documentEditable?sessionLayout:null,documentRevision,registry);
   const {conflict, chooseSource, referenceBadge, writerVisible, linkedLabels: projection, reference, current: referenceCurrent, setOpen:setWriterOpen}=useWriterReferences({
-    group: registry, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
+    direct: writerBinding,
+    group: registry, push:peer && !prompt && (enabled?matches:!codingDiscontinuity)?publishPress:undefined, writerKey: peer?.token, hidden:peer?.hidden, revision:documentRevision,
     layout:sessionFilePath ? sessionLayout : null, scope:canvasScope, path:sessionFilePath ?? undefined,
     enabled:keyboardMode==='code' && activeMode==='code' && documentEditable && ready,
     active:activeCanvasButtonIds, guards:activeCodeGuards, counts:instanceCounts?.signals,
@@ -551,7 +664,7 @@ export const useEnhancedCodePanelController = ({
     now:getCurrentTime, duration:getCodingDuration, reader,
   });
   usePopulateCodeRows(
-    keyboardMode === 'code' && sessionLayout?.nativeDraft && writerVisible
+    keyboardMode === 'code' && sessionLayout && writerVisible
       ? JSON.stringify([
           canvasScope,
           documentRevision,
@@ -561,7 +674,7 @@ export const useEnhancedCodePanelController = ({
       : undefined,
     customLayout,
     scripted.unavailable,
-    documentEditable ? populateCodeRows : undefined,
+    documentEditable ? populateCodeRows : undefined, teamContext,
   );
   // End/cancel and live notes belong to the writer, never to the peer.
   const activeCodeBatch = useMemo(() => {
@@ -570,7 +683,7 @@ export const useEnhancedCodePanelController = ({
           session => session.source?.scope !== canvasScope,
         )) return;
     return crypto.randomUUID();
-  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches]);
+  }, [activeRecordings, canvasScope, documentEditable, isRecording, keyboardMode, ready, switches, rawLayout]);
   // A peer-only change invalidates linked presses without cancelling a note.
   const linkedLabels = useMemo(() => projection && reference && activeCodeBatch
     ? {...projection, batch:crypto.randomUUID()} : projection,
@@ -582,7 +695,10 @@ export const useEnhancedCodePanelController = ({
   const codingPanelWindowPayload = useMemo(
     (): CodingPanelWindowSyncPayload => ({
       writerView: peer?.view,
+      verifiedStandalone:verifiedStandalone?true:undefined,
       inferredNativeLinks:direct?true:undefined,
+      observerReady:rawLayout?.nativeDraft && (scripted.passive || scripted.observedLabels?.size) ? true : undefined,
+      statisticalPush:stat?.actions,
       referenceBadge,
       timelineRevision: documentRevision,
       destinations,
@@ -591,6 +707,8 @@ export const useEnhancedCodePanelController = ({
       linkedLabels: activeMode === 'code' && keyboardMode === 'code' ? linkedLabels : undefined,
       labelNavigation: labelSession ? labelNavigation : undefined,
       activeCodeBatch,
+      linkedInputBatch: linkedInput.batch,
+      linkedSeekSequence: linkedInput.seekSequence,
       codeNoteRequest:documentEditable && keyboardMode === 'code' ? prompt : undefined,
       instanceCounts: instanceCounts?.canvas,
       captureClock: sessionId ? { sessionId, enabled, ready } : undefined,
@@ -619,7 +737,7 @@ export const useEnhancedCodePanelController = ({
     }),
     [
       documentRevision, peer, destinations, bound, writers, referenceBadge, linkedLabels, keyboardMode, labelNavigation, labelSession,
-      activeCodeBatch, prompt,direct,
+      linkedInput.batch, linkedInput.seekSequence, activeCodeBatch, prompt,direct,verifiedStandalone,scripted.passive,scripted.observedLabels,stat,
       instanceCounts,
       sessionId,
       enabled,
@@ -647,7 +765,7 @@ export const useEnhancedCodePanelController = ({
     ],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!peer?.hidden) syncCodingPanelWindow(codingPanelWindowPayload);
   }, [codingPanelWindowPayload, peer]);
 
@@ -691,6 +809,11 @@ export const useEnhancedCodePanelController = ({
             peer.binding.revision++;
           }
         } else if (keyboardMode !== 'code') return;
+      }
+      if (command.type==='statistical-push') {
+        if (peer || !stat || command.documentId!==canvasScope || keyboardMode!=='report' || !documentEditable) return;
+        setWarning(stat.run(command.ticket)?null:'記録先の窓・状態が変わりました。対象を確認してください。');
+        return;
       }
       if(command.type==='prepare-capture-pair'){
         if(!peer && !writers && documentEditable && keyboardMode==='code' && !recordingTargets &&
@@ -743,7 +866,7 @@ export const useEnhancedCodePanelController = ({
             !expired.has(key) && activeRecordings[key].labelGate !== 'blocked',
         );
         if (!sessions.length) return;
-        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference);
+        const view = projectLinkedLabels(rawLayout, linkedLabels.layout, activeCanvasButtonIds, activeCodeGuards, instanceCounts?.signals, reference, writerBinding);
         const label = view?.layout?.buttons.find(b => b.id === command.buttonId);
         if (!view || !label || view.unavailable.has(label.id) ||
             label.type !== 'label' || !label.labelValue) return;
@@ -760,6 +883,7 @@ export const useEnhancedCodePanelController = ({
             activeCodeGuards.filter((g) => !retired.has(g.buttonId)),
             instanceCounts?.signals,
             reference,
+            writerBinding,
           );
           const current = live?.layout?.buttons.find((b) => b.id === label.id);
           if (
@@ -891,6 +1015,29 @@ export const useEnhancedCodePanelController = ({
         // A count may have changed while the floating window was painting.
         // Never substitute the new value for one the operator did not see.
         if (button) {
+          if (command.type === 'custom-button-click' && (
+            (command.linkedInputBatch !== undefined && command.linkedInputBatch !== linkedInput.batch) ||
+            (keyboardMode !== 'label' && linkedInput.includes(button.id) &&
+              (!linkedInput.batch || command.documentId !== canvasScope ||
+               command.linkedInputBatch !== linkedInput.batch ||
+               activeRecordingsRef.current !== activeRecordings))
+          )) {
+            setWarning('記録対象または時計が変更されました。状態を確認してもう一度押してください。');
+            return;
+          }
+          // A floating window may still show the previous selector. Captions
+          // can coincide, so bind the press to the full recording snapshot.
+          // The graph can dispatch state-dependent labels indirectly.
+          // An old press must not migrate to another recording or branch.
+          const observed = rawLayout?.nativeDraft && scripted.passive?.toggles?.has(button.id);
+          const observedLabel = scripted.observedLabels?.has(button.id);
+          if (observedLabel && !activeCodeBatch) return;
+          if ((inference?.controlled.has(button.id) || observed || observedLabel) &&
+              (command.documentId !== canvasScope || command.switchBatch !== activeCodeBatch ||
+               activeRecordingsRef.current !== activeRecordings || !switchesCurrent())) return;
+          if (scripted.dynamic?.switches.has(button.id) &&
+              (!activeCodeBatch || command.switchBatch !== activeCodeBatch ||
+               command.documentId !== canvasScope)) return;
           const title = periodLabels?.some(row => row.buttonId === button.id) ? button.labelValue : undefined;
           const group = periodLabels?.some(row => row.buttonId === button.id && row.phaseCounts)
             ? button.name : undefined;
@@ -927,9 +1074,9 @@ export const useEnhancedCodePanelController = ({
       activeActions,
       codingPanelWindowPayload,
       activeCanvasButtonIds, activeCodeGuards, periodLabels, activeMode, keyboardMode, rawLayout,
-      peer,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
+      writerBinding, inference,peer,stat,writers,prepareCapturePair,captureSource,recordingTargets,bound, switchesCurrent, linkedLabels, linkedCurrent, openLinked, closeLinked, updateLabelSelections, referenceCurrent, reference, reader, chooseSource, setWriterOpen, instanceCounts,
       labelSession, onLabelStep,
-      activeCodeBatch, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
+      linkedInput, activeCodeBatch, scripted.dynamic, scripted.passive, scripted.observedLabels, answer, activeRecordings, setActiveRecordings, completeRecording, getCurrentTime, getCodingDuration,
       enabled, identity, interrupted, select, sessionId, setWarning, activeRecordingsRef,
       canvasScope,
       customLayout?.buttons,
@@ -945,9 +1092,18 @@ export const useEnhancedCodePanelController = ({
   );
 
   useCodingPanelCommands(command => {
+    if (command.type === 'writer-foreground') {
+      const active = additional.sessions.find(s => s.view === command.view && !s.hidden);
+      if (active && (command.active || registry?.foreground()?.key === active.token))
+        registry?.focus(command.active ? active.token : undefined);
+      return;
+    }
     if (command.type==='writer-closed') {
       const closed = additional.sessions.find(s => s.view === command.view);
-      if (closed) registry?.publish(closed.token);
+      if (closed && registry) {
+        if (registry.foreground()?.key === closed.token) registry.focus();
+        registry.publish(closed.token);
+      }
 
     }
     if (!additional.route(command)) handleCodingPanelWindowCommand(command);
@@ -1038,6 +1194,7 @@ export const useEnhancedCodePanelController = ({
       documentEditable,
       activeMode,
       customLayout: rawLayout,
+      recordingProjection: scripted,
       teamContext,
       activeRecordings,
       activeCanvasButtonIds,

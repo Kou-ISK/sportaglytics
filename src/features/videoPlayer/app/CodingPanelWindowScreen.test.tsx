@@ -363,3 +363,44 @@ it('does not apply linked-label display privileges to the recording projection',
   act(() => bridge.sync({...payload,customLayout:layout}));
   expect(screen.queryByLabelText('SHOW 出力')).toBeNull();
 });
+
+it('shows owner percentages and artwork in the floating window without granting a label writer', async()=>{
+  const {mkdtempSync,readFileSync,rmSync}=await import('node:fs');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const {execFileSync}=await import('node:child_process');
+  const {readFamily}=await import('../../../../electron/src/sportscodeWindow/recordingProfile');
+  const {bindDirect}=await import('../components/Controls/domain/nativeLinks/direct');
+  const {percentagePreviews}=await import('../components/Controls/domain/reportMetrics');
+  const dir=mkdtempSync(join(tmpdir(),'detached-layers-'));
+  try {
+    execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/tests/synthetic-links.py',dir]);
+    const doc=readFamily(readFileSync(join(dir,'dial')),'Percent');
+    const direct=bindDirect(doc,doc);
+    const owner=projection.resolveRecordingLayout(doc,[],undefined,[],[],direct);
+    expect(owner.passive).toBeUndefined();
+    const instanceCounts=percentagePreviews(owner,doc.buttons.slice(0,2).map((b,i)=>({
+      id:b.id,actionName:b.name,startTime:0,endTime:i?4:6,labels:[],memo:'',
+    })));
+    expect(instanceCounts).toHaveLength(1);
+    const payload:CodingPanelWindowSyncPayload={
+      codeWindowDocumentId:'floating',codeWindowResumeMode:'code',activeMode:'code',
+      teamNames:[],activeActions:[],activeRecordings:{},primaryAction:null,
+      activeLabelButtons:{},isRecording:false,labelSelections:{},selectedTimelineLabels:[],
+      statusMessage:null,hotkeys:[],customLayout:doc,inferredNativeLinks:true,instanceCounts,
+    };
+    const {container}=render(<ThemeProvider theme={getAppTheme()}><CodingPanelWindowScreen/></ThemeProvider>);
+    act(()=>bridge.sync(payload));
+    const view=(key:string)=>container.querySelector<HTMLElement>(
+      '[data-code-window-button="'+doc.buttons.find(b=>b.scriptIdentifier===key)!.id+'"]')!;
+    expect(view('north').textContent).toContain('60%');
+    expect(getComputedStyle(view('slice59')).visibility).toBe('hidden');
+    expect(getComputedStyle(view('slice60')).visibility).toBe('visible');
+    bridge.send.mockClear();
+    fireEvent.click(view('slice60'));
+    fireEvent.click(view('north'));
+    expect(bridge.send).not.toHaveBeenCalled();
+    act(()=>bridge.sync({...payload,inferredNativeLinks:undefined}));
+    expect(view('north').textContent).not.toContain('60%');
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});

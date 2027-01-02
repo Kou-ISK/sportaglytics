@@ -128,7 +128,7 @@ export interface BuildDialogsSectionParams {
   closeAfterSave: boolean;
   exportDialogOpen: boolean;
   onCloseExportDialog: () => void;
-  onExportPlaylist: () => void;
+  onExportPlaylist: (sequence?: boolean) => void;
   exportFileName: string;
   setExportFileName: React.Dispatch<React.SetStateAction<string>>;
   exportScope: ClipExportScope;
@@ -139,6 +139,8 @@ export interface BuildDialogsSectionParams {
   availableSlideCount: number;
   hasVideo: boolean;
   outputItemCount: number;
+  hasParallelViews: boolean;
+  visibleCamera?: 0 | 1;
   rowSummary?: { id: string; name: string; count: number; hasVideo?: boolean }[];
   exportMode: ExportMode;
   setExportMode: React.Dispatch<React.SetStateAction<ExportMode>>;

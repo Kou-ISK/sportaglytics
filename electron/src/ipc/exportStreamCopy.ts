@@ -112,12 +112,15 @@ export const canConcatenateWithoutEncoding = async (
   files: string[],
 ): Promise<boolean> => {
   if (!files.length) return false;
-  const metadata = await Promise.all(files.map(readStreamCopyMetadata));
-  const first = metadata[0];
-  return (
-    first !== null &&
-    metadata.every((item) => item?.signature === first.signature)
-  );
+  let signature: string | undefined;
+  // A season playlist can contain hundreds of events. Bound concurrent
+  // probes and stop as soon as the first mismatch rules out stream copy.
+  for (let i = 0; i < files.length; i += 4) {
+    const group = await Promise.all(files.slice(i, i + 4).map(readStreamCopyMetadata));
+    signature ??= group[0]?.signature;
+    if (!signature || group.some(item => item?.signature !== signature)) return false;
+  }
+  return true;
 };
 
 const isKeyframeAt = async (file: string, time: number): Promise<boolean> => {

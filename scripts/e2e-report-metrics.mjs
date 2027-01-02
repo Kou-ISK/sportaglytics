@@ -13,6 +13,7 @@ export async function checkMetricValues(page, { empty = false, removed = false }
     ['Seconds', removed ? '4 秒' : '6 秒'],
     ['Row duration', removed ? '4 秒' : '6 秒'],
     ['Mean', empty ? '分母なし' : '00:01'],
+    ['Pass caption', removed ? '3 passes' : '4 passes'],
     ['Cross row', removed ? '3件' : '4件'],
   ]) await expect(card(page, name).locator('output')).toHaveText(value);
   await expect(card(page,'Pass graph').locator('output')).toHaveText([removed ? '1件' : '2件','2件']);
@@ -54,6 +55,10 @@ export async function verifySavedMetrics({ desktop, controls, disk, saved }) {
   await page.getByRole('button', { name: 'Report', exact: true }).click();
   await checkMetricValues(page);
   await verifyLabelChoices(desktop, page);
+  const caption = card(page, 'Pass caption');
+  await caption.locator('summary').click();
+  await review(await desktop.firstWindow(), caption.getByRole('button', { name: '場面を再生' }).nth(1), 2, [5.5,6.5]);
+  console.log('PASS cold STRING caption: summed counts, original second operand playback');
   const section = card(page, 'Seconds');
   await section.locator('summary').click();
   await expect(section).toContainText('行「Scrum」 · 3件');

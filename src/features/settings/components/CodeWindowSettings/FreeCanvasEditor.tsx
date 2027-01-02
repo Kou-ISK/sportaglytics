@@ -35,6 +35,7 @@ interface FreeCanvasEditorProps {
   onInspectButton?: (button: CodeWindowButton) => void;
   showCreationToolbar?: boolean;
   creationToolbarTargetId?: string;
+  copyButtonsRef?: React.Ref<(ids: string[]) => boolean>;
   externalHistoryCommitRef?: React.Ref<(next: CodeWindowLayout) => void>;
 }
 
@@ -49,6 +50,7 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   onInspectButton,
   showCreationToolbar = false,
   creationToolbarTargetId,
+  copyButtonsRef,
   externalHistoryCommitRef,
 }) => {
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
@@ -66,7 +68,7 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
   const selection = view === 'selection' ? new Set(selectedButtonIds) : undefined;
   const selectedPrimaryId = selectedButtonIds[0] ?? null;
 
-  const { selectedLinkId, setSelectedLinkId, updateLayoutWithHistory } =
+  const { selectedLinkId, setSelectedLinkId, updateLayoutWithHistory, copyButtons, pasteButtons } =
     useFreeCanvasHistoryAndShortcuts({
       layout,
       selectedButtonIds,
@@ -74,6 +76,7 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
       onSelectButtons,
     });
 
+  React.useImperativeHandle(copyButtonsRef, () => copyButtons, [copyButtons]);
   React.useImperativeHandle(
     externalHistoryCommitRef,
     () => (next: CodeWindowLayout) => updateLayoutWithHistory(next, layout),
@@ -235,6 +238,7 @@ export const FreeCanvasEditor: React.FC<FreeCanvasEditorProps> = ({
 
       <FreeCanvasContextMenu
         contextMenu={contextMenu}
+        pasteButtons={pasteButtons}
         availableActions={availableActions}
         availableLabelGroups={availableLabelGroups}
         onClose={handleCloseContextMenu}

@@ -1,8 +1,16 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtemp, mkdir, rm, writeFile, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { type ReportSelection, selectReportScenes, prepareReportPlaylist } from './reportPlaylist';
 import { readReportPackages } from './reportPackage';
+// A zero-offset camera set needs a local picture check, never a generic probe.
+import { runMediaProcess } from './mediaProcessRunner';
+vi.mock('../mediaTools', () => ({ getFfprobePath: () => 'ffprobe' }));
+vi.mock('./mediaProcessRunner', () => ({ runMediaProcess: vi.fn() }));
+vi.mock('./packageMediaCompositionService', () => ({
+  probeMedia: () => { throw Error('Unexpected media probe'); },
+}));
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'report-'));
@@ -363,7 +371,6 @@ it('limits folder selection to visible direct packages and rejects overflow atom
   await expect(reportFolder([root])).rejects.toThrow();
   const names = ['B.stpkg','A.SCVideo'].map(name=>path.join(root,name));
   for(const name of names) await mkdir(name);
-  const {realpath} = await import('node:fs/promises');
   expect(await reportFolder([root])).toEqual(await Promise.all([...names].reverse().map(name => realpath(name))));
   await expect(reportFolder(names)).rejects.toThrow();
   await expect(reportFolder([names[0]])).rejects.toThrow();
@@ -379,4 +386,174 @@ it('rejects indirect folder members without reading their contents', async () =>
   await mkdir(path.join(root,'source'));
   await symlink(path.join(root,'source'),path.join(root,'alias.SCVideo'),'junction');
   await expect(reportFolder([root])).rejects.toThrow();
+});
+
+it('uses the selected native camera pair, never the first stream as a substitute', async () => {
+  const { game, file, data, manifest } = await nativeGame();
+  for (const id of ['1', '2']) {
+    const dir = path.join(game, 'Video', 'Stream000' + id);
+    await mkdir(dir);
+    await writeFile(path.join(dir, 'a.mp4'), 'camera' + id);
+    await writeFile(
+      path.join(dir, 'stream.json'),
+      JSON.stringify({ ...manifest, id, name: 'View' }),
+    );
+  }
+  const sources: ReportSelection = new Map();
+  await readReportPackages([game], undefined, (pkg, root, verify) =>
+    sources.set('game', { pkg, root, verify }),
+  );
+  const request = { selectionKey: 'game', timeline: 0, ids: ['same'], angleIndices: [2, 1] };
+  const plan = await prepareReportPlaylist(selectReportScenes(sources, [request]));
+  await plan.verify();
+  expect(plan.items).toHaveLength(1);
+  const [clip] = plan.items;
+  expect(clip.videoSource).toBe(await realpath(path.join(game, 'Video', 'Stream0002', 'a.mp4')));
+  const all = () => prepareReportPlaylist(selectReportScenes(sources, [
+    {selectionKey:'game',timeline:0,ids:['same'],asSequence:true},
+  ]));
+  let short = true;
+  vi.mocked(runMediaProcess).mockImplementation(async (_,args) => {
+    expect(args.slice(2,6)).toEqual(['-protocol_whitelist','file','-f','mov']);
+    const duration = short && args[args.length-1] === clip.videoSource ? '1' : '4';
+    return {stdout:JSON.stringify({format:{duration:'4'},streams:[
+      {codec_type:'video',start_time:'0',duration},
+      {codec_type:'audio',start_time:'0',duration:'4'},
+    ]}),stderr:''};
+  });
+  await expect(all()).rejects.toThrow('映像の先頭と長さ');
+  short=false;
+  const ordered=await all();
+  await ordered.verify();
+  expect(ordered.items.map(i=>path.basename(path.dirname(i.videoSource!))))
+    .toEqual(['Stream0000','Stream0001','Stream0002']);
+  expect(clip.videoSource2).toBe(await realpath(path.join(game, 'Video', 'Stream0001', 'a.mp4')));
+  expect([clip.startTime, clip.endTime]).toEqual([1.25, 2]);
+  expect(await readFile(file, 'utf8')).toBe(data);
+  await writeFile(clip.videoSource!, 'changed after confirmation');
+  await expect(plan.verify()).rejects.toThrow();
+});
+
+it('uses the confirmed native scene clock, rejects partial frames and rechecks every source', async () => {
+  const { game, file, data, manifest, stream, setStream } = await nativeGame();
+  await writeFile(path.join(stream, 'b.mp4'), 'second');
+  await setStream({
+    ...manifest,
+    segments: [...manifest.segments, { fileName: 'b.mp4', offset: 101 }],
+  });
+  const doc = JSON.parse(data);
+  const r = doc.timeline.rows[0];
+  const interval = r.instances[0];
+  r.instances = [
+    interval,
+    { ...interval, uniqueId: 'cross', startTime: 1.5, endTime: 2.5 },
+    { ...interval, uniqueId: 'boundary', startTime: 2, endTime: 2.5 },
+    { ...interval, uniqueId: 'end', startTime: 3.5, endTime: 4 },
+    { ...interval, uniqueId: 'overrun', startTime: 3.5, endTime: 4.01 },
+  ];
+  const before = JSON.stringify(doc);
+  await writeFile(file, before);
+  const sources: ReportSelection = new Map();
+  const preview = await import('./sportscodeContentClock');
+  // Main passes the resolved package root to the media probe, even when
+  // the selection uses a Windows short path or a macOS temp directory alias.
+  const resolvedStream = await realpath(stream);
+  const placement = vi
+    .spyOn(preview, 'previewContentClock')
+    .mockImplementation(async () => ({
+      clock: {
+        key: 'key',
+        zeroUTC: '2026-01-01T00:00:00.000Z',
+        intervals: ['0–2', '2–4'],
+      },
+      media: ['a.mp4', 'b.mp4'].map((basename, i) => ({
+        id: 'view',
+        name: 'View',
+        clipId: 'c' + i,
+        file: path.join(resolvedStream, basename),
+        basename,
+        sourceAudioMuted: false,
+        placement: { timelineStartSeconds: 2 * i, durationSeconds: 2 },
+      })),
+    }));
+  try {
+    const open = (yes: boolean) =>
+      readReportPackages(
+        [game],
+        async () => yes,
+        (pkg, root, verify) => sources.set('game', { pkg, root, verify }),
+      );
+    const select = (...ids: string[]) =>
+      selectReportScenes(sources, [{ selectionKey: 'game', timeline: 0, ids }]);
+    await open(false);
+    expect(() => select('same')).toThrow();
+    await open(true);
+    for (const bad of ['cross', 'overrun'])
+      await expect(
+        prepareReportPlaylist(select('same', bad)),
+      ).rejects.toThrow();
+    const expand = (...ids:string[])=>prepareReportPlaylist(selectReportScenes(sources,
+      [{selectionKey:'game',timeline:0,ids,asSequence:true}]));
+    await expect(expand('cross','overrun')).rejects.toThrow();
+    const sequence=await expand('cross');
+    expect(sequence.items.map(item=>[path.basename(item.videoSource!),item.startTime,item.endTime,item.sourceInstanceNumber])).toEqual([
+      ['a.mp4',1.5,2,2],['b.mp4',0,0.5,2]]);
+    expect(sequence.items.map(item=>JSON.parse(item.timelineItemId!)[3])).toEqual([
+      {origin:0, start:1.5,end:2.5,angle:0,part:0,from:1.5,to:2},
+      {origin:2, start:1.5,end:2.5,angle:0,part:1,from:2,to:2.5}]);
+    expect(sequence.items[0].id).not.toEqual(sequence.items[1].id);
+    const angles=sources.get('game')!.pkg.angles;
+    const prior=angles[0];
+    for(const start of [1.99,2.01]){
+      angles[0]=structuredClone(prior);
+      angles[0].clips[1].timelineStartSeconds=start;
+      await expect(expand('same','cross')).rejects.toThrow();
+    }
+    angles[0]=prior;
+    const plan = await prepareReportPlaylist(select('end', 'boundary', 'same'));
+    expect(plan.shifted).toBe(2);
+    expect(
+      plan.items.map((i) => [
+        path.basename(i.videoSource!),
+        i.startTime,
+        i.endTime,
+        i.sourceInstanceNumber,
+      ]),
+    ).toEqual([
+      ['a.mp4', 1.25, 2, 1],
+      ['b.mp4', 0, 0.5, 3],
+      ['b.mp4', 1.5, 2, 4],
+    ]);
+    expect(JSON.parse(plan.items[1].timelineItemId!)).toEqual([
+      'report',
+      0,
+      'First.SCTimeline',
+      { origin: 2, start: 2, end: 2.5 },
+      'boundary',
+    ]);
+    await plan.verify();
+    expect(await readFile(file, 'utf8')).toBe(before);
+    const pkg = sources.get('game')!.pkg;
+    const second = structuredClone(pkg.angles[0]);
+    second.clips = [{ ...second.clips[0], durationSeconds: 4 }];
+    pkg.angles.push(second);
+    // A single flat Playlist clock cannot represent both file origins.
+    await expect(prepareReportPlaylist(select('boundary'))).rejects.toThrow();
+    const single = (index: number, id = 'boundary') =>
+      prepareReportPlaylist(selectReportScenes(sources, [
+        { selectionKey: 'game', timeline: 0, ids: [id], angleIndices: [index] },
+      ]));
+    await expect(single(0, 'cross')).rejects.toThrow();
+    const left = await single(0);
+    expect(left.items[0]).toMatchObject({ startTime: 0, endTime: 0.5 });
+    expect(left.items[0].videoSource2).toBeUndefined();
+    expect((await single(1)).items[0]).toMatchObject({ startTime: 2, endTime: 2.5 });
+    pkg.angles.pop();
+    await writeFile(path.join(stream, 'b.mp4'), 'changed');
+    await expect(sequence.verify()).rejects.toThrow();
+    await expect(left.verify()).rejects.toThrow();
+    await expect(plan.verify()).rejects.toThrow();
+  } finally {
+    placement.mockRestore();
+  }
 });

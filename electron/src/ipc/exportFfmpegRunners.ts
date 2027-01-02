@@ -12,7 +12,7 @@ import { insertAudioFreezes, insertFreeze, overlayFreeze } from './exportFreezeF
 import { buildOverlayFilters } from './exportFfmpegOverlay';
 import {
   concatFfmpegFiles,
-  type FfmpegProcessProgressOptions,
+  type JoinProgress,
 } from './exportFfmpegProcess';
 import { H264_ENCODER_ARGS } from '../mediaTools';
 
@@ -280,7 +280,7 @@ export const concatFiles = async (
   getFfmpegPath: () => string,
   files: string[],
   outputPath: string,
-  progressOptions?: FfmpegProcessProgressOptions,
+  progressOptions?: JoinProgress,
 ): Promise<void> => {
   await concatFfmpegFiles(getFfmpegPath, files, outputPath, progressOptions);
 };

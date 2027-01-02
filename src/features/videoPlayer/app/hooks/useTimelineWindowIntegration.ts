@@ -1,3 +1,5 @@
+import { namedCounts, type NamedCount } from '../../../../shared/timeline/namedCounts';
+import { summarizeOpen } from '../../../../shared/timeline/openReport';
 import { canLocate, locateReportScene } from './locateReportScene';
 import type { LabelNavigation, LabelRows, LabelStep } from '../../../../types/ipc/labelNavigation';
 import type { TimelineCollection } from '../../../../shared/timeline/timelineCollection';
@@ -118,6 +120,7 @@ export const useTimelineWindowIntegration = (
   useLayoutEffect(() => {
     paramsRef.current = params;
   }, [params]);
+  const queries = useRef(new Map<number | undefined, {documentId:string; values:NamedCount[]}>());
   const reportTargets = useRef(
     new Map<
       number | undefined,
@@ -243,13 +246,22 @@ export const useTimelineWindowIntegration = (
     if (!reportTargets.current.size || !active.current) return;
     const payload = payloadRef.current;
     if (payload.documentId !== paramsRef.current.getDocumentId()) return;
+    const owner = paramsRef.current;
+    const openReport = owner.timelineEditable && !payload.persistence
+      ? summarizeOpen(owner.frontTimelineName, owner.timeline, owner.reportCollection)
+      : undefined;
     for(const reportView of reportTargets.current.keys()){
       const source = resolveReportSource(reportView);
+      const requested = queries.current.get(reportView);
+      const scoped = openReport && requested && requested.documentId === payload.documentId
+        ? {...openReport, named:namedCounts(owner.frontTimelineName,owner.timeline,owner.reportCollection,requested.values)}
+        : openReport;
       syncTimelineWindow({
         reportView,
         ...payload,
         syncVersion: syncVersion.current,
         reportOnly: true,
+        openReport: scoped,
         reportCanLocate: canLocate(paramsRef.current, source.name),
         frontTimelineName: source.name,
         timeline: source.timeline,
@@ -403,7 +415,18 @@ export const useTimelineWindowIntegration = (
         case 'retry-persistence':
           current.persistenceFeedback?.onRetry();
           break;
+        case 'report-count-queries':
+          if (reportTargets.current.has(command.reportView) &&
+              command.documentId === current.getDocumentId()) {
+            if (command.queries.length) queries.current.set(command.reportView, {
+              documentId:command.documentId,values:command.queries,
+            });
+            else queries.current.delete(command.reportView);
+            syncReport();
+          }
+          break;
         case 'report-subscribe':
+          queries.current.delete(command.reportView);
           if (command.active) {
             reportTargets.current.set(
               command.reportView,

@@ -1,5 +1,14 @@
+import { positionLocked } from '../../../../types/settings/workingAppearance';
 import React from 'react';
-import { Box, Chip, Divider, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Checkbox,
+  FormControlLabel,
+  Chip,
+  Divider,
+  TextField,
+  Typography,
+} from '@mui/material';
 import type { CodeWindowButton } from '../../../../types/settings/coreTypes';
 import { DEFAULT_BUTTON_HEIGHT, DEFAULT_BUTTON_WIDTH } from './utils';
 
@@ -13,7 +22,7 @@ type ButtonLayoutTabProps = {
     min: number,
     max: number,
   ) => void;
-  onChange: (field: keyof CodeWindowButton, value: unknown) => void;
+  onUpdate: (button: CodeWindowButton) => void;
 };
 
 export const ButtonLayoutTab = ({
@@ -21,7 +30,7 @@ export const ButtonLayoutTab = ({
   canvasWidth,
   canvasHeight,
   onNumberChange,
-  onChange,
+  onUpdate,
 }: ButtonLayoutTabProps) => {
   // A resize anchors the existing top-left corner, not the canvas origin.
   const maxWidth = Math.max(Number.EPSILON, canvasWidth - button.x);
@@ -33,14 +42,29 @@ export const ButtonLayoutTab = ({
   return (
     <>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
-        位置 (px){button.nativeOrigin?.frameIsLocked ? '（固定）' : ''}
+        位置 (px)
       </Typography>
 
+      <FormControlLabel
+        label="位置を固定"
+        control={
+          <Checkbox
+            disabled={button.nativeOrigin?.frameIsLocked === 'unreadable'}
+            checked={positionLocked(button)}
+            onChange={(_, locked) =>
+              onUpdate({
+                ...button,
+                workingAppearance: { ...button.workingAppearance, locked },
+              })
+            }
+          />
+        }
+      />
       <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
         <TextField
           size="small"
           label="X"
-          disabled={Boolean(button.nativeOrigin?.frameIsLocked)}
+          disabled={positionLocked(button)}
           type="number"
           value={button.x}
           onChange={(event) => onNumberChange('x', event.target.value, 0, maxX)}
@@ -50,7 +74,7 @@ export const ButtonLayoutTab = ({
         <TextField
           size="small"
           label="Y"
-          disabled={Boolean(button.nativeOrigin?.frameIsLocked)}
+          disabled={positionLocked(button)}
           type="number"
           value={button.y}
           onChange={(event) => onNumberChange('y', event.target.value, 0, maxY)}
@@ -119,8 +143,11 @@ export const ButtonLayoutTab = ({
             size="small"
             disabled={preset.width > maxWidth || preset.height > maxHeight}
             onClick={() => {
-              onChange('width', preset.width);
-              onChange('height', preset.height);
+              onUpdate({
+                ...button,
+                width: preset.width,
+                height: preset.height,
+              });
             }}
             variant={
               button.width === preset.width && button.height === preset.height

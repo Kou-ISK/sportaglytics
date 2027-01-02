@@ -13,12 +13,14 @@ export async function checkToggle({
   until,
   timeline,
   cold = false,
+  passive = false,
 }) {
-  const source = join(root, 'Session.stcw');
-  const file = join(root, 'Periods.stcw');
+  const row = passive ? 'Observed' : 'Session';
+  const source = join(root, row + '.stcw');
+  const file = join(root, passive ? 'Automatic.stcw' : 'Periods.stcw');
   const base = { x: 20, width: 180, height: 40 };
   const original = JSON.stringify({
-    version: 3,
+    version: passive ? 8 : 3,
     layout: {
       id: 'periods',
       name: 'Periods',
@@ -39,7 +41,8 @@ export async function checkToggle({
           y: 70,
           id: 'row',
           type: 'action',
-          name: 'Session',
+          name: row,
+          ...(passive ? { scriptIdentifier: 'Session' } : {}),
           hotkey: 'k',
         },
         {
@@ -53,6 +56,19 @@ export async function checkToggle({
           scriptSource:
             'IF (BUTTON #"Gate" STATE = 1, RENAME "First period", RENAME "Second period")',
         },
+        ...(passive
+          ? [
+              {
+                ...base,
+                y: 185,
+                type: 'inactive',
+                id: 'observer',
+                name: 'Automatic',
+                scriptSource:
+                  '$v="Running"\nIF (BUTTON #"Gate" STATE = 1 AND BUTTON #"Session" STATE = 1, ADD LABEL "Mode":$v WITH ID "automatic")',
+              },
+            ]
+          : []),
       ],
     },
   });
@@ -82,7 +98,7 @@ export async function checkToggle({
         async () =>
           JSON.parse(await readFile(file, 'utf8').catch(() => '{}')).version,
       )
-      .toBe(6);
+      .toBe(passive ? 8 : 6);
   }
   const before = await readFile(file, 'utf8');
   await click('コード');
@@ -163,6 +179,10 @@ export async function checkToggle({
     await page.keyboard.press('g');
     await page.keyboard.press('u');
     await state(false);
+    await page.keyboard.press('u');
+    await state(true);
+    await gate.click();
+    await state(false);
     await seek(4);
     await button('row').click();
     await expect
@@ -170,16 +190,21 @@ export async function checkToggle({
       .toBe(saved.instances.length + 1);
     const rows = (await disk()).instances;
     assert.deepEqual(
-      rows.filter((r) => r.actionName !== 'Session'),
+      rows.filter((r) => r.actionName !== row),
       saved.instances,
     );
-    const item = rows.find((r) => r.actionName === 'Session');
-    assert.deepEqual(item.labels, [{ group: 'Phase', name: 'First period' }]);
+    const item = rows.find((r) => r.actionName === row);
+    assert.deepEqual(item.labels, [
+      { group: 'Phase', name: 'First period' },
+      ...(passive ? [{ group: 'Mode', name: 'Running' }] : []),
+    ]);
     assert.ok(
       Math.abs(item.startTime - 2) < 0.05 && Math.abs(item.endTime - 4) < 0.05,
     );
     console.log(
-      'PASS Action Toggle: cold off, composed events ignored, panel/timeline, Session 2..4 with First period',
+      'PASS Action Toggle: cold off, composed events ignored, panel/timeline, ' +
+        row +
+        ' 2..4 with First period',
     );
   }
   await page.close();

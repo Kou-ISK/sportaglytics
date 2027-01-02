@@ -3,7 +3,7 @@ import { getFfmpegPath } from '../mediaTools';
 import { getJapaneseFontPath } from './exportOptions';
 import { createClipTextMeasurer } from './exportTextMeasurement';
 import { probeMedia } from './packageMediaCompositionService';
-import { planExportSource } from './exportVirtualTimelineSource';
+import { planExportSource, type ExportSourcePlan } from './exportVirtualTimelineSource';
 import { findDirectExportSource } from './exportTimelineRange';
 import {
   getClipExportSources,
@@ -22,6 +22,7 @@ import type {
 /** Inspect the actual output geometry, including clip boundaries and angle selection. */
 export const inspectExportText = async (
   payloads: ClipExportPayload[],
+  verified?: ReadonlyMap<string, ExportSourcePlan>,
 ): Promise<ClipExportTextInspection[]> => {
   const measure = createClipTextMeasurer(getFfmpegPath, getJapaneseFontPath);
   const plans = new Map<string, ReturnType<typeof planExportSource>>();
@@ -35,7 +36,7 @@ export const inspectExportText = async (
       for (const source of getClipExportSources(clip, selection)) {
         let pending = plans.get(source);
         if (!pending) {
-          pending = planExportSource(source);
+          pending = verified?.has(source) ? Promise.resolve(verified.get(source)!) : planExportSource(source);
           plans.set(source, pending);
         }
         const plan = await pending;
@@ -73,6 +74,7 @@ export const inspectExportText = async (
 
 export const assertExportTextFits = async (
   payload: ClipExportPayload,
+  verified?: ReadonlyMap<string, ExportSourcePlan>,
 ): Promise<void> => {
   if (
     !payload.overlay.enabled ||
@@ -81,7 +83,7 @@ export const assertExportTextFits = async (
     )
   )
     return;
-  const results = await inspectExportText([payload]);
+  const results = await inspectExportText([payload], verified);
   const problems = results.filter((result) => result.layout.overflow);
   if (problems.length)
     throw new Error(

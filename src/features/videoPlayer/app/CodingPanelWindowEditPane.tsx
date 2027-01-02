@@ -1,8 +1,14 @@
+import { reportProjection } from '../components/Controls/domain/reportProjection';
+import { NativeBehaviorEditor } from './NativeBehaviorEditor';
+import { originalBehavior } from '../components/Controls/domain/workingBehavior';
+import { bindDirect, sameRecordingInputs } from '../components/Controls/domain/nativeLinks/direct';
+import { removeCanvasButtons, nativeCanvas } from '../../../types/settings/workingCanvas';
 import { PaletteTransfer } from './PaletteTransfer';
 import { preserveLockedPositions } from '../../../types/settings/lockedPosition';
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import {
   Alert,
+  Button,
   Box,
   Dialog,
   DialogContent,
@@ -27,10 +33,7 @@ import {
   buildSelectionButtonUpdates,
   FreeCanvasEditor,
 } from '../../settings';
-import {
-  describeScriptBlock,
-  resolveScriptedLayout,
-} from '../components/Controls/domain/scriptedLayout';
+import { describeScriptBlock } from '../components/Controls/domain/scriptedLayout';
 import { CodeWindowFindReplace } from './CodeWindowFindReplace';
 import { CodeWindowBatchRename } from './CodeWindowBatchRename';
 import { NativePairAction } from './NativePairAction';
@@ -58,12 +61,24 @@ export const CodingPanelWindowEditPane = ({
   const onLayoutChange = useCallback((next:CodeWindowLayout) =>
     commitLayout(preserveLockedPositions(layout,next)), [commitLayout,layout]);
   const inspectorPaper = React.useRef<HTMLDivElement>(null);
+  const verifiedEdits = useMemo(
+    () => !recording && layout && verifiedLayout ? bindDirect(verifiedLayout,layout) : undefined,
+    [layout,recording,verifiedLayout],
+  );
+  const canRestoreLinks = useMemo(() => {
+    if (!verifiedEdits || !layout?.workingLinks ||
+        !layout.buttons.some(b => b.nativeOrigin && b.workingBehavior)) return true;
+    const next = { ...layout };
+    delete next.workingLinks;
+    return !!bindDirect(verifiedLayout, next);
+  }, [layout, verifiedEdits, verifiedLayout]);
   const issues = useMemo(
     () => editShortcutIssues(layout, workspaceKeys, verifiedLayout),
     [layout, workspaceKeys, verifiedLayout],
   );
   const nativePickerId = useId();
   const inspectorTitleId = useId();
+  const copyButtons = React.useRef<((ids: string[]) => boolean) | null>(null);
   const historyCommit = React.useRef<((next: CodeWindowLayout) => void) | null>(
     null,
   );
@@ -90,14 +105,30 @@ export const CodingPanelWindowEditPane = ({
       !inspectedButtonId ||
       !layout ||
       !selectedButton ||
-      !selectedButton.scriptSource?.trim()
+      (!selectedButton.nativeOrigin && !selectedButton.scriptSource?.trim())
     )
       return undefined;
     // Preview the same complete program as Code, with no live state or
     // event dispatch. Never carry the last recording into Edit.
-    const projected = resolveScriptedLayout(layout, true);
+    if (selectedButton.nativeOrigin && layout.nativeDraft?.links.length) {
+      const source = verifiedLayout?.buttons.find(b => b.id === selectedButton.id);
+      if (!source || source.scriptIdentifier !== selectedButton.scriptIdentifier ||
+          source.scriptSource !== selectedButton.scriptSource)
+        return <Alert severity="warning">原本と照合できないため、純正リンクの自動解釈は停止します。ボタンIDと式を原本の設定に戻して再照合してください。</Alert>;
+    }
+    if (!selectedButton.scriptSource?.trim()) return undefined;
+    const projected = reportProjection(layout, verifiedLayout);
+    const id = selectedButton.id;
+    if (projected.passive?.programs.has(id))
+      return <Alert severity="info">条件が成立したとき、対象の記録中コードに追跡 ID ごとに一度ラベルを追加します。</Alert>;
+    if (projected.actions?.switches.has(id))
+      return <Alert severity="info">コード画面で状態を切り替えます。このボタン自体は区間を作りません。</Alert>;
+    if (projected.metricDisplays?.has(id))
+      return <Alert severity="info">確定した場面の集計を表示します。このボタンでは記録しません。</Alert>;
+    if (projected.filters?.has(id) && selectedButton.nativeOrigin)
+      return <Alert severity="info">Report で切替条件と対象の場面を確認できます。</Alert>;
     if (selectedButton.type==='movie'||selectedButton.type==='inactive')
-      return <Alert severity={projected.reportOnly?.has(selectedButton.id)?'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
+      return <Alert severity={projected.reportOnly?.has(selectedButton.id) || projected.slices?.get(selectedButton.id)?.movie ? 'info':'warning'}>{projected.nativeIssues.get(selectedButton.id)}</Alert>;
     if (selectedButton.type==='toggle' && !projected.unavailable.has(selectedButton.id))
       return <Alert severity="info">オンのときに指定した見出しの色を使います。</Alert>;
     if (projected.metrics?.has(selectedButton.id))
@@ -116,12 +147,14 @@ export const CodingPanelWindowEditPane = ({
         </Alert>
       );
     if (status?.status !== 'resolved') {
-      const triggered = projected.pushRoutes?.size && layout.buttons.some(b => {
-        const route = projected.pushRoutes?.get(b.id);
+      const pushes = projected.recordingRoutes;
+      const triggered = pushes?.size && layout.buttons.some(b => {
+        const route = pushes.get(b.id);
         if (!route) return false;
         if (route.effect === 'sequence') return route.steps.some(step => step.targetId === inspectedButtonId);
         if (route.effect === 'handoff') return [...route.startIds, ...route.stopIds].includes(inspectedButtonId);
-        return route.targetId === inspectedButtonId || route.additionalTargetIds?.includes(inspectedButtonId);
+        return ('targetId' in route && route.targetId === inspectedButtonId) ||
+          ('additionalTargetIds' in route && route.additionalTargetIds?.includes(inspectedButtonId));
       });
       return triggered ? <Alert severity="info">参照先コードの記録開始時にこのボタンが連動します。</Alert> : undefined;
     }
@@ -181,7 +214,7 @@ export const CodingPanelWindowEditPane = ({
         )}
       </Box>
     );
-  }, [inspectedButtonId, layout, selectedButton]);
+  }, [inspectedButtonId, layout, selectedButton, verifiedLayout]);
 
   const editedButtonIds = useMemo((): string[] => {
     if (!selectedButton) return [];
@@ -212,7 +245,7 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.hotkey !== updatedButton.hotkey ||
         selectedButton.copiedRecordingKey !== updatedButton.copiedRecordingKey ||
         selectedButton.copiedShortcutEvent !== updatedButton.copiedShortcutEvent;
-      if (bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
+      if (selectedButton.workingBehavior !== updatedButton.workingBehavior || selectedButton.workingAppearance !== updatedButton.workingAppearance || bindingEdited || selectedButton.notePrompt !== updatedButton.notePrompt) {
         const buttons = layout.buttons.map((button) =>
           button.id === selectedButton.id ? updatedButton : button,
         );
@@ -224,8 +257,12 @@ export const CodingPanelWindowEditPane = ({
         selectedButton.scriptIdentifier !== updatedButton.scriptIdentifier ||
         selectedButton.scriptSource !== updatedButton.scriptSource ||
         selectedButton.showScriptOutput !== updatedButton.showScriptOutput;
-      const targets = scriptEdited || selectedButton.type!==updatedButton.type &&
-        [selectedButton.type,updatedButton.type].some(t=>t==='inactive'||t==='movie') || updatedButton.type === 'toggle' || selectedButton.type === 'toggle'
+      // Recording policy and label destinations belong only to the inspected
+      // control. Do not silently discard them in a multi-selection.
+      const policyEdited = (['type','groupId','labelTargetMode','recordingMode',
+        'leadTimeSeconds','lagTimeSeconds','extendOnRepeat'] as const)
+        .some(field=>selectedButton[field]!==updatedButton[field]);
+      const targets = scriptEdited || policyEdited || selectedButton.type === 'toggle'
         ? [selectedButton.id] : editedButtonIds;
       const updates =
         targets.length > 1
@@ -257,24 +294,14 @@ export const CodingPanelWindowEditPane = ({
           );
         return next;
       });
-      onLayoutChange({ ...layout, buttons: nextButtons });
+      (historyCommit.current ?? onLayoutChange)({ ...layout, buttons: nextButtons });
     },
     [editedButtonIds, layout, onLayoutChange, selectedButton],
   );
 
   const handleDeleteSelectedButtons = useCallback((): void => {
     if (!layout || editedButtonIds.length === 0) return;
-    onLayoutChange({
-      ...layout,
-      buttons: layout.buttons.filter(
-        (button) => !editedButtonIds.includes(button.id),
-      ),
-      buttonLinks: (layout.buttonLinks ?? []).filter(
-        (link) =>
-          !editedButtonIds.includes(link.fromButtonId) &&
-          !editedButtonIds.includes(link.toButtonId),
-      ),
-    });
+    (historyCommit.current ?? onLayoutChange)(removeCanvasButtons(layout,editedButtonIds));
     setSelectedButtonIds([]);
     setInspectedButtonId(null);
   }, [editedButtonIds, layout, onLayoutChange]);
@@ -293,6 +320,19 @@ export const CodingPanelWindowEditPane = ({
     <>
       {layout && (
         <>
+          {layout.workingCanvasBaseHeight !== undefined && !nativeCanvas(layout) &&
+            <Alert severity="warning">追加ボタンの名前・種類・式・リンクを確認してください。原本との照合ができないため、照合を必要とするリンクや自動ラベルを停止します。</Alert>}
+          {layout.workingLinks && !recording && (
+            <Alert severity={verifiedEdits?'info':'warning'} action={
+              !layout.nativeDraft?.isReadOnly && <Button disabled={!canRestoreLinks} size="small" onClick={()=>{
+                const next={...layout};
+                delete next.workingLinks;
+                commitEdit(next);
+              }}>作業用リンクをすべて原本に戻す</Button>
+            }>
+              {!canRestoreLinks ? 'リンクを戻すと記録設定が競合します。先に該当する記録設定を原本に戻してください。' : verifiedEdits?'原本のボタンを削除するには、作業用リンクを原本に戻してください。':'原本と作業用リンクを照合できないため、純正リンクの実行を停止しています。'}
+            </Alert>
+          )}
           <CodeWindowBatchRename layout={layout} recording={recording} onApply={commitEdit} />
           <CodeWindowFindReplace
             layout={layout}
@@ -353,6 +393,8 @@ export const CodingPanelWindowEditPane = ({
       >
         {layout && (
           <FreeCanvasEditor
+            key={layout.id}
+            copyButtonsRef={copyButtons}
             layout={layout}
             onLayoutChange={onLayoutChange}
             selectedButtonIds={selectedButtonIds}
@@ -413,6 +455,12 @@ export const CodingPanelWindowEditPane = ({
               </Typography>
             )}
           </Stack>
+          {layout && !recording && !layout.nativeDraft?.isReadOnly &&
+            selectedButton && selectedButton.type !== 'native' && !selectedButton.nativeOrigin && (
+              <Button size="small" onClick={() => {
+                if (copyButtons.current?.(editedButtonIds)) handleCloseInspector();
+              }}>コピー</Button>
+            )}
           <IconButton
             aria-label="閉じる"
             onClick={handleCloseInspector}
@@ -487,6 +535,24 @@ export const CodingPanelWindowEditPane = ({
               apply={next=>{if(commitEdit(next)) handleCloseInspector();}}
             />
           )}
+          {layout && !recording && !layout.nativeDraft?.isReadOnly && selectedButton?.type==='native' &&
+            <NativeBehaviorEditor
+              key={JSON.stringify([layout.id,selectedButton.id,selectedButton.workingBehavior])}
+              original={verifiedLayout && sameRecordingInputs(verifiedLayout,layout)
+                ? originalBehavior(layout,selectedButton,verifiedEdits?.session.workingChoices) : undefined}
+              current={selectedButton.workingBehavior}
+              apply={value=>{
+                const next={...layout,buttons:layout.buttons.map(b=>{
+                  if(b!==selectedButton)return b;
+                  const nextButton={...b};
+                  if(value)nextButton.workingBehavior=value;
+                  else delete nextButton.workingBehavior;
+                  return nextButton;
+                })};
+                if((value || verifiedEdits) && layout.nativeDraft?.links.length && !bindDirect(verifiedLayout,next))return false;
+                return commitEdit(next);
+              }}
+            />}
           {layout && !recording && selectedButton?.type === 'native' && (
             <NativePairAction
               key={JSON.stringify(['pair', layout.id, selectedButton.id])}
@@ -522,6 +588,8 @@ export const CodingPanelWindowEditPane = ({
               button={selectedButton}
               onInspect={target => {setSelectedButtonIds([target.id]); setInspectedButtonId(target.id);}}
               commit={recording ? undefined : commitEdit}
+              workingChoices={verifiedEdits?.session.workingChoices}
+              commitWorking={verifiedEdits ? next=>!!bindDirect(verifiedLayout,next) && commitEdit(next):undefined}
             />
           )}
           <ButtonPropertiesEditor

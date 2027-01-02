@@ -1,4 +1,5 @@
 import { parseOutputPath } from '../../../../shared/codeWindowScript/outputPath';
+import { possessionVisual } from './domain/possessionDisplay';
 import { labelPercent } from './domain/measureLabels';
 import { activationHint } from './domain/activationLabels';
 import { liveCountColor } from './domain/countColorBindings';
@@ -11,6 +12,7 @@ import {
   getKeyboardPlatform,
   usesAppleKeyboard,
 } from '../../../../utils/platformShortcut';
+import { ChartReading } from './ChartReading';
 import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import {
@@ -81,12 +83,24 @@ export const CustomCodeLayout = ({
   onButtonClick,
 }: CustomCodeLayoutProps) => {
   const counts = useMemo(
-    () => new Map(instanceCounts?.filter((item) => item.labelRateBase === undefined).map(({ buttonId, count }) => [buttonId, count])),
+    () => new Map(instanceCounts?.filter((item) => item.chartValues === undefined && item.labelRateBase === undefined && item.metricOutput === undefined && item.possessionReading === undefined).map(({ buttonId, count }) => [buttonId, count])),
     [instanceCounts],
   );
   const labelRates = useMemo(
     () => new Map(instanceCounts?.map(({ buttonId, count, labelRateBase }) =>
       [buttonId, labelRateBase === undefined ? undefined : labelPercent(count, labelRateBase)])),
+    [instanceCounts],
+  );
+  const possession = useMemo(
+    () => new Map(instanceCounts?.map(({buttonId, possessionReading}) => [buttonId, possessionReading])),
+    [instanceCounts],
+  );
+  const chartOutputs = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, chartValues }) => [buttonId, chartValues])),
+    [instanceCounts],
+  );
+  const scalarOutputs = useMemo(
+    () => new Map(instanceCounts?.map(({ buttonId, metricOutput }) => [buttonId, metricOutput])),
     [instanceCounts],
   );
   const durations = useMemo(
@@ -121,8 +135,10 @@ export const CustomCodeLayout = ({
       {(scripted.layout ?? layout).buttons.map((button, index) => {
         const original = layout.buttons[index];
         const resolvedButtonName = runtimeButtonName(button, teamContext);
+        const filterSwitch = !labelMode && button.type==='native' && scripted.actions?.switches.has(button.id);
+        const filterMovie = !labelMode && button.type==='native' && scripted.actions?.movies.get(button.id);
         const isActive =
-          (button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
+          (filterSwitch || button.type === 'action' || button.type === 'toggle') && activeButtonIds.includes(button.id);
         const isLabelSelected =
           button.type === 'label' &&
           (activeLabelButtons[button.id] ||
@@ -144,8 +160,12 @@ export const CustomCodeLayout = ({
             ? button.labelValue
             : resolvedButtonName;
         const passive=button.type==='inactive'||button.type==='movie';
-        const canReview=button.type==='movie' && !labelMode && scripted.reportOnly?.has(button.id);
+        const paired = scripted.slices?.get(button.id)?.movie ||
+          scripted.metrics?.get(button.id)?.durationAction === 'movie';
+        const archivePreview = button.type === 'native' && (paired || scripted.clipPreviews?.has(button.id));
+        const canReview=!!filterMovie || (archivePreview || button.type==='movie') && !labelMode && (paired || scripted.reportOnly?.has(button.id));
         const native = button.type === 'native';
+        const idleSwitch = button.type === 'toggle' && (labelMode || scripted.unavailable.has(button.id));
         const blocked = !native && scripted.unavailable.has(button.id);
         const timing = original.type === 'native' ? nativeTimingHint(button) : undefined;
         const script = scripted.statuses.get(button.id);
@@ -171,6 +191,13 @@ export const CustomCodeLayout = ({
           : counting
           ? counts.get(button.id)?.toString() ?? (counting.tally && instanceCounts ? '算出不可' : '未接続')
           : scripted.output.get(button.id);
+        const switchFill = filterSwitch
+          ? (isActive ? scripted.passive?.toggles : scripted.passive?.idleFills)?.get(button.id)
+          : undefined;
+        const dial = possessionVisual(scripted.percentage?.displays.get(button.id), possession);
+        const cellFill = scripted.percentage?.cells.has(button.id)
+          ? colors.get(button.id)
+          : undefined;
         const visual =
           script?.status === 'resolved' &&
           ((!blocked && (button.type === 'label' || script.effects.color)) || scripted.waiting.has(button.id))
@@ -182,10 +209,17 @@ export const CustomCodeLayout = ({
             button={original.type === 'native' ? original : button}
             scriptLayer={button.type==='inactive'?'back':presentation?.layer}
             scriptTitleColor={button.type==='inactive'?(button.textColor??'common.white'):presentation?.titleColor}
-            scriptOpacity={presentation?.opacity ?? visual?.opacity}
+            scriptOpacity={dial?.opacity ?? presentation?.opacity ?? visual?.opacity}
             scriptOutputColor={counting && counting.outputRule ? colors.get(button.id) : presentation?.outputColor}
-            scriptFill={button.type==='inactive'?buttonColor:rate?.fill ?? presentation?.color ?? visual?.color}
-            scriptOutput={scripted.reportOnly?.get(button.id)?.displayOnly
+            scriptFill={switchFill ?? cellFill ?? (button.type === 'inactive'
+              ? buttonColor
+              : rate?.fill ?? presentation?.color ?? visual?.color)}
+            scriptOutput={dial ? dial.output : scripted.metricDisplays?.has(button.id)
+              ? <ChartReading view={button.reportChartView} program={scripted.metrics?.get(button.id)} values={chartOutputs.get(button.id)}
+                    fallback={scalarOutputs.get(button.id)}/>
+              : scripted.percentage?.metrics.has(button.id)
+              ? durations.get(button.id)?.replace(/%$/, '') ?? '未接続'
+              : scripted.reportOnly?.get(button.id)?.displayOnly
               ? counts.get(button.id)?.toString() ?? '未接続'
               : canReview || (button.type === 'inactive' && scripted.reportOnly?.has(button.id)) ? counts.get(button.id)?.toString() : displayOutput ?? (rate ? rate.display :
               !native &&
@@ -198,7 +232,11 @@ export const CustomCodeLayout = ({
                 : undefined)
             }
             displayText={
-              passive ? (button.type==='movie'?(scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
+              dial?.title !== undefined ? dial.title :
+              filterSwitch ? (isActive ? '● ' : '○ ') + displayText :
+              filterMovie ? '▶ ' + filterMovie.title :
+              archivePreview && canReview ? '▶ ' + displayText :
+              passive ? (button.type==='movie'?(paired || scripted.reportOnly?.has(button.id)?'▶ ':'⚠ '):'')+displayText :
               disconnectedLabel || (script?.status === 'resolved' && script.effects.stateDependent &&
               scripted.unavailable.has(button.id))
                 ? ''
@@ -223,10 +261,10 @@ export const CustomCodeLayout = ({
             }
             buttonColor={buttonColor}
             isActive={isActive || isLabelSelected}
-            isRecording={button.type !== 'toggle' && isRecording && isActive}
-            cursor={native || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
+            isRecording={!filterSwitch && button.type !== 'toggle' && isRecording && isActive}
+            cursor={idleSwitch || (native && !canReview && !filterSwitch) || disconnectedLabel || (passive && !canReview) ? 'default' : undefined}
             onClick={
-              native || disconnectedLabel || (passive && !canReview)
+              idleSwitch || (native && !canReview && !filterSwitch) || disconnectedLabel || (passive && !canReview)
                 ? undefined
                 : (event) => {
                     if (

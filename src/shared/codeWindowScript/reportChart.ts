@@ -1,11 +1,16 @@
-import { binding, linesOf } from './instanceCount';
+import { qualifiedNames } from './qualifiedNames';
 import {
-  parseCountSelection,
-  parseSelection,
-  type CountNames,
-} from './instanceSelection';
+  binding,
+  bindNames,
+  namedRowSelection,
+  linesOf,
+  labelFrequencyQuery,
+  qualifiedRow,
+} from './instanceCount';
+import { parseCountSelection, type CountNames } from './instanceSelection';
+import { durationShares } from './durationShare';
 import type { CountSources } from './countColor';
-import type { ReportMetric, Measurement, ChartPoint } from './reportMetric';
+import type { ReportMetric, ChartPoint } from './reportMetric';
 import { colorOperand } from './textProgram';
 
 type Operation = ReportMetric['operations'][number];
@@ -38,16 +43,46 @@ function point(text: string, palette?: CountSources) {
   };
 }
 
+// The published CHART examples use paired typographic quotes for both
+// the row and the series name. Handle only complete tokens in this
+// read-only grammar. Never rewrite text inside another string.
+function chartLines(source: string) {
+  const result: string[] = [];
+  for (const line of linesOf(source)) {
+    let end = '';
+    let text = '';
+    for (const ch of line) {
+      if (end) {
+        if (ch === end) {
+          text += end === '”' ? '"' : end;
+          end = '';
+        } else {
+          if (end === '”' && /[“"\\\x00-\x1f]/.test(ch)) return;
+          text += ch;
+        }
+      } else if (ch === '”') return;
+      else {
+        if (ch === '"' || ch === "'") end = ch;
+        if (ch === '“') end = '”';
+        text += ch === '“' ? '"' : ch;
+      }
+    }
+    if (end) return;
+    result.push(text);
+  }
+  return result;
+}
+
 // Hudl's column / pie examples pair each selection with its own COUNT.
-// The possession example builds two fractions sharing one denominator.
+// A possession series uses one explicit common denominator.
 export function parseReportChart(
   source: string,
   palette?: CountSources,
   names?: CountNames,
 ): ReportMetric | undefined {
   if (source.length > 16384 || !/\bchart\s*\(/i.test(source)) return;
-  const lines = linesOf(source);
-  if (!lines.length || lines.length > 64) return;
+  const lines = chartLines(source);
+  if (!lines?.length || lines.length > 64) return;
   const operations: Operation[] = [];
   const chart: ChartPoint[] = [];
   const ids = new Set<string>();
@@ -57,102 +92,43 @@ export function parseReportChart(
     ids.add(v.name.toLowerCase());
     return v;
   };
-  const readMeasure = (
-    value: string,
-    unit: Measurement['unit'],
-  ): number | undefined => {
-    // The fourth argument refers to this same selection. COUNT and the
-    // evidence player share the predicate. Keep duration formulas narrower.
-    const query =
-      unit === 'count'
-        ? parseCountSelection(value, names, undefined, true, true)
-        : parseSelection(value);
-    if (
-      !query ||
-      query.kind === 'self' ||
-      (query.kind === 'all' &&
-        !query.labels?.operator &&
-        !query.group &&
-        !query.rowPosition &&
-        !query.times &&
-        !/^instances$/i.test(value.trim())) ||
-      (unit === 'seconds' &&
-        (query.kind !== 'row' ||
-          query.exclude ||
-          query.times ||
-          query.labels?.operator))
-    )
-      return;
-    return (
-      operations.push({
-        kind: 'measure',
-        unit,
-        query,
-        ...(unit === 'seconds' ? { instanceDuration: true } : {}),
-      }) - 1
+  // Only leading immutable title declarations, each consumed as a
+  // row or qualified label. A declaration may be reused in several series, never as footage.
+  const declarations: string[] = [];
+  // A label ID followed by WHERE is a selection, not a title declaration.
+  while (lines.length && bindNames([lines[0]])) {
+    const line = lines.shift()!;
+    if (!declare(line)) return;
+    declarations.push(line);
+  }
+  const aliases = bindNames(declarations);
+  if (!aliases || !lines.length) return;
+  const used = new Set<string>();
+  if (lines.length % 2) {
+    const size = (lines.length - 1) / 4;
+    if (!Number.isInteger(size)) return;
+    const result = durationShares(
+      lines.slice(0, -size),
+      'chart',
+      names,
+      aliases,
     );
-  };
-  if (lines.length === 9) {
-    const a = declare(lines[0]),
-      b = declare(lines[1]),
-      total = declare(lines[2]);
-    if (!a || !b || !total) return;
-    const sum = /^(\$\w+)\s*\+\s*(\$\w+)$/.exec(total.value);
-    if (sum?.[1] !== a.name || sum[2] !== b.name) return;
-    for (const selection of [a, b]) {
-      const span = /^length\s+instances\s+and\s+(.+)$/i.exec(selection.value);
-      if (!span || readMeasure(span[1], 'seconds') === undefined) return;
-    }
-    const left = operations[0],
-      right = operations[1];
-    if (
-      left.kind !== 'measure' ||
-      right.kind !== 'measure' ||
-      !left.query.labels ||
-      left.query.labels.left !== right.query.labels?.left ||
-      left.query.row === right.query.row
-    )
-      return;
-    operations.push({ kind: 'sum', unit: 'seconds', left: 0, right: 1 });
-    for (const [i, operand] of [a, b].entries()) {
-      const ratio = declare(lines[3 + i * 2]),
-        rounded = declare(lines[4 + i * 2]);
-      const output = point(lines[7 + i], palette);
-      if (
-        !ratio ||
-        !rounded ||
-        !output ||
-        output.count ||
-        output.variable !== rounded.name
-      )
-        return;
-      const quotient = /^(\$\w+)\s*\/\s*(\$\w+)\s*\*\s*100$/.exec(ratio.value);
-      const round = /^round\s*\(\s*(\$\w+)\s*,\s*([0-3])\s*\)$/i.exec(
-        rounded.value,
-      );
-      if (
-        quotient?.[1] !== operand.name ||
-        quotient[2] !== total.name ||
-        round?.[1] !== ratio.name
-      )
-        return;
-      const fraction =
-        operations.push({ kind: 'divide', unit: 'ratio', left: i, right: 2 }) -
-        1;
-      const scaled =
-        operations.push({ kind: 'percent', unit: 'percent', input: fraction }) -
-        1;
-      const index =
-        operations.push({
-          kind: 'round',
-          unit: 'percent',
-          input: scaled,
-          digits: Number(round[2]),
-        }) - 1;
+    if (!result || result.outputs.length !== size) return;
+    // Bind by variable, not declaration position. CHART statements supply
+    // display order, and each rounded measurement must be consumed once.
+    const remaining = new Map(
+      result.outputs.map((term) => [term.name, term.index]),
+    );
+    for (let i = 0; i < size; i++) {
+      const output = point(lines[lines.length - size + i], palette);
+      if (!output || output.count) return;
+      const index = remaining.get(output.variable);
+      if (index === undefined) return;
+      remaining.delete(output.variable);
       chart.push({ name: output.name, fill: output.fill, index });
     }
+    return { operations: result.operations, chart };
   } else {
-    if (lines.length % 2) return;
     // A series must consume one earlier selection. Keep operands in display
     // order even if all bindings precede the CHART statements.
     const available = new Map<string, string>();
@@ -163,12 +139,33 @@ export function parseReportChart(
         continue;
       }
       const output = point(line, palette);
-      if (!output?.count) return;
+      if (!output) return;
       const value = available.get(output.variable);
       if (!value) return;
       available.delete(output.variable);
-      const index = readMeasure(value, 'count');
-      if (index === undefined) return;
+      // A scalar COUNT supplies only a height, never a linked set.
+      const scalar = /^count\s+(.+)$/i.exec(value);
+      if (!!scalar === output.count) return;
+      const selection = scalar?.[1] ?? value;
+      const query =
+        qualifiedNames(selection, names, aliases, used) ??
+        namedRowSelection(selection, names, aliases, used) ??
+        labelFrequencyQuery(selection) ??
+        qualifiedRow(selection) ??
+        parseCountSelection(selection, names, undefined, true, true);
+      if (
+        !query ||
+        query.kind === 'self' ||
+        (query.kind === 'all' &&
+          !query.labels?.operator &&
+          !query.group &&
+          !query.rowPosition &&
+          !query.times &&
+          !/^instances$/i.test(selection.trim()))
+      )
+        return;
+      const index =
+        operations.push({ kind: 'measure', unit: 'count', query }) - 1;
       chart.push({
         name: output.name,
         fill: output.fill,
@@ -176,7 +173,7 @@ export function parseReportChart(
         ...(output.linked ? { linked: true } : {}),
       });
     }
-    if (available.size || !chart.length) return;
+    if (available.size || !chart.length || used.size !== aliases.size) return;
   }
   return { operations, chart };
 }

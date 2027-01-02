@@ -103,6 +103,26 @@ it('decodes complete filter and phase programs only with positive triggers', () 
       { id: 'b', label: 'B' },
     ],
   });
+  const aliases = [
+    '$rowKey = BUTTON NAME "r"',
+    '$first = #"a"',
+    filter
+      .replace('= #"a"', '= $first')
+      .replace('= #"b"', '= BUTTON NAME "b" ')
+      .replace('= #"r"', '= $rowKey'),
+  ].join('\n');
+  expect(parseReportFilter(aliases, read, read)).toEqual(
+    parseReportFilter(filter, read, read),
+  );
+  for (const invalid of [
+    aliases.replace('= $first', '= $rowKey'),
+    aliases.replace('= $rowKey', '= $unknown'),
+    aliases.replace('= #"a"', '= #"b"'),
+    aliases.replace('= $first', '= #"a"'),
+    aliases.replaceAll('$first', '$X'),
+    aliases + '\nPUSH BUTTON DOWN',
+  ])
+    expect(parseReportFilter(invalid, read, read)).toBeUndefined();
   expect(parsePhaseTitle(phase, 'Half')).toEqual([
     { id: 'A', label: 'X' },
     { id: 'B', label: 'Y' },

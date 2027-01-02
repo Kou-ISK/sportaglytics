@@ -61,6 +61,35 @@ function eventFile() {
         row +
         '"\nSHOW $n',
     })),
+    {
+      id: 'selected',
+      name: 'Second zone',
+      type: 'movie',
+      scriptSource:
+        '$set = "Place":"Zone 1" AND "Time":"Second Half" WHERE ROW = "Defense" LIMIT 1\nSHOW COUNT $set\nSHOW $set',
+    },
+    {
+      id: 'timer',
+      name: 'Zone movie',
+      type: 'movie',
+      scriptSource: [
+        '$zone = LABEL "Zone 1"',
+        '$period = LABEL "Second Half"',
+        'SHOW COUNT $zone AND $period WHERE ROW = "Defense"',
+        'SHOW $zone',
+      ].join('\n'),
+    },
+    {
+      id: 'during',
+      name: 'Inside first attack',
+      type: 'movie',
+      scriptSource: [
+        '$set = OVERLAP("Place":"Zone 1" AND "Time":"First Half" WHERE ROW = "Attack", INSTANCES WHERE ROW = "Zone marker")',
+        'SHOW $set WHERE ROW = "Zone marker"',
+        '$n = COUNT $set WHERE ROW = "Zone marker"',
+        'SHOW $n',
+      ].join('\n'),
+    },
   ].map((b, i) => ({
     type: 'action',
     x: 10 + (i % 3) * 154,
@@ -90,7 +119,7 @@ function eventFile() {
       id: 'events',
       name: 'Events',
       canvasWidth: 480,
-      canvasHeight: 300,
+      canvasHeight: 354,
       buttons,
       buttonLinks,
     },
@@ -212,7 +241,35 @@ export async function phaseEvents({
   }
   for (const { id, expected } of cards)
     await expect(button(id).locator('output')).toHaveText(String(expected));
+  // The same two conditions must reach the recorded scene from both
+  // surfaces, including after a new process opens the saved document.
+  const recorded = await read();
+  const sourceId = (name, start) => {
+    const found = recorded.filter((item) =>
+      item.actionName === name && Math.abs(item.startTime - start) < 0.04);
+    assert.equal(found.length, 1);
+    assert.ok(found[0].id);
+    return found[0].id;
+  };
+  const markerId = sourceId('Zone marker', 2);
+  const defenseId = sourceId('Defense', 5);
+  // The declared label set spans both phases. The count is narrower.
+  await expect(button('timer').locator('output')).toHaveText('1');
+  await review(main, button('timer'), 2, [2, 5], sourceId('Attack', 2));
+  await review(main, button('selected'), 1, [5, 8], defenseId);
+  await review(main, button('during'), 1, [2, 2.75], markerId);
   await mode('Report');
+  const timer = page.getByRole('region', { name: 'Zone movie', exact: true });
+  await expect(timer).toContainText('行「Defense」 · 1件');
+  await expect(timer).toContainText('全行「Zone 1」 2件');
+  await review(main, timer.getByRole('button',{name:'場面を再生'}), 1, [5,8], defenseId);
+  const movie = page.getByRole('region', { name: 'Second zone', exact: true });
+  await expect(movie).toContainText('1件');
+  await review(main, movie.getByRole('button', { name: '場面を再生' }), 1, [5, 8], defenseId);
+  const marker = page.getByRole('region', { name: 'Inside first attack', exact: true });
+  await expect(marker).toContainText('1件');
+  await review(main, marker.getByRole('button', { name: '場面を再生' }), 1, [2, 2.75], markerId);
+  assert.deepEqual(await read(), recorded);
   for (const { name, row, expected } of cards) {
     const cell = page.getByRole('region', { name, exact: true });
     await expect(cell).toContainText('行「' + row + '」 · ' + expected + '件');

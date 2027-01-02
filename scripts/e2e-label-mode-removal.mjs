@@ -1,3 +1,4 @@
+import { authorMixed, resumeMixed } from './e2e-mixed-authoring.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { authoredScripts, linkEditing, orderedLabels } from './e2e-link-editing.mjs';
 import { phaseEvents } from './e2e-phase-events.mjs';
@@ -280,6 +281,7 @@ try {
     desktop, root, openFile, timeline, until, at, disk, previous: finalDocument,
   });
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
+  await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline,passive:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
   await linkEditing({desktop,root,openFile,disk,until,timeline});
   await orderedLabels({desktop,root,openFile,disk,until,timeline});
@@ -303,6 +305,7 @@ try {
   });
   await native.unchanged();
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline:cold,cold:true});
+  await checkToggle({desktop,root,openFile,disk,saved:await disk(),until,timeline:cold,cold:true,passive:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await linkEditing({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await orderedLabels({desktop,root,openFile,disk,until,timeline:cold,cold:true});
@@ -319,11 +322,13 @@ try {
   await verifyWriterCopy({desktop,root,openFile,until,timeline:reopened,disk});
   assert.deepEqual((await disk()).instances,afterPair);
   const events = await phaseEvents({desktop,root,openFile,timeline:reopened,until,disk});
+  const mixed = await authorMixed({desktop,root,openFile,until});
   await desktop.close();
   desktop = undefined;
   const phaseCold = await openMatch();
   main = await desktop.firstWindow();
   await phaseEvents({desktop,root,openFile,timeline:phaseCold,until,disk,cold:events});
+  await resumeMixed({desktop,openFile,main,timeline:phaseCold,until,disk},mixed);
   await desktop.close();
   desktop = undefined;
   const base = await disk();
@@ -339,7 +344,8 @@ try {
   await desktop.close();
   desktop = undefined;
   const restored = await openMatch();
-  await reopenOffscreen({main:await desktop.firstWindow(),timeline:restored,disk,recorded});
+  main = await desktop.firstWindow();
+  await reopenOffscreen({main,timeline:restored,disk,recorded});
   console.log('Label row traversal: native click, panel and timeline keys, seek and cold disk passed');
   assert.equal(await fs.readFile(layoutFile, 'utf8'), layout);
   console.log(

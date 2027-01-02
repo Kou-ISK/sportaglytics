@@ -50,8 +50,7 @@ export function bindCountColorSources(
       })
     )
       continue;
-    if (selfCounts.has(b.id))
-      rows.set(id, { name: b.name, buttonId: b.id });
+    if (selfCounts.has(b.id)) rows.set(id, { name: b.name, buttonId: b.id });
     const appearance = origin.appearance;
     if (
       executionSource(b, layout.nativeDraft) !== undefined ||
@@ -85,4 +84,32 @@ export function liveCountColor(
   return evaluateMetric(program, (term) =>
     term === program.operations[0] ? total : part,
   );
+}
+
+// A saved chart may refer to a local swatch by button ID. Resolve only
+// static colours from a unique, input-free Inactive surface. Never use
+// these authors' IDs in imported formulae or for a recording state.
+export function chartPalette(
+  layout: CodeWindowLayout,
+  blocked: (b: CodeWindowButton) => boolean,
+): CountSources | undefined {
+  if (layout.nativeDraft || layout.buttons.some((b) => b.nativeOrigin)) return;
+  const colors = new Map<string, string | undefined>();
+  for (const button of layout.buttons) {
+    const id = button.scriptIdentifier;
+    if (!id) continue;
+    const valid =
+      !colors.has(id) &&
+      !blocked(button) &&
+      button.type === 'inactive' &&
+      !button.scriptSource?.trim() &&
+      !button.hotkey &&
+      !button.workingShortcut &&
+      !button.copiedRecordingKey &&
+      !button.copiedShortcutEvent &&
+      button.color &&
+      /^#[a-f0-9]{6}$/i.test(button.color);
+    colors.set(id, valid ? button.color : undefined);
+  }
+  return { row: () => undefined, color: (id) => colors.get(id) };
 }

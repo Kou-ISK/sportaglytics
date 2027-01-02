@@ -34,6 +34,10 @@ CSVの文字列処理はpureな`src/utils/csv.ts`へ集約し、Timeline・分�
 
 Playlistの映像同梱保存は `embeddedTimeline.ts` で再生と同じパッケージ配置を読み、書き出しと共通の区間分割を使います。単一素材では対象の素材内時刻を使い、境界・空白を含む場合は `composeEmbedded.ts` でアングルごとに生成します。Main は配置と素材の同一性を manifest 置換時にも確認します。[受け渡し](playlist-features.md)・[ADR 0082](adr/0082-accurate-embedded-playlist-cuts.md)。
 
+Code Window の複数試合検索は表示中の試合と独立した読み取り専用スナップショットを使います。Playlist に送るときは Main が発行した選択キー、タイムライン位置、区間 ID だけを受け取り、映像と時刻を保存元から解決します。追加の確認前後に同じ文書・記録先・追加先であることを照合し、送信前にファイルの変更を検出します。元パッケージ ID の新設はしません。同期オフセットは Report、Playlist、書き出しで共通のアングル再生順を使います。
+
+複数場面の MP4 結合では、同じストリーム構成・時刻単位のときは既存の無変換結合を使います。構成が異なるときは `exportMixedClips.ts` が素材ごとに元の時刻単位で復号する処理を組み、先頭の画面サイズ、共通のフレームレート、音声構成に揃えます。区間境界の累積時間でフレームとサンプルを割り当てます。中間ファイルの映像フレーム数と各トラックの開始・長さを検査し、結合時に音声を一度だけ AAC 化します。容量監視とキャンセルは共通の書き出し処理を経由します。
+
 Playlistの保存済み文書ロードと追加配送はRendererごとの文書境界で処理します。外部文書listenerを先に登録し、ロード中の追加はsnapshot適用後にFIFOで処理します。新しい編集・ロード・syncがあれば古いdisk snapshotは適用しません。MainはWindow別ticketに対するRendererの採用応答を受けて保存先を確定し、read完了では保存先やdirtyを変えません。初回open intentも採用前の保存先にはしません。既存commandに用途限定の応答を追加し、Session宛先・文書形式は維持します。[ADR0059](adr/0059-playlist-renderer-delivery-readiness.md)。
 
 配布runtimeは同じ43 majorのElectron43.8.1へ固定し、[GHSA-jr5w-w6x2-84p9](https://github.com/electron/electron/security/advisories/GHSA-jr5w-w6x2-84p9)を含む監査対象の修正版を使用します。既存のsandbox・contextIsolation・webSecurity、IPC公開面、protocolと署名設定は維持します。開発用wait-onのJoi18.2.9 overrideは配布runtimeに含めません。ビルド用gotの未使用HTTP response cacheは[ADR 0058](adr/0058-build-downloads-without-response-cache.md)に従って依存・実行経路から除去し、checksum付きファイルキャッシュと必須auditを維持します。
@@ -492,6 +496,8 @@ Paintは同じ映像DOMとPlaylist履歴を使い、Window-onlyな選択・ツ�
 
 ## Macの公開境界
 
+[正式公開の照合と取得範囲](../.github/RELEASE.md#検査済みバイトの引渡し)を参照してください。別実行への引渡しは合成試験専用です。`node --test scripts/tests/qualified-release-bytes.mjs scripts/tests/qualification-handoff.mjs` で照合、欠落・変更の拒否と公開後の再取得を検査します。
+
 Releaseは既存Mac署名・公証認証をCI内で消費する手動workflowです。Mac単独ではWindows CIから独立し、両OSを選んだ場合は同一commit・同一runのWindows新規buildとインストール後検査も公開条件になります。署名前payloadと最終DMG内アプリを検査し、arm64署名済みアプリで登録済みE2Eを実行します。明示した公開runだけが新しいReleaseとHomebrewを更新します。Macのsource archiveは同梱する2 targetのmanifestに対応します。[ADR 0063](adr/0063-independent-macos-release.md)と[手順](../.github/RELEASE.md)を参照してください。
 
 Macのelectron-builder publisherは`mac.publish: null`で明示的に無効化する。`--publish never`だけでは既存GH_TOKENから更新用`app-update.yml`が自動生成されるため、DMG出力そのもので署名前の同梱物検査を実行する。公開は検証後の既存`gh release create`工程だけで行い、同梱物の許可リストは緩めない。
@@ -602,3 +608,17 @@ nativePush が保存された ID と即時の条件式から同じ操作元の�
 STCW v11 の作業用キーは workingShortcut で保持する。原本照合の後に記録可能なボタンだけを resolveCodeWindowKeys で割当へ投影し、映像・タイムラインと独立したコード窓に同じ手動キーを渡す。未解釈の式や未知のリンクを入力設定が有効にすることはない。[設定手順](code-window-settings.md#取り込んだコードとラベルのキーを変更する)と[設計判断](adr/0092-native-code-window-archive-provenance.md)を参照。
 
 抽出映像のフラグはアプリ設定とタイムラインを分けて保存する。操作と対応範囲は [Code Window の契約](code-window-contract.md#映像を作成して区間を再確認する操作) を参照。
+
+### Code Window の時間と割合
+
+Report の時間集計は選択中のタイムラインの確定区間に限定する。重なりの秒数と選択した元区間は別に計算する。固定桁の表示文字列は数値の後続演算に使わない。自作の Inactive の割合表示は同じ時間計算から生成し、別窓の記録信号に加えない。純正リンクの解釈は従来どおり入力文書の構造照合を経る。
+
+Code Window では、条件を評価する前にすべての参照先を確認する。時間ラベル式の件数と最終 SHOW の映像は別の条件として保持し、各画面で対応する場面を再取得する。グラフの表示範囲は作業文書の設定を優先する。[統合受入表](code-window-contract.md#code-window-の統合受入表)を参照。
+
+#### Code Window の時間割合と参照条件
+
+`durationShare` は時間の測定、合計、丸めを既存の計算手順に変換し、Inactive の表示とチャートに同じ選択条件を渡す。`matchesOpenGuard` は開いている試合のタイムライン一覧から条件を評価し、一覧不明と不一致を区別する。表示と別窓への集計要求に同じ判定を適用し、書き込み権限は変更しない。
+
+動的な選択は shared の stateGroups と dynamicSwitch が状態式と表示定義を読み、Controls の dynamicSwitches が文書 ID、排他リンク、追跡 ID を照合する。浮遊窓は記録状態の識別子を添えて主窓へ送信し、主窓が有効な区間を再確認する。保存するのは宣言であり、一時的な選択は復元しない。
+
+Report の外部試合の再生は、検証した試合とタイムラインごとの場面を保持する。再生画面で共有する場面を選ぶ際はこの集合だけを使う。検索結果と共通の ReportPlaylist を通し、メイン側で元データ・追加先と承認を再確認する。再生位置や映像 URL を転送の根拠にしない。

@@ -1,3 +1,4 @@
+import { matchesStatePaths, readStateGroup } from './stateGroups';
 import type { TextReader, TextReference } from './buttonText';
 import { isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
 import { isNativeRgba, type NativeRgba } from '../../types/settings/nativeAppearance';
@@ -16,6 +17,7 @@ type Condition = {
   /** Present only for a validated pair of mutually exclusive writes. */
   branch?: boolean;
   scopedLocal?: true;
+  paths?: number[][];
 };
 
 export function opaquePaletteColor(fill: unknown): string | undefined {
@@ -207,7 +209,7 @@ export const colorOperand = (source: string): { fill: ColorOperand; rest: string
 // Expressions are already reduced to immutable STATE reads. Require the
 // exact same guard for every write, including the negative conditions.
 const sameGuard = (a: Condition, b: Condition) =>
-  a.branch === undefined && b.branch === undefined &&
+  !a.paths && !b.paths && a.branch === undefined && b.branch === undefined &&
   a.operator === b.operator && a.terms.length === b.terms.length &&
   a.terms.every(({ by, key, recording }, i) =>
     by === b.terms[i].by && key === b.terms[i].key && recording === b.terms[i].recording);
@@ -215,7 +217,7 @@ const sameGuard = (a: Condition, b: Condition) =>
 // Paired label writes may exclude other Codes, but must name exactly one
 // active source. Code activation itself retains the one-ID latch contract.
 function pairedSource(when: Condition) {
-  if (when.branch !== undefined || when.operator === 'or') return;
+  if (when.paths || when.branch !== undefined || when.operator === 'or') return;
   const seen = new Set<string>();
   let source: string | undefined;
   for (const { by, key, recording } of when.terms) {
@@ -326,7 +328,17 @@ export const compileCodeWindowTextProgram = (
       body = text.trim().replace(/^if\s*\(/i, '');
       if (!body.endsWith(')')) return failure(line, 'unsupported');
       body = body.slice(0, -1);
-      while (true) {
+      // Only validated label contexts support explicitly grouped guards.
+      // Preserve the narrower one-source latch for native Code titles.
+      const grouped = !forCode && (localNot || allowState === 'native') &&
+        /(?:^|\b(?:and|or)\b)\s*\(/i.test(body) &&
+        readStateGroup(body, aliases, true, undefined, true);
+      if (grouped && grouped.grouped) {
+        if (localNot && grouped.terms.some(t=>t.by !== 'id')) return failure(line,'unsupported');
+        for (const variable of grouped.variables) unused.delete(variable);
+        when = {terms:grouped.terms, paths:grouped.yes, ...(localNot && {scopedLocal:true as const})};
+        body = grouped.rest;
+      } else while (true) {
         const parsed = readStateTerm(body, aliases, undefined, localNot || allowState === 'native');
         if (!parsed) return failure(line, 'unsupported');
         if (when.terms.length >= MAX_TERMS) return failure(line, 'limit');
@@ -584,7 +596,7 @@ export const evaluateCodeWindowTextProgram = (
       // Check every operand, including a logically short-circuited one.
       // An unknown or ineligible code is never equivalent to STATE = 0.
       const { terms, operator, branch } = statement.when;
-      let matches = 0;
+      const matches: boolean[] = [];
       for (const { key: id, by, recording } of terms) {
         if (by === 'name') {
           const button = byName.get(id);
@@ -594,16 +606,17 @@ export const evaluateCodeWindowTextProgram = (
           // this boolean. A missing state is not a stopped recording.
           if (!native || !button.native || typeof button.recording !== 'boolean')
             return failure(statement.line, 'unavailable-name');
-          if (button.recording === recording) matches++;
+          matches.push(button.recording === recording);
           continue;
         }
         if (!names.has(id)) return failure(statement.line, 'missing-id', id);
         if (names.get(id) === null)
           return failure(statement.line, 'ambiguous-id', id);
         if (!states.has(id)) return failure(statement.line, 'unsupported', id);
-        if (states.get(id) === recording) matches++;
+        matches.push(states.get(id) === recording);
       }
-      const match = operator === 'and' ? matches === terms.length : matches > 0;
+      const match = statement.when.paths ? matchesStatePaths(statement.when.paths,matches)
+        : operator === 'and' ? matches.every(Boolean) : matches.some(Boolean);
       enabled = match === (branch ?? true);
       if (statement.kind === 'assign' && !initializedEmpty.has(statement.name))
         return failure(statement.line, 'unsupported');

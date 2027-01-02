@@ -26,8 +26,10 @@ async function fromPanel(app, panel, until) {
     },
     timeout: 15000,
   });
-  await panel.keyboard.press('ControlOrMeta+f');
-  const find = await ready;
+  const [find] = await Promise.all([
+    ready,
+    panel.keyboard.press('ControlOrMeta+f'),
+  ]);
   await search(find).waitFor();
   return find;
 }
@@ -143,11 +145,15 @@ export async function verifyGroupedFind({
       return !existing.has(page) && page.url().endsWith('#/timeline');
     },
   });
-  await app.evaluate(
-    ({ app }, file) => app.emit('open-file', { preventDefault() {} }, file),
-    other,
-  );
-  const owner = await nextTimeline;
+  // Attach both handlers before dispatch. Otherwise an IPC rejection can
+  // leave the window waiter unobserved until teardown hides the first error.
+  const [owner] = await Promise.all([
+    nextTimeline,
+    app.evaluate(
+      ({ app }, file) => app.emit('open-file', { preventDefault() {} }, file),
+      other,
+    ),
+  ]);
   const next = await openTimelineFind(app, owner);
   await expect(search(next)).toHaveValue('');
   await count(next, 6);

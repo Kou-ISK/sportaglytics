@@ -159,6 +159,12 @@ it('accepts only unique nonnegative whole instance counts in owner snapshots', (
   const accepts = (instanceCounts: unknown) =>
     isCodingPanelWindowSyncPayload({ ...syncPayload, instanceCounts });
   expect(accepts([valid])).toBe(true);
+  for(const possessionReading of [0,59.495,100])
+    expect(accepts([{...valid,possessionReading}])).toBe(true);
+  for(const possessionReading of [101,-1,NaN,Infinity,'50%',null])
+    expect(accepts([{...valid,possessionReading}])).toBe(false);
+  for(const extra of [{count:1},{outputColor:'#ff0000'},{metricOutput:'5'},{durationOutput:'5%'},{labelRateBase:1}])
+    expect(accepts([{...valid,possessionReading:50,...extra}])).toBe(false);
   for (const count of [-1, 1.25, Infinity, '0', null, Number.MAX_SAFE_INTEGER + 1])
     expect(accepts([{ ...valid, count }])).toBe(false);
   expect(accepts([{ ...valid, count:3, labelRateBase:2 }])).toBe(true);
@@ -234,4 +240,64 @@ it('accepts one exact period count per button and rejects ambiguous reads', () =
   expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase'})).toBe(false);
   expect(isCodingPanelWindowCommand({...click,periodGroup:'Phase',periodTitle:'Area'})).toBe(true);
   expect(isCodingPanelWindowCommand({...click, periodTitle:17})).toBe(false);
+});
+
+it('restricts detached scalar previews to inert numeric readings, separate from signals', () => {
+  const accepts = (metricOutput: unknown, extra = {}) =>
+    isCodingPanelWindowSyncPayload({
+      ...syncPayload,
+      instanceCounts: [{ buttonId: 'value', count: 0, metricOutput, ...extra }],
+    });
+  for (const value of ['6.00', '28.5%', '28.5 %', '3件', '3.1 秒', '0:00:00.12', '算出不可'])
+    expect(accepts(value)).toBe(true);
+  for (const value of ['1:60', '5  %', '5 % SHOW', '1.0\n', 'NaN', 1, '1;SHOW', '2'.repeat(50), null])
+    expect(accepts(value)).toBe(false);
+  for (const extra of [{ count: 1 }, { labelRateBase: 1 }, { outputColor: '#ffaa00' }, { durationOutput: '50%' }])
+    expect(accepts('1.25', extra)).toBe(false);
+});
+
+it('requires distinct destination badges and forbids an implicit default on an ambiguous Report command', () => {
+  const ticket = 'aaaaaaaa-1111-2222-3333-444444444444';
+  const base = {id:'example',name:'Play',down:true,window:'Writer'};
+  const choices = [{badge:'aaaaaaaa',ticket}, {badge:'bbbbbbbb'}];
+  const accepts = (op:unknown) =>
+    isCodingPanelWindowSyncPayload({...syncPayload,statisticalPush:[op]});
+  expect(accepts({...base,choices})).toBe(true);
+  expect(accepts({...base,choices,ticket})).toBe(false);
+  expect(accepts({...base,choices:[choices[0],{badge:'AAAAAAAA'}]})).toBe(false);
+  expect(accepts({...base,window:undefined,ticket})).toBe(false);
+  expect(accepts({...base,window:undefined,ticket,destination:'Writer · aaaaaaaa'})).toBe(true);
+  expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:true})).toBe(true);
+  expect(isCodingPanelWindowCommand({type:'writer-foreground',view:ticket,active:'false'})).toBe(false);
+});
+
+it('accepts only bounded numeric chart readings, isolated from commands and counts', () => {
+  const accepts = (chartValues: unknown, extra = {}) =>
+    isCodingPanelWindowSyncPayload({
+      ...syncPayload,
+      instanceCounts: [{ buttonId: 'plot', count: 0, chartValues, ...extra }],
+    });
+  expect(accepts([0, 12.5, 300])).toBe(true);
+  for (const x of [null, [], [null], ['SHOW'], [NaN], [-1], [Infinity], new Array(2), Array(33).fill(0)])
+    expect(accepts(x)).toBe(false);
+  for (const extra of [{ count: 1 }, { metricOutput: '0' }, { possessionReading: 20 }, { labelRateBase: 2 }, { outputColor: '#abcdef' }, { durationOutput: '50%' }])
+    expect(accepts([1], extra)).toBe(false);
+});
+
+it('requires a documented target and UUID when a detached link gesture carries an input batch', () => {
+  const linkedInputBatch = '3f0d4569-06c1-4376-8c94-bb3dad0488e9';
+  const click = { type: 'custom-button-click', documentId: 'doc', buttonId: 'phase', linkedInputBatch };
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch })).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch, linkedSeekSequence: 0 })).toBe(true);
+  expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedSeekSequence: 1 })).toBe(false);
+  for (const linkedSeekSequence of [-1, 1.25, Number.MAX_VALUE, '2', null]) {
+    expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch, linkedSeekSequence })).toBe(false);
+  }
+  expect(isCodingPanelWindowCommand(click)).toBe(true);
+  expect(isCodingPanelWindowCommand({ ...click, documentId: undefined })).toBe(false);
+  expect(isCodingPanelWindowCommand({ ...click, type: 'remove-selected-label' })).toBe(false);
+  for (const invalid of ['', false, 'not-a-batch', 12]) {
+    expect(isCodingPanelWindowCommand({ ...click, linkedInputBatch: invalid })).toBe(false);
+    expect(isCodingPanelWindowSyncPayload({ ...syncPayload, linkedInputBatch: invalid })).toBe(false);
+  }
 });

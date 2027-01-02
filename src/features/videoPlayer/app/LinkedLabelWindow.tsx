@@ -1,3 +1,4 @@
+import { bindDirect } from '../components/Controls/domain/nativeLinks/direct';
 import React, { useMemo, useRef } from 'react';
 import { Alert, Box, Typography } from '@mui/material';
 import {
@@ -26,6 +27,10 @@ export function LinkedLabelWindow({
     activeCodeBatch,
     instanceCounts,
   } = payload;
+  const direct = useMemo(() => payload.inferredNativeLinks && customLayout
+    ? bindDirect(customLayout, customLayout)
+    : payload.verifiedStandalone && customLayout ? { standalone: customLayout } : undefined,
+    [customLayout, payload.inferredNativeLinks, payload.verifiedStandalone]);
   const view = useMemo(
     () =>
       linkedLabels && customLayout
@@ -36,9 +41,11 @@ export function LinkedLabelWindow({
             activeCodeGuards,
             instanceCounts,
             linkedLabels.reference,
+            direct,
           )
         : undefined,
     [
+      direct,
       linkedLabels,
       customLayout,
       activeCanvasButtonIds,

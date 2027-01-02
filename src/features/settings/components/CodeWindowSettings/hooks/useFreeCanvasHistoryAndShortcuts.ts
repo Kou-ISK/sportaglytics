@@ -1,3 +1,6 @@
+import { removeCanvasButtons } from '../../../../../types/settings/workingCanvas';
+import { recordCanvasEdit } from '../../../../../types/settings/workingAppearance';
+import { preserveLockedPositions } from '../../../../../types/settings/lockedPosition';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldYieldWorkspaceKey } from '../../../../../hooks/globalHotkeyUtils';
 import type { CodeWindowLayout } from '../../../../../types/settings/coreTypes';
@@ -23,7 +26,10 @@ export const useFreeCanvasHistoryAndShortcuts = ({
   const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
   const [history, setHistory] = useState<CodeWindowLayout[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const copiedSelectionRef = useRef<CopiedCodeWindowSelection | null>(null);
+  const [clipboard, setClipboard] = useState<{
+    document: string;
+    data: CopiedCodeWindowSelection;
+  } | null>(null);
   const pasteCountRef = useRef(0);
 
   const updateLayoutWithHistory = useCallback(
@@ -31,13 +37,17 @@ export const useFreeCanvasHistoryAndShortcuts = ({
       const newHistory = history.slice(0, historyIndex + 1);
       // Inspector edits may postdate the last canvas operation.
       if (baseline && newHistory.at(-1) !== baseline) newHistory.push(baseline);
-      newHistory.push(newLayout);
+      const next = recordCanvasEdit(
+        layout,
+        preserveLockedPositions(layout, newLayout),
+      );
+      newHistory.push(next);
       if (newHistory.length > 50) newHistory.splice(0, newHistory.length - 50);
       setHistory(newHistory);
       setHistoryIndex(newHistory.length - 1);
-      onLayoutChange(newLayout);
+      onLayoutChange(next);
     },
-    [history, historyIndex, onLayoutChange],
+    [history, historyIndex, layout, onLayoutChange],
   );
 
   const handleUndo = useCallback((): void => {
@@ -61,9 +71,41 @@ export const useFreeCanvasHistoryAndShortcuts = ({
     setHistoryIndex(0);
   }, [history.length]);
 
+  const copyButtons = useCallback(
+    (ids: string[]): boolean => {
+      const data = copyCodeWindowSelection(layout, ids);
+      if (!data) {
+        setClipboard(null);
+        return false;
+      }
+      setClipboard({ document: layout.id, data });
+      pasteCountRef.current = 0;
+      return true;
+    },
+    [layout],
+  );
+  const copied =
+    clipboard?.document === layout.id && !layout.nativeDraft?.isReadOnly
+      ? clipboard.data
+      : null;
+  const pasteButtons = useCallback(
+    (position?: { x: number; y: number }): void => {
+      if (!copied) return;
+      const offset = 12 * ++pasteCountRef.current;
+      const pasted = pasteCodeWindowSelection(layout, copied, {
+        offsetX: position ? position.x - copied.bounds.minX : offset,
+        offsetY: position ? position.y - copied.bounds.minY : offset,
+      });
+      updateLayoutWithHistory(pasted.layout, layout);
+      onSelectButtons(pasted.selectedButtonIds);
+      setSelectedLinkId(null);
+    },
+    [copied, layout, updateLayoutWithHistory, onSelectButtons],
+  );
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (shouldYieldWorkspaceKey(event)) return;
+      if (layout.nativeDraft?.isReadOnly || shouldYieldWorkspaceKey(event)) return;
       const primary = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
@@ -94,17 +136,10 @@ export const useFreeCanvasHistoryAndShortcuts = ({
         }
         if (selectedButtonIds.length > 0) {
           event.preventDefault();
-          updateLayoutWithHistory({
-            ...layout,
-            buttons: layout.buttons.filter(
-              (button) => !selectedButtonIds.includes(button.id),
-            ),
-            buttonLinks: layout.buttonLinks?.filter(
-              (link) =>
-                !selectedButtonIds.includes(link.fromButtonId) &&
-                !selectedButtonIds.includes(link.toButtonId),
-            ),
-          });
+          updateLayoutWithHistory(
+            removeCanvasButtons(layout, selectedButtonIds),
+            layout,
+          );
           onSelectButtons([]);
           return;
         }
@@ -121,28 +156,11 @@ export const useFreeCanvasHistoryAndShortcuts = ({
         return;
       }
 
-      if (primary && key === 'c') {
-        const copied = copyCodeWindowSelection(layout, selectedButtonIds);
-        if (!copied) return;
+      if (!primary || event.shiftKey || event.altKey || event.repeat) return;
+      if (key === 'c' && copyButtons(selectedButtonIds)) event.preventDefault();
+      if (key === 'v' && copied) {
         event.preventDefault();
-        copiedSelectionRef.current = copied;
-        pasteCountRef.current = 0;
-        return;
-      }
-
-      if (primary && key === 'v') {
-        const copied = copiedSelectionRef.current;
-        if (!copied) return;
-        event.preventDefault();
-        pasteCountRef.current += 1;
-        const offset = 12 * pasteCountRef.current;
-        const pasted = pasteCodeWindowSelection(layout, copied, {
-          offsetX: offset,
-          offsetY: offset,
-        });
-        updateLayoutWithHistory(pasted.layout);
-        onSelectButtons(pasted.selectedButtonIds);
-        setSelectedLinkId(null);
+        pasteButtons();
       }
     };
 
@@ -151,6 +169,9 @@ export const useFreeCanvasHistoryAndShortcuts = ({
   }, [
     handleRedo,
     handleUndo,
+    copyButtons,
+    pasteButtons,
+    copied,
     layout,
     onSelectButtons,
     selectedButtonIds,
@@ -159,6 +180,8 @@ export const useFreeCanvasHistoryAndShortcuts = ({
   ]);
 
   return {
+    copyButtons,
+    pasteButtons: copied ? pasteButtons : undefined,
     selectedLinkId,
     setSelectedLinkId,
     updateLayoutWithHistory,

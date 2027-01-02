@@ -21,6 +21,9 @@ const paintFields: Record<keyof NativeButtonAppearance, string> = {
   hotkeyText: 'm_hotkeyStringAttributes.cw',
   showHotkey: 'm_showHotkey',
   showTitle: 'm_showTitle',
+  showOutput: 'm_showOutput',
+  defaultOutput: 'm_defaultOutput',
+  outputText: 'm_outputStringAttributes.cw',
   showIdentifiers: 'm_showIdentifiers',
   wrapText: 'm_wrapText',
 };

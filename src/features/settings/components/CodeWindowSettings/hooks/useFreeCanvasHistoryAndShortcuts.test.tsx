@@ -152,3 +152,54 @@ it('does not delete selected buttons or links behind a properties dialog or cont
   }
   unmount();
 });
+
+it('retains the verified source frame through Inspector move, style, undo twice and redo', async () => {
+  const { recordingIdentity } =
+    await import('../../../../../types/settings/workingShortcut');
+  const original: CodeWindowLayout = {
+    ...initialLayout,
+    nativeDraft: { links: [] } as unknown as CodeWindowLayout['nativeDraft'],
+    buttons: [
+      {
+        ...initialLayout.buttons[0],
+        type: 'native',
+        nativeOrigin: { kind: 0, role: 'code', ref: 1 },
+      },
+    ],
+  };
+  const { result } = renderHook(() => {
+    const [layout, setLayout] = useState(original);
+    const { updateLayoutWithHistory } = useFreeCanvasHistoryAndShortcuts({
+      layout,
+      selectedButtonIds: ['a'],
+      onLayoutChange: setLayout,
+      onSelectButtons: () => {},
+    });
+    return {
+      layout,
+      edit: (next: (typeof layout.buttons)[number]) =>
+        updateLayoutWithHistory({ ...layout, buttons: [next] }, layout),
+    };
+  });
+  const first = () => result.current.layout.buttons[0];
+  act(() => result.current.edit({ ...first(), x: 70 }));
+  act(() =>
+    result.current.edit({
+      ...first(),
+      workingAppearance: { ...first().workingAppearance, stroke: '#445566' },
+    }),
+  );
+  for (const [redo, x, stroke] of [
+    [false, 70, undefined],
+    [false, 20, undefined],
+    [true, 70, undefined],
+    [true, 70, '#445566'],
+  ] as const) {
+    act(() => dispatchShortcut('z', { shiftKey: redo }));
+    expect(first().x).toBe(x);
+    expect(first().workingAppearance?.stroke).toBe(stroke);
+    expect(recordingIdentity(first(), original)).toEqual(
+      recordingIdentity(original.buttons[0], original),
+    );
+  }
+});

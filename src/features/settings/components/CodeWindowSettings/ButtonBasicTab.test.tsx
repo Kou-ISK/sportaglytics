@@ -72,11 +72,20 @@ describe('imported recording settings', () => {
   });
 
   it('distinguishes a saved extension switch from an effective timer', () => {
-    inspect({ ...originalCode, sourceTiming: {
-      customLeadEnabled: false, customLeadSeconds: 0, lagEnabled: false, lagSeconds: 1, lagReactive: true,
-    } });
+    inspect({
+      ...originalCode,
+      sourceTiming: {
+        customLeadEnabled: false,
+        customLeadSeconds: 0,
+        lagEnabled: false,
+        lagSeconds: 1,
+        lagReactive: true,
+      },
+    });
     const region = screen.getByRole('region', { name: '取り込んだ録画設定' });
-    expect(within(region).getByText('自動終了が無効のため適用しない')).toBeTruthy();
+    expect(
+      within(region).getByText('自動終了が無効のため適用しない'),
+    ).toBeTruthy();
   });
 
   it('reports missing flags or seconds without inventing source values', () => {
@@ -122,4 +131,38 @@ describe('imported recording settings', () => {
       'single-click',
     );
   });
+});
+
+it('submits fractional lead and lag through the real Inspector handlers', async () => {
+  const { ButtonPropertiesEditor } =
+    await import('./ButtonPropertiesEditorNew');
+  const onUpdate = vi.fn();
+  render(
+    <ButtonPropertiesEditor
+      button={{
+        id: 'local',
+        type: 'action',
+        name: 'Event',
+        x: 0,
+        y: 0,
+        width: 80,
+        height: 40,
+      }}
+      onUpdate={onUpdate}
+      onDelete={vi.fn()}
+      availableActions={[]}
+      availableLabelGroups={[]}
+    />,
+  );
+  for (const [label, field, value] of [
+    ['開始前に含める秒数', 'leadTimeSeconds', 0.5],
+    ['終了後に含める秒数', 'lagTimeSeconds', 1.2],
+  ] as const) {
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: String(value) },
+    });
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ [field]: value }),
+    );
+  }
 });

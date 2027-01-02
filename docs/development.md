@@ -169,6 +169,8 @@ stagingへ置くのはsanitized deployable model packだけです。raw video、
 
 ## 開発ワークフロー
 
+再開時は作業ツリーと関連する Issue・PR の最新状態を比較します。引き継ぎが必要な場合だけ、目的、維持する挙動、完了条件、対象のブランチと差分、検証結果、次の一手を既存の記録にまとめます。公開する再現手順には合成素材を使い、個人の環境や未公開の映像を含めません。
+
 1. `develop` 最新からbranchを作る。
 2. `<prefix>/<short-kebab-description>` を使う。
 3. 実装と同じPRでtest/doc/ADRを更新する。
@@ -413,6 +415,8 @@ macOSのオフライン書き出し設定の変更時は、ハードウェアが
 
 Electron E2Eは `scripts/run-electron-e2e.mjs` で全シナリオの成否を収集し、1件でも失敗すると配布へ進みません。詳細は[テスト手順](testing.md)を参照してください。
 
+[正式公開の照合と取得範囲](../.github/RELEASE.md#検査済みバイトの引渡し)を参照してください。別実行への引渡しは合成試験専用です。`node --test scripts/tests/qualified-release-bytes.mjs scripts/tests/qualification-handoff.mjs` で照合、欠落・変更の拒否と公開後の再取得を検査します。
+
 Releaseの検証要約は`scripts/release-verification-summary.mjs`で生成します。最終DMG reportとWindows reportのversion/source identity/検査状態を確認し、配布候補の実bytesをhashして照合します。公開要約の値は許可リストで抽出し、raw logやrunner pathは転記しません。新規ReleaseのassetとSHA256SUMSへ含め、詳細reportのActions artifactは90日保持します。公開要約は独立attestationではなく、品質・E2Eの成否はリンク先workflowで確認します。[公開手順と保証範囲](../.github/RELEASE.md#公開前のゲート)。
 
 月次architecture reportも通常CIと同じNode 22.12.0 / pnpm 9.1.0を使います。Release要約の限定検査は`node --test scripts/tests/macos-release.mjs`で実行でき、Macへの接続や署名・公証を開始しません。
@@ -616,3 +620,19 @@ For held native publication changes, run the exportHeldPublish, exportHeldPublis
 `pnpm run e2e:prepare` 後に `node scripts/e2e-native-shortcut-display.mjs --direct-links` を隔離環境で実行する。合成原本でキーの解除・再割当、改名、保存、原本と管理コピーからの起動、旧キーの不発火、排他、リンク欠落時の拒否を確認する。テスト入力は物理キーや日本語変換の実測に含めない。
 
 映像レビューの変更時は ReviewFlagSettings、useReviewFlags、useTimelineWindowIntegration を確認する。ビルド後に node scripts/e2e-native-shortcut-display.mjs --review-flags で、使い捨てプロファイルからの Make Movie、キーボード・クリック、区間への保存、プロセス再起動を検査する。通常の同スクリプトにも含まれる。
+
+### 時間集計の検査
+
+`percentageBar.test.ts` では2行の長さが6秒と4秒なら50セル中30セルが点灯し、時間ゼロや曖昧なIDでは着色しないことを調べる。関連する `reportMetrics.test.ts` では三重の重なりを一度だけ加算し、行ごとの抽出が開始・終了と元IDを変えないことを確認する。小数の境界は `instanceCounts.test.ts` でも検査する。Electron の `e2e-label-mode-removal.mjs` は Report の入力欄を使って保存と別プロセス再開を検査する。これらの試験は合成文書を使用する。
+
+Code Window の集計と再生の回帰は、ビルド後に `node scripts/e2e-label-mode-removal.mjs` から実行する。e2e-phase-events で行の対象と全行の時間ラベルを区別し、Code と Report の再生を別プロセスでの再開後にも元の区間 ID と時刻で照合する。[統合受入表](code-window-contract.md#code-window-の統合受入表)に各操作の前提を示す。
+
+同じ実行の e2e-report-playlist では、別の検索で選んだ2試合の区間をキャンセル後に Enter で追加し、参照形式で保存して開き直す。元の区間 ID、行内の番号、時刻、メモ、アングルと参照先を照合する。再開後に既定アングルで1ファイルへ書き出し、25 fps の無音映像と途中に空白のある 30 fps の有音映像を結合した MP4 を復号する。各トラックの時刻、画素、440 Hz と 880 Hz の合成音および無音を照合する。reportSelectionHandlers.test、reportPlaylist.test、playlistWindow/windowManager.test は、確認中の送信元・追加先の変更、未承認の ID、時計の不一致、旧試合への暗黙の書き込みを防ぐ境界を扱う。
+
+#### Code Window の時間割合と開閉条件を確かめる
+
+`NativeDurationReport.test.tsx` で合成アーカイブを製品の読取処理に渡し、再読込前後で数値、グラフ、クリック抑止を確認します。`NamedEventReport.test.tsx` ではタイムラインの開閉で表示と件数要求が同時に無効になることを検査します。期間ごとの割合を平均していないことは `ReportPool.test.tsx` で照合します。
+
+Code Window の条件式を変更する場合は DynamicToggle、nativeWriterChoice、periodObservers、useEnhancedCodePanelController の各テストを合わせて確認する。論理式の真理値、保存再開、選択の変更後に届く古い窓の入力、追跡 ID の重複、期限切れと拒否設定を含む。生成入力と純正の操作比較は別に記録する。
+
+Report の再生から Playlist に追加する変更では、ReportReelSelection.test.tsx と reportSelectionHandlers.test.ts で選択と再検証の境界を確認する。node scripts/e2e-code-window-report.mjs はグラフからの取消、保存式と検索それぞれの転送、別プロセスでの元映像の照合を含む。[業務受入表](analysis-acceptance.md)の P0-08c を参照。

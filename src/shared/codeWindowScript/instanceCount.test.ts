@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInstanceCount, parseReportSelection } from './instanceCount';
+import { parseInstanceCount, parsePassiveRowCount, parseReportSelection } from './instanceCount';
 
 it('reads the complete front-timeline count expressions without evaluating text', () => {
   expect(parseInstanceCount('$n = COUNT instances\r\n\r\nshow $n')).toEqual({
@@ -26,6 +26,41 @@ it.each([
   'SHOW COUNT INSTANCES WHERE ROW = "' + 'a'.repeat(4097) + '"',
 ])('rejects unsupported or excessive input %#', (source) => {
   expect(parseInstanceCount(source)).toBeUndefined();
+});
+
+it('accepts a time literal only in a time comparison, preserving quoted names', () => {
+  expect(
+    parseInstanceCount('show count instances where start time > 00:01:02.45'),
+  ).toEqual({
+    kind: 'all',
+    times: [{ field: 'startTime', comparison: '>', seconds: 62.45 }],
+  });
+  expect(
+    parseInstanceCount(
+      'SHOW COUNT "00:01:02.45" WHERE ROW = "01:02:03" AND END TIME <= 01:02:03',
+    ),
+  ).toEqual({
+    kind: 'row',
+    row: '01:02:03',
+    labels: { left: '00:01:02.45' },
+    times: [{ field: 'endTime', comparison: '<=', seconds: 3723 }],
+  });
+  for (const invalid of [
+    '00:60:00',
+    '00:00:60',
+    '0:00:00',
+    '-01:00:00',
+    '00:02:03.',
+    '00:00:01:02',
+    '00:01:02.45 + 3',
+  ]) {
+    expect(
+      parseInstanceCount('SHOW COUNT INSTANCES WHERE START TIME > ' + invalid),
+    ).toBeUndefined();
+  }
+  expect(
+    parseInstanceCount('SHOW COUNT INSTANCES WHERE ROW = 00:01:02'),
+  ).toBeUndefined();
 });
 
 const names = {
@@ -297,4 +332,14 @@ it('does not guess the precedence or binding of an unknown GROUP expression', ()
   const query = '"Goal" AND NOT "Void" WHERE GROUP="G" AND ROW != "A"';
   expect(parseInstanceCount('SHOW COUNT ' + query, names, false)).toBeUndefined();
   expect(parseInstanceCount('$x = ' + query + '\nSHOW COUNT $x', names, false)).toBeUndefined();
+});
+
+it('keeps the documented RANGE lower bound on the passive count surface',()=>{
+  const query='count instances where range > 20';
+  const expected={kind:'all',displayOnly:true,times:[{field:'startTime',comparison:'>',seconds:20}]};
+  expect(parsePassiveRowCount('SHOW '+query)).toEqual(expected);
+  expect(parsePassiveRowCount('$n='+query+'\nSHOW $n')).toEqual(expected);
+  expect(parseInstanceCount('SHOW '+query)).toBeUndefined();
+  for(const other of ['>= 20','< 20','> -1','> 20 AND ROW="A"','> 20\nshow instances'])
+    expect(parsePassiveRowCount('SHOW '+query.replace('> 20',other))).toBeUndefined();
 });

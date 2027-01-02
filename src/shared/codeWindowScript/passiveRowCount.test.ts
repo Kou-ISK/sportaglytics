@@ -27,3 +27,28 @@ it.each([
   'SHOW COUNT INSTANCES WHERE ROW = 1','SHOW COUNT INSTANCES WHERE ROW = "A" AND END TIME > 1',
   'SHOW COUNT INSTANCES WHERE ROW = "A"\nSHOW INSTANCES WHERE ROW = "A"',
 ])('rejects uncertain passive programs %#', source => expect(read(source)).toBeUndefined());
+
+it('accepts a literal multiplicity only for a complete display query', () => {
+  const expression = 'COUNT INSTANCES ("Pivot" = 2) WHERE ROW = "Set"';
+  const result = { kind: 'row', row: 'Set', labels: { left: 'Pivot', frequency: { comparison: '=', times: 2 } }, displayOnly: true };
+  expect(read('SHOW ' + expression)).toEqual(result);
+  expect(read('$n=' + expression + '\r\nSHOW $n')).toEqual(result);
+  for (const n of ['0', '-1', '1.2', '9007199254740992', '$var', '2 OR 3']) {
+    expect(read('SHOW ' + expression.replace('= 2', '= ' + n))).toBeUndefined();
+  }
+  expect(read('$n=' + expression + '\nSHOW $other')).toBeUndefined();
+  expect(read('SHOW ' + expression + '\nPUSH BUTTON UP')).toBeUndefined();
+  expect(read('SHOW ' + expression.replace('"Pivot"', '#"Pivot"'))).toBeUndefined();
+  expect(read('SHOW ' + expression.replace('= 2', '!= 2'))).toBeUndefined();
+});
+
+it('keeps a required label inside an instance predicate and consumes all instructions', () => {
+  const source = 'SHOW COUNT INSTANCES ("Cross" < 4 AND "Goal") WHERE ROW = "Build"';
+  expect(read(source)?.labels).toEqual({
+    left: 'Cross', frequency: {comparison:'<', times:4, requires:'Goal'},
+  });
+  for (const bad of [' OR "Goal"', ' AND $missing', ' AND "Goal" AND "X"', ' AND " "']) {
+    expect(read(source.replace(' AND "Goal"',bad))).toBeUndefined();
+  }
+  expect(read(source + '\nOPEN "A"')).toBeUndefined();
+});

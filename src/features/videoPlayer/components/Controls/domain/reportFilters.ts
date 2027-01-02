@@ -1,3 +1,4 @@
+import { archivedReportControls } from './archivedReportControls';
 import {
   literalScript,
   isLiteralArchive,
@@ -20,15 +21,17 @@ export function bindReportFilters(
   layout: CodeWindowLayout,
   names: CountNames,
   blocked: (button: CodeWindowLayout['buttons'][number]) => boolean,
+  witnessed?: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, ReportFilter> {
   const result = new Map<string, ReportFilter>();
   const draft = layout.nativeDraft;
+  const observed = draft && (draft.omittedButtonFields.length || witnessed?.size) ? archivedReportControls(layout) : undefined;
   if (
     draft &&
     (draft.omittedLinkFields.length ||
       !isLiteralArchive(layout) ||
       !reportWindowFields(draft) ||
-      draft.omittedButtonFields.length)
+      (draft.omittedButtonFields.length && !observed))
   )
     return result;
   // Use the same immutable ID scope as the paired movie query and Chart.
@@ -41,6 +44,7 @@ export function bindReportFilters(
     if (
       !button.scriptSource ||
       !/show\s+count/i.test(button.scriptSource) ||
+      (observed && !observed(button, 0)) ||
       blocked(button)
     )
       continue;
@@ -61,9 +65,12 @@ export function bindReportFilters(
       (id) => scope.row.get(id),
       (id) => {
         const b = index.get(id);
-        if (!b || (b.scriptSource?.trim() && !peers.has(b.id))) return;
+        if (!b) return;
+        const observer = draft && observed && witnessed?.has(b.id);
+        if (b.scriptSource?.trim() && !observer && !peers.has(b.id)) return;
         if (draft) {
           if (
+            (observed && (!observed(b, 1) || (!!b.scriptSource && !observer))) ||
             blocked(b) ||
             b.type !== 'native' ||
             !isNativeButtonOrigin(b.nativeOrigin) ||

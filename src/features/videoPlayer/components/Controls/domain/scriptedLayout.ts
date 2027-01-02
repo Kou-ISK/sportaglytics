@@ -1,3 +1,9 @@
+import { numericReading } from '../../../../../shared/codeWindowScript/reportSlice';
+import { hasObservedRecipient, literalObservedLabels, observedStateReader } from './observedLabel';
+import { archiveActions } from './archiveActions';
+import { nativeDisplays } from './nativeDisplays';
+import {dynamicSwitches, switchNames} from './dynamicSwitches';
+import {passiveLabels, type PassivePlan} from './passiveLabels';
 import { authoredProgram } from './authoredProgram';
 import { executionSource, literalRecordingProgram, nativeBindingScope } from './nativeProgram';
 import { validIndependentStarts, validRecordingCode } from '../../../../../types/settings/independentStarts';
@@ -21,7 +27,17 @@ import type {
   CodeWindowLayout,
 } from '../../../../../types/settings/coreTypes';
 
+import { percentageBar } from './percentageBar';
+
 type ScriptedLayout = {
+  actions?: ReturnType<typeof archiveActions>;
+  /** Detached presses must identify the recording/switch snapshot. */
+  observedLabels?: ReadonlySet<string>;
+  passive?: PassivePlan;
+  dynamic?: ReturnType<typeof dynamicSwitches>;
+  percentage?: ReturnType<typeof percentageBar>;
+  clipPreviews?: ReadonlySet<string>;
+  metricDisplays?: ReadonlySet<string>;
   layout: CodeWindowLayout | null;
   statuses: ReadonlyMap<string, ResolvedButtonScript>;
   unavailable: ReadonlySet<string>;
@@ -91,6 +107,9 @@ export const resolveScriptedLayout = (
   activeCodeGuards: readonly { buttonId: string; guard: string }[] = [],
   context?: import('../../../../../shared/codeWindowScript/outputPath').OutputContext,
   periodLabels: readonly import('../../../../../types/ipc/codingPanelWindow').PeriodReading[] = [],
+  verifiedObserver: boolean | import('./exclusiveObservers').ExclusiveReaders = false,
+  displayOnly?: import('./exclusiveObservers').ExclusiveReaders,
+  sessions?: import('./observedLabel').LabelSessions,
 ): ScriptedLayout => {
   if (
     !source?.buttons.some(
@@ -211,7 +230,7 @@ export const resolveScriptedLayout = (
   const stored = enableNativeRecording
     ? bindNativeStoredData(source, blockedReference, active, paletteFill)
     : undefined;
-  const {peers:switches,fills} = resolveSwitches(source);
+  const {peers:switches,fills,idleFills} = resolveSwitches(source);
   const toggleReady = (button: CodeWindowButton) => switches.has(button.id);
   const selfCounts = selfCountingCodes(
     source, blockedReference, direct, button => textScope(button) === 'native',
@@ -220,9 +239,18 @@ export const resolveScriptedLayout = (
   const authored = authoredProgram(source);
   const push = bindNativePush(source, direct, blockedReference, selfCounts);
   const names = bindCountNames(source, blockedReference, selfCounts);
+  // Only read-only queries and positively witnessed observers may see a
+  // verified exclusive row. Ordinary scripts keep the original blocked set.
+  const exclusive = typeof verifiedObserver === 'boolean' ? undefined : verifiedObserver;
+  const queryNames = exclusive ? bindCountNames(source,
+    b => blockedReference(b) && !exclusive.has(b.id), new Set([...selfCounts, ...exclusive])) : names;
   const countColors = bindCountColorSources(source, blockedReference, selfCounts);
-  const { selections, metrics, slices, rowNames } = reportSelections(source, names, blockedReference, countColors, stored);
-  const filters = bindReportFilters(source, names, blockedReference);
+  const { selections, metrics, slices, rowNames, clipPreviews } = reportSelections(source, queryNames, blockedReference, countColors, stored);
+  const displays = enableNativeRecording ? nativeDisplays(source, blockedReference, direct, active, countColors?.color, exclusive) : undefined;
+  // A detached view can reproduce the owner's passive visuals without
+  // enabling its label observers, actions or command routes.
+  const percentage = percentageBar(source, blockedReference, displays?.surfaces, countColors?.color, exclusive ?? displayOnly);
+
   const statuses = new Map(resolveCodeWindowNames(
     source.buttons.map((button) => ({
       id: button.id,
@@ -324,39 +352,142 @@ export const resolveScriptedLayout = (
         : { inactiveState: { writesValue: true, writesGroup: false } },
     });
   }
+  const observedLabels = new Set<string>();
+  const observedSurface = verifiedObserver && literalObservedLabels(source);
+  const eligible = (b:CodeWindowButton) => direct.get(b.id)?.type==='label' &&
+    !blockedReference(b) && observedSurface && observedSurface(b);
   if (stored && !source.nativeDraft?.omittedButtonFields.includes('m_hotkey')) {
     for (const [id, plan] of zonePlans(source)) {
       const target = source.buttons.find(b => b.id === id);
-      if (!target || direct.get(id)?.type !== 'label' || textScope(target) !== 'native') continue;
+      if (!target || direct.get(id)?.type !== 'label') continue;
+      const linkedPhase = plan.phases.some(p=>exclusive?.has(p.code.id));
+      if (linkedPhase ? !eligible(target) : textScope(target)!=='native') continue;
       const effects = zoneEffects(plan, readings.get(id), active, blockedReference,
-        !!stored(plan.zone), b => textScope(b) === 'native' && !!nativeCode(b));
-      if (effects) statuses.set(id, { status: 'resolved', effects });
+        !!stored(plan.zone), b => !!exclusive?.has(b.id) || (textScope(b) === 'native' && !!nativeCode(b)));
+      if (effects) {
+        statuses.set(id, { status: 'resolved', effects });
+        if (linkedPhase) observedLabels.add(id);
+      }
     }
   }
+  const reserved = new Set<string>(exclusive?.trackingIds);
+  for (const result of statuses.values()) {
+    if (result.status !== 'resolved') continue;
+    for (const rule of result.effects.activationRules ?? [])
+      reserved.add(rule.label.trackingId);
+  }
+  const passive: PassivePlan = authored ? passiveLabels(source, switches, reserved) : verifiedObserver ? displays?.automatic(reserved) : undefined;
+  // A native switch can serve both the observer and a Report filter.
+  // A filter cannot authorize its own scripted selector.
+  const witnessed = verifiedObserver && !authored ? passive?.toggles : undefined;
+  const observers = observedStateReader(source, witnessed, exclusive ?? displayOnly, active);
+  if (observers) {
+    for (const b of source.buttons) {
+      if (!b.scriptSource) continue;
+      if (displays?.stateOutput(b)) {
+        const output = observers.display(b.scriptSource);
+        if (output !== undefined)
+          statuses.set(b.id, {status:'resolved',effects:{presentation:{output}}});
+      }
+      if (!eligible(b)) continue;
+      const effects = observers.label(b.scriptSource);
+      if (!effects) continue;
+      statuses.set(b.id, {status:'resolved', effects});
+      if (effects.stateDependent) observedLabels.add(b.id);
+    }
+  }
+  if (observedLabels.size && !hasObservedRecipient(source, active, sessions)) {
+    for (const id of observedLabels) {
+      const status = statuses.get(id);
+      if (status?.status !== 'resolved' || !status.effects.stateDependent) continue;
+      const { rename, renameGroup, opacity } = status.effects;
+      statuses.set(id, { status: 'resolved', effects: { opacity, inactiveState: {
+        writesValue: rename !== undefined, writesGroup: renameGroup !== undefined,
+      } } });
+    }
+  }
+  const filters = bindReportFilters(source, queryNames, blockedReference, witnessed);
+  const filtersOnly = enableNativeRecording ? archiveActions(source, filters, active, witnessed, exclusive) : undefined;
+  const dynamic = dynamicSwitches(source, statuses, passive, reserved);
+  const captions = dynamic && switchNames(dynamic,active);
+  const actions = passive?.toggles?.size
+    ? filtersOnly ?? { switches: new Set<string>(), movies: new Map() }
+    : filtersOnly;
+  if (actions && passive?.toggles)
+    for (const id of passive.toggles.keys()) actions.switches.add(id);
   const unavailable = new Set<string>();
   const waiting = new Set<string>();
   const output = new Map<string, string>();
+  const metricDisplays = new Set<string>();
   const buttons = source.buttons.map((sourceButton): CodeWindowButton => {
+    const metric = metrics.get(sourceButton.id);
+    // Numeric slice outputs stay on the passive display path. Never turn
+    // labels, positions or counts into live signals, keys or movie actions.
+    const slice = slices.get(sourceButton.id);
+    if (numericReading(slice) &&
+        (sourceButton.type === 'inactive' ||
+         (displays?.surfaces.has(sourceButton.id) &&
+          sourceButton.nativeOrigin?.appearance?.showOutput === true))) {
+      metricDisplays.add(sourceButton.id);
+    }
+    // A completely bound CHART with visible output supplies a readout.
+    // Do not infer a chart style or grant authority from a surface number.
+    if (metric?.chart && !sourceButton.reportChartView?.categoryGroup &&
+        sourceButton.reportChartView?.style !== 'heatMap' &&
+        (sourceButton.type === 'inactive' ||
+         (sourceButton.type === 'native' && sourceButton.nativeOrigin?.appearance?.showOutput === true &&
+          sourceButton.nativeOrigin.chartRaw !== 'unreadable'))) {
+      metricDisplays.add(sourceButton.id);
+    }
+    if (metric && !metric.chart && !metric.countColor &&
+        !percentage.displays.has(sourceButton.id) && !percentage.metrics.has(sourceButton.id) && !percentage.cells.has(sourceButton.id) &&
+        !reportOnly.has(sourceButton.id) &&
+        (sourceButton.type === 'inactive' ||
+          ((metric.durationAction || displays?.surfaces.has(sourceButton.id)) &&
+           sourceButton.nativeOrigin?.appearance?.showOutput === true))) {
+      metricDisplays.add(sourceButton.id);
+    }
     if (sourceButton.type==='inactive'||sourceButton.type==='movie') {
       unavailable.add(sourceButton.id);
       nativeIssues.set(sourceButton.id,sourceButton.type==='inactive'
-        ? (reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
+        ? (passive?.programs.has(sourceButton.id) ? '条件が成立したとき、記録中のコードにラベルを一度だけ追加します。'
+          : percentage.cells.has(sourceButton.id)||percentage.metrics.has(sourceButton.id) ? '時間の割合を表示します。記録は行いません。'
+          : metrics.has(sourceButton.id)||slices.has(sourceButton.id) ? 'Report で集計結果を確認できます。記録は行いません。'
+          : reportOnly.get(sourceButton.id)?.displayOnly ? '件数の表示専用です。'
+          : reportOnly.has(sourceButton.id) ? '集計は表示専用です。Report で対象場面を再生できます。'
           : sourceButton.scriptSource?.trim()?'見出しのスクリプトは実行しません。':'見出し・背景用です。')
-        : reportOnly.has(sourceButton.id)?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
+        : reportOnly.has(sourceButton.id) || slices.get(sourceButton.id)?.movie ?'クリックまたは Report で対象場面を再生します。':'同じ場面を指定する SHOW COUNT と SHOW が必要です。');
       return {...sourceButton,hotkey:undefined};
     }
+    const choice = dynamic?.switches.get(sourceButton.id);
+    if (choice) {
+      const name = captions?.get(sourceButton.id);
+      if (!name) {
+        waiting.add(sourceButton.id);
+        unavailable.add(sourceButton.id);
+      } else if (choice.show) output.set(sourceButton.id, name);
+      statuses.set(sourceButton.id,{status:'resolved', effects:{
+        stateDependent:true, presentation:{opacity:name ? choice.on : choice.off},
+        ...(name && {rename:name,...(choice.show && {show:name})}),
+      }});
+      return {...sourceButton,name:name??'', ...(!name && {hotkey:undefined})};
+    }
     if (sourceButton.type === 'toggle' && !toggleReady(sourceButton)) {
-      nativeIssues.set(sourceButton.id, '状態切替は単独または Toggle 同士の排他だけに対応しています。自身の命令は状態に応じた単色の指定だけに対応しています。');
+      nativeIssues.set(sourceButton.id, '状態切替の参照先、排他リンク、表示条件と自動ラベルの追跡 ID を確認してください。');
       unavailable.add(sourceButton.id);
       return { ...sourceButton, hotkey: undefined };
     }
     if(sourceButton.type==='toggle' && fills.has(sourceButton.id)) {
-      const color=fills.get(sourceButton.id);
-      statuses.set(sourceButton.id,{status:'resolved',effects:active.has(sourceButton.id)?{color}:{}});
+      const color = (active.has(sourceButton.id) ? fills : idleFills).get(sourceButton.id);
+      statuses.set(sourceButton.id,{status:'resolved',effects:color ? {color} : {}});
     }
     const status = statuses.get(sourceButton.id);
     if (filters.has(sourceButton.id) || metrics.has(sourceButton.id) || slices.has(sourceButton.id)) {
-      nativeIssues.set(sourceButton.id, 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
+      nativeIssues.set(sourceButton.id, metric?.durationAction === 'movie' || slices.get(sourceButton.id)?.movie
+        ? 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。'
+        : actions?.movies.has(sourceButton.id)
+          ? '選択した条件の場面を再生します。記録は行いません。'
+          : 'Report で計算結果と根拠場面を確認できます。記録とキーは無効です。');
       unavailable.add(sourceButton.id);
       const { hotkey: _hotkey, showHotkey: _showHotkey, ...inert } = sourceButton;
       return inert;
@@ -413,6 +544,17 @@ export const resolveScriptedLayout = (
         ? candidate
         : sourceButton;
     if (button.type === 'native') {
+      if (metricDisplays.has(button.id))
+        nativeIssues.set(button.id, '集計を表示します。純正ボタンの操作とキーは無効です。');
+      if (clipPreviews.has(button.id))
+        nativeIssues.set(button.id, 'クリックで SHOW の対象場面を確認します。記録とキーは無効です。');
+      if (actions?.switches.has(button.id)) nativeIssues.set(button.id, passive?.toggles?.has(button.id)
+        ? '記録用のラベル条件を切り替えます。オンにすると記録中の対象にも適用します。'
+        : '表示条件を切り替えます。条件を一つ選ぶと該当場面を確認できます。');
+      const hint = passive?.programs.has(button.id) ? '条件成立時に記録中のコードへラベルを一度だけ追加します。' : displays?.hints.get(button.id);
+      if (hint) nativeIssues.set(button.id, hint);
+      if (percentage.displays.has(button.id) || percentage.cells.has(button.id) || percentage.metrics.has(button.id))
+        nativeIssues.set(button.id, '時間の割合を表示します。純正ボタンの操作とキーは無効です。');
       if (button.nativeOrigin?.role === 'unsupported' && status?.status === 'resolved' && status.effects.presentation)
         nativeIssues.set(button.id, status.effects.presentation.output !== undefined ? '出力の表示だけに対応しています。純正ボタンの操作とキーは無効です。' : '画像の表示設定だけに対応しています。純正ボタンの操作とキーは無効です。');
       unavailable.add(button.id);
@@ -461,9 +603,16 @@ export const resolveScriptedLayout = (
     },
     statuses,
     filters,
+    actions,
     rowNames,
     reportOnly,
     slices,
+    passive,
+    dynamic,
+    percentage,
+    metricDisplays,
+    observedLabels,
+    clipPreviews,
     metrics,
     nativeIssues,
     pushRoutes: push.routes.size ? push.routes : undefined,

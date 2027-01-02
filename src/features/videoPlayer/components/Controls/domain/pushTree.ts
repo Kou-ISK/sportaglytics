@@ -25,19 +25,25 @@ export function compilePushTree(
   const routes = new Map<string, PushSequence>();
   const names = new Set([root.name]);
   const ids = new Set([root.id]);
-  const direction = plans.get(root)?.[0]?.down;
-  if (direction === undefined) return;
-  function visit(parent: CodeWindowButton): PushStep[] | undefined {
+  if (!plans.get(root)?.length) return;
+  // Different deadlines fix their own order. Never infer a priority
+  // between opposed effects on one tick, including nested branches.
+  const deadlines = new Map<number, boolean>();
+  function visit(parent: CodeWindowButton, origin: number): PushStep[] | undefined {
     const steps: PushStep[] = [];
     for (const { button, down, seconds } of plans.get(parent) ?? []) {
+      const due = origin + Math.round(seconds * 1e6);
       if (
+        !Number.isSafeInteger(due) || seconds < 0 || seconds > 86400 ||
+        (deadlines.has(due) && deadlines.get(due) !== down) ||
         ids.size > 32 || ids.has(button.id) || names.has(button.name) ||
-        down !== direction || (!down && plans.has(button)) || !eligible(button)
+        (!down && plans.has(button)) || !eligible(button)
       ) return;
+      deadlines.set(due, down);
       ids.add(button.id);
       names.add(button.name);
       // Each manual press on an intermediate Code gets just its subtree.
-      const children = visit(button);
+      const children = visit(button, due);
       if (!children) return;
       steps.push({ parentId: parent.id, targetId: button.id, down, seconds }, ...children);
     }
@@ -45,5 +51,5 @@ export function compilePushTree(
       routes.set(parent.id, { source: 'code', effect: 'sequence', steps });
     return steps;
   }
-  if (visit(root)) return routes;
+  if (visit(root, 0)) return routes;
 }

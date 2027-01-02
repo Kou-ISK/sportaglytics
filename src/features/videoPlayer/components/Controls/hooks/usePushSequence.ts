@@ -224,20 +224,21 @@ export function usePushSequence({
       if (!owner) return;
       // Allocate a ticket for each start, shared only by its descendants.
       // Stopping a branch retires its timers without touching its siblings.
-      const paths = new Map<string, { due: number; owners: readonly Owner[] }>();
-      paths.set(id, { due: at, owners: [owner] });
+      const paths = new Map<string, { offset: number; owners: readonly Owner[] }>();
+      paths.set(id, { offset: 0, owners: [owner] });
       const jobs: Job[] = [];
       for (const step of route.steps) {
         const path = paths.get(step.parentId);
         if (!path) continue;
         const recipient: Owner = { id: step.targetId };
-        const due = path.due + step.seconds;
+        const offset = path.offset + Math.round(step.seconds * 1e6);
+        const due = at + offset / 1e6;
         jobs.push({
           step, due, recipient, owners: path.owners,
           stopToken: step.down ? undefined : token(step.targetId),
           previous: at, native, revision: native?.seekRevision,
         });
-        paths.set(recipient.id, { due, owners: [...path.owners, recipient] });
+        paths.set(recipient.id, { offset, owners: [...path.owners, recipient] });
       }
       // Stable sorting preserves parent order on equal deadlines, including
       // a late frame which crosses several activation times at once.

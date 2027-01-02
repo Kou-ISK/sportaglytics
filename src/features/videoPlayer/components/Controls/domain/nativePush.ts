@@ -1,6 +1,6 @@
 import { validRecordingCode } from '../../../../../types/settings/independentStarts';
 import { authoredProgram } from './authoredProgram';
-import { executionSource, literalRecordingProgram } from './nativeProgram';
+import { executionSource, hasLegacyRecordingOmissions, literalRecordingProgram } from './nativeProgram';
 import { linkedLabel } from './linkedLabel';
 import { stateIndex } from '../../../../../shared/codeWindowScript/stateReferences';
 import { readPushProgram } from '../../../../../shared/codeWindowScript/pushProgram';
@@ -44,7 +44,7 @@ export function bindNativePush(
     !draft ||
     !direct.size ||
     draft.omittedWindowFields.length ||
-    draft.omittedButtonFields.length ||
+    hasLegacyRecordingOmissions(layout) ||
     !literalRecordingProgram(layout)
   ))
     return { routes, targets };
@@ -52,11 +52,19 @@ export function bindNativePush(
   const index = stateIndex(layout.buttons);
   const byId = index.id;
   const plans = new Map<CodeWindowButton, PushMember[]>();
+  const invalidTimers = new Set<CodeWindowButton>();
   const sources = new Map<CodeWindowButton, Map<CodeWindowButton, boolean>>();
   for (const button of layout.buttons) {
     if (!button.scriptSource || (!local && button.type !== 'native')) continue;
-    const program = readPushProgram(button.scriptSource, !local);
-    if (!program) continue;
+    const timers = new Set<CodeWindowButton>();
+    const program = readPushProgram(button.scriptSource, !local, ref => {
+      const trigger = index[ref.by].get(ref.key);
+      if (trigger) timers.add(trigger);
+    });
+    if (!program) {
+      for (const trigger of timers) invalidTimers.add(trigger);
+      continue;
+    }
     const triggers = new Map<CodeWindowButton, boolean>();
     for (const { reference, down } of program) {
       const trigger = index[reference.by].get(reference.key);
@@ -67,7 +75,10 @@ export function bindNativePush(
     }
     // Missing or aliased controls block the entire receiver. Do not
     // accidentally reduce a two-way control to a start-only button.
-    if (triggers.size !== program.length) continue;
+    if (triggers.size !== program.length) {
+      for (const trigger of timers) invalidTimers.add(trigger);
+      continue;
+    }
     sources.set(button, triggers);
     for (const [trigger, down] of triggers) {
       const group = plans.get(trigger) ?? [];
@@ -76,6 +87,7 @@ export function bindNativePush(
     }
   }
   function eligible(button: CodeWindowButton) {
+    if (invalidTimers.has(button)) return false;
     if (local)
       return !blocked(button) && !!button.id.trim() && !!button.name.trim() &&
         (button.type === 'label' || validRecordingCode(button)) && !button.labelTargetMode;
@@ -97,6 +109,11 @@ export function bindNativePush(
         button.nativeOrigin?.role === 'code' && direct.get(button.id)?.type === 'action')
     );
   }
+  // Saving removes a cleared local script. Give an edited STCW the
+  // same trigger before and after reopening. Never normalize raw fields.
+  function triggerSource(button: CodeWindowButton) {
+    return local && button.scriptSource === '' ? undefined : executionSource(button, draft);
+  }
   function manual(button: CodeWindowButton) {
     return code(button) && (local ? button : direct.get(button.id))?.recordingMode === undefined;
   }
@@ -109,7 +126,7 @@ export function bindNativePush(
   ): ImmediateRoute | undefined {
     if (
       !code(source) ||
-      (executionSource(source, draft) !== undefined && !selfCounts.has(source.id)) ||
+      (triggerSource(source) !== undefined && !selfCounts.has(source.id)) ||
       members.length > 32
     )
       return;
@@ -153,7 +170,7 @@ export function bindNativePush(
   function sequence(root: CodeWindowButton) {
     if (
       !manual(root) ||
-      (executionSource(root, draft) !== undefined && !selfCounts.has(root.id))
+      (triggerSource(root) !== undefined && !selfCounts.has(root.id))
     ) return;
     const tree = compilePushTree(root, plans, button =>
       sources.get(button)?.size === 1 &&

@@ -1,3 +1,5 @@
+import { validNamedQueries, type NamedCount } from '../../shared/timeline/namedCounts';
+import { validOpenReport, type OpenReport } from '../../shared/timeline/openReport';
 import { isFlagList } from '../timeline/reviewFlags';
 import { isLabelNavigation, isLabelRows, isLabelStep } from './labelNavigation';
 import type { LabelNavigation, LabelRows, LabelStep } from './labelNavigation';
@@ -56,6 +58,7 @@ export interface TimelineWindowSyncPayload {
   findDraft?: FindDraft;
   frontTimelineName?: string;
   reportOnly?: boolean;
+  openReport?: OpenReport;
   reportView?: number;
   reportCanLocate?: boolean;
   reportSources?: { names: string[]; switchable: boolean };
@@ -112,6 +115,12 @@ export type TimelineWindowCommand =
       active: boolean;
       reportView?: number;
       target?: string;
+    }
+  | {
+      type: 'report-count-queries';
+      reportView?: number;
+      documentId: string;
+      queries: NamedCount[];
     }
   | {
       type: 'report-switch-source';
@@ -342,6 +351,7 @@ export const isTimelineWindowSyncPayload = (
       Number.isSafeInteger(value.reportView) &&
       Number(value.reportView) > 0)) &&
   (value.reportOnly === undefined || typeof value.reportOnly === 'boolean') &&
+  (value.openReport === undefined || (value.reportOnly === true && validOpenReport(value.openReport))) &&
   (value.reportSources === undefined ||
     (isObject(value.reportSources) &&
       isStringArray(value.reportSources.names) &&
@@ -410,6 +420,8 @@ export const isTimelineWindowCommand = (
         typeof value.active === 'boolean' &&
         (value.target === undefined || isString(value.target))
       );
+    case 'report-count-queries':
+      return parseTimelineDocumentId(value.documentId) !== null && validNamedQueries(value.queries);
     case 'report-switch-source':
       return (
         parseTimelineDocumentId(value.documentId) !== null &&

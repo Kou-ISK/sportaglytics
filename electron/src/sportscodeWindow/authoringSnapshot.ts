@@ -1,3 +1,4 @@
+import { observeChart } from './observedChart';
 import { nativeFlagKeys, type NativeFlags } from '../../../src/types/settings/nativeArchiveProfile';
 import { inspectArchiveProfile } from './archiveProfile';
 // Main-process data model only: neither a runnable window nor an IPC payload.
@@ -138,6 +139,17 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     const kind = p.integer(field(b, 'm_codeButtonType'));
     // Retain the original observation per button. Leave the field in
     // omittedButtonFields: no enum semantics have been established.
+    const autoload = b.get('m_autoloadRenames');
+    let autoloadRenamesRaw: boolean | 'unreadable' | undefined;
+    if (autoload !== undefined) {
+      try {
+        autoloadRenamesRaw = p.boolean(autoload);
+      } catch (error) {
+        if (!(error instanceof UnsupportedWindow)) throw error;
+        autoloadRenamesRaw = 'unreadable';
+      }
+    }
+    const chartRaw = observeChart(a, b.get('chart'));
     const action = b.get('m_actionType');
     let actionTypeRaw: number | 'unreadable' | undefined;
     if (action !== undefined) {
@@ -164,6 +176,8 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     }
     return {
       ...flags,
+      ...(autoloadRenamesRaw === undefined ? {} : { autoloadRenamesRaw }),
+      ...(chartRaw === undefined ? {} : { chartRaw }),
       ...(actionTypeRaw === undefined ? {} : { actionTypeRaw }),
       ref,
       kind,
@@ -205,6 +219,19 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
     };
   });
   const { omittedWindowFields, ...settings } = readWindowSettings(a);
+  // This optional dictionary is independent of button frames and the
+  // canvas origin. Never use archived screen coordinates for OS placement.
+  let rememberedWindowFrameRaw: ReturnType<typeof frame>;
+  const windowFrame = a.top.get('m_rememberedWindowFrame');
+  if (windowFrame !== undefined) {
+    try {
+      const dict = p.dict(a.deref(windowFrame));
+      if ([...dict.keys()].every(key => ['NS.keys', 'NS.objects', '$class'].includes(key)))
+        rememberedWindowFrameRaw = frame(windowFrame);
+    } catch (error) {
+      if (!(error instanceof UnsupportedWindow)) throw error;
+    }
+  }
   const canvasAppearance = appearance.readCanvas(omittedWindowFields);
   const archiveProfile = inspectArchiveProfile(envelope);
   if (archiveProfile.documentVersion) omittedWindowFields.delete('m_documentVersion');
@@ -214,6 +241,7 @@ export function decodeAuthoringSnapshot(bytes: Buffer) {
   return {
     archiveProfile,
     canvasAppearance,
+    rememberedWindowFrameRaw,
     ...settings,
     format: 'native-authoring-snapshot-v1' as const,
     runnable: false as const,

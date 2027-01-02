@@ -251,6 +251,9 @@ export const usePlaylistWindowSections = ({
     availableSlideCount,
     hasVideo,
     outputItemCount: sourceItems.length,
+    visibleCamera: core.viewMode === 'angle1' && currentItemState.currentVideoSource
+      ? 0 : core.viewMode === 'angle2' && currentItemState.currentVideoSource2 ? 1 : undefined,
+    hasParallelViews: sourceItems.some(item => !item.slide && !!item.parallelViews),
     exportMode: exportState.exportMode,
     setExportMode: exportState.setExportMode,
     angleOption: exportState.angleOption,
@@ -283,6 +286,7 @@ export const usePlaylistWindowSections = ({
     sorter,
     organizer,
     inspector: {
+      onPause: () => { if(core.isPlaying) playback.handleTogglePlay(); },
       onDefaultAngleChange: instanceAngles.setDefaultAngle,
       item: currentItemState.currentItem,
       annotation: annotations.currentAnnotation,

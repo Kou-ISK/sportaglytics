@@ -141,9 +141,16 @@ function parseLine(
   const arms = fields(guard.body, 1);
   if (!arms || arms.length > 2) return;
   const yes = parseCommand(arms[0]);
-  if (!yes || yes.type === 'assign') return;
+  if (!yes) return;
   const no = arms.length === 2 ? parseCommand(arms[1]) : undefined;
   if (arms.length === 2 && no?.type !== yes.type) return;
+  // A selected value is data, not a dynamically chosen state address.
+  // Both arms must initialize the very same fresh variable. Resolve both
+  // inputs even when the current window state only selects one of them.
+  if (yes.type === 'assign' && (!no || !yes.variable ||
+      yes.variable !== no.variable ||
+      [...yes.atoms, ...no.atoms].some(a => a.type === 'reference' && a.field === 'state')))
+    return;
   return { ...yes, condition: guard.condition, alternative: no?.atoms };
 }
 
@@ -152,8 +159,8 @@ function parseLine(
 // Compare each pair independently, without expanding a global truth table.
 function partitions(line: Line) {
   if (!line.condition || line.alternative) return [[]];
-  const { terms, operator } = line.condition;
-  return operator === 'or' ? terms.map((t) => [t]) : [terms];
+  const { terms, paths } = line.condition;
+  return paths.map(path => path.map(index => terms[index]));
 }
 
 function disjoint(left: Line, right: Line): boolean {
@@ -182,6 +189,7 @@ export function parseOutputPath(
   const result: Line[] = [];
   const declarations = new Map<string, { key: string; window: string }>();
   const writes = new Set<string>();
+  const choices = new Set<string>();
   let exit = false;
   const defined = new Set<string>();
   const used = new Set<string>();
@@ -209,6 +217,7 @@ export function parseOutputPath(
       )
         return;
       defined.add(line.variable);
+      if (line.condition) choices.add(line.variable);
       const [atom] = line.atoms;
       if (
         line.atoms.length === 1 &&
@@ -250,7 +259,8 @@ export function parseOutputPath(
     writes.has('show') &&
     (writes.has('rename') || writes.has('renameGroup')) &&
     !exit &&
-    !result.some((l) => l.condition && l.type === 'rename')
+    !result.some((l) => l.type === 'rename' && (l.condition ||
+      l.atoms.some(a => a.type === 'variable' && choices.has(a.value))))
   )
     return;
   return result;
@@ -269,17 +279,27 @@ function selectSource(source: OutputWindow | undefined, name: string) {
   return result;
 }
 
-function evaluateGuard(condition: WindowCondition, source?: OutputWindow) {
+// Read each window/name pair once for this evaluation, including aliases,
+// opposite branches and separate SHOW / OUTPUT COLOR statements.
+function stateSnapshot(source?: OutputWindow) {
+  const values = new Map<string, Signal | undefined>();
+  return (name: string, key: string) => {
+    const address = JSON.stringify([name, key]);
+    if (!values.has(address))
+      values.set(address, selectSource(source, name)?.read('state', key));
+    return values.get(address);
+  };
+}
+
+function evaluateGuard(condition: WindowCondition, read: ReturnType<typeof stateSnapshot>) {
   // No short circuit: even OR requires every named state to be known.
   const active: boolean[] = [];
   for (const term of condition.terms) {
-    const state = selectSource(source, term.window)?.read('state', term.key);
+    const state = read(term.window, term.key);
     if (state !== '0' && state !== '1') return;
     active.push(state === term.expected);
   }
-  return condition.operator === 'or'
-    ? active.some(Boolean)
-    : active.every(Boolean);
+  return condition.paths.some(path => path.every(index => active[index]));
 }
 
 // A numeric counter can be painted but must not become writable text,
@@ -290,6 +310,7 @@ export function linkedCountDisplay(
 ): ScriptTextEffects | undefined {
   if (!source) return;
   const counts = new Map<string, number>();
+  const state = stateSnapshot(source);
   let stopped = false;
   let selected: number | undefined;
   let color: string | undefined;
@@ -310,7 +331,7 @@ export function linkedCountDisplay(
   }
   for (const line of program) {
     const enabled = line.condition
-      ? evaluateGuard(line.condition, source)
+      ? evaluateGuard(line.condition, state)
       : true;
     if (enabled === undefined) return;
     if (line.type === 'exit') {
@@ -333,19 +354,19 @@ export function linkedCountDisplay(
       atom.field === 'state' &&
       atom.window
     ) {
-      const value = selectSource(source, atom.window)?.read('state', atom.key);
+      const value = state(atom.window, atom.key);
       if (value !== '0' && value !== '1') return;
       continue;
     }
     const yes = countOf(line.atoms);
     const no = line.alternative && countOf(line.alternative);
     if (yes === undefined || (line.alternative && no === undefined)) return;
+    const current = enabled ? yes : no;
     if (line.type === 'assign') {
-      if (!line.variable) return;
-      counts.set(line.variable, yes);
+      if (!line.variable || current === undefined) return;
+      counts.set(line.variable, current);
       continue;
     }
-    const current = enabled ? yes : no;
     if (current === undefined) continue;
     if (selected !== undefined) return;
     selected = current;
@@ -367,6 +388,7 @@ export function evaluatePath(
   const variables = new Map<string, Signal>();
   let referenced = false;
   let localOrigin: string | undefined;
+  const state = stateSnapshot(source);
   let stopped = false;
   const terminal = lines.some(
     (l) => l.type === 'rename' || l.type === 'renameGroup',
@@ -376,7 +398,7 @@ export function evaluatePath(
   for (const line of lines) {
     let enabled = true;
     if (line.condition) {
-      const selected = evaluateGuard(line.condition, source);
+      const selected = evaluateGuard(line.condition, state);
       if (selected === undefined) return;
       enabled = selected;
       referenced = true;
@@ -406,7 +428,9 @@ export function evaluatePath(
           }
           referenced = true;
           value = atom.window
-            ? selectSource(source, atom.window)?.read(atom.field, atom.key)
+            ? atom.field === 'state'
+              ? state(atom.window, atom.key)
+              : selectSource(source, atom.window)?.read(atom.field, atom.key)
             : local(atom.field, atom.key);
         }
         if (value === undefined) return;

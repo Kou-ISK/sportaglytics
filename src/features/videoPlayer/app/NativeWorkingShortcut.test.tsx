@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { readFamily } from '../../../../electron/src/sportscodeWindow/recordingProfile';
+import {
+  bindDirect,
+  presentDirect,
+} from '../components/Controls/domain/nativeLinks/direct';
 import {
   cleanup,
   fireEvent,
@@ -178,5 +187,56 @@ it('persists explicit removal and a new label shortcut, also in Label mode, neve
   ]) {
     file.layout.buttons[0].workingShortcut = invalid;
     expect(isCodeWindowFilePayload(file)).toBe(false);
+  }
+});
+
+it('routes only the edited key after reopening an exclusive pair with automatic labels', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'exclusive-keys-'));
+  try {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      '-B',
+      'scripts/tests/synthetic-links.py',
+      dir,
+    ]);
+    const source = readFamily(readFileSync(join(dir, 'periodPair')), 'Match');
+    const activate = vi.fn();
+    const route = (key: string | null | undefined) => {
+      const edit = structuredClone(source);
+      if (key !== undefined)
+        edit.buttons[0].workingShortcut = { key, show: !!key };
+      const packet: unknown = JSON.parse(
+        JSON.stringify(createCodeWindowFilePayload(edit)),
+      );
+      if (!isCodeWindowFilePayload(packet)) throw Error('Invalid working copy');
+      const layout = packet.layout;
+      const direct = bindDirect(source, layout);
+      const base = resolveRecordingLayout(
+        layout,
+        [],
+        undefined,
+        [],
+        [],
+        direct,
+      );
+      expect(base.passive?.codes.has(layout.buttons[0].id)).toBe(true);
+      const view = presentDirect(base, direct, [], {});
+      return view.layout?.buttons.filter((b) => !view.unavailable.has(b.id));
+    };
+    for (const key of ['Shift+U', null, undefined]) {
+      const buttons = route(key);
+      const hook = renderHook(() =>
+        useCodeWindowRecordingKeys(buttons, [], activate, false),
+      );
+      activate.mockClear();
+      fireEvent.keyDown(window, { key: 'a', code: 'KeyA' });
+      expect(activate).toHaveBeenCalledTimes(key === undefined ? 1 : 0);
+      fireEvent.keyDown(window, { key: 'U', code: 'KeyU', shiftKey: true });
+      expect(activate).toHaveBeenCalledTimes(key === null ? 0 : 1);
+      if (key !== null)
+        expect(activate.mock.calls[0][0].id).toBe(source.buttons[0].id);
+      hook.unmount();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

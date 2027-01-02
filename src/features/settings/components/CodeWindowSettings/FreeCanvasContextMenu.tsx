@@ -10,6 +10,7 @@ type ContextMenuPosition = {
 type LabelGroup = { groupName: string; options: string[] };
 
 type FreeCanvasContextMenuProps = {
+  pasteButtons?: (position: ContextMenuPosition['position']) => void;
   contextMenu: ContextMenuPosition | null;
   availableActions: string[];
   availableLabelGroups: LabelGroup[];
@@ -22,6 +23,7 @@ type FreeCanvasContextMenuProps = {
 
 export const FreeCanvasContextMenu = ({
   contextMenu,
+  pasteButtons,
   onClose,
   onOpenCustomAction,
   onOpenCustomLabel,
@@ -43,6 +45,14 @@ export const FreeCanvasContextMenu = ({
         },
       }}
     >
+      {pasteButtons && (
+        <MenuItem onClick={() => {
+          if (contextMenu) pasteButtons(contextMenu.position);
+          onClose();
+        }}>
+          ここに貼り付け
+        </MenuItem>
+      )}
       <ListSubheader
         disableSticky
         sx={{ lineHeight: '26px', fontSize: '0.68rem' }}

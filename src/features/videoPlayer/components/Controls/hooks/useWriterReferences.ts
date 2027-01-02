@@ -1,3 +1,4 @@
+import type { WriterBinding } from '../domain/linkedLabelWindow';
 import {
   useLayoutEffect,
   useMemo,
@@ -21,7 +22,9 @@ import { writerSignals } from '../domain/linkedLabelWindow';
 import { getDueAutomaticRecordingEnd } from '../domain/automaticRecording';
 import type { ActiveRecordingSession } from './useActiveRecordings';
 
+type Press = (op:import('../domain/statisticalPush').StatPush,commit:boolean)=>boolean;
 interface Publication {
+  push?: Press;
   owner: string;
   caption: string;
   layout: CodeWindowLayout;
@@ -34,9 +37,22 @@ interface Publication {
 // cannot cause a publisher to evaluate a second window's script.
 export function createWriterGroup() {
   let sources = new Map<string, Publication>();
+  let foreground: { key: string } | undefined;
+  const observers = new Set<() => void>();
   const listeners = new Set<() => void>();
   return {
     read: () => sources,
+    foreground: () => foreground,
+    // A -> B -> A must invalidate pending commands for the first A.
+    focus(key?: string) {
+      if (key === foreground?.key) return;
+      foreground = key ? { key } : undefined;
+      for (const fn of observers) fn();
+    },
+    observeFocus(fn: () => void) {
+      observers.add(fn);
+      return () => { observers.delete(fn); };
+    },
     subscribe(fn: () => void) {
       listeners.add(fn);
       return () => {
@@ -58,6 +74,8 @@ const absent = () => undefined;
 const noop = () => absent;
 
 interface WriterState {
+  direct?: WriterBinding;
+  push?: Press;
   group?: WriterGroup;
   writerKey?: string;
   hidden?: boolean;
@@ -78,7 +96,9 @@ interface WriterState {
 }
 
 export function useWriterReferences({
+  direct,
   group,
+  push,
   writerKey,
   hidden,
   revision,
@@ -159,6 +179,7 @@ export function useWriterReferences({
     return {
       owner,
       caption,
+      push:ready?push:undefined,
       layout,
       revision,
       current() {
@@ -182,12 +203,14 @@ export function useWriterReferences({
           active,
           guards,
           totals ? (JSON.parse(totals) as ButtonCount[]) : undefined,
+          direct,
         );
         return signals && requestedValues(receiving.buttons, signals);
       },
     };
   }, [
     group,
+    push,
     owner,
     caption,
     visible,
@@ -198,6 +221,7 @@ export function useWriterReferences({
     active,
     guards,
     totals,
+    direct,
     recordings,
     switchesCurrent,
     latest,

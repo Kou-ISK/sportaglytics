@@ -1,3 +1,4 @@
+import { limitDescription } from '../../../shared/codeWindowScript/selectionLimit';
 import {detached} from './useReportPackages';
 import {
   labelPercent,
@@ -81,6 +82,12 @@ export function InstanceCountReport({
           </details>
         </>
       )}
+      {result.movieSelection && (
+        <details>
+          <summary>映像の対象 · 全行「{result.movieSelection.name}」 {result.movieSelection.count}件</summary>
+          <ReportEvidence result={result.movieSelection} source={source} />
+        </details>
+      )}
       {result.labelRateBase === undefined ? (
         <ReportEvidence result={result} source={source} />
       ) : (
@@ -118,6 +125,12 @@ export function ReportEvidence({
   const send = (action: 'play' | 'playlist') =>
     sendEvidence(source, result.count, readScenes(), action);
   const labels = result.labels;
+  const frequency = labels && !labels.operator ? labels.frequency : undefined;
+  const qualifier = frequency && (
+    (frequency.comparison === '=' ? 'がちょうど' + frequency.times + '回' :
+      'が' + frequency.times + (frequency.comparison === '<' ? '回未満' : '回以上')) +
+    (frequency.requires ? 'かつ「' + frequency.requires + '」がある' : 'の') + '区間'
+  );
   const row = result.rowPosition
     ? `行番号 ${result.rowPosition.comparison} ${result.rowPosition.position}` :
     result.row === undefined
@@ -128,9 +141,38 @@ export function ReportEvidence({
   if (result.displayOnly)
     return (
       <Stack>
-        <Typography component="output">{row} · {result.count}件</Typography>
-        {labels && <Typography>ラベル「{labels.left}」</Typography>}
-        <Typography variant="caption">件数表示のみ · 純正ボタンの操作は無効</Typography>
+        {tally?.kind === 'occurrences' && result.occurrences !== undefined ? (
+          <>
+            <Typography component="output">
+              {row} · {tally.name ? 'ラベル「' + tally.name + '」' : '全ラベル'} · 延べ{result.occurrences}件
+            </Typography>
+            <Typography>該当する区間は{result.count}件</Typography>
+            {tally.limit && (
+              <Typography>{tally.limit.offset<0 || tally.limit.take<0 ? limitDescription(tally.limit)
+                : '開始順で'+tally.limit.offset+'区間を除いた先頭'+tally.limit.take+'区間'}が対象</Typography>
+            )}
+          </>
+        ) : (
+          <Typography component="output">{row} · {result.count}件</Typography>
+        )}
+        {tally?.kind === 'intersection' && (
+          <Typography>
+            同じ場面に{tally.pairs.map(p => '「' + p.group + ' / ' + p.name + '」').join(' かつ ')}
+          </Typography>
+        )}
+        {result.group && (
+          <Typography>
+            グループ「{result.group.name}」
+            {result.group.value !== undefined && <>のラベル「{result.group.value}」</>}
+            {result.group.absent ? 'がない区間' : 'がある区間'}
+          </Typography>
+        )}
+        {labels && (
+          <Typography>
+            ラベル「{labels.left}」{qualifier}
+          </Typography>
+        )}
+        <Typography variant="caption">{result.authoredEvent ? '件数表示のみ' : '件数表示のみ · 純正ボタンの操作は無効'}</Typography>
       </Stack>
     );
   return (
@@ -144,8 +186,8 @@ export function ReportEvidence({
           </Typography>
           {tally.limit && (
             <Typography variant="caption">
-              開始順で{tally.limit.offset}場面を除いた先頭{tally.limit.take}
-              場面から集計
+              {tally.limit.offset<0 || tally.limit.take<0 ? limitDescription(tally.limit)+'を集計'
+                : '開始順で'+tally.limit.offset+'場面を除いた先頭'+tally.limit.take+'場面から集計'}
             </Typography>
           )}
         </>
@@ -170,20 +212,23 @@ export function ReportEvidence({
       <Typography>
         {row} · {result.count}件
       </Typography>
-      {result.authoredMovie && (
+      {result.movieSelection && (result.authoredMovie || result.archivePreview) && (
+        <Typography variant="caption">コード画面では上の集計条件と別に、指定ラベルの全行を再生します。</Typography>
+      )}
+      {!result.movieSelection && (result.authoredMovie || result.archivePreview) && (
         <Typography variant="caption">コード画面のボタンからも再生できます</Typography>
       )}
       {result.authoredEvent && (
         <Typography variant="caption">表示専用の集計 · 対象場面はここから再生できます</Typography>
       )}
-      {result.reportOnly && !result.authoredMovie && !result.authoredEvent && (
+      {result.reportOnly && !result.authoredMovie && !result.archivePreview && !result.authoredEvent && (
         <Typography variant="caption">
           Report 専用 · 純正ボタンの操作は無効
         </Typography>
       )}
       {labels && (
         <Typography variant="body2">
-          ラベル「{labels.left}」{labels.operator === 'not' && ' なし'}
+          ラベル「{labels.left}」{qualifier}{labels.operator === 'not' && ' なし'}
           {labels.operator === 'and not' &&
             ' から除外 「' + [labels.right, ...(labels.more ?? [])].join('」「') + '」'}
           {(labels.operator === 'and' || labels.operator === 'or') &&
@@ -201,12 +246,13 @@ export function ReportEvidence({
       {result.group && (
         <Typography variant="body2">
           同じ場面にグループ「{result.group.name}」
+          {result.group.value !== undefined && <>のラベル「{result.group.value}」</>}
           {result.group.absent ? 'なし' : 'あり'}
         </Typography>
       )}
       {result.times?.map(({ field, comparison, seconds }, index) => (
         <Typography variant="body2" key={index}>
-          {field === 'startTime' ? '開始' : '終了'} {comparison} {seconds} 秒
+          {field === 'startTime' ? '開始' : field === 'duration' ? '長さ' : '終了'} {comparison} {seconds} 秒
         </Typography>
       ))}
       <Stack direction="row" flexWrap="wrap">

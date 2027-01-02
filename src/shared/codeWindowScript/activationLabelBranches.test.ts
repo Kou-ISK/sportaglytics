@@ -177,3 +177,32 @@ it('keeps the archived button name and its script ID separate from the internal 
     },
   });
 });
+
+it('chooses one tracked value from two branches using one selector snapshot', () => {
+  const source = [
+    '$s=BUTTON #"side" STATE',
+    'IF (($s=1 AND BUTTON #"backup" STATE=1) OR (BUTTON #"side" STATE=0 AND BUTTON #"wide" STATE=1), $tag="yes", $tag="no")',
+    'IF (BUTTON #"mark" STATE=1, ADD LABEL "Side":$tag WITH ID "select")',
+  ].join('\n');
+  const value = bind(source);
+  if (value?.status !== 'resolved' || !value.effects.activationRules)
+    throw Error('Selector unavailable');
+  for (const side of [false,true])
+    for (const backup of [false,true])
+      for (const wide of [false,true]) {
+        const state = new Map([['stable-side',side],['stable-backup',backup],['stable-wide',wide]]);
+        const active = value.effects.activationRules.filter(rule =>
+          rule.requires?.every(t => state.get(t.buttonId) === t.recording));
+        expect(active.map(r=>r.label)).toEqual([
+          {name:(side?backup:wide)?'yes':'no',group:'Side',trackingId:'select'}
+        ]);
+      }
+  for (const invalid of [
+    source.replace('STATE=0','STATE=1'),
+    source.replace('wide','absent'),
+    source.replace('wide','backup'),
+    source.replace('#"mark"','#"absent"'),
+    source.replace('($s=1','($s=0'),
+    source.replace(' AND ', ' OR '),
+  ]) expect(bind(invalid)?.status).not.toBe('resolved');
+});

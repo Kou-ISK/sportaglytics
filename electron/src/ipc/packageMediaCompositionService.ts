@@ -21,9 +21,12 @@ interface MediaProbe {
 }
 
 interface ProbeOutput {
-  format?: { duration?: string };
+  format?: { duration?: string; start_time?: string };
   streams?: Array<{
     codec_type?: string;
+    start_time?: string;
+    duration?: string;
+    nb_frames?: string;
     width?: number;
     height?: number;
     sample_aspect_ratio?: string;
@@ -54,7 +57,7 @@ const isProbeOutput = (value: unknown): value is ProbeOutput => {
   return record.streams === undefined || Array.isArray(record.streams);
 };
 
-export const probeMedia = async (filePath: string): Promise<MediaProbe> => {
+export const probeMediaTracks = async (filePath: string) => {
   const result = await runMediaProcess(
     getFfprobePath(),
     ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', filePath],
@@ -83,7 +86,7 @@ export const probeMedia = async (filePath: string): Promise<MediaProbe> => {
   const rotation = video.side_data_list?.find((item) =>
     Number.isFinite(item.rotation),
   )?.rotation;
-  return {
+  const media: MediaProbe = {
     sampleAspectRatio: Number.isFinite(sar) && sar > 0 ? sar : 1,
     rotation: rotation ?? 0,
     durationSeconds,
@@ -94,7 +97,16 @@ export const probeMedia = async (filePath: string): Promise<MediaProbe> => {
     ),
     frameRate: readFrameRate(video.avg_frame_rate, video.r_frame_rate),
   };
+  return {
+    media,
+    video,
+    audio: output.streams?.find((stream) => stream.codec_type === 'audio'),
+    start: Number(output.format?.start_time),
+  };
 };
+
+export const probeMedia = async (filePath: string): Promise<MediaProbe> =>
+  (await probeMediaTracks(filePath)).media;
 
 const sanitizeSegment = (value: string, fallback: string): string => {
   const sanitized = value.trim().replace(/[\\/:*?"<>|]/g, '_');

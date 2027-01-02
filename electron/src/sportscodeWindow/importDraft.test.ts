@@ -336,6 +336,23 @@ it.each([true, false])(
     expect((await importSportscodeDraft(parent, source))?.verifiedFamily).toBe(
       true,
     );
+    const card = { id:'rate', title:'Rate', width:1, definition:{
+      row:'',rowButtonId:'one',population:'row',eligible:[],success:[],
+    }};
+    const layout = {...JSON.parse(renamed).layout, report:{cards:[card]}};
+    const document = (version:number, data = layout) => JSON.stringify({version,layout:data});
+    expect(await recheckWorkingDraft(parent,file,document(14))).toBe(true);
+    expect(await recheckWorkingDraft(parent,file,document(5))).toBe(false);
+    expect(await recheckWorkingDraft(parent,file,document(14,{
+      ...layout,nativeDraft:{links:[]},
+    }))).toBe(false);
+    const literal = {...layout,report:{cards:[{...card,definition:{
+      ...card.definition,row:'One',rowButtonId:undefined,
+    }}]}};
+    expect(await recheckWorkingDraft(parent,file,document(5,literal))).toBe(true);
+    expect(await recheckWorkingDraft(parent,file,document(14,literal))).toBe(false);
+    layout.report.cards[0].scriptSource = 'PUSH BUTTON';
+    expect(await recheckWorkingDraft(parent,file,document(14))).toBe(false);
     const detached = join(home, 'CodeWindow.stcw');
     await fs.writeFile(detached, renamed);
     expect(await recheckWorkingDraft(parent, detached, renamed)).toBe(false);
@@ -450,4 +467,129 @@ it('blocks missing, malformed or contradictory managed links and never overwrite
   await fs.rename(source + '.offline', source);
   expect(await recheckWorkingDraft(parent, file, text)).toBe(true);
   expect(await fs.readFile(source)).toEqual(raw);
+});
+
+it('attests display-only chart edits against the original, never the view or receipt alone', async () => {
+  const chart = {
+    id: 'out',
+    name: 'Distribution',
+    type: 'native',
+    scriptSource:
+      '$n=COUNT INSTANCES WHERE ROW="Row"\nCHART($n,"Total",COLOR(1,2,3))',
+    nativeOrigin: {
+      kind: 4,
+      ref: 12,
+      role: 'unsupported',
+      scriptRegularExpression: false,
+      chartRaw: { type: 5 },
+    },
+  };
+  const code = {
+    id: 'in',
+    name: 'Row',
+    type: 'native',
+    nativeOrigin: { kind: 0, ref: 11, role: 'code' },
+  };
+  const result = {
+    version: 4,
+    layout: {
+      ...draft.layout,
+      buttons: [code, chart],
+      nativeDraft: { links: [{ ref: 2 }] },
+    },
+  };
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({ result, digest, verifiedFamily: true });
+  const file = (await importSportscodeDraft(parent, source))!.filePath;
+  const graph = {
+    ...chart,
+    reportChartView: { style: 'stackedBar', labels: 'share', xAxis: 'Period' },
+  };
+  const doc = (version: number, override: unknown, first: unknown = code) =>
+    JSON.stringify({
+      version,
+      layout: { ...result.layout, buttons: [first, override] },
+    });
+  for (const contents of [
+    doc(4, { ...chart, reportChartView: { style: 'pie', labels: 'value' } }),
+    doc(8, graph),
+    doc(8, {
+      ...chart,
+      reportChartView: {
+        style: 'heatMap',
+        labels: 'both',
+        xAxis: 'X',
+        yAxis: 'Y',
+      },
+    }),
+    doc(11, graph, {
+      ...code,
+      workingShortcut: { key: 'Shift+A', show: true },
+    }),
+  ]) {
+    await fs.writeFile(file, contents);
+    expect(await recheckWorkingDraft(parent, file, contents)).toBe(true);
+    expect((await importSportscodeDraft(parent, source))?.verifiedFamily).toBe(
+      true,
+    );
+  }
+  for (const invalid of [
+    doc(8, chart),
+    doc(4, graph),
+    doc(11, graph),
+    doc(8, graph, { ...code, workingShortcut: { key: 'Shift+A', show: true } }),
+    doc(8, {
+      ...graph,
+      reportChartView: { ...graph.reportChartView, mode: 'execute' },
+    }),
+    doc(8, { ...graph, scriptSource: 'SHOW 1' }),
+    doc(8, {
+      ...graph,
+      nativeOrigin: { ...chart.nativeOrigin, chartRaw: { type: 3 } },
+    }),
+    doc(8, { ...graph, nativeOrigin: { ...chart.nativeOrigin, role: 'code' } }),
+  ])
+    expect(await recheckWorkingDraft(parent, file, invalid)).toBe(false);
+  mocks.read.mockRejectedValueOnce(new Error('offline'));
+  expect(await recheckWorkingDraft(parent, file, doc(8, graph))).not.toBe(true);
+});
+
+it('rechecks the full archived graph across managed edits, never using a local endpoint as proof', async () => {
+  const button = (id:string) => ({id,name:id,x:0,y:0,width:60,height:32,team:'shared'});
+  const layout = {id:'test', name:'Example', canvasWidth:200,canvasHeight:80,
+    buttons:['left','right'].map((id,ref)=>({...button(id),type:'native',nativeOrigin:{role:'code',kind:0,ref}})),
+    nativeDraft:{isReadOnly:false,links:[{ref:2,from:0,to:1,kind:0,unresolved:false}]}};
+  const digest = createHash('sha256').update('original').digest('hex');
+  mocks.read.mockResolvedValue({result:{version:4,layout}, digest, verifiedFamily:true});
+  const file=(await importSportscodeDraft(parent,source))!.filePath;
+  const controls = ['local','other'].map(id=>({...button(id),type:'action'}));
+  const link = {id:'local-link',type:'start',fromButtonId:'local',toButtonId:'other'};
+  const saved = {...layout,canvasHeight:144,workingCanvasBaseHeight:80,
+    buttons:[...layout.buttons,...controls],buttonLinks:[link]};
+  const doc=(version:number,patch:object={})=>JSON.stringify({version,layout:{...saved,...patch}});
+  const text=doc(7);
+  await fs.writeFile(file,text);
+  expect(await recheckWorkingDraft(parent,file,text)).toBe(true);
+  expect((await importSportscodeDraft(parent,source))?.verifiedFamily).toBe(true);
+  const change={ref:2,from:0,to:1,kind:0,effect:'disabled'};
+  const modified=doc(12,{workingLinks:[change]});
+  await fs.writeFile(file,modified);
+  expect(await recheckWorkingDraft(parent,file,modified)).toBe(true);
+  expect((await importSportscodeDraft(parent,source))?.verifiedFamily).toBe(true);
+  expect(await fs.readFile(file,'utf8')).toBe(modified);
+  for(const invalid of [
+    doc(12),doc(7,{workingLinks:[change]}),
+    doc(12,{workingLinks:[change,change]}),
+    doc(12,{workingLinks:[{...change,from:1,to:0}]}),
+    doc(12,{workingLinks:[{...change,effect:'unsupported'}]}),
+    doc(12,{workingLinks:[change],buttonLinks:[{...link,toButtonId:'left'}]}),
+    doc(12,{workingLinks:[change],nativeDraft:{...layout.nativeDraft,links:[]}}),
+  ])expect(await recheckWorkingDraft(parent,file,invalid)).not.toBe(true);
+  expect(await recheckWorkingDraft(parent,file,doc(4))).toBe(false);
+  for(const patch of [
+    {workingCanvasBaseHeight:undefined},{workingCanvasBaseHeight:79},
+    {buttonLinks:[{...link,toButtonId:'left'}]},
+    {buttons:saved.buttons.slice(1)}, {nativeDraft:{links:[]}},
+  ]) expect(await recheckWorkingDraft(parent,file,doc(7,patch))).not.toBe(true);
+  expect(await fs.readFile(source,'utf8')).toBe('original');
 });

@@ -1,3 +1,7 @@
+import {validWorkingBehavior} from './workingBehavior';
+import { validWorkingLinks } from './workingLinks';
+import { validCanvasBase } from './workingCanvas';
+import { validWorkingAppearance } from './workingAppearance';
 import { validWorkingShortcut, isWorkingShortcut } from './workingShortcut';
 import { isReportChartView } from './reportChartView';
 import { isCodeWindowReport } from './codeWindowReport';
@@ -104,10 +108,11 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
     (value.type === 'native' && isNativeButtonOrigin(value.nativeOrigin))
       ? value.type
       : undefined;
-  if (!validWorkingShortcut(value)) return null;
+  if (!validWorkingAppearance(value) || !validWorkingShortcut(value)) return null;
   if (value.nativeOrigin !== undefined && type !== 'native') return null;
   const name =
-    type === 'native' && typeof value.name === 'string'
+    (type === 'native' || (type === 'toggle' && value.name === '' &&
+        typeof value.scriptSource === 'string' && value.scriptSource.trim())) && typeof value.name === 'string'
       ? value.name
       : asNonEmptyString(value.name);
   const x = asFiniteNumber(value.x);
@@ -128,6 +133,8 @@ const normalizeCodeWindowButton = (value: unknown): CodeWindowButton | null => {
   }
 
   const normalized: CodeWindowButton = {
+    ...(value.workingBehavior ? {workingBehavior: value.workingBehavior as CodeWindowButton['workingBehavior']} : {}),
+    ...(value.workingAppearance ? {workingAppearance: {...value.workingAppearance}} : {}),
     ...(isWorkingShortcut(value.workingShortcut) ? {workingShortcut:{...value.workingShortcut}} : {}),
     id,
     type,
@@ -308,6 +315,8 @@ const normalizeCodeWindowLayout = (
     return null;
   }
 
+  // A damaged guard must not silently become an unrestricted row.
+  if(Array.isArray(value.buttons)&&value.buttons.some(b=>isPlainObject(b)&&!validWorkingBehavior(b)))return null;
   const buttons = Array.isArray(value.buttons)
     ? value.buttons
         .map((button) => normalizeCodeWindowButton(button))
@@ -323,9 +332,16 @@ const normalizeCodeWindowLayout = (
     name: asNonEmptyString(value.name) ?? `コードウィンドウ ${index + 1}`,
     canvasWidth,
     canvasHeight,
+    ...(validCanvasBase(value) && typeof value.workingCanvasBaseHeight === 'number'
+      ? {workingCanvasBaseHeight: value.workingCanvasBaseHeight} : {}),
     buttons,
   };
 
+  // Never silently revert a saved disabled edge to the archived operation.
+  if (value.workingLinks !== undefined) {
+    normalized.workingLinks = value.workingLinks as CodeWindowLayout['workingLinks'];
+    if (!validWorkingLinks(normalized)) return null;
+  }
   const buttonLinks = Array.isArray(value.buttonLinks)
     ? value.buttonLinks
         .map((link) => normalizeButtonLink(link))

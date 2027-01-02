@@ -71,3 +71,89 @@ it('samples pending fixed-length completion per target, even before the timer re
     clock: { Zone: 'Early' },
   });
 });
+
+it('uses the same clock and eligibility for each scoped apply-and-stop', () => {
+  const session: ActiveRecordingSession = {
+    teamName: '',
+    startTime: 1,
+    leadTimeSeconds: 0,
+    lagTimeSeconds: 0,
+    activateTargets: [],
+    activateTargetColors: {},
+  };
+  const sessions = {
+    first: session,
+    second: session,
+    refused: { ...session, labelGate: 'blocked' as const },
+    expired: {
+      ...session,
+      automatic: { duration: 3, deadline: 4, extendOnRepeat: false },
+    },
+  };
+  const complete = vi.fn();
+  let labels: LabelSelectionsMap = {};
+  let time: number | null = null;
+  const hook = renderHook(() =>
+    useLabelButtonInteractions({
+      activeMode: 'code',
+      hasSelectedTimelineItems: false,
+      teamNames: [],
+      effectiveLinks: Object.keys(sessions).map((id) => ({
+        from: 'Result',
+        fromId: 'label',
+        type: 'deactivate',
+        to: id,
+        toId: id,
+      })),
+      linkedActions: {
+        getActiveRecordingKeyById: (id) => id,
+        startLinkedAction: vi.fn(),
+      },
+      isSameActionName: (a, b) => a === b,
+      resolveRecordingKey: () => undefined,
+      getCurrentTime: () => time,
+      setActiveRecordings: vi.fn(),
+      updateLabelSelections: (fn) => {
+        labels = typeof fn === 'function' ? fn(labels) : fn;
+      },
+      setPrimaryAction: vi.fn(),
+      setWarning: vi.fn(),
+      completeRecording: complete,
+      activeRecordingsRef: { current: sessions },
+      setActiveLabelButtons: vi.fn(),
+      getButtonColorByName: () => undefined,
+      handleApplyLabel: vi.fn(),
+    }),
+  );
+  const press = () =>
+    act(() =>
+      hook.result.current.handleLabelButtonClick(
+        {
+          type: 'label',
+          name: 'Result',
+          id: 'label',
+          labelTargetMode: 'linked',
+          labelValue: 'Won',
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 50,
+        },
+        'Result',
+        'Won',
+      ),
+    );
+  press();
+  expect(labels).toEqual({});
+  expect(complete).not.toHaveBeenCalled();
+  time = 4;
+  press();
+  expect(labels).toEqual({
+    first: { Result: 'Won' },
+    second: { Result: 'Won' },
+  });
+  expect(complete.mock.calls).toEqual([
+    ['first', { Result: 'Won' }, 4],
+    ['second', { Result: 'Won' }, 4],
+  ]);
+});

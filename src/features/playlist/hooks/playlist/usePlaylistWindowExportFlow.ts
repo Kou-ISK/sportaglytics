@@ -114,13 +114,13 @@ export const usePlaylistWindowExportFlow = ({
   });
 
   const { hasVideo } = getPlaylistExportSelection(items, selectedItems, exportScope, content.includeSlides);
-  const handleExportPlaylist = useCallback(() => {
+  const handleExportPlaylist = useCallback((sequence = false) => {
     if (hasVideo && overlayChoice === null) {
       onError('オーバーレイテキストを含めるか選択してください');
       return;
     }
     setExportDialogOpen(false);
-    void exportPlaylist().then((result) => {
+    void exportPlaylist(sequence).then((result) => {
       if (!result) return;
       if (result.success) {
         onSuccess(result.message);

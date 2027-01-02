@@ -227,3 +227,51 @@ it('retains the group and all exclusions in both OUTPUT COLOR playback actions',
       expect.objectContaining({ type: 'report-evidence', action: 'play', ids: ['id-4'] }),
     ]);
 });
+
+it('distinguishes the number of repeats from the number of qualifying scenes', () => {
+  const result = {
+    buttonId: 'totals',
+    name: 'Summary',
+    count: 2,
+    row: 'A',
+    reportOnly: true,
+    displayOnly: true as const,
+    labels: { left: 'Mark', frequency: { comparison: '=' as const, times: 5 } },
+  };
+  render(<InstanceCountReport result={result} source={source} />);
+  expect(screen.getByText('ラベル「Mark」がちょうど5回の区間')).toBeTruthy();
+  expect(screen.getByText('行「A」 · 2件')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('reports repeat labels and occupied scenes separately without offering evidence actions', () => {
+  const result = {
+    buttonId: 'mark', name: 'Summary', count: 1,
+    displayOnly: true as const, reportOnly: true, occurrences: 3,
+    tally: { kind: 'occurrences' as const, name: 'Touch', limit: { offset: 1, take: 1 } },
+  };
+  render(<InstanceCountReport result={result} source={source} />);
+  expect(screen.getByText('すべての行 · ラベル「Touch」 · 延べ3件')).toBeTruthy();
+  expect(screen.getByText('該当する区間は1件')).toBeTruthy();
+  expect(screen.getByText('開始順で1区間を除いた先頭1区間が対象')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('distinguishes period values from group presence on read-only surfaces', () => {
+  const show = (value?: string) => (
+    <InstanceCountReport source={source} result={{
+      buttonId: 'phase', name: 'Entry', count: 1, row: 'Zone',
+      reportOnly: true, displayOnly: true,
+      group: { name: 'Period', absent: false, value }, labels: { left: 'Attack' },
+    }} />
+  );
+  const { rerender } = render(show('First'));
+  expect(screen.getByText('グループ「Period」のラベル「First」がある区間')).toBeTruthy();
+  rerender(show('Second'));
+  expect(screen.getByText('グループ「Period」のラベル「Second」がある区間')).toBeTruthy();
+  expect(screen.queryByText(/First/)).toBeNull();
+  expect(screen.getByText('ラベル「Attack」')).toBeTruthy();
+  rerender(show());
+  expect(screen.getByText('グループ「Period」がある区間')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});

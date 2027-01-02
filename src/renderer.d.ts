@@ -137,6 +137,8 @@ export interface IElectronAPI {
   resolveDroppedVideoFilePath: (file: File) => string;
   resolveDroppedPackagePath: (file: File) => string;
   openDirectory: () => Promise<string>;
+  endReportSelection?: (key: string) => Promise<void>;
+  sendReportSelection?: (groups: import('./types/ipc/reportPackage').ReportPick[]) => Promise<import('./types/ipc/reportPackage').ReportDelivery>;
   chooseReportPackages?: (mode?: 'folder') => Promise<import('./types/ipc/reportPackage').ReportPackage[]>;
   selectPackagePath: () => Promise<string>;
   selectSportscodeBundle: (
@@ -218,6 +220,7 @@ export interface IElectronAPI {
   ) => Promise<{ times: number[]; start: number; end: number }>;
   resolveMediaTimelines: (
     sources: string[],
+    parallel?: {count:number;fingerprint:string;start:number;end:number},
   ) => Promise<Array<MediaTimeline | null>>;
   applyClipTimeline: (
     configPath: string,

@@ -1,3 +1,4 @@
+import { intersectionMatch } from '../../../../../shared/codeWindowScript/eventLabels';
 import { measureLabels, type Scene } from './measureLabels';
 import type { LabelMeasure } from '../../../../../shared/codeWindowScript/labelCount';
 import type { TeamContext } from '../../../../../utils/teamPlaceholder';
@@ -22,6 +23,7 @@ export function rowPositions(rows?: RowList) {
   return order;
 }
 type Filter = {
+  tally?: LabelMeasure;
   rowPosition?: InstanceCount['rowPosition'];
   rowOrder?: ReadonlyMap<string, number>;
   row?: string;
@@ -37,8 +39,10 @@ export type CountResult = Filter & {
   reportOnly?: boolean;
   displayOnly?: true;
   authoredMovie?: boolean;
+  archivePreview?: boolean;
+  /** Explicit all-row movie, kept separate from the row count evidence. */
+  movieSelection?: Pick<CountResult,'name'|'buttonId'|'count'|'labels'>;
   authoredEvent?: boolean;
-  tally?: LabelMeasure;
   occurrences?: number;
   labelRateBase?: number;
   issue?: string;
@@ -50,19 +54,31 @@ function timeMatches(
   scene: Scene,
   { field, comparison, seconds }: TimeCondition,
 ): boolean {
-  const value = scene[field];
+  // TIME is the span of this instance, not a timestamp on the movie.
+  const value = field === 'duration'
+    ? scene.startTime !== undefined && scene.endTime !== undefined &&
+      scene.startTime >= 0 && scene.endTime >= scene.startTime
+      ? scene.endTime - scene.startTime
+      : undefined
+    : scene[field];
   if (value === undefined || !Number.isFinite(value)) return false;
+  // Subtracting timestamps can introduce error at the magnitude of
+  // the source timestamps, even for a short duration.
+  const error = field === 'duration'
+    ? Number.EPSILON * Math.max(Math.abs(scene.startTime ?? 0), Math.abs(scene.endTime ?? 0), seconds)
+    : 0;
+  const actual = Math.abs(value - seconds) <= error ? seconds : value;
   switch (comparison) {
     case '<':
-      return value < seconds;
+      return actual < seconds;
     case '>':
-      return value > seconds;
+      return actual > seconds;
     case '<=':
-      return value <= seconds;
+      return actual <= seconds;
     case '>=':
-      return value >= seconds;
+      return actual >= seconds;
     case '=':
-      return value === seconds;
+      return actual === seconds;
   }
 }
 
@@ -103,17 +119,31 @@ export function matchesCount(scene: Scene, filter: Filter): boolean {
     return false;
   if (filter.times && !filter.times.every((test) => timeMatches(scene, test)))
     return false;
+  if (filter.tally?.kind === 'intersection' &&
+      !intersectionMatch(scene.labels, filter.tally.pairs)) return false;
   const group = filter.group;
   if (group) {
     const present =
-      scene.labels?.some((label) => label.group === group.name) ?? false;
+      scene.labels?.some((label) => label.group === group.name &&
+        (group.value === undefined || label.name === group.value)) ?? false;
     if (present === group.absent) return false;
   }
   const condition = filter.labels;
   if (!condition) return true;
   const has = (value: string): boolean =>
     !!scene.labels?.some((label) => label.name === value);
-  if (!condition.operator) return has(condition.left);
+  if (!condition.operator) {
+    if (!condition.frequency) return has(condition.left);
+    const { comparison, times, requires } = condition.frequency;
+    if (requires && !has(requires)) return false;
+    let matches = 0;
+    for (const label of scene.labels ?? []) {
+      if (label.name === condition.left) matches++;
+    }
+    if (comparison === '<') return matches < times;
+    if (comparison === '>=') return matches >= times;
+    return matches === times;
+  }
   if (condition.operator === 'not') return !has(condition.left);
   if (condition.operator === 'and not')
     return has(condition.left) && !has(condition.right) && !condition.more?.some(has);
@@ -147,11 +177,12 @@ export function collectInstanceCounts(
   let rows: Map<string, Scene[]> | undefined;
   for (const button of scripted.layout?.buttons ?? []) {
     const status = scripted.statuses.get(button.id);
+    const archivePreview = scripted.clipPreviews?.has(button.id);
     const movie = button.type === 'movie' && !button.nativeOrigin;
     const event = button.type === 'inactive' && !button.nativeOrigin;
     const report = scripted.reportOnly?.get(button.id);
     const selection =
-      includeReport === true || (includeReport === 'canvas' && (movie || event || report?.displayOnly))
+      includeReport === true || (includeReport === 'canvas' && (movie || archivePreview || event || report?.displayOnly))
         ? report
         : undefined;
     const query =
@@ -212,6 +243,10 @@ export function collectInstanceCounts(
       cache.set(key, total);
       return total;
     };
+    const movieSelection = query.movieLabel && selection ? {
+      buttonId:button.id, name:query.movieLabel, labels:{left:query.movieLabel},
+      count:timeline.reduce((n,item)=>n+Number(item.labels?.some(l=>l.name===query.movieLabel)??false),0),
+    } : undefined;
     const total = (): Pick<CountResult, 'count' | 'occurrences' | 'issue'> => {
       if (!query.tally) return { count: countScenes(filter) };
       const key = JSON.stringify([row, query.tally]);
@@ -243,11 +278,24 @@ export function collectInstanceCounts(
         }),
       reportOnly: !!selection,
       ...(selection?.displayOnly && { displayOnly: true as const }),
+      ...(movieSelection && {movieSelection}),
+      ...(selection && archivePreview && { archivePreview: true }),
       ...(selection && movie && { authoredMovie: true }),
       ...(selection && event && { authoredEvent: true }),
     });
   }
   return results;
+}
+
+/** A passive label total is a number of labels. A movie, even if some
+ * scenes carry repeated labels, still reports the number of clips. */
+export function canvasTotals(results: readonly CountResult[]): ButtonCount[] {
+  return results.flatMap(result => {
+    if (result.issue || !(result.authoredMovie || result.archivePreview ||
+        result.authoredEvent || result.displayOnly)) return [];
+    const count = result.displayOnly ? result.occurrences ?? result.count : result.count;
+    return [{ buttonId: result.buttonId, count }];
+  });
 }
 
 // Only committed numeric outputs flow to another document. Report keeps the

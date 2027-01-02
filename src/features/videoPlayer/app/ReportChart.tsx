@@ -1,3 +1,4 @@
+import { ChartPlot, chartScale, titles } from '../components/Controls/ChartPlot';
 import { CoordinateOptions } from './CoordinateOptions';
 import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
@@ -11,22 +12,15 @@ import {
 import { MAX_ANALYSIS_REVIEW_IDS } from '../../../types/ipc/analysisWindow';
 
 type Points = NonNullable<ReportMetricResult['points']>;
-const titles = {
-  heatMap: 'ヒートマップ',
-  bar: '横棒',
-  column: '縦棒',
-  stackedBar: '積み上げ横棒',
-  stackedColumn: '積み上げ縦棒',
-  pie: '円',
-  donut: 'ドーナツ',
-};
 const modes = { value: '値', share: '割合', both: '値と割合' };
 export function ChartOptions({
   view,
+  observed,
   counts,
   groups,
   change,
 }: {
+  observed?: unknown;
   view?: ReportChartView;
   counts: boolean;
   groups: string[];
@@ -132,7 +126,7 @@ export function ChartOptions({
         <>
           {axis('xAxis', 'X軸のラベルグループ', true)}
           {axis('yAxis', 'Y軸のラベルグループ', true)}
-          <CoordinateOptions grid={view.grid} change={grid=>{
+          <CoordinateOptions observed={observed} grid={view.grid} change={grid=>{
             const next={...view};
             if(grid) next.grid=grid;
             else delete next.grid;
@@ -160,167 +154,27 @@ export function ReportChart({
   view,
   linked,
   onPlay,
+  chooseSource = false,
   scale,
 }: {
   points: Points;
   view?: ReportChartView;
   linked?: boolean[];
   onPlay?: (index: number) => void;
+  chooseSource?: boolean;
   scale?: number;
 }): ReactElement {
-  const style = view?.style ?? 'bar';
-  const percent = points[0].display.endsWith('%');
-  const total = points.reduce((sum, p) => sum + p.value, 0);
-  const shares = !percent && view && view.labels !== 'value';
-  const label = (p: Points[number]) => {
-    if (!shares) return p.display;
-    const ratio = total
-      ? Number(((100 * p.value) / total).toFixed(1)) + '%'
-      : '—';
-    return view.labels === 'both' ? p.display + ' · ' + ratio : ratio;
-  };
-  const max = percent ? 100 : Math.max(1, ...points.map((p) => p.value));
+  const plot = chartScale(points, view, scale);
+  const { style, percent, total, shares, label, max, extent } = plot;
   const disabled = (i: number) =>
-    !points[i].value || points[i].value > MAX_ANALYSIS_REVIEW_IDS;
-  const radial = style === 'pie' || style === 'donut';
-  const height = radial ? 190 : style === 'stackedBar' ? 42 : 150;
-  const extent = stacked(style) ? Math.max(scale ?? 0, total, 1) : total;
-  const plotHeight = height + (style === 'stackedBar' ? 24 : 0);
-  let accumulated = 0;
+    !points[i].value || (!chooseSource && points[i].value > MAX_ANALYSIS_REVIEW_IDS);
   return (
     <Stack spacing={1} role="group" aria-label="CHART の系列">
       {stacked(style) && view?.yAxis && (
         <Typography variant="caption">Y · {view.yAxis}</Typography>
       )}
       {style !== 'bar' && total > 0 && (
-        <Box
-          component="svg"
-          role="img"
-          aria-label={titles[style] + 'グラフ'}
-          viewBox={`0 0 300 ${plotHeight}`}
-          sx={{ width: '100%', maxHeight: plotHeight }}
-        >
-          {points.map((p, i) => {
-            if (!p.value) return null;
-            const start = accumulated / extent;
-            accumulated += p.value;
-            const size = p.value / extent;
-            const play =
-              linked?.[i] && onPlay && !disabled(i)
-                ? () => onPlay(i)
-                : undefined;
-            const props = {
-              fill: p.fill,
-              onClick: play,
-              cursor: play ? 'pointer' : 'default',
-            };
-            const title = <title>{p.name + ' · ' + label(p)}</title>;
-            if (radial) {
-              // Two arcs also cover a single nonempty series without an empty seam.
-              const at = (fraction: number, r: number) => {
-                const angle = 2 * Math.PI * fraction;
-                return `${150 + Math.sin(angle) * r} ${95 - Math.cos(angle) * r}`;
-              };
-              const end = accumulated / total,
-                middle = (start + end) / 2;
-              const inner =
-                style === 'pie'
-                  ? 'L150 95'
-                  : `L${at(end, 46)} A46 46 0 0 0 ${at(middle, 46)} A46 46 0 0 0 ${at(start, 46)}`;
-              return (
-                <path
-                  key={i}
-                  {...props}
-                  d={`M${at(start, 90)} A90 90 0 0 1 ${at(middle, 90)} A90 90 0 0 1 ${at(end, 90)} ${inner} Z`}
-                >
-                  {title}
-                </path>
-              );
-            }
-            const width = 300 / points.length;
-            if (style === 'column')
-              return (
-                <rect
-                  key={i}
-                  {...props}
-                  x={(i + 0.1) * width}
-                  y={height * (1 - p.value / max)}
-                  width={width * 0.8}
-                  height={(height * p.value) / max}
-                >
-                  {title}
-                </rect>
-              );
-            return style === 'stackedBar' ? (
-              <rect
-                key={i}
-                {...props}
-                x={300 * start}
-                y={0}
-                width={300 * size}
-                height={height}
-              >
-                {title}
-              </rect>
-            ) : (
-              <rect
-                key={i}
-                {...props}
-                x={100}
-                y={height * (1 - accumulated / extent)}
-                width={100}
-                height={height * size}
-              >
-                {title}
-              </rect>
-            );
-          })}
-          {stacked(style) && (
-            <g fill="currentColor" fontSize={12} pointerEvents="none">
-              <path
-                d={style === 'stackedBar' ? 'M0 44H300' : 'M96 0V150'}
-                stroke="currentColor"
-                fill="none"
-              />
-              {[0, ...(percent || extent % 2 === 0 ? [0.5] : []), 1].map(
-                (tick) => {
-                  const horizontal = style === 'stackedBar';
-                  const x = horizontal ? 300 * tick : 96;
-                  const y = horizontal ? 44 : height * (1 - tick);
-                  return (
-                    <g key={tick}>
-                      <line
-                        x1={x}
-                        y1={y}
-                        x2={horizontal ? x : x - 4}
-                        y2={horizontal ? y + 4 : y}
-                        stroke="currentColor"
-                      />
-                      <text
-                        x={horizontal ? x : x - 7}
-                        y={
-                          horizontal
-                            ? y + 17
-                            : Math.min(height - 1, Math.max(y + 4, 12))
-                        }
-                        textAnchor={
-                          !horizontal || tick === 1
-                            ? 'end'
-                            : tick === 0
-                              ? 'start'
-                              : 'middle'
-                        }
-                      >
-                        {Number((tick * extent).toFixed(3))}
-                        {percent ? '%' : ''}
-                      </text>
-                    </g>
-                  );
-                },
-              )}
-            </g>
-          )}
-        </Box>
+        <ChartPlot plot={plot} enabled={(i) => !!linked?.[i] && !disabled(i)} onPlay={onPlay} />
       )}
       {stacked(style) && total > 0 && (
         <Typography variant="caption">
@@ -382,7 +236,7 @@ export function ReportChart({
         return linked?.[i] && onPlay ? (
           <Button
             key={i}
-            aria-label={p.name + ' の場面を再生'}
+            aria-label={p.name + (chooseSource ? ' の参照先を選択' : ' の場面を再生')}
             disabled={disabled(i)}
             onClick={() => onPlay(i)}
             sx={{ display: 'block', textTransform: 'none', textAlign: 'left' }}

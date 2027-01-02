@@ -21,6 +21,7 @@ export const playlistMediaContentKey = (item: PlaylistItem): string => {
     item.videoSource2,
     reference(item.mediaReference),
     reference(item.mediaReference2),
+    item.parallelViews,
   ]);
 };
 

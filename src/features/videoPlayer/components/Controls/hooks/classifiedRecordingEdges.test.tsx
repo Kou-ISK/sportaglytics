@@ -94,7 +94,8 @@ function mount(
     ],
   };
   const getState = vi.fn(async () => ({ ...session }));
-  vi.stubGlobal('electronAPI', { liveCapture: { getState } });
+  const syncToWindow = vi.fn();
+  vi.stubGlobal('electronAPI', { liveCapture: { getState }, codingPanelWindow: { syncToWindow } });
   let sequence = 0;
   const write = vi.fn((..._args: unknown[]): string => 'clip-' + ++sequence);
   const apply = vi.fn(() => true);
@@ -126,6 +127,7 @@ function mount(
       type: 'custom-button-click',
       documentId,
       buttonId: button.id,
+      linkedInputBatch: syncToWindow.mock.lastCall?.[0]?.linkedInputBatch,
     });
   const keys = renderHook((current: CodeWindowButton[]) =>
     useCodeWindowRecordingKeys(current, [], send, false), { initialProps: buttons });

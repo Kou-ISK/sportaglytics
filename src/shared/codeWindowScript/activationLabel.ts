@@ -1,5 +1,6 @@
+import {conditionsFor, readStateGroup} from './stateGroups';
 import type { TextReader } from './buttonText';
-import { exclusiveWrites, isReservedVariable, readStateDeclaration, readStateTerm, type StateReference } from './stateReferences';
+import { exclusiveWrites, isReservedVariable, readStateDeclaration, type StateReference } from './stateReferences';
 import { compileCodeWindowTextProgram, parseCommand, tokenize, type ScriptResult } from './textProgram';
 import type { ButtonPresentation } from './buttonPresentation';
 
@@ -15,11 +16,16 @@ interface Requirement {
   buttonId: string;
   identifier: string;
   byName?: true;
+  valueInput?: true;
+  /** Negated test generated solely to make OR branches disjoint. */
+  partition?: true;
   recording: boolean;
 }
 
 export type ActivationRule = {
   label: ActivationLabel;
+  /** Alternatives of a single validated passive assignment share a tracker. */
+  choiceLine?: number;
   /** Already bound to distinct independent Codes in this document. */
   requires?: readonly Requirement[];
 };
@@ -28,36 +34,13 @@ export type ActivationRules = readonly ActivationRule[];
 const validText = (s: string): boolean =>
   !!s && s === s.trim() && s.length <= 4096 && !/[\\\x00-\x1f]/.test(s);
 
-const invert = (term: StateCheck): StateCheck => ({ ...term, recording: !term.recording });
-
-// Keep paths disjoint. An OR exits unless every term is false. For AND,
-// the first false term selects exactly one continuation. No general boolean
-// expansion, mixed precedence or evaluation of a dormant command.
 function readPredicate(
-  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean,
+  body: string, aliases: ReadonlyMap<string, StateReference>, used: Set<string>, nativeState: boolean, allowSelector=false,
 ) {
-  const terms: StateCheck[] = [];
-  let operator: string | undefined;
-  while (terms.length < 31) {
-    const next = readStateTerm(body, aliases, undefined, nativeState);
-    if (!next) return;
-    terms.push(next.term);
-    if (next.variable) used.add(next.variable);
-    if (next.operator === ',') {
-      // Partition by the first decisive operand so every input snapshot
-      // selects exactly one path, including when multiple OR terms hold.
-      const any = operator === 'or';
-      const decisive = terms.map((term,i)=>[
-        ...terms.slice(0,i).map(t=>any ? invert(t) : t),
-        any ? term : invert(term),
-      ]);
-      const other = [terms.map(t=>any ? invert(t) : t)];
-      return {yes:any ? decisive : other, no:any ? other : decisive, rest:next.rest};
-    }
-    if (operator && operator !== next.operator) return;
-    operator = next.operator;
-    body = next.rest;
-  }
+  const group = readStateGroup(body,aliases,nativeState,undefined,allowSelector);
+  if (!group || group.terms.length >= 32) return;
+  for (const name of group.variables) used.add(name);
+  return {yes:conditionsFor(group,'yes'), no:conditionsFor(group,'no'), rest:group.rest};
 }
 
 // Exactly one positive self term authorizes an activation. Other terms
@@ -65,28 +48,29 @@ function readPredicate(
 function readGuard(
   text: string, identifier: string,
   aliases: ReadonlyMap<string, StateReference>, selfNames: ReadonlyMap<string, string>,
-  used: Set<string>, nativeState: boolean, selfName?: string,
+  used: Set<string>, nativeState: boolean, selfName?: string, passive = false,
 ) {
   const start = /^if\s*\(\s*/i.exec(text);
   if (!start) return;
-  let rest = text.slice(start[0].length);
-  let self = false;
-  const peers: StateCheck[] = [];
-  for (let i = 0; i < 32; i++) {
-    const read = readStateTerm(rest, aliases, selfNames, nativeState);
-    if (!read || read.operator === 'or') return;
-    const { term, variable } = read;
-    if (variable) used.add(variable);
-    if (term.key === (term.by === 'id' ? identifier : selfName)) {
-      if (self || !term.recording) return;
-      self = true;
-    } else {
-      if (term.by === 'id' && !/^[A-Za-z0-9_]+$/.test(term.key)) return;
-      peers.push(term);
-    }
-    rest = read.rest;
-    if (read.operator === ',') return self ? { peers, rest } : undefined;
+  const group = readStateGroup(text.slice(start[0].length), aliases, nativeState, selfNames);
+  if (!group) return;
+  for (const name of group.variables) used.add(name);
+  const self = (term: StateCheck) => term.key === (term.by === 'id' ? identifier : selfName);
+  const own = group.terms.filter(self);
+  // Every possible path to a write must require this exact positive
+  // activation. A negation introduced by splitting OR cannot authorize it.
+  // Passive writes with alternatives must retain an explicit positive
+  // anchor in every branch. Split tests never establish button roles.
+  const split = passive && group.yes.length > 1;
+  if (split && (!group.grouped || !group.yes[0].some(i=>i>0 && group.yes.every(p=>p.includes(i))))) return;
+  if (passive ? own.length || group.terms.some(t=>!t.recording) :
+      own.length !== 1 || !own[0].recording) return;
+  const alternatives: StateCheck[][] = [];
+  for (const terms of conditionsFor(group,'yes')) {
+    if (!passive && !terms.some(t=>self(t) && t.recording)) return;
+    alternatives.push(terms.filter(t=>!self(t)));
   }
+  return {alternatives, split, rest: group.rest};
 }
 
 /** Compile a whole, bounded set of immutable label declarations and
@@ -99,6 +83,7 @@ export function bindActivationLabels(
   readText?: TextReader,
   names?: {
     nativeState?: boolean;
+    passive?: boolean;
     self?: string;
     controls: ReadonlyMap<string, string>;
     index: ReadonlyMap<string, unknown>;
@@ -191,7 +176,7 @@ export function bindActivationLabels(
       if (paths.some(path => path.length >= 32)) return;
       continue;
     }
-    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true);
+    const first = prefix && readPredicate(text.slice(prefix[0].length), aliases, used, names?.nativeState === true, !names.passive);
     if (first && /^\s*\$/.test(first.rest) && text.endsWith(')')) {
       if (paths[0].length || rules.length || Object.keys(feedback).length || declared.size >= 32) return;
       const line = index + 1;
@@ -217,11 +202,11 @@ export function bindActivationLabels(
       ]);
       continue;
     }
-    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self);
+    const guard = readGuard(text, identifier, aliases, selfNames, used, names?.nativeState === true, names?.self, names?.passive);
     if (!guard) return;
     // A single positive self guard can also paint the button. Display
     // never drives activation and cannot grant permission for a write.
-    if (names && !guard.peers.length && !paths[0].length) {
+    if (names && guard.alternatives.length === 1 && !guard.alternatives[0].length && !paths[0].length) {
       const color = /^\s*button\s+color\s+#(["'])([a-z0-9]+)\1\s*\)$/i.exec(guard.rest);
       if (color) {
         const value = names.palette?.(color[2]);
@@ -248,10 +233,10 @@ export function bindActivationLabels(
     if ((!choice && !name) || (group && !validText(group))) return;
     used.add(write[3]);
     const variants = choice ?? [{ name: name!, condition: [] }];
-    if (rules.length + variants.length * paths.length > 32) return;
+    if (rules.length + variants.length * paths.length * guard.alternatives.length > 32) return;
     const before = rules.length;
-    for (const path of paths) for (const variant of variants) {
-      const peers = [...path, ...guard.peers, ...variant.condition];
+    for (const path of paths) for (const branch of guard.alternatives) for (const variant of variants) {
+      const peers = [...path, ...branch, ...variant.condition];
       if (peers.length >= 32) return;
       const label = { group, name: variant.name, trackingId: write[5] };
       const requires: Requirement[] = [];
@@ -276,23 +261,24 @@ export function bindActivationLabels(
         // Join the value choice to its guarded write on the same snapshot.
         // Only the exact same read across the two may overlap. An alias of
         // a different namespace or a repeated term within either is unsafe.
-        const inChoice = position >= path.length + guard.peers.length;
+        const inChoice = position >= path.length + branch.length;
+        const partition = guard.split && position >= path.length && !inChoice && !recording;
         const prior = seen.get(buttonId);
         if (prior) {
-          if (!inChoice || choiceInputs.has(buttonId) || prior.by !== by || prior.key !== key) return;
+          if (names?.passive || !inChoice || choiceInputs.has(buttonId) || prior.by !== by || prior.key !== key) return;
           if (prior.recording !== recording) compatible = false;
         }
         if (inChoice) choiceInputs.add(buttonId);
         if (prior) continue;
         seen.set(buttonId, term);
-        requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}) });
+        requires.push({ buttonId, identifier: key, recording, ...(byName ? { byName: true } : {}), ...(inChoice && names?.passive && {valueInput: true as const}), ...(partition && {partition: true as const}) });
       }
       // Validate even the remaining terms of a contradictory path first.
       if (!compatible) continue;
       // Mutually exclusive variants may share a per-instance tracking ID.
       // Two simultaneously eligible writes still invalidate the program.
       if (!reserve(label.trackingId, new Map(requires.map(r => [r.buttonId, r.recording])))) return;
-      rules.push(requires.length ? { label, requires } : { label });
+      rules.push(requires.length ? { label, requires, ...((choice || guard.split) && names?.passive && {choiceLine:index+1}) } : { label });
     }
     if (before === rules.length) return;
   }

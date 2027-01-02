@@ -7,19 +7,25 @@ import {
   colorCommand,
 } from '../../../../../../shared/codeWindowScript/commandFields';
 import {
-  readStateTerm,
+  isReservedVariable,
+  readStateDeclaration,
+  readStateDisplay,
+  exclusiveWrites,
+  type StateReference,
   stateIndex,
 } from '../../../../../../shared/codeWindowScript/stateReferences';
+import {
+  readStateGroup,
+  matchesStatePaths,
+} from '../../../../../../shared/codeWindowScript/stateGroups';
 import { opaquePaletteColor } from '../../../../../../shared/codeWindowScript/textProgram';
+import { staticStoredTitle } from '../nativeProgram';
 import { bindNativeStoredData } from '../nativeStoredData';
 import { projectNativeRecordingButton } from '../nativeRecordingButton';
 
-type Paint = {
-  name?: string;
-  color?: string;
-  layer?: 'front' | 'back';
-  opacity?: number;
-};
+import type { ButtonPresentation } from '../../../../../../shared/codeWindowScript/buttonPresentation';
+
+type Paint = ButtonPresentation & { name?: string; group?: string };
 type Rule = { test: (active: Set<string>) => boolean; yes: Paint; no?: Paint };
 function statements(b: Button) {
   const src = b.scriptSource ?? '';
@@ -42,13 +48,16 @@ export function delay(b: Button) {
     return;
   const lines = statements(b);
   if (lines?.length !== 1) return;
-  const match = /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+([1-9]\d{0,4})$/i.exec(
-    lines[0],
-  );
-  if (match && Number(match[1]) <= 86400) return Number(match[1]);
+  const match =
+    /^PUSH\s+BUTTON\s+UP\s+WITH\s+DELAY\s+((?:0|[1-9]\d{0,4})(?:\.\d{1,6})?)$/i.exec(
+      lines[0],
+    );
+  if (match && Number(match[1]) > 0 && Number(match[1]) <= 86400)
+    return Number(match[1]);
 }
 export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
   const index = stateIndex(layout.buttons);
+  const stable = staticStoredTitle(layout);
   const stored = bindNativeStoredData(
     layout,
     (x) => linked.has(x.nativeOrigin!.ref),
@@ -59,9 +68,12 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     string,
     {
       rules: Rule[];
+      exit?: Rule['test'];
       states: Set<string>;
       paletteSources: Set<string>;
+      numericDisplay: boolean;
       requiresName: boolean;
+      requiresGroup: boolean;
     }
   >();
   const bases = new Map<string, Button>();
@@ -82,37 +94,142 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
     const vars = new Map<string, string>(),
       states = new Set<string>(),
       rules: Rule[] = [];
-    let requiresName = false;
+    let numericDisplay = false;
+    let readsSelfTitle = false;
+    let exit: Rule['test'] | undefined;
+    let requiresName = false,
+      requiresGroup = false;
+    const aliases = new Map<string, StateReference>();
+    const used = new Set<string>();
+    const declared = new Set<string>();
+    const blank = new Set<string>();
+    // A temporary has exactly one complete, two-sided definition. Carry
+    // the two already parsed values and their guard, never script text.
+    const choices = new Map<
+      string,
+      {
+        test: Rule['test'];
+        yes: string;
+        no: string;
+        used: boolean;
+      }
+    >();
+    const bound = new Set<'name' | 'group'>();
+    // New display slots must have disjoint writers in *all* snapshots.
+    // Neither the order of commands nor a currently idle branch breaks ties.
+    const reserve = exclusiveWrites<keyof Paint, string>();
+    let pathBudget = 128;
+    function checkPaint(paint: Paint, required?: Map<string, boolean>) {
+      return (['output', 'outputColor', 'titleColor'] as const).every(
+        (key) => !(key in paint) || reserve(key, required),
+      );
+    }
+    function code(term: StateReference) {
+      const ref = index[term.by].get(term.key);
+      if (
+        !ref ||
+        ref === b ||
+        ref.nativeOrigin?.role !== 'code' ||
+        !bases.has(ref.id) ||
+        (term.by === 'name' && (!stable(ref) || ref.scriptSource?.trim())) ||
+        (ref.scriptIdentifier && index.id.get(ref.scriptIdentifier) !== ref)
+      )
+        return;
+      states.add(ref.id);
+      return ref.id;
+    }
     function value(expr: string) {
       let s = expr.trim(),
         result = '',
         n = 0;
       while (s) {
+        const identifier = /^CODE[ \t]+ID[ \t]+(?:"([^"\\\x00-\x1f]+)"|'([^'\\\x00-\x1f]+)')\s*/i.exec(s);
+        const variable = /^\$([A-Za-z_]\w*)\s*/.exec(s);
         const part =
-          /^(?:(?:BUTTON\s+NAME\s+)?#"([^"\x00-\x1f\\]+)"|"([^"\x00-\x1f\\]*)")\s*/i.exec(
+          identifier ?? variable ??
+          /^(?:BUTTON\s+NAME\s+#?|#)?(?:"([^"\x00-\x1f\\]*)"|'([^'\x00-\x1f\\]*)')\s*/i.exec(
             s,
           );
         if (!part || ++n > 16) return;
-        if (part[1]) {
-          const ref = index.id.get(part[1]);
-          if (!ref || !stored?.(ref)) return;
+        const text = part[1] ?? part[2];
+        if (identifier) {
+          const target = index.name.get(text);
+          const id = target?.scriptIdentifier;
+          if (!target || !id?.trim() || /[\\\x00-\x1f]/.test(id) ||
+              !code({by: 'name', key: text})) return;
+          result += id;
+        } else if (variable) {
+          const v =
+            /^this_button$/i.test(text)
+              ? b.nativeOrigin?.role === 'code' && stable(b) ? b.name : undefined
+              : /^button_id$/i.test(text)
+              ? b.scriptIdentifier && index.id.get(b.scriptIdentifier) === b
+                ? b.scriptIdentifier
+                : undefined
+              : vars.get(text);
+          if (/^this_button$/i.test(text)) readsSelfTitle = true;
+          if (!v || /[\\\x00-\x1f]/.test(v)) return;
+          result += v;
+        } else if (part[0][0] !== '"' && part[0][0] !== "'") {
+          const ref = index.id.get(text);
+          if (
+            !ref ||
+            !stable(ref) ||
+            !text.trim() ||
+            !ref.name.trim() ||
+            ref.name.length > 4096 ||
+            /[\\\x00-\x1f]/.test(ref.name)
+          )
+            return;
+          if (!stored?.(ref)) {
+            // A linked Code may supply its static title only when that
+            // Code also resolves in this same, validated document.
+            if (
+              !ref.nativeOrigin ||
+              !linked.has(ref.nativeOrigin.ref) ||
+              ref.nativeOrigin?.role !== 'code' ||
+              ref.scriptSource?.trim() ||
+              !bases.has(ref.id)
+            )
+              return;
+            states.add(ref.id);
+          }
           result += ref.name;
-        } else result += part[2];
+        } else result += text;
+        if (result.length > 4096) return;
         s = s.slice(part[0].length);
         if (!s) break;
         if (!s.startsWith('+')) return;
         s = s.slice(1).trimStart();
         if (!s) return;
       }
-      if (result.trim() && result.length <= 4096) return result;
+      if (
+        result.trim() &&
+        result.length <= 4096 &&
+        !Object.prototype.hasOwnProperty.call(Object.prototype, result) &&
+        result !== 'prototype'
+      )
+        return result;
     }
     function command(s: string): Paint | undefined {
-      const rename = /^RENAME\s+\$(\w+)$/i.exec(s);
+      const show = /^SHOW[ \t]+(.+)$/i.exec(s);
+      if (show) {
+        const output = value(show[1]);
+        return output ? { output } : undefined;
+      }
+      const rename = /^RENAME\s+(?:(GROUP)\s+)?(.+)$/i.exec(s);
       if (rename) {
-        const name = vars.get(rename[1]);
+        const key = /^\$(\w+)$/.exec(rename[2]);
+        const name = key && !isReservedVariable(key[1]) ? vars.get(key[1]) : value(rename[2]);
+        if (!name) return;
+        if (rename[1]) {
+          if (b.nativeOrigin?.role !== 'label' || bound.has('group')) return;
+          requiresGroup = true;
+          return { group: name };
+        }
+        if (bound.has('name')) return;
         requiresName = true;
-        if (name) return { name };
-        return;
+        return { name };
       }
       const move = /^MOVE\s+BUTTON\s+(FRONT|BACK)$/i.exec(s);
       if (move)
@@ -121,7 +238,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       if (opacity && Number(opacity[1]) <= 100)
         return { opacity: Number(opacity[1]) / 100 };
       const c = colorCommand(s);
-      if (c?.key === 'color') return { color: c.value };
+      if (c) return { [c.key]: c.value };
       const swatch = /^BUTTON\s+COLOR\s+#"([^"\\]+)"$/i.exec(s);
       if (swatch) {
         const t = index.id.get(swatch[1]);
@@ -145,16 +262,28 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
         if (color) return { color };
       }
     }
+    const assignment = /^\$([A-Za-z_]\w*)\s*=\s*(.+)$/;
     for (const line of lines) {
-      const decl = /^\$([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line);
+      const decl = assignment.exec(line);
       if (decl) {
+        const key = decl[1].toLowerCase();
         if (
-          rules.length ||
-          [...vars.keys()].some(
-            (k) => k.toLowerCase() === decl[1].toLowerCase(),
-          )
+          rules.length || exit ||
+          choices.size ||
+          declared.has(key) ||
+          isReservedVariable(key)
         )
           return;
+        declared.add(key);
+        const alias = readStateDeclaration(line);
+        if (alias) {
+          aliases.set(alias.variable, alias.reference);
+          continue;
+        }
+        if (/^(?:""|'')$/.test(decl[2])) {
+          blank.add(decl[1]);
+          continue;
+        }
         const v = value(decl[2]);
         if (!v) return;
         vars.set(decl[1], v);
@@ -162,49 +291,147 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       }
       const conditional = /^IF\s*\((.+)\)$/i.exec(line);
       if (!conditional) {
+        const read =
+          /^(SHOW|RENAME)(?:[ \t]+(GROUP))?[ \t]+\$([A-Za-z_]\w*)$/i.exec(line);
+        const choice = read && choices.get(read[3]);
+        if (read && choice) {
+          const show = read[1].toUpperCase() === 'SHOW';
+          const slot = show ? 'output' : read[2] ? 'group' : 'name';
+          if (slot === 'output') {
+            if (read[2] || !reserve(slot)) return;
+          } else {
+            if (slot === 'group') {
+              if (b.nativeOrigin?.role !== 'label' || requiresGroup) return;
+              requiresGroup = true;
+            } else {
+              if (requiresName) return;
+              requiresName = true;
+            }
+            bound.add(slot);
+          }
+          choice.used = true;
+          rules.push({
+            test: choice.test,
+            yes: { [slot]: choice.yes },
+            no: { [slot]: choice.no },
+          });
+          continue;
+        }
+        const name = /^SHOW[ \t]+\$([A-Za-z_]\w*)$/i.exec(line)?.[1];
+        const alias = name && aliases.get(name);
+        const signal = alias || readStateDisplay(line);
+        if (signal) {
+          const id = code(signal);
+          if (!id || !reserve('output')) return;
+          numericDisplay = true;
+          if (alias && name) used.add(name);
+          rules.push({
+            test: (active) => active.has(id),
+            yes: { output: '1' },
+            no: { output: '0' },
+          });
+          continue;
+        }
         const yes = command(line);
-        if (!yes) return;
+        if (!yes || !checkPaint(yes)) return;
         rules.push({ test: () => true, yes });
         continue;
       }
       const parts = fields(conditional[1]);
       if (!parts) return;
+      const group = readStateGroup(parts[0] + ',', aliases, true, undefined, true);
+      if (!group || group.rest) return;
+      for (const variable of group.variables) used.add(variable);
+      const ids = new Set<string>();
+      for (const term of group.terms) {
+        const id = code(term);
+        if (!id || ids.has(id)) return;
+        ids.add(id);
+      }
+      const inputs = [...ids];
+      const test: Rule['test'] = (active) =>
+        matchesStatePaths(
+          group.yes,
+          inputs.map((id, i) => active.has(id) === group.terms[i].recording),
+        );
+      if (/^exit$/i.test(parts[1])) {
+        // Only a leading, single guard on a presentation. The result of
+        // cancelling a rename or rolling back an earlier write is unknown.
+        if (exit || parts.length !== 2 || rules.length || choices.size) return;
+        exit = test;
+        continue;
+      }
+      const first = assignment.exec(parts[1]);
+      if (first) {
+        const other = parts[2] && assignment.exec(parts[2]);
+        if (
+          rules.length ||
+          !other ||
+          first[1] !== other[1] ||
+          !blank.delete(first[1])
+        )
+          return;
+        const yes = value(first[2]),
+          no = value(other[2]);
+        if (!yes || !no) return;
+        choices.set(first[1], { test, yes, no, used: false });
+        continue;
+      }
       const yes = command(parts[1]),
         no = parts[2] ? command(parts[2]) : undefined;
       if (!yes || (parts[2] && !no)) return;
-      let rest = parts[0] + ',',
-        mode: string | undefined;
-      const conditions: { id: string; down: boolean }[] = [];
-      for (;;) {
-        const term = readStateTerm(rest, new Map(), undefined, true);
-        if (!term || term.term.by !== 'id' || conditions.length >= 32) return;
-        const ref = index.id.get(term.term.key);
-        if (!ref || ref.nativeOrigin?.role !== 'code' || !bases.has(ref.id))
-          return;
-        states.add(ref.id);
-        conditions.push({ id: ref.id, down: term.term.recording });
-        if (term.operator === ',') {
-          if (term.rest) return;
-          break;
-        }
-        if (mode && mode !== term.operator) return;
-        mode = term.operator;
-        rest = term.rest;
-      }
-      rules.push({
-        yes,
-        no,
-        test(active) {
-          const matches = (x: (typeof conditions)[number]) =>
-            active.has(x.id) === x.down;
-          return mode === 'or'
-            ? conditions.some(matches)
-            : conditions.every(matches);
-        },
-      });
+      // Check the disjoint alternatives from readStateGroup separately.
+      // A or B has no common fact, but cannot collide with !A and !B.
+      const checkPaths = (paint: Paint, paths: number[][]) => {
+        if (
+          !(
+            'output' in paint ||
+            'outputColor' in paint ||
+            'titleColor' in paint
+          )
+        )
+          return true;
+        pathBudget -= paths.length;
+        return (
+          pathBudget >= 0 &&
+          paths.every((path) => {
+            const facts = new Map<string, boolean>();
+            for (const bit of path) {
+              const i = Math.abs(bit) - 1;
+              facts.set(inputs[i], group.terms[i].recording === bit > 0);
+            }
+            return checkPaint(paint, facts);
+          })
+        );
+      };
+      // Each command writes one slot. A two-arm IF covering that slot
+      // unconditionally is a single writer, even with a composite guard.
+      if (no && Object.keys(yes)[0] === Object.keys(no)[0]) {
+        if (!checkPaint(yes)) return;
+      } else if (
+        !checkPaths(yes, group.yes) ||
+        (no && !checkPaths(no, group.no))
+      )
+        return;
+      rules.push({ yes, no, test });
     }
-    if (rules.length)
-      programs.set(b.id, { states, rules, paletteSources, requiresName });
+    if (
+      rules.length &&
+      !(readsSelfTitle && requiresName) &&
+      !(exit && (requiresName || requiresGroup)) &&
+      aliases.size === used.size &&
+      !blank.size &&
+      [...choices.values()].every((choice) => choice.used)
+    )
+      programs.set(b.id, {
+        states,
+        rules,
+        exit,
+        paletteSources,
+        numericDisplay,
+        requiresName,
+        requiresGroup,
+      });
   }
   for (const b of layout.buttons) if (bases.has(b.id)) compile(b);
   // Only programs that were completely parsed and unconditionally
@@ -222,6 +449,7 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
       const p = programs.get(id);
       if (!p || [...p.states].some((x) => !known(x))) return;
       const writes: Paint = {};
+      if (p.exit?.(active)) return writes;
       for (const r of p.rules) {
         const selected = r.test(active) ? r.yes : r.no;
         if (!selected) continue;
@@ -229,7 +457,12 @@ export function compileEffects(layout: CodeWindowLayout, linked: Set<number>) {
           if (k in writes && writes[k] !== selected[k]) return;
         Object.assign(writes, selected);
       }
-      if (p.requiresName && !writes.name) return;
+      if (
+        (writes.outputColor && writes.output === undefined) ||
+        (p.requiresName && !writes.name) ||
+        (p.requiresGroup && !writes.group)
+      )
+        return;
       return writes;
     },
   };

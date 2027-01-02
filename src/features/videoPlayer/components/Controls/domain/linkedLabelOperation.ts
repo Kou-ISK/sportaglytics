@@ -1,3 +1,12 @@
+import { containsUnresolvedTeamPlaceholder } from '../../../../../utils/teamPlaceholder';
+import type {
+  CodeWindowButton,
+  CodeWindowLayout,
+} from '../../../../../types/settings/coreTypes';
+import {
+  independentStarts,
+  localLabel,
+} from '../../../../../types/settings/independentStarts';
 import type { EffectiveLink } from '../effectiveLinks';
 
 interface LinkedLabelOperation {
@@ -43,3 +52,48 @@ export const planLinkedLabelOperation = (
     startIds: [...startIds].filter((id) => !stopIds.has(id)),
   };
 };
+
+// An explicit 'start' in a new local graph is different from a legacy
+// 'activate'. Validate before writing the result or closing its recipient.
+// undefined means no new row, null rejects the whole gesture.
+export function nextLabelCode(
+  layout: CodeWindowLayout | null,
+  id: string,
+  group: string,
+  time: number | null,
+  resolve: (
+    id: string,
+  ) => { button: CodeWindowButton; name: string } | undefined,
+  active: (id: string) => string | undefined,
+  occupied: (name: string) => boolean,
+  unavailable?: ReadonlySet<string>,
+) {
+  if (
+    !layout?.buttonLinks?.some(
+      (l) => l.type === 'start' && l.fromButtonId === id,
+    )
+  )
+    return;
+  const plan = independentStarts(layout, id);
+  if (
+    !group.trim() ||
+    containsUnresolvedTeamPlaceholder(group) ||
+    !plan ||
+    plan.targets.length !== 1 ||
+    time === null ||
+    !Number.isFinite(time) ||
+    unavailable?.has(id) ||
+    !localLabel(
+      layout.buttons.find((b) => b.id === id),
+      'linked',
+    )
+  )
+    return null;
+  const [next] = plan.targets;
+  const target = resolve(next);
+  if (!target || target.button.nativeOrigin || unavailable?.has(next))
+    return null;
+  if (active(next) !== undefined) return;
+  if (occupied(target.name)) return null;
+  return { ...target, time };
+}
