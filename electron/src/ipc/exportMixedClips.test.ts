@@ -132,3 +132,59 @@ it('validates the fallback when the optional copy inspection yields incomplete m
   await expect(planClipJoin(['first','invalid'],[1,1])).rejects.toThrow(/有効な映像/);
   expect(probe).toHaveBeenCalledTimes(3);
 });
+
+import { planRangeJoin } from './exportRangeJoin';
+import type { ClipExportItem } from './exportHandlers.types';
+
+const preparedCut = (patch: Partial<ClipExportItem> = {}) => {
+  const first = {
+    id: 'first', actionName: 'First', startTime: 4, endTime: 5,
+    freezeDuration: 2, freezeFrames: [], ...patch,
+  };
+  const second = { id: 'next', actionName: 'Next', startTime: 4, endTime: 5 };
+  return planRangeJoin(
+    [first, second], { mainSource: 'main', useDual: false },
+    new Map<ClipExportItem, number>([[first, 1], [second, 0]]),
+    new Map([
+      [0, new Map([['main', { kind: 'materialized', sourcePath: 'gap.mp4', timeOrigin: 4 }]])],
+      [1, new Map([['main', { kind: 'direct', sourcePath: 'source.mp4', timeOrigin: 3 }]])],
+    ]),
+  );
+};
+const liveSource = { ...picture, duration: '5', nb_frames: '125', r_frame_rate: '25/1' };
+const composed = {
+  ...picture, avg_frame_rate: '30/1', r_frame_rate: '30/1', nb_frames: '30',
+};
+
+it('normalizes a silent cut at its source offset and a stereo timeline without first encoding either again', async () => {
+  probe.mockResolvedValueOnce(media(liveSource)).mockResolvedValueOnce(media(composed, sound));
+  const result = await preparedCut();
+  expect(probe).toHaveBeenCalledTimes(2);
+  expect(result?.clips.map(c => [c.count, c.audioSeconds])).toEqual([[30, 1], [30, 1]]);
+  const args = result?.clips.map(c => c.args.join(' '));
+  expect(args?.[0]).toContain('-ss 1 -t 1 -i source.mp4');
+  expect(args?.[0]).toContain('anullsrc=r=48000:cl=stereo');
+  expect(args?.[1]).toContain('-ss 0 -t 1 -i gap.mp4');
+  expect(args?.[1]).toContain('0:a:0');
+});
+
+it('keeps edits and explicit audio on the regular path and requires proven cut clocks', async () => {
+  for (const patch of [
+    { audioTrackIndex: 0 }, { freezeAt: 0 }, { annotationPngPrimary: 'ink' },
+    { freezeFrames: [{ time: 0, duration: 1 }] }, { slideFrame: 'slide' },
+  ]) expect(await preparedCut(patch)).toBeUndefined();
+  expect(probe).not.toHaveBeenCalled();
+  for (const source of [
+    media({ ...liveSource, start_time: '1' }),
+    media({ ...liveSource, nb_frames: '124' }),
+    media({ ...liveSource, r_frame_rate: '50/1' }),
+    media(liveSource, sound),
+    media(liveSource, { codec_type: 'data' }),
+  ]) {
+    probe.mockResolvedValueOnce(source).mockResolvedValueOnce(media(composed, sound));
+    expect(await preparedCut()).toBeUndefined();
+  }
+  probe.mockResolvedValueOnce(media(liveSource))
+    .mockResolvedValueOnce(media(composed, { ...sound, duration: '0.75' }));
+  expect(await preparedCut()).toBeUndefined();
+});

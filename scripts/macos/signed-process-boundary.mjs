@@ -66,7 +66,7 @@ export function imageObservers(mount, pid, mark, read = mappedProcesses, launche
     );
     if (phase === 'deadline' && parent === 1 && launcher && child === launcher &&
         child.pid === pid && process.platform === 'darwin') {
-      mark('CLOCK signed-wait ' + observeWait(child));
+      return observeWait(child).then((summary) => mark('CLOCK signed-wait ' + summary));
     }
     return count;
   };
@@ -154,6 +154,7 @@ export async function finishDesktop(
   // Freeze the exit / request verdict before observations or cleanup
   // can change either state. Even a clean late exit remains a failure.
   if (signed && Number.isSafeInteger(child.pid) && child.pid > 0) {
+    let observation;
     try {
       try {
         onFailure?.();
@@ -161,7 +162,19 @@ export async function finishDesktop(
         mark('FAIL signed-transport-snapshot');
       }
       failureSnapshot(child, childClosed, mark);
-      probe?.(timedOut ? 'deadline' : 'rejected', child);
+      observation = probe?.(timedOut ? 'deadline' : 'rejected', child);
+      if (observation?.then) {
+        // After identity checks, keep the existing 2.2s for observation.
+        // Keep processing child/pipe/driver events while the OS samples it.
+        let limit;
+        try {
+          await Promise.race([observation, new Promise(resolve => {
+            limit = setTimeout(resolve, 2200);
+          })]);
+        } finally {
+          clearTimeout(limit);
+        }
+      }
     } catch {
       mark('FAIL signed-failure-snapshot');
     } finally {
@@ -170,6 +183,8 @@ export async function finishDesktop(
       } catch {
         mark('FAIL signed-reap');
       }
+      if (observation?.then)
+        await observation.catch(() => mark('FAIL signed-wait'));
     }
   } else if (!exited()) child.kill('SIGKILL');
   throw failure;

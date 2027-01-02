@@ -1,3 +1,4 @@
+import { planRangeJoin } from './exportRangeJoin';
 import { renderMeetingSlide } from './exportMeetingSlide';
 import { exportResourceContext } from './exportResourceContext';
 import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
@@ -13,12 +14,14 @@ import { renderClipWithFfmpeg } from './exportClipRender';
 import { concatFiles } from './exportFfmpegRunners';
 import { resolveExportSourceSelection } from './exportSourceSelection';
 
-export type PreparedClipRenderer = (
+export type PreparedClipRenderer = ((
   clip: ClipExportItem,
   outputPath?: string,
   onProgress?: (progress: number) => void,
   stageEncoderOutput?: boolean,
-) => Promise<string>;
+) => Promise<string>) & {
+  planJoin?: (clips: ClipExportItem[]) => ReturnType<typeof planRangeJoin>;
+};
 
 /** Bind each instance and angle to its own original-file clock, even for reused files. */
 export const createPreparedClipRenderer = (
@@ -31,7 +34,7 @@ export const createPreparedClipRenderer = (
 ): PreparedClipRenderer => {
   const selection = resolveExportSourceSelection(payload);
   const indexes = new Map(payload.clips.map((clip, index) => [clip, index]));
-  return async (clip, outputPath, onProgress, stageEncoderOutput = false) => {
+  const render: PreparedClipRenderer = async (clip, outputPath, onProgress, stageEncoderOutput = false) => {
     signal?.throwIfAborted();
     const index = indexes.get(clip);
     if (index === undefined)
@@ -105,4 +108,7 @@ export const createPreparedClipRenderer = (
     if (qualifyFallback) await qualifyFallback(rendered, clip.endTime - clip.startTime, signal);
     return rendered;
   };
+  if (!payload.overlay.enabled)
+    render.planJoin = (clips) => planRangeJoin(clips, selection, indexes, prepared);
+  return render;
 };
