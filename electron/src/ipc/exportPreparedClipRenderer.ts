@@ -1,4 +1,3 @@
-import type { MeetingAudioProfile } from './meetingAudioProfile';
 import { renderMeetingSlide } from './exportMeetingSlide';
 import { exportResourceContext } from './exportResourceContext';
 import { qualifyEncodedAvFallback, qualifySilentFallback } from './exportFallbackQualification';
@@ -19,7 +18,6 @@ export type PreparedClipRenderer = (
   outputPath?: string,
   onProgress?: (progress: number) => void,
   stageEncoderOutput?: boolean,
-  slideAudio?: MeetingAudioProfile,
 ) => Promise<string>;
 
 /** Bind each instance and angle to its own original-file clock, even for reused files. */
@@ -33,14 +31,14 @@ export const createPreparedClipRenderer = (
 ): PreparedClipRenderer => {
   const selection = resolveExportSourceSelection(payload);
   const indexes = new Map(payload.clips.map((clip, index) => [clip, index]));
-  return async (clip, outputPath, onProgress, stageEncoderOutput = false, slideAudio) => {
+  return async (clip, outputPath, onProgress, stageEncoderOutput = false) => {
     signal?.throwIfAborted();
     const index = indexes.get(clip);
     if (index === undefined)
       throw new Error('書き出し対象のクリップを確認してください');
     if (clip.slideFrame) {
       if (!outputPath) throw new Error('スライドの出力先がありません。');
-      await renderMeetingSlide(getFfmpegPath, clip.slideFrame, clip.endTime, outputPath, onProgress, signal, slideAudio);
+      await renderMeetingSlide(getFfmpegPath, clip.slideFrame, clip.endTime, outputPath, onProgress, signal);
       return outputPath;
     }
     const sources = prepared.get(index);

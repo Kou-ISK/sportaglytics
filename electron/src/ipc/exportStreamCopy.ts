@@ -37,6 +37,7 @@ interface StreamCopyMetadata {
 
 export const readStreamCopyMetadata = async (
   file: string,
+  onStreams?: (parsed: unknown) => void,
 ): Promise<StreamCopyMetadata | null> => {
   try {
     const result = await runMediaProcess(
@@ -69,6 +70,7 @@ export const readStreamCopyMetadata = async (
       !parsed.streams.every(isRecord)
     )
       return null;
+    onStreams?.(parsed);
     const { streams, format } = parsed;
     const video = streams.filter((stream) => stream.codec_type === 'video');
     const audio = streams.filter((stream) => stream.codec_type === 'audio');
@@ -110,13 +112,18 @@ export const readStreamCopyMetadata = async (
 
 export const canConcatenateWithoutEncoding = async (
   files: string[],
+  onStreams?: (index: number, parsed: unknown) => void,
 ): Promise<boolean> => {
   if (!files.length) return false;
   let signature: string | undefined;
   // A season playlist can contain hundreds of events. Bound concurrent
   // probes and stop as soon as the first mismatch rules out stream copy.
   for (let i = 0; i < files.length; i += 4) {
-    const group = await Promise.all(files.slice(i, i + 4).map(readStreamCopyMetadata));
+    const group = await Promise.all(
+      files.slice(i, i + 4).map((file, offset) =>
+        readStreamCopyMetadata(file, (data) => onStreams?.(i + offset, data)),
+      ),
+    );
     signature ??= group[0]?.signature;
     if (!signature || group.some(item => item?.signature !== signature)) return false;
   }
@@ -174,8 +181,10 @@ export const resolveMediaCopyMode = async (
   start: number,
   duration: number,
   audioTrackIndex?: number,
+  onAudio?: (present: boolean) => void,
 ): Promise<'whole-file' | 'keyframe-range' | null> => {
   const metadata = await readStreamCopyMetadata(file);
+  if (metadata) onAudio?.(metadata.hasAudio);
   if (
     !metadata ||
     // The existing metadata gate accepts at most one audio stream. An explicit

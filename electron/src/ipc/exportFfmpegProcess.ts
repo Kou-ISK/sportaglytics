@@ -5,9 +5,8 @@ import * as fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import * as os from 'os';
 import * as path from 'path';
-import { prepareMixedClips, verifyMixedClip } from './exportMixedClips';
+import { planClipJoin, verifyMixedClip } from './exportMixedClips';
 import { ensureWindowsH264Encoder } from '../windowsH264Capability';
-import { canConcatenateWithoutEncoding } from './exportStreamCopy';
 import { exportAbortContext } from './exportAbortContext';
 
 export const MAX_FFMPEG_STDERR_BYTES = 64 * 1024;
@@ -239,6 +238,7 @@ export const runFfmpegProcess = async (
 
 export interface JoinProgress extends FfmpegProcessProgressOptions {
   clipDurations?: readonly number[];
+  slides?: ReadonlySet<number>;
 }
 
 export const concatFfmpegFiles = async (
@@ -263,21 +263,17 @@ export const concatFfmpegFiles = async (
     return;
   }
   if (!files.length) throw new Error('結合する映像がありません。');
-  const copy = await canConcatenateWithoutEncoding(files);
+  const mixed = await planClipJoin(files, progressOptions?.clipDurations, progressOptions?.slides);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sportag-join-'));
   try {
     let progress = progressOptions;
     const listPath = path.join(dir, 'clips.txt');
     const lines: string[] = [];
     let tracks = ['-c', 'copy'];
-    if (copy) {
+    if (!mixed) {
       for (const file of files)
         lines.push("file '" + file.replace(/'/g, "'\\''") + "'");
     } else {
-      const mixed = await prepareMixedClips(
-        files,
-        progressOptions?.clipDurations,
-      );
       for (const [i, clip] of mixed.clips.entries()) {
         const name = i + '.mov';
         await runFfmpegProcess(
@@ -310,7 +306,7 @@ export const concatFfmpegFiles = async (
         '-f',
         'concat',
         '-safe',
-        copy ? '0' : '1',
+        mixed ? '1' : '0',
         '-i',
         listPath,
         '-fflags',

@@ -138,11 +138,6 @@ export const renderClipWithFfmpeg = async ({
   const ffmpegClip: ExportClipForFfmpeg = {
     audioTrackIndex: clip.audioTrackIndex,
     chromaKey: clip.chromaKey,
-    hasAudio: await hasExportAudio(
-      clip.angleType === 'angle2'
-        ? clipSecondarySource || clipMainSource
-        : clipMainSource,
-    ),
     motionOverlays,
     freezeFrames,
     startTime: clip.startTime - selectedOrigin,
@@ -151,9 +146,6 @@ export const renderClipWithFfmpeg = async ({
     freezeAt: clip.freezeAt,
     freezeDuration: clip.freezeDuration,
   };
-
-  if (clip.audioTrackIndex !== undefined && !ffmpegClip.hasAudio)
-    throw Error('選択した音声トラックがありません');
 
   if (clip.angleType === 'angle2') {
     const secondaryOnly = clipSecondarySource || clipMainSource;
@@ -206,6 +198,9 @@ export const renderClipWithFfmpeg = async ({
     if (dualError) {
       throw new Error(dualError);
     }
+    ffmpegClip.hasAudio = await hasExportAudio(clipMainSource);
+    if (clip.audioTrackIndex !== undefined && !ffmpegClip.hasAudio)
+      throw Error('選択した音声トラックがありません');
     await runFfmpegDual({
       getFfmpegPath,
       mainSource: clipMainSource,

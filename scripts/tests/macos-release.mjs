@@ -1943,3 +1943,21 @@ test('external file handoff emits once outside the inspector and verifies the re
     assert.equal(disposed,true);
   }
 });
+
+test('report errors identify the innermost allowed operation without exposing message data', {
+  skip: process.platform === 'win32' && 'Signed diagnostics use the Mac file descriptor',
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'signed-nested-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entry = join(root, 'e2e-label-mode-removal.mjs');
+  await writeFile(entry, "import { run } from './e2e-report-packages.mjs';\nrun();");
+  await writeFile(join(root, 'e2e-report-packages.mjs'),
+    "import { inner } from './e2e-report-playlist.mjs';\nexport function run() { inner(); }");
+  await writeFile(join(root, 'e2e-report-playlist.mjs'),
+    "function stop() { throw Error('private-content'); }\nexport function inner() { stop(); }");
+  const child = spawnSync(process.execPath, [
+    '--import', new URL('../macos/scenario-failure-line.mjs', import.meta.url).href, entry,
+  ], { stdio: ['ignore', 'ignore', 'ignore', 'ignore', 'pipe'], encoding: 'utf8' });
+  assert.equal(child.status, 1);
+  assert.equal(child.output[4], '2:report-playlist:1:2');
+});
