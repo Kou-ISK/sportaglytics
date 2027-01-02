@@ -1,3 +1,5 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
+import { writeSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -19,13 +21,17 @@ const run = async (tool, args, binary = false) =>
       timeout: 30000,
     })
   ).stdout;
+const stage = (name) => {
+  if (process.argv.includes('--report-geometry')) writeSync(3, name + '\n');
+};
 let app;
 try {
+  stage('fixture');
   for (const [name, width, height, sar] of [
     ['wide', 960, 540, '1/1'],
     ['sar', 720, 576, '16/15'],
   ])
-    await run(ffmpegPath, [
+    generateVideoInput(ffmpegPath, [
       '-v',
       'error',
       '-f',
@@ -39,7 +45,8 @@ try {
       '-pix_fmt',
       'yuv420p',
       path.join(directory, `${name}.mp4`),
-    ]);
+    ], { timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
+  stage('rotation');
   await run(ffmpegPath, [
     '-v',
     'error',
@@ -51,6 +58,7 @@ try {
     'copy',
     path.join(directory, 'rotated.mp4'),
   ]);
+  stage('launch');
   app = await electron.launch(
     getElectronLaunchOptions(path.join(directory, 'profile')),
   );
@@ -61,6 +69,7 @@ try {
     ['dual-sar', 'sar', 'wide', 1792, 576],
   ]) {
     const output = path.join(directory, `${name}-output.mp4`);
+    stage('render');
     const result = await app.evaluate(
       async ({ app }, args) => {
         const require = process
@@ -130,6 +139,7 @@ try {
     );
     if (process.env.E2E_APP_PATH)
       assert.equal(result.packaged, true, 'expected the installed application');
+    stage('probe');
     const metadata = JSON.parse(
       await run(ffprobePath, [
         '-v',
@@ -173,8 +183,11 @@ try {
         ],
         true,
       );
+    stage('movie');
     const rendered = await decode(output, true);
+    stage('preview');
     const previewPixels = await decode(preview, false);
+    stage('pixels');
     assert.equal(rendered.length, previewPixels.length, name);
     let difference = 0;
     for (let index = 0; index < rendered.length; index++)
@@ -194,6 +207,7 @@ try {
     });
   }
   console.log(JSON.stringify({ realMainPreviewAndExport: results }, null, 2));
+  stage('close');
 } finally {
   await app?.close();
   await fs.rm(directory, { recursive: true, force: true });
