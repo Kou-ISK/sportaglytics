@@ -990,10 +990,10 @@ test('source and signed suites publish only their own registered scenario result
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
   const media = new Set(['ux-review', 'legacy-external', 'live-capture', 'capture-reopen']);
-  const failingScenarios = new Set(['multi-clip-playback', 'label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
+  const failingScenarios = new Set(['export-menu', 'export-text-geometry', 'multi-clip-playback', 'label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   await writeFile(join(root, 'scripts', 'e2e-link-editing.mjs'),
     "function stop() { throw Error('fixture-private-link'); }\nexport function run() { stop(); }");
-  for (const fixture of ['front-timeline-matrix', 'playback-interactions'])
+  for (const fixture of ['front-timeline-matrix', 'playback-interactions', 'playlist-sorter'])
     await writeFile(join(root, 'scripts', 'e2e-' + fixture + '.mjs'),
       "export function run() { throw Error('fixture-private-text'); }");
   for (const scenario of scenarios) {
@@ -1018,6 +1018,14 @@ test('source and signed suites publish only their own registered scenario result
       ...(script === 'capture-gaps' ? [
         "if (!process.argv.includes('--report-gap-phases')) process.exit(2);",
         "writeSync(3, '\\nSTART gap-natural open\\nSTART gap-short-audio bounds\\nSTART gap-drift private\\nSTART gap-private play\\n');",
+      ] : []),
+      ...(script === 'export-menu' ? [
+        "import { run } from './e2e-playlist-sorter.mjs';",
+        "if (process.env.FIXTURE_FAILURE === '1') run();",
+      ] : []),
+      ...(script === 'export-text-geometry' ? [
+        "if (!process.argv.includes('--report-geometry')) process.exit(2);",
+        "writeSync(3, '\\nprivate-input\\nprobe\\n');",
       ] : []),
       ...(script === 'label-mode-removal' ? [
         "import { run } from './e2e-link-editing.mjs';",
@@ -1066,6 +1074,8 @@ test('source and signed suites publish only their own registered scenario result
         ...(media.has(name) ? expectedMedia(name).map(step => `STEP ${label} ${name} ${step}`) : []),
         ...(failure && name === 'multi-clip-playback' ? [`LAST ${label} multi-clip-playback line=5`, `LAST ${label} playback-interactions line=1`] : []),
         ...(failure && name === 'ux-review' ? [`LAST ${label} ux-review line=9`, `LAST ${label} front-timeline-matrix line=1`, `LAST ${label} find-playlist route click=yes load=loading delay_ms=1501`, `LAST ${label} scrum-saved-clips line=128`] : []),
+        ...(failure && name === 'export-menu' ? [`LAST ${label} export-menu line=5`, `LAST ${label} playlist-sorter line=1`] : []),
+        ...(failure && name === 'export-text-geometry' ? [`LAST ${label} export-text-geometry stage=probe`] : []),
         ...(failure && name === 'label-mode-removal' ? [`LAST ${label} label-mode-removal line=5`, `LAST ${label} link-editing line=1`, `LAST ${label} link-editing-caller line=2`] : []),
         ...(failure && name === 'code-window-report' ? [`LAST ${label} code-window-report line=4`] : []),
         ...(failure && name === 'capture-gaps' ? [`LAST ${label} gap-short-audio bounds`] : []),

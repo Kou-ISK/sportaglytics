@@ -57,6 +57,8 @@ export async function runScenarios(scenarios, { project, reportPhases, sourcePha
     const observeDocument = reportPhases &&
       ['package-reopen', 'playlist-references-angles', 'paint-export', 'angle-sync-multi', 'angle-sync-gaps'].includes(scenario);
     if (observeDocument) args.push('--report-document-phases');
+    const geometry = reportPhases && scenario === 'export-text-geometry';
+    if (geometry) args.push('--report-geometry');
     const observeExit = reportPhases && scenario === 'tactical-board';
     if (observeExit) args.push('--report-exit-phase');
     const observeReverse = reportPhases && scenario === 'held-reverse --long-gop';
@@ -83,7 +85,7 @@ export async function runScenarios(scenarios, { project, reportPhases, sourcePha
       [...diagnostic, `scripts/e2e-${script}.mjs`, ...args],
       {
         stdio: reportPhases
-          ? ['inherit', 'inherit', 'inherit', tracked || observeDocument || observeExit || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
+          ? ['inherit', 'inherit', 'inherit', tracked || geometry || observeDocument || observeExit || observeReverse || observeReview || observeClose || observeAudio || observeCapture || observeGaps ? 'pipe' : 'ignore', 'pipe']
           : 'inherit',
         cwd: project,
         env: process.env,
@@ -104,14 +106,29 @@ export async function runScenarios(scenarios, { project, reportPhases, sourcePha
     }
     if (result.error || result.status !== 0) {
       const line = String(result.output?.[4] ?? '');
-      const frame = /^([1-9]\d{0,3})(?::(link-editing|open-file-once|front-timeline-matrix|playback-interactions):([1-9]\d{0,3})(?::([1-9]\d{0,3}))?)?$/.exec(line);
+      const frame = /^([1-9]\d{0,3})(?::([a-z-]{1,32}):([1-9]\d{0,3})(?::([1-9]\d{0,3}))?)?$/.exec(line);
       const allowed = {
         'link-editing': 'label-mode-removal',
+        'native-instance-counts': 'label-mode-removal',
+        'report-packages': 'label-mode-removal',
+        'report-playlist': 'label-mode-removal',
+        'report-return': 'label-mode-removal',
+        'report-authoring': 'label-mode-removal',
+        'report-metrics': 'label-mode-removal',
+        'filtered-report': 'label-mode-removal',
+        'playlist-sorter': 'export-menu',
+        'organizer-rows': 'export-menu',
+        'fractional-clip-export': 'export-menu',
         'front-timeline-matrix': 'ux-review',
         'open-file-once': 'ux-review',
         'playback-interactions': 'multi-clip-playback',
       };
-      if (reportPhases && frame && (!frame[2] || allowed[frame[2]] === script)) {
+      if (geometry) {
+        const step = String(result.output?.[3] ?? '').trim().split(/\r?\n/).at(-1);
+        if (/^(fixture|rotation|launch|render|probe|movie|preview|pixels|close|cleanup)$/.test(step))
+          writeSync(3, `LAST ${phaseLabel} export-text-geometry stage=${step}\n`);
+      }
+      if (reportPhases && frame && (!frame[2] || (Object.hasOwn(allowed, frame[2]) && allowed[frame[2]] === script))) {
         writeSync(3, `LAST ${phaseLabel} ${script} line=${frame[1]}\n`);
         if (frame[3]) writeSync(3, `LAST ${phaseLabel} ${frame[2]} line=${frame[3]}\n`);
         if (frame[4]) writeSync(3, `LAST ${phaseLabel} ${frame[2]}-caller line=${frame[4]}\n`);

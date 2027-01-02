@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import { exerciseOrganizerRows } from './e2e-organizer-rows.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -23,7 +24,7 @@ export async function exercisePlaylistSorter({
     { id: 'c', color: 'green', duration: 6, rowId: 'phase', rowOrder: 1 },
   ];
   for (const clip of definitions) {
-    execFileSync(ffmpegPath, [
+    generateVideoInput(ffmpegPath, [
       '-v',
       'error',
       '-f',
@@ -135,18 +136,35 @@ export async function exercisePlaylistSorter({
     0,
   );
   await page.getByTestId('sorter-row-b').click();
-  await page.keyboard.press(`${primaryModifier}+s`);
-  const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) {
-    const saved = JSON.parse(
-      await fs.readFile(path.join(folder, 'playlist.json'), 'utf8'),
-    );
-    if (saved.schemaVersion === 5) break;
-    await delay(100);
-  }
-  const saved = JSON.parse(
-    await fs.readFile(path.join(folder, 'playlist.json'), 'utf8'),
-  );
+  // The file can appear before Main hears that this window is clean.
+  // Check both observations under the same deadline on each save.
+  const saveAndConfirm = async (expectedNote) => {
+    const owner = await app.browserWindow(page);
+    try {
+      await page.keyboard.press(`${primaryModifier}+s`);
+      const deadline = performance.now() + 10000;
+      while (performance.now() < deadline) {
+        const document = JSON.parse(
+          await fs.readFile(path.join(folder, 'playlist.json'), 'utf8'),
+        );
+        if (document.schemaVersion === 5 &&
+            document.items.find(item => item.id === 'b')?.note === expectedNote) {
+          const clean = await app.evaluate(({ app: application }, { window, path }) => {
+            const require = process.getBuiltinModule('module').createRequire(application.getAppPath() + '/package.json');
+            const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
+            return [...getPlaylistWindows().values()].some((entry) =>
+              entry.window === window && entry.filePath === path && !window.isDestroyed() && !entry.isDirty);
+          }, { window: owner, path: folder });
+          if (clean && performance.now() < deadline) return document;
+        }
+        await delay(100);
+      }
+      assert.fail('Sorter note and Main acknowledgement must precede close');
+    } finally {
+      await owner.dispose();
+    }
+  };
+  const saved = await saveAndConfirm(note);
   assert.equal(saved.schemaVersion, 5);
   assert.equal(saved.items.find((item) => item.id === 'b').note, note);
   assert.ok(saved.items.every((item) => !('memo' in item)));
@@ -403,33 +421,9 @@ export async function exercisePlaylistSorter({
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
   // Persist the deliberately long test note before app.close(), otherwise the
   // normal unsaved-document prompt prevents Electron from quitting.
-  await page.keyboard.press(`${primaryModifier}+s`);
-  const saveDeadline = Date.now() + 10000;
-  let savedLongNote = false;
-  let mainAcknowledgedSave = false;
-  while (Date.now() < saveDeadline) {
-    const document = JSON.parse(
-      await fs.readFile(path.join(folder, 'playlist.json'), 'utf8'),
-    );
-    if (
-      document.items.find((item) => item.id === 'b')?.note ===
-      '長文の確認\n'.repeat(9)
-    ) {
-      savedLongNote = true;
-      // The file may be visible before the save acknowledgement reaches the
-      // window. A native close in that gap opens the dirty-document prompt.
-      mainAcknowledgedSave = await app.evaluate(({ app: application }, folder) => {
-        const require = process.getBuiltinModule('module').createRequire(application.getAppPath() + '/package.json');
-        const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
-        return [...getPlaylistWindows().values()].some((entry) =>
-          entry.filePath === folder && !entry.window.isDestroyed() && !entry.isDirty);
-      }, folder);
-      if (mainAcknowledgedSave) break;
-    }
-    await delay(100);
-  }
-  assert.ok(savedLongNote, 'save the overflow fixture before closing');
-  assert.ok(mainAcknowledgedSave, 'Main must acknowledge the Sorter save before native close');
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.hasFocus());
+  await saveAndConfirm('長文の確認\n'.repeat(9));
   console.log(
     'Preview, overflow blocking, main-process guard and recovery passed',
   );

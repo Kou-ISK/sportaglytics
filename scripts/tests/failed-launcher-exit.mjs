@@ -338,12 +338,14 @@ test('refuse unrelated or exited targets and suppress all sample errors and raw 
   }
   assert.equal(calls, 0);
   const privateData = { stdout: 'private', stderr: 'private' };
-  assert.equal(run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable');
-  assert.equal(run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable');
-  assert.equal(calls, 2);
+  assert.equal(run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable sample=failed');
+  assert.equal(run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable sample=complete');
+  assert.equal(run(valid, { error: { code: 'ETIMEDOUT' }, ...privateData }), 'channel=poll main=unavailable sample=timeout');
+  assert.equal(run(valid, { error: { code: 'ENOBUFS' }, ...privateData }), 'channel=poll main=unavailable sample=overflow');
+  assert.equal(calls, 4);
   child.exitCode = 0;
   assert.equal(run(valid), 'unverified');
-  assert.equal(calls, 2);
+  assert.equal(calls, 4);
 });
 
 test('a completed close delivered after the monotonic deadline fails even before timer dispatch', async (t) => {
