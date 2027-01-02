@@ -34,7 +34,19 @@ it('uses the exact selected originals from Report for a verified movie and no ot
       const id = (key: string) => doc.buttons.find(b => b.scriptIdentifier === key)!.id;
       const view = resolveRecordingLayout(doc);
       const report = collectReportSlices(view,clips);
-      const movies = collectMovieSlices(view,clips);
+      const scoped = ['nthView','exceptView','aliasMovie'].map(id);
+      const rows = [{name:'A'}, {name:'Empty'}, {name:'B'}];
+      for (const key of scoped) {
+        const read = (data:TimelineData[], list=rows)=>collectMovieSlices(view,data,key,list)[0];
+        expect(read(clips)).toMatchObject({display:'1件',items:[clips[3]]});
+        expect(read(clips).items[0]).toBe(clips[3]);
+        expect(read(clips)).toEqual(collectReportSlices(view,clips,undefined,rows).find(r=>r.filter.buttonId===key));
+        expect(read(clips,[]).issue).toBeTruthy();
+        expect(read([...clips,clip('tie','B',7,11)]).issue).toBeTruthy();
+        expect(read([...clips,clip('bad','B',2,NaN)]).issue).toBeTruthy();
+        expect(view.unavailable.has(key)).toBe(true);
+      }
+      const movies = collectMovieSlices(view,clips).filter(row=>!scoped.includes(row.filter.buttonId));
       const ids = ['overlap','unique','bounded','previous','lastPair','after'].map(id);
       expect(movies.map(m => m.filter.buttonId)).toEqual(ids);
       expect(movies.map(m => m.items.map(c => c.id))).toEqual([['first','second'],['later'],['second'],['second'],['second','later'],[]]);

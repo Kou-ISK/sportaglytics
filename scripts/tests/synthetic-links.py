@@ -290,6 +290,9 @@ show count $a where row = #"source" """,0)
             query='$s=instances where row="B" limit 1,1\nshow count $s'
             action('Total','countOnly',query,0)
             action('Target','bounded',query+'\nshow $s',0)
+            for key, predicate in [('nthView','row=3'),('exceptView','row!="A"')]:
+                action(key,key,'$s=instances where '+predicate+' and start time>3 limit -2,1\nshow count $s\nshow $s',0)
+            action('By ID','aliasMovie','$row=BUTTON NAME "source"\n$s=instances where row!=$row and start time>3 limit -2,1\nshow count $s\nshow $s',0)
             action('Switch','slot',query+'\nshow $s',1)
             action('Previous','previous',query.replace('1,1','-2,-2')+'\nshow $s',0)
             action('End','lastPair',query.replace('1,1','1,-1')+'\nshow $s',0)

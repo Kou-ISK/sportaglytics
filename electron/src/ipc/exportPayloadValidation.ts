@@ -58,6 +58,19 @@ const isClipExportItem = (value: unknown): boolean => {
   const duration = value.endTime - value.startTime;
   return (
     isPlainObject(value) &&
+    (value.sequenceViews === undefined || (
+      isPlainObject(value.sequenceViews) && Object.keys(value.sequenceViews).length === 2 &&
+      typeof value.sequenceViews.count === 'number' && Number.isInteger(value.sequenceViews.count) &&
+      value.sequenceViews.count >= 3 && value.sequenceViews.count <= 8 &&
+      typeof value.sequenceViews.fingerprint === 'string' &&
+      /^[0-9a-f]{64}$/.test(value.sequenceViews.fingerprint) &&
+      isNonEmptyString(value.videoSource) && isNonEmptyString(value.videoSource2) &&
+      value.slideFrame === undefined && value.audioTrackIndex === undefined &&
+      !value.annotationPngPrimary && !value.annotationPngSecondary && value.freezeAt == null &&
+      (!value.freezeFrames || (Array.isArray(value.freezeFrames) && !value.freezeFrames.length)) &&
+      (!value.motionOverlays || (Array.isArray(value.motionOverlays) && !value.motionOverlays.length)) &&
+      (!value.chromaKey || (isPlainObject(value.chromaKey) && !value.chromaKey.primary && !value.chromaKey.secondary))
+    )) &&
     (value.slideFrame === undefined || (
       value.startTime === 0 && isSlideDuration(value.endTime) && isSlidePng(value.slideFrame, true) &&
       value.videoSource === undefined && value.videoSource2 === undefined &&
@@ -122,6 +135,9 @@ export const isExportClipsPayload = (
     value.clips.reduce((bytes: number, clip: unknown) =>
       bytes + (isPlainObject(clip) && typeof clip.slideFrame === 'string' ? clip.slideFrame.length : 0), 0) <= 32 * 1024 * 1024 &&
     value.clips.every(isClipExportItem) &&
+    (value.clips.every(clip => clip.sequenceViews === undefined) ||
+      (value.exportMode === 'single' && value.mode === 'single' && value.angleOption === 'single' &&
+        value.sourcePath2 === undefined)) &&
     (value.exportMode !== 'organizerRows' ||
       value.clips.every((clip) => isPlainObject(clip) && isPlainObject(clip.organizerRow))) &&
     isClipExportOverlay(value.overlay) &&

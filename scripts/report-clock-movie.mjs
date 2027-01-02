@@ -10,7 +10,10 @@ export function verifyClockMovie(file) {
 export function verifySequenceMovie(file) {
   checkMovie(file, 2, 'GGGGGGGGGGRRRRRBBBBB');
 }
-function checkMovie(file, seconds, colors) {
+export function verifyParallelMovie(file) {
+  checkMovie(file, 2.25, 'RRRGGGBBB', 4);
+}
+function checkMovie(file, seconds, colors, fps = 10) {
   const options = { timeout: 15000, killSignal: 'SIGKILL' };
   const { format, streams } = JSON.parse(
     execFileSync(
@@ -41,7 +44,7 @@ function checkMovie(file, seconds, colors) {
       '-i',
       file,
       '-vf',
-      'fps=10,scale=1:1',
+      `fps=${fps},scale=1:1`,
       '-pix_fmt',
       'rgb24',
       '-f',

@@ -1,3 +1,4 @@
+import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
 import { ffmpegPath } from './media-tool-paths.mjs';
@@ -440,7 +441,20 @@ export async function verifySavedFrom({desktop, panel, root}) {
   await conditions.getByRole('combobox').click();
   await panel.getByRole('option',{name:/· Both sheets$/}).click();
   await expect(conditions.locator('output')).toHaveText('根拠となる場面 3件');
-  await conditions.getByRole('button',{name:/Away.*の抽出結果 1件を再生/}).press('Enter');
+  // Wait for the select popup to finish restoring focus before moving
+  // keyboard focus. Never send Enter to a closing menu or another window.
+  await expect(panel.locator('[role="listbox"]')).toHaveCount(0);
+  await focusShortcutWindow(desktop, panel, (check, message) => expect.poll(check,{message,timeout:5000}).toBe(true));
+  const away = conditions.getByRole('button',{name:/Away.*の抽出結果 1件を再生/});
+  await away.focus();
+  await expect(away).toBeFocused();
+  await expect.poll(() => away.evaluate(el => {
+    if (!document.hasFocus()) return 'background';
+    if (document.activeElement === el) return 'ready';
+    if (document.activeElement?.getAttribute('role') === 'combobox') return 'restored-select';
+    return document.activeElement === document.body ? 'body' : 'other';
+  })).toBe('ready');
+  await panel.keyboard.press('Enter');
   const player = panel.getByRole('dialog',{name:'試合の場面を再生'});
   await expect(player).toContainText('Away.SCTimeline');
   await expect(player.locator('video')).toHaveAttribute('src',/Native[.]SCVideo.*local[.]mp4/);

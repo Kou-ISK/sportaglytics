@@ -262,3 +262,19 @@ it('binds FROM title operands by role without re-parsing their contents', () => 
   expect(parseReportSlice(script,{...names,aliasIds:new Set(['tag'])})).toBeUndefined();
   expect(parseReportSlice(script,names,false)).toBeUndefined();
 });
+
+it('pairs a limited set with a row alias only when both outputs name that exact set', () => {
+  const source = '$r=BUTTON NAME "code"\n$s=instances where row=$r and end time>3 limit -2,1\nSHOW COUNT $s\nSHOW $s';
+  expect(read(source)).toMatchObject({
+    query:{kind:'row',row:'Variable',times:[{field:'endTime',seconds:3}]},
+    range:{kind:'limit',offset:-2,take:1},
+  });
+  expect(parseReportSlice(source,names,false)).toBeUndefined();
+  expect(parseReportSlice(source,{...names,aliasIds:new Set()})).toBeUndefined();
+  for (const text of [
+    source.replace('code','tag'), source.replace('row=$r','row="A"'),
+    source.replace('COUNT $s','COUNT $r'), source.replace('SHOW $s','SHOW $r'),
+    source.replaceAll('$s','$R'), source+'\nPUSH BUTTON DOWN "code"',
+    source.replace('$r=', '$unused=BUTTON NAME "code"\n$r='),
+  ]) expect(read(text),text).toBeUndefined();
+});

@@ -1,9 +1,13 @@
 // @vitest-environment node
+import { expandSequence } from './expandSequence';
+import { preflightClipExport } from './exportPreflight';
+import { DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS } from '../../../src/shared/clipExport/clipExportTypes';
 import { it, expect, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm, realpath } from 'node:fs/promises';
+import { reopenParallel } from './reopenParallel';
 import { readReportPackages } from './reportPackage';
 import {
   prepareReportPlaylist,
@@ -154,7 +158,7 @@ it('retains the selected camera order and the original offsets across timelines,
   await writeFile(join(root, third.relativePath), 'fixture');
   const before = JSON.stringify(config);
   await writeFile(file, before);
-  const pool = await scan(root);
+  let pool = await scan(root);
   for (const angleIndices of [
     undefined,
     [],
@@ -171,6 +175,68 @@ it('retains the selected camera order and the original offsets across timelines,
       selectReportScenes(pool, [{ ...pick, angleIndices }]),
     ).toThrow();
   }
+  const grouped = { ...pick, asParallel: true };
+  for (const invalid of [
+    { ...grouped, asSequence: true },
+    { ...grouped, angleIndices: [0, 1] },
+    { ...pick, asParallel: 1 },
+  ])
+    expect(() => selectReportScenes(pool, [invalid])).toThrow();
+  expect(() =>
+    selectReportScenes(pool, [
+      grouped,
+      { ...pick, timeline: 1, angleIndices: [0] },
+    ]),
+  ).toThrow();
+  const bundle = await prepareReportPlaylist(
+    selectReportScenes(pool, [grouped]),
+  );
+  await bundle.verify();
+  expect(bundle.items).toHaveLength(1);
+  const entry = bundle.items[0];
+  const paths = [entry.videoSource!, entry.videoSource2!];
+  const descriptor = {
+    ...entry.parallelViews,
+    start: entry.startTime,
+    end: entry.endTime,
+  };
+  expect(descriptor.count).toBe(3);
+  const cameras = await reopenParallel(paths, descriptor);
+  expect(cameras.map((c) => c.offsetSeconds)).toEqual([0, 1.25, 2.5]);
+  await expect(
+    reopenParallel([...paths].reverse(), descriptor),
+  ).rejects.toThrow();
+  await expect(
+    reopenParallel(paths, { ...descriptor, end: 11 }),
+  ).rejects.toThrow();
+  await expect(
+    reopenParallel(paths, { ...descriptor, fingerprint: '1'.repeat(64) }),
+  ).rejects.toThrow();
+  const clip = {
+    id:entry.id, actionName:'Review', startTime:entry.startTime, endTime:entry.endTime,
+    videoSource:paths[0], videoSource2:paths[1], sequenceViews:entry.parallelViews,
+  };
+  const frozen = await expandSequence([clip]);
+  expect(frozen.clips.map(c=>c.videoSource)).toEqual([...paths, await realpath(join(root, third.relativePath))]);
+  expect(new Set(frozen.clips.map(c=>c.id)).size).toBe(3);
+  for (const part of frozen.clips) {
+    expect(part).toMatchObject({startTime:clip.startTime,endTime:clip.endTime,angleType:'angle1'});
+    expect(part.videoSource2).toBeUndefined();
+    expect(part.sequenceViews).toBeUndefined();
+  }
+  await expect(expandSequence([clip, {...clip,videoSource2:paths[0]}])).rejects.toThrow();
+  await writeFile(file, before.replace('2.5', '2.6'));
+  // A change during the picker must fail the entire export. A plan already
+  // frozen afterwards must never silently re-read the new camera clock.
+  await expect(expandSequence([clip])).rejects.toThrow('同期比較');
+  const sources = await preflightClipExport({
+    sourcePath:paths[0], clips:frozen.clips, overlay:DEFAULT_CLIP_EXPORT_OVERLAY_SETTINGS,
+  }, root, frozen.plans);
+  expect(sources.map(v=>v.offsetSeconds ?? 0)).toEqual([0,1.25,2.5]);
+  await expect(reopenParallel(paths, descriptor)).rejects.toThrow();
+  await writeFile(file, before);
+  expect(await reopenParallel(paths, descriptor)).toEqual(cameras);
+  pool = await scan(root);
   const all = { ...pick, asSequence: true };
   for (const invalid of [
     { ...all, angleIndices: [1] },

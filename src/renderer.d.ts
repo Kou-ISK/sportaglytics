@@ -220,6 +220,7 @@ export interface IElectronAPI {
   ) => Promise<{ times: number[]; start: number; end: number }>;
   resolveMediaTimelines: (
     sources: string[],
+    parallel?: {count:number;fingerprint:string;start:number;end:number},
   ) => Promise<Array<MediaTimeline | null>>;
   applyClipTimeline: (
     configPath: string,

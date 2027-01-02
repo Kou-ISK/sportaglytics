@@ -132,6 +132,8 @@ export interface PlaylistItem {
   defaultAngle?: PlaylistAngle;
   mediaReference?: PlaylistMediaReference;
   mediaReference2?: PlaylistMediaReference;
+  /** Read-only Report layout. No media paths or placement authority. */
+  parallelViews?: { count: number; fingerprint: string };
   annotation?: ItemAnnotation;
   aiMeta?: PlaylistAiMeta;
   /** Organizer row membership. Optional for source compatibility with v1 files. */

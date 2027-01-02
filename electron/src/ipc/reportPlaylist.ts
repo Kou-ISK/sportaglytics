@@ -1,5 +1,6 @@
 import { resolveMediaTime } from '../../../src/shared/media/mediaTimeline';
 import type { PlaylistMediaReference } from '../../../src/types/playlist/core';
+import { parallelSnapshot, canCompare } from './reportParallel';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,10 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       request.length <= MAX_ANALYSIS_REVIEW_IDS,
   );
   const seen = new Set<ReportPackage['timelines'][number]>();
-  const pairs = new Map<Source, { pair: number[]; sequence: boolean }>();
+  const pairs = new Map<
+    Source,
+    { pair: number[]; sequence: boolean; parallel: boolean }
+  >();
   let count = 0;
   return request.map((group) => {
     requireValid(
@@ -51,6 +55,11 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
     // Never silently drop a camera or borrow a path from another selection.
     const explicit = group.angleIndices !== undefined;
     const sequence = group.asSequence === true;
+    const parallel = group.asParallel === true;
+    requireValid(
+      group.asParallel === undefined ||
+        (parallel && !explicit && !sequence && canCompare(source.pkg)),
+    );
     requireValid(
       group.asSequence === undefined ||
         (sequence && !explicit && source.pkg.sequence),
@@ -63,7 +72,7 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
         (!explicit || size >= 2) &&
         Array.isArray(indices) &&
         indices.length >= 1 &&
-        (sequence || indices.length <= 2),
+        (sequence || parallel || indices.length <= 2),
     );
     const pair: number[] = [];
     for (const index of indices) {
@@ -79,10 +88,11 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
     if (prior)
       requireValid(
         prior.sequence === sequence &&
+          prior.parallel === parallel &&
           prior.pair.length === pair.length &&
           prior.pair.every((v, i) => pair[i] === v),
       );
-    pairs.set(source, { pair, sequence });
+    pairs.set(source, { pair, sequence, parallel });
     count += group.ids.length;
     const ids = new Set(group.ids);
     requireValid(
@@ -112,7 +122,7 @@ export function selectReportScenes(sources: ReportSelection, request: unknown) {
       selected.length === ids.size &&
         selected.every((r) => r.endTime > r.startTime),
     );
-    return { source, t, selected, timeline, pair, sequence };
+    return { source, t, selected, timeline, pair, sequence, parallel };
   });
 }
 
@@ -229,10 +239,11 @@ async function movie(
   };
 }
 
-async function playable(
+export async function playable(
   { root, pkg, verify }: Source,
   pair: number[],
   sequence: boolean,
+  parallel: boolean,
 ) {
   await verify();
   const identity = reportMembers(root);
@@ -252,7 +263,7 @@ async function playable(
     );
     id = data.id;
   }
-  if (sequence) {
+  if (sequence || parallel) {
     requireValid(pkg.sequence === (id ? 'synchronized' : 'native'));
     const paths = new Set<string>();
     for (const angle of pkg.angles)
@@ -262,10 +273,13 @@ async function playable(
       }
   }
   const movies = await Promise.all(
-    pair.map((index) => movie(root, pkg.angles[index], sequence, id)),
+    pair.map((index) =>
+      movie(root, pkg.angles[index], sequence || parallel, id),
+    ),
   );
   return {
     id,
+    parallelViews: parallel ? parallelSnapshot(root, pkg, id) : undefined,
     *parts(start: number, end: number) {
       if (sequence) {
         for (const [angle, resolve] of movies.entries()) {
@@ -289,6 +303,12 @@ async function playable(
       }
       const main = movies[0](start, end);
       const second = movies[1]?.(start, end);
+      if (parallel) {
+        for (const resolve of movies.slice(2)) {
+          const other = resolve(start, end);
+          requireValid(other.origin === main.origin && end <= other.through);
+        }
+      }
       requireValid(end <= main.through && (!second || end <= second.through));
       requireValid(
         !second ||
@@ -315,9 +335,9 @@ export async function prepareReportPlaylist(
 ) {
   const media = new Map<Source, Awaited<ReturnType<typeof playable>>>();
   const identities = new Set<string>();
-  for (const { source, pair, sequence } of groups)
+  for (const { source, pair, sequence, parallel } of groups)
     if (!media.has(source)) {
-      const data = await playable(source, pair, sequence);
+      const data = await playable(source, pair, sequence, parallel);
       const id = data.id;
       if (id) {
         requireValid(!identities.has(id));
@@ -352,6 +372,7 @@ export async function prepareReportPlaylist(
           const result = {
             ...item,
             ...(view && { id: randomUUID() }),
+            ...(pair.parallelViews && { parallelViews: pair.parallelViews }),
             videoSource: primary.file,
             videoSource2: secondary?.file,
             startTime: from - origin,

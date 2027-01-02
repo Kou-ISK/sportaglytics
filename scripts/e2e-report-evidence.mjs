@@ -1,3 +1,5 @@
+import { exportReopenedMovie } from './e2e-report-playlist.mjs';
+import { verifyParallelMovie } from './report-clock-movie.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -74,7 +76,7 @@ export async function fromReadout(app, page, values, root, index = 0) {
   return replay;
 }
 
-export async function saveReportPair(app, send, root, name, ordinal = 0) {
+export async function saveReportPair(app, send, root, name, ordinal = 0, parallel = false) {
   const start = ordinal + 1;
   const out = join(root, name + '.stpl');
 
@@ -117,7 +119,7 @@ export async function saveReportPair(app, send, root, name, ordinal = 0) {
         'Game' +
           index +
           '[.]stpkg.*' +
-          (index ? 'close' : 'synthetic') +
+          (index && !parallel ? 'close' : 'synthetic') +
           '[.]mp4',
       ),
     );
@@ -147,7 +149,7 @@ export async function saveReportPair(app, send, root, name, ordinal = 0) {
       await expect(again.locator('video[src]').first()).toHaveAttribute(
         'src',
         new RegExp(
-          'Game' + i + '[.]stpkg.*' + (i ? 'close' : 'synthetic') + '[.]mp4',
+          'Game' + i + '[.]stpkg.*' + (i && !parallel ? 'close' : 'synthetic') + '[.]mp4',
         ),
       );
       await again.waitForFunction(
@@ -164,6 +166,42 @@ export async function saveReportPair(app, send, root, name, ordinal = 0) {
         start,
         { timeout: 5000 },
       );
+    }
+    if(parallel) {
+      assert.equal(items[1].parallelViews.count,3);
+      await button(again,'3映像を同期再生').click();
+      const group=again.getByRole('dialog',{name:/全視点の同期再生/});
+      const views=group.locator('video');
+      await expect(views).toHaveCount(3);
+      for(const [index,file] of ['synthetic','other','close'].entries()){
+        await expect(views.nth(index)).toHaveAttribute('src',new RegExp('Game1[.]stpkg.*'+file+'[.]mp4'));
+      }
+      await button(group,'再生').click();
+      await again.waitForFunction(begin=>{
+        const list=Array.from(document.querySelectorAll('[role="dialog"] video'));
+        return list.length===3 && list.every((v,i)=>!v.paused&&!v.seeking&&v.currentTime>begin+0.02 &&
+          Math.abs(v.currentTime-list[0].currentTime-(i===2?0.25:0))<0.12);
+      },start,{timeout:5000});
+      await expect(button(group,'再生')).toBeEnabled();
+      await expect(group).toContainText('1.750 秒');
+      await button(group,'閉じる').click();
+      await expect(group).toBeHidden();
+      await again.keyboard.press(primaryModifier + '+e');
+      const output=again.getByRole('dialog',{name:'プレイリストのMP4書き出し'});
+      await expect(output).toContainText('同期比較の3本目以降は書き出されません');
+      await expect(button(output,'全アングル')).toHaveCount(0);
+      await button(output,'主・副を別々に出力').click();
+      await expect(output).toContainText('同期比較の全視点を順に結合');
+      await button(output,'各クリップの既定アングル').click();
+      await again.keyboard.press('Escape');
+      await expect(output).toBeHidden();
+      await exportReopenedMovie(desktop, again, root, 'ThreeViews', verifyParallelMovie, async dialog => {
+        await dialog.getByRole('radio',{name:/選択中のアイテム .*1 件/}).check();
+        await button(dialog,'同期比較の全視点を順に結合').click();
+        await expect(button(dialog,'同期比較の全視点を順に結合')).toHaveAttribute('aria-pressed','true');
+        await expect(dialog).not.toContainText('3本目以降は書き出されません');
+      });
+      console.log('PASS cold parallel selection: three views, ordered RGB and third source offset in one MP4');
     }
     assert.deepEqual(await load(), items);
     const replay = await desktop.browserWindow(again);

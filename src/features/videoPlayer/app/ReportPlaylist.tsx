@@ -18,6 +18,7 @@ export function ReportPlaylist({
   viewing?: { key: string; angle: number };
 }) {
   const [cameras, setCameras] = useState(new Map<string, number[]>());
+  const [parallel, setParallel] = useState(new Set<string>());
   const [sequences, setSequences] = useState(new Set<string>());
   const multi = new Map<string, ChartSource>();
   options.forEach(({ pkg }, index) => {
@@ -42,18 +43,20 @@ export function ReportPlaylist({
       return [
         {
           selectionKey: pkg.selectionKey ?? '',
-          ...(pkg.sequence && sequences.has(pkg.selectionKey ?? '')
-            ? { asSequence: true as const }
-            : cameras.has(pkg.selectionKey ?? '') && {
-                angleIndices: cameras.get(pkg.selectionKey ?? ''),
-              }),
+          ...(pkg.sequence && parallel.has(pkg.selectionKey ?? '')
+            ? { asParallel: true as const }
+            : pkg.sequence && sequences.has(pkg.selectionKey ?? '')
+              ? { asSequence: true as const }
+              : cameras.has(pkg.selectionKey ?? '') && {
+                  angleIndices: cameras.get(pkg.selectionKey ?? ''),
+                }),
           timeline: pkg.timelines.indexOf(t),
           ids: rows.map((item) => item.id),
         },
       ];
     });
     return { groups, key: JSON.stringify(groups) };
-  }, [selected, options, cameras, sequences]);
+  }, [selected, options, cameras, sequences, parallel]);
   const status =
     request.key === lastSent
       ? 'sent'
@@ -85,6 +88,7 @@ export function ReportPlaylist({
   return (
     <>
       {Array.from(multi, ([key, { pkg, title: sourceName }]) => {
+        const together = !!pkg.sequence && parallel.has(key);
         const sequence = !!pkg.sequence && sequences.has(key);
         const pair =
           cameras.get(key) ?? (pkg.angles.length === 2 ? [0, 1] : []);
@@ -101,11 +105,35 @@ export function ReportPlaylist({
         return (
           <fieldset key={key} disabled={pending}>
             <legend>{sourceName} · Playlist に保存する映像</legend>
+            {pkg.sequence &&
+              pkg.angles.length >= 3 &&
+              (pkg.sequence === 'synchronized' ||
+                pkg.angles.every(
+                  (a) =>
+                    a.clips.length === 1 &&
+                    a.clips[0].timelineStartSeconds === 0,
+                )) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={together}
+                    disabled={sequence}
+                    onChange={(event) => {
+                      const next = new Set(parallel);
+                      if (event.target.checked) next.add(key);
+                      else next.delete(key);
+                      setParallel(next);
+                    }}
+                  />
+                  全視点を1場面として同期再生
+                </label>
+              )}
             {pkg.sequence && (
               <label>
                 <input
                   type="checkbox"
                   checked={sequence}
+                  disabled={together}
                   onChange={(event) => {
                     const next = new Set(sequences);
                     if (event.target.checked) next.add(key);
@@ -118,7 +146,12 @@ export function ReportPlaylist({
                   : '連続する素材を分割して追加'}
               </label>
             )}
-            {sequence ? (
+            {together ? (
+              <Typography>
+                参照形式で保存し、Playlist の詳細から全{pkg.angles.length}
+                映像を同時再生できます。通常再生と書き出しには先頭2映像を使います。
+              </Typography>
+            ) : sequence ? (
               <Typography>
                 場面ごとに{pkg.angles.length}映像を表示順で保存します。
                 {pkg.sequence === 'native' &&
@@ -207,7 +240,7 @@ export function ReportPlaylist({
           Array.from(multi).some(
             ([key, { pkg }]) =>
               pkg.angles.length > 2 &&
-              !(pkg.sequence && sequences.has(key)) &&
+              !(pkg.sequence && (sequences.has(key) || parallel.has(key))) &&
               !cameras.get(key)?.length,
           ) ||
           !count ||

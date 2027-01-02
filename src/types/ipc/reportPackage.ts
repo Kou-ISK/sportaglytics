@@ -24,5 +24,6 @@ export interface ReportPick {
   angleIndices?: number[];
   /** Expand the complete camera set into ordered, independently playable items. */
   asSequence?: true;
+  asParallel?: true;
 }
 export type ReportDelivery = 'sent' | 'cancelled' | 'unavailable';

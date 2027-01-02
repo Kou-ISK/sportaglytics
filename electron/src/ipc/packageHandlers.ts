@@ -5,6 +5,7 @@ import path from 'node:path';
 import { selectSportscodeBundle } from './sportscodeBundleDialog';
 import { registerPackageOpenHandlers } from './packageOpenHandlers';
 import { readMediaFrameWindow } from './mediaFrameService';
+import { reopenParallel } from './reopenParallel';
 import { readMediaTimeline } from './mediaTimelineSource';
 import { createPackage } from './packageCreationService';
 import { applyClipTimeline } from './packageClipTimelineService';
@@ -116,7 +117,7 @@ export const registerPackageHandlers = (): void => {
   registerHandleWithAliases(
     'media:resolve-timelines',
     [],
-    async (event, sources: unknown) => {
+    async (event, sources: unknown, parallel?: unknown) => {
       if (!getValidatedEventSenderWindow(event))
         throw new Error('Invalid media timeline sender');
       if (
@@ -130,6 +131,7 @@ export const registerPackageHandlers = (): void => {
         )
       )
         throw new Error('Invalid media timeline payload');
+      if (parallel !== undefined) return reopenParallel(sources, parallel);
       return Promise.all(
         sources.map((source) => readMediaTimeline(source, true)),
       );

@@ -102,6 +102,8 @@ const writePlaylist = async (
   outputs: string[],
 ): Promise<void> => {
   let document = normalizePlaylistDocument(playlist);
+  if (document.type !== 'reference' && document.items.some(item => item.parallelViews))
+    throw new Error('全視点を含む場面は参照形式で保存してください。');
   if (document.type === 'reference') {
     document = {
       ...document,

@@ -158,6 +158,9 @@ export function registerReportSelectionHandlers() {
                 plan.singleAngleScenes +
                 ' 件は選択した1映像のみ追加します。'
               : '') +
+            (plan.items.some(item=>item.parallelViews)
+              ? '\n全視点の場面は参照形式で保存します。通常の再生・書き出しには先頭2映像を使用します。'
+              : '') +
             (plan.expandedScenes
               ? '\n' + plan.expandedScenes + ' 場面は全アングルを順番に追加します。分割素材はファイルごとに分け、各項目に元のラベルとノートを含めます。'
               : '') +

@@ -135,7 +135,7 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
   }
 }
 
-export async function exportReopenedMovie(desktop, again, root, name, verify) {
+export async function exportReopenedMovie(desktop, again, root, name, verify, configure) {
   const directory = join(root, name);
   await mkdir(directory);
   const restore = await desktop.evaluateHandle(({ dialog }, directory) => {
@@ -161,6 +161,7 @@ export async function exportReopenedMovie(desktop, again, root, name, verify) {
       exact: true,
     });
     await expect(mode).toHaveAttribute('aria-pressed', 'true');
+    if (configure) await configure(dialog);
     await dialog.getByLabel('ファイル名 (拡張子不要)').fill(name);
     await dialog
       .getByRole('radio', { name: '含めない', exact: true })
