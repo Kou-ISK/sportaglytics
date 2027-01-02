@@ -1,3 +1,4 @@
+import { withinStep } from './e2e-media-progress.mjs';
 import { focusShortcutWindow } from './e2e-code-window-package-focus.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { fixtureH264Encoder } from './e2e-platform.mjs';
@@ -166,12 +167,12 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   assert.equal(await paused(), true);
   await panel.getByText(/保存時点の集計です/).click();
   await panel.keyboard.press('Space');
-  await panel.evaluate(
+  await withinStep(() => panel.evaluate(
     () =>
       new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
       ),
-  );
+  ));
   assert.equal(await paused(), true);
   for (const title of ['First', 'Second', 'Home', 'Away']) {
     const isNative = title === 'Home' || title === 'Away';

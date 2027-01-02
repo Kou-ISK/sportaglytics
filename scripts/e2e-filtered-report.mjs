@@ -1,3 +1,6 @@
+import { waitForPlaylistCommit } from './e2e-report-playlist.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { mediaStep } from './e2e-media-progress.mjs';
 import { expect } from 'playwright/test';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -59,9 +62,15 @@ async function verifyPlaylist({ desktop, main, page, root, until, result, name }
   await focusShortcutWindow(desktop, playlist, until);
   await clips.first().click();
   await playlist.keyboard.press(primaryModifier + '+s');
-  await expect.poll(async () => JSON.parse(await fs.readFile(file, 'utf8')).items
-    .map(item => [item.timelineItemId, item.startTime, item.endTime, item.sourceInstanceNumber]))
-    .toEqual([['second', 4, 6, 2], ['unselected', 7, 9, 3]]);
+  mediaStep('playlist-save');
+  await waitForPlaylistCommit(desktop, playlist, destination, async () => {
+    const { items } = JSON.parse(await fs.readFile(file, 'utf8'));
+    return isDeepStrictEqual(
+      items.map(item => [item.timelineItemId, item.startTime, item.endTime, item.sourceInstanceNumber]),
+      [['second', 4, 6, 2], ['unselected', 7, 9, 3]],
+    );
+  });
+  mediaStep('playlist-close');
   await Promise.all([playlist.waitForEvent('close'), playlist.close()]);
   if (name === 'Filtered') {
     await main.evaluate(dir => window.electronAPI.playlist.loadPlaylistFile(dir), destination);

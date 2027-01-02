@@ -76,7 +76,7 @@ export async function runScenarios(scenarios, { project, reportPhases, sourcePha
     const diagnostic = reportPhases
       ? ['--import', new URL('./macos/scenario-failure-line.mjs', import.meta.url).href]
       : [];
-    const tracked = reportPhases && ['ux-review', 'legacy-external', 'live-capture', 'capture-reopen'].includes(scenario);
+    const tracked = reportPhases && ['ux-review', 'legacy-external', 'live-capture', 'capture-reopen', 'label-mode-removal'].includes(scenario);
     if (tracked) args.push('--report-media-steps');
     const started = performance.now();
     const run = tracked ? monitoredMedia : spawnSync;

@@ -1,3 +1,4 @@
+import { mediaStep, withinStep, restoreDialogs } from './e2e-media-progress.mjs';
 import { execFileSync } from 'node:child_process';
 import { ffmpegPath, ffprobePath } from './media-tool-paths.mjs';
 import { expect } from 'playwright/test';
@@ -6,7 +7,30 @@ import { mkdir, readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { primaryModifier } from './e2e-platform.mjs';
 
+// A file can already contain the new rows while the owning window still
+// considers them dirty. Closing then opens a native save prompt. Require
+// both observations for the same window inside the original poll budget.
+export async function waitForPlaylistCommit(desktop, page, folder, matches) {
+  await withinStep(async () => {
+    const owner = await desktop.browserWindow(page);
+    try {
+      await expect.poll(async () => {
+        if (!await matches().catch(() => false)) return false;
+        return desktop.evaluate(({ app }, { window, folder }) => {
+          const require = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
+          const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
+          return [...getPlaylistWindows().values()].some((entry) =>
+            entry.window === window && entry.filePath === folder && !window.isDestroyed() && !entry.isDirty);
+        }, { window: owner, folder });
+      }).toBe(true);
+    } finally {
+      await owner.dispose();
+    }
+  }, 5000);
+}
+
 export async function verifyReportPlaylist(desktop, main, panel, find, root) {
+  mediaStep('playlist');
   const button = find.getByRole('button', {
     name: 'チェックした場面をPlaylistに追加',
   });
@@ -33,18 +57,19 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
   const close = async (page) => {
     const win = await desktop.browserWindow(page);
     await Promise.all([
-      page.waitForEvent('close'),
+      page.waitForEvent('close', { timeout: 30000 }),
       win.evaluate((w) => w.close()),
     ]);
     await win.dispose();
   };
+  let failed = false;
   try {
     const count = desktop.windows().length;
     await button.click();
     await expect(find).toContainText('追加をキャンセルしました');
     assert.equal(desktop.windows().length, count);
     const [dest] = await Promise.all([
-      desktop.waitForEvent('window'),
+      desktop.waitForEvent('window', { timeout: 30000 }),
       button.press('Enter'),
     ]);
     await expect(dest.locator('[data-testid^=organizer-clip-]')).toHaveCount(2);
@@ -56,22 +81,7 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
     await save.getByRole('button', { name: '保存', exact: true }).click();
     const read = async () =>
       JSON.parse(await readFile(join(output, 'playlist.json'), 'utf8')).items;
-    // A completed file write may precede the renderer's clean acknowledgement.
-    // Verify both on the same destination within the existing poll budget.
-    const owner = await desktop.browserWindow(dest);
-    try {
-      await expect.poll(async () => {
-        if (await read().then((rows) => rows.length, () => 0) !== 2) return false;
-        return desktop.evaluate(({ app }, { window, folder }) => {
-          const require = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
-          const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
-          return [...getPlaylistWindows().values()].some((entry) =>
-            entry.window === window && entry.filePath === folder && !window.isDestroyed() && !entry.isDirty);
-        }, { window: owner, folder: output });
-      }).toBe(true);
-    } finally {
-      await owner.dispose();
-    }
+    await waitForPlaylistCommit(desktop, dest, output, async () => (await read()).length === 2);
     const rows = await read();
     assert.deepEqual(
       rows.map((r) => [r.actionName, r.startTime, r.endTime, r.note]),
@@ -102,8 +112,9 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
     assert.match(rows[1].videoSource2, /Second[.]stpkg.*test[.]mp4$/);
     assert.ok(rows[1].mediaReference && rows[1].mediaReference2);
     await close(dest);
+    mediaStep('restored');
     const [again] = await Promise.all([
-      desktop.waitForEvent('window'),
+      desktop.waitForEvent('window', { timeout: 30000 }),
       main.evaluate(
         (file) => window.electronAPI.playlist.loadPlaylistFile(file),
         output,
@@ -123,23 +134,21 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
     );
     await close(again);
     await focus(panel);
-    assert.equal(await mocks.evaluate((restore) => restore()), 2);
+    assert.equal(await withinStep(() => mocks.evaluate((restore) => restore())), 2);
     console.log(
       'PASS report search to Playlist: cancel, confirm by Enter, save, reopen and native source',
     );
   } catch (error) {
+    failed = true;
     // Only the synthetic Playlist may still be dirty after a failed assertion.
-    await desktop
-      .evaluate(({ BrowserWindow }) => {
-        for (const win of BrowserWindow.getAllWindows())
-          if (new URL(win.webContents.getURL()).hash === '#/playlist')
-            win.destroy();
-      })
-      .catch(() => {});
+    await withinStep(() => desktop.evaluate(({ BrowserWindow }) => {
+      for (const win of BrowserWindow.getAllWindows())
+        if (new URL(win.webContents.getURL()).hash === '#/playlist')
+          win.destroy();
+    }), 5000).catch(() => mediaStep('shutdown-failed'));
     throw error;
   } finally {
-    await mocks.evaluate((restore) => restore());
-    await mocks.dispose();
+    await restoreDialogs(mocks, failed);
   }
 }
 
@@ -156,6 +165,7 @@ export async function exportReopenedMovie(desktop, again, root, name, verify, co
       dialog.showOpenDialog = before;
     };
   }, directory);
+  let failed = false;
   try {
     await again.keyboard.press(primaryModifier + '+e');
     const dialog = again.getByRole('dialog', {
@@ -174,11 +184,12 @@ export async function exportReopenedMovie(desktop, again, root, name, verify, co
     await dialog
       .getByRole('radio', { name: '含めない', exact: true })
       .check();
-    const pending = desktop.waitForEvent('window');
-    await dialog
-      .getByRole('button', { name: '書き出す', exact: true })
-      .click();
-    const progress = await pending;
+    mediaStep('export-open');
+    const [progress] = await Promise.all([
+      desktop.waitForEvent('window', { timeout: 30000 }),
+      dialog.getByRole('button', { name: '書き出す', exact: true }).click(),
+    ]);
+    mediaStep('export-start');
     try {
       await progress
         .getByText('書き出し完了', { exact: true })
@@ -186,31 +197,37 @@ export async function exportReopenedMovie(desktop, again, root, name, verify, co
     } catch (error) {
       // The gate already failed. Only distinguish the last visible product
       // state by line number. Never disclose names, paths or encoder logs.
-      const visible = (label) => progress.getByText(label, { exact: true })
-        .isVisible().catch(() => false);
+      mediaStep('export-failed');
+      const visible = (label) => withinStep(
+        () => progress.getByText(label, { exact: true }).isVisible(), 1000,
+      ).catch(() => false);
       if (progress.isClosed()) throw Error('Export window closed');
       if (await visible('書き出し失敗')) throw Error('Export rejected');
       if (await visible('クリップを結合中...')) throw Error('Join pending');
       if (await visible('映像を書き出し中')) throw Error('Export pending');
       throw error;
     }
+    mediaStep('export-ready');
     const files = (await readdir(directory)).filter((s) =>
       s.endsWith('.mp4'),
     );
     assert.equal(files.length, 1);
     const path = join(directory, files[0]);
     verify(path);
+    mediaStep('export-verified');
     if (!progress.isClosed()) {
       const win = await desktop.browserWindow(progress);
       await Promise.all([
-        progress.waitForEvent('close'),
-        win.evaluate((w) => w.close()),
+        progress.waitForEvent('close', { timeout: 30000 }),
+        withinStep(() => win.evaluate((w) => w.close())),
       ]);
       await win.dispose();
     }
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    await restore.evaluate((fn) => fn());
-    await restore.dispose();
+    await restoreDialogs(restore, failed);
   }
 }
 

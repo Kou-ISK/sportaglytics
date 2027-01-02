@@ -185,6 +185,7 @@ export async function prepareMixedClips(
     }
     return {
       args,
+      filter: video,
       start,
       duration,
       count,

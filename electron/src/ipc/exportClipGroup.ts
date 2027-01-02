@@ -1,4 +1,5 @@
-import { writeJoin } from './exportFfmpegProcess';
+import { verifyMixedClip } from './exportMixedClips';
+import { runFfmpegProcess, writeJoin } from './exportFfmpegProcess';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeSlideFrame } from './exportMeetingSlide';
@@ -32,6 +33,31 @@ export const renderExportClipGroup = async (
     0,
   );
   const mixed = clips.length > 1 ? await options.renderClip.planJoin?.(clips) : undefined;
+  if (mixed?.graph) {
+    let index = 0;
+    options.onRenderStart(index);
+    const advance = (fraction: number) => {
+      while (index < mixed.clips.length) {
+        const clip = mixed.clips[index];
+        const part = (fraction * duration - clip.start) / clip.duration;
+        if (fraction < 1 && part < 1) {
+          options.onRenderProgress(Math.max(0, part), clip.duration, index);
+          break;
+        }
+        options.onRendered(clip.duration, index++);
+        if (index < mixed.clips.length) options.onRenderStart(index);
+      }
+    };
+    await runFfmpegProcess(options.getFfmpegPath, [...mixed.graph.args, outputPath], {
+      durationSeconds: duration,
+      onProgress: advance,
+    });
+    advance(1);
+    options.onJoinStart();
+    await verifyMixedClip(outputPath, mixed.graph);
+    options.onCompleted(duration);
+    return;
+  }
   if (mixed) {
     // The input paths belong to the source owner. Only writeJoin owns the
     // numbered MOVs. Never put an original or shared input in temps.
