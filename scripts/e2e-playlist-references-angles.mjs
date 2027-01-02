@@ -261,6 +261,13 @@ try {
     ),
   );
   assert.equal(await inspector().getByRole('radio', { name: 'アングル1', exact:true }).isChecked(), true);
+  // The preview changes before the closing menu releases keyboard ownership.
+  // Its menuitem can regain focus during exit, even after the trigger was focused.
+  // Wait for actual removal, without forcing focus or retrying the shortcut.
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await page.waitForFunction(() =>
+    document.hasFocus() && !document.activeElement?.closest('[aria-modal="true"]'),
+  );
   // Real export UI must retain each instance angle in a single output (not one file per angle).
   await page.keyboard.press(`${primaryModifier}+e`);
   const dialog = page
