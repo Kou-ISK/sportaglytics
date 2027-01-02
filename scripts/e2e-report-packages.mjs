@@ -8,6 +8,22 @@ import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
+async function enterReportButton(desktop, panel, button) {
+  // Wait for the select popup to finish restoring focus before moving
+  // keyboard focus. Never send Enter to a closing menu or another window.
+  await expect(panel.locator('[role="listbox"]')).toHaveCount(0);
+  await focusShortcutWindow(desktop, panel, (check, message) => expect.poll(check,{message,timeout:5000}).toBe(true));
+  await button.focus();
+  await expect(button).toBeFocused();
+  await expect.poll(() => button.evaluate(el => {
+    if (!document.hasFocus()) return 'background';
+    if (document.activeElement === el) return 'ready';
+    if (document.activeElement?.getAttribute('role') === 'combobox') return 'restored-select';
+    return document.activeElement === document.body ? 'body' : 'other';
+  })).toBe('ready');
+  await panel.keyboard.press('Enter');
+}
+
 export async function verifyReportPackages({ desktop, panel, root, saved }) {
   const main = await desktop.firstWindow();
   const paused = () =>
@@ -344,7 +360,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await expect(conditions.locator('output')).toHaveText('根拠となる場面 2件');
   await chooseProgram(/· dynamic_filter$/);
   const pass=conditions.getByRole('button',{name:'Pass',exact:true});
-  await pass.press('Enter');
+  await enterReportButton(desktop, panel, pass);
   await expect(conditions.locator('output')).toHaveText('指定行 2回 / 2件 · 全行 8件');
   await click(conditions,'指定行の場面を連続再生');
   await expect(player).toContainText('Away.SCTimeline');
@@ -368,7 +384,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await expect(find.getByRole('status')).toHaveText('一致 1件 · チェック済み 1件');
   assert.equal(await paused(),true);
   await find.getByRole('checkbox').check();
-  await find.getByRole('button',{name:'チェックした場面を連続再生'}).press('Enter');
+  await enterReportButton(desktop, panel, find.getByRole('button',{name:'チェックした場面を連続再生'}));
   await expect(player).toContainText('Away.SCTimeline');
   await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
   await expect(player).toContainText('Second.stpkg',{timeout:8000});
@@ -388,7 +404,7 @@ export async function verifyReportPackages({ desktop, panel, root, saved }) {
   await verifyReportPlaylist(desktop, main, panel, find, root);
   await click(panel,'試合横断検索を閉じる');
   await expect(rows).toHaveCount(2);
-  await aggregate.getByRole('button',{name:'From set の場面を再生', exact:true}).press('Enter');
+  await enterReportButton(desktop, panel, aggregate.getByRole('button',{name:'From set の場面を再生', exact:true}));
   await expect(player).toContainText('Away.SCTimeline');
   await expect(player.locator('video')).toHaveAttribute('src', /Native[.]SCVideo.*local[.]mp4/);
   await expect(player).toContainText('Second.stpkg',{timeout:8000});
@@ -441,20 +457,8 @@ export async function verifySavedFrom({desktop, panel, root}) {
   await conditions.getByRole('combobox').click();
   await panel.getByRole('option',{name:/· Both sheets$/}).click();
   await expect(conditions.locator('output')).toHaveText('根拠となる場面 3件');
-  // Wait for the select popup to finish restoring focus before moving
-  // keyboard focus. Never send Enter to a closing menu or another window.
-  await expect(panel.locator('[role="listbox"]')).toHaveCount(0);
-  await focusShortcutWindow(desktop, panel, (check, message) => expect.poll(check,{message,timeout:5000}).toBe(true));
   const away = conditions.getByRole('button',{name:/Away.*の抽出結果 1件を再生/});
-  await away.focus();
-  await expect(away).toBeFocused();
-  await expect.poll(() => away.evaluate(el => {
-    if (!document.hasFocus()) return 'background';
-    if (document.activeElement === el) return 'ready';
-    if (document.activeElement?.getAttribute('role') === 'combobox') return 'restored-select';
-    return document.activeElement === document.body ? 'body' : 'other';
-  })).toBe('ready');
-  await panel.keyboard.press('Enter');
+  await enterReportButton(desktop, panel, away);
   const player = panel.getByRole('dialog',{name:'試合の場面を再生'});
   await expect(player).toContainText('Away.SCTimeline');
   await expect(player.locator('video')).toHaveAttribute('src',/Native[.]SCVideo.*local[.]mp4/);

@@ -75,8 +75,12 @@ export function observeWait(child, run = spawnSync) {
     // implicit /tmp report, inherit CI output or forward stderr.
     const stack = run('/usr/bin/sample', [pid, '1', '100', '-file', '/dev/fd/1'],
       { ...common, timeout: 2200, maxBuffer: 2 * 1024 * 1024 });
-    if (stack.error || stack.signal || stack.status !== 0) return prefix + 'unavailable';
-    return prefix + mainWait(stack.stdout);
+    // A slow sampler, denied observation and an unrecognised thread dump
+    // are different outcomes. Never emit a command error or partial stack.
+    if (stack.error?.code === 'ETIMEDOUT') return prefix + 'unavailable sample=timeout';
+    if (stack.error?.code === 'ENOBUFS') return prefix + 'unavailable sample=overflow';
+    if (stack.error || stack.signal || stack.status !== 0) return prefix + 'unavailable sample=failed';
+    return prefix + mainWait(stack.stdout) + ' sample=complete';
   } catch {
     return 'unavailable';
   }

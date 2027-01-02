@@ -26,7 +26,11 @@ process.once('uncaughtExceptionMonitor', (error) => {
     const entry = firstLine(frames, file);
     if (!entry) return;
     const helpers = {
-      'e2e-label-mode-removal.mjs': ['link-editing'],
+      'e2e-label-mode-removal.mjs': [
+        'link-editing', 'report-packages', 'report-playlist', 'report-return',
+        'report-authoring', 'filtered-report', 'report-metrics', 'native-instance-counts',
+      ],
+      'e2e-export-menu.mjs': ['organizer-rows', 'playlist-sorter', 'fractional-clip-export'],
       'e2e-ux-review.mjs': ['open-file-once', 'front-timeline-matrix'],
       'e2e-multi-clip-playback.mjs': ['playback-interactions'],
     }[basename(file)] ?? [];

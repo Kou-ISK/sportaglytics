@@ -1,3 +1,4 @@
+import { generateVideoInput } from './macos/release-video-input.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -52,7 +53,7 @@ async function exerciseSelection(clickVideoExport, rate, start, duration, reason
   try {
     await fs.mkdir(path.join(pkg, 'videos'), { recursive: true });
     await fs.mkdir(path.join(pkg, '.metadata'));
-    execFileSync(ffmpegPath, [
+    generateVideoInput(ffmpegPath, [
       '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30',
       '-f', 'lavfi', '-i', `sine=frequency=660:sample_rate=${rate}`, '-t', '5',
       '-c:v', fixtureH264Encoder, '-pix_fmt', 'yuv420p', '-video_track_timescale', '15360',
