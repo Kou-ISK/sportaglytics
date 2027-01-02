@@ -67,6 +67,15 @@
 - `MUST`: 再利用対象または複雑な UI は `Screen / Controller(or Hook) / View` で責務を分離する。
 - `MUST`: Electron・URL・永続化などの外部依存は `Gateway/Adapter` または `Controller/Hook` に閉じ込め、`View` から直接触れさせない。
 
+## UI・UX の設計と確認
+
+- UI に関わる相談・新規開発・変更・再開・レビューでは、依頼経路やスキルの指定に関係なく、着手時と完了判断の前にこの節と対象製品の設計資料を読む。誰が、いつ、何を判断し、何を終えるかを整理し、前後の画面・操作対象・主操作・戻り先から設計する。既存の画面構成を前提にしない。
+- [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) を土台に、対象 OS の操作慣習、可読性、使いやすさ、アクセシビリティを優先する。[Fluent 2](https://fluent2.microsoft.design/layout)・[Atlassian](https://atlassian.design/foundations/spacing)・[Carbon](https://carbondesignsystem.com/elements/spacing/overview/) の余白とトークンは製品内で一つの尺度に統一する。新規の基準は 4 単位、まとまりは 8 の倍数を基本とし、既存の尺度と混在させない。[Ant Design](https://ant.design/components/grid/) の列揃えと [Material 3](https://m3.material.io/) の適応レイアウトを画面に合わせて使う。狭い画面に 24 列を強制しない。
+- 製品の個性を保ち、色の役割・文字階層・余白・アイコン・同じ役割の部品と操作を全画面で揃える。色や長い説明だけに頼らない。主操作の対象を、選択中・中断中・完了などの状態と区別する。
+- 設計時は類似製品の実際の操作前後を比較する。画面遷移は Mobbin・ScreensDesign、配色と部品は [Refero Styles](https://styles.refero.design/)、主従は Scrolltide・CTA.gallery、レビューは Impeccable・Unslop などから適した資料を選ぶ。外部資料は判断材料であり、導入や外部送信を前提にしない。見られなかった資料を参照済みとしない。
+- 実装後は対象の全画面・部品と共通部品の利用先を横断し、同条件の変更前後と一連の操作を確認する。通常・空・失敗・長文・文字拡大・明暗・狭幅と広幅・読み上げ・キーボード・動きの抑制など該当状態を含める。不整合は修正して再確認し、参照例と採否、実画面や操作の証拠、未確認点を区別して残す。静的検査だけで体験の合格としない。
+- `MUST`: `docs/design-system.md` と既存の semantic token を優先し、映像を見ながらの操作、フォーカス移動、キー入力を同じ合成素材で比較する。取り込んだ原本の配色・配置にアプリのテーマを上書きしない。
+
 ## Atomic Design の扱い
 
 - `MUST`: Atomic Design をアプリ全体のフォルダ規約として強制しない。
