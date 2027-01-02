@@ -7,6 +7,8 @@ vi.mock('./packageMediaCompositionService', () => ({
   probeMedia: vi.fn(async () => ({ width: 1920, height: 1080 })),
 }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasExportAudio } from './exportAudioProbe';
+vi.mock('./exportAudioProbe', () => ({ hasExportAudio: vi.fn(async () => true) }));
 import { runFfmpegSingle } from './exportFfmpegRunners';
 import { runFfmpegProcess } from './exportFfmpegProcess';
 import { H264_ENCODER_ARGS } from '../mediaTools';
@@ -218,6 +220,7 @@ it('maps an explicit sole audio track during an already-qualified whole-file cop
     0,
     16,
     0,
+    expect.any(Function),
   );
   const args = mockedRunFfmpegProcess.mock.calls[0][1];
   expect(args).toContain('0:a:0');
@@ -246,4 +249,30 @@ it('preserves a requested short interval in copy and encode arguments', async ()
         'trim=duration=0.2',
       );
   }
+});
+
+it('reuses a conclusive audio inspection and rejects an absent explicit track', async () => {
+  const params = {
+    getFfmpegPath,
+    sourcePath: '/source.mp4',
+    clip: { startTime: 1, endTime: 2 },
+    outputPath: '/out.mp4',
+    overlayEnabled: false,
+    overlayLines: [],
+    getJapaneseFontPath,
+    escapeDrawtext,
+  };
+  vi.mocked(hasExportAudio).mockClear();
+  vi.mocked(resolveMediaCopyMode).mockImplementationOnce(async (_, __, ___, ____, audio) => {
+    audio?.(false);
+    return null;
+  });
+  await runFfmpegSingle(params);
+  expect(hasExportAudio).not.toHaveBeenCalled();
+  expect(mockedRunFfmpegProcess.mock.calls.at(-1)?.[1].join(' ')).toContain('anullsrc');
+  vi.mocked(resolveMediaCopyMode).mockResolvedValueOnce(null);
+  vi.mocked(hasExportAudio).mockResolvedValueOnce(false);
+  await expect(runFfmpegSingle({ ...params, clip: { ...params.clip, audioTrackIndex: 0 } }))
+    .rejects.toThrow('選択した音声トラックがありません');
+  expect(hasExportAudio).toHaveBeenCalledWith('/source.mp4');
 });

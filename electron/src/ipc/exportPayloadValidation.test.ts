@@ -69,3 +69,23 @@ it('allows only a bounded sequence in one file, without secondary effects or arb
   for (const change of [{mode:'dual'},{exportMode:'perRow'},{angleOption:'allAngles'}])
     expect(isExportClipsPayload({...request,...change})).toBe(false);
 });
+
+it('never extends a slide with a legacy freeze or accepts an audio track on a PNG', () => {
+  const header = Buffer.alloc(33);
+  header.set([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);
+  header.writeUInt32BE(1280, 16);
+  header.writeUInt32BE(720, 20);
+  const slide = {
+    ...payload.clips[0], id: 'slide', endTime: 1,
+    slideFrame: 'data:image/png;base64,' + header.toString('base64'),
+  };
+  for (const prefix of [[], payload.clips]) {
+    const valid = (extra: object) => isExportClipsPayload({
+      ...payload, clips: [...prefix, { ...slide, ...extra }],
+    });
+    expect(valid({})).toBe(true);
+    expect(valid({ freezeAt: 0, freezeDuration: 180 })).toBe(false);
+    expect(valid({ freezeDuration: 1 })).toBe(false);
+    expect(valid({ audioTrackIndex: 0 })).toBe(false);
+  }
+});

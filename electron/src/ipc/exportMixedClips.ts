@@ -1,7 +1,9 @@
 import { H264_ENCODER_ARGS } from '../mediaTools';
 import { meetingAudioProfile, parseMeetingAudio } from './meetingAudioProfile';
 import { orientedGeometry } from './exportVideoGeometry';
-import { probeMediaTracks } from './packageMediaCompositionService';
+import { SLIDE_WIDTH, SLIDE_HEIGHT } from '../../../src/shared/playlist/playlistSlide';
+import { canConcatenateWithoutEncoding } from './exportStreamCopy';
+import { parseMediaTracks, probeMediaTracks } from './packageMediaCompositionService';
 
 type Media = Awaited<ReturnType<typeof probeMediaTracks>>['media'];
 const fps = (media: Media) =>
@@ -44,31 +46,61 @@ export async function verifyMixedClip(
     throw new Error('指定した区間の音声の長さを確認できません。');
 }
 
+function describeSource({ media, video, audio, start }: Awaited<ReturnType<typeof probeMediaTracks>>) {
+  const delay = Number(video.start_time) - start;
+  if (!Number.isFinite(delay) || delay < -0.001)
+    throw new Error('映像と音声の開始位置を確認できません。');
+  return { media, delay, audio: audio ? parseMeetingAudio(audio) : null };
+}
+
+type Source = ReturnType<typeof describeSource>;
+const meeting = {
+  width: SLIDE_WIDTH, height: SLIDE_HEIGHT,
+  frameRate: { numerator: 30, denominator: 1 },
+};
+
+// Only rendered temporary files in this join are eligible. Keep compact facts
+// by input index, never a cross-export path cache or an unbounded probe dump.
+export async function planClipJoin(
+  files: string[], durations?: readonly number[], slides?: ReadonlySet<number>,
+) {
+  const observed = new Map<number, Source>();
+  if (!slides?.size && await canConcatenateWithoutEncoding(files, (index, parsed) => {
+    try {
+      observed.set(index, describeSource(parseMediaTracks(parsed, files[index])));
+    } catch {
+      // Unusable optional data: regular inspection still applies for mixed clips.
+    }
+  })) return null;
+  return prepareMixedClips(files, durations, slides, observed);
+}
+
 // The concat demuxer uses input zero's stream clocks and track order for every
-// packet. Encoding its output cannot undo that interpretation. Decode each
-// rendered clip on its own clock, then join only compatible intermediates.
+// packet. Decode each clip on its own clock and verify every intermediate.
 export async function prepareMixedClips(
   files: string[],
   durations?: readonly number[],
+  slides?: ReadonlySet<number>,
+  observed = new Map<number, Source>(),
 ) {
-  if (!files.length || (durations && durations.length !== files.length))
+  if (!files.length || (durations && durations.length !== files.length) ||
+      (slides?.size && !durations))
     throw new Error('書き出す区間の数を確認できません。');
-  const inspect = async (file: string) => {
-    const { media, video, audio, start } = await probeMediaTracks(file);
-    const delay = Number(video.start_time) - start;
-    if (!Number.isFinite(delay) || delay < -0.001)
-      throw new Error('映像と音声の開始位置を確認できません。');
-    return { media, delay, audio: audio ? parseMeetingAudio(audio) : null };
-  };
-  const sources: Awaited<ReturnType<typeof inspect>>[] = [];
-  for (const file of files) sources.push(await inspect(file));
-  const canvas = geometry(sources[0].media);
-  const fastest = sources
+  const sources: Source[] = [];
+  for (const [i, file] of files.entries()) {
+    if (slides?.has(i)) {
+      sources.push({ media: { ...meeting, durationSeconds: durations?.[i] ?? 0, hasAudio: false }, delay: 0, audio: null });
+    } else {
+      sources.push(observed.get(i) ?? describeSource(await probeMediaTracks(file)));
+    }
+  }
+  const canvas = slides?.size ? meeting : geometry(sources[0].media);
+  const fastest = slides?.size ? { ...sources[0].media, ...meeting } : sources
     .map((s) => s.media)
     .reduce((a, b) => (fps(a) >= fps(b) ? a : b));
   const { numerator, denominator } = fastest.frameRate;
   const rate = fps(fastest);
-  const audio = sources.some((s) => s.audio)
+  const audio = slides?.size || sources.some((s) => s.audio)
     ? meetingAudioProfile(sources.map((s) => s.audio))
     : null;
   let total = 0;
@@ -104,7 +136,11 @@ export async function prepareMixedClips(
         ':start_mode=add:stop_mode=clone:stop=1',
       'trim=end_frame=' + count,
     ].join(',');
-    const args = ['-n', '-xerror', '-i', files[index]];
+    const args = ['-n', '-xerror'];
+    if (slides?.has(index))
+      args.push('-f', 'image2', '-loop', '1', '-framerate', '30',
+        '-c:v', 'png', '-t', String(duration));
+    args.push('-i', files[index]);
     if (audio && !source.audio)
       args.push(
         '-f',
@@ -118,6 +154,7 @@ export async function prepareMixedClips(
       '-vf',
       video,
       ...H264_ENCODER_ARGS,
+      ...(slides?.size && !H264_ENCODER_ARGS.includes('-pix_fmt') ? ['-pix_fmt', 'yuv420p'] : []),
       '-video_track_timescale',
       '90000',
     );

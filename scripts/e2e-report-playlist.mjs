@@ -56,14 +56,22 @@ export async function verifyReportPlaylist(desktop, main, panel, find, root) {
     await save.getByRole('button', { name: '保存', exact: true }).click();
     const read = async () =>
       JSON.parse(await readFile(join(output, 'playlist.json'), 'utf8')).items;
-    await expect
-      .poll(() =>
-        read().then(
-          (rows) => rows.length,
-          () => 0,
-        ),
-      )
-      .toBe(2);
+    // A completed file write may precede the renderer's clean acknowledgement.
+    // Verify both on the same destination within the existing poll budget.
+    const owner = await desktop.browserWindow(dest);
+    try {
+      await expect.poll(async () => {
+        if (await read().then((rows) => rows.length, () => 0) !== 2) return false;
+        return desktop.evaluate(({ app }, { window, folder }) => {
+          const require = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
+          const { getPlaylistWindows } = require('./build/electron/src/playlistWindow/state.js');
+          return [...getPlaylistWindows().values()].some((entry) =>
+            entry.window === window && entry.filePath === folder && !window.isDestroyed() && !entry.isDirty);
+        }, { window: owner, folder: output });
+      }).toBe(true);
+    } finally {
+      await owner.dispose();
+    }
     const rows = await read();
     assert.deepEqual(
       rows.map((r) => [r.actionName, r.startTime, r.endTime, r.note]),
