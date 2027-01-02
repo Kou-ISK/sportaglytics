@@ -317,7 +317,7 @@ test('report only known main thread wait categories, never worker, summary or pa
 
 test('refuse unrelated or exited targets and suppress all sample errors and raw output', {
   skip: !process.getuid,
-}, () => {
+}, async () => {
   const child = { pid: 8910 };
   const valid = [child.pid, process.pid, process.getuid(), 'S+', 'poll'];
   let calls = 0;
@@ -327,24 +327,27 @@ test('refuse unrelated or exited targets and suppress all sample errors and raw 
       assert.deepEqual(args, ['-p', '8910', '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'stat=', '-o', 'wchan=']);
       return { status: 0, stdout: fields.join(' ') };
     }
+    assert.fail('unexpected ownership query');
+  }, (cmd, args, options) => {
     calls++;
     assert.equal(cmd, '/usr/bin/sample');
-    assert.deepEqual(args, ['8910', '1', '100', '-file', '/dev/fd/1']);
-    assert.equal(options.timeout, 2200);
+    assert.deepEqual(args, ['8910', '1', '100', '-mayDie', '-file', '/dev/fd/1']);
+    assert.equal(options.timeout, 15000);
+    assert.deepEqual(options.stdio, ['ignore','pipe','pipe']);
     return result;
   });
   for (const [index, value] of [[0,1], [1,process.pid+1], [2,process.getuid()+1], [3,'Z']]) {
-    assert.equal(run(valid.with(index, value)), 'unverified');
+    assert.equal(await run(valid.with(index, value)), 'unverified');
   }
   assert.equal(calls, 0);
   const privateData = { stdout: 'private', stderr: 'private' };
-  assert.equal(run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable sample=failed');
-  assert.equal(run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable sample=complete');
-  assert.equal(run(valid, { error: { code: 'ETIMEDOUT' }, ...privateData }), 'channel=poll main=unavailable sample=timeout');
-  assert.equal(run(valid, { error: { code: 'ENOBUFS' }, ...privateData }), 'channel=poll main=unavailable sample=overflow');
+  assert.equal(await run(valid, { status: 1, ...privateData }), 'channel=poll main=unavailable sample=failed');
+  assert.equal(await run(valid.with(4, 'private'), { status: 0, ...privateData }), 'channel=unknown main=unavailable sample=complete');
+  assert.equal(await run(valid, { error: { code: 'ETIMEDOUT' }, ...privateData }), 'channel=poll main=unavailable sample=timeout');
+  assert.equal(await run(valid, { error: { code: 'ENOBUFS' }, ...privateData }), 'channel=poll main=unavailable sample=overflow');
   assert.equal(calls, 4);
   child.exitCode = 0;
-  assert.equal(run(valid), 'unverified');
+  assert.equal(await run(valid), 'unverified');
   assert.equal(calls, 4);
 });
 
@@ -357,4 +360,39 @@ test('a completed close delivered after the monotonic deadline fails even before
     child.exitCode = 0;
     child.emit('exit');
   }), /shutdown timed out/);
+});
+
+test('OS report formatting after the verdict never delays reaping or rescues a late close', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const child = Object.assign(new EventEmitter(), {
+    pid: Number.MAX_SAFE_INTEGER, exitCode: null, signalCode: null,
+    kill(signal) {
+      this.signalCode = signal;
+      this.emit('exit');
+      return true;
+    },
+  });
+  const log = [];
+  let finish;
+  const report = new Promise(resolve => { finish = resolve; });
+  const pending = finishDesktop(
+    { process: () => child }, () => new Promise(() => {}),
+    line => log.push(line), true,
+    (phase) => { log.push(phase); return report; },
+  );
+  const failed = assert.rejects(pending, /shutdown timed out/);
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(log[2], 'deadline');
+  t.mock.timers.tick(2199);
+  assert.equal(child.signalCode, null);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(child.signalCode, 'SIGKILL');
+  finish();
+  await failed;
+  assert.match(log[0], /signed-exit pending request=pending/);
+  assert.match(log[3], /sent=1 reaped=1/);
 });

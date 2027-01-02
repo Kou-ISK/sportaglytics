@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 
 // Only consume frames from the main dispatch thread, never a sleeping
 // worker, binary image table, file name or per-function summary. These
@@ -47,10 +47,24 @@ const channel = (word) => {
   return 'unknown';
 };
 
-// Called synchronously after a failed deadline, while the driver still
+// Sampling happens only on an already failed run. Allow the OS to format
+// the trace after the original child is reaped. No paths or text escape the
+// callback. Neither this work nor a late exit can affect the frozen verdict.
+function collectSample(command, args, options) {
+  return new Promise((resolve) => {
+    execFile(command, args, options, (error, stdout) => {
+      if (!error) return resolve({ status: 0, stdout });
+      const code = error.killed ? 'ETIMEDOUT'
+        : error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'ENOBUFS' : 'FAILED';
+      resolve({ error: { code } });
+    });
+  });
+}
+
+// Check ownership synchronously after a failed deadline, while the driver still
 // owns its unreaped child. The image and Electron PID checks run before
 // this direct-child + UID check. No attach retry or authorization change.
-export function observeWait(child, run = spawnSync) {
+export async function observeWait(child, run = spawnSync, sample = collectSample) {
   const live = () => child.exitCode == null && child.signalCode == null && !child.killed;
   if (!live() || !Number.isSafeInteger(child.pid) || child.pid < 1 || !process.getuid)
     return 'unverified';
@@ -73,8 +87,8 @@ export function observeWait(child, run = spawnSync) {
     const prefix = 'channel=' + channel(fields[4]) + ' main=';
     // Darwin /dev/fd/1 duplicates the private pipe. Never allow sample's
     // implicit /tmp report, inherit CI output or forward stderr.
-    const stack = run('/usr/bin/sample', [pid, '1', '100', '-file', '/dev/fd/1'],
-      { ...common, timeout: 2200, maxBuffer: 2 * 1024 * 1024 });
+    const stack = await sample('/usr/bin/sample', [pid, '1', '100', '-mayDie', '-file', '/dev/fd/1'],
+      { ...common, timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
     // A slow sampler, denied observation and an unrecognised thread dump
     // are different outcomes. Never emit a command error or partial stack.
     if (stack.error?.code === 'ETIMEDOUT') return prefix + 'unavailable sample=timeout';
