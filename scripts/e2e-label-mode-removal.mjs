@@ -1,3 +1,5 @@
+import { closeScenarioDesktop } from './macos/signed-process-boundary.mjs';
+import { mediaExit, mediaFailure, mediaStep, withinStep } from './e2e-media-progress.mjs';
 import { authorMixed, resumeMixed } from './e2e-mixed-authoring.mjs';
 import { generateVideoInput } from './macos/release-video-input.mjs';
 import { authoredScripts, linkEditing, orderedLabels } from './e2e-link-editing.mjs';
@@ -76,27 +78,42 @@ const layout = JSON.stringify({
   },
 });
 let desktop;
+async function stopMatch() {
+  if (!desktop) return;
+  const current = desktop;
+  desktop = undefined;
+  mediaStep('close');
+  await closeScenarioDesktop(current, mediaExit);
+}
+
 async function openMatch() {
+  mediaStep('launch');
   desktop = await electron.launch(
     getElectronLaunchOptions(join(root, 'profile')),
   );
-  const main = await desktop.firstWindow();
-  await main.evaluate(() =>
+  desktop.context().setDefaultTimeout(30000);
+  const main = await desktop.firstWindow({timeout: 30000});
+  mediaStep('document');
+  await withinStep(() => main.evaluate(() =>
     localStorage.setItem('sportaglytics-onboarding-completed', 'true'),
-  );
+  ));
   await main.reload();
   await main.getByText('新しいパッケージを作成', { exact: true }).waitFor();
   const opened = desktop.waitForEvent('window', {
+    timeout: 30000,
     predicate: async (page) => {
       await page.waitForLoadState('domcontentloaded');
       return new URL(page.url()).hash === '#/timeline';
     },
   });
-  await desktop.evaluate(
-    ({ app }, path) => app.emit('open-file', { preventDefault() {} }, path),
-    match,
-  );
-  const timeline = await opened;
+  const [timeline] = await Promise.all([
+    opened,
+    withinStep(() => desktop.evaluate(
+      ({ app }, path) => app.emit('open-file', { preventDefault() {} }, path),
+      match,
+    )),
+  ]);
+  mediaStep('timeline');
   await timeline.getByTestId('timeline-instance-unselected').waitFor();
   return timeline;
 }
@@ -147,7 +164,7 @@ try {
   await fs.writeFile(timelineFile, JSON.stringify(source));
   await fs.writeFile(layoutFile, layout);
   const timeline = await openMatch();
-  const opened = desktop.waitForEvent('window');
+  const opened = desktop.waitForEvent('window', { timeout: 30000 });
   await desktop.evaluate(({ dialog, Menu }, path) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,
@@ -277,17 +294,18 @@ try {
   await expect(status).toHaveCount(0);
   await native.unchanged();
   await panel.close();
+  mediaStep('report');
   const counted = await verifyInstanceCounts({
     desktop, root, openFile, timeline, until, at, disk, previous: finalDocument,
   });
+  mediaStep('links');
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline});
   await checkToggle({desktop,root,openFile,disk,saved:counted,until,timeline,passive:true});
   await checkSwitchPair({desktop,root,openFile,disk,until,timeline});
   await linkEditing({desktop,root,openFile,disk,until,timeline});
   await orderedLabels({desktop,root,openFile,disk,until,timeline});
   await authoredScripts({desktop,root,openFile,disk,until,timeline});
-  await desktop.close();
-  desktop = undefined;
+  await stopMatch();
 
   const cold = await openMatch();
   for (const scene of counted.instances.filter(item => finalDocument.instances.some(scene => scene.id === item.id))) {
@@ -311,8 +329,7 @@ try {
   await orderedLabels({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   await authoredScripts({desktop,root,openFile,disk,until,timeline:cold,cold:true});
   const afterPair = await pairedRecording({desktop,root,openFile,disk,until,timeline:cold});
-  await desktop.close();
-  desktop = undefined;
+  await stopMatch();
   const reopened = await openMatch();
   for (const item of afterPair.slice(-4))
     await reopened.getByTestId('timeline-instance-' + item.id).waitFor();
@@ -323,14 +340,12 @@ try {
   assert.deepEqual((await disk()).instances,afterPair);
   const events = await phaseEvents({desktop,root,openFile,timeline:reopened,until,disk});
   const mixed = await authorMixed({desktop,root,openFile,until});
-  await desktop.close();
-  desktop = undefined;
+  await stopMatch();
   const phaseCold = await openMatch();
   main = await desktop.firstWindow();
   await phaseEvents({desktop,root,openFile,timeline:phaseCold,until,disk,cold:events});
   await resumeMixed({desktop,openFile,main,timeline:phaseCold,until,disk},mixed);
-  await desktop.close();
-  desktop = undefined;
+  await stopMatch();
   const base = await disk();
   await fs.writeFile(timelineFile, JSON.stringify({
     version:3, active:'Front', timelines:[
@@ -341,8 +356,7 @@ try {
   const front = await openMatch();
   main = await desktop.firstWindow();
   const recorded = await recordOffscreen({desktop,root,main,timeline:front,openFile,until,disk});
-  await desktop.close();
-  desktop = undefined;
+  await stopMatch();
   const restored = await openMatch();
   main = await desktop.firstWindow();
   await reopenOffscreen({main,timeline:restored,disk,recorded});
@@ -353,7 +367,14 @@ try {
       ? 'Mac Shift+Option label click removed only matching selected labels; disk and cold render verified'
       : 'Non-Mac modified click retained ordinary add; disk and cold render verified',
   );
+} catch (error) {
+  mediaStep(mediaFailure(error));
+  // Keep the original operation failure even if Quit stalls as well.
+  await stopMatch().catch(() => mediaStep('shutdown-failed'));
+  throw error;
 } finally {
-  await desktop?.close();
+  await stopMatch();
+  mediaStep('cleanup');
   await fs.rm(root, { recursive: true, force: true });
 }
+mediaStep('complete');

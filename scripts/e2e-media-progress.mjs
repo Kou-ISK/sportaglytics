@@ -41,3 +41,17 @@ export async function withinStep(task, milliseconds = 30_000) {
     clearTimeout(timer);
   }
 }
+
+// An unresponsive Main must not strand a failed Playlist check before Quit.
+// A cleanup-only failure still fails the test. Preserve any earlier cause.
+export async function restoreDialogs(handle, failed) {
+  try {
+    await withinStep(async () => {
+      await handle.evaluate((restore) => restore());
+      await handle.dispose();
+    }, 5000);
+  } catch (error) {
+    mediaStep('shutdown-failed');
+    if (!failed) throw error;
+  }
+}

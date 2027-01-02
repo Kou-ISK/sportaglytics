@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { captureFeed } from '../e2e-capture-feed.mjs';
-import { withinStep } from '../e2e-media-progress.mjs';
+import { restoreDialogs, withinStep } from '../e2e-media-progress.mjs';
 import { monitoredMedia } from '../macos/media-scenario.mjs';
 
 const releasePipe = {
@@ -149,4 +149,22 @@ test('producer EOF before nonzero exit must not be attributed to a client discon
   child.emit('exit', 1, null);
   child.emit('close', 1, null);
   await assert.rejects(feed.close(), /producer failed/);
+});
+
+test('Playlist cleanup timeout preserves a failed operation but fails an otherwise successful operation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const failed of [true, false]) {
+    const restore = restoreDialogs({ evaluate: () => new Promise(() => {}) }, failed);
+    t.mock.timers.tick(5000);
+    if (failed) await restore;
+    else await assert.rejects(restore, { code: 'ETIMEDOUT' });
+  }
+  let restored = 0;
+  const handle = {
+    evaluate: fn => fn(() => ++restored),
+    dispose: async () => { throw Error('disposal'); },
+  };
+  await restoreDialogs(handle, true);
+  await assert.rejects(restoreDialogs(handle, false), /disposal/);
+  assert.equal(restored, 2);
 });

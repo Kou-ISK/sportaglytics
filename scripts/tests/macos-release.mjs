@@ -989,7 +989,7 @@ test('source and signed suites publish only their own registered scenario result
   const root = await mkdtemp(join(tmpdir(), 'signed-suite-phases-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'scripts'));
-  const media = new Set(['ux-review', 'legacy-external', 'live-capture', 'capture-reopen']);
+  const media = new Set(['ux-review', 'legacy-external', 'live-capture', 'capture-reopen', 'label-mode-removal']);
   const failingScenarios = new Set(['export-menu', 'export-text-geometry', 'multi-clip-playback', 'label-mode-removal', 'ux-review', 'timeline-close', 'live-capture', 'capture-gaps', 'new-package-audio-sync', 'package-reopen', 'code-window-report']);
   await writeFile(join(root, 'scripts', 'e2e-link-editing.mjs'),
     "function stop() { throw Error('fixture-private-link'); }\nexport function run() { stop(); }");
@@ -1065,7 +1065,7 @@ test('source and signed suites publish only their own registered scenario result
       assert.equal(result.status, failure);
       assert.match(result.stdout, /fixture-private-output/);
       const expectedMedia = name => failure && failingScenarios.has(name)
-        ? (name === 'ux-review' ? ['nonzero'] : ['cleanup', 'nonzero'])
+        ? (['ux-review', 'label-mode-removal'].includes(name) ? ['nonzero'] : ['cleanup', 'nonzero'])
         : ['cleanup', 'complete'];
       const lines = result.output[3].trimEnd().split('\n').map(line =>
         line.replace(/ elapsed_ms=\d{1,6}$/, ''));

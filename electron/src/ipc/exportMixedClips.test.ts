@@ -166,6 +166,18 @@ it('normalizes a silent cut at its source offset and a stereo timeline without f
   expect(args?.[0]).toContain('anullsrc=r=48000:cl=stereo');
   expect(args?.[1]).toContain('-ss 0 -t 1 -i gap.mp4');
   expect(args?.[1]).toContain('0:a:0');
+  expect(result?.graph).toMatchObject({ count: 60, videoSeconds: 2, audioSeconds: 2 });
+  const graph = result?.graph?.args ?? [];
+  expect(graph.slice(2, 14)).toEqual([
+    '-ss', '1', '-t', '1', '-i', 'source.mp4',
+    '-ss', '0', '-t', '1', '-i', 'gap.mp4',
+  ]);
+  const filters = graph[graph.indexOf('-filter_complex') + 1];
+  expect(filters).toContain('anullsrc=r=48000:cl=stereo,atrim=end_sample=48000[a0]');
+  expect(filters).toContain('[1:a:0]aresample=48000:first_pts=0,apad,atrim=end_sample=48000[a1]');
+  expect(filters).toContain('[v0][v1]concat=n=2:v=1:a=0');
+  expect(filters).toContain('[a0][a1]concat=n=2:v=0:a=1');
+  expect(graph).toContain('passthrough');
 });
 
 it('keeps edits and explicit audio on the regular path and requires proven cut clocks', async () => {
@@ -187,4 +199,18 @@ it('keeps edits and explicit audio on the regular path and requires proven cut c
   probe.mockResolvedValueOnce(media(liveSource))
     .mockResolvedValueOnce(media(composed, { ...sound, duration: '0.75' }));
   expect(await preparedCut()).toBeUndefined();
+});
+
+
+it('keeps explicit MOV boundaries for one-frame cuts, rounded output clocks and large pictures', async () => {
+  for (const [first, duration] of [
+    [{ ...composed, duration: '5', nb_frames: '150' }, 1/30],
+    [liveSource, 0.12],
+    [{ ...liveSource, width: 3840, height: 2160 }, 1],
+  ] as const) {
+    probe.mockResolvedValueOnce(media(first)).mockResolvedValueOnce(media(composed, sound));
+    const plan = await preparedCut({ endTime: 4 + duration });
+    expect(plan?.clips).toHaveLength(2);
+    expect(plan?.graph).toBeUndefined();
+  }
 });
