@@ -67,7 +67,11 @@ export const probeMediaTracks = async (filePath: string) => {
       signal: exportAbortContext.getStore(),
     },
   );
-  const parsed: unknown = JSON.parse(result.stdout);
+  return parseMediaTracks(JSON.parse(result.stdout), filePath);
+};
+
+// A stream-copy eligibility probe requests the same fields plus codec hashes.
+export const parseMediaTracks = (parsed: unknown, filePath: string) => {
   if (!isProbeOutput(parsed)) {
     throw new Error(
       `映像情報を取得できませんでした: ${path.basename(filePath)}`,

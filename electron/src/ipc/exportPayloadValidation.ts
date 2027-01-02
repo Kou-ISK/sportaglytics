@@ -74,6 +74,7 @@ const isClipExportItem = (value: unknown): boolean => {
     (value.slideFrame === undefined || (
       value.startTime === 0 && isSlideDuration(value.endTime) && isSlidePng(value.slideFrame, true) &&
       value.videoSource === undefined && value.videoSource2 === undefined &&
+      value.freezeAt === undefined && value.freezeDuration === undefined && value.audioTrackIndex === undefined &&
       value.freezeFrames === undefined && value.motionOverlays === undefined &&
       value.annotationPngPrimary === undefined && value.annotationPngSecondary === undefined
     )) &&

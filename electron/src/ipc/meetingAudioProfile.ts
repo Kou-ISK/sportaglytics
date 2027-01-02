@@ -1,7 +1,3 @@
-import { getFfprobePath } from '../mediaTools';
-import { exportAbortContext } from './exportAbortContext';
-import { runMediaProcess } from './mediaProcessRunner';
-
 export interface MeetingAudioProfile {
   readonly rate: number;
   readonly channels: number;
@@ -13,18 +9,6 @@ export interface MeetingAudioTrack extends MeetingAudioProfile {
 }
 
 export const silentSlideAudio: MeetingAudioProfile = { rate: 48000, channels: 2, layout: 'stereo' };
-
-export const readMeetingAudio = async (rendered: string): Promise<MeetingAudioTrack | null> => {
-  const { stdout } = await runMediaProcess(getFfprobePath(), [
-    '-v', 'error', '-select_streams', 'a:0', '-show_entries',
-    'stream=codec_name,sample_rate,channels,channel_layout', '-of', 'json', rendered,
-  ], { timeoutMs: 15000, maxOutputBytes: 65536, signal: exportAbortContext.getStore() });
-  const result: unknown = JSON.parse(stdout);
-  if (!result || typeof result !== 'object' || !('streams' in result) || !Array.isArray(result.streams))
-    throw new Error('映像の音声構成を確認できませんでした。');
-  if (!result.streams.length) return null;
-  return parseMeetingAudio(result.streams[0]);
-};
 
 export const parseMeetingAudio = (stream: unknown): MeetingAudioTrack => {
   if (!stream || typeof stream !== 'object' || !('channels' in stream) || !('sample_rate' in stream) || !('codec_name' in stream))

@@ -34,8 +34,14 @@ process.once('uncaughtExceptionMonitor', (error) => {
       'e2e-ux-review.mjs': ['open-file-once', 'front-timeline-matrix'],
       'e2e-multi-clip-playback.mjs': ['playback-interactions'],
     }[basename(file)] ?? [];
-    const name = helpers.find(key =>
-      firstLine(frames, join(dirname(file), 'e2e-' + key + '.mjs')));
+    // Report the first registered frame on the stack. An outer package
+    // helper otherwise hides the operation that failed inside the Playlist.
+    let name;
+    for (const frame of frames) {
+      name = helpers.find(key =>
+        firstLine([frame], join(dirname(file), 'e2e-' + key + '.mjs')));
+      if (name) break;
+    }
     const path = name && join(dirname(file), 'e2e-' + name + '.mjs');
     const helper = path && firstLine(frames, path);
     // The call site distinguishes link change, lookup and note checks

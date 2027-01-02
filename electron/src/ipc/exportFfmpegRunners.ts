@@ -1,6 +1,7 @@
 import { resolveExportVideoSize } from './exportVideoGeometry';
 import { layoutClipExportText } from '../../../src/shared/clipExport/clipExportTextLayout';
 import { createClipTextMeasurer } from './exportTextMeasurement';
+import { hasExportAudio } from './exportAudioProbe';
 import { probeMedia } from './packageMediaCompositionService';
 import { resolveMediaCopyMode } from './exportStreamCopy';
 import {
@@ -59,6 +60,7 @@ export const runFfmpegSingle = async ({
   const actualSource = clip.sourceOverride || sourcePath;
   const clipDuration = clip.endTime - clip.startTime;
 
+  let inspectedAudio: boolean | undefined;
   const copyMode =
     (clip.audioTrackIndex === undefined || clip.audioTrackIndex === 0) &&
     canUseStreamCopyForSingle({
@@ -71,6 +73,7 @@ export const runFfmpegSingle = async ({
           clip.startTime,
           clipDuration,
           clip.audioTrackIndex,
+          (present) => { inspectedAudio = present; },
         )
       : null;
   if (copyMode === 'whole-file') {
@@ -128,9 +131,14 @@ export const runFfmpegSingle = async ({
     return;
   }
 
-  const size = overlayEnabled
-    ? resolveExportVideoSize([await probeMedia(actualSource)])
-    : null;
+  // Only this selected source, on this invocation. Copy and text layout
+  // already inspect audio; an inconclusive probe still needs the audio check.
+  const media = overlayEnabled ? await probeMedia(actualSource) : null;
+  const size = media ? resolveExportVideoSize([media]) : null;
+  const hasAudio = clip.hasAudio ?? inspectedAudio ?? media?.hasAudio ??
+    await hasExportAudio(actualSource);
+  if (clip.audioTrackIndex !== undefined && !hasAudio)
+    throw Error('選択した音声トラックがありません');
   const vfTexts =
     overlayEnabled && size
       ? buildOverlayFilters({
@@ -163,7 +171,7 @@ export const runFfmpegSingle = async ({
     `[0:v]trim=duration=${clipDuration},setpts=PTS-STARTPTS[vtrim]`,
   );
   filterSteps.push(
-    clip.hasAudio === false
+    !hasAudio
       ? `anullsrc=r=48000:cl=stereo,atrim=duration=${clipDuration}[atrim]`
       : `[0:a:${clip.audioTrackIndex ?? 0}]atrim=duration=${clipDuration},asetpts=PTS-STARTPTS[atrim]`,
   );
