@@ -179,9 +179,21 @@ export async function exportReopenedMovie(desktop, again, root, name, verify, co
       .getByRole('button', { name: '書き出す', exact: true })
       .click();
     const progress = await pending;
-    await progress
-      .getByText('書き出し完了', { exact: true })
-      .waitFor({ timeout: 90000 });
+    try {
+      await progress
+        .getByText('書き出し完了', { exact: true })
+        .waitFor({ timeout: 90000 });
+    } catch (error) {
+      // The gate already failed. Only distinguish the last visible product
+      // state by line number. Never disclose names, paths or encoder logs.
+      const visible = (label) => progress.getByText(label, { exact: true })
+        .isVisible().catch(() => false);
+      if (progress.isClosed()) throw Error('Export window closed');
+      if (await visible('書き出し失敗')) throw Error('Export rejected');
+      if (await visible('クリップを結合中...')) throw Error('Join pending');
+      if (await visible('映像を書き出し中')) throw Error('Export pending');
+      throw error;
+    }
     const files = (await readdir(directory)).filter((s) =>
       s.endsWith('.mp4'),
     );

@@ -46,7 +46,7 @@ export async function verifyMixedClip(
     throw new Error('指定した区間の音声の長さを確認できません。');
 }
 
-function describeSource({ media, video, audio, start }: Awaited<ReturnType<typeof probeMediaTracks>>) {
+export function describeSource({ media, video, audio, start }: Awaited<ReturnType<typeof probeMediaTracks>>) {
   const delay = Number(video.start_time) - start;
   if (!Number.isFinite(delay) || delay < -0.001)
     throw new Error('映像と音声の開始位置を確認できません。');
@@ -82,6 +82,7 @@ export async function prepareMixedClips(
   durations?: readonly number[],
   slides?: ReadonlySet<number>,
   observed = new Map<number, Source>(),
+  starts?: readonly number[],
 ) {
   if (!files.length || (durations && durations.length !== files.length) ||
       (slides?.size && !durations))
@@ -140,6 +141,7 @@ export async function prepareMixedClips(
     if (slides?.has(index))
       args.push('-f', 'image2', '-loop', '1', '-framerate', '30',
         '-c:v', 'png', '-t', String(duration));
+    if (starts) args.push('-ss', String(starts[index]), '-t', String(duration));
     args.push('-i', files[index]);
     if (audio && !source.audio)
       args.push(

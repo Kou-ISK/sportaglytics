@@ -1,3 +1,4 @@
+import { writeJoin } from './exportFfmpegProcess';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeSlideFrame } from './exportMeetingSlide';
@@ -30,6 +31,17 @@ export const renderExportClipGroup = async (
     (sum, clip) => sum + options.getDuration(clip),
     0,
   );
+  const mixed = clips.length > 1 ? await options.renderClip.planJoin?.(clips) : undefined;
+  if (mixed) {
+    // The input paths belong to the source owner. Only writeJoin owns the
+    // numbered MOVs. Never put an original or shared input in temps.
+    await writeJoin(options.getFfmpegPath, outputPath, { mixed }, {
+      durationSeconds: duration,
+      onProgress: (fraction) => options.onJoinProgress(fraction, duration),
+    }, options);
+    options.onCompleted(duration);
+    return;
+  }
   const temps: string[] = [];
   const meetingDir = clips.length > 1 && clips.some((clip) => clip.slideFrame)
     ? await fs.mkdtemp(join(tmpdir(), 'sportag-meeting-')) : undefined;

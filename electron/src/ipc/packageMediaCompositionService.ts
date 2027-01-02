@@ -103,6 +103,7 @@ export const parseMediaTracks = (parsed: unknown, filePath: string) => {
   };
   return {
     media,
+    streamCount: output.streams?.length,
     video,
     audio: output.streams?.find((stream) => stream.codec_type === 'audio'),
     start: Number(output.format?.start_time),

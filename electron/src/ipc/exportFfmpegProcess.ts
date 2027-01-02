@@ -264,6 +264,24 @@ export const concatFfmpegFiles = async (
   }
   if (!files.length) throw new Error('結合する映像がありません。');
   const mixed = await planClipJoin(files, progressOptions?.clipDurations, progressOptions?.slides);
+  await writeJoin(getFfmpegPath, outputPath, { files, mixed }, progressOptions);
+};
+
+type Mixed = NonNullable<Awaited<ReturnType<typeof planClipJoin>>>;
+
+export async function writeJoin(
+  getFfmpegPath: () => string,
+  outputPath: string,
+  input: { files: string[]; mixed: Mixed | null } | { mixed: Mixed },
+  progressOptions?: JoinProgress,
+  stages?: {
+    onRenderStart: (index: number) => void;
+    onRenderProgress: (fraction: number, duration: number, index: number) => void;
+    onRendered: (duration: number, index: number) => void;
+    onJoinStart: () => void;
+  },
+) {
+  const { mixed } = input;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sportag-join-'));
   try {
     let progress = progressOptions;
@@ -271,27 +289,32 @@ export const concatFfmpegFiles = async (
     const lines: string[] = [];
     let tracks = ['-c', 'copy'];
     if (!mixed) {
-      for (const file of files)
+      if (!('files' in input)) throw Error('Missing join inputs');
+      for (const file of input.files)
         lines.push("file '" + file.replace(/'/g, "'\\''") + "'");
     } else {
       for (const [i, clip] of mixed.clips.entries()) {
         const name = i + '.mov';
+        stages?.onRenderStart(i);
         await runFfmpegProcess(
           getFfmpegPath,
           [...clip.args, path.join(dir, name)],
           progressOptions && {
             durationSeconds: clip.duration,
-            onProgress: (f) =>
-              progressOptions.onProgress(
-                (0.9 * (clip.start + f * clip.duration)) / mixed.total,
-              ),
+            onProgress: (f) => stages
+              ? stages.onRenderProgress(f, clip.duration, i)
+              : progressOptions.onProgress(
+                  (0.9 * (clip.start + f * clip.duration)) / mixed.total,
+                ),
           },
         );
         await verifyMixedClip(path.join(dir,name),clip);
+        stages?.onRendered(clip.duration, i);
         lines.push('file ' + name, 'duration ' + clip.duration.toFixed(9));
       }
       if (mixed.hasAudio) tracks = ['-c:v', 'copy', '-c:a', 'aac'];
-      if (progressOptions)
+      stages?.onJoinStart();
+      if (!stages && progressOptions)
         progress = {
           durationSeconds: mixed.total,
           onProgress: (f) => progressOptions.onProgress(0.9 + 0.1 * f),
@@ -321,4 +344,4 @@ export const concatFfmpegFiles = async (
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
-};
+}
